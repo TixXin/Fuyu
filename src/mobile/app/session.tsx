@@ -30,6 +30,7 @@ import {
   formatSessionSubtitle,
   isOutdatedMethodError,
   latestMessageSeq,
+  resolveEarlierFooterState,
   resolveSessionBodyState,
   shouldHideStopForOldDesktop,
 } from "../src/ui/session/sessionControl.ts";
@@ -54,6 +55,7 @@ const EMPTY_TRANSCRIPT: Transcript = {
   messages: null,
   problem: null,
   canLoadEarlier: false,
+  earlierLimited: false,
   loadingEarlier: false,
   loadEarlier: NOOP,
   streamDraft: null,
@@ -76,7 +78,7 @@ function TranscriptSlot({
   pagedHistory: boolean;
   onSync: (value: Transcript) => void;
 }) {
-  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(
+  const { messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(
     desktopId,
     provider,
     sessionId,
@@ -84,8 +86,8 @@ function TranscriptSlot({
     pagedHistory,
   );
   useEffect(() => {
-    onSync({ messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft });
-  }, [messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft, onSync]);
+    onSync({ messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft });
+  }, [messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft, onSync]);
   return null;
 }
 
@@ -106,7 +108,8 @@ export default function SessionScreen() {
   const [transcript, setTranscript] = useState<Transcript>(EMPTY_TRANSCRIPT);
   const about = useRpc<{ methods?: string[]; features?: string[] }>("desktop.about", undefined, [], online, desktopId);
   const canFetchFull = supportsToolOutputMethod(about.data);
-  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
+  const { messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
+  const earlierFooter = resolveEarlierFooterState({ canLoadEarlier, loadingEarlier, earlierLimited });
   const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const efforts = useMemo(() => effortChoices(caps), [caps]);
@@ -324,10 +327,18 @@ export default function SessionScreen() {
                 ) : undefined
               }
               ListFooterComponent={
-                canLoadEarlier ? (
-                  <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
-                    {loadingEarlier ? <ActivityIndicator size="small" color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
+                earlierFooter === "loading" || earlierFooter === "button" ? (
+                  <Pressable accessibilityRole="button" disabled={earlierFooter === "loading"} onPress={loadEarlier} style={styles.earlier}>
+                    {earlierFooter === "loading" ? (
+                      <ActivityIndicator size="small" color={palette.textMuted} />
+                    ) : (
+                      <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>
+                    )}
                   </Pressable>
+                ) : earlierFooter === "old-desktop" ? (
+                  <View style={styles.earlierNotice}>
+                    <Text style={[styles.earlierNoticeText, { color: palette.textMuted }]}>{t("sessionEarlierOldDesktop")}</Text>
+                  </View>
                 ) : undefined
               }
             />
@@ -366,4 +377,6 @@ const styles = StyleSheet.create({
   list: { paddingVertical: 12 },
   earlier: { alignItems: "center", justifyContent: "center", minHeight: 44, paddingVertical: 12 },
   earlierText: { fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  earlierNotice: { alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 14 },
+  earlierNoticeText: { fontSize: 12.5, lineHeight: 18, textAlign: "center" },
 });

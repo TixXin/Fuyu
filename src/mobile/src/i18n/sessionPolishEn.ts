@@ -18,4 +18,5 @@ export const sessionPolishEn: Record<keyof typeof sessionPolishZh, string> = {
   sessionNoPermissionBody: "Access to this session isn't enabled on your computer. Check Settings › Plugins › Phone remote in Fuyu, then retry.",
   sessionEmptyTitle: "No messages yet",
   sessionEmptyBody: "Send a message below or start talking on your computer and the transcript will appear here.",
+  sessionEarlierOldDesktop: "Showing the latest 200 messages. Update Fuyu on your computer to view earlier ones.",
 };

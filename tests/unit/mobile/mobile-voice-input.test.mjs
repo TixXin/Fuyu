@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { voiceCardMaxHeight } from "../../../src/mobile/src/ui/session/voiceText.ts";
 import {
   classifyVoiceError,
   composeTranscript,
@@ -242,4 +243,14 @@ test("language switching, on-device preference, error classification, and volume
   assert.equal(normalizeVolume(10), 1);
   assert.equal(normalizeVolume(4), 0.5);
   assert.equal(normalizeVolume(Number.NaN), 0);
+});
+
+test("L-57: voice card max height stays bounded to leave room for messages and composer under large fonts", () => {
+  assert.equal(voiceCardMaxHeight(874), 260);
+  assert.equal(voiceCardMaxHeight(667), 227);
+  assert.equal(voiceCardMaxHeight(420), 160);
+  assert.equal(voiceCardMaxHeight(0), 240);
+  assert.equal(voiceCardMaxHeight(Number.NaN), 240);
+  assert.ok(voiceCardMaxHeight(874) < 874 * 0.4);
+  assert.ok(voiceCardMaxHeight(667) < 667 * 0.4);
 });

@@ -106,7 +106,7 @@ export function resolveSessionBodyState(input: {
   hasLiveOverlay: boolean;
   about: AboutInfo;
 }): SessionBodyState {
-  if (input.messages !== null && (input.messages.length > 0 || input.hasLiveOverlay)) return "ready";
+  if (input.messages !== null && input.messages.length > 0) return "ready";
   if (
     (input.about && Array.isArray(input.about.methods) && !input.about.methods.includes("transcript.tail")) ||
     input.problem === "UNKNOWN_METHOD" ||
@@ -121,10 +121,24 @@ export function resolveSessionBodyState(input: {
   }
   const disconnected = input.link === "offline" || input.link === "idle";
   if (input.problem) return disconnected ? "offline" : "error";
+  if (disconnected) return "offline";
   if (input.messages === null) {
-    if (disconnected) return "offline";
     if (input.link === "connecting") return input.loadingTimedOut ? "timeout" : "connecting";
     return input.loadingTimedOut ? "timeout" : "loading";
   }
+  if (input.hasLiveOverlay) return "ready";
   return "empty";
+}
+
+export type EarlierFooterState = "none" | "button" | "loading" | "old-desktop";
+
+export function resolveEarlierFooterState(input: {
+  canLoadEarlier: boolean;
+  loadingEarlier: boolean;
+  earlierLimited: boolean;
+}): EarlierFooterState {
+  if (input.loadingEarlier) return "loading";
+  if (input.canLoadEarlier) return "button";
+  if (input.earlierLimited) return "old-desktop";
+  return "none";
 }

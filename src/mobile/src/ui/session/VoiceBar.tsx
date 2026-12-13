@@ -1,12 +1,15 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { voiceErrorTextKey } from "./speechNative.ts";
 import type { VoiceState } from "./voiceMachine.ts";
+import { voiceCardMaxHeight } from "./voiceText.ts";
 
 const BAR_WEIGHTS = [0.45, 0.85, 1, 0.72, 0.5];
+const BODY_FONT_MAX = 1.5;
+const BUTTON_FONT_MAX = 1.35;
 
 type Props = {
   state: VoiceState;
@@ -32,6 +35,8 @@ export function VoiceBar({
   const palette = useTheme();
   const t = useText();
   const reduced = useReducedMotion();
+  const { height: windowHeight } = useWindowDimensions();
+  const maxHeight = voiceCardMaxHeight(windowHeight);
 
   if (state.phase === "idle") return null;
 
@@ -41,7 +46,7 @@ export function VoiceBar({
   if (state.phase === "cancelled") {
     return (
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]} accessibilityLiveRegion="polite">
-        <Text style={[styles.statusText, { color: palette.textMuted }]}>{t("voiceCancelled")}</Text>
+        <Text maxFontSizeMultiplier={BODY_FONT_MAX} style={[styles.statusText, { color: palette.textMuted }]}>{t("voiceCancelled")}</Text>
       </View>
     );
   }
@@ -51,10 +56,16 @@ export function VoiceBar({
     const isPermission = state.error === "permission";
     const isLanguage = state.error === "language";
     return (
-      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]} accessibilityLiveRegion="polite">
+      <ScrollView
+        bounces={false}
+        nestedScrollEnabled
+        style={[styles.cardScroll, { maxHeight, backgroundColor: palette.surface, borderColor: palette.border }]}
+        contentContainerStyle={styles.cardInner}
+        accessibilityLiveRegion="polite"
+      >
         <View style={styles.errorHead}>
           <Icon name={isPermission ? "lock" : "mic"} size={16} color={palette.danger} />
-          <Text style={[styles.errorText, { color: palette.text }]}>{message}</Text>
+          <Text maxFontSizeMultiplier={BODY_FONT_MAX} style={[styles.errorText, { color: palette.text }]}>{message}</Text>
         </View>
         <View style={styles.actions}>
           {isPermission ? (
@@ -64,7 +75,7 @@ export function VoiceBar({
               onPress={onOpenSettings}
               style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.ink, opacity: pressed ? 0.8 : 1 }]}
             >
-              <Text style={[styles.actionText, { color: palette.onInk }]}>{t("voiceOpenSettings")}</Text>
+              <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: palette.onInk }]}>{t("voiceOpenSettings")}</Text>
             </Pressable>
           ) : null}
           {isLanguage ? (
@@ -74,7 +85,7 @@ export function VoiceBar({
               onPress={onToggleLocale}
               style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.ink, opacity: pressed ? 0.8 : 1 }]}
             >
-              <Text style={[styles.actionText, { color: palette.onInk }]}>{nextLangLabel}</Text>
+              <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: palette.onInk }]}>{nextLangLabel}</Text>
             </Pressable>
           ) : null}
           {state.error !== "no-service" && !isLanguage ? (
@@ -87,7 +98,7 @@ export function VoiceBar({
                 { backgroundColor: isPermission ? palette.fill : palette.ink, opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              <Text style={[styles.actionText, { color: isPermission ? palette.text : palette.onInk }]}>{t("voiceRetry")}</Text>
+              <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: isPermission ? palette.text : palette.onInk }]}>{t("voiceRetry")}</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -96,10 +107,10 @@ export function VoiceBar({
             onPress={onDismiss}
             style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.fill, opacity: pressed ? 0.8 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: palette.text }]}>{t("voiceClose")}</Text>
+            <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: palette.text }]}>{t("voiceClose")}</Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -117,8 +128,11 @@ export function VoiceBar({
             : t("voiceHoldHint");
 
   return (
-    <View
-      style={[styles.card, { backgroundColor: palette.surface, borderColor: cancelArmed ? palette.danger : palette.border }]}
+    <ScrollView
+      bounces={false}
+      nestedScrollEnabled
+      style={[styles.cardScroll, { maxHeight, backgroundColor: palette.surface, borderColor: cancelArmed ? palette.danger : palette.border }]}
+      contentContainerStyle={styles.cardInner}
       accessibilityLiveRegion="polite"
     >
       <View style={styles.topRow}>
@@ -134,7 +148,7 @@ export function VoiceBar({
               })}
             </View>
           )}
-          <Text numberOfLines={2} style={[styles.statusText, { color: cancelArmed ? palette.danger : palette.textMuted }]}>
+          <Text numberOfLines={2} maxFontSizeMultiplier={BODY_FONT_MAX} style={[styles.statusText, { color: cancelArmed ? palette.danger : palette.textMuted }]}>
             {statusLabel}
           </Text>
         </View>
@@ -144,12 +158,12 @@ export function VoiceBar({
           onPress={onToggleLocale}
           style={({ pressed }) => [styles.langBtn, { backgroundColor: palette.fill, opacity: pressed ? 0.75 : 1 }]}
         >
-          <Text style={[styles.langText, { color: palette.text }]}>{currentLangLabel}</Text>
+          <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.langText, { color: palette.text }]}>{currentLangLabel}</Text>
         </Pressable>
       </View>
 
       {liveText ? (
-        <Text numberOfLines={3} style={[styles.transcript, { color: palette.text }]}>
+        <Text numberOfLines={3} maxFontSizeMultiplier={BODY_FONT_MAX} style={[styles.transcript, { color: palette.text }]}>
           {liveText}
         </Text>
       ) : null}
@@ -162,7 +176,7 @@ export function VoiceBar({
             onPress={onCancel}
             style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.fill, opacity: pressed ? 0.8 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: palette.text }]}>{t("voiceCancel")}</Text>
+            <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: palette.text }]}>{t("voiceCancel")}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -170,7 +184,7 @@ export function VoiceBar({
             onPress={onStop}
             style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.ink, opacity: pressed ? 0.8 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: palette.onInk }]}>{t("voiceDone")}</Text>
+            <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: palette.onInk }]}>{t("voiceDone")}</Text>
           </Pressable>
         </View>
       ) : state.phase === "requesting" ? (
@@ -181,27 +195,29 @@ export function VoiceBar({
             onPress={onCancel}
             style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.fill, opacity: pressed ? 0.8 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: palette.text }]}>{t("voiceCancel")}</Text>
+            <Text maxFontSizeMultiplier={BUTTON_FONT_MAX} style={[styles.actionText, { color: palette.text }]}>{t("voiceCancel")}</Text>
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  cardScroll: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
+  cardInner: { paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   meterWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
   bars: { flexDirection: "row", alignItems: "center", gap: 3, height: 22 },
   bar: { width: 3, borderRadius: 2 },
   statusText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },
   transcript: { fontSize: 15, lineHeight: 21 },
-  langBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  langBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   langText: { fontSize: 13, fontWeight: "700" },
   errorHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   errorText: { flex: 1, fontSize: 13.5, lineHeight: 19 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  actionBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  actionBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   actionText: { fontSize: 14, fontWeight: "600" },
 });

@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { en } from "../../../src/mobile/src/i18n/en.ts";
+import { zh } from "../../../src/mobile/src/i18n/zh.ts";
 import {
   formatSessionSubtitle,
   hasFreshTailMessage,
   isOutdatedMethodError,
   latestMessageSeq,
   nextStopGuard,
+  resolveEarlierFooterState,
   resolveSessionBodyState,
   shouldHideStopForOldDesktop,
   STOP_GUARD_MS,
@@ -142,25 +145,130 @@ test("L-21: loading earlier messages does not trigger fresh blue dot, only new t
   assert.equal(hasFreshTailMessage(afterEarlier, afterTail, false), false);
 });
 
-test("L-08: session body state distinguishes loading, timeout, offline, connecting, error, outdated, no-permission, empty, and ready", () => {
-  const base = {
-    link: "online",
-    messages: null,
-    problem: null,
-    loadingTimedOut: false,
-    hasLiveOverlay: false,
-    about: { methods: ["transcript.tail", "control.interrupt"] },
-  };
-  assert.equal(resolveSessionBodyState(base), "loading");
-  assert.equal(resolveSessionBodyState({ ...base, loadingTimedOut: true }), "timeout");
-  assert.equal(resolveSessionBodyState({ ...base, link: "offline" }), "offline");
-  assert.equal(resolveSessionBodyState({ ...base, link: "connecting" }), "connecting");
-  assert.equal(resolveSessionBodyState({ ...base, link: "connecting", loadingTimedOut: true }), "timeout");
-  assert.equal(resolveSessionBodyState({ ...base, messages: [], problem: "FAILED" }), "error");
-  assert.equal(resolveSessionBodyState({ ...base, messages: [], problem: "DENIED" }), "no-permission");
-  assert.equal(resolveSessionBodyState({ ...base, messages: [], problem: "UNKNOWN_METHOD" }), "outdated");
-  assert.equal(resolveSessionBodyState({ ...base, about: { methods: ["agents.sessions"] } }), "outdated");
-  assert.equal(resolveSessionBodyState({ ...base, messages: [] }), "empty");
-  assert.equal(resolveSessionBodyState({ ...base, messages: [], hasLiveOverlay: true }), "ready");
-  assert.equal(resolveSessionBodyState({ ...base, link: "offline", messages: [{ id: "1" }] }), "ready");
+test("L-08 + L-56: session body state matrix across idle/working and loading, empty, error, offline, outdated, and cached messages", () => {
+  const modernAbout = { methods: ["transcript.tail", "control.interrupt"] };
+  const oldAbout = { methods: ["agents.sessions"] };
+  const cached = [{ id: "m1" }];
+
+  const matrix = [
+    {
+      name: "loading (online, messages=null)",
+      input: { link: "online", messages: null, problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "loading",
+      working: "loading",
+    },
+    {
+      name: "connecting (messages=null)",
+      input: { link: "connecting", messages: null, problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "connecting",
+      working: "connecting",
+    },
+    {
+      name: "loading timeout (online, messages=null)",
+      input: { link: "online", messages: null, problem: null, loadingTimedOut: true, about: modernAbout },
+      idle: "timeout",
+      working: "timeout",
+    },
+    {
+      name: "connecting timeout (messages=null)",
+      input: { link: "connecting", messages: null, problem: null, loadingTimedOut: true, about: modernAbout },
+      idle: "timeout",
+      working: "timeout",
+    },
+    {
+      name: "empty transcript loaded (online, messages=[])",
+      input: { link: "online", messages: [], problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "empty",
+      working: "ready",
+    },
+    {
+      name: "first fetch error (online, messages=null, problem=FAILED)",
+      input: { link: "online", messages: null, problem: "FAILED", loadingTimedOut: false, about: modernAbout },
+      idle: "error",
+      working: "error",
+    },
+    {
+      name: "error with zero messages (online, messages=[], problem=FAILED)",
+      input: { link: "online", messages: [], problem: "FAILED", loadingTimedOut: false, about: modernAbout },
+      idle: "error",
+      working: "error",
+    },
+    {
+      name: "no permission (online, messages=null, problem=DENIED)",
+      input: { link: "online", messages: null, problem: "DENIED", loadingTimedOut: false, about: modernAbout },
+      idle: "no-permission",
+      working: "no-permission",
+    },
+    {
+      name: "offline without messages (link=offline, messages=null)",
+      input: { link: "offline", messages: null, problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "offline",
+      working: "offline",
+    },
+    {
+      name: "offline with empty array (link=offline, messages=[])",
+      input: { link: "offline", messages: [], problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "offline",
+      working: "offline",
+    },
+    {
+      name: "offline with error (link=idle, messages=null, problem=FAILED)",
+      input: { link: "idle", messages: null, problem: "FAILED", loadingTimedOut: false, about: modernAbout },
+      idle: "offline",
+      working: "offline",
+    },
+    {
+      name: "outdated desktop by about.methods (messages=null)",
+      input: { link: "online", messages: null, problem: null, loadingTimedOut: false, about: oldAbout },
+      idle: "outdated",
+      working: "outdated",
+    },
+    {
+      name: "outdated desktop by error code (messages=null, problem=UNKNOWN_METHOD)",
+      input: { link: "online", messages: null, problem: "UNKNOWN_METHOD", loadingTimedOut: false, about: modernAbout },
+      idle: "outdated",
+      working: "outdated",
+    },
+    {
+      name: "cached messages while online",
+      input: { link: "online", messages: cached, problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "ready",
+      working: "ready",
+    },
+    {
+      name: "cached messages while offline",
+      input: { link: "offline", messages: cached, problem: null, loadingTimedOut: false, about: modernAbout },
+      idle: "ready",
+      working: "ready",
+    },
+    {
+      name: "cached messages after reconnect error",
+      input: { link: "online", messages: cached, problem: "FAILED", loadingTimedOut: false, about: modernAbout },
+      idle: "ready",
+      working: "ready",
+    },
+    {
+      name: "cached messages on outdated desktop",
+      input: { link: "online", messages: cached, problem: "UNKNOWN_METHOD", loadingTimedOut: false, about: oldAbout },
+      idle: "ready",
+      working: "ready",
+    },
+  ];
+
+  for (const row of matrix) {
+    assert.equal(resolveSessionBodyState({ ...row.input, hasLiveOverlay: false }), row.idle, `${row.name} (idle)`);
+    assert.equal(resolveSessionBodyState({ ...row.input, hasLiveOverlay: true }), row.working, `${row.name} (working)`);
+  }
+});
+
+test("L-58: earlier footer shows button, loading, old-desktop upgrade notice, or none", () => {
+  assert.equal(resolveEarlierFooterState({ canLoadEarlier: true, loadingEarlier: false, earlierLimited: false }), "button");
+  assert.equal(resolveEarlierFooterState({ canLoadEarlier: true, loadingEarlier: true, earlierLimited: false }), "loading");
+  assert.equal(resolveEarlierFooterState({ canLoadEarlier: false, loadingEarlier: true, earlierLimited: true }), "loading");
+  assert.equal(resolveEarlierFooterState({ canLoadEarlier: false, loadingEarlier: false, earlierLimited: true }), "old-desktop");
+  assert.equal(resolveEarlierFooterState({ canLoadEarlier: false, loadingEarlier: false, earlierLimited: false }), "none");
+  assert.match(zh.sessionEarlierOldDesktop, /200/);
+  assert.match(zh.sessionEarlierOldDesktop, /升级/);
+  assert.match(en.sessionEarlierOldDesktop, /200/);
+  assert.match(en.sessionEarlierOldDesktop, /update/i);
 });

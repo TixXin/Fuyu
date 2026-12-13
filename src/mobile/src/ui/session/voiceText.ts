@@ -132,3 +132,8 @@ export function insertTranscriptAtSelection(
   const cursor = before.length + (needsLeadSpace ? 1 : 0) + clean.length;
   return { text: `${before}${inserted}${after}`, cursor };
 }
+
+export function voiceCardMaxHeight(windowHeight: number): number {
+  if (!Number.isFinite(windowHeight) || windowHeight <= 0) return 240;
+  return Math.min(260, Math.max(160, Math.round(windowHeight * 0.34)));
+}

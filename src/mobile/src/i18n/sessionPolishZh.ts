@@ -16,4 +16,5 @@ export const sessionPolishZh = {
   sessionNoPermissionBody: "电脑端还没开启手机查看此会话的权限。去电脑端浮屿「设置 › 插件 › 手机远控」检查后重试。",
   sessionEmptyTitle: "这个会话还没有消息",
   sessionEmptyBody: "在下面发一句消息，或在电脑上开始对话，记录会实时出现在这里。",
+  sessionEarlierOldDesktop: "只能看最近 200 条。电脑升级到新版浮屿后才能看更早的。",
 };

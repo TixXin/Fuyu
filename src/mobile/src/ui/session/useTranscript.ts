@@ -10,6 +10,7 @@ export type Transcript = {
   messages: Message[] | null;
   problem: string | null;
   canLoadEarlier: boolean;
+  earlierLimited: boolean;
   loadingEarlier: boolean;
   loadEarlier: () => void;
   streamDraft: StreamDraft | null;
@@ -101,6 +102,7 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
     });
     void (async () => {
       try {
+        setProblem(null);
         const after = lastSeq(seen.current);
         let result = await catchUp(request, ref, after);
         const reset = !result.complete;
@@ -116,7 +118,6 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
       } catch (failure) {
         if (!alive) return;
         setProblem(errorCode(failure));
-        setMessages((current) => current ?? []);
       }
     })();
     return () => {
@@ -132,8 +133,8 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
     const client = connection.rpcFor(desktopId);
     if (!client || loadingEarlier || (!pagedHistory && widened)) return;
     setLoadingEarlier(true);
+    const epoch = sessionEpoch.current;
     if (pagedHistory) {
-      const epoch = sessionEpoch.current;
       const request: TailRequest<Message> = (params) => client.request<SyncTail<Message>>("transcript.tail", params);
       fetchEarlier(request, { provider, sessionId }, seen.current)
         .then((page) => {
@@ -150,12 +151,26 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
     client
       .request<SyncTail<Message>>("transcript.tail", { provider, sessionId, limit: PAGE_LIMIT })
       .then((tail) => {
+        if (sessionEpoch.current !== epoch) return;
         commitMessages(tail.messages, false);
+        setOlderExist(Boolean(tail.hasMore));
         setWidened(true);
       })
       .catch(() => undefined)
-      .finally(() => setLoadingEarlier(false));
+      .finally(() => {
+        if (sessionEpoch.current === epoch) setLoadingEarlier(false);
+      });
   }, [desktopId, provider, sessionId, widened, loadingEarlier, pagedHistory, commitMessages]);
 
-  return { messages, problem, canLoadEarlier: pagedHistory ? olderExist : olderExist && !widened, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft };
+  return {
+    messages,
+    problem,
+    canLoadEarlier: pagedHistory ? olderExist : olderExist && !widened,
+    earlierLimited: !pagedHistory && olderExist && widened,
+    loadingEarlier,
+    loadEarlier,
+    streamDraft,
+    streamedIds,
+    clearStreamDraft,
+  };
 }
