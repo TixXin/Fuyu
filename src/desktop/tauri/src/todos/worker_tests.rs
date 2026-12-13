@@ -540,7 +540,7 @@ fn todo_reminder_actions_cover_complete_snooze_dismiss_and_single_delivery() {
 
     assert!(queue.act(first_id, ReminderAction::Complete, at(15, 5)));
     let target_id = todo_id_for_reminder(first_id).unwrap();
-    let (_, after_complete) = service::complete_todo_loaded(&mut loaded, &dir, target_id, &RecurrenceConfig::default(), at(15, 5), false)
+    let (_, after_complete) = service::complete_todo_loaded(&mut loaded, &dir, target_id, &RecurrenceConfig::default(), at(15, 5).unsigned_abs(), false)
         .unwrap()
         .unwrap();
     assert!(after_complete.todos[0].completed);
