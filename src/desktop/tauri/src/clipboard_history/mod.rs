@@ -40,23 +40,27 @@ mod snippets;
 pub(crate) mod storage;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
 mod system;
-mod transfer;
 mod workers;
 
-use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, links_order, links_transfer, persist, secrets, store};
-use serde::{Deserialize, Serialize};
+use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, links_order, persist, secrets, store};
+use fuyu_kernel::clipboard_history::{
+    current_unix_millis,
+    history::{HistoryCore, HistoryHost},
+    transfer::ImportReport,
+};
+use fuyu_kernel::runtime::{KernelEnv, KernelHooks};
+use serde::Deserialize;
 use std::{
     fs,
-    path::PathBuf,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager};
 
 use store::{HISTORY_FILE_NAME, IMAGE_DIRECTORY_NAME};
 
-pub(crate) use fuyu_kernel::clipboard_history::item::{ClipboardFileImage, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
-pub(crate) use fuyu_kernel::clipboard_history::note_tags::split_note_tags;
+pub(crate) use fuyu_kernel::clipboard_history::item::{ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
+pub(crate) use fuyu_kernel::clipboard_history::history::ClipboardHistorySnapshot;
 pub(crate) use fuyu_kernel::clipboard_history::settings::{
     default_shortcut_binding, ClipboardHistorySettings, ClipboardSource, OpenIn, PopupLayout, PopupPosition, SecretHandling,
 };
@@ -82,10 +86,6 @@ pub(crate) use storage::settle_for_backup as settle_clipboard_history_for_backup
 
 pub(crate) const PLUGIN_ID: &str = "clipboard";
 
-const HISTORY_CHANGED_EVENT: &str = "clipboard-history-changed";
-
-const SHORT_DUPLICATE_WINDOW_MS: i64 = 2_000;
-
 static CLIPBOARD_HISTORY: OnceLock<ClipboardHistoryService> = OnceLock::new();
 
 static CAPTURE_SUSPENDED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
@@ -108,18 +108,6 @@ pub(crate) fn clipboard_capture_suspended() -> bool {
         .is_some_and(|until| Instant::now() < until)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardHistorySnapshot {
-    settings: ClipboardHistorySettings,
-    items: Vec<ClipboardHistoryItem>,
-    snippets: Vec<snippets::ClipboardSnippet>,
-    #[serde(default)]
-    capture: capture_pause::CaptureStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    storage_notice: Option<store::StorageNotice>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum CopyAs {
@@ -133,30 +121,34 @@ pub(crate) enum CopyAs {
     Typed,
 }
 
-#[derive(Default)]
-struct ClipboardHistoryState {
-    settings: ClipboardHistorySettings,
-    items: Vec<ClipboardHistoryItem>,
-    snippets: Vec<snippets::ClipboardSnippet>,
-    snippet_tombstones: Vec<crate::sync::Tombstone>,
-    favorite_tombstones: Vec<crate::sync::Tombstone>,
-    last_capture_hash: Option<String>,
-    recently_deleted: deletion::Removed,
-    storage_notice: Option<store::StorageNotice>,
-}
-
 struct ClipboardHistoryService {
     app: AppHandle,
-    history_path: PathBuf,
-    image_dir: PathBuf,
-    loaded: OnceLock<bool>,
-    writer: persist::HistoryWriter,
-    state: Mutex<ClipboardHistoryState>,
+    core: Arc<HistoryCore>,
+}
+
+struct ShellHooks;
+
+impl KernelHooks for ShellHooks {
+    fn notify_sync_change(&self) {
+        crate::sync::notify_local_change();
+    }
+}
+
+struct ShellHost;
+
+impl HistoryHost for ShellHost {
+    fn watching_changes(&self) -> bool {
+        host::is_watching_changed()
+    }
+}
+
+fn kernel_env() -> KernelEnv {
+    crate::todos::shell_env(Arc::new(ShellHooks))
 }
 
 #[tauri::command]
 pub fn get_clipboard_history() -> Result<ClipboardHistorySnapshot, String> {
-    service()?.snapshot()
+    history()?.snapshot()
 }
 
 #[tauri::command]
@@ -214,18 +206,18 @@ pub async fn paste_clipboard_history_item(
 
 #[tauri::command]
 pub fn save_clipboard_snippet(id: Option<String>, title: String, text: String) -> Result<ClipboardHistorySnapshot, String> {
-    service()?.save_snippet(id.as_deref(), &title, &text)
+    history()?.save_snippet(id.as_deref(), &title, &text)
 }
 
 #[tauri::command]
 pub fn delete_clipboard_snippet(id: String) -> Result<ClipboardHistorySnapshot, String> {
-    service()?.delete_snippet(&id)
+    history()?.delete_snippet(&id)
 }
 
 #[tauri::command]
 pub async fn paste_clipboard_snippet(app: AppHandle, id: String) -> Result<(), String> {
     workers::run_blocking(move || {
-        let text = service()?.snippet_text(&id)?;
+        let text = history()?.snippet_text(&id, clipboard_io::read_clipboard_text)?;
         popup::paste_text(&app, &text, false)
     })
     .await
@@ -238,14 +230,14 @@ pub async fn paste_clipboard_sequence(app: AppHandle, ids: Vec<String>, steps: O
 
 #[tauri::command]
 pub async fn export_clipboard_history() -> Result<String, crate::user_error::UserError> {
-    tauri::async_runtime::spawn_blocking(|| service()?.export())
+    tauri::async_runtime::spawn_blocking(|| history()?.export(crate::system::downloads_dir()))
         .await
         .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
-pub async fn import_clipboard_history(content: String) -> Result<transfer::ImportReport, crate::user_error::UserError> {
-    tauri::async_runtime::spawn_blocking(move || service()?.import(&content))
+pub async fn import_clipboard_history(content: String) -> Result<ImportReport, crate::user_error::UserError> {
+    tauri::async_runtime::spawn_blocking(move || history()?.import(&content))
         .await
         .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
@@ -275,7 +267,7 @@ pub(crate) fn hide_on_blur(app: &AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn set_clipboard_popup_pin(app: AppHandle, pinned: Option<bool>) -> Result<ClipboardHistorySnapshot, String> {
     let service = service()?;
-    let mut settings = service.snapshot()?.settings;
+    let mut settings = service.core.snapshot()?.settings;
     if let Some(pinned) = pinned {
         settings.popup_pinned = pinned;
     }
@@ -288,7 +280,7 @@ pub async fn set_clipboard_popup_pin(app: AppHandle, pinned: Option<bool>) -> Re
 }
 
 pub(crate) fn popup_pinned() -> bool {
-    service().and_then(|service| service.snapshot()).map(|snapshot| snapshot.settings.popup_pinned).unwrap_or(false)
+    history().and_then(HistoryCore::snapshot).map(|snapshot| snapshot.settings.popup_pinned).unwrap_or(false)
 }
 
 pub(crate) fn open_from_tray() {
@@ -306,7 +298,7 @@ pub(crate) use privacy::{refocus_popup, restore_capture_protection, show_popup_i
 
 #[tauri::command]
 pub fn toggle_clipboard_history_favorite(id: String) -> Result<ClipboardHistorySnapshot, String> {
-    service()?.toggle_favorite(&id)
+    history()?.toggle_favorite(&id)
 }
 
 #[tauri::command]
@@ -314,22 +306,22 @@ pub fn set_clipboard_history_item_note(
     id: String,
     note: String,
 ) -> Result<ClipboardHistorySnapshot, String> {
-    service()?.set_note(&id, &note)
+    history()?.set_note(&id, &note)
 }
 
 #[tauri::command]
 pub fn delete_clipboard_history_item(id: String) -> Result<ClipboardHistorySnapshot, String> {
-    service()?.delete_items(&[id])
+    history()?.delete_items(&[id])
 }
 
 #[tauri::command]
 pub fn restore_clipboard_history_item(id: String) -> Result<ClipboardHistorySnapshot, String> {
-    service()?.restore_items(&[id])
+    history()?.restore_items(&[id])
 }
 
 #[tauri::command]
 pub async fn clear_clipboard_history() -> Result<ClipboardHistorySnapshot, String> {
-    workers::run_blocking(|| service()?.clear()).await
+    workers::run_blocking(|| history()?.clear()).await
 }
 
 pub fn init(app: &AppHandle) -> Result<(), String> {
@@ -345,14 +337,9 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     fs::create_dir_all(&image_dir)
         .map_err(|error| format!("Failed to create clipboard history directory: {error}"))?;
 
-    let writer = persist::HistoryWriter::new(history_path.clone(), persist::PERSIST_DEBOUNCE);
     let service = ClipboardHistoryService {
         app: app.clone(),
-        history_path,
-        image_dir,
-        loaded: OnceLock::new(),
-        writer,
-        state: Mutex::new(ClipboardHistoryState::default()),
+        core: HistoryCore::new(kernel_env(), Arc::new(ShellHost), history_path, image_dir, persist::PERSIST_DEBOUNCE),
     };
 
     let _ = CLIPBOARD_HISTORY.set(service);
@@ -360,11 +347,11 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     host::init(app);
     if let Some(svc) = CLIPBOARD_HISTORY.get() {
         let _ = std::thread::Builder::new().name("clipboard-history-load".into()).spawn(move || {
-            let stored_enabled = svc.ensure_loaded();
-            service::fill_file_images(None);
+            let stored_enabled = svc.core.ensure_loaded();
+            svc.core.fill_file_images(None);
             background::migrate_switch(stored_enabled);
             background::mirror(switched_on());
-            svc.emit_changed();
+            svc.core.emit_changed();
         });
     }
     Ok(())
@@ -372,7 +359,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
 
 pub(super) fn flush() {
     if let Some(svc) = CLIPBOARD_HISTORY.get() {
-        if let Err(error) = svc.writer.flush() {
+        if let Err(error) = svc.core.flush() {
             eprintln!("failed to flush clipboard history: {error}");
         }
     }
@@ -380,7 +367,7 @@ pub(super) fn flush() {
 
 pub(crate) fn shutdown() {
     if let Some(svc) = CLIPBOARD_HISTORY.get() {
-        svc.writer.shutdown();
+        svc.core.shutdown();
     }
 }
 
@@ -389,24 +376,19 @@ pub(crate) fn switched_on() -> bool {
 }
 
 pub(super) fn is_loaded() -> bool {
-    CLIPBOARD_HISTORY.get().is_some_and(|svc| svc.loaded.get().is_some())
+    CLIPBOARD_HISTORY.get().is_some_and(|svc| svc.core.is_loaded())
 }
 
 fn service() -> Result<&'static ClipboardHistoryService, String> {
     let svc = CLIPBOARD_HISTORY
         .get()
         .ok_or_else(|| "Clipboard history service is not initialized.".to_string())?;
-    let _ = svc.ensure_loaded();
+    let _ = svc.core.ensure_loaded();
     Ok(svc)
 }
 
-fn current_unix_millis() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or_default()
+fn history() -> Result<&'static HistoryCore, String> {
+    Ok(&service()?.core)
 }
 
 #[cfg(windows)]

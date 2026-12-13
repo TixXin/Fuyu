@@ -1,10 +1,10 @@
 use tauri::WebviewWindow;
 
-use super::service;
+use super::history;
 
 #[tauri::command]
 pub async fn start_clipboard_drag(window: WebviewWindow, id: String) -> Result<(), String> {
-    let paths = service()?.drag_paths(&id)?;
+    let paths = history()?.drag_paths(&id)?;
     let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
     let target = window.clone();
     window

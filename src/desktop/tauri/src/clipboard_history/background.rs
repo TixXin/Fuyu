@@ -9,9 +9,11 @@ use std::{
 
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
+use fuyu_kernel::clipboard_history::history::HistoryCore;
+
 use crate::plugin_kernel::builtins::{self, Background};
 
-use super::{listener, popup, preview_window, privacy, sequence, service, workers, PLUGIN_ID};
+use super::{history, listener, popup, preview_window, privacy, sequence, workers, PLUGIN_ID};
 
 pub(super) const LISTENER: &str = "listener";
 pub(super) const WINDOWS: &str = "windows";
@@ -29,22 +31,9 @@ static POPUP_IDLE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static BUILD_LOCK: Mutex<()> = Mutex::new(());
 
 pub(super) fn mirror(enabled: bool) {
-    let Ok(service) = service() else {
-        return;
-    };
-    {
-        let Ok(mut state) = service.state.lock() else {
-            return;
-        };
-        if state.settings.enabled == enabled {
-            return;
-        }
-        state.settings.enabled = enabled;
-        if let Err(error) = service.persist_locked(&state) {
-            eprintln!("failed to save the clipboard switch: {error}");
-        }
+    if let Ok(core) = history() {
+        core.mirror_enabled(enabled);
     }
-    service.emit_changed();
 }
 
 struct Listener;
@@ -117,7 +106,7 @@ impl Background for Windows {
 pub(super) use fuyu_kernel::clipboard_history::settings::WindowSettings;
 
 fn prewarm_wanted() -> bool {
-    service().and_then(|service| service.snapshot()).is_ok_and(|snapshot| snapshot.settings.windows.prewarm_window)
+    history().and_then(HistoryCore::snapshot).is_ok_and(|snapshot| snapshot.settings.windows.prewarm_window)
 }
 
 fn prewarm(app: &AppHandle) {

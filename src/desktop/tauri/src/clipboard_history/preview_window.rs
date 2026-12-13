@@ -10,6 +10,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
+use fuyu_kernel::clipboard_history::history::HistoryCore;
+
 use super::popup_place::WINDOW_LABEL as POPUP_LABEL;
 use super::preview_size::{self, Edge, PreviewSize, SizeRequest};
 use crate::island::screen;
@@ -163,8 +165,8 @@ fn popup_screen(app: &AppHandle) -> Result<Screen, String> {
 }
 
 fn preview_settings() -> preview_size::PreviewSettings {
-    super::service()
-        .and_then(|service| service.snapshot())
+    super::history()
+        .and_then(HistoryCore::snapshot)
         .map(|snapshot| snapshot.settings.preview)
         .unwrap_or_default()
 }
@@ -191,8 +193,8 @@ fn arrange(app: &AppHandle, preview: &WebviewWindow) -> Result<Layout, String> {
 fn show(app: &AppHandle) -> Result<Side, String> {
     GENERATION.fetch_add(1, Ordering::SeqCst);
     let preview = super::background::ensure_preview_window(app)?;
-    let hidden = super::service()
-        .and_then(|service| service.snapshot())
+    let hidden = super::history()
+        .and_then(HistoryCore::snapshot)
         .map(|snapshot| snapshot.settings.hide_from_capture)
         .unwrap_or(false);
     let _ = preview.set_content_protected(super::wanted_capture_protection(hidden));
@@ -300,7 +302,7 @@ fn restore_size(settings: &preview_size::PreviewSettings) -> PreviewSize {
 
 fn save_preview(change: impl FnOnce(&mut preview_size::PreviewSettings)) -> Result<(), String> {
     let service = super::service()?;
-    let mut settings = service.snapshot()?.settings;
+    let mut settings = service.core.snapshot()?.settings;
     let current = settings.preview.size();
     change(&mut settings.preview);
     if current != PreviewSize::Full && settings.preview.size() != current {

@@ -162,6 +162,10 @@ pub(crate) fn read_image_for_paste() -> Result<Option<PastedImage>, crate::scree
     clipboard_image(&mut clipboard).map(|raw| decode_clipboard_raw(raw, None)).transpose()
 }
 
+pub(super) fn read_clipboard_text() -> Option<String> {
+    Clipboard::new().ok().and_then(|mut board| board.get_text().ok())
+}
+
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {
     retry_clipboard_write("set clipboard text", || {
         Clipboard::new()

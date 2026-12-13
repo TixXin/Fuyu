@@ -4,7 +4,7 @@ use plugin_base::ServeError;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use super::{service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
+use super::{history, service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
 
 pub(super) const DEFAULT_LIMIT: usize = 20;
 pub(super) const MAX_LIMIT: usize = 50;
@@ -81,7 +81,7 @@ pub(crate) struct ClipboardText {
 }
 
 fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)> {
-    let snapshot = service().map_err(|error| (503, error))?.snapshot().map_err(|error| (500, error))?;
+    let snapshot = history().map_err(|error| (503, error))?.snapshot().map_err(|error| (500, error))?;
     if !snapshot.settings.local_api_read {
         return Err((403, "Reading the clipboard history is off in Fuyu settings (Clipboard, Local API).".into()));
     }
@@ -106,8 +106,8 @@ pub(crate) fn local_api_change(id: &str, action: &str) -> Result<(), (u16, Strin
     let done = match action {
         "copy" => service.copy_item(id),
         "pin" | "unpin" if item.favorite == (action == "pin") => return Ok(()),
-        "pin" | "unpin" => service.toggle_favorite(id),
-        "delete" => service.delete_items(&[id.to_string()]),
+        "pin" | "unpin" => service.core.toggle_favorite(id),
+        "delete" => service.core.delete_items(&[id.to_string()]),
         other => return Err((400, format!("Unknown action \"{other}\". Use copy, pin, unpin or delete."))),
     };
     done.map(|_| ()).map_err(|error| (500, error))

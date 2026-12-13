@@ -69,12 +69,12 @@ fn notice_item(item: &ClipboardHistoryItem) -> ClipboardHistoryItem {
 
 fn emit_history(id: &str, plan: impl FnOnce(u32) -> Option<NoticePlan>) {
     let Ok(service) = service() else { return };
-    let found = service.state.lock().ok().and_then(|state| {
+    let found = service.core.read(|state| {
         let plan = plan(state.settings.copy_card_seconds)?;
         let item = state.items.iter().find(|item| item.id == id)?;
         Some((notice_item(item), plan))
     });
-    let Some((item, plan)) = found else { return };
+    let Ok(Some((item, plan))) = found else { return };
     let notice = CopiedNotice {
         item,
         seconds: plan.seconds,
@@ -100,12 +100,12 @@ pub(super) use fuyu_kernel::clipboard_history::links::looks_like_link;
 
 pub(super) fn notify_captured(id: &str) {
     let Ok(service) = service() else { return };
-    let found = service.state.lock().ok().and_then(|state| {
+    let found = service.core.read(|state| {
         let item = state.items.iter().find(|item| item.id == id)?;
         let link = !item.masked && item.text.as_deref().is_some_and(looks_like_link);
         link.then(|| (notice_item(item), normalized_seconds(state.settings.copy_card_seconds)))
     });
-    let Some((item, seconds)) = found else { return };
+    let Ok(Some((item, seconds))) = found else { return };
     if !super::links::notice_enabled(&service.app) {
         return;
     }
