@@ -160,6 +160,7 @@ export class MobileClient {
     this.link = link;
     this.channel = channel;
     this.welcome = welcome;
+    let opening = Promise.resolve();
     link.ws.onmessage = (event) => {
       const message = parse(event.data);
       if (link.kind === "relay" && desktopGone(message, this.desktop.id)) {
@@ -169,9 +170,13 @@ export class MobileClient {
         return;
       }
       if (message?.type !== "cipher" || (message.from && message.from !== this.desktop.id)) return;
-      channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined);
+      opening = opening.then(() => channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined));
     };
-    link.ws.onclose = () => this.dropLink(new RpcError("DISCONNECTED", "link closed"));
+    link.ws.onclose = () => {
+      void opening.then(() => {
+        if (this.link === link) this.dropLink(new RpcError("DISCONNECTED", "link closed"));
+      });
+    };
     this.sendSecure({ t: "ready" }).catch(() => undefined);
   }
 

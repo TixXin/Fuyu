@@ -1,14 +1,22 @@
 import { decodePairing, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { candidatesOf, DesktopLink, errorCode, mergeEndpoints, type LinkHost, type LinkState } from "./link.ts";
-import { readPairedList, writePairedList, type PairedDesktop } from "./pairStore.ts";
+import {
+  PendingUnpairQueue,
+  readPairedList,
+  readPendingUnpairs,
+  requestRemoteUnpair,
+  writePairedList,
+  type PairedDesktop,
+  type UnpairOutcome,
+} from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
 import { DEFAULT_LINK, readLinkSettings, type LinkSettings } from "./selfHost.ts";
 import { readJson, writeJson } from "./storage.ts";
 
 export { errorCode } from "./link.ts";
 export type { LinkState } from "./link.ts";
-export type { PairedDesktop } from "./pairStore.ts";
+export type { PairedDesktop, PendingUnpair, UnpairOutcome } from "./pairStore.ts";
 
 const LINK_KEY = "fuyu.link.v1";
 
@@ -27,6 +35,7 @@ export type ConnectionSnapshot = {
   focusId: string | null;
   pairing: boolean;
   pairError: string | null;
+  pendingUnpairIds: string[];
 };
 
 export function computerOf(snap: Pick<ConnectionSnapshot, "computers" | "focusId">, id?: string | null): ComputerSnapshot | null {
@@ -43,8 +52,10 @@ export class Connection {
   private deviceName: string | null = null;
   private linkSettings: LinkSettings = DEFAULT_LINK;
   private links = new Map<string, DesktopLink>();
+  private forgetting = new Set<string>();
   private focusId: string | null = null;
   private pairing = false;
+  private pairingTargetId: string | null = null;
   private pairError: string | null = null;
   private checkCode: string | null = null;
   private pairClient: MobileClient | null = null;
@@ -58,6 +69,7 @@ export class Connection {
   private forgotten = new Set<(id: string) => void>();
   private epochs = 0;
   private snap: ConnectionSnapshot;
+  private readonly pendingUnpairs: PendingUnpairQueue;
 
   private readonly host: LinkHost = {
     settings: () => this.linkSettings,
@@ -70,6 +82,18 @@ export class Connection {
   };
 
   constructor() {
+    this.pendingUnpairs = new PendingUnpairQueue({
+      settings: () => this.linkSettings,
+      network: () => this.network,
+      active: () => this.active,
+      isPaired: (id) => this.links.has(id),
+      isPairingTarget: (id) => this.pairingTargetId === id,
+      notify: () => this.publish(),
+      persist: (task) => {
+        this.saving = this.saving.then(task).catch(() => undefined);
+      },
+      awaitPersist: () => this.saving,
+    });
     this.snap = this.build();
   }
 
@@ -123,6 +147,7 @@ export class Connection {
       focusId: focus?.id ?? null,
       pairing: this.pairing,
       pairError: this.pairError,
+      pendingUnpairIds: this.pendingUnpairs.ids(),
     };
   }
 
@@ -139,13 +164,17 @@ export class Connection {
   load(): Promise<void> {
     this.loading ??= (async () => {
       const [list, device, link] = await Promise.all([readPairedList(), ensureDevice(), readJson<unknown>(LINK_KEY), resumeLog.load()]);
+      const pairedIds = new Set(list.map((item) => item.desktop.id));
+      const pending = await readPendingUnpairs(pairedIds);
       this.deviceName = device.name;
       this.linkSettings = readLinkSettings(link);
       for (const paired of list) this.links.set(paired.desktop.id, new DesktopLink(this.host, paired));
+      this.pendingUnpairs.load(pending);
       this.focusId = list[0]?.desktop.id ?? null;
       this.loaded = true;
       this.publish();
       for (const item of this.links.values()) void item.reconnect();
+      this.pendingUnpairs.resume();
     })().catch(() => {
       this.loaded = true;
       this.publish();
@@ -173,13 +202,22 @@ export class Connection {
 
   async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
     if (this.pairing) return false;
+    const pending = this.pendingUnpairs.get(found.desktop.id);
+    if (pending) {
+      const merged: Endpoints = {
+        lan: [...new Set([...found.endpoints.lan, ...pending.endpoints.lan])],
+        tailscale: [...new Set([...found.endpoints.tailscale, ...pending.endpoints.tailscale])],
+        relay: found.endpoints.relay ?? pending.endpoints.relay,
+      };
+      await this.pendingUnpairs.tryEntry({ ...pending, endpoints: merged });
+    }
     const identity = await ensureIdentity();
     const checkCode = await pairCheckCode(found.desktop.publicKey, identity.publicKey);
     return this.connectNew(found.desktop, found.endpoints, { pairRequest: true }, checkCode);
   }
 
   cancelPairing() {
-    if (!this.pairing || this.links.size) return;
+    if (!this.pairing) return;
     this.cancelled = true;
     const client = this.pairClient;
     this.pairClient = null;
@@ -190,6 +228,8 @@ export class Connection {
     if (this.pairing) return false;
     this.cancelled = false;
     this.pairing = true;
+    this.pairingTargetId = target.id;
+    this.pendingUnpairs.cancelClient(target.id);
     this.pairError = null;
     this.checkCode = checkCode;
     this.publish();
@@ -208,12 +248,14 @@ export class Connection {
         onboarded,
         lastLink: { kind: result.kind, url: result.url, network: this.network },
       };
+      if (this.pendingUnpairs.delete(desktop.id)) this.pendingUnpairs.save();
       this.links.get(desktop.id)?.close();
       const link = new DesktopLink(this.host, paired);
       this.links.set(desktop.id, link);
       this.focusId ??= desktop.id;
       this.pairClient = null;
       this.pairing = false;
+      this.pairingTargetId = null;
       this.checkCode = null;
       link.adopt(client, result.kind, paired);
       return true;
@@ -221,9 +263,11 @@ export class Connection {
       client?.close();
       this.pairClient = null;
       this.pairing = false;
+      this.pairingTargetId = null;
       this.checkCode = null;
       this.pairError = this.cancelled ? null : errorCode(error);
       this.publish();
+      this.pendingUnpairs.schedule();
       return false;
     }
   }
@@ -237,6 +281,7 @@ export class Connection {
     if (network === this.network) return;
     this.network = network;
     for (const link of this.links.values()) link.setNetwork(network);
+    this.pendingUnpairs.resume();
   }
 
   setActive(active: boolean) {
@@ -244,6 +289,7 @@ export class Connection {
     this.active = active;
     if (!active) {
       this.hiddenAt = Date.now();
+      this.pendingUnpairs.pause();
       resumeLog.finish(null, false);
       for (const link of this.links.values()) link.setActive(false, 0);
       return;
@@ -251,6 +297,7 @@ export class Connection {
     const hiddenMs = this.hiddenAt === null ? 0 : Date.now() - this.hiddenAt;
     this.hiddenAt = null;
     for (const link of this.links.values()) link.setActive(true, hiddenMs);
+    this.pendingUnpairs.resume();
   }
 
   async finishOnboarding(): Promise<void> {
@@ -272,17 +319,43 @@ export class Connection {
     await Promise.all([...this.links.values()].map((link) => link.restart()));
   }
 
-  async forget(id?: string): Promise<void> {
-    const ids = id ? [id] : [...this.links.keys()];
-    for (const gone of ids) {
-      this.links.get(gone)?.close();
-      this.links.delete(gone);
+  async forget(id?: string): Promise<UnpairOutcome> {
+    const queueOffline = typeof id === "string";
+    const ids = (id ? [id] : [...this.links.keys()]).filter((gone) => !this.forgetting.has(gone));
+    for (const gone of ids) this.forgetting.add(gone);
+    let anyQueued = false;
+    let anyUnsupported = false;
+    try {
+      for (const gone of ids) {
+        const link = this.links.get(gone);
+        if (!link) continue;
+        const outcome = await requestRemoteUnpair(link.rpc, link.error);
+        if (outcome === "queued" && queueOffline) {
+          anyQueued = true;
+          this.pendingUnpairs.enqueue({ desktop: link.paired.desktop, endpoints: link.paired.endpoints, requestedAt: Date.now(), lastLink: link.paired.lastLink });
+        } else {
+          if (outcome === "unsupported") anyUnsupported = true;
+          this.pendingUnpairs.delete(link.id);
+        }
+        link.close();
+        this.links.delete(gone);
+      }
+      if (!queueOffline) this.pendingUnpairs.pause();
+      if (this.focusId && !this.links.has(this.focusId)) this.focusId = this.links.keys().next().value ?? null;
+      this.publish();
+      this.save();
+      this.pendingUnpairs.save();
+      await this.saving;
+      for (const gone of ids) for (const listener of this.forgotten) listener(gone);
+      if (anyQueued) this.pendingUnpairs.schedule(true);
+      return anyUnsupported ? "unsupported" : anyQueued ? "queued" : "removed";
+    } finally {
+      for (const gone of ids) this.forgetting.delete(gone);
     }
-    if (this.focusId && !this.links.has(this.focusId)) this.focusId = this.links.keys().next().value ?? null;
-    this.publish();
-    this.save();
-    await this.saving;
-    for (const gone of ids) for (const listener of this.forgotten) listener(gone);
+  }
+
+  flushPendingUnpairs(): Promise<void> {
+    return this.pendingUnpairs.flush();
   }
 
   clearError() {

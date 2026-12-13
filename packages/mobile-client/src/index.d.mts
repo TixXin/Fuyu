@@ -72,6 +72,7 @@ export interface GatewaySession {
   deviceId: string;
   link: GatewayLink;
   verified: boolean;
+  closing?: boolean;
   data: Map<string, unknown>;
 }
 
@@ -79,6 +80,7 @@ export interface HandlerContext {
   deviceId: string;
   session: GatewaySession;
   gateway: DesktopGateway;
+  afterReply(fn: () => unknown): void;
 }
 
 export type Handler = (params: Record<string, unknown>, context: HandlerContext) => unknown;
@@ -247,6 +249,7 @@ export declare class DesktopGateway {
   cancelPairing(): void;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
+  revokeSelf(session: GatewaySession): boolean;
   patchDevice(deviceId: string, patch: Partial<PairedDevice>): PairedDevice | null;
   attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
   dropPeer(link: GatewayLink, deviceId: string): void;

@@ -75,6 +75,13 @@ export class DesktopGateway {
     return existed;
   }
 
+  revokeSelf(session) {
+    if (!session || typeof session.deviceId !== "string") return false;
+    const live = this.sessions.get(`${session.link?.id}:${session.deviceId}`);
+    if (!live || live !== session) return false;
+    return this.revoke(session.deviceId);
+  }
+
   attach(link) {
     this.links.set(link.id, link);
     return {
@@ -188,6 +195,7 @@ export class DesktopGateway {
       session.verified = true;
       this.onSessionsChanged(this.listDevices());
     }
+    if (session.closing) return;
     if (isRequest(message)) await this.handleRequest(session, message);
   }
 
@@ -221,19 +229,29 @@ export class DesktopGateway {
   }
 
   async handleRequest(session, request) {
+    if (session.closing) return;
     const handler = Object.hasOwn(this.handlers, request.m) ? this.handlers[request.m] : null;
     let reply;
+    const after = [];
     if (!handler) {
       reply = { t: "res", id: request.id, ok: false, e: createRpcError("UNKNOWN_METHOD", `unknown method ${request.m}`) };
     } else {
       try {
-        const result = await handler(request.p ?? {}, { deviceId: session.deviceId, session, gateway: this });
+        const result = await handler(request.p ?? {}, {
+          deviceId: session.deviceId,
+          session,
+          gateway: this,
+          afterReply: (fn) => {
+            if (typeof fn === "function") after.push(fn);
+          },
+        });
         reply = { t: "res", id: request.id, ok: true, r: result ?? null };
       } catch (error) {
         reply = { t: "res", id: request.id, ok: false, e: createRpcError(error?.code ?? "FAILED", error?.message ?? String(error)) };
       }
     }
     await this.sendTo(session, reply);
+    for (const fn of after) await fn();
   }
 
   async sendTo(session, message) {

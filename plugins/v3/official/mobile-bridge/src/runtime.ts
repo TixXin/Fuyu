@@ -7,6 +7,7 @@ import { pushHandlers } from "./pushHandlers.ts";
 import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
 import type { SurfaceHub } from "./surfaces.ts";
+import { unpairHandlers } from "./unpairHandler.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
@@ -91,7 +92,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
-    handlers: createHandlers(services, fanout, config, options.desktopName, { ...hub.handlers(), ...pushHandlers(notifier) }),
+    handlers: createHandlers(services, fanout, config, options.desktopName, { ...hub.handlers(), ...pushHandlers(notifier), ...unpairHandlers(notifier) }),
     welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.16.0
+
+- 手机端取消配对同步移除：新增 `device.unpair` 方法，手机点「取消配对」时同步把这台手机从电脑的已配对列表里删掉、作废它的推送登记并断开当前连接；调用者只能移除自己那台手机，无法移除其他已配对设备。
+
+- Sync unpair from the phone: added `device.unpair` so unpairing on the phone also removes that phone from the computer's paired list, revokes its push registration, and closes the current connection. A caller can only remove itself and never another paired phone.
+
 ## 0.15.0
 
 - 锁屏提醒：设置里填了「推送网关」后，App 被系统关掉或在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒（三类可以在手机上分别关，手机开着 App 时不发）。同一条审批只提醒一次，在电脑上处理掉后锁屏上那条换成「已处理」。内容用配对密钥加密，网关只看得到固定文案。新增手机方法 `push.register`、`push.unregister`、`push.status`、`push.presence`；老手机不调就和以前一样。需要新版手机 App 和打开了推送的中继。

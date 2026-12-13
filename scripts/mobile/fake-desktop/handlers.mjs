@@ -3,7 +3,7 @@ import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { toolOutput } from "./live.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 
-const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke"];
+const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -140,6 +140,11 @@ export function createHandlers(state, events) {
       state.todos = state.todos.filter((item) => item.id !== id);
       events.todos();
       return { ok: true };
+    },
+    "device.unpair": (_params, { session, gateway, afterReply }) => {
+      session.closing = true;
+      afterReply(() => gateway.revokeSelf(session));
+      return { unpaired: true };
     },
     "surfaces.list": () => surfaces.list(),
     "surfaces.call": (params) => surfaces.call(params),
