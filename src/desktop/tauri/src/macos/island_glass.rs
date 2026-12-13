@@ -353,7 +353,7 @@ pub fn rasterize_mask_alpha(plan: &MaskPlan) -> Vec<u8> {
 fn build_mask_nsimage(plan: &MaskPlan) -> Option<Retained<NSImage>> {
     let alpha = rasterize_mask_alpha(plan);
     let mut pixels = vec![0u8; alpha.len() * 4];
-    for (pixel, value) in pixels.chunks_exact_mut(4).zip(&alpha) {
+    for (pixel, value) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(&alpha) {
         pixel[3] = *value;
     }
     let data = CFData::from_bytes(&pixels);

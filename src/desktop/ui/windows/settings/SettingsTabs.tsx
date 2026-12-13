@@ -61,7 +61,10 @@ export function SettingsTabs({
   }, [entry, showBar]);
 
   useEffect(() => {
-    bar.current?.querySelector<HTMLElement>(".settings-tabs__tab--active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const active = bar.current?.querySelector<HTMLElement>(".settings-tabs__tab--active");
+    if (!active) return;
+    active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (bar.current?.contains(document.activeElement)) active.focus();
   }, [category]);
 
   const siblings = under(lead);
@@ -78,7 +81,6 @@ export function SettingsTabs({
   const move = (from: TabbedCategory, step: number) => {
     const next = tabs[(tabs.indexOf(from) + step + tabs.length) % tabs.length];
     onCategoryChange(under(next)[0]);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${next}']`)?.focus());
   };
   return (
     <>

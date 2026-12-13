@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings"
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { mockBuiltinPlugins, settingsLayoutCalls } from "../shared/settingsMocks";
+import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -91,7 +92,7 @@ try {
   check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
   check(!document.querySelector(".layout-switch"), "The classic layout keeps its page headers free of the layout menu");
   await openGeneral();
-  check(text(".editor-panel .layout-switch__button") === "经典侧栏", "General has the layout menu, its button showing the layout in use");
+  check(await until(() => text(".editor-panel .layout-switch__button") === "经典侧栏"), "General has the layout menu, its button showing the layout in use");
 
   await click(".layout-switch__button");
   const menuItems = [...document.querySelectorAll<HTMLElement>(".layout-switch__item[role='menuitemradio']")];

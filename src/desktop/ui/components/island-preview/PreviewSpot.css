@@ -93,7 +93,7 @@
   top: 34%;
   width: 14px;
   height: 64px;
-  background: rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--color-white) 28%, transparent);
 }
 
 .preview-spot--leftDock {
@@ -127,7 +127,7 @@
   padding: 2px 8px;
   overflow: hidden;
   color: var(--color-white);
-  background: rgba(0, 0, 0, 0.36);
+  background: color-mix(in srgb, rgb(var(--overlay-rgb, 24 24 30)) 36%, transparent);
   border-radius: var(--radius-pill);
   font-size: 11px;
   text-overflow: ellipsis;
@@ -136,5 +136,5 @@
 }
 
 .preview-spot__name--on {
-  background: rgba(0, 0, 0, 0.62);
+  background: color-mix(in srgb, rgb(var(--overlay-rgb, 24 24 30)) 62%, transparent);
 }
