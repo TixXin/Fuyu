@@ -34,14 +34,14 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
     await act(async () => { document.querySelector<HTMLElement>(`.select-control__option[data-value='${value}']`)!.click(); });
   };
   const startSaved = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { expandStartPage?: string; expandStartPageId?: string; rememberLastPage?: boolean };
-  check(startTrigger()?.textContent?.trim() === "首页" && !settingRow("指定的页面"), "The panel opens on Home by default, without the page picker");
+  check(startTrigger()?.textContent?.trim() === "上次停留的页面" && !settingRow("指定的页面"), "The panel opens on the last page by default, without the page picker");
   await act(async () => { startTrigger()!.click(); });
   check(
     [...document.querySelectorAll(".select-control__option")].map((option) => option.textContent?.trim()).join("|") === "首页|上次停留的页面|指定页面|当前活动",
     "Start page offers Home, last page, a chosen page and current activity",
   );
-  await pickOption("last");
-  check(startSaved().expandStartPage === "last" && startSaved().rememberLastPage === true, "Choosing the last page saves it and keeps the old switch in step");
+  await pickOption("home");
+  check(startSaved().expandStartPage === "home" && startSaved().rememberLastPage === false, "Choosing Home saves it and keeps the old switch in step");
   await act(async () => { startTrigger()!.click(); });
   await pickOption("fixed");
   const pageTrigger = () => settingRow("指定的页面")?.querySelector<HTMLButtonElement>(".select-control__trigger");
@@ -56,8 +56,8 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
   await act(async () => { lastPage.click(); });
   check(startSaved().expandStartPageId === lastId && pageTrigger()?.textContent?.trim() === lastLabel, "Picking a page saves its id and shows its name");
   await act(async () => { startTrigger()!.click(); });
-  await pickOption("home");
-  check(startSaved().expandStartPage === "home" && !settingRow("指定的页面"), "Back to Home hides the page picker");
+  await pickOption("last");
+  check(startSaved().expandStartPage === "last" && startSaved().rememberLastPage === true && !settingRow("指定的页面"), "Back to the last page hides the page picker and keeps the old switch in step");
 
   await act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "去设置")?.click();

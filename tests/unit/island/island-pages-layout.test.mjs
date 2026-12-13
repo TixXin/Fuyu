@@ -155,21 +155,25 @@ test("activityPage takes the collapsed bar's top page, then a live hover card, a
   assert.equal(activityPage([], [], every), null);
 });
 
-test("expandStartPage defaults to home and migrates the old rememberLastPage switch", () => {
+test("expandStartPage defaults to last and migrates the old rememberLastPage switch", () => {
   assert.equal(DEFAULT_SETTINGS.islandExpandShortcut, "");
   assert.equal(normalizeSettings({}).islandExpandShortcut, "");
   assert.equal(normalizeSettings({ islandExpandShortcut: 42 }).islandExpandShortcut, "");
   assert.equal(normalizeSettings({ islandExpandShortcut: " Ctrl+Alt+Space " }).islandExpandShortcut, "Ctrl+Alt+Space");
-  assert.equal(DEFAULT_SETTINGS.expandStartPage, "home");
+  assert.equal(DEFAULT_SETTINGS.expandStartPage, "last");
   assert.equal(DEFAULT_SETTINGS.expandStartPageId, "");
-  assert.equal(DEFAULT_SETTINGS.rememberLastPage, false);
-  assert.equal(normalizeSettings({}).expandStartPage, "home");
-  assert.equal(normalizeSettings({ rememberLastPage: "yes" }).expandStartPage, "home");
+  assert.equal(DEFAULT_SETTINGS.rememberLastPage, true);
+  assert.equal(normalizeSettings({}).expandStartPage, "last");
+  assert.equal(normalizeSettings({ rememberLastPage: "yes" }).expandStartPage, "last");
+  assert.equal(normalizeSettings({ rememberLastPage: false }).expandStartPage, "home");
+  assert.equal(normalizeSettings({ rememberLastPage: false }).rememberLastPage, false);
   assert.equal(normalizeSettings({ rememberLastPage: true }).expandStartPage, "last");
   assert.equal(normalizeSettings({ rememberLastPage: true, expandStartPage: "active" }).expandStartPage, "active");
   assert.equal(normalizeSettings({ rememberLastPage: true, expandStartPage: "active" }).rememberLastPage, false);
   assert.equal(normalizeSettings({ expandStartPage: "last" }).rememberLastPage, true);
+  assert.equal(normalizeSettings({ expandStartPage: "sideways", rememberLastPage: false }).expandStartPage, "home");
   assert.equal(normalizeSettings({ expandStartPage: "sideways", rememberLastPage: true }).expandStartPage, "last");
+  assert.equal(normalizeSettings({ expandStartPage: "sideways" }).expandStartPage, "last");
   assert.equal(normalizeSettings({ expandStartPage: "fixed", expandStartPageId: " calendar " }).expandStartPageId, "calendar");
   assert.equal(normalizeSettings({ expandStartPageId: 3 }).expandStartPageId, "");
 });
