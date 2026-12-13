@@ -197,6 +197,12 @@ export function PrivacyPage({ lang, onChangeLang }: PrivacyPageProps) {
                 rows={sections.server.pushRows}
               />
 
+              <MetadataTable
+                heading={sections.server.modesHeading}
+                headers={sections.server.modesHeaders}
+                rows={sections.server.modesRows}
+              />
+
               <p className="pp-note">{sections.server.proxyNote}</p>
             </section>
 

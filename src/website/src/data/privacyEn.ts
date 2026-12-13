@@ -2,7 +2,7 @@ import type { PrivacyContent } from "./privacyTypes";
 
 export const PRIVACY_EN: PrivacyContent = {
   pageTitle: "Privacy Policy · Fuyu",
-  metaDescription: "Privacy Policy for the Fuyu mobile app and remote control relay/push gateway: end-to-end encryption, metadata visibility and retention, permissions, zero tracking, and data deletion.",
+  metaDescription: "Privacy Policy for the Fuyu mobile app and remote relay/push gateway: end-to-end encryption, official hosted vs self-hosted metadata and retention, permissions, zero tracking, and data deletion.",
   eyebrow: "PRIVACY POLICY",
   title: "Your sessions and files stay between your own devices.",
   subtitle: "This policy explains how the Fuyu mobile app (iOS / Android, bundle ID com.tixxin.fuyu.mobile) and its optional remote relay and push gateway handle data. Every statement below matches the open-source code.",
@@ -26,7 +26,7 @@ export const PRIVACY_EN: PrivacyContent = {
       title: "1. End-to-End Encryption & Data Flow",
       intro: "The Fuyu mobile app connects to the Fuyu desktop app running on your own computer. When pairing, your phone and computer each generate a local ECDH P-256 identity key pair. Every connection derives separate bidirectional session keys via triple-ECDH and HKDF-SHA256, and encrypts all payloads with AES-256-GCM.",
       bullets: [
-        "AI agent sessions, tool outputs, approval requests and decisions, todos, clipboard text and images, file transfers (encrypted 64 KB chunks), desktop view captures and UI element trees, media and system controls, timers, and plugin cards are all end-to-end encrypted between your phone and your computer. Official servers never store any of this content.",
+        "AI agent sessions, tool outputs, approval requests and decisions (including optionally allowing part of a session's actions when enabled on your computer), todos, clipboard text and images, file transfers (encrypted 64 KB chunks), desktop view captures and UI element trees, media and system controls, timers, and plugin cards are all end-to-end encrypted between your phone and your computer. Official servers never store any of this content.",
         "Over same Wi-Fi (LAN) or Tailscale direct links, traffic stays strictly on your own network and never touches any official Fuyu server.",
         "When using a self-hosted relay (packages/mobile-relay), encrypted traffic passes only through the server you operate.",
         "Clipboard entries marked as sensitive on your computer (such as passwords or verification codes) are never sent to the phone. The phone can only revoke plugin permissions, never grant new ones.",
@@ -36,7 +36,7 @@ export const PRIVACY_EN: PrivacyContent = {
     server: {
       id: "server",
       title: "2. What Relay & Push Servers Can See and Retention",
-      intro: "When you connect across networks via a relay or enable lock-screen push notifications, encrypted packets pass through a relay or push gateway (either an official hosted node or your self-hosted instance). The server runs purely in memory with a read-only container filesystem and never writes business identifiers to disk or runtime logs.",
+      intro: "When you connect across networks via a relay or enable lock-screen push notifications, encrypted packets pass through a relay or push gateway (either an official hosted node or your self-hosted instance). Neither mode stores user content or writes room IDs, device IDs, push tokens, or IP addresses to runtime logs.",
       neverSeesTitle: "Never Visible to Any Server",
       neverSeesBody: "Session messages and replies, approval commands and diffs, todos, clipboard contents, transferred files, desktop screenshots, decrypted notification titles or bodies, the push content key K, and your computer's local file paths or username.",
       headers: ["Metadata Visible", "Purpose", "Storage & Retention"],
@@ -44,18 +44,18 @@ export const PRIVACY_EN: PrivacyContent = {
       relayRows: [
         {
           item: "Random room ID, random device IDs (computer / phone), and role",
-          scope: "Routes opaque encrypted frames between peers in the same room; forbidden in URL query strings (rejected with HTTP 400)",
-          retention: "In memory only while connected. Removed immediately upon disconnect or heartbeat timeout; room state is cleared as soon as the last peer disconnects.",
+          scope: "Routes opaque encrypted frames between peers in the same room and enforces per-device and per-room quotas; forbidden in URL query strings (rejected with HTTP 400)",
+          retention: "In memory only while connected. Removed immediately upon disconnect or heartbeat timeout; in official mode, rooms idle for 60 minutes with no forwarding are automatically closed, and per-device anti-reconnect rate buckets expire after ~2 minutes of inactivity (2 × 60 s window).",
         },
         {
           item: "Frame timestamps and byte sizes",
-          scope: "Forwards opaque cipher frames and enforces sliding-window frame and bandwidth limits",
-          retention: "Frame contents are never stored. Rate-limit counters live in memory only and are cleared on disconnect or when the room empties.",
+          scope: "Forwards opaque cipher frames and enforces sliding-window frame and bandwidth limits per connection, device, and room",
+          retention: "Frame payloads are never stored. Rate-limit counters live in memory only: per-connection buckets clear on disconnect, per-device buckets expire after ~2 minutes, and room buckets clear when the room empties.",
         },
         {
-          item: "Client IP address",
-          scope: "Enforces per-IP concurrent connection and handshake rate limits against abuse",
-          retention: "In memory only. Active connection count decrements immediately on disconnect; sliding-window buckets expire after ~2 minutes of inactivity (2 × 60 s window).",
+          item: "Client IP address (grouped by /64 prefix for IPv6 in official mode)",
+          scope: "Enforces per-IP concurrent connection and handshake rate limits against abuse; official mode reads only the trusted proxy hop and groups IPv6 addresses by /64",
+          retention: "In memory only. Active connection count decrements immediately on disconnect; sliding-window handshake buckets expire after ~2 minutes of inactivity (2 × 60 s window).",
         },
       ],
       pushHeading: "B. Push Gateway (Encrypted Lock-Screen Wake Alerts)",
@@ -68,20 +68,49 @@ export const PRIVACY_EN: PrivacyContent = {
         {
           item: "Push token (APNs / FCM), platform, environment, and language (zh / en)",
           scope: "Sealed into an encrypted grant held by your computer; briefly opened in memory on wake to deliver the encrypted envelope to Apple APNs or Google FCM. Language selects only the generic fallback text (“Something on your computer needs you”).",
-          retention: "Not stored on the gateway. Held in memory only for the duration of a single HTTP request, then discarded. Token-hash rate buckets expire in ~2 minutes. Grants stored on your computer expire after 30 days by default and are revoked on unpair or re-registration.",
+          retention: "Raw push tokens are never written to disk or a database and exist in memory only for a single HTTP request. Per-minute token-hash buckets expire in ~2 minutes; in official mode, the per-phone daily push counter (300/day) is also keyed solely by SHA-256(platform + token) in memory and swept after up to 48 hours of inactivity (2 × 24 h window) or on restart. Grants stored on your computer expire after 30 days by default.",
         },
         {
           item: "Computer ID (envelope field d), alert kind (alert / update), random collapse ID, timestamp, and ciphertext size",
-          scope: "Verifies wake HMAC signatures and replay protection, then forwards the generic fallback text plus encrypted envelope to APNs / FCM for on-device decryption",
-          retention: "In memory only. Replay nonces expire after 5 minutes. Revoked grant IDs (random IDs only, no push token) remain in memory until the grant's original expiry (up to 30 days) or until gateway restart. Upstream delivery is governed by Apple APNs / Google FCM policies (approval TTL up to 1 hour).",
+          scope: "Verifies wake HMAC signatures and replay protection, then forwards the generic fallback text plus encrypted envelope to Apple APNs or Google FCM for on-device decryption",
+          retention: "Replay nonces (grantId:nonce) live in memory only and expire after 5 minutes. Upstream delivery is governed by Apple APNs / Google FCM policies (approval TTL up to 1 hour).",
         },
         {
-          item: "Requesting IP address",
+          item: "Revoked grant random ID and expiry timestamp",
+          scope: "Tracks unpaired, unregistered, or invalidated grants so they cannot keep triggering pushes after a server restart",
+          retention: "Contains ONLY a 12-byte random grant ID and its expiry timestamp—no push token, IP address, room ID, or content. In official mode this is stored in a 0600 file until each grant's original expiry (up to 30 days) and compacted on startup and periodic sweeps; in self-hosted mode it stays in memory only by default.",
+        },
+        {
+          item: "Requesting IP address (grouped by /64 for IPv6 in official mode)",
           scope: "Applies per-IP sliding-window rate limits on /v1/push/grant and /v1/wake",
           retention: "In memory only; swept automatically after ~2 minutes of inactivity.",
         },
       ],
-      proxyNote: "Infrastructure note: the relay and push gateway never log room IDs, device IDs, tokens, or payloads to disk (/healthz returns aggregate counts only). If placed behind a reverse proxy or CDN, standard network access logs may record IP, time, and path, but credentials and room IDs are strictly barred from URL query parameters.",
+      modesHeading: "C. Official Hosted Mode vs. Self-Hosted Mode",
+      modesHeaders: ["Aspect", "Official Hosted Mode (FUYU_RELAY_MODE=official)", "Self-Hosted Mode (Default)"],
+      modesRows: [
+        {
+          item: "Revoked grant list",
+          scope: "Persisted to a 0600 file in a dedicated container volume (random grant ID + expiry only; no tokens, IPs, rooms, or content) so revocations survive restarts and expire automatically",
+          retention: "In memory only by default (cleared on restart unless the operator opts into FUYU_PUSH_REVOKED_FILE)",
+        },
+        {
+          item: "Daily per-phone push cap",
+          scope: "Enabled (300 pushes/day per phone), counted in memory by SHA-256 hash of the push token for up to a 48-hour sliding window, never written to disk",
+          retention: "Off by default (no daily cap or daily counter bucket)",
+        },
+        {
+          item: "IP grouping & idle rooms",
+          scope: "IPv6 addresses normalized to /64; per-device 2-minute rate buckets survive reconnects; idle rooms with no traffic for 60 minutes are closed",
+          retention: "Counts by peer IP; per-connection buckets clear on disconnect; idle rooms are not reaped by default",
+        },
+        {
+          item: "Reverse proxy & runtime logs",
+          scope: "Relay logs only one summary JSON line at startup and shutdown; official Caddy configuration strips client IP, port, request path, and headers from access logs; internal metrics count aggregate numbers only on an unexposed port",
+          retention: "Relay never logs rooms, device IDs, tokens, or IPs; reverse-proxy logging is configured by the self-hoster",
+        },
+      ],
+      proxyNote: "Protocol safeguard: in both official and self-hosted modes, room IDs, access codes, and auth tokens are forbidden in URL query strings (requests carrying them are rejected with HTTP 400).",
     },
     permissions: {
       id: "permissions",

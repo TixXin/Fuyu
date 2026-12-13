@@ -2,6 +2,7 @@
 
 > 适用对象：浮屿手机 App（`src/mobile`，包名 / Bundle ID：`com.tixxin.fuyu.mobile`，iOS 通知服务扩展：`com.tixxin.fuyu.mobile.notify`）。
 > 安全红线：任何签名证书（`.p12` / `.cer`）、推送密钥（`.p8`）、App Store Connect API Key、Android 签名库（`.jks` / `.keystore`）、口令、`google-services.json` 均**严禁提交进仓库**，也不得贴进对话或文档。
+> 网页点击与账号准备步骤见 [owner-steps.md](owner-steps.md)；官方托管中继部署见 [hosted-relay-checklist.md](hosted-relay-checklist.md)。
 
 ---
 
@@ -34,45 +35,22 @@
    - 确认 `src/mobile/src/ui/settings/licenses.generated.ts` 已随最新依赖重新生成（`node scripts/mobile/gen-licenses.mjs`）。
    - 确认通过 `pnpm heavy -- pnpm --dir src/mobile typecheck` 与移动端单测。
 
-### 阶段 C：本地归档（Archive）与导出 App Store IPA
+### 阶段 C：一条命令归档（Archive）、导出 IPA 并自动校验
 
-7. **干净生成原生工程**（在 `src/mobile/` 下）：
+7. **预演计划（不改文件、不碰钥匙串）**：
    ```zsh
-   LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 FUYU_APPLE_TEAM_ID=<你的TeamID> CI=1 \
-     npx expo prebuild --platform ios --clean
+   node scripts/mobile/ios-release.mjs --app-store --dry-run
    ```
-8. **同步扩展版本号并生成 `.xcarchive`**（在 `src/mobile/ios/` 下）：
+8. **执行归档与导出**：
    ```zsh
-   xcodebuild \
-     -workspace Fuyu.xcworkspace \
-     -scheme Fuyu \
-     -configuration Release \
-     -sdk iphoneos \
-     -destination "generic/platform=iOS" \
-     -archivePath build/Fuyu.xcarchive \
-     -allowProvisioningUpdates \
-     CODE_SIGN_STYLE=Automatic \
-     DEVELOPMENT_TEAM=<你的TeamID> \
-     MARKETING_VERSION=<版本号> \
-     CURRENT_PROJECT_VERSION=<递增构建号> \
-     archive
+   node scripts/mobile/ios-release.mjs --app-store
    ```
-9. **校验归档产物完整性**：
-   - 确认 `build/Fuyu.xcarchive/Products/Applications/Fuyu.app/` 内存在 `main.jsbundle`、`PlugIns/FuyuNotify.appex` 与 `PrivacyInfo.xcprivacy`。
-   - 确认 `Fuyu.app/Info.plist` 与 `PlugIns/FuyuNotify.appex/Info.plist` 的 `CFBundleShortVersionString`、`CFBundleVersion` 一致。
-   - 确认 `Fuyu.app` 与 `FuyuNotify.appex` 均包含 `keychain-access-groups` 中的共享组与 `aps-environment: production`（由 App Store 描述文件注入）。
-10. **导出 App Store Connect IPA**：
-    - 使用包含 `method = app-store-connect`、`signingStyle = automatic`、`teamID = <TeamID>` 的 `ExportOptions.plist` 执行：
-      ```zsh
-      xcodebuild -exportArchive \
-        -archivePath build/Fuyu.xcarchive \
-        -exportPath build/export \
-        -exportOptionsPlist ExportOptions.plist \
-        -allowProvisioningUpdates
-      ```
-11. **【需用户本人操作】上传 IPA 至 App Store Connect**：
-    - 方式一（图形界面，最稳）：在 Xcode → Window → Organizer 选中刚才的 Archive → **Distribute App** → **App Store Connect** → **Upload**；或把导出的 `.ipa` 拖进 Apple **Transporter** App 上传。
-    - 方式二（命令行）：使用本机保管的 App Store Connect API Key 运行 `xcrun altool --upload-package build/export/Fuyu.ipa --type ios --apiKey <KeyID> --apiIssuer <IssuerID> ...`。
+   - 脚本从单一版本源 `src/mobile/app.config.ts` 读取 `version` 与 `iosBuildNumber`（默认自动 `+1`，可用 `--no-bump` 或 `--build-number <整数>` 控制）。
+   - 自动完成 `expo prebuild --platform ios --clean` → `xcodebuild archive`（同步主 App 与 `FuyuNotify.appex` 的 `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`）→ 临时 `ExportOptions.plist`（`method=app-store-connect`）导出 `.ipa`。
+   - 自动校验导出产物：Apple Distribution 发布证书、共享钥匙串访问组、`main.jsbundle`、`FuyuNotify.appex` 版本一致、`PrivacyInfo.xcprivacy`（含 `NSPrivacyTracking=false` 与 `NSPrivacyCollectedDataTypeDeviceID`）、全部权限说明、无开发菜单（`EXDevLauncher` 等）、无 `.p8`/密钥文件、无本地或内网地址。
+9. **【需用户本人操作】上传 IPA 至 App Store Connect**：
+   - 脚本**默认不上传**，也不读取或保存任何口令。
+   - 手动打开 Xcode → Window → Organizer 选中 Archive 点 **Distribute App → App Store Connect → Upload**，或用官方 **Apple Transporter** 上传 `.ipa`（也可显式传 `--upload` 让脚本调用 Transporter 打开导出包，由用户本机 Apple ID 登录态点击交付）。
 
 ### 阶段 D：App Store Connect 内测与提审
 
@@ -116,29 +94,29 @@
 5. **配置 Gradle Release 签名（不写死在仓库里）**：
    - 在 `android/app/build.gradle` 的 `signingConfigs.release` 中只从环境变量或被 `.gitignore` 忽略的本机 `keystore.properties` 读取 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`，并将 `buildTypes.release.signingConfig` 指向 `signingConfigs.release`（而非默认的 `signingConfigs.debug`）。
 
-### 阶段 C：构建、签名验证与产物检查
+### 阶段 C：一条命令构建正式签名 APK 与 AAB 并校验
 
-6. **干净生成原生工程**（在 `src/mobile/` 下）：
+6. **预演计划（不改文件、不签名、不构建）**：
    ```bash
-   pnpm install --frozen-lockfile --config.node-linker=hoisted
-   CI=1 FUYU_GOOGLE_SERVICES_FILE=<可选路径> npx expo prebuild --platform android --clean --no-install
+   node scripts/mobile/android-release.mjs --dry-run
    ```
-7. **构建正式包**（在 `src/mobile/android/` 下）：
-   - **Google Play 必需（AAB）**：
-     ```bash
-     ./gradlew bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
-     ```
-     产物：`app/build/outputs/bundle/release/app-release.aab`
-   - **官网 / GitHub Releases / 国内商店（APK）**：
-     ```bash
-     ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
-     ```
-     产物：`app/build/outputs/apk/release/app-release.apk`
-8. **校验签名与包体内容**：
-   - APK 校验：`apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk`（确认打印出的 SHA-256 与你的正式 keystore 一致，且不是 `Android Debug` 证书）。
-   - AAB 校验：`jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.aab`。
-   - 确认正式包不包含开发调试接收器（`modules/fuyu-push/android/src/debug/AndroidManifest.xml` 仅进入 debug 变体，release 变体自动排除）。
-   - 在真机或无 Metro 的环境中实装 Release APK，确认冷启动正常、演示模式可用、不会请求连接开发机 Metro。
+7. **设置签名环境变量并执行正式构建**（Mac 自动经 `pnpm heavy` 交给 `winrel` 跑 `scripts/mobile/android-release.ps1`；Windows 本机可加 `--local` 或在交互终端按隐蔽提示输入口令）：
+   ```bash
+   FUYU_ANDROID_KEYSTORE_PATH=/路径/fuyu-mobile-upload.keystore \
+   FUYU_ANDROID_KEY_ALIAS=fuyu-mobile \
+   FUYU_ANDROID_KEYSTORE_PASSWORD=<签名库口令> \
+   FUYU_ANDROID_KEY_PASSWORD=<密钥口令> \
+   node scripts/mobile/android-release.mjs
+   ```
+   - 缺任一签名变量且非交互终端时立即停止并打印 `keytool -genkeypair` 建库命令，绝不静默回退到 Debug 签名。
+   - 从 `src/mobile/app.config.ts` 读取 `version` 与 `androidVersionCode`（默认自动 `+1`，可加 `--no-bump` / `--version-code <整数>`）。
+   - 默认同时构建 `assembleRelease`（APK）与 `bundleRelease`（AAB），目标 ABI 默认为 `armeabi-v7a,arm64-v8a`（可用 `--format apk|aab` 单编一种）。
+   - 经临时 Gradle `--init-script` 注入签名配置并在 `finally` 中立即删除，不修改仓库里的任何文件。
+8. **脚本自动执行的产物校验**：
+   - `apksigner verify --print-certs` 与 `jarsigner -verify -certs` 校验正式签名且拦截 `CN=Android Debug` 证书。
+   - `aapt2 dump badging` 校验 `arm64-v8a` 64 位架构、`targetSdkVersion >= 35`、`application-debuggable` 不存在，并打印权限清单。
+   - 遍历压缩包条目扫描，拦截 `TestPushReceiver`、`.p8`/`.keystore`/`.jks`/`fcm.json`/`.env` 等密钥文件（允许 `google-services.json`）以及内网/本地地址。
+   - 在真机实装 Release APK，确认冷启动正常、演示模式可用、不尝试连开发机 Metro。
 
 ### 阶段 D：Google Play Console 上架与封闭测试
 
@@ -152,27 +130,23 @@
 
 ---
 
-## 三、现有 `scripts/mobile/` 脚本盘点与缺口清单
+## 三、`scripts/mobile/` 脚本能力总览与剩余事项
 
-> 按本阶段要求，此处仅盘点现有脚本并列出缺口，**本次不新增或修改脚本**；以下缺口留待 E113.19.12 后续出包阶段统一补齐。
+### 1. 现有脚本总览
 
-### 1. 现有脚本盘点
-
-| 现有文件 | 当前用途 | 对正式上架的局限 |
+| 脚本文件 | 用途 | 状态 |
 |---|---|---|
-| `scripts/mobile/ios-release.mjs` | 在 Mac 上预构建并用 `Apple Development` 签名编译本地真机 / 模拟器 `Fuyu.app` 并直接安装运行 | 只走 `xcodebuild build`（输出 `.app`），**不支持** `archive`（`.xcarchive`）、`exportArchive`（App Store `.ipa`）、`Apple Distribution` 签名、同步递增 `buildNumber` 及上传 TestFlight |
-| `scripts/mobile/android-build.ps1` | 在 Windows（winrel）独立浅克隆 `origin/main` 到 `E:\fm` 并执行 Gradle 构建，默认 `assembleDebug` | 仅 Windows PowerShell；硬编码 `-PreactNativeArchitectures=x86_64`（仅模拟器）；**无** Release keystore 签名注入、**无** `bundleRelease`（AAB）产物输出与检查、**无** `FUYU_GOOGLE_SERVICES_FILE` 透传、**无** `apksigner verify` 校验 |
-| `scripts/mobile/android-emulator.ps1` | Windows 安卓模拟器启停与状态管理 | 仅开发测试用 |
+| `scripts/mobile/release-lib.mjs` | 单一版本源读写与构建号递增、ExportOptions 生成、iOS/Android 产物校验、密钥文件与内网地址扫描、Android 签名环境变量核查 | 已就绪（含单测 `tests/unit/mobile/mobile-release-scripts.test.mjs`） |
+| `scripts/mobile/ios-release.mjs` | 本地真机/模拟器 Release 包，以及 `--app-store` 一条命令归档 + 导出 `.ipa` + 全套产物检查 + `--dry-run` + 可选 `--upload` | 已就绪（`--dry-run` 已验；实机归档待账号与证书就位后由维护者执行） |
+| `scripts/mobile/android-release.mjs` & `android-release.ps1` | 一条命令编正式签名 APK + AAB（默认走 `pnpm heavy` 到 winrel）、`--dry-run`、交互/环境变量读签名、自动校验 64 位/targetSdk/非调试/签名/无泄露 | 已就绪（`--dry-run` 与单测已验；实签包待用户创建 keystore 后执行） |
+| `scripts/mobile/android-build.ps1` & `android-emulator.ps1` | Windows 安卓模拟器 Debug 调试构建与模拟器启停 | 仅开发测试用 |
 | `scripts/mobile/fake-desktop.mjs` & `fake-desktop/` | 本机假电脑测试桩 | 仅开发测试与走查用 |
-| `scripts/mobile/gen-licenses.mjs` | 生成手机端开源许可表 `licenses.generated.ts` | 构建前需手动记得运行，尚未纳入出包前自动核对 |
+| `scripts/mobile/gen-licenses.mjs` | 生成手机端开源许可表 `licenses.generated.ts` | 出包前运行一次确保与依赖一致 |
 | `scripts/mobile/push-swift-check.mjs` | Mac 本机核对 iOS 通知扩展 Swift 解密向量 | 仅加密自检用 |
 
-### 2. 上架出包缺失的脚本与配置能力（待后续阶段补齐）
+### 2. 仍待后续补齐的可选项
 
-| 优先级 | 缺失项 | 建议形态 | 必须完成的能力 |
-|---|---|---|---|
-| **P0** | **iOS TestFlight 归档与导出脚本** | 新增 `scripts/mobile/ios-testflight.mjs`（或为 `ios-release.mjs` 增加 `--archive` / `--export` 模式） | 1. 接收 `--build-number <整数>` 与 `--team <TeamID>`，同步写入主 App 与 `FuyuNotify` 扩展的 `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`。<br>2. 执行 `expo prebuild --clean` → `xcodebuild archive` → 校验 `main.jsbundle`、`PlugIns/FuyuNotify.appex`、`PrivacyInfo.xcprivacy` 与双端版本一致 → 生成临时 `ExportOptions.plist` 执行 `xcodebuild -exportArchive` 输出 `.ipa`。<br>3. 可选 `--upload` 参数通过环境变量中的 App Store Connect API Key 调用 `xcrun altool --upload-package`（无凭证时仅出 `.ipa` 并提示用 Transporter / Xcode Organizer 上传）。 |
-| **P0** | **Android 正式签名配置插件与出包脚本** | 1. 在 `src/mobile/` 新增 Expo config plugin 注入 `signingConfigs.release`（只读环境变量 / 本机 gitignored properties，绝不硬编码口令），并支持 `FUYU_ANDROID_VERSION_CODE` 注入 `android.versionCode`。<br>2. 新增跨平台 `scripts/mobile/android-release.mjs`（或在 `android-build.ps1` 外提供 release 模式）。 | 1. 支持 `--format aab \| apk \| both`（分别跑 `bundleRelease` / `assembleRelease`）。<br>2. 正式包默认使用真机 ABI `armeabi-v7a,arm64-v8a`（不再硬编码 `x86_64`）。<br>3. 从环境变量读取 keystore 路径、alias、密码与可选 `FUYU_GOOGLE_SERVICES_FILE`；缺签名环境变量时明确报错而非静默回退到 debug 签名。<br>4. 产物输出后自动调用 `apksigner verify` / `jarsigner -verify` 校验正式签名并打印 SHA-256 指纹、包体积与路径。 |
-| **P1** | **版本号与构建号统一读写入口** | `src/mobile/app.config.ts` 支持环境变量 `FUYU_IOS_BUILD_NUMBER`、`FUYU_ANDROID_VERSION_CODE`（以及决定后的 `ITSAppUsesNonExemptEncryption`、`supportsTablet`） | 避免每次出包手工改原生工程，确保 `expo prebuild --clean` 后配置零漂移、可重复出包。 |
-| **P1** | **上架前一键自检脚本** | 新增 `scripts/mobile/release-preflight.mjs` | 在出包前自动核查：`https://fuyu.ing/privacy` 返回 200、`licenses.generated.ts` 无过期差异、`src/mobile` typecheck 与单测通过、`NSPrivacyTracking === false`、无 `debug` 签名或未授权占位文案、提醒核对 `NSFaceIDUsageDescription` 与 `supportsTablet`。 |
-| **P2** | **EAS 配置（可选，按需）** | `src/mobile/eas.json` | 仅当维护者决定使用 Expo 云构建（免费档 15 次/月）替代本机 Xcode / Gradle 出包时再补；当前走纯本机出包无需引入 EAS 依赖。 |
+| 优先级 | 事项 | 说明 |
+|---|---|---|
+| **P1** | **上架前联网自检脚本（`release-preflight.mjs`）** | 可选补一条命令自动检查 `https://fuyu.ing/privacy` 返回 200、`licenses.generated.ts` 无差异、`NSFaceIDUsageDescription` 与 `supportsTablet` 决议状态。 |
+| **P2** | **EAS 配置（`src/mobile/eas.json`）** | 仅当未来改用 Expo 云构建替代本机 Xcode / winrel Gradle 时再补。 |

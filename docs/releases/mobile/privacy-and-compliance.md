@@ -12,9 +12,9 @@
 | 账号体系 | 无注册、无登录、无姓名/邮箱/手机号 | `src/mobile/src/core/identity.ts`（仅本地生成随机设备 id `m-<12 字节随机>` 与 P-256 密钥对） |
 | 业务数据传输 | 全部走 ECDH P-256 + HKDF-SHA256 + AES-256-GCM 端到端加密 | `packages/mobile-client/src/crypto.mjs`、`handshake.mjs`、`channel.mjs` |
 | 推送正文加密 | 电脑与手机各自派生内容密钥 `K`，AES-256-GCM 加密；服务器与 APNs/FCM 只看到固定兜底文案 + 密文信封 | `packages/mobile-client/src/push.mjs`、`src/mobile/targets/notify/PushCipher.swift`、`src/mobile/modules/fuyu-push/` |
-| 中继与推送网关可见数据 | 盲中继：随机 `roomId`、随机 `deviceId`、角色、帧时间/大小、IP；推送网关：房间号 16 字节 SHA-256 哈希、推送令牌、平台/环境/语言、电脑 id、消息类型（`alert`/`update`）、随机 `collapseId`、时间/密文大小、IP；**纯内存、零落盘、不打标识符日志** | `packages/mobile-relay/src/relay.mjs`、`rooms.mjs`、`pushGateway.mjs`、`pushGrant.mjs`、`rateLimit.mjs` |
+| 中继与推送网关可见数据 | 盲中继：随机 `roomId`、随机 `deviceId`、角色、帧时间/大小、IP（官方模式 IPv6 按 `/64` 归并，60 分钟空闲房自动回收，防重连按设备限流桶内存保留 2 分钟）；推送网关：房间号 16 字节 SHA-256 哈希、推送令牌（原值仅单次请求驻留内存；官方模式按令牌 SHA-256 哈希在内存记每日 300 条上限，最长保留 48 小时）、平台/环境/语言、电脑 id、消息类型（`alert`/`update`）、随机 `collapseId`、时间/密文大小、IP；**官方模式把已作废凭据的随机编号与到期时间写入 `0600` 文件（不含令牌、IP、房间号或内容，到期自动清理），反代 Caddy 日志已过滤删除客户端 IP 与请求路径**；自托管默认纯内存 | `packages/mobile-relay/src/relay.mjs`、`rooms.mjs`、`http.mjs`、`pushGateway.mjs`、`pushGrant.mjs`、`revokedStore.mjs`、`rateLimit.mjs`、`Caddyfile.official`、`OFFICIAL.md` |
 | 第三方统计 / 广告 / 崩溃 SDK | **无**。仅含 Expo / React Native 基础组件、本地加密库；安卓端仅在开启推送时含 `firebase-messaging`（不含 `firebase-analytics`） | `src/mobile/package.json`、`src/mobile/modules/fuyu-push/android/build.gradle` |
-| iOS 隐私清单 | `NSPrivacyTracking: false`；已声明 4 类 Required Reason API：`UserDefaults` (`CA92.1`)、`FileTimestamp` (`C617.1`, `0A2A.1`, `3B52.1`)、`SystemBootTime` (`35F9.1`)、`DiskSpace` (`E174.1`, `85F4.1`) | `src/mobile/app.config.ts:55-63` |
+| iOS 隐私清单 | `NSPrivacyTracking: false`；已声明 `NSPrivacyCollectedDataTypes`（仅 `NSPrivacyCollectedDataTypeDeviceID`：`Linked = false`、`Tracking = false`、`Purposes = [AppFunctionality]`，与下方商店隐私问卷保持一致）；已声明 4 类 Required Reason API：`UserDefaults` (`CA92.1`)、`FileTimestamp` (`C617.1`, `0A2A.1`, `3B52.1`)、`SystemBootTime` (`35F9.1`)、`DiskSpace` (`E174.1`, `85F4.1`) | `src/mobile/app.config.ts:55-76` |
 | 语音识别音频 | 优先设备端离线识别；若语言不支持离线，先弹同意框（`VoiceConsentModal`），用户同意后由系统框架直接发往 Apple（iOS）或 Google/系统服务（Android）；浮屿不保存也不经手音频 | `src/mobile/src/ui/session/speechNative.ts`、`VoiceConsentModal.tsx` |
 | 剪贴板敏感项 | 带 `masked` 标记的电脑剪贴板条目永不传给手机 | `docs/architecture/plugins/mobile-surface.md`（剪贴板适配器） |
 | 数据删除路径 | 手机内「取消配对」会调 `device.unpair` 通知电脑删记录并调网关 `/v1/push/revoke` 作废凭据；卸载 App / 清除存储清除全部本地密钥与偏好 | `src/mobile/src/core/pairStore.ts`、`src/mobile/app/(tabs)/settings.tsx`、`packages/mobile-relay/src/pushGateway.mjs` |
@@ -33,13 +33,13 @@
 
 | App Store 数据类型 | 是否勾选收集 | 用途（Purpose） | 是否关联身份（Linked to You） | 是否用于跟踪（Tracking） | 代码依据与说明 |
 |---|---|---|---|---|---|
-| **Identifiers → Device ID**（设备标识符） | **是**（仅在启用官方中继或官方推送网关时；纯直连/自托管可不选） | **App Functionality**（应用功能） | **否（No）** | **否（No）** | `packages/mobile-relay/src/pushGateway.mjs`、`rooms.mjs`：推送登记与转发经手 APNs 设备令牌及随机 `desktopId`/`deviceId`，无账号、不关联真实身份、仅存内存不落盘，不用于广告或跟踪。 |
+| **Identifiers → Device ID**（设备标识符） | **是**（与 `src/mobile/app.config.ts` 中 `NSPrivacyCollectedDataTypes` 保持一致） | **App Functionality**（应用功能） | **否（No）** | **否（No）** | `packages/mobile-relay/src/pushGateway.mjs`、`rooms.mjs`、`src/mobile/app.config.ts`：启用官方推送网关或官方中继时，服务器会经手 APNs 设备令牌（及按令牌 SHA-256 哈希的每日限流计数）与随机 `desktopId`/`deviceId`；无账号、不关联真实身份、原始令牌不落盘、不用于广告或跟踪。 |
 | **User Content**（会话、消息、照片/视频、文件、音频、剪贴板等） | **否** | — | — | — | `packages/mobile-client/src/handshake.mjs`、`crypto.mjs`：全部端到端加密且仅在用户自己的手机与电脑间流转，官方服务器不可解密也不保存。语音识别若走云端系由系统 `SFSpeechRecognizer` 经用户明确同意后直接交由 Apple 处理，不经过浮屿服务器（`speechNative.ts`）。 |
 | **Diagnostics**（崩溃日志、性能数据） | **否** | — | — | — | `src/mobile/package.json`：无任何崩溃上报或性能遥测 SDK。诊断页 `app/diagnostics.tsx` 仅本机展示，不上报。 |
 | **Usage Data**（产品交互、广告数据） | **否** | — | — | — | `src/mobile/package.json`：无任何埋点或广告 SDK；`NSPrivacyTracking: false`。 |
 | **Contact Info / Financial / Location / Health / Contacts / Browsing / Search / Sensitive Info** | **否** | — | — | — | 全仓未采集以上任何数据；不读取通讯录、精确定位或支付信息。关于客户端 IP：仅在内存中用于 60 秒滑动窗口限流（`rateLimit.mjs`），不用于定位推断、不落盘、不关联用户。 |
 
-> **审前自检提醒**：`src/mobile/app.config.ts` 的 `privacyManifests` 尚未声明 `NSPrivacyCollectedDataTypes`。若在 App Store Connect 中选了「收集 Device ID」，需确保 App Store Connect 问卷与 `PrivacyInfo.xcprivacy` 保持一致（或若官方托管节点尚未启用且全部走直连/自托管，两边统一为不收集）。
+> **清单一致性说明**：`src/mobile/app.config.ts` 已同步配置 `NSPrivacyCollectedDataTypes`（`NSPrivacyCollectedDataTypeDeviceID`、`Linked: false`、`Tracking: false`、`Purposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]`），与上表保持逐项一致。官方托管模式中唯一写入磁盘的状态文件（`FUYU_PUSH_REVOKED_FILE`）仅存 12 字节随机凭据编号与到期时间，不含令牌、IP、房间号或内容，不新增可识别数据类型。客户端 IP（官方模式 IPv6 按 `/64` 归并）仅驻留内存约 2 分钟用于限流，且官方 Caddy 已过滤访问日志中的 IP 与路径（`packages/mobile-relay/Caddyfile.official`）。
 
 ---
 
@@ -57,7 +57,7 @@
 
 | Google Play 数据类别 | 收集（Collected） | 分享（Shared） | 临时处理（Processed ephemerally） | 是否必选（Required / Optional） | 用途（Purpose） | 代码依据 |
 |---|---|---|---|---|---|---|
-| **Device or other IDs**（FCM 推送令牌、随机设备 ID） | **是** | **否** | **是**（网关仅在单请求处理与 2 分钟内存限流窗口内使用，不写入数据库或磁盘） | **可选（Users can choose）**（不开启锁屏推送、或仅使用局域网直连 / 自托管中继时不向官方发送） | **App functionality**（应用功能）、**Fraud prevention, security, and compliance**（按 IP/设备限流防滥用） | `packages/mobile-relay/src/pushGateway.mjs`、`rateLimit.mjs`、`src/mobile/app/notifications.tsx` |
+| **Device or other IDs**（FCM 推送令牌、随机设备 ID） | **是** | **否** | **是**（原始令牌仅单次请求驻留内存；按令牌 SHA-256 哈希的每日限流桶仅存内存最多 48 小时；磁盘作废文件仅存 12 字节随机凭据编号与到期时间，不含令牌或 IP） | **可选（Users can choose）**（不开启锁屏推送、或仅使用局域网直连 / 自托管中继时不向官方发送） | **App functionality**（应用功能）、**Fraud prevention, security, and compliance**（按 IP/设备限流防滥用） | `packages/mobile-relay/src/pushGateway.mjs`、`revokedStore.mjs`、`rateLimit.mjs`、`src/mobile/app/notifications.tsx` |
 | **Messages / Photos & videos / Files & docs / Audio** | **否** | **否** | — | — | — | 全部在用户手机与自己电脑之间端到端加密直传或盲转发，官方不可读也不保存；在线语音识别需用户明确同意后由系统语音服务处理（`VoiceConsentModal.tsx`） |
 | **App activity / App info & performance / Personal info / Financial / Location / Contacts** | **否** | **否** | — | — | — | `src/mobile/package.json` 无统计、广告、崩溃上报或定位 SDK |
 

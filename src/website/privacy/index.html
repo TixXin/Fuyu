@@ -34,8 +34,8 @@
       <main style="max-width:800px;margin:48px auto;padding:0 20px;font-family:sans-serif;color:#f5f5f7;background:#000;line-height:1.7">
         <h1>隐私政策 · 浮屿 Fuyu / Privacy Policy · Fuyu</h1>
         <p>生效日期 / Effective: 2026-12-13</p>
-        <p>浮屿手机 App 与你自己的电脑之间的会话、审批、待办、剪贴板、文件与桌面画面全部采用端到端加密（ECDH P-256 + AES-256-GCM），官方服务器不保存任何内容。中继与推送网关仅在内存中处理限流与投递所需的元数据（随机房间号或房间哈希、电脑 id、推送令牌、时间、大小与 IP），不写盘。无广告、无第三方统计、不跟踪。联系与反馈请前往 https://github.com/TixXin/fuyu/issues 。</p>
-        <p>All sessions, approvals, todos, clipboard items, files, and desktop views are end-to-end encrypted (ECDH P-256 + AES-256-GCM) between your phone and your own computer; official servers never store content. Relay and push gateways process only minimal routing and rate-limit metadata in memory (random room ID or room hash, computer ID, push token, timestamp, size, IP) with zero disk persistence. No ads, no third-party analytics, no tracking. Contact: https://github.com/TixXin/fuyu/issues.</p>
+        <p>浮屿手机 App 与你自己的电脑之间的会话、审批、待办、剪贴板、文件与桌面画面全部采用端到端加密（ECDH P-256 + AES-256-GCM），官方服务器不保存任何内容。中继与推送网关仅在内存中处理限流与投递所需的元数据（随机房间号或房间哈希、电脑 id、推送令牌及令牌哈希、时间、大小与 IP，官方模式 IPv6 按 /64 归并且反代访问日志去除 IP 与路径），官方模式仅将已作废凭据的随机编号和到期时间写入 0600 文件直至过期（不含令牌、IP、房间号或任何内容）。无广告、无第三方统计、不跟踪。联系与反馈请前往 https://github.com/TixXin/fuyu/issues 。</p>
+        <p>All sessions, approvals, todos, clipboard items, files, and desktop views are end-to-end encrypted (ECDH P-256 + AES-256-GCM) between your phone and your own computer; official servers never store content. Relay and push gateways handle routing and rate-limit metadata in memory (random room ID or room hash, computer ID, push token and token hash, timestamp, size, and IP—with IPv6 grouped by /64 and official proxy access logs stripping IPs and paths); official mode persists only revoked grant random IDs and expiry timestamps in a 0600 file until expiration (no tokens, IPs, rooms, or content). No ads, no third-party analytics, no tracking. Contact: https://github.com/TixXin/fuyu/issues.</p>
       </main>
     </noscript>
     <script type="module" src="/src/privacyMain.tsx"></script>

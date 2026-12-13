@@ -54,6 +54,9 @@ export interface PrivacyContent {
       relayRows: PrivacyTableRow[];
       pushHeading: string;
       pushRows: PrivacyTableRow[];
+      modesHeading: string;
+      modesHeaders: [string, string, string];
+      modesRows: PrivacyTableRow[];
       proxyNote: string;
     };
     permissions: {

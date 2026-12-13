@@ -34,14 +34,14 @@
 | 建议分类 | — | — | — | 主分类：效率（Productivity）；副分类：开发者工具（Developer Tools） |
 | 建议年龄分级 | — | — | — | 4+（无受限内容） |
 
-### 2. 中文完整描述（App Store / Google Play 上限 4000 字符，当前 701 字符）
+### 2. 中文完整描述（App Store / Google Play 上限 4000 字符，当前 705 字符）
 
 ```text
 浮屿（Fuyu）是开源桌面效率工具「浮屿」的官方配套手机 App，让你离开工位时也能安全查看并操作自己电脑上的工作流。
 
 【核心功能】
 • AI 会话与实时进度：随时查看电脑上正在运行的本地编程助手会话，支持 Markdown、代码块、工具调用记录、查看完整输出、翻看更早消息、语音或文字续发消息，以及一键停止当前任务。
-• 清晰可控的操作审批：当电脑上的工具请求执行命令或修改文件时，手机上完整展示命令全文与代码改动差异，长命令需展开全文后才能批准，支持单次允许、按本会话范围允许（需在电脑端开启）或附言拒绝。
+• 清晰可控的操作审批：当电脑上的工具请求执行命令或修改文件时，手机上完整展示命令全文与代码改动差异，长命令需展开全文后才能批准，支持单次允许、可以按会话放行一部分操作（需在电脑上开启）或附言拒绝。
 • 电脑工具箱与双向剪贴板：与电脑同步待办事项；双向收发剪贴板文字与图片（敏感密码条目自动过滤不传）；在手机与电脑文件架之间互传照片和文件；远程控制媒体播放、音量、亮度、防休眠、计时器、快捷动作与插件卡片；支持按需查看电脑窗口快照（受保护应用自动屏蔽）。
 • 多电脑管理：可同时配对多台电脑，在线状态与待处理事项一目了然。
 
@@ -84,14 +84,14 @@
 | Suggested Categories | — | — | — | Primary: Productivity; Secondary: Developer Tools |
 | Suggested Age Rating | — | — | — | 4+ |
 
-### 2. English Description (Apple / Google Play Limit 4,000 chars, Current 2,015 chars)
+### 2. English Description (Apple / Google Play Limit 4,000 chars, Current 2,030 chars)
 
 ```text
 Fuyu is the open-source mobile companion for the Fuyu desktop app, letting you stay on top of your computer's AI coding sessions, approvals, and daily utilities when you step away from your desk.
 
 KEY FEATURES
 • Live AI Sessions: Browse active sessions running on your computer with Markdown, syntax-styled code blocks, collapsible tool cards, full tool output viewing, paged history loading, text or voice follow-ups, and one-tap stop.
-• Safe Approvals: Review full shell commands and color-coded file diffs before approving. Long commands require expanding the full text before unlocking approval. Approve once, allow within a scoped session (when enabled on your computer), or deny with a note.
+• Safe Approvals: Review full shell commands and color-coded file diffs before approving. Long commands require expanding the full text before unlocking approval. Approve once, optionally allow part of a session's actions (when enabled on your computer), or deny with a note.
 • Computer Controls & Clipboard: Sync todos with your desktop island; copy and send text or images via bidirectional clipboard (sensitive entries like passwords are never sent); move photos and files to and from your computer's File shelf; control media playback, volume, brightness, keep-awake, timers, actions, and plugin cards; inspect on-demand Desktop view snapshots (protected apps are automatically restricted).
 • Multi-Computer Support: Pair multiple computers and monitor online status and waiting approvals in one place.
 
@@ -131,11 +131,11 @@ Initial release of the Fuyu mobile companion:
 
 ## 五、App Store 审核备注（Review Notes，中英文）
 
-> 以下路线取自演示模式交付报告并已逐项对照 `src/mobile/src/core/demo/fixtures{Zh,En}.ts` 与 `src/mobile/src/i18n/{demo,launch,approval,approvals,session,files,desktop}{Zh,En}.ts` 源码中的真实按钮文案核实修正（例如英文按钮实际为 `"See all to approve"`、`"View full output"`、`"Allow for session"`）。
+> 以下路线取自演示模式交付报告并已逐项对照 `src/mobile/src/core/demo/fixtures{Zh,En}.ts` 与 `src/mobile/src/i18n/{demo,launch,approval,approvals,session,files,desktop}{Zh,En}.ts` 源码中的真实按钮文案核实修正（例如英文按钮实际为 `"See all to approve"`、`"View full output"`）。
 >
 > App Store Connect 的「Sign-in required」选项应取消勾选（本应用无账号体系）；若平台仍需填写说明，请粘贴下方英文版（面向中文审核团队可附中文版）。
 
-### 中文版（供审核备注 / TestFlight 内测说明，App Store 上限 4000 字符，当前 1064 字符）
+### 中文版（供审核备注 / TestFlight 内测说明，App Store 上限 4000 字符，当前 1076 字符）
 
 ```text
 本应用无需注册账号，审核时也不需要安装电脑端软件或连接任何真实电脑。请使用内置的完全离线「演示模式」体验全部主要功能：
@@ -156,7 +156,7 @@ Initial release of the Fuyu mobile companion:
 4. 体验审批安全门禁与裁决：
    切换到「审批」标签页（或点击会话内审批卡）：
    - 长命令审批（Bash）：默认按钮为「看全文再批准」，展开完整命令后才解锁批准。
-   - 改文件审批（Edit）：展示红绿代码差异，支持「允许一次」、「本会话都允许」（带二次确认弹框）或拒绝。
+   - 改文件审批（Edit）：展示红绿代码差异，支持单次允许或拒绝（在电脑上开启会话级放行后，也可经二次确认按会话放行一部分操作）。
    - 提问卡（AskUserQuestion）：只读提示，引导回到电脑回答。
    批准或拒绝后，审批列表、底栏角标与首页会话状态会即时更新。
 
@@ -171,7 +171,7 @@ Initial release of the Fuyu mobile companion:
    在「设置 › 语言」可在中英文间实时切换；点击顶部横幅的「退出」（或「设置 › 演示模式 › 退出演示模式」）即可干净返回未配对首页。
 ```
 
-### English Version (Paste into App Store Connect Review Notes, Limit 4,000 chars, Current 2,904 chars)
+### English Version (Paste into App Store Connect Review Notes, Limit 4,000 chars, Current 2,966 chars)
 
 ```text
 No user account, desktop installation, or external server is required to review this app. Please use the built-in offline Demo Mode to test all core features with bundled sample data:
@@ -192,7 +192,7 @@ No user account, desktop installation, or external server is required to review 
 4. Test Approvals & Safety Gates:
    Open the Approvals tab (or use inline cards inside the session):
    - Multi-line Bash command: approval is locked behind “See all to approve” until the full command is expanded.
-   - File edit diff (Edit): shows color-coded diff lines and supports “Allow once”, “Allow for session” (with a confirmation sheet showing the scope), or Deny.
+   - File edit diff (Edit): shows color-coded diff lines and supports approving once or denying (when session-level allow is enabled on the computer, a confirmation prompt also lets you allow part of a session's actions).
    - Question card (AskUserQuestion): read-only prompt explaining that answers are entered on the computer.
    Approving or denying immediately updates the list, tab badge, and session status.
 
