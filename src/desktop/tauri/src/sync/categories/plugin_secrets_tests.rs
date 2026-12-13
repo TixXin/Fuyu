@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::BTreeMap, fs, path::Path, rc::Rc};
+use std::{cell::RefCell, collections::BTreeMap, fs, path::{Path, PathBuf}, rc::Rc};
 
 use super::{entry_id, PluginSecrets};
 use crate::{
@@ -14,10 +14,16 @@ use crate::{
         },
         layout::DeviceInfo,
         round::{Clockwork, Options, Outcome, Round, RoundResult},
-        test_devices::temp,
         Clock, Hlc,
     },
 };
+
+fn temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu-sync2-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
 
 #[derive(Default)]
 struct MemVault(RefCell<BTreeMap<(String, String), String>>);

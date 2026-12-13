@@ -78,6 +78,12 @@ impl RateLimiter {
     }
 }
 
+impl Default for RateLimiter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub fn parse_retry_after(header: Option<&str>) -> Option<Duration> {
     let secs: u64 = header?.trim().parse().ok()?;
     Some(Duration::from_secs(secs))
