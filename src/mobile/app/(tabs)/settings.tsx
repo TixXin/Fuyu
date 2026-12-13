@@ -10,6 +10,7 @@ import { useTheme } from "../../src/theme/useTheme.ts";
 import { Icon } from "../../src/ui/Icon.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../src/ui/settings/aboutLinks.ts";
+import { BiometricApprovalCard } from "../../src/ui/settings/BiometricApprovalCard.tsx";
 import { confirmUnpair } from "../../src/ui/settings/confirmUnpair.ts";
 import { JellyLookCard } from "../../src/ui/settings/JellyLookCard.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
@@ -142,6 +143,7 @@ export default function SettingsScreen() {
         ) : (
           <LinkModeCard />
         )}
+        <BiometricApprovalCard />
         <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
         <JellyLookCard />
         <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>

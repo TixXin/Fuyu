@@ -4,4 +4,13 @@ export const a11yZh = {
   relayErrDevicesTitle: "同时连接的设备太多",
   relayErrDevices: "这台电脑或手机同时挂着太多连接。先关掉其他没在用的手机或网页窗口，再点重连。",
   relayErrIdleTitle: "连接长时间未活动",
+  biometricSection: "安全",
+  biometricTitle: "批准前用面容 ID / 指纹确认",
+  biometricHint: "只在点批准时确认是你本人，60 秒内不重复问，切到后台立刻失效；拒绝和停止不用验证。",
+  biometricDemoHint: "演示模式不触发真实面容或指纹验证。",
+  biometricNoHardware: "这台设备不支持面容 ID 或指纹，无法开启此开关。",
+  biometricNotEnrolled: "手机还没设置面容 ID 或指纹。先在系统设置里录入后，再回来开启。",
+  biometricPromptApprove: "确认是你本人，再批准电脑上的操作",
+  biometricPromptEnable: "验证本人身份以开启批准前确认",
+  biometricPromptDisable: "验证本人身份以关闭批准前确认",
 };

@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { biometricApproval } from "../src/core/biometricAuth.ts";
 import { connection } from "../src/core/connection.ts";
 import { useConnection } from "../src/core/useConnection.ts";
 import { watchNetwork } from "../src/core/network.ts";
@@ -28,7 +29,11 @@ export default function RootLayout() {
   useEffect(() => {
     void connection.load().then(() => pushController.start()).catch(() => undefined);
     startSendQueue();
-    const subscription = AppState.addEventListener("change", (state) => connection.setActive(state === "active"));
+    const subscription = AppState.addEventListener("change", (state) => {
+      const active = state === "active";
+      if (!active) biometricApproval.invalidate();
+      connection.setActive(active);
+    });
     const stopNetwork = watchNetwork((network) => connection.setNetwork(network));
     return () => {
       subscription.remove();
