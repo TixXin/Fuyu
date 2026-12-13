@@ -199,6 +199,7 @@ async function runChecks() {
     await checkPluginTimers();
     await checkBreakReminders();
     await checkTimedTodoReminderComplete();
+    await checkKernelReminderActions();
     await checkLayouts();
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
@@ -338,6 +339,28 @@ async function checkTimedTodoReminderComplete() {
     "Completing the second kernel-owned todo reminder sends complete to the kernel",
   );
   check(!document.querySelector(".reminder-notice"), "Completing the last reminder clears the bar");
+}
+
+async function checkKernelReminderActions() {
+  const cases = [
+    ["update:beta:9.9.9", "前往设置"],
+    ["messages.health.mail:1", "前往设置"],
+    ["agent-quota:claude:five-hour", "完成"],
+    ["agent-reset:event-1", "完成"],
+    ["agent-hooks:claude", "完成"],
+  ];
+  for (const [id, label] of cases) {
+    await act(async () => {
+      await reminders.answer("push_island_reminder", {
+        reminder: { id, source: "kernel", icon: "bell", title: id, detail: "内核提醒", snoozable: false, completable: true, ownerSnoozes: false },
+      });
+    });
+    for (let tries = 0; tries < 20 && !document.querySelector(".reminder-notice"); tries += 1) await wait(20);
+    await click(button(label, document.querySelector<HTMLElement>(".reminder-bar")!));
+    const action = reminderActions[reminderActions.length - 1];
+    check(action?.id === id && action?.action === "complete", `The kernel-owned ${id} reminder keeps its action button on the island`);
+    check(!document.querySelector(".reminder-notice"), `…and acting on ${id} clears it`);
+  }
 }
 
 async function checkLayouts() {
