@@ -73,9 +73,14 @@ export function appendBlocks(state, sessionId, role, blocks, id) {
   return message;
 }
 
-function tail(state, { sessionId, limit: asked = 50, cursor }) {
+function tail(state, { sessionId, limit: asked = 50, cursor, before }) {
   const list = transcriptOf(state, sessionId);
   const limit = Math.min(200, Math.max(1, asked));
+  if (before !== undefined) {
+    const older = list.filter((message) => message.seq < Number(before));
+    const messages = older.slice(-limit);
+    return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : null, hasMore: older.length > messages.length };
+  }
   if (cursor === undefined) {
     const messages = list.slice(-limit);
     return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : null, hasMore: list.length > messages.length };
@@ -93,7 +98,7 @@ export function createHandlers(state, events) {
   const todos = (date) => ({ date: date ?? day(), todos: !date || date === day() ? state.todos : [], activeTodoId: null });
 
   const handlers = {
-    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort() }),
+    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(), features: state.scenario === "old" ? [] : ["transcript.before", "transcript.stream"] }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
