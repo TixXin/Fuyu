@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use super::{allowed_window_label, build_snapshot, execute_trim, ProtectionReason};
-use crate::platform::memory_processes::{RawProcess, WindowProtection};
+use fuyu_platform::platform::memory_processes::{RawProcess, WindowProtection};
 
 const MB: u64 = 1024 * 1024;
 

@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-pub(crate) type Counters = HashMap<String, (u64, u64)>;
+pub type Counters = HashMap<String, (u64, u64)>;
 
 const U32_SPAN: u64 = 1 << 32;
 
-pub(crate) fn cpu_share(before: (u64, u64), after: (u64, u64)) -> Option<f32> {
+pub fn cpu_share(before: (u64, u64), after: (u64, u64)) -> Option<f32> {
     let busy = after.0.checked_sub(before.0)?;
     let total = after.1.checked_sub(before.1)?;
     (total > 0).then(|| (busy as f64 / total as f64).clamp(0.0, 1.0) as f32)
@@ -20,7 +20,7 @@ fn grew(before: u64, after: u64) -> u64 {
     }
 }
 
-pub(crate) fn network_rate(before: &Counters, after: &Counters, seconds: f64) -> Option<(f64, f64)> {
+pub fn network_rate(before: &Counters, after: &Counters, seconds: f64) -> Option<(f64, f64)> {
     if seconds <= 0.0 {
         return None;
     }

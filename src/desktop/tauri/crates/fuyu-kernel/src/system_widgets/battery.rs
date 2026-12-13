@@ -5,7 +5,7 @@ use std::{
 
 use serde::Serialize;
 
-use crate::platform::power::PowerSource;
+use fuyu_platform::platform::power::PowerSource;
 
 const MAX_SAMPLE_GAP: Duration = Duration::from_secs(10 * 60);
 const MIN_RATE_SPAN: Duration = Duration::from_secs(30);
@@ -13,7 +13,7 @@ const MAX_ESTIMATE_MINUTES: u32 = 48 * 60;
 const MIN_RATE_MW: f64 = 100.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Battery {
     pub level: Option<u8>,
@@ -29,23 +29,23 @@ pub struct Battery {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Anchor {
-    pub(crate) at: Instant,
-    pub(crate) plugged_in: bool,
-    pub(crate) charging: bool,
-    pub(crate) current_mwh: Option<u32>,
-    pub(crate) level: Option<u8>,
+pub struct Anchor {
+    pub at: Instant,
+    pub plugged_in: bool,
+    pub charging: bool,
+    pub current_mwh: Option<u32>,
+    pub level: Option<u8>,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Estimator {
+pub struct Estimator {
     anchor: Option<Anchor>,
     measured_discharge_mw: Option<f64>,
     measured_charge_mw: Option<f64>,
 }
 
 impl Estimator {
-    pub(crate) fn update(&mut self, source: PowerSource, now: Instant) -> Battery {
+    pub fn update(&mut self, source: PowerSource, now: Instant) -> Battery {
         if let Some(prev) = self.anchor {
             let span = now.saturating_duration_since(prev.at);
             if span > MAX_SAMPLE_GAP || prev.plugged_in != source.plugged_in || prev.charging != source.charging {
@@ -148,7 +148,7 @@ fn clamp_minutes(minutes: f64) -> Option<u32> {
     (1..=MAX_ESTIMATE_MINUTES).contains(&rounded).then_some(rounded)
 }
 
-pub(crate) fn health_of(full_mwh: Option<u32>, design_mwh: Option<u32>) -> Option<u8> {
+pub fn health_of(full_mwh: Option<u32>, design_mwh: Option<u32>) -> Option<u8> {
     let (full, design) = (full_mwh?, design_mwh?);
     if full == 0 || design == 0 {
         return None;
@@ -200,7 +200,7 @@ fn estimate_time_to_full(source: &PowerSource, measured_charge_mw: Option<f64>) 
 
 static ESTIMATOR: Mutex<Option<Estimator>> = Mutex::new(None);
 
-pub(crate) fn evaluate(source: PowerSource) -> Battery {
+pub fn evaluate(source: PowerSource) -> Battery {
     let mut guard = ESTIMATOR.lock().unwrap_or_else(PoisonError::into_inner);
     guard.get_or_insert_with(Estimator::default).update(source, Instant::now())
 }

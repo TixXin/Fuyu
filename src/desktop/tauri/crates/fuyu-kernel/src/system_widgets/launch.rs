@@ -1,6 +1,19 @@
 use std::{ffi::OsString, process::Command};
 
-use crate::system::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(not(windows))]
+trait CommandExt {
+    fn creation_flags(&mut self, flags: u32) -> &mut Self;
+}
+
+#[cfg(not(windows))]
+impl CommandExt for Command {
+    fn creation_flags(&mut self, _flags: u32) -> &mut Self {
+        self
+    }
+}
 
 #[cfg_attr(not(windows), allow(dead_code))]
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
@@ -43,11 +56,11 @@ fn programs(target: &str) -> Option<Vec<Program>> {
     })
 }
 
-pub(crate) fn is_target(target: &str) -> bool {
+pub fn is_target(target: &str) -> bool {
     programs(target).is_some()
 }
 
-pub(crate) fn launch(target: &str) -> Result<(), String> {
+pub fn launch(target: &str) -> Result<(), String> {
     let mut last = String::from("no program");
     for candidate in programs(target).unwrap_or_default() {
         match Command::new(candidate.path).args(&candidate.args).creation_flags(candidate.flags).spawn() {

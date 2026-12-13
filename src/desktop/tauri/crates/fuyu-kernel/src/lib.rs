@@ -31,6 +31,7 @@ pub mod settings;
 pub mod settings_file;
 pub mod startup_trace;
 pub mod sync;
+pub mod system_widgets;
 pub mod toast_notifications;
 pub mod todos;
 #[cfg(windows)]

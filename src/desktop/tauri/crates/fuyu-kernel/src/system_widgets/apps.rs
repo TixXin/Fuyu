@@ -4,7 +4,7 @@ use base64::{engine::general_purpose, Engine as _};
 use image::{ImageFormat, RgbaImage};
 use serde::Serialize;
 
-use crate::platform;
+use fuyu_platform::platform;
 
 #[cfg(not(target_os = "macos"))]
 const APP_EXTENSIONS: &[&str] = &["exe", "lnk"];
@@ -23,7 +23,7 @@ fn extension(path: &Path) -> Option<String> {
     path.extension().and_then(|extension| extension.to_str()).map(str::to_ascii_lowercase)
 }
 
-pub(crate) fn is_app(path: &str) -> bool {
+pub fn is_app(path: &str) -> bool {
     let path = Path::new(path);
     let Some(extension) = extension(path) else {
         return false;
@@ -64,7 +64,7 @@ fn icon_url(path: &str) -> Option<String> {
     Some(format!("data:image/png;base64,{}", general_purpose::STANDARD.encode(png.into_inner())))
 }
 
-pub(crate) fn info(path: &str) -> Option<QuickAppInfo> {
+pub fn info(path: &str) -> Option<QuickAppInfo> {
     is_app(path).then(|| QuickAppInfo {
         path: path.to_owned(),
         name: name_of(Path::new(path)),
