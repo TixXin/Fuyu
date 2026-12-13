@@ -12,6 +12,7 @@ pub mod locale;
 pub mod mcp_client;
 pub mod notice_pause;
 pub mod notification_diagnostics;
+pub mod ocr_language;
 pub mod outlet;
 pub mod phone_push;
 pub mod reminders;

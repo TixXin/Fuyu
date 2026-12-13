@@ -1,6 +1,5 @@
 use super::merge::{is_latin_line, merge, wants_latin, ReadLine};
-use super::{latin_recognizer, reads_cjk, status, Recognizer, Recognizers};
-use crate::platform::ocr::OcrWord;
+use super::{latin_recognizer, reads_cjk, status, OcrWord, Recognizer, Recognizers};
 
 const ROW: f32 = 30.0;
 

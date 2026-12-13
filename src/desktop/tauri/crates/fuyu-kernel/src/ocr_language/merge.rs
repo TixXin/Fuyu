@@ -1,14 +1,14 @@
 use serde::{Deserialize, Serialize};
 
-use crate::platform::ocr::OcrWord;
+use super::OcrWord;
 
 const MIN_LATIN_LETTERS: usize = 2;
 const SAME_ROW: f32 = 0.5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ReadLine {
-    pub(crate) text: String,
-    pub(crate) words: Vec<OcrWord>,
+pub struct ReadLine {
+    pub text: String,
+    pub words: Vec<OcrWord>,
 }
 
 #[derive(Clone, Copy)]
@@ -31,11 +31,11 @@ fn has_cjk(text: &str) -> bool {
     text.chars().any(is_cjk_letter)
 }
 
-pub(crate) fn is_latin_line(text: &str) -> bool {
+pub fn is_latin_line(text: &str) -> bool {
     !has_cjk(text) && text.chars().filter(|c| is_latin_letter(*c)).count() >= MIN_LATIN_LETTERS
 }
 
-pub(crate) fn wants_latin(engine: &str, lines: &[ReadLine]) -> bool {
+pub fn wants_latin(engine: &str, lines: &[ReadLine]) -> bool {
     super::reads_cjk(engine) && lines.iter().any(|line| is_latin_line(&line.text))
 }
 
@@ -79,7 +79,7 @@ fn clear_of(line: ReadLine, taken: &[Bounds]) -> Option<ReadLine> {
     Some(ReadLine { text, words })
 }
 
-pub(crate) fn merge(first: Vec<ReadLine>, latin: Vec<ReadLine>) -> Vec<ReadLine> {
+pub fn merge(first: Vec<ReadLine>, latin: Vec<ReadLine>) -> Vec<ReadLine> {
     let mixed = first.iter().any(|line| has_cjk(&line.text));
     let kept: Vec<Bounds> = first.iter().filter(|line| has_cjk(&line.text)).filter_map(|line| bounds(&line.words)).collect();
     let open: Vec<Bounds> = first.iter().filter(|line| !has_cjk(&line.text)).filter_map(|line| bounds(&line.words)).collect();

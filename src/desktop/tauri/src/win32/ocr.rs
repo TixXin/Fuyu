@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use windows::{
     core::HSTRING,
     Globalization::Language,
@@ -8,20 +7,12 @@ use windows::{
 };
 
 use super::{com::WinRtApartment, ocr_worker::Mode};
+pub(crate) use crate::ocr_language::OcrWord;
 use crate::ocr_language::{
     latin_recognizer,
     merge::{merge, wants_latin, ReadLine},
     Recognizer, Recognizers,
 };
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct OcrWord {
-    pub(crate) text: String,
-    pub(crate) x: f32,
-    pub(crate) y: f32,
-    pub(crate) width: f32,
-    pub(crate) height: f32,
-}
 
 pub(crate) fn recognize(width: u32, height: u32, rgba: &[u8]) -> Option<String> {
     super::ocr_worker::ask(Mode::Text, width, height, rgba).flatten()
