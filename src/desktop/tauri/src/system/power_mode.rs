@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Emitter};
 
 pub(crate) use fuyu_kernel::system::power_mode::{
-    host_payload, on_change, runtime_state, PowerRuntimeState, WakeGuard, SYSTEM_LOW_POWER_EVENT,
+    host_payload, on_change, runtime_state, PowerRuntimeState, SYSTEM_LOW_POWER_EVENT,
 };
 pub use fuyu_kernel::system::power_mode::PowerMode;
 

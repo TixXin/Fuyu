@@ -4,8 +4,10 @@ use crate::user_error::UserError;
 
 pub(crate) use fuyu_kernel::system::proxy::{
     apply_reqwest, connect_fault, connect_tcp_traced, effective_proxy_url, host_payload, proxy_url, reqwest_proxy,
-    should_use_proxy_for, tunnel, ConnectError, ConnectFault,
+    should_use_proxy_for, ConnectError, ConnectFault,
 };
+#[cfg(test)]
+pub(crate) use fuyu_kernel::system::proxy::tunnel;
 pub use fuyu_kernel::system::proxy::{NetworkProxyTestResult, NetworkProxyView, SaveNetworkProxyInput};
 
 #[cfg(windows)]
