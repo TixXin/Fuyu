@@ -55,5 +55,6 @@ pub mod todos;
 #[cfg(windows)]
 pub mod wallpaper;
 pub mod ui_language;
+pub mod uninstall_cleanup;
 pub mod translation;
 pub mod voice_input;
