@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-pub(crate) const FILE_NAME: &str = "webview-gpu.json";
+pub(crate) const FILE_NAME: &str = fuyu_kernel::home_dir::WEBVIEW_GPU_FILE;
 const ENV_GPU_MODE: &str = "FUYU_GPU_MODE";
 #[cfg(windows)]
 const WEBVIEW2_ARGS_ENV: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";

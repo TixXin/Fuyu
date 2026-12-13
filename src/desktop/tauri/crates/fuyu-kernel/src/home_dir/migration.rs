@@ -6,14 +6,15 @@ use std::{
 };
 
 use crate::rename_migration::data_dirs::copy_tree;
+use fuyu_base::home_dir::{allows_auto_hooks, current, default_home, source, Source, POINTER_FILE};
 
-pub(crate) const STATE_FILE: &str = "home-migration.json";
-pub(crate) const TODO_DIR: &str = "todo";
+pub const STATE_FILE: &str = "home-migration.json";
+pub const TODO_DIR: &str = "todo";
 const DATA_MARKERS: [&str; 3] = ["todos.json", "settings.json", "plugins"];
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
-pub(crate) struct State {
+pub struct State {
     pub from: Option<String>,
     pub at: u64,
     pub hooks: bool,
@@ -25,16 +26,16 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0)
 }
 
-pub(crate) fn hooks_point_elsewhere(state: &State, home: &Path, default_home: Option<&Path>) -> bool {
+pub fn hooks_point_elsewhere(state: &State, home: &Path, default_home: Option<&Path>) -> bool {
     let recorded = state.hooks_home.as_deref().map(PathBuf::from).or_else(|| default_home.map(Path::to_path_buf));
     recorded.as_deref() != Some(home)
 }
 
-pub(crate) fn has_island_data(dir: &Path) -> bool {
+pub fn has_island_data(dir: &Path) -> bool {
     DATA_MARKERS.iter().any(|name| dir.join(name).exists())
 }
 
-pub(crate) fn write_state(dir: &Path, state: &State) -> io::Result<()> {
+pub fn write_state(dir: &Path, state: &State) -> io::Result<()> {
     let text = serde_json::to_string_pretty(state).map_err(io::Error::other)?;
     fs::write(dir.join(STATE_FILE), text)
 }
@@ -56,7 +57,7 @@ fn is_empty_dir(dir: &Path) -> bool {
     fs::read_dir(dir).map(|mut entries| entries.next().is_none()).unwrap_or(false)
 }
 
-pub(crate) fn before_start(app_data: &Path, home: &Path) -> io::Result<()> {
+pub fn before_start(app_data: &Path, home: &Path) -> io::Result<()> {
     if home == app_data || home.join(STATE_FILE).exists() {
         return Ok(());
     }
@@ -68,14 +69,14 @@ pub(crate) fn before_start(app_data: &Path, home: &Path) -> io::Result<()> {
     let state = State { from: Some(app_data.display().to_string()), at: now_ms(), ..State::default() };
     if home.exists() && !is_empty_dir(home) {
         copy_tree(app_data, home)?;
-        let _ = fs::remove_file(home.join(super::POINTER_FILE));
+        let _ = fs::remove_file(home.join(POINTER_FILE));
         return write_state(home, &state);
     }
     let staged = staging(home);
     let result = (|| {
         remove_dir_if_present(&staged)?;
         copy_tree(app_data, &staged)?;
-        let _ = fs::remove_file(staged.join(super::POINTER_FILE));
+        let _ = fs::remove_file(staged.join(POINTER_FILE));
         write_state(&staged, &state)?;
         if home.exists() {
             fs::remove_dir(home)?;
@@ -91,7 +92,7 @@ pub(crate) fn before_start(app_data: &Path, home: &Path) -> io::Result<()> {
     result
 }
 
-pub(crate) fn before_portable_start(home: &Path) -> io::Result<()> {
+pub fn before_portable_start(home: &Path) -> io::Result<()> {
     if home.join(STATE_FILE).exists() {
         return Ok(());
     }
@@ -100,11 +101,11 @@ pub(crate) fn before_portable_start(home: &Path) -> io::Result<()> {
     write_state(home, &State { at: now_ms(), hooks: fresh, todos: true, ..State::default() })
 }
 
-pub(crate) fn legacy_todo_dir() -> Option<PathBuf> {
+pub fn legacy_todo_dir() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE").map(|profile| PathBuf::from(profile).join("Documents").join("FocuSD"))
 }
 
-pub(crate) fn copy_markdown(from: &Path, to: &Path) -> io::Result<usize> {
+pub fn copy_markdown(from: &Path, to: &Path) -> io::Result<usize> {
     if !from.is_dir() {
         return Ok(0);
     }
@@ -123,14 +124,14 @@ pub(crate) fn copy_markdown(from: &Path, to: &Path) -> io::Result<usize> {
     Ok(copied)
 }
 
-pub(crate) fn should_reinstall_hooks(state: &State, home: &Path, default_home: Option<&Path>, source: super::Source) -> bool {
-    super::allows_auto_hooks(source) && (!state.hooks || hooks_point_elsewhere(state, home, default_home))
+pub fn should_reinstall_hooks(state: &State, home: &Path, default_home: Option<&Path>, source: Source) -> bool {
+    allows_auto_hooks(source) && (!state.hooks || hooks_point_elsewhere(state, home, default_home))
 }
 
-pub(crate) fn run_after_start<F>(
+pub fn run_after_start<F>(
     home: &Path,
     default_home: Option<&Path>,
-    source: super::Source,
+    source: Source,
     legacy_todo_dir: Option<&Path>,
     reinstall_hooks: F,
 ) where
@@ -141,7 +142,7 @@ pub(crate) fn run_after_start<F>(
         return;
     };
     let here = home.display().to_string();
-    let allow_hooks = super::allows_auto_hooks(source);
+    let allow_hooks = allows_auto_hooks(source);
     let need_hooks = should_reinstall_hooks(&state, home, default_home, source);
     let need_todos = !state.todos;
     if !need_hooks && !need_todos {
@@ -172,18 +173,21 @@ pub(crate) fn run_after_start<F>(
     let _ = write_state(home, &state);
 }
 
-pub(crate) fn after_start(app: tauri::AppHandle) {
-    let Some(home) = super::current().map(Path::to_path_buf) else {
+pub fn after_start<F>(reinstall_hooks: F)
+where
+    F: FnOnce() -> Result<bool, String> + Send + 'static,
+{
+    let Some(home) = current().map(Path::to_path_buf) else {
         return;
     };
-    let source = super::source();
+    let source = source();
     let path = home.join(STATE_FILE);
     let Some(mut state) = fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str::<State>(&text).ok()) else {
         return;
     };
-    let default_home = super::default_home();
+    let default_home = default_home();
     let here = home.display().to_string();
-    let allow_hooks = super::allows_auto_hooks(source);
+    let allow_hooks = allows_auto_hooks(source);
     let need_hooks = should_reinstall_hooks(&state, &home, default_home.as_deref(), source);
     let need_todos = !state.todos;
     if !need_hooks && !need_todos {
@@ -194,9 +198,7 @@ pub(crate) fn after_start(app: tauri::AppHandle) {
         return;
     }
     let _ = std::thread::Builder::new().name("home-migration".into()).spawn(move || {
-        run_after_start(&home, default_home.as_deref(), source, legacy_todo_dir().as_deref(), || {
-            crate::agent_status::reinstall_hooks_after_rename(&app)
-        });
+        run_after_start(&home, default_home.as_deref(), source, legacy_todo_dir().as_deref(), reinstall_hooks);
     });
 }
 

@@ -1,18 +1,22 @@
 pub(crate) mod commands;
-pub(crate) mod diagnostics;
-pub(crate) mod frontend_log;
-mod migration;
-pub(crate) mod panic_log;
+
+pub(crate) mod panic_log {
+    pub(crate) use fuyu_kernel::home_dir::panic_log::{append_capped, now_text, sanitize_single_line};
+
+    pub(crate) fn install() {
+        fuyu_kernel::home_dir::panic_log::install(env!("CARGO_PKG_VERSION"));
+    }
+}
 
 use std::path::PathBuf;
 use tauri::{path::PathResolver, Runtime};
 
 pub(crate) use fuyu_base::home_dir::{
-    allows_auto_hooks, app_data_dir, current, default_home, lock, portable_blocked, portable_in, portable_marked,
-    resolve, source, Portable, Source, ENV, POINTER_FILE,
+    allows_auto_hooks, app_data_dir, current, lock, portable_in, portable_marked, resolve, source, Portable, Source, ENV,
+    POINTER_FILE,
 };
-pub(crate) use fuyu_base::log_redact;
-pub(crate) use migration::has_island_data;
+use fuyu_kernel::home_dir::migration;
+pub(crate) use fuyu_kernel::home_dir::migration::has_island_data;
 
 pub(crate) fn fuyu_home<R: Runtime>(paths: &PathResolver<R>) -> tauri::Result<PathBuf> {
     match current() {
@@ -98,7 +102,7 @@ pub(crate) fn after_start(app: tauri::AppHandle) {
     if let Some(home) = current().filter(|_| source() != Source::AppData) {
         lock::take(home);
     }
-    migration::after_start(app);
+    migration::after_start(move || crate::agent_status::reinstall_hooks_after_rename(&app));
 }
 
 pub(crate) fn before_exit() {
@@ -110,9 +114,9 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::home_dir::commands::get_data_home,
             crate::home_dir::commands::set_data_home,
-            crate::home_dir::diagnostics::collect_diagnostic_summary,
-            crate::home_dir::diagnostics::write_diagnostic_clipboard,
-            crate::home_dir::frontend_log::report_frontend_error,
+            crate::home_dir::commands::collect_diagnostic_summary,
+            crate::home_dir::commands::write_diagnostic_clipboard,
+            crate::home_dir::commands::report_frontend_error,
         ] $($rest)*)
     };
 }

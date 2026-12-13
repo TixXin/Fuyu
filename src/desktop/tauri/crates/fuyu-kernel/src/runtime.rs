@@ -7,6 +7,7 @@ use crate::{
     builtins::BuiltinRegistry,
     commands::{CommandContext, CommandError, CommandTable},
     events::EventSink,
+    home_dir::commands::register as register_home_dir_commands,
     foundation::{register_commands as register_foundation_commands, FoundationService},
     outlet::OutletRunner,
     plugin_kernel::commands::register as register_plugin_kernel_commands,
@@ -194,6 +195,7 @@ impl Kernel {
         register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;
         register_reset_feed_commands(&mut commands, home.clone(), Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
         register_system_commands(&mut commands, home.clone())?;
+        register_home_dir_commands(&mut commands, home.clone())?;
         register_plugin_kernel_commands(&mut commands, home, env.clone())?;
         Ok(Self {
             env,

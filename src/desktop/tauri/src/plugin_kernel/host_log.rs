@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::home_dir::panic_log::{append_capped, now_text, sanitize_single_line};
 
-pub(crate) const FILE_NAME: &str = "plugin-host-errors.log";
+pub(crate) const FILE_NAME: &str = fuyu_kernel::home_dir::PLUGIN_HOST_LOG;
 const ASKED_TO_RESTART: &str = "asked to restart";
 const MAX_STDERR_LINES: usize = 20;
 const MAX_ERROR_LINES: usize = 10;

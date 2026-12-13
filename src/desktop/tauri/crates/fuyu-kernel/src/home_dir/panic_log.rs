@@ -9,9 +9,9 @@ use std::{
     time::SystemTime,
 };
 
-use super::log_redact::redact_sensitive;
+use fuyu_base::log_redact::redact_sensitive;
 
-pub(crate) const FILE_NAME: &str = "crash.log";
+pub const FILE_NAME: &str = "crash.log";
 const EARLY_FILE_NAME: &str = "fuyu-early-crash.log";
 const MAX_BYTES: u64 = 64 * 1024;
 const MAX_SUMMARY_CHARS: usize = 240;
@@ -21,18 +21,18 @@ const MAX_BACKTRACE_CHARS: usize = 720;
 
 static INSTALLED: Once = Once::new();
 
-pub(crate) fn install() {
+pub fn install(version: &'static str) {
     INSTALLED.call_once(|| {
         let previous = panic::take_hook();
         panic::set_hook(Box::new(move |info| {
             let _ = panic::catch_unwind(AssertUnwindSafe(|| {
-                let target = panic_log_target(super::current());
+                let target = panic_log_target(fuyu_base::home_dir::current());
                 let location = info.location().map(|loc| (loc.file(), loc.line(), loc.column()));
                 let backtrace_raw = Backtrace::force_capture().to_string();
                 let backtrace = summarize_backtrace(&backtrace_raw, MAX_BACKTRACE_FRAMES, MAX_BACKTRACE_CHARS);
                 let line = format_panic_line(
                     &now_text(),
-                    env!("CARGO_PKG_VERSION"),
+                    version,
                     std::thread::current().name(),
                     location,
                     payload_summary(info.payload()),
@@ -52,11 +52,11 @@ fn panic_log_target(home: Option<&Path>) -> PathBuf {
     }
 }
 
-pub(crate) fn now_text() -> String {
+pub fn now_text() -> String {
     chrono::Local::now().format("%Y-%m-%d %H:%M:%S%:z").to_string()
 }
 
-pub(crate) fn append_capped(path: &Path, line: &str) {
+pub fn append_capped(path: &Path, line: &str) {
     if fs::metadata(path).is_ok_and(|metadata| metadata.len() > MAX_BYTES) {
         if let Ok(bytes) = fs::read(path) {
             let half = bytes.len() / 2;
@@ -72,13 +72,13 @@ pub(crate) fn append_capped(path: &Path, line: &str) {
     }
 }
 
-pub(crate) fn latest_crash_log(home: &Path) -> Option<PathBuf> {
+pub fn latest_crash_log(home: &Path) -> Option<PathBuf> {
     let frontend_log_path = home.join(super::frontend_log::FILE_NAME);
     let candidates = [
         home.join(FILE_NAME),
-        home.join(crate::webview_recovery::FILE_NAME),
+        home.join(super::WEBVIEW_CRASH_LOG),
         frontend_log_path.clone(),
-        home.join(crate::plugin_kernel::host_log::FILE_NAME),
+        home.join(super::PLUGIN_HOST_LOG),
     ];
     let mut chosen: Option<(PathBuf, Option<SystemTime>)> = None;
     for candidate in candidates {
@@ -111,7 +111,7 @@ fn payload_summary(payload: &(dyn Any + Send)) -> &str {
     }
 }
 
-pub(crate) fn sanitize_single_line(raw: &str, max_chars: usize) -> String {
+pub fn sanitize_single_line(raw: &str, max_chars: usize) -> String {
     let redacted = redact_sensitive(raw);
     collapse_single_line(&redacted, max_chars)
 }
@@ -329,10 +329,10 @@ mod tests {
         fs::write(&frontend, "2026-12-09 04:45:21-08:00 v0.3.17-beta.2 window=main kind=island-frames msg=close stack=-\n").unwrap();
         assert_eq!(latest_crash_log(&dir), None);
         let files = [
-            (dir.join(crate::webview_recovery::FILE_NAME), 100),
+            (dir.join(crate::home_dir::WEBVIEW_CRASH_LOG), 100),
             (dir.join(FILE_NAME), 200),
             (dir.join(crate::home_dir::frontend_log::FILE_NAME), 300),
-            (dir.join(crate::plugin_kernel::host_log::FILE_NAME), 400),
+            (dir.join(crate::home_dir::PLUGIN_HOST_LOG), 400),
         ];
         for (path, secs) in &files {
             fs::write(path, "entry\n").unwrap();

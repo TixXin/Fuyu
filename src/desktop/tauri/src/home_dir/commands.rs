@@ -1,108 +1,81 @@
-use serde::Serialize;
-use std::{fs, path::PathBuf};
-use tauri::{AppHandle, Manager};
+use std::path::PathBuf;
 
-use super::{
-    lock::{self, LOCK_FILE},
-    migration::{self, has_island_data, State, STATE_FILE},
-    Source, POINTER_FILE,
+use fuyu_kernel::home_dir::{
+    data_home::{self, DataHome},
+    diagnostics::{self, DiagnosticSummary},
+    frontend_log,
 };
-use crate::{rename_migration::data_dirs::copy_tree, user_error::UserError};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DataHome {
-    home: String,
-    default_home: String,
-    source: Source,
-    portable_blocked: Option<String>,
-    crash_log: Option<String>,
-    latest_crash_at_ms: Option<u64>,
-}
+use crate::user_error::UserError;
 
-fn app_data(app: &AppHandle) -> Result<PathBuf, UserError> {
-    app.path().app_data_dir().map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))
+fn internal(error: impl std::fmt::Display) -> UserError {
+    UserError::new("internal", "Something went wrong inside the island.").detail(error)
 }
 
 fn current(app: &AppHandle) -> Result<PathBuf, UserError> {
-    super::fuyu_home(app.path()).map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))
+    super::fuyu_home(app.path()).map_err(internal)
 }
 
 #[tauri::command]
 pub fn get_data_home(app: AppHandle) -> Result<DataHome, UserError> {
-    let home = current(&app)?;
-    let crash_log = super::panic_log::latest_crash_log(&home).map(|path| path.display().to_string());
-    let (_, latest_crash_at_ms) = super::diagnostics::latest_crash_meta(&home);
-    Ok(DataHome {
-        home: home.display().to_string(),
-        default_home: super::default_home().unwrap_or_default().display().to_string(),
-        source: super::source(),
-        portable_blocked: super::portable_blocked().map(|path| path.display().to_string()),
-        crash_log,
-        latest_crash_at_ms,
-    })
-}
-
-fn copy_into(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    copy_tree(from, to)?;
-    for name in [LOCK_FILE, POINTER_FILE] {
-        let _ = fs::remove_file(to.join(name));
-    }
-    Ok(())
+    Ok(data_home::describe(&current(&app)?))
 }
 
 #[tauri::command]
 pub async fn set_data_home(app: AppHandle, path: Option<String>) -> Result<String, UserError> {
     crate::dev_lane::refuse_in_preview("move its data").map_err(|message| UserError::new("plain", message))?;
-    if super::source() == Source::Env {
-        return Err(UserError::new("home.envSet", "The home folder is set by FUYU_HOME.").arg("home", current(&app)?.display().to_string()));
-    }
-    if super::source() == Source::Portable {
-        return Err(UserError::new("home.portable", "This portable copy keeps its data next to the program.").arg("home", current(&app)?.display().to_string()));
-    }
-    let target = match path.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
-        Some(value) => PathBuf::from(value),
-        None => super::default_home().ok_or_else(|| UserError::new("home.notAbsolute", "Enter a full folder path."))?,
-    };
-    if !target.is_absolute() {
-        return Err(UserError::new("home.notAbsolute", "Enter a full folder path."));
-    }
     let from = current(&app)?;
-    let app_data = app_data(&app)?;
-    if target == from {
-        return Ok(target.display().to_string());
-    }
-    if let Some(holder) = lock::conflict(&target) {
-        return Err(UserError::new("home.inUse", "Another computer uses this folder.").arg("computer", holder.computer));
-    }
-    let copy_target = target.clone();
-    tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
-        fs::create_dir_all(&copy_target)?;
-        if !has_island_data(&copy_target) {
-            copy_into(&from, &copy_target)?;
-        }
-        let mut state: State = fs::read_to_string(copy_target.join(STATE_FILE))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
-        state.from = Some(from.display().to_string());
-        state.hooks = false;
-        state.todos = true;
-        migration::write_state(&copy_target, &state)?;
-        let pointer = app_data.join(POINTER_FILE);
-        if path.as_deref().map(str::trim).is_some_and(|value| !value.is_empty()) {
-            fs::create_dir_all(&app_data)?;
-            let text = serde_json::to_string_pretty(&serde_json::json!({ "home": copy_target.display().to_string() })).map_err(std::io::Error::other)?;
-            crate::fs_write::replace_file(&pointer, text.as_bytes())
+    let target = data_home::target(path.as_deref(), &from, super::source())?;
+    let app_data = app.path().app_data_dir().map_err(internal)?;
+    let shown = target.display().to_string();
+    tauri::async_runtime::spawn_blocking(move || data_home::move_to(&from, &app_data, &target, path.as_deref()))
+        .await
+        .map_err(internal)??;
+    Ok(shown)
+}
+
+#[tauri::command]
+pub async fn collect_diagnostic_summary(app: AppHandle) -> Result<DiagnosticSummary, UserError> {
+    let home = current(&app)?;
+    let webview = tauri::webview_version().unwrap_or_else(|_| "unknown".to_string());
+    let meta = diagnostics::runtime_meta(env!("CARGO_PKG_VERSION"), webview);
+    tauri::async_runtime::spawn_blocking(move || diagnostics::build_diagnostic_summary(&home, &meta)).await.map_err(internal)
+}
+
+fn copy_text_native(text: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if crate::macos::pasteboard::write_text(&text) {
+            Ok(())
         } else {
-            match fs::remove_file(&pointer) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            }
+            Err("Could not write text to the macOS pasteboard.".to_string())
         }
-    })
-    .await
-    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
-    .map_err(|error| UserError::new("home.copy", "Could not copy the data.").arg("path", target.display().to_string()).detail(error))?;
-    Ok(target.display().to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut clipboard = arboard::Clipboard::new()
+            .map_err(|error| format!("Could not open the clipboard: {error}"))?;
+        clipboard
+            .set_text(text)
+            .map_err(|error| format!("Could not write the clipboard: {error}"))
+    }
+}
+
+#[tauri::command]
+pub async fn write_diagnostic_clipboard(text: String) -> Result<(), String> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    tauri::async_runtime::spawn_blocking(move || copy_text_native(text))
+        .await
+        .map_err(|error| format!("Could not finish copying text: {error}"))?
+}
+
+#[tauri::command]
+pub async fn report_frontend_error(window: WebviewWindow, kind: String, message: String, stack: Option<String>) {
+    let Ok(home) = super::fuyu_home(window.app_handle().path()) else {
+        return;
+    };
+    frontend_log::record(&home, env!("CARGO_PKG_VERSION"), window.label(), &kind, &message, stack.as_deref());
 }

@@ -1,28 +1,23 @@
 use std::{fs, path::Path};
-use tauri::{Manager, WebviewWindow};
 
 use super::panic_log::{append_capped, now_text, sanitize_single_line};
 
-pub(crate) const FILE_NAME: &str = "frontend-errors.log";
-pub(crate) const ISLAND_FRAMES_KIND: &str = "island-frames";
-pub(crate) const ISLAND_FRAMES_FILE_NAME: &str = "island-frames.log";
+pub const FILE_NAME: &str = "frontend-errors.log";
+pub const ISLAND_FRAMES_KIND: &str = "island-frames";
+pub const ISLAND_FRAMES_FILE_NAME: &str = "island-frames.log";
 const MAX_LABEL_CHARS: usize = 64;
 const MAX_KIND_CHARS: usize = 24;
 const MAX_MESSAGE_CHARS: usize = 300;
 const MAX_STACK_CHARS: usize = 900;
 const MAX_LINE_BYTES: usize = 1200;
 
-#[tauri::command]
-pub async fn report_frontend_error(window: WebviewWindow, kind: String, message: String, stack: Option<String>) {
-    let Ok(home) = super::fuyu_home(window.app_handle().path()) else {
-        return;
-    };
-    let file_name = target_file(&kind);
-    let line = format_line(&now_text(), env!("CARGO_PKG_VERSION"), window.label(), &kind, &message, stack.as_deref());
+pub fn record(home: &Path, version: &str, label: &str, kind: &str, message: &str, stack: Option<&str>) {
+    let file_name = target_file(kind);
+    let line = format_line(&now_text(), version, label, kind, message, stack);
     append_capped(&home.join(file_name), &line);
 }
 
-pub(crate) fn target_file(kind: &str) -> &'static str {
+pub fn target_file(kind: &str) -> &'static str {
     if kind_label(kind) == ISLAND_FRAMES_KIND {
         ISLAND_FRAMES_FILE_NAME
     } else {
@@ -30,12 +25,12 @@ pub(crate) fn target_file(kind: &str) -> &'static str {
     }
 }
 
-pub(crate) fn is_non_error_line(line: &str) -> bool {
+pub fn is_non_error_line(line: &str) -> bool {
     let head = line.split(" msg=").next().unwrap_or(line);
     head.ends_with(" kind=island-frames")
 }
 
-pub(crate) fn has_real_errors(path: &Path) -> bool {
+pub fn has_real_errors(path: &Path) -> bool {
     let Ok(text) = fs::read_to_string(path) else {
         return false;
     };

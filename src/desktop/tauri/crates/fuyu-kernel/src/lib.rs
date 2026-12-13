@@ -21,6 +21,7 @@ pub mod device_use;
 pub mod events;
 pub mod foundation;
 pub mod file_shelf;
+pub mod home_dir;
 pub mod im_sources;
 pub mod integration_health;
 pub mod locale;

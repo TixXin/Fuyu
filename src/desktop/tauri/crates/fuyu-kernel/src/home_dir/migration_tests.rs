@@ -1,5 +1,5 @@
 use super::{before_start, copy_markdown, hooks_point_elsewhere, run_after_start, should_reinstall_hooks, write_state, State, STATE_FILE, TODO_DIR};
-use crate::home_dir::Source;
+use fuyu_base::home_dir::Source;
 use std::fs;
 
 fn temp(name: &str) -> std::path::PathBuf {
@@ -157,5 +157,72 @@ fn env_home_skips_automatic_hook_reinstall_and_keeps_hooks_home_untouched() {
     let moved = state(&portable);
     assert!(moved.hooks && moved.hooks_home.as_deref() == Some(portable.display().to_string().as_str()));
 
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_copy_that_was_cut_off_starts_over_and_misses_nothing() {
+    let root = temp("cut-off");
+    let app_data = root.join("app");
+    let home = root.join(".fuyu");
+    let staged = root.join(".fuyu.migrating");
+    fs::create_dir_all(app_data.join("plugins").join("a")).unwrap();
+    fs::write(app_data.join("todos.json"), "all of it").unwrap();
+    fs::write(app_data.join("settings.json"), "{}").unwrap();
+    fs::write(app_data.join("plugins").join("a").join("x.txt"), "x").unwrap();
+    fs::create_dir_all(staged.join("plugins")).unwrap();
+    fs::write(staged.join("todos.json"), "all").unwrap();
+    fs::write(staged.join("deleted-since.json"), "old").unwrap();
+
+    before_start(&app_data, &home).unwrap();
+
+    assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), "all of it");
+    assert!(home.join("settings.json").is_file() && home.join("plugins").join("a").join("x.txt").is_file());
+    assert!(!home.join("deleted-since.json").exists() && !staged.exists());
+    assert_eq!(fs::read_to_string(app_data.join("todos.json")).unwrap(), "all of it");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_copy_that_fails_keeps_the_old_data_and_works_the_next_time() {
+    let root = temp("retry");
+    let app_data = root.join("app");
+    let parent = root.join("parent");
+    let home = parent.join(".fuyu");
+    fs::create_dir_all(&app_data).unwrap();
+    fs::write(app_data.join("todos.json"), "mine").unwrap();
+    fs::write(&parent, "a file, not a folder").unwrap();
+
+    assert!(before_start(&app_data, &home).is_err());
+    assert_eq!(fs::read_to_string(app_data.join("todos.json")).unwrap(), "mine");
+    assert!(!app_data.join(STATE_FILE).exists());
+
+    fs::remove_file(&parent).unwrap();
+    before_start(&app_data, &home).unwrap();
+    assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), "mine");
+    assert_eq!(state(&home).from, Some(app_data.display().to_string()));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn hooks_that_could_not_be_reinstalled_are_tried_again_without_copying_the_todos_twice() {
+    let root = temp("hooks-retry");
+    let home = root.join(".fuyu");
+    let legacy = root.join("FocuSD");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&legacy).unwrap();
+    fs::write(legacy.join("2026-11-01.md"), "a").unwrap();
+    fs::write(home.join(STATE_FILE), r#"{ "from": "old", "at": 1 }"#).unwrap();
+
+    run_after_start(&home, Some(&home), Source::Default, Some(&legacy), || Err("busy".into()));
+    let failed = state(&home);
+    assert!(!failed.hooks && failed.todos && failed.hooks_home.is_none());
+    assert_eq!(fs::read_to_string(home.join(TODO_DIR).join("2026-11-01.md")).unwrap(), "a");
+
+    fs::remove_file(home.join(TODO_DIR).join("2026-11-01.md")).unwrap();
+    run_after_start(&home, Some(&home), Source::Default, Some(&legacy), || Ok(true));
+    let done = state(&home);
+    assert!(done.hooks && done.hooks_home == Some(home.display().to_string()));
+    assert!(!home.join(TODO_DIR).join("2026-11-01.md").exists());
     let _ = fs::remove_dir_all(&root);
 }
