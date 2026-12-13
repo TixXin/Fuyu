@@ -7,9 +7,11 @@ import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useFlash } from "../../../components/settings/useFlash";
-import { useTranslation } from "../../../i18n";
+import { useLocale, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
+import { dormantDesktopWidgets, useDormantSlots, wakePluginClient } from "../../plugin-kernel/dormantSlots";
 import { settingsSections } from "../../plugin-kernel/settingsSlots";
+import { localizedTitle } from "../../plugin-kernel/slotTitle";
 import {
   getDesktopWidgetsStatus,
   listDesktopWidgetMonitors,
@@ -37,9 +39,11 @@ import "./settings.css";
 const AUTO_MONITOR_VALUE = "__auto__";
 
 function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDesktopWidgetMarket?: () => void }) {
+  const { locale } = useLocale();
   const t = useTranslation().desktopWidgets;
   const layoutResetLabel = useTranslation().settings.layout.resetToDefault;
   const { settings, save } = useDesktopWidgetsSettings();
+  const dormant = useDormantSlots();
   const [status, setStatus] = useState<DesktopWidgetsStatus>({
     supported: true,
     open: false,
@@ -90,10 +94,21 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   }, []);
 
   const starterIds = useMemo(() => new Set(STARTER_DESKTOP_WIDGETS.map((item) => item.id)), []);
-  const externalPluginWidgets = useMemo(
-    () => pluginWidgets.filter((item) => !starterIds.has(item.id)),
-    [pluginWidgets, starterIds],
-  );
+  const externalPluginWidgets = useMemo(() => {
+    const out = pluginWidgets.filter((item) => !starterIds.has(item.id));
+    const seenOwners = new Set(out.map((item) => item.owner));
+    const seenIds = new Set(out.map((item) => item.id));
+    for (const entry of dormantDesktopWidgets(dormant)) {
+      const id = entry.plugin === "@fuyu/weather" ? "weather" : entry.plugin;
+      if (starterIds.has(id) || seenOwners.has(entry.plugin) || seenIds.has(id)) continue;
+      const label = localizedTitle(entry.displayName, locale) ?? entry.plugin;
+      const size = entry.desktopWidgets?.defaultSize ?? "m";
+      out.push({ id, owner: entry.plugin, name: label, plugin: label, sizes: [size] });
+      seenOwners.add(entry.plugin);
+      seenIds.add(id);
+    }
+    return out;
+  }, [dormant, locale, pluginWidgets, starterIds]);
 
   const enabledIds = useMemo(() => new Set(settings.widgets.map((item) => item.id)), [settings.widgets]);
   const supported = status.supported;
@@ -132,8 +147,11 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
     syncWindow(next);
   };
 
-  const handleToggleWidget = (widgetId: string, checked: boolean) => {
-    const next = save((current) => toggleDesktopWidget(current, widgetId, checked));
+  const handleToggleWidget = (widgetId: string, checked: boolean, pluginId?: string) => {
+    const next = save((current) => toggleDesktopWidget(current, widgetId, checked, undefined, undefined, pluginId));
+    if (checked && pluginId && dormant.some((entry) => entry.plugin === pluginId)) {
+      void wakePluginClient(pluginId, "desktop");
+    }
     syncWindow(next);
   };
 
@@ -215,7 +233,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
               indent
               searchable={false}
               checked={enabledIds.has(widget.id)}
-              onChange={(checked) => handleToggleWidget(widget.id, checked)}
+              onChange={(checked) => handleToggleWidget(widget.id, checked, widget.owner)}
             />
           ))}
           <SettingsRow

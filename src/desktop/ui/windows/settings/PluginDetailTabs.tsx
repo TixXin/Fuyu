@@ -25,7 +25,8 @@ const commandsClient = windowServices.get(commandsV1);
 
 export function PluginSettingsTab({ entry }: { entry: InstalledEntry }) {
   const text = useTranslation().settings.pluginHost.page.detail;
-  const running = stateOf(entry.plugin) === "running";
+  const state = stateOf(entry.plugin);
+  const running = state === "running" || state === "dormant";
   return (
     <div className="plugin-detail__settings">
       <PluginSettingsSections pluginId={entry.id} />

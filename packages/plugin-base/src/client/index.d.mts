@@ -49,6 +49,13 @@ export declare class Slots {
   add(name: string, item: SlotItemInput): () => Promise<void>;
 }
 
+export interface DesktopWidgetManifestMeta {
+  defaultSize?: "s" | "m" | "l" | "w" | "xl";
+  resizable?: boolean;
+  supportsFrameless?: boolean;
+  lockChrome?: boolean;
+}
+
 export interface ClientEntry {
   id: string;
   plugin: string;
@@ -58,7 +65,25 @@ export interface ClientEntry {
   stylePath?: string;
   styleVersion?: string;
   token?: string;
+  slots?: readonly string[];
+  desktopWidgets?: DesktopWidgetManifestMeta;
   experimental?: readonly string[];
+  permissions?: readonly string[];
+}
+
+export interface DormantSlotEntry {
+  plugin: string;
+  displayName: Record<string, string> | null;
+  icon: string | null;
+  windows: readonly string[];
+  slots: readonly string[];
+  desktopWidgets?: DesktopWidgetManifestMeta;
+}
+
+export interface ClientWakeResult {
+  plugin: string;
+  window: string;
+  active: boolean;
 }
 
 export interface ClientStatus {

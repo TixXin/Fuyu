@@ -15,6 +15,7 @@ import { IdleUnload } from "./idle-unload.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { PeerHub, TIER, TIERS, UNAVAILABLE, unavailableError } from "./peer.mjs";
 import { builtinMounts, essentialServices, readBuiltins } from "./builtins.mjs";
+import { createClientWaker, sourcesOf } from "./client-sources.mjs";
 import { Clients } from "./clients.mjs";
 import { Commands } from "./commands.mjs";
 import { DATA_DIR, installDataDir } from "./data.mjs";
@@ -38,7 +39,7 @@ import { PluginAccounts } from "./accounts.mjs";
 import { PluginSecrets } from "./secrets.mjs";
 import { Services, serviceError } from "./services.mjs";
 import { shareModules } from "./share.mjs";
-import { DEV_PREFIX, SOURCE } from "./sources.mjs";
+import { SOURCE } from "./sources.mjs";
 import { INTERNAL, pluginStatus, trackImportErrors, watchStatus } from "./status.mjs";
 import { Timers } from "./timer.mjs";
 import { Usage } from "./usage.mjs";
@@ -49,7 +50,6 @@ const SHARED_FILES = { "@fuyu/plugin-base/services": new URL("../services.mjs", 
 export const PLUGINS_FILE = new URL("./plugins-file.mjs", import.meta.url).href;
 export const HMR = import.meta.resolve("@cordisjs/hmr");
 const REREAD_AFTER_MS = [50, 400];
-const ACTIVE = 2;
 const DIAGNOSIS_DELAY_MS = 100;
 
 async function watchConfig(ctx, id) {
@@ -83,18 +83,6 @@ async function watchConfig(ctx, id) {
   await new Promise((resolve) => watcher.on("ready", resolve));
   await include.refresh();
   return () => idle;
-}
-
-function sourcesOf(ctx, peer, gate) {
-  return () =>
-    [...ctx.loader.entries()].flatMap((entry) => {
-      const meta = entry.options[SOURCE];
-      if (!meta?.root || meta.rejected) return [];
-      const { id } = entry.options;
-      const prefix = meta.source === "dev" ? `${DEV_PREFIX}/${id}` : null;
-      const active = entry.options[TIER] === "restricted" ? Boolean(peer?.running(id)) : entry.innerFiber?.state === ACTIVE || (entry.options.disabled !== true && gate.verdict(entry)?.state === "dormant");
-      return [{ id, dir: meta.root, prefix, clients: meta.clients ?? [], experimental: meta.declared?.experimental ?? [], permissions: meta.declared?.permissions ?? [], active }];
-    });
 }
 
 function hostInfo(startedAt, safe, dev) {
@@ -283,6 +271,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
   ctx.clients.using = (plugin) => unloading.using(plugin);
   ctx.clients.useSources(sourcesOf(ctx, peer, gate));
+  if (peer) ctx.effect(() => peer.watch(() => ctx.clients.recheck()), "restricted plugin clients");
+  const wakeClient = createClientWaker({ ctx, peer, activation, unloading });
   ctx.clients.remote = (plugin, method, params, window) => peer?.forPlugin("plugin.call", plugin, { method, params, window }) ?? null;
   if (dev) {
     await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
@@ -346,6 +336,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     reloadDev: (plugin) => touchDevPlugin(ctx, dir, plugin),
     bisect: (off) => gate.bisect(off),
     clients: (window) => ctx.clients.list(window),
+    dormantSlots: (window) => ctx.clients.dormantSlots(window),
+    wakeClient,
     clientRoots: (entries) => ctx.clients.roots(entries),
     timers: () => timers.counts(),
     setPowerPolicy: (policy) => timers.setPowerPolicy(policy),

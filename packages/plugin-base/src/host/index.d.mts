@@ -81,12 +81,40 @@ export interface FaultLimit {
   windowMs: number;
 }
 
+export interface DesktopWidgetManifestMeta {
+  defaultSize?: "s" | "m" | "l" | "w" | "xl";
+  resizable?: boolean;
+  supportsFrameless?: boolean;
+  lockChrome?: boolean;
+}
+
 export interface ClientEntry {
   id: string;
   plugin: string;
   window: string;
   path: string;
   version: string;
+  stylePath?: string;
+  styleVersion?: string;
+  slots?: string[];
+  desktopWidgets?: DesktopWidgetManifestMeta;
+  experimental?: string[];
+  permissions?: string[];
+}
+
+export interface DormantSlotEntry {
+  plugin: string;
+  displayName: Record<string, string> | null;
+  icon: string | null;
+  windows: string[];
+  slots: string[];
+  desktopWidgets?: DesktopWidgetManifestMeta;
+}
+
+export interface ClientWakeResult {
+  plugin: string;
+  window: string;
+  active: boolean;
 }
 
 export type { ServiceEntry, ServicesApi } from "../services.mjs";
@@ -227,6 +255,8 @@ export interface Host extends AppHost {
   reloadDev(plugin: string): number;
   bisect(off: string[]): BisectAnswer;
   clients(window?: string): ClientEntry[];
+  dormantSlots(window?: string): DormantSlotEntry[];
+  wakeClient(plugin: string, window?: string): Promise<ClientWakeResult>;
   timers(): Record<string, number>;
   rustListeners(): Record<string, number>;
   watchClients(onChange: (clients: ClientEntry[]) => void): () => void;

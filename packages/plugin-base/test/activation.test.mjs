@@ -97,13 +97,13 @@ export function apply(ctx) {
   assert.equal(stateOf(started, "@ann/rpc").activatedBy, "client");
 });
 
-test("a dormant plugin's client part reaches the windows before its host part runs, and a disabled one does not", async () => {
-  const ui = lazyPlugin("ui", { client: { island: "host.mjs" }, commands: [{ id: "go", title: { "zh-CN": "走", en: "Go" } }], activation: ["command:go"] }, `export const inject = ["clients"];
+test("a dormant plugin stays out of active clients until woken, exposes dormantSlots metadata, and a disabled one appears in neither", async () => {
+  const ui = lazyPlugin("ui", { client: { island: "host.mjs" }, slots: ["island.page/v1"], commands: [{ id: "go", title: { "zh-CN": "走", en: "Go" } }], activation: ["command:go"] }, `export const inject = ["clients"];
 export function apply(ctx) {
   ctx.clients.handle("hello", () => "hi");
 }
 `);
-  const off = lazyPlugin("off", { client: { island: "host.mjs" }, activation: ["command:go"], commands: [{ id: "go", title: { "zh-CN": "走", en: "Go" } }] }, "export function apply() {}\n");
+  const off = lazyPlugin("off", { client: { island: "host.mjs" }, slots: ["island.page/v1"], activation: ["command:go"], commands: [{ id: "go", title: { "zh-CN": "走", en: "Go" } }] }, "export function apply() {}\n");
   const space = workspace({ ...ui, ...off, "plugins.yml": config([dev("ui"), { ...dev("off"), disabled: true }]) });
   const started = await startHost({ dir: space.dir });
   cleanup.push(space.remove, () => started.stop());
@@ -111,10 +111,15 @@ export function apply(ctx) {
   await started.activation.forWindow("island");
   const plugins = () => started.clients().map((client) => client.plugin);
   assert.equal(stateOf(started, "@ann/ui").state, "dormant", "a window connecting does not wake a plugin that did not ask for it");
-  assert.deepEqual(plugins(), ["@ann/ui"]);
+  assert.deepEqual(plugins(), []);
+  assert.deepEqual(
+    started.dormantSlots("island").map((entry) => entry.plugin),
+    ["@ann/ui"],
+  );
   assert.equal(await started.ctx.clients.call("@ann/ui", "hello", null, "island"), "hi");
   assert.equal(stateOf(started, "@ann/ui").activatedBy, "client");
   assert.deepEqual(plugins(), ["@ann/ui"]);
+  assert.deepEqual(started.dormantSlots("island"), []);
 });
 
 test("extends: starts a plugin before the first call to another plugin's service, so that call already sees what it added", async () => {

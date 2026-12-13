@@ -7,7 +7,7 @@ import { installIpcLedger, type IpcInternals } from "./ipcLedger.ts";
 import type { SlotTitle } from "./slotTitle.ts";
 
 export type { SlotName };
-export type SlotWindow = "island" | "settings" | "plugin-window" | "clipboard";
+export type SlotWindow = "island" | "desktop" | "settings" | "plugin-window" | "clipboard";
 
 export type SlotInput<Props extends object, Meta extends object> = Meta & {
   id: string;
@@ -190,7 +190,7 @@ export interface SideDockActionMeta {
 }
 
 const SLOT_NAMES = Object.keys(SLOTS) as SlotName[];
-const SLOT_HOMES: Readonly<Record<string, SlotWindow>> = { "side-dock": "island", desktop: "island" };
+const SLOT_HOMES: Readonly<Record<string, SlotWindow>> = { "side-dock": "island" };
 
 function homeOf(name: SlotName): SlotWindow {
   const window = slotWindow(name) ?? "";
@@ -198,11 +198,20 @@ function homeOf(name: SlotName): SlotWindow {
 }
 
 function rulesOf(window: SlotWindow): Record<string, SlotRule> {
+  if (window === "island" || window === "desktop") {
+    return Object.fromEntries(
+      SLOT_NAMES.filter((name) => {
+        const home = homeOf(name);
+        return home === "island" || home === "desktop";
+      }).map((name) => [name, SLOTS[name]]),
+    );
+  }
   return Object.fromEntries(SLOT_NAMES.filter((name) => homeOf(name) === window).map((name) => [name, SLOTS[name]]));
 }
 
 const registries: Record<SlotWindow, SlotRegistry> = {
   island: createSlots(rulesOf("island")),
+  desktop: createSlots(rulesOf("desktop")),
   settings: createSlots(rulesOf("settings")),
   "plugin-window": createSlots(rulesOf("plugin-window")),
   clipboard: createSlots(rulesOf("clipboard")),

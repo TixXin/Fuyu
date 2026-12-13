@@ -177,7 +177,7 @@ try {
         if (caller?.plugin) {
           return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
         }
-        return { plugins: host.status(), clients: withClientTokens(host.clients()), services: host.services(), host: host.info(), locale: host.locale.current() };
+        return { plugins: host.status(), clients: withClientTokens(host.clients()), dormantSlots: host.dormantSlots(), services: host.services(), host: host.info(), locale: host.locale.current() };
       },
       onPeerClose: () => host.peer?.gone(),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
@@ -209,6 +209,12 @@ try {
         if (method === "dev.reload") {
           if (host.reloadDev(params?.plugin) > 0) return true;
           throw Object.assign(new Error(`${params?.plugin} is not a development plugin with a build to reload`), { code: "not-dev" });
+        }
+        if (method === "client.wake") {
+          const id = typeof params?.plugin === "string" ? params.plugin : "";
+          const targetWindow = typeof params?.window === "string" ? params.window : window;
+          if (!id) throw Object.assign(new Error("client.wake requires a plugin id"), { code: "bad-params" });
+          return host.wakeClient(id, targetWindow);
         }
         if (method === "plugin.call") return host.ctx.clients.call(params?.plugin, params?.method, params?.params, window);
         const handled = extensionCall(method, params, window, null);
@@ -246,9 +252,22 @@ try {
         paths: [...new Set(clients.flatMap((entry) => (entry.stylePath ? [entry.path, entry.stylePath] : [entry.path])))],
         roots: host.clientRoots(clients),
       });
+    let activeClientPlugins = new Set(host.clients().map((entry) => entry.plugin));
+    let dormantKey = JSON.stringify(host.dormantSlots());
     host.watchClients((clients) => {
       tellRust(clients);
       windows.publish("clients", withClientTokens(clients), { privilegedOnly: true });
+      const nextDormant = host.dormantSlots();
+      const nextDormantKey = JSON.stringify(nextDormant);
+      if (nextDormantKey !== dormantKey) {
+        dormantKey = nextDormantKey;
+        windows.publish("dormantSlots", nextDormant, { privilegedOnly: true });
+      }
+      const nextPlugins = new Set(clients.map((entry) => entry.plugin));
+      for (const plugin of activeClientPlugins) {
+        if (!nextPlugins.has(plugin)) windows.revokePluginToken(plugin);
+      }
+      activeClientPlugins = nextPlugins;
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));
