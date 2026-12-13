@@ -320,12 +320,14 @@ fn desktop_media_parts(relative: &str) -> Option<(&str, usize)> {
     Some((grant_id, index))
 }
 
+pub type DesktopMediaReader<'a> = &'a dyn Fn(&str, usize) -> Option<(&'static str, Vec<u8>)>;
+
 pub fn serve(
     root: Option<&Path>,
     allowed: &Allowed,
     method: &str,
     uri_path: &str,
-    desktop_media: Option<&dyn Fn(&str, usize) -> Option<(&'static str, Vec<u8>)>>,
+    desktop_media: Option<DesktopMediaReader>,
 ) -> ProtocolResponse {
     let head = method == "HEAD";
     if method != "GET" && !head {

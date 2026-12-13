@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
 use std::{fs, path::PathBuf, sync::Arc};
 
 use serde_json::json;
