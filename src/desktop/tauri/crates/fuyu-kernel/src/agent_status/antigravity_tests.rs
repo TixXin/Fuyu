@@ -429,6 +429,16 @@ fn session_cache_prunes_discarded_stale_and_overflow_entries() {
     let hooks_map = cache.hooks.as_ref().unwrap();
     assert_eq!(hooks_map.len(), MAX_CACHED_FILES);
     assert!(!hooks_map.contains_key(&root.join("other-004.json")) && hooks_map.contains_key(&root.join("other-005.json")));
+
+    let saved_dir = local_app.join(SAVED_DIR);
+    let seen: HashSet<PathBuf> = (0..MAX_CACHED_FILES * 3).map(|index| saved_dir.join(format!("running-{index}.json"))).collect();
+    let hooks_map = cache.hooks.get_or_insert_with(HashMap::new);
+    for path in &seen {
+        hooks_map.insert(path.clone(), CachedEntry { stamp: (1, None), value: None, last_seen_ms: now });
+    }
+    cache.prune(&saved_dir, &seen, now);
+    let hooks_map = cache.hooks.as_ref().unwrap();
+    assert!(seen.iter().all(|path| hooks_map.contains_key(path)), "files seen in this scan are not read again in the next one");
     fs::remove_dir_all(&root).unwrap();
 }
 
