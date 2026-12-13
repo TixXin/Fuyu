@@ -151,8 +151,8 @@ pub(crate) fn pop_up_native_menu(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn set_tray_language(locale: String) {
-    kernel::set_locale(&locale);
+pub fn set_tray_language(app: AppHandle, locale: String) {
+    kernel::shell::page_language(&app, &locale);
 }
 
 #[tauri::command]

@@ -7,6 +7,9 @@ use std::{
 const MANAGED_HOME_ITEMS: &[&str] = &[
     "todos.json",
     "settings.json",
+    crate::settings_file::ORIGINAL_DIR,
+    crate::settings_file::DAMAGED_FILE,
+    crate::kernel::ui_language::FILE_NAME,
     "settings-sync-meta.json",
     "settings-window.json",
     "tray-icon.json",

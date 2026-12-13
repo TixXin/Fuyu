@@ -76,6 +76,14 @@ last_reviewed: 2026-12-13
 | 界面语言 | `kernel::locale()`，不另存一份 |
 | 发事件 | `kernel::send(Target::…, 名字, 数据)`，纯逻辑收 `&dyn EventSink`，测试里用 `RecordedEvents` |
 
+### 设置怎么存（`E113.11.2` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 页面改设置 | 照旧写 `localStorage`，`lib/settings-backup/` 会把改动交给内核；不要自己写 `settings.json` |
+| 加一个要保存的 `fuyu-*` 键 | 加进 `BACKUP_KEYS` 和 `sync/settings_whitelist.json`（有测试核对两边一致） |
+| Rust 里知道设置变了 | 用上面的 `Kernel::on_settings`，页面改的和同步来的都会通知 |
+
 ### 提醒出口怎么用（`E113.11.3` 已做）
 
 | 要做的事 | 写法 |

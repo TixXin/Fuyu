@@ -45,7 +45,6 @@ import { mergeIslandDecor, useIslandDecor } from "../../features/plugin-kernel/i
 import { useTrayLanguage } from "./useTrayLanguage";
 import { useTrayMark } from "./useTrayMark";
 import { useFirstRunGuide } from "./useFirstRunGuide";
-import { useSettingsFileSync } from "../../lib/settings-backup/useSettingsFileSync";
 import { useOnboardingDemo } from "./useOnboardingDemo";
 import { useIslandFirstHints } from "./useIslandFirstHints";
 import { useV2UpgradeNotice } from "./useV2UpgradeNotice";
@@ -89,7 +88,6 @@ const openTranslator = () => {
 export function IslandApp() {
   const t = useTranslation();
   useTrayLanguage();
-  useSettingsFileSync();
   const navigation = useIslandNavigation();
   const { mode, isTucked, page, setPage, collapseIsland, tuckIsland, revealIsland, minimizeToEdge, openIslandPage, markHoverOpen } = navigation;
   const side = useIslandSide();

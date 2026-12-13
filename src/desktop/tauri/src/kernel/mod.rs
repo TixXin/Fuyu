@@ -6,6 +6,7 @@ pub(crate) mod outlet;
 pub(crate) mod reminders;
 mod settings;
 pub(crate) mod shell;
+pub(crate) mod ui_language;
 
 use std::{
     collections::BTreeSet,

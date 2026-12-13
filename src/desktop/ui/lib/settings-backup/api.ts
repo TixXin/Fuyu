@@ -3,6 +3,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { takeSnapshot } from "./localSnapshot.ts";
+import type { SettingChange } from "./settingsChanges.ts";
+import type { SettingsKeys } from "./settingsFile.ts";
 
 export function saveSettingsBackup(fileName: string, content: string) {
   return invoke<string>("save_settings_backup", { fileName, content });
@@ -16,8 +18,12 @@ export function readSettingsFile() {
   return invoke<string | null>("read_settings_file");
 }
 
-export function writeSettingsFile(text: string) {
-  return invoke<void>("write_settings_file", { text });
+export function keepOriginalSettings() {
+  return invoke<void>("keep_original_settings", { localStorage: JSON.stringify(takeSnapshot(window.localStorage)) });
+}
+
+export async function saveSettingsChanges(changes: SettingChange[], complete: boolean) {
+  return (await invoke<{ keys: SettingsKeys | null }>("save_settings_changes", { changes, complete })).keys;
 }
 
 export const SETTINGS_SYNC_APPLIED_EVENT = "settings-sync-applied";

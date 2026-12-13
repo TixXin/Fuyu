@@ -39,9 +39,16 @@ async function installFont(): Promise<void> {
   installWindowFont();
 }
 
+let settingsClient: Promise<() => Promise<void>> | null = null;
+
+function connectSettings(): Promise<() => Promise<void>> {
+  settingsClient ??= import("./lib/settings-backup/startSettingsClient").then((module) => module.connectSettingsClient());
+  return settingsClient;
+}
+
 async function syncSettingsFile(): Promise<void> {
-  const { loadSettingsFile } = await import("./lib/settings-backup/loadSettingsFile");
-  await loadSettingsFile();
+  const catchUp = await connectSettings();
+  await catchUp();
 }
 
 const windowKind = new URLSearchParams(window.location.search).get("window");
@@ -219,7 +226,7 @@ const startup =
     : Promise.all([
         measureAsyncStage(traceBuffer, "load_window_services", () => loadWindowServices(windowKind)),
         measureAsyncStage(traceBuffer, "load_window", loadWindow),
-        deferSettingsSync ? Promise.resolve() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
+        deferSettingsSync ? connectSettings() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
         measureAsyncStage(traceBuffer, "preload_i18n", () => preloadI18n(loadLocale(), windowKind)),
         measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
       ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));

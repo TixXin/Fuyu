@@ -9,8 +9,8 @@ use super::{
     notice_pause::{self, NoticePause},
     outlet::{self, Desk, IslandReminders, World},
     reminders::{Reminder, ReminderAction},
-    settings::Settings,
-    Kernel, Locale, KERNEL,
+    settings::{Settings, LOCALE_KEY},
+    ui_language, Kernel, Locale, KERNEL,
 };
 use crate::{island::WINDOW_LABEL as ISLAND, plugin_kernel::notifications::{self, NotificationButton}};
 
@@ -127,6 +127,14 @@ pub async fn set_notice_pause(app: AppHandle, pause: Option<NoticePause>) -> Res
     notice_pause::save(&home, pause.as_ref())
 }
 
+pub(crate) fn page_language(app: &AppHandle, locale: &str) {
+    super::set_locale(locale);
+    let saved = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string()).and_then(|home| ui_language::save(&home, Locale::parse(locale)).map_err(|error| error.to_string()));
+    if let Err(error) = saved {
+        eprintln!("could not remember the language of the page: {error}");
+    }
+}
+
 pub(crate) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
     let home = crate::home_dir::fuyu_home(app.path()).ok();
@@ -135,7 +143,11 @@ pub(crate) fn init(app: &AppHandle) {
         .and_then(|home| std::fs::read_to_string(home.join(crate::settings_file::FILE_NAME)).ok())
         .map(|text| Settings::parse(&text))
         .unwrap_or_default();
+    let chosen = settings.text(LOCALE_KEY).is_some();
     let kernel = Kernel::new(Box::new(AppEvents(app.clone())), settings);
+    if let Some(locale) = home.as_deref().filter(|_| !chosen).and_then(ui_language::load) {
+        kernel.set_locale(locale);
+    }
     let handle = app.clone();
     kernel.on_locale(move |_| {
         crate::plugin_kernel::notify_locale_changed();

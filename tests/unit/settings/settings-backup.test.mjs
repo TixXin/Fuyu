@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BACKUP_KEYS, backupFileName, buildBackup, parseBackup, switchesFromBackup, withSwitchSnapshot } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
 import { collectBackup, registerBackupSwitches, restoreBackup } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
-import {
-  SETTINGS_FILE_WRITE_DEBOUNCE_MS,
-  createSettingsFileSyncController,
-  shouldSyncStorageKey,
-  syncedKeys,
-} from "../../../src/desktop/ui/lib/settings-backup/useSettingsFileSync.ts";
 
 test("a backup holds the set settings keys and nothing else", () => {
   const stored = {
@@ -149,98 +143,4 @@ test("collectBackup and restoreBackup bridge built-in switches even when fuyu-se
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
   }
-});
-
-test("settings file sync ignores non-backup storage keys, coalesces rapid slider updates into one debounced write, and flushes on hide or unmount", async () => {
-  assert.equal(shouldSyncStorageKey(null), true);
-  assert.equal(shouldSyncStorageKey("fuyu-settings"), true);
-  assert.equal(shouldSyncStorageKey("fuyu-locale"), true);
-  assert.equal(shouldSyncStorageKey("fuyu-panel-preview"), false);
-  assert.equal(shouldSyncStorageKey("fuyu-settings-focus"), false);
-  assert.equal(shouldSyncStorageKey("fuyu-settings-file-synced"), false);
-
-  const store = new Map([["fuyu-settings", '{"opacity":60}']]);
-  let synced = null;
-  const written = [];
-  const timers = new Map();
-  let nextTimerId = 1;
-
-  const controller = createSettingsFileSyncController({
-    readKey: (key) => store.get(key) ?? null,
-    readSwitches: () => null,
-    readSynced: () => synced,
-    saveSynced: (print) => {
-      synced = print;
-    },
-    writeFile: async (text) => {
-      written.push(JSON.parse(text));
-    },
-    now: () => new Date("2026-11-18T06:00:00Z"),
-    setTimer: (callback, ms) => {
-      const id = nextTimerId++;
-      timers.set(id, { callback, ms });
-      return id;
-    },
-    clearTimer: (id) => {
-      timers.delete(id);
-    },
-  });
-
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-
-  controller.check();
-  await settle();
-  assert.equal(written.length, 1);
-  assert.equal(written[0].keys["fuyu-settings"], '{"opacity":60}');
-
-  controller.onStorage({ key: "fuyu-panel-preview" });
-  controller.onStorage({ key: "fuyu-settings-focus" });
-  assert.equal(timers.size, 0);
-  assert.equal(written.length, 1);
-
-  for (let step = 61; step <= 85; step += 1) {
-    store.set("fuyu-settings", JSON.stringify({ opacity: step }));
-    controller.onStorage({ key: "fuyu-settings" });
-  }
-  assert.equal(timers.size, 1);
-  const [[, scheduled]] = timers.entries();
-  assert.equal(scheduled.ms, SETTINGS_FILE_WRITE_DEBOUNCE_MS);
-
-  controller.poll();
-  assert.equal(written.length, 1);
-
-  timers.clear();
-  scheduled.callback();
-  await settle();
-  assert.equal(written.length, 2);
-  assert.equal(written[1].keys["fuyu-settings"], '{"opacity":85}');
-
-  store.set("fuyu-settings", '{"opacity":92}');
-  controller.schedule();
-  assert.equal(timers.size, 1);
-  assert.equal(written.length, 2);
-
-  controller.flush();
-  await settle();
-  assert.equal(timers.size, 0);
-  assert.equal(written.length, 3);
-  assert.equal(written[2].keys["fuyu-settings"], '{"opacity":92}');
-});
-
-test("syncedKeys merges only remotely changed fields so unpersisted local geometry survives sync", () => {
-  const localStore = new Map([
-    ["fuyu-settings", JSON.stringify({ panelWidth: 1080, expandedScale: 0.92, opacity: 90, removedField: "old" })],
-  ]);
-  const merged = syncedKeys(
-    {
-      keys: { "fuyu-settings": JSON.stringify({ panelWidth: 480, expandedScale: 0.85, opacity: 80 }) },
-      previous: { "fuyu-settings": JSON.stringify({ panelWidth: 480, expandedScale: 0.85, opacity: 90, removedField: "old" }) },
-    },
-    (key) => localStore.get(key) ?? null,
-  );
-  assert.deepEqual(JSON.parse(merged["fuyu-settings"]), {
-    panelWidth: 1080,
-    expandedScale: 0.92,
-    opacity: 80,
-  });
 });
