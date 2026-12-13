@@ -4,6 +4,7 @@ pub mod base;
 pub mod categories;
 pub mod clock;
 pub mod codec;
+pub mod commands;
 pub mod config;
 pub mod crypto;
 pub mod device;
