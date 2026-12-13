@@ -40,7 +40,7 @@ pub trait SyncPlatform: Send + Sync {
 
     fn save_webdav_password(&self, _secret: &str) -> Result<(), UserError> {
         Err(UserError::new(
-            "sync.webdavNoStore",
+            "sync.notStarted",
             "WebDAV credential storage is unavailable.",
         ))
     }
@@ -59,7 +59,7 @@ pub trait SyncPlatform: Send + Sync {
 
     fn save_data_key(&self, _key: &DataKey) -> Result<(), UserError> {
         Err(UserError::new(
-            "sync.keyStoreUnavailable",
+            "sync.notStarted",
             "Sync encryption key storage is unavailable.",
         ))
     }
