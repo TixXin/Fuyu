@@ -38,6 +38,8 @@ export const ipc = {
   },
   pickedNodeArchive: null as string | null,
   importNodeError: null as unknown,
+  systemGrants: [] as { pluginId: string; scopes: string[]; updatedAt: number }[],
+  refuseGrantFor: null as string | null,
 };
 
 const migration = () => ({
@@ -71,6 +73,12 @@ mockIPC((command, payload) => {
       { pid: 102, kind: "webview", cpuMs: 200, memoryBytes: 90 * MB },
       { pid: 103, kind: "other", cpuMs: 300, memoryBytes: 60 * MB },
     ];
+  }
+  if (command === "get_plugin_system_grants") return ipc.systemGrants;
+  if (command === "set_plugin_system_grant") {
+    ipc.calls.push(`grant:${String(args.pluginId)}:${String(args.scope)}=${String(args.granted)}`);
+    if (args.pluginId === ipc.refuseGrantFor) throw new Error("the grant file is read-only");
+    return { pluginId: args.pluginId, scopes: [args.scope], updatedAt: 1 };
   }
   if (command === "exit_plugin_safe_mode") return (ipc.calls.push("leave-safe"), true);
   if (command === "get_plugin_host_connection") return { enabled: true, port: 1, token: "t", generation: 1, safeMode: null, node: ipc.node };

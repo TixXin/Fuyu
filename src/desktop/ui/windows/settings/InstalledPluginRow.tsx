@@ -43,7 +43,7 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
     case "failed":
       return { text: note.text, icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.restart, false], ["log", page.actions.viewLog, false]] };
     case "grant":
-      return { text: page.notes.grant(note.count), icon: <ShieldAlert size={13} strokeWidth={2.2} />, actions: [["grant", page.actions.grant, true]] };
+      return { text: page.notes.grant(note.count), icon: <ShieldAlert size={13} strokeWidth={2.2} />, actions: [["grant", page.actions.grant(note.count), true]] };
     case "paused":
       return { text: page.notes.paused(note.errors, note.seconds), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.turnBackOn, false], ["log", page.actions.viewLog, false]] };
     case "waiting":

@@ -97,7 +97,7 @@ export type SettingsPluginPageText = {
   };
   actions: {
     restart: string;
-    grant: string;
+    grant: (count: number) => string;
     turnBackOn: string;
     viewLog: string;
     update: string;
@@ -510,7 +510,7 @@ export const zhCN: SettingsPluginPageText = {
   },
   actions: {
     restart: "重启",
-    grant: "授权…",
+    grant: (count) => (count > 1 ? "一键允许…" : "允许…"),
     turnBackOn: "重新启用",
     viewLog: "查看日志",
     update: "更新",
@@ -683,7 +683,7 @@ export const zhCN: SettingsPluginPageText = {
       blocked: "它在受限的插件进程里运行，这里列出的文件和程序都被拦下了，没有真的读写或运行。",
     },
     trust: {
-      restrictedNote: "这个插件是手动安装的，没有经过市场审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
+      restrictedNote: "这个插件没有经过浮屿审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
       trustedNote: "你信任了这个插件：它和浮屿同权运行，能读写你的文件、运行程序。它没有经过市场审核。",
       trust: "信任它",
       untrust: "取消信任，放回受限运行",
@@ -927,7 +927,7 @@ export const en: SettingsPluginPageText = {
   },
   actions: {
     restart: "Restart",
-    grant: "Allow…",
+    grant: (count) => (count > 1 ? "Allow all…" : "Allow…"),
     turnBackOn: "Turn back on",
     viewLog: "View log",
     update: "Update",
@@ -1100,7 +1100,7 @@ export const en: SettingsPluginPageText = {
       blocked: "It runs in the restricted plugin process, so the files and programs listed here were blocked, not actually used.",
     },
     trust: {
-      restrictedNote: "This plugin was installed by hand and not reviewed by the market, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
+      restrictedNote: "Fuyu has not reviewed this plugin, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
       trustedNote: "You trust this plugin: it runs with the same rights as Fuyu and can read and write your files and run programs. It was not reviewed by the market.",
       trust: "Trust it",
       untrust: "Stop trusting it, run it restricted",

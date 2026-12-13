@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { grantNeeds, grantableHere, missingGrantCounts, NO_GRANTS } from "../../../src/desktop/ui/windows/settings/pluginGrantNeeds.ts";
+import { pluginTrustOf } from "../../../src/desktop/ui/windows/settings/pluginEntries.ts";
+import { grantNeeds, grantRequests, grantableHere, missingGrantCounts, NO_GRANTS } from "../../../src/desktop/ui/windows/settings/pluginGrantNeeds.ts";
 import { pluginRowStatus } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
 
 const DECLARED = ["system:audio", "computer:control", "windows:read", "pointer:global", "selection:read", "approvals:decide", "network:fetch"];
@@ -54,4 +55,30 @@ test("a running plugin with ungranted permissions still points at them, a turned
   assert.deepEqual(pluginRowStatus(plugin(), undefined, context).note, { kind: "grant", count: 1 });
   assert.equal(pluginRowStatus(plugin({ state: "disabled" }), undefined, context).note, null);
   assert.equal(pluginRowStatus(plugin(), undefined, { ...live, missingGrants: new Map([["lin-dev/volume", 0]]) }).note, null);
+});
+
+test("only running plugins with something that can be allowed on the spot are offered together", () => {
+  const entry = (id, permissions, more = {}) => ({ id, title: id, enabled: true, plugin: { permissions, ...more.plugin }, status: { label: null, ...more.status }, ...(more.enabled === false ? { enabled: false } : {}) });
+  const entries = [
+    entry("a", ["system:audio", "approvals:decide"]),
+    entry("broken", ["system:power"], { status: { label: "failed" } }),
+    entry("off", ["system:audio"], { enabled: false }),
+    entry("restricted", ["system:audio"], { plugin: { tier: "restricted" } }),
+    entry("approvals", ["approvals:decide"]),
+    entry("done", ["system:audio"]),
+  ];
+  const grantsOf = (id) => (id === "done" ? { ...NO_GRANTS, system: ["audio"] } : NO_GRANTS);
+  assert.deepEqual(grantRequests(entries, null), []);
+  assert.deepEqual(grantRequests(entries, grantsOf).map((item) => [item.id, item.needs.length, item.restart]), [["a", 2, false], ["broken", 1, true]]);
+});
+
+test("trust is offered for unreviewed plugins only, and a switched-off one is not called trusted", () => {
+  const entry = (source, more = {}) => ({ source, enabled: true, plugin: {}, ...more });
+  assert.equal(pluginTrustOf(entry("market", { plugin: { tier: "restricted" }, unreviewed: true })), "restricted");
+  assert.equal(pluginTrustOf(entry("market", { unreviewed: true })), "trusted");
+  assert.equal(pluginTrustOf(entry("market")), null);
+  assert.equal(pluginTrustOf(entry("official")), null);
+  assert.equal(pluginTrustOf(entry("manual")), "trusted");
+  assert.equal(pluginTrustOf(entry("manual", { signature: { status: "verified-market" } })), null);
+  assert.equal(pluginTrustOf(entry("manual", { enabled: false })), null);
 });

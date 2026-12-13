@@ -54,6 +54,24 @@ export function needKey(need: GrantNeed): string {
   return "scope" in need ? `${need.kind}:${need.scope}` : need.kind;
 }
 
+export interface PluginGrantRequest {
+  id: string;
+  title: string;
+  needs: GrantNeed[];
+  restart: boolean;
+}
+
+export function grantRequests(
+  entries: readonly { id: string; title: string; enabled: boolean; plugin: { permissions?: readonly string[]; tier?: string }; status: { label: string | null } }[],
+  grantsOf: ((pluginId: string) => PluginGrants) | null,
+): PluginGrantRequest[] {
+  if (!grantsOf) return [];
+  return entries
+    .filter((entry) => entry.enabled)
+    .map((entry) => ({ id: entry.id, title: entry.title, needs: grantNeeds(entry.plugin.permissions, grantsOf(entry.id), entry.plugin.tier), restart: entry.status.label === "failed" }))
+    .filter((request) => request.needs.some(grantableHere));
+}
+
 export function missingGrantCounts(
   plugins: readonly { id: string; permissions?: readonly string[]; tier?: string }[] | null | undefined,
   grantsOf: ((pluginId: string) => PluginGrants) | null,

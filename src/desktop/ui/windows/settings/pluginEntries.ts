@@ -30,6 +30,16 @@ export interface InstalledEntry {
   places: PluginPlace[];
   setup?: PluginSetupNeed | null;
   signature?: InstalledPluginSignature | null;
+  unreviewed?: boolean;
+}
+
+export type PluginTrust = "restricted" | "trusted";
+
+export function pluginTrustOf(entry: Pick<InstalledEntry, "plugin" | "source" | "enabled" | "signature" | "unreviewed">): PluginTrust | null {
+  if (entry.plugin.tier === "restricted") return "restricted";
+  if (!entry.enabled) return null;
+  if (entry.source === "manual") return entry.signature?.status === "verified-market" ? null : "trusted";
+  return entry.unreviewed ? "trusted" : null;
 }
 
 export type InstalledFilter = "all" | "on" | "off" | "attention";
@@ -97,6 +107,7 @@ export function installedEntries(
         places: pluginPlaces(reach, settings),
         setup: pluginSetupNeed(plugin, context.live, locale),
         signature: installed?.signature ?? null,
+        unreviewed: plugin.source === "market" && Boolean(installed?.origin),
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title, locale));

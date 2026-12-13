@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, AlertCircle, CircleCheck, Download, ExternalLink, FolderOpen, LoaderCircle, Power, RefreshCw, ShieldAlert, Unplug } from "lucide-react";
+import { Activity, AlertCircle, CheckCheck, CircleCheck, Download, ExternalLink, FolderOpen, LoaderCircle, Power, RefreshCw, ShieldAlert, Unplug } from "lucide-react";
 import type { MarketAutoUpdatedPlugin } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
@@ -201,7 +201,7 @@ export function AutoUpdatedBanner() {
   );
 }
 
-export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImportedNode, entries, onOpenDiagnostics, onOnlyAttention, onOpenMarket }: {
+export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImportedNode, entries, onOpenDiagnostics, onOnlyAttention, onOpenMarket, grantCount = 0, onAllowAll }: {
   view: PluginHostView;
   hostOff: boolean;
   node: HostNodeStatus | null;
@@ -211,7 +211,10 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
   onOpenDiagnostics: () => void;
   onOnlyAttention: () => void;
   onOpenMarket?: (name: string) => void;
+  grantCount?: number;
+  onAllowAll?: () => void;
 }) {
+  const grantCopy = useTranslation().settings.pluginHost.grantPrompt.bulk;
   const text = useTranslation().settings.pluginHost.page.banners;
   const { locale } = useLocale();
   const diagnostics = (
@@ -258,6 +261,21 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
   const live = connection === "open";
   const broken = live ? entries.filter((entry) => entry.status.dot === "bad") : [];
   const waiting = live ? entries.filter((entry) => entry.status.attention && entry.status.dot !== "bad") : [];
+  const allowAll = live && onAllowAll && grantCount > 1;
+  if (allowAll) {
+    banners.push(
+      <PluginBanner
+        key="grants"
+        name="grants"
+        tone="warn"
+        icon={<CheckCheck size={16} strokeWidth={2.2} />}
+        title={grantCopy.banner(grantCount)}
+        actions={<button className="plugin-btn plugin-btn--primary" type="button" data-action="grant-all" onClick={onAllowAll}>{grantCopy.open}</button>}
+      >
+        {grantCopy.bannerBody}
+      </PluginBanner>,
+    );
+  }
   const updates = entries.filter((entry) => entry.status.note?.kind === "update");
   if (broken.length > 0) {
     banners.push(
@@ -265,7 +283,7 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
         {text.problemsBody}
       </PluginBanner>,
     );
-  } else if (waiting.length > 0) {
+  } else if (waiting.some((entry) => !allowAll || entry.status.note?.kind !== "grant")) {
     banners.push(
       <PluginBanner
         key="attention"

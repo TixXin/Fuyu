@@ -10,7 +10,7 @@ import { PluginSurfacePrefs } from "./PluginSurfacePrefs";
 import type { AccessReader } from "./PluginAccessRecord";
 import { PluginActivityTab, PluginCommandsTab, PluginOverviewExtras, PluginSettingsTab } from "./PluginDetailTabs";
 import { PluginDiagnosisTab, type DiagnosisLinks } from "./PluginDiagnosisTab";
-import type { InstalledEntry } from "./pluginEntries";
+import { pluginTrustOf, type InstalledEntry } from "./pluginEntries";
 import { marketClient } from "./pluginMarketActions";
 import type { PluginDetailTab } from "./pluginPageHandoff";
 import { PluginWhereLine } from "./PluginPlaceTags";
@@ -62,6 +62,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
   const technical = detailText(entry.plugin, t);
   const version = useVersionText(entry);
   const manual = entry.source === "manual";
+  const trust = pluginTrustOf(entry);
   const manualVerified = manual && isManualSignatureVerified(entry);
   const manualSignatureText = !manual
     ? null
@@ -157,7 +158,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
               {status.note ? <PluginRowNote note={status.note} onAction={onAction} full /> : null}
               {entry.description ? <p className="plugin-dialog__desc">{entry.description}</p> : null}
               <PluginWhereLine entry={entry} stale={stale} onOpenSettings={() => setTab("settings")} />
-              {entry.source === "manual" ? <PluginTrustNote entry={entry} stale={stale} /> : null}
+              {trust ? <PluginTrustNote entry={entry} trust={trust} stale={stale} /> : null}
               <PluginNoticeSwitch entry={entry} />
               <PluginSurfacePrefs entry={entry} />
               <div className="plugin-facts">

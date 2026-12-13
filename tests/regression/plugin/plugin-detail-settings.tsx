@@ -165,6 +165,8 @@ const todoSync = entry("@someone/todo-sync", "待办同步", "waiting");
 const byHand: InstalledEntry = { ...entry("@ann/hand", "手装插件", "running"), source: "manual", plugin: { ...plugin("@ann/hand", "running"), source: "manual", tier: "restricted" } };
 const trustedByHand: InstalledEntry = { ...byHand, plugin: { ...byHand.plugin, tier: undefined } };
 
+const fromTeam: InstalledEntry = { ...entry("@acme/team", "团队插件", "running"), plugin: { ...plugin("@acme/team", "running"), tier: "restricted" }, unreviewed: true };
+
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message);
@@ -278,6 +280,12 @@ try {
   check(JSON.stringify(invoked.find((call) => call.command === "set_plugin_trusted")?.payload) === JSON.stringify({ id: "@ann/hand", trusted: true }), "Confirming trusts that plugin by id");
   dialog = await show(trustedByHand, "overview");
   check(dialog.querySelector("[data-trust='trusted']") && dialog.querySelector("[data-action='untrust']") && !dialog.querySelector("[data-badge='restricted']"), "A trusted plugin installed by hand offers to go back to restricted");
+  dialog = await show(fromTeam, "overview");
+  check(dialog.querySelector("[data-trust='restricted'] [data-action='trust']"), "A restricted plugin from a team source can be trusted from its details too");
+  dialog = await show({ ...fromTeam, plugin: { ...fromTeam.plugin, tier: undefined } }, "overview");
+  check(dialog.querySelector("[data-trust='trusted'] [data-action='untrust']"), "and once trusted it can be put back");
+  dialog = await show(clock, "overview");
+  check(!dialog.querySelector("[data-trust]"), "A reviewed market plugin has nothing to trust");
   dialog = await show(byHand, "activity", false, readAccess);
   check(dialog.querySelector("[data-access-blocked]")?.textContent === t.access.blocked, "A restricted plugin's access record says its files and programs were blocked");
 
