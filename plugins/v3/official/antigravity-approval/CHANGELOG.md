@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.4.0
+
+- 改进只读命令解析（issue #1999）：
+  - 支持跳过常见安全全局参数与 POSIX 环境变量前缀后再识别子命令（如 `git -C <path> status`、`git --no-pager log`、`gh -R owner/repo pr list`、`pnpm --dir … ls`、`cargo --manifest-path … tree`、`kubectl -n … get`），刻意不放过 `git -c` 以防配置注入。
+  - POSIX 与 PowerShell 只读规则分离维护，补齐 `Select-Object`、`Where-Object`（仅无 `{ ... }` 脚本块的属性比较语法）、`Measure-Object`、`Format-Table`、`Format-List`、`Sort-Object`、`Group-Object`、`Out-String`、`ConvertTo-Json` 等常用只读管道 cmdlet 及别名。
+  - 改为引号感知拆段与重定向检查，不再把 `gh … --jq '… | …'`、`Select-String -Pattern "a|b"` 等引号内的 `|`、`;`、`>` 误拆或误判为重定向；未闭合引号与非单引号内的 `$(...)` / 反引号保持拦截。
+
+- Improve read-only command parsing (issue #1999):
+  - Skip safe global options and leading POSIX env assignments before matching subcommands (e.g. `git -C <path> status`, `git --no-pager log`, `gh -R owner/repo pr list`, `pnpm --dir … ls`, `cargo --manifest-path … tree`, `kubectl -n … get`), while still blocking `git -c` config overrides.
+  - Maintain separate POSIX and PowerShell read-only tables and cover common PowerShell pipeline cmdlets (`Select-Object`, `Where-Object` without `{ ... }` script blocks, `Measure-Object`, `Format-Table`, `Format-List`, `Sort-Object`, `Group-Object`, `Out-String`, `ConvertTo-Json`) and aliases.
+  - Parse quotes when splitting chained commands and checking redirects so `|` / `;` / `>` inside quoted arguments such as `--jq '… | …'` or `Select-String -Pattern "a|b"` are preserved, while unclosed quotes and unquoted/double-quoted `$(...)` or backticks remain blocked.
+
 ## 0.3.1
 
 - 修复 Antigravity 2.0 下 `PreToolUse` 钩子输出 `{}` 会被判为拒绝的问题（issue #1998）：放行、交回与异常兜底改为空 stdout + 退出码 0；`hooks.json` 缺文件兜底改为 `else exit /b 0`（Windows）/ `|| true`（macOS）。

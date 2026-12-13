@@ -17,7 +17,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function readConfig(dir: string): ApprovalConfig {
