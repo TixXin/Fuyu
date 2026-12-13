@@ -14,7 +14,7 @@ import { addApproval, appendBlocks, appendMessage, createHandlers, createState, 
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
-启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>]
+启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
 场景  ${SCENARIOS.join(" | ")}
 命令  node scripts/mobile/fake-desktop.mjs ctl <命令> [参数]
   status                    看场景、连接和待批数
@@ -43,6 +43,7 @@ const { values, positionals } = parseArgs({
     announce: { type: "boolean", default: false },
     state: { type: "string", default: join(homedir(), ".fuyu-dispatch", "fake-desktop", "state.json") },
     sim: { type: "string" },
+    name: { type: "string", default: "假电脑 Fake Mac" },
     help: { type: "boolean", default: false },
   },
 });
@@ -78,7 +79,7 @@ function readStored() {
 
 const stored = readStored();
 const identity = stored.identity ? await loadIdentity(stored.identity) : await createIdentity();
-const desktop = { id: stored.desktopId ?? `fake-${toBase64Url(randomBytes(9))}`, name: "假电脑 Fake Mac" };
+const desktop = { id: stored.desktopId ?? `fake-${toBase64Url(randomBytes(9))}`, name: values.name };
 const room = stored.room ?? `room-${toBase64Url(randomBytes(12))}`;
 let devices = stored.devices ?? [];
 
