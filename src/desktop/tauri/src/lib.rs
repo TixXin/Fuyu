@@ -522,7 +522,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         });
     }
     startup_trace::measure("rust.deferred", "notifications.init", || {
-        mail::init();
+        mail::init(app);
         if let Err(error) = qq_notifications::init(app) {
             eprintln!("failed to initialize QQ notifications: {error}");
         }

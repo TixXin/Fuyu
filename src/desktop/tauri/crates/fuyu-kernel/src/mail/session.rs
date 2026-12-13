@@ -1,5 +1,5 @@
 use crate::integration_health::sanitize_user_error;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use imap::{
     extensions::idle::{SetReadTimeout, WaitOutcome},
     types::{Fetch, Flag, UnsolicitedResponse},
@@ -23,34 +23,34 @@ use super::MailMessage;
 
 const MAX_ITEMS: u32 = 20;
 
-pub(super) const IO_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(15);
 
-pub(super) const HEADER_QUERY: &str = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER]<0.65536>)";
+pub(crate) const HEADER_QUERY: &str = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER]<0.65536>)";
 
-pub(super) const FLAGS_QUERY: &str = "(UID FLAGS INTERNALDATE)";
+pub(crate) const FLAGS_QUERY: &str = "(UID FLAGS INTERNALDATE)";
 
 #[derive(Clone, Copy)]
-pub(super) struct Cursor {
-    pub(super) validity: u32,
-    pub(super) high_water: u32,
+pub(crate) struct Cursor {
+    pub(crate) validity: u32,
+    pub(crate) high_water: u32,
 }
 
 #[derive(Clone)]
-pub(super) struct Inbox {
-    pub(super) cursor: Cursor,
-    pub(super) unread_count: usize,
-    pub(super) items: Vec<MailMessage>,
-    pub(super) needs_refresh: bool,
+pub(crate) struct Inbox {
+    pub(crate) cursor: Cursor,
+    pub(crate) unread_count: usize,
+    pub(crate) items: Vec<MailMessage>,
+    pub(crate) needs_refresh: bool,
 }
 
 #[derive(Debug)]
-pub(super) struct MailFailure {
-    pub(super) authentication: bool,
-    pub(super) error: UserError,
+pub(crate) struct MailFailure {
+    pub(crate) authentication: bool,
+    pub(crate) error: UserError,
 }
 
 impl MailFailure {
-    pub(super) fn sync(step: &str, cause: impl fmt::Display) -> Self {
+    pub(crate) fn sync(step: &str, cause: impl fmt::Display) -> Self {
         let detail = step_detail(step, cause);
         if is_rate_limited_text(&detail) {
             return Self {
@@ -66,7 +66,7 @@ impl MailFailure {
         }
     }
 
-    pub(super) fn network(step: &str, stage: Stage, cause: &(dyn std::error::Error + 'static), endpoint: &Endpoint) -> Self {
+    pub(crate) fn network(step: &str, stage: Stage, cause: &(dyn std::error::Error + 'static), endpoint: &Endpoint) -> Self {
         match net_error::classify(stage, cause, endpoint) {
             Some(error) => Self {
                 authentication: false,
@@ -81,7 +81,7 @@ impl MailFailure {
         self
     }
 
-    pub(super) fn authentication() -> Self {
+    pub(crate) fn authentication() -> Self {
         Self {
             authentication: true,
             error: UserError::new("mail.imapRefused", "The mailbox refused the connection; check that IMAP is on and enter the authorization code again."),
@@ -91,7 +91,7 @@ impl MailFailure {
 
 const MAX_DETAIL: usize = 200;
 
-pub(super) fn is_rate_limited_text(text: &str) -> bool {
+pub(crate) fn is_rate_limited_text(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("too many")
         || lower.contains("rate limit")
@@ -114,7 +114,7 @@ fn failed_at<E: fmt::Display>(step: &'static str) -> impl Fn(E) -> MailFailure {
 }
 
 #[derive(Debug)]
-pub(super) struct BoundedStream<T>(pub(super) T);
+pub(crate) struct BoundedStream<T>(pub(crate) T);
 
 impl<T: Read> Read for BoundedStream<T> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -140,7 +140,7 @@ impl<T: SetReadTimeout> SetReadTimeout for BoundedStream<T> {
 
 type MailSession = Session<BoundedStream<SharedStream<native_tls::TlsStream<TcpStream>>>>;
 
-pub(super) enum MailWake {
+pub(crate) enum MailWake {
     Work(Work),
     Changed,
     TimedOut,
@@ -156,7 +156,7 @@ fn queued_work(receiver: &mpsc::Receiver<Work>) -> Option<MailWake> {
     }
 }
 
-pub(super) fn interrupt_idle(socket: &Mutex<Option<TcpStream>>) {
+pub(crate) fn interrupt_idle(socket: &Mutex<Option<TcpStream>>) {
     if let Ok(socket) = socket.lock() {
         if let Some(socket) = socket.as_ref() {
             let _ = socket.shutdown(Shutdown::Both);
@@ -164,7 +164,7 @@ pub(super) fn interrupt_idle(socket: &Mutex<Option<TcpStream>>) {
     }
 }
 
-pub(super) fn wait_for_mail<T: Read + Write + SetReadTimeout>(
+pub(crate) fn wait_for_mail<T: Read + Write + SetReadTimeout>(
     session: &mut Session<T>,
     socket: &TcpStream,
     interrupt: &Mutex<Option<TcpStream>>,
@@ -204,24 +204,24 @@ pub(super) fn wait_for_mail<T: Read + Write + SetReadTimeout>(
 }
 
 #[derive(Default)]
-pub(super) struct SyncConnection {
+pub(crate) struct SyncConnection {
     generation: u64,
-    pub(super) session: Option<MailSession>,
-    pub(super) socket: Option<TcpStream>,
+    pub(crate) session: Option<MailSession>,
+    pub(crate) socket: Option<TcpStream>,
     cached: Option<Inbox>,
-    pub(super) idle_supported: bool,
-    pub(super) idle_rejected: bool,
+    pub(crate) idle_supported: bool,
+    pub(crate) idle_rejected: bool,
 }
 
 impl SyncConnection {
-    pub(super) fn reset(&mut self, generation: u64) {
+    pub(crate) fn reset(&mut self, generation: u64) {
         if self.generation != generation {
             *self = Self::default();
             self.generation = generation;
         }
     }
 
-    pub(super) fn fetch(
+    pub(crate) fn fetch(
         &mut self,
         host: &str,
         email: &str,
@@ -262,7 +262,7 @@ impl SyncConnection {
     }
 }
 
-pub(super) fn login_failure(error: imap::Error) -> MailFailure {
+pub(crate) fn login_failure(error: imap::Error) -> MailFailure {
     let detail = step_detail("LOGIN", &error);
     if is_rate_limited_text(&detail) {
         return MailFailure {
@@ -281,7 +281,7 @@ pub(super) fn login_failure(error: imap::Error) -> MailFailure {
     }
 }
 
-pub(super) fn open_session(
+pub(crate) fn open_session(
     host: &str,
     email: &str,
     secret: &str,
@@ -338,7 +338,7 @@ fn connect(
 }
 
 #[cfg(test)]
-pub(super) fn fetch_inbox<T: Read + Write>(session: &mut Session<T>) -> Result<Inbox, MailFailure> {
+pub(crate) fn fetch_inbox<T: Read + Write>(session: &mut Session<T>) -> Result<Inbox, MailFailure> {
     fetch_inbox_cached(session, None)
 }
 
@@ -384,7 +384,7 @@ fn drain_mail_updates<T: Read + Write>(
     }
 }
 
-pub(super) fn fetch_inbox_cached<T: Read + Write>(
+pub(crate) fn fetch_inbox_cached<T: Read + Write>(
     session: &mut Session<T>,
     cached: Option<&Inbox>,
 ) -> Result<Inbox, MailFailure> {
@@ -500,7 +500,7 @@ pub(super) fn fetch_inbox_cached<T: Read + Write>(
     })
 }
 
-pub(super) fn parse_header(raw: &[u8]) -> (String, String) {
+pub(crate) fn parse_header(raw: &[u8]) -> (String, String) {
     let headers = mailparse::parse_headers(raw)
         .map(|(headers, _)| headers)
         .unwrap_or_default();
@@ -512,7 +512,7 @@ pub(super) fn parse_header(raw: &[u8]) -> (String, String) {
     )
 }
 
-pub(super) fn mark_seen<T: Read + Write>(session: &mut Session<T>, message_id: &str) -> Result<(), UserError> {
+pub(crate) fn mark_seen<T: Read + Write>(session: &mut Session<T>, message_id: &str) -> Result<(), UserError> {
     let (validity, uid) = super::content::parse_message_id(message_id)?;
     let mailbox = session.select("INBOX").map_err(|_| UserError::new("mail.inbox", "Could not open the inbox; try again later."))?;
     if mailbox.uid_validity != Some(validity) {
@@ -524,7 +524,7 @@ pub(super) fn mark_seen<T: Read + Write>(session: &mut Session<T>, message_id: &
     Ok(())
 }
 
-pub(super) fn mark_all_seen<T: Read + Write>(session: &mut Session<T>) -> Result<(u32, Vec<u32>), UserError> {
+pub(crate) fn mark_all_seen<T: Read + Write>(session: &mut Session<T>) -> Result<(u32, Vec<u32>), UserError> {
     let later = || UserError::new("mail.markReadLater", "Could not mark the mail as read; try again later.");
     let mailbox = session.select("INBOX").map_err(|_| UserError::new("mail.inbox", "Could not open the inbox; try again later."))?;
     let validity = mailbox.uid_validity.ok_or_else(later)?;
@@ -537,7 +537,7 @@ pub(super) fn mark_all_seen<T: Read + Write>(session: &mut Session<T>) -> Result
     Ok((validity, uids))
 }
 
-pub(super) fn display_header(value: &str, fallback: &str) -> String {
+pub(crate) fn display_header(value: &str, fallback: &str) -> String {
     let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
     if value.is_empty() {
         fallback.into()

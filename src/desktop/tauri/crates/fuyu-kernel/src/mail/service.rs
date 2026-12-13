@@ -1,16 +1,16 @@
 use crate::integration_health::{sanitize_user_error, HealthTracker};
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use serde::Serialize;
 use std::{
     net::TcpStream,
     sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter};
 
 use super::accounts::next_revision;
 use super::content::fetch_content;
-use super::credentials::{credential, read_secret};
+use super::credentials::read_secret;
+use super::host::{host, save_secret};
 use super::session::{
     interrupt_idle, mark_all_seen, mark_seen, open_session, wait_for_mail, Cursor, Inbox, MailFailure, MailWake,
     SyncConnection,
@@ -19,7 +19,7 @@ use super::{MailContent, MailSnapshot, MailStatus, EVENT};
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(5);
 
-pub(super) const PUSH_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const PUSH_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,17 +30,17 @@ struct MailEvent {
 }
 
 #[derive(Default)]
-pub(super) struct MailState {
-    pub(super) snapshot: MailSnapshot,
-    pub(super) generation: u64,
-    pub(super) cursor: Option<Cursor>,
-    pub(super) failures: u32,
-    pub(super) next_check: Option<Instant>,
-    pub(super) health: HealthTracker,
+pub(crate) struct MailState {
+    pub(crate) snapshot: MailSnapshot,
+    pub(crate) generation: u64,
+    pub(crate) cursor: Option<Cursor>,
+    pub(crate) failures: u32,
+    pub(crate) next_check: Option<Instant>,
+    pub(crate) health: HealthTracker,
 }
 
 impl MailState {
-    pub(super) fn invalidate(&mut self) {
+    pub(crate) fn invalidate(&mut self) {
         self.generation += 1;
         self.cursor = None;
         self.failures = 0;
@@ -50,12 +50,12 @@ impl MailState {
         self.snapshot.health = self.health.snapshot();
     }
 
-    pub(super) fn changed(&mut self) -> MailSnapshot {
+    pub(crate) fn changed(&mut self) -> MailSnapshot {
         self.snapshot.revision = next_revision();
         self.snapshot.clone()
     }
 
-    pub(super) fn accept(
+    pub(crate) fn accept(
         &mut self,
         generation: u64,
         inbox: Inbox,
@@ -99,7 +99,7 @@ impl MailState {
         Some((self.changed(), newest_id))
     }
 
-    pub(super) fn fail(&mut self, generation: u64, failure: &MailFailure) -> Option<MailSnapshot> {
+    pub(crate) fn fail(&mut self, generation: u64, failure: &MailFailure) -> Option<MailSnapshot> {
         if generation != self.generation {
             return None;
         }
@@ -127,7 +127,7 @@ impl MailState {
 
 type Reply = mpsc::Sender<Result<MailSnapshot, UserError>>;
 
-pub(super) enum Work {
+pub(crate) enum Work {
     Connect {
         generation: u64,
         email: String,
@@ -142,25 +142,24 @@ pub(super) enum Work {
     Stop,
 }
 
-pub(super) struct MailService {
-    pub(super) app: AppHandle,
-    pub(super) email: String,
-    pub(super) host: Mutex<String>,
-    pub(super) state: Mutex<MailState>,
-    pub(super) sender: mpsc::Sender<Work>,
-    pub(super) idle_socket: Mutex<Option<TcpStream>>,
+pub struct MailService {
+    pub(crate) email: String,
+    pub(crate) host: Mutex<String>,
+    pub(crate) state: Mutex<MailState>,
+    pub(crate) sender: mpsc::Sender<Work>,
+    pub(crate) idle_socket: Mutex<Option<TcpStream>>,
 }
 
 impl MailService {
-    pub(super) fn host(&self) -> String {
+    pub(crate) fn host(&self) -> String {
         self.host.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    pub(super) fn set_host(&self, host: &str) {
+    pub(crate) fn set_host(&self, host: &str) {
         *self.host.lock().unwrap_or_else(PoisonError::into_inner) = host.to_string();
     }
 
-    pub(super) fn send(&self, work: Work) -> Result<(), UserError> {
+    pub(crate) fn send(&self, work: Work) -> Result<(), UserError> {
         self.sender
             .send(work)
             .map_err(|_| UserError::new("mail.serviceDown", "The mail service is not available."))?;
@@ -168,11 +167,11 @@ impl MailService {
         Ok(())
     }
 
-    pub(super) fn is_alive(&self) -> bool {
+    pub(crate) fn is_alive(&self) -> bool {
         self.sender.send(Work::Wake).is_ok()
     }
 
-    pub(super) fn recover_after_crash(&self, restarting: bool) {
+    pub(crate) fn recover_after_crash(&self, restarting: bool) {
         self.state.clear_poison();
         self.idle_socket.clear_poison();
         let Ok(mut state) = self.lock() else { return };
@@ -194,15 +193,15 @@ impl MailService {
         self.publish(snapshot, None);
     }
 
-    pub(super) fn lock(&self) -> Result<MutexGuard<'_, MailState>, UserError> {
+    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, MailState>, UserError> {
         self.state.lock().map_err(|_| UserError::new("internal", "Something went wrong inside the island."))
     }
 
-    pub(super) fn publish(&self, snapshot: MailSnapshot, newest_id: Option<String>) {
-        let newest_id = newest_id.filter(|_| crate::coexist::banner_visible(true));
-        let window_visible = crate::messages_plugin::island_banner_visible(&self.app);
+    pub(crate) fn publish(&self, snapshot: MailSnapshot, newest_id: Option<String>) {
+        let newest_id = newest_id.filter(|_| host().banner_allowed());
+        let window_visible = host().island_banner_visible();
         if let Some(email) = snapshot.email.as_deref() {
-            crate::messages_plugin::on_mail_health(
+            host().on_health(
                 email,
                 snapshot.configured && snapshot.enabled,
                 snapshot.health.clone(),
@@ -210,7 +209,7 @@ impl MailService {
             if let Some(id) = newest_id.as_deref() {
                 if snapshot.enabled && snapshot.status == MailStatus::Connected {
                     if let Some(item) = snapshot.items.iter().find(|item| item.id == id && item.unread) {
-                        crate::messages_plugin::on_mail_arrival(
+                        host().on_arrival(
                             email.to_owned(),
                             item.id.clone(),
                             item.sender.clone(),
@@ -222,20 +221,20 @@ impl MailService {
                 || snapshot.status != MailStatus::Connected
                 || snapshot.unread_count == Some(0)
             {
-                crate::messages_plugin::on_mail_cleared(email);
+                host().on_cleared(email);
             }
         }
-        let _ = self.app.emit(
-            EVENT,
-            MailEvent {
-                snapshot,
-                newest_id,
-                window_visible,
-            },
-        );
+        let event = MailEvent {
+            snapshot,
+            newest_id,
+            window_visible,
+        };
+        if let Ok(payload) = serde_json::to_value(event) {
+            host().emit(EVENT, payload);
+        }
     }
 
-    pub(super) fn begin_sync(&self) -> Option<(u64, String)> {
+    pub(crate) fn begin_sync(&self) -> Option<(u64, String)> {
         let mut state = self.lock().ok()?;
         if !state.snapshot.enabled
             || !state.snapshot.configured
@@ -278,16 +277,10 @@ impl MailService {
         }
         let result = result.and_then(|inbox| {
             if let Some(secret) = secret {
-                credential(email)
-                    .and_then(|entry| {
-                        entry
-                            .set_password(secret)
-                            .map_err(|_| UserError::new("credential.save", "Could not save to Windows Credential Manager."))
-                    })
-                    .map_err(|_| MailFailure {
-                        authentication: false,
-                        error: UserError::new("mail.saveCode", "Could not save to Windows Credential Manager; connect again."),
-                    })?;
+                save_secret(email, secret).map_err(|_| MailFailure {
+                    authentication: false,
+                    error: UserError::new("mail.saveCode", "Could not save to Windows Credential Manager; connect again."),
+                })?;
             }
             Ok(inbox)
         });
@@ -317,7 +310,7 @@ impl MailService {
         }
     }
 
-    pub(super) fn read(
+    pub(crate) fn read(
         &self,
         generation: u64,
         email: &str,
@@ -343,7 +336,7 @@ impl MailService {
         result
     }
 
-    pub(super) fn reply_draft(&self, email: &str, message_id: &str) -> Result<super::send::ReplyDraft, UserError> {
+    pub(crate) fn reply_draft(&self, email: &str, message_id: &str) -> Result<super::send::ReplyDraft, UserError> {
         let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
         let mut session =
             open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
@@ -352,7 +345,7 @@ impl MailService {
         source.map(|(draft, _)| draft)
     }
 
-    pub(super) fn send_mail(&self, email: &str, mail: &super::send::OutgoingMail, reply_to: Option<&str>) -> Result<(), UserError> {
+    pub(crate) fn send_mail(&self, email: &str, mail: &super::send::OutgoingMail, reply_to: Option<&str>) -> Result<(), UserError> {
         let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
         let thread = match reply_to {
             Some(message_id) => {
@@ -368,7 +361,7 @@ impl MailService {
         super::send::deliver(&super::send::smtp_server(email, &self.host()), email, &secret, &message)
     }
 
-    pub(super) fn save_attachment(&self, email: &str, message_id: &str, part: &str) -> Result<std::path::PathBuf, UserError> {
+    pub(crate) fn save_attachment(&self, email: &str, message_id: &str, part: &str) -> Result<std::path::PathBuf, UserError> {
         let dir = crate::system::downloads_dir().ok_or_else(|| UserError::new("mail.noDownloads", "The Downloads folder was not found."))?;
         let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
         let mut session =
@@ -379,7 +372,7 @@ impl MailService {
         super::attachments::write_unused(&dir, &super::attachments::safe_file_name(&info.name), &bytes)
     }
 
-    pub(super) fn mark_read(&self, generation: u64, email: &str, message_id: &str) -> Result<MailSnapshot, UserError> {
+    pub(crate) fn mark_read(&self, generation: u64, email: &str, message_id: &str) -> Result<MailSnapshot, UserError> {
         let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
         let mut session =
             open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
@@ -404,7 +397,7 @@ impl MailService {
         Ok(snapshot)
     }
 
-    pub(super) fn mark_all_read(&self, generation: u64, email: &str) -> Result<MailSnapshot, UserError> {
+    pub(crate) fn mark_all_read(&self, generation: u64, email: &str) -> Result<MailSnapshot, UserError> {
         let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
         let mut session =
             open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
@@ -432,12 +425,12 @@ impl MailService {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum WorkerExit {
+pub(crate) enum WorkerExit {
     Stopped,
     Failed,
 }
 
-pub(super) fn worker(service: Arc<MailService>, receiver: &mpsc::Receiver<Work>) -> WorkerExit {
+pub(crate) fn worker(service: Arc<MailService>, receiver: &mpsc::Receiver<Work>) -> WorkerExit {
     let mut connection = SyncConnection::default();
     loop {
         let (wait, can_idle) = match service.lock() {
@@ -507,7 +500,7 @@ pub(super) fn worker(service: Arc<MailService>, receiver: &mpsc::Receiver<Work>)
     }
 }
 
-pub(super) fn retry_delay(failures: u32) -> Duration {
+pub(crate) fn retry_delay(failures: u32) -> Duration {
     Duration::from_secs(match failures {
         0 | 1 => 5,
         2 => 15,
@@ -518,7 +511,7 @@ pub(super) fn retry_delay(failures: u32) -> Duration {
     })
 }
 
-pub(super) fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

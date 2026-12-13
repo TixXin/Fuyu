@@ -1,4 +1,4 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use imap::{
     types::{Fetch, Fetches},
     Session,
@@ -15,7 +15,7 @@ use std::{
 use super::content::{is_attachment, parse_message_id};
 
 const MAX_LISTED: usize = 50;
-pub(super) const MAX_SAVE_BYTES: u32 = 25 * 1024 * 1024;
+pub(crate) const MAX_SAVE_BYTES: u32 = 25 * 1024 * 1024;
 const MAX_NAME_CHARS: usize = 150;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -65,7 +65,7 @@ fn file_name(common: &BodyContentCommon<'_>) -> String {
     decoded.trim().to_string()
 }
 
-pub(super) fn collect(body: &BodyStructure<'_>, path: Vec<u32>, out: &mut Vec<AttachmentInfo>) {
+pub(crate) fn collect(body: &BodyStructure<'_>, path: Vec<u32>, out: &mut Vec<AttachmentInfo>) {
     if out.len() >= MAX_LISTED || path.len() > 16 {
         return;
     }
@@ -95,7 +95,7 @@ pub(super) fn collect(body: &BodyStructure<'_>, path: Vec<u32>, out: &mut Vec<At
     }
 }
 
-pub(super) fn safe_file_name(name: &str) -> String {
+pub(crate) fn safe_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|character| if character.is_control() || "<>:\"/\\|?*".contains(character) { '_' } else { character })
@@ -115,7 +115,7 @@ pub(super) fn safe_file_name(name: &str) -> String {
     format!("{}{extension}", stem.chars().take(room).collect::<String>())
 }
 
-pub(super) fn write_unused(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, UserError> {
+pub(crate) fn write_unused(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, UserError> {
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
         _ => (name, String::new()),
@@ -139,7 +139,7 @@ fn responses(messages: &Fetches, uid: u32) -> impl Iterator<Item = &Fetch<'_>> {
     messages.iter().filter(move |message| message.uid.is_none_or(|found| found == uid))
 }
 
-pub(super) fn fetch_attachment<T: Read + Write>(
+pub(crate) fn fetch_attachment<T: Read + Write>(
     session: &mut Session<T>,
     message_id: &str,
     part: &str,

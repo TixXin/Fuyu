@@ -1,26 +1,6 @@
-use crate::user_error::{credential as cred_err, UserError};
-use keyring::{Entry, Error as KeyringError};
+use fuyu_base::user_error::UserError;
 
-const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.qq-mail";
-
-pub(super) fn credential(email: &str) -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), email).map_err(cred_err::open)
-}
-
-pub(super) fn read_secret(email: &str) -> Result<Option<String>, UserError> {
-    match credential(email)?.get_password() {
-        Ok(secret) => Ok(Some(secret)),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(cred_err::read(error)),
-    }
-}
-
-pub(super) fn delete_secret(email: &str) -> Result<(), UserError> {
-    match credential(email)?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(cred_err::delete(error)),
-    }
-}
+pub(crate) use super::host::{delete_secret, read_secret};
 
 fn is_domain(value: &str) -> bool {
     value.len() <= 253
@@ -36,7 +16,7 @@ fn is_domain(value: &str) -> bool {
         })
 }
 
-pub(super) fn normalize_email(email: &str) -> Result<String, UserError> {
+pub(crate) fn normalize_email(email: &str) -> Result<String, UserError> {
     let email = email.trim().to_ascii_lowercase();
     let valid = email.split_once('@').is_some_and(|(local, domain)| {
         !local.is_empty()
@@ -52,14 +32,14 @@ pub(super) fn normalize_email(email: &str) -> Result<String, UserError> {
     Ok(email)
 }
 
-pub(super) fn imap_host(email: &str) -> String {
+pub(crate) fn imap_host(email: &str) -> String {
     let domain = email.split_once('@').map_or(email, |(_, domain)| domain);
     format!("imap.{domain}")
 }
 
-pub(super) const DEFAULT_IMAP_PORT: u16 = 993;
+pub(crate) const DEFAULT_IMAP_PORT: u16 = 993;
 
-pub(super) fn resolve_host(email: &str, host: Option<&str>) -> Result<String, UserError> {
+pub(crate) fn resolve_host(email: &str, host: Option<&str>) -> Result<String, UserError> {
     let host = match host.map(str::trim).filter(|host| !host.is_empty()) {
         Some(host) => host.to_ascii_lowercase(),
         None => imap_host(email),
@@ -78,7 +58,7 @@ pub(super) fn resolve_host(email: &str, host: Option<&str>) -> Result<String, Us
     Ok(if port == DEFAULT_IMAP_PORT { name.to_string() } else { format!("{name}:{port}") })
 }
 
-pub(super) fn server_address(server: &str) -> (&str, u16) {
+pub(crate) fn server_address(server: &str) -> (&str, u16) {
     match server.split_once(':') {
         Some((name, port)) => (name, port.parse().unwrap_or(DEFAULT_IMAP_PORT)),
         None => (server, DEFAULT_IMAP_PORT),

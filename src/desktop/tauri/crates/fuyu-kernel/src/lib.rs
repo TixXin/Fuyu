@@ -25,6 +25,7 @@ pub mod im_sources;
 pub mod integration_health;
 pub mod locale;
 pub mod lyrics;
+pub mod mail;
 pub mod mcp_client;
 pub mod media_control;
 pub mod notice_pause;

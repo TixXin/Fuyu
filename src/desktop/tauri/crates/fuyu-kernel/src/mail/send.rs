@@ -1,5 +1,5 @@
 use crate::integration_health::sanitize_user_error;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use imap::Session;
 use lettre::{
     message::{header::ContentType, Mailbox},
@@ -30,7 +30,7 @@ pub struct OutgoingMail {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct Thread {
+pub(crate) struct Thread {
     pub message_id: Option<String>,
     pub references: Option<String>,
 }
@@ -42,7 +42,7 @@ pub struct ReplyDraft {
     pub subject: String,
 }
 
-pub(super) fn smtp_server(email: &str, imap_host: &str) -> String {
+pub(crate) fn smtp_server(email: &str, imap_host: &str) -> String {
     let name = imap_host.split_once(':').map_or(imap_host, |(name, _)| name);
     match name.strip_prefix("imap.") {
         Some(rest) if !rest.is_empty() => format!("smtp.{rest}"),
@@ -60,7 +60,7 @@ fn header_value(value: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty() && value.len() <= 2_000 && !value.chars().any(char::is_control))
 }
 
-pub(super) fn build(email: &str, mail: &OutgoingMail, thread: &Thread) -> Result<Message, UserError> {
+pub(crate) fn build(email: &str, mail: &OutgoingMail, thread: &Thread) -> Result<Message, UserError> {
     let to: Vec<&String> = mail.to.iter().filter(|address| !address.trim().is_empty()).collect();
     let cc: Vec<&String> = mail.cc.iter().filter(|address| !address.trim().is_empty()).collect();
     if to.is_empty() {
@@ -92,7 +92,7 @@ pub(super) fn build(email: &str, mail: &OutgoingMail, thread: &Thread) -> Result
     builder.body(mail.body.replace("\r\n", "\n")).map_err(|error| UserError::new("mail.build", "Could not put the mail together.").detail(error))
 }
 
-pub(super) fn deliver(server: &str, email: &str, secret: &str, message: &Message) -> Result<(), UserError> {
+pub(crate) fn deliver(server: &str, email: &str, secret: &str, message: &Message) -> Result<(), UserError> {
     let (host, port) = match server.split_once(':') {
         Some((host, port)) => (host, port.parse().unwrap_or(SMTPS_PORT)),
         None => (server, SMTPS_PORT),
@@ -121,7 +121,7 @@ pub(super) fn deliver(server: &str, email: &str, secret: &str, message: &Message
     })
 }
 
-pub(super) fn reply_source<T: Read + Write>(session: &mut Session<T>, message_id: &str) -> Result<(ReplyDraft, Thread), UserError> {
+pub(crate) fn reply_source<T: Read + Write>(session: &mut Session<T>, message_id: &str) -> Result<(ReplyDraft, Thread), UserError> {
     let (validity, uid) = parse_message_id(message_id)?;
     let mailbox = session.examine("INBOX").map_err(|_| UserError::new("mail.inbox", "Could not open the inbox; try again later."))?;
     if mailbox.uid_validity != Some(validity) {

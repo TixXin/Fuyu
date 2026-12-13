@@ -6,7 +6,7 @@ use std::{
 };
 
 #[derive(Debug)]
-pub(super) struct SharedStream<T>(pub(super) Arc<Mutex<T>>);
+pub(crate) struct SharedStream<T>(pub(crate) Arc<Mutex<T>>);
 
 impl<T> SharedStream<T> {
     fn lock(&self) -> std::io::Result<MutexGuard<'_, T>> {
@@ -45,7 +45,7 @@ const ID_COMMAND: &[u8] =
     b"fly0 ID (\"name\" \"fuyu\" \"version\" \"1.0\" \"vendor\" \"fuyu\")\r\n";
 const MAX_LINE: usize = 8_192;
 
-pub(super) fn send_client_id<T: Read + Write>(stream: &Mutex<T>) -> std::io::Result<()> {
+pub(crate) fn send_client_id<T: Read + Write>(stream: &Mutex<T>) -> std::io::Result<()> {
     let mut stream = stream
         .lock()
         .map_err(|_| std::io::Error::other("mail stream lock poisoned"))?;

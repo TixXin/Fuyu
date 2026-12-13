@@ -1,17 +1,17 @@
 use std::{error::Error, io};
 
 use crate::system::proxy::{connect_fault, ConnectError, ConnectFault};
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Stage {
+pub(crate) enum Stage {
     Connect,
     Tls,
     Greeting,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Signal {
+pub(crate) enum Signal {
     Fault(ConnectFault),
     Certificate,
     Reset,
@@ -21,10 +21,10 @@ pub(super) enum Signal {
     Other,
 }
 
-pub(super) struct Endpoint<'a> {
-    pub(super) host: &'a str,
-    pub(super) port: u16,
-    pub(super) proxy: Option<&'a str>,
+pub(crate) struct Endpoint<'a> {
+    pub(crate) host: &'a str,
+    pub(crate) port: u16,
+    pub(crate) proxy: Option<&'a str>,
 }
 
 const CERTIFICATE_CODES: [i32; 10] = [
@@ -60,7 +60,7 @@ const RESET_WORDS: [&str; 7] = [
     "connection closed",
 ];
 
-pub(super) fn signal_of(error: &(dyn Error + 'static)) -> (Signal, Option<String>) {
+pub(crate) fn signal_of(error: &(dyn Error + 'static)) -> (Signal, Option<String>) {
     let mut current = Some(error);
     let mut text = String::new();
     let mut by_kind = None;
@@ -137,13 +137,13 @@ fn kind_signal(kind: io::ErrorKind) -> Option<Signal> {
     }
 }
 
-pub(super) fn classify(stage: Stage, error: &(dyn Error + 'static), endpoint: &Endpoint) -> Option<UserError> {
+pub(crate) fn classify(stage: Stage, error: &(dyn Error + 'static), endpoint: &Endpoint) -> Option<UserError> {
     let (signal, fault_proxy) = signal_of(error);
     let proxy = fault_proxy.or_else(|| endpoint.proxy.map(str::to_string));
     user_error(stage, signal, endpoint, proxy.as_deref())
 }
 
-pub(super) fn user_error(stage: Stage, signal: Signal, endpoint: &Endpoint, proxy: Option<&str>) -> Option<UserError> {
+pub(crate) fn user_error(stage: Stage, signal: Signal, endpoint: &Endpoint, proxy: Option<&str>) -> Option<UserError> {
     let host = endpoint.host;
     let port = endpoint.port;
     let via_proxy = proxy.is_some();
@@ -206,11 +206,11 @@ fn proxy_closed(port: u16) -> UserError {
     )
 }
 
-pub(super) fn or_classified(stage: Stage, error: &(dyn Error + 'static), endpoint: &Endpoint, fallback: UserError) -> UserError {
+pub(crate) fn or_classified(stage: Stage, error: &(dyn Error + 'static), endpoint: &Endpoint, fallback: UserError) -> UserError {
     classify(stage, error, endpoint).unwrap_or(fallback).detail(error)
 }
 
-pub(super) fn handshake_error<S: std::fmt::Debug>(error: native_tls::HandshakeError<S>, endpoint: &Endpoint) -> UserError {
+pub(crate) fn handshake_error<S: std::fmt::Debug>(error: native_tls::HandshakeError<S>, endpoint: &Endpoint) -> UserError {
     let fallback = UserError::new("mail.tls", "Could not set up an encrypted connection.");
     match error {
         native_tls::HandshakeError::Failure(error) => or_classified(Stage::Tls, &error, endpoint, fallback),

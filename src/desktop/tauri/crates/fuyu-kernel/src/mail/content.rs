@@ -1,4 +1,4 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use imap::{
     types::{Fetch, Fetches},
@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 
 use super::MailContent;
 
-pub(super) const MAX_BODY_BYTES: u32 = 512 * 1024;
+pub(crate) const MAX_BODY_BYTES: u32 = 512 * 1024;
 
 const MAX_MIME_BYTES: usize = 65_536;
 
@@ -21,7 +21,7 @@ const MAX_INLINE_IMAGE_BYTES: u32 = 512 * 1024;
 
 const MAX_INLINE_TOTAL_BYTES: u32 = 1_536 * 1024;
 
-pub(super) fn parse_message_id(message_id: &str) -> Result<(u32, u32), UserError> {
+pub(crate) fn parse_message_id(message_id: &str) -> Result<(u32, u32), UserError> {
     let parsed = message_id.split_once(':').and_then(|(validity, uid)| {
         if !validity.bytes().all(|byte| byte.is_ascii_digit())
             || !uid.bytes().all(|byte| byte.is_ascii_digit())
@@ -41,7 +41,7 @@ struct TextPart {
     octets: u32,
 }
 
-pub(super) fn is_attachment(common: &BodyContentCommon<'_>) -> bool {
+pub(crate) fn is_attachment(common: &BodyContentCommon<'_>) -> bool {
     common.disposition.as_ref().is_some_and(|disposition| {
         !disposition.ty.eq_ignore_ascii_case("inline")
             || disposition.params.as_ref().is_some_and(|params| {
@@ -113,7 +113,7 @@ fn cid_token_end(html: &str, start: usize) -> usize {
         .map_or(html.len(), |offset| start + offset)
 }
 
-pub(super) fn cid_references(html: &str) -> Vec<String> {
+pub(crate) fn cid_references(html: &str) -> Vec<String> {
     let lower = html.to_ascii_lowercase();
     let mut ids: Vec<String> = Vec::new();
     let mut cursor = 0;
@@ -180,7 +180,7 @@ fn collect_inline_images(
     }
 }
 
-pub(super) fn replace_cid_references(html: &str, replacements: &[(String, String)]) -> String {
+pub(crate) fn replace_cid_references(html: &str, replacements: &[(String, String)]) -> String {
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len());
     let mut cursor = 0;
@@ -303,7 +303,7 @@ fn inline_cid_images<T: Read + Write>(
     replace_cid_references(&html, &replacements)
 }
 
-pub(super) fn fetch_content<T: Read + Write>(
+pub(crate) fn fetch_content<T: Read + Write>(
     session: &mut Session<T>,
     message_id: &str,
 ) -> Result<MailContent, UserError> {

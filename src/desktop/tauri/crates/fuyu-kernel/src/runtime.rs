@@ -81,6 +81,18 @@ pub trait KernelHooks: Send + Sync {
         None
     }
 
+    fn read_mail_secret(&self, _email: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_mail_secret(&self, _email: &str, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_mail_secret(&self, _email: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
     fn read_apple_music_token(&self) -> Result<Option<String>, UserError> {
         Ok(None)
     }

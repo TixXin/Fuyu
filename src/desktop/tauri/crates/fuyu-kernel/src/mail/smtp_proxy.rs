@@ -7,12 +7,12 @@ use base64::Engine;
 use lettre::Message;
 
 use super::net_error::{handshake_error, or_classified, Endpoint, Stage};
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 const SMTPS_PORT: u16 = 465;
 const SMTP_TIMEOUT: Duration = Duration::from_secs(30);
 
-pub(super) fn deliver(host: &str, port: u16, email: &str, secret: &str, message: &Message) -> Result<(), UserError> {
+pub(crate) fn deliver(host: &str, port: u16, email: &str, secret: &str, message: &Message) -> Result<(), UserError> {
     let connected = crate::system::proxy::connect_tcp_traced(host, port, SMTP_TIMEOUT).map_err(|error| {
         let fallback = UserError::new("mail.sendFailed", "Sending failed; check the network and try again.");
         or_classified(Stage::Connect, &error, &Endpoint { host, port, proxy: None }, fallback)

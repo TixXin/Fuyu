@@ -1,4 +1,4 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::{
     collections::BTreeMap,
     sync::{
@@ -7,37 +7,32 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use tauri::AppHandle;
-
 use serde_json::{Map, Value};
 
-use crate::messages_plugin::{MAIL, PLUGIN_ID};
-use crate::plugin_kernel::builtins::{self, Background};
+use crate::builtins::{self, Background};
+use crate::messages::{MAIL, PLUGIN_ID};
 
+use super::host::host;
 use super::service::{MailService, MailState, Work};
 use super::supervisor::supervise;
 
-pub(super) const MAX_ACCOUNTS: usize = 5;
+pub(crate) const MAX_ACCOUNTS: usize = 5;
 
 static SERVICES: Mutex<BTreeMap<String, Arc<MailService>>> = Mutex::new(BTreeMap::new());
 static THREADS: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 static REVISION: AtomicU64 = AtomicU64::new(0);
 
-pub(super) fn init() {
-    crate::messages_plugin::register(MAIL, Accounts);
-}
+pub struct MailAccounts;
 
-struct Accounts;
-
-impl Background for Accounts {
+impl Background for MailAccounts {
     fn start(&self) -> Result<(), String> {
-        crate::messages_plugin::on_plugin_config_changed();
+        host().on_config_changed();
         Ok(())
     }
 
     fn stop(&self) {
         stop_all();
-        crate::messages_plugin::on_plugin_config_changed();
+        host().on_config_changed();
     }
 
     fn running(&self) -> bool {
@@ -48,7 +43,7 @@ impl Background for Accounts {
         if switched_off(config) {
             stop_all();
         }
-        crate::messages_plugin::on_plugin_config_changed();
+        host().on_config_changed();
     }
 }
 
@@ -60,7 +55,7 @@ fn threads() -> MutexGuard<'static, Vec<JoinHandle<()>>> {
     THREADS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn stop_all() {
+pub(crate) fn stop_all() {
     let stopped: Vec<_> = std::mem::take(&mut *services()).into_values().collect();
     for service in stopped {
         let _ = service.send(Work::Stop);
@@ -68,7 +63,7 @@ pub(super) fn stop_all() {
     threads().retain(|handle| !handle.is_finished());
 }
 
-pub(super) fn next_revision() -> u64 {
+pub(crate) fn next_revision() -> u64 {
     REVISION.fetch_add(1, Ordering::SeqCst) + 1
 }
 
@@ -76,18 +71,18 @@ fn services() -> MutexGuard<'static, BTreeMap<String, Arc<MailService>>> {
     SERVICES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn all() -> Vec<Arc<MailService>> {
+pub(crate) fn all() -> Vec<Arc<MailService>> {
     services().values().cloned().collect()
 }
 
-pub(super) fn find(email: &str) -> Result<Arc<MailService>, UserError> {
+pub(crate) fn find(email: &str) -> Result<Arc<MailService>, UserError> {
     services()
         .get(email)
         .cloned()
         .ok_or_else(|| UserError::new("mail.connectThis", "Connect this mailbox first."))
 }
 
-pub(super) fn find_or_start(app: &AppHandle, email: &str, host: &str) -> Result<Arc<MailService>, UserError> {
+pub(crate) fn find_or_start(email: &str, host: &str) -> Result<Arc<MailService>, UserError> {
     let mut services = services();
     if let Some(service) = services.get(email) {
         if service.is_alive() {
@@ -106,7 +101,6 @@ pub(super) fn find_or_start(app: &AppHandle, email: &str, host: &str) -> Result<
     let mut state = MailState::default();
     state.snapshot.email = Some(email.to_string());
     let service = Arc::new(MailService {
-        app: app.clone(),
         email: email.to_string(),
         host: Mutex::new(host.to_string()),
         state: Mutex::new(state),
@@ -132,7 +126,7 @@ fn is_registered(service: &Arc<MailService>) -> bool {
         .is_some_and(|current| Arc::ptr_eq(current, service))
 }
 
-pub(super) fn remove(email: &str) {
+pub(crate) fn remove(email: &str) {
     if let Some(service) = services().remove(email) {
         let _ = service.send(Work::Stop);
     }

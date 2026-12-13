@@ -576,9 +576,9 @@ fn sync_auto_clear_and_wechat(settings: &Settings) {
 }
 
 fn sync_mail_accounts(settings: &Settings) {
-    let Some(app) = APP.get().cloned() else {
+    if APP.get().is_none() {
         return;
-    };
+    }
     let raw = settings.text(MAIL_SETTINGS_KEY).map(str::to_owned);
     let accounts = raw.as_deref().map(parse_mail_accounts).unwrap_or_default();
     let enabled = builtins::is_enabled(PLUGIN_ID) && mail_source_on();
@@ -592,7 +592,7 @@ fn sync_mail_accounts(settings: &Settings) {
     let _ = std::thread::Builder::new()
         .name("fuyu-mail-restore".into())
         .spawn(move || {
-            crate::mail::apply_saved_accounts(&app, &saved, enabled);
+            crate::mail::apply_saved_accounts(&saved, enabled);
         });
 }
 
