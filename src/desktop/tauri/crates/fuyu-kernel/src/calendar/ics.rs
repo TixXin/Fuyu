@@ -8,23 +8,23 @@ use super::meeting_link::meeting_link;
 const MAX_OCCURRENCES: u16 = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarEvent {
-    pub(super) uid: String,
-    pub(super) title: String,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(super) start_ms: i64,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(super) end_ms: i64,
-    pub(super) all_day: bool,
-    pub(super) location: Option<String>,
-    pub(super) meeting_link: Option<String>,
-    pub(super) calendar: String,
+    pub uid: String,
+    pub title: String,
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
+    pub start_ms: i64,
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
+    pub end_ms: i64,
+    pub all_day: bool,
+    pub location: Option<String>,
+    pub meeting_link: Option<String>,
+    pub calendar: String,
     #[serde(default)]
-    pub(super) declined: bool,
+    pub declined: bool,
     #[serde(default)]
-    pub(super) free: bool,
+    pub free: bool,
 }
 
 #[derive(Debug)]
@@ -113,7 +113,7 @@ const WINDOWS_ZONES: &[(&str, &str)] = &[
     ("UTC", "UTC"),
 ];
 
-pub(super) fn zone(tzid: Option<&str>) -> Tz {
+pub fn zone(tzid: Option<&str>) -> Tz {
     let Some(tzid) = tzid.map(str::trim).filter(|tzid| !tzid.is_empty()) else {
         return Tz::LOCAL;
     };
@@ -379,11 +379,11 @@ fn repeats(rule: &str, start: DateTime<Tz>, length: Duration, from: DateTime<Utc
         .collect()
 }
 
-pub(super) fn events_between(text: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<CalendarEvent> {
+pub fn events_between(text: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<CalendarEvent> {
     events_between_for(text, from, to, None)
 }
 
-pub(super) fn events_between_for(text: &str, from: DateTime<Utc>, to: DateTime<Utc>, self_account: Option<&str>) -> Vec<CalendarEvent> {
+pub fn events_between_for(text: &str, from: DateTime<Utc>, to: DateTime<Utc>, self_account: Option<&str>) -> Vec<CalendarEvent> {
     let tokens = account_tokens(self_account);
     let (calname, raw) = raw_events(text);
     let overlaps = |event: &CalendarEvent| {

@@ -7,8 +7,8 @@ mod graph;
 mod graph_auth;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
-mod ics;
-mod meeting_link;
+pub(crate) use fuyu_kernel::calendar::ics;
+pub(crate) use fuyu_kernel::calendar::meeting_link;
 mod prefs;
 mod shortcut;
 mod sources;

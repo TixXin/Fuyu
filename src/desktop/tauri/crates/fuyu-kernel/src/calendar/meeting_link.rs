@@ -60,7 +60,7 @@ fn links(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-pub(super) fn meeting_link(fields: &[Option<&str>]) -> Option<String> {
+pub fn meeting_link(fields: &[Option<&str>]) -> Option<String> {
     fields.iter().flatten().find_map(|field| links(field).filter(|link| is_meeting_link(link)).max_by_key(|link| link.len()).map(str::to_string))
 }
 

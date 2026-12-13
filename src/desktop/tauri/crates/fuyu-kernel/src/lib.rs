@@ -3,6 +3,7 @@
 pub mod app_notices;
 pub mod background;
 pub mod builtins;
+pub mod calendar;
 pub mod commands;
 pub mod computer_control;
 pub mod custom_fonts;
