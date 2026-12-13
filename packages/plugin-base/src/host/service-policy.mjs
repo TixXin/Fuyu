@@ -87,7 +87,7 @@ export async function watchConfig(ctx, id) {
   return () => idle;
 }
 
-export function hostInfo(startedAt, safe, dev) {
+export function hostInfo(startedAt, safe, dev, configError = null) {
   const memory = process.memoryUsage();
   const cpu = process.cpuUsage();
   return {
@@ -96,6 +96,7 @@ export function hostInfo(startedAt, safe, dev) {
     startedAt,
     safe,
     dev,
+    configError,
     rssBytes: memory.rss,
     heapUsedBytes: memory.heapUsed,
     externalBytes: memory.external,

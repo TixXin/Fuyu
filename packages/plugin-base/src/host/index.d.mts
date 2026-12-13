@@ -58,12 +58,21 @@ export interface PluginStatus extends AppPluginStatus {
 
 export type PluginSource = "builtin" | "market" | "manual" | "dev" | "file";
 
+export interface PluginConfigError {
+  kind: "corrupt" | "partial";
+  file: string;
+  message: string;
+  backup: string | null;
+  skipped: number;
+}
+
 export interface HostInfo {
   pid: number;
   node: string;
   startedAt: number;
   safe: SafeMode | null;
   dev: boolean;
+  configError?: PluginConfigError | null;
   rssBytes: number;
   heapUsedBytes: number;
   externalBytes?: number;
