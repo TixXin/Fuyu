@@ -290,7 +290,7 @@ flowchart LR
    - 在 Tauri 2 中，不带 `async` 的命令直接在 **Win32 主线程（窗口消息循环线程）** 上同步运行！（独立窗口用的 `paste_clipboard_history_item` 虽标了 `async`，但也没包 `spawn_blocking`，直接在 Tokio 线程同步跑阻塞 I/O 并持锁阻塞其他线程）。
    - 点一下复制，主线程要串行干完三件重活：① 读磁盘 PNG 并解码成未压缩 RGBA 位图；② 调 `OpenClipboard`（唤醒瞬间剪贴板常被云同步/杀软锁住，`retry_clipboard_write` 在主线程硬睡最多 `280ms`）；③ **持有 `Mutex` 锁把整份最多 500 条、含内联 base64 缩略图的约 5.4 MB JSON 做 `to_string_pretty` 美化序列化并同步写盘替换**！系统刚从睡眠唤醒、SSD/机械盘或 Windows Defender 扫描刚启动时，这一步就能把 Win32 主线程卡死数秒。
 2. **隐患二：WebView2 崩溃自愈漏掉了睡眠唤醒最高发的 `GPU_PROCESS_EXITED`**
-   - 位置：[/src/desktop/tauri/src/win32/webview_crash.rs](/src/desktop/tauri/src/win32/webview_crash.rs#L55-L59)。
+   - 位置：[/src/desktop/tauri/src/win32/webview_crash.rs](/src/desktop/tauri/crates/fuyu-platform/src/win32/webview_crash.rs#L55-L59)。
    - `D66` 目前只监听了 `RENDER_PROCESS_EXITED` 和 `RENDER_PROCESS_UNRESPONSIVE`，没有处理 `COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED`。Windows 睡眠唤醒驱动重置导致 GPU 进程挂掉时，透明窗口会出现画面冻结无响应或合成异常。
 3. **隐患三：未把剪贴板与窗口状态接入 `WM_POWERBROADCAST` 睡眠唤醒恢复**
    - `src/desktop/tauri/src/win32/session_notifications.rs`（旧路径，已随 v2 插件宿主下线拆分重组）已有现成的 `PBT_APMSUSPEND` / `PBT_APMRESUMEAUTOMATIC` 监听，但目前只给旧 v2 插件宿主发通知（无启用 v2 插件时甚至不启动）。

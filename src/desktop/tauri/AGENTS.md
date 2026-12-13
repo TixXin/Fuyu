@@ -9,19 +9,20 @@ src/desktop/tauri/src/
 ├── main.rs                # 只调用 fuyu_lib::run()
 ├── lib.rs                 # 只有 mod 声明和 run()：插件、setup、托盘、collect_commands!（汇总各模块的 tauri_commands!）
 ├── <功能>/ 或 <功能>.rs     # 每个功能一个模块，清单在下面说的地图里
-├── home_dir.rs            # 家目录：浮屿的数据目录只从这里取 fuyu_home(app.path())，不要直接调 app_data_dir()
-├── fs_write.rs            # 整份替换应用数据目录里的文件：先写旁边的 .tmp 再改名；别的程序暂时占着时稍等重试
-├── user_error.rs          # 用户看到的错误：错误码、文案参数和外部原话；Mac 上的 unsupported() 和 unsupported_commands!
-├── user_error_codes.json  # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/system/native-error.test.mjs 核对它和 errors.ts 的文案一致
-├── platform.rs            # 两个平台都有的平台层模块：Windows 上取 win32/，macOS 上取 macos/
-├── macos/                 # macOS 平台层，和 win32/ 一样是允许 unsafe 的地方
-└── win32/                 # Win32 / COM 的安全封装，和 macos/ 一起是 crate 中允许 unsafe 的地方
+├── home_dir.rs            # 家目录：浮屿的数据目录只从这里取 fuyu_home(app.path())，不要直接调 app_data_dir()；纯路径解析、状态与锁在 crates/fuyu-base，这里重导出并保留 Tauri 命令与迁移接线
+├── fs_write.rs            # 整份替换应用数据目录里的文件（重导出自 crates/fuyu-base::fs_write）：先写旁边的 .tmp 再改名；别的程序暂时占着时稍等重试
+├── user_error.rs          # 用户看到的错误（重导出自 crates/fuyu-base::user_error）：错误码、文案参数和外部原话；Mac 上的 unsupported() 和此处的 unsupported_commands!；错误码清单在 crates/fuyu-base/src/user_error_codes.json，Rust 测试核对它和全工作区 UserError::new 一致（code 只能写字面量），tests/unit/system/native-error.test.mjs 核对它和 errors.ts 的文案一致
+├── platform.rs            # 两个平台都有的平台层模块：重导出 crates/fuyu-platform::platform，加留守壳层的跨平台模块（Windows 上取 win32/，macOS 上取 macos/）
+├── macos/                 # macOS 平台层壳层（引用 Tauri 或业务模块的留守文件）+ 重导出 crates/fuyu-platform::macos，是允许 unsafe 的地方
+└── win32/                 # Win32 / COM 壳层（引用 Tauri 或业务模块的留守文件）+ 重导出 crates/fuyu-platform::win32，是允许 unsafe 的地方
 ```
 
 每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件，在 [docs/architecture/src-tauri-map.md](../../../docs/architecture/src-tauri-map.md)。那份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读；新增、移动、删除模块，或模块的职责、命令变了，在同一提交里改它。
 
 `src/desktop/tauri/crates/` 放和 `src/desktop/tauri` 同在一个 Cargo 工作区（`src/desktop/tauri/Cargo.toml` 的 `[workspace]`，构建目录仍是 `src/desktop/tauri/target`）的独立 crate，`cargo test`、clippy 默认连它们一起跑：
 
+- `crates/fuyu-base`：不依赖 Tauri 的底层共用包（`UserError` 与 `user_error_codes.json`、原子写文件 `fs_write`、家目录解析/状态/锁 `home_dir`、日志脱敏 `log_redact`）；`#![forbid(unsafe_code)]`，`plugin-base` feature 可选开启 `ServiceFailure` 实现。禁止依赖 Tauri 与 `fuyu-platform`（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
+- `crates/fuyu-platform`：不依赖 Tauri 的双端系统平台层（Windows `win32/` 与 macOS `macos/` 的安全封装，以及 16 个同名 `platform::*` 模块；6 个 WebView2 COM 模块在可选 `webview2` feature 下），依赖 `fuyu-base`。允许 `unsafe`。禁止依赖 Tauri（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
 - `crates/plugin-base`：插件平台第 3 版基座的 Rust 部分（找 Node、和宿主之间的 JSON-RPC、看管宿主：就绪、心跳、退避重启、停止）。不能依赖 `src/desktop/tauri` 的任何模块，也不写 `unsafe`：作业对象和进程组由使用方经 `Containment` 提供（浮屿的在 `src/plugin_kernel/containment.rs`）。协议见 [v3-boundary.md](../../../docs/architecture/plugins/v3-boundary.md)。
 - `crates/plugin-base-macros`：过程宏 `#[host_service("<方法>")]`，经 `plugin_base::host_service` 使用，把领域函数登记成插件宿主能调的 Rust 方法；参数和返回值的类型要在测试构建里派生 `ts_rs::TS`，写法见 [v3-services.md](../../../docs/architecture/plugins/v3-services.md)「Rust 那条路」。
 - `crates/fuyu-cli`：`fuyu` 命令行（二进制名 `fuyu-cli`），从终端调岛的本机接口（`fuyu activity …` 等），`fuyu mcp` 把它做成 MCP 服务给 AI 代理用；只经 HTTP 和岛通信，不依赖 `src/desktop/tauri` 的模块。
@@ -72,8 +73,8 @@ src/desktop/tauri/src/
 
 ## unsafe 与 Windows API
 
-- **`unsafe` 只能写在 `win32/` 和 `macos/` 中**（工作区里另有 `crates/sherpa-runtime` 一处例外，见上），对外暴露安全函数，参数尽量用 Rust 类型（`&str`、`u32`），不让调用方传裸指针。生产代码中这两个目录以外没有 `unsafe`；窗口过程实现 `win32::message_window::WindowMessages`，枚举窗口用 `win32::window::for_each_top_level_window` 的闭包。
-- `wechat_reminders/source.rs` 及它用到的 `win32/` 文件也被 `examples/wechat_reminder_probe.rs` 通过 `#[path]` 编译，这些文件只能依赖 `windows` crate，不能引用 crate 内其他模块。
+- **`unsafe` 只能写在 `win32/`、`macos/`、`crates/fuyu-platform/src/win32/`、`crates/fuyu-platform/src/macos/` 和 `crates/sherpa-runtime` 中**，对外暴露安全函数，参数尽量用 Rust 类型（`&str`、`u32`），不让调用方传裸指针。生产代码中这些目录以外没有 `unsafe`；窗口过程实现 `win32::message_window::WindowMessages`，枚举窗口用 `win32::window::for_each_top_level_window` 的闭包。
+- `wechat_reminders/source.rs` 也被 `examples/wechat_reminder_probe.rs` 和 `examples/im_notification_probe.rs` 通过 `#[path]` 编译，它只引用 `crate::win32::*`（探针里直接重导出 `fuyu_platform::win32::*`），不能引用其他业务模块。
 - `unsafe` 块不写 `// SAFETY:` 注释（代码不写注释，见根目录 AGENTS.md），前置条件靠 `win32/` 对外的安全函数签名保证，有特殊前提时写进提交说明。
 - 句柄、COM 对象等资源用 RAII 类型包装，在 `Drop` 中释放，不手动配对 close。
 - COM 初始化与反初始化在同一线程中配对完成。

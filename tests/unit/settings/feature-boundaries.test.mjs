@@ -94,3 +94,77 @@ test("every removedBy entry names an edge the allowlist still holds and a task t
     assert.ok(existsSync(join(ROOT, "docs/tasks", group, `${task}.md`)), `${task} is done or missing, but ${edge} is still allowed: remove the import or name the task that will`);
   }
 });
+
+const FORBIDDEN_RUST_DEPS = /^(?:tauri(?:$|[-_])|wry$|tao$)/;
+const NON_TAURI_CRATES = [
+  { name: "fuyu-base", manifest: "src/desktop/tauri/crates/fuyu-base/Cargo.toml" },
+  { name: "fuyu-platform", manifest: "src/desktop/tauri/crates/fuyu-platform/Cargo.toml" },
+];
+const CARGO_LOCK = "src/desktop/tauri/Cargo.lock";
+
+function directManifestDeps(tomlText) {
+  const deps = new Set();
+  let inDeps = false;
+  for (const rawLine of tomlText.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    if (line.startsWith("[")) {
+      inDeps = /^\[(?:target\.[^[\]]+\.)?(?:dev-|build-)?dependencies(?:\.[^\]]+)?\]$/.test(line);
+      const sub = /^\[(?:target\.[^[\]]+\.)?(?:dev-|build-)?dependencies\.([A-Za-z0-9_-]+)\]$/.exec(line);
+      if (sub) deps.add(sub[1]);
+      continue;
+    }
+    if (!inDeps) continue;
+    const match = /^([A-Za-z0-9_-]+)\s*=/.exec(line);
+    if (match) deps.add(match[1]);
+  }
+  return [...deps].sort();
+}
+
+function lockGraph(lockText) {
+  const graph = new Map();
+  for (const block of lockText.replace(/\r\n/g, "\n").split(/\n\[\[package\]\]\n/).slice(1)) {
+    const name = /^name = "([^"]+)"/m.exec(block)?.[1];
+    if (!name) continue;
+    const depsBlock = /^dependencies = \[\n([\s\S]*?)\n\]/m.exec(block)?.[1] ?? "";
+    const deps = [...depsBlock.matchAll(/"([^"\s]+)/g)].map((match) => match[1]);
+    const prev = graph.get(name) ?? new Set();
+    for (const dep of deps) prev.add(dep);
+    graph.set(name, prev);
+  }
+  return graph;
+}
+
+function transitiveDeps(graph, rootName) {
+  const visited = new Set();
+  const stack = [...(graph.get(rootName) ?? [])];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    for (const next of graph.get(cur) ?? []) stack.push(next);
+  }
+  return visited;
+}
+
+test("fuyu-base and fuyu-platform do not depend on Tauri, and platform depends on base", () => {
+  const manifestDeps = Object.fromEntries(
+    NON_TAURI_CRATES.map(({ name, manifest }) => [name, directManifestDeps(readFileSync(join(ROOT, manifest), "utf8"))]),
+  );
+  for (const { name } of NON_TAURI_CRATES) {
+    const forbidden = manifestDeps[name].filter((dep) => FORBIDDEN_RUST_DEPS.test(dep));
+    assert.deepEqual(forbidden, [], `${name} Cargo.toml must not depend on Tauri/wry/tao`);
+  }
+  assert.ok(!manifestDeps["fuyu-base"].includes("fuyu-platform"), "fuyu-base must not depend on fuyu-platform");
+  assert.ok(manifestDeps["fuyu-platform"].includes("fuyu-base"), "fuyu-platform must depend on fuyu-base");
+
+  const graph = lockGraph(readFileSync(join(ROOT, CARGO_LOCK), "utf8"));
+  for (const { name } of NON_TAURI_CRATES) {
+    assert.ok(graph.has(name), `${CARGO_LOCK} must contain package ${name}`);
+    const closure = [...transitiveDeps(graph, name)];
+    const forbidden = closure.filter((dep) => FORBIDDEN_RUST_DEPS.test(dep)).sort();
+    assert.deepEqual(forbidden, [], `${name} transitive dependency closure in ${CARGO_LOCK} must not include Tauri/wry/tao`);
+  }
+  assert.ok(!transitiveDeps(graph, "fuyu-base").has("fuyu-platform"), "fuyu-base must not transitively depend on fuyu-platform");
+  assert.ok(graph.get("fuyu-platform").has("fuyu-base"), "fuyu-platform must depend on fuyu-base in Cargo.lock");
+});
