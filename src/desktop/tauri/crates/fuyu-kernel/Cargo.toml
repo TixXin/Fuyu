@@ -8,6 +8,7 @@ publish = false
 
 [features]
 default = []
+test-support = []
 ts-rs = ["dep:ts-rs"]
 
 [dependencies]

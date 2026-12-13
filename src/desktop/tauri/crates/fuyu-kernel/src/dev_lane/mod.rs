@@ -22,7 +22,7 @@ pub fn lane() -> Option<u32> {
     *LANE.get_or_init(|| {
         let shared = std::env::var(SHARED_ENV).is_ok_and(|value| value == "1");
         let verifying = crate::notification_diagnostics::verification_identifier().is_some();
-        chosen(cfg!(debug_assertions) && !cfg!(test), shared || verifying, env_var(ENV).as_deref())
+        chosen(cfg!(debug_assertions) && !cfg!(any(test, feature = "test-support")), shared || verifying, env_var(ENV).as_deref())
     })
 }
 

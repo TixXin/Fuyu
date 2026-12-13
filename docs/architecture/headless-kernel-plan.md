@@ -184,6 +184,8 @@ last_reviewed: 2026-12-13
 | 迁入 `fuyu-kernel`（待办运行态与命令） | `todos/{service, worker, commands}` | 独立可实例化的 `TodoService`（不再依赖 `tauri::AppHandle` 或全局单壳）、后台定时换日/提醒循环 `TodoWorker`、命令表登记 `register_commands` |
 | 留在 Tauri 壳 `src/desktop/tauri/src/todos/` | `mod.rs`、`host.rs`、`shortcut.rs`、`hotkey.rs`、`hotkey_macos.rs` | `mod.rs` 负责路径解析、构造 `KernelEnv`、启动默认实例和 6 个一行转发的 `#[tauri::command]`；`host.rs` 留 `#[host_service]` 薄包装；全局快捷键依赖窗口入口与快捷键录制，暂留壳层 |
 
+**跨包的测试条件**：`cfg(test)` 只在测 `fuyu-kernel` 自己时成立，跑主包测试时不成立。内核里「测试时换一种行为」的判断写成 `any(test, feature = "test-support")`，这个 feature 只由主包的 `[dev-dependencies]` 打开；只给主包测试用的函数写成 `#[doc(hidden)] pub`。
+
 #### 搬其余模块的步骤与清单（据此拆 `E123.4`）
 
 每批单独合入，保证每一步之后 Tauri 版照常构建与发布，按固定四步走：

@@ -129,7 +129,7 @@ debug = "line-tables-only"
 debug = false
 
 [dev-dependencies]
-fuyu-kernel = { path = "crates/fuyu-kernel", features = ["ts-rs"] }
+fuyu-kernel = { path = "crates/fuyu-kernel", features = ["ts-rs", "test-support"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
 [target.'cfg(windows)'.dev-dependencies]
