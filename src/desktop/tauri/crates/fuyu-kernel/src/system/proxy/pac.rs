@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::Url;
+use reqwest::Url;
 
 use super::config::{redact_url, Hop};
 
@@ -22,20 +22,20 @@ const DISCOVER_TIMEOUT: Duration = Duration::from_secs(3);
 const WPAD_SCRIPT_URL: &str = "http://wpad/wpad.dat";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) enum PacSource {
+pub enum PacSource {
     Script(String),
     Discover,
 }
 
 impl PacSource {
-    pub(crate) fn script_label(&self) -> Option<String> {
+    pub fn script_label(&self) -> Option<String> {
         match self {
             PacSource::Script(url) => Some(redact_url(url)),
             PacSource::Discover => None,
         }
     }
 
-    pub(crate) fn failure_ttl(&self) -> Duration {
+    pub fn failure_ttl(&self) -> Duration {
         match self {
             PacSource::Script(_) => SCRIPT_FAILURE_TTL,
             PacSource::Discover => DISCOVER_FAILURE_TTL,
@@ -43,17 +43,17 @@ impl PacSource {
     }
 }
 
-pub(crate) type Evaluator = fn(&PacSource, &str) -> Result<String, String>;
+pub type Evaluator = fn(&PacSource, &str) -> Result<String, String>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Wait {
+pub enum Wait {
     Block,
     Cached,
 }
 
 impl Wait {
-    pub(crate) fn here() -> Self {
-        if tauri::async_runtime::TokioHandle::try_current().is_ok() {
+    pub fn here() -> Self {
+        if tokio::runtime::Handle::try_current().is_ok() {
             Wait::Cached
         } else {
             Wait::Block
@@ -74,17 +74,28 @@ struct Cache {
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
+#[cfg(windows)]
+static USER_AGENT: OnceLock<String> = OnceLock::new();
+
+#[cfg(windows)]
+pub fn set_user_agent(agent: String) {
+    let _ = USER_AGENT.set(agent);
+}
+
+#[cfg(not(windows))]
+pub fn set_user_agent(_agent: String) {}
+
 fn cache() -> std::sync::MutexGuard<'static, Cache> {
     CACHE.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) fn clear_cache() {
+pub fn clear_cache() {
     let mut guard = cache();
     guard.routes.clear();
     guard.failures.clear();
 }
 
-pub(crate) fn target_url(scheme: &str, host: &str, port: u16) -> String {
+pub fn target_url(scheme: &str, host: &str, port: u16) -> String {
     let bare = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
     let host_text = if bare.contains(':') { format!("[{bare}]") } else { bare };
     let default_port = match scheme {
@@ -98,7 +109,7 @@ pub(crate) fn target_url(scheme: &str, host: &str, port: u16) -> String {
     }
 }
 
-pub(crate) fn url_parts(url: &Url) -> Option<(&str, &str, u16)> {
+pub fn url_parts(url: &Url) -> Option<(&str, &str, u16)> {
     let scheme = match url.scheme() {
         "http" => "http",
         _ => "https",
@@ -106,11 +117,11 @@ pub(crate) fn url_parts(url: &Url) -> Option<(&str, &str, u16)> {
     Some((scheme, url.host_str()?, url.port_or_known_default()?))
 }
 
-pub(crate) fn resolve(source: &PacSource, url: &str, wait: Wait) -> Option<Vec<Hop>> {
+pub fn resolve(source: &PacSource, url: &str, wait: Wait) -> Option<Vec<Hop>> {
     resolve_or_defer(source, url, wait, evaluate, spawn_background)
 }
 
-pub(crate) fn resolve_or_defer(
+pub fn resolve_or_defer(
     source: &PacSource,
     url: &str,
     wait: Wait,
@@ -136,7 +147,7 @@ pub(crate) fn resolve_or_defer(
     stale
 }
 
-pub(crate) fn evaluate_and_store(
+pub fn evaluate_and_store(
     source: &PacSource,
     url: &str,
     evaluator: Evaluator,
@@ -185,22 +196,7 @@ fn spawn_background(source: &PacSource, url: &str, evaluator: Evaluator) {
     }
 }
 
-#[cfg(windows)]
-pub(crate) fn watch_network_changes(on_change: fn()) {
-    use windows::Networking::Connectivity::{NetworkInformation, NetworkStatusChangedEventHandler};
-    let handler = NetworkStatusChangedEventHandler::new(move |_| {
-        on_change();
-        Ok(())
-    });
-    if let Err(error) = NetworkInformation::NetworkStatusChanged(&handler) {
-        eprintln!("[proxy] could not watch network changes: {error}");
-    }
-}
-
-#[cfg(not(windows))]
-pub(crate) fn watch_network_changes(_on_change: fn()) {}
-
-pub(crate) fn parse_pac_result(raw: &str) -> Vec<Hop> {
+pub fn parse_pac_result(raw: &str) -> Vec<Hop> {
     let mut hops = Vec::new();
     for entry in raw.split(';') {
         let tokens: Vec<&str> = entry.split_whitespace().collect();
@@ -265,7 +261,11 @@ fn evaluate(source: &PacSource, url: &str) -> Result<String, String> {
         PacSource::Discover => None,
     };
     let timeout = if script.is_some() { SCRIPT_TIMEOUT } else { DISCOVER_TIMEOUT };
-    crate::win32::winhttp_proxy::proxy_for_url(concat!("Fuyu/", env!("CARGO_PKG_VERSION")), script, url, timeout)
+    let agent = USER_AGENT
+        .get()
+        .map(String::as_str)
+        .unwrap_or(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
+    fuyu_platform::win32::winhttp_proxy::proxy_for_url(agent, script, url, timeout)
 }
 
 #[cfg(target_os = "macos")]
@@ -274,7 +274,7 @@ fn evaluate(source: &PacSource, url: &str) -> Result<String, String> {
         PacSource::Script(script) => (script.as_str(), SCRIPT_TIMEOUT),
         PacSource::Discover => (WPAD_SCRIPT_URL, DISCOVER_TIMEOUT),
     };
-    crate::macos::pac::proxy_for_url(script, url, timeout)
+    fuyu_platform::macos::pac::proxy_for_url(script, url, timeout)
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]

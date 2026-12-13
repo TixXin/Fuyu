@@ -253,7 +253,12 @@ fn probe_measures_warm_keep_alive_rtt_instead_of_cold_handshake() {
         .build()
         .expect("build client");
     let url = format!("http://127.0.0.1:{port}/generate_204");
-    let result = tauri::async_runtime::block_on(super::probe_targets(&client, &[url.as_str()], None))
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let result = runtime
+        .block_on(super::probe_targets(&client, &[url.as_str()], None))
         .expect("probe ok");
     assert!(result.ok);
     assert!(result.latency_ms < 80, "expected warm RTT < 80ms, got {}ms", result.latency_ms);

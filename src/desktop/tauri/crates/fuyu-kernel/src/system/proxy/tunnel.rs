@@ -7,14 +7,14 @@ use std::{
 };
 
 use base64::Engine;
-use tauri::Url;
+use reqwest::Url;
 
 use super::config::{redact_url, Hop};
 
 const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ConnectFault {
+pub enum ConnectFault {
     Dns,
     ProxyUnreachable,
     ProxyAuth,
@@ -26,9 +26,9 @@ pub(crate) enum ConnectFault {
 }
 
 #[derive(Debug)]
-pub(crate) struct ConnectError {
-    pub(crate) fault: ConnectFault,
-    pub(crate) proxy: Option<String>,
+pub struct ConnectError {
+    pub fault: ConnectFault,
+    pub proxy: Option<String>,
     message: String,
 }
 
@@ -40,11 +40,11 @@ impl fmt::Display for ConnectError {
 
 impl Error for ConnectError {}
 
-pub(crate) fn connect_fault(error: &io::Error) -> Option<&ConnectError> {
+pub fn connect_fault(error: &io::Error) -> Option<&ConnectError> {
     error.get_ref()?.downcast_ref::<ConnectError>()
 }
 
-pub(crate) fn fault(fault: ConnectFault, proxy: Option<&str>, kind: io::ErrorKind, message: impl Into<String>) -> io::Error {
+pub fn fault(fault: ConnectFault, proxy: Option<&str>, kind: io::ErrorKind, message: impl Into<String>) -> io::Error {
     io::Error::new(
         kind,
         ConnectError {
@@ -55,13 +55,13 @@ pub(crate) fn fault(fault: ConnectFault, proxy: Option<&str>, kind: io::ErrorKin
     )
 }
 
-pub(crate) struct Connected {
-    pub(crate) stream: TcpStream,
-    pub(crate) proxy: Option<String>,
+pub struct Connected {
+    pub stream: TcpStream,
+    pub proxy: Option<String>,
 }
 
 #[cfg(test)]
-pub(crate) fn connect_tcp_resolved(
+pub fn connect_tcp_resolved(
     resolved: &super::config::ResolvedProxy,
     target_host: &str,
     target_port: u16,
@@ -70,7 +70,7 @@ pub(crate) fn connect_tcp_resolved(
     connect_hops(&resolved.hops_for(target_host, target_port), target_host, target_port, timeout).map(|connected| connected.stream)
 }
 
-pub(crate) fn connect_hops(hops: &[Hop], target_host: &str, target_port: u16, timeout: Duration) -> io::Result<Connected> {
+pub fn connect_hops(hops: &[Hop], target_host: &str, target_port: u16, timeout: Duration) -> io::Result<Connected> {
     let mut last_error = None;
     for (index, hop) in hops.iter().enumerate() {
         let attempt = match hop {
@@ -95,7 +95,7 @@ pub(crate) fn connect_hops(hops: &[Hop], target_host: &str, target_port: u16, ti
     Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "no route")))
 }
 
-pub(crate) fn order_addresses(addresses: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
+pub fn order_addresses(addresses: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
     let (mut ordered, v6): (Vec<SocketAddr>, Vec<SocketAddr>) = addresses.partition(SocketAddr::is_ipv4);
     ordered.extend(v6);
     ordered
@@ -155,7 +155,7 @@ fn connect_via_proxy(proxy_url: &str, target_host: &str, target_port: u16, timeo
     Ok(stream)
 }
 
-pub(crate) fn tag_handshake_error(error: io::Error, proxy_url: &str) -> io::Error {
+pub fn tag_handshake_error(error: io::Error, proxy_url: &str) -> io::Error {
     let kind = error.kind();
     if let Some(found) = connect_fault(&error) {
         return fault(found.fault, Some(proxy_url), kind, found.message.clone());
@@ -168,7 +168,7 @@ pub(crate) fn tag_handshake_error(error: io::Error, proxy_url: &str) -> io::Erro
     fault(found_fault, Some(proxy_url), kind, format!("proxy handshake failed: {error}"))
 }
 
-pub(crate) fn connect_status_fault(status: u16, authenticate: &[String]) -> ConnectFault {
+pub fn connect_status_fault(status: u16, authenticate: &[String]) -> ConnectFault {
     match status {
         407 => {
             let basic = authenticate.is_empty()
@@ -238,7 +238,7 @@ fn http_connect(
     Err(fault(found, None, kind, message))
 }
 
-pub(crate) fn parse_connect_status(header_text: &str) -> Option<u16> {
+pub fn parse_connect_status(header_text: &str) -> Option<u16> {
     let status_line = header_text.lines().next()?.trim();
     let (version, rest) = status_line.split_once(' ')?;
     if !version.to_ascii_uppercase().starts_with("HTTP/") {
@@ -247,7 +247,7 @@ pub(crate) fn parse_connect_status(header_text: &str) -> Option<u16> {
     rest.split_whitespace().next()?.parse::<u16>().ok()
 }
 
-pub(crate) fn proxy_authenticate_schemes(header_text: &str) -> Vec<String> {
+pub fn proxy_authenticate_schemes(header_text: &str) -> Vec<String> {
     header_text
         .lines()
         .filter_map(|line| line.split_once(':'))
@@ -355,7 +355,7 @@ fn socks5_connect(
     Ok(())
 }
 
-pub(crate) fn socks5_reply_fault(code: u8) -> (ConnectFault, &'static str) {
+pub fn socks5_reply_fault(code: u8) -> (ConnectFault, &'static str) {
     match code {
         0x01 => (ConnectFault::ProxyUpstream, "SOCKS5 server failure"),
         0x02 => (ConnectFault::ProxyRefused, "SOCKS5 connection not allowed by ruleset"),

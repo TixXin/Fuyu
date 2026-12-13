@@ -1,17 +1,31 @@
 use std::net::IpAddr;
 use std::path::Path;
+use std::sync::OnceLock;
 
+use fuyu_base::user_error::{credential as cred_err, UserError};
 use keyring::{Entry, Error as KeyringError};
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use tauri::Url;
 
 use super::pac::{PacSource, Wait};
-use crate::user_error::{credential as cred_err, UserError};
 
-pub(crate) const FILE_NAME: &str = "network-proxy.json";
+pub const FILE_NAME: &str = "network-proxy.json";
 const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.network-proxy";
 const CREDENTIAL_ACCOUNT: &str = "proxy";
 const LOOPBACK_BYPASS: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
+
+static SERVICE_RESOLVER: OnceLock<fn(&str) -> String> = OnceLock::new();
+
+pub fn set_service_resolver(resolver: fn(&str) -> String) {
+    let _ = SERVICE_RESOLVER.set(resolver);
+}
+
+fn credential_service() -> String {
+    match SERVICE_RESOLVER.get() {
+        Some(resolver) => resolver(CREDENTIAL_SERVICE),
+        None => CREDENTIAL_SERVICE.to_string(),
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -91,36 +105,36 @@ pub struct NetworkProxyTestResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProxyTarget {
-    pub(crate) url: String,
-    pub(crate) bypass: Vec<String>,
+pub struct ProxyTarget {
+    pub url: String,
+    pub bypass: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AutoProxy {
-    pub(crate) pac: PacSource,
-    pub(crate) fallback: Option<ProxyTarget>,
+pub struct AutoProxy {
+    pub pac: PacSource,
+    pub fallback: Option<ProxyTarget>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ResolvedProxy {
+pub enum ResolvedProxy {
     Direct,
     Proxy(ProxyTarget),
     Auto(AutoProxy),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Hop {
+pub enum Hop {
     Direct,
     Proxy(String),
 }
 
 impl ResolvedProxy {
-    pub(crate) fn hops_for(&self, host: &str, port: u16) -> Vec<Hop> {
+    pub fn hops_for(&self, host: &str, port: u16) -> Vec<Hop> {
         self.hops_with("https", host, port, Wait::here())
     }
 
-    pub(crate) fn hops_with(&self, scheme: &str, host: &str, port: u16, wait: Wait) -> Vec<Hop> {
+    pub fn hops_with(&self, scheme: &str, host: &str, port: u16, wait: Wait) -> Vec<Hop> {
         match self {
             ResolvedProxy::Direct => vec![Hop::Direct],
             ResolvedProxy::Proxy(target) => target.hops_for(host),
@@ -133,7 +147,7 @@ impl ResolvedProxy {
         }
     }
 
-    pub(crate) fn first_proxy_for(&self, scheme: &str, host: &str, port: u16, wait: Wait) -> Option<String> {
+    pub fn first_proxy_for(&self, scheme: &str, host: &str, port: u16, wait: Wait) -> Option<String> {
         self.hops_with(scheme, host, port, wait).into_iter().find_map(|hop| match hop {
             Hop::Proxy(url) => Some(url),
             Hop::Direct => None,
@@ -142,7 +156,7 @@ impl ResolvedProxy {
 }
 
 impl AutoProxy {
-    pub(crate) fn hops_from(&self, host: &str, evaluated: Option<Vec<Hop>>) -> Vec<Hop> {
+    pub fn hops_from(&self, host: &str, evaluated: Option<Vec<Hop>>) -> Vec<Hop> {
         match evaluated {
             Some(hops) if !hops.is_empty() => hops,
             Some(_) => vec![Hop::Direct],
@@ -152,7 +166,7 @@ impl AutoProxy {
 }
 
 impl ProxyTarget {
-    pub(crate) fn no_proxy_header(&self) -> String {
+    pub fn no_proxy_header(&self) -> String {
         let mut entries = Vec::with_capacity(self.bypass.len() + LOOPBACK_BYPASS.len());
         for entry in LOOPBACK_BYPASS {
             entries.push(entry.to_string());
@@ -165,7 +179,7 @@ impl ProxyTarget {
         entries.join(",")
     }
 
-    pub(crate) fn hops_for(&self, host: &str) -> Vec<Hop> {
+    pub fn hops_for(&self, host: &str) -> Vec<Hop> {
         if self.should_bypass(host) {
             vec![Hop::Direct]
         } else {
@@ -173,7 +187,7 @@ impl ProxyTarget {
         }
     }
 
-    pub(crate) fn should_bypass(&self, host: &str) -> bool {
+    pub fn should_bypass(&self, host: &str) -> bool {
         let host = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
         if host.is_empty() || is_loopback_host(&host) {
             return true;
@@ -182,7 +196,7 @@ impl ProxyTarget {
     }
 }
 
-pub(crate) fn is_loopback_host(host: &str) -> bool {
+pub fn is_loopback_host(host: &str) -> bool {
     let normalized = host.trim().trim_start_matches('[').trim_end_matches(']');
     if normalized.eq_ignore_ascii_case("localhost") || normalized.ends_with(".localhost") {
         return true;
@@ -190,7 +204,7 @@ pub(crate) fn is_loopback_host(host: &str) -> bool {
     normalized.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-pub(crate) fn parse_bypass_list(raw: &str) -> Vec<String> {
+pub fn parse_bypass_list(raw: &str) -> Vec<String> {
     let mut list = Vec::new();
     for item in raw.split([',', ';', '\n', '\r']) {
         let trimmed = item.trim();
@@ -242,7 +256,7 @@ fn matches_bypass(host: &str, pattern: &str) -> bool {
     host == pattern
 }
 
-pub(crate) fn normalize_host_and_port(
+pub fn normalize_host_and_port(
     scheme: ProxyScheme,
     raw_host: &str,
     raw_port: Option<u16>,
@@ -308,7 +322,7 @@ fn validate_host(host: &str) -> Result<(), UserError> {
     Ok(())
 }
 
-pub(crate) fn validate_settings(input: &SaveNetworkProxyInput) -> Result<ProxySettings, UserError> {
+pub fn validate_settings(input: &SaveNetworkProxyInput) -> Result<ProxySettings, UserError> {
     let (scheme, host, port) = normalize_host_and_port(input.scheme, &input.host, input.port)?;
     let username = input.username.trim().to_string();
     let bypass = parse_bypass_list(&input.bypass).join(", ");
@@ -330,7 +344,7 @@ pub(crate) fn validate_settings(input: &SaveNetworkProxyInput) -> Result<ProxySe
     })
 }
 
-pub(crate) fn build_proxy_url(
+pub fn build_proxy_url(
     scheme: ProxyScheme,
     host: &str,
     port: u16,
@@ -356,7 +370,7 @@ pub(crate) fn build_proxy_url(
     Ok(url)
 }
 
-pub(crate) fn redact_url(raw: &str) -> String {
+pub fn redact_url(raw: &str) -> String {
     if let Ok(mut parsed) = Url::parse(raw) {
         if !parsed.username().is_empty() || parsed.password().is_some() {
             let _ = parsed.set_username("");
@@ -374,7 +388,7 @@ pub(crate) fn redact_url(raw: &str) -> String {
     }
 }
 
-pub(crate) fn invalid_proxy_input() -> UserError {
+pub fn invalid_proxy_input() -> UserError {
     UserError::new("net.proxy", "The proxy address is not valid.")
 }
 
@@ -383,10 +397,10 @@ fn invalid_proxy_port() -> UserError {
 }
 
 fn credential() -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), CREDENTIAL_ACCOUNT).map_err(cred_err::open)
+    Entry::new(&credential_service(), CREDENTIAL_ACCOUNT).map_err(cred_err::open)
 }
 
-pub(crate) fn read_password() -> Result<Option<String>, UserError> {
+pub fn read_password() -> Result<Option<String>, UserError> {
     match credential()?.get_password() {
         Ok(secret) if !secret.is_empty() => Ok(Some(secret)),
         Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
@@ -394,7 +408,7 @@ pub(crate) fn read_password() -> Result<Option<String>, UserError> {
     }
 }
 
-pub(crate) fn save_password(secret: &str) -> Result<(), UserError> {
+pub fn save_password(secret: &str) -> Result<(), UserError> {
     if secret.is_empty() {
         delete_password()
     } else {
@@ -402,26 +416,26 @@ pub(crate) fn save_password(secret: &str) -> Result<(), UserError> {
     }
 }
 
-pub(crate) fn delete_password() -> Result<(), UserError> {
+pub fn delete_password() -> Result<(), UserError> {
     match credential()?.delete_credential() {
         Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
         Err(error) => Err(cred_err::delete(error)),
     }
 }
 
-pub(crate) fn load_file(path: &Path) -> ProxySettings {
+pub fn load_file(path: &Path) -> ProxySettings {
     let Ok(text) = std::fs::read_to_string(path) else {
         return ProxySettings::default();
     };
     serde_json::from_str::<ProxySettings>(&text).unwrap_or_default()
 }
 
-pub(crate) fn save_file(path: &Path, settings: &ProxySettings) -> Result<(), UserError> {
+pub fn save_file(path: &Path, settings: &ProxySettings) -> Result<(), UserError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| UserError::new("internal", "Could not save proxy settings.").detail(error))?;
     }
     let text = serde_json::to_string_pretty(settings)
         .map_err(|error| UserError::new("internal", "Could not save proxy settings.").detail(error))?;
-    crate::fs_write::replace_file(path, text.as_bytes())
+    fuyu_base::fs_write::replace_file(path, text.as_bytes())
         .map_err(|error| UserError::new("internal", "Could not save proxy settings.").detail(error))
 }

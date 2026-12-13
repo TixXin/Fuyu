@@ -1,13 +1,15 @@
+use std::sync::OnceLock;
+
 use super::config::{parse_bypass_list, AutoProxy, ProxyTarget, ResolvedProxy};
 use super::pac::PacSource;
 
-#[cfg(windows)]
-use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+static REGISTRY_FALLBACK: OnceLock<fn() -> OsProxyConfig> = OnceLock::new();
 
-#[cfg(windows)]
-const INTERNET_SETTINGS_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+pub fn set_registry_fallback(fallback: fn() -> OsProxyConfig) {
+    let _ = REGISTRY_FALLBACK.set(fallback);
+}
 
-pub(crate) fn normalize_proxy_entry(raw: &str) -> String {
+pub fn normalize_proxy_entry(raw: &str) -> String {
     let entries: Vec<&str> = raw
         .split(';')
         .map(str::trim)
@@ -44,7 +46,7 @@ fn ensure_scheme(server: &str, default_scheme: &str) -> String {
     }
 }
 
-pub(crate) fn detect_env_proxy() -> Option<ProxyTarget> {
+pub fn detect_env_proxy() -> Option<ProxyTarget> {
     for key in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
         if let Ok(value) = std::env::var(key) {
             let value = value.trim();
@@ -65,14 +67,14 @@ pub(crate) fn detect_env_proxy() -> Option<ProxyTarget> {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct OsProxyConfig {
-    pub(crate) auto_detect: bool,
-    pub(crate) script_url: Option<String>,
-    pub(crate) manual: Option<ProxyTarget>,
+pub struct OsProxyConfig {
+    pub auto_detect: bool,
+    pub script_url: Option<String>,
+    pub manual: Option<ProxyTarget>,
 }
 
 impl OsProxyConfig {
-    pub(crate) fn resolved(self) -> ResolvedProxy {
+    pub fn resolved(self) -> ResolvedProxy {
         if let Some(script) = self.script_url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty()) {
             return ResolvedProxy::Auto(AutoProxy {
                 pac: PacSource::Script(script),
@@ -92,7 +94,7 @@ impl OsProxyConfig {
     }
 }
 
-pub(crate) fn detect_system() -> ResolvedProxy {
+pub fn detect_system() -> ResolvedProxy {
     match detect_env_proxy() {
         Some(target) => ResolvedProxy::Proxy(target),
         None => detect_os_config().resolved(),
@@ -100,8 +102,8 @@ pub(crate) fn detect_system() -> ResolvedProxy {
 }
 
 #[cfg(windows)]
-pub(crate) fn detect_os_config() -> OsProxyConfig {
-    match crate::win32::winhttp_proxy::ie_proxy_config() {
+pub fn detect_os_config() -> OsProxyConfig {
+    match fuyu_platform::win32::winhttp_proxy::ie_proxy_config() {
         Some(config) => OsProxyConfig {
             auto_detect: config.auto_detect,
             script_url: config.script_url,
@@ -110,34 +112,12 @@ pub(crate) fn detect_os_config() -> OsProxyConfig {
                 bypass: config.bypass.map(|raw| parse_bypass_list(&raw)).unwrap_or_default(),
             }),
         },
-        None => registry_config(),
-    }
-}
-
-#[cfg(windows)]
-fn registry_config() -> OsProxyConfig {
-    let read_string = |name: &str| {
-        crate::win32::registry::read_string(HKEY_CURRENT_USER, INTERNET_SETTINGS_SUBKEY, name)
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-    };
-    let enabled = crate::win32::registry::read_u32(HKEY_CURRENT_USER, INTERNET_SETTINGS_SUBKEY, "ProxyEnable").is_some_and(|value| value != 0);
-    let manual = enabled
-        .then(|| read_string("ProxyServer"))
-        .flatten()
-        .map(|server| ProxyTarget {
-            url: normalize_proxy_entry(&server),
-            bypass: read_string("ProxyOverride").map(|raw| parse_bypass_list(&raw)).unwrap_or_default(),
-        });
-    OsProxyConfig {
-        auto_detect: false,
-        script_url: read_string("AutoConfigURL"),
-        manual,
+        None => REGISTRY_FALLBACK.get().map_or_else(OsProxyConfig::default, |fallback| fallback()),
     }
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn detect_os_config() -> OsProxyConfig {
+pub fn detect_os_config() -> OsProxyConfig {
     let Ok(output) = std::process::Command::new("/usr/sbin/scutil")
         .arg("--proxy")
         .stdin(std::process::Stdio::null())
@@ -152,12 +132,11 @@ pub(crate) fn detect_os_config() -> OsProxyConfig {
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn detect_os_config() -> OsProxyConfig {
+pub fn detect_os_config() -> OsProxyConfig {
     OsProxyConfig::default()
 }
 
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn parse_scutil_config(text: &str) -> OsProxyConfig {
+pub fn parse_scutil_config(text: &str) -> OsProxyConfig {
     let enabled = |key: &str| scutil_field(text, key).as_deref() == Some("1");
     OsProxyConfig {
         auto_detect: enabled("ProxyAutoDiscoveryEnable"),
@@ -168,7 +147,6 @@ pub(crate) fn parse_scutil_config(text: &str) -> OsProxyConfig {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn scutil_field(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
@@ -178,8 +156,7 @@ fn scutil_field(text: &str, key: &str) -> Option<String> {
     })
 }
 
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn parse_scutil_proxy(text: &str) -> Option<ProxyTarget> {
+pub fn parse_scutil_proxy(text: &str) -> Option<ProxyTarget> {
     let field = |key: &str| scutil_field(text, key);
     let entry = |prefix: &str, scheme: &str| {
         if field(&format!("{prefix}Enable"))?.as_str() != "1" {
@@ -201,7 +178,6 @@ pub(crate) fn parse_scutil_proxy(text: &str) -> Option<ProxyTarget> {
     Some(ProxyTarget { url, bypass })
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn parse_scutil_exceptions(text: &str) -> Vec<String> {
     let mut in_list = false;
     let mut items = Vec::new();

@@ -9,6 +9,7 @@ pub mod keep_awake;
 pub mod keychain_access;
 pub mod permissions;
 pub mod power_mode;
+pub mod proxy;
 pub mod settings_backup;
 pub mod startup_command;
 pub mod todo_export;
