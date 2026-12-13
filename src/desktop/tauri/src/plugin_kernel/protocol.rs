@@ -3,7 +3,7 @@ use std::path::Path;
 use fuyu_kernel::plugin_kernel::protocol as core;
 use tauri::http::{header, HeaderValue, Request, Response, StatusCode};
 
-pub(crate) use core::{observe, try_csp, CSP, SCHEME};
+pub(crate) use core::{observe, CSP, SCHEME};
 
 fn to_http_response(res: core::ProtocolResponse) -> Response<Vec<u8>> {
     let mut response = Response::new(res.body);

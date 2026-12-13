@@ -1,7 +1,7 @@
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use fuyu_kernel::plugin_kernel::notifications::{
-    authorize_window, check_toast, require_plugin_id, tag_of, valid_id, HostNotificationClosed,
+    authorize_window, check_toast, tag_of, valid_id, HostNotificationClosed,
     HostNotificationPermissions, HostNotificationShown, ShowRates, ShownTags, ACTION_EVENT,
     MAX_BODY, MAX_TITLE, MUTES_CHANGED_EVENT, MUTES_FILE_NAME, REMINDERS_OWNER,
 };
@@ -9,7 +9,7 @@ use fuyu_kernel::plugin_kernel::notifications::{
 use fuyu_kernel::plugin_kernel::notifications::TAG_PREFIX;
 #[cfg(windows)]
 pub(crate) use fuyu_kernel::plugin_kernel::notifications::{action_of_arguments, toast_xml, GROUP};
-pub(crate) use fuyu_kernel::plugin_kernel::notifications::{NotificationButton, Toast};
+pub(crate) use fuyu_kernel::plugin_kernel::notifications::{require_plugin_id, NotificationButton, Toast};
 use plugin_base::{host_service, ServeError};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
