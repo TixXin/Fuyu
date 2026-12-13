@@ -6,6 +6,7 @@ import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
+import { useRpc } from "../src/core/useRpc.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { lightMood, providerName } from "../src/ui/agents.ts";
@@ -21,8 +22,10 @@ import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
+import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { buildTurns, type TurnRow } from "../src/ui/session/turns.ts";
 import { useSessionLive } from "../src/ui/session/useSessionLive.ts";
+import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 
@@ -40,7 +43,10 @@ export default function SessionScreen() {
   const computer = computerOf(snap, params.desktopId);
   const desktopId = computer?.id ?? null;
   const link = computer?.state ?? "offline";
+  const linkKind = computer?.link ?? null;
   const online = link === "online";
+  const about = useRpc<{ methods?: string[] }>("desktop.about", undefined, [], online, desktopId);
+  const canFetchFull = supportsToolOutputMethod(about.data);
   const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(desktopId, provider, sessionId, online);
   const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
@@ -134,41 +140,50 @@ export default function SessionScreen() {
         {messages === null ? (
           <View style={styles.center}>{online ? <ActivityIndicator color={palette.textMuted} /> : <Text style={{ color: palette.textMuted }}>{t("pairedOffline")}</Text>}</View>
         ) : (
-          <FlatList
-            ref={listRef}
-            inverted
-            data={rows}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) =>
-              item.kind === "work" ? (
-                <WorkGroupCard group={item} />
-              ) : item.kind === "changes" ? (
-                <ChangesCard files={item.files} />
-              ) : (
-                <MessageView message={item.message} fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity)} />
-              )
-            }
-            contentContainerStyle={styles.list}
-            onScroll={onScroll}
-            scrollEventThrottle={100}
-            ListHeaderComponent={
-              pinned.length ? (
-                <View style={styles.pinned}>
-                  {pinned.map((item) => (
-                    <ApprovalCard key={item.key} item={item} busy={deciding.has(item.key)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
-                  ))}
-                </View>
-              ) : undefined
-            }
-            ListFooterComponent={
-              canLoadEarlier ? (
-                <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
-                  {loadingEarlier ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
-                </Pressable>
-              ) : undefined
-            }
-            ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
-          />
+          <ToolOutputProvider
+            desktopId={desktopId}
+            provider={provider}
+            sessionId={sessionId}
+            online={online}
+            link={linkKind}
+            canFetchFull={canFetchFull}
+          >
+            <FlatList
+              ref={listRef}
+              inverted
+              data={rows}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) =>
+                item.kind === "work" ? (
+                  <WorkGroupCard group={item} />
+                ) : item.kind === "changes" ? (
+                  <ChangesCard files={item.files} />
+                ) : (
+                  <MessageView message={item.message} fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity)} />
+                )
+              }
+              contentContainerStyle={styles.list}
+              onScroll={onScroll}
+              scrollEventThrottle={100}
+              ListHeaderComponent={
+                pinned.length ? (
+                  <View style={styles.pinned}>
+                    {pinned.map((item) => (
+                      <ApprovalCard key={item.key} item={item} busy={deciding.has(item.key)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
+                    ))}
+                  </View>
+                ) : undefined
+              }
+              ListFooterComponent={
+                canLoadEarlier ? (
+                  <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
+                    {loadingEarlier ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
+                  </Pressable>
+                ) : undefined
+              }
+              ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
+            />
+          </ToolOutputProvider>
         )}
         {away && messages !== null ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
         {messages === null ? null : <ConnectionBanner state={link} desktopId={desktopId} />}
