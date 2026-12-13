@@ -80,8 +80,14 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
   const git = session.cwd && !session.remoteHost && !session.parentId && !active
     ? <AgentGitActions key="git" session={session} onNotice={(text) => ctx.onRowNotice({ key, text })} />
     : undefined;
-  const elapsed = ctx.showElapsed && session.turnStartedAt !== null;
-  const statusParts = [
+  const elapsed = ctx.showElapsed && session.turnStartedAt !== null && !(session.phase === "completed" && active);
+  const backgroundPill = session.backgroundTasks ? (
+    <span key="background" className="agent-session__background">
+      <span className="agent-session__background-dot" aria-hidden="true" />
+      {t.agent.sessions.backgroundTasks(session.backgroundTasks)}
+    </span>
+  ) : null;
+  const plainParts = [
     elapsed && <SessionElapsed key="elapsed" session={session} />,
     active && session.subagents && !subagents ? t.agent.sessions.subagents(session.subagents) : null,
     session.todos && (
@@ -89,14 +95,16 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
         {t.agent.sessions.todos(session.todos.done, session.todos.total)}
       </span>
     ),
-    session.contextPercent != null && <AgentContextMeter key="context" className="agent-session__context" tokens={session.contextTokens} percent={session.contextPercent} />,
-    session.backgroundTasks ? (
-      <span key="background" className="agent-session__background">
-        <span className="agent-session__background-dot" aria-hidden="true" />
-        {t.agent.sessions.backgroundTasks(session.backgroundTasks)}
-      </span>
-    ) : null,
-  ].filter(Boolean).flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
+  ].filter(Boolean);
+  const contextPart = session.contextPercent != null
+    ? <AgentContextMeter key="context" className="agent-session__context" tokens={session.contextTokens} percent={session.contextPercent} />
+    : null;
+  const joinedPlain = plainParts.flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
+  const statusParts = [
+    ...joinedPlain,
+    ...(backgroundPill ? [backgroundPill] : []),
+    ...(contextPart ? (joinedPlain.length > 0 && !backgroundPill ? [" · ", contextPart] : [contextPart]) : []),
+  ];
   const reason = ctx.notFoundReasonFor(session.sessionId);
   const notFound = ctx.notFoundId === session.sessionId
     ? session.remoteHost ? t.agent.sessions.remoteOnly(session.remoteHost)

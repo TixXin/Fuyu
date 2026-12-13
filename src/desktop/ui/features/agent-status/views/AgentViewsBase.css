@@ -370,6 +370,9 @@
 
 .agent-focused__status {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   color: var(--text-3);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -385,6 +388,14 @@
   background: color-mix(in srgb, var(--color-light-working) 12%, transparent);
   border-radius: var(--radius-pill);
   line-height: 17px;
+}
+
+.agent-session__background:not(:first-child) {
+  margin-left: 4px;
+}
+
+.agent-session__background:not(:last-child) {
+  margin-right: 4px;
 }
 
 .agent-session__background-dot {

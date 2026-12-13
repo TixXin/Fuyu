@@ -100,6 +100,11 @@
   width: 28px;
 }
 
+.agent-usage-chip .agent-usage__value {
+  min-width: 0;
+  text-align: left;
+}
+
 .agent-usage-chip__label {
   max-width: 88px;
   overflow: hidden;
@@ -119,11 +124,9 @@
 }
 
 .agent-usage-chip__stale {
-  position: absolute;
-  top: 3px;
-  right: 3px;
   width: 5px;
   height: 5px;
+  flex: none;
   border-radius: 50%;
   background: var(--warning-text, var(--color-warning));
 }

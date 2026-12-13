@@ -62,7 +62,7 @@ export function IslandPageArrows({ features, page, onPageChange }: {
         }}
       >
         <span key={active?.seq ?? 0} className={`island-page-arrow__icon${active ? " island-page-arrow__icon--nudge" : ""}`}>
-          <Icon size={16} strokeWidth={2.2} absoluteStrokeWidth aria-hidden="true" />
+          <Icon size={14} strokeWidth={2.2} absoluteStrokeWidth aria-hidden="true" />
         </span>
       </button>
     );

@@ -72,6 +72,7 @@ pub(super) struct SessionTail {
     pub(super) reply_asks: bool,
     pub(super) state: TurnState,
     pub(super) turn_started_at: Option<i64>,
+    pub(super) earliest_turn_at: Option<i64>,
     pub(super) last_prompt: Option<String>,
     pub(super) current_tool: Option<ToolCall>,
     pub(super) permission_mode: Option<&'static str>,
@@ -149,10 +150,70 @@ pub(super) fn session_phase(state: TurnState, idle_ms: i64, stale_after_ms: i64)
     }
 }
 
+pub(super) fn expire_stale_background(summary: &mut AgentSessionSummary, now: i64, stale_after_ms: i64) {
+    if summary.closed {
+        summary.background_tasks = 0;
+        if summary.reply_marker == Some("background") {
+            summary.reply_marker = None;
+        }
+        return;
+    }
+    if summary.phase == "completed"
+        && summary.reply_marker == Some("background")
+        && summary.background_tasks == 0
+        && summary.subagents == 0
+        && now - summary.updated_at >= stale_after_ms
+    {
+        summary.reply_marker = None;
+    }
+}
+
+pub(super) fn claude_turn_started_at(tail: &str) -> Option<i64> {
+    let mut fallback: Option<i64> = None;
+    let mut seen_turn_record = false;
+    let mut hit_prev_turn = false;
+    for record in tail.lines().rev().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
+        let kind = record["type"].as_str().unwrap_or_default();
+        if !matches!(kind, "user" | "assistant") || record["isMeta"] == Value::Bool(true) {
+            continue;
+        }
+        let ts = record["timestamp"].as_str().and_then(parse_timestamp_ms);
+        if kind == "assistant" {
+            if seen_turn_record && is_claude_turn_end(&record["message"]) {
+                hit_prev_turn = true;
+            }
+            seen_turn_record = true;
+            continue;
+        }
+        if user_prompt_in_record(&record.to_string()).is_some() {
+            return ts;
+        }
+        if !hit_prev_turn && fallback.is_none() && is_claude_turn_trigger(&record) {
+            fallback = ts;
+        }
+        seen_turn_record = true;
+    }
+    fallback
+}
+
+fn is_claude_turn_end(message: &Value) -> bool {
+    matches!(message["stop_reason"].as_str(), Some("end_turn" | "stop_sequence" | "max_tokens" | "refusal"))
+}
+
+fn is_claude_turn_trigger(record: &Value) -> bool {
+    match &record["message"]["content"] {
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(blocks) => !blocks.is_empty() && !blocks.iter().any(|block| block["type"] == "tool_result"),
+        _ => false,
+    }
+}
+
 pub(super) fn parse_claude_tail(tail: &str) -> SessionTail {
     let mut result = SessionTail::default();
     let mut answered = HashSet::new();
     let mut ended: HashSet<String> = HashSet::new();
+    let mut seen_turn_record = false;
+    let mut turn_boundary_hit = false;
     for (line, record) in tail
         .lines()
         .rev()
@@ -179,7 +240,14 @@ pub(super) fn parse_claude_tail(tail: &str) -> SessionTail {
             continue;
         }
         let message = &record["message"];
+        let record_ts = record["timestamp"].as_str().and_then(parse_timestamp_ms);
         if kind == "assistant" {
+            if !turn_boundary_hit && seen_turn_record && is_claude_turn_end(message) {
+                turn_boundary_hit = true;
+            }
+            if !turn_boundary_hit && record_ts.is_some() {
+                result.earliest_turn_at = record_ts;
+            }
             let model = message["model"]
                 .as_str()
                 .filter(|model| *model != "<synthetic>");
@@ -220,12 +288,23 @@ pub(super) fn parse_claude_tail(tail: &str) -> SessionTail {
         if result.state == TurnState::Unknown {
             result.state = claude_turn_state(kind, &record);
         }
-        if result.last_prompt.is_none() && kind == "user" {
-            if let Some(prompt) = user_prompt_in_record(&record.to_string()) {
-                result.last_prompt = Some(prompt);
-                result.turn_started_at = record["timestamp"].as_str().and_then(parse_timestamp_ms);
+        if kind == "user" {
+            if result.last_prompt.is_none() {
+                if let Some(prompt) = user_prompt_in_record(&record.to_string()) {
+                    result.last_prompt = Some(prompt);
+                    result.turn_started_at = record_ts;
+                }
+            }
+            if !turn_boundary_hit {
+                if record_ts.is_some() {
+                    result.earliest_turn_at = record_ts;
+                }
+                if is_claude_turn_trigger(&record) {
+                    turn_boundary_hit = true;
+                }
             }
         }
+        seen_turn_record = true;
     }
     result.settle()
 }

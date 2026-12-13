@@ -40,6 +40,25 @@ export async function checkContextMeter({ root, sessions, check }: Context) {
   await render(root, list, "bento");
   check(meter("claudeCode:a")?.textContent === "上下文14%", "双列卡片视图同样显示上下文占用");
 
+  const withBg: AgentSessionSummary[] = [
+    { ...sessions[0], phase: "running", backgroundTasks: 1, contextTokens: 230_000, contextPercent: 23, turnStartedAt: null },
+    { ...sessions[1], phase: "completed", replyMarker: "background", backgroundTasks: 0, contextTokens: 110_000, contextPercent: 11, turnStartedAt: sessions[1].updatedAt - 10_000 },
+  ];
+  await render(root, withBg, "minimal");
+  const bgStatus = row("claudeCode:a")?.querySelector<HTMLElement>(".agent-minimal__status");
+  const bgChildren = bgStatus ? [...bgStatus.children] : [];
+  check(
+    bgChildren.length === 2
+      && bgChildren[0].classList.contains("agent-session__background")
+      && bgChildren[1].classList.contains("agent-session__context")
+      && !bgStatus?.textContent?.includes("·"),
+    `后台任务胶囊排在上下文前且不夹多余中点：${bgStatus?.textContent}`,
+  );
+  check(
+    !row("codex:b")?.querySelector(".agent-session__elapsed"),
+    "已结束但带后台标记的会话不再在运行态下显示自相矛盾的「用时」",
+  );
+
   await render(root, list, "split");
   const chip = () => document.querySelector<HTMLElement>(".agent-split__detail .agent-context");
   check(chip()?.textContent === "上下文14%", "双栏工作台的详情里显示上下文占用");

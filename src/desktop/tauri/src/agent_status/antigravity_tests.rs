@@ -183,10 +183,11 @@ fn keeps_the_conversation_title_when_later_turns_only_say_continue() {
 #[test]
 fn splits_the_thinking_level_off_the_model_and_reads_the_running_tool() {
     let split = |name: &str| model_and_effort(name);
-    assert_eq!(split("gemini-3.8-flash-high"), ("gemini-3.8-flash".into(), Some("high".into())));
+    assert_eq!(split("gemini-3.8-flash-high"), ("Gemini 3.8 Flash".into(), Some("high".into())));
+    assert_eq!(split("gemini-4-neon-high"), ("Gemini 4 Neon".into(), Some("high".into())));
     assert_eq!(split("Gemini 3.8 Flash (Medium)"), ("Gemini 3.8 Flash".into(), Some("medium".into())));
     assert_eq!(split("Gemini 3.8 Flash"), ("Gemini 3.8 Flash".into(), None));
-    assert_eq!(split("claude-opus-5-5"), ("claude-opus-5-5".into(), None));
+    assert_eq!(split("claude-opus-5-5"), ("Opus 5.5".into(), None));
     let call = |name: &str, args: Value| json!({ "type": "PLANNER_RESPONSE", "input_tokens": 3000, "cache_read_tokens": 15000,
         "output_tokens": 500, "tool_calls": [{ "name": name, "args": args }] }).to_string();
     let user = json!({ "type": "USER_INPUT", "content": "go" }).to_string();
@@ -428,5 +429,85 @@ fn session_cache_prunes_discarded_stale_and_overflow_entries() {
     let hooks_map = cache.hooks.as_ref().unwrap();
     assert_eq!(hooks_map.len(), MAX_CACHED_FILES);
     assert!(!hooks_map.contains_key(&root.join("other-004.json")) && hooks_map.contains_key(&root.join("other-005.json")));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn filters_headless_cli_runs_captures_turn_start_and_expires_stale_background() {
+    let root = temp_dir("headless-and-bg");
+    let app_dir = root.join("app");
+    let cli_dir = root.join(".gemini").join("antigravity-cli");
+    let desktop_dir = root.join(".gemini").join("antigravity");
+    fs::create_dir_all(cli_dir.join("annotations")).unwrap();
+    fs::create_dir_all(desktop_dir.join("annotations")).unwrap();
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+
+    let headless_transcript = cli_dir.join("brain").join("headless").join("logs").join("transcript.jsonl");
+    fs::create_dir_all(headless_transcript.parent().unwrap()).unwrap();
+    fs::write(&headless_transcript, json!({ "type": "USER_INPUT", "content": "你是博客编辑助手" }).to_string()).unwrap();
+    save(
+        &app_dir,
+        "stop-headless.json",
+        &json!({
+            "conversationId": "headless",
+            "transcriptPath": headless_transcript.to_string_lossy(),
+            "lastUserInput": "你是博客编辑助手"
+        })
+        .to_string(),
+        5_000,
+    );
+
+    let annotated_cli_transcript = cli_dir.join("brain").join("cli-chat").join("logs").join("transcript.jsonl");
+    fs::create_dir_all(annotated_cli_transcript.parent().unwrap()).unwrap();
+    fs::write(
+        &annotated_cli_transcript,
+        [
+            json!({ "type": "USER_INPUT", "created_at": "2026-12-13T05:58:03Z", "content": "check logs" }).to_string(),
+            json!({ "type": "PLANNER_RESPONSE", "content": "waiting on job\n\n⋯", "input_tokens": 500_000 }).to_string(),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    fs::write(cli_dir.join("annotations").join("cli-chat.pbtxt"), "title:\"交互式 CLI 会话\"").unwrap();
+    save(
+        &app_dir,
+        "stop-cli-chat.json",
+        &json!({
+            "conversationId": "cli-chat",
+            "transcriptPath": annotated_cli_transcript.to_string_lossy(),
+            "modelName": "claude-opus-5-5",
+            "lastUserInput": "check logs"
+        })
+        .to_string(),
+        (AGENT_RUNNING_STALE_AFTER_MS as u64) + 60_000,
+    );
+
+    let desktop_transcript = desktop_dir.join("brain").join("desk").join("logs").join("transcript.jsonl");
+    fs::create_dir_all(desktop_transcript.parent().unwrap()).unwrap();
+    fs::write(&desktop_transcript, json!({ "type": "USER_INPUT", "created_at": "2026-12-13T05:59:00Z", "content": "hello" }).to_string()).unwrap();
+    save(
+        &app_dir,
+        "running-desk.json",
+        &json!({
+            "conversationId": "desk",
+            "transcriptPath": desktop_transcript.to_string_lossy(),
+            "modelName": "gemini-4-neon-high",
+            "lastUserInput": "hello"
+        })
+        .to_string(),
+        1_000,
+    );
+
+    let mut listed = sessions_at(&app_dir, Some(&root), true, now, 60 * 60 * 1000);
+    listed.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+    let ids: Vec<&str> = listed.iter().map(|s| s.session_id.as_str()).collect();
+    assert_eq!(ids, ["cli-chat", "desk"]);
+    assert_eq!(listed[0].model.as_deref(), Some("Opus 5.5"));
+    assert_eq!(listed[0].context_percent, Some(50));
+    assert_eq!(listed[0].reply_marker, None);
+    assert_eq!(listed[0].turn_started_at, parse_timestamp_ms("2026-12-13T05:58:03Z"));
+    assert_eq!(listed[1].model.as_deref(), Some("Gemini 4 Neon"));
+    assert_eq!(listed[1].effort.as_deref(), Some("high"));
+    assert_eq!(listed[1].turn_started_at, parse_timestamp_ms("2026-12-13T05:59:00Z"));
     fs::remove_dir_all(&root).unwrap();
 }
