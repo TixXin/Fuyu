@@ -59,6 +59,23 @@ pub(super) fn windows_on_screen(app: &AppHandle) -> (Vec<Target>, Vec<ControlWin
     (targets, handles, native)
 }
 
+pub(super) fn window_rects(app: &AppHandle) -> Vec<(u32, i32, i32, u32, u32)> {
+    let (targets, _, _) = windows_on_screen(app);
+    targets
+        .into_iter()
+        .filter(|target| !target.element && target.rect.right > target.rect.left && target.rect.bottom > target.rect.top)
+        .map(|target| {
+            (
+                target.window,
+                target.rect.left,
+                target.rect.top,
+                (target.rect.right - target.rect.left) as u32,
+                (target.rect.bottom - target.rect.top) as u32,
+            )
+        })
+        .collect()
+}
+
 fn intersect(a: RECT, b: RECT) -> Option<RECT> {
     let rect = RECT { left: a.left.max(b.left), top: a.top.max(b.top), right: a.right.min(b.right), bottom: a.bottom.min(b.bottom) };
     (rect.right > rect.left && rect.bottom > rect.top).then_some(rect)

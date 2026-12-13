@@ -1,14 +1,19 @@
 use plugin_base::{host_service, ServeError};
 use serde::Serialize;
-use std::sync::OnceLock;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex, OnceLock,
+};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
-use super::plugin_view::{image_of, max_bytes_of, size_of, text_items, ClipboardImage, ClipboardText, DEFAULT_LIMIT, MAX_LIMIT};
-use super::{actions, popup, service, switched_on, ClipboardHistoryItem, ClipboardHistoryItemKind};
+use super::plugin_view::{image_of, max_bytes_of, size_of, text_items_with_rich, ClipboardImage, ClipboardText, DEFAULT_LIMIT, MAX_LIMIT};
+use super::{actions, popup, service, switched_on, ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardHistoryState};
 
 type Paste = Box<dyn Fn(&str, bool) -> Result<(), String> + Send + Sync>;
 
 static PASTE: OnceLock<Paste> = OnceLock::new();
+static WATCHING_CHANGED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -27,6 +32,58 @@ pub(crate) struct ClipboardDone {
 const DONE: ClipboardDone = ClipboardDone { ok: true };
 
 const CAPTURED_HOST_EVENT: &str = "clipboard.captured";
+const CHANGED_HOST_EVENT: &str = "clipboard.changed";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClipboardWatchResult {
+    watching: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ClipboardChanged {
+    at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    latest_id: Option<String>,
+}
+
+fn unix_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or_default()
+}
+
+pub(super) fn is_watching_changed() -> bool {
+    WATCHING_CHANGED.load(Ordering::Relaxed)
+}
+
+pub(crate) fn on_host_disconnected() {
+    WATCHING_CHANGED.store(false, Ordering::SeqCst);
+}
+
+pub(super) fn announce_changed_from_state(state: &Mutex<ClipboardHistoryState>) {
+    if !is_watching_changed() {
+        return;
+    }
+    let (count, latest_id) = match state.try_lock() {
+        Ok(guard) => {
+            let visible = guard.items.iter().filter(|item| !item.private);
+            let count = visible.clone().count();
+            let latest_id = visible.max_by_key(|item| item.copied_at).map(|item| item.id.clone());
+            (Some(count), latest_id)
+        }
+        Err(_) => (None, None),
+    };
+    let event = ClipboardChanged { at: unix_millis(), count, latest_id };
+    if let Ok(data) = serde_json::to_value(event) {
+        crate::plugin_kernel::emit_to_host(CHANGED_HOST_EVENT, data);
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,15 +165,21 @@ fn snapshot_items() -> Result<Vec<ClipboardHistoryItem>, ServeError> {
     service().and_then(|service| service.snapshot()).map(|snapshot| snapshot.items).map_err(|error| ServeError::new("failed", error))
 }
 
-fn texts(limit: Option<u32>, images: bool) -> Result<ClipboardTexts, ServeError> {
+fn texts(limit: Option<u32>, images: bool, include_rich: bool) -> Result<ClipboardTexts, ServeError> {
     active(switched_on())?;
     let limit = limit_of(limit)?;
-    Ok(ClipboardTexts { items: text_items(&snapshot_items()?, limit, true, images) })
+    Ok(ClipboardTexts { items: text_items_with_rich(&snapshot_items()?, limit, true, images, include_rich) })
 }
 
 #[host_service("clipboard.history")]
-fn history_for_host(limit: Option<u32>, images: Option<bool>) -> Result<ClipboardTexts, ServeError> {
-    texts(limit, images.unwrap_or(false))
+fn history_for_host(limit: Option<u32>, images: Option<bool>, include_rich: Option<bool>) -> Result<ClipboardTexts, ServeError> {
+    texts(limit, images.unwrap_or(false), include_rich.unwrap_or(false))
+}
+
+#[host_service("clipboard.watch")]
+fn watch_for_host(enabled: bool) -> Result<ClipboardWatchResult, ServeError> {
+    WATCHING_CHANGED.store(enabled, Ordering::SeqCst);
+    Ok(ClipboardWatchResult { watching: enabled })
 }
 
 fn image(id: String, size: Option<String>, max_bytes: Option<u64>) -> Result<ClipboardImage, ServeError> {
@@ -148,8 +211,8 @@ fn paste_text_for_host(text: String, enter: Option<bool>) -> Result<ClipboardDon
 }
 
 #[tauri::command]
-pub fn get_clipboard_texts(limit: Option<u32>, images: Option<bool>) -> Result<ClipboardTexts, String> {
-    texts(limit, images.unwrap_or(false)).map_err(|error| error.to_string())
+pub fn get_clipboard_texts(limit: Option<u32>, images: Option<bool>, include_rich: Option<bool>) -> Result<ClipboardTexts, String> {
+    texts(limit, images.unwrap_or(false), include_rich.unwrap_or(false)).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -203,7 +266,7 @@ mod tests {
     fn the_host_methods_are_registered_with_the_plugin_host() {
         let serve = plugin_base::Serve::registered().unwrap_or_default();
         let names = serve.names();
-        for method in ["clipboard.history", "clipboard.image", "clipboard.copyText", "clipboard.pasteText"] {
+        for method in ["clipboard.history", "clipboard.image", "clipboard.copyText", "clipboard.pasteText", "clipboard.watch"] {
             assert!(names.contains(&method), "{method} is not registered");
         }
     }

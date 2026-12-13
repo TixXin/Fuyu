@@ -1,6 +1,6 @@
 import type { PointerScope, SystemControlScope } from "../../features/plugin-kernel/api";
 
-export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write"];
+export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files"];
 export const POINTER_SCOPES: readonly PointerScope[] = ["region", "global"];
 
 const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
@@ -8,6 +8,8 @@ const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
   input: "input:simulate",
   "windows-read": "windows:read",
   "windows-write": "windows:write",
+  "capture-screen": "capture:screen",
+  "drag-files": "drag:files",
 };
 
 export const systemScopePermission = (scope: SystemControlScope): string => SYSTEM_PERMISSIONS[scope] ?? `system:${scope}`;

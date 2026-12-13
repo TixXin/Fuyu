@@ -29,7 +29,7 @@ export type MethodsOf<S> = TypesOf<S> extends { methods: infer M } ? M : { [K in
 export type EventsOf<S> = TypesOf<S> extends { events: infer E } ? E : { [K in Members<S, "events">]: any };
 export type ProgressOf<S> = TypesOf<S> extends { progress: infer P } ? P : { [K in Members<S, "methods">]: any };
 
-type ParamOf<F> = F extends (...args: infer A) => any ? (A extends [] ? undefined : A extends [(infer P)?] ? P : never) : never;
+type ParamOf<F> = F extends (...args: infer A) => any ? (A extends [] ? undefined : A extends [(infer P)?] ? ([] extends A ? P | undefined : P) : never) : never;
 type ResultOf<F> = F extends (...args: any[]) => infer R ? Awaited<R> : never;
 type ChunkOf<P, K> = K extends keyof P ? P[K] : never;
 

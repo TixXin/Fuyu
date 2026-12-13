@@ -160,6 +160,19 @@ pub(super) fn finish_overlays(app: &AppHandle, windows: Vec<WebviewWindow>) {
 
 pub(super) fn prepare_pin(_window: &WebviewWindow) {}
 
+pub(super) fn has_permission() -> bool {
+    screen_capture::has_access()
+}
+
+pub(super) fn grab_region_rgba(x: i32, y: i32, width: u32, height: u32, scale: f64) -> Result<(u32, u32, Vec<u8>), String> {
+    if !screen_capture::has_access() {
+        return Err("Screen Recording permission is required in System Settings → Privacy & Security.".to_string());
+    }
+    screen_capture::capture((f64::from(x), f64::from(y), f64::from(width), f64::from(height)), scale.max(1.0), Leave::OwnWindows)
+        .map(|shot| (shot.width, shot.height, shot.rgba))
+        .ok_or_else(|| "Failed to capture the requested screen region.".to_string())
+}
+
 pub(super) fn drag_file(window: &WebviewWindow, path: PathBuf) -> Result<(), String> {
     let image = std::fs::read(&path).map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
     drag::start_drag(window, drag::DragItem::Files(vec![path]), drag::Image::Raw(image), |_, _| {}, drag::Options::default())

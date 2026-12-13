@@ -132,6 +132,10 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "windows:above-fullscreen",
     "notifications:show",
     "desktop:bounds",
+    "clipboard:rich",
+    "capture:screen",
+    "ocr:read",
+    "drag:files",
   ]);
 });
 
@@ -267,13 +271,18 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
 });
 
 test("selection, window and notification permissions are known, and windows:write needs windows:read", () => {
-  const ok = validateManifest(withApp((app) => (app.permissions = ["selection:read", "windows:read", "windows:write", "windows:above-fullscreen", "notifications:show"])));
+  const ok = validateManifest(
+    withApp((app) => (app.permissions = ["selection:read", "windows:read", "windows:write", "windows:above-fullscreen", "notifications:show", "clipboard:rich", "capture:screen", "ocr:read", "drag:files"])),
+  );
   assert.deepEqual(codes(ok), []);
   assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:above-fullscreen"])))), []);
   assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:write"])))), ["fuyu.permissions:permission-requires"]);
   assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:all"])))).length, 1);
   assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("selection:read"));
   assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("windows:above-fullscreen"));
+  for (const perm of ["clipboard:rich", "capture:screen", "ocr:read", "drag:files"]) {
+    assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes(perm), perm);
+  }
 });
 
 test("commands validate focusIsland, captureSelection permission gate, and when.app filters", () => {

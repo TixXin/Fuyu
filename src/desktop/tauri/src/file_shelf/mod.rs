@@ -30,7 +30,7 @@ use thumbnail::Thumbnails;
 #[cfg(test)]
 pub(crate) const PLUGIN_ID: &str = "file-shelf";
 const CHANGED_EVENT: &str = "file-shelf-changed";
-pub(super) const MAX_PATHS: usize = 20;
+pub(crate) const MAX_PATHS: usize = 20;
 
 static FILE_SHELF: OnceLock<FileShelfService> = OnceLock::new();
 
@@ -537,7 +537,7 @@ async fn drag_paths_on_window(window: WebviewWindow, paths: Vec<String>) -> Resu
     Ok(outcome != win32::ole::DragOutcome::None)
 }
 
-pub(super) async fn drag_paths_for_host(paths: Vec<String>) -> Result<bool, String> {
+pub(crate) async fn drag_paths_for_host(paths: Vec<String>) -> Result<bool, String> {
     let valid = validate_drag_paths(&paths)?;
     let runner = DRAG_PATHS
         .get()

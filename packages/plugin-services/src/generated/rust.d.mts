@@ -42,15 +42,31 @@ export type CalendarSourceInfo = { id: string, kind: string, name: string, host:
 
 export type CalendarSources = { sources: Array<CalendarSourceInfo>, };
 
+export type CaptureDisplay = { id: string, name: string | null, x: number, y: number, width: number, height: number, scaleFactor: number, primary: boolean, };
+
+export type CaptureDisplays = { displays: Array<CaptureDisplay>, };
+
+export type CaptureImage = { dataUrl: string, mime: "image/png" | "image/jpeg", width: number, height: number, bytes: number, };
+
+export type CapturePermissions = { granted: boolean, osReady: boolean, };
+
+export type CaptureRect = { x: number, y: number, width: number, height: number, };
+
+export type CaptureTarget = { id: number, x: number, y: number, width: number, height: number, };
+
+export type CaptureTargets = { targets: Array<CaptureTarget>, };
+
 export type ClipboardDone = { ok: boolean, };
 
 export type ClipboardImage = { id: string, size: "thumb" | "original", mime: "image/png" | "image/jpeg", width: number, height: number, bytes: number, data: string, };
 
 export type ClipboardImageInfo = { width: number, height: number, bytes: number, };
 
-export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, masked: boolean, kind: "text" | "image", image?: ClipboardImageInfo, };
+export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, masked: boolean, kind: "text" | "image" | "files" | "html", image?: ClipboardImageInfo, files?: Array<string>, html?: string, note?: string, sourceApp?: string, pinned?: boolean, };
 
 export type ClipboardTexts = { items: Array<ClipboardText>, };
+
+export type ClipboardWatchResult = { watching: boolean, };
 
 export type ComputerErrorCode = "STALE_REF" | "SCREEN_LOCKED" | "RESTRICTED_APP" | "NO_PERMISSION" | "RATE_LIMITED" | "WINDOW_GONE" | "UNSUPPORTED" | "FAILED";
 
@@ -75,6 +91,10 @@ export type ControlProbe = { provider: string, sessionId: string, controlTier: s
 export type ControlSendResult = { accepted: boolean, tierUsed: string | null, mode?: string, errorCode?: string, message?: string, };
 
 export type DefaultEngine = { provider: string, model: string | null, };
+
+export type DragPermissions = { granted: boolean, };
+
+export type DragStartResult = { dropped: boolean, };
 
 export type EngineSecret = { engine: string, hasSecret: boolean, };
 
@@ -200,6 +220,10 @@ export type McpAuditOutcome = "succeeded" | "toolError" | "failed" | "denied";
 
 export type McpTransport = "stdio" | "http";
 
+export type MediaSessionSummary = { id: string, label: string, playing: boolean, };
+
+export type MediaSessions = { activeSessionId: string | null, sessions: Array<MediaSessionSummary>, };
+
 export type Memory = { used: number, total: number, };
 
 export type MemoryTrimResult = { trimmedApps: number, trimmedProcesses: number, skippedProtected: number, freedBytes: number, beforeBytes: number, afterBytes: number, };
@@ -218,7 +242,15 @@ export type Network = { down: number, up: number, };
 
 export type NotificationButton = { id: string, title: string, };
 
-export type NowPlaying = { available: boolean, playing: boolean, audible: boolean, title: string | null, artist: string | null, album: string | null, sourceApp: string | null, sourceFrontmost: boolean, positionMs: number, durationMs: number, canSeek: boolean, canNext: boolean, canPrevious: boolean, updatedAt: number, };
+export type NowPlaying = { available: boolean, playing: boolean, audible: boolean, title: string | null, artist: string | null, album: string | null, sourceApp: string | null, sourceFrontmost: boolean, positionMs: number, durationMs: number, canSeek: boolean, canNext: boolean, canPrevious: boolean, updatedAt: number, coverDataUrl?: string, activeSessionId?: string, shuffleActive?: boolean, canShuffle?: boolean, repeatMode?: "off" | "one" | "all", canRepeat?: boolean, trackId?: string, sessions?: Array<MediaSessionSummary>, };
+
+export type OcrBlock = { text: string, x: number, y: number, width: number, height: number, };
+
+export type OcrQrCode = { text: string, x: number, y: number, width: number, height: number, };
+
+export type OcrQrResult = { texts: Array<string>, codes: Array<OcrQrCode>, };
+
+export type OcrRecognizeResult = { text: string, blocks: Array<OcrBlock>, };
 
 export type PlatformSupport = { os: string, unsupported: Array<string>, devBuild: boolean, storePackage: boolean, };
 
@@ -299,15 +331,22 @@ export type RustMethods = {
   "approvals.watch": { params: { watching: boolean; seq?: number | null }; result: HostApprovalWatch };
   "calendar.events": { params: { refresh?: boolean | null }; result: CalendarEvents };
   "calendar.sources": { params: Record<string, never> | null; result: CalendarSources };
+  "capture.capture": { params: { pluginId: string; restricted?: boolean | null; displayId?: string | null; rect?: CaptureRect | null; maxWidth?: number | null; format?: string | null; quality?: number | null }; result: CaptureImage };
+  "capture.displays": { params: { pluginId: string; restricted?: boolean | null }; result: CaptureDisplays };
+  "capture.permissions": { params: { pluginId: string; restricted?: boolean | null }; result: CapturePermissions };
+  "capture.targets": { params: { pluginId: string; restricted?: boolean | null }; result: CaptureTargets };
   "clipboard.copyText": { params: { text: string }; result: ClipboardDone };
-  "clipboard.history": { params: { limit?: number | null; images?: boolean | null }; result: ClipboardTexts };
+  "clipboard.history": { params: { limit?: number | null; images?: boolean | null; includeRich?: boolean | null }; result: ClipboardTexts };
   "clipboard.image": { params: { id: string; size?: string | null; maxBytes?: number | null }; result: ClipboardImage };
   "clipboard.pasteText": { params: { text: string; enter?: boolean | null }; result: ClipboardDone };
+  "clipboard.watch": { params: { enabled: boolean }; result: ClipboardWatchResult };
   "computerControl.act": { params: { pluginId: string; restricted?: boolean | null; generationId: string; windowId: number; reference: string; action: string; value?: string | null }; result: HostComputerActResult };
   "computerControl.captureWindow": { params: { windowId: number; maxWidth?: number | null; quality?: number | null }; result: HostComputerCapture };
   "computerControl.listWindows": { params: Record<string, never> | null; result: HostComputerWindows };
   "computerControl.snapshot": { params: { pluginId: string; windowId: number; maxDepth?: number | null; interactiveOnly?: boolean | null }; result: HostComputerSnapshot };
   "computerControl.stop": { params: { pluginId?: string | null; global: boolean }; result: HostComputerStop };
+  "drag.permissions": { params: { pluginId: string; restricted?: boolean | null }; result: DragPermissions };
+  "drag.start": { params: { pluginId: string; restricted?: boolean | null; paths: Array<string> }; result: DragStartResult };
   "fileShelf.add": { params: { paths: Array<string> }; result: FileShelfSnapshot };
   "fileShelf.drag": { params: { paths: Array<string> }; result: FileShelfDragResult };
   "fileShelf.list": { params: Record<string, never> | null; result: FileShelfSnapshot };
@@ -317,11 +356,12 @@ export type RustMethods = {
   "mcpClient.connect": { params: { pluginId: string; restricted?: boolean | null; server: string }; result: HostMcpConnection };
   "mcpClient.record": { params: { pluginId: string; server: string; tool: string; outcome: McpAuditOutcome }; result: HostMcpRecorded };
   "mcpClient.servers": { params: { pluginId: string; restricted?: boolean | null }; result: HostMcpServers };
-  "media.next": { params: Record<string, never> | null; result: NowPlaying };
-  "media.nowPlaying": { params: Record<string, never> | null; result: NowPlaying };
-  "media.playPause": { params: Record<string, never> | null; result: NowPlaying };
-  "media.previous": { params: Record<string, never> | null; result: NowPlaying };
-  "media.seek": { params: { positionMs: number }; result: NowPlaying };
+  "media.next": { params: { sessionId?: string | null }; result: NowPlaying };
+  "media.nowPlaying": { params: { sessionId?: string | null; includeCover?: boolean | null }; result: NowPlaying };
+  "media.playPause": { params: { sessionId?: string | null }; result: NowPlaying };
+  "media.previous": { params: { sessionId?: string | null }; result: NowPlaying };
+  "media.seek": { params: { positionMs: number; sessionId?: string | null }; result: NowPlaying };
+  "media.sessions": { params: Record<string, never> | null; result: MediaSessions };
   "mobileSurface.audit": { params: Record<string, never> | null; result: HostMobileAudit };
   "mobileSurface.authorize": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; bucket?: MobileSurfaceRateBucket | null }; result: HostMobileAuthorized };
   "mobileSurface.grants": { params: Record<string, never> | null; result: HostMobileGrants };
@@ -331,6 +371,8 @@ export type RustMethods = {
   "notifications.close": { params: { pluginId: string; id: string }; result: HostNotificationClosed };
   "notifications.permissions": { params: { pluginId: string }; result: HostNotificationPermissions };
   "notifications.show": { params: { pluginId: string; id: string; title: string; body?: string | null; actions?: Array<NotificationButton> | null; silent?: boolean | null }; result: HostNotificationShown };
+  "ocr.readQr": { params: { pluginId: string; restricted?: boolean | null; imageDataUrl?: string | null; path?: string | null }; result: OcrQrResult };
+  "ocr.recognize": { params: { pluginId: string; restricted?: boolean | null; imageDataUrl?: string | null; path?: string | null }; result: OcrRecognizeResult };
   "pluginKernel.accountRequest": { params: { plugin: string; account?: string | null; url: string; method?: string | null; headers?: { [key in string]: string } | null; body?: string | null }; result: SignedResponse };
   "pluginKernel.accountSignIn": { params: { plugin: string; provider: SignInProvider; account?: string | null }; result: SignInStatus };
   "pluginKernel.accountSignOut": { params: { plugin: string; account?: string | null }; result: SignInStatus };
@@ -405,4 +447,4 @@ export type RustMethods = {
   "windowsManage.snap": { params: { pluginId: string; restricted?: boolean | null; id: string; layout: string; display?: string | null }; result: ManagedWindow };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.interrupt", "agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "lyrics.lookup", "mcpClient.connect", "mcpClient.record", "mcpClient.servers", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.trayCardClear", "pluginKernel.trayCardSet", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "selection.clearGrant", "selection.get", "selection.grantStatus", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];
+export declare const RUST_METHODS: readonly ["agents.control.interrupt", "agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "capture.capture", "capture.displays", "capture.permissions", "capture.targets", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "clipboard.watch", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "drag.permissions", "drag.start", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "lyrics.lookup", "mcpClient.connect", "mcpClient.record", "mcpClient.servers", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "media.sessions", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "ocr.readQr", "ocr.recognize", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.trayCardClear", "pluginKernel.trayCardSet", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "selection.clearGrant", "selection.get", "selection.grantStatus", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];

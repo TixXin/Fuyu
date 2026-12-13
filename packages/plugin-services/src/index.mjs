@@ -8,10 +8,12 @@ import { aiV1 } from "./services/ai.mjs";
 import { approvalsV1 } from "./services/approvals.mjs";
 import { askV1 } from "./services/ask.mjs";
 import { calendarV1 } from "./services/calendar.mjs";
+import { CAPTURE_FORMATS, CAPTURE_MAX_RECT_SIDE, CAPTURE_MAX_WIDTH, CAPTURE_MIN_WIDTH, captureV1 } from "./services/capture.mjs";
 import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
+import { DRAG_MAX_PATHS, dragV1 } from "./services/drag.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
 import {
   ISLAND_SURFACE_ACTION_ICONS,
@@ -43,6 +45,7 @@ import { marketV1 } from "./services/market.mjs";
 import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
 import { MOBILE_GATEWAY_PLUGIN, MOBILE_SURFACE_LEVELS, mobileGrantsV1 } from "./services/mobileGrants.mjs";
+import { OCR_MAX_INPUT_BYTES, ocrV1 } from "./services/ocr.mjs";
 import { pluginConfigV1 } from "./services/pluginConfig.mjs";
 import { pluginStorageV1 } from "./services/pluginStorage.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
@@ -76,12 +79,19 @@ export {
   approvalsV1,
   askV1,
   calendarV1,
+  captureV1,
+  CAPTURE_FORMATS,
+  CAPTURE_MAX_RECT_SIDE,
+  CAPTURE_MAX_WIDTH,
+  CAPTURE_MIN_WIDTH,
   clipboardV1,
   clipboardActionsV1,
   commandsV1,
   computerControlV1,
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
+  dragV1,
+  DRAG_MAX_PATHS,
   inputV1,
   islandSurfaceV1,
   ISLAND_SURFACE_ACTION_ICONS,
@@ -118,6 +128,8 @@ export {
   mobileGrantsV1,
   MOBILE_GATEWAY_PLUGIN,
   MOBILE_SURFACE_LEVELS,
+  ocrV1,
+  OCR_MAX_INPUT_BYTES,
   pluginConfigV1,
   pluginStorageV1,
   pluginWindowsV1,
@@ -161,10 +173,12 @@ export const SERVICES = Object.freeze([
   approvalsV1.name,
   askV1.name,
   calendarV1.name,
+  captureV1.name,
   clipboardV1.name,
   clipboardActionsV1.name,
   commandsV1.name,
   computerControlV1.name,
+  dragV1.name,
   fileShelfV1.name,
   fuyuCountdownV1.name,
   fuyuMobileV1.name,
@@ -180,6 +194,7 @@ export const SERVICES = Object.freeze([
   mediaV1.name,
   messagesV1.name,
   mobileGrantsV1.name,
+  ocrV1.name,
   pluginConfigV1.name,
   pluginStorageV1.name,
   pluginWindowsV1.name,

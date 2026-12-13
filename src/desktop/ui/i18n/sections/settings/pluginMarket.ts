@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -501,6 +501,9 @@ export const zhCN: SettingsPluginMarketText = {
       arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
       radios: "开关蓝牙和 Wi-Fi",
       typing: "往最前面的应用里打字和按键",
+      screenCapture: "读取显示器与窗口位置并抓取屏幕图像",
+      ocr: "识别图片里的文字和二维码",
+      dragFiles: "向系统其他应用发起原生文件拖出",
       mcpServers: "调用你授权的 MCP 服务器",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
@@ -894,6 +897,9 @@ export const en: SettingsPluginMarketText = {
       arrangeWindows: "move, resize, minimize and snap other apps' windows",
       radios: "turn Bluetooth and Wi-Fi on or off",
       typing: "type and press keys in the app in front",
+      screenCapture: "read display and window bounds and capture screen pixels",
+      ocr: "recognize text and QR codes from images",
+      dragFiles: "start native OS file drags to other apps",
       mcpServers: "call the MCP servers you allow",
     },
     usesModules: (list) => `Through the Node modules ${list}`,

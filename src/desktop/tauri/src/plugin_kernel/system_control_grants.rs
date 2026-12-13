@@ -29,6 +29,8 @@ pub enum SystemControlScope {
     WindowsWrite,
     Radio,
     Input,
+    CaptureScreen,
+    DragFiles,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

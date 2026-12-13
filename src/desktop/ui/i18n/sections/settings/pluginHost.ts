@@ -169,6 +169,8 @@ export type SettingsPluginHostText = {
       input: { title: string; description: string };
       "windows-read": { title: string; description: string };
       "windows-write": { title: string; description: string };
+      "capture-screen": { title: string; description: string };
+      "drag-files": { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -423,6 +425,14 @@ export const zhCN: SettingsPluginHostText = {
         title: "移动和分屏窗口（windows:write，实验）",
         description: "把其他应用的窗口切到前台、移动、改大小、最小化或摆成半屏和四角（每 10 秒最多 20 次）；要同时打开「读取窗口列表」，浮屿自己和系统的窗口一律拒绝。",
       },
+      "capture-screen": {
+        title: "屏幕捕获（capture:screen）",
+        description: "读取显示器与可捕获窗口的几何信息并抓取屏幕区域图像（每 10 秒最多 10 次抓帧）；锁屏时一律拒绝。",
+      },
+      "drag-files": {
+        title: "原生文件拖出（drag:files）",
+        description: "从当前活跃窗口发起原生系统文件拖拽（单次最多 20 个已存在文件，每 10 秒最多 10 次）。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -676,6 +686,14 @@ export const en: SettingsPluginHostText = {
       "windows-write": {
         title: "Move and snap windows (windows:write, experimental)",
         description: "Bring other apps' windows to the front, move, resize, minimize or snap them to halves and corners (at most 20 times per 10s); needs \"Read the window list\" too, and Fuyu's own and system windows are always refused.",
+      },
+      "capture-screen": {
+        title: "Screen capture (capture:screen)",
+        description: "Read display and capturable window geometry and capture screen regions as images (at most 10 captures per 10s); always refused while the screen is locked.",
+      },
+      "drag-files": {
+        title: "Native file drag (drag:files)",
+        description: "Start a native OS file drag-out from the active window (1-20 existing files, at most 10 times per 10s).",
       },
     },
   },

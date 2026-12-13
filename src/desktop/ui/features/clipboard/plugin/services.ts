@@ -2,8 +2,8 @@ import { clipboardV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { copyMessageText } from "../../../lib/api";
-import { addClipboardHistoryText, getClipboardImage, getClipboardTexts, pasteClipboardText } from "../api";
-import { copyParamsOf, fromRust, imageParamsOf, imagesOf, limitOf, pasteParamsOf, serviceImage, serviceTexts } from "../host/index.mjs";
+import { addClipboardHistoryText, getClipboardImage, getClipboardTexts, listenClipboardHistoryChanged, pasteClipboardText } from "../api";
+import { copyParamsOf, fromRust, imageParamsOf, imagesOf, includeRichOf, limitOf, pasteParamsOf, serviceImage, serviceTexts } from "../host/index.mjs";
 import { OWNER } from "./owner.ts";
 
 function failed(error: unknown): never {
@@ -17,8 +17,8 @@ function imageFailed(error: unknown): never {
   throw fromRust({ code, message: code ? message.slice(0, -code.length - 3) : message });
 }
 
-windowServices.provide(clipboardV1, {
-  history: async (params) => serviceTexts(await getClipboardTexts(limitOf(params), imagesOf(params)).catch(failed)),
+const provider = windowServices.provide(clipboardV1, {
+  history: async (params) => serviceTexts(await getClipboardTexts(limitOf(params), imagesOf(params), includeRichOf(params)).catch(failed)),
   image: async (params) => serviceImage(await getClipboardImage(imageParamsOf(params)).catch(imageFailed)),
   copyText: async (params) => {
     const { text } = copyParamsOf(params);
@@ -32,3 +32,7 @@ windowServices.provide(clipboardV1, {
     return { ok: true as const };
   },
 }, { owner: OWNER });
+
+void listenClipboardHistoryChanged(() => {
+  provider.emit("changed", { at: Date.now() });
+}).catch(() => undefined);

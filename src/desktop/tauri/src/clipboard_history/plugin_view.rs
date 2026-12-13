@@ -9,6 +9,9 @@ use super::{service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHisto
 pub(super) const DEFAULT_LIMIT: usize = 20;
 pub(super) const MAX_LIMIT: usize = 50;
 const MAX_TEXT_CHARS: usize = 4000;
+const MAX_HTML_CHARS: usize = 16_000;
+const MAX_NOTE_CHARS: usize = 1000;
+const MAX_RICH_FILES: usize = 100;
 pub(super) const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 const THUMB_JPEG_QUALITY: u8 = 60;
 
@@ -55,11 +58,26 @@ pub(crate) struct ClipboardText {
     copied_at: i64,
     favorite: bool,
     masked: bool,
-    #[cfg_attr(test, ts(type = "\"text\" | \"image\""))]
+    #[cfg_attr(test, ts(type = "\"text\" | \"image\" | \"files\" | \"html\""))]
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     image: Option<ClipboardImageInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    files: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    html: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    source_app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pinned: Option<bool>,
 }
 
 fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)> {
@@ -101,27 +119,63 @@ pub(crate) fn local_api_history(params: &Value) -> Result<Value, (u16, String)> 
     Ok(json!({ "items": text_items(&snapshot.items, limit, true, false) }))
 }
 
-fn format_text_item(item: &ClipboardHistoryItem, hide_masked: bool) -> ClipboardText {
+fn truncate_chars(value: &str, max_chars: usize) -> (String, bool) {
+    if value.chars().count() > max_chars {
+        (value.chars().take(max_chars).collect(), true)
+    } else {
+        (value.to_string(), false)
+    }
+}
+
+fn attach_rich(mut entry: ClipboardText, item: &ClipboardHistoryItem, hide_masked: bool) -> ClipboardText {
+    let secret = hide_masked && item.masked;
+    if !secret {
+        if let Some(html) = item.html.as_deref().filter(|value| !value.is_empty()) {
+            let (clipped, _) = truncate_chars(html, MAX_HTML_CHARS);
+            entry.html = Some(clipped);
+        }
+        if !item.note.is_empty() {
+            let (clipped, _) = truncate_chars(&item.note, MAX_NOTE_CHARS);
+            entry.note = Some(clipped);
+        }
+    }
+    entry.source_app = item.source.as_ref().map(|source| source.name.clone()).filter(|name| !name.is_empty());
+    entry.pinned = Some(item.favorite || item.pin_order.is_some());
+    entry
+}
+
+fn format_text_item(item: &ClipboardHistoryItem, hide_masked: bool, include_rich: bool) -> ClipboardText {
     let text = if hide_masked && item.masked {
         item.preview.as_str()
     } else {
         item.text.as_deref().unwrap_or_default()
     };
-    let truncated = text.chars().count() > MAX_TEXT_CHARS;
-    ClipboardText {
+    let (clipped, truncated) = truncate_chars(text, MAX_TEXT_CHARS);
+    let pure_html = include_rich && !(hide_masked && item.masked) && clipped.is_empty() && item.html.as_deref().is_some_and(|value| !value.is_empty());
+    let entry = ClipboardText {
         id: item.id.clone(),
-        text: if truncated { text.chars().take(MAX_TEXT_CHARS).collect::<String>() } else { text.to_string() },
+        text: clipped,
         truncated,
         copied_at: item.copied_at,
         favorite: item.favorite,
         masked: item.masked,
-        kind: "text",
+        kind: if pure_html { "html" } else { "text" },
         image: None,
+        files: None,
+        html: None,
+        note: None,
+        source_app: None,
+        pinned: None,
+    };
+    if include_rich {
+        attach_rich(entry, item, hide_masked)
+    } else {
+        entry
     }
 }
 
-fn format_image_item(item: &ClipboardHistoryItem, image: &ClipboardHistoryImage) -> ClipboardText {
-    ClipboardText {
+fn format_image_item(item: &ClipboardHistoryItem, image: &ClipboardHistoryImage, hide_masked: bool, include_rich: bool) -> ClipboardText {
+    let entry = ClipboardText {
         id: item.id.clone(),
         text: String::new(),
         truncated: false,
@@ -130,26 +184,67 @@ fn format_image_item(item: &ClipboardHistoryItem, image: &ClipboardHistoryImage)
         masked: item.masked,
         kind: "image",
         image: Some(ClipboardImageInfo { width: u32::try_from(image.width).unwrap_or(u32::MAX), height: u32::try_from(image.height).unwrap_or(u32::MAX), bytes: image.byte_size }),
+        files: None,
+        html: None,
+        note: None,
+        source_app: None,
+        pinned: None,
+    };
+    if include_rich {
+        attach_rich(entry, item, hide_masked)
+    } else {
+        entry
     }
 }
 
-fn listed(item: &ClipboardHistoryItem, images: bool) -> bool {
+fn format_files_item(item: &ClipboardHistoryItem, hide_masked: bool) -> ClipboardText {
+    let secret = hide_masked && item.masked;
+    let (preview, truncated) = truncate_chars(&item.preview, MAX_TEXT_CHARS);
+    let files = if secret {
+        None
+    } else {
+        item.files.as_ref().map(|paths| paths.iter().take(MAX_RICH_FILES).cloned().collect())
+    };
+    let entry = ClipboardText {
+        id: item.id.clone(),
+        text: preview,
+        truncated,
+        copied_at: item.copied_at,
+        favorite: item.favorite,
+        masked: item.masked,
+        kind: "files",
+        image: None,
+        files,
+        html: None,
+        note: None,
+        source_app: None,
+        pinned: None,
+    };
+    attach_rich(entry, item, hide_masked)
+}
+
+fn listed(item: &ClipboardHistoryItem, images: bool, include_rich: bool) -> bool {
     match item.kind {
-        ClipboardHistoryItemKind::Text => item.text.is_some(),
+        ClipboardHistoryItemKind::Text => item.text.is_some() || (include_rich && item.html.as_deref().is_some_and(|value| !value.is_empty())),
         ClipboardHistoryItemKind::Image => images && item.image.is_some(),
-        ClipboardHistoryItemKind::Files => false,
+        ClipboardHistoryItemKind::Files => include_rich && item.files.as_ref().is_some_and(|files| !files.is_empty()),
     }
 }
 
 pub(super) fn text_items(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool) -> Vec<ClipboardText> {
-    let mut texts: Vec<&ClipboardHistoryItem> = items.iter().filter(|item| listed(item, images)).collect();
+    text_items_with_rich(items, limit, hide_masked, images, false)
+}
+
+pub(super) fn text_items_with_rich(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool, include_rich: bool) -> Vec<ClipboardText> {
+    let mut texts: Vec<&ClipboardHistoryItem> = items.iter().filter(|item| listed(item, images, include_rich)).collect();
     texts.sort_by_key(|item| std::cmp::Reverse(item.copied_at));
     texts
         .into_iter()
         .take(limit)
         .map(|item| match (&item.kind, &item.image) {
-            (ClipboardHistoryItemKind::Image, Some(image)) => format_image_item(item, image),
-            _ => format_text_item(item, hide_masked),
+            (ClipboardHistoryItemKind::Image, Some(image)) => format_image_item(item, image, hide_masked, include_rich),
+            (ClipboardHistoryItemKind::Files, _) => format_files_item(item, hide_masked),
+            _ => format_text_item(item, hide_masked, include_rich),
         })
         .collect()
 }
@@ -240,7 +335,7 @@ pub(super) fn image_of(items: &[ClipboardHistoryItem], id: &str, size: ImageSize
 mod tests {
     use serde_json::json;
 
-    use super::{image_of, max_bytes_of, size_of, text_items, ClipboardHistoryItem, ImageSize, MAX_TEXT_CHARS};
+    use super::{image_of, max_bytes_of, size_of, text_items, text_items_with_rich, ClipboardHistoryItem, ImageSize, MAX_HTML_CHARS, MAX_TEXT_CHARS};
 
     fn item(id: &str, kind: &str, copied_at: i64, text: Option<String>) -> ClipboardHistoryItem {
         serde_json::from_value(json!({
@@ -315,5 +410,37 @@ mod tests {
         assert_eq!(size_of(Some("huge")).err().map(|error| error.code).as_deref(), Some("bad-params"));
         assert!(max_bytes_of(Some(10)).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rich_history_exposes_files_html_and_metadata_without_leaking_masked_entries() {
+        let rich_text: ClipboardHistoryItem = serde_json::from_value(json!({
+            "id": "r1", "kind": "text", "hash": "h1", "createdAt": 0, "copiedAt": 20, "preview": "p",
+            "text": "hello", "html": "<b>".to_string() + &"a".repeat(MAX_HTML_CHARS + 50),
+            "note": "work", "favorite": true, "image": null, "source": { "path": "/a", "name": "Notes" }
+        }))
+        .expect("rich text");
+        let files_item: ClipboardHistoryItem = serde_json::from_value(json!({
+            "id": "f1", "kind": "files", "hash": "h2", "createdAt": 0, "copiedAt": 30, "preview": "a.txt",
+            "files": ["/tmp/a.txt"], "image": null
+        }))
+        .expect("files");
+        let masked_rich: ClipboardHistoryItem = serde_json::from_value(json!({
+            "id": "m1", "kind": "text", "hash": "h3", "createdAt": 0, "copiedAt": 10, "preview": "****",
+            "text": "secret", "html": "<p>secret</p>", "note": "secret-note", "masked": true, "image": null
+        }))
+        .expect("masked");
+        let items = vec![rich_text, files_item, masked_rich];
+        assert_eq!(text_items(&items, 10, true, false).len(), 2);
+        let rich = serde_json::to_value(text_items_with_rich(&items, 10, true, false, true)).expect("json");
+        assert_eq!(rich[0]["kind"], "files");
+        assert_eq!(rich[0]["files"], json!(["/tmp/a.txt"]));
+        assert_eq!(rich[1]["note"], "work");
+        assert_eq!(rich[1]["sourceApp"], "Notes");
+        assert_eq!(rich[1]["pinned"], true);
+        assert_eq!(rich[1]["html"].as_str().unwrap().chars().count(), MAX_HTML_CHARS);
+        assert_eq!(rich[2]["masked"], true);
+        assert!(rich[2].get("html").is_none());
+        assert!(rich[2].get("note").is_none());
     }
 }

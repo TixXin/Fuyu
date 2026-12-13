@@ -24,6 +24,10 @@ export const SELECTION_PERMISSIONS = ["selection:read"];
 export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write", "windows:above-fullscreen"];
 export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
 export const DESKTOP_PERMISSIONS = ["desktop:bounds"];
+export const CLIPBOARD_PERMISSIONS = ["clipboard:rich"];
+export const CAPTURE_PERMISSIONS = ["capture:screen"];
+export const OCR_PERMISSIONS = ["ocr:read"];
+export const DRAG_PERMISSIONS = ["drag:files"];
 export const PERMISSIONS = [
   "approvals:read",
   "approvals:decide",
@@ -38,6 +42,10 @@ export const PERMISSIONS = [
   ...WINDOWS_PERMISSIONS,
   ...NOTIFICATION_PERMISSIONS,
   ...DESKTOP_PERMISSIONS,
+  ...CLIPBOARD_PERMISSIONS,
+  ...CAPTURE_PERMISSIONS,
+  ...OCR_PERMISSIONS,
+  ...DRAG_PERMISSIONS,
 ];
 export const MAX_SCREENSHOTS = 6;
 export const MOBILE_LEVELS = ["read", "write", "control"];

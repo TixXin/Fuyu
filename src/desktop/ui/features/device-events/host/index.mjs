@@ -1,8 +1,11 @@
 import { systemContextV1 } from "@fuyu/plugin-services";
+import { provideCaptureService } from "./captureHost.mjs";
 import { provideComputerControlService } from "./computerControlHost.mjs";
+import { provideDragService } from "./dragHost.mjs";
 import { provideInputService } from "./inputHost.mjs";
 import { provideMobileGrantsService } from "./mobileGrantsHost.mjs";
 import { provideNotificationsService } from "./notificationsHost.mjs";
+import { provideOcrService } from "./ocrHost.mjs";
 import { providePointerMonitorService } from "./pointerMonitorHost.mjs";
 import { provideSelectionService } from "./selectionHost.mjs";
 import { provideSystemControlService } from "./systemControlHost.mjs";
@@ -31,4 +34,7 @@ export function apply(ctx) {
   provideInputService(ctx);
   provideMobileGrantsService(ctx);
   provideNotificationsService(ctx);
+  provideCaptureService(ctx);
+  provideOcrService(ctx);
+  provideDragService(ctx);
 }

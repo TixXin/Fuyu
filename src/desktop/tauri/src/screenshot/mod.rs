@@ -79,6 +79,18 @@ pub(crate) fn is_enabled() -> bool {
     crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID) && hotkeys::is_enabled()
 }
 
+pub(crate) fn has_capture_permission() -> bool {
+    capture::has_permission()
+}
+
+pub(crate) fn capture_region_rgba(x: i32, y: i32, width: u32, height: u32, scale: f64) -> Result<(u32, u32, Vec<u8>), String> {
+    capture::grab_region_rgba(x, y, width, height, scale)
+}
+
+pub(crate) fn capture_window_targets(app: &AppHandle) -> Vec<(u32, i32, i32, u32, u32)> {
+    targets::window_rects(app)
+}
+
 #[tauri::command]
 pub async fn screenshot_configure(
     app: AppHandle,

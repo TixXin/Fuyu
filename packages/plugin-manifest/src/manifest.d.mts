@@ -32,7 +32,32 @@ export type NotificationsPermission = "notifications:show";
 
 export type DesktopWidgetPermission = "desktop:bounds";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | InputPermission | McpClientPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission | DesktopWidgetPermission;
+export type ClipboardPermission = "clipboard:rich";
+
+export type CapturePermission = "capture:screen";
+
+export type OcrPermission = "ocr:read";
+
+export type DragPermission = "drag:files";
+
+export type PluginPermission =
+  | "approvals:read"
+  | "approvals:decide"
+  | "approvals:submit"
+  | "system:read"
+  | SystemControlWritePermission
+  | PointerMonitorPermission
+  | ComputerControlPermission
+  | InputPermission
+  | McpClientPermission
+  | SelectionPermission
+  | WindowsManagePermission
+  | NotificationsPermission
+  | DesktopWidgetPermission
+  | ClipboardPermission
+  | CapturePermission
+  | OcrPermission
+  | DragPermission;
 
 export type MobileSurfaceLevelName = "read" | "write" | "control";
 

@@ -21,6 +21,27 @@ const SYSTEM_SERVICES = [
     read: "notifications:show",
     readLabel: "show system notifications",
   },
+  {
+    service: "capture/v1",
+    symbol: "captureV1",
+    code: "capture",
+    read: "capture:screen",
+    readLabel: "capture displays or window geometry",
+  },
+  {
+    service: "ocr/v1",
+    symbol: "ocrV1",
+    code: "ocr",
+    read: "ocr:read",
+    readLabel: "recognize text or QR codes from images",
+  },
+  {
+    service: "drag/v1",
+    symbol: "dragV1",
+    code: "drag",
+    read: "drag:files",
+    readLabel: "start native OS file drags",
+  },
 ];
 
 export const SYSTEM_SERVICE_NAMES = Object.freeze(SYSTEM_SERVICES.map((entry) => entry.service));

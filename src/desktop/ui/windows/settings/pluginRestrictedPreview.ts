@@ -29,6 +29,9 @@ const RESTRICTED_PERMISSIONS = new Set([
   "computer:control",
   "input:simulate",
   "windows:write",
+  "clipboard:rich",
+  "capture:screen",
+  "drag:files",
 ]);
 
 const RESTRICTED_SECRETS = new Set(["secrets/v1", "accounts/v1"]);

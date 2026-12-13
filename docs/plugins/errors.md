@@ -420,6 +420,30 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `notifications/v1`，但 `fuyu.permissions` 没声明 `"notifications:show"`。写上它。
 
+### `capture-inject`
+
+源码用到了 `captureV1` / `"capture/v1"`，但 `fuyu.inject` 里没声明。把 `"capture/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `capture-permission`
+
+注入或使用了 `capture/v1`，但 `fuyu.permissions` 没声明 `"capture:screen"`。读取显示器、窗口几何或抓屏都要它；装好后默认关，要用户在插件详情里打开「屏幕捕获」，只有宿主部分能调用，手动安装的插件拿不到。
+
+### `ocr-inject`
+
+源码用到了 `ocrV1` / `"ocr/v1"`，但 `fuyu.inject` 里没声明。把 `"ocr/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `ocr-permission`
+
+注入或使用了 `ocr/v1`，但 `fuyu.permissions` 没声明 `"ocr:read"`。调用本地文字识别与二维码解码前请写上它（手动安装的受限插件只能传 `imageDataUrl`，不能传本地 `path`）。
+
+### `drag-inject`
+
+源码用到了 `dragV1` / `"drag/v1"`，但 `fuyu.inject` 里没声明。把 `"drag/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `drag-permission`
+
+注入或使用了 `drag/v1`，但 `fuyu.permissions` 没声明 `"drag:files"`。发起原生系统文件拖出需要它；装好后默认关，要用户在插件详情里打开「原生文件拖出」，只有宿主部分能调用，手动安装的插件拿不到。
+
 ### `process-experimental`
 
 写了 `fuyu.binaries` 或 `fuyu.runtimes`，或者源码调用了 `ctx.process`，但 `fuyu.experimental` 里没有 `"process"`。`ctx.process` 现在是实验接口，市场暂不收，转正后去掉这一条。
