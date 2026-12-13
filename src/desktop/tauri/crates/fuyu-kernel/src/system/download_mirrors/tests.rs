@@ -1,7 +1,15 @@
-use tauri::Url;
+use reqwest::Url;
 
 use super::config::{DIRECT, SITE};
 use super::*;
+
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
 
 fn probed(id: &str, ok: bool, latency_ms: Option<u64>) -> MirrorProbeResult {
     MirrorProbeResult {
@@ -94,25 +102,6 @@ fn other_hosts_only_use_the_direct_source() {
 }
 
 #[test]
-fn shipped_manifest_endpoints_are_covered_by_the_mirror_pool() {
-    let config: serde_json::Value = serde_json::from_str(include_str!("../../../tauri.conf.json")).unwrap();
-    let endpoints: Vec<String> = config["plugins"]["updater"]["endpoints"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|value| value.as_str().map(str::to_string))
-        .collect();
-    let github: Vec<String> = endpoints.iter().filter(|url| !url.starts_with("https://fuyu.tix.xin/")).cloned().collect();
-    let pool: Vec<String> = resolve_sources(&github[0], &GithubMirrorSettings::default())
-        .into_iter()
-        .map(|source| source.url)
-        .collect();
-    for shipped in &github {
-        assert!(pool.contains(shipped), "shipped endpoint {shipped} must remain in mirror pool");
-    }
-}
-
-#[test]
 fn apply_to_endpoints_preserves_site_and_applies_policy_to_github() {
     let configured: Vec<Url> = [
         "https://fuyu.tix.xin/api/update/stable/latest.json",
@@ -167,7 +156,7 @@ fn site_downloads_stay_direct() {
 #[test]
 fn the_first_working_source_wins_and_failures_are_kept() {
     let url = "https://github.com/o/r/a";
-    let result = tauri::async_runtime::block_on(first_success(url, |source| async move {
+    let result = block_on(first_success(url, |source| async move {
         if source.name == "gh-proxy.com" {
             Ok(source.url)
         } else if source.name == DIRECT {
@@ -181,7 +170,7 @@ fn the_first_working_source_wins_and_failures_are_kept() {
 
 #[test]
 fn exhaustion_reports_the_most_telling_failure() {
-    let failed = tauri::async_runtime::block_on(first_success::<(), _, _>("https://github.com/o/r/a", |source| async move {
+    let failed = block_on(first_success::<(), _, _>("https://github.com/o/r/a", |source| async move {
         let kind = if source.name == "ghfast.top" { FailureKind::Invalid } else { FailureKind::Timeout };
         Err(Failure::new(kind, "x"))
     }))

@@ -4,7 +4,6 @@ use super::config::{mirror_name, MirrorProbeResult, DIRECT, MIRROR_PREFIXES};
 
 const PROBE_TARGET: &str = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/index.v3.json";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
-const USER_AGENT: &str = concat!("Fuyu/", env!("CARGO_PKG_VERSION"));
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -18,13 +17,13 @@ fn elapsed_ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn build_probe_client() -> Result<reqwest::Client, String> {
+fn build_probe_client(user_agent: &str) -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(PROBE_TIMEOUT)
         .read_timeout(PROBE_TIMEOUT)
         .timeout(PROBE_TIMEOUT)
-        .user_agent(USER_AGENT);
-    if let Some(proxy) = crate::system::updater::reqwest_proxy().map_err(|error| error.to_string())? {
+        .user_agent(user_agent);
+    if let Some(proxy) = super::super::proxy::reqwest_proxy().map_err(|error| error.to_string())? {
         builder = builder.proxy(proxy);
     }
     builder.build().map_err(|error| format!("Could not create probe HTTP client: {error}"))
@@ -71,8 +70,8 @@ async fn probe_one(client: reqwest::Client, id: &'static str, url: String) -> Mi
     }
 }
 
-pub(crate) async fn probe_all() -> Result<Vec<MirrorProbeResult>, String> {
-    let client = build_probe_client()?;
+pub async fn probe_all(user_agent: &str) -> Result<Vec<MirrorProbeResult>, String> {
+    let client = build_probe_client(user_agent)?;
     let mut targets: Vec<(&'static str, String)> = Vec::with_capacity(1 + MIRROR_PREFIXES.len());
     targets.push((DIRECT, PROBE_TARGET.to_owned()));
     for prefix in MIRROR_PREFIXES {
@@ -82,7 +81,7 @@ pub(crate) async fn probe_all() -> Result<Vec<MirrorProbeResult>, String> {
         .into_iter()
         .map(|(id, url)| {
             let client = client.clone();
-            tauri::async_runtime::spawn(probe_one(client, id, url))
+            tokio::spawn(probe_one(client, id, url))
         })
         .collect();
     let mut results = Vec::with_capacity(tasks.len());

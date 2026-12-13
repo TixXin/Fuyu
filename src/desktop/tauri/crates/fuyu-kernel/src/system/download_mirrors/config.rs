@@ -6,10 +6,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) const FILE_NAME: &str = "github-mirrors.json";
-pub(crate) const DIRECT: &str = "GitHub";
-pub(crate) const SITE: &str = "fuyu.tix.xin";
-pub(crate) const MIRROR_PREFIXES: [&str; 5] = [
+pub const FILE_NAME: &str = "github-mirrors.json";
+pub const DIRECT: &str = "GitHub";
+pub const SITE: &str = "fuyu.tix.xin";
+pub const MIRROR_PREFIXES: [&str; 5] = [
     "https://gh-proxy.org/",
     "https://gh-proxy.com/",
     "https://ghproxy.net/",
@@ -25,7 +25,7 @@ const GITHUB_HOSTS: [&str; 5] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Source {
+pub struct Source {
     pub name: &'static str,
     pub url: String,
 }
@@ -111,36 +111,36 @@ pub struct GithubMirrorsView {
     pub sites: Vec<GithubMirrorSiteView>,
 }
 
-pub(crate) fn mirror_name(prefix: &'static str) -> &'static str {
+pub fn mirror_name(prefix: &'static str) -> &'static str {
     prefix.trim_start_matches("https://").trim_end_matches('/')
 }
 
-pub(crate) fn prefix_for_id(id: &str) -> Option<&'static str> {
+pub fn prefix_for_id(id: &str) -> Option<&'static str> {
     if id == DIRECT {
         return Some("");
     }
     MIRROR_PREFIXES.iter().copied().find(|prefix| mirror_name(prefix) == id)
 }
 
-pub(crate) fn static_id(id: &str) -> Option<&'static str> {
+pub fn static_id(id: &str) -> Option<&'static str> {
     if id == DIRECT {
         return Some(DIRECT);
     }
     MIRROR_PREFIXES.iter().copied().map(mirror_name).find(|&name| name == id)
 }
 
-pub(crate) fn https_host(url: &str) -> Option<String> {
+pub fn https_host(url: &str) -> Option<String> {
     reqwest::Url::parse(url)
         .ok()
         .filter(|parsed| parsed.scheme() == "https")
         .and_then(|parsed| parsed.host_str().map(str::to_ascii_lowercase))
 }
 
-pub(crate) fn is_github(url: &str) -> bool {
+pub fn is_github(url: &str) -> bool {
     https_host(url).is_some_and(|host| GITHUB_HOSTS.contains(&host.as_str()))
 }
 
-pub(crate) fn strip_mirror_prefix(url: &str) -> &str {
+pub fn strip_mirror_prefix(url: &str) -> &str {
     for prefix in MIRROR_PREFIXES {
         if let Some(rest) = url.strip_prefix(prefix) {
             if is_github(rest) {
@@ -151,7 +151,7 @@ pub(crate) fn strip_mirror_prefix(url: &str) -> &str {
     url
 }
 
-pub(crate) fn normalize_settings(mut settings: GithubMirrorSettings) -> GithubMirrorSettings {
+pub fn normalize_settings(mut settings: GithubMirrorSettings) -> GithubMirrorSettings {
     settings.fixed_id = settings.fixed_id.as_deref().and_then(static_id).map(str::to_owned);
     if settings.mode == MirrorMode::Fixed && settings.fixed_id.is_none() {
         settings.fixed_id = Some(mirror_name(MIRROR_PREFIXES[0]).to_owned());
@@ -170,7 +170,7 @@ pub(crate) fn normalize_settings(mut settings: GithubMirrorSettings) -> GithubMi
     settings
 }
 
-pub(crate) fn ordered_ids(settings: &GithubMirrorSettings) -> Vec<&'static str> {
+pub fn ordered_ids(settings: &GithubMirrorSettings) -> Vec<&'static str> {
     if !settings.enabled {
         return vec![DIRECT];
     }
@@ -201,7 +201,7 @@ pub(crate) fn ordered_ids(settings: &GithubMirrorSettings) -> Vec<&'static str> 
     ids
 }
 
-pub(crate) fn resolve_sources(url: &str, settings: &GithubMirrorSettings) -> Vec<Source> {
+pub fn resolve_sources(url: &str, settings: &GithubMirrorSettings) -> Vec<Source> {
     if !is_github(url) {
         let name = if https_host(url).as_deref() == Some(SITE) { SITE } else { DIRECT };
         return vec![Source { name, url: url.to_string() }];
@@ -216,7 +216,7 @@ pub(crate) fn resolve_sources(url: &str, settings: &GithubMirrorSettings) -> Vec
         .collect()
 }
 
-pub(crate) fn build_view(settings: &GithubMirrorSettings) -> GithubMirrorsView {
+pub fn build_view(settings: &GithubMirrorSettings) -> GithubMirrorsView {
     let probe_map: HashMap<&str, &MirrorProbeResult> = settings
         .probed
         .iter()
@@ -263,7 +263,7 @@ pub(crate) fn build_view(settings: &GithubMirrorSettings) -> GithubMirrorsView {
     }
 }
 
-pub(crate) fn load_file(path: &Path) -> GithubMirrorSettings {
+pub fn load_file(path: &Path) -> GithubMirrorSettings {
     let Ok(raw) = fs::read_to_string(path) else {
         return GithubMirrorSettings::default();
     };
@@ -273,10 +273,10 @@ pub(crate) fn load_file(path: &Path) -> GithubMirrorSettings {
     normalize_settings(parsed)
 }
 
-pub(crate) fn save_file(path: &Path, settings: &GithubMirrorSettings) -> Result<(), String> {
+pub fn save_file(path: &Path, settings: &GithubMirrorSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("Could not create mirror config folder: {error}"))?;
     }
     let bytes = serde_json::to_vec_pretty(settings).map_err(|error| format!("Could not serialize mirror settings: {error}"))?;
-    crate::fs_write::replace_file(path, &bytes).map_err(|error| format!("Could not save mirror settings: {error}"))
+    fuyu_base::fs_write::replace_file(path, &bytes).map_err(|error| format!("Could not save mirror settings: {error}"))
 }
