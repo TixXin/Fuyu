@@ -31,7 +31,9 @@ const STOP: &str = r#"{"type":"stream_event","event":{"type":"content_block_stop
 const RESULT: &str = r#"{"type":"result","subtype":"success","is_error":false,"result":"Hello","session_id":"sess-1"}"#;
 const FAILED: &str = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"sess-1"}"#;
 
-fn bodies(events: &[TranscriptStreamEvent]) -> Vec<(String, Option<String>, Option<String>, Option<String>)> {
+type Body = (String, Option<String>, Option<String>, Option<String>);
+
+fn bodies(events: &[TranscriptStreamEvent]) -> Vec<Body> {
     events
         .iter()
         .map(|item| (item.phase.clone(), item.text.clone(), item.thinking.clone(), item.mode.clone()))
