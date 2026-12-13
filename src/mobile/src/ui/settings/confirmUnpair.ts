@@ -17,6 +17,8 @@ export function confirmUnpair(
         void connection.forget(options.id).then((outcome) => {
           if (outcome === "unsupported") {
             Alert.alert(t("unpairOldTitle"), t("unpairOldBody"));
+          } else if (outcome === "slow") {
+            Alert.alert(t("unpairSlowTitle"), t("unpairSlowBody"));
           } else if (outcome === "queued") {
             Alert.alert(t("unpairQueuedTitle"), t("unpairQueuedBody"));
           }

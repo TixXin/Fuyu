@@ -217,7 +217,7 @@ export const en: Record<TextKey, string> = {
   modeSelfHostHint: "Go through a relay you run yourself",
   modeHosted: "Fuyu hosted",
   modeHostedHint: "Coming soon",
-  selfHostHelp: "Set up your own relay server using the guide in the Fuyu docs, then enter the same address here and in Phone remote on your computer. Everything stays end-to-end encrypted; the server never sees your content.",
+  selfHostHelp: "Tap the setup guide button below to set up your own relay server, then enter the same address here and in Phone remote on your computer. Everything stays end-to-end encrypted; the server never sees your content.",
   selfHostUrl: "Server address",
   selfHostCode: "Access code",
   selfHostCodePlaceholder: "Leave empty if the server has none",

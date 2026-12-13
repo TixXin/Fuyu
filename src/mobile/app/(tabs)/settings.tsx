@@ -21,6 +21,7 @@ export default function SettingsScreen() {
   const snap = useConnection();
   const [licensesOpen, setLicensesOpen] = useState(false);
   const paired = snap.paired;
+  const removing = Boolean(paired && snap.forgettingIds.includes(paired.desktop.id));
   const statusOf = (item: { state: string; link: string | null }) =>
     item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
 
@@ -88,8 +89,8 @@ export default function SettingsScreen() {
               {snap.computers.length === 1 ? (
                 <>
                   <View style={[styles.divider, { backgroundColor: palette.border }]} />
-                  <Pressable accessibilityRole="button" accessibilityLabel={t("settingsForget")} onPress={forget} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-                    <Text style={[styles.label, { color: palette.danger }]}>{t("settingsForget")}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={removing ? t("unpairing") : t("settingsForget")} accessibilityState={{ disabled: removing, busy: removing }} disabled={removing} onPress={forget} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+                    <Text style={[styles.label, { color: removing ? palette.textMuted : palette.danger }]}>{removing ? t("unpairing") : t("settingsForget")}</Text>
                   </Pressable>
                 </>
               ) : null}

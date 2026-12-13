@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection, type ComputerSnapshot } from "../src/core/connection.ts";
 import { linkKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
@@ -10,19 +10,19 @@ import { Screen } from "../src/ui/Screen.tsx";
 import { confirmUnpair } from "../src/ui/settings/confirmUnpair.ts";
 import { useAgo } from "../src/ui/useAgo.ts";
 
-function ComputerRow({ computer }: { computer: ComputerSnapshot }) {
+function ComputerRow({ computer, removing }: { computer: ComputerSnapshot; removing: boolean }) {
   const t = useText();
   const ago = useAgo();
   const palette = useTheme();
   const name = computer.paired.desktop.name || t("settingsComputer");
   const online = computer.state === "online";
   const connecting = computer.state === "connecting";
-  const status = online ? [t(linkKey(computer.link)), computer.latencyMs != null ? `${computer.latencyMs} ms` : null].filter(Boolean).join(" · ") : connecting ? t("homeConnecting") : computer.lastSeenAt ? t("computersLastSeen", { when: ago(computer.lastSeenAt) }) : t("computersNeverSeen");
+  const status = removing ? t("unpairing") : online ? [t(linkKey(computer.link)), computer.latencyMs != null ? `${computer.latencyMs} ms` : null].filter(Boolean).join(" · ") : connecting ? t("homeConnecting") : computer.lastSeenAt ? t("computersLastSeen", { when: ago(computer.lastSeenAt) }) : t("computersNeverSeen");
   const open = () => {
     connection.focus(computer.id);
     router.push("/computer");
   };
-  const forget = () => confirmUnpair(t, { id: computer.id, title: t("computersForgetTitle", { name }), online });
+  const forget = () => !removing && confirmUnpair(t, { id: computer.id, title: t("computersForgetTitle", { name }), online });
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}. ${t("computersOpen")}`} onPress={open} style={({ pressed }) => [styles.main, { opacity: pressed ? 0.7 : 1 }]}>
@@ -40,8 +40,8 @@ function ComputerRow({ computer }: { computer: ComputerSnapshot }) {
         </View>
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("computersForgetLabel", { name })} hitSlop={6} onPress={forget} style={[styles.forget, { borderLeftColor: palette.border }]}>
-        <Icon name="trash" size={18} color={palette.danger} />
+      <Pressable accessibilityRole="button" accessibilityLabel={t("computersForgetLabel", { name })} accessibilityState={{ disabled: removing, busy: removing }} disabled={removing} hitSlop={6} onPress={forget} style={[styles.forget, { borderLeftColor: palette.border, opacity: removing ? 0.5 : 1 }]}>
+        {removing ? <ActivityIndicator size="small" color={palette.textMuted} /> : <Icon name="trash" size={18} color={palette.danger} />}
       </Pressable>
     </View>
   );
@@ -50,7 +50,7 @@ function ComputerRow({ computer }: { computer: ComputerSnapshot }) {
 export default function ComputersScreen() {
   const t = useText();
   const palette = useTheme();
-  const { computers } = useConnection();
+  const { computers, forgettingIds } = useConnection();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
   useEffect(() => {
     if (!computers.length) router.replace("/");
@@ -59,7 +59,7 @@ export default function ComputersScreen() {
     <Screen title={t("computersTitle")} onBack={back}>
       <ScrollView contentContainerStyle={styles.body}>
         {computers.map((computer) => (
-          <ComputerRow key={computer.id} computer={computer} />
+          <ComputerRow key={computer.id} computer={computer} removing={forgettingIds.includes(computer.id)} />
         ))}
         <Pressable accessibilityRole="button" accessibilityLabel={t("computersAdd")} onPress={() => router.push("/scan")} style={({ pressed }) => [styles.add, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}>
           <Icon name="plus" size={18} color={palette.text} />

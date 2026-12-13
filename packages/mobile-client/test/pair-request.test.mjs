@@ -168,3 +168,22 @@ test("a phone that gave up frees the computer for the next request even if the q
   second.close();
   assert.equal((await next).message === "busy", false, "the second phone was told busy by a request nobody is waiting on");
 });
+
+test("a phone that leaves at the instant the computer records it is taken off the list again", async () => {
+  const identity = await createIdentity();
+  let link;
+  const gateway = new DesktopGateway({
+    identity,
+    desktop: { id: "desk-req-0003" },
+    onPairRequest: () => true,
+    onDevicesChanged: (list) => {
+      if (list.length === 1) link.conn.detach();
+    },
+  });
+  const desktop = { id: "desk-req-0003", publicKey: identity.publicKey };
+  link = memoryLink(gateway, { id: "d9" });
+  const hello = await createHello({ identity: await createIdentity(), desktop, deviceId: "phone-gone-001", deviceName: "x", request: true });
+  await link.conn.receive({ ...hello.envelope, from: "phone-gone-001" });
+  assert.deepEqual(gateway.listDevices(), []);
+  assert.deepEqual(link.sent, []);
+});

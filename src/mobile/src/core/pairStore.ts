@@ -14,7 +14,7 @@ const UNPAIR_RETRY_MS = [1000, 3000, 8000, 15000, 30000];
 
 export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink; lastSeenAt?: number };
 export type PendingUnpair = { desktop: DesktopInfo; endpoints: Endpoints; requestedAt: number; lastLink?: LastLink };
-export type UnpairOutcome = "removed" | "queued" | "unsupported";
+export type UnpairOutcome = "removed" | "queued" | "slow" | "unsupported";
 export type UnpairAction = "done" | "retry" | "unsupported";
 
 export type UnpairHost = {
@@ -219,12 +219,12 @@ export class PendingUnpairQueue {
     }
   }
 
-  async tryEntry(entry: PendingUnpair): Promise<void> {
+  async tryEntry(entry: PendingUnpair, once = false): Promise<void> {
     const desktopId = entry.desktop.id;
     const valid = () =>
       !this.host.isPairingTarget(desktopId) &&
       !this.host.isPaired(desktopId) &&
-      this.entries.get(desktopId)?.requestedAt === entry.requestedAt;
+      (once || this.entries.get(desktopId)?.requestedAt === entry.requestedAt);
     if (!valid()) return;
     let client: MobileClient | null = null;
     try {
@@ -265,10 +265,11 @@ export async function requestRemoteUnpair(client: MobileClient | null, lastError
       await client.request("device.unpair", {}, { timeoutMs: UNPAIR_TIMEOUT_MS });
       return "removed";
     } catch (error) {
-      const action = classifyUnpairError(errorCode(error));
+      const code = errorCode(error);
+      const action = classifyUnpairError(code);
       if (action === "done") return "removed";
       if (action === "unsupported") return "unsupported";
-      return "queued";
+      return code === "TIMEOUT" ? "slow" : "queued";
     }
   }
   return lastError === "NOT_PAIRED" ? "removed" : "queued";

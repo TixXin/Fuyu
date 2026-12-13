@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { collectMobileLicenses } from "../../../scripts/mobile/gen-licenses.mjs";
 import { en } from "../../../src/mobile/src/i18n/en.ts";
 import { zh } from "../../../src/mobile/src/i18n/zh.ts";
 import { shouldShowDesktopNotice } from "../../../src/mobile/src/ui/desktop/desktopNotice.ts";
 import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../../src/mobile/src/ui/settings/aboutLinks.ts";
-import { MOBILE_LICENSES } from "../../../src/mobile/src/ui/settings/licenses.generated.ts";
+import { INDIRECT_LICENSES, LICENSE_TEXTS, MOBILE_LICENSES } from "../../../src/mobile/src/ui/settings/licenses.generated.ts";
 import {
   isMissingMethod,
   isNoPermissionError,
@@ -114,4 +114,35 @@ test("user-facing settings and desktop labels avoid protocol and infrastructure 
   for (const text of [zh.dvTierControl, en.dvTierControl]) {
     assert.equal(/\bL2\b/i.test(text), false);
   }
+});
+
+test("open-source licenses carry their text and the indirect dependencies, without growing the app by much (L-53)", () => {
+  for (const entry of [...MOBILE_LICENSES, ...INDIRECT_LICENSES]) {
+    assert.ok(entry.text >= -1 && entry.text < LICENSE_TEXTS.length, entry.name);
+    if (entry.text >= 0) assert.ok(LICENSE_TEXTS[entry.text].length > 100, entry.name);
+  }
+  assert.ok(INDIRECT_LICENSES.length > MOBILE_LICENSES.length);
+  const withText = MOBILE_LICENSES.filter((entry) => entry.text >= 0).length;
+  assert.ok(withText >= MOBILE_LICENSES.length - 4, "nearly every direct dependency has a license text");
+  assert.ok(INDIRECT_LICENSES.some((entry) => entry.notice.length > 0));
+  const generated = readFileSync("src/mobile/src/ui/settings/licenses.generated.ts", "utf8");
+  assert.ok(Buffer.byteLength(generated) < 230 * 1024, "license data stays near 200 KB");
+  assert.ok(LICENSE_TEXTS.length < 90, "license texts are shared between packages");
+});
+
+test("the self-host page links to a guide that exists in the repository (L-54)", async () => {
+  const { SELF_HOST_GUIDE_URL } = await import("../../../src/mobile/src/ui/settings/aboutLinks.ts");
+  assert.equal(SELF_HOST_GUIDE_URL, "https://github.com/TixXin/fuyu/blob/main/packages/mobile-relay/README.md");
+  assert.ok(existsSync("packages/mobile-relay/README.md"));
+  assert.match(readFileSync("src/mobile/app/self-host.tsx", "utf8"), /SELF_HOST_GUIDE_URL/);
+});
+
+test("removing a computer reports a slow answer apart from an offline computer (L-52)", async () => {
+  await (await import("./phoneRuntime.mjs")).loadPhone();
+  const { requestRemoteUnpair } = await import("../../../src/mobile/src/core/pairStore.ts");
+  const slow = { request: async () => Promise.reject(Object.assign(new Error("timed out"), { code: "TIMEOUT" })) };
+  assert.equal(await requestRemoteUnpair(slow, null), "slow");
+  assert.equal(await requestRemoteUnpair(null, null), "queued");
+  const gone = { request: async () => Promise.reject(Object.assign(new Error("closed"), { code: "DISCONNECTED" })) };
+  assert.equal(await requestRemoteUnpair(gone, null), "queued");
 });

@@ -216,7 +216,7 @@ export const zh = {
   modeSelfHostHint: "走你自己部署的中继",
   modeHosted: "官方托管",
   modeHostedHint: "即将推出",
-  selfHostHelp: "按官网或文档里的说明架一台你自己的中继服务器，把同一个地址填进电脑「手机远控」和这里。手机和电脑之间全程端到端加密，服务器看不到任何内容。",
+  selfHostHelp: "点下面的「查看架设说明」，照着架一台你自己的中继服务器，把同一个地址填进电脑「手机远控」和这里。手机和电脑之间全程端到端加密，服务器看不到任何内容。",
   selfHostUrl: "服务器地址",
   selfHostCode: "接入码",
   selfHostCodePlaceholder: "服务器没设接入码就留空",

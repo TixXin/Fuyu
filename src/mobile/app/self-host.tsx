@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { connection } from "../src/core/connection.ts";
 import { normalizeRelayUrl, relayRoom } from "../src/core/selfHost.ts";
 import { useConnection } from "../src/core/useConnection.ts";
@@ -8,6 +8,7 @@ import { useText } from "../src/i18n/useText.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { Screen } from "../src/ui/Screen.tsx";
+import { SELF_HOST_GUIDE_URL } from "../src/ui/settings/aboutLinks.ts";
 
 export default function SelfHostScreen() {
   const palette = useTheme();
@@ -32,11 +33,17 @@ export default function SelfHostScreen() {
   };
 
   const field = [styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }];
+  const openGuide = () => {
+    void Linking.openURL(SELF_HOST_GUIDE_URL).catch(() => Alert.alert(t("selfHostGuideFailed", { url: SELF_HOST_GUIDE_URL })));
+  };
   return (
     <Screen title={t("modeSelfHost")} onBack={() => router.back()}>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.help, { color: palette.textMuted }]}>{t("selfHostHelp")}</Text>
+          <Pressable accessibilityRole="link" accessibilityLabel={t("selfHostGuide")} onPress={openGuide} style={[styles.guide, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={{ color: palette.text, fontSize: font.body, fontWeight: "600" }}>{t("selfHostGuide")}</Text>
+          </Pressable>
           <Text style={[styles.label, { color: palette.textMuted }]}>{t("selfHostUrl")}</Text>
           <TextInput
             value={url}
@@ -76,6 +83,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: space.lg, paddingTop: space.sm, gap: space.sm },
   help: { fontSize: font.caption, lineHeight: 19, marginBottom: space.sm },
+  guide: { minHeight: 48, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   label: { fontSize: font.caption, fontWeight: "600", marginTop: space.sm },
   input: { height: 48, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: font.body },
   note: { fontSize: font.caption, lineHeight: 18 },

@@ -25,7 +25,13 @@ export default function ScanScreen() {
   const [pasteOpen, setPasteOpen] = useState(false);
   const handled = useRef(false);
   const busy = snap.pairing;
-  useEffect(() => () => connection.clearError(), []);
+  useEffect(
+    () => () => {
+      connection.cancelPairing();
+      connection.clearError();
+    },
+    [],
+  );
   const problem = errorKey(snap.pairError);
 
   const onScanned = ({ data }: BarcodeScanningResult) => {
@@ -39,6 +45,14 @@ export default function ScanScreen() {
     void pairPasted(data).finally(() => {
       handled.current = false;
     });
+  };
+  const closeScan = () => {
+    connection.cancelPairing();
+    router.back();
+  };
+  const closeSheet = () => {
+    connection.cancelPairing();
+    setPasteOpen(false);
   };
   const pasteInstead = () => {
     connection.clearError();
@@ -58,7 +72,7 @@ export default function ScanScreen() {
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={onScanned} />
       ) : null}
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} hitSlop={8} onPress={() => router.back()} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} hitSlop={8} onPress={closeScan} style={styles.close}>
           <Text style={styles.closeText}>{t("cancel")}</Text>
         </Pressable>
         <Text accessibilityRole="header" style={styles.title}>
@@ -108,7 +122,7 @@ export default function ScanScreen() {
         error={problem ? t(problem) : null}
         extra={<PasteCodeButton palette={palette} onText={(code) => void pairPasted(code)} />}
         onSubmit={(code) => void pairPasted(code)}
-        onClose={() => setPasteOpen(false)}
+        onClose={closeSheet}
       />
     </View>
   );

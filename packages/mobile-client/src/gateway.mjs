@@ -19,6 +19,7 @@ export class DesktopGateway {
     this.onSessionsChanged = onSessionsChanged;
     this.onPairRequest = onPairRequest;
     this.pairRequest = null;
+    this.askedDevices = new Set();
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
@@ -126,6 +127,7 @@ export class DesktopGateway {
     }
     if (!approved || controller.signal.aborted) return { ok: false, reason: "rejected" };
     if (this.devices.has(hello.deviceId) || this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+    this.askedDevices.add(hello.deviceId);
     return { ok: true, device: this.addDevice(hello) };
   }
 
@@ -217,6 +219,11 @@ export class DesktopGateway {
     } catch (error) {
       this.stats.rejected++;
       if (!link.shared && error instanceof HandshakeError) link.close(4401, error.code);
+      return;
+    }
+    const asked = result.ok && this.askedDevices.delete(result.deviceId);
+    if (asked && !this.links.has(link.id)) {
+      this.revoke(result.deviceId);
       return;
     }
     link.send(result.reply);

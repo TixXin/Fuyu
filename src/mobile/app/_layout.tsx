@@ -50,7 +50,7 @@ export default function RootLayout() {
         <Stack.Screen name="self-host" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="push" />
-        <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: "#000000" } }} />
+        <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", statusBarStyle: "light", statusBarAnimation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
       </Stack>
       <PermissionPrompt />
     </SafeAreaProvider>

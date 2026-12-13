@@ -36,6 +36,7 @@ export type ConnectionSnapshot = {
   pairing: boolean;
   pairError: string | null;
   pendingUnpairIds: string[];
+  forgettingIds: string[];
 };
 
 export function computerOf(snap: Pick<ConnectionSnapshot, "computers" | "focusId">, id?: string | null): ComputerSnapshot | null {
@@ -148,6 +149,7 @@ export class Connection {
       pairing: this.pairing,
       pairError: this.pairError,
       pendingUnpairIds: this.pendingUnpairs.ids(),
+      forgettingIds: [...this.forgetting],
     };
   }
 
@@ -236,10 +238,17 @@ export class Connection {
     let client: MobileClient | null = null;
     try {
       const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice()]);
+      if (this.cancelled) throw new Error("cancelled");
       client = new MobileClient({ identity, deviceId: device.id, deviceName: device.name, desktop: target });
       this.pairClient = client;
       const result = await client.connect(candidatesOf(endpoints, this.linkSettings, this.network), options);
-      const desktop = { ...target, name: target.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
+      if (this.cancelled) {
+        this.endPairing();
+        this.publish();
+        void this.undoCancelledPairing(client, desktopOf(target, result.welcome), endpoints, result);
+        return false;
+      }
+      const desktop = desktopOf(target, result.welcome);
       const onboarded = [...this.links.values()].some((link) => link.paired.onboarded);
       const paired: PairedDesktop = {
         desktop,
@@ -253,23 +262,36 @@ export class Connection {
       const link = new DesktopLink(this.host, paired);
       this.links.set(desktop.id, link);
       this.focusId ??= desktop.id;
-      this.pairClient = null;
-      this.pairing = false;
-      this.pairingTargetId = null;
-      this.checkCode = null;
+      this.endPairing();
       link.adopt(client, result.kind, paired);
       return true;
     } catch (error) {
       client?.close();
-      this.pairClient = null;
-      this.pairing = false;
-      this.pairingTargetId = null;
-      this.checkCode = null;
+      this.endPairing();
       this.pairError = this.cancelled ? null : errorCode(error);
       this.publish();
+      if (this.cancelled && client && !this.links.has(target.id)) void this.pendingUnpairs.tryEntry({ desktop: target, endpoints, requestedAt: Date.now() }, true);
       this.pendingUnpairs.schedule();
       return false;
     }
+  }
+
+  private endPairing() {
+    this.pairClient = null;
+    this.pairing = false;
+    this.pairingTargetId = null;
+    this.checkCode = null;
+  }
+
+  private async undoCancelledPairing(client: MobileClient, desktop: DesktopInfo, endpoints: Endpoints, result: { kind: LinkKind; url: string; welcome: Record<string, unknown> }) {
+    client.close();
+    if (this.links.has(desktop.id)) return;
+    const entry = { desktop, endpoints: mergeEndpoints(endpoints, result.welcome), requestedAt: Date.now(), lastLink: { kind: result.kind, url: result.url, network: this.network } };
+    this.pendingUnpairs.enqueue(entry);
+    this.pendingUnpairs.save();
+    this.publish();
+    await this.pendingUnpairs.tryEntry(entry);
+    this.pendingUnpairs.schedule(true);
   }
 
   async reconnect(id?: string): Promise<void> {
@@ -323,15 +345,16 @@ export class Connection {
     const queueOffline = typeof id === "string";
     const ids = (id ? [id] : [...this.links.keys()]).filter((gone) => !this.forgetting.has(gone));
     for (const gone of ids) this.forgetting.add(gone);
-    let anyQueued = false;
-    let anyUnsupported = false;
+    if (ids.length) this.publish();
+    let [anyQueued, anySlow, anyUnsupported] = [false, false, false];
     try {
       for (const gone of ids) {
         const link = this.links.get(gone);
         if (!link) continue;
         const outcome = await requestRemoteUnpair(link.rpc, link.error);
-        if (outcome === "queued" && queueOffline) {
-          anyQueued = true;
+        if ((outcome === "queued" || outcome === "slow") && queueOffline) {
+          anySlow ||= outcome === "slow";
+          anyQueued ||= outcome === "queued";
           this.pendingUnpairs.enqueue({ desktop: link.paired.desktop, endpoints: link.paired.endpoints, requestedAt: Date.now(), lastLink: link.paired.lastLink });
         } else {
           if (outcome === "unsupported") anyUnsupported = true;
@@ -347,10 +370,11 @@ export class Connection {
       this.pendingUnpairs.save();
       await this.saving;
       for (const gone of ids) for (const listener of this.forgotten) listener(gone);
-      if (anyQueued) this.pendingUnpairs.schedule(true);
-      return anyUnsupported ? "unsupported" : anyQueued ? "queued" : "removed";
+      if (anyQueued || anySlow) this.pendingUnpairs.schedule(true);
+      return anyUnsupported ? "unsupported" : anySlow ? "slow" : anyQueued ? "queued" : "removed";
     } finally {
       for (const gone of ids) this.forgetting.delete(gone);
+      if (ids.length) this.publish();
     }
   }
 
@@ -366,6 +390,10 @@ export class Connection {
     }
     this.focused()?.clearError();
   }
+}
+
+function desktopOf(target: DesktopInfo, welcome: Record<string, unknown> | null): DesktopInfo {
+  return { ...target, name: target.name || String((welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
 }
 
 export const connection = new Connection();
