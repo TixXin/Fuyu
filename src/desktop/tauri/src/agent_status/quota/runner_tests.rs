@@ -63,12 +63,10 @@ fn quota_budget_and_credit_alerts_each_fire_once_without_duplicates() {
     let mut quota = QuotaState::default();
     let mut early = EarlyResetState::default();
     let mut persisted = PersistedQuotaState::default();
-    let bg = BackgroundSettings {
-        agent_quota_alert_percent: 80,
-        agent_cost_budget_daily: 20.0,
-        agent_cost_budget_weekly: 0.0,
-        ..BackgroundSettings::default()
-    };
+    let mut bg = BackgroundSettings::default();
+    bg.agent_quota_alert_percent = 80;
+    bg.agent_cost_budget_daily = 20.0;
+    bg.agent_cost_budget_weekly = 0.0;
     let reset_settings = OfficialResetSettings::default();
     let mut push = AgentPushSettings::default();
     push.enabled = true;
