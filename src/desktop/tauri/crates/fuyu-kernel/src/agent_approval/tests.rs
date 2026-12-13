@@ -762,6 +762,61 @@ fn a_development_build_announces_its_own_endpoint_beside_the_release_file_and_ta
 }
 
 #[test]
+fn startup_prunes_stale_lane_files_for_exited_pids_while_keeping_live_lanes_and_release_file() {
+    use std::process::{Command, Stdio};
+
+    let home = std::env::temp_dir().join(format!("fuyu-lane-prune-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+
+    #[cfg(windows)]
+    let mut exited = Command::new("cmd").args(["/c", "exit 0"]).stdout(Stdio::null()).spawn().unwrap();
+    #[cfg(not(windows))]
+    let mut exited = Command::new("/bin/sh").args(["-c", "exit 0"]).stdout(Stdio::null()).spawn().unwrap();
+    let dead_pid = exited.id();
+    let _ = exited.wait();
+    drop(exited);
+
+    #[cfg(windows)]
+    let mut live_child = Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul"]).stdout(Stdio::null()).spawn().unwrap();
+    #[cfg(not(windows))]
+    let mut live_child = Command::new("/bin/sh").args(["-c", "sleep 30"]).stdout(Stdio::null()).spawn().unwrap();
+    let other_live_pid = live_child.id();
+
+    let release = home.join(super::config::CONFIG_FILE_NAME);
+    let release_body = format!(r#"{{"port":56439,"token":"release","pid":{dead_pid}}}"#);
+    std::fs::write(&release, &release_body).unwrap();
+
+    let dead_lane_1 = super::lane_file::path(&home, 1);
+    let dead_lane_2 = super::lane_file::path(&home, 2);
+    let live_lane = super::lane_file::path(&home, 3);
+    let non_numeric_lane = home.join("agent-approval.lane-notes.json");
+    let broken_lane = super::lane_file::path(&home, 4);
+    let other_live_lane = super::lane_file::path(&home, 5);
+
+    std::fs::write(&dead_lane_1, format!(r#"{{"port":47831,"token":"t1","pid":{dead_pid}}}"#)).unwrap();
+    std::fs::write(&dead_lane_2, r#"{"port":47832,"token":"t2","pid":4294967295}"#).unwrap();
+    super::lane_file::write(&home, 3, 47833, "live-token").unwrap();
+    std::fs::write(&non_numeric_lane, format!(r#"{{"port":47834,"token":"t4","pid":{dead_pid}}}"#)).unwrap();
+    std::fs::write(&broken_lane, "{ broken").unwrap();
+    std::fs::write(&other_live_lane, format!(r#"{{"port":47835,"token":"t5","pid":{other_live_pid}}}"#)).unwrap();
+
+    let removed = super::lane_file::prune_dead(&home);
+    let _ = live_child.kill();
+    let _ = live_child.wait();
+    assert_eq!(removed, 2);
+    assert!(!dead_lane_1.exists());
+    assert!(!dead_lane_2.exists());
+    assert!(live_lane.is_file());
+    assert!(other_live_lane.is_file());
+    assert!(non_numeric_lane.is_file());
+    assert!(broken_lane.is_file());
+    assert_eq!(std::fs::read_to_string(&release).unwrap(), release_body);
+
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
 fn no_answer_from_the_island_never_lets_a_tool_run() {
     use super::decision::{permission_response, AGENTS};
     let suggestions = json!([{ "type": "addRules", "rules": [{ "toolName": "Bash" }], "behavior": "allow", "destination": "session" }]);

@@ -112,6 +112,9 @@ static SERVICE: OnceLock<Service> = OnceLock::new();
 static WANTED: AtomicBool = AtomicBool::new(false);
 
 pub fn init_service(env: ServiceEnv) -> Result<(), String> {
+    if let Some(home) = (env.real_home)() {
+        lane_file::prune_dead(&home);
+    }
     let path = env.config_path;
     let (mut saved, mut changed) = config::load_config(&path)?;
     let own_port = (env.resolve_port)(saved.port, config::PREFERRED_PORT);
