@@ -161,7 +161,7 @@ pub(crate) fn poll(app: &AppHandle) {
             };
             if changed {
                 let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
-                crate::kernel::outlet::refresh();
+                crate::kernel::shell::world_changed();
             }
             return;
         }
@@ -203,7 +203,7 @@ pub(crate) fn poll(app: &AppHandle) {
     };
     if changed {
         let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, current);
-        crate::kernel::outlet::refresh();
+        crate::kernel::shell::world_changed();
     }
 }
 

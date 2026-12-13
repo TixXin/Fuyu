@@ -104,7 +104,7 @@ pub(crate) fn start(app: &AppHandle) {
             };
             if changed {
                 let _ = crate::island::entry::tell(&app, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
-                crate::kernel::outlet::refresh();
+                crate::kernel::shell::world_changed();
             }
             super::foreground_app::poll(&app);
             #[cfg(windows)]

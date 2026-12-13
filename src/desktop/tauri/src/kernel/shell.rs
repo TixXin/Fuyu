@@ -66,6 +66,11 @@ pub(crate) fn game_quiet() -> bool {
     world().quiet
 }
 
+pub(crate) fn world_changed() {
+    outlet::refresh();
+    crate::companion_windows::refresh();
+}
+
 fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
     if let Some(custom) = crate::messages_plugin::reminder_buttons(&reminder.id, locale) {
         return custom;
