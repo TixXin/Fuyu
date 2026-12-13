@@ -2,6 +2,7 @@
 
 pub mod app_notices;
 pub mod background;
+pub mod bluetooth_access;
 pub mod builtins;
 pub mod calendar;
 pub mod commands;

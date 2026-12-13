@@ -1,41 +1,15 @@
-use serde::Serialize;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum BluetoothBatteryAccess {
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    NotDetermined,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    Denied,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    Allowed,
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    Unsupported,
-}
-
-#[cfg(target_os = "macos")]
-const PRIVACY_PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth";
-
-#[cfg(target_os = "macos")]
-fn from_platform(access: crate::macos::bluetooth_access::Access) -> BluetoothBatteryAccess {
-    use crate::macos::bluetooth_access::Access;
-    match access {
-        Access::NotDetermined => BluetoothBatteryAccess::NotDetermined,
-        Access::Denied => BluetoothBatteryAccess::Denied,
-        Access::Allowed => BluetoothBatteryAccess::Allowed,
-    }
-}
+pub use fuyu_kernel::bluetooth_access::BluetoothBatteryAccess;
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub fn get_bluetooth_battery_access() -> BluetoothBatteryAccess {
-    from_platform(crate::macos::bluetooth_access::access())
+    fuyu_kernel::bluetooth_access::access()
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub async fn request_bluetooth_battery_access() -> BluetoothBatteryAccess {
-    tauri::async_runtime::spawn_blocking(|| from_platform(crate::macos::bluetooth_access::request()))
+    tauri::async_runtime::spawn_blocking(fuyu_kernel::bluetooth_access::request)
         .await
         .unwrap_or(BluetoothBatteryAccess::NotDetermined)
 }
@@ -43,7 +17,7 @@ pub async fn request_bluetooth_battery_access() -> BluetoothBatteryAccess {
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub fn open_bluetooth_privacy_settings() -> Result<(), String> {
-    tauri_plugin_opener::open_url(PRIVACY_PAGE, None::<&str>).map_err(|error| error.to_string())
+    tauri_plugin_opener::open_url(fuyu_kernel::bluetooth_access::PRIVACY_PAGE, None::<&str>).map_err(|error| error.to_string())
 }
 
 #[cfg(not(target_os = "macos"))]
