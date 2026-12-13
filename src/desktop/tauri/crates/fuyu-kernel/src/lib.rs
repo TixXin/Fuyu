@@ -7,5 +7,6 @@ pub mod locale;
 pub mod reminders;
 pub mod runtime;
 pub mod settings;
+pub mod startup_trace;
 pub mod sync;
 pub mod todos;
