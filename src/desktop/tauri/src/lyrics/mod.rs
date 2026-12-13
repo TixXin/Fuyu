@@ -114,6 +114,7 @@ pub(crate) use tauri_commands;
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     use super::*;
 
     #[cfg(windows)]

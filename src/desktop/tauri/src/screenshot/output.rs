@@ -12,7 +12,9 @@ use super::clipboard::put_on_clipboard;
 use super::save_format::SaveFormat;
 use crate::user_error::UserError;
 use super::session::PixelRect;
-pub(super) use fuyu_kernel::screenshot::picture::{dib, encode_png, thumbnail, Picture};
+#[cfg(any(windows, test))]
+pub(super) use fuyu_kernel::screenshot::picture::dib;
+pub(super) use fuyu_kernel::screenshot::picture::{encode_png, thumbnail, Picture};
 
 const FOLDER: &str = "screenshots";
 const KEEP_FILES: usize = 100;
