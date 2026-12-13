@@ -6,9 +6,9 @@ use std::{
 
 use tauri::{AppHandle, Emitter};
 
-pub(crate) use fuyu_kernel::plugin_kernel::market_link::{
-    find_in_args, package_name, PLUGIN_MARKET_INSTALL_EVENT, SCHEME,
-};
+pub(crate) use fuyu_kernel::plugin_kernel::market_link::{find_in_args, PLUGIN_MARKET_INSTALL_EVENT};
+#[cfg(windows)]
+use fuyu_kernel::plugin_kernel::market_link::SCHEME;
 #[cfg(target_os = "macos")]
 use fuyu_kernel::plugin_kernel::market_link::parse_market_install_link;
 
