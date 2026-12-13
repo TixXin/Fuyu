@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Info, KeyRound, LoaderCircle, ShieldAlert, ShieldCheck, TriangleAlert, Users, X } from "lucide-react";
 import type { MarketPackageSignature, PluginInstallConfirmation } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
@@ -9,6 +10,7 @@ import { PluginLogo } from "./PluginLogo";
 import { openHttpUrl } from "./pluginMarketActions";
 import { PluginMarketDialog } from "./PluginMarketDialog";
 import { formatBytes, localized } from "./pluginMarketModel";
+import { restrictedCapabilitiesOf, willInstallRestricted } from "./pluginRestrictedPreview";
 import { PublisherAvatar } from "./PublisherAvatar";
 import { useInstallProgress } from "./useInstallProgress";
 import { useUpdateNotes } from "./useUpdateNotes";
@@ -39,13 +41,17 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   pending: PendingPluginInstall;
   busy: boolean;
   error: string | null;
-  onConfirm: () => void;
+  onConfirm: (options?: { trusted?: boolean }) => void;
   onCancel: () => void;
 }) {
   const { locale } = useLocale();
   const text = useTranslation().settings.pluginHost.marketPage;
   const copy = text.confirm;
   const { id, version, kind, confirmation, signature } = pending;
+  const [trustOnInstall, setTrustOnInstall] = useState(false);
+  useEffect(() => {
+    setTrustOnInstall(false);
+  }, [id, version, kind]);
   const name = localized(confirmation.displayName, locale, id);
   const description = localized(confirmation.description, locale, "");
   const fileBlocked = kind === "file" && Boolean(signature?.blocked);
@@ -53,14 +59,27 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   const fileMismatch = kind === "file" && !fileBlocked && signature?.status === "mismatch";
   const keyChanged = kind === "update" && Boolean(confirmation.trustChange);
   const firstTime = kind === "install" && Boolean(pending.firstFromPublisher) && !confirmation.official;
+  const restrictedByDefault = willInstallRestricted({ kind, confirmation, signature });
+  const restrictedItems = restrictedByDefault ? restrictedCapabilitiesOf(confirmation) : [];
   const title = kind === "file" ? copy.file(name) : kind === "update" ? copy.update(name, version) : copy.install(name);
   const origin = kind === "file" ? undefined : confirmation.origin;
   const source = confirmation.official ? copy.official : kind === "file" ? copy.localFile : origin ? copy.teamSourceLine(origin.name) : pending.publisher || copy.localFile;
-  const confirmLabel = kind === "file" ? (fileVerified ? copy.confirmInstall : copy.confirmFile) : keyChanged ? copy.confirmKey : kind === "update" ? copy.confirmUpdate : firstTime ? copy.confirmTrust : copy.confirmInstall;
+  const confirmLabel = restrictedByDefault && trustOnInstall
+    ? copy.restricted.confirmTrustInstall
+    : kind === "file"
+      ? (fileVerified ? copy.confirmInstall : copy.confirmFile)
+      : keyChanged
+        ? copy.confirmKey
+        : kind === "update"
+          ? copy.confirmUpdate
+          : firstTime
+            ? copy.confirmTrust
+            : copy.confirmInstall;
   const fromMarket = kind !== "file";
   const progress = useInstallProgress(id, busy && fromMarket);
   const notes = useUpdateNotes(id, kind === "update" ? pending.fromVersion : null, version);
   const showsPublisher = fromMarket && !confirmation.official && !origin && Boolean(pending.publisher);
+  const joinList = (list: readonly string[]) => list.join(locale === "en" ? ", " : "、");
 
   return (
     <PluginMarketDialog label={title} size="small" busy={busy} onClose={onCancel} data={{ "data-install-modal": id, "data-install-kind": kind }}>
@@ -152,6 +171,42 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
           </div>
         ) : null}
         {fileBlocked ? null : <PluginCapabilities caps={confirmation} note={false} />}
+        {restrictedByDefault ? (
+          <section className="market-restricted" data-callout="restricted-preview">
+            <div className="market-restricted__head">
+              <ShieldAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+              <div>
+                <b>{copy.restricted.title}</b>
+                <p>{copy.restricted.body}</p>
+              </div>
+            </div>
+            {restrictedItems.length > 0 ? (
+              <div className="market-restricted__caps" data-restricted-caps>
+                <span className="market-restricted__sub">{copy.restricted.disabledHeading}</span>
+                <ul>
+                  {restrictedItems.map((item) => (
+                    <li key={item.kind} data-restricted-kind={item.kind}>
+                      <b>{copy.restricted.kinds[item.kind]}</b>
+                      <span>{joinList(item.detail)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <label className="market-restricted__trust" data-trust-install-toggle>
+              <input
+                type="checkbox"
+                checked={trustOnInstall}
+                disabled={busy}
+                onChange={(event) => setTrustOnInstall(event.target.checked)}
+              />
+              <span>
+                <b>{copy.restricted.trustToggle}</b>
+                <small>{copy.restricted.trustHint}</small>
+              </span>
+            </label>
+          </section>
+        ) : null}
         {notes ? (
           <section className="market-notes" data-update-notes={notes.loading ? "loading" : notes.body ? "ready" : "none"}>
             <h4 className="market-notes__title">{copy.notes.title}</h4>
@@ -174,7 +229,13 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
           {fileBlocked ? text.detail.close : kind === "update" ? copy.notNow : copy.cancel}
         </button>
         {fileBlocked ? null : (
-          <button className="plugin-btn plugin-btn--primary" type="button" disabled={busy} data-action="confirm-install" onClick={onConfirm}>
+          <button
+            className="plugin-btn plugin-btn--primary"
+            type="button"
+            disabled={busy}
+            data-action="confirm-install"
+            onClick={() => onConfirm(restrictedByDefault && trustOnInstall ? { trusted: true } : undefined)}
+          >
             {busy ? <LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
             {busy ? copy.installing : confirmLabel}
           </button>

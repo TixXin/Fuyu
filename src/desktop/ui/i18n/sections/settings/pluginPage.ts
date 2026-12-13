@@ -293,6 +293,23 @@ export type SettingsPluginPageText = {
     confirmRemove: string;
     removing: string;
   };
+  takeover: {
+    title: string;
+    meta: (count: number) => string;
+    activePlugin: (name: string) => string;
+    activeBuiltin: (name: string) => string;
+    activeNone: string;
+    builtinLabel: (name: string) => string;
+    builtinFallback: string;
+    conflict: string;
+    inUse: string;
+    disabled: string;
+    restricted: string;
+    unmanaged: string;
+    use: string;
+    restoreBuiltin: string;
+    switching: string;
+  };
   diagnostics: {
     engine: string;
     engineNote: string;
@@ -688,6 +705,23 @@ export const zhCN: SettingsPluginPageText = {
     removeNoteFile: "只从 plugins.yml 删掉这条登记，不会删除插件文件夹。",
     confirmRemove: "移除",
     removing: "正在移除…",
+  },
+  takeover: {
+    title: "服务接管",
+    meta: (count) => `${count} 项内置服务`,
+    activePlugin: (name) => `当前：${name}`,
+    activeBuiltin: (name) => `当前：内置（${name}）`,
+    activeNone: "当前：无提供者",
+    builtinLabel: (name) => `内置 · ${name}`,
+    builtinFallback: "内置服务",
+    conflict: "多个候选已启用",
+    inUse: "接管中",
+    disabled: "已停用",
+    restricted: "受限模式（不可接管）",
+    unmanaged: "开发插件",
+    use: "切换为此项",
+    restoreBuiltin: "恢复内置",
+    switching: "切换中…",
   },
   diagnostics: {
     engine: "插件引擎",
@@ -1088,6 +1122,23 @@ export const en: SettingsPluginPageText = {
     removeNoteFile: "Only its entry in plugins.yml is removed; the plugin folder stays.",
     confirmRemove: "Remove",
     removing: "Removing…",
+  },
+  takeover: {
+    title: "Service takeovers",
+    meta: (count) => `${count} ${count === 1 ? "service" : "services"}`,
+    activePlugin: (name) => `Active: ${name}`,
+    activeBuiltin: (name) => `Active: Built-in (${name})`,
+    activeNone: "Active: None",
+    builtinLabel: (name) => `Built-in · ${name}`,
+    builtinFallback: "Built-in",
+    conflict: "Multiple candidates enabled",
+    inUse: "Active",
+    disabled: "Off",
+    restricted: "Restricted (cannot replace)",
+    unmanaged: "Dev plugin",
+    use: "Use",
+    restoreBuiltin: "Restore built-in",
+    switching: "Switching…",
   },
   diagnostics: {
     engine: "Plugin engine",

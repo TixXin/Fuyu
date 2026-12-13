@@ -8,6 +8,7 @@ import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
 import { useTranslatorEngines } from "../../features/ai-services/useTranslatorEngines";
+import { attachWindowHostServices } from "../../features/plugin-kernel/hostServicesProxy";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { openSettingsWindow } from "../settings/api";
@@ -22,6 +23,7 @@ export function TranslationWindow() {
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
   useAiServiceSync(settings.customBaseUrl);
+  useEffect(() => attachWindowHostServices("translation"), []);
   useWindowAccent();
   const light = useWindowLight();
   const [input, setInput] = useState("");

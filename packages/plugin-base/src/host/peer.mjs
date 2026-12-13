@@ -9,7 +9,11 @@ export const RESTRICTED_REASON = "installed by hand, so it runs in the restricte
 export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
 
 export function restrictedEntry(options) {
-  return options !== null && typeof options === "object" && options.source === "manual" && options.trusted !== true;
+  if (options === null || typeof options !== "object") return false;
+  if (options.trusted === true) return false;
+  if (options.source === "manual") return options.verified !== true;
+  if (options.source === "market") return options.unreviewed === true;
+  return false;
 }
 
 export function withTier(entries, tier) {

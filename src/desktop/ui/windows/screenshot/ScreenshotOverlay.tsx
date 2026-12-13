@@ -13,6 +13,7 @@ import { autoAfterSelect, saveTargetOf } from "../../features/screenshot/setting
 import { saveLastRegion } from "../../features/screenshot/lastRegion";
 import { beautifyHeader, loadBeautify, saveBeautify, type BeautifyStyle } from "../../features/screenshot/beautify";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
+import { attachWindowHostServices } from "../../features/plugin-kernel/hostServicesProxy";
 import { useErrorText, useTranslation } from "../../i18n";
 import { AnnotationLayer } from "./AnnotationLayer";
 import { AnnotationSelectionBox } from "./AnnotationSelectionBox";
@@ -42,6 +43,7 @@ import "./ScreenshotOverlay.css";
 export function ScreenshotOverlay() {
   const t = useTranslation().screenshot;
   const errorText = useErrorText();
+  useEffect(() => attachWindowHostServices("screenshot"), []);
   const { session, ready, picture, canvasRef } = useScreenshotFrame();
   const drawn = picture !== null;
   const view = useViewSize();

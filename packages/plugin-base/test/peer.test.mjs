@@ -145,14 +145,31 @@ async function window(port, token) {
     });
 }
 
-test("only plugins installed by hand and not trusted go to the restricted host", () => {
+test("trust root partitioning routes untrusted manual and unreviewed team plugins to restricted host while keeping official market, verified manual, and trusted plugins in main host", () => {
   assert.equal(restrictedEntry({ id: "a", source: "manual" }), true);
   assert.equal(restrictedEntry({ id: "a", source: "manual", trusted: true }), false);
+  assert.equal(restrictedEntry({ id: "a", source: "manual", verified: true }), false);
   assert.equal(restrictedEntry({ id: "a", source: "market" }), false);
-  const entries = [{ id: "m", source: "manual" }, { id: "k", source: "market" }, { id: "t", source: "manual", trusted: true }];
+  assert.equal(restrictedEntry({ id: "a", source: "market", unreviewed: true }), true);
+  assert.equal(restrictedEntry({ id: "a", source: "market", unreviewed: true, trusted: true }), false);
+  const entries = [
+    { id: "m", source: "manual" },
+    { id: "v", source: "manual", verified: true },
+    { id: "k", source: "market" },
+    { id: "u", source: "market", unreviewed: true },
+    { id: "ut", source: "market", unreviewed: true, trusted: true },
+    { id: "t", source: "manual", trusted: true },
+  ];
   assert.deepEqual(withTier(entries, "all"), entries);
-  assert.deepEqual(withTier(entries, "restricted").map((entry) => entry.id), ["m"]);
-  assert.deepEqual(withTier(entries, "main").map((entry) => [entry.id, entry[TIER] ?? null]), [["m", "restricted"], ["k", null], ["t", null]]);
+  assert.deepEqual(withTier(entries, "restricted").map((entry) => entry.id), ["m", "u"]);
+  assert.deepEqual(withTier(entries, "main").map((entry) => [entry.id, entry[TIER] ?? null]), [
+    ["m", "restricted"],
+    ["v", null],
+    ["k", null],
+    ["u", "restricted"],
+    ["ut", null],
+    ["t", null],
+  ]);
 });
 
 test("a plugin installed by hand runs in the restricted host, reaches services and windows through the main host, and comes back after the restricted host is killed", async () => {

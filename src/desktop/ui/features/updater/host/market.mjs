@@ -120,7 +120,11 @@ export function createMarketService(options = {}) {
     const depPlan = planRequiredDependencies({ doc: catalog.viewFor(sourceIdOfPlugin(pluginEntry)), rootName: pluginEntry.name, rootEntry: versionEntry, installedById, appVersion, platform, now, revocations, strict: true, pins: state.pluginSources });
     const steps = [...depPlan.map((dep) => verifyMarketStep(dep.plugin, dep.entry)), verifyMarketStep(pluginEntry, versionEntry)];
     const onProgress = (progress) => notifyProgress({ name: pluginEntry.name, ...progress });
-    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, revocations, state.trustedAuthors, null, { onProgress, starting: announce });
+    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, revocations, state.trustedAuthors, null, {
+      onProgress,
+      starting: announce,
+      trusted: params.trusted === true ? true : undefined,
+    });
     const nextRevokedDisabled = { ...state.revokedDisabled };
     const nextManualSignatures = { ...state.manualSignatures };
     for (const step of steps) {
@@ -322,6 +326,8 @@ export function createMarketService(options = {}) {
         id: found.id,
         source: found.source,
         official: found.official === true,
+        unreviewed: found.unreviewed === true,
+        verified: found.verified === true,
         disabled: !params.enabled,
         replaces: found.replaces,
       });

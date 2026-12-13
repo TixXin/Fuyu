@@ -208,4 +208,12 @@ test("writeInstalledToYml and upgrading a manual .fuyu package preserve trusted:
   const fresh = makeBuiltPackage({ name: "@ann/fresh", version: "1.0.0" }).zip;
   installPackage(fresh, { dir, source: "manual", allowManual: true });
   assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n- id: "@ann/fresh"\n  source: manual\n');
+
+  writeInstalledToYml(yml, { id: "@acme/team", source: "market", unreviewed: true, trusted: true });
+  writeInstalledToYml(yml, { id: "@acme/team", source: "market", disabled: true });
+  assert.match(readFileSync(yml, "utf8"), /- id: "@acme\/team"\n  source: market\n  unreviewed: true\n  trusted: true\n  disabled: true\n/);
+
+  writeInstalledToYml(yml, { id: "@fuyu/signed", source: "manual", official: true, verified: true });
+  writeInstalledToYml(yml, { id: "@fuyu/signed", source: "manual", official: true, disabled: true });
+  assert.match(readFileSync(yml, "utf8"), /- id: "@fuyu\/signed"\n  source: manual\n  official: true\n  verified: true\n  disabled: true\n/);
 });

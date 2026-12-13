@@ -203,13 +203,17 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
         { status: signature.status, problems: signature.problems },
       );
     }
-    const official = signature.officialScope && signature.status === "verified-market";
+    const verified = signature.status === "verified-market";
+    const official = signature.officialScope && verified;
+    const trusted = params.trusted === true ? true : undefined;
     const installed = installPackage(buf, {
       dir: pluginsDir,
       source: "manual",
       allowManual: true,
       appVersion,
       official,
+      verified,
+      ...(trusted ? { trusted: true } : {}),
       expectedSha256: typeof params.expectedSha256 === "string" ? params.expectedSha256 : undefined,
       revocations: state.revocations,
     });

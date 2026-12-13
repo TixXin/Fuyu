@@ -182,6 +182,15 @@ export type SettingsPluginMarketText = {
     confirmKey: string;
     confirmFile: string;
     installing: string;
+    restricted: {
+      title: string;
+      body: string;
+      disabledHeading: string;
+      kinds: Record<"replaces" | "provides" | "permissions" | "windows" | "binaries" | "secrets" | "hostApis" | "nodeApis", string>;
+      trustToggle: string;
+      trustHint: string;
+      confirmTrustInstall: string;
+    };
   };
   sources: {
     title: string;
@@ -547,6 +556,24 @@ export const zhCN: SettingsPluginMarketText = {
     confirmKey: "确认是作者本人，更新",
     confirmFile: "仍然安装",
     installing: "正在安装…",
+    restricted: {
+      title: "默认将在受限模式运行",
+      body: "该插件未经过浮屿官方审核签名，默认在受限引擎中运行，仅可访问自身数据目录。",
+      disabledHeading: "受限模式下以下声明能力将被禁用：",
+      kinds: {
+        replaces: "替换内置服务",
+        provides: "对外提供服务",
+        permissions: "系统控制与高危权限",
+        windows: "独立窗口与托盘卡片",
+        binaries: "伴生程序与本地脚本",
+        secrets: "密钥与账号读写",
+        hostApis: "宿主岛体与扩展接口",
+        nodeApis: "子进程与外部文件读写",
+      },
+      trustToggle: "信任此插件并以完整权限安装（进入主引擎）",
+      trustHint: "勾选后它与浮屿同权运行，可读写文件、运行程序和使用已存密钥；仅在信任来源时勾选。",
+      confirmTrustInstall: "信任并以完整权限安装",
+    },
   },
   sources: {
     title: "团队源",
@@ -922,6 +949,24 @@ export const en: SettingsPluginMarketText = {
     confirmKey: "It's the author, update",
     confirmFile: "Install anyway",
     installing: "Installing…",
+    restricted: {
+      title: "Runs in restricted mode by default",
+      body: "This plugin is not signed by Fuyu's official market, so it starts in the restricted host and can only access its own data folder.",
+      disabledHeading: "Declared capabilities disabled in restricted mode:",
+      kinds: {
+        replaces: "Replacing built-in services",
+        provides: "Providing shared services",
+        permissions: "System control & elevated permissions",
+        windows: "Plugin windows & tray cards",
+        binaries: "Companion binaries",
+        secrets: "Secrets & account access",
+        hostApis: "Host island & extension APIs",
+        nodeApis: "Child processes & external files",
+      },
+      trustToggle: "Trust this plugin and install with full access (main host)",
+      trustHint: "When checked, it runs with the same rights as Fuyu and can read/write files, run programs and use saved secrets. Only check if you trust its source.",
+      confirmTrustInstall: "Trust and install with full access",
+    },
   },
   sources: {
     title: "Team sources",
