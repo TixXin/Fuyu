@@ -1,33 +1,33 @@
 use std::collections::HashSet;
 
-use crate::kernel::{
+use crate::{
+    locale::Locale,
     reminders::{Reminder, ReminderIcon},
-    Locale,
 };
 
-use super::super::hooks_state::{AgentHooksState, HookInstallState};
+use super::hooks_state::{AgentHooksState, HookInstallState};
 
-pub(crate) const AUTO_HOOK_REMINDER_SOURCE: &str = "agent-hooks";
-pub(crate) const AUTO_HOOK_REMINDER_PREFIX: &str = "agent-hooks:";
+pub const AUTO_HOOK_REMINDER_SOURCE: &str = "agent-hooks";
+pub const AUTO_HOOK_REMINDER_PREFIX: &str = "agent-hooks:";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct AutoHookOptions {
-    pub(crate) install: bool,
-    pub(crate) update: bool,
+pub struct AutoHookOptions {
+    pub install: bool,
+    pub update: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HookWork {
-    pub(crate) fix: Vec<String>,
-    pub(crate) install: Vec<String>,
-    pub(crate) scripts_outdated: bool,
+pub struct HookWork {
+    pub fix: Vec<String>,
+    pub install: Vec<String>,
+    pub scripts_outdated: bool,
 }
 
-pub(crate) fn hook_state_of(state: &AgentHooksState, provider: &str) -> Option<HookInstallState> {
+pub fn hook_state_of(state: &AgentHooksState, provider: &str) -> Option<HookInstallState> {
     state.agents.get(provider).copied()
 }
 
-pub(crate) fn hook_work(state: &AgentHooksState, providers: &[&str], hidden: &[String]) -> HookWork {
+pub fn hook_work(state: &AgentHooksState, providers: &[&str], hidden: &[String]) -> HookWork {
     let enabled: Vec<&str> = providers
         .iter()
         .copied()
@@ -50,13 +50,13 @@ pub(crate) fn hook_work(state: &AgentHooksState, providers: &[&str], hidden: &[S
     }
 }
 
-pub(crate) fn any_hook_installed(state: &AgentHooksState, providers: &[&str]) -> bool {
+pub fn any_hook_installed(state: &AgentHooksState, providers: &[&str]) -> bool {
     providers
         .iter()
         .any(|provider| hook_state_of(state, provider).is_some_and(HookInstallState::is_installed))
 }
 
-pub(crate) fn repair_targets(state: &AgentHooksState, providers: &[&str], hidden: &[String]) -> Vec<String> {
+pub fn repair_targets(state: &AgentHooksState, providers: &[&str], hidden: &[String]) -> Vec<String> {
     let work = hook_work(state, providers, hidden);
     if !work.fix.is_empty() || !work.scripts_outdated {
         return work.fix;
@@ -73,7 +73,7 @@ pub(crate) fn repair_targets(state: &AgentHooksState, providers: &[&str], hidden
         .collect()
 }
 
-pub(crate) fn auto_hook_key(state: &AgentHooksState, provider: &str) -> String {
+pub fn auto_hook_key(state: &AgentHooksState, provider: &str) -> String {
     let label = match hook_state_of(state, provider) {
         Some(HookInstallState::Absent) => "absent",
         Some(HookInstallState::NotInstalled) => "notInstalled",
@@ -85,7 +85,7 @@ pub(crate) fn auto_hook_key(state: &AgentHooksState, provider: &str) -> String {
     format!("{provider}:{label}:{}", state.scripts_outdated)
 }
 
-pub(crate) fn auto_hook_targets(
+pub fn auto_hook_targets(
     state: &AgentHooksState,
     providers: &[&str],
     hidden: &[String],
@@ -117,11 +117,11 @@ pub(crate) fn auto_hook_targets(
         .collect()
 }
 
-pub(crate) fn allows_auto_hooks(dev_build: bool, home_source: Option<crate::home_dir::Source>) -> bool {
-    !dev_build && home_source.is_some_and(crate::home_dir::allows_auto_hooks)
+pub fn allows_auto_hooks(dev_build: bool, home_source: Option<fuyu_base::home_dir::Source>) -> bool {
+    !dev_build && home_source.is_some_and(fuyu_base::home_dir::allows_auto_hooks)
 }
 
-pub(crate) fn provider_label(provider: &str) -> &str {
+pub fn provider_label(provider: &str) -> &str {
     match provider {
         "codex" => "Codex",
         "claudeCode" => "Claude Code",
@@ -148,7 +148,7 @@ pub(crate) fn provider_label(provider: &str) -> &str {
     }
 }
 
-pub(crate) fn format_auto_hook_reminder(
+pub fn format_auto_hook_reminder(
     before: &AgentHooksState,
     after: &AgentHooksState,
     targets: &[String],
@@ -200,7 +200,7 @@ pub(crate) fn format_auto_hook_reminder(
     })
 }
 
-pub(crate) fn should_keep_awake_for_agents<'a>(
+pub fn should_keep_awake_for_agents<'a>(
     phases: impl IntoIterator<Item = &'a str>,
     enabled: bool,
     approval_pending: bool,

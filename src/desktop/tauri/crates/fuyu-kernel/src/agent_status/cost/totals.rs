@@ -11,12 +11,12 @@ const HOUR_MS: i64 = 60 * 60 * 1000;
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CostTotals {
-    pub(crate) five_hour: f64,
-    pub(crate) block_start: Option<i64>,
-    pub(crate) block_end: Option<i64>,
-    pub(crate) today: f64,
-    pub(crate) week: f64,
-    pub(crate) unpriced: Vec<String>,
+    pub five_hour: f64,
+    pub block_start: Option<i64>,
+    pub block_end: Option<i64>,
+    pub today: f64,
+    pub week: f64,
+    pub unpriced: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

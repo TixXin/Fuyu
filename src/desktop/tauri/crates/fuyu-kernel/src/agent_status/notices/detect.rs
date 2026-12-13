@@ -2,19 +2,19 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::kernel::background::AgentStartedAlert;
+use crate::background::AgentStartedAlert;
 
 use super::super::sessions::AgentSessionSummary;
 
-pub(super) const RECENT_COMPLETION_MS: i64 = 15_000;
+pub const RECENT_COMPLETION_MS: i64 = 15_000;
 const MAX_KNOWN: usize = 1000;
 const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ask_question"];
 
-pub(super) fn session_key(session: &AgentSessionSummary) -> String {
+pub fn session_key(session: &AgentSessionSummary) -> String {
     format!("{}:{}", session.provider, session.session_id)
 }
 
-pub(super) fn reply_ending(session: &AgentSessionSummary) -> Option<&'static str> {
+pub fn reply_ending(session: &AgentSessionSummary) -> Option<&'static str> {
     if session.reply_marker.is_some() {
         return session.reply_marker;
     }
@@ -24,7 +24,7 @@ pub(super) fn reply_ending(session: &AgentSessionSummary) -> Option<&'static str
     (session.background_tasks > 0).then_some("background")
 }
 
-pub(super) fn remembered_phase(session: &AgentSessionSummary) -> &'static str {
+pub fn remembered_phase(session: &AgentSessionSummary) -> &'static str {
     if session.phase == "completed" && reply_ending(session) == Some("background") {
         "running"
     } else {
@@ -32,13 +32,13 @@ pub(super) fn remembered_phase(session: &AgentSessionSummary) -> &'static str {
     }
 }
 
-pub(super) fn asks_question(session: &AgentSessionSummary) -> bool {
+pub fn asks_question(session: &AgentSessionSummary) -> bool {
     session.current_tool.as_ref().is_some_and(|tool| QUESTION_TOOLS.contains(&tool.name.as_str()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum AlertKind {
+pub enum AlertKind {
     Started,
     Completed,
     Failed,
@@ -46,18 +46,18 @@ pub(super) enum AlertKind {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Alert<'a> {
-    pub(super) kind: AlertKind,
-    pub(super) session: &'a AgentSessionSummary,
+pub struct Alert<'a> {
+    pub kind: AlertKind,
+    pub session: &'a AgentSessionSummary,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct AlertKinds {
-    pub(super) started: AgentStartedAlert,
-    pub(super) completed: bool,
-    pub(super) failed: bool,
-    pub(super) approval: bool,
-    pub(super) question: bool,
+pub struct AlertKinds {
+    pub started: AgentStartedAlert,
+    pub completed: bool,
+    pub failed: bool,
+    pub approval: bool,
+    pub question: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,7 +75,7 @@ struct Known {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(super) struct Looks {
+pub struct Looks {
     phases: HashMap<String, &'static str>,
     compacting: HashSet<String>,
     known: HashMap<String, Known>,
@@ -96,7 +96,7 @@ fn ended_between_looks(before: Option<&Turn>, session: &AgentSessionSummary, now
 }
 
 impl Looks {
-    pub(super) fn next(previous: Option<&Self>, sessions: &[AgentSessionSummary], now: i64) -> Self {
+    pub fn next(previous: Option<&Self>, sessions: &[AgentSessionSummary], now: i64) -> Self {
         let mut known = previous.map(|looks| looks.known.clone()).unwrap_or_default();
         for session in sessions {
             let key = session_key(session);
@@ -121,11 +121,11 @@ impl Looks {
         }
     }
 
-    pub(super) fn phase(&self, key: &str) -> Option<&'static str> {
+    pub fn phase(&self, key: &str) -> Option<&'static str> {
         self.phases.get(key).copied()
     }
 
-    pub(super) fn was_compacting(&self, key: &str) -> Option<bool> {
+    pub fn was_compacting(&self, key: &str) -> Option<bool> {
         self.phases.contains_key(key).then(|| self.compacting.contains(key))
     }
 
@@ -138,7 +138,7 @@ impl Looks {
     }
 }
 
-pub(super) fn alert_kind(before: Option<&str>, after: &str, ending: Option<&str>) -> Option<AlertKind> {
+pub fn alert_kind(before: Option<&str>, after: &str, ending: Option<&str>) -> Option<AlertKind> {
     if after == "waiting" && before != Some("waiting") {
         return Some(AlertKind::Waiting);
     }
@@ -159,12 +159,12 @@ pub(super) fn alert_kind(before: Option<&str>, after: &str, ending: Option<&str>
     None
 }
 
-pub(super) fn waiting_allowed(session: &AgentSessionSummary, kinds: &AlertKinds) -> bool {
+pub fn waiting_allowed(session: &AgentSessionSummary, kinds: &AlertKinds) -> bool {
     let question = asks_question(session) || (session.phase == "completed" && reply_ending(session) == Some("yourTurn"));
     if question { kinds.question } else { kinds.approval }
 }
 
-pub(super) fn detect<'a>(previous: Option<&Looks>, sessions: &'a [AgentSessionSummary], kinds: &AlertKinds, now: i64) -> Vec<Alert<'a>> {
+pub fn detect<'a>(previous: Option<&Looks>, sessions: &'a [AgentSessionSummary], kinds: &AlertKinds, now: i64) -> Vec<Alert<'a>> {
     sessions
         .iter()
         .filter_map(|session| {
@@ -190,18 +190,18 @@ pub(super) fn detect<'a>(previous: Option<&Looks>, sessions: &'a [AgentSessionSu
         .collect()
 }
 
-pub(super) fn waits_on_user(session: &AgentSessionSummary) -> bool {
+pub fn waits_on_user(session: &AgentSessionSummary) -> bool {
     session.phase == "waiting" || (session.phase == "completed" && session.reply_marker == Some("yourTurn"))
 }
 
 #[derive(Debug, Default)]
-pub(super) struct WaitingReminders {
+pub struct WaitingReminders {
     since: HashMap<String, i64>,
     reminded: HashSet<String>,
 }
 
 impl WaitingReminders {
-    pub(super) fn take_due<'a>(
+    pub fn take_due<'a>(
         &mut self,
         sessions: &'a [AgentSessionSummary],
         now: i64,
@@ -224,11 +224,11 @@ impl WaitingReminders {
             .collect()
     }
 
-    pub(super) fn waited_ms(&self, session: &AgentSessionSummary, now: i64) -> i64 {
+    pub fn waited_ms(&self, session: &AgentSessionSummary, now: i64) -> i64 {
         self.since.get(&session_key(session)).map_or(0, |since| now - since)
     }
 
-    pub(super) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.since.clear();
         self.reminded.clear();
     }

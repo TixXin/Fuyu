@@ -4,11 +4,9 @@ use std::{
     path::Path,
 };
 
-use plugin_base::{host_service, ServeError};
 use serde::{Deserialize, Serialize};
 
-use super::host::{dirs, local_and_remote, switched_on};
-use crate::system::windows_home_dir;
+use super::host::{local_and_remote, HostServiceError};
 
 mod locate;
 mod parsers;
@@ -16,10 +14,9 @@ mod tool_detail;
 mod tool_output;
 mod watch;
 
-pub(crate) use tool_detail::{ResultDetail, ToolEdit};
-pub(crate) use tool_output::ToolOutput;
-#[cfg(test)]
-use tool_output::tool_output_in;
+pub use tool_detail::{ResultDetail, ToolEdit};
+pub use tool_output::{tool_output_in, ToolOutput};
+pub use watch::{on_connection_gone, set_subscriptions};
 
 #[cfg(test)]
 mod tests;
@@ -33,9 +30,9 @@ const MAX_READ_BYTES: u64 = 4 * 1024 * 1024;
 const DEFAULT_SUMMARY_WINDOW_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum TranscriptBlock {
+pub enum TranscriptBlock {
     Text {
         text: String,
     },
@@ -45,23 +42,23 @@ pub(crate) enum TranscriptBlock {
     #[serde(rename_all = "camelCase")]
     ToolUse {
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(test, ts(optional))]
+        #[cfg_attr(feature = "ts-rs", ts(optional))]
         call_id: Option<String>,
         name: String,
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(test, ts(optional))]
+        #[cfg_attr(feature = "ts-rs", ts(optional))]
         input: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(test, ts(optional))]
+        #[cfg_attr(feature = "ts-rs", ts(optional))]
         edit: Option<ToolEdit>,
     },
     #[serde(rename_all = "camelCase")]
     ToolResult {
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(test, ts(optional))]
+        #[cfg_attr(feature = "ts-rs", ts(optional))]
         call_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(test, ts(optional))]
+        #[cfg_attr(feature = "ts-rs", ts(optional))]
         name: Option<String>,
         output: String,
         is_error: bool,
@@ -78,63 +75,63 @@ pub(crate) enum TranscriptBlock {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TranscriptMessage {
-    pub(crate) id: String,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(crate) seq: u64,
-    pub(crate) role: String,
-    pub(crate) blocks: Vec<TranscriptBlock>,
+pub struct TranscriptMessage {
+    pub id: String,
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
+    pub seq: u64,
+    pub role: String,
+    pub blocks: Vec<TranscriptBlock>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) model: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) effort: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub effort: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional, type = "number"))]
-    pub(crate) timestamp: Option<i64>,
+    #[cfg_attr(feature = "ts-rs", ts(optional, type = "number"))]
+    pub timestamp: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TranscriptTail {
-    pub(crate) provider: String,
-    pub(crate) session_id: String,
-    pub(crate) mode: String,
-    pub(crate) messages: Vec<TranscriptMessage>,
-    pub(crate) next_cursor: Option<String>,
-    pub(crate) has_more: bool,
+pub struct TranscriptTail {
+    pub provider: String,
+    pub session_id: String,
+    pub mode: String,
+    pub messages: Vec<TranscriptMessage>,
+    pub next_cursor: Option<String>,
+    pub has_more: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TranscriptWatchEntry {
-    pub(crate) provider: String,
-    pub(crate) session_id: String,
+pub struct TranscriptWatchEntry {
+    pub provider: String,
+    pub session_id: String,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) cursor: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TranscriptWatch {
-    pub(crate) watching: bool,
-    pub(crate) subscriptions: u32,
+pub struct TranscriptWatch {
+    pub watching: bool,
+    pub subscriptions: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TranscriptAppended {
-    pub(crate) provider: String,
-    pub(crate) session_id: String,
-    pub(crate) messages: Vec<TranscriptMessage>,
-    pub(crate) next_cursor: Option<String>,
+pub struct TranscriptAppended {
+    pub provider: String,
+    pub session_id: String,
+    pub messages: Vec<TranscriptMessage>,
+    pub next_cursor: Option<String>,
 }
 
 pub(super) fn truncate_utf8(input: &str, max_bytes: usize) -> (String, bool) {
@@ -345,11 +342,11 @@ fn read_bounded_file(path: &Path) -> Option<String> {
     Some(text.into_owned())
 }
 
-pub(super) fn valid_session_id(session_id: &str) -> bool {
+pub fn valid_session_id(session_id: &str) -> bool {
     locate::valid_session_id(session_id)
 }
 
-pub(super) fn has_transcript(home_dir: &Path, agent_dir: &Path, provider: &str, session_id: &str) -> bool {
+pub fn has_transcript(home_dir: &Path, agent_dir: &Path, provider: &str, session_id: &str) -> bool {
     locate::valid_session_id(session_id) && locate::locate_transcript(home_dir, agent_dir, provider, session_id).is_some()
 }
 
@@ -365,7 +362,7 @@ fn parse_located(located: &locate::LocatedTranscript) -> Option<Vec<TranscriptMe
     })
 }
 
-pub(super) fn tail_in(
+pub fn tail_in(
     home_dir: &Path,
     app_dir: &Path,
     agent_dir: &Path,
@@ -373,17 +370,17 @@ pub(super) fn tail_in(
     session_id: &str,
     limit: Option<usize>,
     cursor: Option<&str>,
-) -> Result<TranscriptTail, ServeError> {
+) -> Result<TranscriptTail, HostServiceError> {
     if provider.trim().is_empty() || session_id.trim().is_empty() {
-        return Err(ServeError::bad_params("agents.transcript.tail", "provider and sessionId must be non-empty strings"));
+        return Err(HostServiceError::bad_params("agents.transcript.tail", "provider and sessionId must be non-empty strings"));
     }
     if !locate::valid_session_id(session_id) {
-        return Err(ServeError::bad_params("agents.transcript.tail", "sessionId contains invalid path characters"));
+        return Err(HostServiceError::bad_params("agents.transcript.tail", "sessionId contains invalid path characters"));
     }
     let parsed_cursor = match cursor {
         Some(raw) if !raw.is_empty() => Some(
             raw.parse::<u64>()
-                .map_err(|_| ServeError::bad_params("agents.transcript.tail", "cursor must be a non-negative integer string"))?,
+                .map_err(|_| HostServiceError::bad_params("agents.transcript.tail", "cursor must be a non-negative integer string"))?,
         ),
         _ => None,
     };
@@ -462,58 +459,4 @@ fn summary_fallback(
         next_cursor,
         has_more,
     }
-}
-
-#[host_service("agents.transcript.tail")]
-fn tail_for_host(
-    provider: String,
-    session_id: String,
-    limit: Option<u32>,
-    cursor: Option<String>,
-) -> Result<TranscriptTail, ServeError> {
-    switched_on()?;
-    let (app_dir, agent_dir) = dirs()?;
-    let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    tail_in(
-        &home_dir,
-        &app_dir,
-        &agent_dir,
-        &provider,
-        &session_id,
-        limit.map(|value| value as usize),
-        cursor.as_deref(),
-    )
-}
-
-#[host_service("agents.transcript.toolOutput")]
-fn tool_output_for_host(
-    provider: String,
-    session_id: String,
-    call_id: String,
-    max_bytes: Option<u32>,
-) -> Result<ToolOutput, ServeError> {
-    switched_on()?;
-    let (_, agent_dir) = dirs()?;
-    let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    tool_output::tool_output_in(&home_dir, &agent_dir, &provider, &session_id, &call_id, max_bytes.map(|value| value as usize))
-}
-
-#[host_service("agents.transcript.watch")]
-fn watch_for_host(
-    call: &plugin_base::Call,
-    subscriptions: Vec<TranscriptWatchEntry>,
-) -> Result<TranscriptWatch, ServeError> {
-    let connection_id = call.connection_id();
-    if !subscriptions.is_empty() && !call.peer_gone() {
-        switched_on()?;
-    }
-    let active = if call.peer_gone() { Vec::new() } else { subscriptions };
-    let (count, needs_hook) = watch::set_subscriptions(connection_id, active)?;
-    if needs_hook {
-        call.on_peer_gone(move || watch::on_connection_gone(connection_id));
-    }
-    Ok(TranscriptWatch {
-        watching: count > 0,
-        subscriptions: count,
-    })
 }

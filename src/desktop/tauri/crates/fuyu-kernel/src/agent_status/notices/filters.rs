@@ -5,7 +5,7 @@ use super::super::sessions::AgentSessionSummary;
 const MAX_FILTERS: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum SessionFilter {
+pub enum SessionFilter {
     Folder(String),
     Prompt(String),
 }
@@ -33,7 +33,7 @@ fn matches_pattern(pattern: &str, text: &str) -> bool {
 }
 
 impl SessionFilter {
-    pub(super) fn parse_all(saved: Option<&str>) -> Vec<Self> {
+    pub fn parse_all(saved: Option<&str>) -> Vec<Self> {
         let Some(Value::Array(items)) = saved.and_then(|text| serde_json::from_str(text).ok()) else { return Vec::new() };
         let mut filters: Vec<Self> = Vec::new();
         for item in &items {
@@ -50,7 +50,7 @@ impl SessionFilter {
         filters
     }
 
-    pub(super) fn hides(&self, session: &AgentSessionSummary) -> bool {
+    pub fn hides(&self, session: &AgentSessionSummary) -> bool {
         match self {
             Self::Folder(folder) => {
                 let Some(cwd) = session.cwd.as_deref().map(folder_key).filter(|cwd| !cwd.is_empty()) else { return false };

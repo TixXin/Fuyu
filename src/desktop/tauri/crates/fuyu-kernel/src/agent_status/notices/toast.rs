@@ -1,30 +1,30 @@
-use crate::kernel::{
+use crate::{
+    locale::Locale,
     reminders::{Reminder, ReminderIcon},
-    Locale,
 };
 
-use super::super::{quota::provider_label, sessions::AgentSessionSummary};
+use super::super::{auto_hooks::provider_label, sessions::AgentSessionSummary};
 use super::detect::{session_key, AlertKind};
 
-pub(super) const SOURCE: &str = "@agents";
+pub const SOURCE: &str = "@agents";
 const ID_PREFIX: &str = "agent-session:";
 
-pub(super) fn reminder_id(key: &str) -> String {
+pub fn reminder_id(key: &str) -> String {
     format!("{ID_PREFIX}{key}")
 }
 
-pub(super) fn key_of_reminder(id: &str) -> Option<&str> {
+pub fn key_of_reminder(id: &str) -> Option<&str> {
     id.strip_prefix(ID_PREFIX)
 }
 
-pub(super) fn open_label(locale: Locale) -> &'static str {
+pub fn open_label(locale: Locale) -> &'static str {
     match locale {
         Locale::Chinese => "查看会话",
         Locale::English => "Open session",
     }
 }
 
-pub(super) fn heading(kind: AlertKind, agent: &str, locale: Locale) -> String {
+pub fn heading(kind: AlertKind, agent: &str, locale: Locale) -> String {
     match (locale, kind) {
         (Locale::Chinese, AlertKind::Started) => format!("{agent} 开始工作了"),
         (Locale::Chinese, AlertKind::Waiting) => format!("{agent} 在等你确认或回答"),
@@ -46,7 +46,7 @@ fn still_waiting(agent: &str, minutes: i64, locale: Locale) -> String {
     }
 }
 
-pub(super) fn project_of(cwd: Option<&str>) -> Option<String> {
+pub fn project_of(cwd: Option<&str>) -> Option<String> {
     let parts: Vec<&str> = cwd?.trim_end_matches(['/', '\\']).split(['/', '\\']).collect();
     let from_end = |back: usize| parts.len().checked_sub(back).map(|at| parts[at]).unwrap_or_default();
     let last = from_end(1);
@@ -66,11 +66,11 @@ pub(super) fn project_of(cwd: Option<&str>) -> Option<String> {
     Some(last.to_owned())
 }
 
-pub(super) fn title_of(session: &AgentSessionSummary) -> Option<String> {
+pub fn title_of(session: &AgentSessionSummary) -> Option<String> {
     session.title.clone().or_else(|| project_of(session.cwd.as_deref()))
 }
 
-pub(super) fn toast(kind: AlertKind, session: &AgentSessionSummary, waited_ms: Option<i64>, locale: Locale) -> Reminder {
+pub fn toast(kind: AlertKind, session: &AgentSessionSummary, waited_ms: Option<i64>, locale: Locale) -> Reminder {
     let agent = provider_label(session.provider);
     Reminder {
         id: reminder_id(&session_key(session)),

@@ -7,37 +7,37 @@ const MULTI_EDIT_GAP: &str = "\n…\n";
 const MAX_EDIT_TEXT_BYTES: usize = 2 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ToolEdit {
-    pub(crate) path: String,
+pub struct ToolEdit {
+    pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) old_text: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub old_text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) new_text: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub new_text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) patch: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub patch: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ResultDetail {
+pub struct ResultDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional, type = "number"))]
-    pub(crate) exit_code: Option<i64>,
+    #[cfg_attr(feature = "ts-rs", ts(optional, type = "number"))]
+    pub exit_code: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional, type = "number"))]
-    pub(crate) duration_ms: Option<u64>,
+    #[cfg_attr(feature = "ts-rs", ts(optional, type = "number"))]
+    pub duration_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) added: Option<u32>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub added: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) removed: Option<u32>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub removed: Option<u32>,
 }
 
 fn capped(text: &str) -> Option<String> {

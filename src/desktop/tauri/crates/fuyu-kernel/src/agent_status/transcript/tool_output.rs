@@ -4,9 +4,10 @@ use std::{
     path::Path,
 };
 
-use plugin_base::ServeError;
 use serde::Serialize;
 use serde_json::Value;
+
+use super::super::host::HostServiceError;
 
 use super::{
     locate::{self, TranscriptFormat},
@@ -20,17 +21,17 @@ pub(super) const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 const MAX_CALL_ID_CHARS: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ToolOutput {
-    pub(crate) provider: String,
-    pub(crate) session_id: String,
-    pub(crate) call_id: String,
-    pub(crate) found: bool,
-    pub(crate) output: String,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(crate) total_bytes: u64,
-    pub(crate) truncated: bool,
+pub struct ToolOutput {
+    pub provider: String,
+    pub session_id: String,
+    pub call_id: String,
+    pub found: bool,
+    pub output: String,
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
+    pub total_bytes: u64,
+    pub truncated: bool,
 }
 
 fn claude_output(record: &Value, call_id: &str) -> Option<String> {
@@ -73,19 +74,19 @@ fn find_output(path: &Path, format: TranscriptFormat, call_id: &str) -> Option<S
     found
 }
 
-pub(super) fn tool_output_in(
+pub fn tool_output_in(
     home_dir: &Path,
     agent_dir: &Path,
     provider: &str,
     session_id: &str,
     call_id: &str,
     max_bytes: Option<usize>,
-) -> Result<ToolOutput, ServeError> {
+) -> Result<ToolOutput, HostServiceError> {
     if provider.trim().is_empty() || !locate::valid_session_id(session_id) {
-        return Err(ServeError::bad_params(METHOD, "provider and sessionId must be valid non-empty strings"));
+        return Err(HostServiceError::bad_params(METHOD, "provider and sessionId must be valid non-empty strings"));
     }
     if call_id.trim().is_empty() || call_id.chars().count() > MAX_CALL_ID_CHARS {
-        return Err(ServeError::bad_params(METHOD, "callId must be a non-empty string of at most 200 characters"));
+        return Err(HostServiceError::bad_params(METHOD, "callId must be a non-empty string of at most 200 characters"));
     }
     let limit = max_bytes.unwrap_or(DEFAULT_OUTPUT_BYTES).clamp(1, MAX_OUTPUT_BYTES);
     let raw = locate::locate_transcript(home_dir, agent_dir, provider, session_id)

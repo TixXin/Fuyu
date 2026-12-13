@@ -24,13 +24,13 @@ use totals::{totals, Periods, BLOCK_MS};
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCost {
-    pub(crate) claude: CostTotals,
-    pub(crate) codex: CostTotals,
-    pub(crate) breakdown: CostBreakdown,
-    pub(crate) day_start: i64,
-    pub(crate) week_start: i64,
-    pub(crate) read_at: i64,
-    pub(crate) prices_updated_at: Option<i64>,
+    pub claude: CostTotals,
+    pub codex: CostTotals,
+    pub breakdown: CostBreakdown,
+    pub day_start: i64,
+    pub week_start: i64,
+    pub read_at: i64,
+    pub prices_updated_at: Option<i64>,
 }
 
 fn ledger() -> &'static Mutex<Ledger> {
@@ -70,7 +70,7 @@ fn listed_files(home_dir: &Path, since_ms: i64) -> Vec<(PathBuf, Kind)> {
     files
 }
 
-pub(super) fn read(home_dir: &Path, fuyu_home: Option<&Path>, now_ms: i64) -> Option<AgentCost> {
+pub fn read(home_dir: &Path, fuyu_home: Option<&Path>, now_ms: i64) -> Option<AgentCost> {
     let periods = periods(now_ms)?;
     let keep_after = periods.week_start.min(periods.day_start - BLOCK_MS) - BLOCK_MS;
     let files = listed_files(home_dir, keep_after);

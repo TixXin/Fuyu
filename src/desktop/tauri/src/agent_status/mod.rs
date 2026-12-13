@@ -3,11 +3,8 @@ pub(crate) mod approval_hotkeys;
 mod background;
 pub(crate) mod config_dirs;
 mod control;
-mod cost;
 pub(crate) mod git_state;
 mod host;
-#[cfg(test)]
-mod idle_probe;
 pub(crate) mod mcp_config;
 pub(crate) mod notices;
 pub(crate) mod per_agent_hooks;
@@ -24,9 +21,10 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 
 pub use fuyu_kernel::agent_status::{AgentHooksInstallResult, AgentHooksUninstallResult};
+#[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::{
     antigravity, claude_code, claude_desktop, claude_desktop_dir, cleanup_for_app_uninstall,
-    clear_external_owner, clear_external_status, codex_oauth_usage, codex_usage, cursor, dsh,
+    clear_external_owner, clear_external_status, codex_oauth_usage, codex_usage, cost, cursor, dsh,
     editor_extension, external, focus, harness, hooks_state, host_icon, may_auto_change_hooks,
     may_change_hook_files, notifications, parse_timestamp_ms, push_detail, read_agent_hooks_state,
     read_agent_hooks_state_in, read_agent_status_in, remote_fetch, remote_hosts, remote_sessions,
@@ -35,6 +33,7 @@ pub(crate) use fuyu_kernel::agent_status::{
     PLUGIN_ID,
 };
 #[cfg(test)]
+#[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::{
     codex_threads, markers, report_external_status, session_files, third_party, tool_call,
     AGENT_STATUS_FILE_NAME,

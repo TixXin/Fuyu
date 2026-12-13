@@ -4,13 +4,13 @@ use chrono::{Datelike, Local, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub(crate) const TIDE_FILE_NAME: &str = "agent-tide.json";
-pub(crate) const TIDE_SLOTS: usize = 96;
-pub(crate) const TIDE_SLOT_MINUTES: usize = 15;
+pub const TIDE_FILE_NAME: &str = "agent-tide.json";
+pub const TIDE_SLOTS: usize = 96;
+pub const TIDE_SLOT_MINUTES: usize = 15;
 const MAX_SESSIONS: usize = 400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TideGroup {
+pub enum TideGroup {
     Claude,
     Codex,
     Other,
@@ -86,13 +86,13 @@ pub struct TideDay {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct TideSessionInput<'a> {
-    pub(crate) provider: &'a str,
-    pub(crate) session_id: &'a str,
-    pub(crate) phase: &'a str,
+pub struct TideSessionInput<'a> {
+    pub provider: &'a str,
+    pub session_id: &'a str,
+    pub phase: &'a str,
 }
 
-pub(crate) fn tide_group(provider: &str) -> TideGroup {
+pub fn tide_group(provider: &str) -> TideGroup {
     match provider {
         "claudeCode" => TideGroup::Claude,
         "codex" => TideGroup::Codex,
@@ -100,7 +100,7 @@ pub(crate) fn tide_group(provider: &str) -> TideGroup {
     }
 }
 
-pub(crate) fn empty_tide(day: &str) -> TideDay {
+pub fn empty_tide(day: &str) -> TideDay {
     TideDay {
         day: day.to_owned(),
         slots: TideSlots::empty(),
@@ -109,7 +109,7 @@ pub(crate) fn empty_tide(day: &str) -> TideDay {
     }
 }
 
-pub(crate) fn local_day_and_slot(now_ms: i64) -> (String, usize) {
+pub fn local_day_and_slot(now_ms: i64) -> (String, usize) {
     let dt = Local
         .timestamp_millis_opt(now_ms)
         .single()
@@ -147,7 +147,7 @@ fn normalize_ids(value: Option<&Value>) -> Vec<String> {
     out
 }
 
-pub(crate) fn normalize_tide_value(value: Option<&Value>, today: &str) -> TideDay {
+pub fn normalize_tide_value(value: Option<&Value>, today: &str) -> TideDay {
     let Some(saved) = value.and_then(Value::as_object) else { return empty_tide(today) };
     if saved.get("day").and_then(Value::as_str) != Some(today) {
         return empty_tide(today);
@@ -175,7 +175,7 @@ pub(crate) fn normalize_tide_value(value: Option<&Value>, today: &str) -> TideDa
     }
 }
 
-pub(crate) fn record_tide_at(
+pub fn record_tide_at(
     tide: &TideDay,
     sessions: &[TideSessionInput<'_>],
     today: &str,
@@ -234,12 +234,12 @@ pub(crate) fn record_tide_at(
     }
 }
 
-pub(crate) fn record_tide(tide: &TideDay, sessions: &[TideSessionInput<'_>], now_ms: i64) -> (TideDay, bool) {
+pub fn record_tide(tide: &TideDay, sessions: &[TideSessionInput<'_>], now_ms: i64) -> (TideDay, bool) {
     let (today, slot) = local_day_and_slot(now_ms);
     record_tide_at(tide, sessions, &today, slot, now_ms)
 }
 
-pub(crate) fn load_tide(home: &Path, today: &str) -> TideDay {
+pub fn load_tide(home: &Path, today: &str) -> TideDay {
     let Ok(text) = fs::read_to_string(home.join(TIDE_FILE_NAME)) else {
         return empty_tide(today);
     };
@@ -247,10 +247,10 @@ pub(crate) fn load_tide(home: &Path, today: &str) -> TideDay {
     normalize_tide_value(parsed.as_ref(), today)
 }
 
-pub(crate) fn save_tide(home: &Path, tide: &TideDay) -> Result<(), String> {
+pub fn save_tide(home: &Path, tide: &TideDay) -> Result<(), String> {
     fs::create_dir_all(home).map_err(|error| error.to_string())?;
     let bytes = serde_json::to_vec(tide).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(&home.join(TIDE_FILE_NAME), &bytes).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(&home.join(TIDE_FILE_NAME), &bytes).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

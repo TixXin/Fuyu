@@ -9,7 +9,7 @@ use std::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::platform;
+use fuyu_platform::platform;
 
 pub(super) const BRIDGES_DIR_NAME: &str = "editor-bridges";
 const MAX_BRIDGE_FILE_BYTES: u64 = 16 * 1024;

@@ -10,19 +10,19 @@ use super::l1::{self, ControlDirs, L1Channel};
 use crate::agent_status::{tmux, wezterm};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ControlInterruptResult {
-    pub(crate) stopped: bool,
+pub struct ControlInterruptResult {
+    pub stopped: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) mode: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub mode: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) error_code: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub error_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub(crate) message: Option<String>,
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub message: Option<String>,
 }
 
 impl ControlInterruptResult {
@@ -83,7 +83,7 @@ pub(super) fn can_interrupt(provider: &str, session_id: &str, channel: Option<&L
 
 #[cfg(windows)]
 fn kill(child: &mut Child) -> bool {
-    use crate::system::{CommandExt, CREATE_NO_WINDOW};
+    use crate::agent_status::command_flags::{CommandExt, CREATE_NO_WINDOW};
     let tree = std::process::Command::new("taskkill")
         .creation_flags(CREATE_NO_WINDOW)
         .args(["/T", "/F", "/PID", &child.id().to_string()])
@@ -107,7 +107,7 @@ fn stop_tracked(provider: &str, session_id: &str) -> Option<bool> {
     Some(killed)
 }
 
-pub(super) fn interrupt_in(dirs: ControlDirs<'_>, provider: &str, session_id: &str) -> ControlInterruptResult {
+pub fn interrupt_in(dirs: ControlDirs<'_>, provider: &str, session_id: &str) -> ControlInterruptResult {
     match stop_tracked(provider, session_id) {
         Some(true) => return ControlInterruptResult::stopped("cli"),
         Some(false) => return ControlInterruptResult::failed("DELIVERY_FAILED", "could not stop the CLI run started from the phone"),

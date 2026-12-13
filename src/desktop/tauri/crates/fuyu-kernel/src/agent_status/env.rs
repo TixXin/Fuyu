@@ -9,6 +9,7 @@ use serde_json::Value;
 
 pub struct AgentStatusShellEnv {
     pub dev_lane: fn() -> Option<u32>,
+    pub real_home: fn() -> Option<PathBuf>,
     pub open_url: fn(&str) -> bool,
     pub is_browser: fn(&str, &str) -> bool,
     pub agent_switched_on: fn() -> bool,
@@ -16,6 +17,7 @@ pub struct AgentStatusShellEnv {
     pub emit_to_plugin_host: fn(&'static str, Value),
     pub notify_host_changed: fn(),
     pub wake_notices: fn(),
+    pub status_watch_running: fn() -> bool,
     pub apply_codex_proxy: fn(reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder>,
     pub apply_prices_proxy: fn(reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String>,
 }
@@ -28,6 +30,13 @@ pub fn register_shell_env(shell_env: AgentStatusShellEnv) {
 
 pub fn dev_lane() -> Option<u32> {
     SHELL_ENV.get().and_then(|shell| (shell.dev_lane)())
+}
+
+pub fn real_home() -> Option<PathBuf> {
+    match SHELL_ENV.get() {
+        Some(shell) => (shell.real_home)(),
+        None => fuyu_base::home_dir::real_home_for("com.tixxin.fuyu"),
+    }
 }
 
 pub fn open_url(url: &str) -> bool {
@@ -64,6 +73,10 @@ pub fn wake_notices() {
     if let Some(shell) = SHELL_ENV.get() {
         (shell.wake_notices)();
     }
+}
+
+pub fn status_watch_running() -> bool {
+    SHELL_ENV.get().is_some_and(|shell| (shell.status_watch_running)())
 }
 
 pub fn apply_codex_proxy(builder: reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder> {

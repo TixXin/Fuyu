@@ -152,18 +152,27 @@ pub(super) fn refresh_if_stale(home: PathBuf, updated_at: Option<i64>, now_ms: i
         }
         *tried = Some(now_ms);
     }
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = refresh(&home, now_ms).await {
-            eprintln!("Failed to update the agent price table: {error}");
-        }
-    });
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn(async move {
+            if let Err(error) = refresh(&home, now_ms).await {
+                eprintln!("Failed to update the agent price table: {error}");
+            }
+        });
+    } else {
+        let _ = std::thread::Builder::new().name("agent-prices-refresh".into()).spawn(move || {
+            if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                rt.block_on(async move {
+                    if let Err(error) = refresh(&home, now_ms).await {
+                        eprintln!("Failed to update the agent price table: {error}");
+                    }
+                });
+            }
+        });
+    }
 }
 
 async fn download() -> Result<String, String> {
-    let mut builder = reqwest::Client::builder().timeout(REQUEST_TIMEOUT);
-    if let Some(proxy) = crate::system::updater::reqwest_proxy().map_err(|error| error.to_string())? {
-        builder = builder.proxy(proxy);
-    }
+    let builder = crate::agent_status::env::apply_prices_proxy(reqwest::Client::builder().timeout(REQUEST_TIMEOUT))?;
     let client = builder.build().map_err(|error| format!("Could not set up the request: {error}"))?;
     let response = client.get(SOURCE).send().await.map_err(|error| format!("The request failed: {error}"))?;
     if !response.status().is_success() {

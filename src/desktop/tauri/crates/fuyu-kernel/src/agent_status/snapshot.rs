@@ -167,3 +167,10 @@ pub fn system_time_to_unix_millis(time: SystemTime) -> Option<i64> {
         .map(|duration| duration.as_millis() as i64)
         .ok()
 }
+
+pub fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSnapshot) -> bool {
+    match last {
+        None => true,
+        Some(prev) => prev.agents != next.agents || prev.status_path != next.status_path || prev.others != next.others,
+    }
+}

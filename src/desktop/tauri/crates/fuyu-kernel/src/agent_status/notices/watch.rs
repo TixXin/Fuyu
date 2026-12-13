@@ -2,10 +2,10 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::kernel::{reminders::Reminder, Locale};
+use crate::{background::AgentStartedAlert, locale::Locale, reminders::Reminder};
 
 use super::super::{
-    quota::{AgentPushSettings, AgentSoundSettings},
+    quota_prefs::{AgentPushSettings, AgentSoundSettings},
     sessions::AgentSessionSummary,
 };
 use super::{
@@ -15,46 +15,45 @@ use super::{
     sounds::{self, IdleSessions, SoundEvent},
     toast::{reminder_id, toast},
 };
-use crate::kernel::background::AgentStartedAlert;
 
 const FRONT_CHECK_MS: i64 = 2000;
 
-pub(super) struct Prefs {
-    pub(super) kinds: AlertKinds,
-    pub(super) remind_after_ms: i64,
-    pub(super) sounds: AgentSoundSettings,
-    pub(super) push: AgentPushSettings,
-    pub(super) locale: Locale,
+pub struct Prefs {
+    pub kinds: AlertKinds,
+    pub remind_after_ms: i64,
+    pub sounds: AgentSoundSettings,
+    pub push: AgentPushSettings,
+    pub locale: Locale,
 }
 
-pub(super) struct Scene<'a> {
-    pub(super) sessions: &'a [AgentSessionSummary],
-    pub(super) prefs: &'a Prefs,
-    pub(super) island_open: bool,
-    pub(super) paused: bool,
-    pub(super) game_quiet: bool,
-    pub(super) now: i64,
-    pub(super) in_front: &'a dyn Fn(&[&AgentSessionSummary]) -> Vec<String>,
-    pub(super) away: &'a dyn Fn(u32) -> bool,
+pub struct Scene<'a> {
+    pub sessions: &'a [AgentSessionSummary],
+    pub prefs: &'a Prefs,
+    pub island_open: bool,
+    pub paused: bool,
+    pub game_quiet: bool,
+    pub now: i64,
+    pub in_front: &'a dyn Fn(&[&AgentSessionSummary]) -> Vec<String>,
+    pub away: &'a dyn Fn(u32) -> bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct IslandAlert {
-    pub(super) kind: AlertKind,
-    pub(super) key: String,
-    pub(super) phase: &'static str,
+pub struct IslandAlert {
+    pub kind: AlertKind,
+    pub key: String,
+    pub phase: &'static str,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Step {
-    pub(super) seen: Vec<AgentSessionSummary>,
-    pub(super) alerts: Vec<IslandAlert>,
-    pub(super) toasts: Vec<Reminder>,
-    pub(super) withdrawn: Vec<String>,
-    pub(super) sounds: Vec<SoundEvent>,
-    pub(super) reminder_sounds: Vec<SoundEvent>,
-    pub(super) pushes: Vec<Push>,
+pub struct Step {
+    pub seen: Vec<AgentSessionSummary>,
+    pub alerts: Vec<IslandAlert>,
+    pub toasts: Vec<Reminder>,
+    pub withdrawn: Vec<String>,
+    pub sounds: Vec<SoundEvent>,
+    pub reminder_sounds: Vec<SoundEvent>,
+    pub pushes: Vec<Push>,
 }
 
 struct Shown {
@@ -63,7 +62,7 @@ struct Shown {
 }
 
 #[derive(Default)]
-pub(super) struct Watch {
+pub struct Watch {
     looks: Option<Looks>,
     waiting: WaitingReminders,
     idle: IdleSessions,
@@ -74,7 +73,7 @@ pub(super) struct Watch {
     island_was_open: bool,
 }
 
-pub(super) fn clearly_in_front(front: &[String], targets: &[&AgentSessionSummary]) -> Vec<String> {
+pub fn clearly_in_front(front: &[String], targets: &[&AgentSessionSummary]) -> Vec<String> {
     let distinct: HashSet<&String> = front.iter().collect();
     if distinct.len() != 1 {
         return Vec::new();
@@ -83,7 +82,7 @@ pub(super) fn clearly_in_front(front: &[String], targets: &[&AgentSessionSummary
 }
 
 impl Watch {
-    pub(super) fn step(&mut self, scene: &Scene<'_>, attention: &Attention) -> Step {
+    pub fn step(&mut self, scene: &Scene<'_>, attention: &Attention) -> Step {
         let Scene { sessions, prefs, now, .. } = *scene;
         let mut attention = attention.clone();
         let mut step = Step::default();

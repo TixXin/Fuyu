@@ -25,8 +25,8 @@ fn time<T>(label: &str, runs: u32, mut work: impl FnMut() -> T) -> T {
 }
 
 fn dirs() -> (PathBuf, PathBuf) {
-    let home = crate::system::windows_home_dir().expect("home dir");
-    let app = crate::home_dir::real_home().expect("app dir");
+    let home = super::env::windows_home_dir().expect("home dir");
+    let app = super::env::real_home().expect("app dir");
     (home, app)
 }
 

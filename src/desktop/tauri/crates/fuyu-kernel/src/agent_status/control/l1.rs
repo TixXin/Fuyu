@@ -1,4 +1,4 @@
-use crate::system::CommandExt;
+use crate::agent_status::command_flags::{CommandExt, CREATE_NO_WINDOW};
 use std::{
     env,
     path::{Path, PathBuf},
@@ -17,8 +17,7 @@ use crate::agent_status::{
     focus, host, session_memory, session_process, session_records, sessions::AgentSessionSummary,
     tmux, transcript, wezterm, window_focus,
 };
-use crate::platform;
-use crate::system::CREATE_NO_WINDOW;
+use fuyu_platform::platform;
 
 const SUMMARY_WINDOW_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const SPAWN_VERIFY_WAIT: Duration = Duration::from_millis(120);
@@ -288,7 +287,7 @@ fn find_summary(
 
 #[cfg(target_os = "macos")]
 fn chain_tty(chain: &[u32]) -> Option<String> {
-    chain.iter().find_map(|&pid| crate::macos::proc_info::tty_path(pid))
+    chain.iter().find_map(|&pid| fuyu_platform::macos::proc_info::tty_path(pid))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -407,7 +406,7 @@ pub(super) fn resolve_l1_channel(
     }
 }
 
-pub(super) fn probe_in(
+pub fn probe_in(
     home_dir: &Path,
     app_dir: &Path,
     agent_dir: &Path,
@@ -484,13 +483,13 @@ fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<Child, S
     Ok(child)
 }
 
-pub(super) struct ControlDirs<'a> {
-    pub(super) home: &'a Path,
-    pub(super) app: &'a Path,
-    pub(super) agent: &'a Path,
+pub struct ControlDirs<'a> {
+    pub home: &'a Path,
+    pub app: &'a Path,
+    pub agent: &'a Path,
 }
 
-pub(super) fn send_l1_in(
+pub fn send_l1_in(
     dirs: ControlDirs<'_>,
     provider: &str,
     session_id: &str,

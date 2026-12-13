@@ -10,11 +10,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use plugin_base::ServeError;
-
-use super::super::host::dirs;
+use super::super::host::{dirs, HostServiceError};
 use super::{locate, parse_located, parsers, TranscriptAppended, TranscriptWatchEntry, DEFAULT_LIMIT};
-use crate::system::windows_home_dir;
+use crate::agent_status::env::windows_home_dir;
 
 pub(super) const HOST_APPENDED_EVENT: &str = "agents.transcript.appended";
 const MAX_SUBSCRIPTIONS: usize = 32;
@@ -50,12 +48,12 @@ fn with_state<T>(f: impl FnOnce(&mut WatchState) -> T) -> T {
     f(state)
 }
 
-pub(super) fn set_subscriptions(
+pub fn set_subscriptions(
     connection_id: u64,
     entries: Vec<TranscriptWatchEntry>,
-) -> Result<(u32, bool), ServeError> {
+) -> Result<(u32, bool), HostServiceError> {
     if entries.len() > MAX_SUBSCRIPTIONS {
-        return Err(ServeError::bad_params(
+        return Err(HostServiceError::bad_params(
             "agents.transcript.watch",
             format!("at most {MAX_SUBSCRIPTIONS} transcript subscriptions are allowed"),
         ));
@@ -63,7 +61,7 @@ pub(super) fn set_subscriptions(
     let mut next_for_conn = HashMap::new();
     for entry in entries {
         if entry.provider.trim().is_empty() || !locate::valid_session_id(&entry.session_id) {
-            return Err(ServeError::bad_params(
+            return Err(HostServiceError::bad_params(
                 "agents.transcript.watch",
                 "each subscription requires a non-empty provider and valid sessionId",
             ));
@@ -71,7 +69,7 @@ pub(super) fn set_subscriptions(
         let cursor = match entry.cursor.as_deref() {
             Some(raw) if !raw.is_empty() => Some(
                 raw.parse::<u64>()
-                    .map_err(|_| ServeError::bad_params("agents.transcript.watch", "cursor must be a non-negative integer string"))?,
+                    .map_err(|_| HostServiceError::bad_params("agents.transcript.watch", "cursor must be a non-negative integer string"))?,
             ),
             _ => None,
         };
@@ -105,7 +103,7 @@ pub(super) fn set_subscriptions(
     Ok(result)
 }
 
-pub(super) fn on_connection_gone(connection_id: u64) {
+pub fn on_connection_gone(connection_id: u64) {
     with_state(|state| {
         state.by_connection.remove(&connection_id);
         state.hooked.remove(&connection_id);
@@ -161,7 +159,7 @@ fn watch_loop(stop: Arc<AtomicBool>) {
             let events = poll_once(&home_dir, &agent_dir);
             for payload in events {
                 if let Ok(value) = serde_json::to_value(payload) {
-                    crate::plugin_kernel::emit_to_host(HOST_APPENDED_EVENT, value);
+                    crate::agent_status::env::emit_to_plugin_host(HOST_APPENDED_EVENT, value);
                 }
             }
         }

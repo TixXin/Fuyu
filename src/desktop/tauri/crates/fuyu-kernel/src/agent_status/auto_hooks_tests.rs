@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
-use crate::home_dir::Source;
-use crate::kernel::Locale;
+use crate::locale::Locale;
+use fuyu_base::home_dir::Source;
 
 use super::*;
 

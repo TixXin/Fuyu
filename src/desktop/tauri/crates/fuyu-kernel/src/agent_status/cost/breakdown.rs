@@ -9,19 +9,19 @@ use super::totals::{entry_cost, round_cents, Periods};
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CostBreakdownItem {
-    pub(crate) key: String,
-    pub(crate) label: String,
+    pub key: String,
+    pub label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) path: Option<String>,
-    pub(crate) today: f64,
-    pub(crate) week: f64,
+    pub path: Option<String>,
+    pub today: f64,
+    pub week: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CostBreakdown {
-    pub(crate) by_project: Vec<CostBreakdownItem>,
-    pub(crate) by_model: Vec<CostBreakdownItem>,
+    pub by_project: Vec<CostBreakdownItem>,
+    pub by_model: Vec<CostBreakdownItem>,
 }
 
 fn strip_date(model: &str) -> Option<&str> {

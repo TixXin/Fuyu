@@ -49,6 +49,7 @@ impl Background for Hotkeys {
 pub(super) fn register() {
     fuyu_kernel::agent_status::env::register_shell_env(fuyu_kernel::agent_status::env::AgentStatusShellEnv {
         dev_lane: crate::dev_lane::lane,
+        real_home: crate::home_dir::real_home,
         open_url: |url| tauri_plugin_opener::open_url(url, None::<&str>).is_ok(),
         is_browser: crate::system::browsers::is_browser,
         agent_switched_on: switched_on,
@@ -58,6 +59,7 @@ pub(super) fn register() {
         },
         notify_host_changed: super::host::notify_changed,
         wake_notices: super::wake_runner,
+        status_watch_running: super::status_watch::is_running,
         apply_codex_proxy: apply_codex_proxy_from_shell,
         apply_prices_proxy: apply_prices_proxy_from_shell,
     });
