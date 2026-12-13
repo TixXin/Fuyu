@@ -141,7 +141,7 @@ fn attach_canvas(window: &WebviewWindow) -> Result<(), String> {
 fn keep_canvas_bottom(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         let _ = crate::win32::desktop_layer::attach_to_desktop(hwnd);
-        if !crate::win32::window::is_visible(hwnd) {
+        if !crate::win32::window::is_visible(hwnd) || crate::win32::window::is_minimized(hwnd) {
             crate::win32::window::show_without_activating(hwnd);
         }
         let _ = crate::win32::desktop_layer::send_to_bottom(hwnd);
@@ -208,6 +208,17 @@ fn schedule_suspend_canvas(app: &AppHandle, label: &str) {
     let _ = app.run_on_main_thread(move || {
         if let Some(win) = handle.get_webview_window(&label) {
             let _ = crate::win32::desktop_layer::suspend_window_webview(&win);
+        }
+    });
+}
+
+#[cfg(windows)]
+fn schedule_keep_canvas_bottom(app: &AppHandle, label: &str) {
+    let handle = app.clone();
+    let label = label.to_string();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = handle.get_webview_window(&label) {
+            keep_canvas_bottom(&win);
         }
     });
 }
@@ -633,6 +644,14 @@ fn start_worker(app: &AppHandle) {
                         continue;
                     };
                     let occluded = is_canvas_occluded(&window, own_pid, slot.work_rect);
+                    #[cfg(windows)]
+                    if (!occluded || !slot.suspended)
+                        && window
+                            .hwnd()
+                            .is_ok_and(crate::win32::desktop_layer::needs_desktop_reattach)
+                    {
+                        schedule_keep_canvas_bottom(&handle, &slot.label);
+                    }
                     let next_since = if occluded { slot.occluded_since_ms.or(Some(now_ms)) } else { None };
                     #[cfg(windows)]
                     let next_suspended = if occluded && !slot.suspended && suspend_due(next_since, now_ms, SUSPEND_AFTER_MS) {
