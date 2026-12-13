@@ -75,15 +75,21 @@ function codesignDetails(binary) {
   return result.status === 0 ? `${result.stdout}${result.stderr}` : "";
 }
 
+function cargoOutputs(binary) {
+  const profile = path.dirname(binary);
+  const name = path.basename(binary);
+  const deps = path.join(profile, "deps");
+  const units = path.join(profile, "build", name);
+  const hashed = new RegExp(`^${name}-[0-9a-f]{16}$`);
+  return [
+    ...(existsSync(deps) ? readdirSync(deps).filter((file) => hashed.test(file)).map((file) => path.join(deps, file)) : []),
+    ...(existsSync(units) ? readdirSync(units).map((unit) => path.join(units, unit, "out", name)).filter((file) => existsSync(file)) : []),
+  ];
+}
+
 export function cargoOriginal(binary) {
-  const deps = path.join(path.dirname(binary), "deps");
-  if (!existsSync(deps)) return null;
   const { size } = statSync(binary);
-  const pattern = new RegExp(`^${path.basename(binary)}-[0-9a-f]{16}$`);
-  const candidates = readdirSync(deps)
-    .filter((name) => pattern.test(name))
-    .map((name) => path.join(deps, name))
-    .filter((file) => statSync(file).size === size);
+  const candidates = cargoOutputs(binary).filter((file) => statSync(file).size === size);
   if (candidates.length === 0) return null;
   const content = readFileSync(binary);
   return candidates.find((file) => readFileSync(file).equals(content)) ?? null;
