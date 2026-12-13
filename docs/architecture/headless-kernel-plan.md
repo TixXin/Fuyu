@@ -127,6 +127,72 @@ last_reviewed: 2026-12-13
 
 功能开关（待办、日历等开没开）不在 `BackgroundSettings` 里，以插件开关为准。岛窗口的后台插槽有名单 `scripts/check/island-runner-allowlist.json`，搬走一个就删一条，新增会报错。
 
+### `fuyu-kernel` 与命令表（`E123.3`）
+
+`E123.2` 已抽出 `crates/fuyu-base` 和 `crates/fuyu-platform`。`E123.3` 在此之上建立 `src/desktop/tauri/crates/fuyu-kernel/`，把「名字 + JSON 进 + JSON 出」的命令表模式跑通，并用待办完整打样。
+
+#### 包边界
+
+- **位置与安全**：`src/desktop/tauri/crates/fuyu-kernel/`，与主包同在 `src/desktop/tauri/Cargo.toml` 工作区；顶层加 `#![forbid(unsafe_code)]`（`unsafe` 只留在 `fuyu-platform` 和 `sherpa-runtime`）。
+- **依赖方向**：严格禁止直接或传递依赖 `tauri*`、`wry`、`tao`，由 `tests/unit/settings/feature-boundaries.test.mjs` 解析 `Cargo.toml` 与 `Cargo.lock` 传递闭包守住。本阶段只依赖 `fuyu-base` 和纯 Rust crate（`chrono`、`getrandom`、`serde`、`serde_json`、`sha2`），`fuyu-base` / `fuyu-platform` 不得反向依赖 `fuyu-kernel`；`E123.4` 搬入需要系统能力的模块时再按需依赖 `fuyu-platform`。
+- **类型导出**：可选 feature `ts-rs` 只在主包 `[dev-dependencies]` 启用，让搬入内核的类型（如 `HolidayMark`）在主包测试和 `pnpm gen:rust-types` 里继续实现 `ts_rs::TS`，不进正式构建产物。
+
+#### 命令表长什么样
+
+代码在 `fuyu_kernel::commands`：
+
+- **统一签名**：`Fn(Value, &CommandContext) -> Result<Value, CommandError> + Send + Sync`。
+- **显式注册**：由 `CommandTable` 实例按名字登记（`register` / `register_typed`），重复名字报错。不依赖跨 crate 的链接期 `inventory` 自动收集，避免独立二进制或测试漏登记，也让单元测试能并行建多个隔离实例。
+- **上下文与错误**：
+  - `CommandContext { caller: Option<String> }`：带调用方窗口标识，供变更广播跳过回声（无头调用和 GPUI 按需传 `None` 或视图标识）。
+  - `CommandError { code, message, status }`：统一错误码（`bad-params` / `not-found` / `unavailable` / `failed`）与 HTTP 状态码（`400` / `404` / `503` / `500`），`Display` 直接返回给用户的原文；支持从 `fuyu_base::user_error::UserError` 转换。
+- **两类命令同一张表**：
+  - 窗口命令保留既有命令名与参数/返回结构（待办 6 条：`migrate_todos`、`get_todos_state`、`apply_todos_change`、`rollover_todos_day`、`set_todo_holiday_marks`、`get_todo_shortcut_problem`），主包 `#[tauri::command]` 只留一行转发，未来 GPUI 的网页桥直接拦截 `invoke` 调同一张表、前端零改动。
+  - 领域 / 插件 / 本地 API 命令沿用点分命名（待办 10 条：`todos.list`、`todos.get`、`todos.days`、`todos.add`、`todos.update`、`todos.remove`、`note.get` / `todos.note`、`note.set` / `todos.setNote`、`todos.creditFocus`、`todos.setHolidayMarks`）。
+- **`#[host_service]` 保持薄壳**：宏登记与 `pnpm gen:rust-types` 扫描留在主包 `src/desktop/tauri/src/`，每个 `#[host_service]` 只转调 `fuyu-kernel`。
+
+#### 事件、设置、提醒与宿主能力怎么注入
+
+通过 `fuyu_kernel::runtime::KernelEnv` 一次性注入，Tauri 壳、GPUI 壳、无头测试各提供自己的实现：
+
+| 依赖 | 内核接口 | Tauri 壳怎么接 | 无头测试 / 未来 GPUI |
+|---|---|---|---|
+| 事件推送 | `events::EventSink` + `Target`（`Window`、`Everywhere`、`PluginHost`、`Group { name, exclude }`） | `kernel::shell::AppEvents` 把 `Group { name: "todos", exclude }` 转给原有 `emit_filter`（只发岛、侧边翼、桌面组件并排除调用者） | `events::RecordedEvents` 直接收集事件；GPUI 按 `Target` 分发给页面模型 |
+| 设置与语言 | `settings::SettingsReader`（`text(key)`、`locale()`、`carry_over_incomplete_todos()`） | 适配器直读现有 `crate::kernel::settings()` 与 `crate::kernel::locale()`，不存双份 | 内置 `settings::MemorySettings` 直接读写内存键值与语言 |
+| 提醒出口 | `reminders::ReminderSink`（`push`、`replace_source`、`paused`） | 适配器直调 `crate::kernel::outlet` | 内置 `reminders::RecordedReminders` 记录推入与清理 |
+| 宿主钩子 | `runtime::KernelHooks`（`is_feature_enabled`、`notify_sync_change`、`play_completion_sound`、`shortcut_problem`，均有默认无害实现） | 分别接 `builtins::is_enabled`、`sync::notify_local_change`、`platform::sound::play`、`todos::shortcut::problem` | 默认全启用、空回调，不触发音频或全局快捷键 |
+
+#### 待办打样：搬哪些、留哪些
+
+| 归属 | 文件 | 说明 |
+|---|---|---|
+| 迁入 `fuyu-kernel`（底座） | `sync/{clock, record, device}`、`locale`、`events`、`reminders` | 同步 HLC 时钟/墓碑/设备标识、语言枚举、事件目标与接收器、提醒队列；主包旧路径用 `pub(crate) use` 保持兼容，共享同一份时钟/设备状态 |
+| 迁入 `fuyu-kernel`（待办纯逻辑） | `todos/{model, store, migration, history, merge, stamps, rollover, recurrence, calls, focus, markdown, prefs, reminder_state, reminders}` | 全部数据模型、原子持久化、迁移、归档、冲突合并、同步戳、换日、重复、CRUD、专注、Markdown 导出、偏好解析与提醒计算；旧路径 `pub use` 保持原测试和调用方零改动 |
+| 迁入 `fuyu-kernel`（待办运行态与命令） | `todos/{service, worker, commands}` | 独立可实例化的 `TodoService`（不再依赖 `tauri::AppHandle` 或全局单壳）、后台定时换日/提醒循环 `TodoWorker`、命令表登记 `register_commands` |
+| 留在 Tauri 壳 `src/desktop/tauri/src/todos/` | `mod.rs`、`host.rs`、`shortcut.rs`、`hotkey.rs`、`hotkey_macos.rs` | `mod.rs` 负责路径解析、构造 `KernelEnv`、启动默认实例和 6 个一行转发的 `#[tauri::command]`；`host.rs` 留 `#[host_service]` 薄包装；全局快捷键依赖窗口入口与快捷键录制，暂留壳层 |
+
+#### 搬其余模块的步骤与清单（据此拆 `E123.4`）
+
+每批单独合入，保证每一步之后 Tauri 版照常构建与发布，按固定四步走：
+
+1. **清依赖、补接口**：列出目标模块对 `crate::` 和 `tauri` 的全部引用，把跨壳层依赖收进 `KernelEnv` / `KernelHooks`（不让壳层类型反向进入 `fuyu-kernel`）。
+2. **纯搬迁提交（`refactor(tauri)`）**：先把不含 Tauri 的模型、存储、算法搬进 `crates/fuyu-kernel`，旧路径用 `pub use` / `pub(crate) use` 重导出，保证行为不变、原测试全过。
+3. **改写与接命令表提交（`feat(kernel)`）**：把 `service` / `worker` 改接 `KernelEnv` 并登记进 `CommandTable`，主包 `#[tauri::command]` 改为一行转发，`#[host_service]` 留薄转发；补不含 Tauri 的集成测试。
+4. **守卫与文档**：确认 `feature-boundaries.test.mjs` 守住非 Tauri 边界，同步更新 `src-tauri-map.md`、`overview.md`，跑 `pnpm test:changed` 后提交。
+
+按依赖与纠缠度建议将 `E123.4` 拆成 6 批，同时明确不搬进内核的壳层模块：
+
+| 建议子任务 | 搬入模块 | 前置 / 注意事项 |
+|---|---|---|
+| `E123.4.1` 内核底座收口 | `settings_file` 核心、`kernel/{settings, background, notice_pause, outlet, ui_language}`、插件启停状态表 | 让 `fuyu-kernel` 自己持有设置和提醒出口主循环，去掉待办打样阶段的 Tauri 设置适配器 |
+| `E123.4.2` 独立数据与工具模块 | `claude_usage`、`lyrics`、`calendar`、`reset_feed`、`custom_fonts`、`theme_market`、`integration_health`、`uninstall_cleanup`、`platform_support`、`startup_trace`、`device_use`、`ocr_language`、`dev_lane`、`rename_migration`、`profile`、`pets` | 多为纯数据或网络/文件任务，零或极少窗口依赖，可拆成若干小提交并行 |
+| `E123.4.3` AI 会话与审批 | `agent_status`、`agent_approval`、`cc_connect`、`phone_push`、`ssh_tunnel`、`mcp_client` | `agent_status` 与 `agent_approval` 互相引用，同批搬；打开页面/通知动作走壳层钩子 |
+| `E123.4.4` 同步、邮件与消息 | `sync`（引擎、文件夹/WebDAV/LAN、加密与各类适配器）、`mail`、`messages_plugin`、`wechat_reminders`、`qq_notifications`、`im_sources`、`app_notices`、`messenger_activation`、`notification_diagnostics`、`toast_notifications` | 跨设备同步保持前后版本数据格式兼容，原有双设备测试随搬；消息弹窗动作走钩子 |
+| `E123.4.5` 系统能力、媒体与插件内核 | `media_control`、`system_levels`、`system_widgets`、`device_events`、`bluetooth_access`、`caps_lock`、`wallpaper`、`recording`、`shell_integration`、`shortcut_capture`、`coexist`、`timer`、`voice_input`、`computer_control`、`local_api`、`plugin_kernel`、`system`（更新器除外） | 本批起 `fuyu-kernel` 按需依赖 `fuyu-platform`（仍零 Tauri）；`local_api` 改为直接分发 `CommandTable` |
+| `E123.4.6` 半拆模块（数据/服务进内核，弹窗留壳） | `clipboard_history`、`translation`、`screenshot`、`file_shelf` | 存储、索引、翻译请求、抓屏与拼接进 `fuyu-kernel`；选区/预览/弹窗窗口留各自外壳 |
+
+**留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
+
 ## 任务
 
 ### 第一条线：后台搬出岛（`E113.11`）
