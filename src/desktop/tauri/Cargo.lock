@@ -1871,14 +1871,12 @@ dependencies = [
 name = "fuyu"
 version = "0.3.17"
 dependencies = [
- "aes",
  "aes-gcm",
  "arboard",
  "argon2",
  "base64 0.22.1",
  "block2",
  "bzip2",
- "cbc",
  "chacha20poly1305",
  "chrono",
  "chrono-tz",
@@ -1919,7 +1917,6 @@ dependencies = [
  "objc2-screen-capture-kit",
  "objc2-service-management",
  "objc2-vision",
- "pbkdf2",
  "plugin-base",
  "pollster",
  "quick-xml",
@@ -1935,7 +1932,6 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha1",
  "sha2 0.10.9",
  "sherpa-runtime",
  "spake2",
@@ -1980,10 +1976,12 @@ dependencies = [
 name = "fuyu-kernel"
 version = "0.0.0"
 dependencies = [
+ "aes",
  "aes-gcm",
  "argon2",
  "base64 0.22.1",
  "bzip2",
+ "cbc",
  "chacha20poly1305",
  "chrono",
  "chrono-tz",
@@ -1995,6 +1993,7 @@ dependencies = [
  "image",
  "keyring",
  "mdns-sd",
+ "pbkdf2",
  "plugin-base",
  "quick-xml",
  "rcgen",
@@ -2006,6 +2005,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.10.9",
  "spake2",
  "tar",
