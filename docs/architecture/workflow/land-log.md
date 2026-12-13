@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-13 | Mac | #2033 | 52 | 约 20 小时 | 1 小时 34 分 | 6 | 连挂五轮：Mac clippy（岛玻璃 chunks_exact、组件监视器元组、窗口 focus 多余 return）、设置页颜色字面量与空白名单、页签焦点、文档索引缺 investigations/assets、E122.7 的模板/schema/media.sessions 单测、todo 岛视图菜单；推手补 474b57c12、740ee93a2、8078b43bb、85224f2db、a30b7077f，插件页文案和快照由 0cb078ef3 补上，第六轮 a30b7077 过 | 本机 autoland 没装，一批攒到 52 个 |
 | 2026-12-12 | Mac | #2007 | 1 | 约 8 分 | 10 分 | 1 | mq:land 没推上去（冲突或推前检查没过）：land；这一批到 7ed7451a1，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-12T11-23-24-117Z-7ed7451a1.log | autoland |
 | 2026-12-12 | Mac | — | 3 | 约 9 分 | 15 分 | 1 | mq:verify 6ca500cab 没过：verify、ci；这一批到 6ca500cab，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-12T10-37-59-876Z-6ca500cab.log | autoland |
 | 2026-12-11 | Mac | #1997 | 1 | 约 20 分 | 约 20 分 | 1 | 无；G1.13 的 Mac 签名与公证工作流（改了 .github、scripts/release，先验后推，用户让 g1-13-sign 会话自己推）；合入后手动 dispatch release-macos.yml 重编 v0.3.17，公证前的 Issuer ID 格式检查拦住了：仓库 Secret APPLE_API_ISSUER 不是 36 位 UUID，等用户改 | 无 |
