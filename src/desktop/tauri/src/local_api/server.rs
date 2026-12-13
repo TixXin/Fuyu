@@ -128,7 +128,7 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
         return ask::handle(&call.params);
     }
     if call.method == super::clipboard_change::METHOD {
-        return super::clipboard_change::handle(app, &call.params);
+        return super::clipboard_change::handle(&call.params);
     }
     if call.method == plugin_tools::LIST || call.method == plugin_tools::CALL {
         return plugin_tools::handle(call.method, &call.params);

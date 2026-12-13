@@ -64,6 +64,20 @@ last_reviewed: 2026-12-13
 - **算法照搬现有 TypeScript**，原来的单元测试用例一起搬过去，保证行为一致。
 - **页面隐藏时的现有表现不变**：对外契约（命令名、事件名、`fuyu-*` 存储键）照根 `AGENTS.md` 的规矩走。
 
+### 底座怎么用（`E113.11.1` 已做）
+
+代码在 `src/desktop/tauri/src/kernel/`，后面的任务照这几条接：
+
+| 要做的事 | 写法 |
+|---|---|
+| 读 `fuyu-settings` 里的一项 | 在 `background.rs` 的 `BackgroundSettings` 加字段和默认值，`background_defaults.json` 同步加；用 `kernel::settings().read::<BackgroundSettings>()` 读。有测试核对默认值和页面一致 |
+| 读别的 `fuyu-*` 键 | 给它定义一个结构体，实现 `Stored`，把键加进 `settings.rs` 的 `KEPT`。只有 `KEPT` 里的键留在内存，也只有它们变了才通知 |
+| 设置变了要做事 | `Kernel::on_settings` 登记，参数里有变了哪些键。内置插件在宿主里用 `ctx.rust.call("settings.background")` 读，听 `settings.changed` |
+| 界面语言 | `kernel::locale()`，不另存一份 |
+| 发事件 | `kernel::send(Target::…, 名字, 数据)`，纯逻辑收 `&dyn EventSink`，测试里用 `RecordedEvents` |
+
+功能开关（待办、日历等开没开）不在 `BackgroundSettings` 里，以插件开关为准。岛窗口的后台插槽有名单 `scripts/check/island-runner-allowlist.json`，搬走一个就删一条，新增会报错。
+
 ## 任务
 
 ### 第一条线：后台搬出岛（`E113.11`）

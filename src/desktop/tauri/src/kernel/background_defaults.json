@@ -1,0 +1,23 @@
+{
+  "agentAlertCompleted": true,
+  "agentAlertFailed": true,
+  "agentAlertApproval": true,
+  "agentAlertQuestion": true,
+  "agentAlertStarted": "off",
+  "agentAlertSeconds": 8,
+  "agentRemindSeconds": 0,
+  "agentQuotaAlertPercent": 80,
+  "agentCostBudgetDaily": 0,
+  "agentCostBudgetWeekly": 0,
+  "agentHiddenProviders": [],
+  "agentHooksAutoInstall": true,
+  "agentHooksAutoUpdate": true,
+  "agentKeepAwake": false,
+  "agentKeepAwakeDisplay": false,
+  "calendarRemindMinutes": 10,
+  "carryOverIncompleteTodos": false,
+  "messageNotice": "banner",
+  "gameModeApps": [],
+  "peripheralLowBatteryAlert": true,
+  "peripheralLowBatteryThreshold": 20
+}

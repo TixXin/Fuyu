@@ -4,12 +4,15 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use crate::sync::{clock, settings_meta};
+use crate::{
+    kernel::events::Target,
+    sync::{clock, settings_meta},
+};
 
 pub(crate) const FILE_NAME: &str = "settings.json";
-const MAX_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 const SYNC_APPLIED_EVENT: &str = "settings-sync-applied";
 const SYNC_HOLD: Duration = Duration::from_secs(15);
 
@@ -38,7 +41,7 @@ fn is_settings_file(text: &str) -> bool {
             .is_some_and(|keys| keys.iter().all(|(key, value)| key.starts_with("fuyu-") && value.is_string()))
 }
 
-fn keys_of(text: &str) -> Option<Map<String, Value>> {
+pub(crate) fn keys_of(text: &str) -> Option<Map<String, Value>> {
     match serde_json::from_str::<Value>(text).ok()? {
         Value::Object(mut file) => match file.remove("keys")? {
             Value::Object(keys) => Some(keys),
@@ -90,11 +93,14 @@ pub async fn write_settings_file(app: AppHandle, text: String) -> Result<(), Str
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         }
-        let _writing = lock();
+        let writing = lock();
         let text = keep_synced(&text, Instant::now());
         stamp_changes(&path, &text);
         crate::fs_write::replace_file(&path, text.as_bytes()).map_err(|error| error.to_string())?;
         crate::sync::notify_local_change();
+        let change = crate::kernel::settings_saved(&text);
+        drop(writing);
+        crate::kernel::announce(change);
         Ok(())
     })
     .await
@@ -150,7 +156,7 @@ pub(crate) fn changed_keys(before: &Map<String, Value>, after: &Map<String, Valu
 
 pub(crate) fn store_from_sync(app: &AppHandle, expected: &Map<String, Value>, keys: Map<String, Value>, meta: &settings_meta::SettingsMeta) -> Result<(), String> {
     let (path, meta_path) = sync_paths(app)?;
-    let _writing = lock();
+    let writing = lock();
     let text = std::fs::read_to_string(&path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
     let Ok(Value::Object(mut file)) = serde_json::from_str::<Value>(&text) else {
         return Err(format!("{} is not readable.", path.display()));
@@ -164,6 +170,7 @@ pub(crate) fn store_from_sync(app: &AppHandle, expected: &Map<String, Value>, ke
     file.insert("keys".into(), Value::Object(keys));
     let text = serde_json::to_string_pretty(&Value::Object(file)).map_err(|error| error.to_string())?;
     crate::fs_write::replace_file(&path, format!("{text}\n").as_bytes()).map_err(|error| error.to_string())?;
+    let change = crate::kernel::settings_saved(&text);
     if changes.is_empty() {
         return Ok(());
     }
@@ -173,9 +180,11 @@ pub(crate) fn store_from_sync(app: &AppHandle, expected: &Map<String, Value>, ke
         .filter_map(|(key, before, _)| before.clone().map(|value| (key.clone(), value)))
         .collect();
     *RECENT_SYNC.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), changes));
+    drop(writing);
+    crate::kernel::announce(change);
     crate::webview_memory::wake(app, crate::island::WINDOW_LABEL);
-    let _ = app.emit_to(
-        crate::island::WINDOW_LABEL,
+    crate::kernel::send(
+        Target::Window(crate::island::WINDOW_LABEL),
         SYNC_APPLIED_EVENT,
         serde_json::json!({ "keys": applied, "previous": previous }),
     );

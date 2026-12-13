@@ -26,6 +26,7 @@ mod home_dir;
 mod im_sources;
 mod integration_health;
 mod island;
+mod kernel;
 mod local_api;
 mod lyrics;
 mod media_control;
@@ -252,6 +253,9 @@ pub fn run() {
             emit_diagnostics::start(app.handle());
             startup_trace::measure("rust.setup", "update_backup.apply_pending_restore", || {
                 system::update_backup::apply_pending_restore();
+            });
+            startup_trace::measure("rust.setup", "kernel.init", || {
+                kernel::init(app.handle());
             });
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());

@@ -92,6 +92,7 @@ export const RUST_METHODS = Object.freeze([
   "selection.clearGrant",
   "selection.get",
   "selection.grantStatus",
+  "settings.background",
   "systemContext.snapshot",
   "systemContext.watch",
   "systemControl.audioOutputs",

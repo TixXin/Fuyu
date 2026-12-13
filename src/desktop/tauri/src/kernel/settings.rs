@@ -1,0 +1,63 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{de::DeserializeOwned, Serialize};
+use serde_json::{Map, Value};
+
+use super::background::BackgroundSettings;
+
+pub(crate) const LOCALE_KEY: &str = "fuyu-locale";
+const KEPT: [&str; 2] = [LOCALE_KEY, BackgroundSettings::KEY];
+
+pub(crate) trait Stored: Default + Serialize + DeserializeOwned {
+    const KEY: &'static str;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Settings {
+    values: BTreeMap<&'static str, String>,
+}
+
+impl Settings {
+    pub(crate) fn parse(text: &str) -> Self {
+        if text.len() > crate::settings_file::MAX_BYTES {
+            return Self::default();
+        }
+        let Some(mut keys) = crate::settings_file::keys_of(text) else {
+            return Self::default();
+        };
+        let values = KEPT
+            .iter()
+            .filter_map(|key| match keys.remove(*key) {
+                Some(Value::String(value)) => Some((*key, value)),
+                _ => None,
+            })
+            .collect();
+        Self { values }
+    }
+
+    pub(crate) fn text(&self, key: &str) -> Option<&str> {
+        self.values.get(key).map(String::as_str)
+    }
+
+    pub(crate) fn read<T: Stored>(&self) -> T {
+        self.text(T::KEY).map(over_defaults).unwrap_or_default()
+    }
+
+    pub(super) fn changed_from(&self, before: &Self) -> BTreeSet<&'static str> {
+        KEPT.iter().copied().filter(|key| self.text(key) != before.text(key)).collect()
+    }
+}
+
+fn over_defaults<T: Default + Serialize + DeserializeOwned>(raw: &str) -> T {
+    let (Ok(stored), Ok(Value::Object(mut merged))) = (serde_json::from_str::<Map<String, Value>>(raw), serde_json::to_value(T::default())) else {
+        return T::default();
+    };
+    for (field, value) in stored {
+        let Some(slot) = merged.get_mut(&field) else { continue };
+        let default = std::mem::replace(slot, value);
+        if serde_json::from_value::<T>(Value::Object(merged.clone())).is_err() {
+            merged.insert(field, default);
+        }
+    }
+    serde_json::from_value(Value::Object(merged)).unwrap_or_default()
+}

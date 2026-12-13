@@ -1,0 +1,137 @@
+mod background;
+pub(crate) mod events;
+mod locale;
+mod settings;
+mod shell;
+
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
+};
+
+use serde_json::{json, Value};
+
+use events::{EventSink, Target};
+pub(crate) use locale::Locale;
+use settings::{Settings, LOCALE_KEY};
+pub(crate) use shell::init;
+
+pub(crate) const SETTINGS_CHANGED_EVENT: &str = "settings.changed";
+
+type SettingsWatcher = Arc<dyn Fn(&Kernel, &Change) + Send + Sync>;
+type LocaleWatcher = Arc<dyn Fn(Locale) + Send + Sync>;
+
+pub(crate) struct Change {
+    pub(crate) settings: Arc<Settings>,
+    pub(crate) keys: BTreeSet<&'static str>,
+}
+
+pub(crate) struct Kernel {
+    sink: Box<dyn EventSink>,
+    settings: RwLock<Arc<Settings>>,
+    locale: Mutex<Locale>,
+    settings_watchers: RwLock<Vec<SettingsWatcher>>,
+    locale_watchers: RwLock<Vec<LocaleWatcher>>,
+}
+
+static KERNEL: OnceLock<Kernel> = OnceLock::new();
+
+impl Kernel {
+    fn new(sink: Box<dyn EventSink>, settings: Settings) -> Self {
+        let locale = settings.text(LOCALE_KEY).map(Locale::parse).unwrap_or_default();
+        let kernel = Self {
+            sink,
+            settings: RwLock::new(Arc::new(settings)),
+            locale: Mutex::new(locale),
+            settings_watchers: RwLock::default(),
+            locale_watchers: RwLock::default(),
+        };
+        kernel.on_settings(|kernel, change| {
+            if let Some(locale) = change.settings.text(LOCALE_KEY).filter(|_| change.keys.contains(LOCALE_KEY)) {
+                kernel.set_locale(Locale::parse(locale));
+            }
+        });
+        kernel
+    }
+
+    fn settings(&self) -> Arc<Settings> {
+        self.settings.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn locale(&self) -> Locale {
+        *self.locale.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn on_settings(&self, watcher: impl Fn(&Kernel, &Change) + Send + Sync + 'static) {
+        self.settings_watchers.write().unwrap_or_else(PoisonError::into_inner).push(Arc::new(watcher));
+    }
+
+    fn on_locale(&self, watcher: impl Fn(Locale) + Send + Sync + 'static) {
+        self.locale_watchers.write().unwrap_or_else(PoisonError::into_inner).push(Arc::new(watcher));
+    }
+
+    fn replace_settings(&self, next: Settings) -> Option<Change> {
+        let mut current = self.settings.write().unwrap_or_else(PoisonError::into_inner);
+        let keys = next.changed_from(&current);
+        if keys.is_empty() {
+            return None;
+        }
+        *current = Arc::new(next);
+        Some(Change { settings: current.clone(), keys })
+    }
+
+    fn announce(&self, change: &Change) {
+        let watchers = self.settings_watchers.read().unwrap_or_else(PoisonError::into_inner).clone();
+        for watcher in watchers {
+            watcher(self, change);
+        }
+        self.sink.send(Target::PluginHost, SETTINGS_CHANGED_EVENT, json!({ "keys": change.keys }));
+    }
+
+    fn set_locale(&self, next: Locale) {
+        {
+            let mut current = self.locale.lock().unwrap_or_else(PoisonError::into_inner);
+            if *current == next {
+                return;
+            }
+            *current = next;
+        }
+        let watchers = self.locale_watchers.read().unwrap_or_else(PoisonError::into_inner).clone();
+        for watcher in watchers {
+            watcher(next);
+        }
+    }
+}
+
+pub(crate) fn settings() -> Arc<Settings> {
+    KERNEL.get().map(Kernel::settings).unwrap_or_default()
+}
+
+pub(crate) fn locale() -> Locale {
+    KERNEL.get().map(Kernel::locale).unwrap_or_default()
+}
+
+pub(crate) fn set_locale(value: &str) {
+    if let Some(kernel) = KERNEL.get() {
+        kernel.set_locale(Locale::parse(value));
+    }
+}
+
+pub(crate) fn settings_saved(text: &str) -> Option<Change> {
+    KERNEL.get()?.replace_settings(Settings::parse(text))
+}
+
+pub(crate) fn announce(change: Option<Change>) {
+    if let (Some(kernel), Some(change)) = (KERNEL.get(), change) {
+        kernel.announce(&change);
+    }
+}
+
+pub(crate) fn send(target: Target, name: &str, payload: Value) {
+    if let Some(kernel) = KERNEL.get() {
+        kernel.sink.send(target, name, payload);
+    }
+}
+
+#[cfg(test)]
+mod tests;
