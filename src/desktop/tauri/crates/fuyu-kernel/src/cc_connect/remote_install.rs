@@ -7,7 +7,7 @@ use super::{
     install,
     script::{find_exe, sh_quote, INSTALL_DIR},
 };
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 const MAX_PROGRAM: u64 = 300 << 20;
 const END: &str = "FUYU_PACKAGE_END";
@@ -21,19 +21,19 @@ pub struct RemoteInstall {
     version: Option<String>,
 }
 
-pub(super) struct Probe {
+pub struct Probe {
     exe: Option<String>,
     os: String,
     arch: String,
 }
 
-pub(super) fn probe_script(path: Option<&str>) -> String {
+pub fn probe_script(path: Option<&str>) -> String {
     let mut script = find_exe(path);
     script.push_str("printf 'X %s\\n' \"$exe\"\nprintf 'U %s %s\\n' \"$(uname -s)\" \"$(uname -m)\"\n");
     script
 }
 
-pub(super) fn parse_probe(output: &str) -> Probe {
+pub fn parse_probe(output: &str) -> Probe {
     let mut probe = Probe { exe: None, os: String::new(), arch: String::new() };
     for line in output.lines() {
         if let Some(path) = line.strip_prefix("X ") {
@@ -46,12 +46,12 @@ pub(super) fn parse_probe(output: &str) -> Probe {
 }
 
 impl Probe {
-    pub(super) fn already(&self) -> Option<RemoteInstall> {
+    pub fn already(&self) -> Option<RemoteInstall> {
         self.exe.clone().map(|exe| RemoteInstall { exe, installed: false, version: None })
     }
 }
 
-pub(super) fn asset_name(tag: &str, probe: &Probe) -> Result<String, UserError> {
+pub fn asset_name(tag: &str, probe: &Probe) -> Result<String, UserError> {
     let os = match probe.os.as_str() {
         "Linux" => "linux",
         "Darwin" => "darwin",
@@ -65,7 +65,7 @@ pub(super) fn asset_name(tag: &str, probe: &Probe) -> Result<String, UserError> 
     Ok(format!("cc-connect-{tag}-{os}-{arch}.tar.gz"))
 }
 
-pub(super) fn program_in(package: &[u8]) -> Result<String, UserError> {
+pub fn program_in(package: &[u8]) -> Result<String, UserError> {
     let unreadable = |error: std::io::Error| UserError::new("ccConnect.zip", "Could not read the cc-connect package.").detail(error);
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(package));
     let mut program = None;
@@ -88,7 +88,7 @@ pub(super) fn program_in(package: &[u8]) -> Result<String, UserError> {
     program.ok_or_else(|| UserError::new("ccConnect.zipEmpty", "The cc-connect package does not hold exactly one program."))
 }
 
-pub(super) fn upload_script(package: &install::Package, program: &str) -> String {
+pub fn upload_script(package: &install::Package, program: &str) -> String {
     let sum = sh_quote(&package.sha256);
     let mut script = format!(
         "d=\"{INSTALL_DIR}\"\nt=$(mktemp -d 2>/dev/null) || {{ echo 'FAILED mktemp'; exit 0; }}\ntrap 'rm -rf \"$t\"' EXIT\n"
@@ -120,7 +120,7 @@ printf 'OK %s\n' "$d/cc-connect"
     script
 }
 
-pub(super) fn parse_upload(host: &str, output: &str) -> Result<RemoteInstall, UserError> {
+pub fn parse_upload(host: &str, output: &str) -> Result<RemoteInstall, UserError> {
     let mut version = None;
     for line in output.lines() {
         if let Some(text) = line.strip_prefix("V ") {

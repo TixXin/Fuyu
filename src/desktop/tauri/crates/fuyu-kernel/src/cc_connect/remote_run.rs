@@ -2,11 +2,11 @@ use super::{
     config_file::FILE_NAME,
     script::{decode, find_exe, proxy_env, NOT_FOUND},
 };
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 const NO_CONFIG: &str = "NOCONFIG";
 
-pub(super) fn restart_script(path: Option<&str>, proxy: Option<&str>) -> String {
+pub fn restart_script(path: Option<&str>, proxy: Option<&str>) -> String {
     let mut script = find_exe(path);
     script.push_str(&proxy_env(proxy));
     script.push_str(&format!(
@@ -41,7 +41,7 @@ if pgrep -u "$me" -x cc-connect >/dev/null 2>&1; then echo R; else printf 'L %s\
     script
 }
 
-pub(super) fn parse_restart(host: &str, output: &str) -> Result<(), UserError> {
+pub fn parse_restart(host: &str, output: &str) -> Result<(), UserError> {
     for line in output.lines() {
         match line {
             "R" => return Ok(()),

@@ -6,14 +6,14 @@ use std::{
 
 use serde::Serialize;
 
-pub(super) struct Agent {
-    pub(super) kind: &'static str,
-    pub(super) label: &'static str,
-    pub(super) command: &'static str,
-    pub(super) mode: Option<&'static str>,
+pub struct Agent {
+    pub kind: &'static str,
+    pub label: &'static str,
+    pub command: &'static str,
+    pub mode: Option<&'static str>,
 }
 
-pub(super) const AGENTS: [Agent; 7] = [
+pub const AGENTS: [Agent; 7] = [
     Agent { kind: "claudecode", label: "Claude Code", command: "claude", mode: Some("default") },
     Agent { kind: "codex", label: "Codex", command: "codex", mode: Some("suggest") },
     Agent { kind: "copilot", label: "GitHub Copilot CLI", command: "copilot", mode: None },
@@ -23,7 +23,7 @@ pub(super) const AGENTS: [Agent; 7] = [
     Agent { kind: "antigravity", label: "Antigravity", command: "agy", mode: None },
 ];
 
-pub(super) fn find(kind: &str) -> Option<&'static Agent> {
+pub fn find(kind: &str) -> Option<&'static Agent> {
     AGENTS.iter().find(|agent| agent.kind == kind)
 }
 
@@ -41,7 +41,7 @@ impl FoundAgent {
     }
 }
 
-pub(super) fn find_local() -> Vec<FoundAgent> {
+pub fn find_local() -> Vec<FoundAgent> {
     let dirs = search_dirs(env::var_os("PATH"), crate::system::windows_home_dir().ok());
     let extensions = extensions(env::var_os("PATHEXT"));
     AGENTS
@@ -50,7 +50,7 @@ pub(super) fn find_local() -> Vec<FoundAgent> {
         .collect()
 }
 
-pub(crate) fn find_command(command: &str) -> Option<PathBuf> {
+pub fn find_command(command: &str) -> Option<PathBuf> {
     let dirs = search_dirs(env::var_os("PATH"), crate::system::windows_home_dir().ok());
     on_path(&dirs, &extensions(env::var_os("PATHEXT")), command, Path::is_file)
 }
@@ -81,7 +81,7 @@ fn on_path(dirs: &[PathBuf], extensions: &[String], command: &str, is_file: impl
     dirs.iter().flat_map(|dir| extensions.iter().map(move |ext| dir.join(format!("{command}{ext}")))).find(|path| is_file(path))
 }
 
-pub(super) fn remote_script() -> String {
+pub fn remote_script() -> String {
     let commands: Vec<&str> = AGENTS.iter().map(|agent| agent.command).collect();
     format!(
         "PATH=\"$HOME/.local/bin:$PATH\"\nfor c in {}; do\n  p=$(command -v \"$c\" 2>/dev/null)\n  case $p in /*) printf 'A %s %s\\n' \"$c\" \"$p\" ;; esac\ndone\n",
@@ -89,7 +89,7 @@ pub(super) fn remote_script() -> String {
     )
 }
 
-pub(super) fn parse_remote(output: &str) -> Vec<FoundAgent> {
+pub fn parse_remote(output: &str) -> Vec<FoundAgent> {
     let found: Vec<(&str, &str)> = output
         .lines()
         .filter_map(|line| line.strip_prefix("A ")?.split_once(' '))

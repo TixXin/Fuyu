@@ -1,10 +1,10 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::system::updater::reqwest_proxy;
+use crate::system::proxy::reqwest_proxy;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DISCORD_PERMISSIONS: u64 = (1 << 10) | (1 << 11) | (1 << 16) | (1 << 35) | (1 << 38);
@@ -23,7 +23,7 @@ pub struct Sender {
     name: String,
 }
 
-pub(super) async fn check(platform: &str, token: &str) -> Result<BotCheck, UserError> {
+pub async fn check(platform: &str, token: &str) -> Result<BotCheck, UserError> {
     let token = token.trim();
     if token.is_empty() || token.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
         return Err(UserError::new("ccConnect.token", "That bot token does not look right."));
@@ -136,7 +136,7 @@ mod tests {
     #[ignore = "asks Telegram and Discord"]
     fn a_wrong_token_is_named_and_never_shown() {
         for platform in ["telegram", "discord"] {
-            let error = tauri::async_runtime::block_on(check(platform, "123456:not-a-real-token")).unwrap_err();
+            let error = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check(platform, "123456:not-a-real-token")).unwrap_err();
             assert!(error.code().ends_with("Token"), "{platform}: {error}");
             assert!(!error.to_string().contains("not-a-real-token"), "{platform}: {error}");
         }

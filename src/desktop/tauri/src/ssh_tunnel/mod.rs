@@ -1,5 +1,5 @@
 use fuyu_kernel::ssh_tunnel::{self as kernel, local_proxy::LocalProxy, TunnelHost};
-pub(crate) use kernel::{remote_proxy, shutdown};
+pub(crate) use kernel::shutdown;
 use tauri::{AppHandle, Manager};
 
 use crate::user_error::UserError;

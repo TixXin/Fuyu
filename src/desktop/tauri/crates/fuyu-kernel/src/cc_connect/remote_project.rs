@@ -2,14 +2,14 @@ use super::{
     config_file::{self, NewProject, FILE_NAME},
     script::{base64_word, decode, sh_quote, tilde},
 };
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-pub(super) struct Seen {
-    pub(super) work_dir: Option<String>,
-    pub(super) config: Option<(String, String)>,
+pub struct Seen {
+    pub work_dir: Option<String>,
+    pub config: Option<(String, String)>,
 }
 
-pub(super) fn read_script(work_dir: &str) -> String {
+pub fn read_script(work_dir: &str) -> String {
     let mut script = format!("w={}\n", sh_quote(work_dir));
     script.push_str(&tilde("w"));
     script.push_str(&format!(
@@ -25,7 +25,7 @@ exit 0
     script
 }
 
-pub(super) fn parse_read(output: &str) -> Seen {
+pub fn parse_read(output: &str) -> Seen {
     let (mut work_dir, mut sum, mut text) = (None, None, None);
     for line in output.lines() {
         if let Some(dir) = line.strip_prefix("W ") {
@@ -39,7 +39,7 @@ pub(super) fn parse_read(output: &str) -> Seen {
     Seen { work_dir, config: sum.zip(text) }
 }
 
-pub(super) fn block_for(seen: &Seen, project: &NewProject, today: &str) -> Result<String, UserError> {
+pub fn block_for(seen: &Seen, project: &NewProject, today: &str) -> Result<String, UserError> {
     if project.platform == "feishu" {
         return Err(UserError::new("ccConnect.remoteFeishu", "A Feishu bot on another computer is set up by scanning its code."));
     }
@@ -49,7 +49,7 @@ pub(super) fn block_for(seen: &Seen, project: &NewProject, today: &str) -> Resul
     Ok(config_file::project_block(&NewProject { work_dir, proxy: None, ..*project }, today))
 }
 
-pub(super) fn write_script(seen: &Seen, name: &str, block: &str, stamp: &str) -> String {
+pub fn write_script(seen: &Seen, name: &str, block: &str, stamp: &str) -> String {
     let before = seen.config.as_ref().map(|(sum, _)| sum.as_str()).unwrap_or_default();
     let mut script = format!("c=\"$HOME/.cc-connect/{FILE_NAME}\"\nb=\"$c.bak-fuyu-\"{}\n", sh_quote(stamp));
     script.push_str(&format!(
@@ -78,7 +78,7 @@ echo OK
     script
 }
 
-pub(super) fn parse_write(host: &str, output: &str) -> Result<(), UserError> {
+pub fn parse_write(host: &str, output: &str) -> Result<(), UserError> {
     for line in output.lines() {
         if line == "OK" {
             return Ok(());

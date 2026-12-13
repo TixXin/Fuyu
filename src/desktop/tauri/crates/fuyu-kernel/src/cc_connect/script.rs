@@ -1,21 +1,21 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 
-pub(super) const NOT_FOUND: &str = "NOTFOUND";
-pub(super) const INSTALL_DIR: &str = "$HOME/.local/bin";
+pub const NOT_FOUND: &str = "NOTFOUND";
+pub const INSTALL_DIR: &str = "$HOME/.local/bin";
 
-pub(super) fn sh_quote(value: &str) -> String {
+pub fn sh_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
-pub(super) fn base64_word(value: &[u8]) -> String {
+pub fn base64_word(value: &[u8]) -> String {
     sh_quote(&STANDARD.encode(value))
 }
 
-pub(super) fn decode(text: &str) -> Option<String> {
+pub fn decode(text: &str) -> Option<String> {
     STANDARD.decode(text.trim()).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-pub(super) fn find_exe(path: Option<&str>) -> String {
+pub fn find_exe(path: Option<&str>) -> String {
     let mut script = format!("exe={}\n", sh_quote(path.unwrap_or_default().trim()));
     script.push_str(
         r#"case $exe in "~/"*) exe="$HOME/${exe#??}" ;; esac
@@ -31,9 +31,9 @@ fi
     script
 }
 
-pub(super) const NO_HISTORY: &str = "case $- in *H*) set +H ;; esac\n";
+pub const NO_HISTORY: &str = "case $- in *H*) set +H ;; esac\n";
 
-pub(super) fn proxy_env(proxy: Option<&str>) -> String {
+pub fn proxy_env(proxy: Option<&str>) -> String {
     let mut script = format!("{NO_HISTORY}p={}\n", sh_quote(proxy.unwrap_or_default()));
     script.push_str(
         r#"[ -n "$p" ] || p=$(bash -lc 'printf %s "${HTTPS_PROXY:-${https_proxy:-}}"' 2>/dev/null </dev/null)
@@ -44,12 +44,12 @@ case $p in *[!A-Za-z0-9:/._@%-]*) p= ;; esac
     script
 }
 
-pub(super) fn in_login_shell(script: &str) -> String {
+pub fn in_login_shell(script: &str) -> String {
     let quoted = sh_quote(script);
     format!("if command -v bash >/dev/null 2>&1; then bash -lc {quoted} </dev/null; else sh -c {quoted} </dev/null; fi\n")
 }
 
-pub(super) fn tilde(var: &str) -> String {
+pub fn tilde(var: &str) -> String {
     format!("case ${var} in \"~\") {var}=\"$HOME\" ;; \"~/\"*) {var}=\"$HOME/${{{var}#??}}\" ;; esac\n")
 }
 

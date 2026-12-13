@@ -1,5 +1,5 @@
 use crate::system::CommandExt;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
@@ -13,10 +13,8 @@ use std::{
 use serde_json::{Map, Value};
 
 use super::locate::{self, EXE_NAME, FOLDER};
-use crate::{
-    platform::job::{self, Job},
-    system::CREATE_NO_WINDOW,
-};
+use crate::system::CREATE_NO_WINDOW;
+use fuyu_platform::platform::job::{self, Job};
 
 const LOG_NAME: &str = "cc-connect.log";
 const POLL: Duration = Duration::from_millis(250);
@@ -24,7 +22,7 @@ const RECHECK: Duration = Duration::from_secs(15);
 const STABLE: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum RunState {
+pub enum RunState {
     Off,
     Starting,
     Running,
@@ -34,7 +32,7 @@ pub(super) enum RunState {
 }
 
 impl RunState {
-    pub(super) fn key(&self) -> &'static str {
+    pub fn key(&self) -> &'static str {
         match self {
             Self::Off => "off",
             Self::Starting => "starting",
@@ -45,7 +43,7 @@ impl RunState {
         }
     }
 
-    pub(super) fn error(&self) -> Option<UserError> {
+    pub fn error(&self) -> Option<UserError> {
         match self {
             Self::Failed(error) => Some(error.clone()),
             _ => None,
@@ -72,7 +70,7 @@ fn set(status: &Mutex<RunState>, next: RunState) {
     *status.lock().unwrap_or_else(PoisonError::into_inner) = next;
 }
 
-pub(crate) fn apply(settings: &Map<String, Value>, app_dir: Option<&Path>, config: PathBuf) -> Result<(), UserError> {
+pub fn apply(settings: &Map<String, Value>, app_dir: Option<&Path>, config: PathBuf) -> Result<(), UserError> {
     if !settings.get("run").and_then(Value::as_bool).unwrap_or(false) {
         stop();
         return Ok(());
@@ -97,17 +95,17 @@ pub(crate) fn apply(settings: &Map<String, Value>, app_dir: Option<&Path>, confi
     Ok(())
 }
 
-pub(crate) fn stop() {
+pub fn stop() {
     *runner() = None;
 }
 
-pub(super) fn restart() {
+pub fn restart() {
     if let Some(runner) = runner().as_ref() {
         let _ = runner.restart.send(());
     }
 }
 
-pub(super) fn state() -> RunState {
+pub fn state() -> RunState {
     runner().as_ref().map_or(RunState::Off, |runner| runner.status.lock().unwrap_or_else(PoisonError::into_inner).clone())
 }
 
@@ -145,7 +143,7 @@ fn run_once(setting: Option<&str>, app_dir: &Path, config: &Path, status: &Mutex
     if !config.is_file() {
         return Ended::Waiting(RunState::NoConfig);
     }
-    if crate::platform::process::running_executable(&[EXE_NAME]).is_some() {
+    if fuyu_platform::platform::process::running_executable(&[EXE_NAME]).is_some() {
         return Ended::Waiting(RunState::External);
     }
     let exe = match locate::find(setting, Some(app_dir)) {
@@ -274,15 +272,15 @@ mod tests {
             assert!(Instant::now() < deadline, "fake cc-connect did not write grandchild pid");
             thread::sleep(Duration::from_millis(20));
         };
-        assert!(crate::platform::process::image_path(grandchild).is_some());
+        assert!(fuyu_platform::platform::process::image_path(grandchild).is_some());
         let _ = child.kill();
         let _ = child.wait();
         drop(job);
         let stop_deadline = Instant::now() + Duration::from_secs(2);
-        while crate::platform::process::image_path(grandchild).is_some() && Instant::now() < stop_deadline {
+        while fuyu_platform::platform::process::image_path(grandchild).is_some() && Instant::now() < stop_deadline {
             thread::sleep(Duration::from_millis(20));
         }
-        assert!(crate::platform::process::image_path(grandchild).is_none());
+        assert!(fuyu_platform::platform::process::image_path(grandchild).is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

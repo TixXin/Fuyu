@@ -8,6 +8,7 @@ pub mod bluetooth_access;
 pub mod builtins;
 pub mod calendar;
 pub mod caps_lock;
+pub mod cc_connect;
 pub mod coexist;
 pub mod clipboard_history;
 pub mod commands;

@@ -1,4 +1,4 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::{
     env,
     ffi::OsStr,
@@ -16,10 +16,10 @@ use std::{
 };
 
 #[cfg(windows)]
-pub(super) const EXE_NAME: &str = "cc-connect.exe";
+pub const EXE_NAME: &str = "cc-connect.exe";
 #[cfg(not(windows))]
-pub(super) const EXE_NAME: &str = "cc-connect";
-pub(super) const FOLDER: &str = "cc-connect";
+pub const EXE_NAME: &str = "cc-connect";
+pub const FOLDER: &str = "cc-connect";
 #[cfg(windows)]
 const PATH_NAMES: [&str; 2] = [EXE_NAME, "cc-connect.cmd"];
 #[cfg(not(windows))]
@@ -30,7 +30,7 @@ const SHELL_TIMEOUT: Duration = Duration::from_secs(2);
 #[cfg(any(unix, test))]
 const PATH_MARKER: &str = "__FUYU_CC_PATH__";
 
-pub(super) fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(PathBuf, &'static str)>, UserError> {
+pub fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(PathBuf, &'static str)>, UserError> {
     if let Some(path) = setting.map(str::trim).filter(|path| !path.is_empty()) {
         let home = crate::system::windows_home_dir().ok();
         let path = resolve_setting_path(path, home.as_deref());
@@ -40,7 +40,7 @@ pub(super) fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Opti
             Err(UserError::new("ccConnect.notAt", format!("cc-connect is not at {}", path.display())).arg("path", path.display().to_string()))
         };
     }
-    if let Some(path) = crate::platform::process::running_executable(&[EXE_NAME]) {
+    if let Some(path) = fuyu_platform::platform::process::running_executable(&[EXE_NAME]) {
         return Ok(Some((PathBuf::from(path), "running")));
     }
     if let Some(path) = env::var_os("PATH").and_then(|paths| on_path(&paths, Path::is_file)) {
@@ -123,7 +123,7 @@ fn unix_install_dirs(home: Option<&Path>, shell_dirs: &[PathBuf]) -> Vec<PathBuf
 }
 
 #[cfg(unix)]
-pub(crate) fn child_path() -> OsString {
+pub fn child_path() -> OsString {
     let own = env::var_os("PATH");
     let home = crate::system::windows_home_dir().ok();
     compose_child_path(own.as_deref(), home.as_deref(), login_shell_path())
@@ -160,7 +160,7 @@ fn read_shell_path(shell: &str) -> Option<String> {
         .stderr(Stdio::null())
         .process_group(0);
     let mut child = command.spawn().ok()?;
-    let job = crate::platform::job::Job::new().ok()?;
+    let job = fuyu_platform::platform::job::Job::new().ok()?;
     let _ = job.assign(&child);
     let started = Instant::now();
     loop {

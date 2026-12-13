@@ -5,10 +5,10 @@ use std::sync::{
 
 use serde_json::{Map, Value};
 
-use crate::plugin_kernel::builtins::{self, Background};
+use crate::builtins::{self, Background};
 
-pub(crate) const PLUGIN_ID: &str = "cc-connect";
-pub(crate) const RUNNER: &str = "runner";
+pub const PLUGIN_ID: &str = "cc-connect";
+pub const RUNNER: &str = "runner";
 
 struct Runner {
     on: AtomicBool,
@@ -38,7 +38,7 @@ impl Background for Runner {
     }
 }
 
-pub(super) fn init() {
+pub fn init() {
     if let Err(error) = builtins::register(PLUGIN_ID, RUNNER, Arc::new(Runner { on: AtomicBool::new(false) })) {
         eprintln!("the cc-connect runner is unavailable: {error}");
     }
@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn the_runner_is_the_background_listed_for_cc_connect() {
-        let catalog = crate::plugin_kernel::builtins::catalog();
+        let catalog = crate::builtins::catalog();
         let cc = catalog.iter().find(|plugin| plugin.id == PLUGIN_ID).expect("cc-connect is a built-in plugin");
         assert_eq!(cc.background.as_deref(), Some(&[RUNNER.to_owned()][..]));
     }

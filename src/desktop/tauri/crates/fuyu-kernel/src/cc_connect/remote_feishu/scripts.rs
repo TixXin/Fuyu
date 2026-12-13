@@ -5,7 +5,7 @@ use crate::cc_connect::{
     remote_project::{self, Seen},
     script::{decode, find_exe, proxy_env, sh_quote, NOT_FOUND, NO_HISTORY},
 };
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 const LOG_BYTES: u32 = 16 * 1024;
 const MAX_QR_BYTES: u32 = 1024 * 1024;
@@ -29,7 +29,7 @@ fn log_line() -> String {
     format!("[ -f \"$d/out.log\" ] && printf 'O %s\\n' \"$(tail -c {LOG_BYTES} \"$d/out.log\" | base64 | tr -d '\\n')\"\n")
 }
 
-pub(super) fn run_script(path: Option<&str>, proxy: Option<&str>, seen: &Seen, name: &str, block: &str, stamp: &str) -> String {
+pub fn run_script(path: Option<&str>, proxy: Option<&str>, seen: &Seen, name: &str, block: &str, stamp: &str) -> String {
     let mut script = find_exe(path);
     script.push_str(&proxy_env(proxy));
     script.push_str(&format!("[ -n \"$exe\" ] || {{ echo {NOT_FOUND}; exit 0; }}\n"));
@@ -56,7 +56,7 @@ rm -rf "$d"
     script
 }
 
-pub(super) fn peek_script(stamp: &str, want_qr: bool) -> String {
+pub fn peek_script(stamp: &str, want_qr: bool) -> String {
     let mut script = places(stamp);
     script.push_str("[ -d \"$d\" ] || exit 0\n");
     if want_qr {
@@ -69,7 +69,7 @@ pub(super) fn peek_script(stamp: &str, want_qr: bool) -> String {
     script
 }
 
-pub(super) fn cleanup_script(stamp: &str) -> String {
+pub fn cleanup_script(stamp: &str) -> String {
     let mut script = places(stamp);
     script.push_str(
         r#"[ -d "$d" ] || exit 0
@@ -87,12 +87,12 @@ echo CLEANED
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Peek {
-    pub(super) qr: Option<String>,
-    pub(super) output: Option<Vec<String>>,
+pub struct Peek {
+    pub qr: Option<String>,
+    pub output: Option<Vec<String>>,
 }
 
-pub(super) fn parse_peek(output: &str) -> Peek {
+pub fn parse_peek(output: &str) -> Peek {
     let mut peek = Peek::default();
     for line in output.lines() {
         if let Some(text) = line.strip_prefix("Q ") {
@@ -115,12 +115,12 @@ fn worth_keeping(line: &str) -> Option<String> {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Finished {
+pub enum Finished {
     Done(Vec<String>),
     Failed(UserError, Vec<String>),
 }
 
-pub(super) fn parse_run(host: &str, output: &str) -> Finished {
+pub fn parse_run(host: &str, output: &str) -> Finished {
     if output.lines().any(|line| line == NOT_FOUND) {
         let error = UserError::new("ccConnect.remoteNotFound", format!("cc-connect was not found on {host}.")).arg("host", host);
         return Finished::Failed(error, Vec::new());
@@ -141,11 +141,11 @@ pub(super) fn parse_run(host: &str, output: &str) -> Finished {
     Finished::Failed(failure(&lines), lines)
 }
 
-pub(super) fn failure(output: &[String]) -> UserError {
+pub fn failure(output: &[String]) -> UserError {
     let line = output.iter().rev().find(|line| line.starts_with("Error")).or(output.last());
     UserError::new("ccConnect.feishuUnfinished", "The Feishu QR setup did not finish.").detail(line.map_or("", String::as_str))
 }
 
-pub(super) fn after(output: &[String], prefix: &str) -> Option<String> {
+pub fn after(output: &[String], prefix: &str) -> Option<String> {
     output.iter().rev().find_map(|line| line.strip_prefix(prefix)).map(|rest| rest.trim().to_string())
 }

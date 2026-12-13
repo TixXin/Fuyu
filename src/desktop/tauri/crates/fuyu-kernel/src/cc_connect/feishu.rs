@@ -1,5 +1,5 @@
 use crate::system::CommandExt;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::{
     fs,
     io::{BufRead, BufReader, Read},
@@ -14,10 +14,8 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 
 use super::{config_file, locate::FOLDER};
-use crate::{
-    platform::job::{self, Job},
-    system::CREATE_NO_WINDOW,
-};
+use crate::system::CREATE_NO_WINDOW;
+use fuyu_platform::platform::job::{self, Job};
 
 #[derive(Serialize, Default, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +43,7 @@ fn setup() -> MutexGuard<'static, Option<Setup>> {
     SETUP.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn start(exe: &Path, config: &Path, project: &config_file::NewProject, app_dir: &Path, today: &str, stamp: &str) -> Result<(), UserError> {
+pub fn start(exe: &Path, config: &Path, project: &config_file::NewProject, app_dir: &Path, today: &str, stamp: &str) -> Result<(), UserError> {
     let mut current = setup();
     if current.as_ref().is_some_and(|setup| setup.ended.is_none()) {
         return Err(UserError::new("ccConnect.feishuRunning", "A Feishu QR setup is already running."));
@@ -136,7 +134,7 @@ fn settle(setup: &mut Setup) {
     let _ = fs::remove_file(&setup.qr);
 }
 
-pub(super) fn progress() -> FeishuProgress {
+pub fn progress() -> FeishuProgress {
     let mut current = setup();
     let Some(setup) = current.as_mut() else { return FeishuProgress::default() };
     if setup.ended.is_none() {
@@ -160,7 +158,7 @@ fn failure(output: &[String]) -> UserError {
     UserError::new("ccConnect.feishuUnfinished", "The Feishu QR setup did not finish.").detail(line.map_or("", String::as_str))
 }
 
-pub(super) fn cancel() {
+pub fn cancel() {
     let Some(mut setup) = setup().take() else { return };
     if setup.ended.is_none() {
         settle(&mut setup);

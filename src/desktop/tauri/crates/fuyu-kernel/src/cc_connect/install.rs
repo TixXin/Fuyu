@@ -1,4 +1,4 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::{
     fs::{self, File},
     io::{self, Cursor, Read},
@@ -10,7 +10,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::locate::{EXE_NAME, FOLDER};
-use crate::system::updater::reqwest_proxy;
+use crate::system::proxy::reqwest_proxy;
 
 const LATEST: &str = "https://api.github.com/repos/chenhg5/cc-connect/releases/latest";
 const DOWNLOADS: &str = "https://github.com/chenhg5/cc-connect/releases/download/";
@@ -20,8 +20,8 @@ const MAX_EXE: u64 = 300 << 20;
 const TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Deserialize)]
-pub(super) struct Release {
-    pub(super) tag_name: String,
+pub struct Release {
+    pub tag_name: String,
     assets: Vec<Asset>,
 }
 
@@ -31,12 +31,12 @@ struct Asset {
     browser_download_url: String,
 }
 
-pub(super) struct Package {
-    pub(super) sha256: String,
-    pub(super) bytes: Vec<u8>,
+pub struct Package {
+    pub sha256: String,
+    pub bytes: Vec<u8>,
 }
 
-pub(super) async fn latest(client: &reqwest::Client) -> Result<Release, UserError> {
+pub async fn latest(client: &reqwest::Client) -> Result<Release, UserError> {
     let release: Release =
         serde_json::from_slice(&get(client, LATEST, MAX_TEXT).await?).map_err(|error| UserError::new("net.unreadable", "Could not read GitHub's answer.").arg("service", "GitHub").detail(error))?;
     let tag = release.tag_name.as_str();
@@ -46,7 +46,7 @@ pub(super) async fn latest(client: &reqwest::Client) -> Result<Release, UserErro
     Ok(release)
 }
 
-pub(super) async fn download(client: &reqwest::Client, release: &Release, name: &str) -> Result<Package, UserError> {
+pub async fn download(client: &reqwest::Client, release: &Release, name: &str) -> Result<Package, UserError> {
     let tag = release.tag_name.as_str();
     let url_of = |name: &str| {
         release
@@ -66,7 +66,7 @@ pub(super) async fn download(client: &reqwest::Client, release: &Release, name: 
     Ok(Package { sha256: actual, bytes })
 }
 
-pub(super) async fn install(app_dir: PathBuf) -> Result<PathBuf, UserError> {
+pub async fn install(app_dir: PathBuf) -> Result<PathBuf, UserError> {
     let client = client()?;
     let release = latest(&client).await?;
     let dir = app_dir.join(FOLDER).join(&release.tag_name);
@@ -76,12 +76,12 @@ pub(super) async fn install(app_dir: PathBuf) -> Result<PathBuf, UserError> {
     }
     let archive_name = asset_name(&release.tag_name, std::env::consts::OS, std::env::consts::ARCH)?;
     let package = download(&client, &release, &archive_name).await?;
-    tauri::async_runtime::spawn_blocking(move || unpack(&package.bytes, &dir, &exe).map(|()| exe))
+    tokio::task::spawn_blocking(move || unpack(&package.bytes, &dir, &exe).map(|()| exe))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-pub(super) fn client() -> Result<reqwest::Client, UserError> {
+pub fn client() -> Result<reqwest::Client, UserError> {
     let mut builder = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .user_agent(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
@@ -208,10 +208,10 @@ mod tests {
     fn downloads_the_latest_release_and_it_runs() {
         use super::install;
         let dir = std::env::temp_dir().join(format!("fuyu-cc-connect-install-{}", std::process::id()));
-        let exe = tauri::async_runtime::block_on(install(dir.clone())).unwrap();
+        let exe = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(install(dir.clone())).unwrap();
         let version = std::process::Command::new(&exe).arg("--version").output().unwrap();
         assert!(String::from_utf8_lossy(&version.stdout).contains("cc-connect"), "{version:?}");
-        assert_eq!(tauri::async_runtime::block_on(install(dir.clone())).unwrap(), exe);
+        assert_eq!(tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(install(dir.clone())).unwrap(), exe);
         let _ = fs::remove_dir_all(&dir);
     }
 

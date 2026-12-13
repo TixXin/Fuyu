@@ -20,7 +20,7 @@ pub struct Chat {
     pub user_name: Option<String>,
 }
 
-pub(super) fn project_name(file_name: &str) -> Option<&str> {
+pub fn project_name(file_name: &str) -> Option<&str> {
     let base = file_name.strip_suffix(".json")?;
     let base = base.strip_suffix(".sessions").unwrap_or(base);
     let name = match base.rsplit_once('_') {
@@ -32,7 +32,7 @@ pub(super) fn project_name(file_name: &str) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
-pub(super) fn chats_of(text: &str) -> Vec<Chat> {
+pub fn chats_of(text: &str) -> Vec<Chat> {
     let Ok(store) = serde_json::from_str::<Value>(text) else { return Vec::new() };
     let Some(sessions) = store["user_sessions"].as_object() else { return Vec::new() };
     sessions
@@ -45,7 +45,7 @@ pub(super) fn chats_of(text: &str) -> Vec<Chat> {
         .collect()
 }
 
-pub(super) fn projects_from(files: impl IntoIterator<Item = (String, String)>, config: Option<&str>) -> Vec<Project> {
+pub fn projects_from(files: impl IntoIterator<Item = (String, String)>, config: Option<&str>) -> Vec<Project> {
     let mut projects: BTreeMap<String, BTreeMap<String, Chat>> = BTreeMap::new();
     for (file_name, text) in files {
         let Some(name) = project_name(&file_name) else { continue };
@@ -61,7 +61,7 @@ pub(super) fn projects_from(files: impl IntoIterator<Item = (String, String)>, c
         .collect()
 }
 
-pub(super) fn read_projects(data_dir: &Path, config: Option<&str>) -> Vec<Project> {
+pub fn read_projects(data_dir: &Path, config: Option<&str>) -> Vec<Project> {
     let files = fs::read_dir(data_dir.join("sessions")).into_iter().flatten().flatten().filter_map(|entry| {
         let name = entry.file_name().to_str()?.to_string();
         project_name(&name)?;

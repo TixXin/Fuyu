@@ -1,5 +1,5 @@
 pub(crate) use fuyu_platform::platform::{
-    job, memory_processes, network_status, power, power_actions, private_memory, process, process_env,
+    memory_processes, network_status, power, power_actions, private_memory, process, process_env,
     radios, session, sound,
 };
 

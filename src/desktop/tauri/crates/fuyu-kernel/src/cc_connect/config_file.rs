@@ -1,25 +1,25 @@
 use super::agents;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
 
-pub(super) const FILE_NAME: &str = "config.toml";
-pub(super) const PLATFORMS: [&str; 3] = ["telegram", "discord", "feishu"];
+pub const FILE_NAME: &str = "config.toml";
+pub const PLATFORMS: [&str; 3] = ["telegram", "discord", "feishu"];
 
-pub(super) struct NewProject<'a> {
-    pub(super) name: &'a str,
-    pub(super) agent: &'a str,
-    pub(super) work_dir: &'a str,
-    pub(super) platform: &'a str,
-    pub(super) token: &'a str,
-    pub(super) allow_from: &'a str,
-    pub(super) proxy: Option<&'a str>,
+pub struct NewProject<'a> {
+    pub name: &'a str,
+    pub agent: &'a str,
+    pub work_dir: &'a str,
+    pub platform: &'a str,
+    pub token: &'a str,
+    pub allow_from: &'a str,
+    pub proxy: Option<&'a str>,
 }
 
-pub(super) fn config_path(data_dir: &Path) -> PathBuf {
+pub fn config_path(data_dir: &Path) -> PathBuf {
     data_dir.join(FILE_NAME)
 }
 
@@ -27,7 +27,7 @@ fn id_like(value: &str) -> bool {
     (1..=64).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-pub(super) fn check(project: &NewProject, taken: &[String]) -> Result<(), UserError> {
+pub fn check(project: &NewProject, taken: &[String]) -> Result<(), UserError> {
     let dir = Path::new(project.work_dir);
     if !dir.is_absolute() || !dir.is_dir() {
         return Err(work_dir_missing(project.work_dir));
@@ -35,11 +35,11 @@ pub(super) fn check(project: &NewProject, taken: &[String]) -> Result<(), UserEr
     check_fields(project, taken)
 }
 
-pub(super) fn work_dir_missing(work_dir: &str) -> UserError {
+pub fn work_dir_missing(work_dir: &str) -> UserError {
     UserError::new("ccConnect.workDir", format!("The work folder does not exist: {work_dir}")).arg("path", work_dir)
 }
 
-pub(super) fn check_fields(project: &NewProject, taken: &[String]) -> Result<(), UserError> {
+pub fn check_fields(project: &NewProject, taken: &[String]) -> Result<(), UserError> {
     if !id_like(project.name) {
         return Err(UserError::new("ccConnect.projectName", "A project name takes letters, digits, - and _, up to 64 characters."));
     }
@@ -65,7 +65,7 @@ pub(super) fn check_fields(project: &NewProject, taken: &[String]) -> Result<(),
     Ok(())
 }
 
-pub(super) fn toml_string(value: &str) -> String {
+pub fn toml_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
     for ch in value.chars() {
@@ -83,7 +83,7 @@ pub(super) fn toml_string(value: &str) -> String {
     out
 }
 
-pub(super) fn project_block(project: &NewProject, today: &str) -> String {
+pub fn project_block(project: &NewProject, today: &str) -> String {
     let mode = agents::find(project.agent).and_then(|agent| agent.mode).map(|mode| format!("mode = {}\n", toml_string(mode))).unwrap_or_default();
     let mut block = format!(
         "\n# Added by Fuyu on {today}.\n[[projects]]\nname = {}\n\n[projects.agent]\ntype = {}\n\n\
@@ -102,7 +102,7 @@ pub(super) fn project_block(project: &NewProject, today: &str) -> String {
     block
 }
 
-pub(super) fn project_names(text: &str) -> Vec<String> {
+pub fn project_names(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut in_project = false;
     for line in text.lines().map(str::trim) {
@@ -123,7 +123,7 @@ pub(super) fn project_names(text: &str) -> Vec<String> {
     names
 }
 
-pub(super) fn project_agents(text: &str) -> BTreeMap<String, String> {
+pub fn project_agents(text: &str) -> BTreeMap<String, String> {
     let mut agents = BTreeMap::new();
     let mut section = "";
     let mut project: Option<String> = None;
@@ -150,7 +150,7 @@ pub(super) fn project_agents(text: &str) -> BTreeMap<String, String> {
     agents
 }
 
-pub(super) fn add_project(path: &Path, project: &NewProject, today: &str, stamp: &str) -> Result<Option<String>, UserError> {
+pub fn add_project(path: &Path, project: &NewProject, today: &str, stamp: &str) -> Result<Option<String>, UserError> {
     let original = match fs::read_to_string(path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -174,7 +174,7 @@ pub(super) fn add_project(path: &Path, project: &NewProject, today: &str, stamp:
     Ok(original)
 }
 
-pub(super) fn restore(path: &Path, original: Option<&str>) -> Result<(), UserError> {
+pub fn restore(path: &Path, original: Option<&str>) -> Result<(), UserError> {
     match original {
         Some(text) => write(path, text),
         None => fs::remove_file(path).map_err(|error| UserError::new("file.undo", format!("Could not undo {}.", path.display())).arg("path", path.display().to_string()).detail(error)),
