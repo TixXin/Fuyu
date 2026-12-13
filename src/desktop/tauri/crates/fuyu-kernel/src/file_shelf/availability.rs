@@ -12,7 +12,7 @@ const SLOW_VOLUME_BACKOFF: Duration = Duration::from_secs(30);
 const MAX_CACHED_VOLUMES: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Presence {
+pub enum Presence {
     Present,
     Missing,
     Unreachable,
@@ -32,7 +32,7 @@ impl CachedVolume {
     }
 }
 
-pub(super) fn volume_root(path: &str) -> Option<String> {
+pub fn volume_root(path: &str) -> Option<String> {
     if let Some(rest) = path.strip_prefix("/Volumes/") {
         let volume = rest.split('/').find(|part| !part.is_empty())?;
         return Some(format!("/Volumes/{volume}"));
@@ -49,12 +49,12 @@ pub(super) fn volume_root(path: &str) -> Option<String> {
 }
 
 #[derive(Default)]
-pub(super) struct Availability {
+pub struct Availability {
     volumes: Mutex<HashMap<String, CachedVolume>>,
 }
 
 impl Availability {
-    pub(super) fn check(&self, paths: &[String]) -> HashMap<String, Presence> {
+    pub fn check(&self, paths: &[String]) -> HashMap<String, Presence> {
         let roots: HashSet<String> = paths.iter().filter_map(|path| volume_root(path)).collect();
         let reachable = self.reachable_roots(roots);
         paths

@@ -3,20 +3,20 @@ use std::{collections::HashSet, fs, path::Path};
 
 use super::{availability::Presence, FileShelfItem};
 
-pub(super) const FILE_SHELF_FILE_NAME: &str = "file-shelf.json";
+pub const FILE_SHELF_FILE_NAME: &str = "file-shelf.json";
 
-pub(super) const MAX_ITEMS: usize = 100;
-pub(super) const MIN_MAX_ITEMS: usize = 20;
-pub(super) const MAX_MAX_ITEMS: usize = 200;
+pub const MAX_ITEMS: usize = 100;
+pub const MIN_MAX_ITEMS: usize = 20;
+pub const MAX_MAX_ITEMS: usize = 200;
 
 const DAY_MILLIS: i64 = 24 * 60 * 60 * 1_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileShelfOptions {
-    pub(super) max_items: usize,
-    pub(super) max_age_days: u32,
-    pub(super) remove_missing: bool,
+    pub max_items: usize,
+    pub max_age_days: u32,
+    pub remove_missing: bool,
 }
 
 impl Default for FileShelfOptions {
@@ -30,7 +30,7 @@ impl Default for FileShelfOptions {
 }
 
 impl FileShelfOptions {
-    pub(super) fn normalized(mut self) -> Self {
+    pub fn normalized(mut self) -> Self {
         self.max_items = self.max_items.clamp(MIN_MAX_ITEMS, MAX_MAX_ITEMS);
         self
     }
@@ -47,13 +47,13 @@ struct StoredFileShelfRef<'a> {
     items: &'a [FileShelfItem],
 }
 
-pub(super) fn load_items(path: &Path) -> Vec<FileShelfItem> {
+pub fn load_items(path: &Path) -> Vec<FileShelfItem> {
     fs::read_to_string(path)
         .map(|content| parse_items(&content))
         .unwrap_or_default()
 }
 
-pub(super) fn parse_items(content: &str) -> Vec<FileShelfItem> {
+pub fn parse_items(content: &str) -> Vec<FileShelfItem> {
     let Ok(stored) = serde_json::from_str::<StoredFileShelf>(content) else {
         return Vec::new();
     };
@@ -66,7 +66,7 @@ pub(super) fn parse_items(content: &str) -> Vec<FileShelfItem> {
     normalize(items, MAX_MAX_ITEMS)
 }
 
-pub(super) fn insert_items(
+pub fn insert_items(
     existing: Vec<FileShelfItem>,
     added: Vec<FileShelfItem>,
     max_items: usize,
@@ -83,7 +83,7 @@ pub(super) fn insert_items(
     normalize(added.chain(existing).collect(), max_items)
 }
 
-pub(super) fn prune(
+pub fn prune(
     items: Vec<FileShelfItem>,
     options: FileShelfOptions,
     now: i64,
@@ -107,11 +107,11 @@ fn normalize(items: Vec<FileShelfItem>, max_items: usize) -> Vec<FileShelfItem> 
     pinned.into_iter().chain(rest.into_iter().take(max_items)).collect()
 }
 
-pub(super) fn path_key(path: &str) -> String {
+pub fn path_key(path: &str) -> String {
     path.replace('/', "\\").to_lowercase()
 }
 
-pub(super) fn save_items(path: &Path, items: &[FileShelfItem]) -> Result<(), String> {
+pub fn save_items(path: &Path, items: &[FileShelfItem]) -> Result<(), String> {
     let content = serde_json::to_string_pretty(&StoredFileShelfRef { items })
         .map_err(|error| format!("Failed to encode the file shelf: {error}"))?;
     if let Some(parent) = path.parent() {

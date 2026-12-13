@@ -13,6 +13,7 @@ pub mod custom_fonts;
 pub mod device_events;
 pub mod events;
 pub mod foundation;
+pub mod file_shelf;
 pub mod integration_health;
 pub mod locale;
 pub mod lyrics;

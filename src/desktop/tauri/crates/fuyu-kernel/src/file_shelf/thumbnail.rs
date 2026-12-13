@@ -15,7 +15,7 @@ const MAX_CACHED: usize = 256;
 
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 
-pub(super) fn is_previewable(path: &str) -> bool {
+pub fn is_previewable(path: &str) -> bool {
     Path::new(path)
         .extension()
         .map(|extension| extension.to_string_lossy().to_lowercase())
@@ -23,12 +23,12 @@ pub(super) fn is_previewable(path: &str) -> bool {
 }
 
 #[derive(Default)]
-pub(super) struct Thumbnails {
+pub struct Thumbnails {
     cache: Mutex<HashMap<(String, SystemTime), String>>,
 }
 
 impl Thumbnails {
-    pub(super) fn preview(&self, path: &str) -> Option<String> {
+    pub fn preview(&self, path: &str) -> Option<String> {
         if !is_previewable(path) {
             return None;
         }

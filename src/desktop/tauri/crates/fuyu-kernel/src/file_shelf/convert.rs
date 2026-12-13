@@ -19,14 +19,14 @@ const MAX_ZIP_DEPTH: usize = 32;
 const MAX_NAME_ATTEMPTS: usize = 9_999;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TargetImageFormat {
+pub enum TargetImageFormat {
     Png,
     Jpg,
     Webp,
 }
 
 impl TargetImageFormat {
-    pub(super) fn parse(raw: &str) -> Result<Self, String> {
+    pub fn parse(raw: &str) -> Result<Self, String> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "png" => Ok(Self::Png),
             "jpg" | "jpeg" => Ok(Self::Jpg),
@@ -35,7 +35,7 @@ impl TargetImageFormat {
         }
     }
 
-    pub(super) fn extension(self) -> &'static str {
+    pub fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
             Self::Jpg => "jpg",
@@ -44,17 +44,17 @@ impl TargetImageFormat {
     }
 }
 
-pub(super) fn normalize_jpeg_quality(quality: Option<u8>) -> u8 {
+pub fn normalize_jpeg_quality(quality: Option<u8>) -> u8 {
     quality.unwrap_or(DEFAULT_JPEG_QUALITY).clamp(1, 100)
 }
 
-pub(super) fn is_convertible_image(path: &Path) -> bool {
+pub fn is_convertible_image(path: &Path) -> bool {
     path.extension()
         .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
         .is_some_and(|ext| CONVERTIBLE_EXTENSIONS.contains(&ext.as_str()))
 }
 
-pub(super) fn composite_rgba_on_white(rgba: &[u8]) -> Vec<u8> {
+pub fn composite_rgba_on_white(rgba: &[u8]) -> Vec<u8> {
     let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
     for pixel in rgba.as_chunks::<4>().0 {
         let alpha = u16::from(pixel[3]);
@@ -76,7 +76,7 @@ fn sanitize_stem(raw: &str) -> String {
     }
 }
 
-pub(super) fn create_unique_file(dir: &Path, stem: &str, ext: &str) -> Result<(PathBuf, File), String> {
+pub fn create_unique_file(dir: &Path, stem: &str, ext: &str) -> Result<(PathBuf, File), String> {
     let base = sanitize_stem(stem);
     for attempt in 0..=MAX_NAME_ATTEMPTS {
         let file_name = if attempt == 0 {
@@ -99,7 +99,7 @@ pub(super) fn create_unique_file(dir: &Path, stem: &str, ext: &str) -> Result<(P
     Err("Could not find an available output filename.".to_string())
 }
 
-pub(super) fn default_zip_stem(sources: &[PathBuf]) -> String {
+pub fn default_zip_stem(sources: &[PathBuf]) -> String {
     if sources.len() != 1 {
         return "archive".to_string();
     }
@@ -116,7 +116,7 @@ pub(super) fn default_zip_stem(sources: &[PathBuf]) -> String {
         .unwrap_or_else(|| "archive".to_string())
 }
 
-pub(super) fn unique_zip_entry_name(
+pub fn unique_zip_entry_name(
     name: &str,
     is_dir: bool,
     used: &mut HashSet<String>,
@@ -192,7 +192,7 @@ fn encode_image(
     }
 }
 
-pub(super) fn convert_image_file(
+pub fn convert_image_file(
     source: &Path,
     format: TargetImageFormat,
     quality: Option<u8>,
@@ -260,7 +260,7 @@ impl ZipPackState {
     }
 }
 
-pub(super) fn pack_paths_to_zip(sources: &[PathBuf]) -> Result<PathBuf, String> {
+pub fn pack_paths_to_zip(sources: &[PathBuf]) -> Result<PathBuf, String> {
     if sources.is_empty() {
         return Err("No files selected to archive.".to_string());
     }
