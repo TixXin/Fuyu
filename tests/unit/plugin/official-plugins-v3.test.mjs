@@ -5,14 +5,13 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
-import { INTERFACES, SLOT_THEME } from "../../../packages/plugin-base/src/protocol.mjs";
-import { APP_LATEST_VERSION } from "../../../packages/plugin-manifest/src/app/engines.mjs";
-import { compareVersions, minVersion } from "../../../packages/plugin-manifest/src/index.mjs";
+import { SLOT_THEME } from "../../../packages/plugin-base/src/protocol.mjs";
 import { check, installPackage, pack, registerDevEntry } from "../../../packages/plugin-cli/src/index.mjs";
 import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { mediaV1, messagesV1, timersV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { filterApps, rankApps, recordAppLaunch } from "../../../plugins/v3/official/launcher/src/model.ts";
 import { buildLaunchSpec, defaultAppRoots, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
+import { expectedCheckErrors } from "./nextFuyu.mjs";
 
 const OFFICIAL_ROOT = fileURLToPath(new URL("../../../plugins/v3/official", import.meta.url));
 const OFFICIAL_PLUGINS = [
@@ -25,11 +24,6 @@ const DORMANT_ON_START = new Set(["launcher", "calculator", "file-search", "sele
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-official-plugins-v3-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-
-function waitsForNextFuyu(dir) {
-  const floor = minVersion(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).engines.fuyu);
-  return compareVersions(floor, APP_LATEST_VERSION) > 0 && Object.values(INTERFACES).some((item) => item.since === floor);
-}
 
 function withoutAllowedColors(css) {
   return css
@@ -75,7 +69,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     const market = experimental ? await check(dir, { official: true, allowExperimental: false }) : null;
     if (market) assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), `${expectedId} uses ${EXPERIMENTAL[slug]} and stays out of the market until it leaves experimental`);
     const checkResult = await check(dir, { official: true, allowExperimental: experimental });
-    assert.deepEqual(checkResult.errors.map((item) => item.code), waitsForNextFuyu(dir) ? ["engines"] : [], `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
+    assert.deepEqual(checkResult.errors.map((item) => item.code), expectedCheckErrors(dir), `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
     if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage") {
       assert.ok(
         checkResult.warnings.every((item) => item.code === "review:sensitive"),

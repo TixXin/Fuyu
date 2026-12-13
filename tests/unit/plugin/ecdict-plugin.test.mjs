@@ -12,6 +12,7 @@ import { check, installPackage, pack } from "../../../packages/plugin-cli/src/in
 import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { translatorV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { LONG_SENTENCE_MESSAGE, loadDefaultEcdictEngine } from "../../../plugins/v3/official/ecdict/src/dictionary.ts";
+import { expectedCheckErrors } from "./nextFuyu.mjs";
 
 const BUILTINS_DIR = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/ecdict", import.meta.url));
@@ -58,8 +59,7 @@ test("@fuyu/ecdict passes check, pack, review, registers ecdict on translator/v1
   assert.equal(existsSync(join(PLUGIN_DIR, "build")), false);
 
   const checkResult = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
-  assert.equal(checkResult.ok, true, JSON.stringify(checkResult.errors));
-  assert.deepEqual(checkResult.errors, []);
+  assert.deepEqual(checkResult.errors.map((item) => item.code), expectedCheckErrors(PLUGIN_DIR), JSON.stringify(checkResult.errors));
   assert.deepEqual(checkResult.warnings, []);
 
   const packed = await pack(PLUGIN_DIR, {
