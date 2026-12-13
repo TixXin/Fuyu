@@ -25,11 +25,11 @@ function isUnitTab(tab: Tab): tab is UnitCategory {
   return (UNIT_CATEGORIES as string[]).includes(tab);
 }
 
-function Panel({ tab, api, ctx }: { tab: Tab; api: PrefsApi; ctx: Context }) {
+function Panel({ tab, api, host }: { tab: Tab; api: PrefsApi; host: Context["host"] }) {
   if (isUnitTab(tab)) return <UnitPanel key={tab} api={api} category={tab} />;
   switch (tab) {
     case "currency":
-      return <CurrencyPanel api={api} ctx={ctx} />;
+      return <CurrencyPanel api={api} host={host} />;
     case "date":
       return <DatePanel api={api} />;
     case "radix":
@@ -45,7 +45,7 @@ function Panel({ tab, api, ctx }: { tab: Tab; api: PrefsApi; ctx: Context }) {
     case "bmi":
       return <BmiPanel api={api} />;
     default:
-      return <CalcPanel api={api} ctx={ctx} />;
+      return <CalcPanel api={api} host={host} />;
   }
 }
 
@@ -106,7 +106,7 @@ export default function apply(ctx: Context) {
           ))}
         </nav>
         <section ref={body} className="fuyu-calc__body" aria-label={text.tabs[tab]}>
-          <Panel tab={tab} api={api} ctx={ctx} />
+          <Panel tab={tab} api={api} host={ctx.host} />
         </section>
       </div>
     );

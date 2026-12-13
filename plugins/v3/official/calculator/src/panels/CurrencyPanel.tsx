@@ -10,8 +10,8 @@ function timeText(at: number): string {
   return new Date(at).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function CurrencyPanel({ api, ctx }: { api: PrefsApi; ctx: Context }) {
-  const { rates, refresh } = useRates(ctx);
+export function CurrencyPanel({ api, host }: { api: PrefsApi; host: Context["host"] }) {
+  const { rates, refresh } = useRates(host);
   const raw = api.field("currency.value", "100");
   const from = api.field("currency.from", DEFAULT_FROM);
   const value = parseValue(raw);

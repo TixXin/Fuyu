@@ -37,12 +37,12 @@ export function toSeries(points: readonly HistoryPoint[]): HistorySeries {
   };
 }
 
-export function useHistory(ctx: Context, sample: MonitorSample | null): HistorySeries {
+export function useHistory(host: Context["host"], sample: MonitorSample | null): HistorySeries {
   const [points, setPoints] = useState<HistoryPoint[]>([]);
 
   useEffect(() => {
     let alive = true;
-    ctx.host
+    host
       .call<MonitorHistory>(METHODS.getHistory)
       .then((history) => {
         if (!alive || !Array.isArray(history?.points)) return;
@@ -52,7 +52,7 @@ export function useHistory(ctx: Context, sample: MonitorSample | null): HistoryS
     return () => {
       alive = false;
     };
-  }, [ctx]);
+  }, [host]);
 
   useEffect(() => {
     if (!sample) return;

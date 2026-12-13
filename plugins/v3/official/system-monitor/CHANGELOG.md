@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.1
+
+- 岛上子组件改传 `ctx.host` 而非 Cordis `ctx` Proxy，避免 React 检查组件 props 时触发 `without inject` 报错。
+
+- Pass `ctx.host` instead of the Cordis `ctx` proxy as a React prop to island subcomponents so React prop inspection never triggers a `without inject` error.
+
 ## 1.3.0
 
 - 修好 Windows 上 CPU 温度一直显示 28°C：插件读的是主板温区，很多台式机上它是写死的固定值。现在开着 LibreHardwareMonitor 或 OpenHardwareMonitor 时优先读它们的 CPU 真实温度；只有主板温区时，读数 5 分钟一动不动、CPU 占用却明显在变，就认定是假值不再显示（记住它，重启后也不显示），温区读数一变就恢复。

@@ -32,12 +32,12 @@ export default function apply(ctx: Context) {
 
   function Page() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    return <MonitorPage ctx={ctx} />;
+    return <MonitorPage host={ctx.host} />;
   }
 
   function Collapsed() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    return <CollapsedBar ctx={ctx} />;
+    return <CollapsedBar host={ctx.host} />;
   }
 
   ctx.slots.add("island.page/v1", {
