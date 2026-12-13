@@ -1,9 +1,9 @@
 use serde_json::{Map, Value};
 
-pub(crate) const KEY: &str = "fuyu-plugin-storage";
+pub const KEY: &str = "fuyu-plugin-storage";
 const MAX_VALUES_BYTES: usize = 32 * 1024;
 
-pub(crate) fn syncable(item: &Value) -> Value {
+pub fn syncable(item: &Value) -> Value {
     let mut next = Map::new();
     if let Some(id) = item.get("id") {
         next.insert("id".into(), id.clone());

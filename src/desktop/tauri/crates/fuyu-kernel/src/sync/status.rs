@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 use super::{
     config::{SyncBackendKind, SyncCategory, SyncConfig},
@@ -114,7 +114,7 @@ pub struct SyncStatus {
     pub device_id: Option<String>,
     pub last_sync_at: Option<u64>,
     pub last_error: Option<String>,
-    pub(crate) error: Option<UserError>,
+    pub error: Option<UserError>,
     pub confirm: Option<SyncConfirm>,
     pub categories: Vec<CategoryStatus>,
     pub optional_groups: Vec<String>,
@@ -123,7 +123,7 @@ pub struct SyncStatus {
 }
 
 impl SyncStatus {
-    pub(crate) fn new(
+    pub fn new(
         config: &SyncConfig,
         device_id: Option<String>,
         has_webdav_password: bool,
@@ -153,7 +153,7 @@ impl SyncStatus {
         status
     }
 
-    pub(crate) fn configure(
+    pub fn configure(
         &mut self,
         config: &SyncConfig,
         has_webdav_password: bool,
@@ -210,7 +210,7 @@ impl SyncStatus {
         }
     }
 
-    pub(crate) fn finish(
+    pub fn finish(
         &mut self,
         result: RoundResult,
         error: Option<UserError>,

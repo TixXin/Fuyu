@@ -6,12 +6,12 @@ use std::{
 
 use super::backend::{is_ignored_name, is_safe_path, Backend, BackendError, Listed};
 
-pub(crate) struct FolderBackend {
+pub struct FolderBackend {
     root: PathBuf,
 }
 
 impl FolderBackend {
-    pub(crate) fn new(root: PathBuf) -> Self {
+    pub fn new(root: PathBuf) -> Self {
         Self { root }
     }
 

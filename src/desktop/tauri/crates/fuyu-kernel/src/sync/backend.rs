@@ -1,11 +1,11 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum BackendError {
+pub enum BackendError {
     Unavailable(String),
     Failed(String),
 }
 
 impl BackendError {
-    pub(crate) fn message(&self) -> &str {
+    pub fn message(&self) -> &str {
         match self {
             Self::Unavailable(message) | Self::Failed(message) => message,
         }
@@ -13,12 +13,12 @@ impl BackendError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Listed {
+pub struct Listed {
     pub name: String,
     pub is_dir: bool,
 }
 
-pub(crate) trait Backend: Send + Sync {
+pub trait Backend: Send + Sync {
     fn check(&self) -> Result<(), BackendError>;
     fn list(&self, dir: &str) -> Result<Vec<Listed>, BackendError>;
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>, BackendError>;
@@ -26,11 +26,11 @@ pub(crate) trait Backend: Send + Sync {
     fn delete(&self, path: &str) -> Result<(), BackendError>;
 }
 
-pub(crate) fn is_safe_path(path: &str) -> bool {
+pub fn is_safe_path(path: &str) -> bool {
     !path.is_empty() && !path.starts_with('/') && !path.contains('\\') && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-pub(crate) fn is_ignored_name(name: &str) -> bool {
+pub fn is_ignored_name(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.starts_with('.')
         || lower.starts_with("~$")

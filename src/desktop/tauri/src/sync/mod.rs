@@ -1,25 +1,14 @@
-mod backend;
-mod backend_folder;
-mod base;
+pub(crate) use fuyu_kernel::sync::{
+    backend, backend_folder, base, codec, config, layout, merge, round, settings_meta, status,
+};
 mod categories;
 pub(crate) mod clock;
-mod codec;
-mod config;
 pub(crate) mod crypto;
 pub(crate) mod device;
 mod engine;
 pub(crate) mod lan;
-pub(crate) mod layout;
-mod merge;
 pub(crate) mod record;
-mod round;
-pub(crate) mod settings_meta;
-mod status;
 pub(crate) mod webdav;
-#[cfg(test)]
-mod test_devices;
-#[cfg(test)]
-mod tests;
 #[cfg(test)]
 mod two_devices;
 

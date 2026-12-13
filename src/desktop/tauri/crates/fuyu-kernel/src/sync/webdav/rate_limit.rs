@@ -4,8 +4,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) const WINDOW_REQUEST_LIMIT: usize = 600;
-pub(crate) const WINDOW_DURATION: Duration = Duration::from_secs(30 * 60);
+pub const WINDOW_REQUEST_LIMIT: usize = 600;
+pub const WINDOW_DURATION: Duration = Duration::from_secs(30 * 60);
 const MAX_COOLDOWN: Duration = Duration::from_secs(15 * 60);
 
 struct LimiterState {
@@ -14,16 +14,16 @@ struct LimiterState {
     limit: usize,
 }
 
-pub(crate) struct RateLimiter {
+pub struct RateLimiter {
     state: Mutex<LimiterState>,
 }
 
 impl RateLimiter {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self::with_limit(WINDOW_REQUEST_LIMIT)
     }
 
-    pub(crate) fn with_limit(limit: usize) -> Self {
+    pub fn with_limit(limit: usize) -> Self {
         Self {
             state: Mutex::new(LimiterState {
                 timestamps: VecDeque::new(),
@@ -33,7 +33,7 @@ impl RateLimiter {
         }
     }
 
-    pub(crate) fn acquire(&self, now: Instant) -> Result<(), Duration> {
+    pub fn acquire(&self, now: Instant) -> Result<(), Duration> {
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(until) = guard.cooldown_until {
             if until > now {
@@ -58,7 +58,7 @@ impl RateLimiter {
         Ok(())
     }
 
-    pub(crate) fn compute_backoff(retry_after: Option<Duration>, attempt: u32) -> Duration {
+    pub fn compute_backoff(retry_after: Option<Duration>, attempt: u32) -> Duration {
         retry_after
             .unwrap_or_else(|| {
                 let factor = 1_u64.checked_shl(attempt.min(6)).unwrap_or(64);
@@ -67,7 +67,7 @@ impl RateLimiter {
             .clamp(Duration::from_millis(100), MAX_COOLDOWN)
     }
 
-    pub(crate) fn set_cooldown(&self, now: Instant, duration: Duration) {
+    pub fn set_cooldown(&self, now: Instant, duration: Duration) {
         let clamped = duration.clamp(Duration::from_millis(100), MAX_COOLDOWN);
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let candidate = now + clamped;
@@ -78,20 +78,20 @@ impl RateLimiter {
     }
 }
 
-pub(crate) fn parse_retry_after(header: Option<&str>) -> Option<Duration> {
+pub fn parse_retry_after(header: Option<&str>) -> Option<Duration> {
     let secs: u64 = header?.trim().parse().ok()?;
     Some(Duration::from_secs(secs))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct EtagToken {
+pub struct EtagToken {
     pub raw: String,
     pub bare: String,
     pub weak: bool,
 }
 
 impl EtagToken {
-    pub(crate) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         let trimmed = value.trim();
         if trimmed.is_empty() {
             return None;
@@ -112,7 +112,7 @@ impl EtagToken {
         Some(Self { raw: trimmed.to_string(), bare: bare.to_string(), weak })
     }
 
-    pub(crate) fn if_match_candidates(&self) -> Vec<String> {
+    pub fn if_match_candidates(&self) -> Vec<String> {
         if self.weak {
             return Vec::new();
         }
