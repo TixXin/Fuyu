@@ -2,7 +2,7 @@ import { AsyncResource } from "node:async_hooks";
 import WebSocket from "ws";
 import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
 import { createHttpProxySender, withUnrestrictedNet } from "./net-guard.mjs";
-import { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
+import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { serviceError } from "./services.mjs";
 
 export const PEER_TIMEOUT_MS = 30_000;

@@ -12,7 +12,8 @@ import { PluginUriRouter } from "./uri.mjs";
 
 export { ACTIVITY_PRESSED } from "./activities.mjs";
 export { EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, PluginExtensions, REMOTE_CALLBACK_PREFIX } from "./extensions.mjs";
-export { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, INTENTS_SERVICE_NAME, PluginIntents, checkSafePayloadFile, intentsDef, sanitizeTypedPayload } from "./intents.mjs";
+export { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
+export { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, INTENTS_SERVICE_NAME, PluginIntents, checkSafePayloadFile, intentsDef, resolveCommandViewHandoff, sanitizeTypedPayload } from "./intents.mjs";
 export { MCP_TOOL_CALL, MCP_TOOLS_LIST } from "./mcp-tools.mjs";
 export { ISLAND_NOTICE_TIMEOUT_MS, ISLAND_REQUEST_EVENT, ISLAND_TIMEOUT_MS, ISLAND_WINDOW } from "./island.mjs";
 export {

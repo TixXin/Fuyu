@@ -1,9 +1,9 @@
-import type { ViewSurfaceId } from "@fuyu/plugin-view";
+import type { PreviewSurface } from "./app/preview.mjs";
 import type { Issue } from "./index.mjs";
 
 export type PreviewTheme = "dark" | "light";
 export type PreviewLocale = "zh-CN" | "en";
-export type PreviewSurface = ViewSurfaceId;
+export type { PreviewSurface };
 
 export interface PreviewOptions {
   /** Where to write the page; `build/preview.html` in the plugin by default. */

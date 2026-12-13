@@ -323,3 +323,23 @@ export class PluginIntents {
     return { ok: true, mode: "run", output };
   }
 }
+
+export async function resolveCommandViewHandoff(ctx, result) {
+  if (!result?.handoff) return result;
+  if (result.handoff.target) {
+    const intents = ctx?.services?.get(intentsDef);
+    if (!intents) throw serviceError("failed", "intents/v1 is not available");
+    const dispatched = await intents.dispatch({
+      plugin: result.handoff.target.plugin,
+      command: result.handoff.target.command,
+      payload: result.handoff.payload,
+    });
+    if (dispatched?.open) {
+      result.push = { plugin: dispatched.open.plugin, command: dispatched.open.command, args: dispatched.open.args };
+    }
+    delete result.handoff;
+  } else {
+    result.handoff.payload = sanitizeTypedPayload(result.handoff.payload);
+  }
+  return result;
+}

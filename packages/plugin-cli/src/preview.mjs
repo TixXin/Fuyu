@@ -9,8 +9,7 @@ import { iconColor } from "./shots.mjs";
 import { withBrowser } from "./shots/browser.mjs";
 import { islandPage, islandSection } from "./preview/island.mjs";
 import { previewPage } from "./preview/page.mjs";
-import { PREVIEW_SURFACES, loadPreviewViews } from "./preview/views.mjs";
-import { viewsSection } from "./preview/views-render.mjs";
+import { PREVIEW_SURFACES, loadPreviewViews, viewsSection } from "./app/preview.mjs";
 
 export const DEFAULT_PREVIEW_FILE = "build/preview.html";
 export const PREVIEW_THEMES = Object.freeze(["dark", "light"]);
@@ -122,7 +121,7 @@ export function openInBrowser(file) {
 export async function previewHtml(dir, options = {}) {
   const themes = only(options.theme, PREVIEW_THEMES, "--theme");
   const locales = only(options.locale, PREVIEW_LOCALES, "--locale");
-  const surface = options.surface === undefined ? PREVIEW_SURFACES[0] : only(options.surface, PREVIEW_SURFACES, "--surface")[0];
+  const surface = options.surface === undefined ? (PREVIEW_SURFACES[0] ?? null) : only(options.surface, PREVIEW_SURFACES, "--surface")[0];
   const { root, pkg, model, warnings } = previewModel(dir, options);
   const listing = lintListing(root, pkg, { appKey: options.appKey });
   const css = await appStyles();

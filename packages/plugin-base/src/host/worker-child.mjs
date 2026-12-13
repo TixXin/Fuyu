@@ -4,7 +4,7 @@ import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard } from "./net-guard.mjs";
-import { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
+import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { serviceError } from "./services.mjs";
 
 const port = parentPort;

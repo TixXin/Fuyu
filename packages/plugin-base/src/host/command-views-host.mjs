@@ -1,5 +1,5 @@
 import { COMMAND_VIEW_LIMITS as LIMITS } from "../command-views.mjs";
-import { intentsDef, sanitizeTypedPayload } from "../app/intents.mjs";
+import { resolveCommandViewHandoff } from "../app/host.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
 import { entryOf } from "./owner.mjs";
@@ -191,22 +191,8 @@ export class CommandViews {
         throw serviceError("not-view", `command ${result.push.command} of plugin ${result.push.plugin} is not a view command`, { plugin: result.push.plugin, command: result.push.command });
       }
     }
-    if (result.handoff) {
-      if (result.handoff.target) {
-        const intents = this.commands.ctx?.services?.get(intentsDef);
-        if (!intents) throw serviceError("failed", "intents/v1 is not available");
-        const dispatched = await intents.dispatch({
-          plugin: result.handoff.target.plugin,
-          command: result.handoff.target.command,
-          payload: result.handoff.payload,
-        });
-        if (dispatched?.open) {
-          result.push = { plugin: dispatched.open.plugin, command: dispatched.open.command, args: dispatched.open.args };
-        }
-        delete result.handoff;
-      } else {
-        result.handoff.payload = sanitizeTypedPayload(result.handoff.payload);
-      }
+    if (result.handoff && resolveCommandViewHandoff) {
+      await resolveCommandViewHandoff(this.commands.ctx, result);
     }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
     if (result.push?.view) {

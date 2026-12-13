@@ -2,12 +2,12 @@ import { validateExtensionSchema } from "@fuyu/plugin-manifest";
 import {
   EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX, assertPointName, callerInfo, canOwnPoint,
   cloneData, isObject, normalizeContributionInput, normalizePointServices, servicesForPoint,
-} from "../app/extensionsHelpers.mjs";
-import { runAs } from "./access.mjs";
-import { pluginId } from "./clients.mjs";
-import { entryOf, installInjectableAccessor } from "./owner.mjs";
-import { eventKey, serviceError } from "./services.mjs";
-import { SOURCE } from "./sources.mjs";
+} from "./extensionsHelpers.mjs";
+import { runAs } from "../host/access.mjs";
+import { pluginId } from "../host/clients.mjs";
+import { entryOf, installInjectableAccessor } from "../host/owner.mjs";
+import { eventKey, serviceError } from "../host/services.mjs";
+import { SOURCE } from "../host/sources.mjs";
 
 export function invokeRemoteCallback(ext, rawArgs) {
   const args =

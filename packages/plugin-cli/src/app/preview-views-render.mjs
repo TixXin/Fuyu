@@ -1,5 +1,5 @@
 import { VIEW_SURFACES, resolveViewText } from "@fuyu/plugin-view";
-import { escapeHtml, markdownHtml } from "./markdown.mjs";
+import { escapeHtml, markdownHtml } from "../preview/markdown.mjs";
 
 const SURFACE_META = {
   "command-palette": { label: "Command Palette", zh: "快速面板", width: 640 },
