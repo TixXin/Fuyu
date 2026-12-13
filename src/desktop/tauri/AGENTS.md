@@ -23,6 +23,7 @@ src/desktop/tauri/src/
 
 - `crates/fuyu-base`：不依赖 Tauri 的底层共用包（`UserError` 与 `user_error_codes.json`、原子写文件 `fs_write`、家目录解析/状态/锁 `home_dir`、日志脱敏 `log_redact`）；`#![forbid(unsafe_code)]`，`plugin-base` feature 可选开启 `ServiceFailure` 实现。禁止依赖 Tauri 与 `fuyu-platform`（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
 - `crates/fuyu-platform`：不依赖 Tauri 的双端系统平台层（Windows `win32/` 与 macOS `macos/` 的安全封装，以及 16 个同名 `platform::*` 模块；6 个 WebView2 COM 模块在可选 `webview2` feature 下），依赖 `fuyu-base`。允许 `unsafe`。禁止依赖 Tauri（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
+- `crates/fuyu-kernel`：不依赖 Tauri 的共享内核与命令表（`CommandTable`、`EventSink`、`SettingsReader`、`ReminderSink`、`KernelEnv`、`sync/{clock,record,device}` 及已迁出的领域模块，当前以待办全套逻辑、存储、提醒与命令打样），依赖 `fuyu-base`；`#![forbid(unsafe_code)]`，`ts-rs` feature 仅由主包 `[dev-dependencies]` 启用。禁止依赖 Tauri（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
 - `crates/plugin-base`：插件平台第 3 版基座的 Rust 部分（找 Node、和宿主之间的 JSON-RPC、看管宿主：就绪、心跳、退避重启、停止）。不能依赖 `src/desktop/tauri` 的任何模块，也不写 `unsafe`：作业对象和进程组由使用方经 `Containment` 提供（浮屿的在 `src/plugin_kernel/containment.rs`）。协议见 [v3-boundary.md](../../../docs/architecture/plugins/v3-boundary.md)。
 - `crates/plugin-base-macros`：过程宏 `#[host_service("<方法>")]`，经 `plugin_base::host_service` 使用，把领域函数登记成插件宿主能调的 Rust 方法；参数和返回值的类型要在测试构建里派生 `ts_rs::TS`，写法见 [v3-services.md](../../../docs/architecture/plugins/v3-services.md)「Rust 那条路」。
 - `crates/fuyu-cli`：`fuyu` 命令行（二进制名 `fuyu-cli`），从终端调岛的本机接口（`fuyu activity …` 等），`fuyu mcp` 把它做成 MCP 服务给 AI 代理用；只经 HTTP 和岛通信，不依赖 `src/desktop/tauri` 的模块。

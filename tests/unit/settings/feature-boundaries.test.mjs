@@ -99,6 +99,7 @@ const FORBIDDEN_RUST_DEPS = /^(?:tauri(?:$|[-_])|wry$|tao$)/;
 const NON_TAURI_CRATES = [
   { name: "fuyu-base", manifest: "src/desktop/tauri/crates/fuyu-base/Cargo.toml" },
   { name: "fuyu-platform", manifest: "src/desktop/tauri/crates/fuyu-platform/Cargo.toml" },
+  { name: "fuyu-kernel", manifest: "src/desktop/tauri/crates/fuyu-kernel/Cargo.toml" },
 ];
 const CARGO_LOCK = "src/desktop/tauri/Cargo.lock";
 
@@ -147,7 +148,7 @@ function transitiveDeps(graph, rootName) {
   return visited;
 }
 
-test("fuyu-base and fuyu-platform do not depend on Tauri, and platform depends on base", () => {
+test("fuyu-base, fuyu-platform and fuyu-kernel do not depend on Tauri and preserve layering", () => {
   const manifestDeps = Object.fromEntries(
     NON_TAURI_CRATES.map(({ name, manifest }) => [name, directManifestDeps(readFileSync(join(ROOT, manifest), "utf8"))]),
   );
@@ -156,7 +157,10 @@ test("fuyu-base and fuyu-platform do not depend on Tauri, and platform depends o
     assert.deepEqual(forbidden, [], `${name} Cargo.toml must not depend on Tauri/wry/tao`);
   }
   assert.ok(!manifestDeps["fuyu-base"].includes("fuyu-platform"), "fuyu-base must not depend on fuyu-platform");
+  assert.ok(!manifestDeps["fuyu-base"].includes("fuyu-kernel"), "fuyu-base must not depend on fuyu-kernel");
   assert.ok(manifestDeps["fuyu-platform"].includes("fuyu-base"), "fuyu-platform must depend on fuyu-base");
+  assert.ok(!manifestDeps["fuyu-platform"].includes("fuyu-kernel"), "fuyu-platform must not depend on fuyu-kernel");
+  assert.ok(manifestDeps["fuyu-kernel"].includes("fuyu-base"), "fuyu-kernel must depend on fuyu-base");
 
   const graph = lockGraph(readFileSync(join(ROOT, CARGO_LOCK), "utf8"));
   for (const { name } of NON_TAURI_CRATES) {
@@ -166,5 +170,8 @@ test("fuyu-base and fuyu-platform do not depend on Tauri, and platform depends o
     assert.deepEqual(forbidden, [], `${name} transitive dependency closure in ${CARGO_LOCK} must not include Tauri/wry/tao`);
   }
   assert.ok(!transitiveDeps(graph, "fuyu-base").has("fuyu-platform"), "fuyu-base must not transitively depend on fuyu-platform");
+  assert.ok(!transitiveDeps(graph, "fuyu-base").has("fuyu-kernel"), "fuyu-base must not transitively depend on fuyu-kernel");
+  assert.ok(!transitiveDeps(graph, "fuyu-platform").has("fuyu-kernel"), "fuyu-platform must not transitively depend on fuyu-kernel");
   assert.ok(graph.get("fuyu-platform").has("fuyu-base"), "fuyu-platform must depend on fuyu-base in Cargo.lock");
+  assert.ok(graph.get("fuyu-kernel").has("fuyu-base"), "fuyu-kernel must depend on fuyu-base in Cargo.lock");
 });
