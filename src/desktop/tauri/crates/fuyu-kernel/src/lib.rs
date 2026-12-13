@@ -32,6 +32,7 @@ pub mod runtime;
 pub mod screenshot;
 pub mod settings;
 pub mod settings_file;
+pub mod shortcut_capture;
 pub mod startup_trace;
 pub mod sync;
 pub mod system_levels;
