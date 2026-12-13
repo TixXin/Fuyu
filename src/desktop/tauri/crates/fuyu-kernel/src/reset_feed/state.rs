@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use serde::{Deserialize, Serialize};
 
 use super::types::{OfficialResetEvent, ResetEventKind, ResetFeedSnapshot};
-use crate::fs_write;
+use fuyu_base::fs_write;
 
 pub(crate) const STATE_FILE: &str = "reset-feed-state.json";
 const MAX_TRACKED_IDS: usize = 500;

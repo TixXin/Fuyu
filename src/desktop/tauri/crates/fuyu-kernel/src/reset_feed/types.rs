@@ -9,7 +9,7 @@ pub enum ResetProvider {
 }
 
 impl ResetProvider {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Codex => "codex",
             Self::Antigravity => "antigravity",
