@@ -13,7 +13,9 @@ pub(crate) mod webdav;
 #[cfg(test)]
 mod two_devices;
 
-pub(crate) use clock::{Clock, Hlc};
+#[cfg(test)]
+pub(crate) use clock::Clock;
+pub(crate) use clock::Hlc;
 pub(crate) use engine::notify_local_change;
 pub(crate) use record::Tombstone;
 

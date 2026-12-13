@@ -14,9 +14,7 @@ mod hotkey;
 pub(crate) mod host;
 mod link_guard;
 pub(crate) mod links;
-mod links_transfer;
 mod link_preview;
-mod file_image;
 pub(crate) mod image_protocol;
 #[cfg_attr(target_os = "macos", path = "listener_macos.rs")]
 mod listener;
@@ -45,7 +43,7 @@ mod system;
 mod transfer;
 mod workers;
 
-use fuyu_kernel::clipboard_history::{capture_pause, command_text, links_order, persist, secrets, store};
+use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, links_order, links_transfer, persist, secrets, store};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

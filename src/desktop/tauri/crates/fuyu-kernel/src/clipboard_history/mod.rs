@@ -1,3 +1,4 @@
+pub mod capture;
 pub mod capture_pause;
 pub mod command_text;
 pub mod links_order;
@@ -6,14 +7,20 @@ pub mod item;
 pub mod note_tags;
 pub mod settings;
 pub mod shortcut;
+pub mod deletion;
 pub mod edit;
+pub mod edit_image;
 pub mod favorites_sync;
+pub mod file_image;
 pub mod image_url;
+pub mod links;
+pub mod links_transfer;
 pub mod persist;
 pub mod pins;
 pub mod privacy;
 pub mod snippets;
 pub mod store;
+pub mod transfer;
 
 pub use item::*;
 pub use settings::*;

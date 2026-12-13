@@ -5,7 +5,6 @@ use super::{service, ClipboardHistoryItem};
 const COPIED_EVENT: &str = "clipboard-item-copied";
 pub(super) use fuyu_kernel::clipboard_history::settings::normalized_seconds;
 const MAX_TEXT_CHARS: usize = 20_000;
-const MAX_LINK_CHARS: usize = 2_048;
 const BLOCKED_CARD_SECONDS: u32 = 8;
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -97,10 +96,7 @@ pub(super) fn notify_paste(id: &str, outcome: PasteOutcome) {
     emit_history(id, |configured| plan_paste_notice(outcome, configured));
 }
 
-pub(super) fn looks_like_link(text: &str) -> bool {
-    let text = text.trim();
-    !text.is_empty() && text.chars().count() <= MAX_LINK_CHARS && !text.chars().any(char::is_whitespace) && text.contains('.')
-}
+pub(super) use fuyu_kernel::clipboard_history::links::looks_like_link;
 
 pub(super) fn notify_captured(id: &str) {
     let Ok(service) = service() else { return };

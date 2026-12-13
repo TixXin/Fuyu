@@ -7,16 +7,16 @@ use super::{store::make_thumbnail, ClipboardFileImage, ClipboardHistoryItem, Cli
 
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 const MAX_FILE_BYTES: u64 = 40 * 1024 * 1024;
-pub(super) const BACKFILL_LIMIT: usize = 60;
+pub const BACKFILL_LIMIT: usize = 60;
 
-pub(super) fn is_image_file(path: &str) -> bool {
+pub fn is_image_file(path: &str) -> bool {
     Path::new(path)
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| IMAGE_EXTENSIONS.iter().any(|known| extension.eq_ignore_ascii_case(known)))
 }
 
-pub(super) fn image_file_path(item: &ClipboardHistoryItem) -> Option<&str> {
+pub fn image_file_path(item: &ClipboardHistoryItem) -> Option<&str> {
     if item.kind != ClipboardHistoryItemKind::Files {
         return None;
     }
@@ -26,26 +26,26 @@ pub(super) fn image_file_path(item: &ClipboardHistoryItem) -> Option<&str> {
     }
 }
 
-pub(super) fn single_image_file(item: &ClipboardHistoryItem) -> Option<&str> {
+pub fn single_image_file(item: &ClipboardHistoryItem) -> Option<&str> {
     if item.file_image.is_some() {
         return None;
     }
     image_file_path(item)
 }
 
-pub(super) fn item_image_path(item: &ClipboardHistoryItem) -> Option<&str> {
+pub fn item_image_path(item: &ClipboardHistoryItem) -> Option<&str> {
     item.image
         .as_ref()
         .map(|image| image.original_path.as_str())
         .or_else(|| image_file_path(item))
 }
 
-pub(super) fn read(path: &str) -> Option<ClipboardFileImage> {
+pub fn read(path: &str) -> Option<ClipboardFileImage> {
     let (image, byte_size) = decode(path)?;
     describe(&image, byte_size)
 }
 
-pub(super) fn pixels(paths: &[String]) -> Option<RgbaImage> {
+pub fn pixels(paths: &[String]) -> Option<RgbaImage> {
     match paths {
         [path] if is_image_file(path) => decode(path).map(|(image, _)| image),
         _ => None,
@@ -61,7 +61,7 @@ fn decode(path: &str) -> Option<(RgbaImage, u64)> {
     Some((image, byte_size))
 }
 
-pub(super) fn from_pixels(path: &str, width: usize, height: usize, rgba: Vec<u8>) -> Option<ClipboardFileImage> {
+pub fn from_pixels(path: &str, width: usize, height: usize, rgba: Vec<u8>) -> Option<ClipboardFileImage> {
     let image = RgbaImage::from_raw(u32::try_from(width).ok()?, u32::try_from(height).ok()?, rgba)?;
     let byte_size = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
     describe(&image, byte_size)

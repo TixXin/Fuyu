@@ -2,55 +2,12 @@ use std::{fs, time::Duration};
 
 use tauri::ipc::{InvokeBody, Request, Response};
 
+use fuyu_kernel::clipboard_history::edit_image::{apply_image_edit, editable, image_hash, remove_unused};
 use super::clipboard_io::ClipboardCapture;
-use super::edit::{self, Edit};
-use super::store::hash_bytes;
-use super::{current_unix_millis, service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardHistoryService, ClipboardHistorySnapshot};
+use super::edit;
+use super::{current_unix_millis, service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryService, ClipboardHistorySnapshot};
 
 const KEEP_AFTER_UNDO_MS: i64 = 2_000;
-
-pub(super) fn image_hash(width: usize, height: usize, rgba: &[u8]) -> String {
-    let mut input = Vec::with_capacity(16 + rgba.len());
-    input.extend_from_slice(&width.to_le_bytes());
-    input.extend_from_slice(&height.to_le_bytes());
-    input.extend_from_slice(rgba);
-    hash_bytes(&input)
-}
-
-fn editable(item: &ClipboardHistoryItem) -> Result<(), String> {
-    if item.kind == ClipboardHistoryItemKind::Image && item.image.is_some() {
-        Ok(())
-    } else {
-        Err("Only image entries can be edited as images.".to_string())
-    }
-}
-
-pub(super) fn apply_image_edit(items: &mut [ClipboardHistoryItem], id: &str, image: ClipboardHistoryImage, hash: String, now: i64) -> Result<Option<Edit>, String> {
-    let item = items.iter_mut().find(|item| item.id == id).ok_or_else(|| "That clipboard entry is gone.".to_string())?;
-    editable(item)?;
-    if item.hash == hash {
-        return Ok(None);
-    }
-    let edit = Edit::new(item.clone(), hash.clone(), now);
-    *item = ClipboardHistoryItem {
-        preview: format!("{} x {} image", image.width, image.height),
-        image: Some(image),
-        hash,
-        ocr_text: None,
-        edited_at: Some(now),
-        ..item.clone()
-    };
-    Ok(Some(edit))
-}
-
-pub(super) fn remove_unused(items: &[ClipboardHistoryItem], image: &ClipboardHistoryImage) -> bool {
-    let used = items.iter().filter_map(|item| item.image.as_ref()).any(|kept| kept.original_path == image.original_path);
-    if !used {
-        let _ = fs::remove_file(&image.original_path);
-        let _ = fs::remove_file(&image.thumbnail_path);
-    }
-    !used
-}
 
 pub(super) fn remove_if_unused(image: &ClipboardHistoryImage) {
     let Ok(service) = service() else { return };
@@ -160,7 +117,3 @@ pub async fn read_clipboard_history_image(id: String) -> Result<Response, String
     .await
     .map_err(|error| format!("Failed to join clipboard image read task: {error}"))?
 }
-
-#[cfg(test)]
-#[path = "edit_image_tests.rs"]
-mod tests;

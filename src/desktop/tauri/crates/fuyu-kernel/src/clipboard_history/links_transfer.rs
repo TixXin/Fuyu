@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use super::{
     current_unix_millis,
     links::{ClipboardLink, ClipboardLinks},
@@ -36,11 +36,11 @@ struct ImportFile {
     links: Vec<ImportEntry>,
 }
 
-pub(super) fn export(links: &ClipboardLinks) -> Result<String, UserError> {
+pub fn export(links: &ClipboardLinks, downloads: Option<PathBuf>) -> Result<String, UserError> {
     let file = ExportFile { app: APP, version: VERSION, exported_at: current_unix_millis(), links: &links.links };
     let content = serde_json::to_string_pretty(&file)
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?;
-    let dir = crate::system::downloads_dir().ok_or_else(|| UserError::new("file.noDownloads", "The Downloads folder was not found."))?;
+    let dir = downloads.ok_or_else(|| UserError::new("file.noDownloads", "The Downloads folder was not found."))?;
     let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M").to_string();
     let path = free_path(&dir, &stamp);
     fs::write(&path, content).map_err(|error| {
@@ -59,7 +59,7 @@ fn free_path(dir: &std::path::Path, stamp: &str) -> PathBuf {
         .unwrap_or_else(|| dir.join(format!("{base}.json")))
 }
 
-pub(super) fn parse(content: &str) -> Vec<(String, String)> {
+pub fn parse(content: &str) -> Vec<(String, String)> {
     let entries = serde_json::from_str::<ImportFile>(content)
         .map(|file| file.links)
         .or_else(|_| serde_json::from_str::<Vec<ImportEntry>>(content));

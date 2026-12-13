@@ -82,7 +82,7 @@ fn imports_read_our_export_a_bare_list_or_plain_lines() {
 
 #[test]
 fn only_short_single_words_with_a_dot_go_to_the_island() {
-    use super::super::copy_notice::looks_like_link;
+    use super::looks_like_link;
     assert!(looks_like_link(" https://example.com/a "));
     assert!(looks_like_link("example.com"));
     assert!(!looks_like_link("hello world.com"));

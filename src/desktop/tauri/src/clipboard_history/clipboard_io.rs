@@ -7,40 +7,12 @@ use std::{
     time::Duration,
 };
 
+pub(crate) use fuyu_kernel::clipboard_history::capture::ClipboardCapture;
 use super::store::{hash_bytes, preview_text};
 
 const CLIPBOARD_WRITE_RETRY_ATTEMPTS: usize = 8;
 
 const CLIPBOARD_WRITE_RETRY_DELAY: Duration = Duration::from_millis(35);
-
-pub(super) enum ClipboardCapture {
-    Text {
-        hash: String,
-        text: String,
-        preview: String,
-        html: Option<String>,
-    },
-    Files {
-        hash: String,
-        paths: Vec<String>,
-        preview: String,
-        pixels: Option<(usize, usize, Vec<u8>)>,
-    },
-    Image {
-        hash: String,
-        width: usize,
-        height: usize,
-        rgba: Vec<u8>,
-    },
-}
-
-impl ClipboardCapture {
-    pub(super) fn hash(&self) -> &str {
-        match self {
-            Self::Text { hash, .. } | Self::Files { hash, .. } | Self::Image { hash, .. } => hash,
-        }
-    }
-}
 
 #[derive(Clone, Copy)]
 pub(super) struct CaptureKinds {
