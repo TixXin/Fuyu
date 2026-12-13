@@ -496,7 +496,7 @@ pub fn minimize_island(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn show_ready_island(app: AppHandle) -> Result<(), String> {
-    show_island_without_focus(&app).inspect_err(|error| eprintln!("could not show the island at startup: {error}"))?;
+    show_window_without_focus(&app).inspect_err(|error| eprintln!("could not show the island at startup: {error}"))?;
     if matches!(lifecycle::take_pending_reveal(), Some(entry::Reveal::Shortcut | entry::Reveal::Prepare)) {
         reveal_for_shortcut(&app);
     }
@@ -508,6 +508,14 @@ fn stop_position_animation() {
 }
 
 pub(crate) fn show_island_without_focus(app: &AppHandle) -> Result<(), String> {
+    if main_window(app).is_err() {
+        lifecycle::open_later(app, entry::Reveal::AsIs);
+        return Ok(());
+    }
+    show_window_without_focus(app)
+}
+
+pub(super) fn show_window_without_focus(app: &AppHandle) -> Result<(), String> {
     USER_HIDDEN_ISLAND.store(false, Ordering::SeqCst);
     layer::bring_front(app);
     let window = main_window(app)?;

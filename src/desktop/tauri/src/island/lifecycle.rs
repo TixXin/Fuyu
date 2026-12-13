@@ -86,6 +86,13 @@ pub(super) fn take_pending_reveal() -> Option<Reveal> {
     PENDING_REVEAL.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
+fn rest() -> IslandWindowState {
+    mutate_window_state(|state| {
+        *state = at_rest(*state);
+        *state
+    })
+}
+
 fn at_rest(state: IslandWindowState) -> IslandWindowState {
     IslandWindowState {
         mode: IslandMode::Collapsed,
@@ -118,10 +125,7 @@ pub(crate) fn open(app: &AppHandle) -> Result<WebviewWindow, String> {
     crate::startup_trace::mark_window(WINDOW_LABEL, "created");
     let generation = LAST_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     GENERATION.store(generation, Ordering::SeqCst);
-    let state = mutate_window_state(|state| {
-        *state = at_rest(*state);
-        *state
-    });
+    let state = rest();
     let stage = window.clone();
     on_main_thread(app, move || prepare(&stage, state))?;
     watch::start_window_watch(window.clone(), generation);
@@ -200,6 +204,7 @@ fn close_window(app: &AppHandle, window: WebviewWindow) -> Result<(), String> {
         }
         thread::sleep(GONE_POLL);
     }
+    rest();
     Ok(())
 }
 
