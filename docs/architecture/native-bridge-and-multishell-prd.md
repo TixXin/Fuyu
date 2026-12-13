@@ -25,7 +25,7 @@ last_reviewed: 2026-12-09
 1. **不做重型「替代式 ADE」**：不内置代码编辑器、不做 Git worktree 托管器、不强迫用户把 Claude Code / Codex / Antigravity 会话迁移到浮屿壳里重新打开（避开 GitHub 208 个同质化 ADE 红海与大厂官方远控正面竞争）。
 2. **不做重度强绑定云端账号的封闭体系**：官方会员仅覆盖托管中继与推送便利性，绝不阉割局域网、Tailscale 或自托管用户的任何核心功能。
 3. **不把各家原生 App 的 UI 选择器写死在 Rust 主程序**：Electron 前端改版极快，所有按 App 定制的输入框/effort 框定位逻辑必须放进可独立热更新的官方插件 `@fuyu/native-agent-adapters`。
-4. **不推倒重写现有灵动岛**：沿用已落地的 22 个内置插件与 `islandContributions.ts`，采用渐进式剥离后台职责实现「岛屿壳可关闭/可替换」。
+4. **换岛的画法，不重写岛的功能**（2026-12-12 用户改定，原为「不推倒重写现有灵动岛」）：岛和其他常驻窗口的界面用 GPUI 重做，见 [GPUI 版方案](gpui-shell-plan.md)；内核、插件宿主和已落地的内置插件沿用，后台职责仍渐进剥离，Tauri 版在换代前照常发版。
 5. **不重复立项已在推进的工作**：桌面组件画布与开放市场承接已有 `#1609`（C233 / E109），作者工具链承接已有 `#1440`（E92）。
 
 ---
@@ -289,7 +289,7 @@ flowchart LR
 | `E113.8` | M2 | 市场可热更新官方插件 `@fuyu/native-agent-adapters`（按 `Claude > Antigravity > Codex > DeepSeek > WorkBuddy > Cursor` 顺序适配输入框与 effort） | `E113.2`, `E113.7` |
 | `E113.9` | M2 | 手机 Expo App 新增「桌面视图」Tab（窗口按需截屏、点选操控、L2/L3 降级提示与急停） | `E113.6`, `E113.7`, `E113.8` |
 | `E113.10` | M2 | 经插件 MCP 通道将受控 `computer-control/v1` 工具暴露给本机 AI Agent（默认关闭、独立二次授权） | `E113.7` |
-| `E113.11` | M3 | 将非 UI 全局 runner 从 `main` 窗口剥离至无头内核，设置页开放「桌面形态开关（可关闭主岛释放 WebView 内存）」 | M1 稳定后 |
+| `E113.11`（已立项 `#2013`） | M3 | 将非 UI 全局 runner 从 `main` 窗口剥离至无头内核，设置页开放「桌面形态开关（可关闭主岛释放 WebView 内存）」 | `E121`（GPUI 阶段 0 技术验证，`#2012`）有结论后 |
 
 插件上手机（2026-12-10 因群反馈 FB-107 追加，方案见 [plugins/mobile-surface.md](plugins/mobile-surface.md)）：
 
@@ -310,3 +310,4 @@ flowchart LR
 | **D2** | 官方中继与商业化 | **开放软件会员订阅，覆盖服务器与 Apple Developer（\$99/年）成本** | 局域网/Tailscale 与开源自托管永久免费全功能；官方托管高速中继与 APNs/FCM 离线推送走会员订阅，中继预留可选鉴权与限流钩子 |
 | **D3** | 原生 Agent 适配优先级 | **`Claude（CLI + Desktop）` > `Antigravity` > `Codex` > `DeepSeek` > `WorkBuddy` > `Cursor`** | `agents.transcript/v1` 与 `@fuyu/native-agent-adapters` 均严格按此顺序分批实现与验收 |
 | **D4** | 首批立项范围 | **先建总纲 `E113` + 首批 7 个子任务（`E113.1`–`E113.7`），共 8 个 Issue** | 后续 `E113.8`–`E113.11` 待 M0/M1 真机跑通后按实测微调建单 |
+| **D5** | 岛的界面技术（2026-12-12） | **岛和其他常驻窗口改用 GPUI，终点去掉 Tauri；设置先留网页版** | 非目标第 4 条随之改写；分阶段做法和 6 条决定见 [GPUI 版方案](gpui-shell-plan.md#已拍板的决定) |
