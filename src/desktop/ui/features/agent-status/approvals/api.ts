@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SessionProvider } from "../api";
 import type { AgentAsk } from "../asks/askModel";
 import { APPROVAL_HOTKEYS } from "./approvalShortcutText";
+import { listenIslandEntry } from "../../../lib/island-entry/api.ts";
 
 export { APPROVAL_HOTKEYS };
 
@@ -113,5 +114,5 @@ export function setAgentApprovalHotkeys(hotkeys: typeof APPROVAL_HOTKEYS) {
 }
 
 export function listenAgentApprovalHotkey(onPress: (action: AgentApprovalDecision) => void) {
-  return listen<{ action: AgentApprovalDecision }>(APPROVAL_HOTKEY_EVENT, (event) => onPress(event.payload.action));
+  return listenIslandEntry<{ action: AgentApprovalDecision }>(APPROVAL_HOTKEY_EVENT, ({ action }) => onPress(action));
 }

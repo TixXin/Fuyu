@@ -9,6 +9,7 @@ import { shortcutConfig, type RecordSettings, type SaveFormat, type ScreenshotSe
 import type { Target } from "./targets";
 import type { ScreenshotSource } from "./agentMessage";
 import type { HistoryLines } from "./historySearch";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export const SCREENSHOT_SESSION_EVENT = "screenshot-session";
 export const SCREENSHOT_ENDED_EVENT = "screenshot-ended";
@@ -205,8 +206,8 @@ export function listenScreenshotText(handler: EventCallback<string>) {
   return listen<string>(SCREENSHOT_TEXT_EVENT, handler);
 }
 
-export function listenScreenshotTranslate(handler: EventCallback<string>) {
-  return listen<string>(SCREENSHOT_TRANSLATE_EVENT, handler);
+export function listenScreenshotTranslate(handler: (text: string) => void) {
+  return listenIslandEntry<string>(SCREENSHOT_TRANSLATE_EVENT, handler);
 }
 
 export type ScreenshotTaken = {

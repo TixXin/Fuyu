@@ -9,7 +9,10 @@ use std::sync::{Mutex, PoisonError};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::{island, settings_window, translation};
+use crate::{
+    island::{self, entry::Reveal},
+    settings_window, translation,
+};
 
 pub(crate) use window::{hide, toggle, WINDOW_LABEL};
 
@@ -159,8 +162,7 @@ fn run(app: &AppHandle, action: Action) {
             crate::tray::refresh_now(app);
         }
         Action::OpenPage(page) => {
-            let _ = island::show_island(app);
-            let _ = app.emit_to(island::WINDOW_LABEL, OPEN_PAGE_EVENT, page);
+            let _ = island::entry::open(app, Reveal::Show, OPEN_PAGE_EVENT, page);
         }
         Action::OpenSettings => open_settings(app, None),
         Action::Update => open_settings(app, Some("updates")),

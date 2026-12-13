@@ -186,7 +186,10 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(plugin_kernel::protocol::SCHEME, |_context, request, responder| {
             tauri::async_runtime::spawn_blocking(move || responder.respond(plugin_kernel::respond(&request)));
         })
-        .on_page_load(|webview, _| {
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                island::entry::page_gone(webview.label());
+            }
             startup_trace::mark_window(webview.label(), "page_loaded");
             webview_recovery::attach(webview);
             webview_memory::page_loaded(webview);
@@ -238,6 +241,10 @@ pub fn run() {
 
             if let WindowEvent::Moved(position) = event {
                 island::record_dragged_position(*position);
+            }
+
+            if let WindowEvent::Destroyed = event {
+                island::entry::page_gone(window.label());
             }
 
         })

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import type { FileHandlerSource } from "./fileHandlers.ts";
+import { listenIslandEntry } from "../../../lib/island-entry/api.ts";
 
 export const SHELL_FILES_EVENT = "shell-files-open";
 
@@ -38,5 +38,5 @@ export function classifyShellPaths(paths: string[]) {
 }
 
 export function listenShellFiles(handler: () => void) {
-  return listen(SHELL_FILES_EVENT, () => handler());
+  return listenIslandEntry(SHELL_FILES_EVENT, () => handler());
 }

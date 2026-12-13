@@ -6,6 +6,7 @@ import type { AgentEffortLabels } from "./effortLabels";
 import type { AgentProvider, RemoteProvider, SessionProvider } from "./agents.ts";
 import type { AgentCost, AgentUsage, HoverProviderId, HoverUsage, RelayProviderId } from "../../lib/agent-usage/types";
 import { readTestNoticeRequest, readTestNoticeResult, type TestNoticeRequest, type TestNoticeResult } from "./testNotice.ts";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export type { AgentProvider, RemoteProvider, SessionProvider } from "./agents.ts";
 export type AgentTaskPhase = "idle" | "running" | "waiting" | "completed" | "failed" | "stale";
@@ -388,5 +389,5 @@ export function notifyAgent(tag: string, title: string, body: string) {
 }
 
 export function listenAgentNotificationOpened(handler: () => void) {
-  return listen("agent-notification-opened", () => handler());
+  return listenIslandEntry("agent-notification-opened", () => handler());
 }

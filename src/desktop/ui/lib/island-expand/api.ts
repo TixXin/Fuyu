@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listenIslandEntry } from "../island-entry/api.ts";
 
 export const ISLAND_EXPAND_SHORTCUT_EVENT = "island-expand-shortcut";
 export const ISLAND_EXPAND_SHORTCUT_STATUS_EVENT = "island-expand-shortcut-status";
@@ -15,7 +16,7 @@ export function getIslandExpandShortcutProblem() {
 }
 
 export function listenIslandExpandShortcut(handler: () => void): Promise<UnlistenFn> {
-  return listen(ISLAND_EXPAND_SHORTCUT_EVENT, () => handler());
+  return listenIslandEntry(ISLAND_EXPAND_SHORTCUT_EVENT, () => handler());
 }
 
 export function listenIslandExpandShortcutProblem(handler: (problem: IslandExpandShortcutProblem | null) => void): Promise<UnlistenFn> {

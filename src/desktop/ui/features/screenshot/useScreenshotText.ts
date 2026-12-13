@@ -57,8 +57,8 @@ export function useScreenshotText() {
       );
     }).then(keep).catch((error: unknown) => console.error("Failed to listen for screenshot text", error));
 
-    void listenScreenshotTranslate((event) => {
-      const text = event.payload.trim();
+    void listenScreenshotTranslate((payload) => {
+      const text = payload.trim();
       const id = ++request;
       if (!text) {
         show(id, t.translator.nothingToTranslate);

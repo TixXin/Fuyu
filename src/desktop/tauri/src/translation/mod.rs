@@ -477,8 +477,7 @@ pub(crate) fn open_translator(app: &AppHandle) {
         return;
     }
     if OPENS_IN_ISLAND.load(Ordering::SeqCst) {
-        crate::island::reveal_for_shortcut(app);
-        let _ = app.emit(TRANSLATION_ISLAND_SHORTCUT_EVENT, ());
+        let _ = crate::island::entry::open(app, crate::island::entry::Reveal::Shortcut, TRANSLATION_ISLAND_SHORTCUT_EVENT, ());
     } else {
         let _ = toggle_translation_window(app.clone());
     }

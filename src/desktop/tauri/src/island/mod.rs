@@ -16,6 +16,7 @@ mod drag_grid;
 pub(crate) mod drag_grid_window;
 mod drag_hint;
 mod drag_passthrough;
+pub(crate) mod entry;
 mod edge;
 #[cfg_attr(target_os = "macos", path = "expand_hotkey_macos.rs")]
 mod expand_hotkey;
@@ -701,6 +702,7 @@ macro_rules! tauri_commands {
             crate::island::get_island_bottom_tuck_clipped,
             crate::island::get_island_top_inset,
             crate::island::get_island_edge,
+            crate::island::entry::take_island_entries,
             crate::island::get_island_taskbar,
             crate::island::taskbar::start_island_taskbar_drag,
             crate::island::taskbar::end_island_taskbar_drag,

@@ -56,8 +56,7 @@ pub(crate) fn init(app: &AppHandle) {
 
 fn pressed() {
     if let Some(app) = APP.get() {
-        crate::webview_memory::wake(app, crate::island::WINDOW_LABEL);
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, SHORTCUT_EVENT, ());
+        let _ = crate::island::entry::open(app, crate::island::entry::Reveal::AsIs, SHORTCUT_EVENT, ());
     }
 }
 

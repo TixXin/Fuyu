@@ -15,7 +15,7 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::user_error::UserError;
 use plan::SyncRequest;
@@ -65,8 +65,7 @@ pub(crate) fn open(app: &AppHandle, batch: ShellOpenBatch, cold_start: bool) {
         if OPEN_GENERATION.load(Ordering::SeqCst) != generation {
             return;
         }
-        crate::webview_memory::wake(&app, crate::island::WINDOW_LABEL);
-        if let Err(error) = app.emit_to(crate::island::WINDOW_LABEL, SHELL_FILES_EVENT, ()) {
+        if let Err(error) = crate::island::entry::open(&app, crate::island::entry::Reveal::AsIs, SHELL_FILES_EVENT, ()) {
             eprintln!("failed to hand files opened from the system to the island: {error}");
         }
     });

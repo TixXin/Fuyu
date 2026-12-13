@@ -62,8 +62,7 @@ pub(super) fn pressed() {
     let Some(app) = APP.get() else {
         return;
     };
-    crate::island::reveal_for_shortcut(app);
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, SHORTCUT_EVENT, ());
+    let _ = crate::island::entry::open(app, crate::island::entry::Reveal::Shortcut, SHORTCUT_EVENT, ());
 }
 
 pub(super) fn report(problem: Option<&'static str>) {

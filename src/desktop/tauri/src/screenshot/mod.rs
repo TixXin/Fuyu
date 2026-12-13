@@ -406,7 +406,7 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
             session::end(&app);
             let text = read_text(picture).await;
             if action == Action::Translate {
-                let _ = app.emit_to(crate::island::WINDOW_LABEL, TRANSLATE_EVENT, text);
+                let _ = crate::island::entry::open(&app, crate::island::entry::Reveal::AsIs, TRANSLATE_EVENT, text);
             } else {
                 if !text.is_empty() {
                     clipboard::copy_text(&text)?;

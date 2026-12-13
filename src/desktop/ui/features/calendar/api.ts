@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { NativeError } from "../../i18n/nativeError";
 import type { IntegrationHealth } from "../../lib/integration-health/health";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export function openMeetingLink(link: string) {
   return openUrl(link);
@@ -88,7 +89,7 @@ export const CALENDAR_SHORTCUT_STATUS_EVENT = "calendar-shortcut-status";
 export type CalendarShortcutProblem = "invalid" | "taken";
 
 export function listenCalendarJoinShortcut(handler: () => void): Promise<UnlistenFn> {
-  return listen(CALENDAR_JOIN_SHORTCUT_EVENT, () => handler());
+  return listenIslandEntry(CALENDAR_JOIN_SHORTCUT_EVENT, () => handler());
 }
 
 export function getCalendarShortcutProblem(): Promise<CalendarShortcutProblem | null> {
