@@ -33,5 +33,7 @@ pub mod startup_trace;
 pub mod sync;
 pub mod toast_notifications;
 pub mod todos;
+#[cfg(windows)]
+pub mod wallpaper;
 pub mod ui_language;
 pub mod translation;
