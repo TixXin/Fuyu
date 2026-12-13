@@ -90,6 +90,9 @@ export function createMacSource(exec: Exec, cores: () => number, systemMemory: (
       network.reset();
     },
     resetPrograms() {},
+    idle() {
+      network.reset();
+    },
     dispose() {},
   };
 }

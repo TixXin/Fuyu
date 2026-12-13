@@ -12,6 +12,7 @@ import {
   type Platform,
   type ProgramIcons,
 } from "./protocol.ts";
+import { watchMonitorPresence } from "./presence.ts";
 import { mergeConfig, normalizeLocale, parseConfigFile } from "./host/config.ts";
 import { CpuMeter } from "./host/cpu.ts";
 import { nodeExec, type Exec } from "./host/exec.ts";
@@ -97,6 +98,7 @@ export function apply(ctx: Context) {
     config,
     now: Date.now,
     every: (callback, ms) => ctx.setInterval(callback, ms),
+    after: (callback, ms) => ctx.setTimeout(callback, ms),
     readCpu: () => meter.read(cpus()),
     readMemory: () => ({ totalBytes: totalmem(), freeBytes: freemem() }),
     info: () => ({ uptimeSec: Math.max(0, Math.floor(uptime())), hostname: hostname(), arch: arch() }),
@@ -137,12 +139,17 @@ export function apply(ctx: Context) {
     }
   }
 
+  watchMonitorPresence(ctx, (connected) => {
+    if (disposed) return;
+    scheduler.setConnected(connected);
+    publish();
+  });
+
   scheduler.sync();
-  void scheduler.tick(true);
 
   ctx.clients.handle(METHODS.getState, async (params?: { locale?: Locale }) => {
     takeLocale(params?.locale);
-    if (!scheduler.sample) await scheduler.tick(true);
+    if (!scheduler.sample) scheduler.readInstant();
     return snapshot();
   });
 
@@ -158,16 +165,33 @@ export function apply(ctx: Context) {
     },
   );
 
+  ctx.clients.handle(
+    METHODS.watchBar,
+    async (params?: { viewerId?: string; active?: boolean; locale?: Locale }) => {
+      const id = typeof params?.viewerId === "string" ? params.viewerId.trim() : "";
+      takeLocale(params?.locale);
+      if (id) scheduler.watchBar(id, params?.active === true);
+      if (params?.active) {
+        if (scheduler.barDisplayed()) await scheduler.tick(true);
+        else if (!scheduler.sample) scheduler.readInstant();
+      }
+      publish();
+      return snapshot();
+    },
+  );
+
   ctx.clients.handle(METHODS.setConfig, async (params?: Partial<MonitorConfig>) => {
     updateConfig(mergeConfig(config, params));
-    await scheduler.tick(true);
+    if (scheduler.sampling) await scheduler.tick(true);
+    else if (!scheduler.sample) scheduler.readInstant();
     publish();
     return snapshot();
   });
 
   ctx.clients.handle(METHODS.refresh, async (params?: { locale?: Locale }) => {
     takeLocale(params?.locale);
-    await scheduler.tick(true);
+    if (scheduler.sampling) await scheduler.tick(true);
+    else scheduler.readInstant();
     publish();
     return snapshot();
   });
@@ -176,11 +200,19 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.getProgramIcons, async (params?: { names?: unknown }): Promise<ProgramIcons> => {
     const names = Array.isArray(params?.names) ? params.names.filter((item): item is string => typeof item === "string") : [];
-    return { icons: await source.programIcons(names) };
+    try {
+      return { icons: await source.programIcons(names) };
+    } finally {
+      if (!scheduler.sampling) scheduler.scheduleIdleStop();
+    }
   });
 
   ctx.clients.handle(METHODS.openTaskManager, async () => {
-    await source.openTaskManager();
-    return { ok: true };
+    try {
+      await source.openTaskManager();
+      return { ok: true };
+    } finally {
+      if (!scheduler.sampling) scheduler.scheduleIdleStop();
+    }
   });
 }

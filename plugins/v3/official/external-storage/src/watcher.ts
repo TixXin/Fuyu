@@ -1,8 +1,18 @@
 // eslint-disable-next-line fuyu/review-sensitive -- listens to Windows WM_DEVICECHANGE and macOS /Volumes mount events
 import { spawn } from "node:child_process";
-import { watch, type FSWatcher } from "node:fs";
+import { readdirSync, watch, type FSWatcher } from "node:fs";
 
 const DEBOUNCE_MS = 350;
+
+export function readMacVolumeNames(): string[] {
+  try {
+    return readdirSync("/Volumes")
+      .filter((entry) => entry.length > 0 && !entry.startsWith("."))
+      .sort();
+  } catch {
+    return [];
+  }
+}
 
 const WINDOWS_WATCH_CS = [
   "using System;",
@@ -33,10 +43,17 @@ export function startDriveWatcher(
   platform: string,
   onChange: () => void,
   schedule: (fn: () => void, ms: number) => () => void,
+  onLost?: () => void,
 ): () => void {
   if (process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN === "1") return () => undefined;
   let disposed = false;
+  let lostNotified = false;
   let pendingCancel: (() => void) | null = null;
+  const notifyLost = () => {
+    if (disposed || lostNotified) return;
+    lostNotified = true;
+    onLost?.();
+  };
   const trigger = () => {
     if (disposed) return;
     if (pendingCancel) pendingCancel();
@@ -57,7 +74,8 @@ export function startDriveWatcher(
     child.stdout?.on("data", (chunk) => {
       if (chunk.includes("changed")) trigger();
     });
-    child.on("error", () => undefined);
+    child.on("error", () => notifyLost());
+    child.on("exit", () => notifyLost());
     return () => {
       disposed = true;
       if (pendingCancel) pendingCancel();
@@ -76,9 +94,10 @@ export function startDriveWatcher(
     try {
       watcher = watch("/Volumes", () => trigger());
       watcher.unref?.();
-      watcher.on("error", () => undefined);
+      watcher.on("error", () => notifyLost());
     } catch {
       watcher = null;
+      notifyLost();
     }
     return () => {
       disposed = true;

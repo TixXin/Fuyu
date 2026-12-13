@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.2
+
+- 岛、侧边翼和设置窗口全关时停止采样，15 秒后退掉 Windows 的 PowerShell 采样助手（macOS 同步停止全部后台命令）；勾了「后台记录网速和 GPU 曲线」的照旧记录。重新打开显示时立刻同步出 CPU 与内存首帧，避免长时间空白。
+
+- Stop sampling when the island, side wings and settings are all closed, and exit the Windows PowerShell helper 15 seconds later (all macOS background commands stop too); background recording of network and GPU keeps running if you ticked it. Reopening publishes an immediate CPU and memory reading so the view never stays blank while slow sensors warm up.
+
 ## 1.3.1
 
 - 岛上子组件改传 `ctx.host` 而非 Cordis `ctx` Proxy，避免 React 检查组件 props 时触发 `without inject` 报错。

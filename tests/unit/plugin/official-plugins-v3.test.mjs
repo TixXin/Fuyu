@@ -234,8 +234,9 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     const sysmon = (method, params) => host.ctx.clients.call("@fuyu/system-monitor", method, params);
     const sysmonTimers = () => host.timers()["@fuyu/system-monitor"] ?? 0;
     const expectedPlatform = { darwin: "macos", win32: "windows" }[process.platform] ?? "other";
+    assert.equal(sysmonTimers(), 0);
     const initial = await sysmon("getState", { locale: "zh-CN" });
-    assert.equal(initial.sampling, true);
+    assert.equal(initial.sampling, false);
     const { sample } = initial;
     assert.ok(sample.cpuPercent >= 0 && sample.cpuPercent <= 100);
     assert.ok(sample.cores.length > 0 && sample.cores.every((pct) => pct >= 0 && pct <= 100));
@@ -244,12 +245,16 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     assert.ok(sample.hostname.length > 0 && sample.arch.length > 0);
     assert.deepEqual([initial.platform, sample.platform], [expectedPlatform, expectedPlatform]);
     assert.equal(initial.features.cpuTemperature, expectedPlatform === "windows");
+    assert.equal(sysmonTimers(), 0);
+
+    const barOn = await sysmon("watchBar", { viewerId: "bar-1", active: true });
+    assert.equal(barOn.sampling, true);
     assert.equal(sysmonTimers(), 1);
 
     const idle = await sysmon("setConfig", { showOnBar: false, intervalMs: 5000 });
-    assert.equal(idle.sampling, true, "CPU is recorded every 5 s even with nothing shown");
+    assert.equal(idle.sampling, false);
     assert.deepEqual([idle.config.showOnBar, idle.config.intervalMs, idle.config.layout], [false, 5000, "auto"]);
-    assert.equal(sysmonTimers(), 1);
+    await sysmon("watchBar", { viewerId: "bar-1", active: false });
 
     const watching = await sysmon("watchPage", { viewerId: "page-1", active: true });
     assert.ok(watching.sampling && sysmonTimers() >= 1);
@@ -268,8 +273,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     assert.ok(recorded, "the sample the page got is in the history");
     assert.equal(recorded.cpu, watching.sample.cpuPercent);
     const closed = await sysmon("watchPage", { viewerId: "page-1", active: false });
-    assert.equal(closed.sampling, true);
-    if (expectedPlatform !== "windows") assert.equal(sysmonTimers(), 1);
+    assert.equal(closed.sampling, false);
     assert.equal((await sysmon("getHistory")).points.length, history.points.length, "closing the page keeps the curve");
 
     if (process.platform === "darwin" || process.platform === "win32") {

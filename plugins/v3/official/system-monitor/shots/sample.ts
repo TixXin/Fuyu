@@ -98,6 +98,7 @@ export default {
     calls: {
       getState: state,
       watchPage: state,
+      watchBar: state,
       getHistory: { windowMs: 5 * 60 * 1000, points },
       getProgramIcons: { icons: {} },
     },

@@ -2,6 +2,7 @@ import {
   BACKGROUND_INTERVAL_MS,
   BATTERY_INTERVAL_MS,
   GPU_INTERVAL_MS,
+  IDLE_STOP_MS,
   PAGE_INTERVAL_MS,
   PROGRAMS_INTERVAL_MS,
   featuresFor,
@@ -33,6 +34,8 @@ export interface SchedulerDeps {
   config: MonitorConfig;
   now(): number;
   every(callback: () => void, ms: number): () => void;
+  after?(callback: () => void, ms: number): () => void;
+  idleStopMs?: number;
   readCpu(): CpuReading;
   readMemory(): { totalBytes: number; freeBytes: number };
   info(): SystemInfo;
@@ -58,8 +61,12 @@ export class Scheduler {
   private config: MonitorConfig;
   private readonly deps: SchedulerDeps;
   private readonly viewers = new Set<string>();
+  private readonly barViewers = new Set<string>();
+  private connected = false;
   private readings: Readings;
   private stopTimer: (() => void) | null = null;
+  private cancelIdleStop: (() => void) | null = null;
+  private hasActivity = false;
   private period = 0;
   private running: Promise<MonitorSample | null> | null = null;
   private last: Record<Cadence, number> = { gpu: 0, programs: 0, battery: 0, bar: 0, background: 0 };
@@ -73,6 +80,10 @@ export class Scheduler {
 
   get pageOpen(): boolean {
     return this.viewers.size > 0;
+  }
+
+  get barWatching(): boolean {
+    return this.barViewers.size > 0;
   }
 
   get sampling(): boolean {
@@ -95,8 +106,25 @@ export class Scheduler {
     );
   }
 
+  barDisplayed(config = this.config): boolean {
+    return this.barViewers.size > 0 && this.barActive(config);
+  }
+
   private barNetwork(config = this.config): boolean {
     return config.showOnBar && config.barNetwork && this.features.network;
+  }
+
+  setConnected(connected: boolean): void {
+    const keptNetwork = this.keepsNetwork();
+    this.connected = connected;
+    if (!connected) {
+      const wasPageOpen = this.pageOpen;
+      this.viewers.clear();
+      this.barViewers.clear();
+      if (wasPageOpen) this.pageClosed();
+    }
+    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork();
+    this.sync();
   }
 
   setConfig(config: MonitorConfig): void {
@@ -115,21 +143,59 @@ export class Scheduler {
     this.sync();
   }
 
+  watchBar(viewerId: string, active: boolean): void {
+    const keptNetwork = this.keepsNetwork();
+    if (active) this.barViewers.add(viewerId);
+    else this.barViewers.delete(viewerId);
+    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork();
+    this.sync();
+  }
+
   historySnapshot(): MonitorHistory {
     return this.history.snapshot(this.deps.now());
   }
 
+  readInstant(): MonitorSample {
+    const now = this.deps.now();
+    const cpu = this.deps.readCpu();
+    const sample = this.buildSample(now, cpu, null);
+    this.sample = sample;
+    return sample;
+  }
+
   stop(): void {
-    this.stopTimer?.();
-    this.stopTimer = null;
-    this.period = 0;
+    this.clearIdleStop();
+    this.stopSampling();
+  }
+
+  scheduleIdleStop(): void {
+    if (this.cancelIdleStop || this.wantedPeriod() > 0) return;
+    const finish = () => {
+      this.cancelIdleStop = null;
+      if (this.wantedPeriod() > 0) return;
+      this.hasActivity = false;
+      this.source.idle();
+      this.forgetNetwork();
+      this.source.resetPrograms();
+    };
+    if (this.deps.after) {
+      this.cancelIdleStop = this.deps.after(finish, this.idleStopMs());
+    } else {
+      finish();
+    }
   }
 
   sync(): void {
     const period = this.wantedPeriod();
-    if (period === this.period && (period === 0) === (this.stopTimer === null)) return;
-    this.stop();
-    if (period === 0) return;
+    if (period === 0) {
+      this.stopSampling();
+      if (this.hasActivity) this.scheduleIdleStop();
+      return;
+    }
+    this.clearIdleStop();
+    this.hasActivity = true;
+    if (period === this.period && this.stopTimer !== null) return;
+    this.stopSampling();
     this.period = period;
     this.stopTimer = this.deps.every(() => {
       void this.tick();
@@ -145,18 +211,39 @@ export class Scheduler {
     return task;
   }
 
+  private idleStopMs(): number {
+    return this.deps.idleStopMs ?? IDLE_STOP_MS;
+  }
+
+  private stopSampling(): void {
+    this.stopTimer?.();
+    this.stopTimer = null;
+    this.period = 0;
+  }
+
+  private clearIdleStop(): void {
+    if (this.cancelIdleStop) {
+      this.cancelIdleStop();
+      this.cancelIdleStop = null;
+    }
+  }
+
   private wantedPeriod(): number {
     if (this.pageOpen) return PAGE_INTERVAL_MS;
-    if (this.barActive()) return Math.min(this.config.intervalMs, BACKGROUND_INTERVAL_MS);
-    return BACKGROUND_INTERVAL_MS;
+    if (this.barDisplayed()) return Math.min(this.config.intervalMs, BACKGROUND_INTERVAL_MS);
+    return this.recording() ? BACKGROUND_INTERVAL_MS : 0;
+  }
+
+  private recording(): boolean {
+    return this.connected || this.config.backgroundHistory;
   }
 
   private backgroundExtras(): boolean {
-    return this.config.backgroundHistory || this.source.cheapBackground;
+    return this.config.backgroundHistory || (this.connected && this.source.cheapBackground);
   }
 
   private keepsNetwork(): boolean {
-    return this.backgroundExtras() || this.barNetwork();
+    return this.backgroundExtras() || (this.barDisplayed() && this.barNetwork());
   }
 
   private due(key: Cadence, now: number, every: number): boolean {
@@ -165,9 +252,10 @@ export class Scheduler {
 
   private plan(now: number, force: boolean): Plan {
     const page = this.pageOpen;
-    const bar = this.barActive() && (force || this.due("bar", now, this.config.intervalMs));
-    const background = !page && (force || this.due("background", now, BACKGROUND_INTERVAL_MS));
-    return { page, bar: bar || (force && !page), background };
+    const barOn = this.barDisplayed();
+    const bar = barOn && (force || this.due("bar", now, this.config.intervalMs));
+    const background = !page && (barOn || this.recording()) && (force || this.due("background", now, BACKGROUND_INTERVAL_MS));
+    return { page, bar, background };
   }
 
   private async run(force: boolean): Promise<MonitorSample | null> {
@@ -177,6 +265,11 @@ export class Scheduler {
     if (plan.bar) this.last.bar = now;
     if (plan.background) this.last.background = now;
     const cpu = this.deps.readCpu();
+    if (force && (!this.sample || now - this.sample.takenAt >= this.idleStopMs())) {
+      const quick = this.buildSample(now, cpu, null);
+      this.sample = quick;
+      this.deps.publish(quick);
+    }
     const { source } = this;
     const jobs: Promise<void>[] = [];
     const read = <K extends keyof Readings>(key: K, task: () => Promise<Readings[K]>) => {
@@ -275,6 +368,8 @@ export class Scheduler {
 
   private forgetNetwork(): void {
     this.source.resetNetwork();
-    this.readings.network = this.features.network ? PENDING : UNSUPPORTED;
+    const next = this.features.network ? PENDING : UNSUPPORTED;
+    this.readings.network = next;
+    if (this.sample) this.sample = { ...this.sample, network: next };
   }
 }

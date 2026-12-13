@@ -18,7 +18,7 @@ function NetworkCell({ rates }: { rates: { down: string; up: string } }) {
 }
 
 export function CollapsedBar({ host }: { host: Context["host"] }) {
-  const { state, locale } = useSystemMonitor(host, false);
+  const { state, locale } = useSystemMonitor(host, "bar");
   const cells = barCells(state, locale);
   if (cells.length === 0) return null;
   return (

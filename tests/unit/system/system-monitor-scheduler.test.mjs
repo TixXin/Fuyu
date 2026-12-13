@@ -150,6 +150,7 @@ function setup(kind, config = {}, outputs = {}) {
         entry.live = false;
       };
     },
+    after: clock.after,
     readCpu: () => ({ percent: 12.5, cores: [10, 15], model: "Test CPU" }),
     readMemory: () => ({ totalBytes: 32 * 1024 ** 3, freeBytes: 8 * 1024 ** 3 }),
     info: () => ({ uptimeSec: 60, hostname: "test", arch: "x64" }),
@@ -172,8 +173,9 @@ const MAC_OUTPUTS = {
   [MAC_COMMANDS.ioreg[0]]: fixture("mac/ioreg-accelerator.txt"),
 };
 
-test("Windows: with the page closed and an empty bar only CPU is recorded every 5 s, and nothing is started", async () => {
+test("Windows: with the page closed and an empty bar only CPU is recorded every 5 s while a window is open, and nothing is started", async () => {
   const { exec, scheduler, live, step } = setup("windows", { showOnBar: false });
+  scheduler.setConnected(true);
   assert.deepEqual(live(), [5000]);
   for (let i = 0; i < 4; i += 1) await step(5000);
   assert.equal(exec.children.length, 0);
@@ -182,10 +184,15 @@ test("Windows: with the page closed and an empty bar only CPU is recorded every 
   assert.equal(points.length, 4);
   assert.deepEqual(points.slice(1).map((point, index) => point.at - points[index].at), [5000, 5000, 5000]);
   assert.ok(points.every((point) => point.cpu === 12.5 && point.down === null && point.gpu === null));
+  scheduler.setConnected(false);
+  assert.deepEqual(live(), []);
+  assert.equal(scheduler.historySnapshot().points.length, 4, "closing every window keeps what was recorded");
 });
 
 test("Windows: a bar with only CPU and memory never starts PowerShell or nvidia-smi", async () => {
   const { exec, live, step, scheduler } = setup("windows");
+  scheduler.setConnected(true);
+  scheduler.watchBar("bar-1", true);
   assert.deepEqual(live(), [DEFAULT_CONFIG.intervalMs]);
   for (let i = 0; i < 10; i += 1) await step(DEFAULT_CONFIG.intervalMs);
   assert.equal(exec.children.length, 0);
@@ -198,6 +205,7 @@ test("Windows: a bar with only CPU and memory never starts PowerShell or nvidia-
 
 test("Windows: the bar's CPU temperature starts the helper, the GPU temperature only nvidia-smi", async () => {
   const cpu = setup("windows", { barCpuTemperature: true });
+  cpu.scheduler.watchBar("bar-1", true);
   await cpu.step(2000);
   assert.equal(cpu.exec.children.length, 1);
   assert.equal(cpu.exec.children[0].file, HELPER_FILE);
@@ -205,6 +213,7 @@ test("Windows: the bar's CPU temperature starts the helper, the GPU temperature 
   assert.deepEqual(cpu.scheduler.sample.cpuTemperatureC, { status: "ok", value: 40.1 });
 
   const gpu = setup("windows", { barGpuTemperature: true }, { "nvidia-smi": fixture("windows/nvidia-smi.txt") });
+  gpu.scheduler.watchBar("bar-1", true);
   await gpu.step(2000);
   assert.equal(gpu.exec.children.length, 0);
   assert.equal(gpu.exec.runs.length, 1);
@@ -213,12 +222,14 @@ test("Windows: the bar's CPU temperature starts the helper, the GPU temperature 
 
 test("Windows: the bar's VRAM reads nvidia-smi alone, and only falls back to the helper without it", async () => {
   const nvidia = setup("windows", { barVram: true }, { "nvidia-smi": fixture("windows/nvidia-smi.txt") });
+  nvidia.scheduler.watchBar("bar-1", true);
   await nvidia.step(2000);
   assert.equal(nvidia.exec.children.length, 0);
   assert.equal(nvidia.scheduler.sample.gpu.value.memoryUsedBytes, 2148 * 1024 ** 2);
   assert.equal(nvidia.scheduler.barActive({ ...DEFAULT_CONFIG, barCpu: false, barMemory: false, barVram: true }), true);
 
   const other = setup("windows", { barVram: true });
+  other.scheduler.watchBar("bar-1", true);
   await other.step(2000);
   assert.equal(other.exec.children.length, 1);
   assert.deepEqual(other.exec.children[0].lines.map((line) => line.split(" ")[1]), ["gpu"]);
@@ -226,6 +237,7 @@ test("Windows: the bar's VRAM reads nvidia-smi alone, and only falls back to the
 
 test("Windows: the page starts one helper, which quits 60 s after the page closes", async () => {
   const { exec, scheduler, helper, live, clock } = setup("windows", { showOnBar: false });
+  scheduler.setConnected(true);
   scheduler.watch("page", true);
   assert.deepEqual(live(), [1000]);
   await scheduler.tick(true);
@@ -242,9 +254,9 @@ test("Windows: the page starts one helper, which quits 60 s after the page close
   scheduler.watch("page", false);
   assert.deepEqual(live(), [5000]);
   assert.equal(scheduler.history.size, recorded, "closing the page keeps the curve");
-  clock.advance(59_000);
+  clock.advance(58_000);
   assert.equal(helper.running, true);
-  clock.advance(1_500);
+  clock.advance(3_000);
   assert.equal(helper.running, false);
   assert.equal(exec.children[0].killed, true);
 });
@@ -281,8 +293,9 @@ test("Windows: a helper that stops answering is killed and retried, then rested 
   assert.deepEqual(await helper.request("net"), { received: 1000, sent: 100 });
 });
 
-test("macOS: the host records CPU, network and GPU every 5 s without the setting, and the page keeps them after it closes", async () => {
+test("macOS: records CPU, network and GPU every 5 s while a window is open, and the page keeps them after it closes", async () => {
   const { scheduler, live, step, exec } = setup("macos", { showOnBar: false }, MAC_OUTPUTS);
+  scheduler.setConnected(true);
   assert.deepEqual(live(), [5000]);
   for (let i = 0; i < 6; i += 1) await step(5000);
   const { points } = scheduler.historySnapshot();
@@ -305,9 +318,9 @@ test("macOS: the host records CPU, network and GPU every 5 s without the setting
   assert.equal(scheduler.historySnapshot().points[8].down, 0, "the network baseline survives the closed page");
 });
 
-test("Windows: network and GPU are recorded with the page closed only when background recording is ticked", async () => {
+test("Windows: network and GPU are recorded with the page closed only when background recording is ticked, even with every window closed", async () => {
   const outputs = { "nvidia-smi": fixture("windows/nvidia-smi.txt") };
-  const { scheduler, step, exec } = setup("windows", { showOnBar: false, backgroundHistory: true }, outputs);
+  const { scheduler, step, exec, clock } = setup("windows", { showOnBar: false, backgroundHistory: true }, outputs);
   for (let i = 0; i < 3; i += 1) await step(5000);
   assert.equal(exec.children.length, 1);
   assert.deepEqual([...new Set(exec.children[0].lines.map((line) => line.split(" ")[1]))], ["net"]);
@@ -320,8 +333,9 @@ test("Windows: network and GPU are recorded with the page closed only when backg
   await step(5000);
   assert.equal(exec.runs.length, runs);
   assert.equal(exec.children[0].lines.length, 3);
-  assert.equal(scheduler.historySnapshot().points.length, 4, "turning the setting off keeps what was recorded");
-  assert.equal(scheduler.historySnapshot().points[3].down, null);
+  assert.equal(scheduler.historySnapshot().points.length, 3, "turning the setting off stops sampling and keeps what was recorded");
+  clock.advance(16_000);
+  assert.equal(exec.children[0].killed, true);
 });
 
 test("macOS: the page reads memory, network, battery, programs and GPU; CPU temperature is unsupported", async () => {
@@ -348,6 +362,7 @@ test("macOS: the page reads memory, network, battery, programs and GPU; CPU temp
 test("Windows: the bar's network speed reads at the bar interval, and turning it off stops reading", async () => {
   const bar = { barCpu: false, barMemory: false, barNetwork: true };
   const { exec, scheduler, live, step, clock } = setup("windows", bar);
+  scheduler.watchBar("bar-1", true);
   let received = 0;
   exec.answer = (kind) => (kind === "net" ? { received: (received += 2 * 1024 ** 2), sent: 0 } : WINDOWS_ANSWERS[kind]?.());
   assert.deepEqual(live(), [DEFAULT_CONFIG.intervalMs]);
@@ -369,12 +384,13 @@ test("Windows: the bar's network speed reads at the bar interval, and turning it
   for (let i = 0; i < 3; i += 1) await step(5000);
   assert.equal(exec.children[0].lines.length, asked);
   assert.equal(scheduler.sample.network.status, "pending");
-  clock.advance(61_000);
+  clock.advance(16_000);
   assert.equal(exec.children[0].killed, true, "the helper quits once nothing needs it");
 });
 
 test("Windows: the network cell reads nothing while the whole bar is hidden", async () => {
-  const { exec, step } = setup("windows", { showOnBar: false, barNetwork: true });
+  const { exec, scheduler, step } = setup("windows", { showOnBar: false, barNetwork: true });
+  scheduler.watchBar("bar-1", true);
   for (let i = 0; i < 3; i += 1) await step(5000);
   assert.equal(exec.children.length, 0);
 });
