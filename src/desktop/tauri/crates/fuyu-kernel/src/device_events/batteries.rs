@@ -12,7 +12,7 @@ use super::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
-pub(crate) enum BatteryDeviceKind {
+pub enum BatteryDeviceKind {
     Audio(AudioKind),
     Peripheral(PeripheralKind),
 }
@@ -20,15 +20,15 @@ pub(crate) enum BatteryDeviceKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PeripheralBattery {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) kind: BatteryDeviceKind,
-    pub(crate) battery: u8,
+    pub id: String,
+    pub name: String,
+    pub kind: BatteryDeviceKind,
+    pub battery: u8,
 }
 
 static LATEST: Mutex<Option<Vec<PeripheralBattery>>> = Mutex::new(None);
 
-pub(crate) fn collect(outputs: &[Output], batteries: &HashMap<String, u8>, peripherals: &[Peripheral]) -> Vec<PeripheralBattery> {
+pub fn collect(outputs: &[Output], batteries: &HashMap<String, u8>, peripherals: &[Peripheral]) -> Vec<PeripheralBattery> {
     let mut found: Vec<PeripheralBattery> = Vec::new();
     let mut add = |id: &str, name: &str, kind: BatteryDeviceKind, battery: u8| {
         if found.iter().any(|seen| seen.id == id) {
@@ -57,22 +57,22 @@ fn hex_address(text: &str) -> Option<String> {
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn bluetooth_address(text: &str) -> Option<String> {
+pub fn bluetooth_address(text: &str) -> Option<String> {
     hex_address(&text.trim().replace([':', '-'], ""))
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn address_in_instance_id(instance_id: &str) -> Option<String> {
+pub fn address_in_instance_id(instance_id: &str) -> Option<String> {
     instance_id.split(['\\', '&', '_']).find_map(hex_address)
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn is_device_root(instance_id: &str) -> bool {
+pub fn is_device_root(instance_id: &str) -> bool {
     instance_id.split('\\').nth(1).is_some_and(|segment| segment.to_ascii_uppercase().starts_with("DEV_"))
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn kind_from_hid(name: &str, keyboard: bool, mouse: bool) -> Option<PeripheralKind> {
+pub fn kind_from_hid(name: &str, keyboard: bool, mouse: bool) -> Option<PeripheralKind> {
     match (keyboard, mouse) {
         (false, false) => None,
         (true, false) => Some(PeripheralKind::Keyboard),
@@ -87,7 +87,7 @@ pub(crate) fn kind_from_hid(name: &str, keyboard: bool, mouse: bool) -> Option<P
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn merge_peripherals(system: Vec<Peripheral>, gatt: Vec<Peripheral>) -> Vec<Peripheral> {
+pub fn merge_peripherals(system: Vec<Peripheral>, gatt: Vec<Peripheral>) -> Vec<Peripheral> {
     let mut merged: Vec<Peripheral> = Vec::new();
     for peripheral in system.into_iter().chain(gatt) {
         match merged.iter_mut().find(|known| known.device == peripheral.device) {
@@ -99,7 +99,7 @@ pub(crate) fn merge_peripherals(system: Vec<Peripheral>, gatt: Vec<Peripheral>) 
     merged
 }
 
-pub(crate) fn publish(list: &[PeripheralBattery]) -> bool {
+pub fn publish(list: &[PeripheralBattery]) -> bool {
     let mut latest = LATEST.lock().unwrap_or_else(PoisonError::into_inner);
     if latest.as_deref() == Some(list) {
         return false;
@@ -108,11 +108,11 @@ pub(crate) fn publish(list: &[PeripheralBattery]) -> bool {
     true
 }
 
-pub(crate) fn latest() -> Option<Vec<PeripheralBattery>> {
+pub fn latest() -> Option<Vec<PeripheralBattery>> {
     LATEST.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-pub(crate) struct Published;
+pub struct Published;
 
 impl Drop for Published {
     fn drop(&mut self) {

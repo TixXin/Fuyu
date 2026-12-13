@@ -9,6 +9,7 @@ pub mod caps_lock;
 pub mod commands;
 pub mod computer_control;
 pub mod custom_fonts;
+pub mod device_events;
 pub mod events;
 pub mod foundation;
 pub mod integration_health;

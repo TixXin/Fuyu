@@ -9,7 +9,7 @@ use std::{
 
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 
-use super::peripherals::{Peripheral, PeripheralKind};
+use fuyu_kernel::device_events::peripherals::{Peripheral, PeripheralKind};
 use hidpp::{Params, Reply};
 
 const LOGITECH: u16 = 0x046D;

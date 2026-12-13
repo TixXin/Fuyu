@@ -5,26 +5,26 @@ use serde::Serialize;
 use super::tracker::{note_low, warn_low, DeviceAlert};
 
 const BATTERY_WAIT_POLLS: u32 = 2;
-pub(crate) const QUIET_RECONNECT_POLLS: u64 = 40;
+pub const QUIET_RECONNECT_POLLS: u64 = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum PeripheralKind {
+pub enum PeripheralKind {
     Mouse,
     Keyboard,
     Trackpad,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Peripheral {
-    pub(crate) device: String,
-    pub(crate) name: String,
-    pub(crate) kind: PeripheralKind,
-    pub(crate) battery: Option<u8>,
+pub struct Peripheral {
+    pub device: String,
+    pub name: String,
+    pub kind: PeripheralKind,
+    pub battery: Option<u8>,
 }
 
 #[cfg(any(target_os = "macos", test))]
-pub(crate) fn kind_from_minor_type(minor_type: &str) -> Option<PeripheralKind> {
+pub fn kind_from_minor_type(minor_type: &str) -> Option<PeripheralKind> {
     let minor_type = minor_type.to_ascii_lowercase();
     if minor_type.contains("trackpad") || minor_type.contains("touchpad") {
         Some(PeripheralKind::Trackpad)
@@ -38,7 +38,7 @@ pub(crate) fn kind_from_minor_type(minor_type: &str) -> Option<PeripheralKind> {
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn kind_from_appearance(appearance: u16) -> Option<PeripheralKind> {
+pub fn kind_from_appearance(appearance: u16) -> Option<PeripheralKind> {
     const HUMAN_INTERFACE_DEVICE: u16 = 0x0F;
     if appearance >> 6 != HUMAN_INTERFACE_DEVICE {
         return None;
@@ -58,7 +58,7 @@ struct Present {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct PeripheralTracker {
+pub struct PeripheralTracker {
     poll: u64,
     started: bool,
     present: HashMap<String, Present>,
@@ -67,7 +67,7 @@ pub(crate) struct PeripheralTracker {
 }
 
 impl PeripheralTracker {
-    pub(crate) fn update(&mut self, peripherals: Vec<Peripheral>) -> Vec<DeviceAlert> {
+    pub fn update(&mut self, peripherals: Vec<Peripheral>) -> Vec<DeviceAlert> {
         self.poll += 1;
         let first = !std::mem::replace(&mut self.started, true);
         let poll = self.poll;

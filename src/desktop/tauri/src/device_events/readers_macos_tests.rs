@@ -4,7 +4,7 @@ use super::{
     access_readings, add_access_batteries, bluetooth::ConnectedDevice, classify, hid_reading, merge_peripherals,
     AudioKind, AudioOutput, BleBattery, ClassicBattery, ClassicKind, DeviceThread, HidBattery, Reading, Transport,
 };
-use crate::device_events::peripherals::{Peripheral, PeripheralKind};
+use fuyu_kernel::device_events::peripherals::{Peripheral, PeripheralKind};
 
 fn output(uid: &str, transport: Transport, has_input: bool) -> AudioOutput {
     AudioOutput {

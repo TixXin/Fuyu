@@ -6,11 +6,11 @@ use super::peripherals::PeripheralKind;
 
 const LOW_BATTERY: [u8; 2] = [20, 10];
 const RECHARGED: u8 = 30;
-pub(crate) const BATTERY_WAIT_POLLS: u32 = 3;
+pub const BATTERY_WAIT_POLLS: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum AudioKind {
+pub enum AudioKind {
     Headphones,
     Headset,
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -18,17 +18,17 @@ pub(crate) enum AudioKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Output {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) kind: AudioKind,
-    pub(crate) device: String,
-    pub(crate) bluetooth: bool,
+pub struct Output {
+    pub id: String,
+    pub name: String,
+    pub kind: AudioKind,
+    pub device: String,
+    pub bluetooth: bool,
 }
 
 impl Output {
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn classify(id: String, name: String, form_factor: u32, enumerator: &str, device: Option<String>) -> Option<Self> {
+    pub fn classify(id: String, name: String, form_factor: u32, enumerator: &str, device: Option<String>) -> Option<Self> {
         let bluetooth = enumerator.starts_with("BTH");
         let kind = match form_factor {
             3 => AudioKind::Headphones,
@@ -43,7 +43,7 @@ impl Output {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
-pub(crate) enum DeviceAlert {
+pub enum DeviceAlert {
     #[serde(rename_all = "camelCase")]
     AudioConnected { name: String, device: AudioKind, battery: Option<u8> },
     #[serde(rename_all = "camelCase")]
@@ -59,18 +59,18 @@ pub(crate) enum DeviceAlert {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct OutputTracker {
+pub struct OutputTracker {
     known: Option<Vec<Output>>,
     waiting: Vec<(Output, u32)>,
     warned: HashMap<String, u8>,
 }
 
 impl OutputTracker {
-    pub(crate) fn wants_batteries(&self) -> bool {
+    pub fn wants_batteries(&self) -> bool {
         !self.waiting.is_empty()
     }
 
-    pub(crate) fn update(&mut self, outputs: Vec<Output>, batteries: &HashMap<String, u8>) -> Vec<DeviceAlert> {
+    pub fn update(&mut self, outputs: Vec<Output>, batteries: &HashMap<String, u8>) -> Vec<DeviceAlert> {
         let mut alerts = Vec::new();
         let Some(known) = self.known.replace(outputs.clone()) else {
             for output in &outputs {
@@ -134,13 +134,13 @@ impl OutputTracker {
     }
 }
 
-pub(super) fn note_low(warned: &mut HashMap<String, u8>, device: &str, battery: u8) {
+pub fn note_low(warned: &mut HashMap<String, u8>, device: &str, battery: u8) {
     if let Some(level) = LOW_BATTERY.iter().copied().filter(|&level| battery <= level).min() {
         warned.insert(device.to_string(), level);
     }
 }
 
-pub(super) fn warn_low(warned: &mut HashMap<String, u8>, device: &str, battery: u8) -> bool {
+pub fn warn_low(warned: &mut HashMap<String, u8>, device: &str, battery: u8) -> bool {
     let before = warned.get(device).copied().unwrap_or(u8::MAX);
     if battery >= RECHARGED {
         warned.remove(device);
@@ -154,12 +154,12 @@ pub(super) fn warn_low(warned: &mut HashMap<String, u8>, device: &str, battery: 
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct PowerTracker {
+pub struct PowerTracker {
     plugged_in: Option<bool>,
 }
 
 impl PowerTracker {
-    pub(crate) fn update(&mut self, plugged_in: Option<bool>, battery: Option<u8>) -> Option<DeviceAlert> {
+    pub fn update(&mut self, plugged_in: Option<bool>, battery: Option<u8>) -> Option<DeviceAlert> {
         let now = plugged_in?;
         let before = self.plugged_in.replace(now)?;
         match (before, now) {

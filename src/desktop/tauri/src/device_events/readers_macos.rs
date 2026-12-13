@@ -9,7 +9,7 @@ use crate::macos::{
     power,
 };
 
-use super::{
+use fuyu_kernel::device_events::{
     peripherals::{kind_from_minor_type, Peripheral, PeripheralKind},
     tracker::{AudioKind, Output},
 };
