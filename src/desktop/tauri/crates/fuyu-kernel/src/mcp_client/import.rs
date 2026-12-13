@@ -3,17 +3,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use fuyu_base::user_error::UserError;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::store::{McpFieldInput, McpServerInput, McpTransport, Store};
-use crate::plugin_kernel::secrets::Vault;
-use crate::user_error::UserError;
+use super::store::{McpFieldInput, McpServerInput, McpTransport, Store, Vault};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Candidate {
-    pub(crate) source: &'static str,
-    pub(crate) input: McpServerInput,
+pub struct Candidate {
+    pub source: &'static str,
+    pub input: McpServerInput,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -85,7 +84,7 @@ fn from_json_entry(source: &'static str, name: &str, entry: &Map<String, Value>)
     Some(Candidate { source, input })
 }
 
-pub(crate) fn parse_json_config(source: &'static str, text: &str) -> (Vec<Candidate>, Vec<String>) {
+pub fn parse_json_config(source: &'static str, text: &str) -> (Vec<Candidate>, Vec<String>) {
     let Ok(root) = serde_json::from_str::<Value>(text) else {
         return (Vec::new(), Vec::new());
     };
@@ -110,7 +109,7 @@ fn toml_pairs(value: Option<&toml::Value>) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-pub(crate) fn parse_codex_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> (Vec<Candidate>, Vec<String>) {
+pub fn parse_codex_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> (Vec<Candidate>, Vec<String>) {
     let Ok(root) = text.parse::<toml::Table>() else {
         return (Vec::new(), Vec::new());
     };
@@ -178,7 +177,7 @@ fn config_paths(home: &Path, codex_home: Option<PathBuf>) -> [(&'static str, Pat
     ]
 }
 
-pub(crate) fn collect(home: &Path, codex_home: Option<PathBuf>, env: &dyn Fn(&str) -> Option<String>) -> (Vec<Candidate>, Vec<String>, Vec<String>) {
+pub fn collect(home: &Path, codex_home: Option<PathBuf>, env: &dyn Fn(&str) -> Option<String>) -> (Vec<Candidate>, Vec<String>, Vec<String>) {
     let mut candidates = Vec::new();
     let mut skipped = Vec::new();
     let mut sources = Vec::new();
@@ -196,7 +195,7 @@ pub(crate) fn collect(home: &Path, codex_home: Option<PathBuf>, env: &dyn Fn(&st
     (candidates, skipped, sources)
 }
 
-pub(crate) fn apply(store: &mut Store, vault: &dyn Vault, candidates: Vec<Candidate>, mut skipped: Vec<String>, sources: Vec<String>) -> Result<McpImportResult, UserError> {
+pub fn apply(store: &mut Store, vault: &dyn Vault, candidates: Vec<Candidate>, mut skipped: Vec<String>, sources: Vec<String>) -> Result<McpImportResult, UserError> {
     let mut added = Vec::new();
     for Candidate { source, input } in candidates {
         let name = input.name.clone();

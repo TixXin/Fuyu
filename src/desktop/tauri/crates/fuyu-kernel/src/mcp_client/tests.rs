@@ -1,9 +1,8 @@
 use std::{cell::RefCell, collections::BTreeMap, fs, path::PathBuf};
 
-use super::host::{connection, usable_servers};
 use super::import::{apply, collect, parse_codex_config, parse_json_config};
-use super::store::{McpAuditEntry, McpAuditOutcome, McpFieldInput, McpServerInput, McpTransport, Store, VAULT_SERVICE};
-use crate::plugin_kernel::secrets::Vault;
+use super::store::{McpAuditEntry, McpAuditOutcome, McpFieldInput, McpServerInput, McpTransport, Store, Vault, VAULT_SERVICE};
+use super::{connection, usable_servers};
 
 #[derive(Default)]
 struct MemoryVault {
@@ -101,7 +100,7 @@ fn editing_keeps_a_secret_left_blank_and_drops_one_removed_or_made_plain() {
     edit.id = Some(id.clone());
     assert_eq!(store.save_server(&vault, edit, None).unwrap(), id);
     assert_eq!(vault.names(), vec!["notes/env/A_KEY".to_owned()]);
-    assert_eq!(vault.get(&crate::dev_lane::service(VAULT_SERVICE), "notes/env/A_KEY").unwrap().as_deref(), Some("one"));
+    assert_eq!(vault.get(VAULT_SERVICE, "notes/env/A_KEY").unwrap().as_deref(), Some("one"));
     assert_eq!(store.views()[0].name, "Notes renamed");
     let missing = store.save_server(&vault, stdio("Other", vec![field("C_KEY", None, true)]), None).unwrap_err();
     assert_eq!(missing.code(), "mcp.secretMissing");

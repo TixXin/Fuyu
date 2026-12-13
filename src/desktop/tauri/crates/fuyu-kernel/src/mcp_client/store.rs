@@ -2,15 +2,15 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
+use fuyu_base::user_error::{credential, UserError};
+use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 
-use crate::plugin_kernel::secrets::Vault;
-use crate::user_error::{credential, UserError};
-
-pub(crate) const FILE_NAME: &str = "mcp-servers.json";
-pub(crate) const VAULT_SERVICE: &str = "com.tixxin.fuyu.mcp";
+pub const FILE_NAME: &str = "mcp-servers.json";
+pub const VAULT_SERVICE: &str = "com.tixxin.fuyu.mcp";
 const FILE_VERSION: u32 = 1;
 const MAX_SERVERS: usize = 64;
 const MAX_FIELDS: usize = 32;
@@ -21,8 +21,59 @@ const MAX_VALUE: usize = 8192;
 const MAX_ID: usize = 40;
 const AUDIT_LIMIT: usize = 200;
 
+pub trait Vault {
+    fn get(&self, service: &str, name: &str) -> Result<Option<String>, String>;
+    fn set(&self, service: &str, name: &str, value: &str) -> Result<(), String>;
+    fn delete(&self, service: &str, name: &str) -> Result<(), String>;
+}
+
+pub struct SystemVault;
+
+impl Vault for SystemVault {
+    fn get(&self, service: &str, name: &str) -> Result<Option<String>, String> {
+        match Entry::new(service, name).map_err(|error| error.to_string())?.get_password() {
+            Ok(value) => Ok(Some(value)),
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    fn set(&self, service: &str, name: &str, value: &str) -> Result<(), String> {
+        Entry::new(service, name).and_then(|entry| entry.set_password(value)).map_err(|error| error.to_string())
+    }
+
+    fn delete(&self, service: &str, name: &str) -> Result<(), String> {
+        match Entry::new(service, name).map_err(|error| error.to_string())?.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+}
+
+pub fn unix_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
+}
+
+pub fn valid_plugin_id(id: &str) -> bool {
+    if id.is_empty() || id.len() > 214 {
+        return false;
+    }
+    let parts: Vec<&str> = id.split('/').collect();
+    let shaped = parts.len() == 1 || (parts.len() == 2 && parts[0].starts_with('@'));
+    shaped
+        && parts.iter().all(|part| {
+            !part.is_empty()
+                && *part != "."
+                && *part != ".."
+                && part.chars().all(|ch| ch.is_ascii_alphanumeric() || "@._-".contains(ch))
+        })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum McpTransport {
     Stdio,
@@ -30,7 +81,7 @@ pub enum McpTransport {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FieldKind {
+pub enum FieldKind {
     Env,
     Header,
 }
@@ -46,36 +97,36 @@ impl FieldKind {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct StoredField {
-    pub(crate) name: String,
+pub struct StoredField {
+    pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) value: Option<String>,
+    pub value: Option<String>,
     #[serde(default)]
-    pub(crate) secret: bool,
+    pub secret: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct StoredServer {
-    pub(crate) id: String,
-    pub(crate) name: String,
+pub struct StoredServer {
+    pub id: String,
+    pub name: String,
     #[serde(default)]
-    pub(crate) enabled: bool,
-    pub(crate) transport: McpTransport,
+    pub enabled: bool,
+    pub transport: McpTransport,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) command: Option<String>,
+    pub command: Option<String>,
     #[serde(default)]
-    pub(crate) args: Vec<String>,
+    pub args: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) cwd: Option<String>,
+    pub cwd: Option<String>,
     #[serde(default)]
-    pub(crate) env: Vec<StoredField>,
+    pub env: Vec<StoredField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) url: Option<String>,
+    pub url: Option<String>,
     #[serde(default)]
-    pub(crate) headers: Vec<StoredField>,
+    pub headers: Vec<StoredField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) source: Option<String>,
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -147,7 +198,7 @@ pub struct McpServerView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum McpAuditOutcome {
     Succeeded,
@@ -167,8 +218,9 @@ pub struct McpAuditEntry {
     pub outcome: McpAuditOutcome,
 }
 
-pub(crate) struct Store {
+pub struct Store {
     path: PathBuf,
+    vault_service: String,
     file: StoredFile,
     audit: VecDeque<McpAuditEntry>,
 }
@@ -190,11 +242,11 @@ fn valid_header_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(ch))
 }
 
-pub(crate) fn valid_http_url(url: &str) -> bool {
+pub fn valid_http_url(url: &str) -> bool {
     reqwest::Url::parse(url).is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some())
 }
 
-pub(crate) fn slug(name: &str) -> String {
+pub fn slug(name: &str) -> String {
     let mut out = String::new();
     for ch in name.chars().flat_map(char::to_lowercase) {
         if ch.is_ascii_alphanumeric() {
@@ -239,13 +291,17 @@ fn check_fields(kind: FieldKind, fields: &[McpFieldInput]) -> Result<(), UserErr
 }
 
 impl Store {
-    pub(crate) fn load(path: PathBuf) -> Self {
+    pub fn load(path: PathBuf) -> Self {
+        Self::load_with_service(path, VAULT_SERVICE.to_owned())
+    }
+
+    pub fn load_with_service(path: PathBuf, vault_service: String) -> Self {
         let file = fs::read_to_string(&path)
             .ok()
             .and_then(|raw| serde_json::from_str::<StoredFile>(&raw).ok())
             .filter(|file| file.version == FILE_VERSION)
             .unwrap_or(StoredFile { version: FILE_VERSION, ..StoredFile::default() });
-        Self { path, file, audit: VecDeque::new() }
+        Self { path, vault_service, file, audit: VecDeque::new() }
     }
 
     fn save(&self) -> Result<(), UserError> {
@@ -256,10 +312,10 @@ impl Store {
             fs::create_dir_all(parent).map_err(|error| write_error(&error))?;
         }
         let body = serde_json::to_vec_pretty(&self.file).map_err(|error| write_error(&error))?;
-        crate::fs_write::replace_file(&self.path, &body).map_err(|error| write_error(&error))
+        fuyu_base::fs_write::replace_file(&self.path, &body).map_err(|error| write_error(&error))
     }
 
-    pub(crate) fn server(&self, id: &str) -> Option<&StoredServer> {
+    pub fn server(&self, id: &str) -> Option<&StoredServer> {
         self.file.servers.iter().find(|server| server.id == id)
     }
 
@@ -267,7 +323,7 @@ impl Store {
         self.file.grants.iter().filter(|(_, servers)| servers.contains(id)).map(|(plugin, _)| plugin.clone()).collect()
     }
 
-    pub(crate) fn views(&self) -> Vec<McpServerView> {
+    pub fn views(&self) -> Vec<McpServerView> {
         self.file
             .servers
             .iter()
@@ -306,7 +362,7 @@ impl Store {
         }
     }
 
-    pub(crate) fn save_server(&mut self, vault: &dyn Vault, input: McpServerInput, source: Option<String>) -> Result<String, UserError> {
+    pub fn save_server(&mut self, vault: &dyn Vault, input: McpServerInput, source: Option<String>) -> Result<String, UserError> {
         let name = input.name.trim().to_owned();
         if name.is_empty() || name.chars().count() > MAX_NAME || has_control(&name) {
             return Err(UserError::new("mcp.name", "The server name must be 1-64 characters."));
@@ -361,7 +417,6 @@ impl Store {
     }
 
     fn apply_fields(&self, vault: &dyn Vault, id: &str, kind: FieldKind, input: &[McpFieldInput], old: Option<&[StoredField]>) -> Result<Vec<StoredField>, UserError> {
-        let service = crate::dev_lane::service(VAULT_SERVICE);
         let old = old.unwrap_or(&[]);
         let mut fields = Vec::new();
         for field in input {
@@ -370,7 +425,7 @@ impl Store {
             let was_secret = old.iter().any(|item| item.name == name && item.secret);
             if field.secret {
                 match given {
-                    Some(value) => vault.set(&service, &vault_name(id, kind, &name), &value).map_err(credential::save)?,
+                    Some(value) => vault.set(&self.vault_service, &vault_name(id, kind, &name), &value).map_err(credential::save)?,
                     None if was_secret => {}
                     None => return Err(UserError::new("mcp.secretMissing", "A secret needs a value.").arg("name", name)),
                 }
@@ -381,20 +436,19 @@ impl Store {
         }
         for item in old.iter().filter(|item| item.secret) {
             if !fields.iter().any(|field| field.secret && field.name == item.name) {
-                vault.delete(&service, &vault_name(id, kind, &item.name)).map_err(credential::delete)?;
+                vault.delete(&self.vault_service, &vault_name(id, kind, &item.name)).map_err(credential::delete)?;
             }
         }
         Ok(fields)
     }
 
-    pub(crate) fn delete_server(&mut self, vault: &dyn Vault, id: &str) -> Result<(), UserError> {
+    pub fn delete_server(&mut self, vault: &dyn Vault, id: &str) -> Result<(), UserError> {
         let Some(server) = self.server(id).cloned() else {
             return Err(UserError::new("mcp.notFound", "That MCP server is no longer there."));
         };
-        let service = crate::dev_lane::service(VAULT_SERVICE);
         for (kind, fields) in [(FieldKind::Env, &server.env), (FieldKind::Header, &server.headers)] {
             for field in fields.iter().filter(|field| field.secret) {
-                vault.delete(&service, &vault_name(id, kind, &field.name)).map_err(credential::delete)?;
+                vault.delete(&self.vault_service, &vault_name(id, kind, &field.name)).map_err(credential::delete)?;
             }
         }
         self.file.servers.retain(|item| item.id != id);
@@ -405,8 +459,8 @@ impl Store {
         self.save()
     }
 
-    pub(crate) fn set_grant(&mut self, plugin_id: &str, server_id: &str, granted: bool) -> Result<(), UserError> {
-        if !crate::plugin_kernel::system_control_grants::valid_plugin_id(plugin_id) {
+    pub fn set_grant(&mut self, plugin_id: &str, server_id: &str, granted: bool) -> Result<(), UserError> {
+        if !valid_plugin_id(plugin_id) {
             return Err(UserError::new("mcp.pluginId", "That is not a plugin id."));
         }
         if self.server(server_id).is_none() {
@@ -423,7 +477,7 @@ impl Store {
         self.save()
     }
 
-    pub(crate) fn clear_grants(&mut self, plugin_id: &str) -> Result<bool, UserError> {
+    pub fn clear_grants(&mut self, plugin_id: &str) -> Result<bool, UserError> {
         if self.file.grants.remove(plugin_id).is_none() {
             return Ok(false);
         }
@@ -431,13 +485,12 @@ impl Store {
         Ok(true)
     }
 
-    pub(crate) fn usable(&self, plugin_id: &str) -> Vec<&StoredServer> {
+    pub fn usable(&self, plugin_id: &str) -> Vec<&StoredServer> {
         let granted = self.file.grants.get(plugin_id);
         self.file.servers.iter().filter(|server| server.enabled && granted.is_some_and(|set| set.contains(&server.id))).collect()
     }
 
-    pub(crate) fn field_values(&self, vault: &dyn Vault, server: &StoredServer, kind: FieldKind) -> Result<BTreeMap<String, String>, UserError> {
-        let service = crate::dev_lane::service(VAULT_SERVICE);
+    pub fn field_values(&self, vault: &dyn Vault, server: &StoredServer, kind: FieldKind) -> Result<BTreeMap<String, String>, UserError> {
         let fields = match kind {
             FieldKind::Env => &server.env,
             FieldKind::Header => &server.headers,
@@ -445,7 +498,7 @@ impl Store {
         let mut values = BTreeMap::new();
         for field in fields {
             let value = if field.secret {
-                vault.get(&service, &vault_name(&server.id, kind, &field.name)).map_err(credential::read)?.unwrap_or_default()
+                vault.get(&self.vault_service, &vault_name(&server.id, kind, &field.name)).map_err(credential::read)?.unwrap_or_default()
             } else {
                 field.value.clone().unwrap_or_default()
             };
@@ -454,16 +507,16 @@ impl Store {
         Ok(values)
     }
 
-    pub(crate) fn record(&mut self, entry: McpAuditEntry) {
+    pub fn record(&mut self, entry: McpAuditEntry) {
         self.audit.push_front(entry);
         self.audit.truncate(AUDIT_LIMIT);
     }
 
-    pub(crate) fn audit(&self, plugin_id: Option<&str>) -> Vec<McpAuditEntry> {
+    pub fn audit(&self, plugin_id: Option<&str>) -> Vec<McpAuditEntry> {
         self.audit.iter().filter(|entry| plugin_id.is_none_or(|id| entry.plugin_id == id)).cloned().collect()
     }
 
-    pub(crate) fn has_same(&self, transport: McpTransport, command: Option<&str>, args: &[String], url: Option<&str>) -> bool {
+    pub fn has_same(&self, transport: McpTransport, command: Option<&str>, args: &[String], url: Option<&str>) -> bool {
         self.file.servers.iter().any(|server| server.transport == transport && server.command.as_deref() == command && server.args == args && server.url.as_deref() == url)
     }
 }
