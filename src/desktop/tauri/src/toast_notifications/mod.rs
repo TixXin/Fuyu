@@ -1,17 +1,15 @@
 #[cfg(windows)]
 mod access;
-mod cache;
 #[cfg(windows)]
 mod poller;
-mod router;
 
-#[cfg(test)]
-mod tests;
+#[cfg(windows)]
+use fuyu_kernel::toast_notifications::{cache, router};
 
 #[allow(unused_imports)]
-pub(crate) use cache::ToastApp;
-#[allow(unused_imports)]
-pub(crate) use router::{PollBatch, Subscription, ToastItem, ToastMatcher, ToastPoll};
+pub(crate) use fuyu_kernel::toast_notifications::{
+    PollBatch, Subscription, ToastApp, ToastItem, ToastMatcher, ToastPoll,
+};
 
 #[cfg(windows)]
 use std::{
@@ -24,7 +22,7 @@ use std::{
 
 #[cfg(windows)]
 use crate::{
-    plugin_kernel::{builtins::Background, worker::Worker},
+    plugin_kernel::worker::Worker,
     user_error::UserError,
 };
 #[cfg(windows)]

@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 import { islandFailure, islandRefusal, setLocalIslandControl } from "../../features/plugin-kernel/islandControl";
-import { ownIslandPage, showsOwnIslandPage } from "../../features/plugin-kernel/islandPageRequest";
+import { islandClientSettled, subscribeIslandClients } from "../../features/plugin-kernel/islandClients";
+import { showsOwnIslandPage } from "../../features/plugin-kernel/islandPageRequest";
+import { whenOwnIslandPage, type OwnPageSource } from "../../features/plugin-kernel/ownPageWait";
 import { takeIslandClickFocus } from "./api";
 import { pageSlot } from "./slots/pageSlot";
 import type { IslandMode, IslandPage } from "./types";
-import { showIfHidden } from "./usePluginPageRequests";
+import { showIfHidden } from "./showIfHidden";
 
 const BUILTIN_TARGET_TO_PAGE: Readonly<Record<string, IslandPage>> = {
   todo: "todo",
@@ -13,6 +15,19 @@ const BUILTIN_TARGET_TO_PAGE: Readonly<Record<string, IslandPage>> = {
   agent: "agents",
   music: "music",
   search: "search",
+};
+
+const ownPages: OwnPageSource = {
+  pages: () => pageSlot.items(),
+  settled: islandClientSettled,
+  subscribe: (listener) => {
+    const stopPages = pageSlot.registry.subscribe(listener);
+    const stopClients = subscribeIslandClients(listener);
+    return () => {
+      stopPages();
+      stopClients();
+    };
+  },
 };
 
 type IslandControlState = {
@@ -33,7 +48,7 @@ export function usePluginIslandControl(state: IslandControlState) {
     () =>
       setLocalIslandControl({
         open: async (plugin, page) => {
-          const found = ownIslandPage(plugin, page, pageSlot.items());
+          const found = await whenOwnIslandPage(plugin, page, ownPages);
           if ("refusal" in found) throw islandRefusal(found.refusal, plugin, page);
           await showIfHidden();
           latest.current.openEnabledPage(found.page);

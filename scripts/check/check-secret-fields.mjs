@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const SCAN_ROOT = "src/desktop/tauri/src";
+export const SCAN_ROOTS = ["src/desktop/tauri/src", ...["fuyu-base", "fuyu-kernel", "fuyu-platform", "plugin-base"].map((name) => `src/desktop/tauri/crates/${name}/src`)];
 export const SECRET_WORDS = [
   ["token"],
   ["secret"],
@@ -252,12 +252,12 @@ export function compare(found, allowlist) {
   return errors;
 }
 
-function rustFiles(directory, root) {
+export function rustFiles(directory, root) {
   const files = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...rustFiles(path, root));
-    else if (entry.name.endsWith(".rs") && entry.name !== "tests.rs") files.push(relative(root, path).split(sep).join("/"));
+    else if (entry.name.endsWith(".rs") && !/(?:^|_)tests\.rs$/.test(entry.name)) files.push(relative(root, path).split(sep).join("/"));
   }
   return files.sort();
 }
@@ -266,7 +266,7 @@ function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const allowlist = JSON.parse(readFileSync(join(root, "scripts", "check", "secret-fields-allowlist.json"), "utf8")).entries;
   const found = [];
-  for (const file of rustFiles(join(root, SCAN_ROOT), root)) {
+  for (const file of SCAN_ROOTS.flatMap((folder) => rustFiles(join(root, folder), root))) {
     for (const finding of findSecretFields(readFileSync(join(root, file), "utf8"))) found.push({ file, ...finding });
   }
   if (process.argv.includes("--list")) {

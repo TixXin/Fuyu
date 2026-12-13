@@ -1,24 +1,15 @@
-mod state;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(test)]
-mod tests;
-
 use tauri::AppHandle;
 
-pub use state::AppNoticesState;
+#[cfg(windows)]
+use fuyu_kernel::app_notices::state;
+#[allow(unused_imports)]
+pub(crate) use fuyu_kernel::app_notices::{ARRIVED_EVENT, CHANGED_EVENT, LISTENER, PLUGIN_ID};
+pub use fuyu_kernel::app_notices::AppNoticesState;
 
 use crate::user_error::UserError;
-
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const PLUGIN_ID: &str = "app-notices";
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const LISTENER: &str = "listener";
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const ARRIVED_EVENT: &str = "app-notices-arrived";
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const CHANGED_EVENT: &str = "app-notices-changed";
 
 pub fn init(app: &AppHandle) {
     #[cfg(windows)]

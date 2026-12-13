@@ -1,36 +1,7 @@
-use std::{
-    sync::{Mutex, PoisonError},
-    time::Duration,
-};
+use std::sync::{Mutex, PoisonError};
 
+use fuyu_kernel::dev_lane::beside::{is_stage, steps_aside, Installed, Rect};
 use tauri::WebviewWindow;
-
-pub(super) const LOOK_EVERY: Duration = Duration::from_secs(3);
-const WIDTH_TOLERANCE: f64 = 2.0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Rect {
-    pub(super) left: i32,
-    pub(super) top: i32,
-    pub(super) width: i32,
-    pub(super) height: i32,
-}
-
-impl Rect {
-    fn overlaps(&self, other: &Rect) -> bool {
-        self.left < other.left + other.width
-            && other.left < self.left + self.width
-            && self.top < other.top + other.height
-            && other.top < self.top + self.height
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum Installed {
-    Absent,
-    Hidden,
-    Shown(Vec<Rect>),
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Stage {
@@ -44,18 +15,6 @@ struct Seen {
 }
 
 static SEEN: Mutex<Seen> = Mutex::new(Seen { stage: None, installed: None });
-
-pub(super) fn steps_aside(installed: &Installed, centred: &Rect) -> bool {
-    match installed {
-        Installed::Absent => false,
-        Installed::Hidden => true,
-        Installed::Shown(stages) => stages.iter().any(|stage| stage.overlaps(centred)),
-    }
-}
-
-pub(super) fn is_stage(width: i32, scale: f64, logical_width: f64) -> bool {
-    scale > 0.0 && (f64::from(width) / scale - logical_width).abs() <= WIDTH_TOLERANCE
-}
 
 pub(super) fn decide(centred: Rect, scale: f64) -> bool {
     let logical_width = if scale > 0.0 { f64::from(centred.width) / scale } else { f64::from(centred.width) };
@@ -141,45 +100,4 @@ fn shown_windows(pid: u32) -> Vec<(Rect, f64)> {
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn shown_windows(_pid: u32) -> Vec<(Rect, f64)> {
     Vec::new()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{is_stage, steps_aside, Installed, Rect};
-
-    const CENTRED: Rect = Rect { left: 870, top: 0, width: 820, height: 460 };
-
-    #[test]
-    fn with_no_installed_island_the_preview_stays_in_the_middle() {
-        assert!(!steps_aside(&Installed::Absent, &CENTRED));
-    }
-
-    #[test]
-    fn an_installed_island_in_the_same_spot_sends_the_preview_aside() {
-        assert!(steps_aside(&Installed::Shown(vec![CENTRED]), &CENTRED));
-        let nudged = Rect { left: 1200, top: 30, ..CENTRED };
-        assert!(steps_aside(&Installed::Shown(vec![nudged]), &CENTRED));
-    }
-
-    #[test]
-    fn an_installed_island_elsewhere_leaves_the_middle_free() {
-        let other_monitor = Rect { left: -1690, ..CENTRED };
-        let lower = Rect { top: 600, ..CENTRED };
-        let touching = Rect { left: CENTRED.left + CENTRED.width, ..CENTRED };
-        assert!(!steps_aside(&Installed::Shown(vec![other_monitor, lower, touching]), &CENTRED));
-    }
-
-    #[test]
-    fn an_installed_island_that_runs_unseen_still_sends_the_preview_aside() {
-        assert!(steps_aside(&Installed::Hidden, &CENTRED));
-    }
-
-    #[test]
-    fn only_a_stage_wide_window_counts_as_the_installed_island() {
-        assert!(is_stage(820, 1.0, 820.0));
-        assert!(is_stage(1230, 1.5, 820.0));
-        assert!(is_stage(1641, 2.0, 820.0));
-        assert!(!is_stage(1100, 1.0, 820.0));
-        assert!(!is_stage(820, 0.0, 820.0));
-    }
 }

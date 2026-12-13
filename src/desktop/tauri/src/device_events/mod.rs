@@ -1,9 +1,6 @@
 #[cfg_attr(target_os = "macos", path = "readers_macos.rs")]
 mod readers;
-mod batteries;
 mod logitech;
-mod peripherals;
-mod tracker;
 
 use std::{
     collections::HashMap,
@@ -18,11 +15,13 @@ use crate::plugin_kernel::{
     worker::{Stop, Worker},
 };
 use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
-use batteries::{collect, latest, publish, Published};
-pub use batteries::PeripheralBattery;
-use peripherals::{Peripheral, PeripheralTracker};
+use fuyu_kernel::device_events::{
+    batteries::{collect, latest, publish, Published},
+    peripherals::{Peripheral, PeripheralTracker},
+    tracker::{DeviceAlert, OutputTracker, PowerTracker},
+};
+pub use fuyu_kernel::device_events::batteries::PeripheralBattery;
 use readers::{power_source, read_batteries, read_outputs, read_peripherals, start_thread};
-use tracker::{DeviceAlert, OutputTracker, PowerTracker};
 
 pub(crate) const DEVICE_ALERT_EVENT: &str = "device-alert";
 pub(crate) const PERIPHERAL_BATTERIES_EVENT: &str = "peripheral-batteries";

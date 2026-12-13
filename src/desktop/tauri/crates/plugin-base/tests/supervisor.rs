@@ -74,6 +74,17 @@ fn wait_for(states: &mpsc::Receiver<HostState>, matches: impl Fn(&HostState) -> 
     }
 }
 
+fn wait_until(within: Duration, ready: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + within;
+    while !ready() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
 fn ready_pid(state: &HostState) -> u32 {
     match state {
         HostState::Ready { pid, .. } => *pid,
@@ -90,7 +101,7 @@ fn the_host_becomes_ready_answers_calls_and_its_stderr_is_passed_on() {
     let watched = start("ok", fast());
     let pid = ready_pid(&wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20)));
     assert!(pid_alive(pid, &watched.supervisor));
-    assert!(watched.stderr.lock().unwrap().iter().any(|line| line == "fake host started"));
+    assert!(wait_until(Duration::from_secs(10), || watched.stderr.lock().unwrap().iter().any(|line| line == "fake host started")));
     watched.supervisor.stop();
     assert_eq!(watched.supervisor.state(), HostState::Stopped);
 }
@@ -286,4 +297,52 @@ fn rust_events_reach_the_host_only_while_it_runs() {
     assert!(watched.supervisor.emit("changed", json!({ "n": 1 })).is_ok());
     watched.supervisor.stop();
     assert!(watched.supervisor.emit("changed", json!({ "n": 2 })).is_err());
+}
+
+#[test]
+fn stderr_written_right_before_exit_is_delivered_before_down_state() {
+    let seen_on_down = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+    let captured = seen_on_down.clone();
+    let stderr_buf = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (tx, states) = mpsc::channel();
+    let tx = Mutex::new(tx);
+    let spec = spec("ok");
+    let supervisor = Supervisor::start_serving(
+        move |_| spec.clone(),
+        Arc::new(NoContainment),
+        fast(),
+        None,
+        move |event| match event {
+            Event::Stderr(line) => {
+                if line == "crash-padding-0" {
+                    std::thread::sleep(Duration::from_millis(80));
+                }
+                stderr_buf.lock().unwrap().push(line);
+            }
+            Event::State(HostState::Starting { .. }) => stderr_buf.lock().unwrap().clear(),
+            Event::State(state @ HostState::Down { .. }) => {
+                captured.lock().unwrap().push(std::mem::take(&mut *stderr_buf.lock().unwrap()));
+                let _ = tx.lock().unwrap().send(state);
+            }
+            Event::State(state) => {
+                let _ = tx.lock().unwrap().send(state);
+            }
+            Event::Notification { .. } => {}
+        },
+    )
+    .unwrap();
+
+    for round in 0..3 {
+        wait_for(&states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20));
+        let marker = format!("fatal: last-line-before-exit-{round}");
+        let _ = supervisor.call("die-with-stderr", json!({ "marker": marker }), Duration::from_millis(500));
+        wait_for(&states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(20));
+        let recorded = seen_on_down.lock().unwrap();
+        let last_lines = recorded.last().expect("down event recorded stderr");
+        assert!(
+            last_lines.iter().any(|line| line == &marker),
+            "round {round} missed final stderr before HostState::Down; got {last_lines:?}"
+        );
+    }
+    supervisor.stop();
 }

@@ -1,4 +1,3 @@
-use serde::Serialize;
 use std::{sync::Mutex, thread, time::Duration};
 use tauri::AppHandle;
 
@@ -6,27 +5,10 @@ use tauri::AppHandle;
 use crate::win32;
 use crate::island;
 
-pub(crate) const FOREGROUND_FULLSCREEN_CHANGED_EVENT: &str = "foreground-fullscreen-changed";
+pub use fuyu_kernel::system::fullscreen::ForegroundFullscreen;
+use fuyu_kernel::system::fullscreen::FOREGROUND_FULLSCREEN_CHANGED_EVENT;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(800);
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ForegroundFullscreen {
-    active: bool,
-    on_island_monitor: bool,
-}
-
-impl ForegroundFullscreen {
-    pub(crate) fn active(&self) -> bool {
-        self.active
-    }
-
-    #[cfg(windows)]
-    pub(crate) fn covers_island(&self) -> bool {
-        self.active && self.on_island_monitor
-    }
-}
 
 static STATE: Mutex<ForegroundFullscreen> = Mutex::new(ForegroundFullscreen {
     active: false,

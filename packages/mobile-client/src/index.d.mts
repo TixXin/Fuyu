@@ -1,3 +1,4 @@
+import type { PushRegistration } from "./pushWake.mjs";
 export type LinkKind = "lan" | "tailscale" | "relay";
 
 export interface CipherEnvelope {
@@ -52,6 +53,7 @@ export interface PairedDevice {
   publicKey: string;
   pairedAt: number;
   lastSeenAt: number;
+  push?: PushRegistration;
 }
 
 export interface DeviceStatus extends PairedDevice {
@@ -151,6 +153,46 @@ export interface LastLink {
 }
 export declare function orderCandidates(candidates: Candidate[], options?: { network?: NetworkType; last?: LastLink | null }): Candidate[];
 
+export interface PushOpen {
+  screen: "approval" | "session" | "home";
+  provider?: string;
+  sessionId?: string;
+  approvalId?: string;
+}
+export interface PushPayload {
+  id: string;
+  ts: number;
+  kind: string;
+  title: string;
+  body: string;
+  open?: PushOpen;
+  badge?: number;
+  closes?: string;
+}
+export interface PushEnvelope {
+  v: number;
+  d: string;
+  n: string;
+  c: string;
+}
+export declare const PUSH_VERSION: number;
+export declare const PUSH_MAX_PLAINTEXT_BYTES: number;
+export declare const PUSH_MAX_AGE_MS: number;
+export declare const PUSH_MAX_SKEW_MS: number;
+export declare const PUSH_SEEN_LIMIT: number;
+export declare const PUSH_TITLE_LIMIT: number;
+export declare const PUSH_BODY_LIMIT: number;
+export declare class PushError extends Error {
+  code: "VERSION" | "BAD_TARGET" | "BAD_FRAME" | "BAD_PAYLOAD" | "TOO_LARGE" | "DECRYPT";
+}
+export declare function derivePushKey(privateKey: CryptoKey, peerPublicKey: string): Promise<Uint8Array>;
+export declare function sealPush(options: { key: Uint8Array; desktopId: string; deviceId: string; payload: PushPayload; nonce?: Uint8Array }): Promise<PushEnvelope>;
+export declare function openPush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<PushPayload>;
+export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly string[] }): "fresh" | "stale" | "replay";
+export declare function rememberPush(seen: readonly string[], id: string): string[];
+
+export * from "./pushWake.mjs";
+
 export declare const DIRECT_TIMEOUT_MS: number;
 export declare const OVERALL_TIMEOUT_MS: number;
 export declare class RaceError extends Error {
@@ -205,6 +247,7 @@ export declare class DesktopGateway {
   cancelPairing(): void;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
+  patchDevice(deviceId: string, patch: Partial<PairedDevice>): PairedDevice | null;
   attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
   dropPeer(link: GatewayLink, deviceId: string): void;
   emit(event: string, data: unknown, filter?: (session: GatewaySession) => boolean): Promise<number>;
@@ -247,4 +290,17 @@ export declare function connectDesktopRelay(options: {
   onStatus?: (status: RelayStatus) => void;
 }): { status(): RelayStatus; close(): void };
 
-export type { AgentSessionEntry, AgentSessionsAnswer, ToolEdit, ToolOutputAnswer, ToolResultDetail } from "./protocol.mjs";
+export type {
+  AgentSessionEntry,
+  AgentSessionsAnswer,
+  MobileApprovalDecideAnswer,
+  MobileApprovalDecideParams,
+  MobileApprovalDecision,
+  MobileApprovalItem,
+  MobileApprovalsListAnswer,
+  MobileApprovalSessionAllow,
+  MobileApprovalSessionAllowKind,
+  ToolEdit,
+  ToolOutputAnswer,
+  ToolResultDetail,
+} from "./protocol.mjs";

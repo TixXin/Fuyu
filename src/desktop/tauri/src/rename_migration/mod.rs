@@ -1,27 +1,13 @@
-pub(crate) mod data_dirs;
 mod legacy;
-#[cfg(test)]
-mod tests;
 
 use std::{
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde::{Deserialize, Serialize};
-
-pub(crate) const OLD_IDENTIFIER: &str = "com.focusd.island";
-pub(crate) const NEW_IDENTIFIER: &str = "com.tixxin.fuyu";
-
-#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-struct MigrationState {
-    from: String,
-    copied_at: u64,
-    credentials: bool,
-    hooks: bool,
-    old_install: Option<String>,
-}
+pub(crate) use fuyu_kernel::rename_migration::{
+    data_dirs, renamed_credential, MigrationState, NEW_IDENTIFIER, OLD_IDENTIFIER,
+};
 
 fn roaming_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(PathBuf::from)
@@ -112,13 +98,4 @@ pub(crate) fn after_start(app: tauri::AppHandle) {
             }
         }
     });
-}
-
-pub(crate) fn renamed_credential(target: &str) -> Option<String> {
-    const OLD: &str = ".com.focusd.island";
-    let (at, _) = target.match_indices(OLD).find(|(at, _)| {
-        let rest = &target[at + OLD.len()..];
-        rest.is_empty() || rest.starts_with('.')
-    })?;
-    Some(format!("{}.{NEW_IDENTIFIER}{}", &target[..at], &target[at + OLD.len()..]))
 }

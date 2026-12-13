@@ -1,8 +1,10 @@
+import { approvalsEn } from "./approvalsEn.ts";
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
 import { pluginCardEn } from "./pluginCardEn.ts";
 import { computersEn } from "./computersEn.ts";
 import { sessionEn } from "./sessionEn.ts";
+import { approvalEn } from "./approvalEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -338,9 +340,11 @@ export const en: Record<TextKey, string> = {
   auditTimerRemove: "remove a timer",
   auditRinging: "stop the alarm",
   auditRun: "run an action",
+  ...approvalsEn,
   ...desktopEn,
   ...filesEn,
   ...pluginCardEn,
   ...sessionEn,
   ...computersEn,
+  ...approvalEn,
 };

@@ -1,0 +1,47 @@
+package expo.modules.fuyupush
+
+import android.util.Base64
+import org.json.JSONObject
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+internal data class PushEnvelope(val version: Int, val desktopId: String, val nonce: String, val cipher: String) {
+  companion object {
+    fun parse(raw: String): PushEnvelope? = runCatching {
+      val json = JSONObject(raw)
+      PushEnvelope(json.getInt("v"), json.getString("d"), json.getString("n"), json.getString("c"))
+    }.getOrNull()
+  }
+}
+
+internal enum class PushVerdict { FRESH, STALE, REPLAY }
+
+internal object PushCipher {
+  private const val VERSION = 1
+  private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+  private const val MAX_SKEW_MS = 10L * 60 * 1000
+  private const val SEEN_LIMIT = 64
+
+  fun bytes(base64Url: String): ByteArray = Base64.decode(base64Url, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+  fun open(envelope: PushEnvelope, key: ByteArray, deviceId: String): JSONObject? = runCatching {
+    require(envelope.version == VERSION)
+    val nonce = bytes(envelope.nonce)
+    require(nonce.size == 12)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+    cipher.updateAAD("fuyu-push/1|${envelope.desktopId}|$deviceId".toByteArray(Charsets.UTF_8))
+    val payload = JSONObject(String(cipher.doFinal(bytes(envelope.cipher)), Charsets.UTF_8))
+    require(listOf("id", "kind", "title", "body").all { payload.optString(it).isNotEmpty() } && payload.has("ts"))
+    payload
+  }.getOrNull()
+
+  fun judge(payload: JSONObject, now: Long, seen: List<String>): PushVerdict {
+    val ts = payload.getLong("ts")
+    if (now - ts > MAX_AGE_MS || ts - now > MAX_SKEW_MS) return PushVerdict.STALE
+    return if (seen.contains(payload.getString("id"))) PushVerdict.REPLAY else PushVerdict.FRESH
+  }
+
+  fun remember(seen: List<String>, id: String): List<String> = (seen.filter { it != id } + id).takeLast(SEEN_LIMIT)
+}

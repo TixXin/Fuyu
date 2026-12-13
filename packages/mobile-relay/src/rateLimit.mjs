@@ -1,4 +1,4 @@
-class SlidingWindowStore {
+export class SlidingWindowStore {
   constructor(windowMs) {
     this.windowMs = windowMs;
     this.buckets = new Map();

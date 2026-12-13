@@ -1,80 +1,15 @@
+use fuyu_kernel::plugin_kernel::input_control::{audit, gate_input, HostInputResult, InputGate};
 use plugin_base::{host_service, ServeError};
-use serde::Serialize;
 
 use crate::computer_control::{
-    guards::{self, ComputerErrorCode},
+    guards::ComputerErrorCode,
     keys::{self, Key, Modifiers},
-    NativeWindow,
 };
 use crate::platform::{desktop_ax, input};
 
 use super::computer_control::stopped_at;
 use super::system_control::{require_plugin_id, with_grants};
-use super::system_control_grants::{
-    unix_millis, GrantStore, RateBucket, SystemControlAuditEntry, SystemControlAuditOutcome, SystemControlScope,
-    WriteCheckError,
-};
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct HostInputResult {
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub error_code: Option<ComputerErrorCode>,
-}
-
-pub(crate) struct InputGate<'a> {
-    pub(crate) plugin_id: &'a str,
-    pub(crate) restricted_host: bool,
-    pub(crate) foreground: Option<&'a NativeWindow>,
-    pub(crate) locked: bool,
-    pub(crate) stopped: bool,
-    pub(crate) own_pid: u32,
-    pub(crate) action: &'a str,
-}
-
-fn audit(store: &mut GrantStore, gate: &InputGate, now_ms: i64, outcome: SystemControlAuditOutcome) {
-    store.record_audit(SystemControlAuditEntry {
-        at: now_ms,
-        plugin_id: gate.plugin_id.to_owned(),
-        scope: SystemControlScope::Input,
-        action: gate.action.to_owned(),
-        outcome,
-        target: gate.foreground.map(|window| window.app_name.clone()),
-    });
-}
-
-fn deny(store: &mut GrantStore, gate: &InputGate, now_ms: i64, code: ComputerErrorCode, outcome: SystemControlAuditOutcome) -> ComputerErrorCode {
-    audit(store, gate, now_ms, outcome);
-    code
-}
-
-pub(crate) fn gate_input(store: &mut GrantStore, gate: &InputGate, now_ms: i64) -> Result<(), ComputerErrorCode> {
-    if gate.restricted_host {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission, SystemControlAuditOutcome::Denied));
-    }
-    let Some(window) = gate.foreground else {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::WindowGone, SystemControlAuditOutcome::Failed));
-    };
-    if guards::is_restricted_app(window, gate.own_pid) {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::RestrictedApp, SystemControlAuditOutcome::RestrictedApp));
-    }
-    if gate.locked {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::ScreenLocked, SystemControlAuditOutcome::ScreenLocked));
-    }
-    if gate.stopped {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission, SystemControlAuditOutcome::Stopped));
-    }
-    store
-        .check_write_on(gate.plugin_id, SystemControlScope::Input, gate.action, Some(&window.app_name), RateBucket::Computer, now_ms)
-        .map_err(|error| match error {
-            WriteCheckError::PermissionDenied => ComputerErrorCode::NoPermission,
-            WriteCheckError::RateLimited => ComputerErrorCode::RateLimited,
-        })
-}
+use super::system_control_grants::{unix_millis, SystemControlAuditOutcome};
 
 fn run_gated(plugin_id: &str, restricted: bool, action: &str, send: impl FnOnce() -> bool) -> HostInputResult {
     let foreground = desktop_ax::list_windows().into_iter().find(|window| window.focused);
@@ -113,7 +48,3 @@ fn host_key_tap(plugin_id: String, restricted: Option<bool>, key: String, modifi
         .ok_or_else(|| ServeError::new("bad-params", "input/v1 keyTap modifiers are ctrl, shift, alt and meta."))?;
     Ok(run_gated(plugin_id, restricted.unwrap_or(false), "keyTap", || input::send_key(parsed, held)))
 }
-
-#[cfg(test)]
-#[path = "input_control_tests.rs"]
-mod tests;

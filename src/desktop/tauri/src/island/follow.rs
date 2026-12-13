@@ -129,6 +129,7 @@ fn move_to(window: &WebviewWindow, point: (i32, i32)) {
     let state = mutate_window_state(|state| {
         had_dragged_position = state.custom_position.is_some();
         state.custom_position = placed;
+        state.position_hydrated = true;
         state.followed_monitor = Some(point);
         *state
     });

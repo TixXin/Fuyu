@@ -2,8 +2,7 @@ import { pluginId } from "../host/clients.mjs";
 import { installInjectableAccessor } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
 
-export const SETTINGS_OPEN_EVENT = "settings.open";
-export const SETTINGS_OPENER_WINDOW = "island";
+export const SETTINGS_OPEN_METHOD = "settings.openPlugin";
 export const SETUP_HINT_MAX = 80;
 const HINT_LOCALES = ["zh-CN", "en"];
 const SETUP_KEPT_STATES = ["loading", "waiting"];
@@ -19,7 +18,7 @@ export function setupHint(hint) {
 
 export class SettingsOpener {
   constructor() {
-    this.windows = null;
+    this.rpc = null;
     this.setups = new Map();
     this.listeners = new Set();
   }
@@ -44,18 +43,13 @@ export class SettingsOpener {
     return () => void unaccess();
   }
 
-  attachWindows(windows) {
-    this.windows = windows;
-    return () => {
-      if (this.windows === windows) this.windows = null;
-    };
+  attach(rpc) {
+    this.rpc = rpc;
   }
 
   async open(plugin) {
-    if (!this.windows?.connected().includes(SETTINGS_OPENER_WINDOW)) {
-      throw serviceError("not-ready", "the island window is not connected, so the settings cannot be opened");
-    }
-    this.windows.publish(SETTINGS_OPEN_EVENT, { plugin });
+    if (!this.rpc) throw serviceError("not-ready", "this host is not connected to Fuyu, so the settings cannot be opened");
+    await this.rpc.call(SETTINGS_OPEN_METHOD, { plugin });
   }
 
   setup(plugin, state) {

@@ -12,35 +12,16 @@ use windows::{
     UI::Notifications::{NotificationSetting, ToastNotificationManager},
 };
 
-use super::history::NotificationBuffer;
+use fuyu_kernel::qq_notifications::{from_toast_item, history::NotificationBuffer};
+
 use super::{publish, NotificationService, NotificationStatus, QQNotification};
-use crate::toast_notifications::{self, PollBatch, ToastItem, ToastMatcher, ToastPoll};
+use crate::toast_notifications::{self, PollBatch, ToastMatcher, ToastPoll};
 use crate::user_error::UserError;
 use crate::win32;
 
 pub(super) const QQ_APP_ID: &str = "QQ";
 
 const REGISTRATION_REPAIR: &str = include_str!("repair-qq-notification-registration.ps1");
-
-const DIAGNOSTICS: [(&str, &str); 3] = [
-    (
-        "Fuyu QQ notification diagnostic",
-        "Local channel test; this is not a chat message.",
-    ),
-    (
-        "FocuSD QQ notification diagnostic",
-        "Local channel test; this is not a chat message.",
-    ),
-    ("FocuSD QQ 通知诊断", "这是本机通道测试，不是聊天消息。"),
-];
-
-pub(super) fn is_diagnostic(parts: &[String]) -> bool {
-    parts.first().is_some_and(|title| {
-        DIAGNOSTICS
-            .iter()
-            .any(|(known, body)| title == known && parts.iter().any(|part| part == body))
-    })
-}
 
 pub(super) fn handle_poll(service: &Arc<NotificationService>, poll: ToastPoll) {
     let (enabled, generation) = match service.state.lock() {
@@ -255,29 +236,4 @@ pub(super) fn read_notifications() -> Result<(NotificationStatus, Vec<QQNotifica
         PollBatch::PermissionDenied => Ok((NotificationStatus::PermissionDenied, Vec::new())),
         PollBatch::PermissionRequired => Ok((NotificationStatus::PermissionRequired, Vec::new())),
     }
-}
-
-fn from_toast_item(item: ToastItem) -> Option<QQNotification> {
-    if is_diagnostic(&item.texts) {
-        return None;
-    }
-    let title = item
-        .texts
-        .first()
-        .filter(|text| !text.trim().is_empty())
-        .cloned()
-        .unwrap_or_else(|| "QQ".into());
-    let body = item
-        .texts
-        .iter()
-        .skip(1)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("\n");
-    Some(QQNotification {
-        id: format!("QQ:{}:{}", item.id, item.ticks),
-        title: title.chars().take(120).collect(),
-        body: body.chars().take(4000).collect(),
-        created_at: item.created_at,
-    })
 }

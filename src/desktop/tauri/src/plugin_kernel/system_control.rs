@@ -506,7 +506,3 @@ fn host_trim_memory_apps(plugin_id: String) -> Result<MemoryTrimResult, ServeErr
         }
     }
 }
-
-#[cfg(test)]
-#[path = "system_control_tests.rs"]
-mod tests;

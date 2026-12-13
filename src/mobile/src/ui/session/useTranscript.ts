@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { connection, errorCode } from "../../core/connection.ts";
 import { catchUp, lastSeq, mergeMessages, PAGE_LIMIT, type SyncTail, type TailRequest } from "../../core/transcriptSync.ts";
 import type { Message } from "./MessageView.tsx";
+import { applyStreamEvent, isStreamEvent, reconcileStreamDraft, type StreamDraft } from "./transcriptStream.ts";
 
 type Appended = { provider: string; sessionId: string; messages: Message[] };
 
@@ -11,6 +12,9 @@ export type Transcript = {
   canLoadEarlier: boolean;
   loadingEarlier: boolean;
   loadEarlier: () => void;
+  streamDraft: StreamDraft | null;
+  streamedIds: ReadonlySet<string>;
+  clearStreamDraft: () => void;
 };
 
 export function useTranscript(desktopId: string | null, provider: string, sessionId: string, online: boolean): Transcript {
@@ -19,18 +23,70 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
   const [olderExist, setOlderExist] = useState(false);
   const [widened, setWidened] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [streamDraft, setStreamDraft] = useState<StreamDraft | null>(null);
+  const [streamedIds, setStreamedIds] = useState<Set<string>>(() => new Set());
   const seen = useRef<Message[] | null>(null);
   seen.current = messages;
+  const draftRef = useRef<StreamDraft | null>(null);
+  draftRef.current = streamDraft;
+
+  const commitMessages = useCallback((incoming: Message[], reset = false) => {
+    const next = mergeMessages(reset ? null : seen.current, incoming);
+    seen.current = next;
+    setMessages(next);
+    const currentDraft = draftRef.current;
+    if (currentDraft) {
+      const reconciled = reconcileStreamDraft(currentDraft, next);
+      if (reconciled.draft !== currentDraft) {
+        draftRef.current = reconciled.draft;
+        setStreamDraft(reconciled.draft);
+      }
+      if (reconciled.replacedIds.length > 0) {
+        setStreamedIds((prev) => {
+          const updated = new Set(prev);
+          for (const id of reconciled.replacedIds) updated.add(id);
+          return updated;
+        });
+      }
+    }
+  }, []);
+
+  const clearStreamDraft = useCallback(() => {
+    if (draftRef.current === null) return;
+    draftRef.current = null;
+    setStreamDraft(null);
+  }, []);
+
+  useEffect(() => {
+    setMessages(null);
+    seen.current = null;
+    setProblem(null);
+    setOlderExist(false);
+    setWidened(false);
+    draftRef.current = null;
+    setStreamDraft(null);
+    setStreamedIds(new Set());
+  }, [desktopId, provider, sessionId]);
 
   useEffect(() => {
     const client = connection.rpcFor(desktopId);
-    if (!online || !client) return undefined;
+    if (!online || !client) {
+      clearStreamDraft();
+      return undefined;
+    }
     let alive = true;
     const ref = { provider, sessionId };
     const request: TailRequest<Message> = (params) => client.request<SyncTail<Message>>("transcript.tail", params);
     const off = client.on("transcript.appended", (data) => {
       const event = data as Appended;
-      if (event.provider === provider && event.sessionId === sessionId) setMessages((current) => mergeMessages(current, event.messages));
+      if (event.provider === provider && event.sessionId === sessionId) commitMessages(event.messages, false);
+    });
+    const offStream = client.on("transcript.stream", (data) => {
+      if (!isStreamEvent(data)) return;
+      if (data.provider !== provider || data.sessionId !== sessionId) return;
+      const next = applyStreamEvent(draftRef.current, data, lastSeq(seen.current));
+      draftRef.current = next;
+      setStreamDraft(next);
     });
     void (async () => {
       try {
@@ -39,7 +95,7 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
         const reset = !result.complete;
         if (reset) result = await catchUp(request, ref, null);
         if (!alive) return;
-        setMessages((current) => mergeMessages(reset ? null : current, result.messages));
+        commitMessages(result.messages, reset);
         if (after === null || reset) {
           setOlderExist(result.hasMore);
           setWidened(false);
@@ -55,9 +111,11 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
     return () => {
       alive = false;
       off();
+      offStream();
+      clearStreamDraft();
       void client.request("transcript.unsubscribe", ref).catch(() => undefined);
     };
-  }, [online, desktopId, provider, sessionId]);
+  }, [online, desktopId, provider, sessionId, commitMessages, clearStreamDraft]);
 
   const loadEarlier = useCallback(() => {
     const client = connection.rpcFor(desktopId);
@@ -66,12 +124,12 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
     client
       .request<SyncTail<Message>>("transcript.tail", { provider, sessionId, limit: PAGE_LIMIT })
       .then((tail) => {
-        setMessages((current) => mergeMessages(current, tail.messages));
+        commitMessages(tail.messages, false);
         setWidened(true);
       })
       .catch(() => undefined)
       .finally(() => setLoadingEarlier(false));
-  }, [desktopId, provider, sessionId, widened, loadingEarlier]);
+  }, [desktopId, provider, sessionId, widened, loadingEarlier, commitMessages]);
 
-  return { messages, problem, canLoadEarlier: olderExist && !widened, loadingEarlier, loadEarlier };
+  return { messages, problem, canLoadEarlier: olderExist && !widened, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft };
 }

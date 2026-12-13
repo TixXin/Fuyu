@@ -2,7 +2,6 @@ pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
 pub(crate) mod app_usage;
 pub(crate) mod browsers;
-mod command_flags;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
@@ -17,7 +16,6 @@ pub(crate) mod proxy;
 pub(crate) mod settings_backup;
 #[cfg_attr(target_os = "macos", path = "startup_macos.rs")]
 pub(crate) mod startup;
-pub(crate) mod startup_command;
 pub(crate) mod todo_export;
 pub(crate) mod update_background;
 pub(crate) mod update_backup;
@@ -27,66 +25,9 @@ pub(crate) mod update_runtime;
 pub(crate) mod update_notifications;
 pub(crate) mod updater;
 
-use std::{env, path::PathBuf};
-
-pub(crate) use command_flags::{CommandExt, CREATE_NO_WINDOW};
-
-#[cfg(windows)]
-pub(crate) fn downloads_dir() -> Option<PathBuf> {
-    crate::win32::known_folder::downloads()
-}
-
-#[cfg(windows)]
-pub(crate) fn pictures_dir() -> Option<PathBuf> {
-    crate::win32::known_folder::pictures()
-}
-
-#[cfg(not(windows))]
-pub(crate) fn pictures_dir() -> Option<PathBuf> {
-    windows_home_dir().ok().map(|home| home.join("Pictures"))
-}
-
-#[cfg(windows)]
-pub(crate) fn videos_dir() -> Option<PathBuf> {
-    crate::win32::known_folder::videos()
-}
-
-#[cfg(not(windows))]
-pub(crate) fn videos_dir() -> Option<PathBuf> {
-    windows_home_dir().ok().map(|home| home.join("Movies"))
-}
-
-#[cfg(not(windows))]
-pub(crate) fn downloads_dir() -> Option<PathBuf> {
-    windows_home_dir().ok().map(|home| home.join("Downloads"))
-}
-
-#[cfg(not(windows))]
-pub(crate) fn windows_home_dir() -> Result<PathBuf, String> {
-    env::var("HOME")
-        .ok()
-        .map(|home| home.trim().to_string())
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| "Failed to resolve the user home directory.".to_string())
-}
-
-#[cfg(windows)]
-pub(crate) fn windows_home_dir() -> Result<PathBuf, String> {
-    if let Ok(user_profile) = env::var("USERPROFILE") {
-        let user_profile = user_profile.trim();
-        if !user_profile.is_empty() {
-            return Ok(PathBuf::from(user_profile));
-        }
-    }
-
-    match (env::var("HOMEDRIVE"), env::var("HOMEPATH")) {
-        (Ok(home_drive), Ok(home_path)) if !home_drive.is_empty() && !home_path.is_empty() => {
-            Ok(PathBuf::from(format!("{home_drive}{home_path}")))
-        }
-        _ => Err("Failed to resolve the Windows user profile directory.".to_string()),
-    }
-}
+pub(crate) use fuyu_kernel::system::{
+    downloads_dir, pictures_dir, startup_command, videos_dir, windows_home_dir, CommandExt, CREATE_NO_WINDOW,
+};
 
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {

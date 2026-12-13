@@ -6,6 +6,7 @@ pub(crate) mod outlet;
 pub(crate) mod reminders;
 pub(crate) mod settings;
 pub(crate) mod shell;
+pub(crate) mod system_table;
 pub(crate) mod ui_language;
 
 use std::sync::Arc;
@@ -60,6 +61,7 @@ pub(crate) fn plugin_notices_muted(plugin_id: &str) -> bool {
     settings().list(NOTICE_MUTES_KEY).iter().any(|muted| muted == plugin_id)
 }
 
+#[allow(dead_code)]
 pub(crate) fn carry_over_incomplete_todos() -> bool {
     settings().read::<background::BackgroundSettings>().carry_over_incomplete_todos
 }

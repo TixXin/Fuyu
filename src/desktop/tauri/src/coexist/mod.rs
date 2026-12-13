@@ -1,5 +1,5 @@
 pub(crate) mod other;
-mod state;
+use fuyu_kernel::coexist::state;
 
 use std::{
     path::PathBuf,

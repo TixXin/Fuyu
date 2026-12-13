@@ -14,8 +14,9 @@ use super::{
 };
 use crate::{island::WINDOW_LABEL as ISLAND, plugin_kernel::notifications::{self, NotificationButton}};
 
+use fuyu_kernel::foundation::REMINDER_ACTION_EVENT;
+
 const REMINDERS_EVENT: &str = "island-reminders-changed";
-const REMINDER_ACTION_EVENT: &str = "island-reminder-action";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -126,13 +127,21 @@ impl Desk for Desktop {
 }
 
 fn act(id: &str, action: ReminderAction) -> bool {
-    let acted = outlet::act(id, action);
+    let acted = match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().act_on_island_reminder(id, action, Some(kernel.todos())),
+        None => {
+            let acted = outlet::act(id, action);
+            if acted {
+                if action == ReminderAction::Complete {
+                    crate::todos::complete_from_reminder(id);
+                }
+                super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
+            }
+            acted
+        }
+    };
     if acted {
         crate::timer::reminder_acted(id, action);
-        if action == ReminderAction::Complete {
-            crate::todos::complete_from_reminder(id);
-        }
-        super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
         crate::messages_plugin::handle_reminder_action(APP.get(), id, action);
         if let Some(app) = APP.get() {
             crate::calendar::handle_reminder_action(app, id, action);
@@ -163,16 +172,21 @@ pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
 
 #[tauri::command]
 pub async fn get_island_reminders(window: WebviewWindow) -> IslandReminders {
-    if window.label() == ISLAND {
-        outlet::view(world())
-    } else {
-        IslandReminders::default()
+    if window.label() != ISLAND {
+        return IslandReminders::default();
+    }
+    match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().get_island_reminders(world()),
+        None => outlet::view(world()),
     }
 }
 
 #[tauri::command]
 pub async fn push_island_reminder(reminder: Reminder) {
-    outlet::push(reminder);
+    match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().push_island_reminder(reminder),
+        None => outlet::push(reminder),
+    }
 }
 
 #[tauri::command]
@@ -182,6 +196,9 @@ pub async fn act_on_island_reminder(id: String, action: ReminderAction) -> bool 
 
 #[tauri::command]
 pub async fn set_notice_pause(app: AppHandle, pause: Option<NoticePause>) -> Result<(), String> {
+    if let Some(kernel) = crate::todos::try_kernel() {
+        return kernel.foundation().set_notice_pause(pause);
+    }
     if !outlet::set_pause(pause.clone()) {
         return Ok(());
     }

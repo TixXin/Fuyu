@@ -16,7 +16,7 @@
 | `agents.transcript/v1` | `agentsTranscriptV1` | `agents` | `tail({ provider, sessionId, limit?, cursor? })`、`subscribe({ provider, sessionId, cursor? })`、`unsubscribe({ provider, sessionId })`、`toolOutput({ provider, sessionId, callId, maxBytes? })` | `appended` | 统一增量读取本地 AI 代理会话历史（规范化 Session IR：`text` / `thinking` / `toolUse` / `toolResult` / `approval` / `error`），自动脱敏敏感凭据并将单条工具输出截断在 8 KB 内；不可被第三方 `replaces`，详见下表补充 |
 | `ai/v1` | `aiV1` | `ai-services` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用「设置 › AI 服务」里的服务和模型；关闭快捷翻译不影响 `ai/v1`；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`），不发请求 |
 | `appearance/v1` | `appearanceV1` | `theme-market` | `get()` | `changed` | 岛的外观，现在只有水母画风：`{ jellyfishStyle, at }`，`jellyfishStyle` 是 `vector`、`flat`、`sticker`、`mono`、`neon`、`chunky`、`fine` 之一，`at` 是岛上次报来的时刻（毫秒，岛还没报过时是 `0`，画风按 `vector`）；用户换画风时发 `changed`。只读：`report` 只有浮屿自己的岛窗口能调，插件调回 `forbidden`。「主题市场」关着时调用回 `not-ready`，建议在 `fuyu.inject.optional` 中声明 |
-| `approvals/v1` | `approvalsV1` | `agents` | `list()`、`decide({ id, decision, message? })`、`permission()` | `arrived`、`closed` | AI 代理待审批队列、到达/结束实时事件与代为裁决（仅 `"allow"` / `"deny"`）；需在 `fuyu.permissions` 声明 `approvals:read` / `approvals:decide`，`decide` 仅宿主可调且默认拒绝、需用户在插件详情显式授权，不可被第三方 `replaces`，受限宿主禁用，详见下表补充 |
+| `approvals/v1` | `approvalsV1` | `agents` | `list()`、`decide({ id, decision, message?, sessionAllowId? })`、`permission()` | `arrived`、`closed` | AI 代理待审批队列、到达/结束实时事件与代为裁决（`"allow"` / `"deny"` / `"allowSession"`）；需在 `fuyu.permissions` 声明 `approvals:read` / `approvals:decide`，`decide` 仅宿主可调且默认拒绝、需用户在插件详情显式分档授权，不可被第三方 `replaces`，受限宿主禁用，详见下表补充 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
 | `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc, from? })`、`remove({ id })`、`setEnabled({ id, enabled })`、`setRevoked({ id, revoked })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调。`from: "market"` 和 `setRevoked` 给市场（`updater`）用，被撤销的动作 `run`、`setEnabled(true)` 回 `revoked` |
@@ -110,8 +110,8 @@ export function apply(ctx) {
 - **结构化工具调用与取完整输出**（2026-12-11 起）：会话记录里有的才给，都是可选字段。`toolUse.edit`（`{ path, oldText?, newText?, patch? }`，改前改后各最多 2 KB）：Claude 的 `Edit` / `MultiEdit` / `Write`、Codex 的 `apply_patch`；`toolResult` 的 `exitCode`、`durationMs`、`added`、`removed`：Claude 取自记录里的 `toolUseResult`（命令成功记 0、失败读输出首行的 `Exit code N`；加减行数来自 `structuredPatch`；耗时是调用和结果两条记录的时间差），Codex 取自 `exec_command_end` 和命令、改文件事件，同一时间只有一个调用在跑时才对得上号，对不上就不给。`toolOutput({ provider, sessionId, callId, maxBytes? })` 只读取回一个工具结果的完整输出（脱敏后按 `maxBytes` 截断，默认 64 KB、上限 1 MB），返回 `{ provider, sessionId, callId, found, output, totalBytes, truncated }`；目前支持 Claude 和 Codex，其他代理回 `found: false`。
 
 **`approvals/v1`**（`0.3.17-beta.1` 起，由内置 `agents` 提供，不允许第三方 `replaces`，受限宿主完全禁用）：
-- **权限声明与两档授权**：调用 `list()` 或订阅 `arrived` / `closed` 必须在清单 `fuyu.permissions` 声明 `"approvals:read"`（未声明返回 `permission-undeclared`）；调用 `decide({ id, decision, message? })` 必须同时声明 `"approvals:decide"`，且仅限宿主代码调用（窗口代码直接调返回 `forbidden`，应经 `ctx.clients.call` 委托自己的宿主）。`decide` 安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权，分为「只允许拒绝（`deny-only`，弹窗默认选中）」和「允许和拒绝（`allow-and-deny`）」两档；未授权返回 `permission-denied`，仅持 `deny-only` 却调用 `"allow"` 返回 `not-permitted` 并记入审计；可调用 `permission()` 查询 `{ readDeclared, decideDeclared, decideGrant }`。插件卸载时自动清除授权。
-- **限速、单次裁决与回执归属**：同一插件 10 秒滑动窗口内最多调用 5 次 `decide`，超限返回 `rate-limited` 并写入审计；`decision` 仅接受 `"allow"` 或 `"deny"`（不支持 `allowAlways` / `acceptEdits`），`message` 最长 500 字符且滤除控制字符；仅 `canDecide === true`（`kind === "permission"` 且 `agent !== "cursor"`）的队头待审项可裁决，重复裁决返回 `already-decided`。插件裁决后，岛上会展示 4 秒回执卡片（若用户正查看原卡则直接覆盖原卡），标明插件名、命令预览并提供一键「撤销授权」。
+- **权限声明与三档授权**：调用 `list()` 或订阅 `arrived` / `closed` 必须在清单 `fuyu.permissions` 声明 `"approvals:read"`（未声明返回 `permission-undeclared`）；调用 `decide({ id, decision, message?, sessionAllowId? })` 必须同时声明 `"approvals:decide"`，且仅限宿主代码调用（窗口代码直接调返回 `forbidden`，应经 `ctx.clients.call` 委托自己的宿主）。`decide` 安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权，分为「只允许拒绝（`deny-only`，弹窗默认选中）」、「允许和拒绝（`allow-and-deny`，仅单次允许与拒绝）」和「允许按会话放行和拒绝（`allow-session-and-deny`，0.3.18-beta.1 起，额外允许对带 `sessionAllow` 的待审项传 `"allowSession"`）」三档，已获前两档授权的插件不会自动升级；未授权返回 `permission-denied`，档位不足（如持 `deny-only` 调 `"allow"`，或持 `allow-and-deny` 调 `"allowSession"`）返回 `not-permitted` 并记入审计；可调用 `permission()` 查询 `{ readDeclared, decideDeclared, decideGrant }`。插件卸载时自动清除授权。
+- **限速、裁决校验与回执归属**：同一插件 10 秒滑动窗口内最多调用 5 次 `decide`，超限返回 `rate-limited` 并写入审计；`decision` 接受 `"allow"`、`"deny"` 或 `"allowSession"`（0.3.18-beta.1 起：传 `"allowSession"` 时须同时传非空的 `sessionAllowId`，与队头待审项的 `sessionAllow.id` 对不上或该项无 `sessionAllow` 时返回 `scope-mismatch` 拒绝），`message` 最长 500 字符且滤除控制字符；仅 `canDecide === true`（`kind === "permission"` 且 `agent !== "cursor"`）的队头待审项可裁决，重复裁决返回 `already-decided`。待审项可选字段 `sessionAllow`（`{ id, kind, summary: { "zh-CN", en }, rule? }`）仅在代理钩子原生支持单会话放行且范围不过宽时由电脑给出（细则见 [mobile-agent-protocol.md](../architecture/plugins/mobile-agent-protocol.md)）。插件裁决后，岛上会展示 4 秒回执卡片（若用户正查看原卡则直接覆盖原卡），标明插件名、命令预览并提供一键「撤销授权」。
 - **替没有审批钩子的代理提交审批**（`submit`，`0.3.17-beta.4` 起，B117 / issue #1880）：`submit({ agent, sessionId, cwd?, toolName, toolInput })` 把一条命令以该代理的名义放进岛上的原生审批队列，等用户在岛上处理后返回 `{ id, decision: "allow" | "deny" | "ask", reason, message? }`；交回、超时（2 分钟）、浮屿退出都返回 `"ask"`，插件应据此让代理按它自己的设置处理（fail-open）。须在清单声明 `"approvals:submit"`（同时含 `"approvals:read"`），只限宿主代码调用；`agent` 只接受没有原生审批钩子的代理，目前只有 `"antigravity"`，其他返回 `unsupported-agent`；同一插件同时在审最多 4 条、10 秒内最多提交 10 次，超出返回 `rate-limited`；`sessionId`、`toolName`、`cwd` 最长 256 字符，`toolInput` 最大 16 KB。岛上卡片在标题前写「经插件『<插件名>』」，快捷键、「等你」状态和手机远控照常可用；其他声明了 `approvals:decide` 并获授权的插件也能裁决这类卡片。官方插件 `@fuyu/antigravity-approval` 是这个接口的实验用法。
 - **岛关着时说明有没有人能处理**（`attend`，`0.3.18-beta.1` 起）：用户关掉岛窗口后，审批只在有人能处理时才继续等，否则立刻交回终端。能代用户审批的插件在「现在有人能处理」时调 `attend({ attending: true })`（例如配对的手机连上了），没人了马上调 `attend({ attending: false })`；插件停掉自动当作 `false`。须声明 `"approvals:decide"`，只限宿主代码；用户给的授权是 `allow-and-deny` 才算数，提问类（`question`）不等插件。更老的浮屿没有这个方法，调用会报 `no-method`，接住即可。岛开着时调不调都一样。
 - **按订阅推送与 `whenInFront`**：仅在至少有一个合法订阅者监听 `arrived` / `closed` 时开启 Rust 侧推送；当用户关闭「终端在前台时也在岛上弹出（`whenInFront === false`）」且对应终端在前台时，保持既有行为立即交回终端（插件收到 `closed({ reason: "handedBack" })`）。类型见 `packages/plugin-services/src/services/approvals.d.mts`。
@@ -501,7 +501,7 @@ export function apply(ctx) {
 ```
 
 - 不带参数，只能打开自己的设置：插件 id 由窗口的加载器（窗口代码）或宿主（宿主代码）按调用方填，传进去的参数一概忽略。
-- 返回 `Promise<void>`。宿主代码里调用时，宿主转给岛窗口去打开；岛窗口没连上宿主时失败，错误码 `not-ready`。
+- 返回 `Promise<void>`。打开不了时失败，浮屿还在启动时错误码是 `not-ready`。0.3.18-beta.1 起宿主代码里调用不经岛窗口，用户关掉岛也能打开；更老的版本要岛开着，否则报 `not-ready`。
 - 插件没有设置项、或还没在运行时，弹窗照常落到「设置」标签，显示对应的提示（「这个插件没有可以改的设置」或「插件运行时，这里才会显示它自己的设置」）。
 
 ### 设置表单（`fuyu.config`）能写什么
@@ -573,11 +573,12 @@ export function apply(ctx) {
 }
 ```
 
-- `open(page?)`：岛在托盘里或贴边藏着时先唤出，再展开、切到这一页、拿到焦点；已经展开在别的页上也直接切过去。`page` 是注册 `island.page/v1` 时写的 `id`，不写时打开本插件注册的第一个页面。返回 `Promise<void>`，打开不了时失败，错误码：
+- `open(page?)`：岛在托盘里或贴边藏着时先唤出，再展开、切到这一页、拿到焦点；已经展开在别的页上也直接切过去。用户把岛关掉时（要浮屿 0.3.18-beta.1）临时把岛建起来，打开这一页，收起后再关掉。插件刚被唤醒、页面还没注册完时，岛最多等 8 秒。`page` 是注册 `island.page/v1` 时写的 `id`，不写时打开本插件注册的第一个页面。返回 `Promise<void>`，打开不了时失败，错误码：
   - `not-owner`：`page` 是别的插件或浮屿自己的页面。插件 id 由窗口的加载器（窗口代码）或宿主（宿主代码）按调用方填，插件只能打开自己的页面。
   - `not-found`：本插件没有叫这个 `id` 的页面。
-  - `no-page`：本插件现在没有岛页面（没注册，或岛上的那部分还没加载完）。
-  - `not-ready`：岛窗口还没连上宿主；`timeout`：岛 10 秒没回答；`bad-params`：`page` 不是非空字符串。
+  - `no-page`：本插件现在没有岛页面（没注册，或岛上的那部分加载失败）。
+  - `not-ready`：岛窗口还没连上宿主；`timeout`：页面没在 8 秒内加载完，或岛没回答（岛开着等 10 秒，要先建岛等 20 秒）；`bad-params`：`page` 不是非空字符串。
+  - `rate-limited`：岛关着，而这个插件一分钟里已经让岛重新出来 3 次。
 - `openBuiltin(target)`（`0.3.17-beta.1` 起）：受控跳岛白名单接口，允许桌面组件和第三方插件在用户点击操作时唤出主岛并切到对应内置页；`target` 仅限 `"todo"`、`"calendar"`、`"timer"`、`"agent"`、`"music"`、`"search"`（其他值返回 `bad-params`），同一插件每秒最多调用 1 次（超限返回 `rate-limited`）。
 - `collapse()`：只给窗口代码。岛展开着、当前是本插件的页面时收起岛，返回 `true`；岛已经收起、或用户正在看别的页面时什么也不做，返回 `false`，不会关掉用户在看的东西。宿主代码里没有 `collapse`：宿主不知道用户此刻在不在看岛，收起应该跟着用户在插件界面上的操作走；确实需要时，宿主用 `ctx.clients.publish` 通知窗口部分，由窗口代码调。
 - 老版本的浮屿没有 `ctx.island`：窗口代码用 `ctx.island?.open` 判断接口在不在；宿主代码把 `island` 写成可选的：代码里 `export const inject = { commands: null, island: { required: false } }`，`package.json` 写进 `fuyu.inject.optional`，没有时 `ctx.island` 是 `undefined`，插件照常启动（官方插件「应用启动台」就是这样写的）。写成必需的（数组里写 `"island"`）时，插件在老版本上会一直停在「等待」。

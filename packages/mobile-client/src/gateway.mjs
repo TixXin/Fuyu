@@ -122,6 +122,17 @@ export class DesktopGateway {
     return { ok: true, device: this.addDevice(hello) };
   }
 
+  patchDevice(deviceId, patch) {
+    const device = this.devices.get(deviceId);
+    if (!device) return null;
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) delete device[key];
+      else device[key] = value;
+    }
+    this.onDevicesChanged(this.listDevices());
+    return device;
+  }
+
   addDevice(hello) {
     const device = { id: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, pairedAt: this.now(), lastSeenAt: this.now() };
     this.devices.set(device.id, device);

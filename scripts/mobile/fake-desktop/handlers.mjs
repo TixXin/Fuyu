@@ -1,0 +1,164 @@
+import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
+import { approvalOf, approvalsOf } from "./approvals.mjs";
+import { toolOutput } from "./live.mjs";
+import { createSurfaces } from "./surfaces.mjs";
+
+const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke"];
+const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function createState(scenario, name) {
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100 };
+  resetScenario(state, scenario);
+  return state;
+}
+
+export function resetScenario(state, scenario) {
+  const now = Date.now();
+  state.scenario = scenario;
+  state.outputMode = "short";
+  state.slowMs = scenario === "slow" ? 4000 : 0;
+  state.failing.clear();
+  state.revoked.clear();
+  state.transcripts.clear();
+  state.todos = scenario === "empty" ? [] : baseTodos(now);
+  state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
+  if (scenario === "no-permission") state.approvals = state.approvals.map((item) => ({ ...item, canDecide: false }));
+}
+
+export function addApproval(state, kind) {
+  const items = approvalsOf(kind, () => state.nextApproval++, Date.now());
+  state.approvals.push(...items);
+  return items;
+}
+
+function sessionsOf(state) {
+  const now = Date.now();
+  if (state.scenario === "empty") return [];
+  const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
+  if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
+  return list.map((item) => {
+    const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
+    const next = { ...item, ...(pending ? { pendingApprovals: pending, light: "needs" } : { pendingApprovals: 0, light: item.light === "needs" ? "working" : item.light }) };
+    if (state.scenario !== "old") return next;
+    delete next.pendingApprovals;
+    delete next.lastReply;
+    delete next.turnStartedAt;
+    return next;
+  });
+}
+
+function transcriptOf(state, sessionId) {
+  const cached = state.transcripts.get(sessionId);
+  if (cached) return cached;
+  const now = Date.now();
+  let list = sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
+  if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
+  if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
+  state.transcripts.set(sessionId, list);
+  return list;
+}
+
+export const lastSeqOf = (state, sessionId) => transcriptOf(state, sessionId).at(-1)?.seq ?? 0;
+
+export function appendMessage(state, sessionId, text, role = "assistant", id) {
+  return appendBlocks(state, sessionId, role, [{ kind: "text", text }], id);
+}
+
+export function appendBlocks(state, sessionId, role, blocks, id) {
+  const list = transcriptOf(state, sessionId);
+  const seq = lastSeqOf(state, sessionId) + 1;
+  const message = { id: id ?? `a-${sessionId}-${seq}`, seq, role, blocks, timestamp: Date.now() };
+  list.push(message);
+  return message;
+}
+
+function tail(state, { sessionId, limit: asked = 50, cursor }) {
+  const list = transcriptOf(state, sessionId);
+  const limit = Math.min(200, Math.max(1, asked));
+  if (cursor === undefined) {
+    const messages = list.slice(-limit);
+    return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : null, hasMore: list.length > messages.length };
+  }
+  const after = list.filter((message) => message.seq > Number(cursor));
+  const messages = after.slice(0, limit);
+  return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : cursor, hasMore: after.length > messages.length };
+}
+
+export function createHandlers(state, events) {
+  const surfaces = createSurfaces(state);
+  const sent = new Map();
+  const denied = () => state.scenario === "no-permission";
+  const day = () => localDay();
+  const todos = (date) => ({ date: date ?? day(), todos: !date || date === day() ? state.todos : [], activeTodoId: null });
+
+  const handlers = {
+    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort() }),
+    "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
+    "appearance.get": () => ({ jellyfishStyle: "vector" }),
+    "transcript.tail": (params) => tail(state, params),
+    "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),
+    "transcript.subscribe": () => ({ watching: true }),
+    "transcript.unsubscribe": () => ({ watching: false }),
+    "control.capabilities": () => ({ canSendPrompt: !denied(), needsUnlock: false, canInterrupt: true, channel: "claude-cli", canSwitchEffort: true, effortOptions: ["low", "medium", "high"], permissionModes: ["default", "acceptEdits", "plan"] }),
+    "control.sendPrompt": ({ sessionId, text, clientId }) => {
+      if (denied()) return { accepted: false, errorCode: "DENIED", message: "not allowed" };
+      const key = clientId ?? `${sessionId}:${text}:${Date.now()}`;
+      if (!sent.has(key)) {
+        sent.set(key, { accepted: true });
+        events.appended(sessionId, appendMessage(state, sessionId, text, "user"));
+        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${text.slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
+      }
+      return sent.get(key);
+    },
+    "control.interrupt": () => ({ stopped: true, mode: "soft" }),
+    "approvals.list": () => ({ approvals: state.approvals }),
+    "approvals.decide": ({ id, decision, message }) => {
+      if (denied()) throw fail("DENIED");
+      const index = state.approvals.findIndex((item) => item.id === id);
+      if (index < 0) throw fail("NOT_FOUND", "already handled");
+      const [item] = state.approvals.splice(index, 1);
+      console.log(`[approval] ${decision} #${id} ${item.toolName}${message ? ` (${message})` : ""}`);
+      setTimeout(() => events.closed(id), 50);
+      return { ok: true };
+    },
+    "todos.list": ({ date }) => todos(date),
+    "todos.add": ({ title, date }) => {
+      const todo = { id: `t-${state.nextTodo++}`, title, completed: false, createdAt: Date.now() };
+      if (!date || date === day()) state.todos.push(todo);
+      events.todos();
+      return todo;
+    },
+    "todos.update": ({ id, title, completed }) => {
+      const todo = state.todos.find((item) => item.id === id);
+      if (!todo) throw fail("NOT_FOUND");
+      Object.assign(todo, title ? { title } : {}, completed === undefined ? {} : { completed });
+      events.todos();
+      return todo;
+    },
+    "todos.remove": ({ id }) => {
+      state.todos = state.todos.filter((item) => item.id !== id);
+      events.todos();
+      return { ok: true };
+    },
+    "surfaces.list": () => surfaces.list(),
+    "surfaces.call": (params) => surfaces.call(params),
+    "surfaces.subscribe": () => ({ ok: true }),
+    "surfaces.unsubscribe": () => ({ ok: true }),
+    "surfaces.audit": () => surfaces.audit(),
+    "surfaces.revoke": (params) => surfaces.revoke(params),
+  };
+
+  const wrapped = {};
+  for (const method of Object.keys(handlers)) {
+    wrapped[method] = async (params, context) => {
+      console.log(`[rpc] ${method}${method === "surfaces.call" ? ` ${params.plugin} ${params.method}` : ""}`);
+      if (state.slowMs) await wait(state.slowMs);
+      if (state.scenario === "old" && OLD_MISSING.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
+      const code = state.failing.get(method) ?? (state.scenario === "errors" && method !== "desktop.about" ? "FAILED" : null);
+      if (code) throw fail(code, `fake failure of ${method}`);
+      return handlers[method](params, context);
+    };
+  }
+  return wrapped;
+}

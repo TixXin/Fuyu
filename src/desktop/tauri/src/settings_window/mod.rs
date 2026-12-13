@@ -2,6 +2,7 @@ mod bounds;
 #[cfg(target_os = "macos")]
 mod dock_icon;
 mod focus;
+mod plugin_requests;
 #[cfg(target_os = "macos")]
 mod mac_chrome;
 pub(crate) mod open_trace;
@@ -10,6 +11,7 @@ mod sizing;
 mod tests;
 
 use bounds::{LayoutSizes, SavedBounds};
+use focus::Focus;
 use open_trace::WindowTrace;
 pub use sizing::{SettingsLayout, Size};
 use std::{
@@ -23,6 +25,7 @@ use tauri::{
 };
 
 pub const WINDOW_LABEL: &str = "settings";
+const PLUGINS_SECTION: &str = "pluginsV3";
 const REOPENED_EVENT: &str = "settings-window-reopened";
 
 const SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(600);
@@ -87,19 +90,23 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     open_at(app, None)
 }
 
-pub(crate) fn open_section(app: &AppHandle, section: &str) -> Result<(), String> {
-    open_at(app, Some(section))
+fn open_plugin(app: &AppHandle, plugin: &str) -> Result<(), String> {
+    open_at(app, Some(Focus { section: PLUGINS_SECTION, plugin: Some(plugin) }))
 }
 
-fn open_at(app: &AppHandle, section: Option<&str>) -> Result<(), String> {
+pub(crate) fn open_section(app: &AppHandle, section: &str) -> Result<(), String> {
+    open_at(app, Some(Focus { section, plugin: None }))
+}
+
+fn open_at(app: &AppHandle, focus: Option<Focus>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let mut trace = WindowTrace::begin(WINDOW_LABEL, "reuse");
         crate::webview_memory::showing(&window);
         let _ = window.unminimize();
         let _ = window.emit_to(WINDOW_LABEL, REOPENED_EVENT, ());
-        if let Some(section) = section {
-            if let Err(error) = window.eval(focus::in_open_window(section)) {
-                eprintln!("failed to ask settings for the {section} page: {error}");
+        if let Some(focus) = focus {
+            if let Err(error) = window.eval(focus::in_open_window(focus)) {
+                eprintln!("failed to ask settings for the {} page: {error}", focus.section);
             }
         }
         let shown = reveal(&window);
@@ -186,8 +193,8 @@ fn open_at(app: &AppHandle, section: Option<&str>) -> Result<(), String> {
     let mut builder = WebviewWindowBuilder::from_config(app, &config)
         .map_err(|error| error.to_string())?
         .visible(false);
-    if let Some(section) = section {
-        builder = builder.initialization_script(focus::before_first_load(section));
+    if let Some(focus) = focus {
+        builder = builder.initialization_script(focus::before_first_load(focus));
     }
     let window = builder
         .build()

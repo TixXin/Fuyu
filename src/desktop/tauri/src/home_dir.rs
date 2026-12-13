@@ -12,7 +12,7 @@ pub(crate) use fuyu_base::home_dir::{
     resolve, source, Portable, Source, ENV, POINTER_FILE,
 };
 pub(crate) use fuyu_base::log_redact;
-pub(crate) use migration::{has_island_data, TODO_DIR};
+pub(crate) use migration::has_island_data;
 
 pub(crate) fn fuyu_home<R: Runtime>(paths: &PathResolver<R>) -> tauri::Result<PathBuf> {
     match current() {

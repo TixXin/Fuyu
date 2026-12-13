@@ -1,52 +1,8 @@
-use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
-#[cfg(any(windows, test))]
-pub(crate) mod merge;
-
-const CJK: [&str; 3] = ["zh", "ja", "ko"];
-const LATIN: [&str; 19] = ["en", "fr", "de", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "sk", "sl", "hr", "hu", "ro", "tr"];
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Recognizer {
-    pub(crate) tag: String,
-    pub(crate) name: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Recognizers {
-    pub(crate) engine: Option<String>,
-    pub(crate) installed: Vec<Recognizer>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OcrLanguageStatus {
-    installed: Vec<Recognizer>,
-    latin: Option<String>,
-    latin_missing: bool,
-}
-
-fn primary(tag: &str) -> String {
-    tag.split(['-', '_']).next().unwrap_or(tag).to_ascii_lowercase()
-}
-
-pub(crate) fn reads_cjk(tag: &str) -> bool {
-    CJK.contains(&primary(tag).as_str())
-}
-
-pub(crate) fn latin_recognizer<'a>(installed: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
-    installed
-        .into_iter()
-        .filter_map(|tag| LATIN.iter().position(|latin| *latin == primary(tag)).map(|rank| (rank, tag)))
-        .min_by_key(|(rank, _)| *rank)
-        .map(|(_, tag)| tag)
-}
-
-pub(crate) fn status(recognizers: Recognizers) -> OcrLanguageStatus {
-    let cjk = recognizers.engine.as_deref().is_some_and(reads_cjk);
-    let latin = cjk.then(|| latin_recognizer(recognizers.installed.iter().map(|recognizer| recognizer.tag.as_str())).map(str::to_owned)).flatten();
-    OcrLanguageStatus { latin_missing: cjk && latin.is_none(), latin, installed: recognizers.installed }
-}
+use fuyu_kernel::commands::CommandTable;
+pub(crate) use fuyu_kernel::ocr_language::*;
+use serde_json::Value;
 
 #[cfg(windows)]
 fn read_recognizers() -> Recognizers {
@@ -58,9 +14,26 @@ fn read_recognizers() -> Recognizers {
     Recognizers::default()
 }
 
+fn table() -> &'static CommandTable {
+    static TABLE: OnceLock<CommandTable> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = CommandTable::new();
+        if let Err(error) = fuyu_kernel::ocr_language::register(&mut table, read_recognizers) {
+            eprintln!("[kernel] {error}");
+        }
+        table
+    })
+}
+
 #[tauri::command]
-pub async fn ocr_language_status() -> OcrLanguageStatus {
-    tauri::async_runtime::spawn_blocking(|| status(read_recognizers())).await.unwrap_or_default()
+pub async fn ocr_language_status() -> Value {
+    tauri::async_runtime::spawn_blocking(|| {
+        table()
+            .call("ocr_language_status", Value::Null)
+            .unwrap_or_else(|_| serde_json::to_value(OcrLanguageStatus::default()).unwrap_or(Value::Null))
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::to_value(OcrLanguageStatus::default()).unwrap_or(Value::Null))
 }
 
 #[cfg(windows)]
@@ -81,6 +54,3 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
-
-#[cfg(test)]
-mod tests;

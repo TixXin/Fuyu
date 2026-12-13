@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod migrate;
 #[cfg(test)]
 mod tests;

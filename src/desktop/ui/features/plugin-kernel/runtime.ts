@@ -12,6 +12,7 @@ import { islandNoticesV1 } from "../../lib/island-notices/service";
 import { getPluginHostConnection } from "./api";
 import { createDormantPlaceholderSync } from "./DormantSlotHost";
 import { registerClientWaker, updateDormantSlots } from "./dormantSlots.ts";
+import { clientsSettled, islandClientsChanged, trackIslandClients } from "./islandClients.ts";
 import { answerIslandRequest, attachIslandHost, islandControlFor } from "./islandControl.ts";
 import { PLUGIN_BASE } from "./pluginBase.ts";
 import { updatePluginNames, type PluginNameInput } from "./pluginNames.ts";
@@ -45,12 +46,6 @@ async function target() {
   return connection.port !== null && connection.token !== null ? { port: connection.port, token: connection.token } : null;
 }
 
-function openFromHost(data: unknown) {
-  const plugin = (data as { plugin?: unknown } | null)?.plugin;
-  if (typeof plugin !== "string" || plugin === "") return;
-  void openPluginSettings(plugin).catch((error: unknown) => console.error(`Failed to open the settings of ${plugin}`, error));
-}
-
 async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
@@ -58,6 +53,8 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
   ui.installPortal(createPortal);
   installShared({ react: React, jsxRuntime, ui });
   const registry = windowSlots(window);
+  const surface = window === "island" ? (new URLSearchParams(globalThis.location.search).get("window") ?? undefined) : undefined;
+  const isIsland = window === "island" && surface === undefined;
   const localeStore = createLocaleStore(loadLocale());
   bindDocumentLocale(localeStore);
   let connection: Connection | null = null;
@@ -120,10 +117,14 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     reportSetup,
     island: islandControlFor(window, callHost),
     locale: localeStore,
-    onStatus: (status) => dormantPlaceholders?.sync(dormant, clients, status),
+    onStatus: (status) => {
+      dormantPlaceholders?.sync(dormant, clients, status);
+      if (isIsland) islandClientsChanged();
+    },
     sendDevLog: (plugin, records) => callHost(DEV_LOG_METHOD, { plugin, records }),
   });
   if (window === "island") attachIslandHost(callHost);
+  if (isIsland) trackIslandClients((plugin) => clientsSettled(plugin, clients, loader.status()));
   const services = createServiceProxy((method, params, options) => connection?.call(method, params, options) ?? Promise.reject(new HostCallError("peer-gone", "the plugin host is not connected")));
   windowServices.attach(services);
   const waitingMonitor = window === "island"
@@ -149,6 +150,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     const selected = clientFilter ? clientFilter(clients, dormant) : clients.filter((entry) => entry.window === window);
     void loader.sync(selected);
     dormantPlaceholders?.sync(dormant, clients, loader.status());
+    if (isIsland) islandClientsChanged();
   };
   const setFilter = (next: ClientFilter | null) => {
     clientFilter = next;
@@ -157,6 +159,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
   connection = connectHost<{ clients?: ClientEntry[]; dormantSlots?: DormantSlotEntry[]; services?: ServiceEntry[]; plugins?: WaitingPluginInput[]; locale?: string }>({
     resolve: target,
     window,
+    surface,
     onSnapshot: (snapshot, { fresh }) => {
       if (typeof snapshot.locale === "string") localeStore.set(snapshot.locale);
       clients = snapshot.clients ?? [];
@@ -178,8 +181,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         const next = (data as { locale?: unknown } | null)?.locale;
         if (typeof next === "string") localeStore.set(next);
       }
-      if (name === "settings.open" && window === "island") openFromHost(data);
-      if (name === "island.request" && window === "island") void answerIslandRequest(data, callHost).catch((error: unknown) => console.error("Failed to answer an island request from the plugin host", error));
+      if (name === "island.request" && isIsland) void answerIslandRequest(data, callHost).catch((error: unknown) => console.error("Failed to answer an island request from the plugin host", error));
       if (name === "plugins" && Array.isArray(data)) {
         waitingMonitor?.update(data as WaitingPluginInput[]);
         updatePluginNames(data as PluginNameInput[]);

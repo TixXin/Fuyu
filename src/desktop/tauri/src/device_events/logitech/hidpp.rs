@@ -1,4 +1,4 @@
-use super::super::peripherals::PeripheralKind;
+use fuyu_kernel::device_events::peripherals::PeripheralKind;
 
 pub(super) const SHORT_REPORT: u8 = 0x10;
 pub(super) const LONG_REPORT: u8 = 0x11;

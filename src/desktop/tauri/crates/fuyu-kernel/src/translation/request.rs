@@ -1,0 +1,176 @@
+use std::sync::Arc;
+
+use crate::runtime::KernelHooks;
+use reqwest::Url;
+use serde::Serialize;
+use std::time::Duration;
+
+use super::provider::{completions_url, find_provider, is_loopback_url, parse_completion, resolve_model, Provider};
+use super::{address, stream};
+use fuyu_base::user_error::UserError;
+
+pub type Pieces<'a> = &'a (dyn Fn(String) -> bool + Send + Sync);
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+pub struct Translated {
+    pub text: String,
+    pub engine: &'static str,
+}
+
+pub fn resolve_secret(
+    provider: &Provider,
+    endpoint: &Url,
+    read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+) -> Result<Option<String>, UserError> {
+    let secret = read(provider)?.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    });
+    if secret.is_some() || (provider.id == "custom" && is_loopback_url(endpoint)) {
+        return Ok(secret);
+    }
+    let name = provider.name;
+    Err(UserError::new("translation.noKey", format!("Set up the API key for {name} first.")).arg("service", name))
+}
+
+pub struct Target {
+    pub provider: &'static Provider,
+    pub endpoint: Url,
+    pub model: String,
+    pub secret: Option<String>,
+    pub reasoning_effort: Option<String>,
+}
+
+pub fn normalize_reasoning_effort(raw: Option<&str>) -> Option<String> {
+    match raw.map(str::trim) {
+        Some(value @ ("none" | "low" | "medium" | "high")) => Some(value.to_owned()),
+        _ => None,
+    }
+}
+
+pub fn target(hooks: &dyn KernelHooks, provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
+    target_with(provider, base_url, model, reasoning_effort, |provider| hooks.translation_secret(provider.id), || hooks.translation_address())
+}
+
+pub async fn target_async(
+    hooks: &Arc<dyn KernelHooks>,
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    reasoning_effort: Option<&str>,
+) -> Result<Target, UserError> {
+    let hooks = Arc::clone(hooks);
+    let provider = provider.map(str::to_owned);
+    let base_url = base_url.map(str::to_owned);
+    let model = model.map(str::to_owned);
+    let reasoning_effort = reasoning_effort.map(str::to_owned);
+    tokio::task::spawn_blocking(move || {
+        target(hooks.as_ref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref())
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+}
+
+pub fn target_with(
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    reasoning_effort: Option<&str>,
+    read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+    stored_address: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<Target, UserError> {
+    let provider = find_provider(provider)?;
+    let base_url = address::stored_or(provider, base_url, stored_address)?;
+    let endpoint = completions_url(provider, base_url.as_deref())?;
+    let model = resolve_model(provider, model)?;
+    let secret = resolve_secret(provider, &endpoint, read)?;
+    Ok(Target { provider, endpoint, model, secret, reasoning_effort: normalize_reasoning_effort(reasoning_effort) })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    Whole,
+    Conversation,
+}
+
+impl Wait {
+    fn client(self) -> reqwest::ClientBuilder {
+        let client = reqwest::Client::builder();
+        match self {
+            Self::Whole => client.timeout(Duration::from_secs(30)),
+            Self::Conversation => client.connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).timeout(Duration::from_secs(300)),
+        }
+    }
+}
+
+pub fn instruction_and_text(instruction: &str, text: &str) -> serde_json::Value {
+    serde_json::json!([
+        {"role":"system","content":instruction},
+        {"role":"user","content":text}
+    ])
+}
+
+#[expect(clippy::too_many_arguments, reason = "parameters map directly from the IPC and host entry points")]
+pub async fn complete(
+    hooks: &Arc<dyn KernelHooks>,
+    instruction: &str,
+    text: &str,
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    reasoning_effort: Option<&str>,
+    on_chunk: Option<Pieces<'_>>,
+) -> Result<Translated, UserError> {
+    let target = target_async(hooks, provider, base_url, model, reasoning_effort).await?;
+    request(hooks.as_ref(), &target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
+}
+
+pub async fn request(hooks: &dyn KernelHooks, target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
+    let provider = target.provider;
+    let name = provider.name;
+    let mut client = wait.client();
+    if is_loopback_url(&target.endpoint) {
+        client = client.no_proxy();
+    } else {
+        client = hooks.apply_proxy(client)?;
+    }
+    let client = client
+        .build()
+        .map_err(|error| UserError::new("http.client", "Could not set up the connection.").detail(error))?;
+
+    let mut builder = client.post(target.endpoint.clone());
+    if let Some(secret) = target.secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty()) {
+        builder = builder.bearer_auth(secret);
+    }
+    let mut payload = serde_json::json!({
+        "model": target.model,
+        "stream": on_chunk.is_some(),
+        "messages": messages
+    });
+    if let Some(effort) = target.reasoning_effort.as_deref() {
+        payload["reasoning_effort"] = serde_json::json!(effort);
+    }
+    let response = builder
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|error| UserError::new("net.unreachable", format!("Could not reach {name}.")).arg("service", name).detail(error))?;
+    if !response.status().is_success() {
+        let status = response.status().as_u16();
+        return Err(UserError::new("translation.status", format!("{name} answered HTTP {status}; check the key, the model name or the quota."))
+            .arg("service", name)
+            .arg("status", status));
+    }
+    let streamed = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).is_some_and(|kind| kind.starts_with("text/event-stream"));
+    let text = if let (Some(on_chunk), true) = (on_chunk, streamed) {
+        stream::read(response, provider, on_chunk).await?
+    } else {
+        let result: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|error| UserError::new("net.unreadable", format!("Could not read {name}'s answer.")).arg("service", name).detail(error))?;
+        parse_completion(provider, &result)?
+    };
+    Ok(Translated { text, engine: provider.id })
+}

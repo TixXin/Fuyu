@@ -1060,3 +1060,19 @@ fn stage_shrink_delay_scales_with_motion_speed_and_clamps_out_of_range_values() 
     assert_eq!(stage_shrink_delay(f64::INFINITY), Duration::from_millis(600));
     assert_eq!(IslandWindowState::default().stage_shrink_delay(), Duration::from_millis(600));
 }
+
+#[test]
+fn custom_position_restores_only_before_initial_hydration_or_reset() {
+    let initial = IslandWindowState::default();
+    assert!(initial.should_restore_custom_position());
+
+    let after_reset = IslandWindowState { custom_position: None, position_hydrated: true, ..initial };
+    assert!(!after_reset.should_restore_custom_position());
+
+    let already_docked = IslandWindowState {
+        custom_position: Some(IslandPosition { x: 1000, y: 300, edge: Some(Edge::Right), along: Some(0.5), taskbar: false }),
+        position_hydrated: false,
+        ..initial
+    };
+    assert!(!already_docked.should_restore_custom_position());
+}

@@ -23,7 +23,10 @@ pub use recurrence::HolidayMark;
 pub use rollover::{RolloverTodosRequest, RolloverTodosResult};
 #[allow(unused_imports)]
 pub use service::{AppliedTodosChange, TodosChange};
-pub(crate) use service::{call, complete_from_reminder, for_sync, hears_todo_changes, replace_from_sync, wait_until_decided};
+pub(crate) use service::{
+    call, call_command, complete_from_reminder, for_sync, hears_todo_changes, replace_from_sync, shell_env, try_kernel,
+    wait_until_decided,
+};
 #[cfg(windows)]
 pub(crate) use shortcut::coexist_refresh;
 pub(crate) use worker::settings_changed;

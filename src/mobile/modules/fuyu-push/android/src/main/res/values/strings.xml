@@ -1,0 +1,9 @@
+<resources>
+  <string name="fuyu_channel_approval">Waiting for your approval</string>
+  <string name="fuyu_channel_activity">Sessions and replies</string>
+  <string name="fuyu_channel_link">Connection to your computer</string>
+  <string name="fuyu_push_title">Fuyu</string>
+  <string name="fuyu_push_body">Something on your computer needs you</string>
+  <string name="fuyu_link_title">Staying connected to your computer</string>
+  <string name="fuyu_link_body">So approvals reach this phone without Google services</string>
+</resources>

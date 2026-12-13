@@ -1,15 +1,14 @@
 pub(crate) mod background;
-mod breaks;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
-mod pomodoro;
 mod ringing;
-mod texts;
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter};
+
+use fuyu_kernel::timer::{breaks, texts};
 
 pub(crate) use breaks::SETTINGS_KEY as BREAK_REMINDERS_KEY;
 

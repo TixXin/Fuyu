@@ -17,16 +17,17 @@ const sources = (root, extensions) =>
     .map(([path, full]) => [path, readFileSync(full, "utf8")]);
 
 const constants = (text, pattern) => new Map([...text.matchAll(pattern)].map(([, name, value]) => [name, value]));
-const RUST_CONSTANT = /\bconst\s+(\w+)\s*:\s*&str\s*=\s*"([^"]+)"/g;
+const RUST_CONSTANT = /\bconst\s+(\w+)\s*:\s*&(?:'static\s+)?str\s*=\s*"([^"]+)"/g;
 const UI_CONSTANT = /\bconst\s+([A-Z_]+)\s*=\s*"([^"]+)"/g;
 
 function entryEvents() {
   const events = new Set();
   const rust = sources("src/desktop/tauri/src", [".rs"]);
+  const kernel = new Map(sources("src/desktop/tauri/crates/fuyu-kernel/src", [".rs"]).map(([path, text]) => [path.replace("crates/fuyu-kernel/src", "src"), text]));
   const folder = (path) => path.slice(0, path.lastIndexOf("/"));
   for (const [path, text] of rust) {
-    const local = constants(text, RUST_CONSTANT);
-    const beside = constants(rust.filter(([other]) => folder(other) === folder(path)).map(([, source]) => source).join("\n"), RUST_CONSTANT);
+    const local = constants(`${text}\n${kernel.get(path) ?? ""}`, RUST_CONSTANT);
+    const beside = constants([...rust, ...kernel].filter(([other]) => folder(other) === folder(path)).map(([, source]) => source).join("\n"), RUST_CONSTANT);
     for (const [, name] of text.matchAll(/\bentry::open\(\s*[^,]+,\s*[\w:]+\s*,\s*(\w+)\s*,/g)) {
       const named = local.get(name) ?? (name === name.toUpperCase() ? beside.get(name) : undefined);
       const values = named ? [named] : [...local].filter(([key]) => key.endsWith("OPENED_EVENT")).map(([, value]) => value);

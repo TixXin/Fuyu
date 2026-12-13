@@ -1,143 +1,20 @@
-use std::{
-    env, fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::path::Path;
 
-use serde::Serialize;
-use serde_json::Value;
+#[allow(unused_imports)]
+pub use fuyu_kernel::agent_status::usage::{
+    claude_dir, needs_fallback, newest, parse_snapshot, read_usage, ResetCredit, UsageSource,
+    UsageWindow,
+};
 
 use super::sessions::parse_timestamp_ms;
 use crate::claude_usage::{ClaudeUsage, UsageError};
 
-const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024;
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UsageWindow {
-    pub(crate) name: String,
-    pub(crate) used: f64,
-    pub(crate) resets_at: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResetCredit {
-    pub(crate) id: String,
-    pub(crate) remaining: u32,
-    pub(crate) total: u32,
-    pub(crate) expires_at: Option<i64>,
-    pub(crate) redeem_url: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsage {
-    pub(crate) updated_at: Option<i64>,
-    pub(crate) five_hour: Option<UsageWindow>,
-    pub(crate) seven_day: Option<UsageWindow>,
-    pub(crate) models: Vec<UsageWindow>,
-    pub(crate) plan: Option<String>,
-    pub(crate) source: UsageSource,
-    pub(crate) error: Option<UsageError>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) reset_credits: Vec<ResetCredit>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum UsageSource {
-    Hud,
-    Statusline,
-    Api,
-    Magpie,
-    Codex,
-    Glm,
-    Kimi,
-    Antigravity,
-    AntigravityCloud,
-    Cursor,
-}
-
-pub(super) fn snapshot_path(claude_dir: &Path, home_dir: &Path) -> Option<PathBuf> {
-    let config = fs::read_to_string(claude_dir.join("plugins").join("claude-hud").join("config.json")).ok()?;
-    let config = serde_json::from_str::<Value>(&config).ok()?;
-    let display = &config["display"];
-    ["externalUsagePath", "externalUsageWritePath"]
-        .iter()
-        .filter_map(|key| display[*key].as_str())
-        .find_map(|path| expand_path(path, home_dir))
-}
-
-pub(super) fn expand_path(path: &str, home_dir: &Path) -> Option<PathBuf> {
-    let path = path.trim();
-    let mut expanded = String::with_capacity(path.len());
-    let mut rest = match path.strip_prefix('~') {
-        Some(after) if after.is_empty() || after.starts_with(['/', '\\']) => {
-            expanded.push_str(&home_dir.to_string_lossy());
-            after
-        }
-        _ => path,
-    };
-    while let Some(start) = rest.find("${") {
-        let end = rest[start..].find('}')? + start;
-        expanded.push_str(&rest[..start]);
-        expanded.push_str(&env::var(&rest[start + 2..end]).ok()?);
-        rest = &rest[end + 1..];
-    }
-    expanded.push_str(rest);
-    let path = PathBuf::from(expanded);
-    path.is_absolute().then_some(path)
-}
-
-pub(super) fn parse_snapshot(text: &str) -> Option<AgentUsage> {
-    let snapshot = serde_json::from_str::<Value>(text).ok()?;
-    let window = |value: &Value, name: &str, used_key: &str| {
-        let used = value[used_key].as_f64().filter(|used| used.is_finite())?;
-        Some(UsageWindow {
-            name: name.to_string(),
-            used: used.clamp(0.0, 100.0),
-            resets_at: value["resets_at"].as_str().and_then(parse_timestamp_ms),
-        })
-    };
-    let models = snapshot["model_scoped"]
-        .as_array()
-        .map(|models| {
-            models
-                .iter()
-                .filter_map(|model| {
-                    let name = model["display_name"].as_str().map(str::trim).filter(|name| !name.is_empty())?;
-                    window(model, name, "utilization")
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    let usage = AgentUsage {
-        updated_at: snapshot["updated_at"].as_str().and_then(parse_timestamp_ms),
-        five_hour: window(&snapshot["five_hour"], "", "used_percentage"),
-        seven_day: window(&snapshot["seven_day"], "", "used_percentage"),
-        models,
-        plan: snapshot["balance_label"].as_str().map(str::trim).filter(|plan| !plan.is_empty()).map(str::to_string),
-        source: UsageSource::Hud,
-        error: None,
-        reset_credits: Vec::new(),
-    };
-    (usage.five_hour.is_some() || usage.seven_day.is_some() || !usage.models.is_empty()).then_some(usage)
-}
-
-pub(super) fn claude_dir(home_dir: &Path) -> PathBuf {
-    super::claude_code::config_dir(home_dir)
-}
-
-pub(super) fn read_usage(home_dir: &Path) -> Option<AgentUsage> {
-    let path = snapshot_path(&claude_dir(home_dir), home_dir)?;
-    let mut text = String::new();
-    fs::File::open(path).ok()?.take(MAX_SNAPSHOT_BYTES).read_to_string(&mut text).ok()?;
-    parse_snapshot(&text)
-}
+pub type AgentUsage = fuyu_kernel::agent_status::usage::AgentUsage<UsageError>;
 
 pub(super) async fn claude_usage(home_dir: &Path, app_dir: Option<&Path>) -> Result<Option<AgentUsage>, String> {
-    let magpie = super::magpie::read_usage(&claude_dir(home_dir)).await;
+    let magpie = fuyu_kernel::agent_status::magpie::read_usage(&claude_dir(home_dir))
+        .await
+        .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed);
     let (home, app) = (home_dir.to_path_buf(), app_dir.map(Path::to_path_buf));
     let local = match magpie {
         Some(magpie) => Some(magpie),
@@ -160,7 +37,11 @@ fn unix_now_ms() -> i64 {
 
 pub(super) fn read_local(home_dir: &Path, app_dir: Option<&Path>) -> Option<AgentUsage> {
     let cached = crate::claude_usage::cached_usage(home_dir).map(from_api);
-    newest(newest(app_dir.and_then(super::claude_statusline::read_usage), read_usage(home_dir)), cached)
+    let statusline = app_dir
+        .and_then(fuyu_kernel::agent_status::claude_statusline::read_usage)
+        .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed);
+    let hud = read_usage(home_dir).map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed);
+    newest(newest(statusline, hud), cached)
 }
 
 pub(super) fn from_api(api: ClaudeUsage) -> AgentUsage {
@@ -184,25 +65,6 @@ fn api_window(limit: Option<crate::claude_usage::UsageWindow>) -> Option<UsageWi
     })
 }
 
-pub(super) fn newest(first: Option<AgentUsage>, second: Option<AgentUsage>) -> Option<AgentUsage> {
-    match (first, second) {
-        (Some(first), Some(second)) => Some(if second.updated_at > first.updated_at { second } else { first }),
-        (first, second) => first.or(second),
-    }
-}
-
-pub(super) fn needs_fallback(local: Option<&AgentUsage>, now_ms: i64) -> bool {
-    const FRESH_MS: i64 = 30 * 60 * 1000;
-    let Some(local) = local else { return true };
-    let recent = local.updated_at.is_some_and(|at| now_ms - at < FRESH_MS);
-    let live = [&local.five_hour, &local.seven_day]
-        .into_iter()
-        .flatten()
-        .chain(local.models.iter())
-        .any(|window| window.resets_at.is_none_or(|reset| reset > now_ms));
-    !(recent && live)
-}
-
 pub(super) fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option<AgentUsage> {
     let Some(api) = api else { return hud };
     let api_at = api.updated_at.and_then(|ms| i64::try_from(ms).ok());
@@ -212,7 +74,16 @@ pub(super) fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option
     let mut usage = match hud {
         Some(hud) if api_newer => AgentUsage { models: Vec::new(), ..hud },
         Some(hud) => hud,
-        None => AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source: UsageSource::Hud, error: None, reset_credits: Vec::new() },
+        None => AgentUsage {
+            updated_at: None,
+            five_hour: None,
+            seven_day: None,
+            models: Vec::new(),
+            plan: None,
+            source: UsageSource::Hud,
+            error: None,
+            reset_credits: Vec::new(),
+        },
     };
     if api_newer {
         usage.updated_at = api_at;
@@ -225,4 +96,58 @@ pub(super) fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option
     }
     usage.error = api.error;
     Some(usage)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{merge, parse_snapshot, UsageSource};
+    use crate::claude_usage::{ClaudeUsage, UsageError, UsageErrorKind, UsageWindow};
+
+    #[test]
+    fn direct_usage_replaces_an_older_hud_snapshot_and_keeps_its_error() {
+        let parse_timestamp = super::super::sessions::parse_timestamp_ms;
+        let hud_at = parse_timestamp("2026-11-06T12:00:00Z").unwrap();
+        let hud = || {
+            parse_snapshot(&json!({
+                "updated_at": "2026-11-06T12:00:00Z",
+                "five_hour": { "used_percentage": 27 },
+                "model_scoped": [{ "display_name": "Fable", "utilization": 5 }],
+                "balance_label": "Ultra 20x"
+            }).to_string())
+            .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed)
+        };
+        let api = |at: i64, error: Option<UsageErrorKind>| ClaudeUsage {
+            five_hour: Some(UsageWindow { percent: 63.5, resets_at: Some("2026-11-06T15:00:00.123456+00:00".into()) }),
+            seven_day: None,
+            updated_at: Some(at as u64),
+            error: error.map(|kind| UsageError { kind, message: "m".into() }),
+            reset_credits: Vec::new(),
+        };
+
+        assert_eq!(merge(hud(), None), hud());
+        assert_eq!(merge(None, None), None);
+
+        let newer = merge(hud(), Some(api(hud_at + 1, None))).unwrap();
+        assert_eq!(newer.source, UsageSource::Api);
+        assert_eq!(newer.updated_at, Some(hud_at + 1));
+        let five = newer.five_hour.as_ref().unwrap();
+        assert_eq!((five.used, five.resets_at), (63.5, parse_timestamp("2026-11-06T15:00:00.123Z")));
+        assert!(newer.models.is_empty());
+        assert_eq!(newer.plan.as_deref(), Some("Ultra 20x"));
+
+        let older = merge(hud(), Some(api(hud_at - 1, Some(UsageErrorKind::LoginRequired)))).unwrap();
+        assert_eq!(older.source, UsageSource::Hud);
+        assert_eq!(older.five_hour.map(|w| w.used), Some(27.0));
+        assert_eq!(older.error.map(|e| e.kind), Some(UsageErrorKind::LoginRequired));
+
+        let failed = merge(None, Some(ClaudeUsage { error: Some(UsageError { kind: UsageErrorKind::NoProxy, message: "m".into() }), ..ClaudeUsage::default() })).unwrap();
+        assert_eq!((failed.five_hour, failed.seven_day, failed.source), (None, None, UsageSource::Hud));
+        assert_eq!(failed.error.map(|e| e.kind), Some(UsageErrorKind::NoProxy));
+
+        let shape = serde_json::to_value(merge(None, Some(api(7, Some(UsageErrorKind::NoProxy))))).unwrap();
+        assert_eq!(shape["source"], "api");
+        assert_eq!(shape["error"], json!({ "kind": "noProxy", "message": "m" }));
+    }
 }

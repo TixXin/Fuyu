@@ -43,6 +43,7 @@ pub(crate) mod resize;
 pub(crate) mod outside_click;
 #[cfg_attr(target_os = "macos", path = "passthrough_macos.rs")]
 pub(crate) mod passthrough;
+mod plugin_requests;
 #[cfg(windows)]
 pub(crate) mod position_guard;
 pub(crate) mod screen;
@@ -217,14 +218,16 @@ pub fn set_island_interaction(
     let window = main_window(&app)?;
     let mode = IslandMode::from_value(&mode)?;
     let previous_state = read_window_state();
-    let restored_custom_position = previous_state.custom_position.or_else(|| {
+    let restored_custom_position = if previous_state.should_restore_custom_position() {
         custom_position.filter(|position| {
             monitor_for_island_position(&window, *position)
                 .ok()
                 .flatten()
                 .is_some()
         })
-    });
+    } else {
+        previous_state.custom_position
+    };
     let (room_width, room_height) = stage_room(&window);
     let taskbar_supported = taskbar::supported();
     let state = mutate_window_state(|state| {
@@ -273,9 +276,10 @@ pub fn set_island_interaction(
             state.preview_height = PREVIEW_ISLAND_HEIGHT;
         }
         state.notch_ring_extra = notch::notch_ring_extra(notch_ring_extra);
-        if state.custom_position.is_none() {
+        if state.should_restore_custom_position() {
             state.custom_position = restored_custom_position;
         }
+        state.position_hydrated = true;
         state.glass_enabled = glass_enabled.unwrap_or(false);
         state.glass_hidden = glass_hidden.unwrap_or(false);
         if let Some(backdrop) = glass_backdrop.as_deref() {
@@ -481,11 +485,15 @@ pub fn reset_island_position(app: AppHandle) -> Result<(), String> {
     let window = main_window(&app)?;
     let state = mutate_window_state(|state| {
         state.custom_position = None;
+        state.out_at_top = false;
         state.is_dragging = false;
+        state.position_hydrated = true;
         *state
     });
-
-    apply_stage_geometry(&window, state, false)
+    let _ = window.emit(top_edge::POSITION_CLEARED_EVENT, ());
+    top_edge::set_attached(&window, state.margin_y <= 0.0);
+    bottom_edge::set_tuck_clipped(&window, false);
+    apply_stage_geometry(&window, read_window_state(), false)
 }
 
 #[tauri::command]
@@ -745,6 +753,7 @@ macro_rules! tauri_commands {
             crate::island::get_island_bottom_tuck_clipped,
             crate::island::get_island_top_inset,
             crate::island::get_island_edge,
+            crate::island::entry::open_island_entry,
             crate::island::entry::take_island_entries,
             crate::island::get_island_taskbar,
             crate::island::taskbar::start_island_taskbar_drag,

@@ -11,7 +11,7 @@ use crate::win32::{
     power,
 };
 
-use super::{
+use fuyu_kernel::device_events::{
     batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
     peripherals::{kind_from_appearance, Peripheral, PeripheralKind},
     tracker::Output,
@@ -203,7 +203,7 @@ mod tests {
         }
         let peripherals = merge_peripherals(survey.system_peripherals(), survey.gatt_peripherals(gatt));
         println!("== peripherals: {peripherals:?}");
-        println!("== list: {:?}", super::super::batteries::collect(&outputs, &read_batteries(), &peripherals));
+        println!("== list: {:?}", fuyu_kernel::device_events::batteries::collect(&outputs, &read_batteries(), &peripherals));
         println!("== power: {:?}", power::power_source());
     }
 }

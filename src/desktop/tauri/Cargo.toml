@@ -20,7 +20,6 @@ crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-serde_json = "1"
 
 [dependencies]
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
@@ -129,7 +128,7 @@ debug = "line-tables-only"
 debug = false
 
 [dev-dependencies]
-fuyu-kernel = { path = "crates/fuyu-kernel", features = ["ts-rs"] }
+fuyu-kernel = { path = "crates/fuyu-kernel", features = ["ts-rs", "test-support"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
 [target.'cfg(windows)'.dev-dependencies]

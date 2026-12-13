@@ -1,14 +1,8 @@
 mod background;
-pub(crate) mod engine;
-mod html;
-pub(crate) mod otp;
+pub(crate) use fuyu_kernel::messages::{engine, otp};
 
 #[cfg(test)]
 mod background_tests;
-#[cfg(test)]
-mod engine_tests;
-#[cfg(test)]
-mod otp_tests;
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
@@ -25,26 +19,8 @@ pub(crate) use background::{
 };
 pub(crate) use engine::{opens_on_body_click, reminder_action_label, NativeAlert};
 
-pub(crate) const PLUGIN_ID: &str = "messages";
-pub(crate) const QQ: &str = "qq";
-pub(crate) const WECHAT: &str = "wechat";
-pub(crate) const MAIL: &str = "mail";
-#[allow(dead_code)]
-pub(crate) const TELEGRAM: &str = "telegram";
-#[allow(dead_code)]
-pub(crate) const DISCORD: &str = "discord";
-#[allow(dead_code)]
-pub(crate) const WHATSAPP: &str = "whatsapp";
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const TIM: &str = "tim";
-#[allow(dead_code)]
-pub(crate) const FEISHU: &str = "feishu";
-#[allow(dead_code)]
-pub(crate) const DINGTALK: &str = "dingtalk";
-#[allow(dead_code)]
-pub(crate) const WECOM: &str = "wecom";
-#[allow(dead_code)]
-pub(crate) const LINE: &str = "line";
+#[allow(unused_imports)]
+pub(crate) use fuyu_kernel::messages::{MAIL, PLUGIN_ID, QQ, TIM, WECHAT};
 
 pub(crate) fn island_banner_visible(app: &AppHandle) -> bool {
     crate::coexist::banner_visible(
@@ -201,6 +177,7 @@ mod tests {
     use serde_json::{json, Map, Value};
 
     use super::*;
+    use fuyu_kernel::messages::{DINGTALK, DISCORD, FEISHU, LINE, TELEGRAM, WECOM, WHATSAPP};
 
     fn config(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()

@@ -1,38 +1,13 @@
-use serde::Serialize;
+use std::sync::OnceLock;
+
+use fuyu_kernel::commands::CommandTable;
+#[cfg(debug_assertions)]
+pub(crate) use fuyu_kernel::device_use::set_dev_override;
+pub use fuyu_kernel::device_use::DeviceUse;
+use fuyu_kernel::device_use::{in_use_by_someone, macos_privacy_page, sorted, UNKNOWN_APP};
+use serde_json::Value;
 
 use crate::macos::{apps, audio_devices, camera};
-
-#[cfg(debug_assertions)]
-#[path = "dev_override.rs"]
-mod dev_override;
-
-#[cfg(debug_assertions)]
-pub(crate) fn set_dev_override(value: Option<(Vec<String>, Vec<String>)>) {
-    dev_override::set(value);
-}
-
-const UNKNOWN_APP: &str = "";
-
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeviceUse {
-    camera: Vec<String>,
-    microphone: Vec<String>,
-}
-
-fn sorted(mut apps: Vec<String>) -> Vec<String> {
-    apps.sort_by_key(|app| app.to_lowercase());
-    apps.dedup();
-    apps
-}
-
-fn in_use_by_someone(in_use: bool) -> Vec<String> {
-    if in_use {
-        vec![UNKNOWN_APP.to_string()]
-    } else {
-        Vec::new()
-    }
-}
 
 fn microphone_apps() -> Vec<String> {
     let Some(pids) = audio_devices::recording_pids() else {
@@ -52,26 +27,27 @@ fn read_device_use() -> DeviceUse {
     DeviceUse { camera: in_use_by_someone(camera::in_use()), microphone: microphone_apps() }
 }
 
-#[tauri::command]
-pub async fn get_device_use() -> DeviceUse {
-    #[cfg(debug_assertions)]
-    if let Some((camera, microphone)) = dev_override::get() {
-        return DeviceUse { camera, microphone };
-    }
-    read_device_use()
+fn table() -> &'static CommandTable {
+    static TABLE: OnceLock<CommandTable> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = CommandTable::new();
+        if let Err(error) = fuyu_kernel::device_use::register(&mut table, read_device_use) {
+            eprintln!("[kernel] {error}");
+        }
+        table
+    })
 }
 
-fn privacy_page(device: &str) -> Option<&'static str> {
-    match device {
-        "camera" => Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"),
-        "microphone" => Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"),
-        _ => None,
-    }
+#[tauri::command]
+pub async fn get_device_use() -> Value {
+    table()
+        .call("get_device_use", Value::Null)
+        .unwrap_or_else(|_| serde_json::to_value(DeviceUse::default()).unwrap_or(Value::Null))
 }
 
 #[tauri::command]
 pub fn open_device_privacy_settings(device: String) -> Result<(), String> {
-    let page = privacy_page(&device).ok_or_else(|| format!("Unknown device: {device}"))?;
+    let page = macos_privacy_page(&device).ok_or_else(|| format!("Unknown device: {device}"))?;
     tauri_plugin_opener::open_url(page, None::<&str>).map_err(|error| error.to_string())
 }
 
@@ -88,15 +64,6 @@ pub(crate) use tauri_commands;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn apps_are_sorted_without_repeats_and_unknown_users_are_an_empty_name() {
-        assert_eq!(sorted(vec!["zoom".into(), "FaceTime".into(), "zoom".into()]), ["FaceTime", "zoom"]);
-        assert_eq!(in_use_by_someone(true), [""]);
-        assert!(in_use_by_someone(false).is_empty());
-        assert!(privacy_page("camera").is_some_and(|page| page.ends_with("Privacy_Camera")));
-        assert_eq!(privacy_page("speaker"), None);
-    }
 
     #[test]
     fn device_use_has_no_background_of_its_own() {

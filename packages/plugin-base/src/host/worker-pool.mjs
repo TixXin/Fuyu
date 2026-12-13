@@ -41,7 +41,7 @@ export class WorkerPoolHub {
       slots: new Map(), nextSlotId: 0, pluginToSlot: new Map(), pluginIndices: new Map(), indexToPlugin: new Map(), nextPluginIndex: 0,
       quarantined: new Set(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null, netGateway: null, lifecycle: null,
-      logs: null, onClientMessage: null, windows: null, extensions: null, rpc: null, powerPolicy: null,
+      logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null,
       offServicesWatch: null, syncing: null, syncQueued: false, stopped: false,
     });
     this.watchdog = setInterval(() => this.checkHeartbeats(), this.heartbeatMs);
@@ -63,12 +63,6 @@ export class WorkerPoolHub {
     if (this.stopped || this.slots.size === 0) return;
     const services = this.hostServiceNames();
     for (const slot of this.slots.values()) slot.notify("worker.services", { services });
-  }
-
-  attachWindows(windows) {
-    this.windows = windows;
-    const names = windows ? windows.windows() : [];
-    for (const slot of this.slots.values()) slot.notify("windows.connected", { windows: names });
   }
 
   indexOf(plugin) {
@@ -223,7 +217,6 @@ export class WorkerPoolHub {
 
   handleWorkerNotify(slot, method, params) {
     if (method === "worker.state") {
-      if (typeof params?.load?.heapUsedBytes === "number") slot.heapUsedBytes = params.load.heapUsedBytes;
       if (typeof params?.load?.cpuRatio === "number") slot.cpuRatio = params.load.cpuRatio;
       for (const st of Array.isArray(params?.plugins) ? params.plugins : []) {
         if (!slot.assigned.has(st?.id)) continue;
@@ -241,7 +234,7 @@ export class WorkerPoolHub {
     else if (method === "clients.publish" && slot.assigned.has(params?.plugin)) this.onClientMessage?.(params);
     else if (method === "window.publish") {
       publishSubHostWindowEvent({
-        windows: this.windows, extensions: this.extensions, allowedPlugins: slot.assigned, params,
+        extensions: this.extensions, allowedPlugins: slot.assigned, params,
         settleIsland: (res) => void slot.call("window.call", { method: "island.result", params: res, window: "island", plugin: null }).catch(() => null),
       });
     } else if (method === "worker.emitService" && slot.assigned.has(params?.plugin)) {

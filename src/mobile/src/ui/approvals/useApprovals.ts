@@ -5,13 +5,14 @@ import { useFleetRpc } from "../../core/useFleetRpc.ts";
 import { errorKey, useConnection } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Approval } from "./ApprovalCard.tsx";
+import { approvalErrorKey, buildDecideRequest, type ApprovalDecisionChoice, type DecideOptions } from "./sessionAllow.ts";
 import { tagApprovals, type TaggedApproval } from "./taggedApprovals.ts";
 
 export type Approvals = {
   list: { data: Approval[] | null; refreshing: boolean; reload: () => Promise<void> };
   approvals: TaggedApproval[];
   deciding: Set<string>;
-  decide: (item: TaggedApproval, decision: "allow" | "deny", message?: string) => Promise<void>;
+  decide: (item: TaggedApproval, decision: ApprovalDecisionChoice, options?: DecideOptions) => Promise<void>;
 };
 
 export function useApprovals(): Approvals {
@@ -22,15 +23,22 @@ export function useApprovals(): Approvals {
   const approvals = useMemo(() => tagApprovals(fleet.byDesktop, new Set(computers.filter((item) => item.state === "online").map((item) => item.id))), [fleet.byDesktop, computers]);
   const known = Object.keys(fleet.byDesktop).length > 0;
 
-  const decide = async (item: TaggedApproval, decision: "allow" | "deny", message?: string) => {
+  const decide = async (item: TaggedApproval, decision: ApprovalDecisionChoice, options?: DecideOptions) => {
     const client = connection.rpcFor(item.desktopId);
     if (!client) return;
+    const live = decision === "allowSession" ? approvals.find((entry) => entry.key === item.key) : item;
+    const built = buildDecideRequest(live, decision, options);
+    if (!built.ok) {
+      Alert.alert(t("approvalFailed"), t(built.errorKey));
+      return;
+    }
     setDeciding((current) => new Set(current).add(item.key));
     try {
-      await client.request("approvals.decide", message ? { id: item.id, decision, message } : { id: item.id, decision });
+      await client.request("approvals.decide", built.payload);
       await fleet.reload();
     } catch (failure) {
-      const key = errorKey(errorCode(failure));
+      const code = errorCode(failure);
+      const key = approvalErrorKey(code) ?? errorKey(code);
       Alert.alert(t("approvalFailed"), key ? t(key) : undefined);
     } finally {
       setDeciding((current) => {

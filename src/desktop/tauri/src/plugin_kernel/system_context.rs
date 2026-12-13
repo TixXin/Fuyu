@@ -1,81 +1,21 @@
 use std::{
     collections::BTreeSet,
-    path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, OnceLock, PoisonError,
     },
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 
+use fuyu_kernel::plugin_kernel::system_context::{
+    app_from_path, changed, idle_of, slept, wanted, ContextApp, ContextDisplays, ContextIdle,
+    ContextNetwork, ContextPower, ContextPrimary, ContextSnapshot, EVENT, TICK,
+};
 use plugin_base::{host_service, ServeError};
-use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-pub(crate) const EVENT: &str = "systemContext.changed";
-pub(crate) const EVENTS: [&str; 7] = ["app", "idle", "lock", "sleep", "power", "network", "displays"];
-const IDLE_AFTER_SECONDS: u32 = 60;
-const TICK: Duration = Duration::from_secs(2);
 const SLOW_EVERY: u32 = 5;
-const WAKE_GAP: Duration = Duration::from_secs(15);
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct ContextApp {
-    name: String,
-    id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct ContextIdle {
-    idle: bool,
-    seconds: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ContextPower {
-    on_battery: Option<bool>,
-    percent: Option<u8>,
-    saver: Option<bool>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct ContextNetwork {
-    online: bool,
-    kind: Option<String>,
-    metered: Option<bool>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct ContextPrimary {
-    width: u32,
-    height: u32,
-    scale: f64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct ContextDisplays {
-    count: u32,
-    primary: Option<ContextPrimary>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct ContextSnapshot {
-    app: Option<ContextApp>,
-    idle: ContextIdle,
-    locked: Option<bool>,
-    power: ContextPower,
-    network: ContextNetwork,
-    displays: ContextDisplays,
-}
 
 struct Watch {
     events: BTreeSet<String>,
@@ -87,12 +27,6 @@ static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
 
 pub(super) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
-}
-
-pub(super) fn app_from_path(path: &str) -> ContextApp {
-    let file = Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned());
-    let name = Path::new(path).file_stem().map_or_else(|| path.to_owned(), |stem| stem.to_string_lossy().into_owned());
-    ContextApp { name, id: file }
 }
 
 fn app_now() -> Option<ContextApp> {
@@ -110,10 +44,6 @@ fn app_now() -> Option<ContextApp> {
     {
         None
     }
-}
-
-pub(super) fn idle_of(seconds: u32) -> ContextIdle {
-    ContextIdle { idle: seconds >= IDLE_AFTER_SECONDS, seconds }
 }
 
 fn idle_now() -> ContextIdle {
@@ -157,15 +87,6 @@ struct Seen {
     displays: Option<ContextDisplays>,
 }
 
-pub(super) fn changed<T: PartialEq + Clone>(seen: &mut Option<T>, now: T) -> Option<T> {
-    let first = seen.is_none();
-    if seen.as_ref() == Some(&now) {
-        return None;
-    }
-    *seen = Some(now.clone());
-    (!first).then_some(now)
-}
-
 fn tick(events: &BTreeSet<String>, seen: &mut Seen, count: u32) {
     let wants = |kind: &str| events.contains(kind);
     if wants("app") {
@@ -201,18 +122,6 @@ fn tick(events: &BTreeSet<String>, seen: &mut Seen, count: u32) {
     }
 }
 
-pub(super) fn woke(before: SystemTime, after: SystemTime) -> bool {
-    after.duration_since(before).is_ok_and(|gap| gap > TICK + WAKE_GAP)
-}
-
-pub(super) fn slept(before: SystemTime, after: SystemTime) -> Option<Value> {
-    if !woke(before, after) {
-        return None;
-    }
-    let since = before.duration_since(SystemTime::UNIX_EPOCH).ok().map(|gap| gap.as_millis() as u64);
-    Some(json!({ "asleep": false, "since": since }))
-}
-
 fn run(events: &BTreeSet<String>, stop: &AtomicBool) {
     let mut seen = Seen::default();
     let mut count = 0_u32;
@@ -227,10 +136,6 @@ fn run(events: &BTreeSet<String>, stop: &AtomicBool) {
         count = count.wrapping_add(1);
         std::thread::sleep(TICK);
     }
-}
-
-pub(super) fn wanted(events: Vec<String>) -> BTreeSet<String> {
-    events.into_iter().filter(|event| EVENTS.contains(&event.as_str())).collect()
 }
 
 fn watch(events: BTreeSet<String>) -> Result<(), String> {

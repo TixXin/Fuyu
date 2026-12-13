@@ -37,6 +37,7 @@ const STUBS = {
     "export const getNetworkStateAsync = async () => net.read();",
     "export const addNetworkStateListener = (listener) => net.listen(listener);",
   ].join("\n"),
+  expo: "export const requireOptionalNativeModule = () => null;",
   "react-native": 'export const Platform = { OS: "ios" };',
   "expo-constants": 'export default { deviceName: "Test phone" };',
 };

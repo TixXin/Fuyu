@@ -128,7 +128,7 @@
 
 - **是否是浮屿的问题**：**是，痛点完全成立；但浮屿刚刚铺好了比硬塞内置爬虫更优雅的 v3 插件底座。**
 - **浮屿现状**：
-  - 内置仅支持 7 个 OpenAI 兼容大模型接口（硅基流动、DeepSeek、火山方舟、通义千问、Kimi、OpenAI、自定义），**全部强制在系统凭据库校验 API Key**（[/src/desktop/tauri/src/translation/request.rs](/src/desktop/tauri/src/translation/request.rs#L18-L33)，甚至本地免密钥的 Ollama 走 `custom` 也会被 `translation.noKey` 拦住），且只有整段互译提示词，没有音标、词性、多义项的词典视图。
+  - 内置仅支持 7 个 OpenAI 兼容大模型接口（硅基流动、DeepSeek、火山方舟、通义千问、Kimi、OpenAI、自定义），**全部强制在系统凭据库校验 API Key**（[/src/desktop/tauri/crates/fuyu-kernel/src/translation/request.rs](/src/desktop/tauri/crates/fuyu-kernel/src/translation/request.rs#L21-L36)，甚至本地免密钥的 Ollama 走 `custom` 也会被 `translation.noKey` 拦住），且只有整段互译提示词，没有音标、词性、多义项的词典视图。
   - 新用户装好浮屿想随手查个英文单词，必须先去云厂商注册账号、实名认证、建 API Key、填模型名——门槛对低频查词用户确实太高。
   - **关键进展**：2026-11-17 刚完成的 `E36.4.2`（[/src/desktop/ui/utils/aiEngines.mjs](/src/desktop/ui/utils/aiEngines.mjs#L39-L93)，原 `src/desktop/ui/features/translation/host/engines.mjs`）已经开放了 `ctx.translatorEngines.register(spec)`，支持注册 `hasSecret: true` 的免配密钥翻译引擎并直接出现在翻译设置下拉框中。
 
@@ -159,7 +159,7 @@
 
 - **是否是浮屿的问题**：**已经不是。浮屿在这块大幅领先上游。**
 - 上游 `fly-island` 目前仅支持 Claude Code、Codex、DeepSeek Harness 和 WorkBuddy 4 家。
-- 浮屿已在 `B29`（2026-11-15）、`A14`、`B72.3`（2026-11-17）完整内置了 **`TRAE`（`~/.trae/hooks.json`）与 `TRAE CN`（`~/.trae-cn/hooks.json`）**（源码见 [/src/desktop/tauri/src/agent_status/trae.rs](/src/desktop/tauri/src/agent_status/trae.rs#L1-L301)，已覆盖总计 16+ 种国内外编程代理）：
+- 浮屿已在 `B29`（2026-11-15）、`A14`、`B72.3`（2026-11-17）完整内置了 **`TRAE`（`~/.trae/hooks.json`）与 `TRAE CN`（`~/.trae-cn/hooks.json`）**（源码见 [/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/trae.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/trae.rs#L1-L301)，已覆盖总计 16+ 种国内外编程代理）：
   - 支持一键安装/修复钩子、运行蓝灯/完成绿灯、基于钩子落盘拼装会话列表、等待确认提醒，以及在岛上直接审批 `RunCommand` / 文件增删改 / `mcp__*` 工具调用。
   - 文档 [/docs/features/agent-status-hooks.md](/docs/features/agent-status-hooks.md#L366-L377) 已明确记载了 TRAE 的三项自身机制限制（SQLCipher 会话库加密无历史透视、需开 TRAE「自动执行」模式配合岛上审批、需关闭 TRAE「沙盒运行 Hooks」和「导入 Claude Code hooks」）。
 

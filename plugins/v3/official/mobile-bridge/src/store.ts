@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { createIdentity, loadIdentity, randomBytes, toBase64Url, type Identity, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
 import { DEFAULT_CONFIG, normalizeConfig, type BridgeConfig } from "./model.ts";
+import { readRegistration } from "./pushRecord.ts";
 
 export const CONFIG_FILE = "config.json";
 export const BOOK_FILE = "devices.json";
@@ -55,20 +56,26 @@ function isDevice(value: unknown): value is PairedDevice {
     && Number.isFinite(device.pairedAt) && Number.isFinite(device.lastSeenAt);
 }
 
+function withPush(device: PairedDevice): PairedDevice {
+  const { push, ...rest } = device;
+  const registration = readRegistration(push);
+  return registration ? { ...rest, push: registration } : rest;
+}
+
 export function readBook(dir: string): DeviceBook {
   const stored = readJson(dir, BOOK_FILE) as Partial<DeviceBook> | null;
   const id = /^[A-Za-z0-9_-]{8,128}$/;
   const book: DeviceBook = {
     desktopId: typeof stored?.desktopId === "string" && id.test(stored.desktopId) ? stored.desktopId : newId("desk-", 12),
     room: typeof stored?.room === "string" && id.test(stored.room) ? stored.room : newId("room-", 18),
-    devices: Array.isArray(stored?.devices) ? stored.devices.filter(isDevice).slice(0, 16) : [],
+    devices: Array.isArray(stored?.devices) ? stored.devices.filter(isDevice).slice(0, 16).map(withPush) : [],
   };
   if (!stored || stored.desktopId !== book.desktopId || stored.room !== book.room) writeBook(dir, book);
   return book;
 }
 
 export function writeBook(dir: string, book: DeviceBook): void {
-  writeJson(dir, BOOK_FILE, { desktopId: book.desktopId, room: book.room, devices: book.devices.map(({ id, name, publicKey, pairedAt, lastSeenAt }) => ({ id, name, publicKey, pairedAt, lastSeenAt })) });
+  writeJson(dir, BOOK_FILE, { desktopId: book.desktopId, room: book.room, devices: book.devices.map(({ id, name, publicKey, pairedAt, lastSeenAt, push }) => ({ id, name, publicKey, pairedAt, lastSeenAt, ...(push ? { push } : {}) })) });
 }
 
 export async function ensureIdentity(secrets: SecretStore): Promise<Identity> {

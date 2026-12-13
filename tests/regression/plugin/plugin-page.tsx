@@ -189,7 +189,7 @@ try {
   const weatherRow = row("normal", "@fuyu/weather")!;
   check([...weatherRow.querySelectorAll<HTMLElement>("[data-place]")].map((item) => item.dataset.place).join() === "page,bar,alerts,settings" && !weatherRow.querySelector(".plugin-row__facts")?.textContent!.includes(locale === "en" ? "Plugin market" : "插件市场"), "The second line says where the plugin shows up on the island, not the market");
   await click(weatherRow.querySelector("button[data-place='page']"));
-  check(ipc.calls.includes(`emit:island-open-plugin-page:{"pluginId":"@fuyu/weather"}`), "Clicking Island page asks the island to expand on that plugin's page");
+  check(ipc.calls.includes(`island:island-open-plugin-page:{"pluginId":"@fuyu/weather"}`), "Clicking Island page asks the island to expand on that plugin's page");
   check(weatherRow.querySelector("[data-action='open-settings']") && !row("normal", "@someone/clock")?.querySelector("[data-action='open-settings']") && row("normal", "my-local-tool")?.querySelector("[data-action='open-settings']"), "A plugin with no settings has no gear; one we cannot read still has it");
   const gadgetRow = row("normal", "@me/gadget")!;
   check(gadgetRow.querySelector(".plugin-row__version")?.textContent === t.versions.localNewer("0.2.0") && gadgetRow.querySelector("[data-origin='manual']")?.textContent!.includes(t.sources.manual) && gadgetRow.querySelector("span[data-place='page']") && !gadgetRow.querySelector("button[data-place='page']"), "A file install newer than the market says so and where it came from; a switched-off plugin's page tag is not a link");
@@ -212,7 +212,7 @@ try {
   check(weatherDetails.length === 2 && weatherDetail.querySelector("[data-tab='settings']")?.getAttribute("aria-selected") === "true", "Has settings opens the detail on its settings tab");
   await click(weatherDetail.querySelector("[data-tab='overview']"));
   await click(weatherDetail.querySelector("[data-action='open-on-island']"));
-  check(ipc.calls.filter((call) => call.startsWith("emit:island-open-plugin-page")).length === 2, "The detail's Open on the island does the same");
+  check(ipc.calls.filter((call) => call.startsWith("island:island-open-plugin-page")).length === 2, "The detail's Open on the island does the same");
   const alertsSwitch = () => weatherDetail.querySelector<HTMLInputElement>("[data-notice-switch='@fuyu/weather'] input");
   const alertsTag = () => weatherRow.querySelector<HTMLElement>("[data-place='alerts']");
   check(alertsSwitch()?.checked === true && alertsTag()?.textContent === t.places.alerts, "A plugin that sends island alerts has an alerts switch in its detail, on by default");

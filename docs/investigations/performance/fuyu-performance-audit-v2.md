@@ -98,7 +98,7 @@ flowchart TD
 
 ### P0-5. `agent_status` 的 `SESSION_CACHE` 远程与多目录会话缓存永不淘汰（U1）
 - **位置**：
-  - [session_scan.rs](/src/desktop/tauri/src/agent_status/session_scan.rs#L118-L125) 及 [session_scan.rs](/src/desktop/tauri/src/agent_status/session_scan.rs#L367-L376)
+  - [session_scan.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs#L118-L125) 及 [session_scan.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs#L367-L376)
 - **根因分析**：
   1. `scan()` 在第 118 行先调用 `forget_missing(home_dir, &sessions)`，在第 125 行才执行 `sessions.truncate(MAX_SESSIONS)`（12 条），导致 24 小时窗口内所有未进入前 12 名的历史 JSONL 会话缓存永远不会被 `forget_missing` 清理。
   2. `forget_missing` 使用 `!path.starts_with(home_dir)` 保护非当前扫描目录的缓存；当用户删除或切换远程 SSH 主机镜像目录（`remote-sessions/<host>`）后，旧主机目录下的 `CachedSession` 永远驻留内存。
@@ -167,8 +167,8 @@ flowchart TD
 | **P2-1** | [useAudioLevel.ts](/src/desktop/ui/features/media/useAudioLevel.ts#L36-L91)<br>[media/plugin/runners.tsx](/src/desktop/ui/features/media/plugin/runners.tsx#L32-L44) | 播放音乐时 `audioPeak` 每 500ms 变化，因混在 `MediaState` 顶层，每 0.5s 触发 `MediaRunner`、歌词计算与整个 `MusicPlayerPanel` 重渲染；且展开音乐页显示歌词时仍在轮询音频峰值。 | 将 `audioPeak` 拆为独立小 store 仅由波形组件订阅；展开页有歌词时不轮询 `getAudioLevel`。 |
 | **P2-2** | [islandContributions.ts](/src/desktop/ui/features/plugin-kernel/islandContributions.ts#L102-L154) | `aggregateContributions` 每次重新生成 `style.vars` 等新引用，导致 18 处 `useIslandContributed()` 订阅者在无关字段更新时全量重渲染。 | 复用未变化的子对象引用，并支持 `useIslandContributed(selector)`。 |
 | **P2-3** | [ScreenshotOverlay.tsx](/src/desktop/ui/windows/screenshot/ScreenshotOverlay.tsx#L191)<br>[ClipboardImageEditor.tsx](/src/desktop/ui/windows/clipboard/ClipboardImageEditor.tsx#L100)<br>[useVirtualRows.ts](/src/desktop/ui/features/clipboard/useVirtualRows.ts#L12) 等 8 处 | 高频 `pointermove` / `scroll` 回调中直接同步 `getBoundingClientRect()` 并连续 `setState`，缺少 `requestAnimationFrame` 合帧。 | 拖拽开始时缓存容器 `getBoundingClientRect()`，用 `rAF` 合帧指针移动更新；虚拟列表仅在 `(start, end)` 行区间变化时更新 state。 |
-| **P2-4** | [timeline_clock.rs](/src/desktop/tauri/src/media_control/timeline_clock.rs#L60)<br>[audio_fallback.rs](/src/desktop/tauri/src/media_control/audio_fallback.rs#L45)<br>[opencode.rs](/src/desktop/tauri/src/agent_status/opencode.rs#L55)<br>`src/desktop/tauri/src/plugin_host/lifecycle.rs#L62`（第 2 版已删） | 5 处全局 `static Mutex<HashMap/Vec>`（U2–U6）缺少容量上限或过期清理。 | 分别补齐 `retain` 过期清理与容量上限（如 32/64 条）。 |
-| **P2-5** | [sound_packs.rs](/src/desktop/tauri/src/agent_status/sound_packs.rs#L63)<br>[pets/mod.rs](/src/desktop/tauri/src/pets/mod.rs#L59)<br>[file_shelf/availability.rs](/src/desktop/tauri/src/file_shelf/availability.rs#L60) | `import_sound_pack` / `pets` 在 `async fn` 中未用 `spawn_blocking` 直接做数 MB 文件 I/O；`file_shelf` 每次操作都为每个盘符 `thread::spawn` 探测线程且无正缓存。 | 补齐 `spawn_blocking`；为 `file_shelf` 盘符可达性增加 15s 正缓存 TTL。 |
+| **P2-4** | [timeline_clock.rs](/src/desktop/tauri/src/media_control/timeline_clock.rs#L60)<br>[audio_fallback.rs](/src/desktop/tauri/src/media_control/audio_fallback.rs#L45)<br>[opencode.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/opencode.rs#L55)<br>`src/desktop/tauri/src/plugin_host/lifecycle.rs#L62`（第 2 版已删） | 5 处全局 `static Mutex<HashMap/Vec>`（U2–U6）缺少容量上限或过期清理。 | 分别补齐 `retain` 过期清理与容量上限（如 32/64 条）。 |
+| **P2-5** | [sound_packs.rs](/src/desktop/tauri/src/agent_status/sound_packs.rs#L63)<br>[pets/mod.rs](/src/desktop/tauri/src/pets/mod.rs#L59)<br>[file_shelf/availability.rs](/src/desktop/tauri/crates/fuyu-kernel/src/file_shelf/availability.rs#L60) | `import_sound_pack` / `pets` 在 `async fn` 中未用 `spawn_blocking` 直接做数 MB 文件 I/O；`file_shelf` 每次操作都为每个盘符 `thread::spawn` 探测线程且无正缓存。 | 补齐 `spawn_blocking`；为 `file_shelf` 盘符可达性增加 15s 正缓存 TTL。 |
 
 ---
 

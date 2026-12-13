@@ -79,7 +79,7 @@ pub(crate) fn run_command(
                 current_unix_millis(),
             );
             if fallbacks.iter().any(|entry| entry.id == id) {
-                let key_command = command.as_media_key().ok_or_else(|| {
+                let key_command = command.media_key().ok_or_else(|| {
                     "This player cannot change shuffle or repeat from Fuyu.".to_string()
                 })?;
                 send_media_key(key_command);
@@ -115,7 +115,7 @@ pub(crate) fn run_command(
             }
         }
 
-        if let Some(key_command) = command.as_media_key() {
+        if let Some(key_command) = command.media_key() {
             send_media_key(key_command);
             if is_track_skip {
                 super::events::bump_metadata_epoch();
@@ -197,8 +197,12 @@ pub(crate) fn set_volume(level: f32) -> Result<MediaState, String> {
     })
 }
 
-impl MediaCommand {
-    pub(super) fn as_media_key(self) -> Option<VIRTUAL_KEY> {
+trait ToMediaKey {
+    fn media_key(self) -> Option<VIRTUAL_KEY>;
+}
+
+impl ToMediaKey for MediaCommand {
+    fn media_key(self) -> Option<VIRTUAL_KEY> {
         match self {
             MediaCommand::PlayPause => Some(VK_MEDIA_PLAY_PAUSE),
             MediaCommand::Next => Some(VK_MEDIA_NEXT_TRACK),

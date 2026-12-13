@@ -1,7 +1,7 @@
 import { act } from "react";
-import { listenMessageSampleRequested } from "../../../src/desktop/ui/features/messages/api";
+import { MESSAGE_SAMPLE_REQUESTED_EVENT } from "../../../src/desktop/ui/features/messages/api";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
-import { mockBuiltinPlugins } from "../shared/settingsMocks";
+import { islandEntries, mockBuiltinPlugins } from "../shared/settingsMocks";
 
 type Check = (condition: unknown, message: string) => void;
 type OpenPage = (category: SettingsCategory) => Promise<void>;
@@ -106,12 +106,10 @@ export async function checkMessageNotice(check: Check, openPage: OpenPage) {
   await act(async () => { toggle("看过后从岛上去掉").click(); });
   await pause(40);
 
-  let asked = 0;
-  const stop = await listenMessageSampleRequested(() => { asked += 1; });
+  const asked = () => islandEntries.filter((sent) => sent.event === MESSAGE_SAMPLE_REQUESTED_EVENT).length;
   await act(async () => { button("在真岛上试一下")!.click(); });
-  check(await until(() => asked === 1 && button("已发到岛上")?.disabled), "Try it on the island asks the island for a sample message");
+  check(await until(() => asked() === 1 && button("已发到岛上")?.disabled), "Try it on the island asks the island for a sample message");
   check(await until(() => button("在真岛上试一下")), "The button comes back once the sample was sent");
-  stop();
   await act(async () => { saved.click(); });
   await act(async () => { button("QQ 消息")!.click(); });
 }

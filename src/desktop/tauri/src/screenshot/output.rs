@@ -6,27 +6,20 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use image::{
-    codecs::png::{CompressionType, FilterType, PngEncoder},
-    ExtendedColorType, ImageEncoder,
-};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::clipboard::put_on_clipboard;
 use super::save_format::SaveFormat;
 use crate::user_error::UserError;
 use super::session::PixelRect;
+#[cfg(any(windows, test))]
+pub(super) use fuyu_kernel::screenshot::picture::dib;
+pub(super) use fuyu_kernel::screenshot::picture::{encode_png, thumbnail, Picture};
 
 const FOLDER: &str = "screenshots";
 const KEEP_FILES: usize = 100;
 
 pub(super) type Png = std::sync::Arc<Vec<u8>>;
-
-pub(super) struct Picture {
-    pub(super) width: u32,
-    pub(super) height: u32,
-    pub(super) rgba: Vec<u8>,
-}
 
 pub(super) fn lay_over(picture: &mut Picture, at: PixelRect, pixels: &[u8]) -> bool {
     let fits = |start: u32, length: u32, limit: u32| start.checked_add(length).is_some_and(|end| end <= limit);
@@ -46,43 +39,6 @@ pub(super) fn lay_over(picture: &mut Picture, at: PixelRect, pixels: &[u8]) -> b
         picture.rgba[start..start + patch_row].copy_from_slice(line);
     }
     true
-}
-
-pub(super) fn encode_png(picture: &Picture) -> Result<Vec<u8>, String> {
-    let mut png = Vec::with_capacity(picture.rgba.len() / 4);
-    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Up)
-        .write_image(&picture.rgba, picture.width, picture.height, ExtendedColorType::Rgba8)
-        .map_err(|error| format!("Failed to encode the screenshot: {error}"))?;
-    Ok(png)
-}
-
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(super) fn dib(picture: &Picture) -> Vec<u8> {
-    const HEADER: u32 = 40;
-    let Some(row) = (picture.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
-        return Vec::new();
-    };
-    let Some(expected) = row.checked_mul(picture.height as usize) else {
-        return Vec::new();
-    };
-    if picture.height == 0 || picture.rgba.len() < expected {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(HEADER as usize + picture.rgba.len());
-    for field in [HEADER, picture.width, picture.height] {
-        out.extend_from_slice(&field.to_le_bytes());
-    }
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&32u16.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&(picture.rgba.len() as u32).to_le_bytes());
-    out.extend_from_slice(&[0; 16]);
-    for line in picture.rgba.chunks_exact(row).rev() {
-        for &[red, green, blue, alpha] in line.as_chunks::<4>().0 {
-            out.extend_from_slice(&[blue, green, red, alpha]);
-        }
-    }
-    out
 }
 
 pub(super) fn file_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
@@ -161,26 +117,6 @@ pub(super) fn copy_file(path: &Path) -> Result<(), String> {
     let picture = super::history::read_picture(path)?;
     let png = fs::read(path).map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
     put_on_clipboard(&picture, &png, Some(path))
-}
-
-pub(super) fn thumbnail(picture: &Picture) -> Option<String> {
-    use base64::Engine;
-    const BOX: (u32, u32) = (192, 108);
-    let row = (picture.width as usize).checked_mul(4).filter(|&bytes| bytes > 0)?;
-    let expected = row.checked_mul(picture.height as usize)?;
-    if picture.height == 0 || picture.rgba.len() < expected {
-        return None;
-    }
-    let scale = (f64::from(BOX.0) / f64::from(picture.width)).min(f64::from(BOX.1) / f64::from(picture.height)).min(1.0);
-    let size = (((f64::from(picture.width) * scale).round() as u32).max(1), ((f64::from(picture.height) * scale).round() as u32).max(1));
-    let small = image::RgbaImage::from_fn(size.0, size.1, |x, y| {
-        let sx = ((f64::from(x) + 0.5) / scale).min(f64::from(picture.width - 1)) as usize;
-        let sy = ((f64::from(y) + 0.5) / scale).min(f64::from(picture.height - 1)) as usize;
-        let at = sy * row + sx * 4;
-        image::Rgba([picture.rgba[at], picture.rgba[at + 1], picture.rgba[at + 2], picture.rgba[at + 3]])
-    });
-    let png = encode_png(&Picture { width: size.0, height: size.1, rgba: small.into_raw() }).ok()?;
-    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
 
 pub(super) fn save(picture: &Picture, png: &[u8], folder: Option<&str>, default_name: &str, format: SaveFormat, stem: &str) -> Result<PathBuf, UserError> {

@@ -9,7 +9,7 @@ export interface AppPluginStatus {
 }
 
 export interface SettingsOpener {
-  attachWindows(windows: { connected(): string[]; publish(name: string, data: unknown): void }): () => void;
+  attach(rpc: { call(method: string, params: unknown): Promise<unknown> }): void;
   open(plugin: string): Promise<void>;
   setup(plugin: string, state: { needed?: unknown; hint?: unknown } | null | undefined): void;
   setupOf(plugin: string): PluginSetup | null;
@@ -18,14 +18,16 @@ export interface SettingsOpener {
 }
 
 export interface IslandControlHub {
-  attachWindows(windows: { connected(): string[]; publish(name: string, data: unknown): void }): () => void;
-  request(action: "open" | "collapse", plugin: string, page?: string | null): Promise<unknown>;
+  attach(rpc: { call(method: string, params: unknown): Promise<unknown> }): void;
+  attachWindows(windows: { relay?: boolean; connected(): string[]; publish(name: string, data: unknown): void }): () => void;
+  request(action: "open" | "openBuiltin" | "collapse", plugin: string, page?: string | null): Promise<unknown>;
   notify(notice: { pluginId: string } & Record<string, unknown>): Promise<boolean>;
   settle(params: { id?: unknown; value?: unknown; error?: { code?: unknown; message?: unknown } | null } | null | undefined, window: string): boolean;
   onNoticeAction(listener: (data: { pluginId: string; action: string }) => void): () => void;
   noticeAction(params: unknown, window: string): boolean;
   timeoutMs: number;
   noticeTimeoutMs: number;
+  summonTimeoutMs: number;
 }
 
 export interface PluginActivitiesHub {
@@ -97,8 +99,7 @@ export const TRAY_CARD_SLOT: "tray-menu.card/v1";
 export const TRAY_CARD_DEBOUNCE_MS: number;
 export const MCP_TOOLS_LIST: "mcpToolsList";
 export const MCP_TOOL_CALL: "mcpToolCall";
-export const SETTINGS_OPEN_EVENT: "settings.open";
-export const SETTINGS_OPENER_WINDOW: "island";
+export const SETTINGS_OPEN_METHOD: "settings.openPlugin";
 export const SETUP_HINT_MAX: number;
 export const PLUGIN_URI_PREFIX: "fuyu://plugin/";
 export const PLUGIN_URI_OPEN: "uriOpen";

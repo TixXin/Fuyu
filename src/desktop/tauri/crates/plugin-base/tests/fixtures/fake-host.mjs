@@ -50,6 +50,14 @@ createInterface({ input: process.stdin })
       setImmediate(() => process.exit(0));
     }
     if (message.method === "die") process.exit(5);
+    if (message.method === "die-with-stderr") {
+      const marker = String(message.params?.marker ?? "fatal: last-line-before-exit");
+      for (let idx = 0; idx < 40; idx += 1) {
+        process.stderr.write(`crash-padding-${idx}\n`);
+      }
+      process.stderr.write(`${marker}\n`);
+      process.exit(1);
+    }
     if (message.method === "hang") {
       send({ id: message.id, result: true });
       hanging = true;

@@ -1,10 +1,4 @@
-mod attention;
-mod detect;
-mod filters;
 mod push;
-mod sounds;
-mod toast;
-mod watch;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -37,10 +31,13 @@ use super::{
     snapshot::current_unix_millis,
     PLUGIN_ID,
 };
-use attention::{Attention, SeenTurns};
-use detect::{session_key, AlertKinds};
-use filters::SessionFilter;
-use watch::{Prefs, Scene, Step, Watch};
+use fuyu_kernel::agent_status::notices::{
+    attention::{Attention, SeenTurns},
+    detect::{session_key, AlertKinds},
+    filters::SessionFilter,
+    sounds, toast,
+    watch::{Prefs, Scene, Step, Watch},
+};
 
 const ALERTS_EVENT: &str = "agent-alerts";
 const SEEN_EVENT: &str = "agent-seen-turns-changed";

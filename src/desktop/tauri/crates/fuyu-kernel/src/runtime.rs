@@ -1,12 +1,22 @@
 use std::{path::PathBuf, sync::Arc};
 
+use fuyu_base::user_error::UserError;
 use serde_json::Value;
 
 use crate::{
+    builtins::BuiltinRegistry,
     commands::{CommandContext, CommandError, CommandTable},
     events::EventSink,
+    foundation::{register_commands as register_foundation_commands, FoundationService},
+    outlet::OutletRunner,
+    plugin_kernel::commands::register as register_plugin_kernel_commands,
     reminders::ReminderSink,
-    settings::SettingsReader,
+    settings::{Settings, SettingsHub, SettingsReader},
+    settings_file::SyncedChange,
+    lyrics::commands::register as register_lyrics_commands,
+    reset_feed::commands::register as register_reset_feed_commands,
+    system::commands::register as register_system_commands,
+    translation::commands::register as register_translation_commands,
     todos::{
         commands::register as register_todo_commands,
         service::{TodoConfig, TodoService},
@@ -21,10 +31,44 @@ pub trait KernelHooks: Send + Sync {
 
     fn notify_sync_change(&self) {}
 
+    fn notify_synced_settings(&self, _changes: &[SyncedChange]) {}
+
     fn play_completion_sound(&self) {}
 
     fn shortcut_problem(&self) -> Option<&'static str> {
         None
+    }
+
+    fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, UserError> {
+        Ok(client)
+    }
+
+    fn translation_secret(&self, _provider_id: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn has_translation_secret(&self, _provider_id: &str) -> Result<bool, UserError> {
+        Ok(false)
+    }
+
+    fn read_calendar_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_calendar_secret(&self, _id: &str, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_calendar_secret(&self, _id: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn read_apple_music_token(&self) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn translation_address(&self) -> Result<Option<String>, UserError> {
+        Ok(None)
     }
 }
 
@@ -39,6 +83,9 @@ pub struct KernelEnv {
     pub settings: Arc<dyn SettingsReader>,
     pub reminders: Arc<dyn ReminderSink>,
     pub hooks: Arc<dyn KernelHooks>,
+    pub builtins: Arc<BuiltinRegistry>,
+    pub settings_hub: Option<Arc<SettingsHub>>,
+    pub outlet: Option<Arc<OutletRunner>>,
 }
 
 impl KernelEnv {
@@ -53,6 +100,9 @@ impl KernelEnv {
             settings,
             reminders,
             hooks,
+            builtins: Arc::new(BuiltinRegistry::new()),
+            settings_hub: None,
+            outlet: None,
         }
     }
 
@@ -63,20 +113,64 @@ impl KernelEnv {
     ) -> Self {
         Self::new(events, settings, reminders, Arc::new(DefaultHooks))
     }
+
+    pub fn headless_with_foundation(events: Arc<dyn EventSink>) -> Self {
+        let hub = Arc::new(SettingsHub::new(Arc::clone(&events), Settings::default()));
+        let outlet = Arc::new(OutletRunner::new());
+        let builtins = Arc::new(BuiltinRegistry::new());
+        Self {
+            events,
+            settings: Arc::clone(&hub) as Arc<dyn SettingsReader>,
+            reminders: Arc::clone(&outlet) as Arc<dyn ReminderSink>,
+            hooks: Arc::new(DefaultHooks),
+            builtins,
+            settings_hub: Some(hub),
+            outlet: Some(outlet),
+        }
+    }
+
+    pub fn with_builtins(mut self, builtins: Arc<BuiltinRegistry>) -> Self {
+        self.builtins = builtins;
+        self
+    }
+
+    pub fn with_settings_hub(mut self, hub: Arc<SettingsHub>) -> Self {
+        self.settings_hub = Some(hub);
+        self
+    }
+
+    pub fn with_outlet(mut self, outlet: Arc<OutletRunner>) -> Self {
+        self.outlet = Some(outlet);
+        self
+    }
 }
 
 pub struct Kernel {
     env: KernelEnv,
+    foundation: Arc<FoundationService>,
     todos: Arc<TodoService>,
     commands: CommandTable,
 }
 
 impl Kernel {
     pub fn new(config: TodoConfig, env: KernelEnv) -> Result<Self, String> {
+        let home = config.dir.clone();
+        let foundation = Arc::new(FoundationService::new(home.clone(), env.clone()));
         let todos = Arc::new(TodoService::new(config, env.clone()));
         let mut commands = CommandTable::new();
+        register_foundation_commands(&mut commands, Arc::clone(&foundation), Some(Arc::clone(&todos)))?;
         register_todo_commands(&mut commands, Arc::clone(&todos))?;
-        Ok(Self { env, todos, commands })
+        register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
+        register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;
+        register_reset_feed_commands(&mut commands, home.clone(), Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
+        register_system_commands(&mut commands, home.clone())?;
+        register_plugin_kernel_commands(&mut commands, home, env.clone())?;
+        Ok(Self {
+            env,
+            foundation,
+            todos,
+            commands,
+        })
     }
 
     pub fn headless(dir: PathBuf, env: KernelEnv) -> Result<Self, String> {
@@ -91,6 +185,10 @@ impl Kernel {
 
     pub fn env(&self) -> &KernelEnv {
         &self.env
+    }
+
+    pub fn foundation(&self) -> &Arc<FoundationService> {
+        &self.foundation
     }
 
     pub fn todos(&self) -> &Arc<TodoService> {

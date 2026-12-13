@@ -1,8 +1,11 @@
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use plugin_base::{host_service, ServeError};
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+use fuyu_kernel::plugin_kernel::selection::{
+    check_error, truncate, HostSelectionGrantClear, HostSelectionGrantStatus, HostSelectionResult,
+};
 
 use crate::translation::selection::{self as capture, SelectionOrigin, SelectionRead};
 
@@ -10,40 +13,11 @@ use super::{
     pointer_grants::is_sensitive_app,
     pointer_monitor::foreground_app_identity,
     selection_grants::{
-        self as grants, GrantStore, PluginSelectionGrant, ReadCheckError, SelectionAuditEntry, SelectionAuditOutcome,
+        self as grants, GrantStore, PluginSelectionGrant, SelectionAuditEntry, SelectionAuditOutcome,
         SelectionSource,
     },
     system_control_grants::{unix_millis, valid_plugin_id},
 };
-
-pub(crate) const MAX_CHARS: usize = 100_000;
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HostSelectionGrantStatus {
-    pub(super) granted: bool,
-    pub(super) os_ready: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HostSelectionGrantClear {
-    pub(super) cleared: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HostSelectionResult {
-    pub(super) text: Option<String>,
-    pub(super) truncated: bool,
-    pub(super) source: Option<SelectionSource>,
-    pub(super) app: Option<String>,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(super) at: i64,
-}
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static GRANTS: OnceLock<Mutex<GrantStore>> = OnceLock::new();
@@ -74,26 +48,6 @@ fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
         Ok(trimmed)
     } else {
         Err(ServeError::new("forbidden", "A valid plugin id is required."))
-    }
-}
-
-pub(crate) fn check_error(error: ReadCheckError) -> ServeError {
-    match error {
-        ReadCheckError::PermissionDenied => ServeError::new(
-            "permission-denied",
-            "User has not allowed this plugin to read the selected text in plugin details.",
-        ),
-        ReadCheckError::RateLimited => ServeError::new(
-            "rate-limited",
-            "Too many selection requests from this plugin in a short period.",
-        ),
-    }
-}
-
-pub(crate) fn truncate(text: String) -> (String, bool) {
-    match text.char_indices().nth(MAX_CHARS) {
-        Some((cut, _)) => (text[..cut].to_owned(), true),
-        None => (text, false),
     }
 }
 
@@ -246,7 +200,3 @@ fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<HostSelectionResul
         }
     }
 }
-
-#[cfg(test)]
-#[path = "selection_tests.rs"]
-mod tests;

@@ -234,6 +234,8 @@ struct Running {
     child: Child,
     rpc: Rpc,
     ready: mpsc::Receiver<Value>,
+    stderr_done: Option<mpsc::Receiver<()>>,
+    rpc_done: mpsc::Receiver<()>,
     _guard: Box<dyn Send>,
 }
 
@@ -264,6 +266,7 @@ fn launch(inner: &Arc<Inner>, spec: &HostSpec, containment: &dyn Containment) ->
         return Err("the plugin host's pipes were not set up".into());
     };
     let (ready_tx, ready) = mpsc::channel();
+    let (rpc_done_tx, rpc_done) = mpsc::channel();
     let events = inner.on_event.clone();
     let watcher = Arc::downgrade(inner);
     let rpc = Rpc::start_serving(
@@ -278,18 +281,25 @@ fn launch(inner: &Arc<Inner>, spec: &HostSpec, containment: &dyn Containment) ->
             }
         },
         move |_| {
+            let _ = rpc_done_tx.send(());
             if let Some(inner) = watcher.upgrade() {
                 inner.poke();
             }
         },
     );
+    let (stderr_done_tx, stderr_done) = mpsc::channel();
     let events = inner.on_event.clone();
-    let _ = thread::Builder::new().name("plugin-host-stderr".into()).spawn(move || {
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            events(Event::Stderr(line));
-        }
-    });
-    Ok(Running { child, rpc, ready, _guard: guard })
+    let stderr_done = thread::Builder::new()
+        .name("plugin-host-stderr".into())
+        .spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                events(Event::Stderr(line));
+            }
+            let _ = stderr_done_tx.send(());
+        })
+        .ok()
+        .map(|_| stderr_done);
+    Ok(Running { child, rpc, ready, stderr_done, rpc_done, _guard: guard })
 }
 
 fn exited(child: &mut Child) -> Option<String> {
@@ -431,6 +441,20 @@ fn shut(running: &mut Running, grace: Duration, polite: bool) {
     let _ = running.child.wait();
 }
 
+const PIPE_DRAIN_WAIT: Duration = Duration::from_millis(500);
+
+fn finish(mut running: Running, grace: Duration, polite: bool) {
+    shut(&mut running, grace, polite);
+    let stderr_done = running.stderr_done.take();
+    let rpc_done = running.rpc_done;
+    drop(running._guard);
+    let deadline = Instant::now() + PIPE_DRAIN_WAIT;
+    let _ = rpc_done.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+    if let Some(stderr_done) = stderr_done {
+        let _ = stderr_done.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+    }
+}
+
 fn supervise(inner: &Arc<Inner>, mut spec_for: impl FnMut(u32) -> HostSpec, containment: &dyn Containment, timing: Timing) {
     let mut failures = 0u32;
     let mut generation = 0u32;
@@ -442,7 +466,7 @@ fn supervise(inner: &Arc<Inner>, mut spec_for: impl FnMut(u32) -> HostSpec, cont
         let outcome = launch(inner, &spec, containment).and_then(|mut running| match wait_ready(inner, &mut running, &timing) {
             Ok(ready) => Ok((running, ready)),
             Err(reason) => {
-                shut(&mut running, Duration::from_millis(200), false);
+                finish(running, Duration::from_millis(200), false);
                 Err(reason)
             }
         });
@@ -458,11 +482,11 @@ fn supervise(inner: &Arc<Inner>, mut spec_for: impl FnMut(u32) -> HostSpec, cont
                 }
                 match reason {
                     None => {
-                        shut(&mut running, timing.stop_grace, true);
+                        finish(running, timing.stop_grace, true);
                         break;
                     }
                     Some(reason) => {
-                        shut(&mut running, Duration::from_millis(200), false);
+                        finish(running, Duration::from_millis(200), false);
                         reason
                     }
                 }

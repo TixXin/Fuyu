@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -10,6 +10,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { actionsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { createActionScheduler, SCHEDULES_FILE } from "../../../src/desktop/ui/features/actions/host/scheduler.mjs";
+import { createActionStore } from "../../../src/desktop/ui/features/actions/host/store.mjs";
 import { latestDueBefore, nextOccurrence, nextOccurrences, parseCron, validateScheduleInput } from "../../../src/desktop/ui/features/actions/schedule.ts";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -249,4 +250,66 @@ test("actions/v1 host exposes schedule CRUD, immediate run, and cascades on acti
   await actions.remove({ id: "local/echo0001" });
   const afterRemove = await actions.listSchedules();
   assert.equal(afterRemove.schedules.length, 0);
+});
+
+test("createActionScheduler.start prunes only its own stale temp files older than one hour", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "actions-scheduler-prune-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const nowMs = Date.UTC(2026, 11, 13, 12, 0, 0);
+  const oldSec = Math.floor((nowMs - 2 * 60 * 60 * 1000) / 1000);
+  const freshSec = Math.floor((nowMs - 30 * 60 * 1000) / 1000);
+
+  const staleTs = join(dir, "schedules.json.12345.1700000000000.tmp");
+  const stalePid = join(dir, "schedules.json.9999.tmp");
+  const freshTs = join(dir, "schedules.json.12345.1700000009999.tmp");
+  const otherTmp = join(dir, "notes.json.12345.1700000000000.tmp");
+  const weirdSuffix = join(dir, "schedules.json.backup.tmp");
+  const staleDir = join(dir, "schedules.json.5555.1700000000000.tmp");
+
+  for (const file of [staleTs, stalePid, otherTmp, weirdSuffix]) {
+    writeFileSync(file, "partial");
+    utimesSync(file, oldSec, oldSec);
+  }
+  writeFileSync(freshTs, "partial");
+  utimesSync(freshTs, freshSec, freshSec);
+  mkdirSync(staleDir);
+  utimesSync(staleDir, oldSec, oldSec);
+
+  const scheduler = createActionScheduler({
+    dataDir: dir,
+    records: new Map(),
+    launch: async () => ({ state: "done" }),
+    onChanged: () => {},
+    now: () => nowMs,
+  });
+  await scheduler.start();
+  scheduler.stop();
+
+  assert.equal(existsSync(staleTs), false);
+  assert.equal(existsSync(stalePid), false);
+  assert.equal(existsSync(freshTs), true);
+  assert.equal(existsSync(otherTmp), true);
+  assert.equal(existsSync(weirdSuffix), true);
+  assert.equal(existsSync(staleDir), true);
+
+  const actionsSubdir = join(dir, "actions");
+  mkdirSync(actionsSubdir, { recursive: true });
+  const staleState = join(dir, "state.json.2222.tmp");
+  const staleAction = join(actionsSubdir, "local~demo.fuyu-action.json.2222.3.tmp");
+  const freshAction = join(actionsSubdir, "local~demo.fuyu-action.json.2222.4.tmp");
+  const foreignAction = join(actionsSubdir, "readme.tmp");
+  for (const file of [staleState, staleAction, foreignAction]) {
+    writeFileSync(file, "partial");
+    utimesSync(file, oldSec, oldSec);
+  }
+  writeFileSync(freshAction, "partial");
+  utimesSync(freshAction, freshSec, freshSec);
+
+  const store = createActionStore(dir);
+  const removed = await store.pruneTemps({ now: () => nowMs });
+  assert.equal(removed, 2);
+  assert.equal(existsSync(staleState), false);
+  assert.equal(existsSync(staleAction), false);
+  assert.equal(existsSync(freshAction), true);
+  assert.equal(existsSync(foreignAction), true);
 });

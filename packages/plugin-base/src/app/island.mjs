@@ -7,27 +7,42 @@ export const ISLAND_REQUEST_EVENT = "island.request";
 export const ISLAND_WINDOW = "island";
 export const ISLAND_TIMEOUT_MS = 10_000;
 export const ISLAND_NOTICE_TIMEOUT_MS = 3_000;
+export const ISLAND_SUMMON_METHOD = "island.pluginRequest";
+export const ISLAND_SUMMON_TIMEOUT_MS = 20_000;
+export const ISLAND_SUMMON_LIMIT = 3;
+export const ISLAND_SUMMON_WINDOW_MS = 60_000;
+const RELAY_GRACE_MS = 2_000;
 export const BUILTIN_ISLAND_PAGES = Object.freeze(["todo", "calendar", "timer", "agent", "music", "search"]);
 const BUILTIN_PAGE_SET = new Set(BUILTIN_ISLAND_PAGES);
 const BUILTIN_OPEN_COOLDOWN_MS = 1_000;
 const ACTIONS = new Set(["open", "openBuiltin", "collapse"]);
+const SUMMONING_ACTIONS = new Set(["open", "openBuiltin"]);
 
 const goodPage = (page) => page === undefined || page === null || (typeof page === "string" && page !== "");
 const goodName = (value) => typeof value === "string" && value !== "";
 const ownedByApp = (caller) => kindOf(entryOf(caller)?.options) !== "third-party";
 
 export class IslandControl {
-  constructor({ timeoutMs = ISLAND_TIMEOUT_MS, noticeTimeoutMs = ISLAND_NOTICE_TIMEOUT_MS } = {}) {
+  constructor({ timeoutMs = ISLAND_TIMEOUT_MS, noticeTimeoutMs = ISLAND_NOTICE_TIMEOUT_MS, summonTimeoutMs = ISLAND_SUMMON_TIMEOUT_MS } = {}) {
     this.windows = null;
+    this.ctx = null;
+    this.rpc = null;
     this.pending = new Map();
     this.next = 0;
     this.timeoutMs = timeoutMs;
     this.noticeTimeoutMs = noticeTimeoutMs;
+    this.summonTimeoutMs = summonTimeoutMs;
     this.noticeActions = new Set();
     this.builtinOpenAt = new Map();
+    this.summonedAt = new Map();
+  }
+
+  attach(rpc) {
+    this.rpc = rpc;
   }
 
   install(ctx) {
+    this.ctx = ctx;
     const control = this;
     const unaccess = installInjectableAccessor(ctx, "island", function () {
       const caller = this;
@@ -85,14 +100,43 @@ export class IslandControl {
   }
 
   send(payload, timeoutMs) {
-    if (!this.windows?.connected().includes(ISLAND_WINDOW)) return Promise.reject(serviceError("not-ready", "the island window is not connected"));
+    const windows = this.windows;
+    if (windows?.relay) return this.ask(payload, Math.max(timeoutMs, this.summonTimeoutMs) + RELAY_GRACE_MS, (request) => windows.publish(ISLAND_REQUEST_EVENT, request));
+    if (windows?.connected().includes(ISLAND_WINDOW)) {
+      if (payload.action === "open") this.ctx?.clients?.recheck();
+      return this.ask(payload, timeoutMs, (request) => windows.publish(ISLAND_REQUEST_EVENT, request));
+    }
+    if (windows && this.rpc && SUMMONING_ACTIONS.has(payload.action)) return this.summon(payload);
+    return Promise.reject(serviceError("not-ready", "the island window is not connected"));
+  }
+
+  ask(payload, timeoutMs, deliver) {
     const id = ++this.next;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.finish(id, null, serviceError("timeout", `the island did not answer ${payload.action} within ${timeoutMs} ms`)), timeoutMs);
       timer.unref?.();
       this.pending.set(id, { resolve, reject, timer });
-      this.windows.publish(ISLAND_REQUEST_EVENT, { id, ...payload });
+      deliver({ id, ...payload });
     });
+  }
+
+  summon(payload) {
+    const { action, plugin } = payload;
+    if (action === "open" && !this.hasIslandClient(plugin)) return Promise.reject(serviceError("no-page", `${plugin} has no island page right now`));
+    const now = Date.now();
+    const recent = (this.summonedAt.get(plugin) ?? []).filter((at) => now - at < ISLAND_SUMMON_WINDOW_MS);
+    if (recent.length >= ISLAND_SUMMON_LIMIT) {
+      return Promise.reject(serviceError("rate-limited", `the island is closed, and ${plugin} already asked for it ${ISLAND_SUMMON_LIMIT} times in the last minute`));
+    }
+    this.summonedAt.set(plugin, [...recent, now]);
+    return this.ask(payload, this.summonTimeoutMs, (request) => {
+      this.rpc.call(ISLAND_SUMMON_METHOD, request).catch((error) => this.finish(request.id, null, serviceError("not-ready", `the island could not be opened: ${error?.message ?? error}`)));
+    });
+  }
+
+  hasIslandClient(plugin) {
+    const clients = this.ctx?.clients;
+    return Boolean(clients && [...clients.list(ISLAND_WINDOW), ...clients.dormantSlots(ISLAND_WINDOW)].some((entry) => entry.plugin === plugin));
   }
 
   settle(params, window) {

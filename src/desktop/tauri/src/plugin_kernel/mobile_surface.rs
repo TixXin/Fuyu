@@ -177,7 +177,3 @@ fn host_revoke(plugin_id: String, level: MobileSurfaceLevel) -> Result<HostMobil
     broadcast(&all);
     Ok(HostMobileGrants { grants: all })
 }
-
-#[cfg(test)]
-#[path = "mobile_surface_tests.rs"]
-mod tests;

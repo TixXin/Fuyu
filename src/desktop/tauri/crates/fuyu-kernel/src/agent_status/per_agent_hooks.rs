@@ -1,0 +1,91 @@
+use std::{fs, path::Path};
+
+use serde::Serialize;
+
+use super::harness::{self, HookEnv, Hooks};
+use super::{
+    dsh, dsh_hooks, install_agent_hook_scripts, remove_legacy_hook_scripts,
+    AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
+};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHookResult {
+    pub provider: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHooksBatchResult {
+    pub results: Vec<AgentHookResult>,
+    pub dsh_bridge: Option<String>,
+}
+
+fn find_hooks(provider: &str) -> Option<&'static Hooks> {
+    harness::with_hooks()
+        .find(|(id, _)| *id == provider)
+        .map(|(_, hooks)| hooks)
+}
+
+fn with_env<T>(app_dir: &Path, home_dir: &Path, run: impl FnOnce(&HookEnv) -> T) -> T {
+    let running_script = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+    let status_script = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+    run(&HookEnv {
+        home_dir,
+        running_script: &running_script,
+        status_script: &status_script,
+    })
+}
+
+pub fn install_in(
+    app_dir: &Path,
+    home_dir: &Path,
+    providers: &[String],
+) -> Result<AgentHooksBatchResult, String> {
+    fs::create_dir_all(app_dir)
+        .map_err(|error| format!("Failed to create app data directory: {error}"))?;
+    install_agent_hook_scripts(app_dir)?;
+    let (results, dsh_bridge) = with_env(app_dir, home_dir, |env| {
+        let results = providers
+            .iter()
+            .map(|provider| AgentHookResult {
+                provider: provider.clone(),
+                error: match find_hooks(provider) {
+                    Some(hooks) => (hooks.install)(env).err(),
+                    None => Some(format!("Unknown agent: {provider}")),
+                },
+            })
+            .collect::<Vec<_>>();
+        let dsh_bridge = providers
+            .iter()
+            .any(|provider| provider == dsh::PROVIDER)
+            .then(|| dsh_hooks::bridge_lines(env))
+            .flatten();
+        (results, dsh_bridge)
+    });
+    remove_legacy_hook_scripts(app_dir);
+    Ok(AgentHooksBatchResult { results, dsh_bridge })
+}
+
+pub fn install_in_with_mode(
+    app_dir: &Path,
+    home_dir: &Path,
+    providers: &[String],
+    automatic: bool,
+    allow_auto: bool,
+) -> Result<AgentHooksBatchResult, String> {
+    if automatic && !allow_auto {
+        return Ok(AgentHooksBatchResult { results: Vec::new(), dsh_bridge: None });
+    }
+    install_in(app_dir, home_dir, providers)
+}
+
+pub fn uninstall_in(app_dir: &Path, home_dir: &Path, provider: &str) -> Result<(), String> {
+    let hooks = find_hooks(provider).ok_or_else(|| format!("Unknown agent: {provider}"))?;
+    with_env(app_dir, home_dir, |env| (hooks.uninstall)(env))
+}
+
+#[cfg(test)]
+#[path = "per_agent_hooks_tests.rs"]
+mod tests;

@@ -121,6 +121,15 @@ test("a step that hangs runs into the action's time limit, and cancelling stops 
   assert.deepEqual([canceled.error.step, canceled.error.type], [2, "copy"]);
 });
 
+test("a command that fails inside its plugin says so, and only a missing commands/v1 counts as switched off", async () => {
+  const doc = { steps: [{ type: "command", plugin: "@fuyu/calculator", command: "open" }] };
+  const failing = (error) => setup({ services: { commands: { run: async () => Promise.reject(error) } } }).steps;
+  const inside = await go(doc, failing(Object.assign(new Error("the island window is not connected"), { code: "not-ready" })), {});
+  assert.deepEqual([inside.error.code, inside.error.message], ["not-ready", "the command open of @fuyu/calculator failed: the island window is not connected"]);
+  const missing = await go(doc, failing(Object.assign(new Error("gone"), { code: "not-ready", data: { service: "commands/v1" } })), {});
+  assert.equal(missing.error.code, "unavailable");
+});
+
 test("an ai step says AI is not set up when the model is missing or AI services is unavailable", async () => {
   const doc = { steps: [{ type: "ai", prompt: "Explain {{input}}", text: "{{input}}" }] };
   for (const status of [async () => ({ ready: false, local: false }), async () => Promise.reject(Object.assign(new Error("gone"), { code: "not-ready" }))]) {

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { createRelayServer } from './relay.mjs';
 
-const relay = createRelayServer();
+let relay = null;
 
 async function main() {
+  relay = createRelayServer();
   const addr = await relay.listen();
   const host = typeof addr === 'string' ? addr : addr?.address ?? relay.config.host;
   const port = typeof addr === 'string' ? '' : addr?.port ?? relay.config.port;
@@ -15,6 +16,7 @@ async function main() {
       wsPath: relay.config.wsPath,
       authMode: relay.getStats().authMode,
       pushEnabled: relay.getStats().pushEnabled,
+      push: relay.getStats().push,
     })}\n`,
   );
 }
@@ -26,7 +28,7 @@ async function shutdown(signal) {
   }
   shuttingDown = true;
   process.stdout.write(`${JSON.stringify({ event: 'relay-stopping', signal })}\n`);
-  await relay.close();
+  await relay?.close();
   process.exit(0);
 }
 

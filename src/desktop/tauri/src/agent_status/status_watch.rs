@@ -51,10 +51,7 @@ pub(super) fn watch_interval(active_agent: bool, state: PowerRuntimeState) -> Du
 }
 
 pub(super) fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSnapshot) -> bool {
-    match last {
-        None => true,
-        Some(prev) => prev.agents != next.agents || prev.status_path != next.status_path || prev.others != next.others,
-    }
+    super::snapshot::snapshot_changed(last, next)
 }
 
 fn watch(app: AppHandle) {

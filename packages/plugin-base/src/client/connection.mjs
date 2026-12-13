@@ -46,7 +46,7 @@ export class HostCallError extends Error {
   }
 }
 
-export function connectHost({ resolve, window, onSnapshot, onEvent, onState, open = (url) => new WebSocket(url), retryMs = RETRY_MS, callTimeoutMs = 10000 }) {
+export function connectHost({ resolve, window, surface, onSnapshot, onEvent, onState, open = (url) => new WebSocket(url), retryMs = RETRY_MS, callTimeoutMs = 10000 }) {
   let socket = null;
   let state = "connecting";
   let seq = 0;
@@ -148,7 +148,7 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
     socket = current;
     current.addEventListener("error", () => {});
     current.addEventListener("open", () => {
-      current.send(JSON.stringify({ type: "hello", token: target.token, protocol: WINDOW_PROTOCOL, window }));
+      current.send(JSON.stringify({ type: "hello", token: target.token, protocol: WINDOW_PROTOCOL, window, surface }));
     });
     current.addEventListener("message", (event) => {
       if (socket !== current) return;

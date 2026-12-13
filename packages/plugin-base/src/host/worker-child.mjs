@@ -1,5 +1,6 @@
 import { AsyncResource, createHook } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
+import { getHeapStatistics } from "node:v8";
 import { parentPort, workerData } from "node:worker_threads";
 import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
@@ -51,12 +52,15 @@ if (sharedSlot) {
   let lagStreak = 0;
   Atomics.store(sharedSlot, 0, 1);
   Atomics.store(sharedSlot, 2, 0);
+  const shareHeap = () => Atomics.store(sharedSlot, 3, Math.round(getHeapStatistics().used_heap_size / 1024));
+  shareHeap();
   setInterval(() => {
     const now = performance.now();
     const lag = Math.max(0, Math.round(now - lastBeatAt - beatIntervalMs));
     lastBeatAt = now;
     lagStreak = lag >= 150 ? lagStreak + 1 : 0;
     Atomics.add(sharedSlot, 0, 1);
+    shareHeap();
     Atomics.store(sharedSlot, 2, lagStreak >= 4 ? lag : 0);
   }, beatIntervalMs).unref();
 }
@@ -164,7 +168,6 @@ const assignedSet = new Set();
 const localOwnedServices = new Set();
 const remoteServiceTokens = new Map();
 let lastRemoteServices = [];
-let connectedWindows = ["island", "settings"];
 let host = null;
 const remoteLink = new WorkerRemoteLink();
 let unguardNet = null;
@@ -201,7 +204,7 @@ function sampleLoad() {
     lastCpuAt = now;
     lastCpuRatio = Math.min(2, (diff.user + diff.system) / 1000 / elapsedMs);
   }
-  return { heapUsedBytes: process.memoryUsage().heapUsed, cpuRatio: Math.round(lastCpuRatio * 1000) / 1000 };
+  return { cpuRatio: Math.round(lastCpuRatio * 1000) / 1000 };
 }
 
 function reportState() {
@@ -311,7 +314,6 @@ port.on("message", async (msg) => {
     if (msg.method === "service") host?.serviceHub?.deliver?.(msg.params?.service, msg.params?.event, msg.params?.data, msg.params?.plugin);
     else if (msg.method === "worker.interest") host?.serviceHub?.setRemoteInterest?.(msg.params?.service, msg.params?.events);
     else if (msg.method === "worker.services") syncRemoteServices(msg.params?.services);
-    else if (msg.method === "windows.connected" && Array.isArray(msg.params?.windows)) connectedWindows = msg.params.windows;
     else if (rpcHandlers.has(msg.method)) void rpcHandlers.get(msg.method)(msg.params);
     return;
   }
@@ -382,7 +384,8 @@ host = await startHost({
 remoteLink.host = host;
 for (const ext of host.extensions) {
   ext.attachWindows?.({
-    connected: () => connectedWindows,
+    relay: true,
+    connected: () => [],
     publish: (name, data) => notifyParent("window.publish", { name, data }),
   });
 }

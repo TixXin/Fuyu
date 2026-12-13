@@ -47,11 +47,60 @@ impl Background for Hotkeys {
 }
 
 pub(super) fn register() {
+    fuyu_kernel::agent_status::env::register_shell_env(fuyu_kernel::agent_status::env::AgentStatusShellEnv {
+        dev_lane: crate::dev_lane::lane,
+        real_home: crate::home_dir::real_home,
+        open_url: |url| tauri_plugin_opener::open_url(url, None::<&str>).is_ok(),
+        is_browser: crate::system::browsers::is_browser,
+        agent_switched_on: switched_on,
+        read_disabled_plugins: crate::plugin_kernel::builtins::read_disabled,
+        emit_to_plugin_host: |name, payload| {
+            crate::kernel::send(crate::kernel::events::Target::PluginHost, name, payload);
+        },
+        notify_host_changed: super::host::notify_changed,
+        wake_notices: super::wake_runner,
+        status_watch_running: super::status_watch::is_running,
+        apply_codex_proxy: apply_codex_proxy_from_shell,
+        apply_prices_proxy: apply_prices_proxy_from_shell,
+    });
     let items: [(&str, Arc<dyn Background>); 2] = [(REMOTE, Arc::new(Remote)), (HOTKEYS, Arc::new(Hotkeys))];
     for (name, background) in items {
         if let Err(error) = builtins::register(PLUGIN_ID, name, background) {
             eprintln!("[plugins-v3] {error}");
         }
+    }
+}
+
+fn apply_codex_proxy_from_shell(builder: reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder> {
+    let configured_proxy = builtins::config("claude-usage")
+        .get("proxy")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if let Some(raw_proxy) = configured_proxy {
+        let normalized = if raw_proxy.contains("://") {
+            raw_proxy
+        } else {
+            format!("http://{raw_proxy}")
+        };
+        match reqwest::Url::parse(&normalized)
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https" | "socks5" | "socks5h"))
+            .and_then(|url| reqwest::Proxy::all(url).ok())
+        {
+            Some(proxy) => Some(builder.proxy(proxy)),
+            None => crate::system::proxy::apply_reqwest(builder).ok(),
+        }
+    } else {
+        crate::system::proxy::apply_reqwest(builder).ok()
+    }
+}
+
+fn apply_prices_proxy_from_shell(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
+    match crate::system::updater::reqwest_proxy().map_err(|error| error.to_string())? {
+        Some(proxy) => Ok(builder.proxy(proxy)),
+        None => Ok(builder),
     }
 }
 

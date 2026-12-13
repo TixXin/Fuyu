@@ -19,6 +19,7 @@ export interface MinimalSocket {
 export interface ConnectOptions<Snapshot = unknown> {
   resolve: () => Promise<HostTarget | null>;
   window: string;
+  surface?: string;
   onSnapshot?: (snapshot: Snapshot, info: SnapshotInfo) => void;
   onEvent?: (name: string, data: unknown) => void;
   onState?: (state: ConnectionState, detail?: string) => void;

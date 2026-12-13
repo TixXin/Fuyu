@@ -1,3 +1,5 @@
+import { pushGatewayBase } from "../../../../../packages/mobile-client/src/pushWake.mjs";
+
 export const METHODS = {
   state: "state",
   setConfig: "setConfig",
@@ -25,6 +27,7 @@ export interface BridgeConfig {
   allowDesktopControl: boolean;
   keepAwake: boolean;
   desktopName: string;
+  pushGatewayUrl: string;
 }
 
 export const DEFAULT_CONFIG: BridgeConfig = {
@@ -37,6 +40,7 @@ export const DEFAULT_CONFIG: BridgeConfig = {
   allowDesktopControl: false,
   keepAwake: false,
   desktopName: "",
+  pushGatewayUrl: "",
 };
 
 export interface DeviceView {
@@ -65,6 +69,7 @@ export interface BridgeState {
   discovering: boolean;
   fingerprint: string | null;
   hasAccessCode: boolean;
+  push: { gateway: boolean; registered: number };
   updatedAt: number;
 }
 
@@ -86,6 +91,8 @@ export function normalizeConfig(patch: unknown, base: BridgeConfig = DEFAULT_CON
   const input = patch && typeof patch === "object" ? (patch as Record<string, unknown>) : {};
   const port = Number(input.port);
   const relayUrl = typeof input.relayUrl === "string" ? input.relayUrl.trim() : base.relayUrl;
+  const pushInput = typeof input.pushGatewayUrl === "string" ? input.pushGatewayUrl.trim() : base.pushGatewayUrl;
+  const pushGatewayUrl = pushInput === "" ? "" : pushGatewayBase(pushInput) ?? base.pushGatewayUrl;
   return {
     enabled: flag(input.enabled, base.enabled),
     port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.port,
@@ -96,6 +103,7 @@ export function normalizeConfig(patch: unknown, base: BridgeConfig = DEFAULT_CON
     allowDesktopControl: flag(input.allowDesktopControl, base.allowDesktopControl),
     keepAwake: flag(input.keepAwake, base.keepAwake),
     desktopName: typeof input.desktopName === "string" ? input.desktopName.trim().slice(0, 64) : base.desktopName,
+    pushGatewayUrl,
   };
 }
 

@@ -102,7 +102,7 @@ try {
   check(card(stage, "@fuyu/weather")?.querySelector("[data-action='market-manage']"), "An installed plugin offers Manage");
   check(card(stage, "@fuyu/weather")?.querySelector("[data-action='market-open-on-island']")?.textContent === text.card.openOnIsland && !card(stage, "@fuyu/rss")?.querySelector("[data-action='market-open-on-island']"), "An installed plugin with an island page also offers Open on island; one that is not installed does not");
   await click(card(stage, "@fuyu/weather")?.querySelector("[data-action='market-open-on-island']"));
-  check(ipc.calls.includes(`emit:island-open-plugin-page:{"pluginId":"@fuyu/weather"}`) && !document.querySelector("[data-market-detail-modal]"), "Open on island asks the island to expand on that plugin's page, without opening the detail");
+  check(ipc.calls.includes(`island:island-open-plugin-page:{"pluginId":"@fuyu/weather"}`) && !document.querySelector("[data-market-detail-modal]"), "Open on island asks the island to expand on that plugin's page, without opening the detail");
   const rssCard = card(stage, "@fuyu/rss")!;
   const rssCover = rssCard.querySelector<HTMLElement>(".market-cover")!;
   const rssShot = await waitFor(() => rssCover.querySelector<HTMLImageElement>("img.market-cover__shot[src]"), "the RSS cover screenshot");

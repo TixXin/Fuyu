@@ -7,7 +7,6 @@ use std::{
     time::Duration,
 };
 
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
 use crate::plugin_kernel::builtins::{self, Background};
@@ -115,19 +114,7 @@ impl Background for Windows {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct WindowSettings {
-    prewarm_window: bool,
-}
-
-const PREWARM_BY_DEFAULT: bool = cfg!(windows);
-
-impl Default for WindowSettings {
-    fn default() -> Self {
-        Self { prewarm_window: PREWARM_BY_DEFAULT }
-    }
-}
+pub(super) use fuyu_kernel::clipboard_history::settings::WindowSettings;
 
 fn prewarm_wanted() -> bool {
     service().and_then(|service| service.snapshot()).is_ok_and(|snapshot| snapshot.settings.windows.prewarm_window)

@@ -8,7 +8,7 @@
 
 ### 准备（只做一次）
 
-1. **Mac**：装 Xcode 27，打开一次让它装完组件。在 Xcode → Settings → Accounts 里加上你的 Apple ID，会出现一个「Personal Team」。免费的个人 Team 就能装；付费开发者账号签出来的包能用一年，免费的 7 天后要重装。
+1. **Mac**：装 Xcode 27，打开一次让它装完组件。在 Xcode → Settings → Accounts 里加上你的 Apple ID。App 带推送能力，签名要付费的开发者账号（免费的个人 Team 签不出来），签出来的包能用一年。
 2. **iPhone**：用数据线连 Mac，手机上点「信任此电脑」。然后打开 设置 → 隐私与安全性 → 开发者模式，打开后重启手机。重启后再确认一次「打开」。
 3. **仓库**：
    ```bash
@@ -17,12 +17,24 @@
    ```
    Xcode 27.0 编不过 `expo-dev-launcher` 的问题已经用仓库里的补丁（`src/mobile/patches/`）修好，不用手改 `node_modules`。
 
+### 一条命令装独立版
+
+手机插着或和 Mac 在同一个 Wi‑Fi、已解锁，在仓库根目录运行：
+
+```bash
+node scripts/mobile/ios-release.mjs
+```
+
+它生成原生工程、用 Xcode 里登录的团队自动签名、编 Release 包、装到手机并打开。代码打在包里，不需要 Metro。脚本不新建、不吊销证书；钥匙串里没有 Apple Development 证书时直接停下。第一次用这个 Team 签通知扩展时，Xcode 会在开发者账号里登记 `com.tixxin.fuyu.mobile` 和 `com.tixxin.fuyu.mobile.notify` 两个 App ID。连着几台手机时加 `--device <UDID>`，有多个团队时加 `--team <Team ID>`；只编模拟器包用 `--simulator`，装进某台模拟器加 `--install "<名字>"`。
+
 ### 设签名
+
+用 Xcode 手动签时：
 
 1. 第一次需要生成原生工程：`npx expo prebuild --platform ios`。`src/mobile/ios/` 已经有了就跳过。
 2. 用 Xcode 打开 `src/mobile/ios/Fuyu.xcworkspace`，左边选 Fuyu 工程 → TARGETS 里的 Fuyu → Signing & Capabilities：
-   - 勾上 Automatically manage signing，Team 选你的 Personal Team。
-   - 如果提示 Bundle Identifier 已经被占用，就在本机改成别的，例如 `com.tixxin.fuyu.mobile.<你的名字>`。这个改动不要提交。
+   - 勾上 Automatically manage signing，Team 选付费的开发者团队；TARGETS 里的 FuyuNotify（通知扩展）也照样选。
+   - Bundle Identifier 不要改：通知扩展的 ID 和两边共享的钥匙串组都跟着它。
 
 ### 装到手机
 
@@ -41,6 +53,7 @@
 第一次打开时：
 - 如果提示「不受信任的开发者」，到 设置 → 通用 → VPN与设备管理，点开你的 Apple ID，选「信任」。
 - 打开后会请求两个权限：「本地网络」要允许，不然找不到电脑；「相机」用来扫配对码。
+- 换成带通知扩展的版本后，原来的配对不用重做：App 第一次打开时把身份密钥和已配对列表挪进和扩展共享的钥匙串组。挪过去以后再装回更早的版本，会需要重新配对。
 
 ## 安卓
 
@@ -76,3 +89,8 @@
 | 扫码配对 | 相机能扫出电脑上的二维码，扫完就连上 |
 | 走中继 | 手机关掉 Wi‑Fi 改用流量，过一会儿显示「已连接 · 中继」，会话列表正常刷新 |
 | 回到 Wi‑Fi | 连着中继时打开家里的 Wi‑Fi，一两秒内自己换成「局域网」；换到一个连不到电脑的 Wi‑Fi 时，继续走中继，不掉线 |
+
+## 上架前待定
+
+- `ITSAppUsesNonExemptEncryption` 没有写进 `app.config.ts`，上传 TestFlight 时 App Store Connect 会问出口合规。App 自己做端到端加密（P-256 密钥协商、AES-256-GCM），算不算豁免要账号本人判断；定了以后写进配置。
+- 远程推送还要账号本人在苹果开发者网站建推送密钥（`.p8`），放到推送服务器的环境变量里；安卓要有 Firebase 项目的 `google-services.json`，编包时用环境变量 `FUYU_GOOGLE_SERVICES_FILE` 指给它。两样都没有时 App 照样能编能用，只是收不到远程推送。

@@ -16,17 +16,16 @@ pub(crate) use fuyu_kernel::todos::service::{
 use fuyu_kernel::{
     commands::{CommandContext, CommandError},
     events::{EventSink, Target},
-    locale::Locale,
-    reminders::{Reminder, ReminderSink},
+    reminders::ReminderSink,
     runtime::{Kernel, KernelEnv, KernelHooks},
-    settings::SettingsReader,
+    settings_file::SyncedChange,
     todos::{calls::CallError, model::TodosData, service::TodoConfig},
 };
 
 use crate::{
     desktop_widgets::geometry::is_desktop_widgets_label,
     island,
-    kernel::{self, outlet},
+    kernel,
     plugin_kernel::builtins,
     side_dock::geometry::SideDockEdge,
 };
@@ -43,38 +42,6 @@ impl EventSink for ShellEvents {
     }
 }
 
-struct ShellSettings;
-
-impl SettingsReader for ShellSettings {
-    fn text(&self, key: &str) -> Option<String> {
-        kernel::settings().text(key).map(str::to_owned)
-    }
-
-    fn locale(&self) -> Locale {
-        kernel::locale()
-    }
-
-    fn carry_over_incomplete_todos(&self) -> bool {
-        kernel::carry_over_incomplete_todos()
-    }
-}
-
-struct ShellReminders;
-
-impl ReminderSink for ShellReminders {
-    fn push(&self, reminder: Reminder) {
-        outlet::push(reminder);
-    }
-
-    fn replace_source(&self, source: &str, reminders: Vec<Reminder>) {
-        outlet::replace_source(source, reminders);
-    }
-
-    fn paused(&self) -> bool {
-        outlet::paused()
-    }
-}
-
 struct ShellHooks;
 
 impl KernelHooks for ShellHooks {
@@ -86,12 +53,54 @@ impl KernelHooks for ShellHooks {
         crate::sync::notify_local_change();
     }
 
+    fn notify_synced_settings(&self, changes: &[SyncedChange]) {
+        if let Some(app) = crate::kernel::shell::app_handle() {
+            crate::settings_file::tell_a_window(app, changes);
+        }
+    }
+
     fn play_completion_sound(&self) {
         let _ = crate::platform::sound::play(COMPLETE_SOUND);
     }
 
     fn shortcut_problem(&self) -> Option<&'static str> {
         super::shortcut::problem()
+    }
+
+    fn read_apple_music_token(&self) -> Result<Option<String>, crate::user_error::UserError> {
+        crate::lyrics::read_apple_music_token()
+    }
+
+    fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, crate::user_error::UserError> {
+        crate::translation::ShellHooks.apply_proxy(client)
+    }
+
+    fn translation_secret(&self, provider_id: &str) -> Result<Option<String>, crate::user_error::UserError> {
+        crate::translation::ShellHooks.translation_secret(provider_id)
+    }
+
+    fn has_translation_secret(&self, provider_id: &str) -> Result<bool, crate::user_error::UserError> {
+        crate::translation::ShellHooks.has_translation_secret(provider_id)
+    }
+
+    fn translation_address(&self) -> Result<Option<String>, crate::user_error::UserError> {
+        crate::translation::ShellHooks.translation_address()
+    }
+}
+
+pub(crate) fn shell_env(hooks: Arc<dyn KernelHooks>) -> KernelEnv {
+    let outlet = Arc::clone(fuyu_kernel::outlet::global());
+    let env = KernelEnv::new(
+        Arc::new(ShellEvents),
+        fuyu_kernel::settings::global_reader(),
+        Arc::clone(&outlet) as Arc<dyn ReminderSink>,
+        hooks,
+    )
+    .with_builtins(Arc::clone(fuyu_kernel::builtins::global()))
+    .with_outlet(outlet);
+    match fuyu_kernel::settings::try_global() {
+        Some(hub) => env.with_settings_hub(Arc::clone(hub)),
+        None => env,
     }
 }
 
@@ -121,13 +130,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
         default_save_dir,
         app_version: app.package_info().version.to_string(),
     };
-    let env = KernelEnv::new(
-        Arc::new(ShellEvents),
-        Arc::new(ShellSettings),
-        Arc::new(ShellReminders),
-        Arc::new(ShellHooks),
-    );
-    let instance = Kernel::new(config, env)?;
+    let instance = Kernel::new(config, shell_env(Arc::new(ShellHooks)))?;
     let _ = KERNEL.set(instance);
     Ok(())
 }
@@ -177,6 +180,10 @@ pub(crate) fn call_command(name: &str, params: Value) -> Result<Value, CommandEr
         .get()
         .ok_or_else(|| CommandError::failed(format!("{name}: The todo store is not initialized.")))?;
     instance.call(name, params)
+}
+
+pub(crate) fn try_kernel() -> Option<&'static Kernel> {
+    KERNEL.get()
 }
 
 pub(crate) fn start_worker() {

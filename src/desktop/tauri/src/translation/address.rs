@@ -1,17 +1,5 @@
-use super::provider::{Provider, MAX_BASE_URL_LENGTH};
+use fuyu_kernel::translation::provider::MAX_BASE_URL_LENGTH;
 use crate::user_error::UserError;
-
-pub(super) fn no_address(provider: &Provider) -> UserError {
-    let name = provider.name;
-    UserError::new("translation.noAddress", format!("Fill in the address of {name} in Settings > AI services first.")).arg("service", name)
-}
-
-pub(super) fn stored_or(provider: &Provider, given: Option<&str>, stored: impl FnOnce() -> Result<Option<String>, UserError>) -> Result<Option<String>, UserError> {
-    if !provider.needs_address() || given.is_some() {
-        return Ok(given.map(str::to_owned));
-    }
-    stored()?.map(Some).ok_or_else(|| no_address(provider))
-}
 
 #[cfg(not(test))]
 mod store {

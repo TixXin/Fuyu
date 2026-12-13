@@ -1,8 +1,10 @@
+import { approvalsZh } from "./approvalsZh.ts";
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
 import { pluginCardZh } from "./pluginCardZh.ts";
 import { computersZh } from "./computersZh.ts";
 import { sessionZh } from "./sessionZh.ts";
+import { approvalZh } from "./approvalZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -337,11 +339,13 @@ export const zh = {
   auditTimerRemove: "删计时器",
   auditRinging: "关掉响铃",
   auditRun: "运行动作",
+  ...approvalsZh,
   ...desktopZh,
   ...filesZh,
   ...pluginCardZh,
   ...sessionZh,
   ...computersZh,
+  ...approvalZh,
 };
 
 export type TextKey = keyof typeof zh;

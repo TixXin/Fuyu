@@ -8,22 +8,35 @@ publish = false
 
 [features]
 default = []
+test-support = []
 ts-rs = ["dep:ts-rs"]
+
+[build-dependencies]
+serde_json = "1"
 
 [dependencies]
 argon2 = "0.5"
 base64 = "0.22"
+bzip2 = "0.6"
 chacha20poly1305 = "0.10"
 chrono = "0.4"
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
+chrono-tz = { version = "0.10", default-features = false }
+rrule = "0.14"
+flate2 = "1"
 fuyu-base = { path = "../fuyu-base" }
 fuyu-platform = { path = "../fuyu-platform" }
 getrandom = "0.3"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 keyring = { version = "4.2", default-features = false, features = ["v1", "windows-native-keyring-store"] }
 mdns-sd = "0.22"
+plugin-base = { path = "../plugin-base" }
 quick-xml = "0.39"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "socks"] }
 ring = "0.17"
+rusqlite = { version = "0.42", features = ["bundled"] }
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,7 +44,14 @@ sha2 = "0.10"
 spake2 = "0.4"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
 toml = "0.8"
+zip = { version = "9.3.0", default-features = false, features = ["deflate"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"], optional = true }
+tar = "0.4"
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+fuyu-platform = { path = "../fuyu-platform" }
+windows = { version = "0.62", features = ["Win32_Foundation"] }
 
 [lints.clippy]
 unwrap_used = "deny"

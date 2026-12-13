@@ -1,105 +1,13 @@
 use crate::user_error::UserError;
-use serde::{Deserialize, Serialize};
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const PROGRESS_EVENT: &str = "keychain-access-progress";
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const MAX_LABEL_CHARS: usize = 200;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub struct KeychainAccess {
-    total: usize,
-    needs_approval: usize,
-    items: Vec<KeychainItem>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub struct KeychainItem {
-    service: String,
-    account: String,
-    kind: &'static str,
-    detail: Option<String>,
-    label: String,
-    needs_approval: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-struct Progress {
-    index: usize,
-    total: usize,
-    kind: &'static str,
-    detail: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub struct KeychainLabel {
-    service: String,
-    account: String,
-    label: String,
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn own_rest(service: &str, lane: Option<u32>) -> Option<&str> {
-    let prefix = match lane {
-        Some(lane) => format!("{}.", crate::dev_lane::identifier(lane)),
-        None => format!("{}.", crate::rename_migration::NEW_IDENTIFIER),
-    };
-    let rest = service.strip_prefix(&prefix)?;
-    let foreign = lane.is_none() && (rest.starts_with("lane-") || rest.starts_with("verification."));
-    (!rest.is_empty() && !foreign).then_some(rest)
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn is_own_service(service: &str, lane: Option<u32>) -> bool {
-    own_rest(service, lane).is_some()
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn describe(service: &str, account: &str, lane: Option<u32>) -> (&'static str, Option<String>) {
-    let rest = own_rest(service, lane).unwrap_or(service);
-    let detail = Some(account.to_owned());
-    match (rest, account) {
-        ("translation", "custom-address") => ("translationAddress", None),
-        ("translation", _) => ("translationKey", detail),
-        ("calendar", _) => ("calendar", None),
-        ("qq-mail", _) => ("mail", detail),
-        ("bark", _) => ("phonePush", None),
-        ("plan-usage", _) => ("planUsage", detail),
-        ("relay-balance", _) => ("relayBalance", detail),
-        ("apple-music", _) => ("appleMusic", None),
-        ("network-proxy", _) => ("networkProxy", None),
-        ("sync", "webdav-password") => ("syncWebdav", None),
-        ("sync", "encryption-data-key") => ("syncEncryption", None),
-        ("sync", "lan-identity") => ("syncLan", None),
-        ("sync", _) => ("sync", None),
-        _ => match rest.strip_prefix("plugin.") {
-            Some(plugin) => match plugin.strip_suffix(".accounts") {
-                Some(plugin) => ("pluginAccount", Some(plugin.to_owned())),
-                None => ("plugin", Some(plugin.to_owned())),
-            },
-            None => ("other", Some(rest.to_owned())),
-        },
-    }
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn usable_label(label: &str) -> Option<String> {
-    let label = label.trim();
-    (!label.is_empty() && label.chars().count() <= MAX_LABEL_CHARS && !label.chars().any(char::is_control)).then(|| label.to_owned())
-}
+pub use fuyu_kernel::system::keychain_access::{KeychainAccess, KeychainLabel};
 
 #[cfg(target_os = "macos")]
 mod store {
-    use super::{describe, is_own_service, usable_label, KeychainAccess, KeychainItem, KeychainLabel, Progress, PROGRESS_EVENT};
+    use super::{KeychainAccess, KeychainLabel};
     use crate::macos::keychain::{self, Access, GenericPassword};
     use crate::user_error::{credential, UserError};
+    use fuyu_kernel::system::keychain_access::{describe, is_own_service, usable_label, KeychainItem, Progress, PROGRESS_EVENT};
     use tauri::{AppHandle, Emitter};
 
     fn own_items() -> Result<Vec<GenericPassword>, UserError> {
@@ -204,51 +112,4 @@ pub async fn label_keychain_items(labels: Vec<KeychainLabel>) -> Result<Option<K
 #[tauri::command]
 pub async fn approve_keychain_access(app: tauri::AppHandle, labels: Vec<KeychainLabel>) -> Result<Option<KeychainAccess>, UserError> {
     joined(tauri::async_runtime::spawn_blocking(move || store::approve(app, labels)).await)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{describe, is_own_service, usable_label};
-
-    #[test]
-    fn only_this_builds_keychain_services_count_as_its_own() {
-        for own in ["com.tixxin.fuyu.translation", "com.tixxin.fuyu.plugin.@fuyu/mobile-bridge", "com.tixxin.fuyu.qq-mail"] {
-            assert!(is_own_service(own, None), "{own}");
-        }
-        for other in [
-            "com.tixxin.fuyu",
-            "com.tixxin.fuyu.",
-            "com.tixxin.fuyu.lane-1.calendar",
-            "com.tixxin.fuyu.verification.run1.bark",
-            "com.tixxin.fuyuu.bark",
-            "Claude Code-credentials",
-        ] {
-            assert!(!is_own_service(other, None), "{other}");
-        }
-        assert!(is_own_service("com.tixxin.fuyu.lane-1.calendar", Some(1)));
-        assert!(!is_own_service("com.tixxin.fuyu.lane-2.calendar", Some(1)));
-        assert!(!is_own_service("com.tixxin.fuyu.translation", Some(1)));
-    }
-
-    #[test]
-    fn each_item_says_what_it_is_for_and_whose_it_is() {
-        let of = |service: &str, account: &str| describe(service, account, None);
-        assert_eq!(of("com.tixxin.fuyu.translation", "custom-address"), ("translationAddress", None));
-        assert_eq!(of("com.tixxin.fuyu.translation", "deepseek"), ("translationKey", Some("deepseek".into())));
-        assert_eq!(of("com.tixxin.fuyu.qq-mail", "me@qq.com"), ("mail", Some("me@qq.com".into())));
-        assert_eq!(of("com.tixxin.fuyu.calendar", "source-1"), ("calendar", None));
-        assert_eq!(of("com.tixxin.fuyu.sync", "encryption-data-key"), ("syncEncryption", None));
-        assert_eq!(of("com.tixxin.fuyu.plugin.@fuyu/mobile-bridge", "identity"), ("plugin", Some("@fuyu/mobile-bridge".into())));
-        assert_eq!(of("com.tixxin.fuyu.plugin.dev.github.accounts", "github"), ("pluginAccount", Some("dev.github".into())));
-        assert_eq!(of("com.tixxin.fuyu.something-new", "x"), ("other", Some("something-new".into())));
-        assert_eq!(describe("com.tixxin.fuyu.lane-3.bark", "device-key", Some(3)), ("phonePush", None));
-    }
-
-    #[test]
-    fn labels_must_be_short_single_line_text() {
-        assert_eq!(usable_label("  浮屿 · 翻译  ").as_deref(), Some("浮屿 · 翻译"));
-        assert_eq!(usable_label("   "), None);
-        assert_eq!(usable_label("a\nb"), None);
-        assert_eq!(usable_label(&"x".repeat(201)), None);
-    }
 }

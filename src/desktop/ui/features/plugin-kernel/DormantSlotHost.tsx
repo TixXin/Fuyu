@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import type { ClientEntry, ClientStatus, DormantSlotEntry } from "@fuyu/plugin-base/client";
 import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
 import { Spinner } from "@fuyu/plugin-base/client/ui";
+import { clientsSettled } from "./islandClients.ts";
 import { PluginIcon } from "./PluginIcon";
 import { localizedTitle } from "./slotTitle";
 import { useLocale } from "../../i18n";
@@ -81,13 +82,6 @@ export function createDormantPlaceholderSync(registry: SlotRegistry, wake: WakeF
     return registry.items(slot).some((item) => item.external && item.owner === plugin && (!holder || item.id !== plugin));
   };
 
-  const pluginSettled = (plugin: string, activeClients: readonly ClientEntry[], loaderStatus: Map<string, ClientStatus>) => {
-    const client = activeClients.find((item) => item.plugin === plugin && item.window === "island");
-    if (!client) return true;
-    const status = loaderStatus.get(client.id);
-    return status?.state === "running" || status?.state === "failed";
-  };
-
   const ensure = (slot: string, entry: DormantSlotEntry) => {
     const key = `${slot}:${entry.plugin}`;
     if (active.has(key)) return;
@@ -120,7 +114,7 @@ export function createDormantPlaceholderSync(registry: SlotRegistry, wake: WakeF
       }
       for (const [key, record] of [...active.entries()]) {
         if (wantedKeys.has(key)) continue;
-        if (hasRealItem(record.slot, record.plugin, key) || pluginSettled(record.plugin, activeClients, loaderStatus)) {
+        if (hasRealItem(record.slot, record.plugin, key) || clientsSettled(record.plugin, activeClients, loaderStatus)) {
           remove(key);
         }
       }

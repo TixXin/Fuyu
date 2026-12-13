@@ -21,7 +21,7 @@
 |---|---|
 | 看会话 | 电脑上各家 AI Agent 的会话列表和对话历史，新消息实时推过去 |
 | 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入 |
-| 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限。电脑上关掉岛窗口后，只有手机连着、权限是「允许和拒绝」时审批才等手机，否则立刻交回终端 |
+| 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限（想在支持按会话放行的代理上选「本会话都允许」，需在插件详情明确切到「允许按会话放行和拒绝」这一档，并每次确认放行范围）。电脑上关掉岛窗口后，只有手机连着、权限含允许时审批才等手机，否则立刻交回终端 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
 | 水母画风 | 手机 App 选「跟随电脑」时，水母和岛上的画风一样，岛上换了手机跟着换（要浮屿 0.3.17-beta.5 起，「主题市场」开着） |
 | 剪贴板 | 看电脑的复制历史，文字和图片缩略图都有，打开着时新复制的实时出现（密码、验证码等敏感条目不传）；点开图片分块取原图（有进度、能取消），局域网和 Tailscale 单张最大 20 MB，走中继不超过 5 MB；长按图片可以分享或保存；把文字发到电脑剪贴板、粘到电脑当前光标处；看历史和发到电脑默认开，不想要可以在本插件详情的「哪些插件能上手机」里关掉；粘到光标处默认关，要单独打开，每次都会在岛上提示 |
@@ -44,10 +44,17 @@
 | 中继地址、接入码 | 空；接入码存在系统凭据里，不写进配置文件 |
 | 允许远程控制桌面 | 关 |
 | 手机连着时不让电脑休眠 | 关；手机都断开后自动放开 |
+| 推送网关 | 空（不发锁屏提醒）；填自托管中继的 `https://` 地址，或以后的官方地址 |
 
 ## 自建中继
 
 中继是开源、无状态的盲中继，只转发密文，不落盘。用 Docker Compose 一条命令部署，见仓库的 `packages/mobile-relay/README.md`。部署好后把 `wss://你的域名/ws` 填进「中继地址」，设了接入码的一并填上。
+
+## 锁屏提醒
+
+App 被系统关掉、或者在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，三类提醒可以在手机上分别关。手机开着 App 时不发；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
+
+提醒的标题和正文用配对时的密钥加密，网关、苹果和谷歌只看得到固定文案「电脑上有事等你处理」；会话名、命令、路径和电脑名都在密文里。电脑只存网关发的凭据，不存手机的推送令牌；取消配对时登记一起删掉，网关上的凭据也作废。协议见 `docs/architecture/plugins/mobile-push.md`。
 
 ## 安全
 
@@ -62,7 +69,8 @@
 - 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
 - 打开「让同一 Wi‑Fi 下的手机找到这台电脑」时，用 mDNS（UDP 5353 组播，只在本地网络）回答手机的查找，广播里有电脑名、设备编号和公钥，不含会话内容；关掉就不再广播。
 - 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务，不另外读文件。
-- 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里。
+- 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里；登记了推送的手机另存一张网关凭据和一个随机盐。
+- 填了推送网关时，手机登记推送和每条提醒各向网关发一次 HTTPS 请求，没有常驻连接和后台计时；发不出去最多再试两次。
 
 ---
 
@@ -87,7 +95,7 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 |---|---|
 | Sessions | The session lists and histories of the AI agents on this computer, with new messages pushed live |
 | Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel |
-| Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first. With the island closed on the computer, approvals wait for the phone only while it is connected and the permission is "allow and deny"; otherwise they go back to the terminal at once |
+| Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first (to use "Allow for session" on agents whose hooks natively support narrow session-scoped rules, switch the grant explicitly to "allow for session and deny" and confirm the scope each time). With the island closed on the computer, approvals wait for the phone only while it is connected and the permission includes allowing; otherwise they go back to the terminal at once |
 | Todos | List, add, tick and delete, kept in sync with the island |
 | Jellyfish look | With **Match computer** picked in the phone app, its jellyfish uses the island's look and follows when you change it (needs Fuyu 0.3.17-beta.5 or later with the theme market on) |
 | Clipboard | Read the computer's copy history with text and image thumbnails, new copies appearing live while it is open (sensitive entries such as passwords and codes are never sent); open an image to fetch the original in chunks with progress and cancel, up to 20 MB each over the local network or Tailscale and 5 MB over the relay, or long-press it to share or save; send text to its clipboard, or paste at its cursor. Reading history and sending text are on by default and can be turned off under **Plugins on the phone** in this plugin's details; pasting at the cursor is off by default, has its own switch and shows a notice on the island each time |
@@ -110,10 +118,17 @@ Changes apply at once.
 | Relay address, access code | Empty; the access code is kept in the system credential store, not the config file |
 | Allow remote control of the desktop | Off |
 | Keep the computer awake while a phone is connected | Off; released once no phone is connected |
+| Push gateway | Empty (no lock screen alerts); enter your self-hosted relay's `https://` address, or the official one later |
 
 ## Your own relay
 
 The relay is open source and stateless: it forwards ciphertext only and writes nothing to disk. Deploy it with one Docker Compose command, see `packages/mobile-relay/README.md` in the repository, then enter `wss://your-domain/ws` (and the access code, if you set one).
+
+## Lock screen alerts
+
+When the app has been closed by the system or is in the background, approvals, finished turns and errors on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the three kinds can be turned off on the phone. Nothing is sent while the app is open; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
+
+Titles and bodies are encrypted with the pairing keys, so the gateway, Apple and Google only see the fixed text "Something on your computer needs you"; session names, commands, paths and the computer's name stay inside the ciphertext. The computer keeps the gateway's grant, not the phone's push token; unpairing deletes the registration and voids the grant at the gateway. The protocol is in `docs/architecture/plugins/mobile-push.md`.
 
 ## Security
 
@@ -128,4 +143,5 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 - While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
 - With **Let phones on the same Wi-Fi find this computer** on, it answers phones' lookups over mDNS (UDP 5353 multicast, local network only). The announcement carries the computer's name, device id and public key, never session content; turn it off to stop announcing.
 - It reads Fuyu's own agent session, history, approval, todo and island look services, no other files.
-- Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`).
+- Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`); a phone registered for push adds a gateway grant and a random salt.
+- With a push gateway set, registering a phone and each alert make one HTTPS request to the gateway; there is no standing connection or background timer, and a failed send is retried at most twice.

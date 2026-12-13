@@ -1,93 +1,13 @@
-mod apps;
-mod battery;
-mod launch;
 pub(crate) mod memory_apps;
-mod stats;
 
-use std::{
-    sync::{Mutex, PoisonError},
-    time::{Duration, Instant},
-};
+use fuyu_kernel::system_widgets::{apps, launch};
+pub use fuyu_kernel::system_widgets::{read_stats, SystemStats};
 
-use serde::Serialize;
-
-use crate::platform::{power, system_stats};
 use crate::user_error::UserError;
-pub use battery::Battery;
-use stats::{cpu_share, network_rate, Counters};
-
-const MIN_SPAN: Duration = Duration::from_millis(500);
-
-struct Sample {
-    at: Instant,
-    cpu: Option<(u64, u64)>,
-    network: Counters,
-    rates: (Option<f32>, Option<Network>),
-}
-
-static LAST: Mutex<Option<Sample>> = Mutex::new(None);
-
-#[derive(Debug, Clone, Copy, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct Memory {
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(crate) used: u64,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub(crate) total: u64,
-}
-
-#[derive(Debug, Clone, Copy, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct Network {
-    pub(crate) down: f64,
-    pub(crate) up: f64,
-}
-
-#[derive(Debug, Clone, Copy, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct SystemStats {
-    pub(crate) cpu: Option<f32>,
-    pub(crate) memory: Option<Memory>,
-    pub(crate) network: Option<Network>,
-    pub(crate) battery: Option<Battery>,
-}
-
-pub(crate) fn read_stats() -> SystemStats {
-    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-    let (cpu, network) = match last.as_ref() {
-        Some(before) if before.at.elapsed() < MIN_SPAN => before.rates,
-        _ => {
-            let now = Sample {
-                at: Instant::now(),
-                cpu: system_stats::cpu_times(),
-                network: system_stats::network_counters().into_iter().map(|(name, received, sent)| (name, (received, sent))).collect(),
-                rates: (None, None),
-            };
-            let rates = match last.as_ref() {
-                Some(before) => (
-                    before.cpu.zip(now.cpu).and_then(|(before, after)| cpu_share(before, after)),
-                    network_rate(&before.network, &now.network, now.at.duration_since(before.at).as_secs_f64()).map(|(down, up)| Network { down, up }),
-                ),
-                None => (None, None),
-            };
-            *last = Some(Sample { rates, ..now });
-            rates
-        }
-    };
-    SystemStats {
-        cpu,
-        memory: system_stats::memory().map(|(used, total)| Memory { used, total }),
-        network,
-        battery: power::power_source().map(battery::evaluate),
-    }
-}
 
 #[tauri::command]
-pub async fn get_system_stats() -> SystemStats {
-    read_stats()
+pub async fn get_system_stats() -> serde_json::Value {
+    crate::kernel::system_table::call("get_system_stats")
 }
 
 pub(crate) fn launch_quick_target(target: &str) -> Result<(), String> {

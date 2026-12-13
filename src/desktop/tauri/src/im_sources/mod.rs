@@ -1,12 +1,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
-mod specs;
-mod state;
 #[cfg(windows)]
 mod windows;
-
-#[cfg(test)]
-mod tests;
 
 use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -16,9 +11,10 @@ use std::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use specs::{find_index, SOURCES};
-pub use state::ImSourceSnapshot;
-use state::{SourceState, StateChange};
+use fuyu_kernel::im_sources::{
+    specs::{self, find_index, SOURCES},
+    state::{self, ImSourceSnapshot, SourceState, StateChange},
+};
 
 pub const EVENT_NAME: &str = "im-sources-changed";
 const INSTALLED_CACHE_TTL: Duration = Duration::from_secs(60);

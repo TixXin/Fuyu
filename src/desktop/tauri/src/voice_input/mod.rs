@@ -6,11 +6,11 @@ mod engine;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
 mod model;
-mod packs;
 mod session;
 
 use std::sync::OnceLock;
 
+use fuyu_kernel::voice_input::packs;
 use tauri::AppHandle;
 
 use crate::{kernel::settings::VOICE_INPUT_KEY, user_error::UserError};

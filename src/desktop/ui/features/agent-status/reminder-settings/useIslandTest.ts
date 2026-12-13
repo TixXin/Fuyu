@@ -5,6 +5,7 @@ import type { PreviewEvent } from "./previewEvents";
 import type { PreviewSamples } from "./previewSamples";
 
 export const ISLAND_TEST_REPLY_MS = 1500;
+export const CLOSED_ISLAND_TEST_REPLY_MS = 20_000;
 export const ISLAND_TEST_NOTE_MS = 8000;
 
 export type IslandTestOutcome = TestNoticeOutcome | "noReply";
@@ -59,10 +60,16 @@ export function useIslandTest(): IslandTest {
     setResult(null);
     setSending(true);
     timerRef.current = window.setTimeout(() => finish("noReply"), ISLAND_TEST_REPLY_MS);
-    void requestAgentTestNotice(testNoticeRequest(event, samples, id)).catch((error: unknown) => {
-      console.error("Failed to ask the island for a test notice", error);
-      if (pendingRef.current?.id === id) finish("noReply");
-    });
+    void requestAgentTestNotice(testNoticeRequest(event, samples, id))
+      .then((wasOpen) => {
+        if (wasOpen || pendingRef.current?.id !== id) return;
+        window.clearTimeout(timerRef.current);
+        timerRef.current = window.setTimeout(() => finish("noReply"), CLOSED_ISLAND_TEST_REPLY_MS);
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to ask the island for a test notice", error);
+        if (pendingRef.current?.id === id) finish("noReply");
+      });
   }, [finish]);
 
   const clear = useCallback(() => {

@@ -10,6 +10,12 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use super::WINDOW_LABEL;
 
+const OPENABLE: [(&str, &[&str]); 4] = [
+    ("island-open-plugin-page", &["settings"]),
+    ("message-sample-requested", &["settings"]),
+    ("agent-test-notice", &["settings", "onboarding"]),
+    ("taskbar-lyrics-request", &["taskbar-lyrics"]),
+];
 const KEPT_FOR: Duration = Duration::from_secs(30);
 const MAX_WAITING: usize = 16;
 
@@ -108,6 +114,21 @@ pub(crate) fn page_gone(label: &str) {
     }
 }
 
+fn may_open(window: &str, event: &str) -> bool {
+    OPENABLE.iter().any(|(openable, windows)| *openable == event && windows.contains(&window))
+}
+
+#[tauri::command]
+pub async fn open_island_entry(window: WebviewWindow, event: String, payload: Value) -> Result<bool, String> {
+    if !may_open(window.label(), &event) {
+        return Err(format!("{} cannot open the island for {event}", window.label()));
+    }
+    let app = window.app_handle();
+    let was_open = is_open(app);
+    open(app, Reveal::AsIs, &event, payload)?;
+    Ok(was_open)
+}
+
 #[tauri::command]
 pub async fn take_island_entries(window: WebviewWindow, event: String) -> Vec<Value> {
     if window.label() != WINDOW_LABEL {
@@ -122,7 +143,15 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{Inbox, KEPT_FOR, MAX_WAITING};
+    use super::{may_open, Inbox, KEPT_FOR, MAX_WAITING};
+
+    #[test]
+    fn each_request_only_comes_from_the_window_that_offers_it() {
+        assert!(may_open("settings", "island-open-plugin-page") && may_open("onboarding", "agent-test-notice") && may_open("taskbar-lyrics", "taskbar-lyrics-request"));
+        assert!(!may_open("plugin-window-1", "island-open-plugin-page"));
+        assert!(!may_open("taskbar-lyrics", "island-open-plugin-page"));
+        assert!(!may_open("settings", "island-plugin-request"));
+    }
 
     #[test]
     fn an_entry_waits_until_the_page_listens_and_is_handed_over_once() {

@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { listenIslandEntry, openIslandEntry } from "../../../lib/island-entry/api.ts";
 import type { TaskbarLyricsContent, TaskbarLyricsIdle } from "../../../lib/settings/lyricsSettings";
 import type { MediaState } from "../api";
 import type { LyricLine } from "../lyrics/lrc";
 import type { KaraokeOptions } from "../lyrics/useCurrentLyric";
 
 export const TASKBAR_LYRICS_WINDOW = "taskbar-lyrics";
-const ISLAND_WINDOW = "main";
 const REQUEST_EVENT = "taskbar-lyrics-request";
 const ALIGN_EVENT = "taskbar-lyrics-align";
 const OPEN_REQUEST = "open";
@@ -28,7 +28,7 @@ export function showTaskbarLyrics(shown: boolean) {
 }
 
 export function openMusicOnIsland() {
-  return emitTo(ISLAND_WINDOW, REQUEST_EVENT, OPEN_REQUEST);
+  return openIslandEntry(REQUEST_EVENT, OPEN_REQUEST);
 }
 
 export function sendTaskbarLyricsAlign(positionMs: number) {
@@ -42,7 +42,7 @@ export function listenTaskbarLyricsAlign(handler: (positionMs: number) => void):
 }
 
 export function listenTaskbarLyricsOpen(handler: () => void): Promise<UnlistenFn> {
-  return getCurrentWebviewWindow().listen<unknown>(REQUEST_EVENT, ({ payload }) => {
+  return listenIslandEntry(REQUEST_EVENT, (payload) => {
     if (payload === OPEN_REQUEST) handler();
   });
 }

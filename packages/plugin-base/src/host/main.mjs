@@ -223,7 +223,8 @@ try {
     if (values.tier === "process") {
       for (const ext of host.extensions) {
         ext.attachWindows?.({
-          connected: () => ["island", "settings"],
+          relay: true,
+          connected: () => [],
           publish: (name, data) => void link.call("window.publish", { name, data }).catch(() => null),
         });
       }
@@ -232,7 +233,7 @@ try {
     host.watchStatus(() => void link.report(), USAGE_TICK_MS);
     setInterval(() => void host.sampleMemory(), HOST_TICK_MS).unref();
     await link.report();
-    rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: values.tier });
+    rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, configError: host.info().configError, windows: null, tier: values.tier });
   } else {
     await host.netGateway.open();
     const withClientTokens = (entries) => entries.map((entry) => ({ ...entry, token: windows.issuePluginToken(entry.plugin) }));
@@ -292,8 +293,15 @@ try {
       },
     });
     const syncRosters = attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError });
+    let lastConfigError = JSON.stringify(host.info().configError ?? null);
     host.watchStatus((plugins) => {
       windows.publish("plugins", plugins, { privilegedOnly: true });
+      const info = host.info();
+      const nextConfigError = JSON.stringify(info.configError ?? null);
+      if (nextConfigError !== lastConfigError) {
+        lastConfigError = nextConfigError;
+        windows.publish("host", info, { privilegedOnly: true });
+      }
       syncRosters();
     }, USAGE_TICK_MS);
     setInterval(() => {
@@ -340,6 +348,7 @@ try {
       node: process.versions.node,
       plugins: host.status(),
       safe,
+      configError: host.info().configError,
       windows: { port: windows.port, token: windows.token },
       proxyPort: host.netGateway.port,
       tier: host.tier,
