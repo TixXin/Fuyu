@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
@@ -6,6 +6,11 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
 import { useStopGuard } from "./useStopGuard.ts";
+import { useVoiceInput } from "./useVoiceInput.ts";
+import { VoiceBar } from "./VoiceBar.tsx";
+import { VoiceConsentModal } from "./VoiceConsentModal.tsx";
+import { insertTranscriptAtSelection, type TextSelection } from "./voiceMachine.ts";
+import { VoiceTriggerButton } from "./VoiceTriggerButton.tsx";
 
 type Props = {
   placeholder: string;
@@ -27,13 +32,37 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
+  const selectionRef = useRef<TextSelection | null>(null);
+
+  const insertVoiceText = useCallback((transcript: string) => {
+    setValue((prev) => {
+      const next = insertTranscriptAtSelection(prev, selectionRef.current, transcript);
+      selectionRef.current = { start: next.cursor, end: next.cursor };
+      return next.text;
+    });
+  }, []);
+
+  const voice = useVoiceInput({
+    sessionKey,
+    disabled: Boolean(disabledText),
+    onInsertText: insertVoiceText,
+  });
+
   const hasText = value.trim().length > 0;
-  const action = primaryAction({ hasText, working, canStop: Boolean(onStop), canVoice: false, locked: Boolean(disabledText) });
+  const action = primaryAction({
+    hasText,
+    working,
+    canStop: Boolean(onStop),
+    canVoice: voice.available,
+    locked: Boolean(disabledText),
+  });
   const stopGuarded = useStopGuard(action, sessionKey);
+  const voiceActive = voice.state.phase === "requesting" || voice.state.phase === "listening" || voice.state.phase === "processing";
 
   useEffect(() => {
     setProblem(null);
     setStopSent(false);
+    selectionRef.current = null;
   }, [sessionKey]);
 
   useEffect(() => {
@@ -55,27 +84,72 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
       AccessibilityInfo.announceForAccessibility(t("composerStopSent"));
     } else {
       setValue("");
+      selectionRef.current = null;
     }
   };
 
   const stopNotice = stopSent && working && online ? t("composerStopSent") : null;
   const note = problem ?? disabledText ?? stopNotice ?? (action === "queue" ? t("composerQueueHint") : hint);
+  const showSecondaryMic = voice.available && !disabledText && hasText;
+
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: palette.background, borderTopColor: palette.border }]}>
+      {voice.available ? (
+        <VoiceBar
+          state={voice.state}
+          liveText={voice.liveText}
+          onStop={voice.onTapToggle}
+          onCancel={voice.onCancel}
+          onRetry={voice.onTapToggle}
+          onDismiss={voice.onDismissError}
+          onOpenSettings={voice.onOpenSettings}
+          onToggleLocale={voice.onToggleLocale}
+        />
+      ) : null}
       {note ? <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{note}</Text> : null}
       {disabledText ? null : accessory}
       <View style={styles.row}>
         <TextInput
           value={value}
           onChangeText={setValue}
+          onSelectionChange={(event) => {
+            selectionRef.current = event.nativeEvent.selection;
+          }}
           editable={!disabledText}
           multiline
           placeholder={placeholder}
           placeholderTextColor={palette.subtle}
           style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }]}
         />
-        <PrimaryButton action={action} busy={busy} online={online} guarded={stopGuarded} onPress={(next) => void press(next)} />
+        {showSecondaryMic ? (
+          <VoiceTriggerButton
+            state={voice.state}
+            screenReader={voice.screenReader}
+            disabled={busy || Boolean(disabledText)}
+            secondary
+            onPressIn={voice.onPressIn}
+            onPressOut={voice.onPressOut}
+            onSlideMove={voice.onSlideMove}
+            onTapToggle={voice.onTapToggle}
+          />
+        ) : null}
+        {action === "voice" || (!showSecondaryMic && voiceActive) ? (
+          <VoiceTriggerButton
+            state={voice.state}
+            screenReader={voice.screenReader}
+            disabled={busy || Boolean(disabledText)}
+            onPressIn={voice.onPressIn}
+            onPressOut={voice.onPressOut}
+            onSlideMove={voice.onSlideMove}
+            onTapToggle={voice.onTapToggle}
+          />
+        ) : (
+          <PrimaryButton action={action} busy={busy} online={online} guarded={stopGuarded} onPress={(next) => void press(next)} />
+        )}
       </View>
+      {voice.available ? (
+        <VoiceConsentModal open={voice.consentVisible} onAllow={voice.onAcceptConsent} onDecline={voice.onDeclineConsent} />
+      ) : null}
     </View>
   );
 }
