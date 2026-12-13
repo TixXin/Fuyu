@@ -6,7 +6,7 @@ const KEY_PREFIXES: &[&str] = &[
 
 const MIN_TOKEN_LENGTH: usize = 32;
 
-pub(crate) fn looks_like_secret(text: &str) -> bool {
+pub fn looks_like_secret(text: &str) -> bool {
     let text = text.trim();
     if text.contains("-----BEGIN") && text.contains("PRIVATE KEY-----") {
         return true;
@@ -53,7 +53,7 @@ fn looks_like_zhipu_key(text: &str) -> bool {
         && secret.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-pub(crate) fn looks_like_card_number(text: &str) -> bool {
+pub fn looks_like_card_number(text: &str) -> bool {
     if !text.chars().all(|c| c.is_ascii_digit() || c == ' ' || c == '-') {
         return false;
     }
@@ -70,7 +70,7 @@ pub(crate) fn looks_like_card_number(text: &str) -> bool {
     sum.is_multiple_of(10)
 }
 
-pub(crate) fn looks_like_id_number(text: &str) -> bool {
+pub fn looks_like_id_number(text: &str) -> bool {
     const WEIGHTS: [u32; 17] = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
     const CHECKS: &[u8; 11] = b"10X98765432";
     let bytes = text.as_bytes();
@@ -88,7 +88,7 @@ pub(crate) fn looks_like_id_number(text: &str) -> bool {
     bytes[17].to_ascii_uppercase() == CHECKS[(sum % 11) as usize]
 }
 
-pub(crate) fn mask(text: &str) -> String {
+pub fn mask(text: &str) -> String {
     let start: String = text.trim().chars().take(4).collect();
     format!("{start}••••••••")
 }

@@ -19,6 +19,12 @@ impl CaptureStatus {
     }
 }
 
+fn current_unix_millis() -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as i64).unwrap_or_default()
+}
+
 static STATUS: Mutex<CaptureStatus> = Mutex::new(CaptureStatus { paused: false, paused_until: None, ignore_next: false });
 
 fn with_status<T>(change: impl FnOnce(&mut CaptureStatus) -> T) -> T {
@@ -26,33 +32,33 @@ fn with_status<T>(change: impl FnOnce(&mut CaptureStatus) -> T) -> T {
     change(&mut status)
 }
 
-pub(super) fn status(now: i64) -> CaptureStatus {
+pub fn status(now: i64) -> CaptureStatus {
     with_status(|status| {
         *status = status.at(now);
         *status
     })
 }
 
-pub(crate) fn paused() -> bool {
-    status(super::current_unix_millis()).paused
+pub fn paused() -> bool {
+    status(current_unix_millis()).paused
 }
 
-pub(super) fn pause(minutes: Option<u32>, now: i64) {
+pub fn pause(minutes: Option<u32>, now: i64) {
     with_status(|status| {
         status.paused = true;
         status.paused_until = minutes.map(|minutes| now + i64::from(minutes) * 60_000);
     });
 }
 
-pub(super) fn resume() {
+pub fn resume() {
     with_status(|status| *status = CaptureStatus::default());
 }
 
-pub(super) fn ignore_next() {
+pub fn ignore_next() {
     with_status(|status| status.ignore_next = true);
 }
 
-pub(super) fn skips_capture(now: i64) -> bool {
+pub fn skips_capture(now: i64) -> bool {
     with_status(|status| {
         *status = status.at(now);
         if status.paused {

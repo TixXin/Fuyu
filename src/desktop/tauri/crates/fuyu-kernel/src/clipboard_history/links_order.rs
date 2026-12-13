@@ -4,7 +4,7 @@ fn digit(byte: u8) -> usize {
     DIGITS.iter().position(|candidate| *candidate == byte).unwrap_or(0)
 }
 
-pub(super) fn is_valid_key(key: &str) -> bool {
+pub fn is_valid_key(key: &str) -> bool {
     !key.is_empty() && !key.ends_with('0') && key.bytes().all(|byte| DIGITS.contains(&byte))
 }
 
@@ -32,13 +32,13 @@ fn midpoint(low: &[u8], high: Option<&[u8]>) -> Vec<u8> {
     }
 }
 
-pub(crate) fn key_between(low: Option<&str>, high: Option<&str>) -> String {
+pub fn key_between(low: Option<&str>, high: Option<&str>) -> String {
     let low = low.unwrap_or_default();
     let high = high.filter(|high| *high > low);
     String::from_utf8_lossy(&midpoint(low.as_bytes(), high.map(str::as_bytes))).into_owned()
 }
 
-pub(super) fn keys_between(low: Option<&str>, high: Option<&str>, count: usize) -> Vec<String> {
+pub fn keys_between(low: Option<&str>, high: Option<&str>, count: usize) -> Vec<String> {
     if count == 0 {
         return Vec::new();
     }
@@ -50,7 +50,7 @@ pub(super) fn keys_between(low: Option<&str>, high: Option<&str>, count: usize) 
     keys
 }
 
-pub(super) fn is_ordered<'a>(keys: impl IntoIterator<Item = &'a str>) -> bool {
+pub fn is_ordered<'a>(keys: impl IntoIterator<Item = &'a str>) -> bool {
     let mut previous: Option<&str> = None;
     for key in keys {
         if !is_valid_key(key) || previous.is_some_and(|previous| previous >= key) {

@@ -1,9 +1,7 @@
 pub(crate) mod actions;
 mod background;
 mod bitmap;
-mod capture_pause;
 pub(crate) mod clipboard_io;
-mod command_text;
 mod copy_notice;
 pub(crate) mod deletion;
 pub(crate) mod edit;
@@ -16,7 +14,6 @@ mod hotkey;
 pub(crate) mod host;
 mod link_guard;
 pub(crate) mod links;
-mod links_order;
 mod links_transfer;
 mod link_preview;
 mod file_image;
@@ -36,7 +33,6 @@ mod popup_passive;
 pub(crate) mod preview_window;
 pub(crate) mod preview_size;
 mod privacy;
-mod secrets;
 mod sequence;
 #[cfg(target_os = "macos")]
 mod sequence_watch_macos;
@@ -53,6 +49,7 @@ mod system;
 mod transfer;
 mod workers;
 
+use fuyu_kernel::clipboard_history::{capture_pause, command_text, links_order, secrets};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

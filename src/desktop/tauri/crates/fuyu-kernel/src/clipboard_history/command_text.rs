@@ -26,12 +26,12 @@ fn continuation(line: &str) -> (&str, bool) {
     (trimmed, false)
 }
 
-pub(super) fn looks_like_split_command(text: &str) -> bool {
+pub fn looks_like_split_command(text: &str) -> bool {
     let lines: Vec<&str> = text.trim().lines().collect();
     (2..=30).contains(&lines.len()) && lines[..lines.len() - 1].iter().any(|line| continuation(line).1)
 }
 
-pub(super) fn flatten_command(text: &str) -> String {
+pub fn flatten_command(text: &str) -> String {
     let mut out = String::new();
     let mut carry = true;
     for line in text.lines().map(without_prompt).filter(|line| !line.trim().is_empty()) {
