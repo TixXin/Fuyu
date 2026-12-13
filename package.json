@@ -73,6 +73,7 @@
   "dependencies": {
     "@fuyu/plugin-base": "workspace:*",
     "@fuyu/plugin-services": "workspace:*",
+    "@fuyu/plugin-view": "workspace:*",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "@tauri-apps/plugin-opener": "^2",

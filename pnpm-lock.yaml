@@ -27,6 +27,9 @@ importers:
       '@fuyu/plugin-services':
         specifier: workspace:*
         version: link:packages/plugin-services
+      '@fuyu/plugin-view':
+        specifier: workspace:*
+        version: link:packages/plugin-view
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
@@ -134,6 +137,9 @@ importers:
       '@fuyu/plugin-manifest':
         specifier: workspace:*
         version: link:../plugin-manifest
+      '@fuyu/plugin-view':
+        specifier: workspace:*
+        version: link:../plugin-view
       cordis:
         specifier: workspace:*
         version: link:../../vendor/cordis/core
