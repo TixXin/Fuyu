@@ -23,7 +23,7 @@
 
 1. **去哪里**：打开 [Apple Developer Portal](https://developer.apple.com/account/) 并登录已缴费的个人开发者账号（年费 ¥688，实名注册方式见 [mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)）。
 2. **记下 Team ID**：进入左侧 **Membership details**，记下 10 位大写字母数字组成的 **Team ID**（例如 `ABCDE12345`）。
-3. **注册主 App ID**：
+3. **注册主 App ID**（先在 Identifiers 列表里找一下：在 Mac 上用 Xcode 自动签名编过真机包的，这两个 App ID 多半已经自动建好，只要核对勾选项，不用重建）：
    - 进入 **Certificates, Identifiers & Profiles → Identifiers → 点「+」→ App IDs → App → Continue**。
    - Description 填 `Fuyu Mobile`；Bundle ID 选 Explicit，填 **`com.tixxin.fuyu.mobile`**。
    - 在 Capabilities 中勾选 **Push Notifications** 与 **Keychain Sharing** → 点击 **Continue → Register**。
@@ -47,6 +47,7 @@
    - 点击 **Download** 下载 `AuthKey_<KeyID>.p8`（**苹果只允许下载一次，关闭页面后无法再次下载**）。
 4. **放到哪里**：
    - 一份加密存入你的密码管理器长期备份。
+   - **先在自己的 Mac 上测真推送（不用等服务器）**：把文件放到 `~/fuyu-keys/apns.p8`（仓库外面），再执行 `chmod 600 ~/fuyu-keys/apns.p8`。推送网关可以先跑在这台 Mac 上，同一台 Mac 的浮屿经它发到你的 iPhone。
    - 一份按 [hosted-relay-checklist.md](hosted-relay-checklist.md) 第四节传到官方中继服务器的 `<密钥目录>/apns.p8`（权限 `600`），并把 Key ID、Team ID、`com.tixxin.fuyu.mobile` 填入服务器 `.env`。
 
 ---
