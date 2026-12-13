@@ -10,6 +10,8 @@ export const BACKUP_KEYS = [
   "fuyu-wechat-reminders-enabled",
   "fuyu-wechat-expose-ui",
   "fuyu-wechat-hide-taskbar-button",
+  "fuyu-wechat-watch-contacts",
+  "fuyu-wechat-watch-allow-mentions",
   "fuyu-qq-mail-settings",
   "fuyu-qq-mail-remote-images",
   "fuyu-collapsed-items",

@@ -55,6 +55,9 @@ pub(crate) fn game_quiet() -> bool {
 }
 
 fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
+    if let Some(custom) = crate::messages_plugin::reminder_buttons(&reminder.id, locale) {
+        return custom;
+    }
     let mut complete = match locale {
         Locale::Chinese => "完成",
         Locale::English => "Complete",
@@ -66,6 +69,9 @@ fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
         complete = label;
     }
     if let Some(label) = crate::system::update_background::reminder_action_label(&reminder.id, locale) {
+        complete = label;
+    }
+    if let Some(label) = crate::messages_plugin::reminder_action_label(&reminder.id, locale) {
         complete = label;
     }
     let [snooze, skip] = match locale {
@@ -110,6 +116,7 @@ fn act(id: &str, action: ReminderAction) -> bool {
             crate::todos::complete_from_reminder(id);
         }
         super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
+        crate::messages_plugin::handle_reminder_action(APP.get(), id, action);
         if let Some(app) = APP.get() {
             crate::calendar::handle_reminder_action(app, id, action);
             crate::agent_status::handle_reminder_action(app, id, action);
@@ -120,12 +127,19 @@ fn act(id: &str, action: ReminderAction) -> bool {
 }
 
 pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
+    if let Some(action) = action {
+        if crate::messages_plugin::handle_custom_toast_action(id, action) {
+            outlet::act(id, ReminderAction::Dismiss);
+            return;
+        }
+    }
     act(id, match action {
         Some("complete") => ReminderAction::Complete,
         Some("snooze") => ReminderAction::Snooze,
         None if crate::calendar::opens_on_body_click(id) => ReminderAction::Complete,
         None if crate::agent_status::opens_on_body_click(id) => ReminderAction::Complete,
         None if crate::system::update_background::opens_on_body_click(id) => ReminderAction::Complete,
+        None if crate::messages_plugin::opens_on_body_click(id) => ReminderAction::Complete,
         _ => ReminderAction::Dismiss,
     });
 }

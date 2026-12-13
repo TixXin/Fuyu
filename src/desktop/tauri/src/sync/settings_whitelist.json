@@ -346,6 +346,8 @@
     "fuyu-wechat-reminders-enabled": "local",
     "fuyu-wechat-expose-ui": "local",
     "fuyu-wechat-hide-taskbar-button": "local",
+    "fuyu-wechat-watch-contacts": "local",
+    "fuyu-wechat-watch-allow-mentions": "local",
     "fuyu-qq-mail-settings": "optional",
     "fuyu-qq-mail-remote-images": "sync",
     "fuyu-collapsed-items": "optional",

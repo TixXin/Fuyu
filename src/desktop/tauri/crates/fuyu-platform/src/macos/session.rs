@@ -19,6 +19,10 @@ pub fn is_locked() -> bool {
         .unwrap_or(false)
 }
 
+pub fn lock_screen_shows_notification_content(_app_id: &str) -> bool {
+    super::notifications::lock_screen_shows_content()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{idle_seconds, is_locked};

@@ -27,6 +27,8 @@ const PRESENT_BANNER: usize = 1 << 4;
 const STATUS_NOT_DETERMINED: isize = 0;
 const STATUS_AUTHORIZED: isize = 2;
 const STATUS_PROVISIONAL: isize = 3;
+const SETTING_DISABLED: isize = 1;
+const PREVIEWS_ALWAYS: isize = 0;
 const AUTH_WAIT: Duration = Duration::from_secs(15);
 const SEND_WAIT: Duration = Duration::from_secs(5);
 const DEFAULT_ACTION: &str = "com.apple.UNNotificationDefaultActionIdentifier";
@@ -241,6 +243,31 @@ pub fn authorized() -> bool {
     })
 }
 
+fn lock_screen_preview_allowed(lock_screen_setting: isize, show_previews_setting: isize) -> bool {
+    lock_screen_setting != SETTING_DISABLED && show_previews_setting == PREVIEWS_ALWAYS
+}
+
+pub fn lock_screen_shows_content() -> bool {
+    autoreleasepool(|_| {
+        let Some(center) = current_center() else {
+            return false;
+        };
+        let (sender, receiver) = mpsc::channel();
+        let handler = RcBlock::new(move |settings: *mut AnyObject| {
+            let allowed = NonNull::new(settings).map(|ptr| unsafe {
+                let lock_screen: isize = msg_send![ptr.as_ptr(), lockScreenSetting];
+                let previews: isize = msg_send![ptr.as_ptr(), showPreviewsSetting];
+                lock_screen_preview_allowed(lock_screen, previews)
+            });
+            let _ = sender.send(allowed);
+        });
+        unsafe {
+            let _: () = msg_send![&*center, getNotificationSettingsWithCompletionHandler: &*handler];
+        }
+        receiver.recv_timeout(SEND_WAIT).ok().flatten().unwrap_or(false)
+    })
+}
+
 pub fn remove(tag: &str) -> bool {
     autoreleasepool(|_| {
         let Some(center) = current_center() else {
@@ -370,7 +397,7 @@ fn deliver(tag: &str, title: &str, body: &str, actions: &[(String, String)], sil
 
 #[cfg(test)]
 mod tests {
-    use super::{category_key, is_app_bundle_path, notify, show_plugin};
+    use super::{category_key, is_app_bundle_path, lock_screen_preview_allowed, notify, show_plugin};
     use std::path::Path;
 
     #[test]
@@ -396,5 +423,14 @@ mod tests {
         assert_ne!(category_key(&open), category_key(&two));
         assert_ne!(category_key(&[("ab".into(), "c".into())]), category_key(&[("a".into(), "bc".into())]));
         assert!(category_key(&open).starts_with("fuyu-plugin-actions-"));
+    }
+
+    #[test]
+    fn lock_screen_content_shows_only_when_previews_are_always_and_lock_screen_is_not_disabled() {
+        assert!(lock_screen_preview_allowed(2, 0));
+        assert!(lock_screen_preview_allowed(0, 0));
+        assert!(!lock_screen_preview_allowed(1, 0));
+        assert!(!lock_screen_preview_allowed(2, 1));
+        assert!(!lock_screen_preview_allowed(2, 2));
     }
 }

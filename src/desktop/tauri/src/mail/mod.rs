@@ -96,6 +96,74 @@ pub fn init() {
     accounts::init();
 }
 
+pub(crate) fn apply_saved_accounts(app: &AppHandle, saved: &[(String, String, bool)], mail_enabled: bool) {
+    if !mail_enabled {
+        return;
+    }
+    for (raw_email, raw_host, want_enabled) in saved {
+        let Ok(email) = normalize_email(raw_email) else { continue };
+        let host_opt = (!raw_host.trim().is_empty()).then_some(raw_host.trim());
+        let Ok(host) = resolve_host(&email, host_opt) else { continue };
+        if let Ok(existing) = accounts::find(&email) {
+            let already_matches = existing
+                .lock()
+                .is_ok_and(|state| state.snapshot.configured && state.snapshot.enabled == *want_enabled);
+            if already_matches {
+                continue;
+            }
+        }
+        let Ok(service) = accounts::find_or_start(app, &email, &host) else { continue };
+        let Ok(configured) = read_secret(&email).map(|secret| secret.is_some()) else { continue };
+        let Ok(mut state) = service.lock() else { continue };
+        if state.snapshot.configured && state.snapshot.enabled == (*want_enabled && configured) {
+            continue;
+        }
+        state.invalidate();
+        state.snapshot.configured = configured;
+        state.snapshot.enabled = *want_enabled && configured;
+        state.snapshot.status = if !configured {
+            MailStatus::AuthRequired
+        } else if *want_enabled {
+            MailStatus::Connecting
+        } else {
+            MailStatus::Paused
+        };
+        state.snapshot.error = if configured {
+            None
+        } else {
+            let err = UserError::new(
+                "mail.codeMissing",
+                "The saved authorization code was not found; connect again.",
+            );
+            state.health.record_user_error(service::now_ms(), &err);
+            state.snapshot.health = state.health.snapshot();
+            Some(err)
+        };
+        if *want_enabled && configured {
+            state.next_check = Some(Instant::now());
+        }
+        let snapshot = state.changed();
+        drop(state);
+        service.publish(snapshot, None);
+        let _ = service.send(Work::Wake);
+    }
+}
+
+pub(crate) fn fetch_content_for_otp(email: &str, message_id: &str) -> Option<(String, bool)> {
+    parse_message_id(message_id).ok()?;
+    let email = normalize_email(email).ok()?;
+    let service = accounts::find(&email).ok()?;
+    let generation = {
+        let state = service.lock().ok()?;
+        if !state.snapshot.configured || state.snapshot.status == MailStatus::AuthRequired {
+            return None;
+        }
+        state.generation
+    };
+    let fetched = service.read(generation, &email, message_id).ok()?;
+    Some((fetched.content, fetched.content_type == "text/html"))
+}
+
 #[tauri::command]
 pub fn get_qq_mail_state() -> Result<Vec<MailSnapshot>, UserError> {
     accounts::all()

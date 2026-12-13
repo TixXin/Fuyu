@@ -169,7 +169,9 @@ impl Service {
                 let skip = fresh.len().saturating_sub(MAX_ARRIVALS_PER_POLL);
                 for item in fresh.into_iter().skip(skip) {
                     let notice = notice_from(&item, &selected, self.icon_for(&item.app.aumid));
-                    if crate::coexist::banner_visible(true) {
+                    if crate::messages_plugin::island_banner_visible(&self.app)
+                        && !crate::kernel::plugin_notices_muted(PLUGIN_ID)
+                    {
                         let _ = crate::island::entry::tell(&self.app, ARRIVED_EVENT, notice);
                     }
                 }

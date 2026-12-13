@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use crate::macos::dock_badges::{self, Badge, DockSource};
 use crate::messages_plugin::{self, SourceSwitch};
@@ -105,10 +105,24 @@ fn unavailable() -> UserError {
 }
 
 fn publish(service: &ReminderService, snapshot: ReminderSnapshot) {
-    let visible = service
-        .app
-        .get_webview_window(crate::island::WINDOW_LABEL)
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    let visible = crate::messages_plugin::island_banner_visible(&service.app);
+    let arrival = snapshot.last_attention_at.map(|attention_at| {
+        crate::messages_plugin::WeChatArrival {
+            native_alert: crate::messages_plugin::NativeAlert::NativeToast,
+            attention_at,
+            chat: None,
+            contact: None,
+            preview: None,
+            account: None,
+            unread: snapshot.items.first().and_then(|item| item.unread),
+        }
+    });
+    crate::messages_plugin::on_wechat_state(
+        snapshot.enabled,
+        snapshot.pending,
+        snapshot.status == "listening",
+        arrival,
+    );
     let payload = serde_json::json!({ "snapshot": snapshot, "windowVisible": visible });
     let _ = service.app.emit_to(
         crate::settings_window::WINDOW_LABEL,
@@ -289,6 +303,29 @@ pub fn set_wechat_auto_clear(enabled: bool) -> Result<ReminderSnapshot, UserErro
         state.auto_clear = enabled;
         false
     })
+}
+
+pub(crate) fn apply_auto_clear(enabled: bool) {
+    let _ = update(|state| {
+        state.auto_clear = enabled;
+        false
+    });
+}
+
+pub(crate) fn apply_settings(
+    _expose_ui: bool,
+    _hide_taskbar_button: bool,
+    _watch_contacts: Vec<String>,
+    _watch_allow_mentions: bool,
+) {
+}
+
+pub(crate) fn open_from_reminder(_chat: Option<String>, _account: Option<String>) {
+    let asked_at = now_ms();
+    let _ = std::thread::Builder::new().name("fuyu-open-wechat".into()).spawn(move || {
+        let _ = dock_badges::open_app(BUNDLE_ID);
+        let _ = update(|state| state.forget_seen(asked_at));
+    });
 }
 
 #[tauri::command]

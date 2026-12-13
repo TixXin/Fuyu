@@ -1,9 +1,29 @@
+mod background;
+pub(crate) mod engine;
+mod html;
+pub(crate) mod otp;
+
+#[cfg(test)]
+mod background_tests;
+#[cfg(test)]
+mod engine_tests;
+#[cfg(test)]
+mod otp_tests;
+
 use serde_json::{Map, Value};
+use tauri::{AppHandle, Manager};
 
 use crate::plugin_kernel::{
     builtins::{self, Background},
     worker::Worker,
 };
+
+pub(crate) use background::{
+    handle_custom_toast_action, handle_reminder_action, init, on_im_state, on_mail_arrival,
+    on_mail_cleared, on_mail_health, on_plugin_config_changed, on_qq_cleared, on_wechat_state,
+    reminder_buttons, settings_changed, WeChatArrival,
+};
+pub(crate) use engine::{opens_on_body_click, reminder_action_label, NativeAlert};
 
 pub(crate) const PLUGIN_ID: &str = "messages";
 pub(crate) const QQ: &str = "qq";
@@ -25,6 +45,13 @@ pub(crate) const DINGTALK: &str = "dingtalk";
 pub(crate) const WECOM: &str = "wecom";
 #[allow(dead_code)]
 pub(crate) const LINE: &str = "line";
+
+pub(crate) fn island_banner_visible(app: &AppHandle) -> bool {
+    crate::coexist::banner_visible(
+        app.get_webview_window(crate::island::WINDOW_LABEL)
+            .is_some_and(|window| window.is_visible().unwrap_or(false)),
+    )
+}
 
 pub(crate) fn source_on(config: &Map<String, Value>, source: &str) -> bool {
     matches!(config.get(source), Some(Value::Bool(true)))
@@ -89,6 +116,7 @@ impl Background for SourceWorker {
     fn stop(&self) {
         (self.apply)(false);
         self.halt();
+        on_plugin_config_changed();
     }
 
     fn running(&self) -> bool {
@@ -102,6 +130,7 @@ impl Background for SourceWorker {
         if let Err(error) = self.follow(config) {
             eprintln!("[plugins-v3] could not start {} of {PLUGIN_ID}: {error}", self.source);
         }
+        on_plugin_config_changed();
     }
 }
 
@@ -137,6 +166,7 @@ impl Background for SourceSwitch {
 
     fn stop(&self) {
         (self.apply)(false);
+        on_plugin_config_changed();
     }
 
     fn running(&self) -> bool {
@@ -148,6 +178,7 @@ impl Background for SourceSwitch {
             return;
         }
         self.follow(config);
+        on_plugin_config_changed();
     }
 }
 

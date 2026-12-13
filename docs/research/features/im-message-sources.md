@@ -153,7 +153,7 @@ flowchart TD
    - 验证：现有 QQ、微信单元测试与回归页 100% 不变。
 
 2. **第 2 步：接入 7 个聊天软件后端、三级唤起与只读探测工具**
-   - 用一张声明式来源表注册 `telegram`、`discord`、`whatsapp`、`tim`、`feishu`、`dingtalk`、`wecom` 七个后台 worker 到 [messages_plugin.rs](/src/desktop/tauri/src/messages_plugin.rs) 和 [builtins.json](/src/desktop/ui/features/builtins.json)（与 `qq`、`wechat`、`mail` 并列）。
+   - 用一张声明式来源表注册 `telegram`、`discord`、`whatsapp`、`tim`、`feishu`、`dingtalk`、`wecom` 七个后台 worker 到 [messages_plugin](/src/desktop/tauri/src/messages_plugin/mod.rs) 和 [builtins.json](/src/desktop/ui/features/builtins.json)（与 `qq`、`wechat`、`mail` 并列）。
    - 提供统一的按 `source` 参数调用的 Tauri 命令（查询快照、清空、设置自动清除、打开对应应用、检测本机已安装来源列表），不膨胀几十个重复命令名。
    - 新增只读探测程序 `src/desktop/tauri/examples/im_notification_probe.rs`：在 Windows 真机运行即可打印当前通知中心里各应用的真实 `AppUserModelId`、显示名及窗口闪烁事件（不输出聊天正文），供真机核对飞书/钉钉/企业微信/TIM 的精确标识。
    - 验证：`cargo test` + `pnpm mq:try --wait` 跑通 Windows CI 编译与测试。

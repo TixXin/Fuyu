@@ -15,6 +15,11 @@ pub(crate) const TODO_SAVE_DIRECTORY_KEY: &str = "fuyu-save-directory";
 pub(crate) const AGENT_SOUNDS_KEY: &str = "fuyu-agent-sounds";
 pub(crate) const AGENT_PUSH_KEY: &str = "fuyu-agent-push";
 pub(crate) const OFFICIAL_RESET_FEED_KEY: &str = "fuyu-official-reset-feed";
+pub(crate) const MAIL_SETTINGS_KEY: &str = "fuyu-qq-mail-settings";
+pub(crate) const WECHAT_EXPOSE_UI_KEY: &str = "fuyu-wechat-expose-ui";
+pub(crate) const WECHAT_HIDE_TASKBAR_BUTTON_KEY: &str = "fuyu-wechat-hide-taskbar-button";
+pub(crate) const WECHAT_WATCH_CONTACTS_KEY: &str = "fuyu-wechat-watch-contacts";
+pub(crate) const WECHAT_WATCH_ALLOW_MENTIONS_KEY: &str = "fuyu-wechat-watch-allow-mentions";
 const KEPT: &[&str] = &[
     LOCALE_KEY,
     BackgroundSettings::KEY,
@@ -35,6 +40,11 @@ const KEPT: &[&str] = &[
     "fuyu-market-plugins",
     "fuyu-plugin-storage",
     "fuyu-actions",
+    MAIL_SETTINGS_KEY,
+    WECHAT_EXPOSE_UI_KEY,
+    WECHAT_HIDE_TASKBAR_BUTTON_KEY,
+    WECHAT_WATCH_CONTACTS_KEY,
+    WECHAT_WATCH_ALLOW_MENTIONS_KEY,
 ];
 
 pub(crate) trait Stored: Default + Serialize + DeserializeOwned {

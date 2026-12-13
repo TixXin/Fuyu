@@ -60,6 +60,7 @@ impl Kernel {
         kernel.on_settings(|_, change| crate::todos::settings_changed(&change.keys));
         kernel.on_settings(|_, change| crate::agent_status::settings_changed(&change.keys));
         kernel.on_settings(|_, change| crate::system::update_background::settings_changed(&change.keys));
+        kernel.on_settings(|_, change| crate::messages_plugin::settings_changed(&change.keys));
         kernel.on_settings(|_, change| crate::translation::settings_changed(&change.keys));
         kernel.on_settings(|_, change| {
             if change.keys.contains(crate::shell_integration::SHELL_INTEGRATION_KEY) {

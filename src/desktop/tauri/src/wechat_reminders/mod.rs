@@ -361,11 +361,35 @@ fn unavailable() -> UserError {
 }
 
 fn publish(service: &ReminderService, snapshot: ReminderSnapshot) {
-    let visible = crate::coexist::banner_visible(
-        service
-            .app
-            .get_webview_window(crate::island::WINDOW_LABEL)
-            .is_some_and(|window| window.is_visible().unwrap_or(false)),
+    let visible = crate::messages_plugin::island_banner_visible(&service.app);
+    let arrival = snapshot.last_attention_at.map(|attention_at| {
+        if let Some(message) = snapshot.message.as_ref().filter(|message| message.at == attention_at) {
+            crate::messages_plugin::WeChatArrival {
+                native_alert: crate::messages_plugin::NativeAlert::FuyuOnly,
+                attention_at,
+                chat: Some(message.chat.clone()),
+                contact: Some(message.contact.clone()),
+                preview: Some(message.preview.clone()),
+                account: message.account.clone(),
+                unread: message.unread,
+            }
+        } else {
+            crate::messages_plugin::WeChatArrival {
+                native_alert: crate::messages_plugin::NativeAlert::FuyuOnly,
+                attention_at,
+                chat: None,
+                contact: None,
+                preview: None,
+                account: snapshot.items.first().and_then(|item| item.account.clone()),
+                unread: None,
+            }
+        }
+    });
+    crate::messages_plugin::on_wechat_state(
+        snapshot.enabled,
+        snapshot.pending,
+        snapshot.status == "listening",
+        arrival,
     );
     let payload = serde_json::json!({"snapshot": snapshot, "windowVisible": visible});
     let _ = service.app.emit_to(
@@ -437,6 +461,65 @@ pub fn set_wechat_auto_clear(app: AppHandle, enabled: bool) -> Result<ReminderSn
     let mut state = ready(&app)?.state.lock().map_err(|_| unavailable())?;
     state.auto_clear = enabled;
     Ok(state.snapshot.clone())
+}
+
+pub(crate) fn apply_auto_clear(enabled: bool) {
+    if let Ok(service) = service() {
+        if let Ok(mut state) = service.state.lock() {
+            state.auto_clear = enabled;
+        }
+    }
+}
+
+pub(crate) fn apply_settings(
+    expose_ui: bool,
+    hide_taskbar_button: bool,
+    watch_contacts: Vec<String>,
+    watch_allow_mentions: bool,
+) {
+    let Ok(service) = service() else { return };
+    if !expose_ui {
+        let _ = service.gate.lock().map(|mut gate| gate.off());
+    }
+    let snapshot = {
+        let Ok(mut state) = service.state.lock() else { return };
+        let mut changed = state.set_expose_ui(expose_ui);
+        if !expose_ui {
+            changed |= state.set_expose_status(None);
+        }
+        changed |= state.set_hide_taskbar_button(hide_taskbar_button);
+        changed |= state.set_watch_filter(watch_contacts, watch_allow_mentions);
+        changed.then(|| state.snapshot.clone())
+    };
+    if let Some(snapshot) = snapshot {
+        publish(service, snapshot);
+    }
+}
+
+pub(crate) fn open_from_reminder(chat: Option<String>, account: Option<String>) {
+    let asked_at = now_ms();
+    let _ = thread::Builder::new().name("fuyu-open-wechat".into()).spawn(move || {
+        let Ok(executable) = installed_executable() else { return };
+        let target = account.as_deref().and_then(target_process);
+        let window = match target {
+            Some(process_id) => activate_process(&executable, process_id).ok(),
+            None => {
+                if !activate_existing_wechat(&executable).unwrap_or(false) {
+                    return;
+                }
+                None
+            }
+        };
+        if let Some(chat) = chat {
+            thread::sleep(Duration::from_millis(300));
+            if let Some(window) = window.or_else(|| main_window::main_window(&executable)) {
+                let _ = chats::open(window, &chat);
+            }
+        }
+        if let Ok(service) = service() {
+            update(service, |state| state.forget_seen(asked_at, account.as_deref()));
+        }
+    });
 }
 
 #[tauri::command]

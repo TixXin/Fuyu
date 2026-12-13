@@ -551,6 +551,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
             eprintln!("failed to initialize IM sources: {error}");
         }
         app_notices::init(app);
+        messages_plugin::init(app);
         if let Err(error) = notification_diagnostics::start(app) {
             eprintln!("failed to initialize notification diagnostics: {error}");
         }
