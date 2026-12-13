@@ -3,15 +3,24 @@ use std::path::{Path, PathBuf};
 use plugin_base::NodeVersion;
 use serde_json::json;
 
-use super::{args, builtins_file, ids_in, plain_path, Launch};
+use super::{args_for_plugin, builtins_file, ids_in, is_strictly_inside, plain_path, prepare_verified_plugin_dirs, valid_id, Launch};
 use crate::plugin_kernel::HostFiles;
 
+fn root_path(unix: &str, win: &str) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(win)
+    } else {
+        PathBuf::from(unix)
+    }
+}
+
 fn launch(version: NodeVersion) -> Launch {
+    let app = root_path("/app/plugins-v3", r"C:\app\plugins-v3");
     Launch {
-        node: PathBuf::from("/node/bin/node"),
+        node: root_path("/node/bin/node", r"C:\node\node.exe"),
         version,
-        dir: PathBuf::from("/home/me/.fuyu/plugins-v3"),
-        files: HostFiles { script: PathBuf::from("/app/plugins-v3/host/main.mjs"), builtins: PathBuf::from("/app/plugins-v3/builtins"), bundled: true },
+        dir: root_path("/home/me/.fuyu/plugins-v3", r"C:\home\me\.fuyu\plugins-v3"),
+        files: HostFiles { script: app.join("host").join("main.mjs"), builtins: app.join("builtins"), bundled: true },
         env: Vec::new(),
     }
 }
@@ -22,19 +31,21 @@ fn text(args: &[std::ffi::OsString]) -> Vec<String> {
 
 #[test]
 fn the_restricted_host_may_read_only_its_plugins_folders_and_write_only_their_data() {
-    let ids = vec!["@ann/hand".to_owned()];
-    let all = text(&args(&launch(NodeVersion(26, 13, 1)), &ids, 4321, "zh-CN"));
+    let all = text(&args_for_plugin(&launch(NodeVersion(26, 13, 1)), "@ann/hand", 4321, "zh-CN").expect("valid args"));
     let script_at = all.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
     let node = &all[..script_at];
-    let dir = PathBuf::from("/home/me/.fuyu/plugins-v3");
+    let dir = root_path("/home/me/.fuyu/plugins-v3", r"C:\home\me\.fuyu\plugins-v3");
+    let app = root_path("/app/plugins-v3", r"C:\app\plugins-v3");
+    let home = root_path("/home/me", r"C:\home\me");
     let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());
     let write = |path: PathBuf| format!("--allow-fs-write={}", path.display());
     assert!(node.contains(&"--permission".to_owned()), "{node:?}");
-    assert!(node.contains(&read(PathBuf::from("/app/plugins-v3"))), "the host reads its own code: {node:?}");
+    assert!(node.contains(&read(app)), "the host reads its own code: {node:?}");
     assert!(node.contains(&read(dir.join("plugins.yml"))));
     assert!(node.contains(&read(dir.join("packages").join("@ann").join("hand"))));
     assert!(node.contains(&write(dir.join("data").join("@ann").join("hand"))));
-    assert!(node.contains(&read(PathBuf::from("/home/me").join("package.json"))), "the loader looks for package.json up the tree");
+    assert!(!node.iter().any(|arg| arg.contains("@bob")), "sibling restricted plugins are never granted: {node:?}");
+    assert!(node.contains(&read(home.join("package.json"))), "the loader looks for package.json up the tree");
     assert!(node.contains(&"--allow-net".to_owned()));
     let writes: Vec<&String> = node.iter().filter(|arg| arg.starts_with("--allow-fs-write=")).collect();
     let writable_tail = PathBuf::from("plugins-v3").join("data").join("@ann").join("hand").display().to_string();
@@ -44,19 +55,45 @@ fn the_restricted_host_may_read_only_its_plugins_folders_and_write_only_their_da
     }
     let host = &all[script_at..];
     assert!(host.windows(2).any(|pair| pair == ["--tier", "restricted"]));
+    assert!(host.windows(2).any(|pair| pair == ["--plugin", "@ann/hand"]));
     assert!(host.windows(2).any(|pair| pair == ["--peer-port", "4321"]));
     assert!(!all.iter().any(|arg| arg.contains("peer-token")), "the token travels in the environment, not on the command line");
 }
 
 #[test]
+fn args_for_plugin_refuses_invalid_ids_short_names_and_relative_dirs_by_default() {
+    let base = launch(NodeVersion(26, 13, 1));
+    for bad in ["", "../evil", "@ann/..", "@ann/hand~1", "@ann/hand.", "@", "@ann", "@@ann/hand", "@ann/@hand", "@a/b/c", "a\\b", "hand\0x"] {
+        assert!(!valid_id(bad), "{bad:?} must be rejected");
+        assert!(args_for_plugin(&base, bad, 4321, "en").is_err(), "{bad:?} must fail closed");
+    }
+    let mut relative = base.clone();
+    relative.dir = PathBuf::from("relative/plugins-v3");
+    assert!(args_for_plugin(&relative, "@ann/hand", 4321, "en").is_err());
+    let mut empty = base;
+    empty.dir = PathBuf::new();
+    assert!(args_for_plugin(&empty, "@ann/hand", 4321, "en").is_err());
+}
+
+#[test]
+fn is_strictly_inside_checks_segment_boundaries_case_and_dot_dot() {
+    assert!(is_strictly_inside(Path::new("/a/data/@ann/hand"), Path::new("/a/data"), true));
+    assert!(is_strictly_inside(Path::new("/A/DATA/@ANN/HAND"), Path::new("/a/data"), true));
+    assert!(!is_strictly_inside(Path::new("/A/DATA/@ANN/HAND"), Path::new("/a/data"), false));
+    assert!(!is_strictly_inside(Path::new("/a/data"), Path::new("/a/data"), true));
+    assert!(!is_strictly_inside(Path::new("/a/data-evil/x"), Path::new("/a/data"), true));
+    assert!(!is_strictly_inside(Path::new("/a/data/../secret"), Path::new("/a/data"), true));
+}
+
+#[test]
 fn node_before_25_gets_no_allow_net_since_its_permission_model_does_not_limit_the_network() {
-    let all = text(&args(&launch(NodeVersion(24, 20, 0)), &[], 1, "en"));
+    let all = text(&args_for_plugin(&launch(NodeVersion(24, 20, 0)), "@ann/hand", 1, "en").expect("valid args"));
     assert!(!all.contains(&"--allow-net".to_owned()), "{all:?}");
 }
 
 #[test]
 fn only_plain_plugin_ids_are_taken_from_the_host() {
-    let ready = json!({ "restricted": ["@ann/hand", "plain", "@ann/hand", "../evil", "@a/b/c", "", 3, "@x/..", "ok.name"] });
+    let ready = json!({ "restricted": ["@ann/hand", "plain", "@ann/hand", "../evil", "@a/b/c", "", 3, "@x/..", "@x/SHRT~1", "bad.", "ok.name"] });
     assert_eq!(ids_in(&ready, "restricted"), ["@ann/hand", "ok.name", "plain"]);
     assert!(ids_in(&json!({}), "restricted").is_empty());
 }
@@ -86,7 +123,7 @@ fn plain_path_strips_windows_extended_length_and_unc_prefixes() {
 
 #[test]
 fn node_23_before_23_5_gets_the_experimental_permission_flag() {
-    let all = text(&args(&launch(NodeVersion(23, 4, 0)), &[], 1, "en"));
+    let all = text(&args_for_plugin(&launch(NodeVersion(23, 4, 0)), "@ann/hand", 1, "en").expect("valid args"));
     assert!(all.contains(&"--experimental-permission".to_owned()), "{all:?}");
     assert!(!all.contains(&"--permission".to_owned()), "{all:?}");
 }
@@ -123,7 +160,7 @@ fn aliased_host_and_data_folders_grant_both_given_and_canonical_paths() {
         },
         env: Vec::new(),
     };
-    let all = text(&args(&custom, &["@ann/hand".to_owned()], 4321, "zh-CN"));
+    let all = text(&args_for_plugin(&custom, "@ann/hand", 4321, "zh-CN").expect("valid args"));
     let canon_app = plain_path(&std::fs::canonicalize(real_app.join("plugins-v3")).expect("canon app"));
     let canon_data = plain_path(&std::fs::canonicalize(real_data.join("plugins-v3")).expect("canon data"));
     let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());
@@ -138,6 +175,55 @@ fn aliased_host_and_data_folders_grant_both_given_and_canonical_paths() {
     assert!(all.contains(&canon_app.join("host").join("main.mjs").display().to_string()), "{all:?}");
     assert!(all.windows(2).any(|pair| pair == ["--dir", &canon_data.display().to_string()]), "{all:?}");
     assert!(!all.iter().any(|arg| arg.contains(r"\\?\")), "Windows verbatim prefix must be stripped: {all:?}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn prepare_verified_plugin_dirs_rejects_symlinks_junctions_and_missing_packages() {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
+    let root = std::env::temp_dir().join(format!("fuyu-restricted-verify-{}-{stamp}", std::process::id()));
+    let dir = root.join("plugins-v3");
+    let outside = root.join("outside");
+    std::fs::create_dir_all(dir.join("packages").join("@ann").join("hand")).expect("pkg");
+    std::fs::create_dir_all(&outside).expect("outside");
+
+    assert!(prepare_verified_plugin_dirs(&root.join("missing"), "@ann/hand").is_err(), "missing base dir must fail closed");
+    assert!(prepare_verified_plugin_dirs(&dir, "@bob/missing").is_err(), "missing package dir must fail closed");
+    assert!(prepare_verified_plugin_dirs(&dir, "@ann/hand~1").is_err(), "8.3 short-name id must fail closed");
+
+    let (pkg, data) = prepare_verified_plugin_dirs(&dir, "@ann/hand").expect("valid plain dirs");
+    assert!(pkg.ends_with(Path::new("packages").join("@ann").join("hand")));
+    assert!(data.ends_with(Path::new("data").join("@ann").join("hand")));
+
+    std::fs::remove_dir_all(dir.join("data").join("@ann").join("hand")).expect("rm data");
+    std::fs::write(dir.join("data").join("@ann").join("hand"), "not-a-dir").expect("file data");
+    assert!(prepare_verified_plugin_dirs(&dir, "@ann/hand").is_err(), "file in place of data dir must be refused");
+    std::fs::remove_file(dir.join("data").join("@ann").join("hand")).expect("rm file data");
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, dir.join("data").join("@ann").join("hand")).expect("symlink data");
+        assert!(prepare_verified_plugin_dirs(&dir, "@ann/hand").is_err(), "symlinked data dir must be refused");
+        std::fs::remove_file(dir.join("data").join("@ann").join("hand")).expect("rm symlink");
+
+        std::fs::remove_dir_all(dir.join("packages").join("@ann").join("hand")).expect("rm pkg");
+        std::os::unix::fs::symlink(&outside, dir.join("packages").join("@ann").join("hand")).expect("symlink pkg");
+        assert!(prepare_verified_plugin_dirs(&dir, "@ann/hand").is_err(), "symlinked package dir must be refused");
+    }
+
+    #[cfg(windows)]
+    {
+        let link_data = dir.join("data").join("@ann").join("hand");
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J", &link_data.display().to_string(), &outside.display().to_string()])
+            .status()
+            .expect("mklink data");
+        assert!(status.success());
+        assert!(prepare_verified_plugin_dirs(&dir, "@ann/hand").is_err(), "junction data dir escaping base must be refused");
+        let _ = std::fs::remove_dir(&link_data);
+    }
 
     let _ = std::fs::remove_dir_all(&root);
 }

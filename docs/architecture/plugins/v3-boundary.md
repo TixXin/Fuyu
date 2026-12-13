@@ -40,7 +40,8 @@
 | `status` | 无 | 每个插件的状态，格式见下面「插件状态」 |
 | `stop` | 无 | `true`，然后停掉所有插件（每个清理都执行）再退出 |
 | `bisect` | `{ off: [插件 id…] }` | `{ off, unknown }`：整份换掉二分排查的停用名单（见下面「二分排查」），`unknown` 是名单里现在没有对应插件的 id。名单里有不是第三方的插件时报 `not-third-party`（`data` 是 `{ refused: [{ id, kind }] }`，`kind` 是 `essential`、`builtin` 或 `internal`），什么都不改；`off` 不是非空字符串的数组时报 `bad-params`；宿主还没加载完插件时报 `not-ready`。2026-11-15 起，E36.3.10 |
-| `peer.issue` | 无 | `{ port, token }`：给受限宿主用的一次性令牌和主宿主窗口端口（2026-12-03 起，E88.3.3；带 `--tier main` 的主宿主在 `ready` 里多报 `restricted`，名单变了发通知 `restricted`：`{ plugins: [插件 id…] }`，Rust 据此启停受限宿主）。只有带 `--tier main` 启动的主宿主回答，否则报 `forbidden`；再要一次会作废上一个令牌并断开已连着的受限宿主 |
+| `peer.issue` | `{ plugin?: string }` 或无 | `{ port, token, plugin? }`：给受限宿主用的一次性令牌和主宿主窗口端口（2026-12-03 起，E88.3.3；2026-12-13 起 E122.16 支持按单个受限插件 `plugin` 签发独立绑定令牌，每个受限插件由独立进程承载，令牌只能代表该插件自己通信；不传 `plugin` 时兼容测试全受限作用域）。带 `--tier main` 的主宿主在 `ready` 里多报 `restricted`，名单变了发通知 `restricted`：`{ plugins: [插件 id…] }`，Rust 据此按插件启停受限进程。只有带 `--tier main` 启动的主宿主回答，否则报 `forbidden`；对同一作用域再要一次会作废该作用域的上一个令牌并断开对应连接 |
+| `peer.down` | `{ plugin?: string, reason: string }` | `true`：Rust 向主宿主报告某个受限进程（或整组受限宿主）启动/运行失败原因，主宿主在下次重连就绪前仅将对应受限插件标为 `failed` |
 
 宿主回答的错误码：JSON-RPC 自己的是数字（`-32601` 没有这个方法，`-32000` 其余），宿主自己抛的 `RpcError` 原样带字符串码（上面的 `not-third-party` 这些）。
 

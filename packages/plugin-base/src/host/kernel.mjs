@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { join, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import Fs from "@cordisjs/fs";
 import NodeFs from "@cordisjs/fs-node";
@@ -20,6 +20,7 @@ import { createClientWaker, sourcesOf } from "./client-sources.mjs";
 import { Clients } from "./clients.mjs";
 import { Commands } from "./commands.mjs";
 import { DATA_DIR, installDataDir } from "./data.mjs";
+import { installRestrictedFsGuard } from "./fs-guard.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
 import { DevLog } from "./dev-log.mjs";
@@ -103,12 +104,13 @@ function hostInfo(startedAt, safe, dev) {
   };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", onlyPlugin = null, remote = null, memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
   const memory = new MemorySampler({ enabled: memorySampling });
   await memory.start();
   let started = false;
+  let unguardFs = null;
   try {
   const restricted = tier === "restricted";
   const peer = tier === "main" ? new PeerHub() : null;
@@ -138,6 +140,15 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   timers.install(ctx);
   const dataRoot = dataDir ?? join(dir, DATA_DIR);
   installDataDir(ctx, dataRoot);
+  if (restricted) {
+    unguardFs = installRestrictedFsGuard({
+      dir,
+      dataRoot,
+      hostRoots: [fileURLToPath(new URL("../../../..", import.meta.url)), fileURLToPath(new URL("../..", import.meta.url))],
+      pinnedPlugin: onlyPlugin,
+      isPlugin: (id) => Boolean(id && id !== "host" && ctx.loader && [...ctx.loader.entries()].some((entry) => entry.options.id === id && !INTERNAL.has(entry.options.name))),
+    });
+  }
   const recorded = recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs: accessSaveMs, fileName: restricted ? null : undefined });
   const unrecord = recorded.access.install();
   await ctx.plugin(Clients, { root: dir, mounts: builtinMounts(catalog) });
@@ -284,7 +295,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     watchBuiltins(ctx, catalog);
   }
   if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate }), "development plugin states");
-  const id = await ctx.loader.create({ name: PLUGINS_FILE, config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier } });
+  const id = await ctx.loader.create({ name: PLUGINS_FILE, config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin } });
   const rereads = watch ? await watchConfig(ctx, id) : () => null;
   if (devLog && watch) {
     const include = [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
@@ -372,6 +383,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
       try {
         await ctx.fiber.dispose();
       } finally {
+        unguardFs?.();
         await memory.stop();
         recorded.access.save();
         unrecord();
@@ -379,6 +391,9 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     },
   };
   } finally {
-    if (!started) await memory.stop();
+    if (!started) {
+      unguardFs?.();
+      await memory.stop();
+    }
   }
 }

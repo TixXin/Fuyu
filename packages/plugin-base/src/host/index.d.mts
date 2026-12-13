@@ -203,6 +203,7 @@ export interface HostOptions {
   clock?: HostClock;
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
+  onlyPlugin?: string | null;
   memorySampling?: boolean;
   idleCheckMs?: number;
   upgradeTimeoutMs?: number;

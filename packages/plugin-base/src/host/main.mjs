@@ -35,6 +35,7 @@ const { values } = parseArgs({
     api: { type: "string", multiple: true, default: [] },
     origin: { type: "string", multiple: true, default: [] },
     tier: { type: "string", default: "all" },
+    plugin: { type: "string" },
     "peer-port": { type: "string" },
     "peer-token": { type: "string" },
   },
@@ -147,6 +148,7 @@ try {
     bisect: values.bisect.filter(Boolean),
     apiNames: values.api,
     tier: values.tier,
+    onlyPlugin: values.plugin ?? null,
     remote: link,
     rpc,
     fetchImpl: proxyFetch.fetch,
@@ -179,12 +181,12 @@ try {
         }
         return { plugins: host.status(), clients: withClientTokens(host.clients()), dormantSlots: host.dormantSlots(), services: host.services(), host: host.info(), locale: host.locale.current() };
       },
-      onPeerClose: () => host.peer?.gone(),
+      onPeerClose: (scope) => host.peer?.gone(scope),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
       onCall: (method, params, window, plugin, peer, progress) => {
         if (peer) {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });
-          return host.peer.call(method, params, host.serviceHub);
+          return host.peer.call(method, params, host.serviceHub, peer);
         }
         if (plugin) {
           if (method === "plugin.call") {
@@ -224,21 +226,35 @@ try {
       },
     });
     host.peer?.attach(windows, host.restrictedIds);
-    rpc.handle("peer.issue", () => {
+    rpc.handle("peer.issue", (params) => {
       if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      host.peer.starting();
-      return { port: windows.port, token: windows.issuePeerToken() };
+      const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : null;
+      if (plugin && !host.peer.isRestricted(plugin)) {
+        throw new RpcError("forbidden", `${plugin} is not a restricted plugin`);
+      }
+      host.peer.starting(plugin);
+      return { port: windows.port, token: windows.issuePeerToken(plugin), ...(plugin ? { plugin } : {}) };
     });
     rpc.handle("peer.down", (params) => {
       if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      host.peer.down(params?.reason);
+      host.peer.down(params?.reason, typeof params?.plugin === "string" ? params.plugin : null);
       return true;
     });
-    let restrictedKey = JSON.stringify(host.restrictedIds());
+    let prevRestricted = new Set(host.restrictedIds());
+    let restrictedKey = JSON.stringify([...prevRestricted]);
     host.watchStatus((plugins) => {
       windows.publish("plugins", plugins, { privilegedOnly: true });
       const ids = host.restrictedIds();
       if (host.peer && JSON.stringify(ids) !== restrictedKey) {
+        const nextSet = new Set(ids);
+        for (const oldId of prevRestricted) {
+          if (!nextSet.has(oldId)) {
+            windows.revokePeerToken(oldId);
+            host.peer.statuses.delete(oldId);
+            host.peer.failures.delete(oldId);
+          }
+        }
+        prevRestricted = nextSet;
         restrictedKey = JSON.stringify(ids);
         rpc.notify("restricted", { plugins: ids });
       }

@@ -3,6 +3,7 @@ import { EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX, assertPointName, normal
 import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
 import { pluginId } from "./clients.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
+import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -20,9 +21,9 @@ export function restrictedEntry(options) {
   return false;
 }
 
-export function withTier(entries, tier) {
+export function withTier(entries, tier, onlyPlugin = null) {
   if (!Array.isArray(entries) || tier === "all") return entries;
-  if (tier === "restricted") return entries.filter(restrictedEntry);
+  if (tier === "restricted") return entries.filter((options) => restrictedEntry(options) && (!onlyPlugin || options?.id === onlyPlugin));
   return entries.map((options) => (restrictedEntry(options) ? { ...options, [TIER]: "restricted" } : options));
 }
 
@@ -40,17 +41,31 @@ export class PeerHub {
     this.watchers = new Set();
     this.restricted = () => [];
     this.failure = null;
+    this.failures = new Map();
     this.serviceHub = null;
   }
 
-  starting() {
-    if (this.failure === null) return;
+  starting(plugin = null) {
+    if (typeof plugin === "string" && plugin) {
+      if (!this.failures.delete(plugin)) return;
+      this.changed();
+      return;
+    }
+    if (this.failure === null && this.failures.size === 0) return;
     this.failure = null;
+    this.failures.clear();
     this.changed();
   }
 
-  down(reason) {
+  down(reason, plugin = null) {
     const text = typeof reason === "string" && reason.trim() ? reason.trim() : "the restricted plugin host exited before it was ready";
+    if (typeof plugin === "string" && plugin) {
+      this.statuses.delete(plugin);
+      if (this.failures.get(plugin) === text) return;
+      this.failures.set(plugin, text);
+      this.changed();
+      return;
+    }
     if (this.failure === text) return;
     this.failure = text;
     this.changed();
@@ -65,8 +80,8 @@ export class PeerHub {
     return typeof plugin === "string" && this.restricted().includes(plugin);
   }
 
-  connected() {
-    return Boolean(this.windows?.peerConnected());
+  connected(plugin = null) {
+    return Boolean(this.windows?.peerConnected(plugin));
   }
 
   statusOf(id) {
@@ -86,7 +101,16 @@ export class PeerHub {
     for (const listener of this.watchers) listener();
   }
 
-  gone() {
+  gone(scope = null) {
+    if (typeof scope === "string" && scope) {
+      this.statuses.delete(scope);
+      for (const [id, call] of this.pending) {
+        if (call.plugin === scope) call.fail(serviceError("peer-gone", "the restricted plugin host went away", { request: id, plugin: scope }));
+      }
+      this.serviceHub?.dropSubscriber?.(subscriberId(PEER_WINDOW, scope));
+      this.changed();
+      return;
+    }
     this.statuses.clear();
     for (const [id, call] of this.pending) call.fail(serviceError("peer-gone", "the restricted plugin host went away", { request: id }));
     this.serviceHub?.dropSubscriber?.(PEER_WINDOW);
@@ -95,12 +119,14 @@ export class PeerHub {
   }
 
   request(kind, payload) {
-    if (!this.connected()) return Promise.reject(serviceError("not-ready", "the restricted plugin host is not connected", { kind }));
+    const plugin = typeof payload?.plugin === "string" && payload.plugin ? payload.plugin : null;
+    if (!this.connected(plugin)) return Promise.reject(serviceError("not-ready", "the restricted plugin host is not connected", { kind }));
     const id = `p${++this.next}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => call.fail(serviceError("timeout", `the restricted plugin host did not answer ${kind} within ${this.timeoutMs} ms`, { kind })), this.timeoutMs);
       timer.unref?.();
       const call = {
+        plugin,
         done: (value) => {
           clearTimeout(timer);
           this.pending.delete(id);
@@ -113,7 +139,7 @@ export class PeerHub {
         },
       };
       this.pending.set(id, call);
-      this.windows.publish("peer.request", { id, kind, ...payload }, { peer: true });
+      this.windows.publish("peer.request", { id, kind, ...payload }, { peer: true, ...(plugin ? { peerPlugin: plugin } : {}) });
     });
   }
 
@@ -121,15 +147,28 @@ export class PeerHub {
     return this.isRestricted(plugin) ? this.request(kind, { plugin, ...payload }) : null;
   }
 
-  async call(method, params, serviceHub) {
+  async call(method, params, serviceHub, peerInfo = null) {
+    const scope = typeof peerInfo === "object" && peerInfo !== null ? (peerInfo.scope ?? null) : null;
+    const allowedForScope = (plugin) => typeof plugin === "string" && this.isRestricted(plugin) && (scope === null || plugin === scope);
     this.serviceHub = serviceHub ?? this.serviceHub;
     if (method === "peer.state") {
-      const next = new Map();
-      for (const status of Array.isArray(params?.plugins) ? params.plugins : []) {
-        if (this.isRestricted(status?.id)) next.set(status.id, { ...status, tier: "restricted" });
+      if (scope !== null) {
+        const list = Array.isArray(params?.plugins) ? params.plugins : [];
+        if (list.some((item) => item?.id && item.id !== scope)) {
+          throw serviceError("forbidden", `the restricted plugin host for ${scope} cannot report state for another plugin`);
+        }
+        const match = list.find((item) => item?.id === scope);
+        if (match && this.isRestricted(scope)) this.statuses.set(scope, { ...match, tier: "restricted" });
+        else this.statuses.delete(scope);
+        this.failures.delete(scope);
+      } else {
+        const next = new Map();
+        for (const status of Array.isArray(params?.plugins) ? params.plugins : []) {
+          if (this.isRestricted(status?.id)) next.set(status.id, { ...status, tier: "restricted" });
+        }
+        this.statuses = next;
+        this.failure = null;
       }
-      this.statuses = next;
-      this.failure = null;
       this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
       this.changed();
       return true;
@@ -137,12 +176,15 @@ export class PeerHub {
     if (method === "peer.result") {
       const call = this.pending.get(params?.id);
       if (!call) return false;
+      if (scope !== null && call.plugin && call.plugin !== scope) {
+        throw serviceError("forbidden", `the restricted plugin host for ${scope} cannot answer for ${call.plugin}`);
+      }
       if (params.error) call.fail(Object.assign(new Error(String(params.error.message ?? "failed")), { code: params.error.code ?? "failed", data: params.error.data }));
       else call.done(params.value ?? null);
       return true;
     }
     if (method === "service.call") {
-      if (!this.isRestricted(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
+      if (!allowedForScope(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
       if (params?.service === "approvals/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page", { service: "approvals/v1" });
       if (params?.service === "pointer-monitor/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access pointer-monitor/v1; install it from the market or trust it on the plugins page", { service: "pointer-monitor/v1" });
       if (
@@ -155,7 +197,9 @@ export class PeerHub {
     }
     if (method === "service.on" || method === "service.off") {
       const plugin = typeof params?.plugin === "string" ? params.plugin : "";
-      if (!plugin || (method === "service.on" && !this.isRestricted(plugin))) throw serviceError("forbidden", `the restricted plugin host cannot subscribe for ${String(params?.plugin)}`);
+      if (!plugin || (scope !== null && plugin !== scope) || (method === "service.on" && !this.isRestricted(plugin))) {
+        throw serviceError("forbidden", `the restricted plugin host cannot subscribe for ${String(params?.plugin)}`);
+      }
       if (method === "service.on" && params?.service === "approvals/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page", { service: "approvals/v1" });
       if (method === "service.on" && params?.service === "pointer-monitor/v1") throw serviceError("forbidden", "a plugin installed by hand cannot access pointer-monitor/v1; install it from the market or trust it on the plugins page", { service: "pointer-monitor/v1" });
       return serviceHub.windowCall(method, params, PEER_WINDOW, plugin);
@@ -168,10 +212,11 @@ export class PeerHub {
       if (status.blocked?.by !== "tier") return status;
       const reported = this.statusOf(status.id);
       if (reported) return { ...reported, kind: status.kind, source: status.source };
-      if (this.failure) {
-        return { ...status, state: "failed", tier: "restricted", error: this.failure, reason: this.failure };
+      const failed = this.failures.get(status.id) ?? this.failure;
+      if (failed) {
+        return { ...status, state: "failed", tier: "restricted", error: failed, reason: failed };
       }
-      return { ...status, state: "loading", tier: "restricted", reason: this.connected() ? RESTRICTED_REASON : "waiting for the restricted plugin host to start" };
+      return { ...status, state: "loading", tier: "restricted", reason: this.connected(status.id) ? RESTRICTED_REASON : "waiting for the restricted plugin host to start" };
     });
   }
 }
