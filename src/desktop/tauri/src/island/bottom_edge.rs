@@ -150,6 +150,7 @@ pub fn set_island_edge(app: AppHandle, edge: DockTarget) -> Result<(), String> {
     let state = mutate_window_state(|state| {
         state.custom_position = Some(position);
         state.out_at_top = false;
+        state.position_hydrated = true;
         *state
     });
     apply_stage_geometry(&window, state, false)?;

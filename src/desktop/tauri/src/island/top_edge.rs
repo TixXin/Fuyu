@@ -10,7 +10,7 @@ use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition,
 
 pub(crate) const TOP_ATTACHMENT_CHANGED_EVENT: &str = "island-top-attachment-changed";
 pub(crate) const TOP_TUCK_CLIPPED_CHANGED_EVENT: &str = "island-top-tuck-clipped-changed";
-const POSITION_CLEARED_EVENT: &str = "island-position-cleared";
+pub(super) const POSITION_CLEARED_EVENT: &str = "island-position-cleared";
 const SNAP_DISTANCE: f64 = 16.0;
 const HOME_DISTANCE: f64 = 40.0;
 
@@ -180,6 +180,7 @@ fn go_home(window: &WebviewWindow) {
         state.custom_position = None;
         state.out_at_top = false;
         state.is_dragging = false;
+        state.position_hydrated = true;
         *state
     });
     let _ = window.emit(POSITION_CLEARED_EVENT, ());

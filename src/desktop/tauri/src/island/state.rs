@@ -158,6 +158,7 @@ pub(crate) struct IslandWindowState {
     pub(super) widest_width: f64,
     pub(super) expanded_height: f64,
     pub(super) custom_position: Option<IslandPosition>,
+    pub(super) position_hydrated: bool,
     pub(super) out_at_top: bool,
     pub(super) top_tuck_clipped: bool,
     pub(super) bottom_tuck_clipped: bool,
@@ -202,6 +203,10 @@ impl IslandWindowState {
             return notch.bottom_radius(self.is_tucked);
         }
         self.mode.corner_radius() * self.corner_radius_factor()
+    }
+
+    pub(super) fn should_restore_custom_position(self) -> bool {
+        !self.position_hydrated && self.custom_position.is_none()
     }
 
     pub(super) fn side(self) -> Option<Edge> {
@@ -378,6 +383,7 @@ impl Default for IslandWindowState {
             widest_width: 0.0,
             expanded_height: DEFAULT_EXPANDED_ISLAND_HEIGHT,
             custom_position: None,
+            position_hydrated: false,
             out_at_top: false,
             top_tuck_clipped: false,
             bottom_tuck_clipped: false,
