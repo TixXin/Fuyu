@@ -2,25 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { LOCALE_CODES, useLocale } from "../../../i18n";
 import { usePinyin } from "../../../lib/pinyin/usePinyin";
 import type { SettingsCategory } from "../categories";
+import { getCachedSearchEntries, loadSearchEntries } from "../searchEntries";
 import type { SettingsSearchEntry } from "../settingsSearch";
 import { searchSettingsRows } from "./search";
 
-let cached: SettingsSearchEntry[] | null = null;
-let loading: Promise<SettingsSearchEntry[]> | null = null;
-
-export function loadSearchEntries(): Promise<SettingsSearchEntry[]> {
-  if (cached) return Promise.resolve(cached);
-  loading ??= import("../searchIndex.json").then((module) => (cached = module.default.entries as SettingsSearchEntry[]));
-  return loading;
-}
-
-export function getCachedSearchEntries(): SettingsSearchEntry[] | null {
-  return cached;
-}
-
 export function useLayoutSearch(query: string, available: (page: SettingsCategory) => boolean) {
   const { locale } = useLocale();
-  const [entries, setEntries] = useState<SettingsSearchEntry[] | null>(cached);
+  const [entries, setEntries] = useState<SettingsSearchEntry[] | null>(getCachedSearchEntries);
   const searching = query.trim() !== "";
   const pinyin = usePinyin(searching);
   useEffect(() => {

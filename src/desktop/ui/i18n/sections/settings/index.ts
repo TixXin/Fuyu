@@ -2,6 +2,7 @@ import type { SettingsFileShelfText } from "./fileShelf";
 import type { SettingsScreenshotText } from "./screenshot";
 import type { SettingsModulesText } from "./modules";
 import type { SettingsOverviewText } from "./overview";
+import type { SettingsChangedText } from "./changed";
 import type { SettingsMessageSourcesText } from "./messageSources";
 import type { SettingsIntegrationHealthText } from "./integrationHealth";
 import type { SettingsCollapsedItemsText } from "./collapsedItems";
@@ -58,6 +59,7 @@ import * as screenshot from "./screenshot.ts";
 import * as plugins from "./plugins.ts";
 import * as modules from "./modules.ts";
 import * as overview from "./overview.ts";
+import * as changed from "./changed.ts";
 import * as messageSources from "./messageSources.ts";
 import * as integrationHealth from "./integrationHealth.ts";
 import * as collapsedItems from "./collapsedItems.ts";
@@ -120,6 +122,7 @@ export type SettingsText = {
 
   modules: SettingsModulesText;
   overview: SettingsOverviewText;
+  changed: SettingsChangedText;
   title: string;
   resetAppearance: SettingsResetAppearanceText;
   windowControls: SettingsWindowControlsText;
@@ -199,6 +202,7 @@ export const zhCN: SettingsText = {
 
   modules: modules.zhCN,
   overview: overview.zhCN,
+  changed: changed.zhCN,
   title: "设置",
   resetAppearance: resetAppearance.zhCN,
   windowControls: windowControls.zhCN,
@@ -278,6 +282,7 @@ export const en: SettingsText = {
 
   modules: modules.en,
   overview: overview.en,
+  changed: changed.en,
   title: "Settings",
   resetAppearance: resetAppearance.en,
   windowControls: windowControls.en,

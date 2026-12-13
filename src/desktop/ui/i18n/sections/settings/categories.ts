@@ -15,7 +15,7 @@ export type SettingsCategoriesText = {
   collapse: (group: string) => string;
   backTo: (page: string) => string;
   keywords: Record<
-    | "overview" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorPower" | "noticeCenter" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "aiServices" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
+    | "overview" | "changed" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorPower" | "noticeCenter" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "aiServices" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
     | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput"
     | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
     string
@@ -38,6 +38,7 @@ export type SettingsCategoriesText = {
     extensions: string;
   };
   overview: string;
+  changed: string;
   general: string;
   generalData: string;
   generalSync: string;
@@ -118,6 +119,7 @@ export const zhCN: SettingsCategoriesText = {
   backTo: (page) => `返回「${page}」`,
   keywords: {
     overview: "概览 开始 新手 入门 常用 功能 开启 关闭 启用",
+    changed: "改过 修改过 恢复默认 默认值 重置 还原 初始",
     general: "开机 自启 登录 语言 托盘 菜单栏 权限",
     generalData: "数据 文件夹 备份 恢复 导出 导入 迁移",
     generalSync: "跨设备 同步 云盘 网盘 OneDrive iCloud 坚果云 Syncthing NAS 设备 合并 同步通道 同步文件夹 WebDAV 端到端加密 同步内容 待办 每日笔记 常用短语 链接书签 主题预设 收藏 文字收藏 翻译服务 录屏 提示音量 手机推送 邮箱账号 收起条项目 更新通道",
@@ -261,6 +263,7 @@ export const zhCN: SettingsCategoriesText = {
     extensions: "智能与扩展",
   },
   overview: "概览",
+  changed: "我改过的",
   general: "通用",
   generalData: "数据与备份",
   generalSync: "跨设备同步",
@@ -341,6 +344,7 @@ export const en: SettingsCategoriesText = {
   backTo: (page) => `Back to ${page}`,
   keywords: {
     overview: "overview start beginner getting started common features turn on off enable",
+    changed: "changed modified reset restore default defaults original",
     general: "startup launch login language tray menu bar permissions",
     generalData: "data folder backup restore export import move",
     generalSync: "cross-device sync cloud drive onedrive icloud nutstore syncthing nas devices merge transport sync folder webdav end-to-end encryption what to sync todos daily notes snippets link bookmarks saved themes clipboard favorites translation recording alert volume phone push mail accounts collapsed bar items update channel",
@@ -484,6 +488,7 @@ export const en: SettingsCategoriesText = {
     extensions: "AI & extensions",
   },
   overview: "Overview",
+  changed: "Changed by me",
   general: "General",
   generalData: "Data and backup",
   generalSync: "Cross-device sync",

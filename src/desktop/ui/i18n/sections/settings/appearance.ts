@@ -95,6 +95,8 @@ export type SettingsAppearanceText = {
     label: string;
     collapsed: string;
     expanded: string;
+    spotHint: string;
+    spots: Record<"light" | "left" | "text" | "right" | "notch" | "bar" | "leftDock" | "rightDock" | "tabs" | "panel", string>;
     sessions: {
       needs: { project: string; title: string };
       yourTurn: { project: string; title: string };
@@ -200,6 +202,19 @@ export const zhCN: SettingsAppearanceText = {
     label: "按当前设置画出的岛屿",
     collapsed: "收起",
     expanded: "展开",
+    spotHint: "点哪一块，就去改哪一块",
+    spots: {
+      light: "状态灯的颜色",
+      left: "左边显示什么",
+      text: "中间的文字",
+      right: "右边显示什么",
+      notch: "刘海的外框和内圈",
+      bar: "收起时的位置和大小",
+      leftDock: "左侧边翼",
+      rightDock: "右侧边翼",
+      tabs: "页签的名称、图标和顺序",
+      panel: "面板的大小",
+    },
     sessions: {
       needs: { project: "Fuyu", title: "设置页切换动画" },
       yourTurn: { project: "notes", title: "整理周报大纲" },
@@ -305,6 +320,19 @@ export const en: SettingsAppearanceText = {
     label: "The island with the current settings",
     collapsed: "Collapsed",
     expanded: "Expanded",
+    spotHint: "Click a part to change it",
+    spots: {
+      light: "Status light color",
+      left: "What shows on the left",
+      text: "The text in the middle",
+      right: "What shows on the right",
+      notch: "Notch rim and ring",
+      bar: "Collapsed position and size",
+      leftDock: "Left side dock",
+      rightDock: "Right side dock",
+      tabs: "Tab names, icons and order",
+      panel: "Panel size",
+    },
     sessions: {
       needs: { project: "Fuyu", title: "Settings page transition" },
       yourTurn: { project: "notes", title: "Weekly report outline" },

@@ -35,7 +35,7 @@ export type ListTab = Exclude<TopTab, "island" | "features">;
 export const TAB_PAGES: Record<ListTab, readonly SettingsCategory[]> = {
   agents: ["aiServices", "agents", "agentConnect", "agentApprovals", "agentAppearance", "agentSessions", "agentRings", "agentRemote"],
   notify: ["noticeCenter", "messagesIm", "messages", "agentAlerts", "agentNoticeLook", "sounds", "agentPush", "todosReminders", "calendarAlerts", "timerAlerts", "behaviorAlerts"],
-  general: ["overview", "general", "generalData", "generalSync", "shortcuts", "shortcutsIsland", "shortcutsReference"],
+  general: ["overview", "changed", "general", "generalData", "generalSync", "shortcuts", "shortcutsIsland", "shortcutsReference"],
   plugins: ["pluginsV3", "pluginSettings", "pluginMarket", "pluginDiagnostics", "actions", "generalApi"],
   about: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp"],
 };

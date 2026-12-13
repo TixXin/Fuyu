@@ -5,6 +5,7 @@ import { playPageSwitch, type PageSwitchHandle } from "../../lib/theme/playPageS
 import { isReducedMotionActive } from "../../lib/theme/useReducedMotion";
 import { glideIndicator } from "./glideIndicator";
 import type { SettingsCategory } from "./categories";
+import type { FoundRow } from "./useFoundRow";
 
 export type SettingsSwitchMotion = { effect: PageSwitchEffect; indicator: PageSwitchIndicator; speed: PageSwitchSpeed; directional: boolean };
 
@@ -29,9 +30,10 @@ export function useSettingsPageSwitch(
   layoutRef: RefObject<HTMLElement | null>,
   panelRef: RefObject<HTMLElement | null>,
   motion: SettingsSwitchMotion,
+  found: FoundRow | null,
 ) {
   const marks = useRef<Marks | null>(null);
-  const instant = useRef(false);
+  const seenFound = useRef<number | null>(null);
   const running = useRef<{ page: PageSwitchHandle | null; glides: (() => void)[] }>({ page: null, glides: [] });
   const motionRef = useRef(motion);
   useLayoutEffect(() => {
@@ -53,12 +55,11 @@ export function useSettingsPageSwitch(
     const tab = root.querySelector<HTMLElement>(ACTIVE_TAB);
     const before = marks.current;
     marks.current = { category, item, tab };
+    const jumped = found !== null && found.page === category && found.at !== seenFound.current;
+    if (found) seenFound.current = found.at;
     if (!before || before.category === category) return;
     finish();
-    if (instant.current) {
-      instant.current = false;
-      return;
-    }
+    if (jumped) return;
     const current = motionRef.current;
     const reduced = isReducedMotionActive();
     const speed = pageSwitchSpeed(current.speed);
@@ -88,9 +89,5 @@ export function useSettingsPageSwitch(
     }
     const origin = anchor && current.directional ? centerIn(panel, anchor.to) : null;
     running.current.page = playPageSwitch({ stage: panel, targets: [panel], effect, direction, axis, origin, speed });
-  }, [category, finish, layoutRef, panelRef]);
-
-  return useCallback(() => {
-    instant.current = true;
-  }, []);
+  }, [category, finish, found, layoutRef, panelRef]);
 }

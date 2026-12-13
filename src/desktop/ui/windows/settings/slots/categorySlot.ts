@@ -21,6 +21,7 @@ export interface SettingsPageProps {
   onSettingsChange: Dispatch<SetStateAction<IslandSettings>>;
   onOpenPage: (page: SettingsLink) => void;
   onShowPage: (page: SettingsCategory) => void;
+  onOpenRow: (page: SettingsCategory, title: string) => void;
   onOpenShortcuts: () => void;
 }
 

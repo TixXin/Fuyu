@@ -1,39 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Blocks, Bot, Check, ChevronRight, Plus, LayoutGrid, Search, Settings2, X, type LucideIcon } from "lucide-react";
-import { LOCALE_CODES, useLocale, useTranslation } from "../../i18n";
+import { useTranslation } from "../../i18n";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
-import { entryOf, entryPages, isCategoryAvailable, isEntry, searchCategories, settingsGroups, sidebarItemOf, subPagesOf, type SettingsCategory, type SettingsGroup, type TabbedCategory } from "./categories";
+import { entryOf, entryPages, isCategoryAvailable, isEntry, settingsGroups, sidebarItemOf, subPagesOf, type SettingsCategory, type SettingsGroup, type TabbedCategory } from "./categories";
 import type { SearchablePlugin } from "./marketSearch";
 import { requestMarketView } from "./pluginPageHandoff";
 import { SettingsMarketHits } from "./SettingsMarketHits";
 import { rememberedAboutPage } from "./storage";
 import { useMarketSuggestions } from "./useMarketSuggestions";
-import { useIslandTopInset } from "./useIslandTopInset";
+import { useSettingsSearch } from "./useSettingsSearch";
 import { useSidebarFold } from "./useSidebarFold";
-import { isTitleHit, MAX_HITS_PER_PAGE, searchSettingsRows, visibleSearchEntries, type SettingsRowHit, type SettingsSearchEntry } from "./settingsSearch";
+import { isTitleHit, MAX_HITS_PER_PAGE, type SettingsRowHit } from "./settingsSearch";
 import { BUILTIN_CATEGORIES, categorySlot } from "./slots/categorySlot";
 import type { SettingsWhatsNewView } from "./useSettingsWhatsNew";
 import "./SettingsSidebar.css";
 
 export const CATEGORY_ICONS = Object.fromEntries(BUILTIN_CATEGORIES.map((item) => [item.id, item.icon])) as Record<SettingsCategory, LucideIcon>;
-
-const EMPTY_SEARCH_ENTRIES: SettingsSearchEntry[] = [];
-let cachedSearchEntries: SettingsSearchEntry[] | null = null;
-let loadingSearchEntries: Promise<SettingsSearchEntry[]> | null = null;
-
-export function isSearchIndexLoaded(): boolean {
-  return cachedSearchEntries !== null;
-}
-
-function loadSearchEntries(): Promise<SettingsSearchEntry[]> {
-  if (cachedSearchEntries) return Promise.resolve(cachedSearchEntries);
-  loadingSearchEntries ??= import("./searchIndex.json").then((mod) => {
-    cachedSearchEntries = mod.default.entries as SettingsSearchEntry[];
-    return cachedSearchEntries;
-  });
-  return loadingSearchEntries;
-}
 
 const GROUP_ICONS: Record<SettingsGroup, LucideIcon> = {
   basics: Settings2,
@@ -58,14 +41,13 @@ export function SettingsSidebar({
   onRowOpen?: (page: SettingsCategory, title: string) => void;
 }) {
   const t = useTranslation();
-  const { locale } = useLocale();
   const unsupported = useUnsupportedFeatures();
   const slotItems = useSlotEntries(categorySlot);
   const hiddenSet = hidden ?? NO_PAGES;
   const groups = settingsGroups(hidden && slotItems.length > 0 ? undefined : slotItems);
   const text = t.settings.categories;
   const [query, setQuery] = useState("");
-  const [searchEntries, setSearchEntries] = useState<SettingsSearchEntry[]>(() => cachedSearchEntries ?? EMPTY_SEARCH_ENTRIES);
+  const { searching, matches, hits, preload } = useSettingsSearch(query, { rows: Boolean(onRowOpen), groups, since: whatsNew?.searchSince, sincePages: whatsNew?.searchPages });
   const [folded, setFolded] = useState<ReadonlySet<SettingsGroup>>(() => new Set());
   const [touched, setTouched] = useState(false);
   const toggle = (group: SettingsGroup) => {
@@ -75,46 +57,13 @@ export function SettingsSidebar({
     setFolded(next);
   };
   const foldMore = useCallback((names: SettingsGroup[]) => setFolded((now) => new Set([...now, ...names])), []);
-  const groupOf = (item: SettingsCategory) => groups.find((group) => group.categories.includes(sidebarItemOf(item)))?.label;
   const itemLabel = (item: SettingsCategory) => (isEntry(item) ? text.entries[item] : text[item]);
   const pageLabel = (page: SettingsCategory) => (entryOf(page) ? text.tabs[page as TabbedCategory] : text[page]);
-  const describe = (item: SettingsCategory) => {
-    const group = groupOf(item);
-    const entry = entryOf(item);
-    return `${text[item]} ${entry ? `${text.tabs[item as TabbedCategory]} ${text.entries[entry]}` : ""} ${group ? text.groups[group] : ""} ${text.keywords[item]}`;
-  };
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     listRef.current?.querySelector(".settings-sidebar__item--active")?.scrollIntoView({ block: "nearest" });
   }, [category, folded]);
-  const searching = query.trim() !== "";
   useSidebarFold(listRef, `${groups.map((row) => row.categories.join()).join("|")}/${[...folded].join()}/${category}`, !searching && !touched, foldMore);
-  useEffect(() => {
-    if (!onRowOpen || !searching || cachedSearchEntries) return;
-    let cancelled = false;
-    void loadSearchEntries()
-      .then((entries) => {
-        if (!cancelled) setSearchEntries(entries);
-      })
-      .catch((error: unknown) => console.error("Failed to load settings search index", error));
-    return () => {
-      cancelled = true;
-    };
-  }, [onRowOpen, searching]);
-  const ensureSearchIndex = () => {
-    if (!onRowOpen) return;
-    if (cachedSearchEntries) {
-      if (searchEntries !== cachedSearchEntries) setSearchEntries(cachedSearchEntries);
-      return;
-    }
-    void loadSearchEntries()
-      .then(setSearchEntries)
-      .catch((error: unknown) => console.error("Failed to load settings search index", error));
-  };
-  const matches = searchCategories(query, describe);
-  const topInset = useIslandTopInset(searching);
-  const activeEntries = visibleSearchEntries(searchEntries, { mac: isMacOS, topInset });
-  const hits = onRowOpen && searching ? searchSettingsRows(query, activeEntries, locale, LOCALE_CODES, describe, whatsNew?.searchSince, whatsNew?.searchPages) : [];
   const marketHits = useMarketSuggestions(query, matches.length + hits.length);
   const openMarketHit = (plugin: SearchablePlugin) => {
     requestMarketView({ detail: plugin.name });
@@ -240,7 +189,7 @@ export function SettingsSidebar({
 
   return (
     <nav className="settings-sidebar" aria-label={text.label}>
-      <div className="settings-sidebar__search">
+      <div className={`settings-sidebar__search${category === "overview" && onRowOpen && !query ? " settings-sidebar__search--quiet" : ""}`}>
         <Search size={14} strokeWidth={2} aria-hidden="true" />
         <input
           type="text"
@@ -248,7 +197,7 @@ export function SettingsSidebar({
           placeholder={text.search.placeholder}
           aria-label={text.search.placeholder}
           spellCheck={false}
-          onFocus={ensureSearchIndex}
+          onFocus={preload}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && searching) openBest();
@@ -270,7 +219,7 @@ export function SettingsSidebar({
             className="settings-sidebar__whats-new-open"
             type="button"
             onClick={() => {
-              ensureSearchIndex();
+              preload();
               setQuery(text.whatsNew.query);
             }}
           >

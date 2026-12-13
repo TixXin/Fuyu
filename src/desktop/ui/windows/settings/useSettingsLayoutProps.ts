@@ -19,8 +19,8 @@ import {
 } from "./categories";
 import { pageLabel, pageTitle as resolvePageTitle } from "./island-first/pageTitle";
 import { searchSettingsRows } from "./island-first/search";
-import { getCachedSearchEntries, loadSearchEntries } from "./island-first/useLayoutSearch";
 import { pageWidthOf } from "./pageWidth";
+import { getCachedSearchEntries, loadSearchEntries } from "./searchEntries";
 import type { SettingsSearchEntry } from "./settingsSearch";
 import type { FeatureSwitches } from "./useFeatureSwitches";
 import type { SettingsWhatsNewView } from "./useSettingsWhatsNew";

@@ -8,10 +8,11 @@ const FOUND_CLASS = "settings-row--found";
 const MARK_MS = 1_900;
 const LOOK_EVERY_MS = 50;
 const LOOK_TRIES = 40;
+const FRESH_MS = 4_000;
 
 export function useFoundRow(found: FoundRow | null, category: SettingsCategory, panel: RefObject<HTMLElement | null>) {
   useEffect(() => {
-    if (!found || found.page !== category) return;
+    if (!found?.title || found.page !== category || Date.now() - found.at > FRESH_MS) return;
     const wanted = normalizeSearchText(found.title);
     let tries = 0;
     let opened = 0;

@@ -12,7 +12,8 @@ const NOTICE_SOURCES: Partial<Record<SettingsCategory, string>> = {
 export function settingsPageSteps(page: SettingsCategory): string[] {
   const lead = tabLeadOf(page);
   const steps = [`.settings-sidebar__item[data-category='${sidebarItemOf(page)}']`];
-  if (entryOf(page)) steps.push(`.settings-tabs__tab[data-tab='${lead}'], .settings-content[data-page='${lead}']:not(:has(.settings-tabs)) .settings-page__header`);
+  if (page === "changed") steps.push(".changed-settings-open");
+  else if (entryOf(page)) steps.push(`.settings-tabs__tab[data-tab='${lead}'], .settings-content[data-page='${lead}']:not(:has(.settings-tabs)) .settings-page__header`);
   else if (parentOf(page)) steps.push(".settings-tabs__tab[data-tab='noticeCenter']", `.notice-source[data-source='${NOTICE_SOURCES[lead]}'] .notice-source__open`);
   if (pagesUnderTab(lead).length > 1) steps.push(`.settings-subtabs__tab[data-subtab='${page}']`);
   return steps;

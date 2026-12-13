@@ -1,8 +1,9 @@
 import type { LocaleCode } from "../../i18n";
 import { en as enExpand } from "../../i18n/sections/settings/expand.ts";
 import { en as enPosition } from "../../i18n/sections/settings/position.ts";
+import type { PinyinOf } from "../../lib/pinyin/pinyin.ts";
 import type { SettingsCategory } from "./categories";
-import { aliasesOf, normalizeSearchText, plainQuery, textHasWord } from "./searchMatch.ts";
+import { aliasesOf, normalizeSearchText, pinyinHasWord, plainQuery, textHasWord, wordVariants } from "./searchMatch.ts";
 
 export { normalizeSearchText } from "./searchMatch.ts";
 
@@ -27,6 +28,7 @@ const TITLE = 3;
 const OPTION = 2;
 const DESCRIPTION = 1;
 const ALIAS = 1.5;
+const PINYIN = 1.25;
 export const MAX_HITS_PER_PAGE = 5;
 
 const WHATS_NEW_QUERIES = new Set(["new", "whatsnew", "新", "新增", "新功能", "本版新增"]);
@@ -53,10 +55,11 @@ function wordScore(word: string, entry: SettingsSearchEntry, locales: readonly L
   return best;
 }
 
-function rowScore(word: string, entry: SettingsSearchEntry, locales: readonly LocaleCode[]) {
+function rowScore(word: string, entry: SettingsSearchEntry, locales: readonly LocaleCode[], pinyin: PinyinOf | null) {
   const own = wordScore(word, entry, locales);
   if (own > 0) return own;
-  return aliasesOf(word).some((alias) => wordScore(alias, entry, locales) >= OPTION) ? ALIAS : 0;
+  if (wordVariants(word).some((other) => other !== word && wordScore(other, entry, locales) >= OPTION)) return ALIAS;
+  return pinyinHasWord(entry["zh-CN"].title, word, pinyin) ? PINYIN : 0;
 }
 
 export function pageHasWord(text: string, word: string) {
@@ -71,6 +74,7 @@ export function searchSettingsRows(
   pageText: (page: SettingsCategory) => string,
   activeSince?: ReadonlySet<string>,
   activePages?: ReadonlySet<string>,
+  pinyin: PinyinOf | null = null,
 ): SettingsRowHit[] {
   const words = searchWords(query);
   if (words.length === 0) return [];
@@ -89,7 +93,7 @@ export function searchSettingsRows(
     let inRow = false;
     let all = true;
     for (const word of words) {
-      const found = rowScore(word, entry, locales);
+      const found = rowScore(word, entry, locales, pinyin);
       if (found > 0) {
         score += found;
         inRow = true;

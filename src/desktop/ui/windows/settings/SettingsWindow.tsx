@@ -1,6 +1,9 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, settingsCategoryFor, type SettingsCategory } from "./categories";
+import { ChangedSettingsButton } from "./changed/ChangedSettingsButton";
+import { ChangedSettingsContext } from "./changed/changedContext";
+import { useChangedSettings, useRecentSettings } from "./changed/useChangedSettings";
 import { DevBar } from "./DevBar";
 import { FeatureOffPage } from "./FeatureOffPage";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
@@ -40,6 +43,7 @@ import { RecentCrashBanner } from "./RecentCrashBanner";
 import { requestMarketView, requestPluginDetail } from "./pluginPageHandoff";
 import { onOpenIslandLayout } from "./island-layout/islandLayoutFocus";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
+import { ChangedRowsContext } from "../../components/settings/changedRowsContext";
 import { SettingsWhatsNewContext } from "../../components/settings/whatsNewContext";
 import { useSettingsWhatsNew } from "./useSettingsWhatsNew";
 import { useSettingsPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
@@ -57,7 +61,8 @@ const SETTINGS_LIGHT_FILL = "#eceef2";
 export function SettingsWindow() {
   const t = useTranslation();
   const { locale, setLocale } = useLocale();
-  const [storedSettings, setSettings, reloadSettings] = useIslandSettings({ coalesceInputFrames: true });
+  const [storedSettings, storeSettings, reloadSettings] = useIslandSettings({ coalesceInputFrames: true });
+  const [recentSettings, setSettings] = useRecentSettings(storeSettings);
   const settings = useSettingsWithBuiltinSwitches(storedSettings);
   useWindowAccent(settings);
   useSettingsPowerMode(settings.powerMode);
@@ -67,7 +72,7 @@ export function SettingsWindow() {
   const stageRef = useRef<HTMLElement>(null);
   const hasExplicitFocusRef = useRef(false);
   const [chosenCategory, setCategory] = useState<SettingsCategory>(() => (loadSettingsLayout() === "island" ? ISLAND_HOME : DEFAULT_SETTINGS_CATEGORY));
-  const [externalFound, setExternalFound] = useState<FoundRow | null>(null);
+  const [found, setFound] = useState<FoundRow | null>(null);
   const unsupported = useUnsupportedFeatures();
   useSlotEntries(categorySlot);
   useFileDropGuard();
@@ -78,6 +83,7 @@ export function SettingsWindow() {
   const page = offFeature ? null : category;
   const whatsNew = useSettingsWhatsNew(page, features.hiddenPages, unsupported, isMacOS);
   const resetWhatsNewSession = whatsNew.resetSession;
+  const changed = useChangedSettings({ settings, recent: recentSettings, page, hidden: features.hiddenPages, available });
   useEffect(() => {
     rememberAboutPage(category);
   }, [category]);
@@ -95,7 +101,7 @@ export function SettingsWindow() {
     onInitialCategory: applyInitialCategory,
   });
 
-  useFoundRow(activeLayout.isExternalActive ? externalFound : null, category, stageRef);
+  useFoundRow(activeLayout.isExternalActive ? found : null, category, stageRef);
 
   const focusRequestedSection = useCallback(() => {
     const request = takeFocusRequest();
@@ -182,7 +188,7 @@ export function SettingsWindow() {
     if (!target) return;
     hasExplicitFocusRef.current = true;
     setCategory(target);
-    setExternalFound({ page: target, title, at: Date.now() });
+    setFound({ page: target, title, at: Date.now() });
   }, []);
   useSettingsWindowKeys();
 
@@ -211,6 +217,8 @@ export function SettingsWindow() {
       ? <ResetAppearanceButton onReset={resetAppearance} />
       : category === "appearance"
       ? <ResetAppearanceButton layout onReset={() => setSettings((current) => withLayoutFrom(current, DEFAULT_SETTINGS))} />
+      : category === "overview"
+      ? <ChangedSettingsButton count={changed.value.fields.length} onOpen={() => setCategory("changed")} />
       : category === "pluginsV3"
       ? <PluginPageActions onOpenPage={setCategory} />
       : category === "pluginMarket"
@@ -222,42 +230,45 @@ export function SettingsWindow() {
   );
 
   const content = (
-    <>
-      <SettingsLayoutGuardBanner
-        crash={activeLayout.crashNotice}
-        escaped={activeLayout.escapedNotice}
-        onDisablePlugin={activeLayout.disableCrashedPlugin}
-        onOpenMonitor={() => changeCategory("pluginDiagnostics")}
-        onDismiss={activeLayout.dismissGuardNotice}
-      />
-      <RecentCrashBanner />
-      {offFeature && (
-        <FeatureOffPage
-          feature={offFeature}
-          onEnable={() => features.switches[offFeature].set(true)}
-          onOpenOverview={() => changeCategory("overview")}
+    <ChangedSettingsContext.Provider value={changed.value}>
+      <ChangedRowsContext.Provider value={changed.rows}>
+        <SettingsLayoutGuardBanner
+          crash={activeLayout.crashNotice}
+          escaped={activeLayout.escapedNotice}
+          onDisablePlugin={activeLayout.disableCrashedPlugin}
+          onOpenMonitor={() => changeCategory("pluginDiagnostics")}
+          onDismiss={activeLayout.dismissGuardNotice}
         />
-      )}
-      <Suspense fallback={null}>
-        <SlotView
-          slot={categorySlot}
-          props={{
-            settings,
-            locale,
-            unsupported,
-            features: features.switches,
-            presets,
-            layoutSwitch: activeLayout.activeId === "classic" ? layoutSwitch : null,
-            onLocaleChange: setLocale,
-            onSettingsChange: setSettings,
-            onOpenPage: changeCategory,
-            onShowPage: setCategory,
-            onOpenShortcuts: openShortcuts,
-          }}
-          select={(items) => items.filter((item) => item.id === page)}
-        />
-      </Suspense>
-    </>
+        <RecentCrashBanner />
+        {offFeature && (
+          <FeatureOffPage
+            feature={offFeature}
+            onEnable={() => features.switches[offFeature].set(true)}
+            onOpenOverview={() => changeCategory("overview")}
+          />
+        )}
+        <Suspense fallback={null}>
+          <SlotView
+            slot={categorySlot}
+            props={{
+              settings,
+              locale,
+              unsupported,
+              features: features.switches,
+              presets,
+              layoutSwitch: activeLayout.activeId === "classic" ? layoutSwitch : null,
+              onLocaleChange: setLocale,
+              onSettingsChange: setSettings,
+              onOpenPage: changeCategory,
+              onShowPage: setCategory,
+              onOpenRow: focusRow,
+              onOpenShortcuts: openShortcuts,
+            }}
+            select={(items) => items.filter((item) => item.id === page)}
+          />
+        </Suspense>
+      </ChangedRowsContext.Provider>
+    </ChangedSettingsContext.Provider>
   );
 
   const windowControls = isMacOS ? null : <WindowControls style="windows" />;
@@ -270,11 +281,12 @@ export function SettingsWindow() {
       hidden: features.hiddenPages,
       whatsNew: whatsNew.view,
       motion: switchMotion,
+      found,
       switches: features.switches,
       available,
       onSettingsChange: changeSettings,
     }),
-    [available, changeSettings, features.hiddenPages, features.switches, settings, switchMotion, whatsNew.view],
+    [available, changeSettings, features.hiddenPages, features.switches, found, settings, switchMotion, whatsNew.view],
   );
 
   const layoutProps = useSettingsLayoutProps({

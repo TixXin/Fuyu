@@ -9,14 +9,20 @@ import { ensureCustomFontLoaded, getLoadedCustomFontIds, isCustomFontLoaded, sub
 import { islandInkRgb, notchLook, surfaceThemeColors } from "../../lib/theme/themeMode";
 import { isLightIsland } from "../../utils/color";
 import type { IslandSettings } from "../../lib/settings/types";
+import { PreviewSpot, type IslandSpot, type IslandSpots } from "./PreviewSpot";
 import "./IslandPreview.css";
 
-export function IslandPreview({ settings, compact = false, notch = false }: {
+const COLLAPSED_SPOTS: readonly IslandSpot[] = ["light", "left", "text", "right", "notch", "bar", "leftDock", "rightDock"];
+const EXPANDED_SPOTS: readonly IslandSpot[] = ["panel", "tabs"];
+
+export function IslandPreview({ settings, compact = false, notch = false, spots }: {
   settings: IslandSettings;
   compact?: boolean;
   notch?: boolean;
+  spots?: IslandSpots;
 }) {
   const text = useTranslation().settings.appearance.preview;
+  const [pointed, setPointed] = useState<IslandSpot | null>(null);
   const [, setFontVersion] = useState(0);
   useEffect(() => subscribeLoadedCustomFonts(() => setFontVersion((value) => value + 1)), []);
   useEffect(() => {
@@ -53,27 +59,42 @@ export function IslandPreview({ settings, compact = false, notch = false }: {
   const collapsedClass = notch ? "island-preview__island island-preview__island--collapsed island-preview__island--notch" : `${islandClass} island-preview__island--collapsed`;
   const expandedClass = `${islandClass} island-preview__island--expanded${notch && !isLightIsland(panelLook.islandBackgroundColor) ? " island-preview__island--under-notch" : ""}`;
 
+  const spot = { spots: compact ? undefined : spots, onPoint: setPointed };
+  const hint = (parts: readonly IslandSpot[]) => {
+    if (!spot.spots) return null;
+    const on = pointed !== null && parts.includes(pointed);
+    return <span className={`preview-spot__name${on ? " preview-spot__name--on" : ""}`} aria-hidden="true">{on ? spot.spots.labels[pointed] : spot.spots.hint}</span>;
+  };
+
   return (
     <figure
-      className={`island-preview island-preview--font-${settings.fontFamily}${compact ? " island-preview--compact" : ""}${paused ? " island-preview--glass-paused" : ""}`}
+      className={`island-preview island-preview--font-${settings.fontFamily}${compact ? " island-preview--compact" : ""}${spot.spots ? " island-preview--spots" : ""}${paused ? " island-preview--glass-paused" : ""}`}
       style={style}
       aria-label={text.label}
     >
       <div className="island-preview__desktop">
+        {spot.spots ? <PreviewSpot id="bar" {...spot} /> : null}
         <div className={collapsedClass} style={collapsedStyle}>
           {glass && !notch && <GlassLayers rim={settings.glassRim} />}
-          <span className="island-preview__pulse" />
-          <img className="island-preview__provider" src={claudeCodeIcon} alt="" draggable={false} />
-          {settings.showCollapsedText && !notch && <span className="island-preview__task">{text.sessions.needs.title}</span>}
-          <span className="island-preview__ring">1</span>
+          <PreviewSpot id="light" {...spot}><span className="island-preview__pulse" /></PreviewSpot>
+          <PreviewSpot id="left" {...spot}><img className="island-preview__provider" src={claudeCodeIcon} alt="" draggable={false} /></PreviewSpot>
+          {settings.showCollapsedText && !notch && <PreviewSpot id="text" {...spot}><span className="island-preview__task">{text.sessions.needs.title}</span></PreviewSpot>}
+          {notch ? <PreviewSpot id="notch" {...spot} /> : null}
+          <PreviewSpot id="right" {...spot}><span className="island-preview__ring">1</span></PreviewSpot>
         </div>
+        {spot.spots ? <PreviewSpot id="leftDock" {...spot} /> : null}
+        {spot.spots ? <PreviewSpot id="rightDock" {...spot} /> : null}
+        {hint(COLLAPSED_SPOTS)}
         {compact ? null : <figcaption className="island-preview__caption">{text.collapsed}</figcaption>}
       </div>
       {compact ? null : <div className="island-preview__desktop">
         <div className={expandedClass} style={expandedStyle}>
           {glass && <GlassLayers rim={settings.glassRim} />}
           <AgentPagePreview />
+          {spot.spots ? <PreviewSpot id="panel" {...spot} /> : null}
+          {spot.spots ? <PreviewSpot id="tabs" {...spot} /> : null}
         </div>
+        {hint(EXPANDED_SPOTS)}
         <figcaption className="island-preview__caption">{text.expanded}</figcaption>
       </div>}
     </figure>

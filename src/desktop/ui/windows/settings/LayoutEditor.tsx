@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
@@ -22,8 +22,10 @@ export function LayoutEditor({
   titleAction,
   entering,
   motion,
+  found,
   children,
   onCategoryChange,
+  onRowOpen,
 }: {
   category: SettingsCategory;
   hidden?: ReadonlySet<SettingsCategory>;
@@ -31,14 +33,15 @@ export function LayoutEditor({
   titleAction?: ReactNode;
   entering?: boolean;
   motion: SettingsSwitchMotion;
+  found: FoundRow | null;
   children: ReactNode;
   onCategoryChange: (category: SettingsCategory) => void;
+  onRowOpen: (page: SettingsCategory, title: string) => void;
 }) {
   const t = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
   const layout = useRef<HTMLDivElement>(null);
-  const skipSwitch = useSettingsPageSwitch(category, layout, panel, motion);
-  const [found, setFound] = useState<FoundRow | null>(null);
+  useSettingsPageSwitch(category, layout, panel, motion, found);
   useFoundRow(found, category, panel);
   const parent = parentOf(category);
   const pageTitle = (page: SettingsCategory) => {
@@ -57,11 +60,7 @@ export function LayoutEditor({
           hidden={hidden}
           whatsNew={whatsNew}
           onCategoryChange={onCategoryChange}
-          onRowOpen={(page, title) => {
-            skipSwitch();
-            onCategoryChange(page);
-            setFound({ page, title, at: Date.now() });
-          }}
+          onRowOpen={onRowOpen}
         />
       </div>
 

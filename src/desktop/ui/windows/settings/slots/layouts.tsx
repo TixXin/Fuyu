@@ -14,8 +14,10 @@ function ClassicBuiltinLayout(props: SettingsLayoutProps) {
       whatsNew={builtin.whatsNew}
       entering={props.env.entering}
       motion={builtin.motion}
+      found={builtin.found}
       titleAction={props.titleAction}
       onCategoryChange={props.onSelectCategory}
+      onRowOpen={props.onFocusRow}
     >
       {props.children}
     </LayoutEditor>
@@ -32,11 +34,13 @@ function IslandBuiltinLayout(props: SettingsLayoutProps) {
       titleAction={props.titleAction}
       entering={props.env.entering}
       motion={builtin.motion}
+      found={builtin.found}
       settings={builtin.settings}
       switches={builtin.switches}
       available={builtin.available}
       layoutSwitch={props.layoutSwitch}
       onCategoryChange={props.onSelectCategory}
+      onRowOpen={props.onFocusRow}
       onSettingsChange={builtin.onSettingsChange}
     >
       {props.children}

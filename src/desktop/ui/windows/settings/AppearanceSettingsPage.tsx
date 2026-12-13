@@ -4,6 +4,7 @@ import { PositionSettingsSection } from "./sections/PositionSettingsSection";
 import type { IslandSettings } from "../../lib/settings/types";
 import { requestIslandPositionReset, requestPanelPreview } from "./storage";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
+import type { SettingsPageProps } from "./slots/categorySlot";
 import { settingsSections } from "./slots/sectionSlot";
 
 export type AppearanceTab = "appearance";
@@ -39,10 +40,10 @@ const sections = settingsSections<AppearanceSectionProps, AppearanceTab>();
 sections.add({ id: "appearance.position", category: "appearance", order: 5, component: PositionSection });
 sections.add({ id: "appearance.size", category: "appearance", order: 10, component: SizeSection });
 
-export function AppearanceSettingsPage({ tab, ...props }: AppearanceSectionProps & { tab: AppearanceTab }) {
+export function AppearanceSettingsPage({ tab, onOpenRow, ...props }: AppearanceSectionProps & { tab: AppearanceTab; onOpenRow?: SettingsPageProps["onOpenRow"] }) {
   return (
     <>
-      <StickyIslandPreview settings={props.settings} />
+      <StickyIslandPreview settings={props.settings} onOpenRow={onOpenRow} />
       <SlotView slot={sections} group={tab} props={props} />
     </>
   );

@@ -1,0 +1,140 @@
+.island-preview--spots .island-preview__island {
+  position: relative;
+  z-index: 1;
+}
+
+.preview-spot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.preview-spot::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+  border-radius: 8px;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
+}
+
+.preview-spot:hover::after,
+.preview-spot:focus-visible::after {
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.preview-spot--light::after {
+  inset-inline-start: -12px;
+}
+
+.preview-spot--text {
+  flex: 1;
+}
+
+.preview-spot--right {
+  margin-inline-start: auto;
+}
+
+.preview-spot--right::after {
+  inset-inline-end: -10px;
+}
+
+.preview-spot--notch {
+  align-self: stretch;
+  flex: 1;
+}
+
+.preview-spot--notch::after {
+  inset: 0;
+}
+
+.preview-spot--bar,
+.preview-spot--panel {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.preview-spot--bar::after,
+.preview-spot--panel::after {
+  inset: 0;
+  border-radius: inherit;
+}
+
+.preview-spot--tabs {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34%;
+  height: calc(52 * var(--u));
+}
+
+.preview-spot--tabs::after {
+  inset: 3px 0 0 3px;
+}
+
+.preview-spot--leftDock,
+.preview-spot--rightDock {
+  position: absolute;
+  top: 34%;
+  width: 14px;
+  height: 64px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.preview-spot--leftDock {
+  left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.preview-spot--rightDock {
+  right: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+.preview-spot--leftDock::after,
+.preview-spot--rightDock::after {
+  border-radius: inherit;
+}
+
+.preview-spot--leftDock::after {
+  inset: 0 -12px 0 0;
+}
+
+.preview-spot--rightDock::after {
+  inset: 0 0 0 -12px;
+}
+
+.preview-spot__name {
+  position: absolute;
+  bottom: 8px;
+  left: 10px;
+  max-width: calc(100% - 90px);
+  padding: 2px 8px;
+  overflow: hidden;
+  color: var(--color-white);
+  background: rgba(0, 0, 0, 0.36);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.preview-spot__name--on {
+  background: rgba(0, 0, 0, 0.62);
+}

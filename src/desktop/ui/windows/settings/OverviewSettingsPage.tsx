@@ -1,25 +1,22 @@
 import { useId, useState } from "react";
-import { ArrowUpRight, ChevronRight, Keyboard, Languages, Palette, Power, SlidersHorizontal, Sparkles, SunMoon, type LucideIcon } from "lucide-react";
-import { SettingsChoice } from "../../components/settings/SettingsChoice";
-import { SettingsSelect } from "../../components/settings/SettingsSelect";
+import { ArrowUpRight, ChevronRight, Keyboard, Palette, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
-import { THEME_MODES } from "../../lib/theme/themeMode";
-import type { IslandSettings, ThemeMode } from "../../lib/settings/types";
-import { LOCALE_CODES, LOCALE_LABELS, isLocaleCode, useTranslation, type LocaleCode } from "../../i18n";
-import { isMacOS, useDevBuild, type PlatformFeature } from "../../lib/platform";
+import type { IslandSettings } from "../../lib/settings/types";
+import { useTranslation, type LocaleCode } from "../../i18n";
+import type { PlatformFeature } from "../../lib/platform";
 import { openOnboardingWindow } from "../onboarding/api";
 import { switchBuiltinPlugin } from "../../features/plugin-kernel/builtinSwitches";
 import { useBuiltinEnabled } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
-import { FEATURE_PAGES, isCategoryAvailable, SETTINGS_FEATURES, type SettingsFeature, type SettingsLink } from "./categories";
-import { categorySlot } from "./slots/categorySlot";
+import { FEATURE_PAGES, isCategoryAvailable, SETTINGS_FEATURES, type SettingsCategory, type SettingsFeature, type SettingsLink } from "./categories";
+import { HomeQuick } from "./home/HomeQuick";
+import { HomeRecent } from "./home/HomeRecent";
+import { HomeSearch } from "./home/HomeSearch";
+import { categorySlot, type SettingsPageProps } from "./slots/categorySlot";
 import { OverviewStage, type StageFeature } from "./OverviewStage";
 import { CATEGORY_ICONS } from "./SettingsSidebar";
 import type { FeatureSwitch, FeatureSwitches } from "./useFeatureSwitches";
-import { useLaunchAtStartup } from "./useLaunchAtStartup";
 import "./OverviewSettingsPage.css";
-
-const LOCALE_OPTIONS = LOCALE_CODES.map((code) => ({ value: code, label: LOCALE_LABELS[code] }));
 
 export function OverviewSettingsPage({
   settings,
@@ -29,21 +26,21 @@ export function OverviewSettingsPage({
   onLocaleChange,
   onSettingsChange,
   onOpenPage,
+  onOpenRow,
 }: {
   settings: IslandSettings;
   locale: LocaleCode;
   features: FeatureSwitches;
   unsupported: ReadonlySet<PlatformFeature>;
   onLocaleChange: (locale: LocaleCode) => void;
-  onSettingsChange: (settings: IslandSettings) => void;
+  onSettingsChange: SettingsPageProps["onSettingsChange"];
   onOpenPage: (page: SettingsLink) => void;
+  onOpenRow: (page: SettingsCategory, title: string) => void;
 }) {
   const t = useTranslation();
   const text = t.settings.overview;
-  const [launchAtStartup, updateLaunchAtStartup] = useLaunchAtStartup();
   const [spot, setSpot] = useState<StageFeature | null>(null);
-  const launchId = useId();
-  const devBuild = useDevBuild();
+  const [query, setQuery] = useState("");
   useSlotEntries(categorySlot);
   const offered = SETTINGS_FEATURES.filter((feature) => isCategoryAvailable(FEATURE_PAGES[feature][0], unsupported));
   const timerOn = useBuiltinEnabled("timer");
@@ -68,42 +65,16 @@ export function OverviewSettingsPage({
     [Sparkles, text.guide, text.guideHint, openOnboardingWindow],
   ];
 
+  const change = (patch: Partial<IslandSettings>) => onSettingsChange((current) => ({ ...current, ...patch }));
+  const search = <HomeSearch query={query} settings={settings} onQueryChange={setQuery} onChange={change} onOpenPage={onOpenPage} onOpenRow={onOpenRow} />;
+  if (query.trim() !== "") return <div className="settings-overview" data-search="off">{search}</div>;
+
   return (
     <div className="settings-overview" data-search="off">
+      {search}
+      <HomeQuick settings={settings} locale={locale} onLocaleChange={onLocaleChange} onChange={change} />
+      <HomeRecent settings={settings} onChange={change} onOpenRow={onOpenRow} />
       <OverviewStage settings={settings} spot={spot} playing={playing} onCount={onTotal} />
-
-      <section className="settings-group">
-        <div className="settings-group__header">
-          <h2 className="settings-group__title">{text.basicsTitle}</h2>
-        </div>
-        <div className="settings-overview__quick">
-          <div className="settings-overview__tile" title={text.toneHint}>
-            <span className="settings-overview__tile-label"><SunMoon size={15} strokeWidth={1.9} aria-hidden="true" />{text.tone}</span>
-            <SettingsChoice<ThemeMode>
-              value={settings.themeMode}
-              ariaLabel={text.tone}
-              options={THEME_MODES.map((mode) => ({ value: mode, label: t.settings.colors.modes[mode] }))}
-              onChange={(themeMode) => onSettingsChange({ ...settings, themeMode })}
-            />
-          </div>
-          <div className="settings-overview__tile">
-            <span className="settings-overview__tile-label"><Languages size={15} strokeWidth={1.9} aria-hidden="true" />{t.settings.language.label}</span>
-            <SettingsSelect
-              value={locale}
-              options={LOCALE_OPTIONS}
-              ariaLabel={t.settings.language.label}
-              onChange={(value) => {
-                if (isLocaleCode(value)) onLocaleChange(value);
-              }}
-            />
-          </div>
-          <div className="settings-overview__tile" title={devBuild ? t.settings.devBuild.launchAtStartupOff : undefined}>
-            <label className="settings-overview__tile-label" htmlFor={launchId}><Power size={15} strokeWidth={1.9} aria-hidden="true" />{isMacOS ? t.settings.layout.launchAtStartupMac : t.settings.layout.launchAtStartup}</label>
-            <SettingsSwitch id={launchId} checked={launchAtStartup} disabled={devBuild} onChange={updateLaunchAtStartup} />
-            {devBuild && <span className="settings-overview__tile-note">{text.launchDevOff}</span>}
-          </div>
-        </div>
-      </section>
 
       <section className="settings-group">
         <div className="settings-group__header">

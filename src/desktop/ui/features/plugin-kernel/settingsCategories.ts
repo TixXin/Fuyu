@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListTodo, MemoryStick, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
+import { Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListRestart, ListTodo, MemoryStick, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
 import type { PlatformFeature } from "../../lib/platform.ts";
 import { defineSlot, type SettingsCategoryMeta } from "./slots.ts";
 
@@ -16,6 +16,7 @@ const supports = (feature: PlatformFeature) => ({ unsupported }: CategoryContext
 
 export const BUILTIN_CATEGORIES = [
   { id: "overview", icon: Compass, group: null },
+  { id: "changed", icon: ListRestart, parent: "overview" },
   { id: "general", icon: SlidersHorizontal, group: "basics", tabs: ["general", "generalData", "generalSync", "generalApi"] },
   { id: "generalData", icon: SlidersHorizontal },
   { id: "generalSync", icon: FolderSync, aliases: ["sync"] },

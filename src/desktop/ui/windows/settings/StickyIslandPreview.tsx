@@ -1,20 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import { IslandPreview } from "../../components/island-preview/IslandPreview";
+import type { IslandSpots } from "../../components/island-preview/PreviewSpot";
+import { useTranslation } from "../../i18n";
 import type { IslandSettings } from "../../lib/settings/types";
+import { spotTarget } from "./islandSpots";
+import type { SettingsPageProps } from "./slots/categorySlot";
 import { useIslandNotchShown } from "./useIslandNotchShown";
 import "./StickyIslandPreview.css";
 
 export function StickyIslandPreview({
   settings,
   compact = false,
+  onOpenRow,
 }: {
   settings: IslandSettings;
   compact?: boolean;
+  onOpenRow?: SettingsPageProps["onOpenRow"];
 }) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
   const [sentinelHeight, setSentinelHeight] = useState(0);
   const notch = useIslandNotchShown();
+  const s = useTranslation().settings;
+  const text = s.appearance.preview;
+  const spots: IslandSpots | undefined = onOpenRow && {
+    labels: text.spots,
+    hint: text.spotHint,
+    onPick: (spot) => {
+      const { page, title } = spotTarget(spot, s);
+      onOpenRow(page, title ?? "");
+    },
+  };
 
   useEffect(() => {
     if (compact) {
@@ -57,7 +73,7 @@ export function StickyIslandPreview({
         className="sticky-island-preview__sentinel"
         style={collapseSentinel ? { height: `${sentinelHeight}px` } : undefined}
       >
-        {collapseSentinel ? null : <IslandPreview settings={settings} notch={notch} />}
+        {collapseSentinel ? null : <IslandPreview settings={settings} notch={notch} spots={spots} />}
       </div>
       {stuck ? (
         <div className="sticky-island-preview__bar" data-search="off">

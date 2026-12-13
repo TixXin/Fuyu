@@ -26,7 +26,7 @@ import "./IslandFirstLayout.css";
 
 const NOTHING: ReadonlySet<SettingsCategory> = new Set();
 
-export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, entering, motion, settings, switches, available, layoutSwitch, children, onCategoryChange, onSettingsChange }: {
+export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, entering, motion, settings, switches, available, layoutSwitch, found, children, onCategoryChange, onRowOpen, onSettingsChange }: {
   category: SettingsCategory;
   hidden: ReadonlySet<SettingsCategory>;
   whatsNew?: SettingsWhatsNewView;
@@ -37,16 +37,17 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
   switches: FeatureSwitches;
   available: (page: SettingsCategory) => boolean;
   layoutSwitch: ReactNode;
+  found: FoundRow | null;
   children: ReactNode;
   onCategoryChange: (category: SettingsCategory) => void;
+  onRowOpen: (page: SettingsCategory, title: string) => void;
   onSettingsChange: (patch: Partial<IslandSettings>) => void;
 }) {
   const s = useTranslation().settings;
   const text = s.islandFirst;
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const skipSwitch = useSettingsPageSwitch(category, root, panel, motion);
-  const [found, setFound] = useState<FoundRow | null>(null);
+  useSettingsPageSwitch(category, root, panel, motion, found);
   useFoundRow(found, category, panel);
   const [overviewAt, setOverviewAt] = useState<SettingsCategory | null>(null);
   const featuresOverview = overviewAt === category;
@@ -160,9 +161,8 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
           <SearchBox
             available={available}
             onOpen={(next, title) => {
-              skipSwitch();
-              go(next);
-              setFound({ page: next, title, at: Date.now() });
+              setOverviewAt(null);
+              onRowOpen(next, title);
             }}
           />
           {layoutSwitch}

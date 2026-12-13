@@ -14,6 +14,7 @@ import type { IslandSettings } from "../../lib/settings/types";
 import type { useSettingPresets } from "../../lib/settings/useSettingPresets";
 import { requestPanelPreview } from "./storage";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
+import type { SettingsPageProps } from "./slots/categorySlot";
 import { settingsSections } from "./slots/sectionSlot";
 
 export type ThemeTab = "theme" | "themeStyle";
@@ -96,11 +97,13 @@ export function ThemeSettingsPage({
   settings,
   presets,
   onSettingsChange,
+  onOpenRow,
 }: {
   tab: ThemeTab;
   settings: IslandSettings;
   presets: ReturnType<typeof useSettingPresets>;
   onSettingsChange: (settings: IslandSettings) => void;
+  onOpenRow?: SettingsPageProps["onOpenRow"];
 }) {
   const systemDark = useSystemDark();
   const [editing, setEditing] = useState<ThemeTone | null>(null);
@@ -109,7 +112,7 @@ export function ThemeSettingsPage({
   const props = { settings, presets, onSettingsChange, tone, shown, onEditingChange: setEditing };
   return (
     <>
-      <StickyIslandPreview settings={shown} />
+      <StickyIslandPreview settings={shown} onOpenRow={onOpenRow} />
       <SlotView slot={sections} group={tab} props={props} />
     </>
   );

@@ -6,7 +6,8 @@ import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/settings/index.t
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TOP_TABS, alertsOf, cardOf, pagesOf, regionOf, tabOf } from "../../../src/desktop/ui/windows/settings/island-first/groups.ts";
 import { QUICK_ITEMS, quickItemsOn } from "../../../src/desktop/ui/windows/settings/island-first/quickSettings.ts";
-import { searchSettingsRows, wordVariants } from "../../../src/desktop/ui/windows/settings/island-first/search.ts";
+import { searchSettingsRows } from "../../../src/desktop/ui/windows/settings/island-first/search.ts";
+import { wordVariants } from "../../../src/desktop/ui/windows/settings/searchMatch.ts";
 import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, isValidSettingsLayoutId, normalizeSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage.ts";
 import { isEscapeLayoutShortcut, layoutDefaultSize, layoutIdOf, resolveActiveLayout, shouldWaitForExternalLayout } from "../../../src/desktop/ui/windows/settings/layoutModel.ts";
 import { WIDE_SETTINGS_PAGES, pageWidthOf } from "../../../src/desktop/ui/windows/settings/pageWidth.ts";

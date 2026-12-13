@@ -5,6 +5,15 @@ export type SettingsOverviewText = {
   demo: Record<"todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "behaviorAlerts" | "agents" | "messages", string>;
   featuresOn: (on: number, all: number) => string;
   basicsTitle: string;
+  recentTitle: string;
+  noticeTile: string;
+  search: {
+    placeholder: string;
+    pages: string;
+    more: (count: number) => string;
+    featureOff: string;
+    empty: string;
+  };
   tone: string;
   toneHint: string;
   launchDevOff: string;
@@ -44,6 +53,15 @@ export const zhCN: SettingsOverviewText = {
   },
   featuresOn: (on, all) => `已开 ${on} / ${all}`,
   basicsTitle: "常用",
+  recentTitle: "最近改过",
+  noticeTile: "消息提示方式",
+  search: {
+    placeholder: "想改什么？搜设置，拼音首字母也行",
+    pages: "页面",
+    more: (count) => `还有 ${count} 条`,
+    featureOff: "功能没开",
+    empty: "没找到，换个说法试试。",
+  },
   tone: "深色或浅色",
   toneHint: "跟随系统时，系统切换深浅色，岛也跟着换。",
   launchDevOff: "开发版不改这项，请在正式版里设置",
@@ -95,6 +113,15 @@ export const en: SettingsOverviewText = {
   },
   featuresOn: (on, all) => `${on} of ${all} on`,
   basicsTitle: "Common",
+  recentTitle: "Recently changed",
+  noticeTile: "Show messages as",
+  search: {
+    placeholder: "What would you like to change?",
+    pages: "Pages",
+    more: (count) => `${count} more`,
+    featureOff: "Feature is off",
+    empty: "Nothing found. Try another word.",
+  },
   tone: "Dark or light",
   toneHint: "With System, the island switches when your system does.",
   launchDevOff: "Dev build: set this in the installed app",

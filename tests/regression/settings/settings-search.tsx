@@ -6,7 +6,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
-import { isSearchIndexLoaded } from "../../../src/desktop/ui/windows/settings/SettingsSidebar";
+import { isSearchIndexLoaded } from "../../../src/desktop/ui/windows/settings/searchEntries";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import searchIndex from "../../../src/desktop/ui/windows/settings/searchIndex.json";
