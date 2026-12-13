@@ -50,8 +50,7 @@ struct TrayMenu {
 
 pub(crate) fn island_visible(app: &AppHandle) -> bool {
     island::main_window(app)
-        .and_then(|window| window.is_visible().map_err(|error| error.to_string()))
-        .unwrap_or(true)
+        .is_ok_and(|window| window.is_visible().unwrap_or(true))
 }
 
 fn next_shown_state(
@@ -99,7 +98,11 @@ pub(crate) fn refresh_now(app: &AppHandle) {
 }
 
 fn run_toggle(app: &AppHandle, from_card: bool) {
-    let result = match plan_toggle(island_visible(app), from_card) {
+    let step = plan_toggle(island_visible(app), from_card);
+    if step != ToggleStep::Hide {
+        island::lifecycle::keep();
+    }
+    let result = match step {
         ToggleStep::Hide => {
             island::hide_island(app);
             Ok(())
@@ -144,7 +147,10 @@ pub(crate) fn set_native_commands(app: &AppHandle, commands: &[crate::tray_menu:
 
 pub(crate) fn pop_up_native_menu(app: &AppHandle) {
     let Some(menu) = app.try_state::<TrayMenu>() else { return };
-    let Ok(window) = island::main_window(app) else { return };
+    let Some(window) = island::main_window(app).ok().or_else(|| app.webview_windows().into_values().next()) else {
+        eprintln!("could not show the tray menu: no window is open");
+        return;
+    };
     if let Err(error) = menu.menu.popup(window.as_ref().window()) {
         eprintln!("failed to show the tray menu: {error}");
     }

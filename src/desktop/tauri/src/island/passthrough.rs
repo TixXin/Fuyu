@@ -51,7 +51,7 @@ pub fn set_island_cursor_tracking(enabled: bool) {
     CURSOR_TRACKING.store(enabled, Ordering::Relaxed);
 }
 
-pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
+pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u64) {
     let _ = thread::Builder::new().name("island-passthrough".into()).spawn(move || {
         let mut ignoring_cursor = false;
         let mut hover = HoverReport::default();
@@ -63,7 +63,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
         let mut external_drag_guard = ExternalDragGuard::default();
         let mut linger = HoverLinger::default();
 
-        loop {
+        while super::lifecycle::alive(generation) {
             let visible = hwnd.map_or_else(|| window.is_visible().unwrap_or(true), win32::window::is_visible);
             if !visible {
                 dim_wake = DimWakeTracker::default();

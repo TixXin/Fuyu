@@ -25,6 +25,7 @@ mod geometry;
 mod hover_haptic;
 mod hover_linger;
 mod hover_report;
+pub(crate) mod lifecycle;
 pub(crate) mod layer;
 #[cfg_attr(target_os = "macos", path = "layer_hotkey_macos.rs")]
 mod layer_hotkey;
@@ -92,8 +93,6 @@ use state::{
 pub(crate) use geometry::apply_stage_geometry;
 #[cfg(debug_assertions)]
 pub(crate) use notch::set_dev_notch;
-pub(crate) use passthrough::start_cursor_passthrough_loop;
-pub(crate) use watch::start_window_watch;
 #[cfg(target_os = "macos")]
 pub(crate) use passthrough::hide_transient_hints;
 
@@ -343,6 +342,7 @@ pub fn set_island_interaction(
     if matches!(previous_state.mode, IslandMode::Expanded) != matches!(state.mode, IslandMode::Expanded) {
         taskbar::mode_changed(&window, state);
     }
+    lifecycle::mode_changed(&app, matches!(previous_state.mode, IslandMode::Expanded), matches!(state.mode, IslandMode::Expanded));
     if !state.is_dragging {
         focus::island_mode_synced(&window, matches!(state.mode, IslandMode::Expanded));
     }
@@ -495,7 +495,15 @@ pub fn minimize_island(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn show_ready_island(app: AppHandle) -> Result<(), String> {
-    show_island_without_focus(&app).inspect_err(|error| eprintln!("could not show the island at startup: {error}"))
+    show_island_without_focus(&app).inspect_err(|error| eprintln!("could not show the island at startup: {error}"))?;
+    if matches!(lifecycle::take_pending_reveal(), Some(entry::Reveal::Shortcut | entry::Reveal::Prepare)) {
+        reveal_for_shortcut(&app);
+    }
+    Ok(())
+}
+
+fn stop_position_animation() {
+    POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
 }
 
 pub(crate) fn show_island_without_focus(app: &AppHandle) -> Result<(), String> {
@@ -528,6 +536,10 @@ pub(crate) fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
 }
 
 pub(super) fn prepare_for_shortcut(app: &AppHandle) {
+    if main_window(app).is_err() {
+        lifecycle::open_later(app, entry::Reveal::Prepare);
+        return;
+    }
     USER_HIDDEN_ISLAND.store(false, Ordering::SeqCst);
     layer::bring_front(app);
     mutate_window_state(|state| {
@@ -544,6 +556,10 @@ pub(super) fn prepare_for_shortcut(app: &AppHandle) {
 }
 
 pub(crate) fn reveal_for_shortcut(app: &AppHandle) {
+    if main_window(app).is_err() {
+        lifecycle::open_later(app, entry::Reveal::Shortcut);
+        return;
+    }
     USER_HIDDEN_ISLAND.store(false, Ordering::SeqCst);
     if let Ok(window) = main_window(app) {
         crate::webview_memory::showing(&window);
@@ -554,6 +570,10 @@ pub(crate) fn reveal_for_shortcut(app: &AppHandle) {
 }
 
 pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
+    if main_window(app).is_err() {
+        lifecycle::open_later(app, entry::Reveal::Show);
+        return Ok(());
+    }
     USER_HIDDEN_ISLAND.store(false, Ordering::SeqCst);
     layer::bring_front(app);
     let window = main_window(app)?;

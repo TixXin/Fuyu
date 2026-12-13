@@ -53,6 +53,12 @@ fn update_rect(slot: &Mutex<Option<BannerRect>>, rect: Option<BannerRect>) -> bo
     had_popup
 }
 
+pub(super) fn forget() {
+    for slot in [&BANNER_RECT, &SIDE_BUBBLE_RECT, &OVERFLOW_RECT] {
+        update_rect(slot, None);
+    }
+}
+
 #[tauri::command]
 pub fn set_island_banner_rect(app: AppHandle, rect: Option<BannerRect>) {
     let had_popup = update_rect(&BANNER_RECT, rect);

@@ -100,6 +100,10 @@ impl WindowFrameCache {
     }
 }
 
+pub(super) fn forget_main_window() {
+    *WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner) = WindowFrameCache::new();
+}
+
 pub(crate) fn note_main_window_dirty() {
     WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).mark_dirty();
 }
@@ -241,7 +245,7 @@ fn emit_hover(window: &WebviewWindow, (inside, on_banner): (Option<bool>, Option
     }
 }
 
-pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
+pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u64) {
     window.on_window_event(|event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             note_main_window_dirty();
@@ -259,7 +263,7 @@ pub(crate) fn start_cursor_passthrough_loop(window: WebviewWindow) {
         let mut linger = HoverLinger::default();
         let mut hover_haptic = HoverHapticTracker::default();
 
-        loop {
+        while super::lifecycle::alive(generation) {
             let now = Instant::now();
             let frame = current_window_frame(&window, now);
             if frame.is_some_and(|frame| !frame.visible) {

@@ -283,32 +283,7 @@ pub fn run() {
                 coexist::init(app.handle());
             });
             startup_trace::measure("rust.setup", "island.main_window", || {
-                if let Ok(window) = island::main_window(app.handle()) {
-                    startup_trace::mark_window(island::WINDOW_LABEL, "created");
-                    #[cfg(target_os = "macos")]
-                    if let Err(error) = macos::island_panel::make_panel(&window) {
-                        eprintln!("failed to make the island a panel: {error}");
-                    }
-                    #[cfg(target_os = "macos")]
-                    macos::island_panel::refresh_top_space(&window);
-                    let stage = window.clone();
-                    let sized = app.handle().run_on_main_thread(move || {
-                        #[cfg(windows)]
-                        if let Err(error) = island::position_guard::install(&stage) {
-                            eprintln!("failed to guard island window position: {error}");
-                        }
-                        if let Err(error) = island::apply_stage_geometry(&stage, island::IslandWindowState::default(), false) {
-                            eprintln!("failed to size and position island window: {error}");
-                        }
-                    });
-                    if let Err(error) = sized {
-                        eprintln!("failed to size and position island window: {error}");
-                    }
-                    island::start_window_watch(window.clone());
-                    island::start_cursor_passthrough_loop(window);
-                    #[cfg(target_os = "macos")]
-                    island::space_switch::init(app.handle());
-                }
+                island::lifecycle::open_at_startup(app.handle());
             });
             startup_trace::measure("rust.setup", "todos.init", || {
                 if let Err(error) = todos::init(app.handle()) {
@@ -470,10 +445,12 @@ pub fn run() {
         .build(context)
         .map(|app| {
             app.run(|_app, event| match event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
                 tauri::RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == island::WINDOW_LABEL => {
                     kernel::outlet::refresh();
                     companion_windows::refresh();
                     system_levels::sync_native_osd();
+                    tray::refresh_now(_app);
                 }
                 tauri::RunEvent::Exit => {
                     startup_trace::shutdown();

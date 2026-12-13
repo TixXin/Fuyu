@@ -44,6 +44,7 @@ pub(crate) fn apply_saved(app: &AppHandle) {
 }
 
 pub(crate) fn reopen(app: &AppHandle) {
+    island::lifecycle::keep();
     let _ = island::show_island(app);
     if VISIBLE.load(Ordering::Relaxed) {
         return;

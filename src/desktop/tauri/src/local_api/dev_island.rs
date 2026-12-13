@@ -11,6 +11,7 @@ pub(super) const NOTCH: &str = "devIsland.notch";
 pub(super) const EDGE: &str = "devIsland.edge";
 pub(super) const MEDIA: &str = "devIsland.media";
 pub(super) const DEVICE_USE: &str = "devIsland.deviceUse";
+pub(super) const WINDOW: &str = "devIsland.window";
 
 pub(super) fn route(method: &str, segments: &[&str], body: &[u8]) -> Option<Result<ApiCall, ApiError>> {
     let call = |name: &'static str, params: Result<Value, ApiError>| {
@@ -26,7 +27,8 @@ pub(super) fn route(method: &str, segments: &[&str], body: &[u8]) -> Option<Resu
         ("DELETE", ["v1", "dev", "island", "media"]) => Some(call(MEDIA, Ok(Value::Null))),
         ("PUT", ["v1", "dev", "island", "device-use"]) => Some(call(DEVICE_USE, body_object(body))),
         ("DELETE", ["v1", "dev", "island", "device-use"]) => Some(call(DEVICE_USE, Ok(Value::Null))),
-        (_, ["v1", "dev", "island", "emit" | "action" | "notch" | "edge" | "media" | "device-use"]) => {
+        ("PUT", ["v1", "dev", "island", "window"]) => Some(call(WINDOW, body_object(body))),
+        (_, ["v1", "dev", "island", "emit" | "action" | "notch" | "edge" | "media" | "device-use" | "window"]) => {
             Some(Err(ApiError::new(405, "Method not allowed for this path.")))
         }
         _ => None,
@@ -45,6 +47,24 @@ pub(super) fn set_notch(app: &AppHandle, params: &Value) -> Result<Value, ApiErr
     };
     crate::island::set_dev_notch(app, size).map_err(|error| ApiError::new(503, error))?;
     Ok(json!({ "notch": size.map(|(width, height)| json!({ "width": width, "height": height })) }))
+}
+
+pub(super) fn set_window(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
+    let failed = |error: String| ApiError::new(503, error);
+    match params.get("open") {
+        None => {}
+        Some(Value::Bool(true)) => {
+            crate::island::lifecycle::keep();
+            crate::island::lifecycle::open(app).map_err(failed)?;
+        }
+        Some(Value::Bool(false)) => crate::island::lifecycle::close(app).map_err(failed)?,
+        Some(_) => return Err(ApiError::new(400, "\"open\" must be true or false.")),
+    }
+    Ok(json!({
+        "open": crate::island::entry::is_open(app),
+        "expanded": crate::island::is_expanded(),
+        "kept": crate::island::lifecycle::kept(),
+    }))
 }
 
 pub(super) fn set_edge(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {

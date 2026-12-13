@@ -72,17 +72,17 @@ fn inbox() -> MutexGuard<'static, Inbox> {
     INBOX.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn ensure(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window(WINDOW_LABEL)
-}
-
 pub(crate) fn is_open(app: &AppHandle) -> bool {
     app.get_webview_window(WINDOW_LABEL).is_some()
 }
 
 pub(crate) fn open<S: Serialize>(app: &AppHandle, reveal: Reveal, event: &str, payload: S) -> Result<(), String> {
     let payload = serde_json::to_value(payload).map_err(|error| error.to_string())?;
-    let present = ensure(app).is_some();
+    if !is_open(app) {
+        inbox().post(event, payload, false, Instant::now());
+        super::lifecycle::open_later(app, reveal);
+        return Ok(());
+    }
     match reveal {
         Reveal::AsIs => {}
         Reveal::Shortcut => super::reveal_for_shortcut(app),
@@ -92,7 +92,7 @@ pub(crate) fn open<S: Serialize>(app: &AppHandle, reveal: Reveal, event: &str, p
         }
     }
     crate::webview_memory::wake(app, WINDOW_LABEL);
-    let Some(payload) = inbox().post(event, payload, present, Instant::now()) else {
+    let Some(payload) = inbox().post(event, payload, true, Instant::now()) else {
         return Ok(());
     };
     app.emit_to(WINDOW_LABEL, event, payload).map_err(|error| error.to_string())

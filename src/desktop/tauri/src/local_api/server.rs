@@ -150,6 +150,8 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
         #[cfg(debug_assertions)]
         super::dev_island::NOTCH => super::dev_island::set_notch(app, &call.params),
         #[cfg(debug_assertions)]
+        super::dev_island::WINDOW => super::dev_island::set_window(app, &call.params),
+        #[cfg(debug_assertions)]
         super::dev_island::EDGE => super::dev_island::set_edge(app, &call.params),
         #[cfg(debug_assertions)]
         super::dev_island::MEDIA => super::dev_island::set_media(app, &call.params),
