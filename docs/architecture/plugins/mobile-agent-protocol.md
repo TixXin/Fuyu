@@ -37,7 +37,61 @@ Codex 的命令、改文件事件和调用之间没有共用的编号，只在�
 
 参数 `{ provider, sessionId, callId, maxBytes? }`，只读。返回 `{ provider, sessionId, callId, found, output, totalBytes, truncated }`。`toolResult.truncated` 为真时手机可以调它把整段取回来。手机桥按链路封顶：局域网 / Tailscale 最多 256 KB，中继最多 32 KB，手机要得再多也按这个给。电脑端从会话文件里按 `callId` 找最后一条结果，目前支持 Claude 和 Codex，找不到时 `found: false`。老版浮屿没有这个方法，调了会报错。
 
-手机会话页第二档（E113.6.1）用这些字段把每轮的工具调用收成一组，并按 `edit` 和 `added` / `removed` 汇总成改动卡（逐文件 +N −M，点开看每个文件的改动）；失败的改动不算。「取完整输出」按钮还没做。
+手机会话页第二档（E113.6.1）用这些字段把每轮的工具调用收成一组，并按 `edit` 和 `added` / `removed` 汇总成改动卡（逐文件 +N −M，点开看每个文件的改动）；失败的改动不算。手机端「看完整输出」按钮（E113.19.4）先查 `desktop.about` 的 `methods`，存在 `transcript.toolOutput` 时在截断的工具卡展开末尾显示按钮，缓存已取内容、按链路提示封顶上限，并用独立分段列表屏展示和复制大段输出。
+
+## 回复边写边显示：各代理增量能力与 `transcript.stream`
+
+### 各代理增量调研结论（2026-12-13）
+
+| 代理 | 会话记录文件是否增量落盘 | 依据（仓内代码 / 本机实测） | 能否给手机端流式增量 |
+|---|---|---|---|
+| Claude Code（`claudeCode`） | 否，按内容块整块落盘 | `locate.rs` `locate_claude` 读 `~/.claude/projects/<project>/<id>.jsonl`、`parsers.rs` `parse_claude_jsonl`。本机 Claude Code `2.1.341` 实测同一 `message.id` 会拆成多行（`thinking` / `tool_use` / `text` 各占一行，间隔约 0.3–1 s），但每块均生成完整后才追加，不含 `content_block_delta` 行 | **经 `claude-cli` 通道时可以**：本机 `claude --help` 确认支持 `--print --output-format stream-json --verbose --include-partial-messages`（`Include partial message chunks as they arrive`），改 `stdout` 为管道即可逐 token 读取增量；终端直连（tmux / WezTerm / VS Code）拿不到 stdout，退回「正在做什么」 |
+| Codex（`codex`） | 否，按整块事件落盘 | `locate.rs` `locate_codex` 读 `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`、`parsers.rs` `parse_codex_jsonl`。扫描本机 `codex-cli 0.173.0` 全部 rollout JSONL，仅出现 `response_item/(message\|reasoning\|custom_tool_call\|custom_tool_call_output)` 与 `event_msg/(task_started\|item_completed\|task_complete\|token_count)` 等整块记录，无 delta 行 | **文本逐字增量没查到**：本机 `codex exec resume --help` 仅提供 `--json`（无 `--include-partial-messages`）；二进制内 JSONL 外部事件为 `thread/turn/item.(started\|updated\|completed\|failed)`，`item.updated` 是否逐字吐 `agent_message` 文本未做远端请求实测（记为「没查到」）。若后续实测有文本更新可复用 `transcript.stream`，否则退回「正在做什么」 |
+| Antigravity（`antigravity`） | 否，整步完成后一次落盘 | `locate.rs` `locate_antigravity` 读 `brain/<id>/.system_generated/logs/transcript[_full].jsonl`、`parsers.rs` `parse_antigravity_jsonl`。本机抽样 `PLANNER_RESPONSE` 行均同时带完整 `content` / `thinking` / `tool_calls` 与最终 `input_tokens` / `output_tokens` 统计；属 GUI 会话（`control/l1.rs` `is_gui_session`） | **不能**，退回「正在做什么」 |
+| DeepSeek（`dsh`） | checkpoint 否；原始压缩流没查到 | `locate.rs` `locate_dsh` 与 `parsers.rs` `parse_dsh_checkpoint` 读 `~/.dsh/storages/session_projcache/sessions/<id>.json`（快照文件，`turnOutline.val.turns` 只存整轮 `{ prompt, response }`，`turnBoundary` 与 `contextTimeline.val.callNames` 记运行态和当前工具）。同目录 `sessions/<shard>/<id>/session.v[34].jsonl.zstd`（`dsh.rs` `LOGS`）为 zstd 压缩流且未接入转录，是否实时写 token 增量没查到 | **不能**（当前通道无增量），退回「正在做什么」 |
+| WorkBuddy（`workbuddy`） | 否，整条完成后落盘 | `locate.rs` `locate_workbuddy`、`parsers.rs` `parse_workbuddy_jsonl`、`workbuddy.rs` `parse_tail`。扫描本机 `~/.workbuddy/projects/` 全部 JSONL，仅见 `message/assistant/completed`（或中断时 `incomplete`）、`reasoning`、`function_call`、`function_call_result/completed`，无 delta 行；属 GUI 会话 | **不能**，退回「正在做什么」 |
+| Cursor（`cursor`） | 否，整条完成后落盘 | `locate.rs` `locate_cursor`、`parsers.rs` `parse_cursor_jsonl`、`cursor.rs` `parse_transcript`。扫描本机 `~/.cursor/projects/.../agent-transcripts/` 全部 JSONL，仅见完整 `user`、`assistant`（`text` / `tool_use`）与 `turn_ended` 行，无 delta 行；属 GUI 会话 | **不能**，退回「正在做什么」 |
+
+### 增量事件协议：`transcript.stream`（可选）
+
+在现有 `transcript.appended` 之外新增可选事件 `transcript.stream`（桌面服务层为 `agents.transcript/v1` 的 `stream` 事件、宿主事件 `agents.transcript.stream`），只转发给当前订阅了该 `(provider, sessionId)` 的手机。
+
+- **兼容性**：老手机未监听 `transcript.stream` 时直接忽略，只消费 `transcript.appended`；老电脑不发 `transcript.stream` 时，新手机不显示临时气泡，正常显示「正在做什么」和最终回复。
+- **载荷**：
+
+```ts
+interface TranscriptStreamEvent {
+  provider: string;
+  sessionId: string;
+  streamId: string;
+  phase: "delta" | "done" | "abort";
+  seq: number;
+  baseSeq?: number;
+  messageId?: string;
+  role?: "assistant";
+  text?: string;
+  thinking?: string;
+  mode?: "append" | "replace";
+  updatedAt?: number;
+}
+```
+
+- **顺序与模式**：`seq` 在同一 `streamId` 内严格递增（从 `1` 起），手机丢弃 `seq <= current.seq` 的乱序或重复事件。`phase: "delta"` 时，`mode` 默认 `"append"`（追加到当前缓冲），`"replace"` 表示整段替换当前缓冲；`phase: "done"` 表示生成结束、等待正式落盘消息接管；`phase: "abort"` 表示进程中止或被 `control.interrupt` 停掉，手机立刻收起临时气泡。
+- **节流**：电脑端按 `(provider, sessionId, streamId)` 合并缓冲，**每 100 ms 最多推送 1 次（每秒最多 10 次）**，单包正文上限 4 KB；`done` / `abort` 立即 flush 不等节流窗口。
+- **脱敏**：脱敏规则与 `agents.transcript/v1` 保持一致（`redact_secrets`）。电脑端须对内存里的**累计原文**脱敏后再发，避免密钥跨 token 边界被切开漏脱敏：若脱敏后前缀与上次已发一致，发 `mode: "append"` 增量；若新到的字符触发了前文打码，改发 `mode: "replace"` 覆盖整段已脱敏内容。
+- **去重与替换**：
+  - 同一会话同一时刻只保留一条最新 `streamId` 的临时气泡，创建时记录 `anchorSeq = max(当前已知最大正式 seq, baseSeq ?? 0)`。
+  - 收到 `transcript.appended`（或重连 `transcript.tail`）后，若存在 `messageId` 相同的正式消息，或存在 `seq > anchorSeq` 的助手正式消息且 `phase === "done"`（或正式正文与临时缓冲前缀一致），立即移除临时气泡并用正式消息接管；被接管的正式消息跳过手机端本地打字机补帧动画，避免重复播放。
+  - 会话 `light` 离开 `working` 后，若临时气泡处于 `done` 或超过 3 秒无新增量，自动清理不残留。
+- **断线重连**：手机断线立即丢弃内存中的临时气泡（电脑端不持久化流缓冲）；重连后照常先 `transcript.tail` 追齐正式消息再 `transcript.subscribe`，若电脑端仍在流式生成，下一次推送用 `mode: "replace"` 带上当前累计脱敏文本即可恢复显示。
+- **无增量代理兜底**：未收到 `transcript.stream` 且会话 `light === "working"` 时，手机端用已有 `working` 状态、`turnStartedAt`（回退到本轮首条消息时间戳）和本轮最近一个工具调用计算并显示「正在做什么」（当前工具名与已用时间），不编造正文或耗时。
+
+### 电脑端待补改动清单（待 `agent_status` 迁入 `fuyu-kernel` 后实施）
+
+1. `agent_status/transcript/mod.rs`（迁入 `fuyu-kernel` 后对应路径）：新增 `TranscriptStream` 结构、`HOST_STREAM_EVENT = "agents.transcript.stream"`，以及带累计原文 `redact_secrets`、100 ms 节流和订阅过滤的推送入口。
+2. `agent_status/control/l1.rs`：`build_claude_resume_args` 增加 `--output-format stream-json --verbose --include-partial-messages`；`spawn_cli_command` 对 `ClaudeCli`（及后续确认可用的 `CodexCli --json`）改为 `Stdio::piped()`，起读取线程解析 `content_block_delta`（`text_delta` / `thinking_delta`）与结束事件，并在 `control/interrupt.rs` 中止子进程时发 `phase: "abort"`。
+3. `packages/plugin-services/src/services/agentsTranscript.d.mts` 与桌面 `agents` 宿主转发：在 `AgentsTranscriptEvents` 补 `stream` 事件并透传 `agents.transcript.stream`。
+4. `plugins/v3/official/mobile-bridge/src/handlers.ts`（`forwardEvents`）：监听 `services.transcript.on("stream", ...)`，按 `fanout.devicesFor` 过滤后发出 `transcript.stream`。
 
 ## 发消息：`control.sendPrompt` 和离线排队
 

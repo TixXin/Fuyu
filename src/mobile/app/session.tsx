@@ -22,12 +22,15 @@ import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
+import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
 import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
+import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
 import { buildTurns, type TurnRow } from "../src/ui/session/turns.ts";
 import { useSessionLive } from "../src/ui/session/useSessionLive.ts";
 import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
+import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 
 type Params = { desktopId?: string; provider: string; sessionId: string; title?: string; light?: string };
 type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
@@ -47,7 +50,7 @@ export default function SessionScreen() {
   const online = link === "online";
   const about = useRpc<{ methods?: string[] }>("desktop.about", undefined, [], online, desktopId);
   const canFetchFull = supportsToolOutputMethod(about.data);
-  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(desktopId, provider, sessionId, online);
+  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(desktopId, provider, sessionId, online);
   const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const efforts = useMemo(() => effortChoices(caps), [caps]);
@@ -60,6 +63,9 @@ export default function SessionScreen() {
   const pinned = approvals.filter((item) => item.desktopId === desktopId && item.sessionId === sessionId);
   const rows = useMemo(() => (messages ? buildTurns(pairTools(messages), live.working).reverse() : []), [messages, live.working]);
   const firstSeq = useRef<number | null>(null);
+  useEffect(() => {
+    firstSeq.current = null;
+  }, [desktopId, provider, sessionId]);
   if (firstSeq.current === null && messages !== null) firstSeq.current = messages.reduce((top, item) => Math.max(top, item.seq), 0);
   const listRef = useRef<FlatList<TurnRow>>(null);
   const [away, setAway] = useState(false);
@@ -70,6 +76,21 @@ export default function SessionScreen() {
     if (count > seenCount.current && away) setFresh(true);
     seenCount.current = count;
   }, [count, away]);
+  const streamId = streamDraft?.streamId ?? null;
+  useEffect(() => {
+    if (streamId && away) setFresh(true);
+  }, [streamId, away]);
+  useEffect(() => {
+    if (!streamDraft || live.working) return undefined;
+    const now = Date.now();
+    if (shouldDropStaleDraft(streamDraft, false, now)) {
+      clearStreamDraft();
+      return undefined;
+    }
+    const waitMs = Math.max(50, STREAM_STALE_MS - (now - streamDraft.updatedAt));
+    const timer = setTimeout(clearStreamDraft, waitMs);
+    return () => clearTimeout(timer);
+  }, [streamDraft, live.working, clearStreamDraft]);
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const far = event.nativeEvent.contentOffset.y > JUMP_AFTER;
     if (far !== away) setAway(far);
@@ -153,24 +174,37 @@ export default function SessionScreen() {
               inverted
               data={rows}
               keyExtractor={(item) => item.id}
+              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
               renderItem={({ item }) =>
                 item.kind === "work" ? (
                   <WorkGroupCard group={item} />
                 ) : item.kind === "changes" ? (
                   <ChangesCard files={item.files} />
                 ) : (
-                  <MessageView message={item.message} fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity)} />
+                  <MessageView
+                    message={item.message}
+                    fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
+                  />
                 )
               }
               contentContainerStyle={styles.list}
               onScroll={onScroll}
               scrollEventThrottle={100}
               ListHeaderComponent={
-                pinned.length ? (
-                  <View style={styles.pinned}>
-                    {pinned.map((item) => (
-                      <ApprovalCard key={item.key} item={item} busy={deciding.has(item.key)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
-                    ))}
+                streamDraft || live.working || pinned.length ? (
+                  <View>
+                    {streamDraft ? (
+                      <StreamingBubble key={streamDraft.streamId} draft={streamDraft} />
+                    ) : (
+                      <WorkingStatusRow working={live.working} messages={messages} turnStartedAt={live.turnStartedAt} hasStreamDraft={false} />
+                    )}
+                    {pinned.length ? (
+                      <View style={styles.pinned}>
+                        {pinned.map((item) => (
+                          <ApprovalCard key={item.key} item={item} busy={deciding.has(item.key)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
+                        ))}
+                      </View>
+                    ) : null}
                   </View>
                 ) : undefined
               }
