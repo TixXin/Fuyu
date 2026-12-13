@@ -4,7 +4,7 @@
 
 ## 结论
 
-**现在不能上线。**两条 P0 已在走查期间修掉并复核通过；还剩 14 条 P1、24 条 P2，另外换网络、锁屏提醒、性能、稳定性、iPad、真机这几项还没有任何证据。
+**现在不能上线。**两条 P0 已在走查期间修掉并复核通过；还剩 15 条 P1、24 条 P2，另外换网络、锁屏提醒、性能、稳定性、iPad、真机这几项还没有任何证据。
 
 最该先修的五条：
 
@@ -131,6 +131,11 @@
 - 应该：上架要求 App 里能打开隐私政策；反馈和许可一起补上。
 - 改：`app/(tabs)/settings.tsx`。
 
+**L-41 · P1 · 会话页 · 归 .10（甲组；电脑端另开）· 看代码**
+- 现在：「加载更早」只能点一次，最多看到最近 200 条，之后按钮消失，也没说前面还有。2000 条的会话翻不到头。
+- 原因：手机点一次就记成「已展开」（`src/ui/session/useTranscript.ts:120-134`），一页 200 条（`src/core/transcriptSync.ts:7`）；手机桥和电脑端的一页上限也是 200，而且 `cursor` 只能往后取。
+- 应该：能一直往前翻。`transcript.tail` 加「取某条之前」的参数（`plugins/v3/official/mobile-bridge/src/handlers.ts:116`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/transcript/`），手机按页往前取；老版电脑没有这个参数时写明只能看最近 200 条。
+
 ### P2
 
 **L-17 · P2 · 会话页 · 归 .10（甲组）**点停止成功后没有任何反馈。应该显示「已发停止」直到状态变化。改 `app/session.tsx:129-137`、`src/ui/session/Composer.tsx`。
@@ -173,21 +178,21 @@
 
 **L-36 · P2 · 减弱动态效果 · 归 .11 · 看代码**弹层的滑入和淡入没跟随（水母、配对舞台、流式气泡已跟随）。改 `src/ui/InputSheet.tsx`、`desktop/ElementList.tsx`、`session/ChangesCard.tsx`、`session/RunOptions.tsx`、`home/PairStepsSheet.tsx`。
 
-**L-37 · P2 · 安卓扫码页 · 归 .10（丙组）**黑底上状态栏是深色字，时间和电量看不见。应该这一页用浅色状态栏。改 `app/scan.tsx`。在模拟器里 12-11 装的安卓发布版上看到；按现在的代码，这一页仍没设状态栏样式。截图 `android-scan`。
+**L-37 · P2 · 安卓扫码页 · 归 .10（丙组）**黑底上状态栏是深色字，时间和电量看不见。应该这一页用浅色状态栏。改 `app/scan.tsx`。在模拟器里 12-11 装的安卓发布版上看到（那台模拟器当时别的会话也在用，可能受干扰，安卓待重测）；按现在的代码，这一页确实没设状态栏样式。截图 `android-scan`。
 
 **L-38 · P2 · 会话页标题 · 归 .10（甲组）**只写代理名，不写项目文件夹（设计稿有），多个会话分不清。改 `app/session.tsx` 顶栏。
 
-**L-39 · P2 · 首页连接中 · 归 .10（乙组）**状态写「正在连接…」，下面的卡片却写「电脑可能睡着了…」且没有按钮。连接中换一句话。改 `src/ui/home/PairedHome.tsx:39`。截图 `android-after-reload`。
+**L-39 · P2 · 首页连接中 · 归 .10（乙组）**状态写「正在连接…」，下面的卡片却写「电脑可能睡着了…」且没有按钮。连接中换一句话。改 `src/ui/home/PairedHome.tsx:39`。安卓上看到，可能受干扰、待重测；按代码，连接中确实走这条文案。截图 `android-after-reload`。
 
 **L-40 · P2 · 添加第二台电脑 · 归 .10（丙组）· 看代码**已经配过一台时 `cancelPairing` 直接返回，配对中取消不掉。改 `src/core/connection.ts:181-182`。
 
 ## 怎么分给 .10、.6、.11
 
-E113.19.10 走查期间已经开工（`cadcad703`）。.10 的条目按文件分三组，组与组不碰同一个文件：
+E113.19.10 走查期间已经开工（`cadcad703`）；统筹另外并给它两条（批完一条后下一条原地顶上的连点误批、零宽和双向控制符藏命令），这里不重复列。.10 的条目按文件分三组，组与组不碰同一个文件：
 
 | 组 | 条目 | 独占文件 |
 |---|---|---|
-| 甲 会话页 | L-17 L-18 L-19 L-21 L-38 | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts}` |
+| 甲 会话页 | L-17 L-18 L-19 L-21 L-38 L-41 | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts,useTranscript.ts}`、`src/core/transcriptSync.ts` |
 | 乙 首页和电脑页 | L-12 L-14 L-20 L-22 L-30 L-39，L-26 的首页部分 | `src/ui/home/{EmptyHome,PairedHome,SessionRow,SessionList}.tsx`、`sessionMeta.ts`、`src/ui/computer/{Tile,TimersTile}.tsx` |
 | 丙 配对、设置和其余页 | L-04 L-16 L-27 L-31 L-32 L-33 L-37 L-40，L-26 的其余部分 | `src/core/connection.ts`、`app/(tabs)/{settings,todos}.tsx`、`app/{scan,desktop,diagnostics}.tsx`、`src/ui/settings/LinkModeCard.tsx`、`src/ui/desktop/TierBanner.tsx` |
 
@@ -227,7 +232,9 @@ E113.19.10 走查期间已经开工（`cadcad703`）。.10 的条目按文件分
 - **最宽（Pro Max）**、**iPad**：没测。`app.config.ts` 声明支持平板，竖屏锁定；上架前要么测过要么去掉。
 - **键盘**：会话回复框、剪贴板发送框不被挡。其他输入框没测。
 - **安卓**：首页（离线）、设置、我的电脑、自建中继、扫码、粘贴弹层看过；应用内返回手势正常；浅色页状态栏正常。**会话、审批等有数据的页面没测**（模拟器里没配上假电脑），软键盘没测。中途发现别的会话在用同一台模拟器，说不清来由的现象都没算进来。
-- **性能**：2000 条消息的会话手动滑没看出卡顿，没量帧率；冷启动、切回前台耗时、耗电没测。
+- **性能**：2000 条消息的会话只能载入最近 200 条（L-41），这些手动滑没看出卡顿，2000 条的滚动没法测；没量帧率；冷启动、切回前台耗时、耗电没测。
 - **换网络、锁屏提醒、稳定性、安全**：不在这次范围，没测。
+
+- **后合进来、还没看的**：看完整输出（`5bf2f8432`）、边写边显示和「正在做什么」（`84f781cc7`）、本会话都允许（`f5c18be32`）。假电脑已能模拟前三项（`ctl output` / `stream` / `tool`），等模拟器空出来补看。
 
 做得好、改的时候别弄坏的：批准和发送都有进行中状态、连点只提交一次；加载更早的消息不跳位置；删待办和取消配对有确认；离线发的消息排队、有提示。
