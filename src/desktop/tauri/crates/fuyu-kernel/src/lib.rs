@@ -8,6 +8,7 @@ pub mod integration_health;
 pub mod locale;
 pub mod notice_pause;
 pub mod outlet;
+pub mod phone_push;
 pub mod reminders;
 pub mod runtime;
 pub mod settings;
