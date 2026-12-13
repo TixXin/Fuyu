@@ -35,6 +35,30 @@ export function apply(ctx) {
     return list;
   };
 
+  const applyAppearance = (params) => {
+    const next = reportedAppearance(current, params, { window: "island" }, Date.now());
+    if (next === current) return current;
+    const changed = !appearanceEquals(next, current);
+    current = next;
+    try {
+      writeAppearance(file, current);
+    } catch (error) {
+      logger.warn(`could not save the island look to ${file}: ${error?.message ?? error}`);
+    }
+    if (changed) provider.emit("changed", current);
+    return current;
+  };
+
+  const syncFromKernel = () => {
+    if (typeof ctx?.rust?.call !== "function") return;
+    void ctx.rust
+      .call("appearance.current", {})
+      .then((snapshot) => {
+        if (snapshot && typeof snapshot === "object") applyAppearance(snapshot);
+      })
+      .catch(() => undefined);
+  };
+
   const provider = ctx.services.provide(appearanceV1, {
     get: () => current,
     current: () => current,
@@ -108,4 +132,11 @@ export function apply(ctx) {
 
   ctx.on("internal/status", syncPlugins);
   ctx.on("loader/partial-dispose", syncPlugins);
+  syncFromKernel();
+  if (typeof ctx?.rust?.on === "function") {
+    const offSettings = ctx.rust.on("settings.changed", (payload) => {
+      if (Array.isArray(payload?.keys) && payload.keys.includes("fuyu-settings")) syncFromKernel();
+    });
+    if (typeof ctx.effect === "function") ctx.effect(() => offSettings, "theme-market.appearance.sync");
+  }
 }

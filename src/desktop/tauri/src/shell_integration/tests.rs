@@ -346,3 +346,13 @@ fn opened_finder_urls_preserve_directories_and_reject_app_bundles() {
     assert!(rest.is_empty());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn parses_shell_integration_toggle_and_localized_menu_label() {
+    assert!(!super::parse_enabled(None));
+    assert!(!super::parse_enabled(Some("{}")));
+    assert!(!super::parse_enabled(Some(r#"{"enabled":false}"#)));
+    assert!(super::parse_enabled(Some(r#"{"enabled":true}"#)));
+    assert_eq!(super::menu_label_for(crate::kernel::Locale::Chinese), "用浮屿处理…");
+    assert_eq!(super::menu_label_for(crate::kernel::Locale::English), "Handle with Fuyu…");
+}

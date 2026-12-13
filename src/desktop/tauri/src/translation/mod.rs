@@ -36,6 +36,7 @@ use hotkey::{change_hotkey, change_selection_hotkey};
 
 pub(crate) const WINDOW_LABEL: &str = "translation";
 pub(crate) const PLUGIN_ID: &str = "translation";
+pub(crate) const TRANSLATION_SETTINGS_KEY: &str = "fuyu-translation-settings";
 const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F";
 const DEFAULT_SELECTION_SHORTCUT: &str = "Ctrl+Alt+T";
 const TRANSLATION_WINDOW_OPENED_EVENT: &str = "translation-window-opened";
@@ -50,6 +51,7 @@ static OPENS_IN_ISLAND: AtomicBool = AtomicBool::new(false);
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn init(app: &AppHandle) {
     if APP.set(app.clone()).is_ok() {
+        sync_from_settings(Some(app));
         background::register(app);
     }
 }
@@ -468,6 +470,88 @@ pub async fn set_translation_selection_shortcut(shortcut: String) -> Result<Stri
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
+pub(crate) fn parse_translation_target_is_island(raw_settings: Option<&str>) -> bool {
+    let Some(serde_json::Value::Object(map)) = raw_settings.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()) else {
+        return true;
+    };
+    match map.get("translationTarget").and_then(serde_json::Value::as_str) {
+        Some("window") => false,
+        Some("island") | None => true,
+        _ => false,
+    }
+}
+
+pub(crate) fn parse_translation_shortcuts(raw: Option<&str>) -> (String, String) {
+    let Some(serde_json::Value::Object(map)) = raw.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()) else {
+        return (DEFAULT_SHORTCUT.to_owned(), DEFAULT_SELECTION_SHORTCUT.to_owned());
+    };
+    let shortcut = map
+        .get("shortcut")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .unwrap_or_else(|| DEFAULT_SHORTCUT.to_owned());
+    let selection = map
+        .get("selectionShortcut")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .unwrap_or_else(|| DEFAULT_SELECTION_SHORTCUT.to_owned());
+    (shortcut, selection)
+}
+
+pub(crate) fn should_open_in_island(target_is_island: bool, island_open: bool) -> bool {
+    target_is_island && island_open
+}
+
+pub(crate) fn parse_translation_custom_address(raw: Option<&str>) -> Option<String> {
+    raw.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .and_then(|value| value.get("customBaseUrl").and_then(serde_json::Value::as_str).map(|s| s.trim().to_owned()))
+}
+
+pub(crate) fn sync_from_settings(app: Option<&AppHandle>) {
+    let settings = crate::kernel::settings();
+    let in_island = parse_translation_target_is_island(settings.text("fuyu-settings"));
+    OPENS_IN_ISLAND.store(in_island, Ordering::SeqCst);
+    if in_island && crate::kernel::shell::island_open() {
+        if let Some(app) = app {
+            let _ = hide_translation_window(app.clone());
+        }
+    }
+    let raw_translation = settings.text(TRANSLATION_SETTINGS_KEY);
+    if let Some(custom_address) = parse_translation_custom_address(raw_translation) {
+        let _ = thread::Builder::new().name("translation-address-sync".into()).spawn(move || {
+            if let Err(error) = address::save(&custom_address) {
+                eprintln!("could not sync custom translation address: {error}");
+            }
+        });
+    }
+    let (shortcut, selection_shortcut) = parse_translation_shortcuts(raw_translation);
+    let main_binding = parse_optional_shortcut(&shortcut).ok();
+    let selection_binding = parse_optional_shortcut(&selection_shortcut).ok();
+    if !hotkey::running() {
+        if let Some(binding) = main_binding {
+            hotkey::want(binding);
+        }
+        if let Some(binding) = selection_binding {
+            hotkey::want_selection(binding);
+        }
+        return;
+    }
+    let _ = thread::Builder::new().name("translation-hotkey-sync".into()).spawn(move || {
+        if let Some(binding) = main_binding {
+            let _ = change_hotkey(binding);
+        }
+        if let Some(binding) = selection_binding {
+            let _ = change_selection_hotkey(binding);
+        }
+    });
+}
+
+pub(crate) fn settings_changed(keys: &std::collections::BTreeSet<&'static str>) {
+    if keys.contains("fuyu-settings") || keys.contains(TRANSLATION_SETTINGS_KEY) {
+        sync_from_settings(APP.get());
+    }
+}
+
 pub(crate) fn is_enabled() -> bool {
     crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID)
 }
@@ -476,7 +560,7 @@ pub(crate) fn open_translator(app: &AppHandle) {
     if !is_enabled() {
         return;
     }
-    if OPENS_IN_ISLAND.load(Ordering::SeqCst) {
+    if should_open_in_island(OPENS_IN_ISLAND.load(Ordering::SeqCst), crate::kernel::shell::island_open()) {
         let _ = crate::island::entry::open(app, crate::island::entry::Reveal::Shortcut, TRANSLATION_ISLAND_SHORTCUT_EVENT, ());
     } else {
         let _ = toggle_translation_window(app.clone());

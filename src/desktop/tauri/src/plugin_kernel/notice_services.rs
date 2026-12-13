@@ -69,11 +69,7 @@ fn host_push(plugin_id: String, reminder: HostReminder) -> Result<HostReminderPu
     Ok(HostReminderPushed { route: ReminderRoute::System, shown: true })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct HostSoundPlayed {
-    played: bool,
-}
+use super::sound_service::{self, HostSoundPlayed};
 
 pub(crate) fn play_complete() {
     if outlet::paused() {
@@ -85,16 +81,8 @@ pub(crate) fn play_complete() {
 }
 
 #[host_service("sounds.play")]
-fn host_play_sound(name: String) -> Result<HostSoundPlayed, ServeError> {
-    let wav = match name.as_str() {
-        "complete" => COMPLETE,
-        _ => return Err(ServeError::new("bad-params", "The sound is not known.")),
-    };
-    if outlet::paused() {
-        return Ok(HostSoundPlayed { played: false });
-    }
-    crate::platform::sound::play(wav).map_err(|message| ServeError::new("failed", message))?;
-    Ok(HostSoundPlayed { played: true })
+fn host_play_sound(name: String, pack: Option<String>, volume: Option<f32>) -> Result<HostSoundPlayed, ServeError> {
+    sound_service::play_from_host(name, pack, volume)
 }
 
 #[cfg(test)]

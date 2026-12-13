@@ -113,7 +113,6 @@ pub(crate) fn open(app: &AppHandle, plugin_name: String, cold_start: bool) {
 }
 
 pub(crate) fn reveal_settings(app: &AppHandle, section: &str, event: &str) {
-    let _ = crate::island::show_island(app);
     if let Err(error) = crate::settings_window::open_section(app, section) {
         eprintln!("could not open settings window for the {section} page: {error}");
         return;

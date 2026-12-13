@@ -4,7 +4,6 @@ import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandAction, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
 import { useIslandTranslation } from "../useIslandTranslation";
 import { useQuickTranslation } from "../useQuickTranslation";
-import { useTranslationEnabled } from "../useTranslationEnabled";
 import { useTranslationIslandShortcut } from "../useTranslationIslandShortcut";
 import { translationPeekState } from "./islandState";
 import { OWNER } from "./owner.ts";
@@ -23,7 +22,6 @@ const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 function TranslationWiring({ mode, page, settings, features, openIslandPage, collapseIsland }: RunnerProps) {
   const enabled = settings.translationEnabled;
   const inIsland = features.translation;
-  useTranslationEnabled(enabled, inIsland);
   useTranslationIslandShortcut(enabled && inIsland, () => {
     if (mode === "expanded" && page === "translation") collapseIsland();
     else openIslandPage("translation");

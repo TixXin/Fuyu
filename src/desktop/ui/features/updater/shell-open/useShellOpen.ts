@@ -9,9 +9,9 @@ import {
   type DroppedHtmlPayload,
 } from "../../plugin-kernel/shellFiles.ts";
 import { windowServices } from "../../plugin-kernel/services";
-import { classifyShellPaths, listenShellFiles, syncShellIntegration, takePendingShellFiles } from "./api.ts";
+import { classifyShellPaths, listenShellFiles, takePendingShellFiles } from "./api.ts";
 import { buildContentDropActions, payloadTextOf, type ContentDropAction } from "./contentDrop.ts";
-import { callArgs, collectHandlers, offerTitle, registeredExtensions, type Offer } from "./fileHandlers.ts";
+import { callArgs, collectHandlers, offerTitle, type Offer } from "./fileHandlers.ts";
 import {
   contentDropNotice,
   failedNotice,
@@ -23,12 +23,10 @@ import {
 } from "./notices.ts";
 import { planBatch, type ShellBatch } from "./plan.ts";
 import { runPluginCommand, useCommandItems } from "./useCommandItems.ts";
-import { useShellIntegrationEnabled } from "./useShellIntegrationEnabled.ts";
 
 const notices = windowServices.get(islandNoticesV1);
 const textActionsClient = windowServices.get(textActionsV1);
 const askClient = windowServices.get(askV1);
-const SYNC_DELAY_MS = 1500;
 const HOST_WAIT_MS = 12_000;
 
 type QueuedBatch = ShellBatch & {
@@ -39,13 +37,9 @@ export function useShellOpen() {
   const text = useTranslation().island.shellOpen;
   const { locale } = useLocale();
   const items = useCommandItems();
-  const [enabled] = useShellIntegrationEnabled();
   const [waited, setWaited] = useState(false);
   const [queue, setQueue] = useState<QueuedBatch[]>([]);
   const entries = useMemo(() => (items ? collectHandlers(items) : waited ? [] : null), [items, waited]);
-  const extensions = useMemo(() => registeredExtensions(entries ?? []), [entries]);
-  const extensionKey = extensions.join(",");
-  const loaded = items !== null;
   const shown = useRef<Offer[]>([]);
   const shownDirectories = useRef<string[]>([]);
   const pendingShelfSave = useRef<(() => void) | null>(null);
@@ -63,16 +57,6 @@ export function useShellOpen() {
     const timer = setTimeout(() => setWaited(true), HOST_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
-
-  useEffect(() => {
-    if (!loaded) return;
-    const timer = setTimeout(() => {
-      void syncShellIntegration({ enabled, extensions: extensionKey ? extensionKey.split(",") : [], menuLabel: text.menuLabel }).catch((error: unknown) =>
-        console.error("Failed to update the system context menu entries", error),
-      );
-    }, SYNC_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [enabled, extensionKey, loaded, text.menuLabel]);
 
   const drain = useCallback(() => {
     void takePendingShellFiles()

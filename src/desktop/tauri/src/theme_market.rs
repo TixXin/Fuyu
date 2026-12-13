@@ -5,7 +5,8 @@ use std::{
     time::Duration,
 };
 
-use serde::Deserialize;
+use plugin_base::host_service;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
@@ -225,6 +226,101 @@ fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
         .collect())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HostAppearance {
+    pub(crate) jellyfish_style: String,
+    pub(crate) theme_mode: String,
+    pub(crate) resolved_theme: String,
+    pub(crate) accent_color: Option<String>,
+    pub(crate) appearance_mode: String,
+    pub(crate) island_form: String,
+}
+
+#[cfg(windows)]
+fn system_prefers_dark() -> bool {
+    crate::win32::registry::read_u32(
+        windows::Win32::System::Registry::HKEY_CURRENT_USER,
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "AppsUseLightTheme",
+    )
+    .is_none_or(|value| value == 0)
+}
+
+#[cfg(target_os = "macos")]
+fn system_prefers_dark() -> bool {
+    std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleInterfaceStyle"])
+        .output()
+        .ok()
+        .is_some_and(|output| output.status.success() && String::from_utf8_lossy(&output.stdout).trim().eq_ignore_ascii_case("dark"))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn system_prefers_dark() -> bool {
+    true
+}
+
+pub(crate) fn appearance_from_settings(
+    raw: Option<&str>,
+    system_dark: impl FnOnce() -> bool,
+    system_accent: impl FnOnce() -> Option<String>,
+    is_macos: bool,
+) -> HostAppearance {
+    let map = raw
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    let str_field = |key: &str| map.get(key).and_then(Value::as_str);
+    let jellyfish_style = match str_field("jellyfishStyle") {
+        Some(style @ ("vector" | "flat" | "sticker" | "mono" | "neon" | "chunky" | "fine")) => style,
+        _ => "vector",
+    };
+    let theme_mode = match str_field("themeMode") {
+        Some(mode @ ("dark" | "light" | "system")) => mode,
+        _ => "dark",
+    };
+    let resolved_theme = match theme_mode {
+        "light" => "light",
+        "dark" => "dark",
+        _ => if system_dark() { "dark" } else { "light" },
+    };
+    let appearance_mode = match str_field("appearanceMode") {
+        Some(mode @ ("classic" | "liquidGlass")) => mode,
+        _ => "classic",
+    };
+    let island_form = match str_field("islandForm") {
+        Some(form @ ("auto" | "top" | "pill" | "notch")) => form,
+        _ if is_macos => "auto",
+        _ => "top",
+    };
+    let accent_color = match str_field("accentMode") {
+        Some("system") => system_accent(),
+        Some("pick") => str_field("accentColor").map(str::trim).filter(|color| !color.is_empty()).map(str::to_owned),
+        _ => None,
+    };
+    HostAppearance {
+        jellyfish_style: jellyfish_style.to_owned(),
+        theme_mode: theme_mode.to_owned(),
+        resolved_theme: resolved_theme.to_owned(),
+        accent_color,
+        appearance_mode: appearance_mode.to_owned(),
+        island_form: island_form.to_owned(),
+    }
+}
+
+#[host_service("appearance.current")]
+fn host_current_appearance() -> HostAppearance {
+    let settings = crate::kernel::settings();
+    appearance_from_settings(
+        settings.text("fuyu-settings"),
+        system_prefers_dark,
+        crate::system::accent_color::get_windows_accent_color,
+        cfg!(target_os = "macos"),
+    )
+}
+
 #[tauri::command]
 pub async fn get_theme_market(app: AppHandle) -> Result<Vec<Value>, String> {
     let local = plugin_themes(&app);
@@ -312,5 +408,37 @@ mod tests {
         let disabled = BTreeSet::from(["@acme/neon".to_string()]);
         assert!(scan_plugin_themes_in(&dir, &disabled).is_empty());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn builds_host_appearance_from_settings_without_the_island() {
+        let defaults = appearance_from_settings(None, || false, || None, false);
+        assert_eq!(defaults.jellyfish_style, "vector");
+        assert_eq!(defaults.theme_mode, "dark");
+        assert_eq!(defaults.resolved_theme, "dark");
+        assert_eq!(defaults.island_form, "top");
+        assert_eq!(defaults.accent_color, None);
+
+        let custom = appearance_from_settings(
+            Some(r##"{"jellyfishStyle":"neon","themeMode":"system","appearanceMode":"liquidGlass","islandForm":"notch","accentMode":"pick","accentColor":"#ff00aa"}"##),
+            || false,
+            || Some("#112233".into()),
+            true,
+        );
+        assert_eq!(custom.jellyfish_style, "neon");
+        assert_eq!(custom.resolved_theme, "light");
+        assert_eq!(custom.appearance_mode, "liquidGlass");
+        assert_eq!(custom.island_form, "notch");
+        assert_eq!(custom.accent_color.as_deref(), Some("#ff00aa"));
+
+        let system_accent = appearance_from_settings(
+            Some(r#"{"themeMode":"system","accentMode":"system"}"#),
+            || true,
+            || Some("#336699".into()),
+            true,
+        );
+        assert_eq!(system_accent.resolved_theme, "dark");
+        assert_eq!(system_accent.island_form, "auto");
+        assert_eq!(system_accent.accent_color.as_deref(), Some("#336699"));
     }
 }

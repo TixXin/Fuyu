@@ -9,28 +9,35 @@ mod tests;
 
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, PoisonError,
+    },
     thread,
     time::Duration,
 };
 
+use plugin_base::{host_service, ServeError};
 use serde::Serialize;
 use tauri::AppHandle;
 
-use crate::user_error::UserError;
+use crate::{kernel::Locale, user_error::UserError};
 use plan::SyncRequest;
 use shell_open::ShellOpenBatch;
 
+pub(crate) const SHELL_INTEGRATION_KEY: &str = "fuyu-shell-integration";
 pub(crate) const SHELL_FILES_EVENT: &str = "shell-files-open";
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
 const COALESCE_WINDOW: Duration = Duration::from_millis(450);
 static OPEN_GENERATION: AtomicU64 = AtomicU64::new(0);
+static LAST_EXTENSIONS: Mutex<Option<Vec<String>>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 const COLD_START_WINDOW: Duration = Duration::from_secs(5);
 #[cfg(target_os = "macos")]
 static STARTED_AT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ShellIntegrationStatus {
     supported: bool,
@@ -119,6 +126,48 @@ pub(crate) fn cleanup_for_uninstall(fuyu_home: &std::path::Path) {
     {
         let _ = fuyu_home;
     }
+}
+
+pub(crate) fn parse_enabled(raw: Option<&str>) -> bool {
+    raw.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .and_then(|value| value.get("enabled").and_then(serde_json::Value::as_bool))
+        == Some(true)
+}
+
+pub(crate) fn menu_label_for(locale: Locale) -> &'static str {
+    match locale {
+        Locale::Chinese => "用浮屿处理…",
+        Locale::English => "Handle with Fuyu…",
+    }
+}
+
+pub(crate) fn sync_from_settings() {
+    let Some(extensions) = LAST_EXTENSIONS.lock().unwrap_or_else(PoisonError::into_inner).clone() else {
+        return;
+    };
+    let enabled = parse_enabled(crate::kernel::settings().text(SHELL_INTEGRATION_KEY));
+    let request = SyncRequest {
+        enabled,
+        extensions,
+        menu_label: menu_label_for(crate::kernel::locale()).to_owned(),
+    };
+    let _ = thread::Builder::new().name("shell-integration-sync".into()).spawn(move || {
+        if let Err(error) = apply(&request) {
+            eprintln!("could not sync shell integration: {error}");
+        }
+    });
+}
+
+#[host_service("shellIntegration.sync")]
+fn host_sync_shell_integration(extensions: Vec<String>) -> Result<ShellIntegrationStatus, ServeError> {
+    *LAST_EXTENSIONS.lock().unwrap_or_else(PoisonError::into_inner) = Some(extensions.clone());
+    let enabled = parse_enabled(crate::kernel::settings().text(SHELL_INTEGRATION_KEY));
+    let request = SyncRequest {
+        enabled,
+        extensions,
+        menu_label: menu_label_for(crate::kernel::locale()).to_owned(),
+    };
+    apply(&request).map_err(|error| ServeError::new("failed", error.to_string()))
 }
 
 #[tauri::command]

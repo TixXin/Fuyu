@@ -53,6 +53,29 @@ pub async fn update_backup_restore(app: AppHandle, id: String) -> Result<BTreeMa
     blocking(move || store::prepare_restore(&home, &id)).await
 }
 
+pub(crate) fn create_from_settings_file(app: &AppHandle, to_version: &str) -> Result<BackupSummary, UserError> {
+    let home = home(app)?;
+    let from_version = app.package_info().version.to_string();
+    let keys = std::fs::read_to_string(home.join(crate::settings_file::FILE_NAME))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|file| file.get("keys").cloned())
+        .unwrap_or_else(|| serde_json::json!({}));
+    crate::clipboard_history::settle_clipboard_history_for_backup();
+    let now = chrono::Local::now();
+    let stamp = now.format("%Y%m%d-%H%M%S").to_string();
+    store::create(
+        &home,
+        &store::Request {
+            from_version: &from_version,
+            to_version,
+            snapshot: &keys.to_string(),
+            now_millis: now.timestamp_millis(),
+            stamp: &stamp,
+        },
+    )
+}
+
 pub(crate) fn create_before_sync(home: &std::path::Path, app_version: &str) -> Result<(), String> {
     let keys = std::fs::read_to_string(home.join(crate::settings_file::FILE_NAME))
         .ok()

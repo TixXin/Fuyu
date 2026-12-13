@@ -73,10 +73,41 @@ export class PluginSound {
     this.minIntervalMs = minIntervalMs;
     this.ctx = null;
     this.handle = null;
+    this.rpc = null;
     this.policy = { muted: false, quietHours: false };
     this.localPacks = [];
     this.lastPlayedByCaller = new Map();
     this.lastPacksKey = "";
+  }
+
+  attach(rpc) {
+    this.rpc = rpc;
+    rpc.handle("sounds.packsChanged", () => {
+      void this.refreshLocalPacks();
+    });
+    void this.refreshLocalPacks();
+  }
+
+  async refreshLocalPacks() {
+    if (!this.rpc) return;
+    try {
+      const listed = await this.rpc.call("sounds.packs", {});
+      if (!Array.isArray(listed)) return;
+      this.localPacks = listed
+        .map((pack) =>
+          normalizePackSummary({
+            id: pack?.id,
+            name: pack?.nameEn ? { "zh-CN": pack.name, en: pack.nameEn } : pack?.name,
+            plugin: null,
+            builtin: false,
+            events: pack?.events,
+          }),
+        )
+        .filter(Boolean);
+      this.syncPacks();
+    } catch {
+      return;
+    }
   }
 
   install(ctx) {
@@ -178,7 +209,7 @@ export class PluginSound {
     return this.packs();
   }
 
-  play(params, caller) {
+  async play(params, caller) {
     if (!isObject(params)) {
       throw serviceError("bad-params", "sound/v1 play expects an object with event", { service: SOUND_SERVICE_NAME });
     }
@@ -213,6 +244,20 @@ export class PluginSound {
       return { played: false, reason: "throttled" };
     }
     this.lastPlayedByCaller.set(key, at);
+    if (this.rpc) {
+      try {
+        const result = await this.rpc.call("sounds.play", {
+          name: event,
+          ...(pack !== null ? { pack } : {}),
+          ...(volume !== null ? { volume } : {}),
+        });
+        if (!result?.played) {
+          return { played: false, reason: typeof result?.reason === "string" ? result.reason : "quiet-hours" };
+        }
+      } catch {
+        return { played: false, reason: "failed" };
+      }
+    }
     this.handle?.emit("playRequested", {
       event,
       pack,

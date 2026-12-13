@@ -35,6 +35,10 @@ impl EventSink for AppEvents {
     }
 }
 
+pub(crate) fn app_handle() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
 pub(crate) fn island_open() -> bool {
     APP.get().is_some_and(|app| app.get_webview_window(ISLAND).is_some())
 }
@@ -59,6 +63,9 @@ fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
         complete = label;
     }
     if let Some(label) = crate::agent_status::reminder_action_label(&reminder.id, locale) {
+        complete = label;
+    }
+    if let Some(label) = crate::system::update_background::reminder_action_label(&reminder.id, locale) {
         complete = label;
     }
     let [snooze, skip] = match locale {
@@ -106,6 +113,7 @@ fn act(id: &str, action: ReminderAction) -> bool {
         if let Some(app) = APP.get() {
             crate::calendar::handle_reminder_action(app, id, action);
             crate::agent_status::handle_reminder_action(app, id, action);
+            crate::system::update_background::handle_reminder_action(app, id, action);
         }
     }
     acted
@@ -117,6 +125,7 @@ pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
         Some("snooze") => ReminderAction::Snooze,
         None if crate::calendar::opens_on_body_click(id) => ReminderAction::Complete,
         None if crate::agent_status::opens_on_body_click(id) => ReminderAction::Complete,
+        None if crate::system::update_background::opens_on_body_click(id) => ReminderAction::Complete,
         _ => ReminderAction::Dismiss,
     });
 }
@@ -174,6 +183,7 @@ pub(crate) fn init(app: &AppHandle) {
     kernel.on_locale(move |_| {
         crate::plugin_kernel::notify_locale_changed();
         crate::timer::refresh();
+        crate::shell_integration::sync_from_settings();
         let app = handle.clone();
         let shown = handle.run_on_main_thread(move || {
             #[cfg(target_os = "macos")]

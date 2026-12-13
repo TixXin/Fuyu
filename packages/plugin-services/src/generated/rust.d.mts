@@ -30,7 +30,7 @@ export type AudioOutputDevice = { id: string, name: string, kind: AudioOutputKin
 
 export type AudioOutputKind = "bluetooth" | "headphones" | "headset" | "speaker" | "monitor" | "usb" | "other";
 
-export type BackgroundSettings = { agentAlertCompleted: boolean, agentAlertFailed: boolean, agentAlertApproval: boolean, agentAlertQuestion: boolean, agentAlertStarted: AgentStartedAlert, agentAlertSeconds: number, agentRemindSeconds: number, agentQuotaAlertPercent: number, agentCostBudgetDaily: number, agentCostBudgetWeekly: number, agentHiddenProviders: Array<string>, agentHooksAutoInstall: boolean, agentHooksAutoUpdate: boolean, agentKeepAwake: boolean, agentKeepAwakeDisplay: boolean, calendarRemindMinutes: number, calendarShowTitle: boolean, carryOverIncompleteTodos: boolean, messageNotice: MessageNoticeStyle, gameDoNotDisturb: boolean, gameModeApps: Array<GameModeApp>, peripheralLowBatteryAlert: boolean, peripheralLowBatteryThreshold: number, };
+export type BackgroundSettings = { agentAlertCompleted: boolean, agentAlertFailed: boolean, agentAlertApproval: boolean, agentAlertQuestion: boolean, agentAlertStarted: AgentStartedAlert, agentAlertSeconds: number, agentRemindSeconds: number, agentSessionHours: number, agentQuotaAlertPercent: number, agentCostBudgetDaily: number, agentCostBudgetWeekly: number, agentHiddenProviders: Array<string>, agentHooksAutoInstall: boolean, agentHooksAutoUpdate: boolean, agentKeepAwake: boolean, agentKeepAwakeDisplay: boolean, calendarRemindMinutes: number, calendarShowTitle: boolean, carryOverIncompleteTodos: boolean, messageNotice: MessageNoticeStyle, gameDoNotDisturb: boolean, gameModeApps: Array<GameModeApp>, peripheralLowBatteryAlert: boolean, peripheralLowBatteryThreshold: number, };
 
 export type Battery = { level: number | null, pluggedIn: boolean, charging: boolean, remainingMinutes: number | null, timeToFullMinutes: number | null, currentMwh: number | null, fullChargeMwh: number | null, designMwh: number | null, healthPercent: number | null, rateMw: number | null, };
 
@@ -113,6 +113,10 @@ export type GameModeAction = "tuck" | "quiet" | "both";
 export type GameModeApp = { process: string, name: string, action: GameModeAction, };
 
 export type HolidayMark = "off" | "work";
+
+export type HostAppearance = { jellyfishStyle: string, themeMode: string, resolvedTheme: string, accentColor: string | null, appearanceMode: string, islandForm: string, };
+
+export type HostApprovalAttendance = { plugins: Array<string>, };
 
 export type HostApprovalDecideResult = { accepted: boolean, id: number, decision: string, };
 
@@ -202,7 +206,11 @@ export type HostSelectionGrantStatus = { granted: boolean, osReady: boolean, };
 
 export type HostSelectionResult = { text: string | null, truncated: boolean, source: SelectionSource | null, app: string | null, at: number, };
 
-export type HostSoundPlayed = { played: boolean, };
+export type HostSettingValue = { value: string | null, };
+
+export type HostSoundPackSummary = { id: string, name: string, nameEn: string | null, events: Array<string>, };
+
+export type HostSoundPlayed = { played: boolean, reason: string | null, };
 
 export type HostSystemGrantClear = { cleared: boolean, };
 
@@ -300,6 +308,8 @@ export type RingingTimer = { id: string, durationMs: number, };
 
 export type SelectionSource = "accessibility" | "clipboard";
 
+export type ShellIntegrationStatus = { supported: boolean, active: boolean, extensions: Array<string>, };
+
 export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
 
 export type SignInStatus = { account: string, signedIn: boolean, expiresAt: number | null, scopes: Array<string>, };
@@ -345,6 +355,8 @@ export type RustMethods = {
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
   "app.platformSupport": { params: Record<string, never> | null; result: PlatformSupport };
   "app.version": { params: Record<string, never> | null; result: AppVersion };
+  "appearance.current": { params: Record<string, never> | null; result: HostAppearance };
+  "approvals.attend": { params: { plugins: Array<string>; seq: number }; result: HostApprovalAttendance };
   "approvals.clearGrant": { params: { pluginId: string }; result: HostApprovalGrantClear };
   "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null }; result: HostApprovalDecideResult };
   "approvals.grantStatus": { params: { pluginId: string }; result: HostApprovalGrantStatus };
@@ -426,7 +438,11 @@ export type RustMethods = {
   "selection.get": { params: { pluginId: string; fallback?: boolean | null }; result: HostSelectionResult };
   "selection.grantStatus": { params: { pluginId: string }; result: HostSelectionGrantStatus };
   "settings.background": { params: Record<string, never> | null; result: BackgroundSettings };
-  "sounds.play": { params: { name: string }; result: HostSoundPlayed };
+  "settings.readKey": { params: { key: string }; result: HostSettingValue };
+  "settings.writeKey": { params: { key: string; before?: string | null; after?: string | null }; result: HostSettingValue };
+  "shellIntegration.sync": { params: { extensions: Array<string> }; result: ShellIntegrationStatus };
+  "sounds.packs": { params: Record<string, never> | null; result: Array<HostSoundPackSummary> };
+  "sounds.play": { params: { name: string; pack?: string | null; volume?: number | null }; result: HostSoundPlayed };
   "systemContext.snapshot": { params: Record<string, never> | null; result: ContextSnapshot };
   "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
   "systemControl.audioOutputs": { params: Record<string, never> | null; result: HostAudioOutputs };
@@ -475,4 +491,4 @@ export type RustMethods = {
   "windowsManage.snap": { params: { pluginId: string; restricted?: boolean | null; id: string; layout: string; display?: string | null }; result: ManagedWindow };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.interrupt", "agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "capture.capture", "capture.displays", "capture.permissions", "capture.targets", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "clipboard.watch", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "drag.permissions", "drag.start", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "lyrics.lookup", "mcpClient.connect", "mcpClient.record", "mcpClient.servers", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "media.sessions", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "ocr.readQr", "ocr.recognize", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.trayCardClear", "pluginKernel.trayCardSet", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "reminders.push", "selection.clearGrant", "selection.get", "selection.grantStatus", "settings.background", "sounds.play", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "timers.ringing", "todos.add", "todos.creditFocus", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setHolidayMarks", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];
+export declare const RUST_METHODS: readonly ["agents.control.interrupt", "agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "appearance.current", "approvals.attend", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "capture.capture", "capture.displays", "capture.permissions", "capture.targets", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "clipboard.watch", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "drag.permissions", "drag.start", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "lyrics.lookup", "mcpClient.connect", "mcpClient.record", "mcpClient.servers", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "media.sessions", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "ocr.readQr", "ocr.recognize", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.trayCardClear", "pluginKernel.trayCardSet", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "reminders.push", "selection.clearGrant", "selection.get", "selection.grantStatus", "settings.background", "settings.readKey", "settings.writeKey", "shellIntegration.sync", "sounds.packs", "sounds.play", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "timers.ringing", "todos.add", "todos.creditFocus", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setHolidayMarks", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];

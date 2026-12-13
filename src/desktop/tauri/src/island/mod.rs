@@ -114,6 +114,10 @@ pub(super) fn user_hidden() -> bool {
     USER_HIDDEN_ISLAND.load(Ordering::SeqCst)
 }
 
+pub(crate) fn is_expanded() -> bool {
+    matches!(read_window_state().mode, IslandMode::Expanded)
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IslandLayout {

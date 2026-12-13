@@ -28,6 +28,13 @@ const KEPT: &[&str] = &[
     AGENT_PUSH_KEY,
     OFFICIAL_RESET_FEED_KEY,
     crate::timer::BREAK_REMINDERS_KEY,
+    crate::system::update_background::UPDATE_PREFERENCES_KEY,
+    crate::system::update_background::UPDATE_CHANNEL_KEY,
+    crate::translation::TRANSLATION_SETTINGS_KEY,
+    crate::shell_integration::SHELL_INTEGRATION_KEY,
+    "fuyu-market-plugins",
+    "fuyu-plugin-storage",
+    "fuyu-actions",
 ];
 
 pub(crate) trait Stored: Default + Serialize + DeserializeOwned {

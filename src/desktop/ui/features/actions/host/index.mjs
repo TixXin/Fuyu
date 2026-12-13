@@ -3,6 +3,7 @@ import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, l
 import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
+import { startActionsMirror } from "./mirror.mjs";
 import { openExternal, runProgram } from "./program.mjs";
 import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
@@ -148,7 +149,11 @@ export function apply(ctx) {
     });
   };
 
-  const changed = (ids) => void provider?.emit("changed", { ids });
+  let mirrorTrigger = () => undefined;
+  const changed = (ids) => {
+    void provider?.emit("changed", { ids });
+    mirrorTrigger();
+  };
 
   const scheduler = createActionScheduler({
     dataDir: ctx.dataDir,
@@ -177,6 +182,7 @@ export function apply(ctx) {
     await refreshMissing().catch(() => undefined);
     await scheduler.start().catch((error) => logger.warn(`could not start action schedules: ${error?.message ?? error}`));
     if (records.size > 0) changed([...records.keys()]);
+    mirrorTrigger();
   })();
 
   ctx.inject(["search.sources"], (inner) => {
@@ -319,4 +325,39 @@ export function apply(ctx) {
       return scheduler.runNow(idOf(params, "runSchedule"));
     },
   });
+
+  const mirror = startActionsMirror(ctx, {
+    list: async () => {
+      await loaded;
+      return {
+        docs: [...records.values()].map((record) => record.doc),
+        unknown: new Set(broken.map((item) => item.id).filter((id) => typeof id === "string")),
+      };
+    },
+    save: async (doc) => {
+      await loaded;
+      const saved = await store.save(doc);
+      const record = recordOf(saved);
+      register(record);
+      scheduler.resync();
+      await refreshMissing([record.doc.id]).catch(() => undefined);
+      void provider?.emit("changed", { ids: [record.doc.id] });
+    },
+    remove: async (id) => {
+      await loaded;
+      const record = records.get(id);
+      const removed = await store.remove(id);
+      unregister(id);
+      records.delete(id);
+      delete disabled[id];
+      delete imported[id];
+      delete revoked[id];
+      if (record) await secrets.clear(id, record.summary.secrets);
+      await scheduler.removeByAction(id);
+      await state.forget(id).catch(() => undefined);
+      await refreshMissing([]).catch(() => undefined);
+      if (removed || record) void provider?.emit("changed", { ids: [id] });
+    },
+  });
+  mirrorTrigger = mirror.trigger;
 }

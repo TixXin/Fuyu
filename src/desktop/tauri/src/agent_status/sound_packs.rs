@@ -11,10 +11,10 @@ use tauri::{ipc::Response, AppHandle, Manager};
 
 use crate::user_error::UserError;
 
-const PACKS_DIR: &str = "sound-packs";
-const PLUGINS_V3_DIR: &str = "plugins-v3";
+pub(crate) const PACKS_DIR: &str = "sound-packs";
+pub(crate) const PLUGINS_V3_DIR: &str = "plugins-v3";
 const PACKAGES_DIR: &str = "packages";
-const PLUGINS_YML: &str = "plugins.yml";
+pub(crate) const PLUGINS_YML: &str = "plugins.yml";
 const MANIFEST: &str = "pack.json";
 pub(crate) const SOUND_EVENTS: [&str; 12] = [
     "start", "complete", "error", "approval", "question", "ack", "compact", "idle", "quotaLow", "quotaReset", "notify", "warning",
@@ -337,13 +337,19 @@ fn resolve_pack(app: &AppHandle, id: &str) -> Result<(SoundPack, PathBuf), UserE
     resolve_pack_in(&local, &plugins, &disabled, id)
 }
 
+pub(crate) fn list_local_packs_in(dir: &Path) -> Vec<SoundPack> {
+    let mut packs: Vec<SoundPack> = fs::read_dir(dir)
+        .map(|entries| entries.flatten().filter_map(|entry| read_pack(&entry.path())).collect())
+        .unwrap_or_default();
+    packs.sort_by_key(|pack| pack.name.to_lowercase());
+    packs
+}
+
 #[tauri::command]
 pub async fn list_sound_packs(app: AppHandle) -> Result<Vec<SoundPack>, UserError> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = packs_dir(&app)?;
-        let mut packs: Vec<SoundPack> = fs::read_dir(&dir)
-            .map(|entries| entries.flatten().filter_map(|entry| read_pack(&entry.path())).collect())
-            .unwrap_or_default();
+        let mut packs = list_local_packs_in(&dir);
         if let Ok(plugins) = plugins_v3_dir(&app) {
             let disabled = crate::plugin_kernel::builtins::read_disabled(&plugins.join(PLUGINS_YML));
             packs.extend(scan_plugin_sound_packs(&plugins, &disabled).into_iter().map(|(pack, _)| pack));
@@ -388,6 +394,7 @@ pub async fn import_sound_pack(app: AppHandle, pack: SoundPackImport) -> Result<
             let _ = fs::remove_dir_all(&staging);
             return Err(error);
         }
+        crate::kernel::send(crate::kernel::events::Target::PluginHost, "sounds.packsChanged", serde_json::json!({}));
         Ok(pack)
     })
     .await
@@ -411,7 +418,9 @@ pub async fn remove_sound_pack(app: AppHandle, id: String) -> Result<(), UserErr
             return Err(UserError::new("soundPack.notFound", "This sound pack was not found."));
         }
         fs::remove_dir_all(&dir)
-            .map_err(|error| UserError::new("soundPack.delete", "Could not delete the sound pack.").detail(error))
+            .map_err(|error| UserError::new("soundPack.delete", "Could not delete the sound pack.").detail(error))?;
+        crate::kernel::send(crate::kernel::events::Target::PluginHost, "sounds.packsChanged", serde_json::json!({}));
+        Ok(())
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?

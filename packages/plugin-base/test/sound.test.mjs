@@ -155,3 +155,44 @@ test("sound/v1 enforces per-plugin throttling, mute/quiet policy and rejects inv
     dispose();
   }
 });
+
+test("sound/v1 plays through the kernel sounds.play rpc and loads local packs without the island", async () => {
+  const { call, sound, dispose } = setupSound({ initialNow: 8000 });
+  const rpcCalls = [];
+  const handlers = new Map();
+  let localPacks = [{ id: "desk-pack", name: "木鱼", nameEn: "Woodblock", events: ["complete", "notify"] }];
+  let nextPlay = { played: true };
+  try {
+    sound.attach({
+      handle: (name, fn) => handlers.set(name, fn),
+      call: async (method, params) => {
+        rpcCalls.push({ method, params });
+        if (method === "sounds.packs") return localPacks;
+        if (method === "sounds.play") return nextPlay;
+        throw new Error(`unexpected method ${method}`);
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const packs = await call("packs", undefined, { plugin: "@alice/demo" });
+    assert.ok(packs.some((pack) => pack.id === "desk-pack" && pack.name?.en === "Woodblock"));
+
+    const played = await call("play", { event: "complete", pack: "desk-pack", volume: 0.6 }, { plugin: "@alice/demo" });
+    assert.deepEqual(played, { played: true });
+    assert.deepEqual(rpcCalls.at(-1), {
+      method: "sounds.play",
+      params: { name: "complete", pack: "desk-pack", volume: 0.6 },
+    });
+
+    nextPlay = { played: false, reason: "quiet-hours" };
+    const quiet = await call("play", { event: "notify" }, { plugin: "@bob/demo" });
+    assert.deepEqual(quiet, { played: false, reason: "quiet-hours" });
+
+    localPacks = [];
+    handlers.get("sounds.packsChanged")?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const afterRemove = await call("packs", undefined, { plugin: "@alice/demo" });
+    assert.ok(!afterRemove.some((pack) => pack.id === "desk-pack"));
+  } finally {
+    dispose();
+  }
+});

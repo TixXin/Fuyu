@@ -469,7 +469,10 @@ pub fn run() {
         .build(context)
         .map(|app| {
             app.run(|_app, event| match event {
-                tauri::RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == island::WINDOW_LABEL => kernel::outlet::refresh(),
+                tauri::RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == island::WINDOW_LABEL => {
+                    kernel::outlet::refresh();
+                    system_levels::sync_native_osd();
+                }
                 tauri::RunEvent::Exit => {
                     startup_trace::shutdown();
                     plugin_kernel::shutdown();
@@ -562,6 +565,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         agent_status::init();
         agent_status::start_background(app);
         device_events::init(app);
+        system::update_background::init(app);
     });
 }
 

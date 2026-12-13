@@ -38,6 +38,7 @@ mod safe_mode;
 pub(crate) mod secrets;
 pub(crate) mod selection;
 pub(crate) mod selection_grants;
+pub(crate) mod sound_service;
 pub(crate) mod system_control;
 pub(crate) mod system_control_grants;
 mod system_control_power;

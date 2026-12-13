@@ -232,3 +232,19 @@ fn a_fresh_install_does_not_store_default_switches() {
     store::commit(&home, &[], true, Some(&defaults)).unwrap();
     assert_eq!(store::current_keys(&home).unwrap(), Some(Map::new()));
 }
+
+#[test]
+fn host_mirror_key_helpers_enforce_whitelist_and_round_trip_values() {
+    assert!(super::require_mirror_key("fuyu-market-plugins").is_ok());
+    assert!(super::require_mirror_key("fuyu-plugin-storage").is_ok());
+    assert!(super::require_mirror_key("fuyu-actions").is_ok());
+    assert!(super::require_mirror_key("fuyu-settings").is_err());
+
+    let home = temp("host-mirror-key");
+    saved_by_the_old_version(&home, &json!({}));
+    assert_eq!(super::read_key_in(&home, "fuyu-market-plugins").unwrap(), None);
+    let payload = r#"[{"id":"@fuyu/weather","source":"market","enabled":true}]"#.to_string();
+    let saved = super::write_key_in(&home, None, "fuyu-market-plugins", None, Some(payload.clone())).unwrap();
+    assert_eq!(saved.as_deref(), Some(payload.as_str()));
+    assert_eq!(super::read_key_in(&home, "fuyu-market-plugins").unwrap().as_deref(), Some(payload.as_str()));
+}
