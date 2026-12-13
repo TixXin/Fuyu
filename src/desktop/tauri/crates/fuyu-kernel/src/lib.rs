@@ -47,6 +47,7 @@ pub mod sync;
 pub mod system;
 pub mod system_levels;
 pub mod system_widgets;
+pub mod theme_market;
 pub mod timer;
 pub mod toast_notifications;
 pub mod todos;
