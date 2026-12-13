@@ -180,6 +180,8 @@ export type HostTopMemoryApps = { apps: Array<TopMemoryApp>, trimSupported: bool
 
 export type HostWindowsPermissions = { read: boolean, write: boolean, osReady: boolean, };
 
+export type InteractiveRect = { x: number, y: number, width: number, height: number, };
+
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
 export type Lyrics = { source: string, lrc: string, translation: string | null, };
@@ -222,7 +224,7 @@ export type PlatformSupport = { os: string, unsupported: Array<string>, devBuild
 
 export type PluginHotkeyBindings = Array<PluginHotkeySpec>;
 
-export type PluginHotkeySpec = { pluginId: string, command: string, shortcut: string, };
+export type PluginHotkeySpec = { pluginId: string, command: string, shortcut: string, focusIsland?: boolean | null, captureSelection?: boolean | null, whenApps?: Array<string> | null, };
 
 export type PluginHotkeySyncResult = { conflicts: { [key in string]: Array<string> }, };
 
@@ -232,11 +234,11 @@ export type PluginSecretNames = { names: Array<string>, };
 
 export type PluginSecretValue = { value: string | null, };
 
-export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, resizable: boolean, clickThrough: boolean, focusable: boolean, ownerWidgetInstanceId?: string | null, };
+export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, aboveFullscreen: boolean, nonActivating: boolean, frameless: boolean, contentProtected: boolean, opacity: number, displayId?: string | null, anchor?: string | null, interactiveRects?: Array<InteractiveRect>, resizable: boolean, clickThrough: boolean, focusable: boolean, ownerWidgetInstanceId?: string | null, };
 
 export type PluginWindowList = { windows: Array<PluginWindowInfo>, };
 
-export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, layer?: string | null, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, focusable?: boolean | null, ownerWidgetInstanceId?: string | null, };
+export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, layer?: string | null, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, aboveFullscreen?: boolean | null, nonActivating?: boolean | null, frameless?: boolean | null, contentProtected?: boolean | null, opacity?: number | null, displayId?: string | null, anchor?: string | null, interactiveRects?: Array<InteractiveRect> | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, focusable?: boolean | null, ownerWidgetInstanceId?: string | null, };
 
 export type ProtectionReason = "selfApp" | "system" | "fullscreen" | "foreground";
 
@@ -345,7 +347,7 @@ export type RustMethods = {
   "pluginKernel.syncHotkeys": { params: { bindings: PluginHotkeyBindings }; result: PluginHotkeySyncResult };
   "pluginKernel.trayCardClear": { params: { plugin: string }; result: JsonValue };
   "pluginKernel.trayCardSet": { params: { plugin: string; name: string; card: JsonValue }; result: JsonValue };
-  "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; layer?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; resizable?: boolean | null; clickThrough?: boolean | null; focusable?: boolean | null }; result: PluginWindowInfo | null };
+  "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; layer?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; aboveFullscreen?: boolean | null; nonActivating?: boolean | null; frameless?: boolean | null; contentProtected?: boolean | null; opacity?: number | null; displayId?: string | null; anchor?: string | null; interactiveRects?: Array<InteractiveRect> | null; resizable?: boolean | null; clickThrough?: boolean | null; focusable?: boolean | null }; result: PluginWindowInfo | null };
   "pluginKernel.windowList": { params: { pluginId?: string | null }; result: PluginWindowList };
   "pluginKernel.windowOpen": { params: { spec: PluginWindowOpenSpec }; result: PluginWindowInfo };
   "pluginLink.clearApproval": { params: { pluginId: string }; result: HostLinkApprovalClear };

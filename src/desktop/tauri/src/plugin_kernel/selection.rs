@@ -188,7 +188,16 @@ fn host_clear_grant(plugin_id: String) -> Result<HostSelectionGrantClear, ServeE
 
 #[host_service("selection.get", timeout_ms = 5_000)]
 fn host_get(plugin_id: String, fallback: Option<bool>) -> Result<HostSelectionResult, ServeError> {
-    let plugin_id = require_plugin_id(&plugin_id)?;
+    read_for_plugin(&plugin_id, fallback.unwrap_or(true))
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+pub(super) fn capture_for_hotkey(plugin_id: &str) -> Result<String, ServeError> {
+    Ok(read_for_plugin(plugin_id, true)?.text.unwrap_or_default())
+}
+
+fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<HostSelectionResult, ServeError> {
+    let plugin_id = require_plugin_id(plugin_id)?;
     grants_store()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -209,7 +218,7 @@ fn host_get(plugin_id: String, fallback: Option<bool>) -> Result<HostSelectionRe
     }
     let read = {
         let _reading = READING.lock().unwrap_or_else(PoisonError::into_inner);
-        capture::read_selection(fallback.unwrap_or(true))
+        capture::read_selection(fallback)
     };
     match read {
         SelectionRead::Text(text, origin) => {

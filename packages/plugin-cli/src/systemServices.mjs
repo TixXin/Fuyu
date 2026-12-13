@@ -61,5 +61,12 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
       });
     }
   }
+  if (/\baboveFullscreen\s*:\s*true\b/.test(sources) && !permissions.includes("windows:above-fullscreen")) {
+    errors.push({
+      path: `${appKey}.permissions`,
+      code: "windows-above-fullscreen-permission",
+      message: `using aboveFullscreen in ctx.windows requires "windows:above-fullscreen" in ${appKey}.permissions`,
+    });
+  }
   return { errors, warnings };
 }

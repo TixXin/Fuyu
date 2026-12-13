@@ -26,7 +26,7 @@ export type McpClientPermission = "mcp:client";
 
 export type SelectionPermission = "selection:read";
 
-export type WindowsManagePermission = "windows:read" | "windows:write";
+export type WindowsManagePermission = "windows:read" | "windows:write" | "windows:above-fullscreen";
 
 export type NotificationsPermission = "notifications:show";
 
@@ -49,6 +49,11 @@ export interface PluginMobileMeta {
   surfaces: PluginMobileSurface[];
 }
 
+export interface PluginCommandWhen {
+  /** Only fire this command's global keybinding when the foreground app name or executable matches one of these entries (case-insensitive). */
+  app?: string[];
+}
+
 export interface PluginCommand {
   id: string;
   title: LocalizedText;
@@ -60,6 +65,12 @@ export interface PluginCommand {
   fallback?: boolean;
   /** More words the quick panel matches this command by; at most 16. */
   keywords?: string[];
+  /** Reveal and focus the island window when this command's global keybinding fires. */
+  focusIsland?: boolean;
+  /** Capture the foreground app's selected text atomically when this command's global keybinding fires and pass `{ text }` in command args. Requires `"selection:read"` in `fuyu.permissions` and user grant. */
+  captureSelection?: boolean;
+  /** Conditions under which this command's global keybinding fires. */
+  when?: PluginCommandWhen;
 }
 
 export type PluginCommandMode = "run" | "view";
@@ -157,6 +168,7 @@ export declare const COMMAND_MENUS: readonly ["island", "tray"];
 export declare const COMMAND_MODES: readonly ["run", "view"];
 export declare const MAX_FALLBACK_COMMANDS: number;
 export declare const MAX_COMMAND_KEYWORDS: number;
+export declare const MAX_COMMAND_WHEN_APPS: number;
 export declare const PLUGIN_KINDS: readonly PluginKind[];
 export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];

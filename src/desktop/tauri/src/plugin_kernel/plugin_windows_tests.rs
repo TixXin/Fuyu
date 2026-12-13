@@ -4,8 +4,12 @@ use std::{
 };
 
 use super::{
-    window_url, ControlRequest, CreateWindow, PluginWindowOpenSpec, WindowDriver, WindowManager,
-    WindowPatch, MAX_PER_PLUGIN, MAX_TOTAL, WINDOW_PREFIX,
+    hit_test::{
+        point_in_interactive_rects, resolve_window_position, DisplayWorkArea, InteractiveRect,
+        MAX_INTERACTIVE_RECTS,
+    },
+    window_url, window_url_with_options, ControlRequest, CreateWindow, PluginWindowOpenSpec,
+    WindowDriver, WindowManager, WindowPatch, MAX_PER_PLUGIN, MAX_TOTAL, WINDOW_PREFIX,
 };
 
 #[derive(Default)]
@@ -84,6 +88,14 @@ fn spec(plugin_id: &str, window_id: &str, kind: &str) -> PluginWindowOpenSpec {
         x: None,
         y: None,
         always_on_top: None,
+        above_fullscreen: None,
+        non_activating: None,
+        frameless: None,
+        content_protected: None,
+        opacity: None,
+        display_id: None,
+        anchor: None,
+        interactive_rects: None,
         resizable: None,
         visible: None,
         click_through: None,
@@ -314,4 +326,153 @@ fn non_focusable_overlay_and_owner_widget_instance_cleanup() {
     assert_eq!(closed[0]["windowId"], "pop-1");
     assert_eq!(manager.list(Some("@alice/hover")).len(), 1);
     assert_eq!(manager.list(Some("@alice/hover"))[0].window_id, "free-1");
+}
+
+#[test]
+fn invalid_opacity_anchor_rects_and_desktop_above_fullscreen_are_rejected() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+
+    for bad_opacity in [0.0, 0.14, 1.01, f64::NAN, f64::INFINITY] {
+        let mut s = spec("@alice/hud", "bad-op", "overlay");
+        s.opacity = Some(bad_opacity);
+        assert_eq!(manager.open(&driver, s).unwrap_err().code, "bad-params");
+    }
+
+    let mut desktop_above = spec("@alice/hud", "bad-desk", "widget");
+    desktop_above.layer = Some("desktop".to_owned());
+    desktop_above.above_fullscreen = Some(true);
+    assert_eq!(manager.open(&driver, desktop_above).unwrap_err().code, "bad-params");
+
+    let mut bad_anchor = spec("@alice/hud", "bad-anchor", "overlay");
+    bad_anchor.anchor = Some("top-left".to_owned());
+    assert_eq!(manager.open(&driver, bad_anchor).unwrap_err().code, "bad-params");
+
+    let mut zero_rect = spec("@alice/hud", "bad-rect", "overlay");
+    zero_rect.interactive_rects = Some(vec![InteractiveRect { x: 0.0, y: 0.0, width: 0.0, height: 10.0 }]);
+    assert_eq!(manager.open(&driver, zero_rect).unwrap_err().code, "bad-params");
+
+    let mut too_many = spec("@alice/hud", "many-rects", "overlay");
+    too_many.interactive_rects = Some(vec![
+        InteractiveRect { x: 0.0, y: 0.0, width: 10.0, height: 10.0 };
+        MAX_INTERACTIVE_RECTS + 1
+    ]);
+    assert_eq!(manager.open(&driver, too_many).unwrap_err().code, "bad-params");
+}
+
+#[test]
+fn advanced_overlay_properties_open_update_and_url_encode_correctly() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    let rect = InteractiveRect { x: 8.0, y: 12.0, width: 120.0, height: 40.0 };
+
+    let mut s = spec("@alice/prompter", "bar", "overlay");
+    s.non_activating = Some(true);
+    s.above_fullscreen = Some(true);
+    s.frameless = Some(true);
+    s.content_protected = Some(true);
+    s.opacity = Some(0.75);
+    s.display_id = Some("primary".to_owned());
+    s.anchor = Some("cursor".to_owned());
+    s.interactive_rects = Some(vec![rect]);
+
+    let opened = manager.open(&driver, s).expect("advanced overlay opens");
+    assert!(opened.non_activating);
+    assert!(opened.above_fullscreen);
+    assert!(opened.always_on_top);
+    assert!(opened.frameless);
+    assert!(opened.content_protected);
+    assert!(!opened.focused);
+    assert!((opened.opacity - 0.75).abs() < 1e-9);
+    assert_eq!(opened.display_id.as_deref(), Some("primary"));
+    assert_eq!(opened.anchor.as_deref(), Some("cursor"));
+    assert_eq!(opened.interactive_rects, vec![rect]);
+
+    let (updated, _) = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/prompter".to_owned(),
+                window_id: Some("bar".to_owned()),
+                action: "update".to_owned(),
+                opacity: Some(0.5),
+                frameless: Some(false),
+                content_protected: Some(false),
+                interactive_rects: Some(Vec::new()),
+                ..ControlRequest::default()
+            },
+        )
+        .expect("update succeeds");
+    let updated = updated.unwrap();
+    assert!(!updated.frameless);
+    assert!(!updated.content_protected);
+    assert!((updated.opacity - 0.5).abs() < 1e-9);
+    assert!(updated.interactive_rects.is_empty());
+
+    assert_eq!(
+        window_url_with_options("@fuyu/p", "w1", "overlay", "Hi", false, 1.0),
+        window_url("@fuyu/p", "w1", "overlay", "Hi")
+    );
+    let url = window_url_with_options("@fuyu/p", "w1", "overlay", "Hi", true, 0.6);
+    assert!(url.contains("&frameless=1"));
+    assert!(url.contains("&opacity=0.600"));
+}
+
+#[test]
+fn resolve_window_position_anchors_to_cursor_and_clamps_within_work_area() {
+    let displays = vec![
+        DisplayWorkArea {
+            id: "0:1920x1080@0,0".to_owned(),
+            monitor_key: "0,0:1920x1080".to_owned(),
+            name: Some("Built-in".to_owned()),
+            primary: true,
+            bounds_x: 0.0,
+            bounds_y: 0.0,
+            bounds_width: 1920.0,
+            bounds_height: 1080.0,
+            work_x: 0.0,
+            work_y: 32.0,
+            work_width: 1920.0,
+            work_height: 1000.0,
+        },
+        DisplayWorkArea {
+            id: "1:1440x900@-1440,0".to_owned(),
+            monitor_key: "-1440,0:1440x900".to_owned(),
+            name: Some("External".to_owned()),
+            primary: false,
+            bounds_x: -1440.0,
+            bounds_y: 0.0,
+            bounds_width: 1440.0,
+            bounds_height: 900.0,
+            work_x: -1440.0,
+            work_y: 0.0,
+            work_width: 1440.0,
+            work_height: 860.0,
+        },
+    ];
+
+    let clamped = resolve_window_position(None, Some("cursor"), None, (400.0, 300.0), Some((1900.0, 1020.0)), &displays);
+    assert_eq!(clamped, Some((1520.0, 732.0)));
+
+    let secondary_cursor = resolve_window_position(None, Some("cursor"), None, (300.0, 200.0), Some((-100.0, 100.0)), &displays);
+    assert_eq!(secondary_cursor, Some((-300.0, 112.0)));
+
+    let centered_secondary = resolve_window_position(None, None, Some("display-2"), (440.0, 260.0), None, &displays);
+    assert_eq!(centered_secondary, Some((-940.0, 300.0)));
+
+    let by_name = resolve_window_position(Some((20.0, 20.0)), None, Some("external"), (300.0, 200.0), None, &displays);
+    assert_eq!(by_name, Some((-1420.0, 20.0)));
+
+    let by_id = resolve_window_position(None, None, Some("0:1920x1080@0,0"), (320.0, 200.0), None, &displays);
+    assert_eq!(by_id, Some((800.0, 432.0)));
+}
+
+#[test]
+fn interactive_rects_hit_test_handles_scale_and_bounds() {
+    let rects = [InteractiveRect { x: 10.0, y: 20.0, width: 100.0, height: 40.0 }];
+    assert!(point_in_interactive_rects(200.0, 100.0, 2.0, &rects, 240.0, 160.0));
+    assert!(!point_in_interactive_rects(200.0, 100.0, 2.0, &rects, 500.0, 500.0));
+    assert!(!point_in_interactive_rects(200.0, 100.0, 2.0, &[], 240.0, 160.0));
+    super::hit_test::clear_all();
+    assert_eq!(super::hit_test::active_target_count(), 0);
 }

@@ -23,3 +23,9 @@ test("no third-party plugin may replace the new system services", () => {
   assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1"]);
   assert.deepEqual(run("", { replaces: ["windows.manage/v1", "weather/v1"] }).errors, ["non-replaceable"]);
 });
+
+test("aboveFullscreen in ctx.windows requires windows:above-fullscreen permission", () => {
+  const src = "await ctx.windows.create({ id: 'hud', aboveFullscreen: true });";
+  assert.deepEqual(run(src), { errors: ["windows-above-fullscreen-permission"], warnings: [] });
+  assert.deepEqual(run(src, { permissions: ["windows:above-fullscreen"] }), { errors: [], warnings: [] });
+});

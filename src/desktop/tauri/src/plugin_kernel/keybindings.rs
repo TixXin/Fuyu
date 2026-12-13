@@ -41,6 +41,15 @@ pub(crate) struct PluginHotkeySpec {
     pub plugin_id: String,
     pub command: String,
     pub shortcut: String,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub focus_island: Option<bool>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub capture_selection: Option<bool>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub when_apps: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -63,6 +72,9 @@ pub(super) struct Binding {
     pub label: String,
     pub modifiers: u32,
     pub key_code: u32,
+    pub focus_island: bool,
+    pub capture_selection: bool,
+    pub when_apps: Vec<String>,
 }
 
 #[derive(Default)]
@@ -118,6 +130,21 @@ pub(super) fn merge_conflicts(target: &mut BTreeMap<String, Vec<String>>, extra:
     }
 }
 
+fn normalize_when_apps(raw: Option<&[String]>) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(list) = raw else {
+        return out;
+    };
+    for item in list {
+        let trimmed = item.trim();
+        if trimmed.is_empty() || out.iter().any(|existing: &String| existing.eq_ignore_ascii_case(trimmed)) {
+            continue;
+        }
+        out.push(trimmed.to_owned());
+    }
+    out
+}
+
 pub(super) fn prepare(bindings: &[PluginHotkeySpec]) -> (Vec<Binding>, BTreeMap<String, Vec<String>>) {
     let mut wanted = Vec::new();
     let mut conflicts = BTreeMap::new();
@@ -143,6 +170,9 @@ pub(super) fn prepare(bindings: &[PluginHotkeySpec]) -> (Vec<Binding>, BTreeMap<
             label: parsed.label,
             modifiers: parsed.modifiers,
             key_code: parsed.key_code,
+            focus_island: spec.focus_island.unwrap_or(false),
+            capture_selection: spec.capture_selection.unwrap_or(false),
+            when_apps: normalize_when_apps(spec.when_apps.as_deref()),
         });
     }
     (wanted, conflicts)
@@ -165,7 +195,7 @@ pub(super) fn apply_registered(
     (registered, conflicts)
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", test))]
 const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open"), ("ask", "open")];
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -190,20 +220,90 @@ fn selection_capture(plugin_id: &str, command: &str) -> Option<bool> {
     (plugin_id == TEXT_ACTION_PREFIX.0 && command.starts_with(TEXT_ACTION_PREFIX.1)).then_some(false)
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct FireMode {
+    pub focus_island: bool,
+    pub capture_selection: bool,
+    pub builtin_selection: bool,
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+pub(super) fn resolve_fire_mode(binding: &Binding) -> FireMode {
+    let builtin_sel = selection_capture(&binding.plugin_id, &binding.command);
+    let builtin_focus = FOCUSES_ISLAND.contains(&(binding.plugin_id.as_str(), binding.command.as_str()));
+    FireMode {
+        focus_island: binding.focus_island || builtin_focus || builtin_sel == Some(true),
+        capture_selection: binding.capture_selection || builtin_sel.is_some(),
+        builtin_selection: builtin_sel.is_some(),
+    }
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn strip_app_suffix(value: &str) -> &str {
+    let trimmed = value.trim();
+    if trimmed.len() > 4 {
+        let tail = &trimmed[trimmed.len() - 4..];
+        if tail.eq_ignore_ascii_case(".exe") || tail.eq_ignore_ascii_case(".app") {
+            return &trimmed[..trimmed.len() - 4];
+        }
+    }
+    trimmed
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+pub(super) fn matches_when_apps(when_apps: &[String], foreground: Option<(&str, Option<&str>)>) -> bool {
+    if when_apps.is_empty() {
+        return true;
+    }
+    let Some((name, id)) = foreground else {
+        return false;
+    };
+    let name_stem = strip_app_suffix(name);
+    let id_stem = id.map(strip_app_suffix);
+    when_apps.iter().any(|pattern| {
+        let pat = pattern.trim();
+        if pat.is_empty() {
+            return false;
+        }
+        let pat_stem = strip_app_suffix(pat);
+        pat.eq_ignore_ascii_case(name)
+            || pat_stem.eq_ignore_ascii_case(name_stem)
+            || id.is_some_and(|file| pat.eq_ignore_ascii_case(file))
+            || id_stem.is_some_and(|stem| pat_stem.eq_ignore_ascii_case(stem))
+    })
+}
+
 #[cfg(any(windows, target_os = "macos"))]
-fn fire(plugin_id: String, command: String) {
-    let target = (plugin_id.as_str(), command.as_str());
-    if let Some(focus) = selection_capture(&plugin_id, &command) {
+fn fire(binding: Binding) {
+    if !binding.when_apps.is_empty() {
+        let identity = super::pointer_monitor::foreground_app_identity();
+        let current = identity.as_ref().map(|(name, id)| (name.as_str(), id.as_deref()));
+        if !matches_when_apps(&binding.when_apps, current) {
+            return;
+        }
+    }
+    let mode = resolve_fire_mode(&binding);
+    let plugin_id = binding.plugin_id;
+    let command = binding.command;
+    if mode.capture_selection {
         let _ = thread::Builder::new().name("plugin-v3-selection".into()).spawn(move || {
-            let text = crate::translation::selection::capture_selection_text().unwrap_or_default();
-            if focus {
+            let text = if mode.builtin_selection {
+                crate::translation::selection::capture_selection_text().unwrap_or_default()
+            } else {
+                let Ok(captured) = super::selection::capture_for_hotkey(&plugin_id) else {
+                    return;
+                };
+                captured
+            };
+            if mode.focus_island {
                 focus_island();
             }
             super::notify_hotkey(&plugin_id, &command, Some(serde_json::json!({ "text": text })));
         });
         return;
     }
-    if FOCUSES_ISLAND.contains(&target) {
+    if mode.focus_island {
         focus_island();
     }
     let _ = thread::Builder::new().name("plugin-v3-hotkey".into()).spawn(move || {
@@ -307,10 +407,9 @@ fn apply_macos() -> BTreeMap<String, Vec<String>> {
             modifiers: binding.modifiers,
             key_code: binding.key_code,
         };
-        let plugin_id = binding.plugin_id.clone();
-        let command = binding.command.clone();
+        let fired = binding.clone();
         let registered = to_hotkey(&shortcut).filter(|hotkey| {
-            hotkeys::register(*hotkey, move || fire(plugin_id.clone(), command.clone())).is_ok()
+            hotkeys::register(*hotkey, move || fire(fired.clone())).is_ok()
         });
         if let Some(hotkey) = registered {
             next_hotkeys.push(hotkey);
@@ -453,7 +552,7 @@ fn pressed(id: usize) {
         .checked_sub(FIRST_HOTKEY_ID as usize)
         .and_then(|index| lock_state().registered.get(index).cloned());
     if let Some(binding) = binding {
-        fire(binding.plugin_id, binding.command);
+        fire(binding);
     }
 }
 

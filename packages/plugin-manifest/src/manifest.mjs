@@ -1,8 +1,11 @@
 import { checkActivation, checkIdleUnload } from "./activation.mjs";
 import { checkBinaries, checkRuntimes } from "./binaries.mjs";
+import { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS, checkCommands } from "./commands.mjs";
 import { checkFileHandlers } from "./fileHandlers.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
+
+export { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS };
 
 export const DEFAULT_APP_KEY = "fuyu";
 export const DEFAULT_OFFICIAL_SCOPE = "fuyu";
@@ -10,10 +13,6 @@ export const MANIFEST_VERSION = 1;
 export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
-export const COMMAND_MENUS = ["island", "tray"];
-export const COMMAND_MODES = ["run", "view"];
-export const MAX_FALLBACK_COMMANDS = 2;
-export const MAX_COMMAND_KEYWORDS = 16;
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps", "system:radio"];
@@ -22,7 +21,7 @@ export const COMPUTER_PERMISSIONS = ["computer:read", "computer:control"];
 export const INPUT_PERMISSIONS = ["input:simulate"];
 export const MCP_PERMISSIONS = ["mcp:client"];
 export const SELECTION_PERMISSIONS = ["selection:read"];
-export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write"];
+export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write", "windows:above-fullscreen"];
 export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
 export const DESKTOP_PERMISSIONS = ["desktop:bounds"];
 export const PERMISSIONS = [
@@ -162,30 +161,6 @@ function checkProvides(app, pluginName, path, check) {
   });
 }
 
-function checkCommands(value, path, check) {
-  if (value === undefined) return;
-  if (!Array.isArray(value)) return check.error(path, "type", `${path} must be a list`);
-  const ids = new Set();
-  let fallbacks = 0;
-  value.forEach((command, index) => {
-    const at = `${path}[${index}]`;
-    if (!isObject(command)) return check.error(at, "type", `${at} must be an object`);
-    if (!isText(command.id)) check.error(`${at}.id`, "required", `${at}.id is required`);
-    else if (ids.has(command.id)) check.error(`${at}.id`, "duplicate", `command id "${command.id}" is used twice`);
-    ids.add(command.id);
-    check.localized(command.title, `${at}.title`, true);
-    if (command.keybinding !== undefined && !isText(command.keybinding)) check.error(`${at}.keybinding`, "type", `${at}.keybinding must be text`);
-    check.strings(command.menus, `${at}.menus`, (item) => COMMAND_MENUS.includes(item), `one of ${COMMAND_MENUS.join(", ")}`);
-    if (command.mode !== undefined && !COMMAND_MODES.includes(command.mode)) check.error(`${at}.mode`, "type", `${at}.mode must be one of ${COMMAND_MODES.join(", ")}`);
-    if (command.fallback !== undefined && typeof command.fallback !== "boolean") check.error(`${at}.fallback`, "type", `${at}.fallback must be true or false`);
-    if (command.fallback === true) fallbacks += 1;
-    check.strings(command.keywords, `${at}.keywords`, isText, "text");
-    if (Array.isArray(command.keywords) && command.keywords.length > MAX_COMMAND_KEYWORDS) check.error(`${at}.keywords`, "too-many", `${at}.keywords: at most ${MAX_COMMAND_KEYWORDS} keywords`);
-    check.unknown(command, ["id", "title", "keybinding", "menus", "mode", "fallback", "keywords"], `${at}.`);
-  });
-  if (fallbacks > MAX_FALLBACK_COMMANDS) check.error(path, "too-many", `${path}: at most ${MAX_FALLBACK_COMMANDS} commands can be fallback commands`);
-}
-
 function checkScreenshots(value, path, check) {
   if (value === undefined) return;
   if (!Array.isArray(value)) return check.error(path, "type", `${path} must be a list`);
@@ -314,7 +289,7 @@ function checkApp(app, check, options) {
   if (Array.isArray(app.permissions) && app.permissions.includes("windows:write") && !app.permissions.includes("windows:read")) {
     error(`${p}permissions`, "permission-requires", `${p}permissions: "windows:write" also requires "windows:read"`);
   }
-  checkCommands(app.commands, `${p}commands`, check);
+  checkCommands(app.commands, `${p}commands`, check, { permissions: app.permissions, appKey: options.appKey, builtin: options.builtin });
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
   checkMobile(app.mobile, `${p}mobile`, check, app.commands);
   checkFileHandlers(app.fileHandlers, `${p}fileHandlers`, check, app.commands);

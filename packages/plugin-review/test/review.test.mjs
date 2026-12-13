@@ -84,13 +84,14 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   const dir = variant("input-radio", (root) => {
     const path = join(root, "package.json");
     const manifest = JSON.parse(readFileSync(path, "utf8"));
-    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate"];
+    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen"];
     writeFileSync(path, JSON.stringify(manifest, null, 2));
   });
   const report = compare(dir);
   assert.equal(report.tier, "yellow");
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "input:simulate" && f.kind === "input-simulate"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "system:radio"));
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "windows:above-fullscreen" && f.kind === "windows-above-fullscreen"));
 });
 
 test("obfuscated code is red", () => {

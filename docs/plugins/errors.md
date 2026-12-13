@@ -392,6 +392,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `selection/v1`，但 `fuyu.permissions` 没声明 `"selection:read"`。写上它；装好后还要用户在插件详情里打开。
 
+### `command-selection-permission`
+
+`fuyu.commands[]` 里声明了 `captureSelection: true`，但 `fuyu.permissions` 没声明 `"selection:read"`。把 `"selection:read"` 加进 `fuyu.permissions`；装好后还需用户在插件详情里打开选中文字权限，否则全局热键触发时不会捕获选区。
+
 ### `windows-manage-inject`
 
 源码用到了 `windowsManageV1` / `"windows.manage/v1"`，但 `fuyu.inject` 里没声明。把 `"windows.manage/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
@@ -403,6 +407,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `windows-manage-write-permission`
 
 源码在使用 `windows.manage/v1` 的同时调用了 `focus`、`move`、`resize`、`minimize` 或 `snap`，但 `fuyu.permissions` 没声明 `"windows:write"`（告警）。和 `"windows:read"` 一起写上。
+
+### `windows-above-fullscreen-permission`
+
+源码在 `ctx.windows` 中使用了 `aboveFullscreen: true`，但 `fuyu.permissions` 没声明 `"windows:above-fullscreen"`。把 `"windows:above-fullscreen"` 加进 `fuyu.permissions`（市场审核会标黄复核）。
 
 ### `notifications-inject`
 

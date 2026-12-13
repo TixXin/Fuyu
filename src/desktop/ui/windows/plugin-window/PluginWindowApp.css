@@ -32,8 +32,11 @@
   color-scheme: light;
 }
 
-.plugin-window--widget {
+.plugin-window--widget,
+.plugin-window--frameless {
   background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 .plugin-window__header {
