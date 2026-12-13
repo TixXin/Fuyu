@@ -93,6 +93,24 @@ pub(super) fn completions_url(
     Url::parse(&endpoint).map_err(|error| UserError::new("translation.url", "The service address is not valid.").detail(error))
 }
 
+pub(super) fn models_url(
+    provider: &Provider,
+    custom_base_url: Option<&str>,
+) -> Result<Url, UserError> {
+    let base = match provider.base_url {
+        Some(base) => base.to_string(),
+        None => validate_custom_base_url(custom_base_url.unwrap_or_default())?,
+    };
+    let base = base.trim_end_matches('/');
+    let base = base.strip_suffix("/chat/completions").unwrap_or(base);
+    let endpoint = if base.ends_with("/models") {
+        base.to_string()
+    } else {
+        format!("{base}/models")
+    };
+    Url::parse(&endpoint).map_err(|error| UserError::new("translation.url", "The service address is not valid.").detail(error))
+}
+
 pub(super) fn is_loopback_url(url: &Url) -> bool {
     matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
@@ -256,6 +274,18 @@ mod tests {
         assert!(url("api.example.com").is_err());
         assert!(url("").is_err());
         assert!(completions_url(custom, None).is_err());
+    }
+
+    #[test]
+    fn models_urls_normalize_base_and_completions_paths() {
+        assert_eq!(models_url(provider("deepseek"), None).unwrap().as_str(), "https://api.deepseek.com/models");
+        assert_eq!(models_url(provider("openai"), Some("https://ignored.example")).unwrap().as_str(), "https://api.openai.com/v1/models");
+        let custom = provider("custom");
+        assert_eq!(models_url(custom, Some("https://api.example.com/v1/")).unwrap().as_str(), "https://api.example.com/v1/models");
+        assert_eq!(models_url(custom, Some("https://api.example.com/v1/chat/completions")).unwrap().as_str(), "https://api.example.com/v1/models");
+        assert_eq!(models_url(custom, Some("https://api.example.com/v1/models")).unwrap().as_str(), "https://api.example.com/v1/models");
+        assert_eq!(models_url(custom, Some("http://localhost:11434/v1")).unwrap().as_str(), "http://localhost:11434/v1/models");
+        assert_eq!(models_url(custom, Some("http://api.example.com/v1")).unwrap_err().code(), "translation.urlScheme");
     }
 
     #[test]

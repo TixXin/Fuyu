@@ -68,7 +68,7 @@ src/desktop/tauri/src/
 ├── im_sources/              # 7 款聊天软件（Telegram、Discord、WhatsApp、TIM、飞书、钉钉、企业微信）的消息提醒：来源表（specs.rs）、快照（state.rs），Windows 读系统通知和任务栏闪烁（windows.rs），Mac 读程序坞角标（macos.rs），变化发 im-sources-changed
 ├── toast_notifications/     # Windows 系统通知的共用读取：单线程轮询 UserNotificationListener（poller.rs）、按通知缓存来源应用（cache.rs）、分给订阅的来源（router.rs）
 ├── app_notices/             # 其他应用的通知（内置插件 app-notices）：Windows 订阅 toast_notifications 里勾选的应用（windows.rs），专门来源已接管的应用让出（toast_notifications/router.rs 的 claimed_by），新通知发 app-notices-arrived 给岛；纯逻辑在 state.rs
-├── translation/             # 快捷翻译：窗口、全局快捷键、凭据与翻译请求（mod.rs）；selection.rs 取选中文字（无障碍接口优先，退回模拟复制并还原剪贴板），划词翻译、插件快捷键和 selection/v1 共用
+├── translation/             # 快捷翻译：窗口、全局快捷键、凭据与翻译请求（mod.rs）、本机模型探测（local_models.rs）与服务商 `/models` 模型列表拉取（provider_models.rs，命令 `list_provider_models`）；selection.rs 取选中文字（无障碍接口优先，退回模拟复制并还原剪贴板），划词翻译、插件快捷键和 selection/v1 共用
 ├── voice_input/             # 语音输入：快捷键、录音（capture.rs）、下载识别组件和模型并核对 SHA-256（download.rs、packs.rs）、经 crates/sherpa-runtime 离线识别（engine.rs）；Mac 上换成 `*_macos.rs`
 ├── timer/                   # 内置插件 timer 的全局快捷键（默认 Ctrl+Alt+K，配置在 plugins.yml），按下时打开岛的计时器页；Mac 上是 hotkey_macos.rs
 ├── plugin_try_window/       # 插件市场的试用窗口 plugin-try-<n>（E77.8.5）：命令 open_plugin_try_window（id、theme、title，返回窗口 label）/ close_plugin_try_window，同一时间只留一个，摆在设置窗口上方居中（placement.rs），设置窗口销毁时一起关，关掉时给设置窗口发 plugin-try-window-closed

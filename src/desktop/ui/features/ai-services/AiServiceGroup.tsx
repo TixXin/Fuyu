@@ -3,13 +3,14 @@ import { SettingsAdvanced } from "../../components/settings/SettingsAdvanced";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
+import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSecretRow } from "../../components/settings/SettingsSecretRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useFlash } from "../../components/settings/useFlash";
 import { useErrorText, useTranslation } from "../../i18n";
-import { deleteTranslationSecret, saveTranslationSecret, translateText } from "./api";
+import { deleteTranslationSecret, listProviderModels, saveTranslationSecret, translateText } from "./api";
 import { LocalModelDetect } from "./LocalModelDetect";
 import { AiCustomProfilesRow } from "./AiCustomProfilesRow";
 import { AiProviderTogglesRow } from "./AiProviderTogglesRow";
@@ -30,11 +31,17 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
   const [secretDraft, setSecretDraft] = useState("");
   const [savingSecret, setSavingSecret] = useState(false);
   const [testingSecret, setTestingSecret] = useState(false);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [remoteModels, setRemoteModels] = useState<{ key: string; list: string[] } | null>(null);
+  const [fetchModelsError, setFetchModelsError] = useState<{ key: string; message: string } | null>(null);
   const [secretNotice, flashSecret] = useFlash<string>();
   const provider = settings.provider;
   const { options, hasStoredSecret, setHasSecret, error: serviceError, setError: setServiceError, isBuiltin, defaultModel } = useTranslatorEngines(provider, true, 0, settings.customBaseUrl);
   const enabledOptions = filterEnabledProviderOptions(options, settings);
   const optionalLocalSecret = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
+  const fetchKey = `${provider}\0${provider === "custom" ? settings.customBaseUrl.trim() : ""}`;
+  const visibleRemoteModels = remoteModels?.key === fetchKey ? remoteModels.list : null;
+  const visibleFetchError = fetchModelsError?.key === fetchKey ? fetchModelsError.message : "";
   const clearDraft = () => {
     setSecretDraft("");
     setServiceError("");
@@ -86,6 +93,27 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
       setServiceError(reasoningEffort ? t.translator.reasoningEffortFailed(errorText(failure)) : errorText(failure));
     } finally {
       setTestingSecret(false);
+    }
+  };
+
+  const fetchModels = async () => {
+    const requestKey = fetchKey;
+    setFetchingModels(true);
+    setFetchModelsError(null);
+    try {
+      if (secretDraft.trim()) {
+        await saveTranslationSecret(secretDraft, provider);
+        setSecretDraft("");
+        setHasSecret(true);
+        onSecretChange?.();
+      }
+      const list = await listProviderModels(provider, provider === "custom" ? settings.customBaseUrl.trim() || null : null);
+      setRemoteModels({ key: requestKey, list });
+    } catch (failure) {
+      setRemoteModels((current) => (current?.key === requestKey ? null : current));
+      setFetchModelsError({ key: requestKey, message: errorText(failure) });
+    } finally {
+      setFetchingModels(false);
     }
   };
 
@@ -141,8 +169,40 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
           onTest={hasStoredSecret || optionalLocalSecret || Boolean(secretDraft.trim()) ? () => void testSecret() : undefined}
         />
       )}
-      <SettingsRow since="off" title={t.translator.model}>
-        <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, models: { ...current.models, [provider]: model } })); }} />
+      <SettingsRow
+        since="off"
+        title={t.translator.model}
+        description={
+          visibleFetchError ? (
+            <span role="alert" className="translation-settings__error">{visibleFetchError}</span>
+          ) : visibleRemoteModels !== null ? (
+            <span role="status">
+              {visibleRemoteModels.length > 0 ? t.translator.remoteModelsFound(visibleRemoteModels.length) : t.translator.remoteModelsEmpty}
+            </span>
+          ) : undefined
+        }
+      >
+        <div className="ai-model-field">
+          <div className="ai-model-field__input">
+            <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, models: { ...current.models, [provider]: model } })); }} />
+            {isBuiltin && (
+              <SettingsLinkButton disabled={fetchingModels} onClick={() => void fetchModels()}>
+                {fetchingModels ? t.translator.fetchingModels : t.translator.fetchModels}
+              </SettingsLinkButton>
+            )}
+          </div>
+          {visibleRemoteModels && visibleRemoteModels.length > 0 && (
+            <SettingsSelect
+              value={visibleRemoteModels.includes(settings.models[provider] ?? "") ? (settings.models[provider] ?? "") : ""}
+              options={[{ value: "", label: t.translator.remoteModelsPick }, ...visibleRemoteModels.map((model) => ({ value: model, label: model }))]}
+              ariaLabel={t.translator.remoteModelsPick}
+              onChange={(picked) => {
+                if (!picked) return;
+                setSettings((current) => syncActiveCustomProfile({ ...current, models: { ...current.models, [provider]: picked } }));
+              }}
+            />
+          )}
+        </div>
       </SettingsRow>
       <SettingsAdvanced>
         <LocalModelDetect

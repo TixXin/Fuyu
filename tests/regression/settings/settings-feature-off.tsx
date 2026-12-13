@@ -15,6 +15,7 @@ import { until } from "../shared/pollUntil";
 import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { checkReadLanguages } from "./settings-read-languages";
 import { checkReasoningEffort } from "./settings-reasoning-effort";
+import { checkProviderModelFetch } from "./settings-provider-models";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -166,6 +167,7 @@ try {
     "With translation off, the AI services page stays fully usable with default service controls and AI feature switches",
   );
   await checkReasoningEffort(check);
+  await checkProviderModelFetch(check);
   await openPage("overview");
   await click(overviewSwitch("translation"));
   await wait(40);
