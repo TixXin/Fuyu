@@ -177,7 +177,7 @@ test("image-host: passes the market checks, uploads from the screenshot card and
   const host = await startHost({ dir, builtins: BUILTINS, rpc: rust.rpc, appVersion: "0.3.12" });
   cleanup.push(() => host.stop());
   await host.settle();
-  assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "running"), JSON.stringify(host.status().find((entry) => entry.id === ID)));
+  assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "dormant"), JSON.stringify(host.status().find((entry) => entry.id === ID)));
 
   const call = (method, params) => host.ctx.clients.call(ID, method, params);
   const card = (method, params) => host.serviceHub.callFromWindow({ service: "screenshot.actions/v1", method, params }, "island");
@@ -186,6 +186,7 @@ test("image-host: passes the market checks, uploads from the screenshot card and
   const upload = () => card("run", { id: "image-host.upload", context: { path: picture, locale: "en" } });
 
   const first = await call("state");
+  assert.equal(host.status().find((entry) => entry.id === ID)?.state, "running");
   assert.deepEqual([first.missing, first.error], [["endpoint", "bucket", "keys"], null], "a failed first read of the credential store is retried");
   const listed = (await card("list", {})).actions.find((item) => item.id === "image-host.upload");
   assert.deepEqual([listed.label, listed.icon, listed.disabled], [{ "zh-CN": "上传图床", en: "Upload" }, "share", false]);

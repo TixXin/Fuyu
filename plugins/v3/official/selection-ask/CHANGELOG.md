@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.1
+
+- 改为按需激活并在闲置 15 分钟后休眠（`activation: ["command:ask"]`、`idleUnload: "15m"`），接入 `ctx.lifecycle.onSuspend` / `onResume` 在休眠前后保留最近一次划词问答状态。
+
+- Switched to on-demand activation with 15-minute idle unload (`activation: ["command:ask"]`, `idleUnload: "15m"`), and wired `ctx.lifecycle.onSuspend` / `onResume` to preserve the latest selection Q&A state across hibernation.
+
 ## 0.1.0
 
 第一个版本，实验插件（用到实验接口 `selection/v1`，暂不上架市场）。

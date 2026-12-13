@@ -68,6 +68,18 @@ export function apply(ctx) {
 }
 ```
 
+声明了 `fuyu.idleUnload` 的按需插件，如需在空闲休眠前后保留少量会话态（如上次查询词或最近一次问答），可用 `ctx.lifecycle`（只在宿主代码里，主宿主与受限宿主均可用）：`onSuspend(({ reason, idleMinutes, at }) => snapshot)` 在空闲卸载前触发，限时 2000 ms，返回值须可 JSON 序列化且 UTF-8 不超过 64 KB（返回 `undefined` 跳过；超时、抛错或超限均只记警告并按原逻辑继续卸载）；下次唤醒时在 `apply(ctx)` 里通过 `onResume((state, { suspendedAt, resumedAt, reason }) => ...)` 一次性恢复（异步回调在激活完成前等待，同样受 2000 ms 限时保护）。快照仅存于宿主内存，禁用插件或宿主重启即失效；持久化数据仍应写入 `ctx.storage` 或 `ctx.dataDir`。老版本浮屿没有 `ctx.lifecycle`，用前判断 `typeof ctx.lifecycle?.onSuspend === "function"`。
+
+```js
+export function apply(ctx) {
+  let lastQuery = "";
+  ctx.lifecycle?.onResume((saved) => {
+    if (typeof saved?.lastQuery === "string") lastQuery = saved.lastQuery;
+  });
+  ctx.lifecycle?.onSuspend(() => (lastQuery ? { lastQuery } : undefined));
+}
+```
+
 数据目录里的 `config.json` 会跟着用户走：从市场装的插件，这个文件的内容进用户的设置备份和跨设备同步，换电脑后在插件页一键装回时带过去。所以设置放 `config.json`（用 `fuyu.config` 表单，或自己读写这个文件都行），别的数据放别的文件。三条要知道的：字段名含 `password`、`passwd`、`token`、`secret`、`authcode`、`apikey`、`credential` 的不带，密钥请起这样的名字；整份超过 16 KB 就不带；用户选了「用那边的设置」时，声明了 `fuyu.config` 的插件按字段收到 `ctx.config.onChange`，没声明的会在文件写好后被重启一次，所以启动时要重新读这个文件。
 
 `market/v1` 补充（类型以 `packages/plugin-services/src/services/market.d.mts` 为准）：

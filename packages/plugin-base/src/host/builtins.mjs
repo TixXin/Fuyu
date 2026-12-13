@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { activationOf, parseActivation } from "@fuyu/plugin-manifest";
+import { activationOf, parseActivation, parseIdleUnload } from "@fuyu/plugin-manifest";
 import { CLIENT_ONLY, SOURCE, readManifest } from "./sources.mjs";
 
 export const BUILTINS_FILE = "builtins.json";
@@ -53,12 +53,23 @@ export function readBuiltins(dir) {
     if (!safeRelative(plugin.root) || (plugin.host !== undefined && !safeRelative(plugin.host))) throw new Error(`${at}: root and host must be relative paths with "/" and no ".."`);
     const root = real(join(base, ...plugin.root.split("/")), "the folder");
     if (!inside(base, root)) throw new Error(`${at}: the folder ${root} is outside ${base}`);
-    if (plugin.host === undefined) return { id: plugin.id, kind, root, ...fromPackage(root, at) };
+    if (plugin.host === undefined) return { id: plugin.id, kind, root, ...fromPackage(root, kind, at) };
     const host = real(join(root, ...plugin.host.split("/")), "the host file");
     if (!inside(root, host)) throw new Error(`${at}: the host file ${host} is outside ${root}`);
     const provides = Array.isArray(plugin.provides) ? plugin.provides.filter((item) => typeof item === "string" && item.trim() !== "") : [];
     const activation = builtinActivation(plugin, kind, provides, at);
-    return { id: plugin.id, kind, root, host: pathToFileURL(host).href, clients: [], declared: null, ...(provides.length ? { provides } : {}), ...(activation ? { activation } : {}) };
+    const idleUnload = builtinIdleUnload(plugin, activation, at);
+    return {
+      id: plugin.id,
+      kind,
+      root,
+      host: pathToFileURL(host).href,
+      clients: [],
+      declared: null,
+      ...(provides.length ? { provides } : {}),
+      ...(activation ? { activation } : {}),
+      ...(idleUnload ? { idleUnload } : {}),
+    };
   });
   return { dir: base, plugins };
 }
@@ -75,9 +86,18 @@ function builtinActivation(plugin, kind, provides, at) {
   return activationOf({ activation: plugin.activation });
 }
 
-function fromPackage(root, at) {
+function builtinIdleUnload(plugin, activation, at) {
+  if (plugin.idleUnload === undefined) return null;
+  const minutes = parseIdleUnload(plugin.idleUnload);
+  if (minutes === null) throw new Error(`${at}: idleUnload must be "<n>m" or "<n>h" between 5 minutes and 24 hours, such as "15m"`);
+  if (!activation) throw new Error(`${at}: idleUnload requires activation conditions without "startup"`);
+  return minutes;
+}
+
+function fromPackage(root, kind, at) {
   try {
     const manifest = readManifest(root, { official: true, builtin: true });
+    if (kind === "essential" && manifest.activation) throw new Error("an essential plugin starts with the app and cannot have activation");
     return {
       host: manifest.host && pathToFileURL(manifest.host).href,
       clients: manifest.clients,
@@ -85,6 +105,8 @@ function fromPackage(root, at) {
       displayName: manifest.displayName,
       commands: manifest.commands,
       configSchema: manifest.configSchema,
+      ...(manifest.activation ? { activation: manifest.activation } : {}),
+      ...(manifest.idleUnload ? { idleUnload: manifest.idleUnload } : {}),
     };
   } catch (error) {
     throw new Error(`${at}: there is no host in the list, and ${error.message}`);
@@ -92,11 +114,22 @@ function fromPackage(root, at) {
 }
 
 export function builtinEntries(plugins = []) {
-  return plugins.map(({ id, host, kind, root, clients = [], declared = null, provides, activation = null, displayName = null, commands = [], configSchema = null }) => ({
+  return plugins.map(({ id, host, kind, root, clients = [], declared = null, provides, activation = null, idleUnload = null, displayName = null, commands = [], configSchema = null }) => ({
     id,
     name: host ?? CLIENT_ONLY,
     kind,
-    [SOURCE]: { source: "builtin", root, clients, declared, displayName, commands, configSchema, ...(provides?.length ? { provides } : {}), ...(activation ? { activation } : {}) },
+    [SOURCE]: {
+      source: "builtin",
+      root,
+      clients,
+      declared,
+      displayName,
+      commands,
+      configSchema,
+      ...(provides?.length ? { provides } : {}),
+      ...(activation ? { activation } : {}),
+      ...(idleUnload ? { idleUnload } : {}),
+    },
   }));
 }
 

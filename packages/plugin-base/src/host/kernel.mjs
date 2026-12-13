@@ -12,6 +12,7 @@ import { SAVE_AFTER_MS } from "./access.mjs";
 import { recordAccess } from "./access-kernel.mjs";
 import { Activation } from "./activation.mjs";
 import { IdleUnload } from "./idle-unload.mjs";
+import { PluginLifecycle } from "./lifecycle.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { PeerHub, TIER, TIERS, UNAVAILABLE, unavailableError } from "./peer.mjs";
 import { builtinMounts, essentialServices, readBuiltins } from "./builtins.mjs";
@@ -102,7 +103,7 @@ function hostInfo(startedAt, safe, dev) {
   };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
   const memory = new MemorySampler({ enabled: memorySampling });
@@ -209,7 +210,9 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     throw serviceError("service-scope", `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, { service: name });
   };
   services.install(ctx);
-  const unloading = new IdleUnload({ activation, services, timers, checkMs: idleCheckMs });
+  const lifecycle = new PluginLifecycle({ suspendTimeoutMs, maxSnapshotBytes });
+  ctx.effect(() => lifecycle.install(ctx), "plugin lifecycle");
+  const unloading = new IdleUnload({ activation, services, timers, lifecycle, checkMs: idleCheckMs });
   usage.touched = (plugin) => unloading.touch(plugin);
   if (devLog) ctx.effect(() => recordCalls(services, devLog), "development call records");
   const rust = new RustBridge(usage);
@@ -218,6 +221,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const commands = new Commands({ dir, services, usage });
   commands.activate = (plugin, command) => activation.forCommand(plugin, command);
   commands.using = (plugin) => unloading.using(plugin);
+  commands.touch = (plugin) => unloading.touch(plugin);
+  unloading.commands = commands;
   commands.remote = (plugin, command, args) => peer?.forPlugin("command.run", plugin, { command, args }) ?? null;
   commands.remoteView = (kind, plugin, params) => peer?.forPlugin(kind, plugin, params) ?? null;
   commands.install(ctx);
@@ -351,6 +356,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     watchServices: (onChange) => services.watch(onChange),
     settle: async () => {
       await rereads();
+      await unloading.settle();
       return Promise.all(ctx.loader.getTasks());
     },
     access: (plugin) => peer?.forPlugin("access", plugin, {}) ?? recorded.summary(plugin),
@@ -360,6 +366,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     restrictedIds: () => [...ctx.loader.entries()].filter((entry) => entry.options[TIER] === "restricted").map((entry) => entry.options.id),
     activation,
     unloading,
+    lifecycle,
     saveAccess: () => recorded.access.save(),
     stop: async () => {
       try {

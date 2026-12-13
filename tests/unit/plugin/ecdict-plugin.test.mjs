@@ -117,16 +117,16 @@ test("@fuyu/ecdict passes check, pack, review, registers ecdict on translator/v1
     });
 
     await host.settle();
-    const ready = await waitUntil(
-      () => host.status().find((entry) => entry.id === PLUGIN_ID)?.state === "running",
+    const dormant = await waitUntil(
+      () => host.status().find((entry) => entry.id === PLUGIN_ID)?.state === "dormant",
     );
-    assert.equal(ready, true, JSON.stringify(host.status()));
-
-    const status = host.status().find((entry) => entry.id === PLUGIN_ID);
-    assert.equal(status?.source, "market");
-    assert.equal(status?.undeclared, undefined);
+    assert.equal(dormant, true, JSON.stringify(host.status()));
 
     const listed = await translator.engines();
+    const status = host.status().find((entry) => entry.id === PLUGIN_ID);
+    assert.equal(status?.state, "running");
+    assert.equal(status?.source, "market");
+    assert.equal(status?.undeclared, undefined);
     const ecdictInfo = listed.engines.find((item) => item.engine === "ecdict");
     assert.deepEqual(ecdictInfo, {
       engine: "ecdict",

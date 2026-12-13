@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.2
+
+- 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:screenshot.actions/v1"]`、`idleUnload: "15m"`）：仅在截图动作或打开设置页时唤醒，闲置后释放宿主内存。
+
+- Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:screenshot.actions/v1"]`, `idleUnload: "15m"`): wakes only for screenshot actions or settings, freeing host memory when idle.
+
 ## 1.0.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

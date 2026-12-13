@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.3
+
+- 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open"]`、`idleUnload: "15m"`）：仅在统一搜索计算、命令触发或打开岛页时唤醒，闲置后释放宿主内存。
+
+- Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:search/v1", "command:open"]`, `idleUnload: "15m"`): wakes on unified search calculations, commands, or opening the island page, and frees host memory when idle.
+
 ## 1.3.2
 
 - 刚装好、还没存下汇率时，在统一搜索里输入 `100 usd to cny` 这类汇率换算会先等这次汇率取回来再给结果，不再第一次只显示兜底项；取不到时照旧不出结果。

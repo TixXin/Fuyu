@@ -78,6 +78,46 @@ export function apply(ctx: Context) {
   let installing = false;
   const customPaths = (): CustomPaths => ({ everything: settings.everythingPath, es: settings.esPath });
 
+  const lifecycle = (ctx as { lifecycle?: Context["lifecycle"] }).lifecycle;
+  if (typeof lifecycle?.onResume === "function") {
+    lifecycle.onResume((saved) => {
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+      const data = saved as { lastQuery?: unknown; openedRecent?: unknown };
+      if (settings.rememberQuery && typeof data.lastQuery === "string") {
+        lastQuery = normalizeQuery(data.lastQuery);
+      }
+      if (Array.isArray(data.openedRecent)) {
+        const restored: FileHit[] = [];
+        for (const item of data.openedRecent) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+          const raw = item as Record<string, unknown>;
+          if (typeof raw.path !== "string" || typeof raw.name !== "string" || typeof raw.folder !== "string") continue;
+          restored.push({ path: raw.path, name: raw.name, folder: raw.folder, ...(raw.isDir === true ? { isDir: true } : {}) });
+          if (restored.length >= RECENT_LIMIT) break;
+        }
+        if (restored.length > 0) {
+          openedRecent.splice(0, openedRecent.length, ...restored);
+          rememberHits(restored);
+        }
+      }
+    });
+  }
+  if (typeof lifecycle?.onSuspend === "function") {
+    lifecycle.onSuspend(() => {
+      const query = settings.rememberQuery ? lastQuery : "";
+      if (!query && openedRecent.length === 0) return undefined;
+      return {
+        lastQuery: query,
+        openedRecent: openedRecent.slice(0, RECENT_LIMIT).map((hit) => ({
+          path: hit.path,
+          name: hit.name,
+          folder: hit.folder,
+          ...(hit.isDir === true ? { isDir: true } : {}),
+        })),
+      };
+    });
+  }
+
   const schedule = (callback: () => void, ms: number) => {
     const dispose = ctx.setTimeout(callback, ms);
     return () => {

@@ -188,6 +188,9 @@ declare const winCtx2: WinCtxFromUi;
 
 const hostDir: string = hostCtx.dataDir;
 const hostOpen: Promise<void> = hostCtx2.island.open();
+const stopSuspend: () => Promise<void> = hostCtx.lifecycle.onSuspend(({ reason, idleMinutes }) => (reason === "idle" ? { idleMinutes } : undefined));
+const stopResume: () => Promise<void> = hostCtx.lifecycle.onResume<{ idleMinutes: number }>((saved, info) => void [saved.idleMinutes, info.suspendedAt, info.resumedAt]);
+void [stopSuspend, stopResume];
 const extHandle = hostCtx.extensions.define<{ title: string }, { text: string }, { ok: boolean }>("alice.sinks/v1", {
   allowHandoff: true,
   service: "alice.notes/v1",
@@ -255,6 +258,8 @@ void winCtx.dataDir;
 void winCtx.process;
 // @ts-expect-error WindowContext forbids host-only storage
 void winCtx.storage;
+// @ts-expect-error WindowContext forbids host-only lifecycle
+void winCtx.lifecycle;
 // @ts-expect-error WindowContext forbids host-only extensions
 void winCtx.extensions;
 // @ts-expect-error WindowContext services cannot provide

@@ -128,11 +128,14 @@ export class CommandViews {
     this.open.set(viewId, slot);
     const request = { command, viewId, query, ...(params.args === undefined ? {} : { args: params.args }), locale: params.locale === "en" ? "en" : "zh-CN", signal: controller.signal };
     let raw;
+    const release = this.commands.using?.(plugin);
     try {
       raw = await within(Promise.resolve().then(() => provider(request)), LIMITS.viewTimeoutMs, () => controller.abort());
     } catch (error) {
       if (!known && this.open.get(viewId) === slot) this.open.delete(viewId);
       throw failed(error);
+    } finally {
+      release?.();
     }
     if (this.open.get(viewId) !== slot || controller.signal.aborted) {
       throw serviceError("not-found", `view ${viewId} closed or changed while the plugin was answering`, { viewId });
@@ -170,10 +173,13 @@ export class CommandViews {
       query: textOf(params.query),
     };
     let raw;
+    const release = this.commands.using?.(plugin);
     try {
       raw = await within(Promise.resolve().then(() => handler(event)), LIMITS.actionTimeoutMs);
     } catch (error) {
       throw failed(error);
+    } finally {
+      release?.();
     }
     const result = checkActionResult(raw);
     if (result.push && "command" in result.push && result.push.plugin && result.push.plugin !== plugin) {
@@ -220,13 +226,22 @@ export class CommandViews {
     const remote = this.remoteViews.get(viewId);
     if (remote) {
       this.remoteViews.delete(viewId);
+      this.commands.touch?.(remote);
       return this.forward("command.closeView", remote, { viewId });
     }
     const slot = this.open.get(viewId);
     if (!slot) return { closed: false };
     slot.controller.abort();
     this.open.delete(viewId);
+    this.commands.touch?.(slot.plugin);
     return { closed: true };
+  }
+
+  hasOpen(plugin) {
+    if (!plugin) return false;
+    for (const slot of this.open.values()) if (slot.plugin === plugin) return true;
+    for (const remote of this.remoteViews.values()) if (remote === plugin) return true;
+    return false;
   }
 
   forward(kind, plugin, params) {

@@ -42,7 +42,7 @@ test("an official plugin installed from its package adds its source once the sea
   const host = await startHost({ dir: hostDir, builtins: BUILTINS, appVersion: "0.4.0" });
   cleanup.push(() => host.stop());
   await host.settle();
-  assert.equal(host.status().find((item) => item.id === "@fuyu/calculator")?.state, "running");
+  assert.equal(host.status().find((item) => item.id === "@fuyu/calculator")?.state, "dormant");
   let service;
   await host.ctx.plugin({ name: "asker", apply: (ctx) => void (service = ctx.services.get(searchV1)) });
   let answer = null;
@@ -52,6 +52,7 @@ test("an official plugin installed from its package adds its source once the sea
     if (answer.items.length > 0) break;
     await sleep(20);
   }
+  assert.equal(host.status().find((item) => item.id === "@fuyu/calculator")?.state, "running");
   assert.deepEqual(answer.items.map((item) => [item.source, item.title, item.score]), [["@fuyu/calculator", "(3+4)*2 = 14", 1]]);
   assert.deepEqual(await service.run({ source: "@fuyu/calculator", id: answer.items[0].id, locale: "en" }), { keepOpen: false, message: null, page: null, copy: "14" });
 

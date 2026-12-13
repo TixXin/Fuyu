@@ -206,6 +206,8 @@ export interface HostOptions {
   memorySampling?: boolean;
   idleCheckMs?: number;
   upgradeTimeoutMs?: number;
+  suspendTimeoutMs?: number;
+  maxSnapshotBytes?: number;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -334,6 +336,8 @@ export interface BuiltinPlugin {
   displayName?: Record<string, string> | null;
   commands?: Array<{ id: string; title: Record<string, string>; keybinding?: string }>;
   configSchema?: Record<string, unknown> | null;
+  activation?: unknown[] | null;
+  idleUnload?: number | null;
 }
 
 export interface PluginPackage {
@@ -348,6 +352,8 @@ export interface PluginPackage {
   permissions?: string[];
   experimental: string[];
   configSchema: Record<string, unknown> | null;
+  activation?: unknown[] | null;
+  idleUnload?: number | null;
   declared: DeclaredUse;
 }
 
@@ -371,6 +377,8 @@ export const KEYBINDINGS_FILE: "keybindings.json";
 export const CONFIG_FILE: "config.json";
 export const PLUGIN_META_FILE: "plugin-versions.json";
 export const UPGRADE_TIMEOUT_MS: number;
+export const SUSPEND_TIMEOUT_MS: number;
+export const MAX_SNAPSHOT_BYTES: number;
 export const WINDOW_RULES_FILE: "window-rules.json";
 export const MAX_WINDOWS_PER_PLUGIN: 8;
 export const MAX_WINDOWS_TOTAL: 24;

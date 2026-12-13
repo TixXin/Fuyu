@@ -158,6 +158,8 @@ test("the built-in list is checked: format, duplicate ids, paths that leave the 
     [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", activation: ["soon"] }] }, /not an activation condition/],
     [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", activation: ["service:keeper/v1"] }] }, /does not provide/],
     [{ format: 1, plugins: [{ id: "x", kind: "essential", root: "keeper", host: "host/index.mjs", provides: ["keeper/v1"], activation: ["service:keeper/v1"] }] }, /essential/],
+    [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", provides: ["keeper/v1"], activation: ["service:keeper/v1"], idleUnload: "1m" }] }, /5 minutes and 24 hours/],
+    [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", idleUnload: "15m" }] }, /requires activation/],
   ];
   for (const [catalog, error] of cases) {
     const made = space("[]\n", catalog);
@@ -187,4 +189,66 @@ test("merging keeps only the switch and config of a built-in's entry, and strips
     { id: "box", name: "group", group: true, config: [{ id: "boxed", name: "./b.mjs" }] },
   ]);
   assert.match(warnings.join("\n"), /timer inside a group has the id of a built-in plugin/);
+});
+
+test("built-in plugins pass activation and idleUnload through builtins.json and package.json", async () => {
+  const lazy = {
+    format: 1,
+    plugins: [
+      { id: "keeper", kind: "builtin", root: "keeper", host: "host/index.mjs", provides: ["keeper/v1"], activation: ["service:keeper/v1"], idleUnload: "5m" },
+      CATALOG.plugins[1],
+    ],
+  };
+  const made = space("[]\n", lazy);
+  writeFileSync(
+    join(made.app, "keeper", "host", "index.mjs"),
+    `export const name = "keeper";
+const keeperV1 = { name: "keeper/v1", methods: { ping: {} }, events: {} };
+export function apply(ctx) {
+  ctx.services.provide(keeperV1, { ping: () => "pong" });
+}
+`,
+  );
+  const host = await open(made, { idleCheckMs: 3_600_000 });
+  let now = Date.now();
+  host.unloading.now = () => now;
+  host.activation.now = () => now;
+  assert.equal(byId(host, "keeper").state, "dormant");
+  assert.equal(await host.serviceHub.invoke("keeper/v1", "ping", {}, {}), "pong");
+  assert.equal(byId(host, "keeper").state, "running");
+  now += 6 * 60_000;
+  assert.deepEqual(host.unloading.check(), ["keeper"]);
+  await host.settle();
+  assert.equal(byId(host, "keeper").state, "dormant");
+  assert.equal(await host.serviceHub.invoke("keeper/v1", "ping", {}, {}), "pong");
+  assert.equal(byId(host, "keeper").state, "running");
+
+  const pkgSpace = workspace({
+    "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "pkg-lazy", kind: "builtin", root: "pkg-lazy" }] }),
+    "app/pkg-lazy/package.json": JSON.stringify({
+      name: "@fuyu/pkg-lazy",
+      version: "1.0.0",
+      type: "module",
+      license: "MIT",
+      repository: "github:TixXin/fuyu",
+      engines: { fuyu: ">=0.3.17" },
+      fuyu: {
+        manifest: 1,
+        displayName: { "zh-CN": "惰性包", en: "Lazy pkg" },
+        description: { "zh-CN": "测试", en: "Test" },
+        icon: "icon.svg",
+        categories: ["utilities"],
+        host: "host.mjs",
+        provides: ["pkg-lazy/v1"],
+        activation: ["service:pkg-lazy/v1"],
+        idleUnload: "10m",
+      },
+    }),
+    "app/pkg-lazy/icon.svg": "<svg/>",
+    "app/pkg-lazy/host.mjs": "export function apply() {}\n",
+  });
+  cleanup.push(pkgSpace.remove);
+  const read = readBuiltins(join(pkgSpace.dir, "app"));
+  assert.deepEqual(read.plugins[0].activation, [{ kind: "service", service: "pkg-lazy/v1" }]);
+  assert.equal(read.plugins[0].idleUnload, 10);
 });

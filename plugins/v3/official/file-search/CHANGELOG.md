@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.3
+
+- 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open"]`、`idleUnload: "15m"`），接入 `ctx.lifecycle.onSuspend` / `onResume` 在休眠前后保留上次查询与最近打开文件列表。
+
+- Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:search/v1", "command:open"]`, `idleUnload: "15m"`), and wired `ctx.lifecycle.onSuspend` / `onResume` to preserve the last query and recently opened files across hibernation.
+
 ## 1.3.2
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。
