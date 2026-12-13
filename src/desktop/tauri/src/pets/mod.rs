@@ -179,6 +179,7 @@ fn read_pet_data_url(pet: &Pet, id: &str) -> Result<String, String> {
     ))
 }
 
+#[cfg(test)]
 pub(crate) fn read_spritesheet_in(
     roots: &[(PetSource, PathBuf)],
     id: &str,
