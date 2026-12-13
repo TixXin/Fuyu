@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const PACKAGES = ["@fuyu/plugin-manifest", "@fuyu/plugin-market", "@fuyu/plugin-review"];
+const PACKAGES = ["@fuyu/plugin-manifest", "@fuyu/plugin-market", "@fuyu/plugin-review", "@fuyu/plugin-view"];
 const allowedPackage = (specifier) => PACKAGES.some((name) => specifier === name || specifier.startsWith(`${name}/`)) || specifier === "@fuyu/plugin-base/protocol" || specifier === "@fuyu/plugin-base/diagnosis";
 const ALLOWED = [/^node:/, /^\.\.?\//, { test: allowedPackage }, /^esbuild$/];
 const HARNESS = new Set(["src/shots/harness.mjs", "src/shots/core.mjs", "src/shots/try.mjs"]);
