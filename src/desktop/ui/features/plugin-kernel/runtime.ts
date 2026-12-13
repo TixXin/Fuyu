@@ -46,12 +46,6 @@ async function target() {
   return connection.port !== null && connection.token !== null ? { port: connection.port, token: connection.token } : null;
 }
 
-function openFromHost(data: unknown) {
-  const plugin = (data as { plugin?: unknown } | null)?.plugin;
-  if (typeof plugin !== "string" || plugin === "") return;
-  void openPluginSettings(plugin).catch((error: unknown) => console.error(`Failed to open the settings of ${plugin}`, error));
-}
-
 async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
@@ -187,7 +181,6 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         const next = (data as { locale?: unknown } | null)?.locale;
         if (typeof next === "string") localeStore.set(next);
       }
-      if (name === "settings.open" && window === "island") openFromHost(data);
       if (name === "island.request" && isIsland) void answerIslandRequest(data, callHost).catch((error: unknown) => console.error("Failed to answer an island request from the plugin host", error));
       if (name === "plugins" && Array.isArray(data)) {
         waitingMonitor?.update(data as WaitingPluginInput[]);

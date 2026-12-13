@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createLoader, createSlots } from "@fuyu/plugin-base/client";
-import { SETTINGS_OPEN_EVENT, startHost } from "@fuyu/plugin-base/host";
+import { SETTINGS_OPEN_METHOD, startHost } from "@fuyu/plugin-base/host";
 import { workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -48,7 +48,7 @@ test("a window without an opener rejects with not-ready, and the plugin still lo
   await loader.stop();
 });
 
-test("host code asks the island window to open the calling plugin's settings", async () => {
+test("host code opens the calling plugin's settings through Rust, and a failure reaches the plugin", async () => {
   const made = workspace({
     "data/plugins.yml": "- id: opener\n  name: ./opener.mjs\n",
     "data/opener.mjs": [
@@ -67,13 +67,16 @@ test("host code asks the island window to open the calling plugin's settings", a
 
   await assert.rejects(globalThis.settingsProbe.open(), { code: "not-ready" });
 
-  const published = [];
-  let connected = ["settings"];
-  const detach = host.settingsOpener.attachWindows({ connected: () => connected, publish: (name, data) => published.push([name, data]) });
-  await assert.rejects(globalThis.settingsProbe.open(), { code: "not-ready" });
-  connected = ["settings", "island"];
+  const asked = [];
+  let problem = null;
+  host.settingsOpener.attach({
+    call: async (method, params) => {
+      asked.push([method, params]);
+      if (problem) throw problem;
+    },
+  });
   await globalThis.settingsProbe.open("@someone/else");
-  assert.deepEqual(published, [[SETTINGS_OPEN_EVENT, { plugin: "opener" }]]);
-  detach();
-  await assert.rejects(globalThis.settingsProbe.open(), { code: "not-ready" });
+  assert.deepEqual(asked, [[SETTINGS_OPEN_METHOD, { plugin: "opener" }]]);
+  problem = Object.assign(new Error("no settings window"), { code: "failed" });
+  await assert.rejects(globalThis.settingsProbe.open(), { code: "failed", message: /no settings window/ });
 });

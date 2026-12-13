@@ -168,7 +168,6 @@ const assignedSet = new Set();
 const localOwnedServices = new Set();
 const remoteServiceTokens = new Map();
 let lastRemoteServices = [];
-let connectedWindows = [];
 let host = null;
 const remoteLink = new WorkerRemoteLink();
 let unguardNet = null;
@@ -315,7 +314,6 @@ port.on("message", async (msg) => {
     if (msg.method === "service") host?.serviceHub?.deliver?.(msg.params?.service, msg.params?.event, msg.params?.data, msg.params?.plugin);
     else if (msg.method === "worker.interest") host?.serviceHub?.setRemoteInterest?.(msg.params?.service, msg.params?.events);
     else if (msg.method === "worker.services") syncRemoteServices(msg.params?.services);
-    else if (msg.method === "windows.connected" && Array.isArray(msg.params?.windows)) connectedWindows = msg.params.windows;
     else if (rpcHandlers.has(msg.method)) void rpcHandlers.get(msg.method)(msg.params);
     return;
   }
@@ -387,7 +385,7 @@ remoteLink.host = host;
 for (const ext of host.extensions) {
   ext.attachWindows?.({
     relay: true,
-    connected: () => connectedWindows,
+    connected: () => [],
     publish: (name, data) => notifyParent("window.publish", { name, data }),
   });
 }

@@ -143,7 +143,6 @@ function attachIsland(host) {
   };
   host.watchClients((list) => windows.publish("clients", list));
   for (const extension of host.extensions) extension.attachWindows?.(windows);
-  host.workerPool.attachWindows(windows);
   return { opened, registry };
 }
 

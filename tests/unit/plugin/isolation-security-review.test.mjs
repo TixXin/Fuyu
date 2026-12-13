@@ -188,7 +188,6 @@ test("sub-host window.publish drops forged privileged events while ctx.island.op
   for (const ext of host.extensions) {
     ext.attachWindows?.({ connected: () => mockWindows.windows(), publish: (name, data) => mockWindows.publish(name, data, { privilegedOnly: true }) });
   }
-  host.workerPool.attachWindows(mockWindows);
 
   const slot = [...host.workerPool.slots.values()][0];
   host.workerPool.handleWorkerNotify(slot, "window.publish", { name: "plugins", data: [{ forged: true }] });

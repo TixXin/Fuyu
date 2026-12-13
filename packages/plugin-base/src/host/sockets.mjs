@@ -19,7 +19,7 @@ function sameToken(given, token) {
   return timingSafeEqual(Buffer.from(given), Buffer.from(token));
 }
 
-const isWindow = (client) => client.plugin === undefined && !client.peer;
+const isOpenWindow = (client) => client.plugin === undefined && !client.peer && client.socket.readyState === 1;
 
 function send(socket, message) {
   if (socket.readyState === 1) socket.send(JSON.stringify(message));
@@ -30,7 +30,7 @@ function failure(error, withStack = false) {
   return { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(data === undefined ? {} : { data }) };
 }
 
-export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, onWindows = null, helloWithinMs = 2000, host = "127.0.0.1", includeStack = false }) {
+export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, helloWithinMs = 2000, host = "127.0.0.1", includeStack = false }) {
   const token = randomBytes(32).toString("hex");
   const pluginTokens = new Map();
   const tokensByPlugin = new Map();
@@ -79,7 +79,6 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         clients.delete(removed);
         const id = subscriberId(removed.window, removed.plugin);
         if (!connectedSubscribers(clients).includes(id)) onSubscriberClose?.(id);
-        if (isWindow(removed)) onWindows?.();
       }
       if (removed?.peer && !peerConnected(removed.peerScope)) onPeerClose?.(removed.peerScope);
     });
@@ -103,7 +102,6 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         const window = typeof message.window === "string" ? message.window : "";
         client = { socket, window, surface: typeof message.surface === "string" && message.surface ? message.surface : window, plugin, peer, peerScope: resolvedPeer?.scope ?? null, seq: 0 };
         clients.add(client);
-        if (isWindow(client)) onWindows?.();
         send(socket, { type: "welcome", protocol: WINDOW_PROTOCOL, seq: client.seq, snapshot: snapshotFor(client) });
         return;
       }
@@ -190,7 +188,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         client.socket.send(JSON.stringify({ type: "event", seq: client.seq, name, data }));
       }
     },
-    windows: () => [...clients].filter(isWindow).map((client) => client.surface),
+    windows: () => [...clients].filter(isOpenWindow).map((client) => client.surface),
     subscribers: () => connectedSubscribers(clients),
     async close() {
       for (const client of clients) client.socket.close(CLOSE.stopping, "the host is stopping");

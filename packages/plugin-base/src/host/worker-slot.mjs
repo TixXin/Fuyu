@@ -13,6 +13,7 @@ const PLUGIN_FIELD_RPCS = new Set([
   "pluginKernel.activityClear",
   "pluginKernel.trayCardSet",
   "pluginKernel.trayCardClear",
+  "settings.openPlugin",
 ]);
 
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
@@ -92,13 +93,9 @@ export function emitRemoteService(providers, plugin, params) {
   }
 }
 
-export function publishSubHostWindowEvent({ windows, extensions, allowedPlugins, params, settleIsland }) {
+export function publishSubHostWindowEvent({ extensions, allowedPlugins, params, settleIsland }) {
   const targetPlugin = params?.data?.plugin;
   if (typeof targetPlugin !== "string" || !allowedPlugins?.has(targetPlugin)) return;
-  if (params.name === "settings.open") {
-    windows?.publish("settings.open", { plugin: targetPlugin }, { privilegedOnly: true });
-    return;
-  }
   if (params.name === "island.request") {
     const action = params.data?.action;
     if (action !== "open" && action !== "openBuiltin") return;

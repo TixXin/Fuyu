@@ -97,6 +97,7 @@ export const RUST_METHODS = Object.freeze([
   "selection.get",
   "selection.grantStatus",
   "settings.background",
+  "settings.openPlugin",
   "settings.readKey",
   "settings.writeKey",
   "shellIntegration.sync",

@@ -7,6 +7,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 ## 下一版
 
 - 托盘卡片（要浮屿 0.3.18-beta.1）：新插槽 `tray-menu.card/v1`（只在 `fuyu.slots` 声明）和宿主代码的 `ctx.tray.card.set(卡片)` / `.clear()`（`fuyu.inject` 写 `tray`），在托盘卡片里放一张 `status`、`list` 或 `controls` 状态卡片，字段名和手机卡片一致，按钮运行自己的命令；用户在设置里逐个打开，默认不显示。类型 `TrayCard` 等从 `fuyu-plugin` 导入；测试宿主多了 `trayCard()`。见 [服务、接缝与插槽参考](services-and-slots.md#十二托盘卡片ctxtraytray-menucardv1)。
+- 宿主代码里的 `ctx.settings.open()`（要浮屿 0.3.18-beta.1）：用户把岛关掉时也能打开；独立进程（`fuyu.isolation: "process"`）里的插件在没打开时会收到错误，以前一律当成功。见 [服务、接缝与插槽参考](services-and-slots.md)「四、打开自己的设置」。
 - `ctx.island.open(page?)` / `openBuiltin(target)`（要浮屿 0.3.18-beta.1）：用户把岛关掉时也能打开页面，浮屿临时把岛建起来；同一插件一分钟最多 3 次，超过回 `rate-limited`。插件从休眠里被唤醒后立刻打开自己的页面，岛会等页面注册完。见 [服务、接缝与插槽参考](services-and-slots.md)「五、打开自己的岛页面、收起岛」。
 - `approvals/v1` 新方法 `attend({ attending })`（要浮屿 0.3.18-beta.1）：能代用户审批的插件用它说明「现在有没有人能处理」。用户关掉岛窗口后，没有插件这样说时审批立刻交回终端。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `fuyu-plugin check` 的 `engines-too-low` 多认两样：`fuyu.activation` 的 `extends:` 条件和宿主代码里的 `ctx.lifecycle`，都要浮屿 0.3.18-beta.1。更老的浮屿会拒收写了 `extends:` 的清单；读 `ctx.lifecycle` 会抛错，`?.` 和 `typeof` 挡不住。

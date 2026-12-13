@@ -24,7 +24,7 @@ export {
   IslandSurface,
 } from "./islandSurface.mjs";
 export { TRAY_CARD_DEBOUNCE_MS, TRAY_CARD_SLOT } from "./tray.mjs";
-export { SETTINGS_OPEN_EVENT, SETTINGS_OPENER_WINDOW, SETUP_HINT_MAX, setupHint } from "./settings.mjs";
+export { SETTINGS_OPEN_METHOD, SETUP_HINT_MAX, setupHint } from "./settings.mjs";
 export { PluginSound, SOUND_EVENTS, SOUND_MIN_INTERVAL_MS, SOUND_SERVICE_NAME } from "./sound.mjs";
 export { PLUGIN_URI_OPEN, PLUGIN_URI_PREFIX, parsePluginUri } from "./uri.mjs";
 

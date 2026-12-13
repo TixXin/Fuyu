@@ -222,7 +222,7 @@ export class IsolatedProcessHub {
     if (method === "clients.publish") return (this.onClientMessage?.({ plugin, topic: params?.topic, data: params?.data }), true);
     if (method === "window.publish") {
       publishSubHostWindowEvent({
-        windows: this.windows, extensions: this.extensions, allowedPlugins: allowedSet, params,
+        extensions: this.extensions, allowedPlugins: allowedSet, params,
         settleIsland: (res) => void this.request("window.call", plugin, { method: "island.result", params: res, window: "island", plugin: null }).catch(() => null),
       });
       return true;
@@ -279,7 +279,6 @@ export function attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError }) 
     netGateway: host.netGateway,
     pushRpc: (payload) => rpc.notify("peer.push", payload),
   });
-  host.workerPool?.attachWindows(windows);
   if (host.isolated) {
     host.isolated.windows = windows;
     host.isolated.pushRpc = (payload) => rpc.notify("isolated.push", payload);

@@ -113,7 +113,7 @@ last_reviewed: 2026-12-13
 |---|---|
 | 快捷键、托盘、通知点击要在岛上打开页面或执行操作 | Rust 里 `island::entry::open(app, Reveal::…, 事件名, 数据)`，页面里用 `listenIslandEntry` 监听。页面没就绪时操作排队，不会丢 |
 | 给岛看的数据变化和提示 | `island::entry::tell`。岛不在就丢掉，页面启动时要能自己读到现状；新用的文件写进 `scripts/check/island-event-allowlist.json` 并说明原因 |
-| 打开设置某一页 | `settings_window::open_section(app, 页名)`，不经岛 |
+| 打开设置某一页 | `settings_window::open_section(app, 页名)`，不经岛；插件宿主里的 `ctx.settings.open()` 经宿主方法 `settings.openPlugin` 走同一个入口 |
 | 插件打开自己的岛页面 | 插件宿主（`packages/plugin-base/src/app/island.mjs`）：岛连着就经 `island.request` 直接说；没连着就调宿主方法 `island.pluginRequest`（`island/plugin_requests.rs`），它用 `entry::open` 把同一份请求以事件 `island-plugin-request` 交给岛，岛页面连上宿主、等到这个插件的页面注册好再切过去，结果照旧走 `island.result` 回给插件。每个插件一分钟最多让关着的岛出来 3 次 |
 | 能直接做的事 | 直接做：插件命令发给插件宿主，本地 API 读写 Rust 里的数据 |
 | 要靠岛页面回答的请求 | 先确认 `island::entry::is_open`，没有岛就直接回「岛没开」，不等超时 |
