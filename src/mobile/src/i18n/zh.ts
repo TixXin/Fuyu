@@ -3,6 +3,7 @@ import { filesZh } from "./filesZh.ts";
 import { pluginCardZh } from "./pluginCardZh.ts";
 import { computersZh } from "./computersZh.ts";
 import { sessionZh } from "./sessionZh.ts";
+import { approvalZh } from "./approvalZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -342,6 +343,7 @@ export const zh = {
   ...pluginCardZh,
   ...sessionZh,
   ...computersZh,
+  ...approvalZh,
 };
 
 export type TextKey = keyof typeof zh;

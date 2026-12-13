@@ -3,6 +3,7 @@ import { filesEn } from "./filesEn.ts";
 import { pluginCardEn } from "./pluginCardEn.ts";
 import { computersEn } from "./computersEn.ts";
 import { sessionEn } from "./sessionEn.ts";
+import { approvalEn } from "./approvalEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -343,4 +344,5 @@ export const en: Record<TextKey, string> = {
   ...pluginCardEn,
   ...sessionEn,
   ...computersEn,
+  ...approvalEn,
 };

@@ -73,7 +73,7 @@ export function SessionRow({ palette, desktopId, item, online, waiting, now, bef
         )}
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>
-      {ask ? <RowApproval item={ask.item} more={ask.more} busy={approval.deciding.has(ask.item.key)} disabled={!online} onDecide={(decision) => approval.onDecide(ask.item, decision)} /> : null}
+      {ask ? <RowApproval item={ask.item} more={ask.more} busy={approval.deciding.has(ask.item.key)} disabled={!online} onDecide={(decision) => approval.onDecide(ask.item, decision)} onOpen={open} /> : null}
     </View>
   );
 }
