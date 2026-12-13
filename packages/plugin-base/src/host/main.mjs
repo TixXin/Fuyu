@@ -255,6 +255,7 @@ try {
       netGateway: host.netGateway,
       pushRpc: (payload) => rpc.notify("peer.push", payload),
     });
+    host.workerPool?.attachWindows(windows);
     rpc.handle("peer.issue", (params) => {
       if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
       const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : null;

@@ -79,14 +79,16 @@ export class Commands {
         ...commands.views.accessorFor(caller),
       });
     });
-    this.handle = this.services.provideBuiltin(ctx, commandsV1, {
-      list: () => this.list(),
-      run: (params) => this.run(params),
-      setKeybinding: (params) => this.setKeybinding(params),
-      view: (params) => this.views.view(params),
-      action: (params) => this.views.action(params),
-      closeView: (params) => this.views.closeView(params),
-    });
+    if (this.services) {
+      this.handle = this.services.provideBuiltin(ctx, commandsV1, {
+        list: () => this.list(),
+        run: (params) => this.run(params),
+        setKeybinding: (params) => this.setKeybinding(params),
+        view: (params) => this.views.view(params),
+        action: (params) => this.views.action(params),
+        closeView: (params) => this.views.closeView(params),
+      });
+    }
     const offStatus = ctx.on("internal/status", () => {
       void this.syncIfChanged();
     });

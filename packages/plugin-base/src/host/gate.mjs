@@ -93,7 +93,11 @@ export class Gate {
       this.needing.add(id);
       return { state: "waiting", blocked: { by: "requires", missing }, reason: `needs ${missing.map(describeMissing).join(", ")}` };
     }
-    return this.activation?.verdict(entry) ?? null;
+    const dormant = this.activation?.verdict(entry) ?? null;
+    if (dormant) return dormant;
+    if (entry.options[TIER] === "worker") return { state: "worker", blocked: { by: "tier", tier: "worker" }, reason: "runs in the third-party worker fault pool" };
+    if (entry.options[TIER] === "process") return { state: "process", blocked: { by: "tier", tier: "process" }, reason: 'declares fuyu.isolation "process", so it runs in a dedicated plugin process' };
+    return null;
   }
 
   missing(entry) {

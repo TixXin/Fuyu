@@ -57,22 +57,24 @@ export class PluginConfig {
         onChange: (listener) => config.onChange(caller, id, listener),
       });
     });
-    this.handle = this.services.provideBuiltin(ctx, pluginConfigV1, {
-      list: (_params, caller) => {
-        const plugin = this.scopedPlugin(caller);
-        if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 list: only the host and Fuyu's own windows list every plugin's config, not plugin ${plugin}`, { plugin });
-        return this.list();
-      },
-      get: (params, caller) => this.withSecrets(this.get(ownParams("get", params, this.scopedPlugin(caller)))),
-      set: (params, caller) => this.withSecrets(this.set(ownParams("set", params, this.scopedPlugin(caller)))),
-      reset: (params, caller) => this.withSecrets(this.reset(ownParams("reset", params, this.scopedPlugin(caller)))),
-      readRaw: (params, caller) => this.readRaw(ownParams("readRaw", params, this.scopedPlugin(caller))),
-      setSecret: (params, caller) => {
-        const plugin = this.scopedPlugin(caller);
-        if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 setSecret: only Fuyu's own windows store a secret field, not plugin ${plugin}`, { plugin });
-        return this.setSecret(params);
-      },
-    });
+    if (this.services) {
+      this.handle = this.services.provideBuiltin(ctx, pluginConfigV1, {
+        list: (_params, caller) => {
+          const plugin = this.scopedPlugin(caller);
+          if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 list: only the host and Fuyu's own windows list every plugin's config, not plugin ${plugin}`, { plugin });
+          return this.list();
+        },
+        get: (params, caller) => this.withSecrets(this.get(ownParams("get", params, this.scopedPlugin(caller)))),
+        set: (params, caller) => this.withSecrets(this.set(ownParams("set", params, this.scopedPlugin(caller)))),
+        reset: (params, caller) => this.withSecrets(this.reset(ownParams("reset", params, this.scopedPlugin(caller)))),
+        readRaw: (params, caller) => this.readRaw(ownParams("readRaw", params, this.scopedPlugin(caller))),
+        setSecret: (params, caller) => {
+          const plugin = this.scopedPlugin(caller);
+          if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 setSecret: only Fuyu's own windows store a secret field, not plugin ${plugin}`, { plugin });
+          return this.setSecret(params);
+        },
+      });
+    }
     return () => {
       void unaccess();
       void this.handle?.dispose();

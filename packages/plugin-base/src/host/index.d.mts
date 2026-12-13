@@ -43,7 +43,7 @@ export interface PluginStatus extends AppPluginStatus {
   waitingFor?: string[];
   error?: string;
   reason?: string;
-  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
+  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "hang" | "oom" | "crash"; hangMs?: number; quotaMb?: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
   lastError?: { at: number; text: string };
   devLog?: { unseenErrors: number; lastErrorAt: number | null };
   usage?: PluginUsage;
@@ -206,13 +206,14 @@ export interface HostOptions {
   clock?: HostClock;
   now?: () => number;
   accessSaveMs?: number;
-  tier?: "all" | "main" | "restricted";
-  onlyPlugin?: string | null;
+  tier?: "all" | "main" | "restricted" | "worker" | "process";
+  onlyPlugin?: string | Set<string> | string[] | null;
   memorySampling?: boolean;
   idleCheckMs?: number;
   upgradeTimeoutMs?: number;
   suspendTimeoutMs?: number;
   maxSnapshotBytes?: number;
+  workerPoolOptions?: Record<string, unknown>;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -273,8 +274,9 @@ export interface Host extends AppHost {
   services(): ServiceEntry[];
   watchServices(onChange: (services: ServiceEntry[]) => void): () => void;
   access(plugin: string): PluginAccess | Promise<PluginAccess>;
-  tier: "all" | "main" | "restricted";
+  tier: "all" | "main" | "restricted" | "worker" | "process";
   restrictedIds(): string[];
+  workerPool?: unknown;
   saveAccess(): void;
   settle(): Promise<unknown>;
   stop(): Promise<void>;

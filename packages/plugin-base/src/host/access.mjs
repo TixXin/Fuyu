@@ -7,13 +7,31 @@ import { dirname, isAbsolute, relative, sep } from "node:path";
 
 const scope = new AsyncLocalStorage();
 let active = null;
+let enterHook = null;
+let leaveHook = null;
+
+export function setScopeHooks(onEnter, onLeave) {
+  enterHook = onEnter;
+  leaveHook = onLeave;
+}
 
 export function runAs(plugin, fn) {
-  return plugin ? scope.run(plugin, fn) : fn();
+  if (!plugin) return fn();
+  enterHook?.(plugin);
+  try {
+    return scope.run(plugin, fn);
+  } finally {
+    leaveHook?.();
+  }
 }
 
 export function outsidePlugins(fn) {
-  return scope.exit(fn);
+  enterHook?.(null);
+  try {
+    return scope.exit(fn);
+  } finally {
+    leaveHook?.();
+  }
 }
 
 export function currentPlugin() {

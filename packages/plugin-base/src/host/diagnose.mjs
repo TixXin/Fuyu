@@ -64,7 +64,8 @@ function ownerId(ctx) {
 function liveProvider(ctx, service) {
   const impl = ctx.reflect._getImpl(service, false);
   if (!impl) return null;
-  return { id: ownerId(impl.ctx), ready: impl.ctx.fiber?.state === ACTIVE };
+  const providedOwner = typeof impl.value?.owner === "string" ? impl.value.owner : null;
+  return { id: providedOwner ?? ownerId(impl.ctx), ready: impl.ctx.fiber?.state === ACTIVE };
 }
 
 function bestCandidate(ids, statuses) {
@@ -143,20 +144,21 @@ export function classifyFailure(error, text, ctx = null) {
   const conflict = /service "([^"]+)" has been registered/.exec(text);
   if (conflict) {
     const impl = ctx?.reflect._getImpl(conflict[1], false);
-    return problem("service-conflict", { service: conflict[1], provider: impl ? ownerId(impl.ctx) : "?" });
+    const providedOwner = typeof impl?.value?.owner === "string" ? impl.value.owner : null;
+    return problem("service-conflict", { service: conflict[1], provider: providedOwner ?? (impl ? ownerId(impl.ctx) : "?") });
   }
   return problem("start-failed", { error: reason, detail: text.slice(0, DETAIL_LIMIT) });
 }
 
 function failureProblems(status, entry, ctx) {
   if (status.blocked?.by === "manifest") return null;
-  if (status.blocked?.by === "tier") {
+  if (status.blocked?.by === "tier" && (!status.blocked?.tier || status.blocked?.tier === "restricted")) {
     const text = String(status.error ?? status.reason ?? "the restricted plugin host did not start");
     return [problem("restricted-host-failed", { error: firstLine(text), detail: text.slice(0, DETAIL_LIMIT) })];
   }
   const imported = entry?.[IMPORT_ERROR];
   const fiber = fiberOf(entry);
-  const remote = entry?.options?.[TIER] === "restricted";
+  const remote = Boolean(entry?.options?.[TIER]);
   if (imported || (!fiber && entry && !remote)) {
     const text = String(imported?.stack ?? imported ?? status.error ?? "the plugin did not load");
     return [problem("import-failed", { error: firstLine(imported?.message ?? text), detail: text.slice(0, DETAIL_LIMIT) })];
@@ -178,6 +180,12 @@ function stateProblems(status, entry, uses, context) {
     case "bisect":
       return [problem("bisect-off")];
     case "auto-disabled":
+      if (status.blocked?.by === "hang") {
+        return [problem("paused-hang", { seconds: Math.max(1, Math.round((status.blocked?.hangMs ?? 4500) / 1000)), reason: reasonOf(status.lastError?.text ?? status.reason) })];
+      }
+      if (status.blocked?.by === "oom") {
+        return [problem("paused-oom", { quotaMb: status.blocked?.quotaMb ?? 48, reason: reasonOf(status.lastError?.text ?? status.reason) })];
+      }
       return [problem("paused-errors", { errors: status.blocked?.errors ?? 0, seconds: Math.round((status.blocked?.windowMs ?? 0) / 1000), reason: reasonOf(status.lastError?.text ?? status.reason) })];
     case "waiting":
       if (status.blocked?.by === "requires") return status.blocked.missing.map(requiredProblem);

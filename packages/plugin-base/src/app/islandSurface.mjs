@@ -100,10 +100,12 @@ export class IslandSurface {
       if (id && this.entries.has(id)) this.release(id);
     });
     const offPartial = ctx.on("loader/partial-dispose", () => this.reapStopped());
+    const offRemote = ctx.on("plugin-base/remote-plugin-gone", (plugin) => this.release(plugin));
     const offDispose = ctx.effect(() => () => this.releaseAll(), "island.surface");
     return () => {
       offStatus();
       offPartial();
+      offRemote();
       void offDispose();
       void this.handle?.dispose();
     };

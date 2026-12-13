@@ -15,8 +15,8 @@ export const REMOTE_CALLBACK_PREFIX = "__fuyu_ext__:";
 const ENVELOPE_KEYS = new Set(["id", "command", "order", "data"]);
 
 export const EXTENSIONS_BRIDGE_DEF = defineService(EXTENSIONS_BRIDGE_NAME, {
-  methods: { contribute: true, withdraw: true, list: true },
-  events: {},
+  methods: { contribute: true, withdraw: true, list: true, define: true, undefine: true, invoke: true },
+  events: { changed: true, handoff: true },
 });
 
 export const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -44,6 +44,65 @@ export function callerInfo(caller, essential = null) {
   ];
   const replaces = [...new Set(rawReplaces)].filter((item) => typeof item === "string" && (!essential || !essential.has(item)));
   return { entry, meta, plugin, isBuiltin, declared, replaces };
+}
+
+export function remoteCallerInfo(ctx, plugin, essential = null) {
+  const entry = [...(ctx?.loader?.entries?.() ?? [])].find((item) => item.options?.id === plugin) ?? null;
+  const meta = entry?.options?.[SOURCE] ?? null;
+  const isBuiltin = meta?.source === "builtin";
+  const declared = meta?.declared ?? null;
+  const rawReplaces = [
+    ...(Array.isArray(entry?.options?.replaces) ? entry.options.replaces : []),
+    ...(Array.isArray(declared?.replaces) ? declared.replaces : []),
+  ];
+  const replaces = [...new Set(rawReplaces)].filter((item) => typeof item === "string" && (!essential || !essential.has(item)));
+  return { entry, meta, plugin, isBuiltin, declared, replaces };
+}
+
+export function findRemoteDefIn(definitions, yielded, pointName, plugin) {
+  const active = definitions.get(pointName);
+  if (active?.remote && active.owner === plugin) return active;
+  const stack = yielded.get(pointName);
+  return stack ? ([...stack].reverse().find((item) => item.remote && item.owner === plugin) ?? null) : null;
+}
+
+export function buildRemoteSpec(params) {
+  return {
+    allowHandoff: params?.allowHandoff === true,
+    ...(params?.schema !== undefined ? { schema: params.schema } : {}),
+    ...(params?.multiple !== undefined ? { multiple: params.multiple } : {}),
+    ...(params?.description !== undefined ? { description: params.description } : {}),
+    ...(params?.service ? { service: params.service } : {}),
+    ...(Array.isArray(params?.services) ? { services: params.services } : {}),
+  };
+}
+
+export function summarizeExtensionPoint(name, def, decl, entries) {
+  return Object.freeze({
+    point: name,
+    owner: def?.owner ?? null,
+    declaredBy: decl?.plugin ?? null,
+    description: def?.description ?? decl?.description ?? null,
+    multiple: def ? def.multiple : (decl?.multiple ?? true),
+    defined: Boolean(def),
+    count: entries.length,
+    entries,
+  });
+}
+
+export function createPointHandle(hub, caller, pointName, def, unregister) {
+  return Object.freeze({
+    get point() { return pointName; },
+    get owner() { return def.owner; },
+    get active() { return !def.disposed && hub.definitions.get(pointName) === def; },
+    list: () => hub.entriesForHandle(pointName, def),
+    invoke: (entryId, payload) => hub.invoke(pointName, def, entryId, payload),
+    onChange: (listener) => {
+      if (typeof listener !== "function") throw new TypeError(`extension point "${pointName}" onChange requires a function`);
+      return caller.effect(() => (def.listeners.add(listener), () => def.listeners.delete(listener)), `ctx.extensions.onChange(${pointName})`);
+    },
+    dispose: () => (hub.undefine(pointName, def), Promise.resolve(unregister()).then(() => {})),
+  });
 }
 
 export function normalizePointServices(pointName, spec = {}, existing = null) {

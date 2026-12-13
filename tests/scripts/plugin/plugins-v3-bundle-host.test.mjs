@@ -63,7 +63,15 @@ function launch(entries, files = {}) {
 }
 
 test("the host bundles into one folder of ES modules with the createRequire banner", () => {
-  assert.deepEqual(built.files.filter((name) => !name.startsWith("chunk-")), ["client-only.mjs", "hmr.mjs", "index.mjs", "main.mjs", "plugins-file.mjs", "services.mjs"]);
+  assert.deepEqual(built.files.filter((name) => !name.startsWith("chunk-")), [
+    "client-only.mjs",
+    "hmr.mjs",
+    "index.mjs",
+    "main.mjs",
+    "plugins-file.mjs",
+    "services.mjs",
+    "worker-child.mjs",
+  ]);
   assert.ok(built.files.every((name) => name.endsWith(".mjs")));
   for (const name of built.files) assert.match(readFileSync(join(built.outDir, name), "utf8"), /^import \{ createRequire as __fuyuCreateRequire \}/);
   assert.ok(built.bytes > 100_000 && built.bytes < 3_000_000, `${built.bytes} bytes`);
@@ -82,9 +90,9 @@ test("the bundled host runs outside the repository without eval, loads plugins t
     ["counter", "running"],
   ]);
   send({ id: 1, method: "ping", params: "hi" });
-  assert.equal((await next((message) => message.id === 1)).result.echo, "hi");
+  assert.equal((await next((message) => message.id === 1 && !message.method)).result.echo, "hi");
   send({ id: 2, method: "stop" });
-  assert.equal((await next((message) => message.id === 2)).result, true);
+  assert.equal((await next((message) => message.id === 2 && !message.method)).result, true);
   assert.equal(await exited, 0);
 });
 
@@ -103,7 +111,7 @@ export function apply() {
   const ready = await next((message) => message.method === "ready");
   assert.deepEqual(ready.params.plugins.map((entry) => [entry.id, entry.state, entry.error ?? null]), [["shared", "running", null]]);
   send({ id: 1, method: "stop" });
-  assert.equal((await next((message) => message.id === 1)).result, true);
+  assert.equal((await next((message) => message.id === 1 && !message.method)).result, true);
   assert.equal(await exited, 0);
 });
 

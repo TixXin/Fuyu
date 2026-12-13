@@ -250,4 +250,11 @@ export class PluginLifecycle {
     const record = this.snapshots.get(id);
     return record ? { bytes: record.bytes, suspendedAt: record.suspendedAt, reason: record.reason } : null;
   }
+
+  takeRawSnapshot(id) {
+    const record = this.snapshots.get(id);
+    if (!record) return null;
+    this.snapshots.delete(id);
+    return { ...record, fiberUid: null };
+  }
 }

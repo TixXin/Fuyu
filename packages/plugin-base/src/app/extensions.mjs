@@ -1,41 +1,25 @@
 import { validateExtensionValue } from "@fuyu/plugin-manifest";
+import { PEER_WINDOW } from "../protocol.mjs";
 import { installInjectableAccessor } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import {
-  BUILTIN_SEAM_SERVICES,
-  EXTENSIONS_BRIDGE_DEF,
-  EXTENSIONS_BRIDGE_NAME,
-  REMOTE_CALLBACK_PREFIX,
-  assertPointName,
-  buildPointDef,
-  callerInfo,
-  canOwnPoint,
-  isObject,
-  normalizeContributionInput,
-  normalizePointServices,
-  recordsFingerprint,
-  resolveRecords,
-  scanManifestExtensions,
-  toPublicEntry,
+  BUILTIN_SEAM_SERVICES, EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX, assertPointName,
+  buildPointDef, buildRemoteSpec, callerInfo, canOwnPoint, createPointHandle, findRemoteDefIn, isObject, normalizeContributionInput,
+  normalizePointServices, recordsFingerprint, remoteCallerInfo, resolveRecords, scanManifestExtensions, summarizeExtensionPoint, toPublicEntry,
 } from "./extensionsHelpers.mjs";
 
 export { BUILTIN_SEAM_SERVICES, EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX };
 
 export class PluginExtensions {
   constructor({ services = null, usage = null, activation = null } = {}) {
-    this.services = services;
-    this.usage = usage;
-    this.activation = activation;
-    this.ctx = null;
-    this.bridgeHandle = null;
+    Object.assign(this, { services, usage, activation, ctx: null, bridgeHandle: null, seq: 0 });
     this.definitions = new Map();
     this.yielded = new Map();
     this.runtime = new Map();
     this.declaredPoints = new Map();
     this.declarative = new Map();
     this.warnedInvalid = new Set();
-    this.seq = 0;
   }
 
   install(ctx) {
@@ -55,6 +39,9 @@ export class PluginExtensions {
         contribute: (params, caller) => this.contributeRemote(params, caller),
         withdraw: (params, caller) => this.withdrawRemote(params, caller),
         list: (params) => this.list(params?.point ?? undefined),
+        define: (params, caller) => this.defineRemote(params, caller),
+        undefine: (params, caller) => this.undefineRemote(params, caller),
+        invoke: (params, caller) => this.invokeRemote(params, caller),
       });
     }
     const refresh = () => this.refreshDeclarative();
@@ -63,8 +50,9 @@ export class PluginExtensions {
       ctx.on("loader/partial-dispose", refresh),
       ctx.on("internal/status", refresh),
       ctx.on("plugin-base/gate", refresh),
-      ctx.on("plugin-base/peer-gone", () => this.dropRemote()),
+      ctx.on("plugin-base/peer-gone", () => this.dropRemote((r) => r.fromPeer === true)),
       ctx.on("plugin-base/peer-state", (statuses) => this.syncRemoteStatuses(statuses)),
+      ctx.on("plugin-base/remote-plugin-gone", (plugin) => this.dropPluginRemote(plugin)),
     ];
     const offDispose = ctx.effect(() => () => this.clearAll(), "ctx.extensions");
     refresh();
@@ -77,12 +65,7 @@ export class PluginExtensions {
   }
 
   clearAll() {
-    this.definitions.clear();
-    this.yielded.clear();
-    this.runtime.clear();
-    this.declaredPoints.clear();
-    this.declarative.clear();
-    this.warnedInvalid.clear();
+    for (const map of [this.definitions, this.yielded, this.runtime, this.declaredPoints, this.declarative, this.warnedInvalid]) map.clear();
   }
 
   refreshDeclarative() {
@@ -103,18 +86,8 @@ export class PluginExtensions {
     return this.define(caller, pointName, { allowHandoff: true, ...spec });
   }
 
-  define(caller, pointName, spec = {}) {
-    assertPointName(pointName, "ctx.extensions.define");
-    if (spec !== undefined && !isObject(spec)) throw serviceError("bad-params", `ctx.extensions.define(${pointName}): spec must be an object`);
-    const info = callerInfo(caller, this.services?.essential);
+  applyPointDefinition(pointName, def, info, auth) {
     const existing = this.definitions.get(pointName) ?? null;
-    const services = normalizePointServices(pointName, spec, existing);
-    const auth = canOwnPoint(info, pointName, existing, services);
-    if (!auth.allowed) {
-      throw serviceError("extension-point-scope", `${info.plugin} cannot define extension point "${pointName}": third-party points must match <scope>.<point>/v<N> or be covered by fuyu.replaces`, { point: pointName, plugin: info.plugin });
-    }
-    const declaredSpec = info.declared?.extensionPoints?.[pointName] ?? this.declaredPoints.get(pointName) ?? null;
-    const def = buildPointDef(caller, info, pointName, spec, existing, declaredSpec, auth, services);
     if (existing) {
       if (existing.replacing && info.isBuiltin) {
         this.pushYielded(pointName, def);
@@ -130,26 +103,70 @@ export class PluginExtensions {
     } else {
       this.definitions.set(pointName, def);
     }
+  }
+
+  define(caller, pointName, spec = {}) {
+    assertPointName(pointName, "ctx.extensions.define");
+    if (spec !== undefined && !isObject(spec)) throw serviceError("bad-params", `ctx.extensions.define(${pointName}): spec must be an object`);
+    const info = callerInfo(caller, this.services?.essential);
+    const existing = this.definitions.get(pointName) ?? null;
+    const services = normalizePointServices(pointName, spec, existing);
+    const auth = canOwnPoint(info, pointName, existing, services);
+    if (!auth.allowed) {
+      throw serviceError("extension-point-scope", `${info.plugin} cannot define extension point "${pointName}": third-party points must match <scope>.<point>/v<N> or be covered by fuyu.replaces`, { point: pointName, plugin: info.plugin });
+    }
+    const declaredSpec = info.declared?.extensionPoints?.[pointName] ?? this.declaredPoints.get(pointName) ?? null;
+    const def = buildPointDef(caller, info, pointName, spec, existing, declaredSpec, auth, services);
+    this.applyPointDefinition(pointName, def, info, auth);
     const unregister = caller.effect(() => () => this.undefine(pointName, def), `ctx.extensions.define(${pointName})`);
-    const hub = this;
-    return Object.freeze({
-      get point() { return pointName; },
-      get owner() { return def.owner; },
-      get active() { return !def.disposed && hub.definitions.get(pointName) === def; },
-      list: () => hub.entriesForHandle(pointName, def),
-      invoke: (entryId, payload) => hub.invoke(pointName, def, entryId, payload),
-      onChange: (listener) => {
-        if (typeof listener !== "function") throw new TypeError(`extension point "${pointName}" onChange requires a function`);
-        return caller.effect(() => {
-          def.listeners.add(listener);
-          return () => def.listeners.delete(listener);
-        }, `ctx.extensions.onChange(${pointName})`);
-      },
-      dispose: () => {
-        this.undefine(pointName, def);
-        return Promise.resolve(unregister()).then(() => {});
-      },
-    });
+    return createPointHandle(this, caller, pointName, def, unregister);
+  }
+
+  defineRemote(params, caller) {
+    const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    if (!plugin || caller?.window === PEER_WINDOW) throw serviceError("forbidden", "remote extension point definition requires a non-restricted plugin caller");
+    const pointName = params?.point;
+    assertPointName(pointName, "extensions.bridge.define");
+    const info = remoteCallerInfo(this.ctx, plugin, this.services?.essential);
+    const cur = this.definitions.get(pointName) ?? null;
+    if (cur?.remote && cur.owner === plugin) this.undefine(pointName, cur);
+    const existing = this.definitions.get(pointName) ?? null;
+    const spec = buildRemoteSpec(params);
+    const services = normalizePointServices(pointName, spec, existing);
+    const auth = canOwnPoint(info, pointName, existing, services);
+    if (!auth.allowed) {
+      throw serviceError("extension-point-scope", `${plugin} cannot define extension point "${pointName}": third-party points must match <scope>.<point>/v<N> or be covered by fuyu.replaces`, { point: pointName, plugin });
+    }
+    const declaredSpec = info.declared?.extensionPoints?.[pointName] ?? this.declaredPoints.get(pointName) ?? null;
+    const def = { ...buildPointDef(this.ctx, info, pointName, spec, existing, declaredSpec, auth, services), remote: true };
+    this.applyPointDefinition(pointName, def, info, auth);
+    return this.remoteSnapshot(pointName, def);
+  }
+
+  undefineRemote(params, caller) {
+    const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    const def = plugin && typeof params?.point === "string" ? findRemoteDefIn(this.definitions, this.yielded, params.point, plugin) : null;
+    if (!def) return { removed: false };
+    this.undefine(params.point, def);
+    return { removed: true };
+  }
+
+  invokeRemote(params, caller) {
+    const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    const pointName = params?.point;
+    assertPointName(pointName, "extensions.bridge.invoke");
+    const def = (plugin && findRemoteDefIn(this.definitions, this.yielded, pointName, plugin)) ?? this.definitions.get(pointName) ?? null;
+    if (!def || (plugin && def.owner !== plugin)) throw serviceError("forbidden", `${String(plugin)} does not own extension point "${pointName}"`, { point: pointName });
+    return this.invoke(pointName, def, params?.entryId, params?.payload);
+  }
+
+  remoteSnapshot(pointName, def = this.definitions.get(pointName) ?? null) {
+    const activeDef = this.definitions.get(pointName) ?? null;
+    const records = this.resolvedRecords(pointName, def ?? activeDef);
+    return {
+      point: pointName, owner: activeDef?.owner ?? null, active: Boolean(def && !def.disposed && activeDef === def),
+      entries: records.map((r) => toPublicEntry(r)), invocableKeys: records.filter((r) => r.handler || r.command).map((r) => r.key),
+    };
   }
 
   pushYielded(pointName, def) {
@@ -188,7 +205,9 @@ export class PluginExtensions {
   }
 
   fireHandoff(def, event) {
-    if (!def.onHandoff || def.disposed) return;
+    if (def.disposed) return;
+    if (def.remote) this.bridgeHandle?.emit("handoff", { point: def.point, targetPlugin: def.owner, event });
+    if (!def.onHandoff) return;
     try {
       def.onHandoff(event);
     } catch (error) {
@@ -241,7 +260,7 @@ export class PluginExtensions {
     this.validateAgainstSchema(pointName, normalized.id, normalized.data);
     let bucket = this.runtime.get(pointName);
     if (!bucket) this.runtime.set(pointName, (bucket = new Map()));
-    bucket.set(key, { key, id: normalized.id, plugin, kind: "runtime", data: normalized.data, order: normalized.order, command: normalized.command, handler: null, remote: true, seq: ++this.seq });
+    bucket.set(key, { key, id: normalized.id, plugin, kind: "runtime", data: normalized.data, order: normalized.order, command: normalized.command, handler: null, remote: true, fromPeer: caller?.window === PEER_WINDOW, seq: ++this.seq });
     this.notify(pointName);
     return { ok: true, key };
   }
@@ -275,8 +294,17 @@ export class PluginExtensions {
     for (const pointName of touched) this.notify(pointName);
   }
 
+  dropPluginRemote(plugin) {
+    if (typeof plugin !== "string" || !plugin) return;
+    this.dropRemote((record) => record.plugin === plugin);
+    for (const pointName of new Set([...this.definitions.keys(), ...this.yielded.keys()])) {
+      let def;
+      while ((def = findRemoteDefIn(this.definitions, this.yielded, pointName, plugin))) this.undefine(pointName, def);
+    }
+  }
+
   syncRemoteStatuses(statuses) {
-    if (statuses instanceof Map) this.dropRemote((record) => statuses.get(record.plugin)?.state !== "running");
+    if (statuses instanceof Map) this.dropRemote((record) => record.fromPeer === true && statuses.get(record.plugin)?.state !== "running");
   }
 
   validateAgainstSchema(pointName, id, data) {
@@ -311,7 +339,9 @@ export class PluginExtensions {
 
   notify(pointName) {
     const def = this.definitions.get(pointName);
-    if (!def || def.disposed || def.listeners.size === 0) return;
+    if (!def || def.disposed) return;
+    if (def.remote) this.bridgeHandle?.emit("changed", this.remoteSnapshot(pointName, def));
+    if (def.listeners.size === 0) return;
     const entries = this.entriesForHandle(pointName, def);
     for (const listener of [...def.listeners]) {
       try {
@@ -341,7 +371,8 @@ export class PluginExtensions {
       return await updated.handler(payload, Object.freeze({ point: pointName, id: updated.id, plugin: updated.plugin, caller: def.owner }));
     }
     if (!this.services) throw serviceError("not-ready", "commands/v1 service is not available to invoke extension contribution");
-    return await this.services.invoke("commands/v1", "run", { plugin: record.plugin, command: record.command, args: payload }, { plugin: def.owner });
+    const args = record.command.startsWith(REMOTE_CALLBACK_PREFIX) ? { __fuyuExtInvoke: true, payload, caller: def.owner } : payload;
+    return await this.services.invoke("commands/v1", "run", { plugin: record.plugin, command: record.command, args }, { plugin: def.owner });
   }
 
   async wakeContributor(pointName, record) {
@@ -362,18 +393,7 @@ export class PluginExtensions {
     const names = new Set([...this.definitions.keys(), ...this.declaredPoints.keys(), ...this.runtime.keys(), ...this.declarative.keys()]);
     return [...names].sort().map((name) => {
       const def = this.definitions.get(name) ?? null;
-      const decl = this.declaredPoints.get(name) ?? null;
-      const entries = this.resolvedRecords(name, def).map((record) => toPublicEntry(record));
-      return Object.freeze({
-        point: name,
-        owner: def?.owner ?? null,
-        declaredBy: decl?.plugin ?? null,
-        description: def?.description ?? decl?.description ?? null,
-        multiple: def ? def.multiple : (decl?.multiple ?? true),
-        defined: Boolean(def),
-        count: entries.length,
-        entries,
-      });
+      return summarizeExtensionPoint(name, def, this.declaredPoints.get(name) ?? null, this.resolvedRecords(name, def).map((r) => toPublicEntry(r)));
     });
   }
 }

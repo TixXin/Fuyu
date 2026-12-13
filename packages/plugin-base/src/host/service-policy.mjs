@@ -7,6 +7,49 @@ import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
 const REREAD_AFTER_MS = [50, 400];
+export const MAIN_ONLY_EXTENSIONS = new Set(["pluginExtensions", "islandSurface", "pluginIntents", "pluginSound"]);
+
+export function selectHostExtensions(extensions, { restricted = false, isSubHost = false } = {}) {
+  if (restricted) return [];
+  if (isSubHost) return extensions.filter((ext) => !MAIN_ONLY_EXTENSIONS.has(ext.name));
+  return extensions;
+}
+
+export function networkRulesOf(ctx) {
+  return (plugin) => {
+    if (!ctx.loader) return null;
+    const entry = [...ctx.loader.entries()].find((item) => item.options.id === plugin);
+    const meta = entry?.options?.[SOURCE];
+    if (!entry || !meta || meta.rejected) return null;
+    return meta.declared?.network ?? meta.network ?? [];
+  };
+}
+
+export function createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool, isolated = null }) {
+  return {
+    gate,
+    usage: report,
+    services: () => services.list(),
+    clients: () => ctx.clients.list(),
+    unreachableClients: () => ctx.clients.unreachable(),
+    undeclaredCommands: (plugin) => commands.undeclaredOf(plugin),
+    undeclaredNetwork: (plugin) => http.undeclaredOf(plugin),
+    statusExtra: (plugin, state) => {
+      const parts = [activation.status(plugin), unloading.status(plugin), devLog?.statusOf(plugin), ...instances.map((i) => i.statusOf?.(plugin, state))].filter(Boolean);
+      return parts.length > 0 ? Object.assign({}, ...parts) : null;
+    },
+    subscribe: (listener) => [
+      ...instances.filter((i) => typeof i.watch === "function").map((i) => i.watch(listener)),
+      services.watch(listener),
+      ...(peer ? [peer.watch(listener)] : []),
+      ...(workerPool ? [workerPool.watch(listener)] : []),
+      ...(isolated ? [isolated.watch(listener)] : []),
+      ctx.clients.watch(listener),
+      commands.watch(listener),
+      http.watch(listener),
+    ],
+  };
+}
 
 export async function watchConfig(ctx, id) {
   const include = [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;

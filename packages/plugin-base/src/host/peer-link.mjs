@@ -1,12 +1,9 @@
 import { AsyncResource } from "node:async_hooks";
 import WebSocket from "ws";
-import { EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX, assertPointName, normalizeContributionInput } from "../app/extensionsHelpers.mjs";
 import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
-import { pluginId } from "./clients.mjs";
 import { createHttpProxySender, withUnrestrictedNet } from "./net-guard.mjs";
-import { entryOf, installInjectableAccessor } from "./owner.mjs";
+import { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
 import { serviceError } from "./services.mjs";
-import { SOURCE } from "./sources.mjs";
 
 export const PEER_TIMEOUT_MS = 30_000;
 
@@ -32,50 +29,17 @@ export class PeerLink {
   }
 
   install(ctx) {
-    const link = this;
-    return installInjectableAccessor(ctx, "extensions", function () {
-      const caller = this;
-      return Object.freeze({
-        define(pointName, spec) {
-          if (link.mode === "restricted") throw unavailableError("extensions.define");
-          return link.host?.pluginExtensions?.define(caller, pointName, spec);
-        },
-        consume(pointName, spec) {
-          if (link.mode === "restricted") throw unavailableError("extensions.consume");
-          return link.host?.pluginExtensions?.consume(caller, pointName, spec);
-        },
-        contribute(pointName, input) {
-          assertPointName(pointName, "ctx.extensions.contribute");
-          const plugin = pluginId(caller);
-          const declared = entryOf(caller)?.options?.[SOURCE]?.declared ?? null;
-          const normalized = normalizeContributionInput(pointName, input, declared, false);
-          let command = normalized.command;
-          let handlerKey = null;
-          if (normalized.handler) {
-            command = `${REMOTE_CALLBACK_PREFIX}${pointName}:${normalized.id}`;
-            handlerKey = `${plugin}\0${command}`;
-            link.extensionHandlers.set(handlerKey, normalized.handler);
-          }
-          const remoteCall = link.remoteService(
-            EXTENSIONS_BRIDGE_NAME,
-            "contribute",
-            { point: pointName, id: normalized.id, data: normalized.data, command, order: normalized.order },
-            { plugin },
-          );
-          const dispose = caller.effect(() => () => {
-            if (handlerKey) link.extensionHandlers.delete(handlerKey);
-            void link.remoteService(EXTENSIONS_BRIDGE_NAME, "withdraw", { point: pointName, id: normalized.id }, { plugin }).catch(() => null);
-          }, `ctx.extensions.contribute(${pointName}:${normalized.id})`);
-          remoteCall.catch((error) => {
-            if (handlerKey) link.extensionHandlers.delete(handlerKey);
-            void dispose();
-            caller.logger("extensions").warn(error);
-          });
-          return Object.assign(() => dispose(), { ready: remoteCall });
-        },
-        list: (pointName) => link.remoteService(EXTENSIONS_BRIDGE_NAME, "list", { point: pointName ?? null }, { plugin: pluginId(caller) }),
-      });
+    return installRemoteExtensions(ctx, this, {
+      allowDefine: this.mode !== "restricted",
+      unavailableError,
     });
+  }
+
+  trackInit(promise) {
+    const task = Promise.resolve(promise)
+      .catch(() => null)
+      .finally(() => this.pendingProvides.delete(task));
+    this.pendingProvides.add(task);
   }
 
   async open() {
@@ -235,7 +199,7 @@ export class PeerLink {
     if (request.kind === "client.wake") return this.host.wakeClient(request.plugin, request.window ?? "");
     if (request.kind === "command.run") {
       const ext = this.extensionHandlers.get(`${request.plugin}\0${request.command}`);
-      if (ext) return ext(request.args);
+      if (ext) return invokeRemoteCallback(ext, request.args);
       return this.host.commands.run({ plugin: request.plugin, command: request.command, args: request.args });
     }
     if (request.kind === "command.view") return this.host.commands.views.view(request);

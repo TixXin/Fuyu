@@ -1,13 +1,54 @@
-import { PEER_WINDOW } from "../protocol.mjs";
+import { PEER_WINDOW, SERVICE_NAME } from "../protocol.mjs";
+import { attachDevStack, jsonOrUndefined } from "./dev-stack.mjs";
+import { fiberEntry } from "./owner.mjs";
 
 const PEER_PREFIX = `${PEER_WINDOW}\0`;
+
+export function serviceError(code, message, data) {
+  return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
+}
+
+export function wrapServiceFailure(error, withStack = false) {
+  const hasCode = typeof error?.code === "string" && error.code;
+  const data = attachDevStack(hasCode ? jsonOrUndefined(error.data) : undefined, error, withStack);
+  return serviceError(hasCode ? error.code : "failed", String(error?.message ?? error), data);
+}
+
+export function checkServiceName(name) {
+  if (typeof name !== "string" || !SERVICE_NAME.test(name)) {
+    throw serviceError("bad-params", `${String(name)} is not a service name like "timers/v1"`);
+  }
+}
+
+export function checkServiceDefinition(definition) {
+  const ok = definition && typeof definition === "object" && definition.methods && typeof definition.methods === "object" && definition.events && typeof definition.events === "object";
+  if (!ok) throw new TypeError("a service needs a definition from defineService()");
+  checkServiceName(definition.name);
+}
+
+export function undeclaredServiceEvent(provider, event) {
+  const name = provider.definition.name;
+  return serviceError("no-event", `the provider of ${name} (${provider.plugin}) declares no event ${String(event)}, so this listener would never run`, { service: name, event: String(event), provider: provider.plugin });
+}
+
+export function entryOptionsOfCtx(ctx) {
+  for (let fiber = ctx.fiber; fiber; ) {
+    const entry = fiberEntry(fiber);
+    if (entry) return entry.options ?? {};
+    const parent = fiber.parent?.fiber;
+    if (!parent || parent === fiber) break;
+    fiber = parent;
+  }
+  return null;
+}
 
 export function subscriberId(window, plugin) {
   return typeof plugin === "string" && plugin ? `${window}\0${plugin}` : window;
 }
 
-export function interestIn(listening, interest, name) {
+export function interestIn(listening, interest, name, extraEvents = []) {
   const events = new Set([...(listening.get(name) ?? [])].map(({ event }) => event));
+  for (const ev of extraEvents) if (typeof ev === "string" && ev) events.add(ev);
   const prefix = `service:${name}:`;
   for (const key of interest.keys()) if (key.startsWith(prefix)) events.add(key.slice(prefix.length));
   return [...events].sort();
@@ -52,16 +93,28 @@ export function dropSubscriber(interest, subscriber, onChanged) {
   touched.forEach((name) => onChanged(name));
 }
 
-export function clearAllInterest(interest, onChanged) {
-  const names = new Set([...interest.keys()].map((key) => key.split(":")[1]));
-  interest.clear();
-  names.forEach((name) => onChanged(name));
+export function clearWindowInterest(interest, internalPeers, onChanged) {
+  const keep = new Set([...(internalPeers ?? [])].flatMap((p) => p.connected()));
+  const touched = new Set();
+  for (const [key, wanted] of [...interest.entries()]) {
+    for (const sub of [...wanted]) {
+      if (!keep.has(sub)) {
+        wanted.delete(sub);
+        touched.add(key.split(":")[1]);
+      }
+    }
+    if (!wanted.size) interest.delete(key);
+  }
+  touched.forEach((name) => onChanged(name));
 }
 
-export function publishToSubscribers(interest, windows, key, name, event, data, onChanged, plugin = null) {
+export function publishToSubscribers(interest, windows, internalPeers, key, name, event, data, onChanged, plugin = null) {
   const wanted = interest.get(key);
-  if (!wanted || !windows) return;
-  const connected = new Set(windows.connected());
+  if (!wanted || (!windows && !internalPeers?.size)) return;
+  const connected = new Set([
+    ...(windows ? windows.connected() : []),
+    ...[...(internalPeers ?? [])].flatMap((p) => p.connected()),
+  ]);
   const live = (id) => connected.has(id) || (id.startsWith(PEER_PREFIX) && connected.has(PEER_WINDOW));
   for (const subscriber of [...wanted]) if (!live(subscriber)) wanted.delete(subscriber);
   if (!wanted.size) {
@@ -69,7 +122,11 @@ export function publishToSubscribers(interest, windows, key, name, event, data, 
     return void onChanged(name);
   }
   const message = { service: name, event, data: data ?? null };
-  if (plugin === null) return void windows.publish("service", message);
-  windows.publish("service", message, { plugin });
-  if (wanted.has(subscriberId(PEER_WINDOW, plugin))) windows.publish("service", { ...message, plugin }, { peer: true });
+  const send = (ev, msg, opts) => {
+    windows?.publish(ev, msg, opts);
+    for (const p of internalPeers ?? []) p.publish(ev, msg, opts);
+  };
+  if (plugin === null) return void send("service", message);
+  send("service", message, { plugin });
+  if (wanted.has(subscriberId(PEER_WINDOW, plugin))) send("service", { ...message, plugin }, { peer: true });
 }

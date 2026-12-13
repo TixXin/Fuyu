@@ -35,7 +35,9 @@ export type DiagnosisCode =
   | "restricted-host-failed"
   | "network-undeclared"
   | "manifest-undeclared"
-  | "paused-errors";
+  | "paused-errors"
+  | "paused-hang"
+  | "paused-oom";
 
 export interface DiagnosisProblem {
   code: DiagnosisCode;
@@ -55,6 +57,7 @@ export interface DiagnosisProblem {
   capability?: string;
   errors?: number | string[];
   seconds?: number;
+  quotaMb?: number;
   hosts?: string[];
   keys?: string[];
   names?: string[];

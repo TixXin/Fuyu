@@ -1,0 +1,392 @@
+import { subscriberId } from "./service-interest.mjs";
+import { serviceError } from "./services.mjs";
+import { SOURCE } from "./sources.mjs";
+import { WORKER_CHILD_URL, createWorkerSlot, mountRemoteProvider, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
+
+export { WORKER_CHILD_URL };
+export const WORKER_WINDOW = "worker";
+export const WORKER_REASON = "runs in the third-party worker fault pool";
+export const DEFAULT_WORKER_POOL_MAX = 4;
+export const DEFAULT_WORKER_OLD_SPACE_MB = 48;
+export const DEFAULT_WORKER_YOUNG_SPACE_MB = 4;
+export const DEFAULT_WORKER_STACK_MB = 1;
+export const DEFAULT_WORKER_HEARTBEAT_MS = 250;
+export const DEFAULT_WORKER_HANG_MS = 4_500;
+const SLEEP_GAP_MS = 5_000;
+
+export class WorkerPoolHub {
+  constructor(opts) {
+    const {
+      dir, config = "plugins.yml", dataDir = null, appVersion = null, locale = "zh-CN", apiNames = [], dev = false,
+      maxWorkers = DEFAULT_WORKER_POOL_MAX, maxOldGenerationSizeMb = DEFAULT_WORKER_OLD_SPACE_MB,
+      maxYoungGenerationSizeMb = DEFAULT_WORKER_YOUNG_SPACE_MB, stackSizeMb = DEFAULT_WORKER_STACK_MB,
+      heartbeatMs = DEFAULT_WORKER_HEARTBEAT_MS, hangTimeoutMs = DEFAULT_WORKER_HANG_MS, timeoutMs = 30_000, faultNotifier = null,
+    } = opts;
+    Object.assign(this, {
+      dir, config, dataDir, appVersion, locale, apiNames, dev,
+      maxWorkers: Math.max(1, maxWorkers),
+      resourceLimits: { maxOldGenerationSizeMb, maxYoungGenerationSizeMb, stackSizeMb },
+      heartbeatMs, hangTimeoutMs, timeoutMs, faultNotifier,
+      slots: new Map(), nextSlotId: 0, pluginToSlot: new Map(), pluginIndices: new Map(), indexToPlugin: new Map(), nextPluginIndex: 0,
+      quarantined: new Set(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
+      activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null, netGateway: null, lifecycle: null,
+      logs: null, onClientMessage: null, windows: null, rpc: null, powerPolicy: null, syncing: null, syncQueued: false, stopped: false,
+    });
+    this.watchdog = setInterval(() => this.checkHeartbeats(), this.heartbeatMs);
+    this.watchdog.unref?.();
+  }
+
+  attach(deps) {
+    Object.assign(this, deps);
+  }
+
+  attachWindows(windows) {
+    this.windows = windows;
+    const names = windows ? windows.windows() : [];
+    for (const slot of this.slots.values()) slot.notify("windows.connected", { windows: names });
+  }
+
+  indexOf(plugin) {
+    let idx = this.pluginIndices.get(plugin);
+    if (!idx) {
+      idx = ++this.nextPluginIndex;
+      this.pluginIndices.set(plugin, idx);
+      this.indexToPlugin.set(idx, plugin);
+    }
+    return idx;
+  }
+
+  workerCount() {
+    return this.slots.size;
+  }
+
+  watch(listener) {
+    this.watchers.add(listener);
+    return () => this.watchers.delete(listener);
+  }
+
+  changed() {
+    for (const listener of this.watchers) listener();
+  }
+
+  isManaged(plugin) {
+    return typeof plugin === "string" && this.activeIds().includes(plugin);
+  }
+
+  statusOf(id) {
+    return this.statuses.get(id) ?? null;
+  }
+
+  running(id) {
+    return this.statusOf(id)?.state === "running";
+  }
+
+  timers() {
+    return Object.fromEntries(this.timersByPlugin.entries());
+  }
+
+  subscribers() {
+    return [...this.pluginToSlot.keys()].map((id) => subscriberId(WORKER_WINDOW, id));
+  }
+
+  forwardWindowPublish(name, data, options) {
+    if (name !== "service" || options?.privilegedOnly || options?.peer) return;
+    if (options?.plugin) {
+      const slotId = this.pluginToSlot.get(options.plugin);
+      if (slotId) this.slots.get(slotId)?.notify("service", { ...data, plugin: options.plugin });
+      return;
+    }
+    for (const slot of this.slots.values()) slot.notify("service", data);
+  }
+
+  merge(statuses) {
+    return statuses.map((status) => {
+      if (status.blocked?.by !== "tier" || status.blocked?.tier !== "worker") return status;
+      const reported = this.statusOf(status.id);
+      if (reported) {
+        const net = [...new Set([...(status.undeclared?.network ?? []), ...(reported.undeclared?.network ?? [])])];
+        const undeclared = status.undeclared || reported.undeclared ? { ...status.undeclared, ...reported.undeclared, ...(net.length ? { network: net } : {}) } : undefined;
+        const setup = reported.setup ?? status.setup;
+        return { ...reported, tier: "worker", kind: status.kind, source: status.source, ...(setup ? { setup } : {}), ...(undeclared ? { undeclared } : {}) };
+      }
+      return { ...status, state: "loading", tier: "worker", reason: WORKER_REASON };
+    });
+  }
+
+  requestSync() {
+    if (this.stopped) return Promise.resolve();
+    if (this.syncing) {
+      this.syncQueued = true;
+      return this.syncing;
+    }
+    this.syncing = this.runSync().finally(() => {
+      this.syncing = null;
+      if (this.syncQueued && !this.stopped) {
+        this.syncQueued = false;
+        void this.requestSync();
+      }
+    });
+    return this.syncing;
+  }
+
+  async runSync() {
+    const wanted = new Set(this.activeIds());
+    for (const [plugin, slotId] of [...this.pluginToSlot.entries()]) {
+      if (!wanted.has(plugin)) {
+        this.pluginToSlot.delete(plugin);
+        this.statuses.delete(plugin);
+        this.timersByPlugin.delete(plugin);
+        this.dropProvidersForPlugin(plugin);
+        this.serviceHub?.dropSubscriber?.(subscriberId(WORKER_WINDOW, plugin));
+        this.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", plugin);
+        this.slots.get(slotId)?.assigned.delete(plugin);
+      }
+    }
+    for (const plugin of wanted) {
+      if (this.pluginToSlot.has(plugin)) continue;
+      const slot = await this.pickOrCreateSlot(plugin);
+      if (!slot) continue;
+      slot.assigned.add(plugin);
+      this.pluginToSlot.set(plugin, slot.id);
+    }
+    const updates = [];
+    for (const [slotId, slot] of [...this.slots.entries()]) {
+      if (slot.assigned.size === 0) {
+        updates.push(this.terminateSlot(slotId));
+        continue;
+      }
+      const key = JSON.stringify([...slot.assigned].sort());
+      if (key !== slot.assignedKey) {
+        slot.assignedKey = key;
+        const payload = [...slot.assigned].map((id) => ({ id, index: this.indexOf(id), snapshot: this.lifecycle?.takeRawSnapshot?.(id) ?? null }));
+        updates.push(slot.call("worker.assign", { plugins: payload }).catch(() => null));
+      }
+    }
+    await Promise.all(updates);
+    this.changed();
+  }
+
+  async pickOrCreateSlot(plugin) {
+    if (this.stopped) return null;
+    if (!this.quarantined.has(plugin)) {
+      const limit = Math.min(this.maxWorkers, Math.max(1, this.activeIds().length));
+      if (this.slots.size < limit) return this.spawnSlot();
+      let best = null;
+      for (const slot of this.slots.values()) {
+        if ([...slot.assigned].some((p) => this.quarantined.has(p))) continue;
+        if (!best || slot.assigned.size < best.assigned.size) best = slot;
+      }
+      if (best) return best;
+    }
+    if (this.slots.size < this.maxWorkers + this.quarantined.size) return this.spawnSlot();
+    let fallback = null;
+    for (const slot of this.slots.values()) {
+      if (!fallback || slot.assigned.size < fallback.assigned.size) fallback = slot;
+    }
+    return fallback;
+  }
+
+  async spawnSlot() {
+    const id = ++this.nextSlotId;
+    const slot = await createWorkerSlot({
+      id,
+      workerData: {
+        dir: this.dir, config: this.config, dataDir: this.dataDir,
+        appVersion: this.appVersion, locale: this.locale, apiNames: this.apiNames,
+        dev: this.dev, heartbeatMs: this.heartbeatMs,
+      },
+      resourceLimits: this.resourceLimits,
+      timeoutMs: this.timeoutMs,
+      onNotify: (s, method, params) => this.handleWorkerNotify(s, method, params),
+      onCall: (s, msg) => this.handleWorkerCall(s, msg),
+      onCrash: (s, kind, detail) => {
+        if (!this.stopped) this.handleSlotCrash(s, kind, detail);
+      },
+    });
+    this.slots.set(id, slot);
+    if (this.powerPolicy) void slot.call("power", this.powerPolicy).catch(() => null);
+    return slot;
+  }
+
+  handleWorkerNotify(slot, method, params) {
+    if (method === "worker.state") {
+      for (const st of Array.isArray(params?.plugins) ? params.plugins : []) {
+        if (!slot.assigned.has(st?.id)) continue;
+        const prev = this.statuses.get(st.id)?.state;
+        this.statuses.set(st.id, { ...st, tier: "worker" });
+        if (prev === "running" && st.state !== "running") this.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", st.id);
+      }
+      for (const plugin of slot.assigned) this.timersByPlugin.delete(plugin);
+      for (const [plugin, count] of Object.entries(params?.timers ?? {})) {
+        if (slot.assigned.has(plugin) && count > 0) this.timersByPlugin.set(plugin, count);
+      }
+      this.changed();
+    } else if (method === "worker.log" && params) this.logs?.push(params);
+    else if (method === "worker.fault" && slot.assigned.has(params?.plugin)) this.gate?.fault(params.plugin, new Error(params.message ?? "worker fault"));
+    else if (method === "clients.publish" && slot.assigned.has(params?.plugin)) this.onClientMessage?.(params);
+    else if (method === "window.publish" && params?.name) this.windows?.publish(params.name, params.data, { privilegedOnly: true });
+    else if (method === "worker.emitService" && slot.assigned.has(params?.plugin)) {
+      this.remoteProviders.get(params.service)?.handle?.emit(params.event, params.data, params.targetPlugin ?? undefined);
+    }
+  }
+
+  async handleWorkerCall(slot, msg) {
+    try {
+      const { method, params } = msg;
+      if (method === "net.fetch") {
+        if (!slot.assigned.has(params?.plugin)) throw serviceError("forbidden", "unassigned plugin network request");
+        if (!this.netGateway) throw serviceError("network-gateway-unavailable", "network gateway is not available");
+        return slot.reply(msg.id, await this.netGateway.serializeExecute(params));
+      }
+      if (method === "service.call") {
+        if (!slot.assigned.has(params?.plugin)) throw serviceError("forbidden", `worker cannot call service as ${params?.plugin}`);
+        this.serviceHub?.allowed?.({ plugin: params.plugin }, params.service);
+        return slot.reply(
+          msg.id,
+          await this.serviceHub.invoke(params.service, params.method, params.params, { plugin: params.plugin }, { timeoutMs: params.timeoutMs, onProgress: (chunk) => slot.progress(msg.id, chunk) }),
+        );
+      }
+      if (method === "service.on" || method === "service.off") {
+        if (!slot.assigned.has(params?.plugin)) throw serviceError("forbidden", `worker cannot subscribe as ${params?.plugin}`);
+        return slot.reply(msg.id, this.serviceHub.windowCall(method, params, WORKER_WINDOW, params.plugin));
+      }
+      if (method === "worker.provide") {
+        if (!slot.assigned.has(params?.plugin)) throw serviceError("forbidden", "unassigned plugin cannot provide service");
+        this.registerRemoteProvider(slot, params.plugin, params.definition, Boolean(params.replacing));
+        return slot.reply(msg.id, true);
+      }
+      if (method === "worker.unprovide") {
+        if (slot.assigned.has(params?.plugin)) this.unregisterRemoteProvider(params.plugin, params.service);
+        return slot.reply(msg.id, true);
+      }
+      if (method === "rpc.call") {
+        if (!this.rpc || !verifyRpcOwnership(params?.method, params?.params, slot.assigned)) {
+          throw serviceError("forbidden", `worker cannot call Rust ${params?.method}`);
+        }
+        return slot.reply(msg.id, await this.rpc.call(params.method, params.params));
+      }
+      throw serviceError("no-method", `WorkerPoolHub has no method ${method}`);
+    } catch (error) {
+      slot.reply(msg.id, null, error);
+    }
+  }
+
+  registerRemoteProvider(slot, plugin, defSpec, replacing) {
+    mountRemoteProvider({
+      providers: this.remoteProviders,
+      serviceHub: this.serviceHub,
+      entry: this.entryOfId(plugin),
+      plugin,
+      defSpec,
+      replacing,
+      invokeRemote: (service, method, params, caller, progress) => slot.call("service.invoke", { service, method, params, caller }, progress),
+      onInterest: (service, events) => slot.notify("worker.interest", { service, events }),
+    });
+  }
+
+  unregisterRemoteProvider(plugin, serviceName) {
+    unmountRemoteProviders(this.remoteProviders, plugin, serviceName);
+  }
+
+  dropProvidersForPlugin(plugin) {
+    unmountRemoteProviders(this.remoteProviders, plugin);
+  }
+
+  checkHeartbeats() {
+    if (this.stopped) return;
+    const now = Date.now();
+    for (const slot of [...this.slots.values()]) {
+      if (slot.terminated || slot.assigned.size === 0) continue;
+      const wallGap = now - slot.lastCheckWall;
+      slot.lastCheckWall = now;
+      if (wallGap > this.heartbeatMs + SLEEP_GAP_MS) {
+        slot.lastAdvanceAt = now;
+        slot.lastBeat = Atomics.load(slot.sharedView, 0);
+        continue;
+      }
+      const beat = Atomics.load(slot.sharedView, 0);
+      if (beat !== slot.lastBeat) {
+        slot.lastBeat = beat;
+        slot.lastAdvanceAt = now;
+      } else if (now - slot.lastAdvanceAt >= this.hangTimeoutMs) {
+        this.handleSlotCrash(slot, "hang", `worker event loop did not respond for ${now - slot.lastAdvanceAt} ms`);
+      }
+    }
+  }
+
+  handleSlotCrash(slot, kind, detail) {
+    if (slot.terminated) return;
+    const activeCandidate = this.indexToPlugin.get(Atomics.load(slot.sharedView, 1)) ?? null;
+    const assigned = [...slot.assigned];
+    let culprit = activeCandidate && slot.assigned.has(activeCandidate) ? activeCandidate : null;
+    if (!culprit && assigned.length === 1) culprit = assigned[0];
+    void this.terminateSlot(slot.id);
+    if (culprit) {
+      this.quarantined.delete(culprit);
+      this.disableCulprit(culprit, kind, detail);
+    } else {
+      for (const survivor of assigned) this.quarantined.add(survivor);
+    }
+    void this.requestSync();
+  }
+
+  disableCulprit(pluginId, kind, detail) {
+    const reason =
+      kind === "hang"
+        ? `worker thread stopped responding (${detail}); paused until Fuyu restarts`
+        : kind === "oom"
+          ? `worker thread exceeded its heap quota (${this.resourceLimits.maxOldGenerationSizeMb} MB); paused until Fuyu restarts`
+          : `worker thread exited unexpectedly (${detail}); paused until Fuyu restarts`;
+    this.gate?.block(pluginId, {
+      state: "auto-disabled",
+      at: Date.now(),
+      blocked: { by: kind, quotaMb: this.resourceLimits.maxOldGenerationSizeMb, hangMs: this.hangTimeoutMs },
+      reason,
+    });
+    const displayName = this.entryOfId(pluginId)?.options?.[SOURCE]?.displayName ?? null;
+    void this.faultNotifier?.notify({ pluginId, displayName, kind });
+  }
+
+  async terminateSlot(slotId) {
+    const slot = this.slots.get(slotId);
+    if (!slot || slot.terminated) return;
+    slot.terminated = true;
+    this.slots.delete(slotId);
+    for (const plugin of slot.assigned) {
+      if (this.pluginToSlot.get(plugin) === slotId) this.pluginToSlot.delete(plugin);
+      this.statuses.delete(plugin);
+      this.timersByPlugin.delete(plugin);
+      this.dropProvidersForPlugin(plugin);
+      this.serviceHub?.dropSubscriber?.(subscriberId(WORKER_WINDOW, plugin));
+      this.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", plugin);
+    }
+    for (const call of slot.pending.values()) call.reject(serviceError("peer-gone", "the plugin worker stopped"));
+    slot.pending.clear();
+    try {
+      await slot.worker.terminate();
+    } catch {}
+  }
+
+  forPlugin(kind, plugin, payload) {
+    const slotId = this.pluginToSlot.get(plugin);
+    const slot = slotId ? this.slots.get(slotId) : null;
+    if (!slot) return this.isManaged(plugin) ? Promise.reject(serviceError("not-ready", `worker for ${plugin} is not ready`, { kind, plugin })) : null;
+    return slot.call(kind, { plugin, ...payload });
+  }
+
+  setLocale(locale) {
+    this.locale = locale;
+    for (const slot of this.slots.values()) void slot.call("locale", { locale }).catch(() => null);
+  }
+
+  setPowerPolicy(policy) {
+    this.powerPolicy = policy;
+    for (const slot of this.slots.values()) void slot.call("power", policy).catch(() => null);
+  }
+
+  async stop() {
+    this.stopped = true;
+    clearInterval(this.watchdog);
+    await Promise.all([...this.slots.keys()].map((id) => this.terminateSlot(id)));
+  }
+}

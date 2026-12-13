@@ -168,6 +168,16 @@ export const DIAGNOSIS = Object.freeze({
     { message: "Paused after {errors} errors within {seconds} s; it stays off until Fuyu restarts.", fix: "Fix the error ({reason}), then restart the plugin from its detail page." },
     { message: "{seconds} 秒内出错 {errors} 次，已暂停，重启浮屿前不会再启动。", fix: "修好这个错误（{reason}），再在详情页重启插件。" },
   ),
+  "paused-hang": code(
+    "error",
+    { message: "Paused because its background code stopped responding for over {seconds} s; built-in features were kept safe.", fix: "Fix the blocking loop ({reason}) or restart Fuyu to run it again." },
+    { message: "它的后台代码超过 {seconds} 秒未响应，已自动隔离停用，内置功能不受影响。", fix: "排查阻塞线程的代码（{reason}），或重启浮屿以恢复运行。" },
+  ),
+  "paused-oom": code(
+    "error",
+    { message: "Paused because its background heap exceeded its {quotaMb} MB quota; built-in features were kept safe.", fix: "Reduce memory usage ({reason}) or declare isolation: \"process\" for heavy workloads." },
+    { message: "它的后台内存超过 {quotaMb} MB 配额，已自动隔离停用，内置功能不受影响。", fix: "降低内存占用（{reason}），或为重型任务声明 isolation: \"process\"。" },
+  ),
 });
 
 export const DIAGNOSIS_NOTES = Object.freeze({

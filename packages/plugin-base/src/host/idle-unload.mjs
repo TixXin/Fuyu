@@ -4,17 +4,22 @@ import { SOURCE } from "./sources.mjs";
 export const IDLE_CHECK_MS = 60_000;
 const RUNNING = 2;
 
-function injected(fiber) {
-  return Object.keys(fiber?.inject ?? {});
+function injected(entry) {
+  const fiber = entry.innerFiber ?? entry.outerFiber;
+  if (fiber?.inject) return Object.keys(fiber.inject);
+  const inj = entry.options?.[SOURCE]?.inject;
+  return inj && typeof inj === "object" ? [...(inj.required ?? []), ...(inj.optional ?? [])] : [];
 }
 
 export class IdleUnload {
-  constructor({ activation, services, timers, commands = null, lifecycle = null, now = Date.now, checkMs = IDLE_CHECK_MS } = {}) {
+  constructor({ activation, services, timers, commands = null, lifecycle = null, externalRunning = null, remoteCapture = null, now = Date.now, checkMs = IDLE_CHECK_MS } = {}) {
     this.activation = activation;
     this.services = services;
     this.timers = timers;
     this.commands = commands;
     this.lifecycle = lifecycle;
+    this.externalRunning = externalRunning;
+    this.remoteCapture = remoteCapture;
     this.now = now;
     this.checkMs = checkMs;
     this.ctx = null;
@@ -24,6 +29,11 @@ export class IdleUnload {
     this.unloaded = new Map();
     this.suspending = new Map();
     this.timer = null;
+  }
+
+  isRunning(entry) {
+    if ((entry.innerFiber ?? entry.outerFiber)?.state === RUNNING) return true;
+    return Boolean(this.externalRunning?.(entry.options.id, entry));
   }
 
   install(ctx) {
@@ -90,8 +100,7 @@ export class IdleUnload {
       for (const listening of this.services.listening.get(name) ?? []) if (listening.ctx && pluginId(listening.ctx) !== id) return "watched";
       for (const other of this.activation.entries()) {
         if (other === entry || other.options.disabled === true) continue;
-        const fiber = other.innerFiber ?? other.outerFiber;
-        if (fiber?.state === RUNNING && injected(fiber).includes(name)) return "needed";
+        if (this.isRunning(other) && injected(other).includes(name)) return "needed";
       }
     }
     return null;
@@ -104,7 +113,7 @@ export class IdleUnload {
       const minutes = this.minutesOf(entry);
       const at = this.activation.activated.get(id);
       if (!minutes || !at || entry.options.disabled === true || this.suspending.has(id)) return false;
-      if ((entry.innerFiber ?? entry.outerFiber)?.state !== RUNNING) return false;
+      if (!this.isRunning(entry)) return false;
       const last = Math.max(at.at, this.used.get(id) ?? 0);
       return now - last >= minutes * 60_000;
     });
@@ -128,16 +137,20 @@ export class IdleUnload {
   unload(entry) {
     const id = entry.options.id;
     if (this.suspending.has(id)) return false;
-    if (!this.lifecycle?.hasSuspendHandler(id)) {
+    const isRemote = Boolean(this.externalRunning?.(id, entry));
+    if (!isRemote && !this.lifecycle?.hasSuspendHandler(id)) {
       this.finishUnload(entry, null);
       return true;
     }
     const at = this.now();
     const seq = this.activity.get(id) ?? 0;
     const idleMinutes = this.minutesOf(entry);
+    const context = { reason: "idle", idleMinutes, at };
     const task = (async () => {
-      const snapshot = await this.lifecycle.capture(id, { reason: "idle", idleMinutes, at });
-      if (entry.options.disabled === true || (entry.innerFiber ?? entry.outerFiber)?.state !== RUNNING) return;
+      const snapshot = isRemote
+        ? await (this.remoteCapture?.(id, context)?.catch(() => null) ?? null)
+        : await this.lifecycle.capture(id, context);
+      if (entry.options.disabled === true || !this.isRunning(entry)) return;
       if ((this.activity.get(id) ?? 0) !== seq || this.keeps(entry)) return;
       this.finishUnload(entry, snapshot);
     })().finally(() => {
