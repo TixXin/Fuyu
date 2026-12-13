@@ -36,6 +36,7 @@ function declaredOf(app) {
   return {
     provides: [...(app.provides ?? []), ...(app.replaces ?? [])],
     replaces: [...(app.replaces ?? [])],
+    isolation: typeof app.isolation === "string" ? app.isolation : null,
     client: Object.keys(app.client ?? {}),
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
@@ -98,6 +99,7 @@ export function readManifest(root, options) {
     displayName: app.displayName ?? null,
     icon: typeof app.icon === "string" && app.icon !== "" ? app.icon : null,
     host,
+    isolation: typeof app.isolation === "string" ? app.isolation : null,
     clients,
     commands: app.commands ?? [],
     fileHandlers: fileHandlersOf(app),

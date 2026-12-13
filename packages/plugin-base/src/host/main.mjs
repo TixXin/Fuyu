@@ -3,6 +3,7 @@ import { HOST_PROTOCOL, SERVICE_CALLS, WINDOW_ORIGINS } from "../protocol.mjs";
 import { currentPlugin } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { SAFE_MODES } from "./gate.mjs";
+import { attachMainTierRpc } from "./isolated-hub.mjs";
 import { startHost } from "./kernel.mjs";
 import { PeerLink } from "./peer.mjs";
 import { createProxyFetch } from "./proxy.mjs";
@@ -112,9 +113,10 @@ function stray(kind, error) {
   host?.logs.push(entry);
   rpc.notify("log", entry);
   if (!plugin) {
-    if (values.tier === "restricted" && host && kind === "unhandled rejection") return;
+    if ((values.tier === "restricted" || values.tier === "process") && host && kind === "unhandled rejection") return;
     return void stop(1);
   }
+  if (values.tier === "process") void link?.call("isolated.fault", { message: String(error?.stack ?? error) }).catch(() => null);
   if (host) host.fault(plugin, error);
   else earlyFaults.push({ plugin, error, entry });
 }
@@ -145,8 +147,10 @@ rpc.handle("stop", () => {
 });
 
 try {
-  if (values.tier === "restricted") {
+  let initialSnapshots = null;
+  if (values.tier === "restricted" || values.tier === "process") {
     link = new PeerLink({
+      mode: values.tier === "process" ? "process" : "restricted",
       port: values["peer-rpc"] ? 0 : Number(values["peer-port"]),
       rpc: values["peer-rpc"] ? rpc : null,
       proxyPort: values["proxy-port"] ? Number(values["proxy-port"]) : 0,
@@ -154,7 +158,19 @@ try {
     });
     await link.open();
     link.onClose = () => void stop(3);
+    if (values.tier === "process" && values.plugin) {
+      const hello = await link.call("isolated.hello", {}).catch(() => null);
+      if (hello?.snapshot) initialSnapshots = { [values.plugin]: hello.snapshot };
+    }
   }
+  const hostRpc =
+    values.tier === "process"
+      ? {
+          handle: (m, fn) => rpc.handle(m, fn),
+          call: (m, p) => link.call("rpc.call", { method: m, params: p ?? null }),
+          notify: (m, p) => rpc.notify(m, p),
+        }
+      : rpc;
   host = await startHost({
     dir: values.dir,
     config: values.config,
@@ -169,16 +185,18 @@ try {
     tier: values.tier,
     onlyPlugin: values.plugin ?? null,
     remote: link,
-    rpc,
+    rpc: hostRpc,
+    initialSnapshots,
     fetchImpl: proxyFetch.fetch,
     useRealTransport: true,
     upstreamProxy: proxyFetch,
     blockedPorts: () => (windows ? [windows.port] : []),
     resolveExternalToken: (tok) => windows?.resolvePeerToken(tok)?.scope ?? null,
     interceptNet: true,
-    strictNet: values.tier === "restricted",
+    strictNet: values.tier === "restricted" || values.tier === "process",
     onLog: (entry) => {
       if (FORWARDED_LOGS.has(entry.type)) rpc.notify("log", entry);
+      if (values.tier === "process") void link?.call("isolated.log", { entry }).catch(() => null);
     },
   });
   for (const item of earlyFaults.splice(0)) {
@@ -189,10 +207,19 @@ try {
   await host.settle();
   await host.sampleMemory();
   if (link) {
+    if (values.tier === "process") {
+      for (const ext of host.extensions) {
+        ext.attachWindows?.({
+          connected: () => ["island", "settings"],
+          publish: (name, data) => void link.call("window.publish", { name, data }).catch(() => null),
+        });
+      }
+      host.ctx.clients.onMessage((msg) => void link.call("clients.publish", msg).catch(() => null));
+    }
     host.watchStatus(() => void link.report(), USAGE_TICK_MS);
     setInterval(() => void host.sampleMemory(), HOST_TICK_MS).unref();
     await link.report();
-    rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: "restricted" });
+    rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: values.tier });
   } else {
     await host.netGateway.open();
     const withClientTokens = (entries) => entries.map((entry) => ({ ...entry, token: windows.issuePluginToken(entry.plugin) }));
@@ -251,64 +278,10 @@ try {
         throw Object.assign(new Error(`no method ${method}`), { code: "no-method" });
       },
     });
-    host.peer?.attach(windows, host.restrictedIds, {
-      netGateway: host.netGateway,
-      pushRpc: (payload) => rpc.notify("peer.push", payload),
-    });
-    host.workerPool?.attachWindows(windows);
-    rpc.handle("peer.issue", (params) => {
-      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : null;
-      if (plugin && !host.peer.isRestricted(plugin)) {
-        throw new RpcError("forbidden", `${plugin} is not a restricted plugin`);
-      }
-      host.peer.starting(plugin);
-      return { port: windows.port, proxyPort: host.netGateway.port, token: windows.issuePeerToken(plugin), ...(plugin ? { plugin } : {}) };
-    });
-    rpc.handle("peer.rpc", async (params) => {
-      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      const resolved = windows.resolvePeerToken(params?.token);
-      if (!resolved) throw new RpcError("ERR_ACCESS_DENIED", "invalid or revoked peer token");
-      try {
-        return await host.peer.call(params?.method, params?.params, host.serviceHub, { scope: resolved.scope, viaRpc: true });
-      } catch (error) {
-        throw toRpcError(error);
-      }
-    });
-    rpc.handle("peer.net", async (params) => {
-      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      const resolved = windows.resolvePeerToken(params?.token);
-      if (!resolved) throw new RpcError("ERR_ACCESS_DENIED", "invalid or revoked peer token");
-      try {
-        return await host.peer.call("net.fetch", params, host.serviceHub, { scope: resolved.scope, viaRpc: true });
-      } catch (error) {
-        throw toRpcError(error);
-      }
-    });
-    rpc.handle("peer.down", (params) => {
-      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      host.peer.down(params?.reason, typeof params?.plugin === "string" ? params.plugin : null);
-      return true;
-    });
-    let prevRestricted = new Set(host.restrictedIds());
-    let restrictedKey = JSON.stringify([...prevRestricted]);
+    const syncRosters = attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError });
     host.watchStatus((plugins) => {
       windows.publish("plugins", plugins, { privilegedOnly: true });
-      const ids = host.restrictedIds();
-      if (host.peer && JSON.stringify(ids) !== restrictedKey) {
-        const nextSet = new Set(ids);
-        for (const oldId of prevRestricted) {
-          if (!nextSet.has(oldId)) {
-            windows.revokePeerToken(oldId);
-            host.netGateway.revokeToken(oldId);
-            host.peer.gone(oldId);
-            host.peer.failures.delete(oldId);
-          }
-        }
-        prevRestricted = nextSet;
-        restrictedKey = JSON.stringify(ids);
-        rpc.notify("restricted", { plugins: ids });
-      }
+      syncRosters();
     }, USAGE_TICK_MS);
     setInterval(() => {
       if (windows.windows().includes("settings")) void host.sampleMemory();
@@ -358,6 +331,7 @@ try {
       proxyPort: host.netGateway.port,
       tier: host.tier,
       restricted: host.peer ? host.restrictedIds() : [],
+      isolated: host.isolated ? host.isolatedIds() : [],
     });
   }
 } catch (error) {

@@ -17,6 +17,7 @@ export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
+export const ISOLATION_MODES = ["worker", "process"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps", "system:radio"];
 export const POINTER_PERMISSIONS = ["pointer:region", "pointer:global"];
@@ -67,7 +68,7 @@ export const NPM_FIELDS = [
 ];
 
 export const APP_FIELDS = [
-  "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
+  "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "isolation", "client", "inject",
   "requires", "provides", "replaces", "slots", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
   "mobile", "binaries", "runtimes", "fileHandlers", "themes", "mascots", "soundPacks",
 ];
@@ -268,6 +269,10 @@ function checkApp(app, check, options) {
   if (app.preview !== undefined && typeof app.preview !== "boolean") error(`${p}preview`, "type", `${p}preview must be true or false`);
   strings(app.platforms, `${p}platforms`, (item) => PLATFORMS.includes(item), `one of ${PLATFORMS.join(", ")}`);
   file(app.host, `${p}host`, false, [".js", ".mjs"]);
+  if (app.isolation !== undefined) {
+    if (!ISOLATION_MODES.includes(app.isolation)) error(`${p}isolation`, "type", `${p}isolation must be one of ${ISOLATION_MODES.join(", ")}`);
+    else if (app.isolation === "process" && app.host === undefined) error(`${p}isolation`, "isolation-requires-host", `${p}isolation "process" requires ${p}host`);
+  }
   if (app.client !== undefined) {
     if (!isObject(app.client)) error(`${p}client`, "type", `${p}client must map window names to entry files`);
     else for (const [window, entry] of Object.entries(app.client)) file(entry, `${p}client.${window}`, true, [".js", ".mjs"]);

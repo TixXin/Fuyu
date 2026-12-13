@@ -4,7 +4,7 @@ import { MAX_CONTRIBUTE_POINTS, MAX_CONTRIBUTIONS_PER_POINT, MAX_EXTENSION_POINT
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
 import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_PATTERN } from "./intents.mjs";
 import { SERVICE_NAME } from "./names.mjs";
-import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, ISOLATION_MODES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -35,6 +35,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       preview: { type: "boolean" },
       platforms: list({ enum: PLATFORMS }),
       host: path,
+      isolation: { enum: ISOLATION_MODES, description: "Fault domain for third-party host code: worker (bounded worker pool, default) or process (dedicated Node subprocess)" },
       client: { type: "object", additionalProperties: path },
       inject: { type: "object", properties: { required: list(), optional: list() } },
       requires: { type: "object", propertyNames: { pattern: "^@[^/]+/[^/]+$" }, additionalProperties: text },

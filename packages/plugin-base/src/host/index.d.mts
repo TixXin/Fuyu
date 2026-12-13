@@ -214,6 +214,7 @@ export interface HostOptions {
   suspendTimeoutMs?: number;
   maxSnapshotBytes?: number;
   workerPoolOptions?: Record<string, unknown>;
+  initialSnapshots?: Record<string, unknown> | null;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -276,7 +277,9 @@ export interface Host extends AppHost {
   access(plugin: string): PluginAccess | Promise<PluginAccess>;
   tier: "all" | "main" | "restricted" | "worker" | "process";
   restrictedIds(): string[];
+  isolatedIds(): string[];
   workerPool?: unknown;
+  isolated?: unknown;
   saveAccess(): void;
   settle(): Promise<unknown>;
   stop(): Promise<void>;

@@ -141,6 +141,13 @@
           "minLength": 1,
           "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(?:.*/)?\\.\\.?(?:/|$)).+$"
         },
+        "isolation": {
+          "enum": [
+            "worker",
+            "process"
+          ],
+          "description": "Fault domain for third-party host code: worker (bounded worker pool, default) or process (dedicated Node subprocess)"
+        },
         "client": {
           "type": "object",
           "additionalProperties": {

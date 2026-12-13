@@ -8,6 +8,8 @@ export type LocalizedText = Record<string, string>;
 
 export type PluginKind = "island" | "desktop-widget" | "hybrid";
 
+export type PluginIsolationMode = "worker" | "process";
+
 export type DesktopWidgetSizeName = "s" | "m" | "l" | "w" | "xl";
 
 export interface PluginDesktopWidgetsMeta {
@@ -123,6 +125,7 @@ export interface AppManifest {
   preview?: boolean;
   platforms?: Array<"windows" | "macos" | "linux">;
   host?: string;
+  isolation?: PluginIsolationMode;
   client?: Record<string, string>;
   inject?: { required?: string[]; optional?: string[] };
   requires?: Record<string, string>;
@@ -212,6 +215,7 @@ export declare const MAX_FALLBACK_COMMANDS: number;
 export declare const MAX_COMMAND_KEYWORDS: number;
 export declare const MAX_COMMAND_WHEN_APPS: number;
 export declare const PLUGIN_KINDS: readonly PluginKind[];
+export declare const ISOLATION_MODES: readonly PluginIsolationMode[];
 export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
 export declare const COMPUTER_PERMISSIONS: readonly ComputerControlPermission[];

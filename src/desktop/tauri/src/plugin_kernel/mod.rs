@@ -33,6 +33,7 @@ mod plugin_windows_driver;
 pub(crate) mod pointer_grants;
 pub(crate) mod pointer_monitor;
 pub(crate) mod protocol;
+pub(crate) mod isolated;
 pub(crate) mod restricted;
 mod safe_mode;
 pub(crate) mod secrets;
@@ -487,7 +488,8 @@ pub(crate) fn notify_power_changed() {
                 eprintln!("[plugins-v3] could not update power policy in the plugin host: {error}");
             }
         }
-        restricted::notify_power(payload);
+        restricted::notify_power(payload.clone());
+        isolated::notify_power(payload);
     });
 }
 
@@ -523,11 +525,14 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             }
         }
     };
-    restricted::configure(restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) });
+    let launch = restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) };
+    restricted::configure(launch.clone());
+    isolated::configure(launch);
     let log_home = home.clone();
     let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), move |event| {
         protocol::observe(&event);
         restricted::observe(&event);
+        isolated::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
             system_context::stop();
@@ -753,6 +758,7 @@ pub(crate) fn shutdown() {
         condvar.notify_all();
     }
     restricted::stop();
+    isolated::stop();
     let supervisor = supervisor_slot().and_then(|slot| slot.lock().ok()?.take());
     if let Some(supervisor) = supervisor {
         supervisor.stop();

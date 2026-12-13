@@ -11,6 +11,7 @@ import { SAVE_AFTER_MS, noteHost } from "./access.mjs";
 import { recordAccess } from "./access-kernel.mjs";
 import { Activation } from "./activation.mjs";
 import { IdleUnload } from "./idle-unload.mjs";
+import { IsolatedProcessHub } from "./isolated-hub.mjs";
 import { PluginLifecycle } from "./lifecycle.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { PeerHub, TIER, TIERS, UNAVAILABLE, unavailableError } from "./peer.mjs";
@@ -62,7 +63,7 @@ export async function startHost({
   fetchImpl = globalThis.fetch, useRealTransport = undefined, upstreamProxy = null, blockedPorts = () => [], resolveExternalToken = null,
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
-  workerPoolOptions = {},
+  workerPoolOptions = {}, initialSnapshots = null,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
@@ -73,6 +74,7 @@ export async function startHost({
   let unguardNet = null;
   let http = null;
   let workerPool = null;
+  let isolated = null;
   try {
     const restricted = tier === "restricted";
     const isSubHost = restricted || tier === "worker" || tier === "process";
@@ -92,13 +94,16 @@ export async function startHost({
         : null;
     if (tier === "main") {
       workerPool = new WorkerPoolHub({ dir, config, dataDir, appVersion, locale, apiNames, dev, ...workerPoolOptions, faultNotifier });
+      isolated = new IsolatedProcessHub({ faultNotifier });
     }
     const activation = new Activation({
       now,
       externalState: (id, entry) => {
-        if (entry?.options?.[TIER] !== "worker") return null;
-        if (gate.blocked.has(id) || workerPool?.statusOf(id)?.state === "failed") return "failed";
-        return workerPool?.running(id) ? "running" : "pending";
+        const t = entry?.options?.[TIER];
+        if (t !== "worker" && t !== "process") return null;
+        const hub = t === "process" ? isolated : workerPool;
+        if (gate.blocked.has(id) || hub?.statusOf(id)?.state === "failed") return "failed";
+        return hub?.running(id) ? "running" : "pending";
       },
     });
     const gate = new Gate({ safe, limit: faultLimit, internal: INTERNAL, bisect, activation: tier === "worker" || tier === "process" ? null : activation });
@@ -122,7 +127,7 @@ export async function startHost({
     usage.install(ctx);
     const timers = new Timers(usage, clock);
     timers.install(ctx);
-    const allTimers = () => ({ ...timers.counts(), ...(workerPool?.timers() ?? {}) });
+    const allTimers = () => ({ ...timers.counts(), ...(workerPool?.timers() ?? {}), ...(isolated?.timers() ?? {}) });
     const dataRoot = dataDir ?? join(dir, DATA_DIR);
     installDataDir(ctx, dataRoot);
     const isKnownPlugin = (id) =>
@@ -152,12 +157,17 @@ export async function startHost({
     installServicePolicy(services, ctx, { restricted });
     services.install(ctx);
     if (workerPool) services.attachInternalPeer({ connected: () => workerPool.subscribers(), publish: (n, d, o) => workerPool.forwardWindowPublish(n, d, o) });
+    if (isolated) services.attachInternalPeer({ connected: () => isolated.subscribers(), publish: (n, d, o) => isolated.forwardWindowPublish(n, d, o) });
     const lifecycle = new PluginLifecycle({ suspendTimeoutMs, maxSnapshotBytes, now });
     ctx.effect(() => lifecycle.install(ctx), "plugin lifecycle");
-    const remoteFor = (kind, plugin, payload = {}) => peer?.forPlugin(kind, plugin, payload) ?? workerPool?.forPlugin(kind, plugin, payload) ?? null;
+    if (initialSnapshots) for (const [pid, snap] of Object.entries(initialSnapshots)) if (snap) lifecycle.storeSnapshot(pid, snap);
+    const remoteFor = (kind, plugin, payload = {}) =>
+      peer?.forPlugin(kind, plugin, payload) ?? workerPool?.forPlugin(kind, plugin, payload) ?? isolated?.forPlugin(kind, plugin, payload) ?? null;
     const unloading = new IdleUnload({
       activation, services, timers: { counts: allTimers }, lifecycle,
-      externalRunning: (id, entry) => entry?.options?.[TIER] === "worker" && Boolean(workerPool?.running(id)),
+      externalRunning: (id, entry) =>
+        (entry?.options?.[TIER] === "worker" && Boolean(workerPool?.running(id))) ||
+        (entry?.options?.[TIER] === "process" && Boolean(isolated?.running(id))),
       remoteCapture: (id, context) => remoteFor("lifecycle.capture", id, { context }),
       checkMs: idleCheckMs, now,
     });
@@ -245,30 +255,27 @@ export async function startHost({
     ctx.effect(() => upgrade.install(ctx), "plugin upgrade");
     activation.install(ctx);
     ctx.effect(() => unloading.install(ctx), "idle unload");
-    const workerIds = () =>
-      ctx.loader
-        ? [...ctx.loader.entries()].filter((entry) => entry.options.disabled !== true && gate.verdict(entry)?.blocked?.tier === "worker").map((entry) => entry.options.id)
-        : [];
+    const entriesForTier = (t) =>
+      ctx.loader ? [...ctx.loader.entries()].filter((e) => e.options.disabled !== true && gate.verdict(e)?.blocked?.tier === t).map((e) => e.options.id) : [];
+    const entryOfId = (plugin) => [...(ctx.loader?.entries() ?? [])].find((item) => item.options.id === plugin) ?? null;
+    const onClientMessage = (msg) => { for (const listener of ctx.clients.messages) listener(msg); };
     if (workerPool) {
-      workerPool.attach({
-        activeIds: workerIds,
-        entryOfId: (plugin) => [...(ctx.loader?.entries() ?? [])].find((item) => item.options.id === plugin) ?? null,
-        gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc,
-        onClientMessage: (msg) => {
-          for (const listener of ctx.clients.messages) listener(msg);
-        },
-      });
+      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, onClientMessage });
       const syncWorkers = () => void workerPool.requestSync();
       ctx.on("plugin-base/gate", syncWorkers);
       ctx.on("loader/entry-init", syncWorkers);
       ctx.on("loader/partial-dispose", syncWorkers);
     }
+    if (isolated) {
+      isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, onClientMessage });
+    }
     ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
     ctx.clients.using = (plugin) => unloading.using(plugin);
-    ctx.clients.useSources(sourcesOf(ctx, peer, gate, workerPool));
+    ctx.clients.useSources(sourcesOf(ctx, peer, gate, workerPool, isolated));
     if (peer) ctx.effect(() => peer.watch(() => ctx.clients.recheck()), "restricted plugin clients");
     if (workerPool) ctx.effect(() => workerPool.watch(() => ctx.clients.recheck()), "worker pool clients");
-    const wakeClient = createClientWaker({ ctx, peer, workerPool, activation, unloading });
+    if (isolated) ctx.effect(() => isolated.watch(() => ctx.clients.recheck()), "isolated process clients");
+    const wakeClient = createClientWaker({ ctx, peer, workerPool, isolated, activation, unloading });
     ctx.clients.remote = (plugin, method, params, window) => {
       const call = remoteFor("plugin.call", plugin, { method, params, window });
       return call ? call.finally(unloading.using(plugin)) : null;
@@ -288,9 +295,10 @@ export async function startHost({
     const report = () => usage.report(ctx, allTimers(), (plugin) => gate.report(plugin), rust.counts(), memory.snapshot());
     const mergeTiers = (list) => {
       const withPeer = peer ? peer.merge(list) : list;
-      return workerPool ? workerPool.merge(withPeer) : withPeer;
+      const withWorker = workerPool ? workerPool.merge(withPeer) : withPeer;
+      return isolated ? isolated.merge(withWorker) : withWorker;
     };
-    const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool });
+    const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool, isolated });
     const status = () => mergeTiers(pluginStatus(ctx, logs, extras));
     const diagnoseAll = () => diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) });
     if (devLog) {
@@ -329,6 +337,7 @@ export async function startHost({
       serviceHub: services,
       netGateway: http.gateway,
       workerPool,
+      isolated,
       ...extensionMap,
       extensions: instances,
       locale: hostLocale,
@@ -343,6 +352,7 @@ export async function startHost({
       access: (plugin) => remoteFor("access", plugin) ?? recorded.summary(plugin),
       tier, peer, commands,
       restrictedIds: () => [...ctx.loader.entries()].filter((entry) => entry.options[TIER] === "restricted").map((entry) => entry.options.id),
+      isolatedIds: () => entriesForTier("process"),
       activation, unloading, lifecycle,
       saveAccess: () => recorded.access.save(),
       stop: async () => {

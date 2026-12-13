@@ -81,6 +81,17 @@ Windows 的测法：同上面 Windows 的构建和身份；`Process.Start` 拉�
 
 2026-12-03，Node 26.12.0，提交 `33adaf5b4`。没有手动安装的插件时不起这个进程，不多占内存。
 
+## 三域故障隔离与受控网络网关（E122.16）
+
+`node packages/plugin-base/bench/isolation.mjs` 在主宿主开着受控网络网关（`ControlledNetGateway`）与 Worker 故障池（`WorkerPoolHub`，上限 4 个线程、单线程 48 MB 老生代堆上限）的条件下，依次实测：① 0 个第三方插件时主宿主内存（Worker 线程数 0）；② 8 个活跃市场插件跑满 4 个 Worker 线程时的主宿主总内存与 200 次跨 Worker 服务调用 RTT 中位数；③ 单插件独立受限子进程（`--permission`、只放行插件自有目录读写、零 `--allow-net`、`--peer-rpc`、96 MB 堆上限）的子进程内存；④ 单插件 `fuyu.isolation: "process"` 独立子进程（按需启动、`--tier process`、`--peer-rpc`、192 MB 堆上限）的子进程内存。
+
+| 系统 | 机器 | 0 第三方插件（0 Worker） | 8 市场插件（4 Worker 满池） | 跨 Worker 服务调用 RTT 中位数 | 受限单插件进程（`--permission`） | `isolation: "process"` 单插件进程 | 口径 |
+|---|---|---|---|---|---|---|---|
+| Windows | tixxin-computer | **34.4 MB** | 134.3 MB（单 Worker 均值约 25.0 MB） | 733.4 µs | 30.9 MB | 31.4 MB | 私有工作集 |
+| macOS | tixxindeair | **40.0 MB** | 145.0 MB（单 Worker 均值约 26.3 MB） | 68.0 µs | 35.0 MB | 36.0 MB | `phys_footprint` |
+
+2026-12-13，两边都是 Node 26.12.0（测量期间两台机器均有并发构建任务）。没有活跃第三方宿主插件或第三方仅声明客户端入口/处于休眠态时，主宿主保持 **0 个 Worker 线程**，Windows 私有工作集 34.4 MB、macOS `phys_footprint` 40.0 MB，均在 40 MB 验收线内；重型插件声明 `fuyu.isolation: "process"` 且休眠时不起子进程、空闲到期自动卸载退出。
+
 ## 安装包大小
 
 | 系统 | 基线 | 第 1 阶段后（带上 Node） | 第 5 阶段后 |

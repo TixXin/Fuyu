@@ -73,6 +73,7 @@
 | `preview` | 否 | `true` 表示还不稳定，市场上标「预览」 |
 | `platforms` | 否 | 能用的系统：`windows`、`macos`、`linux`。不写就是都能用 |
 | `host` | 否 | 宿主部分的入口（`.js` / `.mjs`），跑在 Node 里，可以用 Node 的接口。只加界面的插件可以没有 |
+| `isolation` | 否 | 第三方插件宿主代码的故障域：`"worker"`（默认，跑在有界 `worker_threads` 故障池，最多 4 个线程、单线程 48 MB 老生代堆配额与事件循环心跳）或 `"process"`（计算密集/大内存插件按需跑在独立 Node 子进程，192 MB 堆上限，须同时声明 `host`）。手动安装且未信任的插件始终强制跑在带 `--permission` 的受限子进程，写 `"process"` 也不能越权 |
 | `client` | 否 | 各窗口的界面入口，键是窗口名；每个窗口只加载自己的那份 |
 | `inject` | 否 | 用到哪些服务：`required` 缺了插件就不启动，`optional` 有就用。市场据此显示这个插件会用到浮屿的什么（剪贴板、待办、媒体……） |
 | `requires` | 否 | 依赖的其他插件和版本范围，`{ "@作用域/名字": "^1.0.0" }`，安装时一起装上 |
@@ -81,7 +82,7 @@
 | `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）；实验中的三种：`event:<服务>/v<n>#<事件>`（服务发这个事件时）、`uri:<路径>` 或 `uri:*`（打开指向这个插件的深链时）、`cron:<分> <时> <日> <月> <周>`（按 cron 周期）；`extends:<服务名>`（别的插件提供的这个服务第一次被调用时，那次调用等它启动完）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
 | `idleUnload` | 否 | 多久没用到就卸掉宿主部分，`"<n>m"` 或 `"<n>h"`，5 分钟到 24 小时，如 `"15m"`。只对写了 `activation` 且不含 `startup` 的插件生效，写了但随浮屿启动的给告警。见下面[空闲卸载](#空闲卸载idleunload) |
 | `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding?, menus? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突。`menus` 是这条命令出现在哪些菜单里，可以写 `"island"`、`"tray"` 或两个都写：`island` 列在岛折叠条的右键菜单里，排在「整理」上面；`tray` 列在托盘卡片里（入口型、状态型在开关下面单独一组「插件命令」，精简型排在最上面，卡片打不开时弹的系统菜单也列在最上面），最多 8 条，长名字收成省略号。点了就执行。设置里隐藏了托盘图标时卡片打不开，命令只剩岛的右键菜单和快捷键。写别的报错，旧版浮屿忽略这个字段。另有三个可选字段（浮屿 0.3.17-beta.6 起）：`mode` 写 `"view"` 时快速面板回车打开宿主代码用 `ctx.commands.view` 给的视图（列表、网格、详情、表单，见[命令的声明式视图](../architecture/plugins/command-views.md)），默认 `"run"`；`fallback: true` 时快速面板没有别的结果，就把这条命令列在底部并把输入交给它，每个插件最多 2 条；`keywords` 是快速面板额外匹配的词，最多 16 个。旧版浮屿忽略这三个字段，`view` 命令照常调 `ctx.commands.register` 注册的处理函数 |
-| `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
+| `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP、`ctx.http` 以及宿主运行时出站网络守卫（`ControlledNetGateway`）只放行这些域名（拒绝未声明域名、IP 直连、越权 `30x` 重定向与内网/元数据地址，代理不可用或规则非法时默认拒绝） |
 | `permissions` | 否 | 极少数需要显式门禁的高风险能力：Agent 审批类 `"approvals:read"`、`"approvals:decide"`、`"approvals:submit"`（后两者须含 `"approvals:read"`）；系统级控制类 `"system:read"`、`"system:audio"`、`"system:display"`、`"system:power"`、`"system:apps"`、`"system:radio"`（写权限须同时含 `"system:read"`，且仅主宿主代码可调）；模拟键盘输入 `"input:simulate"`（`input/v1`，仅主宿主代码可调，审核判黄）；调用户配好的 MCP 服务器 `"mcp:client"`（`mcp.client/v1`，按服务器逐个授权，受限宿主拿不到，审核判黄）；鼠标监听类 `"pointer:region"`、`"pointer:global"`（仅主宿主代码可调，绝不含键盘事件，活跃监听时岛上常驻提示）；底层视觉与剪贴板/拖拽原语 `"clipboard:rich"`（`clipboard/v1` 富条目）、`"capture:screen"`（`capture/v1` 屏幕/窗口抓帧与几何，默认关闭须授权）、`"ocr:read"`（`ocr/v1` 本地文字与二维码识别，受限宿主禁传 `path`）、`"drag:files"`（`drag/v1` 原生文件拖出，默认关闭须授权），以上四项审核均判黄。实验中的：读选中文字 `"selection:read"`、管理别的应用的窗口 `"windows:read"`、`"windows:write"`（写须含读）、全屏上浮 `"windows:above-fullscreen"`、系统通知 `"notifications:show"`。桌面组件改自己的位置和尺寸 `"desktop:bounds"`（`desktop.widget/v1` 的 `requestBounds`，只需声明、不用用户授权）。所有写权限、鼠标监听权限、`"input:simulate"`、`"capture:screen"`、`"drag:files"`、`"mcp:client"` 与 `"approvals:decide"` 安装与更新后均默认关闭，需用户在插件详情显式授权并可随时撤销，卸载时自动清除；详见 [服务、接缝与插槽参考](services-and-slots.md) |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
 | `desktopWidgets` | 否 | 桌面组件摘要元数据（`{ defaultSize?, resizable?, supportsFrameless?, lockChrome? }`），供市场卡片展示默认尺寸、是否支持自由拉伸、透明无框模式与是否锁定空白外壳 |
@@ -96,7 +97,7 @@
 - 路径（`icon`、`host`、`client` 的值、`config`、截图）都是包内的相对路径：用 `/`，不以 `/` 或盘符开头，不含 `\`、`.`、`..` 和空段。
 - `fuyu` 下面和嵌套对象里不认识的字段给告警，不报错：以后加字段只会是新增的可选字段。
 
-**`network` 不是沙箱。** 宿主部分能直接用 Node 的网络接口，Node 的权限开关管的是整个进程、分不到单个插件，所以浮屿技术上拦不住插件连没写的域名。它的作用是让「把数据发到一个陌生的服务器」必须先在审核里露面。
+**`network` 分级拦截边界。** 主宿主通过本机受控网络网关（`ControlledNetGateway`）对全部第三方插件（Worker 故障池、`isolation: "process"` 独立进程与受限宿主）的 `ctx.http`、`fetch`、`node:http`、`node:https` 做逐跳域名与公网单播 DNS 校验，未声明域名、IP 直连与越权重定向一律默认拒绝；其中手动安装且未信任的受限插件运行在零 `--allow-net` 的 Node `--permission` 子进程内，任何绕过网关的裸 `net`/`tls`/`dgram` 套接字均由操作系统/运行时权限模型硬阻断；已信任的市场/开发插件虽受运行时网络守卫拦截，但在同一可信域内仍能调用受允许的 Node API，因此上架审核仍须核对 `network` 与 `nodeApis`。
 
 ### 什么时候启动（`activation`）
 
