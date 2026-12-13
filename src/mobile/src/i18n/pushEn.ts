@@ -33,7 +33,7 @@ export const pushEn = {
   pushHandledBody: "This approval was handled somewhere else, so there is nothing left to approve.",
   pushOfflineTitle: "Can't reach the computer",
   pushOfflineBody: "Once it connects, the approval will show up here. You can also handle it on the computer.",
-  pushWebOnly: "The web version has no lock screen alerts. Use the phone app.",
+  pushWebOnly: "This build has no lock screen alerts (web version or an old development build). Use the current phone app.",
   pushLocalTitle: "{computer} has an approval waiting",
   pushLocalBody: "Tap to approve or deny.",
   pushLocalBodyTool: "{tool} is waiting for your approval. Tap to handle it.",

@@ -33,7 +33,7 @@ export const pushZh = {
   pushHandledBody: "这条审批已经在别处处理了，不用再批准。",
   pushOfflineTitle: "电脑现在连不上",
   pushOfflineBody: "连上以后审批会显示在这里，也可以先到电脑上处理。",
-  pushWebOnly: "网页版没有锁屏提醒，请在手机 App 里使用。",
+  pushWebOnly: "这个版本没有锁屏提醒（网页版或旧的开发包），请在新版手机 App 里使用。",
   pushLocalTitle: "{computer} 上有审批等你",
   pushLocalBody: "点开看看，批准或拒绝。",
   pushLocalBodyTool: "{tool} 等你批准，点开处理。",

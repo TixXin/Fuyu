@@ -6,7 +6,7 @@ import { zh } from "../i18n/zh.ts";
 import { createPushController, type LocalText } from "./controller.ts";
 import { nativeKeepAlive } from "./keepAlive.ts";
 import { prefsStore } from "./prefs.ts";
-import { nativeSystem } from "./system.ts";
+import { nativeSystem } from "./system";
 
 const localText: LocalText = (language, computer, item) => {
   const table = language === "zh" ? zh : en;

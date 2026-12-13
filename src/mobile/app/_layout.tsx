@@ -9,8 +9,8 @@ import { watchNetwork } from "../src/core/network.ts";
 import { startSendQueue } from "../src/core/sendQueue.ts";
 import { pushController } from "../src/push/index.ts";
 import { registerKeepAliveTask } from "../src/push/keepAlive.ts";
-import { installForegroundHandler } from "../src/push/system.ts";
-import { useNotificationTaps } from "../src/push/useNotificationTaps.ts";
+import { installForegroundHandler } from "../src/push/system";
+import { useNotificationTaps } from "../src/push/useNotificationTaps";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
 import { PermissionPrompt } from "../src/ui/notifications/PermissionPrompt.tsx";
@@ -23,7 +23,7 @@ export default function RootLayout() {
   useDesktopJellySync();
   useNotificationTaps();
   useEffect(() => {
-    void connection.load().then(() => pushController.start());
+    void connection.load().then(() => pushController.start()).catch(() => undefined);
     startSendQueue();
     const subscription = AppState.addEventListener("change", (state) => connection.setActive(state === "active"));
     const stopNetwork = watchNetwork((network) => connection.setNetwork(network));
