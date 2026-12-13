@@ -1,5 +1,13 @@
+import type { StreamDraft } from "./transcriptStream.ts";
+
 export const PINNED_THRESHOLD = 48;
 export const JUMP_SHOW_THRESHOLD = 160;
+
+export type FrozenViewport = {
+  maxSeq: number | null;
+  streamDraft: StreamDraft | null;
+  working: boolean;
+};
 
 export type SessionScrollState = {
   pinned: boolean;
@@ -138,4 +146,37 @@ export function hasNewKey(prevKeys: ReadonlySet<string>, nextKeys: readonly stri
     if (!prevKeys.has(key)) return true;
   }
   return false;
+}
+
+export function nextFrozenViewport(
+  current: FrozenViewport | null,
+  shouldFreeze: boolean,
+  live: FrozenViewport,
+): FrozenViewport | null {
+  if (!shouldFreeze) return null;
+  return current ?? live;
+}
+
+export function filterMessagesForViewport<M extends { seq: number }>(
+  messages: M[] | null,
+  frozen: FrozenViewport | null,
+): M[] | null {
+  if (!messages || !frozen) return messages;
+  const limit = frozen.maxSeq;
+  if (limit === null) return [];
+  return messages.filter((message) => message.seq <= limit);
+}
+
+export function selectStreamDraftForViewport(
+  liveDraft: StreamDraft | null,
+  frozen: FrozenViewport | null,
+): StreamDraft | null {
+  return frozen ? frozen.streamDraft : liveDraft;
+}
+
+export function selectWorkingForViewport(
+  liveWorking: boolean,
+  frozen: FrozenViewport | null,
+): boolean {
+  return frozen ? frozen.working : liveWorking;
 }

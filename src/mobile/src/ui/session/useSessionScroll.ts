@@ -5,6 +5,7 @@ import {
   hasNewKey,
   INITIAL_SCROLL_STATE,
   markFreshContent,
+  nextFrozenViewport,
   onJumpTimeout,
   onJumpToLatest,
   onScrollPosition,
@@ -15,8 +16,10 @@ import {
   shouldMaintainVisiblePosition,
   shouldShowJumpButton,
   type AutoFollowReason,
+  type FrozenViewport,
   type SessionScrollState,
 } from "./sessionScroll.ts";
+import type { StreamDraft } from "./transcriptStream.ts";
 import type { TurnRow } from "./turns.ts";
 
 const MAINTAIN_POSITION = { minIndexForVisible: 0 } as const;
@@ -26,13 +29,15 @@ type UiState = {
   showJump: boolean;
   fresh: boolean;
   maintainPosition: boolean;
+  frozen: FrozenViewport | null;
 };
 
-function toUi(state: SessionScrollState): UiState {
+function toUi(state: SessionScrollState, frozen: FrozenViewport | null): UiState {
   return {
     showJump: shouldShowJumpButton(state),
     fresh: state.fresh,
     maintainPosition: shouldMaintainVisiblePosition(state),
+    frozen,
   };
 }
 
@@ -40,7 +45,9 @@ type Params = {
   listRef: RefObject<FlatList<TurnRow> | null>;
   sessionKey: string;
   latestSeq: number | null;
+  streamDraft: StreamDraft | null;
   streamKey: string | null;
+  working: boolean;
   approvalKeys: readonly string[];
   loadingEarlier: boolean;
   reducedMotion: boolean;
@@ -50,13 +57,18 @@ export function useSessionScroll({
   listRef,
   sessionKey,
   latestSeq,
+  streamDraft,
   streamKey,
+  working,
   approvalKeys,
   loadingEarlier,
   reducedMotion,
 }: Params) {
   const stateRef = useRef<SessionScrollState>(INITIAL_SCROLL_STATE);
-  const [ui, setUi] = useState<UiState>(() => toUi(INITIAL_SCROLL_STATE));
+  const frozenRef = useRef<FrozenViewport | null>(null);
+  const liveRef = useRef<FrozenViewport>({ maxSeq: latestSeq, streamDraft, working });
+  liveRef.current = { maxSeq: latestSeq, streamDraft, working };
+  const [ui, setUi] = useState<UiState>(() => toUi(INITIAL_SCROLL_STATE, null));
   const seenLatestSeq = useRef<number | null>(null);
   const seenStreamKey = useRef<string | null>(null);
   const seenApprovals = useRef<Set<string>>(new Set());
@@ -69,9 +81,16 @@ export function useSessionScroll({
 
   const commit = useCallback((next: SessionScrollState) => {
     stateRef.current = next;
-    const nextUi = toUi(next);
+    const nextFrozen = nextFrozenViewport(frozenRef.current, shouldMaintainVisiblePosition(next), liveRef.current);
+    frozenRef.current = nextFrozen;
+    const nextUi = toUi(next, nextFrozen);
     setUi((prev) =>
-      prev.showJump === nextUi.showJump && prev.fresh === nextUi.fresh && prev.maintainPosition === nextUi.maintainPosition ? prev : nextUi,
+      prev.showJump === nextUi.showJump &&
+      prev.fresh === nextUi.fresh &&
+      prev.maintainPosition === nextUi.maintainPosition &&
+      prev.frozen === nextUi.frozen
+        ? prev
+        : nextUi,
     );
   }, []);
 
@@ -233,6 +252,7 @@ export function useSessionScroll({
   return {
     showJump: ui.showJump,
     fresh: ui.fresh,
+    frozen: ui.frozen,
     maintainVisibleContentPosition: ui.maintainPosition ? MAINTAIN_POSITION : undefined,
     onScroll,
     onScrollBeginDrag,

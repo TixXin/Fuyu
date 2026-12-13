@@ -7,15 +7,16 @@ import { Markdown } from "./markdown/Markdown.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { nextStreamShown, STREAM_PACE_MS, type StreamDraft } from "./transcriptStream.ts";
 
-export function StreamingBubble({ draft }: { draft: StreamDraft }) {
+export function StreamingBubble({ draft, paused = false }: { draft: StreamDraft; paused?: boolean }) {
   const palette = useTheme();
   const t = useText();
   const reduced = useReducedMotion();
   const targetText = draft.text;
   const [shownLen, setShownLen] = useState(() => (reduced ? targetText.length : 0));
-  const catchingUp = !reduced && shownLen < targetText.length;
+  const catchingUp = !reduced && !paused && shownLen < targetText.length;
 
   useEffect(() => {
+    if (paused) return undefined;
     if (reduced) {
       setShownLen(targetText.length);
       return undefined;
@@ -32,7 +33,7 @@ export function StreamingBubble({ draft }: { draft: StreamDraft }) {
       });
     }, STREAM_PACE_MS);
     return () => clearInterval(timer);
-  }, [targetText, reduced, catchingUp]);
+  }, [targetText, reduced, paused, catchingUp]);
 
   const shownText = (reduced ? targetText : targetText.slice(0, shownLen)).trim();
   const thinking = draft.thinking.trim();

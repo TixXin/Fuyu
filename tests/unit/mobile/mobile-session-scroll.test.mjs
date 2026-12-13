@@ -4,11 +4,13 @@ import { fetchEarlier, mergeMessages } from "../../../src/mobile/src/core/transc
 import { pairTools } from "../../../src/mobile/src/ui/session/pairTools.ts";
 import { hasFreshTailMessage, latestMessageSeq } from "../../../src/mobile/src/ui/session/sessionControl.ts";
 import {
+  filterMessagesForViewport,
   hasNewKey,
   INITIAL_SCROLL_STATE,
   isPinnedToBottom,
   JUMP_SHOW_THRESHOLD,
   markFreshContent,
+  nextFrozenViewport,
   onJumpTimeout,
   onJumpToLatest,
   onScrollPosition,
@@ -16,6 +18,8 @@ import {
   onUserDragBegin,
   onUserDragEnd,
   PINNED_THRESHOLD,
+  selectStreamDraftForViewport,
+  selectWorkingForViewport,
   shouldAutoFollow,
   shouldMaintainVisiblePosition,
   shouldShowJumpButton,
@@ -241,4 +245,70 @@ test("L-43: duplicate draft whose formal message already exists does not duplica
     deduped.map((row) => `${row.kind}:${row.id}`),
     ["message:m9", "message:m10"],
   );
+});
+
+test("L-59: scrolling up while streaming or near ChangesCard freezes live growth and tail arrivals while keeping load-earlier intact", () => {
+  const baseMessages = [
+    user("m1", 10, "fix resize", 1000),
+    said("m2", 11, [{ kind: "toolUse", callId: "c1", name: "Edit", input: JSON.stringify({ file_path: "src/a.ts", old_string: "a", new_string: "b" }) }], 2000),
+    results("m3", 12, [{ kind: "toolResult", callId: "c1", output: "ok", isError: false, truncated: false, added: 1, removed: 1 }]),
+    said("m4", 13, [{ kind: "text", text: "Previous reply." }], 3000),
+  ];
+
+  const draftStart = applyStreamEvent(
+    null,
+    { provider: "claudeCode", sessionId: "s-need", streamId: "st-1", messageId: "m5", phase: "delta", seq: 1, baseSeq: 13, text: "First line" },
+    13,
+    4000,
+  );
+  const draftLonger = applyStreamEvent(
+    draftStart,
+    { provider: "claudeCode", sessionId: "s-need", streamId: "st-1", messageId: "m5", phase: "delta", seq: 2, text: "\nSecond\nThird\nFourth" },
+    13,
+    4500,
+  );
+
+  let frozen = nextFrozenViewport(null, false, { maxSeq: 13, streamDraft: draftStart, working: false });
+  assert.equal(frozen, null);
+
+  frozen = nextFrozenViewport(frozen, true, { maxSeq: 13, streamDraft: draftStart, working: false });
+  assert.deepEqual(frozen, { maxSeq: 13, streamDraft: draftStart, working: false });
+
+  frozen = nextFrozenViewport(frozen, true, { maxSeq: 14, streamDraft: draftLonger, working: true });
+  assert.equal(frozen?.streamDraft?.text, "First line");
+  assert.equal(frozen?.maxSeq, 13);
+  assert.equal(frozen?.working, false);
+
+  const withFormalAndEarlier = [
+    user("m0", 1, "earlier history", 500),
+    ...baseMessages,
+    said("m5", 14, [{ kind: "text", text: "First line\nSecond\nThird\nFourth\nDone." }], 5000),
+  ];
+
+  const shownMessages = filterMessagesForViewport(withFormalAndEarlier, frozen);
+  assert.deepEqual(
+    shownMessages.map((m) => m.id),
+    ["m0", "m1", "m2", "m3", "m4"],
+  );
+  assert.equal(selectStreamDraftForViewport(null, frozen)?.text, "First line");
+  assert.equal(selectWorkingForViewport(true, frozen), false);
+
+  const rowsWhileScrolledUp = buildTurns(
+    pairTools(shownMessages),
+    selectWorkingForViewport(true, frozen),
+    selectStreamDraftForViewport(null, frozen),
+  );
+  const streamRow = rowsWhileScrolledUp.find((row) => row.kind === "stream");
+  assert.equal(streamRow?.draft.text, "First line");
+  assert.equal(rowsWhileScrolledUp.some((row) => row.kind === "message" && row.message.id === "m5"), false);
+
+  const unfrozen = nextFrozenViewport(frozen, false, { maxSeq: 14, streamDraft: null, working: false });
+  assert.equal(unfrozen, null);
+  const rowsBackAtBottom = buildTurns(
+    pairTools(filterMessagesForViewport(withFormalAndEarlier, unfrozen)),
+    selectWorkingForViewport(false, unfrozen),
+    selectStreamDraftForViewport(null, unfrozen),
+  );
+  assert.equal(rowsBackAtBottom.some((row) => row.kind === "message" && row.message.id === "m5"), true);
+  assert.equal(rowsBackAtBottom.some((row) => row.kind === "stream"), false);
 });

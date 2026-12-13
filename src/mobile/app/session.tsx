@@ -34,6 +34,11 @@ import {
   resolveSessionBodyState,
   shouldHideStopForOldDesktop,
 } from "../src/ui/session/sessionControl.ts";
+import {
+  filterMessagesForViewport,
+  selectStreamDraftForViewport,
+  selectWorkingForViewport,
+} from "../src/ui/session/sessionScroll.ts";
 import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
 import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
@@ -129,10 +134,6 @@ export default function SessionScreen() {
     hasVisibleStream && streamDraft
       ? `${streamDraft.streamId}:${streamDraft.seq}:${streamDraft.text.length}:${streamDraft.thinking.length}:${streamDraft.phase}`
       : null;
-  const rows = useMemo(
-    () => (messages ? buildTurns(pairTools(messages), live.working, streamDraft).reverse() : []),
-    [messages, live.working, streamDraft],
-  );
   const firstSeq = useRef<number | null>(null);
   const listRef = useRef<FlatList<TurnRow>>(null);
   const latestSeq = useMemo(() => latestMessageSeq(messages), [messages]);
@@ -141,11 +142,20 @@ export default function SessionScreen() {
     listRef,
     sessionKey,
     latestSeq,
+    streamDraft,
     streamKey,
+    working: live.working,
     approvalKeys,
     loadingEarlier,
     reducedMotion,
   });
+  const viewMessages = useMemo(() => filterMessagesForViewport(messages, scroll.frozen), [messages, scroll.frozen]);
+  const viewStreamDraft = selectStreamDraftForViewport(streamDraft, scroll.frozen);
+  const viewWorking = selectWorkingForViewport(live.working, scroll.frozen);
+  const rows = useMemo(
+    () => (viewMessages ? buildTurns(pairTools(viewMessages), viewWorking, viewStreamDraft).reverse() : []),
+    [viewMessages, viewWorking, viewStreamDraft],
+  );
 
   useEffect(() => {
     firstSeq.current = null;
@@ -205,6 +215,7 @@ export default function SessionScreen() {
   const send = async (text: string): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
     await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted));
+    scroll.jumpToLatest();
     return null;
   };
 
@@ -287,7 +298,7 @@ export default function SessionScreen() {
                 ) : item.kind === "changes" ? (
                   <ChangesCard files={item.files} />
                 ) : item.kind === "stream" ? (
-                  <StreamingBubble key={item.draft.streamId} draft={item.draft} />
+                  <StreamingBubble key={item.draft.streamId} draft={item.draft} paused={Boolean(scroll.frozen)} />
                 ) : (
                   <MessageView
                     message={item.message}
