@@ -15,6 +15,7 @@ import { collapsedBarSlot, type CollapsedBarContext } from "./slots/collapsed";
 import { pageSlot } from "./slots/pageSlot";
 import { SIDE_ROW_HEIGHT } from "./sideColumn";
 import { useCollapsedItemNames } from "./useCollapsedItemNames";
+import { useRetriedImage } from "./useRetriedImage";
 import type { SideColumnRow } from "./IslandSideColumn";
 import type { IslandPage } from "./types";
 
@@ -23,6 +24,7 @@ type SidePluginRows = { rows: readonly SideColumnRow[]; probes: ReactNode };
 const NONE: SidePluginRows = { rows: [], probes: null };
 
 function SidePluginCell({ label, icon, page, onOpenPage }: { label: string; icon: string | null; page: IslandPage | null; onOpenPage: (page: IslandPage) => void }) {
+  const { broken, onError } = useRetriedImage(icon);
   return (
     <button
       type="button"
@@ -35,7 +37,7 @@ function SidePluginCell({ label, icon, page, onOpenPage }: { label: string; icon
         onOpenPage(page);
       }}
     >
-      {icon ? <img src={icon} alt="" draggable={false} /> : <Blocks size={16} strokeWidth={1.6} aria-hidden="true" />}
+      {icon && !broken ? <img src={icon} alt="" draggable={false} onError={onError} /> : <Blocks size={16} strokeWidth={1.6} aria-hidden="true" />}
     </button>
   );
 }

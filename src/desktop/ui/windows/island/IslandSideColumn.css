@@ -203,6 +203,18 @@
   flex-direction: column;
 }
 
+.island-side-row .timer-chip {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  max-width: 40px;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 8px;
+  font-size: 9.5px;
+  line-height: 1.1;
+}
+
 .island-side-bubble {
   --island-side-bubble-fillet: calc(8px * var(--island-scale, 1));
   position: absolute;
