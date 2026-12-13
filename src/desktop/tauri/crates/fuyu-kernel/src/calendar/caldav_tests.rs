@@ -55,7 +55,7 @@ fn url(text: &str) -> Url {
 }
 
 fn run<F: std::future::Future>(future: F) -> F::Output {
-    tauri::async_runtime::block_on(future)
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(future)
 }
 
 fn window() -> (DateTime<Utc>, DateTime<Utc>) {

@@ -47,6 +47,18 @@ pub trait KernelHooks: Send + Sync {
         Ok(false)
     }
 
+    fn read_calendar_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_calendar_secret(&self, _id: &str, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_calendar_secret(&self, _id: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
     fn translation_address(&self) -> Result<Option<String>, UserError> {
         Ok(None)
     }

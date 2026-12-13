@@ -1,4 +1,4 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -12,17 +12,17 @@ const MAX_ITEMS: usize = 1000;
 const MULTIGET_BATCH: usize = 100;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct DavResponse {
-    pub(super) href: String,
-    pub(super) displayname: Option<String>,
-    pub(super) color: Option<String>,
-    pub(super) calendar_data: Vec<String>,
-    pub(super) is_calendar: bool,
-    pub(super) principal: Option<String>,
-    pub(super) home: Option<String>,
+pub struct DavResponse {
+    pub href: String,
+    pub displayname: Option<String>,
+    pub color: Option<String>,
+    pub calendar_data: Vec<String>,
+    pub is_calendar: bool,
+    pub principal: Option<String>,
+    pub home: Option<String>,
 }
 
-pub(super) fn normalize_hex_color(raw: &str) -> Option<String> {
+pub fn normalize_hex_color(raw: &str) -> Option<String> {
     let trimmed = raw.trim().strip_prefix('#')?;
     let hex = match trimmed.len() {
         6 | 8 if trimmed.bytes().all(|b| b.is_ascii_hexdigit()) => &trimmed[..6],
@@ -31,7 +31,7 @@ pub(super) fn normalize_hex_color(raw: &str) -> Option<String> {
     Some(format!("#{}", hex.to_ascii_lowercase()))
 }
 
-pub(super) fn parse_multistatus(xml: &str) -> Vec<DavResponse> {
+pub fn parse_multistatus(xml: &str) -> Vec<DavResponse> {
     let mut reader = Reader::from_str(xml);
     let mut responses = Vec::new();
     let mut stack: Vec<String> = Vec::new();
@@ -114,25 +114,25 @@ fn client() -> Result<reqwest::Client, UserError> {
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .user_agent(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
-    crate::system::proxy::apply_reqwest(builder)?
+    super::host::apply_proxy(builder)?
         .build()
-        .map_err(|error| super::http_error(UserError::new("http.client", "Could not set up the connection."), error))
+        .map_err(|error| super::fetch::http_error(UserError::new("http.client", "Could not set up the connection."), error))
 }
 
-pub(super) struct Account<'a> {
-    pub(super) url: &'a str,
-    pub(super) username: &'a str,
-    pub(super) password: &'a str,
+pub struct Account<'a> {
+    pub url: &'a str,
+    pub username: &'a str,
+    pub password: &'a str,
 }
 
 #[derive(Debug, Default, Clone)]
-pub(super) struct Reply {
-    pub(super) status: u16,
-    pub(super) location: Option<String>,
-    pub(super) body: String,
+pub struct Reply {
+    pub status: u16,
+    pub location: Option<String>,
+    pub body: String,
 }
 
-pub(super) trait Transport {
+pub(crate) trait Transport {
     async fn send(&self, method: &str, url: &Url, depth: &str, body: &str) -> Result<Reply, UserError>;
 }
 
@@ -153,17 +153,17 @@ impl Transport for Http<'_> {
             .body(body.to_string())
             .send()
             .await
-            .map_err(|error| super::http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
+            .map_err(|error| super::fetch::http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
         let status = response.status().as_u16();
         let location = response.headers().get(reqwest::header::LOCATION).and_then(|value| value.to_str().ok()).map(str::to_string);
         if !(200..300).contains(&status) {
             return Ok(Reply { status, location, body: String::new() });
         }
-        let bytes = response.bytes().await.map_err(|error| super::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))?;
+        let bytes = response.bytes().await.map_err(|error| super::fetch::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))?;
         if bytes.len() > MAX_RESPONSE_BYTES {
             return Err(UserError::new("calendar.tooLarge", "The calendar is too large."));
         }
-        Ok(Reply { status, location, body: String::from_utf8_lossy(&super::ungzip(&bytes)?).to_string() })
+        Ok(Reply { status, location, body: String::from_utf8_lossy(&super::fetch::ungzip(&bytes)?).to_string() })
     }
 }
 
@@ -214,7 +214,7 @@ fn utc_stamp(at: DateTime<Utc>) -> String {
     at.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
-pub(super) fn calendar_query(from: DateTime<Utc>, to: DateTime<Utc>) -> String {
+pub fn calendar_query(from: DateTime<Utc>, to: DateTime<Utc>) -> String {
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
@@ -228,7 +228,7 @@ pub(super) fn calendar_query(from: DateTime<Utc>, to: DateTime<Utc>) -> String {
     )
 }
 
-pub(super) const PROPFIND_DISCOVERY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+pub const PROPFIND_DISCOVERY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:ic="http://apple.com/ns/ical/">
   <d:prop><d:current-user-principal/><c:calendar-home-set/><d:resourcetype/><d:displayname/><ic:calendar-color/></d:prop>
 </d:propfind>"#;
@@ -286,20 +286,20 @@ async fn entry_point<T: Transport>(transport: &T, base: &Url) -> Result<(Url, Ve
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct RemoteCalendar {
-    pub(super) url: Url,
-    pub(super) displayname: Option<String>,
-    pub(super) color: Option<String>,
+pub struct RemoteCalendar {
+    pub url: Url,
+    pub displayname: Option<String>,
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct CalendarFeed {
-    pub(super) displayname: Option<String>,
-    pub(super) color: Option<String>,
-    pub(super) texts: Vec<String>,
+pub struct CalendarFeed {
+    pub displayname: Option<String>,
+    pub color: Option<String>,
+    pub texts: Vec<String>,
 }
 
-pub(super) async fn calendars<T: Transport>(transport: &T, base: &Url) -> Result<Vec<RemoteCalendar>, UserError> {
+pub(crate) async fn calendars<T: Transport>(transport: &T, base: &Url) -> Result<Vec<RemoteCalendar>, UserError> {
     let (at, answer) = entry_point(transport, base).await?;
     if let Some(cal) = answer.iter().find(|response| response.is_calendar) {
         return Ok(vec![RemoteCalendar { url: at, displayname: cal.displayname.clone(), color: cal.color.clone() }]);
@@ -330,7 +330,7 @@ fn escape_xml(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-pub(super) fn calendar_multiget(hrefs: &[String]) -> String {
+pub fn calendar_multiget(hrefs: &[String]) -> String {
     let hrefs: String = hrefs.iter().map(|href| format!("<d:href>{}</d:href>", escape_xml(href))).collect();
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
@@ -370,7 +370,7 @@ async fn calendar_events<T: Transport>(transport: &T, calendar: &Url, from: Date
     read_items(transport, calendar).await.map_err(|error| refused.unwrap_or(error))
 }
 
-pub(super) async fn events<T: Transport>(transport: &T, base: &Url, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<CalendarFeed>, UserError> {
+pub(crate) async fn events<T: Transport>(transport: &T, base: &Url, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<CalendarFeed>, UserError> {
     let mut feeds = Vec::new();
     for calendar in calendars(transport, base).await? {
         let texts = calendar_events(transport, &calendar.url, from, to).await?;
@@ -379,7 +379,7 @@ pub(super) async fn events<T: Transport>(transport: &T, base: &Url, from: DateTi
     Ok(feeds)
 }
 
-pub(super) async fn fetch(account: &Account<'_>, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<CalendarFeed>, UserError> {
+pub async fn fetch(account: &Account<'_>, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<CalendarFeed>, UserError> {
     let base = Url::parse(account.url.trim()).map_err(|_| UserError::new("calendar.address", "The calendar address is not valid."))?;
     if base.scheme() != "https" {
         return Err(UserError::new("calendar.https", "The calendar address must start with https://."));

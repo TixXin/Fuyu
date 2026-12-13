@@ -1,4 +1,4 @@
-use crate::user_error::{credential, UserError};
+use fuyu_base::user_error::UserError;
 use std::{
     collections::BTreeMap,
     fs,
@@ -6,12 +6,10 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 
-pub(super) const FILE_NAME: &str = "calendar-sources.json";
-const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.calendar";
-pub(super) const MAX_SOURCES: usize = 8;
+pub const FILE_NAME: &str = "calendar-sources.json";
+pub const MAX_SOURCES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,27 +22,27 @@ pub enum SourceKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubCalendar {
-    pub(super) name: String,
+    pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) color: Option<String>,
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarSource {
-    pub(super) id: String,
-    pub(super) kind: SourceKind,
-    pub(super) name: String,
+    pub id: String,
+    pub kind: SourceKind,
+    pub name: String,
     #[serde(default)]
-    pub(super) url: String,
-    pub(super) host: String,
+    pub url: String,
+    pub host: String,
     #[serde(default)]
-    pub(super) username: String,
+    pub username: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) calendars: Vec<SubCalendar>,
+    pub calendars: Vec<SubCalendar>,
 }
 
-pub(super) fn read(app_dir: &Path) -> Result<Vec<CalendarSource>, UserError> {
+pub fn read(app_dir: &Path) -> Result<Vec<CalendarSource>, UserError> {
     let unreadable = || UserError::new("calendar.sourcesUnreadable", "Could not read the saved calendars; they are kept as they are.");
     let text = match fs::read_to_string(app_dir.join(FILE_NAME)) {
         Ok(text) => text,
@@ -58,15 +56,11 @@ pub(super) fn read(app_dir: &Path) -> Result<Vec<CalendarSource>, UserError> {
     serde_json::from_str(text).map_err(|error| unreadable().detail(error))
 }
 
-pub(super) fn write(app_dir: &Path, sources: &[CalendarSource]) -> Result<(), UserError> {
+pub fn write(app_dir: &Path, sources: &[CalendarSource]) -> Result<(), UserError> {
     let save = |error: std::io::Error| UserError::new("calendar.save", "Could not save the calendar settings.").detail(error);
     fs::create_dir_all(app_dir).map_err(save)?;
     let text = serde_json::to_string_pretty(sources).map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?;
-    crate::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes()).map_err(save)
-}
-
-fn entry(id: &str) -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), id).map_err(credential::open)
+    fuyu_base::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes()).map_err(save)
 }
 
 type Remembered = BTreeMap<String, Result<Option<String>, UserError>>;
@@ -82,34 +76,23 @@ fn remembered(known: &mut Remembered, id: &str, retry: bool, read: impl FnOnce()
     answer
 }
 
-fn read_keychain(id: &str) -> Result<Option<String>, UserError> {
-    match entry(id)?.get_password() {
-        Ok(secret) => Ok(Some(secret)),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(credential::read(error)),
-    }
-}
-
-pub(super) fn read_secret(id: &str, retry: bool) -> Result<Option<String>, UserError> {
+pub fn read_secret(id: &str, retry: bool) -> Result<Option<String>, UserError> {
     let mut known = REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner);
-    remembered(&mut known, id, retry, || read_keychain(id))
+    remembered(&mut known, id, retry, || super::host::read_secret(id))
 }
 
-pub(super) fn save_secret(id: &str, secret: &str) -> Result<(), UserError> {
-    entry(id)?.set_password(secret).map_err(credential::save)?;
+pub fn save_secret(id: &str, secret: &str) -> Result<(), UserError> {
+    super::host::save_secret(id, secret)?;
     REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_string(), Ok(Some(secret.to_string())));
     Ok(())
 }
 
-pub(super) fn delete_secret(id: &str) -> Result<(), UserError> {
+pub fn delete_secret(id: &str) -> Result<(), UserError> {
     REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
-    match entry(id)?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(credential::delete(error)),
-    }
+    super::host::delete_secret(id)
 }
 
-pub(super) fn ics_url(link: &str) -> Result<reqwest::Url, UserError> {
+pub fn ics_url(link: &str) -> Result<reqwest::Url, UserError> {
     let link = link.trim();
     let link = match link.strip_prefix("webcal://") {
         Some(rest) => format!("https://{rest}"),
@@ -122,7 +105,7 @@ pub(super) fn ics_url(link: &str) -> Result<reqwest::Url, UserError> {
     Ok(url)
 }
 
-pub(super) fn host_of(url: &str) -> String {
+pub fn host_of(url: &str) -> String {
     reqwest::Url::parse(url.trim()).ok().and_then(|url| url.host_str().map(str::to_string)).unwrap_or_default()
 }
 
