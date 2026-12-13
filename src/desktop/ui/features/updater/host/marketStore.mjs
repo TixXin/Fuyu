@@ -199,11 +199,12 @@ export function detectTrustChange(plugin, entry, pin) {
   return isKeyEndorsedBy(plugin.name, signedKeyId, plugin.authorKeys ?? [], pin.keyId) ? "endorsed-key" : "unendorsed-key";
 }
 
-export function confirmationFromManifest(manifest, { unreviewed, official, trustChange = null, requiredPlugins = null, origin = null }) {
+export function confirmationFromManifest(manifest, { unreviewed, official, trustChange = null, requiredPlugins = null, origin = null, trusted = false }) {
   const m = isObject(manifest) ? manifest : {};
   return {
     unreviewed: Boolean(unreviewed),
     ...(origin ? { origin } : {}),
+    ...(origin && trusted ? { alreadyTrusted: true } : {}),
     official: Boolean(official),
     displayName: m.displayName,
     description: m.description,
@@ -237,6 +238,7 @@ export function candidateView(item, official, extra = {}, confirmExtra = {}) {
       trustChange: confirmExtra.trustChange ?? null,
       requiredPlugins: confirmExtra.requiredPlugins ?? null,
       origin: confirmExtra.origin ?? null,
+      trusted: confirmExtra.trusted === true,
     }),
   };
 }
@@ -310,7 +312,7 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       const trustChange = isUpgrade ? detectTrustChange(plugin, item.entry, pin) : null;
       const added = isUpgrade ? newCapabilities(inst.capabilities, item.entry.manifest) : null;
       const depPlan = planRequiredDependencies({ doc: catalog?.viewFor(sourceIdOfPlugin(plugin)) ?? doc, rootName: plugin.name, rootEntry: item.entry, installedById, appVersion, platform, now, revocations, pins });
-      return { trustChange, newCapabilities: added, requiredPlugins: depPlan.map((dep) => dep.name), origin };
+      return { trustChange, newCapabilities: added, requiredPlugins: depPlan.map((dep) => dep.name), origin, trusted: inst?.trusted === true };
     };
     const installMeta = metaFor(selected.install);
     const manualMeta = metaFor(selected.manual);

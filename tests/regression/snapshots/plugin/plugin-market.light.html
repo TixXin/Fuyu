@@ -10587,7 +10587,7 @@
                   这个插件未签名，也没经过市场审核
                 </b>
                 <br>
-                它来自本地文件 my-toolbox.fuyu，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」：它和市场里的插件有一样的能力。
+                它来自本地文件 my-toolbox.fuyu，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」。
               </div>
             </div>
             <div class="plugin-facts">
@@ -10637,21 +10637,21 @@
                 <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 <div>
                   <b>
-                    默认将在受限模式运行
+                    装好后先受限运行
                   </b>
                   <p>
-                    该插件未经过浮屿官方审核签名，默认在受限引擎中运行，仅可访问自身数据目录。
+                    它没有经过浮屿审核，所以只能读写自己的文件夹，不能运行程序，也不能用你保存的密钥；仍然可以联网。
                   </p>
                 </div>
               </div>
               <div class="market-restricted__caps" data-restricted-caps="true">
                 <span class="market-restricted__sub">
-                  受限模式下以下声明能力将被禁用：
+                  受限时，它想用的这些用不了：
                 </span>
                 <ul>
                   <li data-restricted-kind="nodeApis">
                     <b>
-                      子进程与外部文件读写
+                      运行程序、读写其他文件
                     </b>
                     <span>
                       child_process
@@ -10663,17 +10663,14 @@
                 <input type="checkbox">
                 <span>
                   <b>
-                    信任此插件并以完整权限安装（进入主引擎）
+                    信任它，不受限制地运行
                   </b>
                   <small>
-                    勾选后它与浮屿同权运行，可读写文件、运行程序和使用已存密钥；仅在信任来源时勾选。
+                    勾选后它能读写你的文件、运行程序、用你保存的密钥。只在来源可靠时勾选。
                   </small>
                 </span>
               </label>
             </section>
-            <p class="plugin-foot" data-install-note="true">
-              插件能做浮屿能做的事，比如读写文件、联网、运行程序，浮屿不会替你拦。只装你信任的插件。
-            </p>
           </div>
           <div class="plugin-dialog__foot">
             <span class="plugin-dialog__grow"></span>

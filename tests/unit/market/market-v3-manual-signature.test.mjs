@@ -287,11 +287,13 @@ test("third-party manual packages distinguish verified-market, verified-author w
     assert.equal(ymlUnsigned?.verified, false);
     assert.equal(ymlUnsigned?.trusted, false);
     assert.equal(restrictedEntry(ymlUnsigned), true);
+    assert.equal((await service.inspectPackage({ base64: unsignedZip.zip.toString("base64") })).confirmation.alreadyTrusted, undefined);
 
     await service.installFile({ base64: unsignedZip.zip.toString("base64"), trusted: true });
     const ymlTrusted = readYmlEntries(join(root, "plugins", "plugins.yml")).get("@other/tool");
     assert.equal(ymlTrusted?.trusted, true);
     assert.equal(restrictedEntry(ymlTrusted), false);
+    assert.equal((await service.inspectPackage({ base64: unsignedZip.zip.toString("base64") })).confirmation.alreadyTrusted, true);
 
     const afterUnsigned = await service.catalog();
     assert.deepEqual(afterUnsigned.installed.find((item) => item.id === "@other/tool")?.signature, {

@@ -146,12 +146,14 @@ test("a team plugin is listed with its source, always counts as unreviewed, and 
     assert.equal(ymlRestricted?.unreviewed, true);
     assert.equal(ymlRestricted?.trusted, false);
     assert.equal(restrictedEntry(ymlRestricted), true);
+    assert.equal((await world.market.catalog()).plugins[0].install.confirmation.alreadyTrusted, undefined);
 
     await world.market.installMarket({ name: "@acme/clock", trusted: true });
     const ymlTrusted = readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock");
     assert.equal(ymlTrusted?.unreviewed, true);
     assert.equal(ymlTrusted?.trusted, true);
     assert.equal(restrictedEntry(ymlTrusted), false);
+    assert.equal((await world.market.catalog()).plugins[0].install.confirmation.alreadyTrusted, true);
     await world.market.setEnabled({ id: "@acme/clock", enabled: false });
     await world.market.setEnabled({ id: "@acme/clock", enabled: true });
     const ymlAfterToggle = readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock");

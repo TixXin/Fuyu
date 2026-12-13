@@ -42,9 +42,10 @@ const RESTRICTED_NODE_APIS = new Set(["child_process", "worker_threads", "cluste
 
 export function willInstallRestricted(pending: {
   kind: "install" | "update" | "file";
-  confirmation: Pick<PluginInstallConfirmation, "origin">;
+  confirmation: Pick<PluginInstallConfirmation, "origin" | "alreadyTrusted">;
   signature?: Pick<MarketPackageSignature, "status" | "blocked">;
 }): boolean {
+  if (pending.confirmation.alreadyTrusted) return false;
   if (pending.kind === "file") {
     return !pending.signature?.blocked && pending.signature?.status !== "verified-market";
   }

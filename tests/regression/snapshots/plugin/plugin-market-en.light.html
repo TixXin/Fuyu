@@ -10587,7 +10587,7 @@
                   This plugin isn't signed or reviewed
                 </b>
                 <br>
-                It comes from the local file my-toolbox.fuyu with no signature. Only install it if you trust the author; it will be marked Unverified and gets the same abilities as market plugins.
+                It comes from the local file my-toolbox.fuyu with no signature. Only install it if you trust the author; it will be marked Unverified.
               </div>
             </div>
             <div class="plugin-facts">
@@ -10637,21 +10637,21 @@
                 <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 <div>
                   <b>
-                    Runs in restricted mode by default
+                    Starts with limited access
                   </b>
                   <p>
-                    This plugin is not signed by Fuyu's official market, so it starts in the restricted host and can only access its own data folder.
+                    Fuyu hasn't reviewed it, so it can only read and write its own folder, and can't run programs or use your saved keys. It can still go online.
                   </p>
                 </div>
               </div>
               <div class="market-restricted__caps" data-restricted-caps="true">
                 <span class="market-restricted__sub">
-                  Declared capabilities disabled in restricted mode:
+                  With limited access, it can't use these:
                 </span>
                 <ul>
                   <li data-restricted-kind="nodeApis">
                     <b>
-                      Child processes &amp; external files
+                      Running programs, other files
                     </b>
                     <span>
                       child_process
@@ -10663,17 +10663,14 @@
                 <input type="checkbox">
                 <span>
                   <b>
-                    Trust this plugin and install with full access (main host)
+                    Trust it and run without limits
                   </b>
                   <small>
-                    When checked, it runs with the same rights as Fuyu and can read/write files, run programs and use saved secrets. Only check if you trust its source.
+                    When checked, it can read and write your files, run programs and use your saved keys. Only check this if you trust where it comes from.
                   </small>
                 </span>
               </label>
             </section>
-            <p class="plugin-foot" data-install-note="true">
-              A plugin can do anything Fuyu can, such as reading and writing files, using the network or running programs, and Fuyu won't stop it. Only install plugins you trust.
-            </p>
           </div>
           <div class="plugin-dialog__foot">
             <span class="plugin-dialog__grow"></span>

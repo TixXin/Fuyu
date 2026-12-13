@@ -13,6 +13,11 @@ test("willInstallRestricted partitions official market, verified-market files, t
   assert.equal(willInstallRestricted({ kind: "file", confirmation: {}, signature: { status: "missing", blocked: true } }), false);
 });
 
+test("willInstallRestricted is false for a plugin the user already trusts, because installing over it keeps the trust", () => {
+  assert.equal(willInstallRestricted({ kind: "update", confirmation: { origin: { id: "team-a", name: "Team A" }, alreadyTrusted: true } }), false);
+  assert.equal(willInstallRestricted({ kind: "file", confirmation: { alreadyTrusted: true }, signature: { status: "missing", blocked: false } }), false);
+});
+
 test("restrictedCapabilitiesOf reports only capabilities blocked in the restricted host", () => {
   const items = restrictedCapabilitiesOf({
     replaces: ["translator/v1"],
