@@ -8,21 +8,16 @@ pub const MAX_STACK_DEPTH: usize = 4;
 pub const MAX_NODES: usize = 500;
 pub const MAX_URL_LEN: usize = 2048;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewTone {
+    #[default]
     Neutral,
     Accent,
     Success,
     Warning,
     Danger,
     Info,
-}
-
-impl Default for ViewTone {
-    fn default() -> Self {
-        Self::Neutral
-    }
 }
 
 impl<'de> Deserialize<'de> for ViewTone {

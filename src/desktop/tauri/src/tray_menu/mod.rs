@@ -91,7 +91,7 @@ enum Action {
     Quit,
     Close,
     Command(String),
-    CardAction { plugin: String, action_id: String },
+    PluginCard { plugin: String, action_id: String },
 }
 
 fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
@@ -137,7 +137,7 @@ fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
                 .split_once('\n')
                 .filter(|(plugin, action_id)| !plugin.trim().is_empty() && !action_id.trim().is_empty())
                 .ok_or_else(|| "Invalid tray card action target.".to_string())?;
-            Action::CardAction { plugin: plugin.to_string(), action_id: action_id.to_string() }
+            Action::PluginCard { plugin: plugin.to_string(), action_id: action_id.to_string() }
         }
         other => return Err(format!("Unknown tray card action: {other}")),
     })
@@ -227,7 +227,7 @@ fn run(app: &AppHandle, action: Action) {
         }
         Action::Close => {}
         Action::Command(id) => commands::run(&id),
-        Action::CardAction { plugin, action_id } => {
+        Action::PluginCard { plugin, action_id } => {
             if let Some(dispatch) = cards::resolve_action(&plugin, &action_id) {
                 dispatch_card_action(&plugin, dispatch);
             }
@@ -249,15 +249,11 @@ pub async fn tray_menu_state(app: AppHandle) -> TrayMenuState {
 pub async fn tray_menu_action(app: AppHandle, action: String, arg: Option<String>) -> Result<(), String> {
     let action = parse_action(&action, arg.as_deref())?;
     match &action {
-        Action::Command(id) => {
-            if !commands::knows(id) && !cards::knows(id) {
-                return Err(format!("The tray card has no command {}.", id.replace('\n', " ")));
-            }
+        Action::Command(id) if !commands::knows(id) && !cards::knows(id) => {
+            return Err(format!("The tray card has no command {}.", id.replace('\n', " ")));
         }
-        Action::CardAction { plugin, action_id } => {
-            if cards::resolve_action(plugin, action_id).is_none() {
-                return Err(format!("The tray card for {plugin} has no action {action_id}."));
-            }
+        Action::PluginCard { plugin, action_id } if cards::resolve_action(plugin, action_id).is_none() => {
+            return Err(format!("The tray card for {plugin} has no action {action_id}."));
         }
         _ => {}
     }
@@ -308,7 +304,7 @@ mod tests {
         assert!(parse_action("command", Some(" ")).is_err());
         assert_eq!(parse_action("open_settings", None), Ok(Action::OpenSettings(None)));
         assert_eq!(parse_action("open_settings", Some("pluginSettings")), Ok(Action::OpenSettings(Some("pluginSettings".to_string()))));
-        assert_eq!(parse_action("card_action", Some("@ann/give\nitem:a:copy")), Ok(Action::CardAction { plugin: "@ann/give".to_string(), action_id: "item:a:copy".to_string() }));
+        assert_eq!(parse_action("card_action", Some("@ann/give\nitem:a:copy")), Ok(Action::PluginCard { plugin: "@ann/give".to_string(), action_id: "item:a:copy".to_string() }));
         assert!(parse_action("card_action", Some("@ann/give")).is_err());
     }
 
@@ -327,7 +323,7 @@ mod tests {
             Action::Quit,
             Action::Close,
             Action::Command("@ann/give\nrefresh".to_string()),
-            Action::CardAction { plugin: "@ann/give".to_string(), action_id: "act".to_string() },
+            Action::PluginCard { plugin: "@ann/give".to_string(), action_id: "act".to_string() },
         ] {
             assert!(!keeps_card_open(&action));
         }
