@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use plugin_base::NodeVersion;
 
 use super::{args_for_isolated, classify_down_kind};
-use crate::plugin_kernel::{restricted::Launch, HostFiles};
+use crate::plugin_kernel::restricted::{HostFiles, Launch};
 
 fn root_path(unix: &str, win: &str) -> PathBuf {
     if cfg!(windows) {
@@ -34,7 +34,7 @@ fn text(args: &[std::ffi::OsString]) -> Vec<String> {
 
 #[test]
 fn isolated_process_args_pin_tier_process_single_plugin_and_heap_limit() {
-    let all = text(&args_for_isolated(&launch(), "@ann/heavy", "zh-CN").expect("valid isolated args"));
+    let all = text(&args_for_isolated(&launch(), "@ann/heavy", "zh-CN", "0.3.17").expect("valid isolated args"));
     let script_at = all.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
     let node = &all[..script_at];
     assert!(node.contains(&"--disallow-code-generation-from-strings".to_owned()));
@@ -52,14 +52,14 @@ fn isolated_process_args_pin_tier_process_single_plugin_and_heap_limit() {
 fn args_for_isolated_rejects_bad_plugin_ids_and_relative_dirs() {
     let base = launch();
     for bad in ["", "../evil", "@ann/..", "@ann/heavy~1", "@ann/heavy.", "@a/b/c", "a\\b"] {
-        assert!(args_for_isolated(&base, bad, "en").is_err(), "{bad:?} must fail closed");
+        assert!(args_for_isolated(&base, bad, "en", "0.3.17").is_err(), "{bad:?} must fail closed");
     }
     let mut relative = base.clone();
     relative.dir = PathBuf::from("relative/plugins-v3");
-    assert!(args_for_isolated(&relative, "@ann/heavy", "en").is_err());
+    assert!(args_for_isolated(&relative, "@ann/heavy", "en", "0.3.17").is_err());
     let mut empty = base;
     empty.dir = PathBuf::new();
-    assert!(args_for_isolated(&empty, "@ann/heavy", "en").is_err());
+    assert!(args_for_isolated(&empty, "@ann/heavy", "en", "0.3.17").is_err());
 }
 
 #[test]

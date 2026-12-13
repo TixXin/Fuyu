@@ -1,21 +1,20 @@
 use std::{
     collections::BTreeMap,
-    ffi::OsString,
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
 
+use fuyu_kernel::plugin_kernel::isolated as core;
 use plugin_base::{Event, HostSpec, HostState, RpcError, Serve, ServeError, Supervisor, Timing};
 use serde_json::{json, Value};
 
 use super::{
     containment,
-    restricted::{ids_in, plain_path, valid_id, Launch},
+    restricted::{ids_in, to_kernel_launch, Launch},
 };
 
 const ISOLATED_TIMEOUT: Duration = Duration::from_secs(30);
 const NET_TIMEOUT: Duration = Duration::from_secs(60);
-const OLD_SPACE_MB: u32 = 192;
 const TOKEN_VARIABLE: &str = "FUYU_PLUGIN_PEER_TOKEN";
 const MAX_DETAIL_LINES: usize = 6;
 const MAX_DETAIL_CHARS: usize = 1200;
@@ -34,50 +33,6 @@ pub(super) fn configure(launch: Launch) {
 
 fn running() -> std::sync::MutexGuard<'static, BTreeMap<String, RunningIsolated>> {
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-pub(super) fn args_for_isolated(launch: &Launch, id: &str, locale: &str) -> Result<Vec<OsString>, String> {
-    if !valid_id(id) {
-        return Err(format!("refusing invalid isolated plugin id {id:?}"));
-    }
-    let dir = plain_path(&launch.dir);
-    if dir.as_os_str().is_empty() || !dir.is_absolute() {
-        return Err(format!("refusing non-absolute plugins directory {:?}", launch.dir));
-    }
-    let mut args: Vec<OsString> = vec![
-        "--disallow-code-generation-from-strings".into(),
-        "--max-semi-space-size=2".into(),
-        format!("--max-old-space-size={OLD_SPACE_MB}").into(),
-    ];
-    if launch.files.bundled {
-        args.push("--no-experimental-strip-types".into());
-    }
-    args.extend([
-        plain_path(&launch.files.script).into_os_string(),
-        "--dir".into(),
-        dir.into_os_string(),
-        "--tier".into(),
-        "process".into(),
-        "--plugin".into(),
-        id.into(),
-        "--peer-rpc".into(),
-        "--app-version".into(),
-        env!("CARGO_PKG_VERSION").into(),
-        "--locale".into(),
-        locale.into(),
-    ]);
-    Ok(args)
-}
-
-pub(super) fn classify_down_kind(reason: &str, detail: &str) -> &'static str {
-    let combined = format!("{reason}\n{detail}").to_lowercase();
-    if combined.contains("did not answer") && combined.contains("heartbeat") {
-        "hang"
-    } else if combined.contains("out of memory") || combined.contains("allocation failed") {
-        "oom"
-    } else {
-        "crash"
-    }
 }
 
 fn note_line(lines: &Mutex<Vec<String>>, line: &str) {
@@ -155,7 +110,7 @@ fn build_serve(generation: u32, token: String) -> Result<Arc<Serve>, String> {
 }
 
 fn handle_down(generation: u32, plugin: String, reason: String, detail: String) {
-    let kind = classify_down_kind(&reason, &detail);
+    let kind = core::classify_down_kind(&reason, &detail);
     let summary: String = if detail.is_empty() {
         reason
     } else {
@@ -198,7 +153,7 @@ fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, loca
         eprintln!("[plugins-v3] the main plugin host answered isolated.issue for {id} without a token");
         return None;
     };
-    let cli_args = match args_for_isolated(launch, id, locale) {
+    let cli_args = match core::args_for_isolated(&to_kernel_launch(launch), id, locale, env!("CARGO_PKG_VERSION")) {
         Ok(list) => list,
         Err(error) => {
             handle_down(generation, id.to_owned(), error, String::new());
@@ -335,7 +290,3 @@ pub(super) fn stop() {
         entry.supervisor.stop();
     }
 }
-
-#[cfg(test)]
-#[path = "isolated_tests.rs"]
-mod tests;

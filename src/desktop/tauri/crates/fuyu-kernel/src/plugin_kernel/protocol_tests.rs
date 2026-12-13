@@ -1,16 +1,18 @@
 use plugin_base::{Event, HostState};
 use serde_json::json;
-use tauri::http::{Method, Request, Response, StatusCode};
 
-use super::{client_paths, observe, registered, serve, try_csp, Allowed, Listed, CSP};
+use super::{client_paths, observe, registered, serve, try_csp, Allowed, Listed, ProtocolResponse, CSP};
 
-fn get(root: Option<&std::path::Path>, allowed: &Allowed, path: &str, method: Method) -> Response<Vec<u8>> {
-    let request = Request::builder().method(method).uri(format!("fuyu-plugin://localhost{path}")).body(Vec::new()).unwrap();
-    serve(root, allowed, &request)
+const OK: u16 = 200;
+const NOT_FOUND: u16 = 404;
+const METHOD_NOT_ALLOWED: u16 = 405;
+
+fn get(root: Option<&std::path::Path>, allowed: &Allowed, path: &str, method: &str) -> ProtocolResponse {
+    serve(root, allowed, method, path, None)
 }
 
-fn status(root: &std::path::Path, allowed: &Allowed, path: &str) -> StatusCode {
-    get(Some(root), allowed, path, Method::GET).status()
+fn status(root: &std::path::Path, allowed: &Allowed, path: &str) -> u16 {
+    get(Some(root), allowed, path, "GET").status
 }
 
 fn scratch(name: &str) -> std::path::PathBuf {
@@ -48,21 +50,21 @@ fn demo() -> Allowed {
 fn registered_plugin_code_is_served_with_its_type_and_cors() {
     let dir = scratch("served");
     let allowed = demo();
-    let ok = get(Some(&dir), &allowed, "/hello/island.js", Method::GET);
-    assert_eq!(ok.status(), StatusCode::OK);
-    assert_eq!(ok.headers()["content-type"], "text/javascript; charset=utf-8");
-    assert_eq!(ok.headers()["access-control-allow-origin"], "*");
-    assert_eq!(ok.body(), b"export default () => {};");
-    assert_eq!(get(Some(&dir), &allowed, "/hello/style.css", Method::GET).headers()["content-type"], "text/css; charset=utf-8");
-    assert_eq!(status(&dir, &allowed, "/hello/icon.svg"), StatusCode::OK, "the rest of a registered folder loads too");
-    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/dist/island.js"), StatusCode::OK);
-    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/package.json"), StatusCode::OK);
-    assert_eq!(status(&dir, &Allowed::default(), "/packages/@acme/clock/dist/island.js"), StatusCode::OK, "installed packages need no registration");
-    assert_eq!(status(&dir, &allowed, "/solo-island.js"), StatusCode::OK, "a single file at the top is served when it is the registered one");
-    let head = get(Some(&dir), &allowed, "/hello/island.js", Method::HEAD);
-    assert_eq!((head.status(), head.body().len()), (StatusCode::OK, 0));
-    assert_eq!(get(None, &allowed, "/hello/island.js", Method::GET).status(), StatusCode::NOT_FOUND, "nothing is served while the host is off");
-    assert_eq!(get(Some(&dir), &allowed, "/hello/island.js", Method::POST).status(), StatusCode::METHOD_NOT_ALLOWED);
+    let ok = get(Some(&dir), &allowed, "/hello/island.js", "GET");
+    assert_eq!(ok.status, OK);
+    assert_eq!(ok.content_type, "text/javascript; charset=utf-8");
+    assert_eq!(ok.access_control_allow_origin, "*");
+    assert_eq!(ok.body, b"export default () => {};");
+    assert_eq!(get(Some(&dir), &allowed, "/hello/style.css", "GET").content_type, "text/css; charset=utf-8");
+    assert_eq!(status(&dir, &allowed, "/hello/icon.svg"), OK, "the rest of a registered folder loads too");
+    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/dist/island.js"), OK);
+    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/package.json"), OK);
+    assert_eq!(status(&dir, &Allowed::default(), "/packages/@acme/clock/dist/island.js"), OK, "installed packages need no registration");
+    assert_eq!(status(&dir, &allowed, "/solo-island.js"), OK, "a single file at the top is served when it is the registered one");
+    let head = get(Some(&dir), &allowed, "/hello/island.js", "HEAD");
+    assert_eq!((head.status, head.body.len()), (OK, 0));
+    assert_eq!(get(None, &allowed, "/hello/island.js", "GET").status, NOT_FOUND, "nothing is served while the host is off");
+    assert_eq!(get(Some(&dir), &allowed, "/hello/island.js", "POST").status, METHOD_NOT_ALLOWED);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -88,9 +90,9 @@ fn plugin_data_config_and_state_files_are_never_served() {
             "/__shared/missing.js",
             "/",
         ] {
-            let response = get(Some(&dir), &allowed, path, Method::GET);
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
-            assert_eq!(response.headers()["content-type"], "text/plain; charset=utf-8");
+            let response = get(Some(&dir), &allowed, path, "GET");
+            assert_eq!(response.status, NOT_FOUND, "{path}");
+            assert_eq!(response.content_type, "text/plain; charset=utf-8");
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -102,7 +104,7 @@ fn paths_that_climb_out_or_use_backslashes_are_refused() {
     std::fs::write(dir.with_extension("secret"), "secret").unwrap();
     let allowed = demo();
     for path in ["/../secret", "/hello/..%2F..%2Fsecret", "/hello/..%2Fdata%2Ftimer%2Ftimers.json", "/hello\\island.js", "/hello%5Cisland.js", "/packages/..%2Fplugins.yml"] {
-        assert_eq!(status(&dir, &allowed, path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&dir, &allowed, path), NOT_FOUND, "{path}");
     }
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_file(dir.with_extension("secret"));
@@ -120,10 +122,10 @@ fn symlinks_are_checked_where_they_land() {
     std::os::unix::fs::symlink(dir.join("plugins.yml"), dir.join("packages/@acme/clock/config.yml")).unwrap();
     std::os::unix::fs::symlink(dir.join("hello/island.js"), dir.join("packages/@acme/clock/linked.js")).unwrap();
     let allowed = demo();
-    assert_eq!(status(&dir, &allowed, "/hello/out/island.js"), StatusCode::NOT_FOUND, "a link out of the folder");
-    assert_eq!(status(&dir, &allowed, "/hello/timer/timers.json"), StatusCode::NOT_FOUND, "a link into data/");
-    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/config.yml"), StatusCode::NOT_FOUND, "a link to plugins.yml");
-    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/linked.js"), StatusCode::OK, "a link to other registered code");
+    assert_eq!(status(&dir, &allowed, "/hello/out/island.js"), NOT_FOUND, "a link out of the folder");
+    assert_eq!(status(&dir, &allowed, "/hello/timer/timers.json"), NOT_FOUND, "a link into data/");
+    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/config.yml"), NOT_FOUND, "a link to plugins.yml");
+    assert_eq!(status(&dir, &allowed, "/packages/@acme/clock/linked.js"), OK, "a link to other registered code");
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&outside);
 }
@@ -131,11 +133,11 @@ fn symlinks_are_checked_where_they_land() {
 #[test]
 fn the_shared_react_modules_come_from_the_app_itself() {
     let dir = std::env::temp_dir();
-    let react = get(Some(&dir), &Allowed::default(), "/__shared/react.js", Method::GET);
-    assert_eq!(react.status(), StatusCode::OK);
-    assert!(String::from_utf8_lossy(react.body()).contains("__FUYU_SHARED__.react"));
-    assert_eq!(get(Some(&dir), &Allowed::default(), "/__shared/react-jsx-runtime.js", Method::GET).status(), StatusCode::OK);
-    assert_eq!(get(Some(&dir), &Allowed::default(), "/__shared/ui.js", Method::GET).status(), StatusCode::OK, "the UI kit shim is served like React");
+    let react = get(Some(&dir), &Allowed::default(), "/__shared/react.js", "GET");
+    assert_eq!(react.status, OK);
+    assert!(String::from_utf8_lossy(&react.body).contains("__FUYU_SHARED__.react"));
+    assert_eq!(get(Some(&dir), &Allowed::default(), "/__shared/react-jsx-runtime.js", "GET").status, OK);
+    assert_eq!(get(Some(&dir), &Allowed::default(), "/__shared/ui.js", "GET").status, OK, "the UI kit shim is served like React");
 }
 
 #[test]
@@ -168,9 +170,9 @@ fn the_host_hands_over_its_window_code_and_a_restart_forgets_it() {
     let (data, project) = dev_space("dev-observe");
     let notify = |params: serde_json::Value| Event::Notification { method: "clients".into(), params };
     observe(&notify(json!({ "paths": ["dev/clock/dist/island.js"], "roots": [{ "prefix": "dev/clock", "dir": project.to_str().unwrap() }] })));
-    assert_eq!(get(Some(&data), &registered(), "/dev/clock/dist/island.js", Method::GET).status(), StatusCode::OK);
+    assert_eq!(get(Some(&data), &registered(), "/dev/clock/dist/island.js", "GET").status, OK);
     observe(&notify(json!({ "paths": ["dev/clock/dist/island.js"] })));
-    assert_eq!(get(Some(&data), &registered(), "/dev/clock/dist/island.js", Method::GET).status(), StatusCode::NOT_FOUND, "each notification replaces the roots");
+    assert_eq!(get(Some(&data), &registered(), "/dev/clock/dist/island.js", "GET").status, NOT_FOUND, "each notification replaces the roots");
     observe(&notify(json!({ "paths": ["dev/clock/dist/island.js"], "roots": [{ "prefix": "dev/clock", "dir": project.to_str().unwrap() }] })));
     observe(&Event::State(HostState::Stopped));
     assert_eq!(registered(), Allowed::default());
@@ -183,9 +185,9 @@ fn private_files_stay_closed_even_when_the_list_names_them() {
     let names = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
     let forged = Allowed { listed: Listed { dirs: names(&["data", "Data", "hello"]), files: names(&["plugins.yml", "plugins.yml.bak", "safe-mode.json", "bisect.json"]) }, mounts: Default::default() };
     for path in ["/data/timer/timers.json", "/Data/timer/timers.json", "/plugins.yml", "/plugins.yml.bak", "/safe-mode.json", "/bisect.json"] {
-        assert_eq!(status(&dir, &forged, path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&dir, &forged, path), NOT_FOUND, "{path}");
     }
-    assert_eq!(status(&dir, &forged, "/hello/island.js"), StatusCode::OK);
+    assert_eq!(status(&dir, &forged, "/hello/island.js"), OK);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -211,8 +213,8 @@ fn a_listed_folder_that_leads_out_of_the_data_folder_is_refused() {
     std::os::unix::fs::symlink(&outside, dir.join("escape")).unwrap();
     std::os::unix::fs::symlink(dir.join("data"), dir.join("into-data")).unwrap();
     let allowed = Allowed::from_paths(["escape/island.js", "into-data/timer/timers.json"]);
-    assert_eq!(status(&dir, &allowed, "/escape/island.js"), StatusCode::NOT_FOUND);
-    assert_eq!(status(&dir, &allowed, "/into-data/timer/timers.json"), StatusCode::NOT_FOUND);
+    assert_eq!(status(&dir, &allowed, "/escape/island.js"), NOT_FOUND);
+    assert_eq!(status(&dir, &allowed, "/into-data/timer/timers.json"), NOT_FOUND);
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&outside);
 }
@@ -221,10 +223,10 @@ fn a_listed_folder_that_leads_out_of_the_data_folder_is_refused() {
 fn before_the_host_sends_its_list_only_shared_modules_and_packages_load() {
     let dir = scratch("unlisted");
     let nothing = Allowed::default();
-    assert_eq!(status(&dir, &nothing, "/__shared/react.js"), StatusCode::OK);
-    assert_eq!(status(&dir, &nothing, "/packages/@acme/clock/dist/island.js"), StatusCode::OK);
+    assert_eq!(status(&dir, &nothing, "/__shared/react.js"), OK);
+    assert_eq!(status(&dir, &nothing, "/packages/@acme/clock/dist/island.js"), OK);
     for path in ["/hello/island.js", "/solo-island.js", "/loose/island.js"] {
-        assert_eq!(status(&dir, &nothing, path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&dir, &nothing, path), NOT_FOUND, "{path}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -234,15 +236,15 @@ fn every_plugin_protocol_response_sets_strict_csp_and_nosniff_headers() {
     let dir = scratch("csp");
     let allowed = demo();
     for (path, method) in [
-        ("/hello/island.js", Method::GET),
-        ("/__shared/react.js", Method::GET),
-        ("/hello/missing.js", Method::GET),
-        ("/hello/island.js", Method::POST),
+        ("/hello/island.js", "GET"),
+        ("/__shared/react.js", "GET"),
+        ("/hello/missing.js", "GET"),
+        ("/hello/island.js", "POST"),
     ] {
-        let response = get(Some(&dir), &allowed, path, method.clone());
-        let csp = response.headers()["content-security-policy"].to_str().unwrap();
+        let response = get(Some(&dir), &allowed, path, method);
+        let csp = response.csp.as_str();
         assert_eq!(csp, CSP, "{method} {path}");
-        assert_eq!(response.headers()["x-content-type-options"], "nosniff", "{method} {path}");
+        assert_eq!(response.x_content_type_options, "nosniff", "{method} {path}");
         let directives: std::collections::BTreeMap<&str, Vec<&str>> = csp
             .split(';')
             .filter_map(|part| {
@@ -294,22 +296,22 @@ fn clear(dirs: &[&std::path::Path]) {
 fn a_development_folder_outside_the_data_folder_serves_the_window_code_the_host_registered() {
     let (data, project) = dev_space("dev-served");
     let allowed = dev_allowed("dev/clock", &project, &["dev/clock/dist/island.js", "hello/island.js"]);
-    let ok = get(Some(&data), &allowed, "/dev/clock/dist/island.js", Method::GET);
-    assert_eq!(ok.status(), StatusCode::OK);
-    assert_eq!(ok.headers()["content-type"], "text/javascript; charset=utf-8");
-    assert_eq!(ok.body(), b"export default 5;");
-    assert_eq!(status(&data, &allowed, "/dev/clock/dist/assets/chunk.js"), StatusCode::OK, "the rest of the registered folder loads too");
-    assert_eq!(status(&data, &allowed, "/hello/island.js"), StatusCode::OK, "the data folder still works next to it");
-    let head = get(Some(&data), &allowed, "/dev/clock/dist/island.js", Method::HEAD);
-    assert_eq!((head.status(), head.body().len()), (StatusCode::OK, 0));
+    let ok = get(Some(&data), &allowed, "/dev/clock/dist/island.js", "GET");
+    assert_eq!(ok.status, OK);
+    assert_eq!(ok.content_type, "text/javascript; charset=utf-8");
+    assert_eq!(ok.body, b"export default 5;");
+    assert_eq!(status(&data, &allowed, "/dev/clock/dist/assets/chunk.js"), OK, "the rest of the registered folder loads too");
+    assert_eq!(status(&data, &allowed, "/hello/island.js"), OK, "the data folder still works next to it");
+    let head = get(Some(&data), &allowed, "/dev/clock/dist/island.js", "HEAD");
+    assert_eq!((head.status, head.body.len()), (OK, 0));
     for path in ["/dev/clock/package.json", "/dev/clock/.env", "/dev/clock/src/island.tsx", "/dev/clock/node_modules/left-pad/index.js", "/dev/other/dist/island.js", "/dev/clock", "/dev/clock/", "/dev/clock/dist/missing.js"] {
-        assert_eq!(status(&data, &allowed, path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&data, &allowed, path), NOT_FOUND, "{path}");
     }
-    assert_eq!(status(&data, &Allowed::default(), "/dev/clock/dist/island.js"), StatusCode::NOT_FOUND, "nothing is served before the host registers it");
-    assert_eq!(status(&data, &dev_allowed("dev/clock", &project, &[]), "/dev/clock/dist/island.js"), StatusCode::NOT_FOUND, "a folder with no registered file serves nothing");
+    assert_eq!(status(&data, &Allowed::default(), "/dev/clock/dist/island.js"), NOT_FOUND, "nothing is served before the host registers it");
+    assert_eq!(status(&data, &dev_allowed("dev/clock", &project, &[]), "/dev/clock/dist/island.js"), NOT_FOUND, "a folder with no registered file serves nothing");
     let scoped = dev_allowed("dev/@ann/clock", &project, &["dev/@ann/clock/dist/island.js"]);
-    assert_eq!(status(&data, &scoped, "/dev/@ann/clock/dist/island.js"), StatusCode::OK);
-    assert_eq!(status(&data, &scoped, "/dev/%40ann/clock/dist/assets/chunk.js"), StatusCode::OK);
+    assert_eq!(status(&data, &scoped, "/dev/@ann/clock/dist/island.js"), OK);
+    assert_eq!(status(&data, &scoped, "/dev/%40ann/clock/dist/assets/chunk.js"), OK);
     clear(&[&data, &project]);
 }
 
@@ -330,7 +332,7 @@ fn development_paths_that_climb_out_of_their_folder_are_refused() {
         "/dev/clock/%2F%2Fserver%2Fshare%2Fisland.js",
         "/dev/clock/%5C%5Cserver%5Cshare%5Cisland.js",
     ] {
-        assert_eq!(status(&data, &allowed, path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&data, &allowed, path), NOT_FOUND, "{path}");
     }
     clear(&[&data, &project]);
     let _ = std::fs::remove_file(project.with_extension("secret"));
@@ -348,10 +350,10 @@ fn development_folder_links_are_checked_where_they_land() {
     std::os::unix::fs::symlink(data.join("hello"), project.join("dist/hello")).unwrap();
     std::os::unix::fs::symlink(project.join("dist/island.js"), project.join("dist/linked.js")).unwrap();
     let allowed = dev_allowed("dev/clock", &project, &["dev/clock/dist/island.js"]);
-    assert_eq!(status(&data, &allowed, "/dev/clock/dist/out/island.js"), StatusCode::NOT_FOUND, "a link out of the folder");
-    assert_eq!(status(&data, &allowed, "/dev/clock/dist/env.js"), StatusCode::NOT_FOUND, "a link to an unregistered file");
-    assert_eq!(status(&data, &allowed, "/dev/clock/dist/hello/island.js"), StatusCode::NOT_FOUND, "a link into the data folder");
-    assert_eq!(status(&data, &allowed, "/dev/clock/dist/linked.js"), StatusCode::OK, "a link to other registered code");
+    assert_eq!(status(&data, &allowed, "/dev/clock/dist/out/island.js"), NOT_FOUND, "a link out of the folder");
+    assert_eq!(status(&data, &allowed, "/dev/clock/dist/env.js"), NOT_FOUND, "a link to an unregistered file");
+    assert_eq!(status(&data, &allowed, "/dev/clock/dist/hello/island.js"), NOT_FOUND, "a link into the data folder");
+    assert_eq!(status(&data, &allowed, "/dev/clock/dist/linked.js"), OK, "a link to other registered code");
     clear(&[&data, &project, &outside]);
 }
 
@@ -377,7 +379,7 @@ fn only_development_roots_with_a_dev_prefix_and_an_absolute_folder_are_kept() {
     assert_eq!(allowed.listed, Listed::default());
     assert_eq!(client_paths(&json!({ "roots": "dev/clock", "paths": ["dev/clock/dist/island.js"] })), Allowed::default());
     for path in ["/builtin/timer/dist/island.js", "/dev/relative/dist/island.js"] {
-        assert_eq!(status(&data, &allowed, path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&data, &allowed, path), NOT_FOUND, "{path}");
     }
     clear(&[&data, &project]);
 }
@@ -399,20 +401,20 @@ fn a_cached_try_package_is_served_as_a_sandboxed_page_with_its_own_csp() {
     let dir = try_space("try");
     let nothing = Allowed::default();
     for (file, kind) in [("index.html", "text/html; charset=utf-8"), ("try.js", "text/javascript; charset=utf-8"), ("try.css", "text/css; charset=utf-8")] {
-        let response = get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/{file}"), Method::GET);
-        assert_eq!(response.status(), StatusCode::OK, "{file}");
-        assert_eq!(response.headers()["content-type"], kind, "{file}");
-        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
-        let csp = response.headers()["content-security-policy"].to_str().unwrap();
+        let response = get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/{file}"), "GET");
+        assert_eq!(response.status, OK, "{file}");
+        assert_eq!(response.content_type, kind, "{file}");
+        assert_eq!(response.x_content_type_options, "nosniff");
+        let csp = response.csp.as_str();
         assert_eq!(csp, try_csp(TRY_ID));
         assert!(csp.ends_with("; sandbox allow-scripts"));
         assert!(csp.contains("connect-src 'none'") && csp.contains("default-src 'none'") && csp.contains("form-action 'none'"));
         assert!(!csp.contains("https:") && !csp.contains("'unsafe-inline'") && !csp.contains("'unsafe-eval'"));
         assert!(csp.contains(&format!("script-src 'self' fuyu-plugin://localhost/try/{TRY_ID}/ http://fuyu-plugin.localhost/try/{TRY_ID}/;")));
     }
-    let head = get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/index.html"), Method::HEAD);
-    assert_eq!(head.status(), StatusCode::OK);
-    assert!(head.body().is_empty());
+    let head = get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/index.html"), "HEAD");
+    assert_eq!(head.status, OK);
+    assert!(head.body.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -432,14 +434,14 @@ fn the_try_route_takes_only_a_hash_folder_and_its_three_files() {
         format!("/data/updater/try/{TRY_ID}/index.html"),
         format!("/try/{TRY_ID}/../{TRY_ID}/index.html"),
     ] {
-        assert_eq!(status(&dir, &nothing, &path), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(status(&dir, &nothing, &path), NOT_FOUND, "{path}");
     }
-    assert_eq!(get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/index.html"), Method::POST).status(), StatusCode::METHOD_NOT_ALLOWED);
-    assert_eq!(get(None, &nothing, &format!("/try/{TRY_ID}/index.html"), Method::GET).status(), StatusCode::NOT_FOUND);
+    assert_eq!(get(Some(&dir), &nothing, &format!("/try/{TRY_ID}/index.html"), "POST").status, METHOD_NOT_ALLOWED);
+    assert_eq!(get(None, &nothing, &format!("/try/{TRY_ID}/index.html"), "GET").status, NOT_FOUND);
     let claimed = Allowed::from_paths(["try/island.js"]);
     std::fs::create_dir_all(dir.join("try")).unwrap();
     std::fs::write(dir.join("try/island.js"), "x").unwrap();
-    assert_eq!(status(&dir, &claimed, "/try/island.js"), StatusCode::NOT_FOUND, "a plugin cannot register code under try/");
+    assert_eq!(status(&dir, &claimed, "/try/island.js"), NOT_FOUND, "a plugin cannot register code under try/");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -451,10 +453,10 @@ fn a_try_folder_or_file_that_links_elsewhere_is_refused() {
     let other = "1".repeat(64);
     std::os::unix::fs::symlink(dir.join("hello"), dir.join("data/updater/try").join(&other)).unwrap();
     std::fs::rename(dir.join("hello/island.js"), dir.join("hello/try.js")).unwrap();
-    assert_eq!(status(&dir, &nothing, &format!("/try/{other}/try.js")), StatusCode::NOT_FOUND, "a linked folder");
+    assert_eq!(status(&dir, &nothing, &format!("/try/{other}/try.js")), NOT_FOUND, "a linked folder");
     let folder = dir.join("data/updater/try").join(TRY_ID);
     std::fs::remove_file(folder.join("try.css")).unwrap();
     std::os::unix::fs::symlink(dir.join("plugins.yml"), folder.join("try.css")).unwrap();
-    assert_eq!(status(&dir, &nothing, &format!("/try/{TRY_ID}/try.css")), StatusCode::NOT_FOUND, "a linked file");
+    assert_eq!(status(&dir, &nothing, &format!("/try/{TRY_ID}/try.css")), NOT_FOUND, "a linked file");
     let _ = std::fs::remove_dir_all(&dir);
 }

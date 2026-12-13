@@ -1,4 +1,4 @@
-pub(crate) use fuyu_kernel::plugin_kernel::worker::{Stop, Waker, Worker};
+pub(crate) use fuyu_kernel::plugin_kernel::worker::{Stop, Worker};
 
 impl super::builtins::Background for Worker {
     fn start(&self) -> Result<(), String> {
