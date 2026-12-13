@@ -37,6 +37,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "file-shelf.json",
     "media-custom-players.json",
     "calendar-sources.json",
+    "calendar-background.json",
     "pets",
     "plugins",
     "plugins.json",

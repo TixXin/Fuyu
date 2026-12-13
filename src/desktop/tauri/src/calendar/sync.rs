@@ -62,6 +62,8 @@ fn start(dir: PathBuf, sources: Vec<CalendarSource>, retry: bool) -> Arc<Round> 
         let (snapshot, changed) = read_all(&mut sources, retry).await;
         let sources = if changed { save_discovered(&dir, &sources).unwrap_or(sources) } else { sources };
         remember(&snapshot, &sources, Utc::now().timestamp_millis());
+        let published = with_sync(snapshot.clone());
+        super::background::on_snapshot_updated(&published, &sources);
         *lock(&CACHE) = Some(Cached { snapshot: snapshot.clone(), at: Instant::now(), sources });
         let mut current = lock(&ROUND);
         if current.as_ref().is_some_and(|round| Arc::ptr_eq(round, &shared)) {

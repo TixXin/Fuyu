@@ -143,6 +143,12 @@ pub(crate) fn announce(change: Option<Change>) {
     }
 }
 
+pub(crate) fn on_settings(watcher: impl Fn(&Kernel, &Change) + Send + Sync + 'static) {
+    if let Some(kernel) = KERNEL.get() {
+        kernel.on_settings(watcher);
+    }
+}
+
 pub(crate) fn send(target: Target, name: &str, payload: Value) {
     if let Some(kernel) = KERNEL.get() {
         kernel.sink.send(target, name, payload);

@@ -55,6 +55,9 @@ fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
         Locale::Chinese => "完成",
         Locale::English => "Complete",
     };
+    if let Some(label) = crate::calendar::reminder_action_label(&reminder.id, locale) {
+        complete = label;
+    }
     if let Some(label) = crate::agent_status::reminder_action_label(&reminder.id, locale) {
         complete = label;
     }
@@ -101,6 +104,7 @@ fn act(id: &str, action: ReminderAction) -> bool {
         }
         super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
         if let Some(app) = APP.get() {
+            crate::calendar::handle_reminder_action(app, id, action);
             crate::agent_status::handle_reminder_action(app, id, action);
         }
     }
@@ -111,6 +115,7 @@ pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
     act(id, match action {
         Some("complete") => ReminderAction::Complete,
         Some("snooze") => ReminderAction::Snooze,
+        None if crate::calendar::opens_on_body_click(id) => ReminderAction::Complete,
         None if crate::agent_status::opens_on_body_click(id) => ReminderAction::Complete,
         _ => ReminderAction::Dismiss,
     });

@@ -49,3 +49,11 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.screenshot-notice__action--pill {
+  width: auto;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
