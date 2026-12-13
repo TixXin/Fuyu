@@ -221,15 +221,25 @@ export type PluginConfigEntry = {
   defaults: PluginConfigValues;
   /** From 0.3.17-beta.6: which `format: "secret"` fields have a stored value; the values never come back. */
   secrets?: Record<string, boolean>;
+  /** Keys stored in `config.json` that do not match the current schema (preserved for upgrade migration). */
+  ignoredKeys?: string[];
+};
+
+export type PluginConfigRaw = {
+  id: string;
+  raw: PluginConfigValues;
+  ignoredKeys: string[];
 };
 
 export type PluginConfigMethods = {
   list(): { items: PluginConfigEntry[] };
   get(params: { id: string }): PluginConfigEntry;
-  set(params: { id: string; values: PluginConfigValues }): PluginConfigEntry;
+  set(params: { id: string; values: PluginConfigValues; clearKeys?: string[] }): PluginConfigEntry;
   reset(params: { id: string }): PluginConfigEntry;
   /** From 0.3.17-beta.6, Fuyu's own windows only: stores (or with `value: null` removes) the secret field `key`. */
   setSecret?(params: { id: string; key: string; value: string | null }): PluginConfigEntry;
+  /** Reads unfiltered `config.json` and ignored keys for upgrade migration; a plugin can only read its own. */
+  readRaw?(params: { id: string }): PluginConfigRaw;
 };
 
 export type PluginConfigEvents = {
@@ -241,15 +251,29 @@ export declare const pluginConfigV1: ServiceDefinition<PluginConfigMethods, Plug
 /** From 0.3.17-beta.6: what a plugin keeps in `ctx.storage`, at most 32 KB of JSON per plugin. */
 export type PluginStorageValues = Record<string, Json>;
 
+export type PluginStorageItem = {
+  id: string;
+  values: PluginStorageValues;
+  schemaVersion?: number;
+};
+
+export type PluginStorageReplaceResult = {
+  id: string;
+  values: PluginStorageValues;
+  schemaVersion?: number;
+  rejected?: boolean;
+  reason?: "schema-version-downgrade";
+};
+
 /**
  * From 0.3.17-beta.6: the plugins' `ctx.storage`, which Fuyu syncs across devices with the settings. A plugin reaches
  * only its own (`get`); `list` and `replace` are for the host and Fuyu's own windows.
  */
 export type PluginStorageMethods = {
-  list(): { items: { id: string; values: PluginStorageValues }[] };
-  get(params: { id: string }): { id: string; values: PluginStorageValues };
-  /** Fuyu's own windows only: puts in what sync brought; fails with `too-large` past 32 KB. */
-  replace(params: { id: string; values: PluginStorageValues }): { id: string; values: PluginStorageValues };
+  list(): { items: PluginStorageItem[] };
+  get(params: { id: string }): PluginStorageItem;
+  /** Fuyu's own windows only: puts in what sync brought; fails with `too-large` past 32 KB. Refuses downgrade when local `schemaVersion > 0` and remote `< local` unless `force: true`. */
+  replace(params: { id: string; values: PluginStorageValues; schemaVersion?: number; force?: boolean }): PluginStorageReplaceResult;
 };
 
 export type PluginStorageEvents = {

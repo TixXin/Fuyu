@@ -40,6 +40,19 @@ function checkKey(key) {
   return key;
 }
 
+function checkSchemaVersion(value) {
+  if (value === undefined || value === null) return 0;
+  if (!Number.isInteger(value) || value < 0) {
+    throw serviceError("bad-params", `ctx.storage: schemaVersion must be a non-negative integer, not ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
+function storageEntry(id, record) {
+  const values = structuredClone(record.values);
+  return record.schemaVersion > 0 ? { id, values, schemaVersion: record.schemaVersion } : { id, values };
+}
+
 export function cleanValues(values) {
   if (!isPlainObject(values)) throw serviceError("bad-params", "plugin-storage needs values as an object of keys");
   const next = {};
@@ -96,6 +109,8 @@ export class PluginStorage {
         clear: async () => {
           storage.write(id, {}, "plugin");
         },
+        getSchemaVersion: () => storage.readRecord(id).schemaVersion,
+        setSchemaVersion: async (version) => storage.setSchemaVersion(id, version),
         onChange: (listener) => storage.onChange(caller, id, listener),
       });
     });
@@ -106,12 +121,26 @@ export class PluginStorage {
       },
       get: (params, caller) => {
         const id = this.own("get", params, caller);
-        return { id, values: structuredClone(this.read(id)) };
+        return storageEntry(id, this.readRecord(id));
       },
       replace: (params, caller) => {
         this.onlyFuyu("replace", caller);
         const id = this.idOf(params);
-        return { id, values: this.write(id, cleanValues(params?.values), "sync") };
+        const values = cleanValues(params?.values);
+        const incomingSchemaVersion = checkSchemaVersion(params?.schemaVersion);
+        const force = params?.force === true;
+        const current = this.readRecord(id);
+        if (!force && current.schemaVersion > 0 && incomingSchemaVersion < current.schemaVersion) {
+          return {
+            id,
+            values: structuredClone(current.values),
+            schemaVersion: current.schemaVersion,
+            rejected: true,
+            reason: "schema-version-downgrade",
+          };
+        }
+        const written = this.write(id, values, "sync", incomingSchemaVersion);
+        return incomingSchemaVersion > 0 ? { id, values: written, schemaVersion: incomingSchemaVersion } : { id, values: written };
       },
     });
     return () => {
@@ -151,18 +180,36 @@ export class PluginStorage {
     }
   }
 
-  read(id) {
+  readRecord(id) {
     const cached = this.cache.get(id);
     if (cached) return cached;
     let values = {};
+    let schemaVersion = 0;
     try {
       const raw = JSON.parse(readFileSync(this.fileOf(id), "utf8"));
-      if (isPlainObject(raw) && isPlainObject(raw.values)) values = raw.values;
+      if (isPlainObject(raw)) {
+        if (isPlainObject(raw.values)) values = raw.values;
+        if (Number.isInteger(raw.schemaVersion) && raw.schemaVersion >= 0) schemaVersion = raw.schemaVersion;
+      }
     } catch {
       values = {};
+      schemaVersion = 0;
     }
-    this.cache.set(id, values);
-    return values;
+    const record = { values, schemaVersion };
+    this.cache.set(id, record);
+    return record;
+  }
+
+  read(id) {
+    return this.readRecord(id).values;
+  }
+
+  setSchemaVersion(id, version) {
+    const nextVersion = checkSchemaVersion(version);
+    const current = this.readRecord(id);
+    if (nextVersion === current.schemaVersion) return nextVersion;
+    this.write(id, current.values, "plugin", nextVersion);
+    return nextVersion;
   }
 
   patch(id, patch, origin) {
@@ -174,19 +221,23 @@ export class PluginStorage {
     return this.write(id, cleanValues(next), origin);
   }
 
-  write(id, values, origin) {
+  write(id, values, origin, schemaVersion = this.readRecord(id).schemaVersion) {
     const file = this.fileOf(id);
-    if (JSON.stringify(values) === JSON.stringify(this.read(id))) return structuredClone(values);
-    if (Object.keys(values).length === 0) {
+    const current = this.readRecord(id);
+    const valuesChanged = JSON.stringify(values) !== JSON.stringify(current.values);
+    const versionChanged = schemaVersion !== current.schemaVersion;
+    if (!valuesChanged && !versionChanged) return structuredClone(values);
+    if (Object.keys(values).length === 0 && schemaVersion === 0) {
       rmSync(file, { force: true });
     } else {
       mkdirSync(dirname(file), { recursive: true });
       const temp = `${file}.tmp`;
-      writeFileSync(temp, `${JSON.stringify({ version: VERSION, values }, null, 2)}\n`);
+      const payload = schemaVersion > 0 ? { version: VERSION, schemaVersion, values } : { version: VERSION, values };
+      writeFileSync(temp, `${JSON.stringify(payload, null, 2)}\n`);
       renameSync(temp, file);
     }
-    this.cache.set(id, values);
-    this.notify(id, values, origin);
+    this.cache.set(id, { values, schemaVersion });
+    if (valuesChanged) this.notify(id, values, origin);
     return structuredClone(values);
   }
 
@@ -227,8 +278,8 @@ export class PluginStorage {
       } catch {
         continue;
       }
-      const values = this.read(id);
-      if (Object.keys(values).length > 0) items.push({ id, values: structuredClone(values) });
+      const record = this.readRecord(id);
+      if (Object.keys(record.values).length > 0 || record.schemaVersion > 0) items.push(storageEntry(id, record));
     }
     return { items };
   }

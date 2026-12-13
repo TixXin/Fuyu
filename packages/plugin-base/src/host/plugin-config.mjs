@@ -47,8 +47,13 @@ export class PluginConfig {
       const id = pluginId(caller);
       return Object.freeze({
         get: () => config.get({ id }).values,
-        set: async (patch) => config.set({ id, values: patch }).values,
+        set: async (patch, options) => config.set({ id, values: patch, ...(options?.clearKeys ? { clearKeys: options.clearKeys } : {}) }).values,
         reset: async () => config.reset({ id }).values,
+        readRaw: () => {
+          const { raw, ignoredKeys } = config.readRaw({ id });
+          return { raw, ignoredKeys };
+        },
+        clearKeys: async (keys) => config.set({ id, values: {}, clearKeys: keys }).values,
         onChange: (listener) => config.onChange(caller, id, listener),
       });
     });
@@ -61,6 +66,7 @@ export class PluginConfig {
       get: (params, caller) => this.withSecrets(this.get(ownParams("get", params, this.scopedPlugin(caller)))),
       set: (params, caller) => this.withSecrets(this.set(ownParams("set", params, this.scopedPlugin(caller)))),
       reset: (params, caller) => this.withSecrets(this.reset(ownParams("reset", params, this.scopedPlugin(caller)))),
+      readRaw: (params, caller) => this.readRaw(ownParams("readRaw", params, this.scopedPlugin(caller))),
       setSecret: (params, caller) => {
         const plugin = this.scopedPlugin(caller);
         if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 setSecret: only Fuyu's own windows store a secret field, not plugin ${plugin}`, { plugin });
@@ -122,13 +128,16 @@ export class PluginConfig {
     return null;
   }
 
-  readValidOverrides(file, schema) {
-    let raw;
+  readRawObject(file) {
     try {
-      raw = JSON.parse(readFileSync(file, "utf8"));
+      const raw = JSON.parse(readFileSync(file, "utf8"));
+      return isPlainObject(raw) ? { ...raw } : {};
     } catch {
       return {};
     }
+  }
+
+  validOverridesFrom(raw, schema) {
     if (!isPlainObject(raw)) return {};
     if (!schema) return { ...raw };
     const props = isPlainObject(schema.properties) ? schema.properties : {};
@@ -141,20 +150,34 @@ export class PluginConfig {
     return valid;
   }
 
+  readValidOverrides(file, schema) {
+    return this.validOverridesFrom(this.readRawObject(file), schema);
+  }
+
+  ignoredKeysFrom(raw, schema) {
+    if (!schema || !isPlainObject(raw)) return [];
+    const valid = this.validOverridesFrom(raw, schema);
+    return Object.keys(raw).filter((key) => !Object.hasOwn(valid, key));
+  }
+
   ignoredKeys(id) {
     const schema = this.schemaOf(id);
     if (!schema) return [];
-    let file;
-    let raw;
     try {
-      file = this.configFileOf(id);
-      raw = JSON.parse(readFileSync(file, "utf8"));
+      const file = this.configFileOf(id);
+      return this.ignoredKeysFrom(this.readRawObject(file), schema);
     } catch {
       return [];
     }
-    if (!isPlainObject(raw)) return [];
-    const valid = this.readValidOverrides(file, schema);
-    return Object.keys(raw).filter((key) => !Object.hasOwn(valid, key));
+  }
+
+  readRaw(params = {}) {
+    const id = params?.id;
+    const file = this.configFileOf(id);
+    const schema = this.schemaOf(id);
+    const raw = this.readRawObject(file);
+    const ignoredKeys = this.ignoredKeysFrom(raw, schema);
+    return { id, raw: structuredClone(raw), ignoredKeys };
   }
 
   list() {
@@ -172,20 +195,27 @@ export class PluginConfig {
     const file = this.configFileOf(id);
     const schema = this.schemaOf(id);
     const defaults = defaultsOf(schema);
-    const overrides = this.readValidOverrides(file, schema);
+    const raw = this.readRawObject(file);
+    const overrides = this.validOverridesFrom(raw, schema);
+    const ignoredKeys = this.ignoredKeysFrom(raw, schema);
     const values = { ...defaults, ...overrides };
-    return { id, schema, values, defaults };
+    return ignoredKeys.length > 0 ? { id, schema, values, defaults, ignoredKeys } : { id, schema, values, defaults };
   }
 
   set(params = {}) {
     const id = params?.id;
     const patch = params?.values;
+    const clearKeys = params?.clearKeys ?? [];
     const file = this.configFileOf(id);
     if (!isPlainObject(patch)) throw serviceError("bad-params", "plugin-config.set needs { id, values }");
+    if (!Array.isArray(clearKeys) || clearKeys.some((key) => typeof key !== "string" || !key)) {
+      throw serviceError("bad-params", "plugin-config.set clearKeys must be an array of non-empty strings");
+    }
     const schema = this.schemaOf(id);
     if (schema) {
       const props = isPlainObject(schema.properties) ? schema.properties : {};
       for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) continue;
         if (!Object.hasOwn(props, key)) {
           throw serviceError("bad-config", `unknown config key "${key}"`, { id, key });
         }
@@ -194,13 +224,19 @@ export class PluginConfig {
       }
     }
     const defaults = defaultsOf(schema);
-    const current = this.readValidOverrides(file, schema);
-    const nextOverrides = { ...current, ...patch };
+    const nextRaw = this.readRawObject(file);
+    for (const key of clearKeys) delete nextRaw[key];
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) delete nextRaw[key];
+      else nextRaw[key] = value;
+    }
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(nextOverrides, null, 2)}\n`);
-    const values = { ...defaults, ...nextOverrides };
+    writeFileSync(file, `${JSON.stringify(nextRaw, null, 2)}\n`);
+    const overrides = this.validOverridesFrom(nextRaw, schema);
+    const ignoredKeys = this.ignoredKeysFrom(nextRaw, schema);
+    const values = { ...defaults, ...overrides };
     this.notify(id, values);
-    return { id, schema, values, defaults };
+    return ignoredKeys.length > 0 ? { id, schema, values, defaults, ignoredKeys } : { id, schema, values, defaults };
   }
 
   reset(params = {}) {

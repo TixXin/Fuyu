@@ -176,6 +176,7 @@ export interface HostOptions {
   tier?: "all" | "main" | "restricted";
   memorySampling?: boolean;
   idleCheckMs?: number;
+  upgradeTimeoutMs?: number;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -337,6 +338,8 @@ export const SOURCES: readonly ["market", "manual", "dev"];
 export function readManifest(root: string, options: ValidateManifestOptions): PluginPackage;
 export const KEYBINDINGS_FILE: "keybindings.json";
 export const CONFIG_FILE: "config.json";
+export const PLUGIN_META_FILE: "plugin-versions.json";
+export const UPGRADE_TIMEOUT_MS: number;
 export const WINDOW_RULES_FILE: "window-rules.json";
 export const MAX_WINDOWS_PER_PLUGIN: 8;
 export const MAX_WINDOWS_TOTAL: 24;

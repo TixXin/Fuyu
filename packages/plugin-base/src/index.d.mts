@@ -156,6 +156,38 @@ export interface PluginStorageChange {
   origin: "plugin" | "sync";
 }
 
+export interface PluginConfigRawData {
+  /** Unfiltered raw contents of `config.json`, including legacy keys not declared in the current schema. */
+  raw: Record<string, Json>;
+  /** Keys currently ignored by the active `fuyu.config` schema. */
+  ignoredKeys: string[];
+}
+
+export interface PluginConfigSetOptions {
+  /** Keys to explicitly delete from `config.json` (for example after migrating legacy keys). */
+  clearKeys?: string[];
+}
+
+export interface PluginUpgradeInfo {
+  /** Previously recorded `lastRunVersion` of this plugin before the upgrade. */
+  fromVersion: string;
+  /** Current `package.json` version of this plugin. */
+  toVersion: string;
+  /** Unfiltered raw contents of `config.json` prior to `apply`. */
+  rawConfig: Record<string, Json>;
+  /** Keys in `rawConfig` ignored by the current `fuyu.config` schema. */
+  ignoredKeys: string[];
+  /** Shortcut to this plugin's `ctx.storage` API. */
+  storage: PluginStorageApi;
+}
+
+/**
+ * Optional lifecycle hook exported by a plugin host module (`export async function onUpgrade(ctx, info)` or
+ * `export default { onUpgrade(ctx, info) { ... }, apply(ctx) { ... } }`). Invoked once before `apply(ctx)` when
+ * a previously installed plugin starts under a different version; not called on fresh install or same-version restarts.
+ */
+export type PluginUpgradeHook = (ctx: import("cordis").Context, info: PluginUpgradeInfo) => void | Promise<void>;
+
 export interface PluginStorageApi {
   get<T extends Json = Json>(key: string): T | undefined;
   keys(): string[];
@@ -165,6 +197,10 @@ export interface PluginStorageApi {
   /** Whether there was a value to delete. */
   delete(key: string): Promise<boolean>;
   clear(): Promise<void>;
+  /** Returns the current storage schema version (defaults to `0`). */
+  getSchemaVersion(): number;
+  /** Persists a non-negative integer schema version so older devices cannot overwrite newer synced storage. */
+  setSchemaVersion(version: number): Promise<number>;
   onChange(listener: (change: PluginStorageChange) => void): () => Promise<void>;
 }
 
@@ -215,8 +251,12 @@ declare module "cordis" {
     };
     config: {
       get<T extends Record<string, any> = Record<string, Json>>(): T;
-      set<T extends Record<string, any> = Record<string, Json>>(patch: Partial<T>): Promise<T>;
+      set<T extends Record<string, any> = Record<string, Json>>(patch: Partial<T>, options?: PluginConfigSetOptions): Promise<T>;
       reset<T extends Record<string, any> = Record<string, Json>>(): Promise<T>;
+      /** Reads the raw `config.json` object without schema filtering alongside ignored keys. */
+      readRaw(): PluginConfigRawData;
+      /** Explicitly deletes the specified keys (such as migrated legacy keys) from `config.json`. */
+      clearKeys<T extends Record<string, any> = Record<string, Json>>(keys: string[]): Promise<T>;
       onChange<T extends Record<string, any> = Record<string, Json>>(listener: (values: T) => void): () => Promise<void>;
     };
     /**

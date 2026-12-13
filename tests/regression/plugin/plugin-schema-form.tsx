@@ -32,11 +32,19 @@ const SCHEMA = {
 };
 const defaults: PluginConfigValues = { mode: "simple", days: ["mon"], tags: ["fuyu"], feeds: SCHEMA.properties.feeds.default, proxy: SCHEMA.properties.proxy.default };
 let overrides: PluginConfigValues = {};
+let ignoredKeys: string[] = [];
 let tokenSaved = true;
 const secretCalls: Array<string | null> = [];
 const sets: PluginConfigValues[] = [];
 const last = () => sets[sets.length - 1];
-const entryOf = (): PluginConfigEntry => ({ id: ID, schema: SCHEMA, values: { ...defaults, ...overrides }, defaults, secrets: { token: tokenSaved } }) as unknown as PluginConfigEntry;
+const entryOf = (): PluginConfigEntry => ({
+  id: ID,
+  schema: SCHEMA,
+  values: { ...defaults, ...overrides },
+  defaults,
+  secrets: { token: tokenSaved },
+  ...(ignoredKeys.length > 0 ? { ignoredKeys: [...ignoredKeys] } : {}),
+}) as unknown as PluginConfigEntry;
 
 windowServices.provide(pluginConfigV1, {
   list: () => ({ items: [entryOf()] }),
@@ -48,6 +56,7 @@ windowServices.provide(pluginConfigV1, {
   },
   reset: () => {
     overrides = {};
+    ignoredKeys = [];
     return entryOf();
   },
   setSecret: ({ key, value }) => {
@@ -55,6 +64,7 @@ windowServices.provide(pluginConfigV1, {
     tokenSaved = value !== null && value !== "";
     return entryOf();
   },
+  readRaw: ({ id }) => ({ id, raw: { ...overrides }, ignoredKeys: [...ignoredKeys] }),
 });
 
 const messages: string[] = [];
@@ -120,6 +130,21 @@ try {
   check(overflowing.length === 0, `In a narrow settings window no row overflows sideways (overflowing: ${overflowing.join(", ") || "none"})`);
   const path = row("feeds")!.querySelector<HTMLElement>(".plugin-schema__item--object input");
   check(path && path.getBoundingClientRect().right <= row("feeds")!.getBoundingClientRect().right + 0.5, "and a long feed address stays inside its card");
+
+  const savedOverrides = { ...overrides };
+  const probe = document.createElement("div");
+  document.body.appendChild(probe);
+  const probeRoot = createRoot(probe);
+  ignoredKeys = ["legacyCity"];
+  await act(async () => {
+    probeRoot.render(<StrictMode><I18nProvider><PluginSchemaForm pluginId={ID} /></I18nProvider></StrictMode>);
+  });
+  await until(() => probe.querySelector("[data-schema-ignored='legacyCity']")?.textContent?.includes("legacyCity"), "Ignored legacy config keys render a notice banner");
+  await click(probe.querySelector<HTMLButtonElement>("[data-action='reset-plugin-config']"));
+  await until(() => !probe.querySelector("[data-schema-ignored]"), "Resetting clears the ignored config keys notice banner");
+  await act(async () => { probeRoot.unmount(); });
+  probe.remove();
+  overrides = savedOverrides;
 
   results.dataset.result = "passed";
   results.textContent = [...messages, `ALL PASS (${messages.length})`].join("\n");

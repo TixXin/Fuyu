@@ -90,21 +90,27 @@ const callName: ServiceCallName = SERVICE_CALLS[0];
 const defaultTimeout: 30000 = SERVICE_TIMEOUT_MS;
 void [typedReply, counted, version, windowReply, callName, defaultTimeout];
 
-import { commandsV1, defineService as defineFromBase, pluginConfigV1, pluginWindowsV1 } from "@fuyu/plugin-base/services";
+import { commandsV1, defineService as defineFromBase, pluginConfigV1, pluginStorageV1, pluginWindowsV1 } from "@fuyu/plugin-base/services";
 const pingV1 = defineFromBase<{ ping(): { ok: boolean } }>("demo.ping/v1", { methods: { ping: true } });
 const pinged: Promise<{ ok: boolean }> = pluginCtx.services.get(pingV1).ping();
 const dirPath: string = pluginCtx.dataDir;
 const stopCommand: () => Promise<void> = pluginCtx.commands.register("open", () => ({ ok: true }));
 const cfgNow = pluginCtx.config.get<{ limit: number }>();
-const cfgNext: Promise<{ limit: number }> = pluginCtx.config.set<{ limit: number }>({ limit: 5 });
+const cfgNext: Promise<{ limit: number }> = pluginCtx.config.set<{ limit: number }>({ limit: 5 }, { clearKeys: ["oldLimit"] });
+const cfgRaw = pluginCtx.config.readRaw();
+const cfgCleared: Promise<{ limit: number }> = pluginCtx.config.clearKeys<{ limit: number }>(["oldLimit"]);
 const stopCfg: () => Promise<void> = pluginCtx.config.onChange<{ limit: number }>((vals) => vals.limit.toFixed());
+const storageVer: number = pluginCtx.storage.getSchemaVersion();
+const nextStorageVer: Promise<number> = pluginCtx.storage.setSchemaVersion(2);
+const storageReplaced = pluginCtx.services.get(pluginStorageV1).replace({ id: "@ann/weather", values: { a: 1 }, schemaVersion: 2, force: false });
+const cfgRawSvc = pluginCtx.services.get(pluginConfigV1).readRaw?.({ id: "@ann/weather" });
 const httpRes = pluginCtx.http.fetch("https://api.example.com");
 const winCreated = pluginCtx.windows.create({ id: "hud", title: "HUD", alwaysOnTop: true });
 const stopSlot = pluginCtx.slots.add("plugin-window.view/v1", { id: "hud", windowId: "hud", title: "HUD", component: () => null });
 const cmdItems = pluginCtx.services.get(commandsV1).list();
 const cfgEntry = pluginCtx.services.get(pluginConfigV1).get({ id: "@ann/weather" });
 const winRules = pluginCtx.services.get(pluginWindowsV1).getRules({ id: "@ann/weather" });
-void [pinged, dirPath, stopCommand, cfgNow, cfgNext, stopCfg, httpRes, winCreated, stopSlot, cmdItems, cfgEntry, winRules];
+void [pinged, dirPath, stopCommand, cfgNow, cfgNext, cfgRaw, cfgCleared, stopCfg, storageVer, nextStorageVer, storageReplaced, cfgRawSvc, httpRes, winCreated, stopSlot, cmdItems, cfgEntry, winRules];
 
 import type { IslandWidgetSlotProps, SlotPropsMap } from "@fuyu/plugin-base";
 const widgetView = (props: IslandWidgetSlotProps) => (props.width > props.height ? null : null);
@@ -140,7 +146,12 @@ const gridView: CommandView = { type: "grid", sections: [{ items: [{ id: "a" }] 
 const viewCall = pluginCtx.services.get(commandsV1).view({ plugin: "@ann/bookmarks", command: "bookmarks.search", query: "fu" });
 void [stopView, stopAction, updated, navigation, formView, gridView, viewCall];
 
-import type { KeyBindingEvent, PluginConfigSchema } from "@fuyu/plugin-base";
+import type { KeyBindingEvent, PluginConfigSchema, PluginUpgradeHook, PluginUpgradeInfo } from "@fuyu/plugin-base";
+const upgradeHook: PluginUpgradeHook = async (ctx, info: PluginUpgradeInfo) => {
+  await ctx.config.set({ migratedFrom: info.fromVersion }, { clearKeys: info.ignoredKeys });
+  await info.storage.setSchemaVersion(2);
+};
+void upgradeHook;
 type BrowserKeyEvent = KeyBindingEvent & { readonly location: number; getModifierState(key: string): boolean };
 const stopKey: () => Promise<void> = pluginCtx.keys.bind("Mod+K", (event: BrowserKeyEvent) => event.location > 0, { when: "focused", inInputs: true });
 const reservedKeys: readonly string[] = pluginCtx.keys.reserved;

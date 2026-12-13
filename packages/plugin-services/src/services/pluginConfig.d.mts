@@ -4,6 +4,7 @@ export {
   type PluginConfigEvents,
   type PluginConfigMethods,
   type PluginConfigPropertySchema,
+  type PluginConfigRaw,
   type PluginConfigSchema,
   type PluginConfigValues,
 } from "@fuyu/plugin-base/services";

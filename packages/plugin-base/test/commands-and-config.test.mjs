@@ -262,6 +262,7 @@ test("plugin-config/v1 lets a plugin reach only its own config, while the host a
   ];
   for (const caller of intruders) {
     await assert.rejects(call("get", { id: "@ann/victim" }, caller), { code: "forbidden" });
+    await assert.rejects(call("readRaw", { id: "@ann/victim" }, caller), { code: "forbidden" });
     await assert.rejects(call("set", { id: "@ann/victim", values: { mode: "deep" } }, caller), { code: "forbidden" });
     await assert.rejects(call("reset", { id: "@ann/victim" }, caller), { code: "forbidden" });
     await assert.rejects(call("list", null, caller), { code: "forbidden" });
@@ -271,10 +272,12 @@ test("plugin-config/v1 lets a plugin reach only its own config, while the host a
   const own = { window: "peer", plugin: "@ann/intruder" };
   assert.equal((await call("set", { id: "@ann/intruder", values: { mode: "deep" } }, own)).values.mode, "deep");
   assert.equal((await call("get", { id: "@ann/intruder" }, own)).values.mode, "deep");
+  assert.deepEqual(await call("readRaw", { id: "@ann/intruder" }, own), { id: "@ann/intruder", raw: { mode: "deep" }, ignoredKeys: [] });
   assert.equal((await call("reset", { id: "@ann/intruder" }, own)).values.mode, "fast");
 
   for (const caller of [settings, { window: "main" }, { plugin: "root" }]) {
     assert.equal((await call("get", { id: "@ann/victim" }, caller)).values.mode, "secret");
+    assert.deepEqual(await call("readRaw", { id: "@ann/victim" }, caller), { id: "@ann/victim", raw: { mode: "secret" }, ignoredKeys: [] });
     assert.deepEqual((await call("list", null, caller)).items.map((item) => item.id).sort(), ["@ann/intruder", "@ann/victim"]);
   }
   assert.equal((await call("reset", { id: "@ann/victim" }, settings)).values.mode, "fast");

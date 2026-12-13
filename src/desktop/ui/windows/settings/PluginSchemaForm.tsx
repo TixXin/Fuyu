@@ -13,7 +13,9 @@ const pluginConfigClient = windowServices.get(pluginConfigV1);
 
 export function PluginSchemaForm({ pluginId }: { pluginId: string }) {
   const { locale } = useLocale();
-  const copy = useTranslation().settings.pluginHost.schemaForm;
+  const pluginHostText = useTranslation().settings.pluginHost;
+  const copy = pluginHostText.schemaForm;
+  const ignoredCopy = pluginHostText.page.detail.diagnosis.codes["config-ignored"];
   const errorText = useErrorText();
   const baseId = useId();
 
@@ -39,6 +41,7 @@ export function PluginSchemaForm({ pluginId }: { pluginId: string }) {
     const offChanged = pluginConfigClient.on("changed", (data) => {
       if (!live || data.id !== pluginId) return;
       setEntry((prev) => (prev ? { ...prev, values: data.values } : prev));
+      load();
     });
     return () => {
       live = false;
@@ -71,6 +74,7 @@ export function PluginSchemaForm({ pluginId }: { pluginId: string }) {
   const busy = savingKey !== null || resetting;
   const values: PluginConfigValues = entry.values;
   const secrets = entry.secrets ?? {};
+  const ignoredKeys = entry.ignoredKeys ?? [];
   const saveValue = (key: string, value: SchemaJson) => run(key, () => pluginConfigClient.set({ id: pluginId, values: { [key]: value } }));
   const saveSecret = (key: string, value: string | null) => run(key, () => pluginConfigClient.setSecret!({ id: pluginId, key, value }));
 
@@ -83,6 +87,13 @@ export function PluginSchemaForm({ pluginId }: { pluginId: string }) {
           <span>{resetting ? copy.resettingBtn : copy.resetBtn}</span>
         </button>
       </div>
+
+      {ignoredKeys.length > 0 ? (
+        <div className="plugin-schema__ignored-banner" role="status" data-schema-ignored={ignoredKeys.join(",")}>
+          <span>{ignoredCopy.message.replace("{keys}", ignoredKeys.join(", "))}</span>
+          <span className="plugin-schema__ignored-fix">{ignoredCopy.fix}</span>
+        </div>
+      ) : null}
 
       {validationError ? (
         <p className="plugin-panel__error-banner" data-schema-error="">
