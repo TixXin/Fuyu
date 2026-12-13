@@ -3,16 +3,12 @@ export type BreakIcon = (typeof BREAK_ICONS)[number];
 
 export type BreakReminder = { id: string; name: string; icon: BreakIcon; minutes: number; enabled: boolean };
 export type BreakReminderSettings = { enabled: boolean; items: BreakReminder[] };
-export type Presence = { idleSeconds: number | null; locked: boolean };
 export type BreakProgress = Readonly<Record<string, number>>;
 
 export const MIN_MINUTES = 1;
 export const MAX_MINUTES = 480;
 export const MAX_ITEMS = 8;
 export const MAX_NAME_LENGTH = 40;
-export const AWAY_AFTER_SECONDS = 300;
-export const SNOOZE_MS = 5 * 60_000;
-export const MAX_STEP_MS = 60_000;
 
 export const DEFAULT_BREAK_REMINDERS: BreakReminderSettings = {
   enabled: false,
@@ -56,35 +52,7 @@ export function normalizeBreakReminders(value: unknown): BreakReminderSettings {
   return { enabled: value.enabled === true, items };
 }
 
-export function isAway(presence: Presence): boolean {
-  return presence.locked || (presence.idleSeconds ?? 0) >= AWAY_AFTER_SECONDS;
-}
-
 export const intervalMs = (item: BreakReminder) => item.minutes * 60_000;
-
-export function advanceBreaks(
-  settings: BreakReminderSettings,
-  progress: BreakProgress,
-  stepMs: number,
-  presence: Presence,
-): { progress: Record<string, number>; due: BreakReminder[] } {
-  if (!settings.enabled) return { progress: {}, due: [] };
-  const step = isAway(presence) ? 0 : Math.min(MAX_STEP_MS, Math.max(0, stepMs));
-  const next: Record<string, number> = {};
-  const due: BreakReminder[] = [];
-  for (const item of settings.items) {
-    if (!item.enabled) continue;
-    const limit = intervalMs(item);
-    const elapsed = Math.min(limit, (progress[item.id] ?? 0) + step);
-    next[item.id] = elapsed;
-    if (elapsed >= limit) due.push(item);
-  }
-  return { progress: next, due };
-}
-
-export function snoozedProgress(item: BreakReminder): number {
-  return Math.max(0, intervalMs(item) - SNOOZE_MS);
-}
 
 export function newBreakReminder(id: string, icon: BreakIcon = "bell"): BreakReminder {
   return { id, name: "", icon, minutes: 30, enabled: true };

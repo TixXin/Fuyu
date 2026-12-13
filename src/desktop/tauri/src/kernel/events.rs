@@ -3,6 +3,7 @@ use serde_json::Value;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
     Window(&'static str),
+    Everywhere,
     PluginHost,
 }
 

@@ -5,7 +5,6 @@ import {
   listenIslandReminderAction,
   listenIslandReminders,
   pushReminder,
-  replaceReminders,
 } from "./api.ts";
 import { createReminderHandlers, NO_REMINDERS, queuedReminder, type IslandReminder, type IslandReminders, type ReminderAction } from "./reminderQueue.ts";
 
@@ -49,13 +48,6 @@ export async function pushIslandReminder(reminder: IslandReminder): Promise<void
   connect();
   handlers.keep(reminder);
   await pushReminder(queuedReminder(reminder));
-}
-
-export function replaceIslandReminders(source: string, reminders: readonly IslandReminder[]) {
-  connect();
-  handlers.dropSource(source, reminders);
-  reminders.forEach((reminder) => handlers.keep(reminder));
-  void replaceReminders(source, reminders.map(queuedReminder)).catch(logFailure);
 }
 
 export function actOnIslandReminder(id: string, action: ReminderAction) {

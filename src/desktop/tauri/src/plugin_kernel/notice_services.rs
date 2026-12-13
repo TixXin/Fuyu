@@ -75,6 +75,15 @@ pub(crate) struct HostSoundPlayed {
     played: bool,
 }
 
+pub(crate) fn play_complete() {
+    if outlet::paused() {
+        return;
+    }
+    if let Err(error) = crate::platform::sound::play(COMPLETE) {
+        eprintln!("could not play the sound: {error}");
+    }
+}
+
 #[host_service("sounds.play")]
 fn host_play_sound(name: String) -> Result<HostSoundPlayed, ServeError> {
     let wav = match name.as_str() {

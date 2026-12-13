@@ -56,6 +56,7 @@ impl Kernel {
             }
         });
         kernel.on_settings(|_, _| outlet::refresh());
+        kernel.on_settings(|_, _| crate::timer::refresh());
         kernel
     }
 
@@ -147,7 +148,6 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::kernel::shell::get_island_reminders,
             crate::kernel::shell::push_island_reminder,
-            crate::kernel::shell::replace_island_reminders,
             crate::kernel::shell::act_on_island_reminder,
             crate::kernel::shell::set_notice_pause,
         ] $($rest)*)

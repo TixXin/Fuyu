@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MOBILE_GATEWAY_PLUGIN, remindersV1, timersV1 } from "@fuyu/plugin-services";
 import { readReminder } from "../reminderParams.ts";
-import { nextDueIn } from "../timers.ts";
+import { isShown, nextDueIn } from "../timers.ts";
 import { DATA_FILE, readTimers, writeTimers } from "./dataFile.mjs";
 import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer, timersError } from "./rules.mjs";
 
@@ -35,6 +35,16 @@ export function apply(ctx) {
   let timers = loaded.timers;
   let counter = 0;
   let alarm = null;
+  let told = "";
+  let overdueAtStart = (nextDueIn(timers, Date.now()) ?? 1) <= 0;
+
+  function tellKernel(fresh) {
+    const ringing = timers.filter((timer) => timer.alerted && isShown(timer)).map(({ id, durationMs }) => ({ id, durationMs }));
+    const key = ringing.map((timer) => timer.id).join("\n");
+    if (key === told && !fresh) return;
+    told = key;
+    void ctx.rust.call("timers.ringing", { timers: ringing, fresh }).catch(() => null);
+  }
 
   function save() {
     try {
@@ -49,6 +59,8 @@ export function apply(ctx) {
     save();
     for (const timer of due) provider.emit("due", { timer, at: now });
     provider.emit("changed", { timers, at: now });
+    tellKernel(due.some(isShown) && !overdueAtStart);
+    overdueAtStart = false;
     schedule();
   }
 
@@ -138,5 +150,14 @@ export function apply(ctx) {
     },
   });
 
+  ctx.rust.on("timers.acted", (message) => {
+    const now = Date.now();
+    const timer = timers.find((entry) => entry.id === message?.id && entry.alerted);
+    if (!timer) return;
+    if (message.action === "snooze") commit(changeTimer(timers, "extend", { id: timer.id }, now).timers, now);
+    else commit(removeTimer(timers, { id: timer.id }), now);
+  });
+
+  tellKernel(false);
   schedule();
 }

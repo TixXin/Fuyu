@@ -21,7 +21,7 @@ pub(crate) mod mobile_surface;
 pub(crate) mod mobile_surface_grants;
 pub(crate) mod node_import;
 mod node_status;
-mod notice_services;
+pub(crate) mod notice_services;
 pub(crate) mod notifications;
 #[cfg(windows)]
 mod notifications_toast;

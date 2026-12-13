@@ -7,7 +7,6 @@ import { useIslandContributions } from "../../plugin-kernel/useIslandContributio
 import { useTimers } from "../store";
 import { hasChip } from "../TimerChip";
 import { clockText, shownMs, shownTimer } from "../timers";
-import { useBreakReminders } from "../useBreakReminders";
 import { useIslandReminder } from "../useIslandReminder";
 import { useIslandTimer } from "../useIslandTimer";
 import { useTimerEngine } from "../useTimerEngine";
@@ -23,11 +22,6 @@ const runnerSlot = defineSlot<object>("island.runner/v1");
 
 function TimerEngine() {
   useTimerEngine();
-  return null;
-}
-
-function BreakReminders() {
-  useBreakReminders();
   return null;
 }
 
@@ -73,5 +67,4 @@ function TimerIsland({ features, openEnabledPage }: IslandRunnerProps) {
 const islandRunnerSlot = defineSlot<IslandRunnerProps>("island.runner/v1");
 
 runnerSlot.add({ id: "timer.engine", component: TimerEngine }, OWNER);
-runnerSlot.add({ id: "timer.break-reminders", component: BreakReminders }, OWNER);
 islandRunnerSlot.add({ id: "timer.island", component: TimerIsland }, OWNER);

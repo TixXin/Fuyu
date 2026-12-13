@@ -16,18 +16,13 @@ export function mockReminders() {
   return {
     hold: (held: boolean) => show({ ...state, held }),
     answer: async (command: string, payload: unknown): Promise<unknown> => {
-      const args = (payload ?? {}) as { reminder: QueuedReminder; source: string; reminders: QueuedReminder[]; id: string; action: ReminderAction };
+      const args = (payload ?? {}) as { reminder: QueuedReminder; id: string; action: ReminderAction };
       switch (command) {
         case "get_island_reminders":
           return state;
         case "push_island_reminder":
           await show({ ...state, reminders: place(state.reminders, args.reminder) });
           return null;
-        case "replace_island_reminders": {
-          const kept = state.reminders.filter((entry) => entry.source !== args.source || args.reminders.some((wanted) => wanted.id === entry.id));
-          await show({ ...state, reminders: args.reminders.reduce(place, kept) });
-          return null;
-        }
         case "act_on_island_reminder": {
           if (!state.reminders.some((entry) => entry.id === args.id)) return false;
           await show({ ...state, reminders: state.reminders.filter((entry) => entry.id !== args.id) });

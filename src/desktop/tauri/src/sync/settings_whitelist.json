@@ -422,6 +422,7 @@
     "fuyu-todo-prefs": "sync",
     "fuyu-battery-prefs": "sync",
     "fuyu-clock-prefs": "sync",
+    "fuyu-break-reminders": "local",
     "fuyu-market-plugins": "byId",
     "fuyu-actions": "byId",
     "fuyu-plugin-storage": "byId"

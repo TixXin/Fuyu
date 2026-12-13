@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Presence } from "./breakReminders";
+import type { BreakProgress } from "./breakReminders";
 import type { IslandReminders, QueuedReminder, ReminderAction } from "./reminderQueue";
 import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
@@ -11,12 +11,12 @@ export const TIMER_SHORTCUT_STATUS_EVENT = "timer-shortcut-status";
 
 export type TimerShortcutProblem = "invalid" | "taken";
 
-export async function readPresence(): Promise<Presence> {
-  const [idleSeconds, locked] = await Promise.all([
-    invoke<number | null>("get_user_idle_seconds"),
-    invoke<boolean>("is_session_locked"),
-  ]);
-  return { idleSeconds, locked };
+export function getBreakProgress(): Promise<BreakProgress | null> {
+  return invoke<BreakProgress | null>("get_break_progress");
+}
+
+export function resetBreakProgress(id: string): Promise<void> {
+  return invoke<void>("reset_break_progress", { id });
 }
 
 export function getIslandReminders(): Promise<IslandReminders | null> {
@@ -25,10 +25,6 @@ export function getIslandReminders(): Promise<IslandReminders | null> {
 
 export function pushReminder(reminder: QueuedReminder): Promise<void> {
   return invoke<void>("push_island_reminder", { reminder });
-}
-
-export function replaceReminders(source: string, reminders: readonly QueuedReminder[]): Promise<void> {
-  return invoke<void>("replace_island_reminders", { source, reminders });
 }
 
 export function actOnIslandReminder(id: string, action: ReminderAction): Promise<boolean> {

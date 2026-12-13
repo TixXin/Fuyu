@@ -56,7 +56,7 @@ impl Outlet {
     }
 
     fn view(&self, world: World, now: i64) -> IslandReminders {
-        let reminders = self.queue.shown().to_vec();
+        let reminders: Vec<Reminder> = self.queue.shown().iter().filter(|reminder| !reminder.drawn_by_island()).cloned().collect();
         IslandReminders { held: !reminders.is_empty() && (world.covered || self.paused(now)), reminders }
     }
 

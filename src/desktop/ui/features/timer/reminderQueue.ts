@@ -20,15 +20,10 @@ export function queuedReminder({ onComplete, onSnooze, onDismiss: _onDismiss, ..
 }
 
 export function createReminderHandlers() {
-  const kept = new Map<string, ReminderHandlers & { source: string }>();
+  const kept = new Map<string, ReminderHandlers>();
   return {
-    keep({ id, source, onComplete, onSnooze, onDismiss }: IslandReminder) {
-      kept.set(id, { source, onComplete, onSnooze, onDismiss });
-    },
-    dropSource(source: string, wanted: readonly IslandReminder[]) {
-      for (const [id, entry] of kept) {
-        if (entry.source === source && !wanted.some((reminder) => reminder.id === id)) kept.delete(id);
-      }
+    keep({ id, onComplete, onSnooze, onDismiss }: IslandReminder) {
+      kept.set(id, { onComplete, onSnooze, onDismiss });
     },
     completes: (id: string) => kept.get(id)?.onComplete !== undefined,
     run(id: string, action: ReminderAction) {

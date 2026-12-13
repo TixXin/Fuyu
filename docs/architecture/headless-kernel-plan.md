@@ -90,6 +90,7 @@ last_reviewed: 2026-12-13
 |---|---|
 | Rust 里发提醒 | `kernel::outlet::push(Reminder { … })`；一个来源的提醒整批换用 `replace_source`。岛在不在、暂停、全屏、游戏勿扰都不用自己判断 |
 | 内置插件在宿主里发提醒 | 照旧用 `reminders/v1` 的 `push` |
+| 岛上已经有专门的提示条（计时到点、番茄钟） | 提醒的 `source` 以 `@` 开头：岛开着时不重复显示，岛关着时变成系统通知 |
 | 放提示音 | 宿主里 `ctx.rust.call("sounds.play", { name })`，Rust 里 `platform::sound::play`。暂停提醒时 `sounds.play` 不响 |
 | 用户点了完成、稍后、跳过 | 现在由岛页面按提醒的 `id` 执行（事件 `island-reminder-action`）。把触发搬进内核的任务（`.4`–`.6`）同时在 `shell.rs` 的 `act` 里接上自己的处理，岛关着时「完成」才会真的勾掉待办 |
 

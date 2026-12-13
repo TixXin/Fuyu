@@ -12,7 +12,7 @@ pub(crate) const CALENDAR_EVE_KEY: &str = "fuyu-calendar-eve-reminded";
 pub(crate) const INTEGRATION_HEALTH_DISMISSED_KEY: &str = "fuyu-integration-health-dismissed";
 pub(crate) const TODO_PREFS_KEY: &str = "fuyu-todo-prefs";
 pub(crate) const TODO_SAVE_DIRECTORY_KEY: &str = "fuyu-save-directory";
-const KEPT: [&str; 8] = [
+const KEPT: &[&str] = &[
     LOCALE_KEY,
     BackgroundSettings::KEY,
     NOTICE_MUTES_KEY,
@@ -21,6 +21,7 @@ const KEPT: [&str; 8] = [
     INTEGRATION_HEALTH_DISMISSED_KEY,
     TODO_PREFS_KEY,
     TODO_SAVE_DIRECTORY_KEY,
+    crate::timer::BREAK_REMINDERS_KEY,
 ];
 
 pub(crate) trait Stored: Default + Serialize + DeserializeOwned {

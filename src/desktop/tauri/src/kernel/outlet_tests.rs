@@ -78,3 +78,12 @@ fn a_snoozed_toast_comes_back_as_a_new_one() {
     assert_eq!(snoozed.wait, Some(Duration::from_secs(60)));
     assert_eq!(outlet.step(CLOSED, SNOOZE_MS).toasts, [ToastChange::Show(reminder("a", "todos"))]);
 }
+
+#[test]
+fn what_the_island_draws_itself_only_becomes_a_toast_while_it_is_closed() {
+    let mut outlet = Outlet::default();
+    outlet.queue.push(reminder("timer:1", "@timer"));
+    assert_eq!(outlet.step(ISLAND, 0).publish, Some(IslandReminders::default()));
+    assert_eq!(outlet.step(CLOSED, 0).toasts, [ToastChange::Show(reminder("timer:1", "@timer"))]);
+    assert_eq!(outlet.step(ISLAND, 0).toasts, [ToastChange::Close("timer:1".into())]);
+}

@@ -27,6 +27,9 @@ impl EventSink for AppEvents {
             Target::Window(label) => {
                 let _ = self.0.emit_to(label, name, payload);
             }
+            Target::Everywhere => {
+                let _ = self.0.emit(name, payload);
+            }
             Target::PluginHost => crate::plugin_kernel::emit_to_host(name, payload),
         }
     }
@@ -81,6 +84,7 @@ impl Desk for Desktop {
 fn act(id: &str, action: ReminderAction) -> bool {
     let acted = outlet::act(id, action);
     if acted {
+        crate::timer::reminder_acted(id, action);
         super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
     }
     acted
@@ -106,11 +110,6 @@ pub async fn get_island_reminders(window: WebviewWindow) -> IslandReminders {
 #[tauri::command]
 pub async fn push_island_reminder(reminder: Reminder) {
     outlet::push(reminder);
-}
-
-#[tauri::command]
-pub async fn replace_island_reminders(source: String, reminders: Vec<Reminder>) {
-    outlet::replace_source(&source, reminders);
 }
 
 #[tauri::command]
@@ -151,6 +150,7 @@ pub(crate) fn init(app: &AppHandle) {
     let handle = app.clone();
     kernel.on_locale(move |_| {
         crate::plugin_kernel::notify_locale_changed();
+        crate::timer::refresh();
         let app = handle.clone();
         let shown = handle.run_on_main_thread(move || {
             #[cfg(target_os = "macos")]

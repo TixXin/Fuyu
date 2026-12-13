@@ -118,6 +118,7 @@ export const RUST_METHODS = Object.freeze([
   "systemControl.topMemoryApps",
   "systemControl.trimMemoryApps",
   "systemControl.watch",
+  "timers.ringing",
   "todos.add",
   "todos.days",
   "todos.list",

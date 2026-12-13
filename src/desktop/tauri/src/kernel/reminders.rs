@@ -39,6 +39,12 @@ pub(crate) struct Reminder {
     pub(crate) owner_snoozes: bool,
 }
 
+impl Reminder {
+    pub(crate) fn drawn_by_island(&self) -> bool {
+        self.source.starts_with('@')
+    }
+}
+
 fn snoozable_by_default() -> bool {
     true
 }
