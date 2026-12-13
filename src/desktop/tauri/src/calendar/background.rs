@@ -465,8 +465,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let raw_settings = serde_json::json!({
-            "fuyu-calendar-eve-reminded": "\"2026-10-01\"",
-            "fuyu-integration-health-dismissed": "{\"calendar:c1\":\"sig1\",\"mail:m1\":\"sig2\"}"
+            "app": "fuyu",
+            "version": 1,
+            "keys": {
+                "fuyu-calendar-eve-reminded": "\"2026-10-01\"",
+                "fuyu-integration-health-dismissed": "{\"calendar:c1\":\"sig1\",\"mail:m1\":\"sig2\"}"
+            }
         })
         .to_string();
         let settings = Settings::parse(&raw_settings);
