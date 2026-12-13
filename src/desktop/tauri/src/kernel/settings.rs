@@ -7,7 +7,17 @@ use super::background::BackgroundSettings;
 
 pub(crate) const LOCALE_KEY: &str = "fuyu-locale";
 pub(crate) const NOTICE_MUTES_KEY: &str = "fuyu-plugin-notice-mutes";
-const KEPT: [&str; 3] = [LOCALE_KEY, BackgroundSettings::KEY, NOTICE_MUTES_KEY];
+pub(crate) const CALENDAR_PREFS_KEY: &str = "fuyu-calendar-prefs";
+pub(crate) const CALENDAR_EVE_KEY: &str = "fuyu-calendar-eve-reminded";
+pub(crate) const INTEGRATION_HEALTH_DISMISSED_KEY: &str = "fuyu-integration-health-dismissed";
+const KEPT: [&str; 6] = [
+    LOCALE_KEY,
+    BackgroundSettings::KEY,
+    NOTICE_MUTES_KEY,
+    CALENDAR_PREFS_KEY,
+    CALENDAR_EVE_KEY,
+    INTEGRATION_HEALTH_DISMISSED_KEY,
+];
 
 pub(crate) trait Stored: Default + Serialize + DeserializeOwned {
     const KEY: &'static str;

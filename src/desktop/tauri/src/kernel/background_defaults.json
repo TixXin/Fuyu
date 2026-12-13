@@ -15,6 +15,7 @@
   "agentKeepAwake": false,
   "agentKeepAwakeDisplay": false,
   "calendarRemindMinutes": 10,
+  "calendarShowTitle": true,
   "carryOverIncompleteTodos": false,
   "messageNotice": "banner",
   "gameModeApps": [],
