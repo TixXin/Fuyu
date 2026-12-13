@@ -1,3 +1,4 @@
+import { pushEn } from "./pushEn.ts";
 import { approvalsEn } from "./approvalsEn.ts";
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
@@ -355,4 +356,5 @@ export const en: Record<TextKey, string> = {
   ...auditFixEn,
   ...sessionPolishEn,
   ...voiceEn,
+  ...pushEn,
 };

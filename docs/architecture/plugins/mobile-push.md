@@ -132,6 +132,18 @@ const envelope = await sealPush({ key, desktopId: identity.id, deviceId: device.
 
 手机怎样把推送令牌登记给电脑、电脑怎样经网关发出去，见下文「服务端：登记、唤醒与网关」。令牌只交给自己配对的电脑和推送网关；推送密钥（`.p8`、FCM 服务账号）只从服务器环境变量读。
 
+## 手机端怎么接（E113.19.7）
+
+代码在 `src/mobile/src/push/`，页面是 `app/notifications.tsx`（设置）和 `app/push.tsx`（点通知落地），说明卡是 `src/ui/notifications/PermissionPrompt.tsx`。网页版没有原生模块，整套不启动、设置里也不显示入口。
+
+- **打开**：不在启动时弹系统框。配好第一台电脑、App 里第一次看到待批审批后，在首页、审批、待办页底部出一张说明卡；点「打开提醒」才请求系统权限，点「以后再说」后不再自动弹（设置页里随时能开）。系统权限被拒绝过的，设置页给「去系统设置打开」。
+- **登记**（`registrar.ts`）：拿到系统令牌后对每台在线的电脑调 `push.register`，开发包（`__DEV__`）填 `environment: "sandbox"`。令牌变了、每次重新连上、某一类开关改了、距过期不到 7 天时重新登记；失败的按 30 秒、2 分钟、10 分钟重试，一台失败不影响别的。`NO_GATEWAY`、`UNKNOWN_METHOD`（老电脑）、`GATEWAY_REJECTED` 在设置里分别说明原因和怎么办。关掉提醒时对在线的电脑调 `push.unregister`；取消配对走现有的 `device.unpair`，电脑在那里作废这台手机的登记；关提醒时不在线的电脑记在 `pendingUnregister`，下次连上先退登记。
+- **前后台**：App 回到前台报 `push.presence {foreground: true}`，进入 `background`（不是 `inactive`）时立即对每台在线电脑报 `false`，不等响应。电脑收到 `false` 或连接断开时，会补发审批到达那一刻因为 App 在前台而没发的提醒（电脑端 `pushNotifier.backfill`）。
+- **收到**：App 在前台时 `setNotificationHandler` 不弹系统通知。点通知打开 `fuyu:///push?desktopId=…&screen=…&…`（iOS 经 `useLastNotificationResponse` 拿到 `userInfo.body`，安卓是原生写进去的链接），`/push` 只做导航：参数逐项校验（电脑 id、`screen` 只认 `approval` / `session` / `home`、审批号只认数字、会话和来源有字符集和长度限制），不认识的回首页；审批要等电脑连上（最多 8 秒）再问一次 `approvals.list`，还在就去审批页，不在了就去审批页并说「已经处理过了」，连不上就说连不上。链接**不会**批准、拒绝或发送任何东西。
+- **清理**：App 回到前台、审批列表变化后，按各电脑最新的待批列表，把锁屏上已经处理掉的审批通知和「已处理」的替换通知清掉，角标设成真实待批数（没有就清零）。安卓列不出别家发的通知，只有所有电脑都在线且没有待批时才清空全部。
+- **保持连接**（只在带原生服务的安卓上出现，默认关）：开关打开且至少配对了一台电脑时，在 App 前台启动 `FuyuKeepAliveService`（`connectedDevice` 前台服务），JS 里 `FuyuKeepAlive` 无头任务永不结束以保住定时器，连接照常重连；App 不在前台时有新审批就用本机通知提醒。关开关或取消配对最后一台电脑时停服务。
+- **去重**：见上文「手机收到以后」第 3 步，按时间记 24 小时、最多 512 条。
+
 ## 服务端：登记、唤醒与网关（E113.19.3）
 
 电脑端在手机桥（`plugins/v3/official/mobile-bridge/src/push*.ts`）和 `packages/mobile-client/src/pushWake.mjs`，网关在 `packages/mobile-relay/src/push*.mjs`、`apns.mjs`、`fcm.mjs`，自托管怎么配见 [中继 README](../../../packages/mobile-relay/README.md)「推送网关」。

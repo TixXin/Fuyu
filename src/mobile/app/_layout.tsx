@@ -7,14 +7,23 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { connection } from "../src/core/connection.ts";
 import { watchNetwork } from "../src/core/network.ts";
 import { startSendQueue } from "../src/core/sendQueue.ts";
+import { pushController } from "../src/push/index.ts";
+import { registerKeepAliveTask } from "../src/push/keepAlive.ts";
+import { installForegroundHandler } from "../src/push/system.ts";
+import { useNotificationTaps } from "../src/push/useNotificationTaps.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
+import { PermissionPrompt } from "../src/ui/notifications/PermissionPrompt.tsx";
+
+installForegroundHandler();
+registerKeepAliveTask();
 
 export default function RootLayout() {
   const palette = useTheme();
   useDesktopJellySync();
+  useNotificationTaps();
   useEffect(() => {
-    void connection.load();
+    void connection.load().then(() => pushController.start());
     startSendQueue();
     const subscription = AppState.addEventListener("change", (state) => connection.setActive(state === "active"));
     const stopNetwork = watchNetwork((network) => connection.setNetwork(network));
@@ -39,8 +48,11 @@ export default function RootLayout() {
         <Stack.Screen name="audit" />
         <Stack.Screen name="diagnostics" />
         <Stack.Screen name="self-host" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="push" />
         <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: "#000000" } }} />
       </Stack>
+      <PermissionPrompt />
     </SafeAreaProvider>
   );
 }

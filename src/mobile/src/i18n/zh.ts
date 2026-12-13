@@ -1,3 +1,4 @@
+import { pushZh } from "./pushZh.ts";
 import { approvalsZh } from "./approvalsZh.ts";
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
@@ -354,6 +355,7 @@ export const zh = {
   ...auditFixZh,
   ...sessionPolishZh,
   ...voiceZh,
+  ...pushZh,
 };
 
 export type TextKey = keyof typeof zh;
