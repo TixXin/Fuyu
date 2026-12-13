@@ -134,6 +134,10 @@ export class MobileClient {
       };
       ws.onmessage = (event) => {
         const message = parse(event.data);
+        if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string" && message.code !== "PEER_NOT_FOUND") {
+          done(new HandshakeError(message.code, message.code));
+          return;
+        }
         if (hello && link.kind === "relay" && message?.type === "peer-joined" && message.deviceId === this.desktop.id) {
           ws.send(hello);
           return;
@@ -166,6 +170,12 @@ export class MobileClient {
       if (link.kind === "relay" && desktopGone(message, this.desktop.id)) {
         link.ws.onclose = null;
         this.dropLink(new RpcError("DISCONNECTED", "desktop left the relay"));
+        link.ws.close();
+        return;
+      }
+      if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string" && message.code !== "PEER_NOT_FOUND") {
+        link.ws.onclose = null;
+        this.dropLink(new RpcError(message.code, message.code));
         link.ws.close();
         return;
       }

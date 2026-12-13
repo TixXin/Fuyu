@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { connection } from "../../core/connection.ts";
+import { pickRelayError, relayErrorNotice } from "../../core/selfHost.ts";
 import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useConnection } from "../../core/useConnection.ts";
 import { useFleetRpc } from "../../core/useFleetRpc.ts";
@@ -101,6 +102,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     const totalLoaded = computers.reduce((sum, item) => sum + (fleet.byDesktop[item.id]?.sessions?.length ?? 0), 0);
     const multiState = resolveMultiHomeState({ computers, hasAnySessions: totalLoaded > 0 });
     const multiBanner = resolveMultiOfflineBanner(computers);
+    const multiRelay = multiBanner.kind === "offline" && multiBanner.revokedCount === 0 ? relayErrorNotice(pickRelayError(computers)) : null;
     if (multiState.kind === "all-offline") {
       return (
         <ScrollView
@@ -126,8 +128,8 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
           ) : (
             <StateNotice
               kind="offline"
-              title={t("multiAllOfflineTitle")}
-              body={multiBanner.kind === "offline" && multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineBody")}
+              title={multiRelay ? t(multiRelay.titleKey) : t("multiAllOfflineTitle")}
+              body={multiRelay ? t(multiRelay.bodyKey) : multiBanner.kind === "offline" && multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineBody")}
               action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
               secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
             />
@@ -177,8 +179,8 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
             <StateNotice
               compact
               kind="offline"
-              title={t("multiAllOfflineTitle")}
-              body={multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineCachedBody")}
+              title={multiRelay ? t(multiRelay.titleKey) : t("multiAllOfflineTitle")}
+              body={multiRelay ? t(multiRelay.bodyKey) : multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineCachedBody")}
               action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
               secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
             />
@@ -194,6 +196,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
         groups={searchingEmpty ? [] : groups}
         header={multiHeader}
         hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
+        hidePerSectionRelay={Boolean(multiRelay)}
         onRepair={openPair}
         emptyComponent={
           searchingEmpty ? (

@@ -11,6 +11,7 @@ import { auditFixEn } from "./auditFixEn.ts";
 import { sessionPolishEn } from "./sessionPolishEn.ts";
 import { voiceEn } from "./voiceEn.ts";
 import { demoEn } from "./demoEn.ts";
+import { a11yEn } from "./a11yEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -218,9 +219,9 @@ export const en: Record<TextKey, string> = {
   modeSelfHostHint: "Go through a relay you run yourself",
   modeHosted: "Fuyu hosted",
   modeHostedHint: "Passes through Fuyu's servers; the content is end-to-end encrypted and the servers cannot read it",
-  relayErrBusy: "The server is busy right now, please try again soon. Local network links are not affected.",
-  relayErrLimit: "Too many connection attempts or too many connections from this device. Wait a moment and try again.",
-  relayErrIdle: "The connection was put away after sitting idle. Opening the app reconnects it.",
+  relayErrBusy: "The relay server is at capacity. Tap Reconnect in a moment, or join the same Wi‑Fi as your computer for a direct link.",
+  relayErrLimit: "Too many requests from this network or device right now. Wait a moment and tap Reconnect, or use the same Wi‑Fi as your computer.",
+  relayErrIdle: "The relay closed this link after a long idle period. Tap Reconnect to bring it back.",
   selfHostHelp: "Tap the setup guide button below to set up your own relay server, then enter the same address here and in Phone remote on your computer. Everything stays end-to-end encrypted; the server never sees your content.",
   selfHostUrl: "Server address",
   selfHostCode: "Access code",
@@ -362,4 +363,5 @@ export const en: Record<TextKey, string> = {
   ...voiceEn,
   ...pushEn,
   ...demoEn,
+  ...a11yEn,
 };

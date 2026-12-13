@@ -11,6 +11,7 @@ import { auditFixZh } from "./auditFixZh.ts";
 import { sessionPolishZh } from "./sessionPolishZh.ts";
 import { voiceZh } from "./voiceZh.ts";
 import { demoZh } from "./demoZh.ts";
+import { a11yZh } from "./a11yZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -217,9 +218,9 @@ export const zh = {
   modeSelfHostHint: "走你自己部署的中继",
   modeHosted: "官方托管",
   modeHostedHint: "经过浮屿官方服务器转发，内容端到端加密，服务器看不到",
-  relayErrBusy: "服务器现在人多，请稍后再试。局域网连接不受影响。",
-  relayErrLimit: "连接太频繁或这台设备连得太多，请稍等一会儿再试。",
-  relayErrIdle: "这台电脑的连接因长时间没动静被收起，打开 App 会自动重连。",
+  relayErrBusy: "服务器连接已满，请稍后再点重连；和电脑连同一个 Wi‑Fi 会自动走局域网，不受影响。",
+  relayErrLimit: "刚才重连太快或当前网络请求过多，请等一会儿再点重连；同一 Wi‑Fi 下会自动走局域网。",
+  relayErrIdle: "长时间没操作，转发服务器暂时收起了这条连接。点「现在重连」即可恢复。",
   selfHostHelp: "点下面的「查看架设说明」，照着架一台你自己的中继服务器，把同一个地址填进电脑「手机远控」和这里。手机和电脑之间全程端到端加密，服务器看不到任何内容。",
   selfHostUrl: "服务器地址",
   selfHostCode: "接入码",
@@ -361,6 +362,7 @@ export const zh = {
   ...voiceZh,
   ...pushZh,
   ...demoZh,
+  ...a11yZh,
 };
 
 export type TextKey = keyof typeof zh;

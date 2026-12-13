@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { connection } from "../../core/connection.ts";
+import { relayErrorNotice } from "../../core/selfHost.ts";
 import { linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
@@ -20,16 +22,18 @@ type Props = {
   refreshing: boolean;
   onRefresh: () => void;
   hidePerSectionRevoked?: boolean;
+  hidePerSectionRelay?: boolean;
   onRepair?: () => void;
   renderRow: (item: SessionEntry, group: ComputerGroup<SessionEntry>) => ReactElement;
 };
 
-function ComputerHeader({ palette, group, showRevokedCard, onRepair }: { palette: Palette; group: ComputerGroup<SessionEntry>; showRevokedCard: boolean; onRepair?: () => void }) {
+function ComputerHeader({ palette, group, showRevokedCard, showRelayCard, onRepair }: { palette: Palette; group: ComputerGroup<SessionEntry>; showRevokedCard: boolean; showRelayCard: boolean; onRepair?: () => void }) {
   const t = useText();
   const ago = useAgo();
   const { computer } = group;
   const connecting = computer.state === "connecting";
   const revoked = !group.live && !connecting && isRevokedError(computer.error);
+  const relayNotice = !group.live && !connecting && !revoked ? relayErrorNotice(computer.error) : null;
   const dot = group.live ? palette.success : connecting ? palette.wait : palette.danger;
   const status = group.live
     ? t(linkKey(computer.link))
@@ -64,12 +68,22 @@ function ComputerHeader({ palette, group, showRevokedCard, onRepair }: { palette
             action={onRepair ? { label: t("homeRepairAction"), onPress: onRepair } : undefined}
           />
         </View>
+      ) : relayNotice && showRelayCard ? (
+        <View style={styles.noticeFooter}>
+          <StateNotice
+            compact
+            kind="offline"
+            title={t(relayNotice.titleKey)}
+            body={t(relayNotice.bodyKey)}
+            action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect(computer.id) }}
+          />
+        </View>
       ) : null}
     </View>
   );
 }
 
-export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, onRepair, renderRow }: Props) {
+export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, hidePerSectionRelay = false, onRepair, renderRow }: Props) {
   const t = useText();
   const sections = groups.map((group) => ({ key: group.computer.id, group, data: group.sessions }));
   return (
@@ -82,7 +96,7 @@ export function ComputerSections({ palette, groups, header, emptyComponent, fail
       ListHeaderComponent={header}
       ListEmptyComponent={emptyComponent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.textMuted} />}
-      renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} showRevokedCard={!hidePerSectionRevoked} onRepair={onRepair} />}
+      renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} showRevokedCard={!hidePerSectionRevoked} showRelayCard={!hidePerSectionRelay} onRepair={onRepair} />}
       renderSectionFooter={({ section }) => {
         const { group } = section;
         const revoked = !group.live && group.computer.state !== "connecting" && isRevokedError(group.computer.error);

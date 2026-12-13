@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../src/core/connection.ts";
+import { relayErrorNotice } from "../src/core/selfHost.ts";
 import { BUILTINS, findSurface, isBuiltin } from "../src/core/surfaces.ts";
 import { linkKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
@@ -45,6 +46,7 @@ export default function ComputerScreen() {
   const [clip, media, system, timers, files, actions, desktop] = (["clipboard", "media", "system", "timers", "files", "actions", "desktop"] as const).map(find);
   const plugins = (surfaces ?? []).filter((item) => !isBuiltin(item.plugin));
   const link = online ? t(linkKey(snap.link)) : connecting ? t("homeConnecting") : t("pairedOffline");
+  const relayNotice = !online && !connecting ? relayErrorNotice(snap.error) : null;
   const view = resolveComputerViewState({ online, connecting, surfaces, error, timedOut, about });
   const retry = () => void reload();
   const reconnect = () => void connection.reconnect();
@@ -77,8 +79,8 @@ export default function ComputerScreen() {
       return (
         <StateNotice
           kind="offline"
-          title={t("pcOfflineTitle")}
-          body={t("pcOfflineBody")}
+          title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
+          body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineBody")}
           action={{ label: t("stateReconnect"), onPress: reconnect }}
         />
       );
@@ -109,8 +111,8 @@ export default function ComputerScreen() {
             <StateNotice
               compact
               kind="offline"
-              title={t("pcOfflineTitle")}
-              body={t("pcOfflineBanner")}
+              title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
+              body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineBanner")}
               action={{ label: t("stateReconnect"), onPress: reconnect }}
             />
           ) : null}
