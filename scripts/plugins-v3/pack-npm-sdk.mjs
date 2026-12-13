@@ -285,6 +285,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
       { out: "host", in: "./src/host/index.mjs" },
       { out: "testing", in: "./src/testing/index.mjs" },
       { out: "host-main", in: "./src/host/main.mjs" },
+      { out: "worker-child", in: "./src/host/worker-child.mjs" },
       { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
       { out: "client-only", in: "./src/host/client-only.mjs" },
       { out: "hmr", in: "@cordisjs/hmr" },
