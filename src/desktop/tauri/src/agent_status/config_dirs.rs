@@ -1,7 +1,6 @@
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-#[allow(unused_imports)]
-pub use fuyu_kernel::agent_status::config_dirs::{AgentConfigDirEntry, ConfigDirSource};
+pub use fuyu_kernel::agent_status::config_dirs::AgentConfigDirEntry;
 
 use crate::user_error::UserError;
 

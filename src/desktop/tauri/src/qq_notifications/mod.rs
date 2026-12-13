@@ -24,8 +24,6 @@ use fuyu_kernel::qq_notifications::{
     history::NotificationBuffer, notification_diagnostics, MonitorState, NotificationEvent, NotificationSnapshot,
     NotificationStatus, QQNotification,
 };
-#[allow(unused_imports)]
-use fuyu_kernel::qq_notifications::{from_toast_item, is_diagnostic};
 
 const EVENT_NAME: &str = "qq-notifications-changed";
 

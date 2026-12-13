@@ -2,8 +2,7 @@ use plugin_base::{host_service, ServeError};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::transcript::{
-    ResultDetail, ToolEdit, ToolOutput, TranscriptBlock, TranscriptMessage, TranscriptTail, TranscriptWatch,
-    TranscriptWatchEntry,
+    ToolOutput, TranscriptTail, TranscriptWatch, TranscriptWatchEntry,
 };
 use fuyu_kernel::agent_status::transcript::{
     on_connection_gone, set_subscriptions, tail_before_in, tail_in, tool_output_in,

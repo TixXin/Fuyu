@@ -133,15 +133,13 @@ fn add(
     Ok(ShellSubscription { id })
 }
 
-#[allow(dead_code)]
-pub(crate) fn subscribe(
+fn subscribe(
     matcher: ShellMatcher,
     callback: impl Fn(ReminderSignal) + Send + Sync + 'static,
 ) -> Result<ShellSubscription, String> {
     subscribe_typed(matcher, callback).map_err(|error| error.to_string())
 }
 
-#[allow(dead_code)]
 pub(crate) fn subscribe_executables(
     names: &[&str],
     callback: impl Fn(ReminderSignal) + Send + Sync + 'static,
@@ -149,8 +147,8 @@ pub(crate) fn subscribe_executables(
     subscribe(ShellMatcher::file_names(names), callback)
 }
 
-#[allow(dead_code)]
-pub(crate) fn is_running() -> bool {
+#[cfg(test)]
+pub(super) fn is_running() -> bool {
     hub()
         .runtime
         .lock()

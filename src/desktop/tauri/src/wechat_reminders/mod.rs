@@ -35,10 +35,7 @@ use std::time::Instant;
 use windows::Win32::Foundation::HWND;
 
 #[allow(unused_imports)]
-pub(crate) use shell_hub::{
-    is_running as is_shell_attention_running, subscribe as subscribe_shell_attention,
-    subscribe_executables as subscribe_executable_attention, ShellSubscription,
-};
+pub(crate) use shell_hub::{subscribe_executables as subscribe_executable_attention, ShellSubscription};
 #[allow(unused_imports)]
 pub(crate) use source::{ReminderSignal, ShellMatcher};
 

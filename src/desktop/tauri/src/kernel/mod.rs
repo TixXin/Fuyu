@@ -61,11 +61,6 @@ pub(crate) fn plugin_notices_muted(plugin_id: &str) -> bool {
     settings().list(NOTICE_MUTES_KEY).iter().any(|muted| muted == plugin_id)
 }
 
-#[allow(dead_code)]
-pub(crate) fn carry_over_incomplete_todos() -> bool {
-    settings().read::<background::BackgroundSettings>().carry_over_incomplete_todos
-}
-
 pub(crate) fn settings_saved(text: &str) -> Option<Change> {
     settings::try_global()?.replace_settings(Settings::parse(text))
 }

@@ -15,12 +15,10 @@ mod service;
 mod shortcut;
 mod worker;
 
-#[allow(unused_imports)]
-pub use migration::{LocalTodoKeys, TodosSnapshot};
+pub use migration::LocalTodoKeys;
 pub use model::TodosData;
 pub use recurrence::HolidayMark;
-#[allow(unused_imports)]
-pub use rollover::{RolloverTodosRequest, RolloverTodosResult};
+pub use rollover::RolloverTodosRequest;
 #[allow(unused_imports)]
 pub use service::{AppliedTodosChange, TodosChange};
 pub(crate) use service::{

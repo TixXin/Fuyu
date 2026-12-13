@@ -69,8 +69,6 @@ enum StartupSource {
 #[derive(Clone, Copy, Debug)]
 struct ActiveStartup {
     mode: GpuMode,
-    #[allow(dead_code)]
-    source: StartupSource,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -214,8 +212,8 @@ pub(crate) fn apply_startup_args(identifier: &str) {
     let home = crate::home_dir::current().map(Path::to_path_buf);
     let mut config = home.as_deref().map(load_config).unwrap_or_default();
     let env_mode = std::env::var(ENV_GPU_MODE).ok();
-    let (mode, source) = resolve_startup_mode(config.mode, env_mode.as_deref(), std::env::args_os());
-    let _ = ACTIVE.set(ActiveStartup { mode, source });
+    let (mode, _) = resolve_startup_mode(config.mode, env_mode.as_deref(), std::env::args_os());
+    let _ = ACTIVE.set(ActiveStartup { mode });
 
     #[cfg(windows)]
     {

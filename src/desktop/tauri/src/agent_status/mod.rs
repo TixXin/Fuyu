@@ -23,23 +23,18 @@ use tauri::{AppHandle, Manager};
 pub use fuyu_kernel::agent_status::{AgentHooksInstallResult, AgentHooksUninstallResult};
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::{
-    antigravity, claude_code, claude_desktop, claude_desktop_dir, cleanup_for_app_uninstall,
-    clear_external_owner, clear_external_status, codex_oauth_usage, codex_usage, cost, cursor, dsh,
-    editor_extension, external, focus, harness, hooks_state, host_icon, may_auto_change_hooks,
-    may_change_hook_files, notifications, parse_timestamp_ms, push_detail, read_agent_hooks_state,
-    read_agent_hooks_state_in, read_agent_status_in, remote_fetch, remote_hosts, remote_sessions,
-    restore_hooks_after_reinstall, session_host, session_memory, session_process, session_records,
-    session_scan, sessions, snapshot, subagents, title, tmux, wezterm, window_focus, workbuddy,
-    PLUGIN_ID,
+    antigravity, claude_code, cleanup_for_app_uninstall, clear_external_owner, clear_external_status,
+    codex_oauth_usage, codex_usage, cost, cursor, editor_extension, external, focus, harness, hooks_state, host_icon,
+    may_auto_change_hooks, may_change_hook_files, notifications, parse_timestamp_ms, push_detail,
+    read_agent_hooks_state, read_agent_hooks_state_in, read_agent_status_in, remote_hosts, remote_sessions,
+    report_external_status, restore_hooks_after_reinstall, session_scan, sessions, snapshot, subagents, title,
+    wezterm, PLUGIN_ID,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::{
-    codex_threads, markers, report_external_status, session_files, third_party, tool_call,
-    AGENT_STATUS_FILE_NAME,
+    codex_threads, markers, session_files, third_party, tool_call, AGENT_STATUS_FILE_NAME,
 };
-#[cfg(not(test))]
-pub(crate) use fuyu_kernel::agent_status::report_external_status;
 
 use crate::system::windows_home_dir;
 use hooks_state::AgentHooksState;

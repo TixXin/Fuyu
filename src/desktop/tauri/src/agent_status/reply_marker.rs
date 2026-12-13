@@ -1,7 +1,6 @@
 use tauri::{AppHandle, Manager};
 
-#[allow(unused_imports)]
-pub use fuyu_kernel::agent_status::reply_marker::{PromptFile, ReplyMarkerState};
+pub use fuyu_kernel::agent_status::reply_marker::ReplyMarkerState;
 pub(crate) use fuyu_kernel::agent_status::reply_marker::upgrade_installed;
 
 #[tauri::command]

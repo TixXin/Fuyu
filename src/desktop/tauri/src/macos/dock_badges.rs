@@ -414,7 +414,6 @@ pub(crate) fn open_app(bundle_id: &str) -> Result<(), String> {
     }
 }
 
-#[allow(dead_code)]
 pub(crate) fn open_candidates(bundle_ids: &[&str]) -> Result<(), String> {
     let chosen = bundle_ids
         .iter()

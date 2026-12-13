@@ -7,10 +7,9 @@ use tauri::{AppHandle, Manager};
 pub use fuyu_kernel::settings_file::{SavedSettings, SettingChange};
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::settings_file::{
-    changed_keys, keep_original_in, keys_of, load_for_sync_in, lock, patch_json_key_unlocked, read_file_in,
+    changed_keys, keep_original_in, load_for_sync_in, lock, patch_json_key_unlocked, read_file_in,
     read_key_in, require_mirror_key, store, switches_for_settings, write_key_unlocked, Commit, HostSettingValue,
-    KeyWrite, Switches, SyncedChange, SyncedSettings, DAMAGED_FILE, FILE_NAME, MAX_BYTES, ORIGINAL_DIR,
-    SYNC_APPLIED_EVENT,
+    KeyWrite, Switches, SyncedChange, SyncedSettings, FILE_NAME, MAX_BYTES, SYNC_APPLIED_EVENT,
 };
 
 use crate::{kernel::events::Target, sync::settings_meta};

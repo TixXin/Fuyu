@@ -4,8 +4,7 @@ use plugin_base::{host_service, ServeError};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::host::{
-    AgentFocus, AgentRemoteHosts, AgentReportEntry, AgentSessionEntry, AgentSessions, AgentUsageReport,
-    AgentUsageWindow, AgentUsages, AgentWatch,
+    AgentFocus, AgentRemoteHosts, AgentSessions, AgentUsages, AgentWatch,
 };
 pub(super) use fuyu_kernel::agent_status::host::{local_and_remote, notify_changed};
 use fuyu_kernel::agent_status::host::{
