@@ -276,7 +276,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   trackImportErrors(ctx);
   if (devLog) ctx.effect(() => new DevPerf({ devLog, usage }).install(ctx), "development performance");
   gate.install(ctx);
-  const upgrade = new PluginUpgrade({ dir, pluginConfig, timeoutMs: upgradeTimeoutMs });
+  const upgrade = new PluginUpgrade({ dir, pluginConfig, timeoutMs: upgradeTimeoutMs, persist: !restricted });
   ctx.effect(() => upgrade.install(ctx), "plugin upgrade");
   activation.install(ctx);
   ctx.effect(() => unloading.install(ctx), "idle unload");

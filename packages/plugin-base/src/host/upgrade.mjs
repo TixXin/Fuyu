@@ -39,16 +39,19 @@ function withTimeout(task, timeoutMs, id, fromVersion, toVersion) {
 }
 
 export class PluginUpgrade {
-  constructor({ dir, pluginConfig, timeoutMs = UPGRADE_TIMEOUT_MS }) {
+  constructor({ dir, pluginConfig, timeoutMs = UPGRADE_TIMEOUT_MS, persist = true }) {
     this.file = join(dir, PLUGIN_META_FILE);
     this.pluginConfig = pluginConfig;
     this.timeoutMs = typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : UPGRADE_TIMEOUT_MS;
+    this.persist = persist !== false;
     this.ctx = null;
     this.hooks = new WeakMap();
     this.inFlight = new Map();
+    this.memory = new Map();
   }
 
   readAll() {
+    if (!this.persist) return {};
     try {
       const parsed = JSON.parse(readFileSync(this.file, "utf8"));
       if (isPlainObject(parsed) && isPlainObject(parsed.plugins)) {
@@ -68,17 +71,27 @@ export class PluginUpgrade {
 
   readLastRunVersion(id) {
     if (typeof id !== "string" || !id) return null;
-    return this.readAll()[id]?.lastRunVersion ?? null;
+    return this.readAll()[id]?.lastRunVersion ?? this.memory.get(id) ?? null;
   }
 
   writeLastRunVersion(id, version) {
     if (typeof id !== "string" || !id) return;
-    const plugins = this.readAll();
-    plugins[id] = { lastRunVersion: version, updatedAt: Date.now() };
-    mkdirSync(dirname(this.file), { recursive: true });
-    const temp = `${this.file}.${process.pid}.${++writeSeq}.tmp`;
-    writeFileSync(temp, `${JSON.stringify({ version: META_VERSION, plugins }, null, 2)}\n`);
-    renameSync(temp, this.file);
+    this.memory.set(id, version);
+    if (!this.persist) return;
+    try {
+      const plugins = this.readAll();
+      plugins[id] = { lastRunVersion: version, updatedAt: Date.now() };
+      mkdirSync(dirname(this.file), { recursive: true });
+      const temp = `${this.file}.${process.pid}.${++writeSeq}.tmp`;
+      writeFileSync(temp, `${JSON.stringify({ version: META_VERSION, plugins }, null, 2)}\n`);
+      renameSync(temp, this.file);
+    } catch (error) {
+      if (error?.code === "ERR_ACCESS_DENIED" || error?.code === "EACCES" || error?.code === "EPERM" || error?.code === "EROFS") {
+        this.ctx?.logger("upgrade").warn(`could not persist ${PLUGIN_META_FILE}: ${error.message}`);
+        return;
+      }
+      throw error;
+    }
   }
 
   install(ctx) {
