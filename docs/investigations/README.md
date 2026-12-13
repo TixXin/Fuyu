@@ -17,3 +17,4 @@
 | `meta/` | 文档体检、改名清理、开发版问题清单 |
 | `previews/` | 还在用或还没定的设计预览页（HTML）；设计落地后删，历史里能找回 |
 | `plugin-shots/` | 插件截图生成器和样例，被 `fuyu-plugin shots` 与 `docs/plugins/screenshots.md` 用 |
+| `assets/` | 排查文引用的图片，例如 GPUI 试验里输入法候选框的截图 |
