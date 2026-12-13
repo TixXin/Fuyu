@@ -1,4 +1,5 @@
 pub mod audience;
+pub mod commands;
 pub mod compat;
 pub mod config;
 pub mod decision;

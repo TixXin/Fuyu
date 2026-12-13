@@ -18,6 +18,7 @@ pub mod codex_threads;
 pub mod codex_usage;
 pub mod codex_version;
 pub mod command_flags;
+pub mod commands;
 pub mod config_dirs;
 pub mod context_window;
 pub mod control;

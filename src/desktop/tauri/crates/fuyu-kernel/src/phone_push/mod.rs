@@ -1,3 +1,5 @@
+pub mod commands;
+
 use std::time::Duration;
 
 use fuyu_base::user_error::UserError;
@@ -6,6 +8,44 @@ use serde_json::{json, Value};
 pub const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.bark";
 const DEFAULT_SERVER: &str = "https://api.day.app";
 const MAX_FIELD_CHARS: usize = 300;
+
+pub trait BarkVault: Send + Sync {
+    fn read(&self) -> Result<Option<String>, UserError>;
+    fn write(&self, key: &str) -> Result<(), UserError>;
+    fn delete(&self) -> Result<(), UserError>;
+}
+
+pub struct SystemBarkVault {
+    pub service: String,
+}
+
+impl SystemBarkVault {
+    pub fn new(service: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+        }
+    }
+}
+
+impl Default for SystemBarkVault {
+    fn default() -> Self {
+        Self::new(CREDENTIAL_SERVICE)
+    }
+}
+
+impl BarkVault for SystemBarkVault {
+    fn read(&self) -> Result<Option<String>, UserError> {
+        read_bark_key(&self.service)
+    }
+
+    fn write(&self, key: &str) -> Result<(), UserError> {
+        save_bark_key_in(&self.service, key)
+    }
+
+    fn delete(&self) -> Result<(), UserError> {
+        delete_bark_key_in(&self.service)
+    }
+}
 
 #[cfg(not(test))]
 mod secret_store {
