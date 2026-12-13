@@ -404,7 +404,7 @@ type HostContextExcluded = "host" | "keys" | "slots" | "island" | "inject";
 /**
  * Plugin context for host code (`fuyu.host`). Includes host-side APIs (`dataDir`, `setTimeout`, `setInterval`,
  * `sleep`, `services`, `clients`, `commands`, `config`, `storage`, `http`, `locale`, `windows`, `activities`,
- * `island.open`, `settings`, `tray`, `mcp`, `uri`, `process`, `searchSources`) and omits window-only APIs
+ * `extensions`, `island.open`, `settings`, `tray`, `mcp`, `uri`, `process`, `searchSources`) and omits window-only APIs
  * (`host`, `keys`, `slots`, `island.collapse`).
  */
 export interface HostContext extends Omit<CordisContext, HostContextExcluded> {
@@ -424,6 +424,7 @@ type WindowContextExcluded =
   | "http"
   | "windows"
   | "activities"
+  | "extensions"
   | "tray"
   | "mcp"
   | "uri"

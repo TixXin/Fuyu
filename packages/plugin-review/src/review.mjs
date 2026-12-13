@@ -164,7 +164,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       });
     }
   }
-  for (const field of ["provides", "replaces"]) {
+  for (const field of ["provides", "replaces", "extensionPoints", "contributes"]) {
     const diff = setDiff(base.facts[field], facts[field]);
     for (const item of diff.added) add("yellow", "manifest", `fuyu.${field} 新增`, { file: "package.json", detail: item });
     for (const item of diff.removed) add("yellow", "manifest", `fuyu.${field} 删除`, { file: "package.json", detail: item });
@@ -258,7 +258,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       nodeApis: { all: [...next.modules.keys()].sort(), added: modules.added, removed: modules.removed, declared: facts.nodeApis },
       network: { declared: facts.network, used: [...next.domains.keys()].sort(), added: setDiff(base.domains.keys(), next.domains.keys()).added, undeclared: undeclaredDomains },
       dependencies,
-      manifest: { provides: facts.provides, replaces: facts.replaces, permissions: facts.permissions, experimental: facts.experimental },
+      manifest: { provides: facts.provides, replaces: facts.replaces, extensionPoints: facts.extensionPoints, contributes: facts.contributes, permissions: facts.permissions, experimental: facts.experimental },
       files: lines.files,
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),

@@ -76,6 +76,7 @@ export const APP_INTERFACES = Object.freeze({
   clients: entry("ctx", BASE),
   commands: entry("ctx", BASE),
   config: entry("ctx", BASE),
+  extensions: entry("ctx", NEXT),
   http: entry("ctx", BASE),
   island: entry("ctx", BASE),
   locale: entry("ctx", "0.3.14-beta.3"),

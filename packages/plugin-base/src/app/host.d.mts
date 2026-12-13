@@ -77,10 +77,15 @@ export interface PluginUriRouterHub {
   handle(params: { url: unknown; check?: boolean }): Promise<PluginUriOpenResult>;
 }
 
+export interface PluginExtensionsHub {
+  list(pointName?: string): unknown[];
+}
+
 export interface AppHost {
   settingsOpener: SettingsOpener;
   islandControl: IslandControlHub;
   pluginActivities: PluginActivitiesHub;
+  pluginExtensions: PluginExtensionsHub;
   pluginMcpTools: PluginMcpToolsHub;
   pluginTrayCards: PluginTrayCardsHub;
   pluginUris: PluginUriRouterHub;

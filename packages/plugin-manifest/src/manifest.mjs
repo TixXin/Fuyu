@@ -1,6 +1,7 @@
 import { checkActivation, checkIdleUnload } from "./activation.mjs";
 import { checkBinaries, checkRuntimes } from "./binaries.mjs";
 import { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS, checkCommands } from "./commands.mjs";
+import { checkContributes, checkExtensionPoints } from "./extensions.mjs";
 import { checkFileHandlers } from "./fileHandlers.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
@@ -65,7 +66,7 @@ export const NPM_FIELDS = [
 
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
-  "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
+  "requires", "provides", "replaces", "slots", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
   "mobile", "binaries", "runtimes", "fileHandlers",
 ];
 
@@ -280,6 +281,8 @@ function checkApp(app, check, options) {
   checkRequires(app.requires, check);
   if (!options.builtin) checkProvides(app, options.name, `${p}provides`, check);
   for (const key of ["provides", "replaces", "slots", "experimental"]) strings(app[key], `${p}${key}`);
+  checkExtensionPoints(app, options.name, `${p}extensionPoints`, check, options);
+  checkContributes(app, `${p}contributes`, check);
   strings(app.network, `${p}network`, (item) => typeof item === "string" && HOSTNAME.test(item), "a lowercase host name such as api.example.com");
   strings(app.permissions, `${p}permissions`, (item) => PERMISSIONS.includes(item), `one of ${PERMISSIONS.join(", ")}`);
   for (const perm of ["approvals:decide", "approvals:submit"]) {

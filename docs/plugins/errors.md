@@ -103,6 +103,30 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `fuyu.provides` 里的服务不在插件自己的作用域下。`@someone/fuyu-weather` 提供的服务要叫 `someone.weather/v1` 这样；要替换浮屿内置的服务，写进 `fuyu.replaces`，名字不变。
 
+### `extension-point-name`
+
+`fuyu.extensionPoints` 里的扩展点名称格式不对。写成 `<作用域>.<名称>/v<版本>`，例如 `alice.sinks/v1`。
+
+### `extension-point-scope`
+
+`fuyu.extensionPoints` 里声明的扩展点不在插件自己的作用域下。第三方插件只能定义 `<自己作用域>.<名称>/v<版本>`，或在 `fuyu.replaces` 中接管对应内置点。
+
+### `extension-point-schema`
+
+`fuyu.extensionPoints.<点>.schema` 使用了不支持的 JSON Schema 关键字，或超出嵌套深度（6 层）与体积上限（16 KB）。仅支持 `type`、`properties`、`required`、`items`、`enum`、`const`、`minLength`、`maxLength`、`minimum`、`maximum`、`minItems`、`maxItems`、`additionalProperties` 和 `description`。
+
+### `extension-point-limit`
+
+单个插件最多在 `fuyu.extensionPoints` 中声明 16 个扩展点。请合并同类扩展点或删掉不用的条目。
+
+### `contributes-point`
+
+`fuyu.contributes` 的目标扩展点名格式不对。目标名须符合 `<名称>/v<版本>`（例如 `alice.sinks/v1` 或 `translator.engines/v1`）。
+
+### `contributes-entry`
+
+`fuyu.contributes` 下的贡献项不合规：每个扩展点对应 1–32 项合法 JSON 值、整个 `fuyu.contributes` 序列化后不超过 64 KB，且若目标扩展点声明了 `schema` 须满足其校验。
+
 ### `activation`
 
 `fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），以及实验中的 `event:<服务>/v<n>#<事件>`、`uri:<路径>`（或 `uri:*`）、`cron:<分> <时> <日> <月> <周>`、`extends:<名字>/v<n>`，选法见[清单和安装包](package.md)。

@@ -144,6 +144,107 @@ export type TrayControlsCard = {
  */
 export type TrayCard = TrayStatusCard | TrayListCard | TrayControlsCard;
 
+export type ExtensionContributionKind = "declarative" | "runtime";
+
+export interface ExtensionPointSpec<Data = unknown> {
+  /** Human-readable description of the extension point. */
+  description?: string | { "zh-CN"?: string; en?: string };
+  /** Optional lightweight JSON Schema subset validating both declarative (`fuyu.contributes`) and runtime (`ctx.extensions.contribute`) payloads. */
+  schema?: Record<string, unknown>;
+  /** Whether multiple contributions remain active together (default `true`). */
+  multiple?: boolean;
+  /** Allow an authorized replacement plugin (`fuyu.replaces`) to take over ownership of this extension point while keeping all existing contributions intact. */
+  allowHandoff?: boolean;
+  /** Optional service name associated with this extension point (used with `allowHandoff` so a plugin replacing that service can take over this point). */
+  service?: string;
+  /** Called whenever the resolved contribution list changes. */
+  onChange?: (entries: readonly ExtensionContributionEntry<Data>[]) => void;
+  /** Called when ownership of this extension point is handed off to or restored from a replacement owner. */
+  onHandoff?: (event: { active: boolean; owner: string; point: string }) => void;
+}
+
+export interface ExtensionContributionContext {
+  readonly point: string;
+  readonly id: string;
+  readonly plugin: string;
+  readonly caller: string;
+}
+
+export interface ExtensionContributionInput<Data = unknown, Payload = unknown, Result = unknown> {
+  /** Unique contribution id within the contributing plugin (letters, digits, `.`, `_`, `:`, `-`). */
+  id: string;
+  /** Contribution metadata or payload validated against the point's `schema` when defined. */
+  data?: Data;
+  /** Optional declared command id (from `fuyu.commands`) invoked when the point owner calls `handle.invoke(id, payload)`. */
+  command?: string;
+  /** Optional runtime handler invoked when the point owner calls `handle.invoke(id, payload)`. Across restricted-host boundaries this is automatically bridged via reverse RPC. */
+  handler?: (payload: Payload, context: ExtensionContributionContext) => Result | Promise<Result>;
+  /** Sort order (ascending, default `0`). */
+  order?: number;
+}
+
+export interface ExtensionContributionEntry<Data = unknown, Payload = unknown, Result = unknown> {
+  readonly id: string;
+  readonly plugin: string;
+  readonly kind: ExtensionContributionKind;
+  readonly data: Data;
+  readonly order: number;
+  readonly command?: string;
+  /** Present on entries returned by `ExtensionPointHandle.list()` when the contribution has a runtime handler or bound command. */
+  readonly invoke?: (payload?: Payload) => Promise<Result>;
+}
+
+export interface ExtensionPointHandle<Data = unknown, Payload = unknown, Result = unknown> {
+  readonly point: string;
+  readonly owner: string;
+  readonly active: boolean;
+  /** Lists all valid runtime and declarative (`fuyu.contributes`) contributions for this point. */
+  list(): ExtensionContributionEntry<Data, Payload, Result>[];
+  /** Invokes a contribution by its `id` (or `"<plugin>:<id>"`), waking dormant declarative contributors and bridging restricted-host callbacks automatically. */
+  invoke(entryId: string, payload?: Payload): Promise<Result>;
+  /** Subscribes to changes in the resolved contribution list; automatically cleaned up when this plugin stops. */
+  onChange(listener: (entries: readonly ExtensionContributionEntry<Data, Payload, Result>[]) => void): () => Promise<void>;
+  /** Removes this extension point definition (and restores a yielded owner when handed off). */
+  dispose(): Promise<void>;
+}
+
+export interface ExtensionPointSummary {
+  readonly point: string;
+  readonly owner: string | null;
+  readonly declaredBy: string | null;
+  readonly description: string | { "zh-CN"?: string; en?: string } | null;
+  readonly multiple: boolean;
+  readonly defined: boolean;
+  readonly count: number;
+  readonly entries: readonly ExtensionContributionEntry[];
+}
+
+export type ExtensionContributeDispose = (() => Promise<void>) & { readonly ready?: Promise<unknown> };
+
+export interface PluginExtensionsApi {
+  /**
+   * Defines an extension point that other plugins can extend declaratively (`fuyu.contributes`) or at runtime
+   * (`ctx.extensions.contribute`). Third-party points must follow `<scope>.<point>/v<N>` unless covered by
+   * `fuyu.replaces`. Automatically cleaned up when the defining plugin stops.
+   */
+  define<Data = unknown, Payload = unknown, Result = unknown>(
+    pointName: string,
+    spec?: ExtensionPointSpec<Data>,
+  ): ExtensionPointHandle<Data, Payload, Result>;
+  /**
+   * Registers a runtime contribution to a built-in or third-party extension point. May be called before the
+   * extension point is defined; validated against the point's schema when present (throwing `bad-contribution`
+   * on mismatch) and automatically removed when the contributing plugin stops or crashes.
+   */
+  contribute<Data = unknown, Payload = unknown, Result = unknown>(
+    pointName: string,
+    entry: ExtensionContributionInput<Data, Payload, Result>,
+  ): ExtensionContributeDispose;
+  /** Lists all known extension points and their summaries, or the resolved entries of a single point. */
+  list(): ExtensionPointSummary[];
+  list<Data = unknown>(pointName: string): ExtensionContributionEntry<Data>[];
+}
+
 export interface AppContext {
   /**
    * The plugin's own page in Fuyu's settings. `open()` opens the settings window (or brings it to the front) on
@@ -286,6 +387,13 @@ export interface AppContext {
     run(name: string, args?: string[], options?: PluginProcessRunOptions): Promise<PluginProcessRunResult>;
     status(name: string): PluginProcessStatus;
   };
+  /**
+   * First-class extension point registry (from Fuyu 0.3.17-beta.6, host code only: list `"extensions"` in `inject`).
+   * Lets built-in and third-party plugins define typed extension points (`define`), contribute handlers or commands
+   * with automatic lifecycle cleanup (`contribute`), discover static `fuyu.contributes` entries from dormant plugins,
+   * and invoke contributors across main and restricted hosts.
+   */
+  extensions: PluginExtensionsApi;
 }
 
 export type PluginWindowAnchor = "cursor";

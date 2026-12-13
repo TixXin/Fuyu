@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, HOST_SLOTS, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
-import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
+import { isValidRange, satisfies, validateExtensionValue } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
 import { build, readManifest } from "./build.mjs";
@@ -113,6 +113,22 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
           code: "service-name",
           message: `"${name}" is not a valid service name (expected <name>/v<version> such as "timers/v1", or one of ${INJECTABLE.join(", ")})`,
         });
+      });
+    }
+  }
+  if (app.extensionPoints && typeof app.extensionPoints === "object" && !Array.isArray(app.extensionPoints) && app.contributes && typeof app.contributes === "object" && !Array.isArray(app.contributes)) {
+    for (const [pointName, items] of Object.entries(app.contributes)) {
+      const schema = app.extensionPoints[pointName]?.schema;
+      if (!schema || !Array.isArray(items)) continue;
+      items.forEach((item, index) => {
+        const res = validateExtensionValue(schema, item, `${appKey}.contributes.${pointName}[${index}]`);
+        if (!res.ok) {
+          issues.push({
+            path: `${appKey}.contributes.${pointName}[${index}]`,
+            code: "contributes-entry",
+            message: res.errors.map((err) => err.message).join("; "),
+          });
+        }
       });
     }
   }

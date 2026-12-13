@@ -1,4 +1,5 @@
 import type { PluginBinary, PluginRuntimes } from "./binaries.mjs";
+import type { PluginExtensionPoint } from "./extensions.mjs";
 import type { FileHandler } from "./fileHandlers.mjs";
 
 export type LocalizedText = Record<string, string>;
@@ -122,6 +123,10 @@ export interface AppManifest {
   provides?: string[];
   replaces?: string[];
   slots?: string[];
+  /** Custom extension points declared by this plugin (`<scope>.<point>/v<N>` for third-party plugins). */
+  extensionPoints?: Record<string, PluginExtensionPoint>;
+  /** Static JSON contributions targeting built-in or third-party extension points without activating the host code until invoked. */
+  contributes?: Record<string, unknown[]>;
   commands?: PluginCommand[];
   network?: string[];
   permissions?: PluginPermission[];

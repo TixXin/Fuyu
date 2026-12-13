@@ -38,6 +38,8 @@ function manifestFacts(manifest) {
     provides: list(fuyu.provides),
     replaces: list(fuyu.replaces),
     slots: list(fuyu.slots),
+    extensionPoints: fuyu.extensionPoints && typeof fuyu.extensionPoints === "object" && !Array.isArray(fuyu.extensionPoints) ? Object.keys(fuyu.extensionPoints).sort() : [],
+    contributes: fuyu.contributes && typeof fuyu.contributes === "object" && !Array.isArray(fuyu.contributes) ? Object.keys(fuyu.contributes).sort() : [],
     permissions: list(fuyu.permissions),
     experimental: list(fuyu.experimental),
     nodeApis: Array.isArray(fuyu.nodeApis) ? list(fuyu.nodeApis) : null,

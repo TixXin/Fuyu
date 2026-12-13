@@ -52,10 +52,7 @@ const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof 
 export class Services {
   constructor({ essential = [], onUse = null, activate = null, extend = null, onEmit = null, remote = null, dev = isHostDevMode() } = {}) {
     this.essential = new Set(essential);
-    Object.assign(this, { onUse, activate, extend, onEmit, remote, dev: Boolean(dev) });
-    this.root = null;
-    this.allowed = null;
-    this.mayProvide = null;
+    Object.assign(this, { onUse, activate, extend, onEmit, remote, dev: Boolean(dev), root: null, allowed: null, mayProvide: null, windows: null });
     this.interestWatchers = new Map();
     this.providers = new Map();
     this.builtins = new Map();
@@ -63,12 +60,12 @@ export class Services {
     this.interest = new Map();
     this.listening = new Map();
     this.watchers = new Set();
-    this.windows = null;
   }
 
   install(ctx) {
     const services = this;
     this.root = ctx;
+    this.remote?.install?.(ctx);
     return ctx.reflect.accessor("services", {
       get() {
         const caller = this;

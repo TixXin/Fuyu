@@ -1,5 +1,7 @@
 import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
+import { MAX_CONTRIBUTE_POINTS, MAX_CONTRIBUTIONS_PER_POINT, MAX_EXTENSION_POINTS } from "./extensions.mjs";
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
+import { SERVICE_NAME } from "./names.mjs";
 import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
@@ -37,6 +39,32 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       provides: list(),
       replaces: list(),
       slots: list(),
+      extensionPoints: {
+        type: "object",
+        maxProperties: MAX_EXTENSION_POINTS,
+        propertyNames: { pattern: SERVICE_NAME.source },
+        description: "Extension points this plugin opens for other plugins to contribute to (<scope>.<point>/v<N>)",
+        additionalProperties: {
+          type: "object",
+          properties: {
+            description: { anyOf: [text, localized] },
+            multiple: { type: "boolean" },
+            schema: { type: "object", description: "Lightweight JSON Schema subset validating contributed entries" },
+          },
+          additionalProperties: false,
+        },
+      },
+      contributes: {
+        type: "object",
+        maxProperties: MAX_CONTRIBUTE_POINTS,
+        propertyNames: { pattern: SERVICE_NAME.source },
+        description: "Static JSON contributions to built-in or third-party extension points; contributors stay dormant until invoked",
+        additionalProperties: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_CONTRIBUTIONS_PER_POINT,
+        },
+      },
       commands: {
         type: "array",
         items: {

@@ -1,6 +1,10 @@
 import WebSocket from "ws";
+import { EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX, assertPointName, normalizeContributionInput } from "../app/extensionsHelpers.mjs";
 import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
+import { pluginId } from "./clients.mjs";
+import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
+import { SOURCE } from "./sources.mjs";
 
 export const TIERS = ["all", "main", "restricted"];
 export const TIER = Symbol.for("fuyu.plugin-tier");
@@ -86,6 +90,7 @@ export class PeerHub {
     this.statuses.clear();
     for (const [id, call] of this.pending) call.fail(serviceError("peer-gone", "the restricted plugin host went away", { request: id }));
     this.serviceHub?.dropSubscriber?.(PEER_WINDOW);
+    this.serviceHub?.root?.emit?.("plugin-base/peer-gone");
     this.changed();
   }
 
@@ -125,6 +130,7 @@ export class PeerHub {
       }
       this.statuses = next;
       this.failure = null;
+      this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
       this.changed();
       return true;
     }
@@ -180,6 +186,49 @@ export class PeerLink {
     this.pending = new Map();
     this.next = 0;
     this.listening = new Map();
+    this.extensionHandlers = new Map();
+  }
+
+  install(ctx) {
+    const link = this;
+    return installInjectableAccessor(ctx, "extensions", function () {
+      const caller = this;
+      return Object.freeze({
+        define() {
+          throw unavailableError("extensions.define");
+        },
+        contribute(pointName, input) {
+          assertPointName(pointName, "ctx.extensions.contribute");
+          const plugin = pluginId(caller);
+          const declared = entryOf(caller)?.options?.[SOURCE]?.declared ?? null;
+          const normalized = normalizeContributionInput(pointName, input, declared, false);
+          let command = normalized.command;
+          let handlerKey = null;
+          if (normalized.handler) {
+            command = `${REMOTE_CALLBACK_PREFIX}${pointName}:${normalized.id}`;
+            handlerKey = `${plugin}\0${command}`;
+            link.extensionHandlers.set(handlerKey, normalized.handler);
+          }
+          const remoteCall = link.remoteService(
+            EXTENSIONS_BRIDGE_NAME,
+            "contribute",
+            { point: pointName, id: normalized.id, data: normalized.data, command, order: normalized.order },
+            { plugin },
+          );
+          const dispose = caller.effect(() => () => {
+            if (handlerKey) link.extensionHandlers.delete(handlerKey);
+            void link.remoteService(EXTENSIONS_BRIDGE_NAME, "withdraw", { point: pointName, id: normalized.id }, { plugin }).catch(() => null);
+          }, `ctx.extensions.contribute(${pointName}:${normalized.id})`);
+          remoteCall.catch((error) => {
+            if (handlerKey) link.extensionHandlers.delete(handlerKey);
+            void dispose();
+            caller.logger("extensions").warn(error);
+          });
+          return Object.assign(() => dispose(), { ready: remoteCall });
+        },
+        list: (pointName) => link.remoteService(EXTENSIONS_BRIDGE_NAME, "list", { point: pointName ?? null }, { plugin: pluginId(caller) }),
+      });
+    });
   }
 
   open() {
@@ -191,6 +240,7 @@ export class PeerLink {
       socket.on("close", () => {
         for (const call of this.pending.values()) call.reject(serviceError("peer-gone", "the main plugin host went away"));
         this.pending.clear();
+        this.extensionHandlers.clear();
         this.onClose?.();
       });
       socket.on("message", (data) => {
@@ -276,7 +326,12 @@ export class PeerLink {
   handle(request) {
     if (!this.host) throw serviceError("not-ready", "the restricted plugin host is not ready");
     if (request.kind === "plugin.call") return this.host.ctx.clients.call(request.plugin, request.method, request.params, request.window ?? "");
-    if (request.kind === "command.run") return this.host.commands.run({ plugin: request.plugin, command: request.command, args: request.args });
+    if (request.kind === "client.wake") return this.host.wakeClient(request.plugin, request.window ?? "");
+    if (request.kind === "command.run") {
+      const ext = this.extensionHandlers.get(`${request.plugin}\0${request.command}`);
+      if (ext) return ext(request.args);
+      return this.host.commands.run({ plugin: request.plugin, command: request.command, args: request.args });
+    }
     if (request.kind === "command.view") return this.host.commands.views.view(request);
     if (request.kind === "command.action") return this.host.commands.views.action(request);
     if (request.kind === "command.closeView") return this.host.commands.views.closeView(request);

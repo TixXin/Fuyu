@@ -911,6 +911,18 @@ export function apply(ctx) {
 - 手动未信任的受限插件不可调用（返回 `restricted`）；每插件 10 秒最多 30 次写入。
 - 用户可在插件详情弹窗的「在岛上显示」里按插件单独关闭「收起的岛和悬停预览」「刘海呼吸灯」「自己探出来」。
 
+## 十四、一等扩展点与声明式贡献（`ctx.extensions`、`fuyu.extensionPoints`、`fuyu.contributes`）
+
+从 0.3.17-beta.6 起，内置功能与第三方插件平等使用同一套扩展点协议（宿主侧 API，在 `fuyu.inject` 中写入 `"extensions"`）：
+
+1. **定义扩展点（`fuyu.extensionPoints` + `ctx.extensions.define`）**：
+   - 第三方插件可在 `package.json` 的 `fuyu.extensionPoints` 声明最多 16 个扩展点，命名沿用作用域规则 `<scope>.<point>/v<N>`（例如 `@alice/notes` 定义 `alice.sinks/v1`），可选附带轻量 JSON Schema 子集校验贡献数据；内置插件可使用无作用域点名。
+   - 宿主代码通过 `const handle = ctx.extensions.define("alice.sinks/v1", { schema, onChange, allowHandoff, service })` 接管消费权。`handle.list()` 返回所有合法的静态声明式（`kind: "declarative"`）与运行时（`kind: "runtime"`）贡献项；`handle.invoke(entryId, payload)` 执行贡献项绑定的运行时 `handler` 或 `command`（自动唤醒休眠贡献者并桥接受限宿主反向回调）。
+2. **声明式贡献（`fuyu.contributes`）与运行时贡献（`ctx.extensions.contribute`）**：
+   - 贡献插件可在 `package.json` 的 `fuyu.contributes["alice.sinks/v1"]` 写入 1–32 条纯 JSON 贡献项（如 `{ "id": "obsidian", "title": "Obsidian", "command": "save-note" }`），配合 `activation: ["command:save-note"]` 或 `activation: ["extends:alice.sinks/v1"]` 在未触发前保持 0 内存休眠，触发 `handle.invoke` 时由宿主按需唤醒。
+   - 运行时可通过 `const dispose = ctx.extensions.contribute("alice.sinks/v1", { id, data, handler, command, order })` 注册（支持先贡献后定义，不满足 `schema` 时抛出 `bad-contribution`）；注册自动绑定 `caller.effect`，插件停用、卸载或崩溃时自动清理。受限宿主中的贡献者同样支持 `contribute` 与反向 RPC 回调，无需跨进程传递裸函数。
+   - `ctx.extensions.list(pointName?)` 可查询已声明/已定义扩展点摘要或指定点的贡献列表。
+
 ---
 
 ## 各接口从哪版浮屿开始有
@@ -932,6 +944,6 @@ export function apply(ctx) {
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
-| 0.3.17-beta.6 | `capture/v1`、`computer-control/v1`、`drag/v1`、`input/v1`、`island.surface/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`ocr/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
+| 0.3.17-beta.6 | `capture/v1`、`computer-control/v1`、`drag/v1`、`input/v1`、`island.surface/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`ocr/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `extensions`、`keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。
