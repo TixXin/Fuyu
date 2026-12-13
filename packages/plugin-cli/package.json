@@ -30,6 +30,7 @@
     "@fuyu/plugin-manifest": "workspace:*",
     "@fuyu/plugin-market": "workspace:*",
     "@fuyu/plugin-review": "workspace:*",
+    "@fuyu/plugin-view": "workspace:*",
     "esbuild": "0.28.1"
   }
 }

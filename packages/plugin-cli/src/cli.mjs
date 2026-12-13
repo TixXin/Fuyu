@@ -61,8 +61,8 @@ Commands:
                        dark or light, Chinese or English, wide or narrow), and the market card and
                        detail page
     --out <file>         where the page goes (default: build/preview.html)
-    --theme <dark|light> --locale <zh-CN|en>
-                         only this theme or language (default: both)
+    --theme <dark|light> --locale <zh-CN|en> --surface <command-palette|tray|mobile|island-gpui|desktop-card>
+                         only this theme, language, or initial fuyu-view/v1 preview surface
     --png                also save each market view as a PNG, in a headless Chrome or Edge
     --open               open the page in the browser
     --watch              serve the page on 127.0.0.1 and reload it when the plugin changes
@@ -116,7 +116,7 @@ const OPTIONS = {
   pack: { ...BUILD, out: { type: "string" }, sign: { type: "boolean" }, key: { type: "string" } },
   check: { ...BUILD, market: { type: "boolean" }, strict: { type: "boolean" }, json: { type: "boolean" } },
   icon: { glyph: { type: "string" }, color: { type: "string" }, out: { type: "string" }, search: { type: "string" } },
-  preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" }, watch: { type: "boolean" }, host: { type: "boolean" }, port: { type: "string" } },
+  preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, surface: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" }, watch: { type: "boolean" }, host: { type: "boolean" }, port: { type: "string" } },
   shots: { out: { type: "string" }, sample: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, color: { type: "string" }, "no-cover": { type: "boolean" }, scale: { type: "string" }, matrix: { type: "boolean" } },
   review: {
     repo: { type: "string" },
@@ -225,6 +225,7 @@ const commands = {
       const session = await servePreview(resolve(io.cwd, positionals[0] ?? "."), {
         theme: values.theme,
         locale: values.locale,
+        surface: values.surface,
         port,
         host: values.host,
         onHostLog: (entry) => out.out(`host ${entry.type}${entry.name ? ` ${entry.name}` : ""}: ${entry.text}`),
@@ -240,6 +241,7 @@ const commands = {
       out: values.out ? resolve(io.cwd, values.out) : undefined,
       theme: values.theme,
       locale: values.locale,
+      surface: values.surface,
       png: values.png,
       open: values.open,
       env: io.env,

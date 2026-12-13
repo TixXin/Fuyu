@@ -1,0 +1,37 @@
+{
+  "name": "@fuyu/plugin-view",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plugin platform v3: unified declarative cross-surface UI protocol (fuyu-view/v1) and renderer capability matrix",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./protocol": {
+      "types": "./src/protocol.d.mts",
+      "default": "./src/protocol.mjs"
+    },
+    "./validate": {
+      "types": "./src/validate.d.mts",
+      "default": "./src/validate.mjs"
+    },
+    "./capabilities": {
+      "types": "./src/capabilities.d.mts",
+      "default": "./src/capabilities.mjs"
+    },
+    "./adapters": {
+      "types": "./src/adapters.d.mts",
+      "default": "./src/adapters.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\""
+  }
+}

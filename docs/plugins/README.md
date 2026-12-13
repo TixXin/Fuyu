@@ -34,6 +34,7 @@ npm create fuyu-plugin@latest
 | [测试插件](testing.md) | `fuyu-plugin test` 和 `fuyu-plugin/testing`：在内存里的真宿主上跑插件，假网络、假时钟、假服务，常用断言 |
 | [截图和封面](screenshots.md) | `fuyu-plugin shots`：示例数据怎么写，岛上页面和收起条怎么截，封面怎么合成 |
 | [服务、接缝与插槽参考](services-and-slots.md) | 公开服务、扩展接缝与界面插槽的完整参考 |
+| [声明式跨端表面协议](view-protocol.md) | `fuyu-view/v1`（`fuyu-plugin/view`）：7 种声明式原语、5 端能力矩阵、透明降级规则与多表面预览 |
 | [发布](publish.md) | 签名、提交文件、市场怎么构建和上架、手动分发 |
 | [团队源](team-source.md) | 团队自己签名发布插件、不经过官方市场：用户怎么加、索引怎么做和签名、同名、钉住、撤销和移除的规则 |
 | [自动检查和代码规则](ci.md) | 模板自带的 GitHub Actions 工作流（检查、打包、试跑上架），`fuyu-plugin/eslint` 的规则和审核共用一份名单 |

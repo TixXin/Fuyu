@@ -41,6 +41,7 @@ import { startHost, type HostContext as HostOnlyContext } from "fuyu-plugin/host
 import { HostCallError, usePluginLocale, type WindowContext as UiWindowContext } from "fuyu-plugin/ui";
 import { assert as check2, createTestHost, json, test as testCase, type TestHost } from "fuyu-plugin/testing";
 import { SLOTS, SLOT_THEME } from "fuyu-plugin/protocol";
+import { VIEW_PROTOCOL_VERSION, adaptViewForSurface, createViewDocument, metricBlock, validateViewDocument, type ViewDocument } from "fuyu-plugin/view";
 import fuyuEslint from "fuyu-plugin/eslint";
 import {
   commandsV1,
@@ -66,7 +67,10 @@ export function verifySplitContexts(hostCtx: HostContext, hostCtx2: HostOnlyCont
     width: (context) => (context ? 64 : 48),
     component: () => null,
   });
-  return { dir, opened, locale, errCode: err.code, collapsed, off };
+  const viewDoc: ViewDocument = createViewDocument(metricBlock({ value: "42", label: "Ready" }));
+  const viewCheck = validateViewDocument(viewDoc);
+  const viewTray = adaptViewForSurface(viewDoc, "tray");
+  return { dir, opened, locale, errCode: err.code, collapsed, off, viewProtocol: VIEW_PROTOCOL_VERSION, viewOk: viewCheck.ok, viewTray };
 }
 
 export function verifyTypes(ctx: Context) {
@@ -181,8 +185,9 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.ok(existsSync(join(packed.fuyuDir, "LICENSE")));
   assert.ok(existsSync(join(packed.fuyuDir, "README.md")));
   assert.deepEqual(fuyuPkg.exports["./ui"], { types: "./types/ui.d.mts", default: "./dist/ui.mjs" });
+  assert.deepEqual(fuyuPkg.exports["./view"], { types: "./types/view.d.mts", default: "./dist/view.mjs" });
   assert.deepEqual(fuyuPkg.exports["./testing"], { types: "./types/testing.d.mts", default: "./dist/testing.mjs" });
-  for (const file of ["dist/ui.mjs", "dist/ui.css", "types/ui.d.mts"]) assert.ok(existsSync(join(packed.fuyuDir, file)), file);
+  for (const file of ["dist/ui.mjs", "dist/ui.css", "types/ui.d.mts", "dist/view.mjs", "types/view.d.mts"]) assert.ok(existsSync(join(packed.fuyuDir, file)), file);
   assert.deepEqual(fuyuPkg.exports["./eslint"], { types: "./types/eslint.d.mts", default: "./dist/eslint.mjs" });
   assert.equal(Object.keys(fuyuPkg.dependencies).includes("eslint"), false, "eslint stays the plugin project's own devDependency");
   assert.ok(existsSync(join(packed.createDir, "LICENSE")));

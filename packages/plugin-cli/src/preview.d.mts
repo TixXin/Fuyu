@@ -1,7 +1,9 @@
+import type { ViewSurfaceId } from "@fuyu/plugin-view";
 import type { Issue } from "./index.mjs";
 
 export type PreviewTheme = "dark" | "light";
 export type PreviewLocale = "zh-CN" | "en";
+export type PreviewSurface = ViewSurfaceId;
 
 export interface PreviewOptions {
   /** Where to write the page; `build/preview.html` in the plugin by default. */
@@ -10,6 +12,8 @@ export interface PreviewOptions {
   theme?: PreviewTheme;
   /** Draw only this language; both by default. */
   locale?: PreviewLocale;
+  /** Initial target renderer surface for `fuyu-view/v1` declarative previews. */
+  surface?: PreviewSurface;
   /** Also save each view as `<page name>-<theme>-<locale>.png`. Needs Chrome, Edge or Chromium on this machine. */
   png?: boolean;
   /** Open the page in the default browser. */
@@ -36,6 +40,8 @@ export interface PreviewResult {
   listing: Issue[];
   /** Whether the page has the island or settings part running on the sample. */
   island: boolean;
+  /** Active `fuyu-view/v1` target surface shown in the declarative view switcher. */
+  surface: PreviewSurface;
 }
 
 export interface PreviewServer {
@@ -48,6 +54,7 @@ export interface PreviewServer {
 export declare const DEFAULT_PREVIEW_FILE: "build/preview.html";
 export declare const PREVIEW_THEMES: readonly PreviewTheme[];
 export declare const PREVIEW_LOCALES: readonly PreviewLocale[];
+export declare const PREVIEW_SURFACES: readonly PreviewSurface[];
 /**
  * Draw the plugin's market card and detail page from its manifest, icon, screenshots and README, in
  * one self-contained HTML file. An approximation: the styles are the market's own, the markup is
