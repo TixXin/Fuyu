@@ -21,8 +21,7 @@ use super::{
     updater,
 };
 
-pub(crate) const UPDATE_PREFERENCES_KEY: &str = "fuyu-update-preferences";
-pub(crate) const UPDATE_CHANNEL_KEY: &str = "fuyu-update-channel";
+pub(crate) use fuyu_kernel::settings::{UPDATE_CHANNEL_KEY, UPDATE_PREFERENCES_KEY};
 
 pub(crate) const STARTUP_DELAY_MS: i64 = 20_000;
 pub(crate) const AUTOSTART_DELAY_MS: i64 = 5 * 60_000;

@@ -39,9 +39,10 @@ use fuyu_kernel::agent_status::notices::{
     watch::{Prefs, Scene, Step, Watch},
 };
 
+use fuyu_kernel::system::agent_notifications::OPENED_EVENT;
+
 const ALERTS_EVENT: &str = "agent-alerts";
 const SEEN_EVENT: &str = "agent-seen-turns-changed";
-const OPENED_EVENT: &str = "agent-notification-opened";
 const BUSY_MS: i64 = 1000;
 const IDLE_MS: i64 = 3000;
 const RESTING_MS: i64 = 10_000;

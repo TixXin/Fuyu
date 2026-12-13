@@ -59,12 +59,12 @@ use std::{
     time::Duration,
 };
 
+use fuyu_kernel::plugin_kernel::restricted::CONFIG;
 use plugin_base::{node_for_host, official_download, ChosenNode, Event, HostSpec, HostState, NodeSearch, NodeSource, Progress, Supervisor, Timing, MINIMUM_NODE};
 use serde::Serialize;
 use tauri::AppHandle;
 
 const SWITCH: &str = "FUYU_PLUGINS_V3";
-const CONFIG: &str = "plugins.yml";
 const RELEASE_ORIGINS: [&str; 3] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 
 static APP: OnceLock<AppHandle> = OnceLock::new();

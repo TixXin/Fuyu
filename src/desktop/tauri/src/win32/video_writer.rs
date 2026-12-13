@@ -18,12 +18,12 @@ use windows::{
     },
 };
 
+use fuyu_platform::win32::video_trim::AAC_BYTES_PER_SECOND;
+
 use super::{
     audio_capture::{CHANNELS, SAMPLE_RATE},
     graphics_capture::{Gpu, GpuFrame},
 };
-
-const AAC_BYTES_PER_SECOND: u32 = 24_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct VideoFormat {
