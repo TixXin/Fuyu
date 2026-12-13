@@ -179,7 +179,7 @@ test("starting and stopping the plugin 200 times does not grow its timers or lis
   const win = window(host);
   await win.call("start", { kind: "countdown", durationMs: 30 * MINUTE });
   const entry = timerEntry(host);
-  const before = { timers: liveTimers(host), hooks: serviceHooks(host), resources: process.getActiveResourcesInfo().length };
+  const before = { timers: liveTimers(host), hooks: serviceHooks(host), listeners: timerStatus(host).usage.listeners, resources: process.getActiveResourcesInfo().length };
   assert.equal(before.timers, 1);
   assert.equal(before.hooks, 1);
   for (let round = 0; round < 200; round += 1) {
@@ -191,7 +191,8 @@ test("starting and stopping the plugin 200 times does not grow its timers or lis
   assert.equal(liveTimers(host), before.timers);
   assert.equal(serviceHooks(host), before.hooks);
   assert.equal(timerStatus(host).usage.timers, 1);
-  assert.equal(timerStatus(host).usage.listeners, 0);
+  assert.equal(before.listeners, 1);
+  assert.equal(timerStatus(host).usage.listeners, before.listeners);
   assert.equal(host.status().find((plugin) => plugin.id === "timer-listener").usage.listeners, 1);
   assert.ok(process.getActiveResourcesInfo().length <= before.resources, `active resources grew from ${before.resources} to ${process.getActiveResourcesInfo().length}`);
   assert.equal((await win.call("list")).timers.length, 1);
