@@ -1,9 +1,9 @@
-pub(crate) struct PackFile {
+pub struct PackFile {
     pub entry: &'static str,
     pub sha256: Option<&'static str>,
 }
 
-pub(crate) struct Pack {
+pub struct Pack {
     pub dir: &'static str,
     pub url: &'static str,
     pub sha256: &'static str,
@@ -11,8 +11,8 @@ pub(crate) struct Pack {
     pub files: &'static [PackFile],
 }
 
-pub(crate) const MODEL_FILE: &str = "model.int8.onnx";
-pub(crate) const TOKENS_FILE: &str = "tokens.txt";
+pub const MODEL_FILE: &str = "model.int8.onnx";
+pub const TOKENS_FILE: &str = "tokens.txt";
 
 const fn data(entry: &'static str) -> PackFile {
     PackFile { entry, sha256: None }
@@ -22,7 +22,7 @@ const fn library(entry: &'static str, sha256: &'static str) -> PackFile {
     PackFile { entry, sha256: Some(sha256) }
 }
 
-pub(crate) static MODEL: Pack = Pack {
+pub static MODEL: Pack = Pack {
     dir: "sense-voice-int8",
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
     sha256: "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
@@ -33,7 +33,7 @@ pub(crate) static MODEL: Pack = Pack {
 const RUNTIME_DIR: &str = "sherpa-onnx-2.0.1";
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
+pub static RUNTIME: Option<Pack> = Some(Pack {
     dir: RUNTIME_DIR,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-v2.0.1-osx-arm64-shared-no-tts-lib.tar.bz2",
     sha256: "ac5594ad237db56ec4a6c4b3fc48700441b33a07bb71c235f35530a52a93f2e3",
@@ -45,7 +45,7 @@ pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
 });
 
 #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
+pub static RUNTIME: Option<Pack> = Some(Pack {
     dir: RUNTIME_DIR,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-v2.0.1-osx-x64-shared-no-tts-lib.tar.bz2",
     sha256: "b0107b8166c4131245380bc9b984345c4ea8637c65807f09ca5f501c72926be5",
@@ -57,7 +57,7 @@ pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
 });
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
+pub static RUNTIME: Option<Pack> = Some(Pack {
     dir: RUNTIME_DIR,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-v2.0.1-win-x64-shared-MT-Release-no-tts-lib.tar.bz2",
     sha256: "21da6a8b92d63ca02ad41dbfc120012343aaaec2e5e02b14819c6b4f38004509",
@@ -70,7 +70,7 @@ pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
 });
 
 #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
+pub static RUNTIME: Option<Pack> = Some(Pack {
     dir: RUNTIME_DIR,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-v2.0.1-win-arm64-shared-MT-Release-no-tts-lib.tar.bz2",
     sha256: "b3099bec60e6c3958275e90d0803d837cfe3ad6ed08528f29505d713b3a3e1bb",
@@ -86,8 +86,8 @@ pub(crate) static RUNTIME: Option<Pack> = Some(Pack {
     all(target_os = "macos", any(target_arch = "aarch64", target_arch = "x86_64")),
     all(target_os = "windows", any(target_arch = "aarch64", target_arch = "x86_64"))
 )))]
-pub(crate) static RUNTIME: Option<Pack> = None;
+pub static RUNTIME: Option<Pack> = None;
 
-pub(crate) fn file_name(entry: &'static str) -> &'static str {
+pub fn file_name(entry: &'static str) -> &'static str {
     entry.rsplit('/').next().unwrap_or(entry)
 }

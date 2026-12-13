@@ -46,3 +46,4 @@ pub mod todos;
 pub mod wallpaper;
 pub mod ui_language;
 pub mod translation;
+pub mod voice_input;
