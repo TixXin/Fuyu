@@ -4,7 +4,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
-import { HOST, PLUGIN, ipc, locale, market } from "./pluginPageMocks";
+import { HOST, PLUGIN, REASON, ipc, locale, market } from "./pluginPageMocks";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
@@ -96,6 +96,20 @@ try {
   await until(() => !dialog(), "the dialog to close");
   check(grants().includes("grant:@fuyu/weather:windows-write=true"), "Trying again allows it and closes the dialog");
   await close();
+
+  ipc.calls.length = 0;
+  market.revocationCases = true;
+  close = await show([WEATHER, CLOCK, SKETCHY]);
+  const warnedRow = await until(() => stage.querySelector<HTMLElement>("[data-plugin='@someone/sketchy'] [data-note='warned']"), "the market warning on the row");
+  check(warnedRow.textContent?.includes(REASON.sketchy[locale]) && stage.querySelector("[data-plugin='@someone/sketchy'] [data-row-action='grant']"), "A plugin the market warned about still shows the warning while it waits to be allowed");
+  await click((await until(banner, "the banner")).querySelector("[data-action='grant-all']"));
+  const warnedItem = dialog()!.querySelector<HTMLElement>("[data-grant-plugin='@someone/sketchy']")!;
+  check(warnedItem.querySelector("[data-grant-market-warning]")?.textContent?.includes(REASON.sketchy[locale]) && warnedItem.querySelector("input")?.checked === false && confirm()?.textContent === copy.bulk.confirm(2), "In the dialog it carries the warning and is left unticked");
+  await click(confirm());
+  await until(() => !dialog()?.querySelector("[data-grant-plugin='@fuyu/weather']"), "the others to be allowed");
+  check(!grants().some((call) => call.includes("sketchy")), "so allowing everything does not allow it");
+  await close();
+  market.revocationCases = false;
 
   ipc.calls.length = 0;
   market.calls.length = 0;

@@ -77,6 +77,14 @@ export function installedEntries(
 ): InstalledEntry[] {
   const marketByName = new Map((snapshot?.plugins ?? []).map((item) => [item.name, item]));
   const installedById = new Map((snapshot?.installed ?? []).map((item) => [item.id, item]));
+  const named: RowContext = {
+    ...context,
+    nameRequired: (id) => {
+      const listed = marketByName.get(id);
+      const known = plugins?.find((plugin) => plugin.id === id);
+      return { title: known ? titleOf(known, listed, installedById.get(id), locale) : localized(listed?.displayName, locale) ?? id, listed: listed !== undefined };
+    },
+  };
   return (plugins ?? [])
     .filter((plugin) => isExternalPlugin(plugin, builtinIds))
     .map((plugin) => {
@@ -100,7 +108,7 @@ export function installedEntries(
         removable: plugin.source === "market" || plugin.source === "manual" || plugin.source === "dev" || plugin.source === "file",
         enabled: stateOf(plugin) !== "disabled",
         revocation,
-        status: pluginRowStatus(plugin, market, context, revocation),
+        status: pluginRowStatus(plugin, market, named, revocation),
         reach,
         marketVersion: newestMarketVersion(market),
         settings,
@@ -111,6 +119,11 @@ export function installedEntries(
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title, locale));
+}
+
+export function problemsFirst(entries: readonly InstalledEntry[]): InstalledEntry[] {
+  const rank = (entry: InstalledEntry) => (entry.status.dot === "bad" ? 0 : entry.status.attention ? 1 : 2);
+  return [...entries].sort((a, b) => rank(a) - rank(b));
 }
 
 export function countEntries(entries: readonly InstalledEntry[]): Record<InstalledFilter, number> {

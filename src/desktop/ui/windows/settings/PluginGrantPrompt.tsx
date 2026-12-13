@@ -1,9 +1,10 @@
 import { useState } from "react";
+import type { MarketRevocation } from "@fuyu/plugin-services";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { allowPluginNeeds } from "./pluginGrantActions";
-import { PluginGrantNeedList, PluginGrantWarnings } from "./PluginGrantNeedList";
+import { PluginGrantMarketWarning, PluginGrantNeedList, PluginGrantWarnings } from "./PluginGrantNeedList";
 import { grantableHere, type GrantNeed } from "./pluginGrantNeeds";
 import "./PluginsSettingsPage.css";
 import "./PluginDetailModal.css";
@@ -13,11 +14,12 @@ export interface PluginGrantPromptProps {
   title: string;
   needs: readonly GrantNeed[];
   restart: boolean;
+  warning?: MarketRevocation["reasons"] | null;
   onClose: () => void;
   onOpenDetails?: () => void;
 }
 
-export function PluginGrantPrompt({ pluginId, title, needs, restart, onClose, onOpenDetails }: PluginGrantPromptProps) {
+export function PluginGrantPrompt({ pluginId, title, needs, restart, warning, onClose, onOpenDetails }: PluginGrantPromptProps) {
   const copy = useTranslation().settings.pluginHost.grantPrompt;
   const errorText = useErrorText();
   const [busy, setBusy] = useState(false);
@@ -52,6 +54,7 @@ export function PluginGrantPrompt({ pluginId, title, needs, restart, onClose, on
           </div>
         </div>
         <div className="plugin-dialog__body">
+          {warning ? <PluginGrantMarketWarning reasons={warning} /> : null}
           <p className="plugin-callout">{copy.intro}</p>
           <PluginGrantNeedList needs={needs} />
           <PluginGrantWarnings needs={needs} />

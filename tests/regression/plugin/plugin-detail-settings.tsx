@@ -353,7 +353,7 @@ try {
   const grantModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
   check(
     Boolean(grantModal.querySelector<HTMLInputElement>("input[value='deny-only']:checked"))
-      && Boolean(grantModal.querySelector("[data-approval-risk-warning]")?.textContent?.includes("等同于你本人放行")),
+      && Boolean(grantModal.querySelector("[data-approval-risk-warning]")?.textContent?.includes("等于你本人同意")),
     "The authorization modal defaults to deny-only and warns that plugin allow equals user allow",
   );
   await click(grantModal.querySelector("[data-action='confirm-approval-grant']"));

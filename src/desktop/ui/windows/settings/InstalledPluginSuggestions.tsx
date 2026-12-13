@@ -1,7 +1,7 @@
 import { Store } from "lucide-react";
 import type { MarketCatalogPlugin, MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
-import { popularPlugins } from "./InstalledPluginsEmpty";
+import { suggestedPlugins } from "./pluginSuggestions";
 import { iconSources } from "./pluginIconSources";
 import { localized } from "./pluginEntries";
 import { PluginLogo } from "./PluginLogo";
@@ -13,7 +13,7 @@ export function InstalledPluginSuggestions({ snapshot, onBrowse, onInstall }: {
 }) {
   const text = useTranslation().settings.pluginHost.page;
   const { locale } = useLocale();
-  const picks = popularPlugins(snapshot);
+  const picks = suggestedPlugins(snapshot);
   if (picks.length === 0) return null;
   const total = snapshot?.plugins.length ?? 0;
   return (

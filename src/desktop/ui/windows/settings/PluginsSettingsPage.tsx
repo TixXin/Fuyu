@@ -16,7 +16,8 @@ import { PluginGrantAllPrompt } from "./PluginGrantAllPrompt";
 import { PluginGrantPrompt } from "./PluginGrantPrompt";
 import { grantNeeds, grantRequests, missingGrantCounts, type PluginGrantRequest } from "./pluginGrantNeeds";
 import { installedEntries, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
-import { restartPlugin } from "./pluginMarketActions";
+import { marketClient, restartPlugin } from "./pluginMarketActions";
+import { noteOfKind } from "./pluginRowStatus";
 import { PluginPageBanners } from "./PluginPageBanners";
 import { PluginServiceTakeoverSection } from "./PluginServiceTakeoverSection";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
@@ -138,12 +139,18 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
       case "uninstall":
         return setDetail({ id: entry.id, tab: "overview", uninstall: true });
       case "turnOnProvider": {
-        const provider = entry.status.note?.kind === "waiting" ? entry.status.note.provider : null;
+        const provider = noteOfKind(entry.status, "waiting")?.provider;
         return void (provider ? setBuiltinPluginEnabled(provider, true).catch(fail) : undefined);
       }
-      case "diagnostics":
+      case "turnOnRequired": {
+        const required = noteOfKind(entry.status, "requires")?.missing[0];
+        return void (required ? marketClient.setEnabled({ id: required.id, enabled: true }).catch(fail) : undefined);
+      }
+      case "getRequired":
         setDetail(null);
-        return onOpenPage?.("pluginDiagnostics");
+        return openMarket({ detail: noteOfKind(entry.status, "requires")?.missing[0]?.id });
+      case "diagnostics":
+        return setDetail((current) => ({ id: entry.id, tab: "diagnosis", uninstall: false, nonce: (current?.nonce ?? 0) + 1 }));
       case "update":
         return entry.market ? install.offer(entry.market) : undefined;
       case "devLog":
@@ -173,6 +180,8 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
         onOpenMarket={onOpenPage ? (name) => openMarket({ detail: name }) : undefined}
         grantCount={grantable.length}
         onAllowAll={() => setGrantAll(grantable)}
+        onUpdate={install.offer}
+        onUpdated={catalog.reload}
       />
       {actionError ? <p className="plugin-callout plugin-callout--bad" role="alert">{actionError}</p> : null}
       {loading && runtime === "failed" ? null : loading ? (
@@ -258,6 +267,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           title={grantEntry.title}
           needs={grantList}
           restart={grantEntry.status.label === "failed"}
+          warning={grantEntry.revocation?.reasons}
           onClose={() => setGrantFor(null)}
           onOpenDetails={() => {
             setGrantFor(null);

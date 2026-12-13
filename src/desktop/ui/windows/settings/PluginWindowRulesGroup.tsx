@@ -10,7 +10,7 @@ const pluginWindowsClient = windowServices.get(pluginWindowsV1);
 
 type RuleKey = keyof PluginWindowRules;
 
-export function PluginWindowRulesGroup({ plugin }: { plugin: PluginStatus }) {
+export function PluginWindowRulesGroup({ plugin, declared }: { plugin: PluginStatus; declared: boolean }) {
   const copy = useTranslation().settings.pluginHost.windowRules;
   const errorText = useErrorText();
   const baseId = useId();
@@ -58,10 +58,8 @@ export function PluginWindowRulesGroup({ plugin }: { plugin: PluginStatus }) {
 
   if (!rules) return null;
   const hasActiveRule = rules.disallowAlwaysOnTop || rules.disallowClickThrough || rules.hideAll;
-  const isBuiltinHost = plugin.kind === "builtin" || plugin.kind === "essential";
-  if (isBuiltinHost && openCount === 0 && !hasActiveRule && plugin.source !== "dev") {
-    return null;
-  }
+  const canOpenWindows = declared && plugin.tier !== "restricted";
+  if (!canOpenWindows && openCount === 0 && !hasActiveRule) return null;
 
   const toggleRule = (key: RuleKey, nextValue: boolean) => {
     setBusy(true);

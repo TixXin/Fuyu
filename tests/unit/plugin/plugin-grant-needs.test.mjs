@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { pluginTrustOf } from "../../../src/desktop/ui/windows/settings/pluginEntries.ts";
 import { grantNeeds, grantRequests, grantableHere, missingGrantCounts, NO_GRANTS } from "../../../src/desktop/ui/windows/settings/pluginGrantNeeds.ts";
-import { pluginRowStatus } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
+import { pluginRowStatus, rowNotes } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
 
 const DECLARED = ["system:audio", "computer:control", "windows:read", "pointer:global", "selection:read", "approvals:decide", "network:fetch"];
 
@@ -70,6 +70,17 @@ test("only running plugins with something that can be allowed on the spot are of
   const grantsOf = (id) => (id === "done" ? { ...NO_GRANTS, system: ["audio"] } : NO_GRANTS);
   assert.deepEqual(grantRequests(entries, null), []);
   assert.deepEqual(grantRequests(entries, grantsOf).map((item) => [item.id, item.needs.length, item.restart]), [["a", 2, false], ["broken", 1, true]]);
+});
+
+test("a market warning stays next to the request to allow abilities, and a withdrawn plugin is never asked for", () => {
+  const context = { ...live, missingGrants: new Map([["lin-dev/volume", 2]]) };
+  const reasons = [{ "zh-CN": "会上传剪贴板内容", en: "Uploads clipboard contents" }];
+  const warned = pluginRowStatus(plugin(), undefined, context, { level: "warn", reasons });
+  assert.deepEqual(rowNotes(warned).map((note) => note.kind), ["warned", "grant"]);
+  const revoked = pluginRowStatus(plugin(), undefined, context, { level: "disable", reasons });
+  assert.deepEqual(rowNotes(revoked).map((note) => note.kind), ["revoked"]);
+  const entry = (id, level) => ({ id, title: id, enabled: true, plugin: { permissions: ["system:audio"] }, status: { label: null }, revocation: { level, reasons } });
+  assert.deepEqual(grantRequests([entry("warned", "warn"), entry("gone", "disable")], () => NO_GRANTS).map((item) => [item.id, item.warning]), [["warned", reasons]]);
 });
 
 test("trust is offered for unreviewed plugins only, and a switched-off one is not called trusted", () => {

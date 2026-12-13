@@ -2,7 +2,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { allowPluginNeeds } from "./pluginGrantActions";
-import { PluginGrantNeedList, PluginGrantWarnings } from "./PluginGrantNeedList";
+import { PluginGrantMarketWarning, PluginGrantNeedList, PluginGrantWarnings } from "./PluginGrantNeedList";
 import type { PluginGrantRequest } from "./pluginGrantNeeds";
 import { PluginMarketDialog } from "./PluginMarketDialog";
 import "./PluginsSettingsPage.css";
@@ -13,7 +13,7 @@ export function PluginGrantAllPrompt({ requests, onClose }: { requests: readonly
   const copy = text.bulk;
   const errorText = useErrorText();
   const [waiting, setWaiting] = useState(requests);
-  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set(requests.filter((request) => request.warning).map((request) => request.id)));
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(new Map());
   const [busy, setBusy] = useState(false);
   const chosen = waiting.filter((request) => !skipped.has(request.id));
@@ -58,6 +58,7 @@ export function PluginGrantAllPrompt({ requests, onClose }: { requests: readonly
               <input type="checkbox" checked={!skipped.has(request.id)} disabled={busy} aria-label={copy.choose(request.title)} onChange={() => toggle(request.id)} />
               <b>{request.title}</b>
             </label>
+            {request.warning ? <PluginGrantMarketWarning reasons={request.warning} /> : null}
             <PluginGrantNeedList needs={request.needs} />
             {failures.has(request.id) ? <p className="plugin-panel__error-banner" role="alert">{copy.failed(request.title, failures.get(request.id) ?? "")}</p> : null}
           </section>

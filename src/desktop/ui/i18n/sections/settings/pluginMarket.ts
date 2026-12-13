@@ -69,6 +69,7 @@ export type SettingsPluginMarketText = {
     isNewTitle: string;
     fresh: string;
     freshTag: string;
+    freshTagTitle: string;
     noDescription: string;
     revoked: string;
     network: string;
@@ -129,7 +130,7 @@ export type SettingsPluginMarketText = {
     heading: string;
     titles: Record<PluginCapabilityKind, string>;
     abilities: Record<PluginAbility, string>;
-    usesModules: (list: string) => string;
+    moduleHint: (list: string) => string;
     note: string;
   };
   confirm: {
@@ -299,8 +300,8 @@ export type SettingsPluginMarketText = {
 
 export const zhCN: SettingsPluginMarketText = {
   count: (count) => `共 ${count} 个插件`,
-  indexUpdated: (time) => `索引更新于 ${time}`,
-  cachedAt: (time) => `缓存于 ${time}`,
+  indexUpdated: (time) => `插件列表 ${time} 更新过`,
+  cachedAt: (time) => `现在看到的是 ${time} 的列表`,
   installedLink: (count) => `已装 ${count} 个 ›`,
   refresh: "刷新",
   refreshing: "正在刷新…",
@@ -308,7 +309,7 @@ export const zhCN: SettingsPluginMarketText = {
   search: "搜索插件，比如 天气、GitHub、番茄钟",
   clearSearch: "清除搜索",
   categoriesLabel: "分类",
-  allCategories: "全部",
+  allCategories: "全部分类",
   surfacesLabel: "市场类型",
   surfaces: { island: "岛插件", "desktop-widget": "桌面组件", actions: "动作" },
   surfaceHint: {
@@ -317,10 +318,10 @@ export const zhCN: SettingsPluginMarketText = {
     actions: "审核上架的轻量步骤动作，支持剪贴板、划词与快捷键触发。",
   },
   scopeLabel: "列表范围",
-  scope: { curated: "精选", all: "全部" },
+  scope: { curated: "精选", all: "全部插件" },
   scopeHint: {
-    curated: "默认只显示官方与已过观察期、当前系统可运行的插件。",
-    all: "显示市场目录中的全部插件，含新上架观察期与暂不兼容条目。",
+    curated: "官方的，以及审核过、上架满 3 天、这台电脑能用的插件。",
+    all: "市场里的所有插件，包括刚上架、没审核和这台电脑用不了的。",
   },
   sortLabel: "排序",
   sort: { recommended: "推荐", newest: "最新上架", recent: "最近更新" },
@@ -344,7 +345,7 @@ export const zhCN: SettingsPluginMarketText = {
     showInstalled: "展开",
     hideInstalled: "收起",
     allInstalled: "市场上的插件你都装了。有新插件上架时会出现在这里。",
-    moreInAll: (count) => `还有 ${count} 个处于观察期或当前系统不可用的插件`,
+    moreInAll: (count) => `还有 ${count} 个刚上架、没审核或这台电脑用不了的插件`,
     showAll: "查看全部",
     emptyCuratedCategory: "这个分类里还没有精选插件。",
     emptyDesktopWidgets: "市场里还没有桌面组件。安装带有桌面组件能力的插件后，可在此一键放到桌面。",
@@ -393,7 +394,8 @@ export const zhCN: SettingsPluginMarketText = {
     isNew: "新",
     isNewTitle: "上架不到 14 天",
     fresh: "刚上架",
-    freshTag: "观察期",
+    freshTag: "上架不到 3 天",
+    freshTagTitle: "刚上架的插件用的人还少。浮屿等 3 天没发现问题，才把它放进「精选」；想现在装也可以。",
     noDescription: "暂无简介",
     revoked: "已撤销",
     network: "联网",
@@ -464,14 +466,14 @@ export const zhCN: SettingsPluginMarketText = {
   capabilities: {
     heading: "它会做什么",
     titles: {
-      replaces: "替换浮屿内置的服务",
+      replaces: "替换浮屿自带的功能",
       reads: "能看到",
       controls: "能替你操作",
       network: "连接这些地址",
       runPrograms: "运行电脑上的程序",
       files: "读写电脑上的文件",
       nodeSensitive: "用到系统底层能力",
-      nodeApis: "用到 Node 模块",
+      nodeApis: "用到其他基础功能",
     },
     abilities: {
       app: "你在用哪个应用（只有程序名）、是否空闲和锁屏",
@@ -501,13 +503,13 @@ export const zhCN: SettingsPluginMarketText = {
       arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
       radios: "开关蓝牙和 Wi-Fi",
       typing: "往最前面的应用里打字和按键",
-      screenCapture: "读取显示器与窗口位置并抓取屏幕图像",
+      screenCapture: "看窗口位置、截取屏幕画面",
       ocr: "识别图片里的文字和二维码",
-      dragFiles: "向系统其他应用发起原生文件拖出",
-      mcpServers: "调用你授权的 MCP 服务器",
+      dragFiles: "把文件拖到其他应用",
+      mcpServers: "调用你允许的 MCP 服务器",
     },
-    usesModules: (list) => `通过 Node 模块 ${list}`,
-    note: "按插件清单整理。浮屿不会限制插件只做这些。",
+    moduleHint: (list) => `用到的 Node 模块：${list}`,
+    note: "这是插件自己说明的，浮屿不保证它只做这些。",
   },
   confirm: {
     teamSourceLine: (name) => `来自「${name}」团队源，非浮屿官方审核`,
@@ -550,7 +552,7 @@ export const zhCN: SettingsPluginMarketText = {
       install: "正在校验并安装…",
       start: "装好了，正在启动…",
     },
-    securityNote: "插件能做浮屿能做的事，比如读写文件、联网、运行程序，浮屿不会替你拦。只装你信任的插件。",
+    securityNote: "装上后它能读写文件、联网、运行程序，浮屿不会逐项拦；控制电脑、读取选中的文字这类浮屿提供的能力，要你允许才能用。只装你信任的插件。",
     cancel: "取消",
     notNow: "暂不更新",
     confirmInstall: "安装",
@@ -695,8 +697,8 @@ export const zhCN: SettingsPluginMarketText = {
 
 export const en: SettingsPluginMarketText = {
   count: (count) => `${count} plugin${count === 1 ? "" : "s"}`,
-  indexUpdated: (time) => `Index updated ${time}`,
-  cachedAt: (time) => `Cached ${time}`,
+  indexUpdated: (time) => `Plugin list updated ${time}`,
+  cachedAt: (time) => `Showing the list from ${time}`,
   installedLink: (count) => `${count} installed ›`,
   refresh: "Refresh",
   refreshing: "Refreshing…",
@@ -704,7 +706,7 @@ export const en: SettingsPluginMarketText = {
   search: "Search plugins, e.g. weather, GitHub, pomodoro",
   clearSearch: "Clear search",
   categoriesLabel: "Categories",
-  allCategories: "All",
+  allCategories: "All categories",
   surfacesLabel: "Market type",
   surfaces: { island: "Island plugins", "desktop-widget": "Desktop widgets", actions: "Actions" },
   surfaceHint: {
@@ -713,10 +715,10 @@ export const en: SettingsPluginMarketText = {
     actions: "Reviewed multi-step actions for clipboard, text selection, and shortcuts.",
   },
   scopeLabel: "Catalog scope",
-  scope: { curated: "Curated", all: "All" },
+  scope: { curated: "Curated", all: "All plugins" },
   scopeHint: {
-    curated: "Shows official and vetted plugins that can run on this computer.",
-    all: "Shows every plugin in the catalog, including newly listed and incompatible ones.",
+    curated: "Official plugins, plus reviewed ones listed for at least 3 days that run on this computer.",
+    all: "Every plugin in the market, including newly listed, unreviewed and incompatible ones.",
   },
   sortLabel: "Sort",
   sort: { recommended: "Recommended", newest: "Newest", recent: "Recently updated" },
@@ -740,7 +742,7 @@ export const en: SettingsPluginMarketText = {
     showInstalled: "Show",
     hideInstalled: "Hide",
     allInstalled: "You have every plugin in the market. New ones will show up here.",
-    moreInAll: (count) => `${count} more newly listed or incompatible plugin${count === 1 ? "" : "s"}`,
+    moreInAll: (count) => `${count} more newly listed, unreviewed or incompatible plugin${count === 1 ? "" : "s"}`,
     showAll: "Show all",
     emptyCuratedCategory: "No curated plugins in this category yet.",
     emptyDesktopWidgets: "No desktop widgets in the market yet. Install plugins that provide desktop widgets to pin them to your desktop.",
@@ -789,7 +791,8 @@ export const en: SettingsPluginMarketText = {
     isNew: "New",
     isNewTitle: "Listed in the last 14 days",
     fresh: "Just listed",
-    freshTag: "New release",
+    freshTag: "Listed under 3 days",
+    freshTagTitle: "Few people have used it yet. Fuyu waits 3 days without problems before adding it to Curated; you can still install it now.",
     noDescription: "No description yet",
     revoked: "Revoked",
     network: "Network",
@@ -860,14 +863,14 @@ export const en: SettingsPluginMarketText = {
   capabilities: {
     heading: "What it does",
     titles: {
-      replaces: "Replaces built-in Fuyu services",
+      replaces: "Replaces features that come with Fuyu",
       reads: "Can see",
       controls: "Can act for you",
       network: "Connects to these addresses",
       runPrograms: "Runs programs on this computer",
       files: "Reads and writes files on this computer",
       nodeSensitive: "Uses low-level system features",
-      nodeApis: "Uses Node modules",
+      nodeApis: "Uses other basic features",
     },
     abilities: {
       app: "which app you're using (program name only), and whether you're idle or locked",
@@ -897,13 +900,13 @@ export const en: SettingsPluginMarketText = {
       arrangeWindows: "move, resize, minimize and snap other apps' windows",
       radios: "turn Bluetooth and Wi-Fi on or off",
       typing: "type and press keys in the app in front",
-      screenCapture: "read display and window bounds and capture screen pixels",
+      screenCapture: "see where windows are and capture the screen",
       ocr: "recognize text and QR codes from images",
-      dragFiles: "start native OS file drags to other apps",
+      dragFiles: "drag files to other apps",
       mcpServers: "call the MCP servers you allow",
     },
-    usesModules: (list) => `Through the Node modules ${list}`,
-    note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",
+    moduleHint: (list) => `Node modules it uses: ${list}`,
+    note: "This is what the plugin says about itself; Fuyu can't guarantee it does nothing else.",
   },
   confirm: {
     teamSourceLine: (name) => `From the "${name}" team source, not reviewed by Fuyu`,
@@ -946,7 +949,7 @@ export const en: SettingsPluginMarketText = {
       install: "Checking and installing…",
       start: "Installed, starting…",
     },
-    securityNote: "A plugin can do anything Fuyu can, such as reading and writing files, using the network or running programs, and Fuyu won't stop it. Only install plugins you trust.",
+    securityNote: "Once installed it can read and write files, use the network and run programs, and Fuyu doesn't block these one by one. Abilities Fuyu offers, like controlling the computer or reading selected text, work only after you allow them. Only install plugins you trust.",
     cancel: "Cancel",
     notNow: "Not now",
     confirmInstall: "Install",

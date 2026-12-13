@@ -1,15 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, AlertCircle, CheckCheck, CircleCheck, Download, ExternalLink, FolderOpen, LoaderCircle, Power, RefreshCw, ShieldAlert, Unplug } from "lucide-react";
-import type { MarketAutoUpdatedPlugin } from "@fuyu/plugin-services";
+import { AlertCircle, CheckCheck, CircleCheck, Download, ExternalLink, FolderOpen, LoaderCircle, Power, RefreshCw, RotateCcw, ShieldAlert, Unplug } from "lucide-react";
+import type { MarketAutoUpdatedPlugin, MarketCatalogPlugin } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
 import { exitPluginSafeMode, type HostNodeStatus } from "../../features/plugin-kernel/api";
+import { restartApp } from "../../lib/crash-report/api";
 import { changelogBetween } from "./marketAutoUpdated";
 import type { InstalledEntry } from "./pluginEntries";
 import { marketClient, openHttpUrl, openPluginDocs } from "./pluginMarketActions";
 import { formatMarketTime, localized } from "./pluginMarketModel";
 import type { PluginHostView } from "./usePluginHostStatus";
 import { PluginRosterBanners } from "./PluginRosterBanners";
+import { noteOfKind, rowNotes } from "./pluginRowStatus";
+import { PluginUpdatesBanner } from "./PluginUpdatesBanner";
 import { RuntimeOfflineGuide, useRuntimeOfflineImport } from "./RuntimeOfflineImport";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
 
@@ -201,7 +204,7 @@ export function AutoUpdatedBanner() {
   );
 }
 
-export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImportedNode, entries, onOpenDiagnostics, onOnlyAttention, onOpenMarket, grantCount = 0, onAllowAll }: {
+export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImportedNode, entries, onOpenDiagnostics, onOnlyAttention, onOpenMarket, grantCount = 0, onAllowAll, onUpdate, onUpdated }: {
   view: PluginHostView;
   hostOff: boolean;
   node: HostNodeStatus | null;
@@ -213,16 +216,18 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
   onOpenMarket?: (name: string) => void;
   grantCount?: number;
   onAllowAll?: () => void;
+  onUpdate?: (plugin: MarketCatalogPlugin) => void;
+  onUpdated?: () => void;
 }) {
   const grantCopy = useTranslation().settings.pluginHost.grantPrompt.bulk;
   const text = useTranslation().settings.pluginHost.page.banners;
-  const { locale } = useLocale();
-  const diagnostics = (
-    <button className="plugin-btn" type="button" data-action="open-diagnostics" onClick={onOpenDiagnostics}>
-      <Activity size={13} strokeWidth={2.2} aria-hidden="true" />
-      {text.viewDiagnostics}
+  const restart = (
+    <button className="plugin-btn" type="button" data-action="restart-fuyu" onClick={() => void restartApp().catch((error: unknown) => console.error("Failed to restart Fuyu", error))}>
+      <RotateCcw size={13} strokeWidth={2.2} aria-hidden="true" />
+      {text.restart}
     </button>
   );
+  const onlyAttention = <button className="plugin-btn" type="button" data-action="only-attention" onClick={onOnlyAttention}>{text.onlyAttention}</button>;
   if (hostOff) {
     return (
       <PluginBanner
@@ -245,13 +250,13 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
   const banners: ReactNode[] = [];
   if (connection === "reconnecting" || connection === "closed") {
     banners.push(
-      <PluginBanner key="offline" name="offline" tone="bad" icon={<LoaderCircle className="plugin-spin" size={16} strokeWidth={2.2} />} title={text.offline} actions={diagnostics}>
+      <PluginBanner key="offline" name="offline" tone="bad" icon={<LoaderCircle className="plugin-spin" size={16} strokeWidth={2.2} />} title={text.offline} actions={restart}>
         {text.offlineBody}
       </PluginBanner>,
     );
   } else if (connection === "failed") {
     banners.push(
-      <PluginBanner key="mismatch" name="mismatch" tone="bad" icon={<Unplug size={16} strokeWidth={2.2} />} title={text.mismatch} actions={diagnostics}>
+      <PluginBanner key="mismatch" name="mismatch" tone="bad" icon={<Unplug size={16} strokeWidth={2.2} />} title={text.mismatch} actions={restart}>
         {text.mismatchBody}
       </PluginBanner>,
     );
@@ -276,14 +281,14 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
       </PluginBanner>,
     );
   }
-  const updates = entries.filter((entry) => entry.status.note?.kind === "update");
+  const updates = entries.filter((entry) => noteOfKind(entry.status, "update"));
   if (broken.length > 0) {
     banners.push(
-      <PluginBanner key="problems" name="problems" tone="bad" icon={<AlertCircle size={16} strokeWidth={2.2} />} title={text.problems(broken.length)} actions={diagnostics}>
+      <PluginBanner key="problems" name="problems" tone="bad" icon={<AlertCircle size={16} strokeWidth={2.2} />} title={text.problems(broken.length)} actions={onlyAttention}>
         {text.problemsBody}
       </PluginBanner>,
     );
-  } else if (waiting.some((entry) => !allowAll || entry.status.note?.kind !== "grant")) {
+  } else if (waiting.some((entry) => !allowAll || rowNotes(entry.status).some((note) => note.kind !== "grant" && note.kind !== "update"))) {
     banners.push(
       <PluginBanner
         key="attention"
@@ -291,20 +296,13 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
         tone="warn"
         icon={<ShieldAlert size={16} strokeWidth={2.2} />}
         title={text.attention(waiting.length)}
-        actions={<button className="plugin-btn" type="button" data-action="only-attention" onClick={onOnlyAttention}>{text.onlyAttention}</button>}
+        actions={onlyAttention}
       >
         {text.attentionBody}
       </PluginBanner>,
     );
   }
-  if (updates.length > 0) {
-    const names = updates.map((entry) => (entry.status.note?.kind === "update" ? `${entry.title} v${entry.status.note.version}` : entry.title)).join(locale === "en" ? ", " : "、");
-    banners.push(
-      <PluginBanner key="updates" name="updates" tone="info" icon={<Download size={16} strokeWidth={2.2} />} title={text.updates(updates.length)}>
-        {text.updatesBody(names)}
-      </PluginBanner>,
-    );
-  }
+  banners.push(<PluginUpdatesBanner key="updates" entries={updates} live={live} onUpdate={onUpdate} onUpdated={onUpdated} />);
   if (live) banners.push(<AutoUpdatedBanner key="auto-updated" />);
   if (live) banners.push(<PluginRosterBanners key="roster" onOpenMarket={onOpenMarket} />);
   return <>{banners}</>;

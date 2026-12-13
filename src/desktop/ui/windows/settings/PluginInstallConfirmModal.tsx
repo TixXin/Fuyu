@@ -186,9 +186,8 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
                 <span className="market-restricted__sub">{copy.restricted.disabledHeading}</span>
                 <ul>
                   {restrictedItems.map((item) => (
-                    <li key={item.kind} data-restricted-kind={item.kind}>
+                    <li key={item.kind} data-restricted-kind={item.kind} title={joinList(item.detail)}>
                       <b>{copy.restricted.kinds[item.kind]}</b>
-                      <span>{joinList(item.detail)}</span>
                     </li>
                   ))}
                 </ul>

@@ -1,5 +1,7 @@
 import { ShieldAlert } from "lucide-react";
-import { useTranslation } from "../../i18n";
+import type { MarketRevocation } from "@fuyu/plugin-services";
+import { useLocale, useTranslation } from "../../i18n";
+import { reasonTexts } from "./InstalledPluginRow";
 import { grantableHere, needKey, type GrantNeed } from "./pluginGrantNeeds";
 
 export function PluginGrantNeedList({ needs }: { needs: readonly GrantNeed[] }) {
@@ -33,6 +35,20 @@ export function PluginGrantNeedList({ needs }: { needs: readonly GrantNeed[] }) 
           </div>
         );
       })}
+    </div>
+  );
+}
+
+export function PluginGrantMarketWarning({ reasons }: { reasons: MarketRevocation["reasons"] }) {
+  const copy = useTranslation().settings.pluginHost.grantPrompt;
+  const { locale } = useLocale();
+  return (
+    <div className="plugin-callout plugin-callout--bad" data-grant-market-warning>
+      <ShieldAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+      <div>
+        <b>{copy.marketWarning}</b>
+        {reasonTexts(reasons, locale).map((reason) => <div key={reason}>{reason}</div>)}
+      </div>
     </div>
   );
 }

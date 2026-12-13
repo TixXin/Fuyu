@@ -154,7 +154,7 @@ export const TEAM = { id: "team-0123456789abcdef", keyId: "0123456789abcdef", fi
 const OFFICIAL_SOURCE: MarketSourceView = { id: "official", name: "official", official: true, status: "ok", error: null, serial: 1, updatedAt: null, pluginCount: 8, ignored: [] };
 export const REACH: Record<string, InstalledPluginReach> = {
   "@fuyu/weather": { slots: ["island.page/v1", "island.collapsed/v1", "settings.section/v1"], services: ["messages/v1"], config: true },
-  "@fuyu/pomodoro": { slots: ["island.page/v1", "island.collapsed/v1"], services: ["timers/v1"], config: false },
+  "@fuyu/pomodoro": { slots: ["island.page/v1", "island.collapsed/v1", "plugin-window.view/v1"], services: ["timers/v1", "island.surface/v1"], config: false },
   "@someone/clock": { slots: ["island.collapsed/v1"], services: [], config: false },
   "@me/gadget": { slots: ["island.page/v1"], services: [], config: true },
 };
@@ -174,7 +174,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
     entry("@someone/sketchy", "剪贴板同步", "Clipboard sync", "在几台电脑之间同步剪贴板", "Syncs the clipboard between computers", { install: candidate("0.5.1", false), manual: candidate("0.5.1", false), revocation: { level: "warn", reasons: [REASON.sketchy] } }),
     entry("@someone/translator", "划词翻译", "Selection translator", "选中文字就翻译", "Translates the text you select", {
       install: candidate("1.1.0", false), manual: candidate("1.1.0", false),
-      autoUpdateHeld: { version: "1.1.0", reason: "new-capabilities", newCapabilities: { network: ["api.deepl.com"], nodeApis: ["node:child_process"], replaces: ["translation/v1"] } },
+      autoUpdateHeld: { version: "1.1.0", reason: "new-capabilities", newCapabilities: { network: ["api.deepl.com"], nodeApis: ["node:child_process"], replaces: ["translator/v1"] } },
     }),
   ] : [];
   return [

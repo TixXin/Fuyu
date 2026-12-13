@@ -6,7 +6,11 @@ import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugin
 import type { SettingsCategory } from "./categories";
 import type { RowAction } from "./InstalledPluginRow";
 import { installedEntries, type InstalledEntry } from "./pluginEntries";
-import { restartPlugin } from "./pluginMarketActions";
+import { PluginGrantPrompt } from "./PluginGrantPrompt";
+import { grantNeeds, missingGrantCounts } from "./pluginGrantNeeds";
+import { marketClient, restartPlugin } from "./pluginMarketActions";
+import { noteOfKind } from "./pluginRowStatus";
+import { usePluginGrants } from "./usePluginGrants";
 import { requestMarketView, requestPluginDetail, type PluginDetailTab } from "./pluginPageHandoff";
 import { SafeBanner } from "./PluginPageBanners";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
@@ -33,14 +37,19 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
   const live = !hostOff && view.connection === "open";
   const catalog = usePluginMarketCatalog(live);
   const sectionOwners = usePluginSectionOwners();
+  const grantsOf = usePluginGrants(live);
+  const [grantFor, setGrantFor] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
-  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime: "ready", builtins, hosted: hostOff ? null : view.plugins }, locale, sectionOwners);
+  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime: "ready", builtins, hosted: hostOff ? null : view.plugins, missingGrants: missingGrantCounts(hostOff ? null : view.plugins, grantsOf) }, locale, sectionOwners);
   const selectedId = pluginHubSelection(entries, picked);
   const selected = entries.find((entry) => entry.id === selectedId) ?? null;
+
+  const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
+  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier) : [];
 
   const openDetail = (id: string, tab: PluginDetailTab = "overview") => {
     requestPluginDetail(id, tab);
@@ -50,14 +59,23 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
     setActionError(null);
     const fail = (failure: unknown) => setActionError(errorText(failure));
     switch (action) {
+      case "grant":
+        return setGrantFor(entry.id);
       case "restart":
         return void restartPlugin(entry.id).catch(fail);
       case "turnOnProvider": {
-        const provider = entry.status.note?.kind === "waiting" ? entry.status.note.provider : null;
+        const provider = noteOfKind(entry.status, "waiting")?.provider;
         return void (provider ? setBuiltinPluginEnabled(provider, true).catch(fail) : undefined);
       }
+      case "turnOnRequired": {
+        const required = noteOfKind(entry.status, "requires")?.missing[0];
+        return void (required ? marketClient.setEnabled({ id: required.id, enabled: true }).catch(fail) : undefined);
+      }
+      case "getRequired":
+        requestMarketView({ detail: noteOfKind(entry.status, "requires")?.missing[0]?.id });
+        return onOpenPage?.("pluginMarket");
       case "diagnostics":
-        return onOpenPage?.("pluginDiagnostics");
+        return openDetail(entry.id, "diagnosis");
       case "update":
       case "review":
       case "whatsNew":
@@ -119,6 +137,17 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
       {live ? <SafeBanner view={view} onFindCulprit={() => onOpenPage?.("pluginDiagnostics")} /> : null}
       {actionError ? <p className="plugin-callout plugin-callout--bad" role="alert">{actionError}</p> : null}
       {body}
+      {grantEntry && grantList.length > 0 ? (
+        <PluginGrantPrompt
+          pluginId={grantEntry.id}
+          title={grantEntry.title}
+          needs={grantList}
+          restart={grantEntry.status.label === "failed"}
+          warning={grantEntry.revocation?.reasons}
+          onClose={() => setGrantFor(null)}
+          onOpenDetails={() => openDetail(grantEntry.id)}
+        />
+      ) : null}
     </div>
   );
 }

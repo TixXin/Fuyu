@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { createPortal } from "react-dom";
 import { Info, Store, Trash2, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
-import { isManualSignatureVerified, PluginEnableSwitch, PluginRowNote, PluginSetupNote, useVersionText, type RowAction } from "./InstalledPluginRow";
+import { isManualSignatureVerified, PluginEnableSwitch, PluginRowNotes, PluginSetupNote, useVersionText, type RowAction } from "./InstalledPluginRow";
 import { OfficialMark } from "./OfficialMark";
 import { PluginLogo } from "./PluginLogo";
 import { PluginNoticeSwitch } from "./PluginNoticeSwitch";
@@ -76,12 +76,11 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
   const fromDisk = manual || entry.source === "local";
   const newer = manual && versionStanding(entry.version, entry.marketVersion) === "newer";
   const facts: [string, string][] = [
-    [text.detail.facts.version, entry.version ? (manual ? text.versions.local(entry.version) : `v${entry.version}`) : "–"],
+    ...(manual && entry.version ? [[text.detail.facts.version, text.versions.local(entry.version)] as [string, string]] : []),
     ...(manual && entry.marketVersion ? [[text.detail.facts.marketVersion, `v${entry.marketVersion}`] as [string, string]] : []),
     [text.detail.facts.source, text.sources[entry.source]],
     ...(manualSignatureText ? [[text.detail.facts.signature, manualSignatureText] as [string, string]] : []),
-    ...(entry.publisher ? [[text.detail.facts.publisher, entry.publisher] as [string, string]] : []),
-    [text.detail.facts.state, status.label ? text.labels[status.label] : text.running],
+    ...(entry.publisher && fromDisk ? [[text.detail.facts.publisher, entry.publisher] as [string, string]] : []),
     [text.detail.facts.id, entry.id],
   ];
 
@@ -155,12 +154,13 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
           {tab === "overview" ? (
             <>
               {entry.setup ? <PluginSetupNote setup={entry.setup} onOpenSettings={() => setTab("settings")} full /> : null}
-              {status.note ? <PluginRowNote note={status.note} onAction={onAction} full /> : null}
+              <PluginRowNotes status={status} onAction={onAction} full />
               {entry.description ? <p className="plugin-dialog__desc">{entry.description}</p> : null}
               <PluginWhereLine entry={entry} stale={stale} onOpenSettings={() => setTab("settings")} />
               {trust ? <PluginTrustNote entry={entry} trust={trust} stale={stale} /> : null}
               <PluginNoticeSwitch entry={entry} />
               <PluginSurfacePrefs entry={entry} />
+              <PluginOverviewExtras entry={entry} />
               <div className="plugin-facts">
                 {facts.map(([label, value]) => (
                   <div key={label}><span>{label}</span><b title={value}>{value}</b></div>
@@ -175,7 +175,6 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
               {technical ? (
                 <p className="plugin-callout"><b>{text.detail.technical}</b> {technical}</p>
               ) : null}
-              <PluginOverviewExtras entry={entry} />
             </>
           ) : tab === "settings" ? (
             <PluginSettingsTab entry={entry} />

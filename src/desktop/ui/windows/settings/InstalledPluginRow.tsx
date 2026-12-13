@@ -7,16 +7,17 @@ import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
 import type { InstalledEntry } from "./pluginEntries";
 import { marketClient } from "./pluginMarketActions";
 import { capabilityItems, localized } from "./pluginMarketModel";
+import { plainCapabilityDetail } from "./pluginCapabilityNames";
 import { OfficialMark } from "./OfficialMark";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMenu, type PluginMenuItem } from "./PluginMenu";
 import { PluginPlaceTags } from "./PluginPlaceTags";
 import { versionStanding } from "./pluginReach";
-import type { RowNote } from "./pluginRowStatus";
+import { rowNotes, type RowNote } from "./pluginRowStatus";
 import type { PluginSetupNeed } from "./pluginSetupStore";
 import "./PluginDevLog.css";
 
-export type RowAction = "grant" | "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
+export type RowAction = "grant" | "turnOnRequired" | "getRequired" | "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
 
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
@@ -24,7 +25,7 @@ const NOTE_TONES: Record<RowNote["kind"], "bad" | "warn" | "info"> = {
   failed: "bad", grant: "warn", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
 };
 
-function reasonTexts(reasons: readonly (MarketLocalizedText | string)[], locale: string): string[] {
+export function reasonTexts(reasons: readonly (MarketLocalizedText | string)[], locale: string): string[] {
   return reasons.map((reason) => localized(reason, locale, "")).filter(Boolean);
 }
 
@@ -41,25 +42,33 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
   const providerName = note.kind === "waiting" && note.provider ? t.builtinNames[note.provider] : null;
   switch (note.kind) {
     case "failed":
-      return { text: note.text, icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.restart, false], ["log", page.actions.viewLog, false]] };
+      return { text: page.notes.failed, details: note.text ? [note.text] : [], icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.restart, false], ["log", page.actions.viewLog, false]] };
     case "grant":
       return { text: page.notes.grant(note.count), icon: <ShieldAlert size={13} strokeWidth={2.2} />, actions: [["grant", page.actions.grant(note.count), true]] };
     case "paused":
       return { text: page.notes.paused(note.errors, note.seconds), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.turnBackOn, false], ["log", page.actions.viewLog, false]] };
     case "waiting":
-      if (!providerName) return { text: page.notes.waitingNobody, icon: <Info size={13} strokeWidth={2.2} />, actions: [] };
+      if (!providerName) return { text: page.notes.waitingNobody, icon: <Info size={13} strokeWidth={2.2} />, actions: [["diagnostics", page.actions.diagnostics, false]] };
       if (note.providerState === "off") return { text: page.notes.waitingOff(providerName), icon: <Info size={13} strokeWidth={2.2} />, actions: [["turnOnProvider", page.actions.turnOn(providerName), false]] };
       return {
         text: note.providerState === "down" ? page.notes.waitingDown(providerName) : page.notes.waitingStarting(providerName),
         icon: note.providerState === "down" ? <AlertCircle size={13} strokeWidth={2.2} /> : <Info size={13} strokeWidth={2.2} />,
         actions: [["diagnostics", page.actions.diagnostics, false]],
       };
-    case "requires":
+    case "requires": {
+      const [first] = note.missing;
+      const firstName = first ? first.title ?? first.id : "";
+      const step: [RowAction, string, boolean] = first?.off
+        ? ["turnOnRequired", page.actions.turnOn(firstName), true]
+        : first?.listed
+          ? ["getRequired", first.found ? page.actions.updateRequired(firstName) : page.actions.getRequired(firstName), true]
+          : ["diagnostics", page.actions.diagnostics, false];
       return {
-        text: page.notes.requires(note.missing.map((item) => page.notes.requiresItem(item.id, item.range, item.found, item.off)).join(locale === "en" ? ", " : "、")),
+        text: page.notes.requires(note.missing.map((item) => page.notes.requiresItem(item.title ?? item.id, item.found, item.off)).join(locale === "en" ? ", " : "、")),
         icon: <Info size={13} strokeWidth={2.2} />,
-        actions: [],
+        actions: [step],
       };
+    }
     case "unreachable":
       return { text: page.notes.unreachable(note.windows.join(", ")), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [] };
     case "revoked":
@@ -75,7 +84,11 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
       return { text: page.notes.warned, icon: <ShieldAlert size={13} strokeWidth={2.2} />, details: reasonTexts(note.reasons, locale), actions: note.update ? [["update", page.actions.update, false]] : [] };
     case "held": {
       const join = (list: readonly string[]) => list.join(locale === "en" ? ", " : "、");
-      const details = capabilityItems(note.added).map((item) => page.notes.heldItem(t.marketPage.capabilities.titles[item.kind], join(item.detail)));
+      const details = capabilityItems(note.added).map((item) => {
+        const detail = plainCapabilityDetail(item, t);
+        const title = t.marketPage.capabilities.titles[item.kind];
+        return detail.length > 0 ? page.notes.heldItem(title, join(detail)) : title;
+      });
       return { text: page.notes.held(note.version), icon: <Download size={13} strokeWidth={2.2} />, details, actions: [["update", page.actions.reviewUpdate, true], ["whatsNew", page.actions.whatsNew, false]] };
     }
     case "trust":
@@ -111,6 +124,10 @@ export function PluginRowNote({ note, onAction, full = false }: { note: RowNote;
       ) : null}
     </div>
   );
+}
+
+export function PluginRowNotes({ status, onAction, full = false }: { status: InstalledEntry["status"]; onAction: (action: RowAction) => void; full?: boolean }) {
+  return rowNotes(status).map((note) => <PluginRowNote key={note.kind} note={note} onAction={onAction} full={full} />);
 }
 
 export function PluginSetupNote({ setup, onOpenSettings, full = false }: { setup: PluginSetupNeed; onOpenSettings: () => void; full?: boolean }) {
@@ -233,7 +250,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
               ? <span className="plugin-badge plugin-badge--new" data-badge="signed">{text.badges.signed}</span>
               : <span className="plugin-badge plugin-badge--warn" data-badge="unverified">{text.badges.unverified}</span>
           ) : null}
-              {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
+          {entry.plugin.tier === "restricted" ? <span className="plugin-badge" data-badge="restricted">{text.badges.restricted}</span> : null}
           {entry.setup ? <button className="plugin-badge plugin-badge--setup" type="button" data-badge="setup" title={text.setup.badgeTitle} onClick={() => onOpen("settings")}>{text.badges.setup}</button> : null}
           {version ? <span className={`plugin-row__version${version.strong ? " plugin-row__version--strong" : ""}`} title={version.text}>{version.text}</span> : null}
           {status.label ? <span className={`plugin-row__state${labelTone}`}>· {text.labels[status.label]}</span> : null}
@@ -246,7 +263,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
           </div>
         ) : null}
         {entry.setup ? <PluginSetupNote setup={entry.setup} onOpenSettings={() => onOpen("settings")} /> : null}
-        {status.note ? <PluginRowNote note={status.note} onAction={onAction} /> : null}
+        <PluginRowNotes status={status} onAction={onAction} />
         {dev ? <PluginDevTools entry={entry} stale={stale} onAction={onAction} /> : null}
       </div>
       <div className="plugin-row__aside">

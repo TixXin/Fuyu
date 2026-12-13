@@ -78,12 +78,11 @@ export function PluginMcpGrantGroup({ plugin }: { plugin: PluginStatus }) {
           ))}
         </div>
       ) : null}
-      <div className="plugin-panel__subhead">
-        <h5 className="plugin-panel__subheading">{copy.auditHeading}</h5>
-      </div>
-      {audit.length === 0 ? (
-        <p className="plugin-panel__schema-desc">{copy.auditEmpty}</p>
-      ) : (
+      {audit.length > 0 ? (
+        <>
+        <div className="plugin-panel__subhead">
+          <h5 className="plugin-panel__subheading">{copy.auditHeading}</h5>
+        </div>
         <ul className="plugin-panel__audit-list">
           {audit.map((entry, index) => (
             <li key={`${entry.at}-${index}`} className="plugin-panel__schema-desc">
@@ -91,7 +90,8 @@ export function PluginMcpGrantGroup({ plugin }: { plugin: PluginStatus }) {
             </li>
           ))}
         </ul>
-      )}
+        </>
+      ) : null}
     </section>
   );
 }

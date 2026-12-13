@@ -4,14 +4,7 @@ import { useLocale, useTranslation } from "../../i18n";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { localized } from "./pluginEntries";
-import { marketActionCandidate } from "./pluginRowStatus";
-
-export function popularPlugins(snapshot: MarketCatalogSnapshot | null): MarketCatalogPlugin[] {
-  return (snapshot?.plugins ?? [])
-    .filter((plugin) => !plugin.installedVersion && !plugin.revoked && !plugin.blocked && marketActionCandidate(plugin))
-    .sort((a, b) => Number(b.official) - Number(a.official))
-    .slice(0, 3);
-}
+import { suggestedPlugins } from "./pluginSuggestions";
 
 export function InstalledPluginsEmpty({ snapshot, onBrowse, onInstallFile, onInstall }: {
   snapshot: MarketCatalogSnapshot | null;
@@ -21,7 +14,7 @@ export function InstalledPluginsEmpty({ snapshot, onBrowse, onInstallFile, onIns
 }) {
   const text = useTranslation().settings.pluginHost.page;
   const { locale } = useLocale();
-  const popular = popularPlugins(snapshot);
+  const popular = suggestedPlugins(snapshot);
   return (
     <>
       <div className="plugin-card plugin-empty" data-empty>
@@ -41,7 +34,7 @@ export function InstalledPluginsEmpty({ snapshot, onBrowse, onInstallFile, onIns
       </div>
       {popular.length > 0 ? (
         <>
-          <h3 className="plugin-page__heading">{text.empty.popular}</h3>
+          <h3 className="plugin-page__heading">{text.empty.suggested}</h3>
           <div className="plugin-mini-grid">
             {popular.map((plugin) => {
               const title = localized(plugin.displayName, locale) ?? plugin.name;

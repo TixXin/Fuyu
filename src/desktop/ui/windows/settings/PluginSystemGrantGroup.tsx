@@ -163,7 +163,7 @@ export function PluginSystemGrantGroup({ plugin, title }: { plugin: PluginStatus
           {audit.map((entry, idx) => (
             <div className="plugin-panel__schema-row" key={`${entry.at}-${entry.action}-${idx}`}>
               <div className="plugin-panel__schema-copy">
-                <span className="plugin-panel__schema-label">{`${entry.action}${entry.target ? ` · ${entry.target}` : ""} (${systemScopePermission(entry.scope)})`}</span>
+                <span className="plugin-panel__schema-label" title={entry.action}>{[copy.scopes[entry.scope].title, entry.target].filter(Boolean).join(" · ")}</span>
                 <span className="plugin-panel__schema-desc">
                   {`${copy.outcomes[entry.outcome]} · ${new Date(entry.at).toLocaleTimeString(locale === "en" ? "en" : "zh-CN")}`}
                 </span>

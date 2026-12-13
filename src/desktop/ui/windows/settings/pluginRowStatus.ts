@@ -11,7 +11,7 @@ export type RowNote =
   | { kind: "failed"; text: string }
   | { kind: "paused"; errors: number; seconds: number }
   | { kind: "waiting"; service: string; provider: BuiltinPluginName | null; providerState: ProviderState }
-  | { kind: "requires"; missing: RequiredPlugin[] }
+  | { kind: "requires"; missing: NamedRequirement[] }
   | { kind: "unreachable"; windows: string[] }
   | { kind: "revoked"; reasons: MarketLocalizedText[]; fixVersion?: string }
   | { kind: "warned"; reasons: MarketLocalizedText[]; update: string | null }
@@ -22,10 +22,13 @@ export type RowNote =
 
 export type ProviderState = "off" | "down" | "starting";
 
+export type NamedRequirement = RequiredPlugin & { title?: string; listed?: boolean };
+
 export interface RowStatus {
   dot: RowDot;
   label: RowLabel | null;
   note: RowNote | null;
+  extra?: RowNote;
   attention: boolean;
 }
 
@@ -35,6 +38,7 @@ export interface RowContext {
   builtins?: readonly { id: string; enabled: boolean }[] | null;
   hosted?: readonly PluginStatus[] | null;
   missingGrants?: ReadonlyMap<string, number> | null;
+  nameRequired?: (id: string) => { title: string; listed: boolean };
 }
 
 const DOWN_STATES = new Set(["failed", "auto-disabled", "safe-mode", "bisect", "stopped", "unloading"]);
@@ -63,6 +67,11 @@ function waitingNote(plugin: PluginStatus, context: RowContext): RowNote | null 
   const providerState: ProviderState =
     provider !== null && (state === "disabled" || context.builtins?.find((item) => item.id === provider)?.enabled === false) ? "off" : state && DOWN_STATES.has(state) ? "down" : "starting";
   return { kind: "waiting", service, provider, providerState };
+}
+
+function requiresNote(missing: readonly RequiredPlugin[], context: RowContext): RowNote {
+  const { nameRequired } = context;
+  return { kind: "requires", missing: missing.map((item) => (nameRequired ? { ...item, ...nameRequired(item.id) } : item)) };
 }
 
 function updateCandidate(market: MarketCatalogPlugin): MarketVersionCandidate | null {
@@ -100,7 +109,7 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
     case "bisect":
       return { dot: "off", label: "bisect", note: null };
     case "waiting":
-      return { dot: "wait", label: "waiting", note: plugin.blocked?.by === "requires" ? { kind: "requires", missing: plugin.blocked.missing } : waitingNote(plugin, context) };
+      return { dot: "wait", label: "waiting", note: plugin.blocked?.by === "requires" ? requiresNote(plugin.blocked.missing, context) : waitingNote(plugin, context) };
     case "loading":
       return { dot: "wait", label: "starting", note: null };
     case "dormant":
@@ -116,8 +125,20 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
 export function pluginRowStatus(plugin: PluginStatus, market: MarketCatalogPlugin | undefined, context: RowContext, revocation: MarketRevocation | null = market?.revocation ?? null): RowStatus {
   const host = hostPart(plugin, context);
   const missing = context.missingGrants?.get(plugin.id) ?? 0;
-  const grantNote: RowNote | null = missing > 0 && host.label !== "off" && (host.note === null || host.note.kind === "failed") ? { kind: "grant", count: missing } : null;
-  const note = grantNote ?? host.note ?? marketNote(market, revocation);
-  const attention = host.dot === "bad" || host.label === "waiting" || (note !== null && ATTENTION_NOTES.has(note.kind));
-  return { ...host, note, attention };
+  const fromMarket = marketNote(market, revocation);
+  const grantNote: RowNote | null = missing > 0 && fromMarket?.kind !== "revoked" && host.label !== "off" && (host.note === null || host.note.kind === "failed") ? { kind: "grant", count: missing } : null;
+  const note = grantNote ?? host.note ?? fromMarket;
+  const extra = note === fromMarket ? null : fromMarket;
+  const attention = host.dot === "bad" || host.label === "waiting" || [note, extra].some((item) => item !== null && ATTENTION_NOTES.has(item.kind));
+  return { ...host, note, ...(extra ? { extra } : {}), attention };
+}
+
+export function rowNotes(status: Pick<RowStatus, "note" | "extra">): RowNote[] {
+  const notes = [status.note, status.extra].filter((item): item is RowNote => Boolean(item));
+  const warning = (item: RowNote) => Number(item.kind === "revoked" || item.kind === "warned");
+  return notes.sort((a, b) => warning(b) - warning(a));
+}
+
+export function noteOfKind<K extends RowNote["kind"]>(status: Pick<RowStatus, "note" | "extra">, kind: K): Extract<RowNote, { kind: K }> | null {
+  return (rowNotes(status).find((item) => item.kind === kind) as Extract<RowNote, { kind: K }> | undefined) ?? null;
 }

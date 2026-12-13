@@ -171,20 +171,20 @@ export function PluginPointerGrantGroup({ plugin, title }: { plugin: PluginStatu
         })}
       </div>
 
-      <div className="plugin-panel__subhead">
-        <h5 className="plugin-panel__subheading">{copy.auditHeading}</h5>
-      </div>
-      {audit.length === 0 ? (
-        <p className="plugin-panel__schema-desc">{copy.auditEmpty}</p>
-      ) : (
+      {audit.length > 0 ? (
+        <>
+        <div className="plugin-panel__subhead">
+          <h5 className="plugin-panel__subheading">{copy.auditHeading}</h5>
+        </div>
         <ul className="plugin-panel__audit-list">
           {audit.map((entry, idx) => (
             <li key={`${entry.at}-${entry.action}-${idx}`} className="plugin-panel__schema-desc">
-              {new Date(entry.at).toLocaleTimeString(locale)} · {copy.scopes[entry.scope].title} · {entry.action} · {copy.outcomes[entry.outcome]}
+              {new Date(entry.at).toLocaleTimeString(locale)} · {copy.scopes[entry.scope].title} · {copy.outcomes[entry.outcome]}
             </li>
           ))}
         </ul>
-      )}
+        </>
+      ) : null}
 
       {pendingScope && pendingCopy
         ? createPortal(
