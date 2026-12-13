@@ -4,7 +4,7 @@ pub(crate) mod frontend_log;
 mod migration;
 pub(crate) mod panic_log;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tauri::{path::PathResolver, Runtime};
 
 pub(crate) use fuyu_base::home_dir::{
@@ -26,7 +26,7 @@ fn portable_exe_dir() -> Option<PathBuf> {
     if crate::system::msix::is_packaged() {
         return None;
     }
-    std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
+    std::env::current_exe().ok()?.parent().map(std::path::Path::to_path_buf)
 }
 
 #[cfg(not(windows))]

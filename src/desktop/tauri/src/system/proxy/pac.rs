@@ -265,7 +265,7 @@ fn evaluate(source: &PacSource, url: &str) -> Result<String, String> {
         PacSource::Discover => None,
     };
     let timeout = if script.is_some() { SCRIPT_TIMEOUT } else { DISCOVER_TIMEOUT };
-    crate::win32::winhttp_proxy::proxy_for_url(script, url, timeout)
+    crate::win32::winhttp_proxy::proxy_for_url(concat!("Fuyu/", env!("CARGO_PKG_VERSION")), script, url, timeout)
 }
 
 #[cfg(target_os = "macos")]

@@ -47,8 +47,8 @@ impl Drop for Session {
     }
 }
 
-pub fn proxy_for_url(script_url: Option<&str>, url: &str, timeout: Duration) -> Result<String, String> {
-    let agent = HSTRING::from(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
+pub fn proxy_for_url(agent: &str, script_url: Option<&str>, url: &str, timeout: Duration) -> Result<String, String> {
+    let agent = HSTRING::from(agent);
     let handle = unsafe { WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_NO_PROXY, PCWSTR::null(), PCWSTR::null(), 0) };
     if handle.is_null() {
         return Err(format!("WinHttpOpen failed: {}", windows::core::Error::from_thread()));

@@ -7,7 +7,9 @@ use objc2::{
 };
 use objc2_foundation::NSData;
 
-struct Playing(Retained<AnyObject>);
+struct Playing {
+    _sound: Retained<AnyObject>,
+}
 
 unsafe impl Send for Playing {}
 
@@ -26,7 +28,7 @@ pub fn play(wav: &'static [u8]) -> Result<(), String> {
         if !started {
             return Err("macOS could not play the sound.".into());
         }
-        *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Some(Playing(sound));
+        *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Some(Playing { _sound: sound });
         Ok(())
     })
 }

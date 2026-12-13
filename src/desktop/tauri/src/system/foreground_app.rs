@@ -2,8 +2,6 @@ use serde::Serialize;
 use std::sync::Mutex;
 use tauri::AppHandle;
 
-use crate::island;
-
 pub(crate) const FOREGROUND_APP_CHANGED_EVENT: &str = "foreground-app-changed";
 
 const RECENT_LIMIT: usize = 12;
@@ -71,7 +69,7 @@ fn front() -> FrontWindow {
 
 #[cfg(windows)]
 fn on_island_monitor(app: &AppHandle) -> bool {
-    island::main_window(app)
+    crate::island::main_window(app)
         .and_then(|window| window.hwnd().map_err(|error| error.to_string()))
         .map_or(true, |island| crate::win32::window::share_monitor(crate::win32::window::foreground_window(), island))
 }
