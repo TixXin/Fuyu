@@ -19,6 +19,7 @@ chrono = "0.4"
 fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
 chrono-tz = { version = "0.10", default-features = false }
 rrule = "0.14"
+flate2 = "1"
 fuyu-base = { path = "../fuyu-base" }
 fuyu-platform = { path = "../fuyu-platform" }
 getrandom = "0.3"
@@ -27,7 +28,6 @@ keyring = { version = "4.2", default-features = false, features = ["v1", "window
 mdns-sd = "0.22"
 plugin-base = { path = "../plugin-base" }
 quick-xml = "0.39"
-flate2 = "1"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "socks"] }
 ring = "0.17"

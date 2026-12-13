@@ -170,10 +170,10 @@ fn finds_action_files_in_args_and_opened_urls() {
     assert_eq!(find_in_args([copy.as_os_str()], None), Some(ActionOpen::File(copy.clone())));
     assert_eq!(find_in_args(["folder.fuyuaction", "missing.fuyuaction", "package.json"], Some(&temp.0)), None);
 
-    let file_url = tauri::Url::from_file_path(&file).unwrap();
-    let plain_url = tauri::Url::from_file_path(&plain).unwrap();
-    let market = tauri::Url::parse("fuyu://market/install/@fuyu/weather").unwrap();
-    let link = tauri::Url::parse(&import_link(DOC)).unwrap();
+    let file_url = reqwest::Url::from_file_path(&file).unwrap();
+    let plain_url = reqwest::Url::from_file_path(&plain).unwrap();
+    let market = reqwest::Url::parse("fuyu://market/install/@fuyu/weather").unwrap();
+    let link = reqwest::Url::parse(&import_link(DOC)).unwrap();
     assert_eq!(find_in_args([file_url.as_str()], None), Some(ActionOpen::File(file.clone())));
     let (found, rest) = split_opened_urls(&[plain_url.clone(), file_url.clone(), market.clone()]);
     assert_eq!(found, Some(ActionOpen::File(file.clone())));

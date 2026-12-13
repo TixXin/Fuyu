@@ -129,20 +129,28 @@ fn stale() -> Stored {
     Stored { access_token: "A1".into(), token_type: "Bearer".into(), refresh_token: Some("R1".into()), expires_at: Some(1_000), scopes: vec![], exchange_url: "https://t".into(), client_id: "c".into() }
 }
 
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
 #[test]
 fn a_refresh_that_fails_says_to_sign_in_again_and_keeps_what_was_stored() {
     let vault = MemoryVault::default();
     save(&vault, "@ann/cal", "work", &stale()).unwrap();
-    let offline = tauri::async_runtime::block_on(usable(&vault, "@ann/cal", "work", 5_000, |_, _| async { Err("could not reach the provider: dns error".to_owned()) })).unwrap_err();
+    let offline = block_on(usable(&vault, "@ann/cal", "work", 5_000, |_, _| async { Err("could not reach the provider: dns error".to_owned()) })).unwrap_err();
     assert_eq!(offline.code, "expired");
     assert!(offline.message.contains("work needs signing in again") && offline.message.contains("could not reach the provider"), "{}", offline.message);
-    let revoked = tauri::async_runtime::block_on(usable(&vault, "@ann/cal", "work", 5_000, |_, _| async { Ok(json!({ "error": "invalid_grant", "error_description": "revoked" })) })).unwrap_err();
+    let revoked = block_on(usable(&vault, "@ann/cal", "work", 5_000, |_, _| async { Ok(json!({ "error": "invalid_grant", "error_description": "revoked" })) })).unwrap_err();
     assert_eq!(revoked.code, "expired");
     assert!(revoked.message.contains("revoked"), "{}", revoked.message);
     assert_eq!(load(&vault, "@ann/cal", "work").unwrap(), Some(stale()), "a failed refresh does not lose the account");
     let once = Stored { refresh_token: None, ..stale() };
     save(&vault, "@ann/cal", "once", &once).unwrap();
-    let no_way = tauri::async_runtime::block_on(usable(&vault, "@ann/cal", "once", 5_000, |_, _| async { Err("never asked".to_owned()) })).unwrap_err();
+    let no_way = block_on(usable(&vault, "@ann/cal", "once", 5_000, |_, _| async { Err("never asked".to_owned()) })).unwrap_err();
     assert_eq!(no_way.code, "expired");
     assert!(no_way.message.contains("no way to renew"), "{}", no_way.message);
 }
@@ -152,7 +160,7 @@ fn a_token_about_to_run_out_is_renewed_at_the_same_exchange_address_before_it_is
     let vault = MemoryVault::default();
     save(&vault, "@ann/cal", "work", &stale()).unwrap();
     let sent = Mutex::new(None);
-    let renewed = tauri::async_runtime::block_on(usable(&vault, "@ann/cal", "work", 5_000, |url, body| {
+    let renewed = block_on(usable(&vault, "@ann/cal", "work", 5_000, |url, body| {
         *sent.lock().unwrap() = Some((url, body));
         async { Ok(json!({ "access_token": "A2", "expires_in": 3600 })) }
     }))
@@ -160,7 +168,7 @@ fn a_token_about_to_run_out_is_renewed_at_the_same_exchange_address_before_it_is
     assert_eq!(sent.into_inner().unwrap(), Some(("https://t".to_owned(), "grant_type=refresh_token&refresh_token=R1&client_id=c".to_owned())));
     assert_eq!((renewed.access_token.as_str(), renewed.refresh_token.as_deref()), ("A2", Some("R1")));
     assert_eq!(load(&vault, "@ann/cal", "work").unwrap(), Some(renewed.clone()));
-    let fresh = tauri::async_runtime::block_on(usable(&vault, "@ann/cal", "work", 6_000, |_, _| async { Err("never asked".to_owned()) })).unwrap();
+    let fresh = block_on(usable(&vault, "@ann/cal", "work", 6_000, |_, _| async { Err("never asked".to_owned()) })).unwrap();
     assert_eq!(fresh, renewed, "a token with time left is used as it is");
 }
 
@@ -173,6 +181,6 @@ fn signing_out_deletes_that_account_and_leaves_the_others() {
     assert!(!status.signed_in);
     assert_eq!(load(&vault, "@ann/cal", "work").unwrap(), None);
     assert!(load(&vault, "@ann/cal", "home").unwrap().is_some());
-    let gone = tauri::async_runtime::block_on(usable(&vault, "@ann/cal", "work", 0, |_, _| async { Err("never asked".to_owned()) })).unwrap_err();
+    let gone = block_on(usable(&vault, "@ann/cal", "work", 0, |_, _| async { Err("never asked".to_owned()) })).unwrap_err();
     assert_eq!(gone.code, "signed-out");
 }

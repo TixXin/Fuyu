@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    apply_registered, clear, matches_when_apps, merge_conflicts, prepare, resolve_fire_mode,
-    selection_capture, snapshot_counts, sync_hotkeys, FireMode, PluginHotkeyBindings,
-    PluginHotkeySpec,
+    apply_registered, clear, merge_conflicts, prepare, resolve_fire_mode, snapshot_counts,
+    sync_hotkeys, FireMode, PluginHotkeyBindings, PluginHotkeySpec,
 };
 
 fn spec(plugin_id: &str, command: &str, shortcut: &str) -> PluginHotkeySpec {
@@ -78,15 +77,6 @@ fn sync_and_clear_update_and_reset_tracked_hotkey_state() {
 }
 
 #[test]
-fn text_actions_capture_the_selection_without_taking_focus_while_the_selection_bar_takes_it() {
-    assert_eq!(selection_capture("text-actions", "open"), Some(true));
-    assert_eq!(selection_capture("actions", "text:local/ab12cd34"), Some(false));
-    assert_eq!(selection_capture("actions", "run:local/ab12cd34"), None);
-    assert_eq!(selection_capture("@someone/actions", "text:x"), None);
-    assert_eq!(selection_capture("search", "open"), None);
-}
-
-#[test]
 fn declared_hotkey_flags_and_when_apps_unify_with_builtin_defaults() {
     let mut custom = spec("@alice/reader", "translate", "Ctrl+Shift+Y");
     custom.focus_island = Some(true);
@@ -134,17 +124,6 @@ fn declared_hotkey_flags_and_when_apps_unify_with_builtin_defaults() {
             builtin_selection: true,
         }
     );
-}
-
-#[test]
-fn when_app_matching_is_case_insensitive_and_ignores_platform_suffixes() {
-    let apps = vec!["Code".to_owned(), "Safari.app".to_owned(), "Notion.exe".to_owned()];
-    assert!(matches_when_apps(&[], None));
-    assert!(!matches_when_apps(&apps, None));
-    assert!(matches_when_apps(&apps, Some(("code", Some("Code.exe")))));
-    assert!(matches_when_apps(&apps, Some(("Safari", Some("Safari")))));
-    assert!(matches_when_apps(&apps, Some(("Notion", Some("Notion.app")))));
-    assert!(!matches_when_apps(&apps, Some(("Firefox", Some("firefox.exe")))));
 }
 
 #[test]

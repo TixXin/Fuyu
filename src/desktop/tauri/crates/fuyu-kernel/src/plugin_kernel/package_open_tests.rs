@@ -116,9 +116,9 @@ fn splits_opened_file_urls_from_other_urls_and_takes_pending_slot_once() {
     fs::write(&pkg_path, b"PK\x03\x04pkg").unwrap();
     fs::write(&other_file, b"PK\x03\x04zip").unwrap();
 
-    let pkg_url = tauri::Url::from_file_path(&pkg_path).unwrap();
-    let zip_url = tauri::Url::from_file_path(&other_file).unwrap();
-    let deep_link = tauri::Url::parse("fuyu://plugin/demo/open").unwrap();
+    let pkg_url = reqwest::Url::from_file_path(&pkg_path).unwrap();
+    let zip_url = reqwest::Url::from_file_path(&other_file).unwrap();
+    let deep_link = reqwest::Url::parse("fuyu://plugin/demo/open").unwrap();
 
     let (found, rest) = split_opened_urls(&[zip_url.clone(), pkg_url, deep_link.clone()]);
     assert_eq!(found, Some(pkg_path.clone()));

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Mutex, MutexGuard, OnceLock, PoisonError,
@@ -8,8 +8,21 @@ use std::{
     time::Duration,
 };
 
+pub(crate) use fuyu_kernel::plugin_kernel::keybindings::{
+    PluginHotkeyBindings, PluginHotkeySyncResult,
+};
+#[cfg(test)]
+pub(crate) use fuyu_kernel::plugin_kernel::keybindings::PluginHotkeySpec;
+use fuyu_kernel::plugin_kernel::keybindings::{
+    apply_registered, merge_conflicts, prepare_with, Binding,
+};
+#[cfg(any(windows, target_os = "macos"))]
+use fuyu_kernel::plugin_kernel::keybindings::matches_when_apps;
+#[cfg(any(windows, target_os = "macos", test))]
+use fuyu_kernel::plugin_kernel::keybindings::resolve_fire_mode;
+#[cfg(test)]
+use fuyu_kernel::plugin_kernel::keybindings::FireMode;
 use plugin_base::host_service;
-use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -32,50 +45,6 @@ const FIRST_HOTKEY_ID: i32 = 0x5300;
 #[cfg(windows)]
 const REFRESH_MESSAGE: u32 = WM_APP + 0x62;
 const APPLY_WAIT: Duration = Duration::from_secs(2);
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct PluginHotkeySpec {
-    pub plugin_id: String,
-    pub command: String,
-    pub shortcut: String,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
-    pub focus_island: Option<bool>,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
-    pub capture_selection: Option<bool>,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
-    pub when_apps: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(transparent)]
-pub(crate) struct PluginHotkeyBindings(pub Vec<PluginHotkeySpec>);
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct PluginHotkeySyncResult {
-    pub conflicts: BTreeMap<String, Vec<String>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Binding {
-    pub plugin_id: String,
-    pub command: String,
-    pub label: String,
-    pub modifiers: u32,
-    pub key_code: u32,
-    pub focus_island: bool,
-    pub capture_selection: bool,
-    pub when_apps: Vec<String>,
-}
 
 #[derive(Default)]
 struct State {
@@ -115,88 +84,11 @@ pub(crate) fn init(app: &tauri::AppHandle) {
     let _ = app;
 }
 
-pub(super) fn push_conflict(conflicts: &mut BTreeMap<String, Vec<String>>, plugin_id: &str, label: String) {
-    let entries = conflicts.entry(plugin_id.to_owned()).or_default();
-    if !entries.contains(&label) {
-        entries.push(label);
-    }
+pub(super) fn prepare(bindings: &[fuyu_kernel::plugin_kernel::keybindings::PluginHotkeySpec]) -> (Vec<Binding>, BTreeMap<String, Vec<String>>) {
+    prepare_with(bindings, |shortcut| {
+        parse_shortcut_binding(shortcut).map(|parsed| (parsed.modifiers, parsed.key_code, parsed.label))
+    })
 }
-
-pub(super) fn merge_conflicts(target: &mut BTreeMap<String, Vec<String>>, extra: BTreeMap<String, Vec<String>>) {
-    for (plugin_id, items) in extra {
-        for item in items {
-            push_conflict(target, &plugin_id, item);
-        }
-    }
-}
-
-fn normalize_when_apps(raw: Option<&[String]>) -> Vec<String> {
-    let mut out = Vec::new();
-    let Some(list) = raw else {
-        return out;
-    };
-    for item in list {
-        let trimmed = item.trim();
-        if trimmed.is_empty() || out.iter().any(|existing: &String| existing.eq_ignore_ascii_case(trimmed)) {
-            continue;
-        }
-        out.push(trimmed.to_owned());
-    }
-    out
-}
-
-pub(super) fn prepare(bindings: &[PluginHotkeySpec]) -> (Vec<Binding>, BTreeMap<String, Vec<String>>) {
-    let mut wanted = Vec::new();
-    let mut conflicts = BTreeMap::new();
-    let mut seen = BTreeSet::new();
-    for spec in bindings {
-        let plugin_id = spec.plugin_id.trim();
-        let command = spec.command.trim();
-        let shortcut = spec.shortcut.trim();
-        if plugin_id.is_empty() || command.is_empty() || shortcut.is_empty() {
-            continue;
-        }
-        let Some(parsed) = parse_shortcut_binding(shortcut) else {
-            push_conflict(&mut conflicts, plugin_id, shortcut.to_owned());
-            continue;
-        };
-        if !seen.insert((parsed.modifiers, parsed.key_code)) {
-            push_conflict(&mut conflicts, plugin_id, parsed.label);
-            continue;
-        }
-        wanted.push(Binding {
-            plugin_id: plugin_id.to_owned(),
-            command: command.to_owned(),
-            label: parsed.label,
-            modifiers: parsed.modifiers,
-            key_code: parsed.key_code,
-            focus_island: spec.focus_island.unwrap_or(false),
-            capture_selection: spec.capture_selection.unwrap_or(false),
-            when_apps: normalize_when_apps(spec.when_apps.as_deref()),
-        });
-    }
-    (wanted, conflicts)
-}
-
-pub(super) fn apply_registered(
-    wanted: Vec<Binding>,
-    mut register: impl FnMut(&Binding, usize) -> bool,
-) -> (Vec<Binding>, BTreeMap<String, Vec<String>>) {
-    let mut registered = Vec::with_capacity(wanted.len());
-    let mut conflicts = BTreeMap::new();
-    for binding in wanted {
-        let index = registered.len();
-        if register(&binding, index) {
-            registered.push(binding);
-        } else {
-            push_conflict(&mut conflicts, &binding.plugin_id, binding.label);
-        }
-    }
-    (registered, conflicts)
-}
-
-#[cfg(any(windows, target_os = "macos", test))]
-const FOCUSES_ISLAND: &[(&str, &str)] = &[("search", "open"), ("ask", "open")];
 
 #[cfg(any(windows, target_os = "macos"))]
 fn focus_island() {
@@ -204,74 +96,6 @@ fn focus_island() {
         return;
     };
     crate::island::reveal_for_shortcut(app);
-}
-
-#[cfg(any(windows, target_os = "macos", test))]
-const CAPTURES_SELECTION: &[(&str, &str)] = &[("text-actions", "open")];
-
-#[cfg(any(windows, target_os = "macos", test))]
-const TEXT_ACTION_PREFIX: (&str, &str) = ("actions", "text:");
-
-#[cfg(any(windows, target_os = "macos", test))]
-fn selection_capture(plugin_id: &str, command: &str) -> Option<bool> {
-    if CAPTURES_SELECTION.contains(&(plugin_id, command)) {
-        return Some(true);
-    }
-    (plugin_id == TEXT_ACTION_PREFIX.0 && command.starts_with(TEXT_ACTION_PREFIX.1)).then_some(false)
-}
-
-#[cfg(any(windows, target_os = "macos", test))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct FireMode {
-    pub focus_island: bool,
-    pub capture_selection: bool,
-    pub builtin_selection: bool,
-}
-
-#[cfg(any(windows, target_os = "macos", test))]
-pub(super) fn resolve_fire_mode(binding: &Binding) -> FireMode {
-    let builtin_sel = selection_capture(&binding.plugin_id, &binding.command);
-    let builtin_focus = FOCUSES_ISLAND.contains(&(binding.plugin_id.as_str(), binding.command.as_str()));
-    FireMode {
-        focus_island: binding.focus_island || builtin_focus || builtin_sel == Some(true),
-        capture_selection: binding.capture_selection || builtin_sel.is_some(),
-        builtin_selection: builtin_sel.is_some(),
-    }
-}
-
-#[cfg(any(windows, target_os = "macos", test))]
-fn strip_app_suffix(value: &str) -> &str {
-    let trimmed = value.trim();
-    if trimmed.len() > 4 {
-        let tail = &trimmed[trimmed.len() - 4..];
-        if tail.eq_ignore_ascii_case(".exe") || tail.eq_ignore_ascii_case(".app") {
-            return &trimmed[..trimmed.len() - 4];
-        }
-    }
-    trimmed
-}
-
-#[cfg(any(windows, target_os = "macos", test))]
-pub(super) fn matches_when_apps(when_apps: &[String], foreground: Option<(&str, Option<&str>)>) -> bool {
-    if when_apps.is_empty() {
-        return true;
-    }
-    let Some((name, id)) = foreground else {
-        return false;
-    };
-    let name_stem = strip_app_suffix(name);
-    let id_stem = id.map(strip_app_suffix);
-    when_apps.iter().any(|pattern| {
-        let pat = pattern.trim();
-        if pat.is_empty() {
-            return false;
-        }
-        let pat_stem = strip_app_suffix(pat);
-        pat.eq_ignore_ascii_case(name)
-            || pat_stem.eq_ignore_ascii_case(name_stem)
-            || id.is_some_and(|file| pat.eq_ignore_ascii_case(file))
-            || id_stem.is_some_and(|stem| pat_stem.eq_ignore_ascii_case(stem))
-    })
 }
 
 #[cfg(any(windows, target_os = "macos"))]

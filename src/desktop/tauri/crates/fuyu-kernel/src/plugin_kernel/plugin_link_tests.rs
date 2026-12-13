@@ -39,9 +39,9 @@ fn refuses_links_that_are_not_plugin_links_or_could_escape_the_plugin() {
 
 #[test]
 fn a_mac_open_event_takes_the_first_plugin_link_and_passes_the_rest_on() {
-    let urls: Vec<tauri::Url> = ["fuyu://market/install/@fuyu/weather", "fuyu://plugin/ann/notes/a", "fuyu://plugin/ann/notes/b"]
+    let urls: Vec<reqwest::Url> = ["fuyu://market/install/@fuyu/weather", "fuyu://plugin/ann/notes/a", "fuyu://plugin/ann/notes/b"]
         .iter()
-        .map(|raw| tauri::Url::parse(raw).unwrap())
+        .map(|raw| reqwest::Url::parse(raw).unwrap())
         .collect();
     let (found, rest) = split_opened_urls(&urls);
     assert_eq!(found, Some(link("fuyu://plugin/ann/notes/a", "@ann/notes")));

@@ -1,5 +1,5 @@
 use super::*;
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{cell::RefCell, collections::BTreeMap, path::PathBuf};
 
 #[derive(Default)]
 struct MemoryVault {
