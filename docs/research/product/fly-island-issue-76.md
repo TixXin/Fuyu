@@ -159,7 +159,7 @@
 
 - **是否是浮屿的问题**：**已经不是。浮屿在这块大幅领先上游。**
 - 上游 `fly-island` 目前仅支持 Claude Code、Codex、DeepSeek Harness 和 WorkBuddy 4 家。
-- 浮屿已在 `B29`（2026-11-15）、`A14`、`B72.3`（2026-11-17）完整内置了 **`TRAE`（`~/.trae/hooks.json`）与 `TRAE CN`（`~/.trae-cn/hooks.json`）**（源码见 [/src/desktop/tauri/src/agent_status/trae.rs](/src/desktop/tauri/src/agent_status/trae.rs#L1-L301)，已覆盖总计 16+ 种国内外编程代理）：
+- 浮屿已在 `B29`（2026-11-15）、`A14`、`B72.3`（2026-11-17）完整内置了 **`TRAE`（`~/.trae/hooks.json`）与 `TRAE CN`（`~/.trae-cn/hooks.json`）**（源码见 [/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/trae.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/trae.rs#L1-L301)，已覆盖总计 16+ 种国内外编程代理）：
   - 支持一键安装/修复钩子、运行蓝灯/完成绿灯、基于钩子落盘拼装会话列表、等待确认提醒，以及在岛上直接审批 `RunCommand` / 文件增删改 / `mcp__*` 工具调用。
   - 文档 [/docs/features/agent-status-hooks.md](/docs/features/agent-status-hooks.md#L366-L377) 已明确记载了 TRAE 的三项自身机制限制（SQLCipher 会话库加密无历史透视、需开 TRAE「自动执行」模式配合岛上审批、需关闭 TRAE「沙盒运行 Hooks」和「导入 Claude Code hooks」）。
 
