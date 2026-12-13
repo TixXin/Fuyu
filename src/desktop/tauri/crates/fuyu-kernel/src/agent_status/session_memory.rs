@@ -1,0 +1,79 @@
+use std::{
+    collections::HashMap,
+    fs,
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
+
+use serde::{Deserialize, Serialize};
+
+use super::snapshot::current_unix_millis;
+
+pub const FILE_NAME: &str = "agent-sessions-seen.json";
+const KEEP_MS: i64 = 48 * 60 * 60 * 1000;
+const MAX_KEPT: usize = 256;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeenSession {
+    pub pid: u32,
+    pub started: Option<u64>,
+    pub host_exe: Option<String>,
+    pub orca_handle: Option<String>,
+    #[serde(default)]
+    pub orca_chat: Option<String>,
+    pub seen_at: i64,
+}
+
+type Sessions = HashMap<String, SeenSession>;
+
+static STORE: Mutex<Option<Sessions>> = Mutex::new(None);
+
+fn load(app_dir: &Path) -> Sessions {
+    fs::read_to_string(super::own_dir(app_dir).join(FILE_NAME))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save(app_dir: &Path, sessions: &Sessions) {
+    let Ok(text) = serde_json::to_string(sessions) else {
+        return;
+    };
+    let app_dir = super::own_dir(app_dir);
+    let path = app_dir.join(FILE_NAME);
+    let temporary = app_dir.join(format!("{FILE_NAME}.tmp"));
+    if fs::write(&temporary, text).is_ok() {
+        let _ = fs::rename(&temporary, &path);
+    }
+}
+
+pub fn prune(sessions: &mut Sessions, now: i64) {
+    sessions.retain(|_, seen| now - seen.seen_at <= KEEP_MS);
+    if sessions.len() > MAX_KEPT {
+        let mut ages: Vec<i64> = sessions.values().map(|seen| seen.seen_at).collect();
+        ages.sort_unstable_by(|a, b| b.cmp(a));
+        let cutoff = ages[MAX_KEPT - 1];
+        sessions.retain(|_, seen| seen.seen_at >= cutoff);
+    }
+}
+
+fn with_store<T>(app_dir: Option<&Path>, run: impl FnOnce(&mut Sessions) -> T) -> T {
+    let mut guard = STORE.lock().unwrap_or_else(PoisonError::into_inner);
+    let sessions = guard.get_or_insert_with(|| app_dir.map(load).unwrap_or_default());
+    run(sessions)
+}
+
+pub fn get(app_dir: Option<&Path>, session_id: &str) -> Option<SeenSession> {
+    with_store(app_dir, |sessions| sessions.get(session_id).cloned())
+}
+
+pub fn remember(app_dir: Option<&Path>, session_id: &str, seen: SeenSession) {
+    with_store(app_dir, |sessions| {
+        sessions.insert(session_id.to_string(), seen);
+        prune(sessions, current_unix_millis());
+        if let Some(app_dir) = app_dir {
+            save(app_dir, sessions);
+        }
+    });
+}

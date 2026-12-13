@@ -6,8 +6,9 @@ mod submit;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
+#[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_approval::{
-    activity_hook_url, can_approve_provider, compat, config, decide_user, endpoint, grants, has_pending,
+    activity_hook_url, can_approve_provider, config, decide_user, endpoint, grants, has_pending,
     hook_endpoint_unknown, hook_token, hook_url, init_service, list_plugin_audit, list_plugin_grants, opencode,
     opencode_service_state, pending_requests, question_hook_url, remote_hook_token, serving, set_enabled,
     set_plugin_grant, start_serving, stop_serving, Agent, Answers, ApprovalGrantLevel, ApprovalNotification,
@@ -19,10 +20,6 @@ pub use fuyu_kernel::agent_approval::shutdown;
 use crate::plugin_kernel::worker::Worker;
 
 pub fn init(app: &AppHandle) -> Result<(), String> {
-    compat::set_status_bridge(
-        crate::agent_status::claimed_elsewhere,
-        crate::agent_status::codex_reviews_its_own_approvals,
-    );
     let config_path = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?
         .join(config::CONFIG_FILE_NAME);

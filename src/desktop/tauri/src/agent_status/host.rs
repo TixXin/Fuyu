@@ -565,7 +565,7 @@ async fn usage_for_host() -> Result<AgentUsages, ServeError> {
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let agent_dir = dirs().ok().map(|(_, agent_dir)| agent_dir);
     let claude = usage::claude_usage(&home_dir, agent_dir.as_deref()).await.map_err(|error| ServeError::new("failed", error))?.map(report);
-    let codex = codex_usage::read_usage(&home_dir).map(report);
+    let codex = codex_usage::read_usage(&home_dir).map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed).map(report);
     Ok(AgentUsages { claude, codex })
 }
 

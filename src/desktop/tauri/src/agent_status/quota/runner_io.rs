@@ -121,7 +121,11 @@ pub(super) async fn fetch_usage_snapshot(
     let codex = if is_hidden("codex") {
         None
     } else {
-        codex_oauth_usage::read_merged(home_dir, ask_codex_openai, false).await.ok().flatten()
+        codex_oauth_usage::read_merged(home_dir, ask_codex_openai, false)
+            .await
+            .ok()
+            .flatten()
+            .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed)
     };
     let antigravity = if is_hidden("antigravity") {
         None
@@ -149,7 +153,11 @@ pub(super) async fn fetch_provider_usage(
 ) -> Option<AgentUsage> {
     match agent {
         QuotaAgent::Claude => usage::claude_usage(home_dir, Some(agent_dir)).await.ok().flatten(),
-        QuotaAgent::Codex => codex_oauth_usage::read_merged(home_dir, ask_codex_openai, true).await.ok().flatten(),
+        QuotaAgent::Codex => codex_oauth_usage::read_merged(home_dir, ask_codex_openai, true)
+            .await
+            .ok()
+            .flatten()
+            .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed),
         QuotaAgent::Antigravity => Some(crate::claude_usage::antigravity_usage(true).await),
     }
 }

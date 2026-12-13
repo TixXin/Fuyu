@@ -1,174 +1,55 @@
 #[cfg_attr(target_os = "macos", path = "approval_hotkeys_macos.rs")]
 pub(crate) mod approval_hotkeys;
 mod background;
-pub(crate) use fuyu_kernel::agent_status::{
-    antigravity_focus, background_tasks, context_window, cursor_focus, editor_extension,
-    editor_terminal, host_icon, orca, orca_focus, push_detail, remote_hosts, reply_text,
-    session_mode, title, todo_list, tool_call, wezterm, window_focus,
-};
-#[cfg(windows)]
-pub(crate) use fuyu_kernel::agent_status::wt_focus;
-mod claude_code;
-mod claude_desktop;
-mod claude_hooks;
-mod claude_statusline;
-mod control;
-mod codex;
-mod codex_hooks;
-mod codex_threads;
 pub(crate) mod config_dirs;
-mod external;
-mod harness;
-mod hooks_state;
-mod host;
-mod codex_oauth_usage;
-mod codex_usage;
+mod control;
 mod cost;
-mod codex_version;
-mod magpie;
-mod markers;
-pub(crate) mod mcp_config;
-pub(crate) mod notices;
-mod notifications;
-pub(crate) mod reply_marker;
-pub(crate) mod remote_fetch;
-mod remote_sessions;
-mod remote_setup;
-mod focus;
-mod focus_log;
 pub(crate) mod git_state;
-mod session_host;
-mod session_memory;
-mod session_files;
-mod session_process;
-mod session_records;
-mod subagents;
-mod snapshot;
-mod status_watch;
-pub(crate) mod sound_packs;
-#[cfg(test)]
-mod tests;
+mod host;
 #[cfg(test)]
 mod idle_probe;
-mod session_scan;
-mod sessions;
-pub(crate) use sessions::parse_timestamp_ms;
-pub(crate) use claude_desktop::app_dir as claude_desktop_dir;
-mod tmux;
-mod transcript;
-pub(crate) mod usage;
-mod workbuddy;
-mod antigravity;
-mod antigravity_plugin;
-mod antigravity_statusline;
-mod claude_desktop_focus;
-mod workbuddy_focus;
-mod antigravity_remote;
-mod dsh;
-mod dsh_hooks;
-mod opencode;
-mod claude_compat;
-include!(concat!(env!("OUT_DIR"), "/compat_harnesses.rs"));
-mod trae;
-mod zcode;
-mod kimi_code;
-mod grok;
-mod copilot;
-mod copilot_hooks;
-mod droid;
-mod droid_hooks;
-mod kimi_hooks;
-mod mimo;
-mod pi;
-mod cursor;
-mod doubao;
-mod hermes;
-mod third_party;
+pub(crate) mod mcp_config;
+pub(crate) mod notices;
 pub(crate) mod per_agent_hooks;
 pub(crate) mod quota;
-mod uninstall;
+pub(crate) mod reply_marker;
+pub(crate) mod sound_packs;
+mod status_watch;
+mod transcript;
+pub(crate) mod usage;
 
-use serde::Serialize;
-use serde_json::json;
 use std::{fs, path::Path};
+
+use serde_json::json;
 use tauri::{AppHandle, Manager};
 
-use crate::system::windows_home_dir;
-
-use harness::HookEnv;
-use hooks_state::{script_outdated, AgentHooksState};
-use markers::{apply_agent_running_markers, remove_agent_marker_files, remove_legacy_hook_inputs};
-pub(crate) use claude_compat::{claimed_elsewhere, compat_input, compat_reply};
-pub(crate) use codex::reviews_its_own_approvals as codex_reviews_its_own_approvals;
-pub use uninstall::AgentHooksUninstallResult;
-pub(crate) use uninstall::cleanup_for_app_uninstall;
-pub(crate) use external::{clear_external_owner, clear_external_status, report_external_status};
-pub(crate) use notices::{handle_reminder_action, opens_on_body_click, reminder_action_label, settings_changed, wake_runner};
-use uninstall::restore_hooks_after_reinstall;
-use snapshot::{
-    agent_status_snapshot_from_persisted, current_unix_millis, default_agent_phase,
-    default_agent_status_snapshot, default_persisted_agent_status, AgentStatusSnapshot,
-    AgentTaskStatus, PersistedAgentStatus,
+pub use fuyu_kernel::agent_status::{AgentHooksInstallResult, AgentHooksUninstallResult};
+pub(crate) use fuyu_kernel::agent_status::{
+    antigravity, claude_code, claude_desktop, claude_desktop_dir, cleanup_for_app_uninstall,
+    clear_external_owner, clear_external_status, codex_oauth_usage, codex_usage, cursor, dsh,
+    editor_extension, external, focus, harness, hooks_state, host_icon, may_auto_change_hooks,
+    may_change_hook_files, notifications, parse_timestamp_ms, push_detail, read_agent_hooks_state,
+    read_agent_hooks_state_in, read_agent_status_in, remote_fetch, remote_hosts, remote_sessions,
+    restore_hooks_after_reinstall, session_host, session_memory, session_process, session_records,
+    session_scan, sessions, snapshot, subagents, title, tmux, wezterm, window_focus, workbuddy,
+    PLUGIN_ID,
 };
+#[cfg(test)]
+pub(crate) use fuyu_kernel::agent_status::{
+    codex_threads, markers, report_external_status, session_files, third_party, tool_call,
+    AGENT_STATUS_FILE_NAME,
+};
+#[cfg(not(test))]
+pub(crate) use fuyu_kernel::agent_status::report_external_status;
 
-pub(super) const AGENT_STATUS_FILE_NAME: &str = "agent-status.json";
+use crate::system::windows_home_dir;
+use hooks_state::AgentHooksState;
+use snapshot::AgentStatusSnapshot;
 
-#[cfg(windows)]
-pub(super) const AGENT_RUNNING_SCRIPT_FILE_NAME: &str = "fuyu-agent-running.cmd";
-#[cfg(windows)]
-pub(super) const AGENT_STATUS_SCRIPT_FILE_NAME: &str = "fuyu-agent-status.ps1";
-#[cfg(windows)]
-pub(super) const AGENT_SESSION_SCRIPT_FILE_NAME: &str = "fuyu-agent-session.ps1";
-#[cfg(not(windows))]
-pub(super) const AGENT_RUNNING_SCRIPT_FILE_NAME: &str = "fuyu-agent-running.sh";
-#[cfg(not(windows))]
-pub(super) const AGENT_STATUS_SCRIPT_FILE_NAME: &str = "fuyu-agent-status.sh";
-#[cfg(not(windows))]
-pub(super) const AGENT_SESSION_SCRIPT_FILE_NAME: &str = "fuyu-agent-session.sh";
-
-pub(super) const AGENT_HOOK_SIGNATURE: &str = "fuyu-agent-";
-const LEGACY_AGENT_HOOK_SIGNATURE: &str = "focusd-agent-";
-const LEGACY_SCRIPT_FILE_NAMES: [&str; 4] =
-    ["focusd-agent-running.cmd", "focusd-agent-status.ps1", "focusd-agent-session.ps1", "focusd-agent-approval.ps1"];
-
-pub(super) fn is_island_hook_text(text: &str) -> bool {
-    text.contains(AGENT_HOOK_SIGNATURE) || text.contains(LEGACY_AGENT_HOOK_SIGNATURE)
-}
-pub(super) const AGENT_RUNNING_NOTIFICATION_ARG: &str = "notification";
-#[cfg(windows)]
-pub(super) const AGENT_RUNNING_SCRIPT: &str =
-    include_str!("hooks/fuyu-agent-running.cmd");
-#[cfg(windows)]
-pub(super) const AGENT_STATUS_SCRIPT: &str =
-    include_str!("hooks/fuyu-agent-status.ps1");
-#[cfg(windows)]
-pub(super) const AGENT_SESSION_SCRIPT: &str =
-    include_str!("hooks/fuyu-agent-session.ps1");
-#[cfg(windows)]
-pub(super) const AGENT_APPROVAL_SCRIPT_FILE_NAME: &str = "fuyu-agent-approval.ps1";
-#[cfg(windows)]
-pub(super) const AGENT_APPROVAL_SCRIPT: &str =
-    include_str!("hooks/fuyu-agent-approval.ps1");
-#[cfg(not(windows))]
-pub(super) const AGENT_RUNNING_SCRIPT: &str = include_str!("hooks/fuyu-agent-running.sh");
-#[cfg(not(windows))]
-pub(super) const AGENT_STATUS_SCRIPT: &str = include_str!("hooks/fuyu-agent-status.sh");
-#[cfg(not(windows))]
-pub(super) const AGENT_SESSION_SCRIPT: &str = include_str!("hooks/fuyu-agent-session.sh");
-#[cfg(not(windows))]
-pub(super) const AGENT_APPROVAL_SCRIPT_FILE_NAME: &str = "fuyu-agent-approval.sh";
-#[cfg(not(windows))]
-pub(super) const AGENT_APPROVAL_SCRIPT: &str = include_str!("hooks/fuyu-agent-approval.sh");
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentHooksInstallResult {
-    pub(super) scripts_dir: String,
-    pub(super) status_path: String,
-    pub(super) installed_at: i64,
-    pub(super) remotes: Vec<remote_setup::RemoteResult>,
-    pub(super) dsh_bridge: Option<String>,
-}
+pub(crate) use notices::{
+    handle_reminder_action, opens_on_body_click, reminder_action_label, settings_changed,
+    wake_runner,
+};
 
 #[tauri::command]
 pub async fn get_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
@@ -176,25 +57,6 @@ pub async fn get_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, Str
     tauri::async_runtime::spawn_blocking(move || read_agent_status(app))
         .await
         .map_err(|error| format!("Failed to join the agent status task: {error}"))?
-}
-
-pub(super) fn may_change_hook_files() -> bool {
-    crate::dev_lane::lane().is_none()
-}
-
-pub(super) fn may_auto_change_hooks_for(lane: Option<u32>, source: crate::home_dir::Source) -> bool {
-    lane.is_none() && crate::home_dir::allows_auto_hooks(source)
-}
-
-pub(super) fn may_auto_change_hooks() -> bool {
-    may_auto_change_hooks_for(crate::dev_lane::lane(), crate::home_dir::source())
-}
-
-pub(super) fn own_dir(app_dir: &Path) -> std::path::PathBuf {
-    match crate::home_dir::current().filter(|_| !may_change_hook_files()) {
-        Some(home) => home.to_path_buf(),
-        None => app_dir.to_path_buf(),
-    }
 }
 
 fn read_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
@@ -216,24 +78,10 @@ fn read_agent_status_inner(app: AppHandle, ensure_dir: bool) -> Result<AgentStat
     Ok(read_agent_status_in(&app_dir))
 }
 
-pub(super) fn read_agent_status_in(app_dir: &Path) -> AgentStatusSnapshot {
-    let status_path = app_dir.join(AGENT_STATUS_FILE_NAME);
-    let status_path_display = status_path.to_string_lossy().to_string();
-    let mut snapshot = match fs::read_to_string(&status_path) {
-        Ok(content) => match serde_json::from_str::<PersistedAgentStatus>(&content) {
-            Ok(persisted) => agent_status_snapshot_from_persisted(persisted, status_path_display),
-            Err(_) => default_agent_status_snapshot(status_path_display),
-        },
-        Err(_) => default_agent_status_snapshot(status_path_display),
-    };
-    apply_agent_running_markers(app_dir, &mut snapshot);
-    snapshot
-}
-
 #[tauri::command]
 pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatusSnapshot, String> {
-    let builtin = harness::with_status_light().find(|(id, _)| *id == provider);
-    if builtin.is_none() && !third_party::is_third_party_id(&provider) {
+    let builtin = harness::with_status_light().any(|(id, _)| id == provider);
+    if !builtin && !fuyu_kernel::agent_status::third_party::is_third_party_id(&provider) {
         return if external::clear_by_id(&provider) {
             host::notify_changed();
             read_agent_status(app)
@@ -244,63 +92,17 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
     crate::dev_lane::refuse_in_preview("clear the agents' status")?;
     let app_dir = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    fs::create_dir_all(&app_dir)
-        .map_err(|error| format!("Failed to create app data directory: {error}"))?;
-
-    let status_path = app_dir.join(AGENT_STATUS_FILE_NAME);
-    let status_path_display = status_path.to_string_lossy().to_string();
-    let mut persisted = match fs::read_to_string(&status_path) {
-        Ok(content) => serde_json::from_str::<PersistedAgentStatus>(&content)
-            .unwrap_or_else(|_| default_persisted_agent_status()),
-        Err(_) => default_persisted_agent_status(),
-    };
-
-    let now = current_unix_millis();
-    let cleared_status = AgentTaskStatus {
-        phase: default_agent_phase(),
-        task_id: None,
-        updated_at: now,
-    };
-
-    if let Some((id, light)) = builtin {
-        persisted.agents.insert(id, cleared_status);
-        remove_agent_marker_files(&app_dir, light.running_marker, light.running_hold, light.saved_inputs);
-    } else {
-        if let Some(entry) = persisted.third_party.get_mut(&provider) {
-            entry.phase = default_agent_phase();
-            entry.task_id = None;
-            entry.updated_at = now;
-        }
-        third_party::clear_markers(&app_dir, &provider);
-    }
-
-    let prefix = format!("{provider}-");
-    for entry in fs::read_dir(app_dir.join(notifications::NOTIFICATIONS_DIR)).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with(&prefix) {
-            fs::remove_file(entry.path()).ok();
-        }
-    }
-
-    persisted.updated_at = now;
-    let content = serde_json::to_string_pretty(&persisted)
-        .map_err(|error| format!("Failed to serialize agent status: {error}"))?;
-    write_text_file(&status_path, &content)?;
-    host::notify_changed();
-
-    Ok(agent_status_snapshot_from_persisted(
-        persisted,
-        status_path_display,
-    ))
+    fuyu_kernel::agent_status::clear_agent_status_in(&app_dir, &provider)
 }
-
-pub(crate) const PLUGIN_ID: &str = "agents";
 
 pub fn init() {
     background::register();
     if may_auto_change_hooks() {
         std::thread::spawn(|| {
             if let (Some(app_dir), Ok(home_dir)) = (
-                crate::home_dir::current().map(Path::to_path_buf).or_else(crate::home_dir::real_home),
+                crate::home_dir::current()
+                    .map(Path::to_path_buf)
+                    .or_else(crate::home_dir::real_home),
                 windows_home_dir(),
             ) {
                 if let Err(error) = restore_hooks_after_reinstall(&app_dir, &home_dir) {
@@ -315,13 +117,19 @@ pub fn init() {
     }
 }
 
-pub(crate) fn start_background(app: &AppHandle) { notices::init(app); }
+pub(crate) fn start_background(app: &AppHandle) {
+    notices::init(app);
+}
 
 #[tauri::command]
 pub async fn install_agent_status_hooks(app: AppHandle) -> Result<AgentHooksInstallResult, String> {
-    tauri::async_runtime::spawn_blocking(move || install_agent_status_hooks_now(&app))
-        .await
-        .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_dir = crate::home_dir::agent_home(app.path())
+            .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
+        fuyu_kernel::agent_status::install_agent_status_hooks_in(&app_dir)
+    })
+    .await
+    .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
 }
 
 #[tauri::command]
@@ -329,82 +137,11 @@ pub async fn uninstall_agent_status_hooks(app: AppHandle) -> Result<AgentHooksUn
     crate::dev_lane::refuse_in_preview("remove the agents' hooks")?;
     let app_dir = crate::home_dir::agent_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    tauri::async_runtime::spawn_blocking(move || uninstall::uninstall_agent_status_hooks_now(&app_dir))
-        .await
-        .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
-}
-
-fn install_agent_status_hooks_now(app: &AppHandle) -> Result<AgentHooksInstallResult, String> {
-    let app_dir = crate::home_dir::agent_home(app.path())
-        .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    fs::create_dir_all(&app_dir)
-        .map_err(|error| format!("Failed to create app data directory: {error}"))?;
-
-    install_agent_hook_scripts(&app_dir)?;
-
-    let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
-    let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    let home_dir = windows_home_dir()?;
-    let env = HookEnv {
-        home_dir: &home_dir,
-        running_script: &running_script_path,
-        status_script: &status_script_path,
-    };
-    let errors: Vec<String> = harness::with_hooks()
-        .filter_map(|(id, hooks)| (hooks.install)(&env).err().map(|error| format!("{id}: {error}")))
-        .collect();
-    if !errors.is_empty() {
-        return Err(errors.join("; "));
-    }
-    let dsh_bridge = dsh_hooks::bridge_lines(&env);
-    reply_marker::repair();
-
-    Ok(AgentHooksInstallResult {
-        scripts_dir: app_dir.to_string_lossy().to_string(),
-        status_path: app_dir
-            .join(AGENT_STATUS_FILE_NAME)
-            .to_string_lossy()
-            .to_string(),
-        installed_at: current_unix_millis(),
-        remotes: {
-            let remotes = remote_setup::install_hooks(&app_dir);
-            remove_legacy_hook_scripts(&app_dir);
-            remotes
-        },
-        dsh_bridge,
+    tauri::async_runtime::spawn_blocking(move || {
+        fuyu_kernel::agent_status::uninstall::uninstall_agent_status_hooks_now(&app_dir)
     })
-}
-
-fn remove_legacy_hook_scripts(app_dir: &Path) {
-    for name in LEGACY_SCRIPT_FILE_NAMES {
-        let _ = fs::remove_file(app_dir.join(name));
-    }
-}
-
-pub(super) fn reinstall_local_hooks_in(app_dir: &Path, home_dir: &Path, allow_auto: bool) -> Result<bool, String> {
-    if !allow_auto {
-        return Ok(false);
-    }
-    let state = read_agent_hooks_state_in(app_dir, home_dir);
-    let installed = |id: &str| state.agents.get(id).is_some_and(|hooks| hooks.is_installed());
-    if !state.agents.keys().any(|id| installed(id)) {
-        return Ok(false);
-    }
-    install_agent_hook_scripts(app_dir)?;
-    let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
-    let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    let env = HookEnv {
-        home_dir,
-        running_script: &running_script_path,
-        status_script: &status_script_path,
-    };
-    for (id, hooks) in harness::with_hooks() {
-        if installed(id) {
-            (hooks.install)(&env)?;
-        }
-    }
-    remove_legacy_hook_scripts(app_dir);
-    Ok(true)
+    .await
+    .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
 }
 
 pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, String> {
@@ -413,16 +150,7 @@ pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, Stri
     }
     let app_dir = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    let home_dir = windows_home_dir()?;
-    if !reinstall_local_hooks_in(&app_dir, &home_dir, true)? {
-        return Ok(false);
-    }
-    for remote in remote_setup::install_hooks(&app_dir) {
-        if let Some(error) = remote.error {
-            eprintln!("could not reinstall the hooks on {}: {error}", remote.host);
-        }
-    }
-    Ok(true)
+    fuyu_kernel::agent_status::reinstall_hooks_after_rename_in(&app_dir)
 }
 
 #[tauri::command]
@@ -597,7 +325,9 @@ pub async fn get_agent_usage(app: AppHandle) -> Result<Option<usage::AgentUsage>
 #[tauri::command]
 pub async fn get_codex_usage(ask_openai: Option<bool>, refresh: Option<bool>) -> Result<Option<usage::AgentUsage>, String> {
     let home_dir = windows_home_dir()?;
-    codex_oauth_usage::read_merged(&home_dir, ask_openai.unwrap_or(false), refresh.unwrap_or(false)).await
+    Ok(codex_oauth_usage::read_merged(&home_dir, ask_openai.unwrap_or(false), refresh.unwrap_or(false))
+        .await?
+        .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed))
 }
 
 #[tauri::command]
@@ -624,113 +354,6 @@ pub async fn get_agent_hooks_state(app: AppHandle) -> Result<AgentHooksState, St
     tauri::async_runtime::spawn_blocking(move || read_agent_hooks_state(&app_dir))
         .await
         .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
-}
-
-fn read_agent_hooks_state(app_dir: &Path) -> Result<AgentHooksState, String> {
-    let home_dir = windows_home_dir()?;
-    Ok(read_agent_hooks_state_in(app_dir, &home_dir))
-}
-
-fn read_agent_hooks_state_in(app_dir: &Path, home_dir: &Path) -> AgentHooksState {
-    let read = |path: &Path| fs::read_to_string(path).ok();
-    let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
-    let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    let env = HookEnv {
-        home_dir,
-        running_script: &running_script_path,
-        status_script: &status_script_path,
-    };
-    let agents: std::collections::BTreeMap<_, _> =
-        harness::with_hooks().map(|(id, hooks)| (id, (hooks.check)(&env))).collect();
-    let hooks_installed = agents.values().any(|state| state.is_installed());
-    let scripts_outdated = script_outdated(
-        read(&app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME)).as_deref(),
-        AGENT_RUNNING_SCRIPT,
-        hooks_installed,
-    ) || script_outdated(
-        read(&app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME)).as_deref(),
-        AGENT_STATUS_SCRIPT,
-        hooks_installed,
-    ) || script_outdated(
-        read(&app_dir.join(AGENT_SESSION_SCRIPT_FILE_NAME)).as_deref(),
-        AGENT_SESSION_SCRIPT,
-        hooks_installed,
-    ) || script_outdated(
-        read(&app_dir.join(AGENT_APPROVAL_SCRIPT_FILE_NAME)).as_deref(),
-        AGENT_APPROVAL_SCRIPT,
-        hooks_installed,
-    );
-
-    AgentHooksState {
-        agents,
-        scripts_outdated,
-    }
-}
-
-#[cfg(windows)]
-pub(super) fn install_agent_hook_scripts(app_dir: &Path) -> Result<(), String> {
-    remove_legacy_hook_inputs(app_dir);
-    write_text_file(
-        &app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME),
-        &normalize_windows_line_endings(AGENT_RUNNING_SCRIPT),
-    )?;
-    write_text_file(
-        &app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME),
-        &normalize_windows_line_endings(AGENT_STATUS_SCRIPT),
-    )?;
-    write_text_file(
-        &app_dir.join(AGENT_SESSION_SCRIPT_FILE_NAME),
-        &normalize_windows_line_endings(AGENT_SESSION_SCRIPT),
-    )?;
-    write_text_file(
-        &app_dir.join(AGENT_APPROVAL_SCRIPT_FILE_NAME),
-        &normalize_windows_line_endings(AGENT_APPROVAL_SCRIPT),
-    )
-}
-
-#[cfg(not(windows))]
-pub(super) fn install_agent_hook_scripts(app_dir: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    remove_legacy_hook_inputs(app_dir);
-    for (name, text) in [
-        (AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_RUNNING_SCRIPT),
-        (AGENT_STATUS_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT),
-        (AGENT_SESSION_SCRIPT_FILE_NAME, AGENT_SESSION_SCRIPT),
-        (AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_APPROVAL_SCRIPT),
-    ] {
-        let path = app_dir.join(name);
-        write_text_file(&path, &text.replace("\r\n", "\n"))?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(|error| format!("Failed to make {} runnable: {error}", path.display()))?;
-    }
-    Ok(())
-}
-
-pub(super) fn write_text_file(path: &Path, content: &str) -> Result<(), String> {
-    if let Ok(target) = fs::read_link(path) {
-        return Err(format!(
-            "{} is a symlink to {}; the island does not change it. Change that file yourself",
-            path.display(),
-            target.display()
-        ));
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
-    }
-
-    let temporary_path = path.with_extension("tmp");
-    fs::write(&temporary_path, content)
-        .map_err(|error| format!("Failed to write {}: {error}", temporary_path.display()))?;
-    fs::rename(&temporary_path, path)
-        .or_else(|_| {
-            fs::remove_file(path).ok();
-            fs::rename(&temporary_path, path)
-        })
-        .map_err(|error| format!("Failed to replace {}: {error}", path.display()))
-}
-
-pub(super) fn normalize_windows_line_endings(content: &str) -> String {
-    content.replace("\r\n", "\n").replace('\n', "\r\n")
 }
 
 #[tauri::command]

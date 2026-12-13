@@ -56,6 +56,7 @@ pub(super) fn register() {
         emit_to_plugin_host: |name, payload| {
             crate::kernel::send(crate::kernel::events::Target::PluginHost, name, payload);
         },
+        notify_host_changed: super::host::notify_changed,
         wake_notices: super::wake_runner,
         apply_codex_proxy: apply_codex_proxy_from_shell,
         apply_prices_proxy: apply_prices_proxy_from_shell,

@@ -14,6 +14,7 @@ pub struct AgentStatusShellEnv {
     pub agent_switched_on: fn() -> bool,
     pub read_disabled_plugins: fn(&Path) -> BTreeSet<String>,
     pub emit_to_plugin_host: fn(&'static str, Value),
+    pub notify_host_changed: fn(),
     pub wake_notices: fn(),
     pub apply_codex_proxy: fn(reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder>,
     pub apply_prices_proxy: fn(reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String>,
@@ -50,6 +51,12 @@ pub fn read_disabled_plugins(path: &Path) -> BTreeSet<String> {
 pub fn emit_to_plugin_host(name: &'static str, payload: Value) {
     if let Some(shell) = SHELL_ENV.get() {
         (shell.emit_to_plugin_host)(name, payload);
+    }
+}
+
+pub fn notify_host_changed() {
+    if let Some(shell) = SHELL_ENV.get() {
+        (shell.notify_host_changed)();
     }
 }
 
