@@ -398,7 +398,7 @@ export interface AppContext {
     status(name: string): PluginProcessStatus;
   };
   /**
-   * First-class extension point registry (from Fuyu 0.3.17-beta.6, host code only: list `"extensions"` in `inject`).
+   * First-class extension point registry (from Fuyu 0.3.18-beta.1, host code only: list `"extensions"` in `inject`).
    * Lets built-in and third-party plugins define typed extension points (`define`), contribute handlers or commands
    * with automatic lifecycle cleanup (`contribute`), discover static `fuyu.contributes` entries from dormant plugins,
    * and invoke contributors across main and restricted hosts.

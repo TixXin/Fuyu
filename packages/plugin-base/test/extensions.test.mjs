@@ -18,7 +18,7 @@ const pkgJson = (name, repo, app) =>
     type: "module",
     license: "MIT",
     repository: `github:${repo}`,
-    engines: { fuyu: ">=0.3.17-beta.6" },
+    engines: { fuyu: ">=0.3.18-beta.1" },
     fuyu: {
       manifest: 1,
       displayName: { "zh-CN": name, en: name },

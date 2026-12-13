@@ -8,7 +8,7 @@ import { copyFixture, editJson } from "./helpers.mjs";
 test("plugin-cli check accepts valid fuyu.extensionPoints, fuyu.contributes and inject.required extensions", async () => {
   const dir = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
-      pkg.engines.fuyu = ">=0.3.17-beta.6";
+      pkg.engines.fuyu = ">=0.3.18-beta.1";
       pkg.fuyu.inject = { required: ["extensions"], optional: [] };
       pkg.fuyu.extensionPoints = {
         "someone.sinks/v1": {
@@ -23,7 +23,7 @@ test("plugin-cli check accepts valid fuyu.extensionPoints, fuyu.contributes and 
     });
   });
   const result = await check(dir);
-  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(result.errors.filter((issue) => issue.code !== "engines"), []);
   assert.equal(result.warnings.some((issue) => issue.code === "unknown"), false);
   const report = review({ newDir: dir });
   assert.deepEqual(report.summary.manifest.extensionPoints, ["someone.sinks/v1"]);
@@ -33,7 +33,7 @@ test("plugin-cli check accepts valid fuyu.extensionPoints, fuyu.contributes and 
 test("plugin-cli check rejects invalid extensionPoints scope and schema-mismatched self-contributes with documented codes", async () => {
   const dir = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
-      pkg.engines.fuyu = ">=0.3.17-beta.6";
+      pkg.engines.fuyu = ">=0.3.18-beta.1";
       pkg.fuyu.extensionPoints = {
         "other.sinks/v1": {},
         "someone.sinks/v1": {

@@ -202,7 +202,7 @@ test("startHost installs island.surface/v1, validates declared commands, and cle
       type: "module",
       license: "MIT",
       repository: "github:alice/surface-demo",
-      engines: { fuyu: ">=0.3.17-beta.6" },
+      engines: { fuyu: ">=0.3.18-beta.1" },
       fuyu: {
         manifest: 1,
         displayName: { "zh-CN": "示例", en: "Demo" },
@@ -236,7 +236,7 @@ export async function apply(ctx) {
   );
   writeFileSync(join(dir, "plugins.yml"), '- id: "@alice/surface-demo"\n  source: market\n');
 
-  const host = await startHost({ dir, appVersion: "0.3.17-beta.6", memorySampling: false });
+  const host = await startHost({ dir, appVersion: "0.3.18-beta.1", memorySampling: false });
   try {
     await host.settle();
     const surface = host.ctx.services.get(islandSurfaceV1);

@@ -54,6 +54,6 @@ export declare const MCP_CLIENT_ERROR_CODES: readonly McpClientErrorCode[];
  * `fuyu.permissions`; after install the plugin sees no server until the user switches servers on one by one in the
  * plugin's details. Plugins installed by hand or not trusted never get it. Every call goes into the plugin's access
  * record with the server, the tool and the outcome, never the arguments.
- * @since 0.3.17-beta.6
+ * @since 0.3.18-beta.1
  */
 export const mcpClientV1: ServiceDefinition<McpClientMethods, McpClientEvents, {}>;

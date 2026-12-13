@@ -22,13 +22,13 @@
 | `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc, from? })`、`remove({ id })`、`setEnabled({ id, enabled })`、`setRevoked({ id, revoked })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调。`from: "market"` 和 `setRevoked` 给市场（`updater`）用，被撤销的动作 `run`、`setEnabled(true)` 回 `revoked` |
 | `clipboard.actions/v1` | `clipboardActionsV1` | `clipboard` | `actions({ item, surface?, locale? })`、`run({ id, item, surface?, locale? })` | `changed` | 列出、执行在宿主里注册的剪贴板动作（下面第 5 个接缝），剪贴板窗口用它 |
 | `calendar/v1` | `calendarV1` | `calendar` | `events({ refresh? })`、`sources()` | `changed` | 读取上月初至下月底的日程列表与失败源诊断（`problems`），不含订阅链接与密码 |
-| `capture/v1` | `captureV1` | `device-events` | `permissions()`、`displays()`、`targets()`、`capture({ displayId?, rect?, maxWidth?, format?, quality? })` | 无 | 读取显示器与可捕获窗口几何并抓取屏幕/区域图像（0.3.17-beta.6 起）：需声明 `"capture:screen"` 且用户在插件详情显式授权（默认关闭）；受限宿主与窗口直调一律 `forbidden`，锁屏拒捕，抓帧 10 秒限 10 次并写入审计，审核标黄；关掉内置「截图和录屏」时仍可用，不可被第三方 `replaces` |
+| `capture/v1` | `captureV1` | `device-events` | `permissions()`、`displays()`、`targets()`、`capture({ displayId?, rect?, maxWidth?, format?, quality? })` | 无 | 读取显示器与可捕获窗口几何并抓取屏幕/区域图像（0.3.18-beta.1 起）：需声明 `"capture:screen"` 且用户在插件详情显式授权（默认关闭）；受限宿主与窗口直调一律 `forbidden`，锁屏拒捕，抓帧 10 秒限 10 次并写入审计，审核标黄；关掉内置「截图和录屏」时仍可用，不可被第三方 `replaces` |
 | `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit?, images?, includeRich? })`、`image({ id, size?, maxBytes? })`、`copyText({ text })`、`pasteText({ text, enter? })` | `captured`、`changed` | 读取最近复制的文本记录（1–50 条，`images: true` 时连图片条目一起，`includeRich: true` 需 `"clipboard:rich"` 且受限宿主拒绝，补充 `files`/`html`/`note`/`sourceApp`/`pinned` 与 `kind: "files" \| "html"`，打码敏感条目绝不泄露明文）、按 id 取图片的缩略图或原图、写入剪贴板历史、向当前前台窗口粘贴文本；新捕获发 `captured`，历史发生任意变更时按订阅兴趣发 `changed`（`{ at, count?, latestId? }`，不含明文） |
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })`、`view({ plugin, command, args?, query?, viewId?, locale? })`、`action({ plugin, command, viewId, action, item?, values?, query? })`、`closeView({ viewId })` | `changed`、`viewUpdated` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态；清单里写了 `menus` 的命令，`list()` 的条目带 `menus`，写了 `mode: "view"`、`fallback`、`keywords` 的带上同名字段。`view` / `action` / `closeView` 给统一搜索画插件的声明式视图（列表、网格、详情、表单，协议见 [命令视图](../architecture/plugins/command-views.md)）：宿主按上限表校验插件给的视图，超出报 `bad-view`，非视图命令报 `not-view`；`action` 回的 `push.view` 由宿主分配新 `viewId` 一起带回；插件 `ctx.commands.update(viewId, patch)` 推来的增量经 `viewUpdated` 发出 |
 | `computer-control/v1` | `computerControlV1` | `device-events` | `permissions()`、`listWindows()`、`snapshot({ windowId, maxDepth?, interactiveOnly? })`、`act({ generationId, windowId, ref, action, value? })`、`captureWindow({ windowId, maxWidth?, quality? })`、`stop()` | | 原生桌面无障碍与窗口截屏（Mac 走 AXUIElement，Electron 窗口自动开 `AXManualAccessibility`；Windows 走 UI Automation）：快照给出带 `@ref` 的骨架节点和 `generationId`，界面变了或代数过期时 `act` 回 `STALE_REF`、不执行（`act` 按快照时的位置找回控件后，还要核对角色、名字、相对窗口的位置和系统给的元素身份，任何一项对不上都算界面变了，例如计算器的「全部清除」变成「清除」后要重新快照）；读需 `computer:read`，`act` 需 `computer:control` 且用户在插件详情打开「桌面操控」（与 `system-control/v1` 共用授权表、审计和 10 秒 20 次限速），只限主宿主调用、受限宿主一律拒绝；密码管理器、钥匙串、系统设置、UAC / 凭据框和浮屿自己的窗口在 Rust 里写死拒绝（`RESTRICTED_APP`），锁屏时 `snapshot` 和 `act` 都回 `SCREEN_LOCKED`；审计按原因分开记（未授权、锁屏、受保护应用、急停、限速、界面已变），`stop()` 由浮屿窗口或声明了 `computer:control` 的插件调用时作废全部 `@ref` 并暂停写操作 30 秒，只有读权限的插件只作废自己的；`pasteText` / `keyCombo` 暂回 `UNSUPPORTED`，打字和按键用 `input/v1`；不可被第三方 `replaces` |
-| `drag/v1` | `dragV1` | `device-events` | `permissions()`、`start({ paths })` | 无 | 从当前活跃窗口发起原生系统文件拖出（0.3.17-beta.6 起，1–20 个存在路径，返回 `{ dropped }`）：需声明 `"drag:files"` 且用户在插件详情显式授权（默认关闭）；受限宿主与窗口直调一律 `forbidden`，10 秒限 10 次并写入审计，审核标黄；关掉内置「文件中转」时仍可用，不可被第三方 `replaces` |
+| `drag/v1` | `dragV1` | `device-events` | `permissions()`、`start({ paths })` | 无 | 从当前活跃窗口发起原生系统文件拖出（0.3.18-beta.1 起，1–20 个存在路径，返回 `{ dropped }`）：需声明 `"drag:files"` 且用户在插件详情显式授权（默认关闭）；受限宿主与窗口直调一律 `forbidden`，10 秒限 10 次并写入审计，审核标黄；关掉内置「文件中转」时仍可用，不可被第三方 `replaces` |
 | `input/v1` | `inputV1` | `device-events` | `permissions()`、`typeText({ text })`、`keyTap({ key, modifiers? })` | | 往最前面的应用里模拟打字和按键（0.3.17-beta.6 起）：需 `input:simulate`，装好后默认关，用户在插件详情打开「模拟键盘输入」；与 `computer-control/v1` 共用授权表、访问记录、急停和 10 秒 20 次限速，只限主宿主调用，详见下面补充；不可被第三方 `replaces` |
-| `mcp.client/v1` | `mcpClientV1` | `ai-services` | `servers({ tools? })`、`call({ server, tool, arguments? })` | `changed` | 调用户在「设置 › AI 服务 › MCP 服务器」里配好的 MCP 服务器（stdio 或 Streamable HTTP，0.3.17-beta.6 起）：需 `mcp:client`，只列出、只能调用户在插件详情里逐个打开的服务器；`call` 支持窗口侧 `onProgress`，详见下面补充；不可被第三方 `replaces` |
+| `mcp.client/v1` | `mcpClientV1` | `ai-services` | `servers({ tools? })`、`call({ server, tool, arguments? })` | `changed` | 调用户在「设置 › AI 服务 › MCP 服务器」里配好的 MCP 服务器（stdio 或 Streamable HTTP，0.3.18-beta.1 起）：需 `mcp:client`，只列出、只能调用户在插件详情里逐个打开的服务器；`call` 支持窗口侧 `onProgress`，详见下面补充；不可被第三方 `replaces` |
 | `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })`、`drag({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转，或从岛窗口直接发起原生系统文件拖出（返回 `{ dropped }`） |
 | `fuyu.countdown/v1` | `fuyuCountdownV1` | `@fuyu/countdown`（官方插件） | `list()`、`primary()` | `changed` | 只读复用用户在官方倒数日插件中配置好的纪念日/倒数日及预计算的公历/农历剩余天数；建议在 `fuyu.inject.optional` 中声明并做未装降级 |
 | `fuyu.mobile/v1` | `fuyuMobileV1` | `@fuyu/mobile-bridge`（官方插件） | `register({ surface, card? })`、`unregister({ surface })`、`respond({ id, result?, error? })`、`publish({ surface, event, data? })` | `call`（只发给登记了该面板的插件） | 把插件放到已配对的手机上（插件上手机，E113.12）：先在清单 `fuyu.mobile.surfaces` 声明面板的 `id`、档位（`read` / `write` / `control`）、方法和事件，宿主代码 `register` 后收 `call` 事件、用 `respond` 回结果；超出清单的方法和事件一律被拒，每一档要用户在电脑的设置里打开，见 [插件上手机](../architecture/plugins/mobile-surface.md) |
@@ -41,7 +41,7 @@
 | `media/v1` | `mediaV1` | `music` | `nowPlaying({ sessionId?, includeCover? }?)`、`sessions()`、`playPause({ sessionId? }?)`、`next({ sessionId? }?)`、`previous({ sessionId? }?)`、`seek({ positionMs, sessionId? })` | `changed` | 读取当前或指定播放器媒体状态与控制播放/上曲/下曲/跳转进度，支持返回专辑封面 `coverDataUrl`（限 512 KB）、`activeSessionId`、`shuffleActive`/`canShuffle`、`repeatMode`（`off`/`one`/`all`）/`canRepeat`、`trackId` 与多播放器 `sessions` 列表；换歌或播放状态变化时发 `changed` |
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
 | `mobile-grants/v1` | `mobileGrantsV1` | `device-events` | `surfaces()`、`grants()`、`audit()`、`authorize({ plugin, device, level, method, bucket? })`、`record({ plugin, device, level, method, outcome })`、`revoke({ plugin, level })` | `changed` | 手机网关的授权关口，第三方插件用不了：`authorize` / `record` / `revoke` 只给 `@fuyu/mobile-bridge` 的宿主代码，浮屿自己的窗口只能读。授权表存 `<fuyuHome>/mobile-surface-grants.json`，只有设置窗口能打开一档；写和控制操作限速（10 秒连续 40 次、离散 5 次）并记最近 100 条审计，控制档在岛上提示，不可被第三方 `replaces` |
-| `ocr/v1` | `ocrV1` | `device-events` | `recognize({ imageDataUrl \| path })`、`readQr({ imageDataUrl \| path })` | 无 | 本地系统 OCR 文字与词框识别及二维码解码（0.3.17-beta.6 起）：需声明 `"ocr:read"`，仅限宿主代码调用，每插件 10 秒限 20 次、输入限 20 MB，审核标黄；受限宿主禁止传本地 `path`（报 `forbidden`），仅允许传 `imageDataUrl`；关掉内置「截图和录屏」时仍可用，不可被第三方 `replaces` |
+| `ocr/v1` | `ocrV1` | `device-events` | `recognize({ imageDataUrl \| path })`、`readQr({ imageDataUrl \| path })` | 无 | 本地系统 OCR 文字与词框识别及二维码解码（0.3.18-beta.1 起）：需声明 `"ocr:read"`，仅限宿主代码调用，每插件 10 秒限 20 次、输入限 20 MB，审核标黄；受限宿主禁止传本地 `path`（报 `forbidden`），仅允许传 `imageDataUrl`；关掉内置「截图和录屏」时仍可用，不可被第三方 `replaces` |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`）。插件（主宿主、受限宿主和插件窗口里的代码）只能 `get` / `set` / `reset` 自己的 `id`，碰别的插件或调 `list()` 回 `forbidden`；宿主内核和浮屿自己的窗口（设置窗口、岛）不受这条限制。`changed` 事件带新值，只送给被改的那个插件（含它的插件窗口）、宿主内核和浮屿自己的窗口，别的插件订阅了也收不到。插件读写自己的设置用 `ctx.config` 更省事 |
 | `plugin-storage/v1` | `pluginStorageV1` | 宿主内核 | `list()`、`get({ id })`、`replace({ id, values })` | `changed`（`{ id, origin }`） | 插件 `ctx.storage` 背后的存储（`<dataDir>/<id>/storage.json`）。插件只能 `get` 自己的；`list()` 和 `replace()` 只给宿主内核和浮屿自己的窗口（岛用它把各插件的存储镜像进设置同步，再把别的设备同步来的写回）。插件读写自己的存储用 `ctx.storage` |
 | `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
@@ -126,7 +126,7 @@ export function apply(ctx) {
 - 被拦下时回 `{ ok: false, errorCode }`，代码和 `computer-control/v1` 的 `act` 一样：`NO_PERMISSION`（没授权、手动安装，或桌面操控「停止」后的 30 秒）、`SCREEN_LOCKED`、`RESTRICTED_APP`（密码管理器、钥匙串、系统授权框、浮屿自己在前面）、`RATE_LIMITED`、`WINDOW_GONE`（前面没有窗口）。参数不对回 `invalid-params`，没声明回 `permission-undeclared`，窗口或受限宿主调用回 `forbidden`。Mac 上浮屿要有「辅助功能」权限。
 - 每次调用按「谁、做了什么、打给哪个应用、结果」记进插件详情的访问记录，打的内容不记。审核时判黄，插件说明里写清为什么要模拟按键。
 
-**`mcp.client/v1`**（0.3.17-beta.6 起，E119.26，由内置 `ai-services` 提供，不允许第三方 `replaces`）：
+**`mcp.client/v1`**（0.3.18-beta.1 起，E119.26，由内置 `ai-services` 提供，不允许第三方 `replaces`）：
 - **用户先配、再逐个授权**：服务器在「设置 › AI 服务 › MCP 服务器」里加，或点「从 Claude Code / Codex / Cursor 导入」读这几家的配置（点了才读，导入的一律先关着）。插件在 `fuyu.permissions` 声明 `"mcp:client"`、在 `fuyu.inject` 要 `mcp.client/v1`；装好后看不到任何服务器，要用户在插件详情里按服务器逐个打开。手动安装或没信任的插件（受限宿主）一律回 `forbidden`；没声明回 `permission-undeclared`。审核时判黄，插件说明里写清会调哪些工具、做什么。
 - **`servers({ tools? })`** 回 `{ servers: [{ id, name, transport, tools, error? }] }`，只含已授权且在设置里开着的服务器；`tools` 是服务器 `tools/list` 的结果（`name`、`title?`、`description?`、`inputSchema`）。连不上的服务器 `tools` 为空、带 `error: { code, message }`，不影响别的；传 `tools: false` 只列服务器、不连接。
 - **`call({ server, tool, arguments? })`** 回服务器 `tools/call` 的结果 `{ content, structuredContent?, isError? }`，工具自己报错时 `isError: true`、不抛异常。窗口里调用时传 `onProgress`，能逐条收到服务器的 `notifications/progress`（`{ progress, total?, message? }`）。调用最长 5 分钟；连不上回 `connect-failed`，协议错误回 `mcp-error`，超时回 `timeout`，没授权的服务器回 `not-granted`。
@@ -876,7 +876,7 @@ export default function apply(ctx) {
 
 ## 十二、托盘卡片（`ctx.tray`，`tray-menu.card/v1`）
 
-在托盘卡片（Mac 是菜单栏卡片）里放一张状态卡片：番茄钟还剩多久、下一个日程、下载进度。**浮屿把卡片存起来，托盘窗口只画，不执行任何插件代码**，所以用户点开托盘卡片时没有东西要加载。0.3.17-beta.6 起。
+在托盘卡片（Mac 是菜单栏卡片）里放一张状态卡片：番茄钟还剩多久、下一个日程、下载进度。**浮屿把卡片存起来，托盘窗口只画，不执行任何插件代码**，所以用户点开托盘卡片时没有东西要加载。0.3.18-beta.1 起。
 
 1. `package.json` 的 `fuyu.slots` 写 `"tray-menu.card/v1"`，`fuyu.inject` 写 `tray`（只在宿主代码里用）。
 2. 宿主代码里 `ctx.tray.card.set(card)` 放上或换掉卡片，`ctx.tray.card.clear()` 撤下；插件停用时浮屿自己撤。
@@ -905,7 +905,7 @@ export function apply(ctx) {
 
 ## 十三、受控岛体贡献（`island.surface/v1`）
 
-宿主侧声明式服务（0.3.17-beta.6 起）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡和受控贴边探出，兼容未来原生壳层，由浮屿统一排版与仲裁优先级。
+宿主侧声明式服务（0.3.18-beta.1 起）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡和受控贴边探出，兼容未来原生壳层，由浮屿统一排版与仲裁优先级。
 
 1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。
 2. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
@@ -925,7 +925,7 @@ export function apply(ctx) {
 
 ## 十四、一等扩展点与声明式贡献（`ctx.extensions`、`fuyu.extensionPoints`、`fuyu.contributes`）
 
-从 0.3.17-beta.6 起，内置功能与第三方插件平等使用同一套扩展点协议（宿主侧 API，在 `fuyu.inject` 中写入 `"extensions"`）：
+从 0.3.18-beta.1 起，内置功能与第三方插件平等使用同一套扩展点协议（宿主侧 API，在 `fuyu.inject` 中写入 `"extensions"`）：
 
 1. **定义扩展点（`fuyu.extensionPoints` + `ctx.extensions.define`）**：
    - 第三方插件可在 `package.json` 的 `fuyu.extensionPoints` 声明最多 16 个扩展点，命名沿用作用域规则 `<scope>.<point>/v<N>`（例如 `@alice/notes` 定义 `alice.sinks/v1`），可选附带轻量 JSON Schema 子集校验贡献数据；内置插件可使用无作用域点名。
@@ -937,7 +937,7 @@ export function apply(ctx) {
 
 ## 十五、语义载荷总线与跨插件分发（`intents/v1`）
 
-从 0.3.17-beta.6 起，插件可在 `fuyu.commands[]` 中声明 `accepts` 与 `produces`（支持 `text/plain`、`text/markdown`、`url`、`file`、`files`、`image`、`json` 及 `json/<schema>`，每项最多 8 个），通过 `intents/v1` 服务实现松耦合的跨插件数据流转，无需两两硬编码 `fuyu.requires`：
+从 0.3.18-beta.1 起，插件可在 `fuyu.commands[]` 中声明 `accepts` 与 `produces`（支持 `text/plain`、`text/markdown`、`url`、`file`、`files`、`image`、`json` 及 `json/<schema>`，每项最多 8 个），通过 `intents/v1` 服务实现松耦合的跨插件数据流转，无需两两硬编码 `fuyu.requires`：
 
 | 方法 | 说明 |
 |---|---|
@@ -984,6 +984,7 @@ export function apply(ctx) {
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
-| 0.3.17-beta.6 | `capture/v1`、`computer-control/v1`、`drag/v1`、`input/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`ocr/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `extensions`、`keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
+| 0.3.17-beta.6 | `computer-control/v1`、`input/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `keys`、`process`、`storage`、`uri`（`process`、`uri` 是实验接口） |
+| 0.3.18-beta.1 | `capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray` |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

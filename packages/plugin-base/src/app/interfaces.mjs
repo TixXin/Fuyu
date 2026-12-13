@@ -1,6 +1,6 @@
 const entry = (kind, since, extra = {}) => Object.freeze({ kind, since, ...extra });
 const BASE = "0.3.11";
-const NEXT = "0.3.17-beta.6";
+const NEXT = "0.3.18-beta.1";
 
 export const APP_INTERFACES = Object.freeze({
   "accounts/v1": entry("service", "0.3.16-beta.1"),
@@ -26,7 +26,7 @@ export const APP_INTERFACES = Object.freeze({
   "fuyu.stock/v1": entry("service", "0.3.17-beta.3"),
   "fuyu.weather/v1": entry("service", "0.3.17-beta.1"),
   "fuyu.world-clock/v1": entry("service", "0.3.17-beta.3"),
-  "input/v1": entry("service", NEXT),
+  "input/v1": entry("service", "0.3.17-beta.6"),
   "intents/v1": entry("service", NEXT),
   "island.surface/v1": entry("service", NEXT),
   "lyrics/v1": entry("service", BASE),
@@ -37,7 +37,7 @@ export const APP_INTERFACES = Object.freeze({
   "mobile-grants/v1": entry("service", "0.3.17-beta.6"),
   "ocr/v1": entry("service", NEXT),
   "plugin-config/v1": entry("service", BASE),
-  "plugin-storage/v1": entry("service", NEXT),
+  "plugin-storage/v1": entry("service", "0.3.17-beta.6"),
   "plugin-windows/v1": entry("service", BASE),
   "pointer-monitor/v1": entry("service", "0.3.17-beta.4"),
   "reminders/v1": entry("service", BASE),
@@ -51,9 +51,9 @@ export const APP_INTERFACES = Object.freeze({
   "timers/v1": entry("service", BASE),
   "todos/v1": entry("service", BASE),
   "translator/v1": entry("service", BASE),
-  "notifications/v1": entry("service", NEXT, { experimental: true }),
-  "selection/v1": entry("service", NEXT, { experimental: true }),
-  "windows.manage/v1": entry("service", NEXT, { experimental: true }),
+  "notifications/v1": entry("service", "0.3.17-beta.6", { experimental: true }),
+  "selection/v1": entry("service", "0.3.17-beta.6", { experimental: true }),
+  "windows.manage/v1": entry("service", "0.3.17-beta.6", { experimental: true }),
   "island.page/v1": entry("slot", BASE),
   "island.header/v1": entry("slot", BASE),
   "island.collapsed/v1": entry("slot", BASE),
@@ -83,11 +83,11 @@ export const APP_INTERFACES = Object.freeze({
   island: entry("ctx", BASE),
   locale: entry("ctx", "0.3.14-beta.3"),
   mcp: entry("ctx", "0.3.15-beta.3"),
-  process: entry("ctx", NEXT, { experimental: true }),
+  process: entry("ctx", "0.3.17-beta.6", { experimental: true }),
   settings: entry("ctx", BASE),
-  storage: entry("ctx", NEXT),
+  storage: entry("ctx", "0.3.17-beta.6"),
   tray: entry("ctx", NEXT),
-  uri: entry("ctx", NEXT, { experimental: true }),
+  uri: entry("ctx", "0.3.17-beta.6", { experimental: true }),
   windows: entry("ctx", "0.3.16-beta.2", { experimentalAs: "windows/v1" }),
   "translator.engines": entry("seam", BASE),
   "lyrics.sources": entry("seam", BASE),

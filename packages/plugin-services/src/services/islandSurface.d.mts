@@ -201,5 +201,5 @@ export type IslandSurfaceEvents = {
   changed: IslandSurfaceSnapshot;
 };
 
-/** @since 0.3.17-beta.6 */
+/** @since 0.3.18-beta.1 */
 export declare const islandSurfaceV1: ServiceDefinition<IslandSurfaceMethods, IslandSurfaceEvents, Record<never, never>>;

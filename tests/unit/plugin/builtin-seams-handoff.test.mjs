@@ -46,7 +46,7 @@ function writeDevPlugin(root, folder, { name, fuyu = {}, code }) {
     type: "module",
     license: "MIT",
     repository: `github:${name.slice(1)}`,
-    engines: { fuyu: ">=0.3.17-beta.6" },
+    engines: { fuyu: ">=0.3.18-beta.1" },
     fuyu: { manifest: 1, displayName: { "zh-CN": name, en: name }, description: { "zh-CN": "测试插件", en: "Test plugin" }, icon: "icon.svg", categories: ["utilities"], host: "host.mjs", ...fuyu },
   }));
   writeFileSync(join(dir, "host.mjs"), code);
