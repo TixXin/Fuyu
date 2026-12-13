@@ -16,7 +16,7 @@ use super::{
     geometry::{
         canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, normalize_requested_keys,
         point_in_widget_rects, resolve_active_monitor_keys, resolve_cursor_target, window_label_for_slot,
-        CanvasFrame, CanvasFramePayload, DesktopCursorTarget, WidgetRect,
+        CanvasFrame, CanvasFramePayload, DesktopCursorTarget, MonitorSample, WidgetRect,
     },
     DesktopMonitorInfo, DesktopWidgetsStatus,
 };
@@ -511,9 +511,9 @@ pub(crate) fn get_frame(window: &WebviewWindow) -> Option<CanvasFramePayload> {
 pub(crate) fn cursor_target(app: &AppHandle) -> Option<DesktopCursorTarget> {
     let cursor = screen::cursor_position()?;
     let monitors = app.available_monitors().ok()?;
-    let entries: Vec<(String, (i32, i32, i32, i32), f64)> = monitors
+    let entries: Vec<MonitorSample> = monitors
         .iter()
-        .map(|monitor| (monitor_key_of(monitor), screen::monitor_work_rect(monitor), screen::monitor_scale(monitor)))
+        .map(|monitor| MonitorSample { key: monitor_key_of(monitor), work: screen::monitor_work_rect(monitor), scale: screen::monitor_scale(monitor) })
         .collect();
     resolve_cursor_target(cursor, &entries)
 }

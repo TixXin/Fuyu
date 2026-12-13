@@ -440,13 +440,13 @@ impl WindowDriver for TauriWindowDriver {
         #[cfg(target_os = "macos")]
         {
             let target = window.clone();
-            return window
+            window
                 .run_on_main_thread(move || {
                     if !crate::macos::island_panel::make_panel_key(target.app_handle(), target.label()) {
                         let _ = target.set_focus();
                     }
                 })
-                .map_err(|error| error.to_string());
+                .map_err(|error| error.to_string())
         }
         #[cfg(not(target_os = "macos"))]
         window.set_focus().map_err(|error| error.to_string())
@@ -466,7 +466,6 @@ impl WindowDriver for TauriWindowDriver {
                     crate::macos::island_panel::forget_panel(&app, &owned_label);
                     let _ = target.destroy();
                 });
-                return;
             }
             #[cfg(not(target_os = "macos"))]
             let _ = window.destroy();

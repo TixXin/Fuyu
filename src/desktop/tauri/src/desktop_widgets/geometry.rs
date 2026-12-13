@@ -48,6 +48,12 @@ pub struct DesktopCursorTarget {
     pub work_height: f64,
 }
 
+pub(crate) struct MonitorSample {
+    pub key: String,
+    pub work: (i32, i32, i32, i32),
+    pub scale: f64,
+}
+
 fn clamp_axis(start: f64, size: f64, limit: f64) -> (f64, f64) {
     let limit = limit.max(1.0);
     let min = MIN_FRAME_LOGICAL.min(limit);
@@ -247,7 +253,7 @@ pub(crate) fn resolve_active_monitor_keys(
 
 pub(crate) fn resolve_cursor_target(
     cursor: (f64, f64),
-    monitors: &[(String, (i32, i32, i32, i32), f64)],
+    monitors: &[MonitorSample],
 ) -> Option<DesktopCursorTarget> {
     let (cx, cy) = cursor;
     if !cx.is_finite() || !cy.is_finite() || monitors.is_empty() {
@@ -269,19 +275,20 @@ pub(crate) fn resolve_cursor_target(
         let dy = if cy < top { top - cy } else if cy > bottom { cy - bottom } else { 0.0 };
         dx * dx + dy * dy
     };
-    let (key, work, scale) = monitors
+    let monitor = monitors
         .iter()
-        .find(|(_, work, _)| contains(*work))
+        .find(|sample| contains(sample.work))
         .or_else(|| {
             monitors.iter().min_by(|a, b| {
-                dist_sq(a.1)
-                    .partial_cmp(&dist_sq(b.1))
+                dist_sq(a.work)
+                    .partial_cmp(&dist_sq(b.work))
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
         })?;
-    let factor = if scale.is_finite() && *scale > 0.0 { *scale } else { 1.0 };
+    let factor = if monitor.scale.is_finite() && monitor.scale > 0.0 { monitor.scale } else { 1.0 };
+    let work = monitor.work;
     Some(DesktopCursorTarget {
-        monitor_key: key.clone(),
+        monitor_key: monitor.key.clone(),
         logical_x: (cx - f64::from(work.0)) / factor,
         logical_y: (cy - f64::from(work.1)) / factor,
         work_width: f64::from(work.2.max(1)) / factor,

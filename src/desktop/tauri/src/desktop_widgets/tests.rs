@@ -2,7 +2,7 @@ use super::geometry::{
     canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, CanvasFrame, DesktopCursorTarget,
     desktop_window_level, encode_query_component, is_desktop_widgets_label, normalize_requested_keys,
     pick_monitor_index, point_in_widget_rects, rect_occludes_work_area, resolve_active_monitor_keys,
-    resolve_cursor_target, suspend_due, window_label_for_slot, WidgetRect,
+    resolve_cursor_target, suspend_due, window_label_for_slot, MonitorSample, WidgetRect,
 };
 
 #[test]
@@ -124,8 +124,8 @@ fn frame_is_clamped_into_the_work_area_with_a_minimum_size() {
 #[test]
 fn cursor_target_maps_physical_cursor_across_mixed_dpi_monitors() {
     let monitors = vec![
-        ("0,0:1920x1080".to_string(), (0, 0, 1920, 1040), 1.0),
-        ("1920,0:2560x1600".to_string(), (1920, 0, 2560, 1540), 1.5),
+        MonitorSample { key: "0,0:1920x1080".to_string(), work: (0, 0, 1920, 1040), scale: 1.0 },
+        MonitorSample { key: "1920,0:2560x1600".to_string(), work: (1920, 0, 2560, 1540), scale: 1.5 },
     ];
     let on_secondary = resolve_cursor_target((2220.0, 150.0), &monitors).unwrap();
     assert_eq!(
