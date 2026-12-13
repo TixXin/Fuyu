@@ -14,6 +14,7 @@ export function BehaviorSettingsSection({
   launchAtStartup,
   launchAtStartupError = null,
   trayIconVisible,
+  trayIconLocked = false,
   locale,
   layoutSwitch,
   onLaunchAtStartupChange,
@@ -23,6 +24,7 @@ export function BehaviorSettingsSection({
   launchAtStartup: boolean;
   launchAtStartupError?: unknown;
   trayIconVisible: boolean;
+  trayIconLocked?: boolean;
   locale: LocaleCode;
   layoutSwitch?: ReactNode;
   onLaunchAtStartupChange: (enabled: boolean) => void;
@@ -43,8 +45,9 @@ export function BehaviorSettingsSection({
       />
       <SettingsToggleRow
         title={isMacOS ? t.settings.layout.trayIconMac : t.settings.layout.trayIcon}
-        description={trayIconVisible ? undefined : isMacOS ? t.settings.layout.trayIconHiddenHintMac : t.settings.layout.trayIconHiddenHint}
+        description={trayIconLocked ? t.settings.desktopForms.trayLocked : trayIconVisible ? undefined : isMacOS ? t.settings.layout.trayIconHiddenHintMac : t.settings.layout.trayIconHiddenHint}
         checked={trayIconVisible}
+        disabled={trayIconLocked}
         onChange={onTrayIconVisibleChange}
       />
       <TrayCardLayoutRow trayIconVisible={trayIconVisible} />

@@ -296,6 +296,36 @@ fn native_os_ready() -> bool {
     false
 }
 
+pub(crate) fn allowed_by_system() -> bool {
+    native_os_ready()
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn ask_the_system() -> Result<bool, String> {
+    if crate::macos::notifications::ask_for_access() {
+        return Ok(true);
+    }
+    open_system_page("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+}
+
+#[cfg(windows)]
+pub(crate) fn ask_the_system() -> Result<bool, String> {
+    if native_os_ready() {
+        return Ok(true);
+    }
+    open_system_page("ms-settings:notifications")
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn ask_the_system() -> Result<bool, String> {
+    Ok(false)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn open_system_page(page: &str) -> Result<bool, String> {
+    tauri_plugin_opener::open_url(page, None::<&str>).map(|()| false).map_err(|error| error.to_string())
+}
+
 fn emit_mutes_changed(app: &AppHandle, ids: &[String]) {
     let _ = app.emit(MUTES_CHANGED_EVENT, ids);
 }

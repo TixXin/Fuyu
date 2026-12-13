@@ -1,0 +1,501 @@
+<body>
+  <div id="root">
+    <main class="settings-stage stage--font-system settings-stage--light">
+      <div class="settings-layout" data-tauri-drag-region="true">
+        <div class="window-buttons">
+          <button aria-label="最小化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="最大化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="关闭" class="window-buttons__button window-buttons__button--close" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+        <div class="settings-sidebar-card" data-tauri-drag-region="true">
+          <nav aria-label="设置分类" class="settings-sidebar">
+            <div class="settings-sidebar__search">
+              <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <input aria-label="搜索设置" placeholder="搜索设置" spellcheck="false" type="text" value="">
+            </div>
+            <div class="settings-sidebar__list">
+              <ul class="settings-sidebar__top">
+                <li>
+                  <button class="settings-sidebar__item" data-category="overview" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-compass" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      概览
+                    </span>
+                  </button>
+                </li>
+              </ul>
+              <section aria-label="基础" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「基础」" class="settings-sidebar__folder settings-sidebar__folder--holds-active" data-group="basics" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings2 lucide-settings-2" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    基础
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button aria-current="page" class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__item--active" data-category="general" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        通用
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="islandLayout" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-layout-dashboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        岛
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="noticeCenter" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bell" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        通知中心
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="shortcuts" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        快捷键
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section aria-label="功能" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「功能」" class="settings-sidebar__folder" data-group="features" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-layout-grid" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    功能
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="todos" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        待办
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="calendar" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        日历
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="messagesIm" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-message-circle" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        消息
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="timer" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        计时器
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="music" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        音乐
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="clipboard" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        剪贴板
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="translation" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        翻译与语音
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="shelf" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        文件中转
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__more" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        开启更多功能
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section aria-label="智能与扩展" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「智能与扩展」" class="settings-sidebar__folder" data-group="extensions" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    智能与扩展
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="aiServices" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-brain-circuit" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        AI 服务
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="agents" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        AI Agent
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="pluginsV3" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        插件
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="settings-sidebar__footer">
+              <ul>
+                <li>
+                  <button class="settings-sidebar__item" data-category="about" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      关于
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+        <div class="settings-content" data-page="general" data-page-width="standard">
+          <div class="settings-page__header" data-tauri-drag-region="true">
+            <h1 class="settings-page__title" data-tauri-drag-region="true">
+              通用
+            </h1>
+          </div>
+          <div aria-label="通用" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
+            <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="general" role="tab" tabindex="0" type="button">
+              启动与托盘
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalNetwork" role="tab" tabindex="-1" type="button">
+              网络
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalData" role="tab" tabindex="-1" type="button">
+              数据与备份
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalSync" role="tab" tabindex="-1" type="button">
+              跨设备同步
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalApi" role="tab" tabindex="-1" type="button">
+              本机接口
+            </button>
+          </div>
+          <div class="editor-panel">
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  启动与语言
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id1_">
+                        开机自启动
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id1_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id2_">
+                        在托盘显示图标
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id2_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent" data-search-hint="点托盘图标（左键或右键）弹出的卡片。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          托盘卡片样式
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <fieldset class="tray-card-layout">
+                    <div aria-label="托盘卡片样式" class="settings-cards" role="group" style="--cards-columns: 3">
+                      <button aria-pressed="true" class="settings-cards__card settings-cards__card--active" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__tiles"></span>
+                            <span class="tray-card-glyph__strip"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__foot"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            入口型
+                          </span>
+                          <span class="settings-cards__caption">
+                            常用功能一眼都在
+                          </span>
+                        </span>
+                        <svg aria-hidden="true" class="lucide lucide-check settings-cards__check" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                      <button aria-pressed="false" class="settings-cards__card" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__block"></span>
+                            <span class="tray-card-glyph__block"></span>
+                            <span class="tray-card-glyph__pills"></span>
+                            <span class="tray-card-glyph__foot"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            状态型
+                          </span>
+                          <span class="settings-cards__caption">
+                            看歌、会议和 Agent
+                          </span>
+                        </span>
+                      </button>
+                      <button aria-pressed="false" class="settings-cards__card" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__tiles"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__line"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            精简型
+                          </span>
+                          <span class="settings-cards__caption">
+                            最小最快
+                          </span>
+                        </span>
+                      </button>
+                    </div>
+                  </fieldset>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        界面语言
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="settings-select">
+                        <div class="select-control">
+                          <button aria-controls="_id3_" aria-expanded="false" aria-haspopup="listbox" aria-label="界面语言" class="select-control__trigger" role="combobox" type="button">
+                            <span>
+                              简体中文
+                            </span>
+                            <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="换一种设置窗口的排法，里面的设置不变">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          设置窗口的排法
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="layout-switch">
+                        <button aria-expanded="false" aria-haspopup="menu" aria-label="窗口排法 · 经典侧栏" class="layout-switch__button" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            经典侧栏
+                          </span>
+                          <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  桌面上显示什么
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row" data-search-hint="关掉后岛的窗口会真正退出，不占内存；提醒、计时、同步和 AI 会话监控照常在后台运行。只对这台电脑生效，不会同步到别的设备。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id4_">
+                          灵动岛
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id4_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                  <div aria-label="关掉后，提醒和消息改用系统通知；没连手机时，AI 的审批和提问回到终端里处理；音量、大写锁定这类提示不再显示。随时能从托盘或这里重新打开。 系统现在不允许浮屿发通知，直接关掉会收不到提醒，建议先去允许。" class="settings-confirm-bar" role="alertdialog">
+                    <span class="settings-confirm-bar__text">
+                      关掉后，提醒和消息改用系统通知；没连手机时，AI 的审批和提问回到终端里处理；音量、大写锁定这类提示不再显示。随时能从托盘或这里重新打开。 系统现在不允许浮屿发通知，直接关掉会收不到提醒，建议先去允许。
+                    </span>
+                    <span class="settings-confirm-bar__actions">
+                      <button class="settings-link-button" type="button">
+                        取消
+                      </button>
+                      <button class="settings-link-button settings-link-button--danger" type="button">
+                        关掉灵动岛
+                      </button>
+                    </span>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        系统通知
+                      </span>
+                      <span class="settings-row__description">
+                        系统还没允许浮屿发通知，岛关着时会收不到提醒。
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <button class="settings-link-button" type="button">
+                        去允许
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id5_">
+                        桌面组件
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id5_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="屏幕左右两边的抽屉面板。放哪些页面、左右分别开不开，在「侧边翼」页里设置。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id6_">
+                          侧边翼
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id6_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>

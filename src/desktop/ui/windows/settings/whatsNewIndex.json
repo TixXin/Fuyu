@@ -2,6 +2,42 @@
   "version": 1,
   "entries": [
     {
+      "page": "general",
+      "since": "next",
+      "zh-CN": {
+        "group": "桌面上显示什么",
+        "title": "灵动岛"
+      },
+      "en": {
+        "group": "What's on your desktop",
+        "title": "Island"
+      }
+    },
+    {
+      "page": "general",
+      "since": "next",
+      "zh-CN": {
+        "group": "桌面上显示什么",
+        "title": "桌面组件"
+      },
+      "en": {
+        "group": "What's on your desktop",
+        "title": "Desktop widgets"
+      }
+    },
+    {
+      "page": "general",
+      "since": "next",
+      "zh-CN": {
+        "group": "桌面上显示什么",
+        "title": "侧边翼"
+      },
+      "en": {
+        "group": "What's on your desktop",
+        "title": "Side docks"
+      }
+    },
+    {
       "page": "generalNetwork",
       "since": "0.3.16-beta.11",
       "zh-CN": {

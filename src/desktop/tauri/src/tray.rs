@@ -100,6 +100,10 @@ pub(crate) fn refresh_now(app: &AppHandle) {
 fn run_toggle(app: &AppHandle, from_card: bool) {
     let step = plan_toggle(island_visible(app), from_card);
     if step != ToggleStep::Hide {
+        if !crate::desktop_forms::island_on(app) {
+            crate::desktop_forms::bring_island_back(app);
+            return;
+        }
         island::lifecycle::keep();
     }
     let result = match step {

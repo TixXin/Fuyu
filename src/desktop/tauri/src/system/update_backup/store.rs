@@ -34,6 +34,7 @@ pub(crate) const FILES: &[&str] = &[
     "clipboard-links.json",
     "settings-window.json",
     "tray-icon.json",
+    "desktop-forms.json",
     "ssh-tunnels.json",
     "agent-remote-hosts.json",
     "plugins-v3/plugins.yml",

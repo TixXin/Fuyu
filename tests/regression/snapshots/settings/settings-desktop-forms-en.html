@@ -1,0 +1,501 @@
+<body>
+  <div id="root">
+    <main class="settings-stage stage--font-system">
+      <div class="settings-layout" data-tauri-drag-region="true">
+        <div class="window-buttons">
+          <button aria-label="Minimize" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="Maximize" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="Close" class="window-buttons__button window-buttons__button--close" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+        <div class="settings-sidebar-card" data-tauri-drag-region="true">
+          <nav aria-label="Settings categories" class="settings-sidebar">
+            <div class="settings-sidebar__search">
+              <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <input aria-label="Search settings" placeholder="Search settings" spellcheck="false" type="text" value="">
+            </div>
+            <div class="settings-sidebar__list">
+              <ul class="settings-sidebar__top">
+                <li>
+                  <button class="settings-sidebar__item" data-category="overview" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-compass" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      Overview
+                    </span>
+                  </button>
+                </li>
+              </ul>
+              <section aria-label="Basics" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="Collapse Basics" class="settings-sidebar__folder settings-sidebar__folder--holds-active" data-group="basics" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings2 lucide-settings-2" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    Basics
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button aria-current="page" class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__item--active" data-category="general" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        General
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="islandLayout" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-layout-dashboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Island
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="noticeCenter" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bell" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Notifications
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="shortcuts" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Shortcuts
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section aria-label="Features" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="Collapse Features" class="settings-sidebar__folder" data-group="features" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-layout-grid" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    Features
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="todos" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Todos
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="calendar" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Calendar
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="messagesIm" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-message-circle" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Messages
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="timer" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Timer
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="music" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Music
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="clipboard" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Clipboard
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="translation" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Translation &amp; voice
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="shelf" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        File shelf
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__more" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Turn on more features
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section aria-label="AI &amp; extensions" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="Collapse AI &amp; extensions" class="settings-sidebar__folder" data-group="extensions" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    AI &amp; extensions
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="aiServices" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-brain-circuit" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        AI services
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="agents" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        AI Agent
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="pluginsV3" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        Plugins
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="settings-sidebar__footer">
+              <ul>
+                <li>
+                  <button class="settings-sidebar__item" data-category="about" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      About
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+        <div class="settings-content" data-page="general" data-page-width="standard">
+          <div class="settings-page__header" data-tauri-drag-region="true">
+            <h1 class="settings-page__title" data-tauri-drag-region="true">
+              General
+            </h1>
+          </div>
+          <div aria-label="General" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
+            <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="general" role="tab" tabindex="0" type="button">
+              Startup and tray
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalNetwork" role="tab" tabindex="-1" type="button">
+              Network
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalData" role="tab" tabindex="-1" type="button">
+              Data and backup
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalSync" role="tab" tabindex="-1" type="button">
+              Cross-device sync
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalApi" role="tab" tabindex="-1" type="button">
+              Local API
+            </button>
+          </div>
+          <div class="editor-panel">
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  Startup and language
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id1_">
+                        Launch at startup
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id1_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id2_">
+                        Show icon in the system tray
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id2_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent" data-search-hint="The card that opens when you click the tray icon (left or right click).">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          Tray card style
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="More info" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <fieldset class="tray-card-layout">
+                    <div aria-label="Tray card style" class="settings-cards" role="group" style="--cards-columns: 3">
+                      <button aria-pressed="true" class="settings-cards__card settings-cards__card--active" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__tiles"></span>
+                            <span class="tray-card-glyph__strip"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__foot"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            Shortcuts
+                          </span>
+                          <span class="settings-cards__caption">
+                            Everyday features at a glance
+                          </span>
+                        </span>
+                        <svg aria-hidden="true" class="lucide lucide-check settings-cards__check" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                      <button aria-pressed="false" class="settings-cards__card" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__block"></span>
+                            <span class="tray-card-glyph__block"></span>
+                            <span class="tray-card-glyph__pills"></span>
+                            <span class="tray-card-glyph__foot"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            Status
+                          </span>
+                          <span class="settings-cards__caption">
+                            Music, meetings and agents
+                          </span>
+                        </span>
+                      </button>
+                      <button aria-pressed="false" class="settings-cards__card" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__tiles"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__line"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            Compact
+                          </span>
+                          <span class="settings-cards__caption">
+                            Smallest and quickest
+                          </span>
+                        </span>
+                      </button>
+                    </div>
+                  </fieldset>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        Interface language
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="settings-select">
+                        <div class="select-control">
+                          <button aria-controls="_id3_" aria-expanded="false" aria-haspopup="listbox" aria-label="Interface language" class="select-control__trigger" role="combobox" type="button">
+                            <span>
+                              English
+                            </span>
+                            <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="Arrange the Settings window differently; the settings stay the same">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          Settings window layout
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="More info" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="layout-switch">
+                        <button aria-expanded="false" aria-haspopup="menu" aria-label="Window layout · Classic sidebar" class="layout-switch__button" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            Classic sidebar
+                          </span>
+                          <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  What's on your desktop
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row" data-search-hint="Turning it off really closes the island window and frees its memory. Reminders, timers, sync and AI session tracking keep running in the background. This applies to this computer only and isn't synced.">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id4_">
+                          Island
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="More info" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id4_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                  <div aria-label="Reminders and messages will use system notifications. Without a connected phone, AI approvals and questions go back to the terminal. Volume and Caps Lock hints stop showing. You can turn it back on here or from the tray. Fuyu isn't allowed to send notifications right now, so you would miss reminders. Allow them first." class="settings-confirm-bar" role="alertdialog">
+                    <span class="settings-confirm-bar__text">
+                      Reminders and messages will use system notifications. Without a connected phone, AI approvals and questions go back to the terminal. Volume and Caps Lock hints stop showing. You can turn it back on here or from the tray. Fuyu isn't allowed to send notifications right now, so you would miss reminders. Allow them first.
+                    </span>
+                    <span class="settings-confirm-bar__actions">
+                      <button class="settings-link-button" type="button">
+                        Cancel
+                      </button>
+                      <button class="settings-link-button settings-link-button--danger" type="button">
+                        Turn off the island
+                      </button>
+                    </span>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        System notifications
+                      </span>
+                      <span class="settings-row__description">
+                        Fuyu isn't allowed to send notifications yet, so reminders won't reach you while the island is off.
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <button class="settings-link-button" type="button">
+                        Allow
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id5_">
+                        Desktop widgets
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id5_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="Drawer panels at the left and right edges of the screen. Pick their pages, or turn on one side only, on the Side docks page.">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id6_">
+                          Side docks
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="More info" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id6_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>

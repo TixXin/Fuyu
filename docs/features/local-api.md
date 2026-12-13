@@ -98,7 +98,7 @@
 |---|---|---|---|
 | POST | `/v1/dev/island/emit` | `{ "event": "device-alert", "payload": {...} }` | 把这个事件发给岛，载荷和真后端发的一样 |
 | POST | `/v1/dev/island/action` | `{ "action": "open", "page": "agents" }` | `open`（要 `page`）、`collapse`、`tuck`、`reveal` |
-| PUT | `/v1/dev/island/window` | `{ "open": false }` | 关掉或重建岛窗口；不写 `open` 只返回状态 |
+| PUT | `/v1/dev/island/window` | `{ "open": false }` 或 `{ "enabled": false }` | `open` 关掉或重建岛窗口；`enabled` 和设置里的「灵动岛」开关一样，会存盘；都不写只返回状态 |
 | PUT / DELETE | `/v1/dev/island/notch` | `{ "width": 208, "height": 37.5 }` | 把刘海当成这个尺寸（逻辑点）；`DELETE` 取消 |
 
 ## AI Agent 状态

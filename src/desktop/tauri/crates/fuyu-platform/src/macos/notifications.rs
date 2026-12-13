@@ -243,6 +243,10 @@ pub fn authorized() -> bool {
     })
 }
 
+pub fn ask_for_access() -> bool {
+    autoreleasepool(|_| current_center().is_some_and(|center| ensure_authorized(&center)))
+}
+
 fn lock_screen_preview_allowed(lock_screen_setting: isize, show_previews_setting: isize) -> bool {
     lock_screen_setting != SETTING_DISABLED && show_previews_setting == PREVIEWS_ALWAYS
 }

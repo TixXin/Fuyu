@@ -71,6 +71,8 @@ export const PAGES = [
   "settings/settings-home.html",
   "island/page-switch.html",
   "settings/settings-feature-off.html",
+  "settings/settings-desktop-forms.html",
+  "settings/settings-desktop-forms-en.html",
   "settings/settings-layout-switch.html",
   "settings/settings-layout-plugin.html",
   "island/shortcut-taken.html",

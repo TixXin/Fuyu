@@ -13,6 +13,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "settings-sync-meta.json",
     "settings-window.json",
     "tray-icon.json",
+    "desktop-forms.json",
     "notice-pause.json",
     "agent-attention.json",
     "network-proxy.json",
