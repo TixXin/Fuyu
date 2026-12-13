@@ -208,6 +208,27 @@ last_reviewed: 2026-12-13
 
 **留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），`kernel/shell.rs`（`AppEvents` 调 `AppHandle::emit*`、`Desktop` 查 Tauri `main` 窗口/前台全屏并弹系统通知按钮、`toast_clicked` 与依赖 `&AppHandle` 的跨模块提醒动作分发），`settings_file.rs` 薄壳（`#[tauri::command]`、`#[host_service]` 宏登记与唤醒挂起 WebView 推送 `settings-sync-applied` 的 `tell_a_window`），`plugin_kernel/{v2_builtins.rs, v2_migration.rs}`（旧版 v2 一次性迁移）与 `plugin_kernel/builtins.rs` 薄壳，以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
 
+**留壳原因补充清单（逐模块核对，不含已在搬迁中的六块）**：
+
+| 模块 | 留壳具体原因 |
+|---|---|
+| `app_identity/` | 主线程系统界面接口与窗口菜单：构建 macOS 菜单栏、在主线程更新 Dock 名称/图标，并管双击 `Cmd+Q` 退出确认 |
+| `companion_windows/` | 窗口编排：随设置与全屏状态统一调度侧边翼、桌面小组件与任务栏歌词等伴随窗口的显隐 |
+| `desktop_forms.rs` | 窗口与托盘联动：读写 `desktop-forms.json`，控制主岛窗口开关生命周期及关闭主岛时的托盘图标防失联 |
+| `dev_lane.rs` | 窗口、WebView 与打包通道隔离：隔离开发通道 WebView 存储目录，调 `island::refit` 避让已安装正式版主岛，并在启动前拷贝正式版种子数据与凭据 |
+| `rename_migration/` | 打包安装迁移：目录迁移纯逻辑已进内核，外壳保留旧版 `FocuSD`/`fly-island` 进程终止、静默卸载器调用及跨模块凭据/自启/钩子重装编排 |
+| `coexist/` | 窗口热键礼让与双实例协调：纯状态机已进内核，外壳保留开发版/正式版命名互斥体抢占轮询、刷新 11 处窗口与全局热键及 Tauri 命令包装 |
+| `app_notices/` | 主线程系统界面接口与外部应用激活：状态机已进内核，外壳保留 Windows Toast 订阅桥接、UWP 应用图标读取、外部应用启动与 Tauri 命令包装 |
+| `device_use/` | 系统接口采集与 Tauri 命令包装：外壳按平台读取 Windows `ConsentStore` 注册表与 macOS CoreMediaIO/CoreAudio 摄像头/麦克风占用并经命令表转发 |
+| `messenger_activation.rs` | 外部窗口系统接口辅助：通过 Win32 `HWND` 检查外部 IM 窗口是否可交互并置顶激活，供 `im_sources` 与 `qq_notifications` 共用 |
+| `toast_notifications/` | 主线程系统界面接口与通知订阅桥接：`access.rs` 的 WinRT `RequestAccessAsync` 需主线程调用，`poller.rs` 与 `ToastHub` 运行在后台 MTA 线程，暂随 `im_sources`/`qq_notifications` 留壳 |
+| `tray_menu/` | 托盘与 WebView 窗口：除自定义托盘菜单 WebView 窗口管理与动作执行外，当前与托盘窗口耦合的卡片 View IR 清洗与注册表（`card_view.rs`、`cards.rs`）一并暂留外壳 |
+| `sync/`（剩余外壳部分） | Tauri 命令包装与钥匙串/壳层依赖：同步引擎与多数分类已进内核，外壳留 21 个 Tauri 命令、`SyncPlatform` 桥接、钥匙串凭据，以及依赖壳层剪贴板收藏与插件密钥存储的 `categories/{clip_favorites, plugin_secrets}.rs` |
+| `screenshot/`、`translation/`（半拆余项） | 窗口、全局热键与平台接口耦合：除选区/贴图/翻译独立窗口与全局热键外，`screenshot` 的 `hdr`/`ocr_layout`/`qr`/`kept` 与 `translation/selection.rs` 因依赖壳层平台抓屏、OCR 或划词接口暂留外壳 |
+| `fs_write.rs`、`integration_health/`、`platform.rs` | 搬迁兼容纯转发门面：分别重导出 `fuyu_base::fs_write`、`fuyu_kernel::integration_health` 与 `fuyu_platform::platform` 加壳层 5 个平台子模块，零业务逻辑 |
+| `win32/` 下 11 个无 Tauri 文件（`desktop_ax`、`desktop_duplication`、`display_config`、`graphics_capture`、`input`、`keep_awake`、`managed_windows`、`ocr`、`ocr_worker`、`video_writer`、`win_key_hook`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`desktop_layer`、`window_frame`、`webview_shared_buffer` 属窗口/WebView 留壳） |
+| `macos/` 下 6 个无 Tauri 文件（`desktop_ax`、`dock_badges`、`input`、`keep_awake`、`managed_windows`、`screen_capture`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`island_panel`、`island_glass`、`notch`、`quick_look`、`share`、`tray_panel`、`webview_frame_rate` 等属窗口/WebView/主线程系统界面接口留壳） |
+
 **消息线留在外壳的部分（`E123.4`）**：`wechat_reminders/` 整个留外壳——Windows 下靠 `HWND` 和 UI Automation（`win32::uia_list`）读微信窗口、会话列表和任务栏按钮，Mac 下靠辅助功能和 Dock 角标，没有窗口就没有数据来源。`qq_notifications/` 只搬了通知快照类型、历史缓冲、自动清除状态、通知转换、诊断 toast 过滤和 7 条单测（`fuyu_kernel::qq_notifications`）；`UserNotificationListener` 监听、QQ 窗口激活（`launcher.rs`）、注册修复脚本和 Tauri 命令留外壳。`im_sources/` 只搬了八个来源的规格表和状态机（`fuyu_kernel::im_sources`，含 8 条单测）；服务本体（读岛窗口可见性、`coexist`、向设置窗口和岛发事件、Windows 的 Shell 订阅、Mac 的 Dock 角标）和命令留外壳。`messages_plugin` 搬了引擎、验证码提取和 HTML 清洗（`fuyu_kernel::messages`）；`background.rs` 依赖 `plugin_kernel`、`mail`、`wechat_reminders`、`im_sources` 和设置窗口的动作分发，待上面几块接上 `KernelEnv` 后再搬。`mail/` 依赖 `system::proxy` 的原始 TCP 代理连接、`keyring` 钥匙串和 `dev_lane`，还要给内核加 imap、lettre、mailparse 依赖，尚未搬。
 
 **剪贴板怎么拆（`E123.4`）**：数据都在 `fuyu_kernel::clipboard_history`，`HistoryCore` 管历史，`LinkStore` 管书签，都从 `KernelEnv` 发事件、从 `KernelHooks::notify_sync_change` 通知同步。改这里要守住四条：
