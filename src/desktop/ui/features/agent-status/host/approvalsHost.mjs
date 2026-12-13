@@ -7,6 +7,7 @@ const MAX_MESSAGE_CHARS = 500;
 const SUBMIT_WAIT_MS = 130_000;
 const MAX_EARLY = 32;
 const ACTIVE = 2;
+const OWN_HOST_TIERS = new Set(["worker", "process"]);
 const CLOSE_REASONS = new Set(["decided", "timeout", "disconnected", "handedBack", "shutdown", "answeredElsewhere"]);
 const PASSED = new Set([
   "permission-undeclared",
@@ -105,13 +106,17 @@ function entryFor(ctx, pluginId) {
 function provideAttendance(ctx, call) {
   const attending = new Set();
   const tell = () => call("attend", { plugins: [...attending].sort(), seq: nextWatchSeq() });
-  const dropStopped = () => {
-    const stopped = [...attending].filter((id) => entryFor(ctx, id)?.innerFiber?.state !== ACTIVE);
-    if (!stopped.length) return;
-    for (const id of stopped) attending.delete(id);
-    void tell().catch(() => undefined);
+  const drop = (stopped) => {
+    const gone = stopped.filter((id) => attending.delete(id));
+    if (gone.length) void tell().catch(() => undefined);
   };
-  for (const event of ["internal/status", "internal/plugin"]) ctx.on(event, dropStopped);
+  const stillRuns = (id) => {
+    const options = entryFor(ctx, id)?.options;
+    if (!options || options.disabled === true) return false;
+    return OWN_HOST_TIERS.has(options[TIER]) || entryFor(ctx, id).innerFiber?.state === ACTIVE;
+  };
+  for (const event of ["internal/status", "internal/plugin"]) ctx.on(event, () => drop([...attending].filter((id) => !stillRuns(id))));
+  ctx.on("plugin-base/remote-plugin-gone", (id) => drop([id]));
   ctx.effect(
     () => async () => {
       if (!attending.size) return;

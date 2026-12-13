@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
+import { TIER } from "../../../packages/plugin-base/src/host/peer.mjs";
+import { provideApprovalsService } from "../../../src/desktop/ui/features/agent-status/host/approvalsHost.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
@@ -92,4 +94,30 @@ test("approvals/v1 attend tells Rust which running plugins someone can answer th
 
   [...host.ctx.loader.entries()].find((entry) => entry.options.id === "@ann/phone").update({ disabled: true });
   assert.ok(await until(() => rust.reports.at(-1).plugins.length === 0), "a stopped plugin answers nothing");
+});
+
+test("a plugin in a host of its own keeps attending until that host reports it gone", async () => {
+  const reports = [];
+  const listeners = new Map();
+  let methods = null;
+  const permissions = ["approvals:read", "approvals:decide"];
+  const entry = { options: { id: "@fuyu/mobile-bridge", permissions, [TIER]: "worker" } };
+  provideApprovalsService({
+    on: (event, listener) => listeners.set(event, listener),
+    effect: () => undefined,
+    loader: { entries: () => [entry] },
+    rust: { on: () => undefined, call: async (_method, params) => void reports.push(params.plugins) },
+    services: { provide: (_definition, impl) => ((methods = impl), { emit: () => true }) },
+  });
+  const caller = { plugin: "@fuyu/mobile-bridge" };
+  await methods.attend({ attending: true }, caller);
+  listeners.get("internal/status")();
+  assert.deepEqual(reports, [["@fuyu/mobile-bridge"]], "another plugin starting or stopping changes nothing");
+  listeners.get("plugin-base/remote-plugin-gone")("@fuyu/mobile-bridge");
+  assert.deepEqual(reports, [["@fuyu/mobile-bridge"], []]);
+
+  await methods.attend({ attending: true }, caller);
+  entry.options.disabled = true;
+  listeners.get("internal/status")();
+  assert.deepEqual(reports.at(-1), []);
 });
