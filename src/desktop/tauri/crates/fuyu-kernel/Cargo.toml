@@ -34,10 +34,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 spake2 = "0.4"
-url = "2"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
 toml = "0.8"
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"], optional = true }
+url = "2"
 
 [target.'cfg(windows)'.dependencies]
 fuyu-platform = { path = "../fuyu-platform" }
