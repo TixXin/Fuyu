@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 import { ISLAND_MIRROR_FRAME, ISLAND_MIRROR_REQUEST, readMirrorFrame, type MirrorFrame } from "./barMirror.ts";
 import { PLUGIN_BAR_USAGE_REPORT, PLUGIN_BAR_USAGE_REQUEST, readBarUsageReport, type BarUsageReport } from "./barUsage.ts";
 import { ISLAND_PLUGIN_PAGE_EVENT, islandPluginPageRequest, readIslandPluginPageRequest, type IslandPluginPageRequest } from "./islandPageRequest.ts";
@@ -247,6 +248,12 @@ export function listenIslandPluginPageRequest(handler: (request: IslandPluginPag
     const request = readIslandPluginPageRequest(payload);
     if (request) handler(request);
   });
+}
+
+export const ISLAND_PLUGIN_REQUEST_EVENT = "island-plugin-request";
+
+export function listenIslandPluginRequest(handler: (request: unknown) => void): Promise<UnlistenFn> {
+  return listenIslandEntry<unknown>(ISLAND_PLUGIN_REQUEST_EVENT, handler);
 }
 
 export function requestIslandPluginSpotlight(pluginId: string): Promise<void> {

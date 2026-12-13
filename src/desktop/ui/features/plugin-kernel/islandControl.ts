@@ -13,6 +13,7 @@ const REFUSALS: Readonly<Record<IslandPageRefusal, (plugin: string, page?: strin
   "no-page": (plugin) => `${plugin} has no island page right now`,
   "not-owner": (plugin, page) => `${page} is not one of ${plugin}'s island pages`,
   "not-found": (plugin, page) => `${plugin} has no island page called ${page}`,
+  timeout: (plugin) => `${plugin} did not finish loading its island page in time`,
 };
 
 let local: IslandControl | null = null;

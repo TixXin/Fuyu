@@ -15,6 +15,7 @@ import { QuitGuardToast } from "../../components/quit-guard/QuitGuardToast";
 import { useCustomPanelPages } from "./custom-panels/useCustomPanelPages";
 import { useIslandQuitNotice } from "./useIslandQuitNotice";
 import { usePluginIslandControl } from "./usePluginIslandControl";
+import { usePluginIslandRequests } from "./usePluginIslandRequests";
 import { showIfHidden, usePluginPageRequests } from "./usePluginPageRequests";
 import { usePluginSpotlightRequests } from "./usePluginSpotlight";
 import { useTrayMenuCommands } from "./useTrayMenuCommands";
@@ -133,6 +134,7 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
   usePluginPageRequests(base.openEnabledPage);
   usePluginSpotlightRequests();
   useIslandDropGateway();
+  usePluginIslandRequests();
   usePluginIslandControl({ mode: base.mode, page, openEnabledPage: base.openEnabledPage, collapseIsland: base.collapseIsland });
   const showQuitToast = useIslandQuitNotice(base.mode);
   return (

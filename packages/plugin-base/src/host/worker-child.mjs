@@ -164,7 +164,7 @@ const assignedSet = new Set();
 const localOwnedServices = new Set();
 const remoteServiceTokens = new Map();
 let lastRemoteServices = [];
-let connectedWindows = ["island", "settings"];
+let connectedWindows = [];
 let host = null;
 const remoteLink = new WorkerRemoteLink();
 let unguardNet = null;
@@ -382,6 +382,7 @@ host = await startHost({
 remoteLink.host = host;
 for (const ext of host.extensions) {
   ext.attachWindows?.({
+    relay: true,
     connected: () => connectedWindows,
     publish: (name, data) => notifyParent("window.publish", { name, data }),
   });

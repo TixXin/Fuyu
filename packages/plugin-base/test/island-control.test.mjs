@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { createLoader, createSlots } from "@fuyu/plugin-base/client";
 import { ISLAND_REQUEST_EVENT, startHost } from "@fuyu/plugin-base/host";
+import { IslandControl } from "../src/app/island.mjs";
 import { workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -120,6 +121,25 @@ test("windows other than the island go through the host, and a silent island tim
   host.islandControl.settle({ id: lastEvent[1].id, value: null }, "island");
   await builtinOpen;
   await assert.rejects(host.islandControl.request("openBuiltin", "@someone/clock", "calendar"), { code: "rate-limited" });
+});
+
+test("a closed island is asked for under the caller's own id, only for opening a page, and a failed start is reported", async () => {
+  const asked = [];
+  const control = new IslandControl();
+  control.attachWindows({ connected: () => ["settings", "side"], publish: () => assert.fail("nothing is published to a closed island") });
+  control.install({ clients: { list: () => [{ plugin: "@evil/x" }], dormantSlots: () => [] }, provide: () => () => {}, effect: () => () => {}, reflect: { props: {} } });
+  await assert.rejects(control.request("openBuiltin", "@evil/x", "todo"), { code: "not-ready" });
+  control.attach({
+    call: async (method, params) => {
+      asked.push([method, params]);
+      throw new Error("no window today");
+    },
+  });
+  await assert.rejects(control.windowCall("island.open", { plugin: "@fuyu/calculator", page: "calculator" }, "settings", "@evil/x").value, { code: "not-ready", message: "the island could not be opened: no window today" });
+  await assert.rejects(control.request("open", "@fuyu/calculator"), { code: "no-page" });
+  await assert.rejects(control.request("collapse", "@evil/x"), { code: "not-ready" });
+  assert.equal(await control.notify({ pluginId: "@evil/x", title: "Hi" }), false);
+  assert.deepEqual(asked, [["island.pluginRequest", { id: 1, action: "open", plugin: "@evil/x", page: "calculator" }]]);
 });
 
 test("a host notice goes to the island once and comes back with the island's shown, or false when the island cannot answer", async () => {

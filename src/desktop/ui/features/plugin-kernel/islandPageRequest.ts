@@ -21,7 +21,7 @@ export function pluginIslandPage(request: IslandPluginPageRequest, pages: readon
   return own[0]?.id ?? null;
 }
 
-export type IslandPageRefusal = "no-page" | "not-owner" | "not-found";
+export type IslandPageRefusal = "no-page" | "not-owner" | "not-found" | "timeout";
 
 export type OwnIslandPage = { page: string } | { refusal: IslandPageRefusal };
 

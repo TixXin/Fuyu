@@ -43,6 +43,7 @@ pub(crate) mod resize;
 pub(crate) mod outside_click;
 #[cfg_attr(target_os = "macos", path = "passthrough_macos.rs")]
 pub(crate) mod passthrough;
+mod plugin_requests;
 #[cfg(windows)]
 pub(crate) mod position_guard;
 pub(crate) mod screen;

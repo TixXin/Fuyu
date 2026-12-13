@@ -65,10 +65,11 @@ export class WorkerPoolHub {
     for (const slot of this.slots.values()) slot.notify("worker.services", { services });
   }
 
-  attachWindows(windows) {
-    this.windows = windows;
-    const names = windows ? windows.windows() : [];
-    for (const slot of this.slots.values()) slot.notify("windows.connected", { windows: names });
+  attachWindows(windows) { this.windows = windows; this.windowsChanged(); }
+
+  windowsChanged(slots = this.slots.values()) {
+    const names = this.windows?.windows() ?? [];
+    for (const slot of slots) slot.notify("windows.connected", { windows: names });
   }
 
   indexOf(plugin) {
@@ -217,6 +218,7 @@ export class WorkerPoolHub {
       onCrash: (s, kind, detail) => { if (!this.stopped) this.handleSlotCrash(s, kind, detail); },
     });
     this.slots.set(id, slot);
+    this.windowsChanged([slot]);
     if (this.powerPolicy) void slot.call("power", this.powerPolicy).catch(() => null);
     return slot;
   }

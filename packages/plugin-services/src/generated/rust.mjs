@@ -44,6 +44,7 @@ export const RUST_METHODS = Object.freeze([
   "fileShelf.list",
   "inputControl.keyTap",
   "inputControl.typeText",
+  "island.pluginRequest",
   "lyrics.lookup",
   "mcpClient.connect",
   "mcpClient.record",

@@ -223,6 +223,7 @@ try {
     if (values.tier === "process") {
       for (const ext of host.extensions) {
         ext.attachWindows?.({
+          relay: true,
           connected: () => ["island", "settings"],
           publish: (name, data) => void link.call("window.publish", { name, data }).catch(() => null),
         });
@@ -249,6 +250,7 @@ try {
       },
       onPeerClose: (scope) => host.peer?.gone(scope),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
+      onWindows: () => host.workerPool?.windowsChanged(),
       onCall: (method, params, window, plugin, peer, progress) => {
         if (peer) {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });

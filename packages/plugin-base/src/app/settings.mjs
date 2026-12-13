@@ -5,6 +5,7 @@ import { serviceError } from "../host/services.mjs";
 export const SETTINGS_OPEN_EVENT = "settings.open";
 export const SETTINGS_OPENER_WINDOW = "island";
 export const SETUP_HINT_MAX = 80;
+const OPENER_WINDOWS = new Set([SETTINGS_OPENER_WINDOW, "side"]);
 const HINT_LOCALES = ["zh-CN", "en"];
 const SETUP_KEPT_STATES = ["loading", "waiting"];
 
@@ -52,7 +53,7 @@ export class SettingsOpener {
   }
 
   async open(plugin) {
-    if (!this.windows?.connected().includes(SETTINGS_OPENER_WINDOW)) {
+    if (!this.windows?.connected().some((window) => OPENER_WINDOWS.has(window))) {
       throw serviceError("not-ready", "the island window is not connected, so the settings cannot be opened");
     }
     this.windows.publish(SETTINGS_OPEN_EVENT, { plugin });

@@ -46,6 +46,11 @@ function serviceFailure(service, error) {
   return stepError(typeof error?.code === "string" ? error.code : "failed", `${service}: ${error?.message ?? error}`);
 }
 
+function commandFailure(service, plugin, command, error) {
+  const inside = (error?.code === "not-ready" || error?.code === "peer-gone") && error.data?.service !== service;
+  return inside ? stepError(error.code, `the command ${command} of ${plugin} failed: ${error.message}`) : serviceFailure(service, error);
+}
+
 async function call(service, work) {
   try {
     return await work();
@@ -200,7 +205,7 @@ export function createSteps(deps) {
         return run.v2 ? cappedValue(answer) : capped(asText(answer));
       } catch (error) {
         if (error?.code === "not-running") throw Object.assign(stepError("plugin-missing", `the command ${step.command} of ${step.plugin} is not running: install or turn on ${step.plugin}`), { data: { plugin: step.plugin } });
-        throw serviceFailure("commands/v1", error);
+        throw commandFailure("commands/v1", step.plugin, step.command, error);
       }
     },
     service: async (step, run) => {
@@ -233,7 +238,9 @@ export function createSteps(deps) {
         plugin = first.plugin;
         command = first.command;
       }
-      const dispatched = await call("intents/v1", () => s.intents.dispatch({ plugin, command, payload }, { timeoutMs: Math.min(COMMAND_TIMEOUT_MS, run.budget()) }));
+      const dispatched = await s.intents.dispatch({ plugin, command, payload }, { timeoutMs: Math.min(COMMAND_TIMEOUT_MS, run.budget()) }).catch((error) => {
+        throw commandFailure("intents/v1", plugin, command, error);
+      });
       const result = dispatched?.open ?? dispatched?.output ?? null;
       return run.v2 ? cappedValue(result) : capped(asText(result));
     },

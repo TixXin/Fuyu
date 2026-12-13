@@ -18,14 +18,16 @@ export interface SettingsOpener {
 }
 
 export interface IslandControlHub {
-  attachWindows(windows: { connected(): string[]; publish(name: string, data: unknown): void }): () => void;
-  request(action: "open" | "collapse", plugin: string, page?: string | null): Promise<unknown>;
+  attach(rpc: { call(method: string, params: unknown): Promise<unknown> }): void;
+  attachWindows(windows: { relay?: boolean; connected(): string[]; publish(name: string, data: unknown): void }): () => void;
+  request(action: "open" | "openBuiltin" | "collapse", plugin: string, page?: string | null): Promise<unknown>;
   notify(notice: { pluginId: string } & Record<string, unknown>): Promise<boolean>;
   settle(params: { id?: unknown; value?: unknown; error?: { code?: unknown; message?: unknown } | null } | null | undefined, window: string): boolean;
   onNoticeAction(listener: (data: { pluginId: string; action: string }) => void): () => void;
   noticeAction(params: unknown, window: string): boolean;
   timeoutMs: number;
   noticeTimeoutMs: number;
+  summonTimeoutMs: number;
 }
 
 export interface PluginActivitiesHub {

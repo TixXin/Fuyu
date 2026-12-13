@@ -123,6 +123,7 @@ export function launch(dir, args, nodeArgs = []) {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: asked, method: pushMethod, params: { name, data } })}\n`);
   };
   return {
+    dir,
     child,
     next,
     call,
@@ -145,7 +146,7 @@ export async function eventually(check, label, ms = 10000) {
   assert.fail(`timed out waiting for ${label}`);
 }
 
-export async function window(port, token) {
+export async function window(port, token, name = "settings", { surface, onEvent } = {}) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`, { origin: "tauri://localhost" });
   cleanup.push(() => socket.close());
   await once(socket, "open");
@@ -155,15 +156,22 @@ export async function window(port, token) {
     socket.on("message", (data) => {
       const message = JSON.parse(String(data));
       if (message.type === "welcome") resolve();
+      if (message.type === "event") onEvent?.(message.name, message.data);
       if (message.type === "result") pending.get(message.id)?.(message);
     });
   });
-  socket.send(JSON.stringify({ type: "hello", token, protocol: WINDOW_PROTOCOL, window: "settings" }));
+  socket.send(JSON.stringify({ type: "hello", token, protocol: WINDOW_PROTOCOL, window: name, ...(surface ? { surface } : {}) }));
   await welcomed;
-  return (method, params) =>
+  const call = (method, params) =>
     new Promise((resolve, reject) => {
       const asked = ++next;
       pending.set(asked, (message) => (message.error ? reject(Object.assign(new Error(message.error.message), { code: message.error.code })) : resolve(message.result)));
       socket.send(JSON.stringify({ type: "call", id: asked, method, params }));
     });
+  return Object.assign(call, {
+    close: async () => {
+      socket.close();
+      await once(socket, "close");
+    },
+  });
 }
