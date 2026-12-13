@@ -1,5 +1,5 @@
 import { settingsSections } from "../settingsSlots";
-import { CollapsedGesturesSection } from "./CollapsedGesturesSection";
+import { CollapsedGesturesSection } from "../CollapsedGesturesSection";
 
 const sections = settingsSections<object, "behavior">();
 

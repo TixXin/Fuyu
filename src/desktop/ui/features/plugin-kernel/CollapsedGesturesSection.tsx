@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { commandsV1, type CommandItem } from "@fuyu/plugin-services";
-import { SettingsGroup } from "../../../components/settings/SettingsGroup";
-import { SettingsRow } from "../../../components/settings/SettingsRow";
-import { SettingsSelect } from "../../../components/settings/SettingsSelect";
-import { useLocale, useTranslation } from "../../../i18n";
+import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { SettingsRow } from "../../components/settings/SettingsRow";
+import { SettingsSelect } from "../../components/settings/SettingsSelect";
+import { useLocale, useTranslation } from "../../i18n";
 import {
   BUILTIN_GESTURE_ACTIONS,
   COLLAPSED_GESTURE_SLOTS,
   formatPluginGestureAction,
   parsePluginGestureAction,
   type CollapsedGestureBinding,
-} from "../../../lib/collapsed-gestures/types";
-import { useCollapsedGestures } from "../../../lib/collapsed-gestures/useCollapsedGestures";
-import { windowServices } from "../services";
-import { localizedTitle } from "../slotTitle";
+} from "../../lib/collapsed-gestures/types";
+import { useCollapsedGestures } from "../../lib/collapsed-gestures/useCollapsedGestures";
+import { windowServices } from "./services";
+import { localizedTitle } from "./slotTitle";
 
 const commandsClient = windowServices.get(commandsV1);
 
