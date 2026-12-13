@@ -365,7 +365,10 @@ fn scans_plugin_pixel_mascots_and_blocks_path_escape() {
 #[test]
 #[ignore = "reads the real ~/.codex/pets of the machine running it"]
 fn lists_the_local_codex_pets() {
-    let home = windows_home_dir().unwrap();
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap();
     let roots = vec![(PetSource::Codex, home.join(".codex").join("pets"))];
     let pets = list_pets_in(&roots);
     println!("{pets:#?}");
