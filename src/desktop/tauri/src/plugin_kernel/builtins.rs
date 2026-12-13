@@ -41,14 +41,20 @@ pub(crate) fn init(app: &AppHandle) {
 
 #[tauri::command]
 pub(crate) fn get_builtin_plugins() -> Vec<BuiltinPlugin> {
-    list()
+    match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().get_builtin_plugins(),
+        None => list(),
+    }
 }
 
 #[tauri::command]
 pub(crate) async fn set_builtin_plugin_enabled(id: String, enabled: bool) -> Result<Vec<BuiltinPlugin>, UserError> {
-    tauri::async_runtime::spawn_blocking(move || switch(&id, enabled))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().set_builtin_plugin_enabled(&id, enabled),
+        None => switch(&id, enabled),
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -57,9 +63,12 @@ pub(crate) async fn set_builtin_plugin_config(
     key: String,
     value: Option<Value>,
 ) -> Result<Vec<BuiltinPlugin>, UserError> {
-    tauri::async_runtime::spawn_blocking(move || configure(&id, &key, value))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().set_builtin_plugin_config(&id, &key, value),
+        None => configure(&id, &key, value),
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

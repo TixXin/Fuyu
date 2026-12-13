@@ -6,6 +6,7 @@ pub mod builtins;
 pub mod commands;
 pub mod computer_control;
 pub mod events;
+pub mod foundation;
 pub mod integration_health;
 pub mod locale;
 pub mod mcp_client;

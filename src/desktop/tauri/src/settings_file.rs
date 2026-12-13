@@ -36,12 +36,31 @@ async fn off_the_main_thread<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn read_settings_file(app: AppHandle) -> Result<Option<String>, String> {
+    if crate::todos::try_kernel().is_some() {
+        return off_the_main_thread(move || {
+            let value = crate::todos::call_command("read_settings_file", serde_json::json!({}))
+                .map_err(|error| error.message)?;
+            serde_json::from_value(value).map_err(|error| error.to_string())
+        })
+        .await;
+    }
     let home = home_dir(&app)?;
     off_the_main_thread(move || read_file_in(&home)).await
 }
 
 #[tauri::command]
 pub async fn keep_original_settings(app: AppHandle, local_storage: String) -> Result<(), String> {
+    if crate::todos::try_kernel().is_some() {
+        return off_the_main_thread(move || {
+            crate::todos::call_command(
+                "keep_original_settings",
+                serde_json::json!({ "localStorage": local_storage }),
+            )
+            .map(|_| ())
+            .map_err(|error| error.message)
+        })
+        .await;
+    }
     let home = home_dir(&app)?;
     off_the_main_thread(move || keep_original_in(&home, &local_storage)).await
 }
@@ -52,6 +71,17 @@ pub async fn save_settings_changes(
     changes: Vec<SettingChange>,
     complete: bool,
 ) -> Result<SavedSettings, String> {
+    if crate::todos::try_kernel().is_some() {
+        return off_the_main_thread(move || {
+            let value = crate::todos::call_command(
+                "save_settings_changes",
+                serde_json::json!({ "changes": changes, "complete": complete }),
+            )
+            .map_err(|error| error.message)?;
+            serde_json::from_value(value).map_err(|error| error.to_string())
+        })
+        .await;
+    }
     let home = home_dir(&app)?;
     off_the_main_thread(move || commit(&home, &changes, complete)).await
 }
@@ -69,7 +99,11 @@ fn commit(home: &Path, changes: &[SettingChange], complete: bool) -> Result<Save
 }
 
 pub(crate) fn switches_changed(app: &AppHandle) {
-    if let Err(error) = home_dir(app).and_then(|home| commit(&home, &[], false)) {
+    let result = match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().save_settings_changes(&[], false).map(|_| ()),
+        None => home_dir(app).and_then(|home| commit(&home, &[], false)).map(|_| ()),
+    };
+    if let Err(error) = result {
         eprintln!("could not save the built-in plugin switches in {FILE_NAME}: {error}");
     }
 }
@@ -120,6 +154,12 @@ pub(crate) fn patch_json_key(
 
 #[host_service("settings.readKey")]
 fn host_read_key(key: String) -> Result<HostSettingValue, ServeError> {
+    if let Some(kernel) = crate::todos::try_kernel() {
+        return kernel
+            .foundation()
+            .read_mirror_key(&key)
+            .map_err(|error| ServeError::new(error.code, error.message));
+    }
     let key = require_mirror_key(&key).map_err(|message| ServeError::new("forbidden", message))?;
     let home = crate::home_dir::current().ok_or_else(|| ServeError::new("failed", "The data folder is not known yet."))?;
     let value = read_key_in(home, key).map_err(|message| ServeError::new("failed", message))?;
@@ -128,6 +168,12 @@ fn host_read_key(key: String) -> Result<HostSettingValue, ServeError> {
 
 #[host_service("settings.writeKey")]
 fn host_write_key(key: String, before: Option<String>, after: Option<String>) -> Result<HostSettingValue, ServeError> {
+    if let Some(kernel) = crate::todos::try_kernel() {
+        return kernel
+            .foundation()
+            .write_mirror_key(&key, before, after)
+            .map_err(|error| ServeError::new(error.code, error.message));
+    }
     let key = require_mirror_key(&key).map_err(|message| ServeError::new("forbidden", message))?;
     let home = crate::home_dir::current().ok_or_else(|| ServeError::new("failed", "The data folder is not known yet."))?;
     let value = write_key_in(home, crate::kernel::shell::app_handle(), key, before, after)
