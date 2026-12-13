@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewWindow};
 
 use super::{
     background::BackgroundSettings,
@@ -31,6 +31,18 @@ impl EventSink for AppEvents {
                 let _ = self.0.emit(name, payload);
             }
             Target::PluginHost => crate::plugin_kernel::emit_to_host(name, payload),
+            Target::Group { name: group, exclude } => {
+                let _ = self.0.emit_filter(name, payload, |target| match target {
+                    EventTarget::Window { label }
+                    | EventTarget::Webview { label }
+                    | EventTarget::WebviewWindow { label }
+                    | EventTarget::AnyLabel { label } => match group {
+                        fuyu_kernel::todos::EVENT_GROUP => crate::todos::hears_todo_changes(label, exclude.as_deref()),
+                        _ => exclude.as_deref() != Some(label),
+                    },
+                    _ => false,
+                });
+            }
         }
     }
 }

@@ -9,7 +9,7 @@ use super::{
     recurrence::{self, RecurrenceConfig},
 };
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RolloverTodosRequest {
     pub expected_date: String,

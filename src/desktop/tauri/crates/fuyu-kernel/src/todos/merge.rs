@@ -1,4 +1,4 @@
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{HashMap, HashSet};
 
 use super::{
@@ -49,18 +49,24 @@ pub fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static str> {
     .collect()
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TodosChange {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todos: Option<Vec<TodoItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled: Option<Vec<ScheduledTodo>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archives: Option<Vec<TodoArchive>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<TodoNote>>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub active_todo_id: Option<Option<String>>,
 }
 

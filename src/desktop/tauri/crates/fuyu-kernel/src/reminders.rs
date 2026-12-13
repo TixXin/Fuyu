@@ -1,8 +1,74 @@
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, PoisonError,
+    },
+};
 
 use serde::{Deserialize, Serialize};
 
 pub const SNOOZE_MS: i64 = 5 * 60_000;
+
+pub trait ReminderSink: Send + Sync {
+    fn push(&self, reminder: Reminder);
+    fn replace_source(&self, source: &str, reminders: Vec<Reminder>);
+
+    fn paused(&self) -> bool {
+        false
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct NoopReminders;
+
+impl ReminderSink for NoopReminders {
+    fn push(&self, _reminder: Reminder) {}
+    fn replace_source(&self, _source: &str, _reminders: Vec<Reminder>) {}
+}
+
+type ReplacedLog = Arc<Mutex<Vec<(String, Vec<Reminder>)>>>;
+
+#[derive(Clone, Default)]
+pub struct RecordedReminders {
+    pushed: Arc<Mutex<Vec<Reminder>>>,
+    replaced: ReplacedLog,
+    paused: Arc<AtomicBool>,
+}
+
+impl RecordedReminders {
+    pub fn take_pushed(&self) -> Vec<Reminder> {
+        std::mem::take(&mut *self.pushed.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn take_replaced(&self) -> Vec<(String, Vec<Reminder>)> {
+        std::mem::take(&mut *self.replaced.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+}
+
+impl ReminderSink for RecordedReminders {
+    fn push(&self, reminder: Reminder) {
+        self.pushed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(reminder);
+    }
+
+    fn replace_source(&self, source: &str, reminders: Vec<Reminder>) {
+        self.replaced
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((source.to_owned(), reminders));
+    }
+
+    fn paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

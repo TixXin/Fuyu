@@ -1,6 +1,8 @@
 pub mod calls;
+pub mod commands;
 pub mod focus;
 pub mod history;
+pub mod loaded;
 pub mod markdown;
 pub mod merge;
 pub mod migration;
@@ -10,11 +12,14 @@ pub mod recurrence;
 pub mod reminder_state;
 pub mod reminders;
 pub mod rollover;
+pub mod service;
 pub mod stamps;
 pub mod store;
+pub mod worker;
 
 pub use merge::TodosChange;
 pub use migration::{LocalTodoKeys, TodosSnapshot};
 pub use model::TodosData;
 pub use recurrence::HolidayMark;
 pub use rollover::{RolloverTodosRequest, RolloverTodosResult};
+pub use service::{AppliedTodosChange, TodoConfig, TodoService, CHANGED_EVENT, EVENT_GROUP, FOCUS_HOST_EVENT};

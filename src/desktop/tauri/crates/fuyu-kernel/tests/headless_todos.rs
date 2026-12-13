@@ -1,0 +1,287 @@
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+};
+
+use chrono::{FixedOffset, TimeZone};
+use serde_json::json;
+
+use fuyu_kernel::{
+    commands::CommandContext,
+    events::{RecordedEvents, Target},
+    locale::Locale,
+    reminders::RecordedReminders,
+    runtime::{Kernel, KernelEnv, KernelHooks},
+    settings::{MemorySettings, SETTINGS_KEY},
+    todos::{
+        merge::TodosChange,
+        migration::LocalTodoKeys,
+        model::TodosData,
+        reminder_state::FixedOffsetClock,
+        service::{CHANGED_EVENT, EVENT_GROUP, TODO_PREFS_KEY, TODO_SAVE_DIRECTORY_KEY},
+        worker::TodoWorkerState,
+    },
+};
+
+fn temp_dir(name: &str) -> std::io::Result<PathBuf> {
+    let dir = std::env::temp_dir().join(format!("fuyu-kernel-headless-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+struct CountingHooks {
+    sounds: AtomicUsize,
+    syncs: AtomicUsize,
+    shortcut_problem: Option<&'static str>,
+}
+
+impl CountingHooks {
+    fn new(shortcut_problem: Option<&'static str>) -> Self {
+        Self {
+            sounds: AtomicUsize::new(0),
+            syncs: AtomicUsize::new(0),
+            shortcut_problem,
+        }
+    }
+}
+
+impl KernelHooks for CountingHooks {
+    fn notify_sync_change(&self) {
+        self.syncs.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn play_completion_sound(&self) {
+        self.sounds.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn shortcut_problem(&self) -> Option<&'static str> {
+        self.shortcut_problem
+    }
+}
+
+#[test]
+fn headless_kernel_adds_updates_and_removes_todos_with_change_events() {
+    let dir = temp_dir("crud").expect("create temp dir");
+    let events = Arc::new(RecordedEvents::default());
+    let settings = Arc::new(MemorySettings::new());
+    let reminders = Arc::new(RecordedReminders::default());
+    let hooks = Arc::new(CountingHooks::new(None));
+    let env = KernelEnv::new(events.clone(), settings, reminders, hooks.clone());
+    let kernel = Kernel::headless(dir.clone(), env).expect("create headless kernel");
+
+    kernel.todos().open_or_create("2026-12-13").expect("open empty todos");
+
+    let added = kernel
+        .call("todos.add", json!({ "title": "Verify headless kernel" }))
+        .expect("add todo");
+    let id = added["id"].as_str().expect("todo id").to_owned();
+    assert_eq!(added["title"], "Verify headless kernel");
+
+    let add_events = events.take();
+    assert_eq!(add_events.len(), 1);
+    assert_eq!(
+        add_events[0].0,
+        Target::Group {
+            name: EVENT_GROUP,
+            exclude: None
+        }
+    );
+    assert_eq!(add_events[0].1, CHANGED_EVENT);
+    assert_eq!(add_events[0].2["reason"], "add");
+    assert_eq!(add_events[0].2["revision"], 1);
+
+    let listed = kernel.call("todos.list", json!({})).expect("list todos");
+    assert_eq!(listed["todos"].as_array().expect("todos array").len(), 1);
+
+    let updated = kernel
+        .call("todos.update", json!({ "id": id, "completed": true }))
+        .expect("complete todo");
+    assert_eq!(updated["completed"], true);
+    let update_events = events.take();
+    assert_eq!(update_events.len(), 1);
+    assert_eq!(update_events[0].2["reason"], "update");
+    assert_eq!(update_events[0].2["revision"], 2);
+
+    let removed = kernel
+        .call("todos.remove", json!({ "id": id }))
+        .expect("remove todo");
+    assert_eq!(removed["id"], id);
+    let remove_events = events.take();
+    assert_eq!(remove_events.len(), 1);
+    assert_eq!(remove_events[0].1, CHANGED_EVENT);
+    assert_eq!(remove_events[0].2["reason"], "remove");
+    assert_eq!(remove_events[0].2["revision"], 3);
+
+    let state = kernel.call("get_todos_state", json!({})).expect("get state");
+    assert_eq!(state["revision"], 3);
+    assert_eq!(state["data"]["todos"].as_array().expect("empty todos").len(), 0);
+    assert_eq!(hooks.syncs.load(Ordering::SeqCst), 3);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn window_commands_preserve_caller_exclusion_and_tristate_active_todo_id() {
+    let dir = temp_dir("window-commands").expect("create temp dir");
+    let events = Arc::new(RecordedEvents::default());
+    let settings = Arc::new(MemorySettings::new());
+    let reminders = Arc::new(RecordedReminders::default());
+    let hooks = Arc::new(CountingHooks::new(Some("taken")));
+    let env = KernelEnv::new(events.clone(), settings, reminders, hooks);
+    let kernel = Kernel::headless(dir.clone(), env).expect("create kernel");
+
+    let initial = TodosData {
+        date: "2026-12-13".to_owned(),
+        ..TodosData::default()
+    };
+    let migrated = kernel
+        .call(
+            "migrate_todos",
+            json!({ "keys": LocalTodoKeys::default(), "normalized": initial }),
+        )
+        .expect("migrate");
+    assert_eq!(migrated["revision"], 0);
+
+    let set_active = TodosChange {
+        active_todo_id: Some(Some("t-1".to_owned())),
+        ..TodosChange::default()
+    };
+    kernel
+        .call_with(
+            "apply_todos_change",
+            json!({ "change": set_active }),
+            &CommandContext::with_caller("main"),
+        )
+        .expect("set active");
+    let captured = events.take();
+    assert_eq!(captured.len(), 1);
+    assert_eq!(
+        captured[0].0,
+        Target::Group {
+            name: EVENT_GROUP,
+            exclude: Some("main".to_owned()),
+        }
+    );
+    assert_eq!(captured[0].2["data"]["activeTodoId"], "t-1");
+
+    let note_only = TodosChange {
+        daily_note: Some("keep active".to_owned()),
+        ..TodosChange::default()
+    };
+    let encoded_note_only = serde_json::to_value(&note_only).expect("encode note_only");
+    assert!(encoded_note_only.get("activeTodoId").is_none());
+    kernel
+        .call("apply_todos_change", json!({ "change": note_only }))
+        .expect("apply note_only");
+    let after_note = kernel.call("get_todos_state", json!({})).expect("state after note");
+    assert_eq!(after_note["data"]["activeTodoId"], "t-1");
+    assert_eq!(after_note["data"]["dailyNote"], "keep active");
+
+    let clear_active = TodosChange {
+        active_todo_id: Some(None),
+        ..TodosChange::default()
+    };
+    let encoded_clear = serde_json::to_value(&clear_active).expect("encode clear");
+    assert_eq!(encoded_clear.get("activeTodoId"), Some(&serde_json::Value::Null));
+    kernel
+        .call("apply_todos_change", json!({ "change": clear_active }))
+        .expect("clear active");
+    let after_clear = kernel.call("get_todos_state", json!({})).expect("state after clear");
+    assert!(after_clear["data"]["activeTodoId"].is_null());
+
+    let problem = kernel
+        .call("get_todo_shortcut_problem", json!({}))
+        .expect("shortcut problem");
+    assert_eq!(problem, json!("taken"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn headless_worker_emits_reminders_completes_todos_and_rolls_over_with_export() {
+    let dir = temp_dir("worker").expect("create temp dir");
+    let export_dir = dir.join("md");
+    let events = Arc::new(RecordedEvents::default());
+    let settings = Arc::new(MemorySettings::new());
+    settings.set_locale(Locale::English);
+    settings.set(SETTINGS_KEY, json!({ "carryOverIncompleteTodos": true }).to_string());
+    settings.set(
+        TODO_PREFS_KEY,
+        json!({
+            "completionSound": true,
+            "timedReminderEnabled": true,
+            "dueAlertLevel": "strong",
+            "approachingAlertLevel": "off",
+            "overdueAlertLevel": "off"
+        })
+        .to_string(),
+    );
+    settings.set(TODO_SAVE_DIRECTORY_KEY, export_dir.to_string_lossy().to_string());
+
+    let reminders = Arc::new(RecordedReminders::default());
+    let hooks = Arc::new(CountingHooks::new(None));
+    let env = KernelEnv::new(events.clone(), settings, reminders.clone(), hooks.clone());
+    let kernel = Kernel::headless(dir.clone(), env).expect("create kernel");
+    kernel.todos().open_or_create("2026-12-13").expect("open todos");
+
+    let first = kernel
+        .call("todos.add", json!({ "title": "09:00 Standup" }))
+        .expect("add timed todo");
+    let first_id = first["id"].as_str().expect("first id").to_owned();
+    let _second = kernel
+        .call("todos.add", json!({ "title": "Carry me over" }))
+        .expect("add carry over todo");
+    let _ = events.take();
+
+    let offset = FixedOffset::east_opt(8 * 3600).expect("utc+8");
+    let at = |day: u32, hour: u32, minute: u32| {
+        offset
+            .with_ymd_and_hms(2026, 12, day, hour, minute, 0)
+            .single()
+            .expect("valid timestamp")
+            .timestamp_millis()
+    };
+    let clock = FixedOffsetClock(8 * 3600);
+    let mut worker = TodoWorkerState::new(kernel.todos(), at(13, 8, 55));
+
+    worker.step_with_clock(kernel.todos(), &clock, at(13, 9, 0));
+    let pushed = reminders.take_pushed();
+    assert_eq!(pushed.len(), 1);
+    assert_eq!(pushed[0].title, "09:00 Standup");
+    assert_eq!(pushed[0].detail.as_deref(), Some("Due now"));
+
+    assert!(kernel.todos().complete_from_reminder(&pushed[0].id));
+    assert_eq!(hooks.sounds.load(Ordering::SeqCst), 1);
+    let completed_events = events.take();
+    assert_eq!(completed_events.len(), 1);
+    assert_eq!(completed_events[0].2["completed"], json!([first_id]));
+
+    let third = kernel
+        .call("todos.add", json!({ "title": "10:00 Muted check" }))
+        .expect("add muted todo");
+    let third_id = third["id"].as_str().expect("third id").to_owned();
+    let _ = events.take();
+    worker.step_with_clock(kernel.todos(), &clock, at(13, 10, 0));
+    let muted_pushed = reminders.take_pushed();
+    assert_eq!(muted_pushed.len(), 1);
+    reminders.set_paused(true);
+    assert!(kernel.todos().complete_from_reminder(&muted_pushed[0].id));
+    assert_eq!(hooks.sounds.load(Ordering::SeqCst), 1);
+    assert_eq!(events.take()[0].2["completed"], json!([third_id]));
+
+    worker.step_with_clock(kernel.todos(), &clock, at(14, 0, 5));
+    let rollover_events = events.take();
+    assert!(rollover_events.iter().any(|(_, name, payload)| name == CHANGED_EVENT && payload["reason"] == "dayChanged"));
+    let next_state = kernel.call("get_todos_state", json!({})).expect("next day state");
+    assert_eq!(next_state["data"]["date"], "2026-12-14");
+    assert_eq!(next_state["data"]["todos"].as_array().expect("carried todos").len(), 1);
+    assert_eq!(next_state["data"]["todos"][0]["title"], "Carry me over");
+    assert!(export_dir.join("2026-12-13.md").exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}
