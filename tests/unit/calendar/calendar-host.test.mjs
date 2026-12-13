@@ -70,6 +70,7 @@ test("the calendar plugin provides calendar/v1 and reads the events from Rust", 
     "calendar.events": () => ({ events: [STANDUP], problems: [{ sourceId: "cal-1", reason: "calendar.linkExpired", message: "The link has expired." }], fetchedAt: 5, fromMs: 1, toMs: 30, sourceCount: 2 }),
   });
   assert.equal(host.status().find((plugin) => plugin.id === "calendar").state, "running");
+  assert.ok(await until(() => rust.asked("calendar.events").length === 1), "todos should read the holidays once when the calendar comes up");
   assert.deepEqual(await calendar.events({}), {
     events: [STANDUP],
     problems: [{ sourceId: "cal-1", reason: "calendar.linkExpired", message: "The link has expired." }],
@@ -79,10 +80,10 @@ test("the calendar plugin provides calendar/v1 and reads the events from Rust", 
     sourceCount: 2,
   });
   await calendar.events({ refresh: true });
-  assert.deepEqual(rust.asked("calendar.events"), [{ refresh: false }, { refresh: true }]);
+  assert.deepEqual(rust.asked("calendar.events"), [{ refresh: false }, { refresh: false }, { refresh: true }]);
   await assert.rejects(calendar.events({ refresh: "yes" }), { code: "bad-params" });
   await assert.rejects(calendar.events({ from: 1 }), { code: "bad-params" });
-  assert.equal(rust.asked("calendar.events").length, 2);
+  assert.equal(rust.asked("calendar.events").length, 3);
 });
 
 test("calendar/v1 lists the calendars by name and host, never the account or the address", async () => {
