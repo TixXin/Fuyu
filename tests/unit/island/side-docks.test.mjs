@@ -16,6 +16,7 @@ import {
   normalizeSideDocks,
   readSideDocks,
   sideDockEnabledSides,
+  switchSideDocks,
 } from "../../../src/desktop/ui/lib/settings/sideDocks.ts";
 import {
   sideDockWindowSize,
@@ -223,5 +224,26 @@ describe("sideDocks settings", () => {
       t += 16;
     }
     assert.deepEqual(turns, [1, 1, -1, -1]);
+  });
+});
+
+describe("one switch for both side docks", () => {
+  const sides = (settings) => [settings.left.enabled, settings.right.enabled];
+  const placed = (placement) => ({ ...EMPTY_ISLAND_PAGES, placement });
+
+  it("turns both sides off and keeps everything else", () => {
+    const both = normalizeSideDocks({ left: { enabled: true, along: 0.3 }, right: { enabled: true }, gap: 10 });
+    const off = switchSideDocks(both, false, placed({ todo: "left" }));
+    assert.deepEqual(sides(off), [false, false]);
+    assert.equal(off.left.along, 0.3);
+    assert.equal(off.gap, 10);
+  });
+
+  it("comes back on the sides that have pages, or on the right when none were placed", () => {
+    const back = (placement) => sides(switchSideDocks(DEFAULT_SIDE_DOCKS, true, placed(placement)));
+    assert.deepEqual(back(undefined), [false, true]);
+    assert.deepEqual(back({ todo: "right" }), [false, true]);
+    assert.deepEqual(back({ calendar: "left" }), [true, false]);
+    assert.deepEqual(back({ calendar: "left", todo: "right" }), [true, true]);
   });
 });

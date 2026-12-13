@@ -4,12 +4,10 @@ import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
 import { createHttpProxySender, withUnrestrictedNet } from "./net-guard.mjs";
 import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { serviceError } from "./services.mjs";
+import { unavailableError } from "./tiers.mjs";
 
+export { unavailableError };
 export const PEER_TIMEOUT_MS = 30_000;
-
-export function unavailableError(name) {
-  return serviceError("restricted", `a plugin installed by hand cannot use ctx.${name}; install it from the market or trust it on the plugins page`, { capability: name });
-}
 
 export class PeerLink {
   constructor({ port = 0, token, rpc = null, proxyPort = 0, host, timeoutMs = PEER_TIMEOUT_MS, mode = "restricted" }) {

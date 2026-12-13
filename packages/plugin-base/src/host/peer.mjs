@@ -1,51 +1,10 @@
 import { PEER_WINDOW } from "../protocol.mjs";
-import { PEER_TIMEOUT_MS, PeerLink, unavailableError } from "./peer-link.mjs";
+import { PEER_TIMEOUT_MS, PeerLink } from "./peer-link.mjs";
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
-import { SOURCE } from "./sources.mjs";
+import { RESTRICTED_REASON, TIER, TIERS, UNAVAILABLE, restrictedEntry, unavailableError, withTier } from "./tiers.mjs";
 
-export { PEER_TIMEOUT_MS, PeerLink, unavailableError };
-export const TIERS = ["all", "main", "restricted", "worker", "process"];
-export const TIER = Symbol.for("fuyu.plugin-tier");
-export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
-export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
-
-export function restrictedEntry(options) {
-  if (options === null || typeof options !== "object") return false;
-  if (options.trusted === true) return false;
-  if (options.source === "manual") return options.verified !== true;
-  if (options.source === "market") return options.unreviewed === true;
-  return false;
-}
-
-function matchesOnly(id, onlyPlugin) {
-  if (!onlyPlugin) return true;
-  if (onlyPlugin instanceof Set) return onlyPlugin.has(id);
-  if (Array.isArray(onlyPlugin)) return onlyPlugin.includes(id);
-  return id === onlyPlugin;
-}
-
-function isThirdPartyOption(options) {
-  return options?.kind !== "essential" && options?.kind !== "builtin";
-}
-
-export function withTier(entries, tier, onlyPlugin = null) {
-  if (!Array.isArray(entries) || tier === "all") return entries;
-  if (tier === "restricted") return entries.filter((options) => restrictedEntry(options) && matchesOnly(options?.id, onlyPlugin));
-  if (tier === "worker" || tier === "process") {
-    return entries.filter((options) => !restrictedEntry(options) && isThirdPartyOption(options) && matchesOnly(options?.id, onlyPlugin));
-  }
-  return entries.map((options) => {
-    if (restrictedEntry(options)) return { ...options, [TIER]: "restricted" };
-    if (!isThirdPartyOption(options)) return options;
-    const meta = options?.[SOURCE];
-    if (meta?.rejected) return options;
-    const hasHost = Boolean(meta?.host || options?.host || (!options?.source && options?.name));
-    if (!hasHost) return options;
-    const iso = options?.isolation ?? meta?.isolation ?? "worker";
-    return { ...options, [TIER]: iso === "process" ? "process" : "worker" };
-  });
-}
+export { PEER_TIMEOUT_MS, PeerLink, RESTRICTED_REASON, TIER, TIERS, UNAVAILABLE, restrictedEntry, unavailableError, withTier };
 
 function mergeUndeclared(a, b) {
   if (!a) return b;

@@ -1,11 +1,13 @@
 import { AsyncResource, createHook } from "node:async_hooks";
+import { performance } from "node:perf_hooks";
 import { parentPort, workerData } from "node:worker_threads";
+import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard } from "./net-guard.mjs";
-import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { serviceError } from "./services.mjs";
+import { hydrateWorkerEntries } from "./tiers.mjs";
 
 const port = parentPort;
 const sharedSlot = workerData?.sharedBuffer ? new Int32Array(workerData.sharedBuffer) : null;
@@ -44,10 +46,19 @@ if (sharedSlot) {
       asyncEntered.delete(asyncId);
     },
   }).enable();
+  const beatIntervalMs = workerData.heartbeatMs ?? 250;
+  let lastBeatAt = performance.now();
+  let lagStreak = 0;
   Atomics.store(sharedSlot, 0, 1);
+  Atomics.store(sharedSlot, 2, 0);
   setInterval(() => {
+    const now = performance.now();
+    const lag = Math.max(0, Math.round(now - lastBeatAt - beatIntervalMs));
+    lastBeatAt = now;
+    lagStreak = lag >= 150 ? lagStreak + 1 : 0;
     Atomics.add(sharedSlot, 0, 1);
-  }, workerData.heartbeatMs ?? 250).unref();
+    Atomics.store(sharedSlot, 2, lagStreak >= 4 ? lag : 0);
+  }, beatIntervalMs).unref();
 }
 
 const pending = new Map();
@@ -75,6 +86,10 @@ class WorkerRemoteLink {
 
   install(ctx) {
     return installRemoteExtensions(ctx, this, { allowDefine: true });
+  }
+
+  netFetch(req) {
+    return callParent("net.fetch", req);
   }
 
   trackInit(promise) {
@@ -113,27 +128,23 @@ class WorkerRemoteLink {
     };
   }
 
+  beforeLocalProvide(name) { dropRemoteServiceToken(name); }
+
   onLocalProvide(provider) {
     if (!provider || provider.plugin === "host") return;
+    dropRemoteServiceToken(provider.definition.name);
     this.trackInit(
       callParent("worker.provide", {
         plugin: provider.plugin,
         replacing: Boolean(provider.replacing),
-        definition: {
-          name: provider.definition.name,
-          methods: provider.definition.methods,
-          events: provider.definition.events,
-        },
+        definition: { name: provider.definition.name, methods: provider.definition.methods, events: provider.definition.events },
       }),
     );
   }
 
   onLocalLeave(provider) {
     if (!provider || provider.plugin === "host") return;
-    void callParent("worker.unprovide", {
-      plugin: provider.plugin,
-      service: provider.definition.name,
-    }).catch(() => null);
+    void callParent("worker.unprovide", { plugin: provider.plugin, service: provider.definition.name }).catch(() => null);
   }
 
   onLocalEmit(plugin, service, event, data, targetPlugin) {
@@ -144,28 +155,61 @@ class WorkerRemoteLink {
 
 const rpcHandlers = new Map();
 const childRpc = {
-  handle(method, fn) {
-    rpcHandlers.set(method, fn);
-  },
-  call(method, params, options) {
-    return callParent("rpc.call", { method, params: params ?? null }, options?.onProgress ?? null);
-  },
-  notify(method, params) {
-    notifyParent("rpc.notify", { method, params: params ?? null });
-  },
+  handle: (method, fn) => rpcHandlers.set(method, fn),
+  call: (method, params, options) => callParent("rpc.call", { method, params: params ?? null }, options?.onProgress ?? null),
+  notify: (method, params) => notifyParent("rpc.notify", { method, params: params ?? null }),
 };
 
 const assignedSet = new Set();
+const localOwnedServices = new Set();
+const remoteServiceTokens = new Map();
+let lastRemoteServices = [];
 let connectedWindows = ["island", "settings"];
 let host = null;
 const remoteLink = new WorkerRemoteLink();
 let unguardNet = null;
+let lastCpuSample = process.cpuUsage();
+let lastCpuAt = performance.now();
+let lastCpuRatio = 0;
+
+function dropRemoteServiceToken(name) {
+  const unprovide = remoteServiceTokens.get(name);
+  if (!unprovide) return;
+  remoteServiceTokens.delete(name);
+  try { unprovide(); } catch {}
+}
+
+function syncRemoteServices(list) {
+  if (Array.isArray(list)) lastRemoteServices = list;
+  if (!host) return;
+  const wanted = new Set(lastRemoteServices.filter((s) => typeof s === "string" && s && !localOwnedServices.has(s)));
+  for (const name of [...remoteServiceTokens.keys()]) {
+    if (!wanted.has(name) || host.serviceHub.providers.has(name)) dropRemoteServiceToken(name);
+  }
+  for (const name of wanted) {
+    if (remoteServiceTokens.has(name) || host.serviceHub.providers.has(name)) continue;
+    remoteServiceTokens.set(name, host.ctx.provide(name, Object.freeze({ service: name, remote: true })));
+  }
+}
+
+function sampleLoad() {
+  const now = performance.now();
+  const elapsedMs = now - lastCpuAt;
+  if (elapsedMs >= 200) {
+    const diff = process.cpuUsage(lastCpuSample);
+    lastCpuSample = process.cpuUsage();
+    lastCpuAt = now;
+    lastCpuRatio = Math.min(2, (diff.user + diff.system) / 1000 / elapsedMs);
+  }
+  return { heapUsedBytes: process.memoryUsage().heapUsed, cpuRatio: Math.round(lastCpuRatio * 1000) / 1000 };
+}
 
 function reportState() {
   if (!host) return;
   notifyParent("worker.state", {
     plugins: host.status().filter((s) => assignedSet.has(s.id)),
     timers: host.timers(),
+    load: sampleLoad(),
   });
 }
 
@@ -173,16 +217,31 @@ async function handleParentRequest(method, params, sendProgress) {
   if (method === "worker.assign") {
     const entries = Array.isArray(params?.plugins) ? params.plugins : [];
     assignedSet.clear();
+    pluginIndexMap.clear();
+    localOwnedServices.clear();
     for (const item of entries) {
       if (typeof item?.id === "string" && Number.isInteger(item?.index)) {
         pluginIndexMap.set(item.id, item.index);
         assignedSet.add(item.id);
       }
+      const meta = item?.entrySpec?.sourceMeta;
+      const owned = [
+        ...(Array.isArray(meta?.declared?.provides) ? meta.declared.provides : []),
+        ...(Array.isArray(meta?.declared?.replaces) ? meta.declared.replaces : []),
+        ...(Array.isArray(item?.entrySpec?.options?.replaces) ? item.entrySpec.options.replaces : []),
+      ];
+      for (const svc of owned) if (typeof svc === "string" && svc) localOwnedServices.add(svc);
       if (item?.snapshot && host?.lifecycle) {
         host.lifecycle.storeSnapshot(item.id, item.snapshot);
       }
     }
-    await host?.reapplyConfig?.(assignedSet);
+    for (const key of [...remoteLink.extensionHandlers.keys()]) {
+      const owner = key.split("\0", 1)[0];
+      if (!assignedSet.has(owner)) remoteLink.extensionHandlers.delete(key);
+    }
+    syncRemoteServices(params?.remoteServices);
+    const hydrated = hydrateWorkerEntries(entries);
+    await host?.applyEntries?.(hydrated);
     await host?.settle();
     await remoteLink.flushInit();
     reportState();
@@ -251,6 +310,7 @@ port.on("message", async (msg) => {
   if (msg.type === "notify") {
     if (msg.method === "service") host?.serviceHub?.deliver?.(msg.params?.service, msg.params?.event, msg.params?.data, msg.params?.plugin);
     else if (msg.method === "worker.interest") host?.serviceHub?.setRemoteInterest?.(msg.params?.service, msg.params?.events);
+    else if (msg.method === "worker.services") syncRemoteServices(msg.params?.services);
     else if (msg.method === "windows.connected" && Array.isArray(msg.params?.windows)) connectedWindows = msg.params.windows;
     else if (rpcHandlers.has(msg.method)) void rpcHandlers.get(msg.method)(msg.params);
     return;

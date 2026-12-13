@@ -1,19 +1,18 @@
 use serde_json::Value;
 
+use fuyu_base::user_error::UserError;
+
 use super::{wrap_data_key_with_params, DataKey, EncryptionMeta, ARGON2_ITERATIONS, ARGON2_MEMORY_KIB, ARGON2_PARALLELISM};
-use crate::{
-    sync::{
-        backend::{is_ignored_name, Backend, BackendError},
-        codec::{self, Cipher},
-        config::SyncCategory,
-        device,
-        layout::{self, Meta, DEVICES_DIR, META_FILE, SCHEMA_VERSION},
-    },
-    user_error::UserError,
+use crate::sync::{
+    backend::{is_ignored_name, Backend, BackendError},
+    codec::{self, Cipher},
+    config::SyncCategory,
+    device,
+    layout::{self, Meta, DEVICES_DIR, META_FILE, SCHEMA_VERSION},
 };
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct KdfStrength {
+pub struct KdfStrength {
     pub memory_kib: u32,
     pub iterations: u32,
     pub parallelism: u32,
@@ -33,7 +32,7 @@ fn backend_err(error: BackendError) -> UserError {
     UserError::new("sync.migrationIo", error.message().to_string())
 }
 
-pub(crate) fn read_remote_meta(backend: &dyn Backend) -> Result<Option<Meta>, UserError> {
+pub fn read_remote_meta(backend: &dyn Backend) -> Result<Option<Meta>, UserError> {
     backend.check().map_err(backend_err)?;
     let Some(bytes) = backend.read(META_FILE).map_err(backend_err)? else {
         return Ok(None);
@@ -55,7 +54,7 @@ fn write_remote_meta(backend: &dyn Backend, meta: &Meta) -> Result<(), UserError
     backend.write(META_FILE, &bytes).map_err(backend_err)
 }
 
-pub(crate) fn list_all_device_files(backend: &dyn Backend) -> Result<Vec<String>, BackendError> {
+pub fn list_all_device_files(backend: &dyn Backend) -> Result<Vec<String>, BackendError> {
     let mut paths = Vec::new();
     for dir_entry in backend.list(DEVICES_DIR)? {
         if !dir_entry.is_dir || !device::is_valid_id(&dir_entry.name) {
@@ -81,7 +80,7 @@ fn schema_or_default(value: &Value) -> u32 {
         .unwrap_or(SCHEMA_VERSION)
 }
 
-pub(crate) fn migrate_remote_to_encrypted_with(
+pub fn migrate_remote_to_encrypted_with(
     backend: &dyn Backend,
     now_ms: u64,
     passphrase: &str,
@@ -126,7 +125,7 @@ pub(crate) fn migrate_remote_to_encrypted_with(
     Ok((enc_meta, key))
 }
 
-pub(crate) fn migrate_remote_to_plain(backend: &dyn Backend, key: &DataKey) -> Result<(), UserError> {
+pub fn migrate_remote_to_plain(backend: &dyn Backend, key: &DataKey) -> Result<(), UserError> {
     let Some(mut meta) = read_remote_meta(backend)? else {
         return Ok(());
     };
@@ -165,7 +164,7 @@ pub(crate) fn migrate_remote_to_plain(backend: &dyn Backend, key: &DataKey) -> R
     write_remote_meta(backend, &meta)
 }
 
-pub(crate) fn rewrap_remote_passphrase_with(
+pub fn rewrap_remote_passphrase_with(
     backend: &dyn Backend,
     key: &DataKey,
     new_passphrase: &str,
@@ -195,7 +194,7 @@ pub(crate) fn rewrap_remote_passphrase_with(
     Ok(next_enc)
 }
 
-pub(crate) fn reset_remote_store_with(
+pub fn reset_remote_store_with(
     backend: &dyn Backend,
     now_ms: u64,
     passphrase: Option<&str>,

@@ -4,17 +4,17 @@ use std::collections::BTreeMap;
 
 use super::{crypto::EncryptionMeta, Hlc};
 
-pub(crate) const SCHEMA_VERSION: u32 = 1;
-pub(crate) const APP: &str = "fuyu";
-pub(crate) const META_FILE: &str = "fuyu-sync/meta.json";
-pub(crate) const DEVICES_DIR: &str = "fuyu-sync/devices";
+pub const SCHEMA_VERSION: u32 = 1;
+pub const APP: &str = "fuyu";
+pub const META_FILE: &str = "fuyu-sync/meta.json";
+pub const DEVICES_DIR: &str = "fuyu-sync/devices";
 const DEVICE_FILE: &str = "device.json";
 
-pub(crate) fn category_path(device: &str, category: &str) -> String {
+pub fn category_path(device: &str, category: &str) -> String {
     format!("{DEVICES_DIR}/{device}/{category}.json")
 }
 
-pub(crate) fn device_info_path(device: &str) -> String {
+pub fn device_info_path(device: &str) -> String {
     format!("{DEVICES_DIR}/{device}/{DEVICE_FILE}")
 }
 
@@ -32,7 +32,7 @@ pub struct Meta {
 }
 
 impl Meta {
-    pub(crate) fn new(now_ms: u64) -> Self {
+    pub fn new(now_ms: u64) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             app: APP.into(),
@@ -69,11 +69,11 @@ pub struct Doc {
 }
 
 impl Doc {
-    pub(crate) fn stamps(&self) -> impl Iterator<Item = &Hlc> {
+    pub fn stamps(&self) -> impl Iterator<Item = &Hlc> {
         self.entries.values().map(|entry| &entry.updated_at).chain(self.tombstones.values()).chain(self.notes.values().map(|note| &note.updated_at))
     }
 
-    pub(crate) fn put(&mut self, id: impl Into<String>, value: Value, updated_at: Hlc) {
+    pub fn put(&mut self, id: impl Into<String>, value: Value, updated_at: Hlc) {
         let id = id.into();
         if self.entries.get(&id).is_some_and(|kept| kept.updated_at >= updated_at) {
             return;
@@ -108,6 +108,6 @@ pub struct DeviceInfo {
     pub last_sync_at: u64,
 }
 
-pub(crate) fn schema_version(value: &Value) -> u64 {
+pub fn schema_version(value: &Value) -> u64 {
     value.get("schemaVersion").and_then(Value::as_u64).unwrap_or(0)
 }

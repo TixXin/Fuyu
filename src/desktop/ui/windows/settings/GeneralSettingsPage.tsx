@@ -11,6 +11,8 @@ import { loadSaveDirectory, saveSaveDirectory } from "../../features/todos/stora
 import { sameDirectory } from "../../features/todos/saveDirectory";
 import type { IslandSettings } from "../../lib/settings/types";
 import { useLaunchAtStartup } from "./useLaunchAtStartup";
+import { DesktopFormsSection } from "./sections/DesktopFormsSection";
+import { useDesktopForms } from "./useDesktopForms";
 import { useTrayIconVisible } from "./useTrayIconVisible";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { settingsSections } from "./slots/sectionSlot";
@@ -37,12 +39,14 @@ type GeneralSectionProps = {
 function StartupSection({ locale, layoutSwitch, onLocaleChange }: GeneralSectionProps) {
   const [launchAtStartup, updateLaunchAtStartup, launchAtStartupError] = useLaunchAtStartup();
   const [trayIconVisible, updateTrayIconVisible] = useTrayIconVisible();
+  const { island } = useDesktopForms();
 
   return (
     <BehaviorSettingsSection
       launchAtStartup={launchAtStartup}
       launchAtStartupError={launchAtStartupError}
-      trayIconVisible={trayIconVisible}
+      trayIconVisible={trayIconVisible || !island}
+      trayIconLocked={!island}
       locale={locale}
       layoutSwitch={layoutSwitch}
       onLaunchAtStartupChange={updateLaunchAtStartup}
@@ -59,6 +63,7 @@ function DataSection() {
 const sections = settingsSections<GeneralSectionProps, GeneralTab>();
 
 sections.add({ id: "general.startup", category: "general", order: 10, component: StartupSection });
+sections.add({ id: "general.desktopForms", category: "general", order: 20, component: DesktopFormsSection });
 sections.add({ id: "generalNetwork.proxy", category: "generalNetwork", order: 10, component: NetworkProxySection });
 sections.add({ id: "generalNetwork.githubMirrors", category: "generalNetwork", order: 20, component: GithubMirrorsSection });
 sections.add({ id: "general.permissions", category: "general", order: 30, component: SystemPermissionsSection });

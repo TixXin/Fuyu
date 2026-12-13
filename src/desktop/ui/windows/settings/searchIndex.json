@@ -75,6 +75,46 @@
       }
     },
     {
+      "page": "general",
+      "zh-CN": {
+        "group": "桌面上显示什么",
+        "title": "灵动岛",
+        "description": "关掉后岛的窗口会真正退出，不占内存；提醒、计时、同步和 AI 会话监控照常在后台运行。只对这台电脑生效，不会同步到别的设备。"
+      },
+      "en": {
+        "group": "What's on your desktop",
+        "title": "Island",
+        "description": "Turning it off really closes the island window and frees its memory. Reminders, timers, sync and AI session tracking keep running in the background. This applies to this computer only and isn't synced."
+      },
+      "since": "next"
+    },
+    {
+      "page": "general",
+      "zh-CN": {
+        "group": "桌面上显示什么",
+        "title": "桌面组件"
+      },
+      "en": {
+        "group": "What's on your desktop",
+        "title": "Desktop widgets"
+      },
+      "since": "next"
+    },
+    {
+      "page": "general",
+      "zh-CN": {
+        "group": "桌面上显示什么",
+        "title": "侧边翼",
+        "description": "屏幕左右两边的抽屉面板。放哪些页面、左右分别开不开，在「侧边翼」页里设置。"
+      },
+      "en": {
+        "group": "What's on your desktop",
+        "title": "Side docks",
+        "description": "Drawer panels at the left and right edges of the screen. Pick their pages, or turn on one side only, on the Side docks page."
+      },
+      "since": "next"
+    },
+    {
       "page": "generalNetwork",
       "zh-CN": {
         "group": "网络代理",

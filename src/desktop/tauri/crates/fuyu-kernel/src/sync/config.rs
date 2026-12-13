@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
-pub(crate) const FILE_NAME: &str = "sync-config.json";
+pub const FILE_NAME: &str = "sync-config.json";
 const VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,7 +36,7 @@ pub enum SyncCategory {
 }
 
 impl SyncCategory {
-    pub(crate) const ALL: [Self; 7] = [
+    pub const ALL: [Self; 7] = [
         Self::Todos,
         Self::Snippets,
         Self::Links,
@@ -46,7 +46,7 @@ impl SyncCategory {
         Self::PluginSecrets,
     ];
 
-    pub(crate) const DEFAULT_ON: [Self; 5] = [
+    pub const DEFAULT_ON: [Self; 5] = [
         Self::Todos,
         Self::Snippets,
         Self::Links,
@@ -54,7 +54,7 @@ impl SyncCategory {
         Self::Presets,
     ];
 
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Todos => "todos",
             Self::Snippets => "snippets",
@@ -66,7 +66,7 @@ impl SyncCategory {
         }
     }
 
-    pub(crate) fn needs_encryption(self) -> bool {
+    pub fn needs_encryption(self) -> bool {
         self == Self::PluginSecrets
     }
 }
@@ -109,7 +109,7 @@ impl Default for SyncConfig {
 }
 
 impl SyncConfig {
-    pub(crate) fn normalized(mut self) -> Self {
+    pub fn normalized(mut self) -> Self {
         self.version = VERSION;
         self.folder = self
             .folder
@@ -155,7 +155,7 @@ impl SyncConfig {
         self
     }
 
-    pub(crate) fn active_backend(&self) -> SyncBackendKind {
+    pub fn active_backend(&self) -> SyncBackendKind {
         match self.backend {
             Some(SyncBackendKind::Folder) if self.folder.is_some() => SyncBackendKind::Folder,
             Some(SyncBackendKind::Webdav)
@@ -173,7 +173,7 @@ impl SyncConfig {
         }
     }
 
-    pub(crate) fn target_key(&self) -> Option<String> {
+    pub fn target_key(&self) -> Option<String> {
         match self.active_backend() {
             SyncBackendKind::Off => None,
             SyncBackendKind::Folder => self.folder.as_ref().map(|folder| format!("folder:{folder}")),
@@ -185,7 +185,7 @@ impl SyncConfig {
         }
     }
 
-    pub(crate) fn enabled(&self, category: SyncCategory) -> bool {
+    pub fn enabled(&self, category: SyncCategory) -> bool {
         match category {
             SyncCategory::PluginSecrets => self.plugin_secrets,
             _ => self.categories.contains(&category),
@@ -193,7 +193,7 @@ impl SyncConfig {
     }
 }
 
-pub(crate) fn load(home: &Path) -> SyncConfig {
+pub fn load(home: &Path) -> SyncConfig {
     fs::read(home.join(FILE_NAME))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<SyncConfig>(&bytes).ok())
@@ -201,9 +201,9 @@ pub(crate) fn load(home: &Path) -> SyncConfig {
         .unwrap_or_default()
 }
 
-pub(crate) fn save(home: &Path, config: &SyncConfig) -> Result<(), String> {
+pub fn save(home: &Path, config: &SyncConfig) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
     fs::create_dir_all(home).map_err(|error| format!("Could not create {}: {error}", home.display()))?;
-    crate::fs_write::replace_file(&home.join(FILE_NAME), &bytes)
+    fuyu_base::fs_write::replace_file(&home.join(FILE_NAME), &bytes)
         .map_err(|error| format!("Could not save the sync settings: {error}"))
 }

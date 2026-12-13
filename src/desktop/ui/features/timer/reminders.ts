@@ -54,8 +54,10 @@ export function actOnIslandReminder(id: string, action: ReminderAction) {
   void act(id, action).catch(logFailure);
 }
 
+const KERNEL_COMPLETABLE = ["todos:", "todo-", "agent-quota:", "agent-reset:", "agent-hooks:"];
+
 export function canCompleteReminder(id: string): boolean {
-  return id.startsWith("todos:") || id.startsWith("todo-") || handlers.completes(id);
+  return KERNEL_COMPLETABLE.some((prefix) => id.startsWith(prefix)) || handlers.completes(id);
 }
 
 function subscribe(listener: () => void) {

@@ -7,9 +7,9 @@ use super::{
     Hlc,
 };
 
-pub(crate) const BRAKE_MIN_REMOVED: usize = 5;
+pub const BRAKE_MIN_REMOVED: usize = 5;
 
-pub(crate) struct Rules<'a> {
+pub struct Rules<'a> {
     pub first: bool,
     pub pinned: &'a dyn Fn(&str) -> bool,
 }
@@ -63,7 +63,7 @@ fn merge_entries(local: &Doc, remote: &Doc, rules: &Rules, merged: &mut Doc) {
     }
 }
 
-pub(crate) fn conflict_text(winner: &Note, loser: &Note) -> String {
+pub fn conflict_text(winner: &Note, loser: &Note) -> String {
     format!("{}\n\n——— {} ———\n{}", winner.text.trim_end(), loser.updated_at.device, loser.text.trim())
 }
 
@@ -89,7 +89,7 @@ fn merge_note(local: &Note, remote: &Note, base: Option<&Note>, tick: &mut dyn F
     Note { text: conflict_text(winner, loser), updated_at: tick() }
 }
 
-pub(crate) fn merge(local: &Doc, remote: &Doc, base: Option<&Doc>, rules: &Rules, tick: &mut dyn FnMut() -> Hlc) -> Doc {
+pub fn merge(local: &Doc, remote: &Doc, base: Option<&Doc>, rules: &Rules, tick: &mut dyn FnMut() -> Hlc) -> Doc {
     let mut merged = Doc::default();
     merge_entries(local, remote, rules, &mut merged);
     let keys: BTreeSet<&String> = local.notes.keys().chain(remote.notes.keys()).collect();
@@ -104,14 +104,14 @@ pub(crate) fn merge(local: &Doc, remote: &Doc, base: Option<&Doc>, rules: &Rules
     merged
 }
 
-pub(crate) fn prune(doc: &mut Doc, now_ms: u64) {
+pub fn prune(doc: &mut Doc, now_ms: u64) {
     doc.tombstones.retain(|_, deleted_at| deleted_at.ms.saturating_add(TOMBSTONE_KEEP_MS) >= now_ms);
 }
 
-pub(crate) fn removed(local: &Doc, merged: &Doc) -> usize {
+pub fn removed(local: &Doc, merged: &Doc) -> usize {
     local.entries.keys().filter(|id| !merged.entries.contains_key(*id)).count()
 }
 
-pub(crate) fn needs_brake(local: &Doc, removed: usize) -> bool {
+pub fn needs_brake(local: &Doc, removed: usize) -> bool {
     removed >= BRAKE_MIN_REMOVED && removed * 2 > local.entries.len()
 }

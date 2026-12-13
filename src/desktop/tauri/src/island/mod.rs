@@ -594,6 +594,7 @@ pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
 
 pub(crate) fn hide_island(app: &AppHandle) {
     USER_HIDDEN_ISLAND.store(true, Ordering::SeqCst);
+    lifecycle::hidden_by_user(app);
     crate::tray_menu::island_menu::hide_if_open(app);
     POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
     mutate_window_state(|state| {

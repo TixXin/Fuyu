@@ -27,7 +27,7 @@ export function ReminderNoticeActions({ reminder }: { reminder: ShownReminder })
     run();
   };
   const meetingAction = completable && id.startsWith("calendar-meeting:");
-  const healthAction = completable && id.startsWith("calendar.health.");
+  const settingsAction = completable && ["calendar.health.", "messages.health.", "update:"].some((prefix) => id.startsWith(prefix));
   const calendarAction = meetingAction ? (
     <button
       className="screenshot-notice__action screenshot-notice__action--pill"
@@ -37,7 +37,7 @@ export function ReminderNoticeActions({ reminder }: { reminder: ShownReminder })
     >
       {text.calendar.joinNow}
     </button>
-  ) : healthAction ? (
+  ) : settingsAction ? (
     <button
       className="screenshot-notice__action screenshot-notice__action--pill"
       type="button"

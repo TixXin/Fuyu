@@ -1,15 +1,7 @@
-use serde_json::Value;
+use super::Category;
+use crate::sync::{config::SyncCategory, layout::Doc};
 
-use super::{records_doc, records_from, tombstone_list, Category};
-use crate::sync::{config::SyncCategory, layout::Doc, Tombstone};
-
-pub(crate) fn to_doc(snippets: &[Value], tombstones: &[Tombstone], device: &str) -> Doc {
-    records_doc(snippets, tombstones, device)
-}
-
-pub(crate) fn apply(local: &[Value], merged: &Doc) -> (Vec<Value>, Vec<Tombstone>) {
-    (records_from(merged, local), tombstone_list(&merged.tombstones))
-}
+pub(crate) use fuyu_kernel::sync::categories::snippets::{apply, to_doc};
 
 pub(crate) struct Snippets {
     device: String,

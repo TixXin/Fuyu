@@ -135,7 +135,7 @@ test("catches new settings keys and fields missing from settings_whitelist.json"
   const { repo, baseSha, cleanup } = makeTempRepo({
     "src/desktop/ui/lib/settings-backup/backup.ts": `export const BACKUP_KEYS = ["fuyu-settings"];\n`,
     "src/desktop/ui/lib/settings/settingsDefaults.ts": `export const DEFAULT_SETTINGS = { theme: "dark" };\n`,
-    "src/desktop/tauri/src/sync/settings_whitelist.json": JSON.stringify({
+    "src/desktop/tauri/crates/fuyu-kernel/src/sync/settings_whitelist.json": JSON.stringify({
       keys: { "fuyu-settings": { fields: { theme: "sync" } } },
       optionalGroups: {},
     }),
@@ -286,7 +286,7 @@ test("checks settings whitelist against a non-HEAD target revision via temporary
   const { repo, baseSha, cleanup } = makeTempRepo({
     "src/desktop/ui/lib/settings-backup/backup.ts": `export const BACKUP_KEYS = ["fuyu-settings"];\n`,
     "src/desktop/ui/lib/settings/settingsDefaults.ts": `export const DEFAULT_SETTINGS = { theme: "dark" };\n`,
-    "src/desktop/tauri/src/sync/settings_whitelist.json": JSON.stringify({
+    "src/desktop/tauri/crates/fuyu-kernel/src/sync/settings_whitelist.json": JSON.stringify({
       keys: { "fuyu-settings": { fields: { theme: "sync" } } },
       optionalGroups: {},
     }),

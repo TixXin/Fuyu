@@ -12,6 +12,7 @@ import type { SettingsThemeMarketText } from "./themeMarket";
 import type { SettingsResetAppearanceText } from "./resetAppearance";
 import type { SettingsWindowControlsText } from "./windowControls";
 import type { SettingsDevBuildText } from "./devBuild";
+import type { SettingsDesktopFormsText } from "./desktopForms";
 import type { SettingsLocalApiText } from "./localApi";
 import type { SettingsActionsText } from "./actions";
 import type { SettingsPluginHostText } from "./pluginHost";
@@ -71,6 +72,7 @@ import * as themeMarket from "./themeMarket.ts";
 import * as resetAppearance from "./resetAppearance.ts";
 import * as windowControls from "./windowControls.ts";
 import * as devBuild from "./devBuild.ts";
+import * as desktopForms from "./desktopForms.ts";
 import * as localApi from "./localApi.ts";
 import * as actions from "./actions.ts";
 import * as pluginHost from "./pluginHost.ts";
@@ -132,6 +134,7 @@ export type SettingsText = {
   resetAppearance: SettingsResetAppearanceText;
   windowControls: SettingsWindowControlsText;
   devBuild: SettingsDevBuildText;
+  desktopForms: SettingsDesktopFormsText;
   pluginHost: SettingsPluginHostText;
   pluginSurface: SettingsPluginSurfaceText;
 
@@ -214,6 +217,7 @@ export const zhCN: SettingsText = {
   resetAppearance: resetAppearance.zhCN,
   windowControls: windowControls.zhCN,
   devBuild: devBuild.zhCN,
+  desktopForms: desktopForms.zhCN,
   pluginHost: pluginHost.zhCN,
   pluginSurface: pluginSurface.zhCN,
 
@@ -296,6 +300,7 @@ export const en: SettingsText = {
   resetAppearance: resetAppearance.en,
   windowControls: windowControls.en,
   devBuild: devBuild.en,
+  desktopForms: desktopForms.en,
   pluginHost: pluginHost.en,
   pluginSurface: pluginSurface.en,
 

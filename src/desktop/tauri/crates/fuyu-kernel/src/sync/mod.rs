@@ -1,6 +1,30 @@
+pub mod backend;
+pub mod backend_folder;
+pub mod base;
+pub mod categories;
 pub mod clock;
+pub mod codec;
+pub mod config;
+pub mod crypto;
 pub mod device;
+pub mod layout;
+pub mod merge;
 pub mod record;
+pub mod round;
+pub mod settings_meta;
+pub mod status;
+pub mod webdav;
+
+#[cfg(test)]
+pub(crate) mod test_devices;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod two_devices;
 
 pub use clock::{Clock, Hlc};
+pub use config::SyncCategory;
 pub use record::Tombstone;
+pub use status::SyncStatus;
+
+pub type SyncRecords = (Vec<serde_json::Value>, Vec<Tombstone>);

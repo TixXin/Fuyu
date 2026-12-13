@@ -1,6 +1,6 @@
 import { satisfies } from "@fuyu/plugin-manifest";
 import { RpcError } from "./rpc.mjs";
-import { RESTRICTED_REASON, TIER } from "./peer.mjs";
+import { RESTRICTED_REASON, TIER } from "./tiers.mjs";
 import { SOURCE } from "./sources.mjs";
 
 export const KINDS = ["essential", "builtin", "third-party"];

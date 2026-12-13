@@ -15,6 +15,7 @@ mod custom_fonts;
 mod coexist;
 mod computer_control;
 mod dev_lane;
+mod desktop_forms;
 mod desktop_widgets;
 mod device_events;
 #[cfg_attr(target_os = "macos", path = "device_use/macos.rs")]
@@ -434,6 +435,7 @@ pub fn run() {
             tray;
             tray_menu;
             tray_visibility;
+            desktop_forms;
             taskbar_host;
             taskbar_lyrics;
             system_levels;

@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
 import { entryOf } from "./owner.mjs";
-import { TIER } from "./peer.mjs";
+import { TIER } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 

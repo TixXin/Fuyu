@@ -1,10 +1,10 @@
 use serde_json::{Map, Value};
 
-pub(crate) const KEY: &str = "fuyu-market-plugins";
+pub const KEY: &str = "fuyu-market-plugins";
 const MAX_CONFIG_BYTES: usize = 16 * 1024;
 const TOO_LARGE: &str = "tooLarge";
 
-pub(crate) fn syncable(item: &Value) -> Value {
+pub fn syncable(item: &Value) -> Value {
     let Some(raw) = item.as_object() else {
         return item.clone();
     };

@@ -202,6 +202,13 @@ export function saveSideDocks(settings: SideDocksSettings): SideDocksSettings {
   return normalized;
 }
 
+export function switchSideDocks(settings: SideDocksSettings, on: boolean, layout: IslandPagesLayout): SideDocksSettings {
+  const zones = new Set(Object.values(layout.placement ?? {}));
+  const left = on && zones.has("left");
+  const right = on && (zones.has("right") || !left);
+  return { ...settings, left: { ...settings.left, enabled: left }, right: { ...settings.right, enabled: right } };
+}
+
 export function sideDockEnabledSides(settings: SideDocksSettings, islandSide: SideDockEdge | null = null): EnabledDockSides {
   return {
     left: settings.left.enabled && islandSide !== "left",

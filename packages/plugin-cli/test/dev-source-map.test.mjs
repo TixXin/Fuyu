@@ -156,9 +156,11 @@ test("dev hashes and watches root config.schema.json and updates plugins.yml whe
 
   const rebuilt = [];
   const renamed = [];
+  const failed = [];
   const session = await dev(dir, {
     dataDir: data,
     debounceMs: 25,
+    onError: (error) => failed.push(String(error?.stack ?? error)),
     onRebuild: (res) => rebuilt.push(res.manifest.name),
     onRename: (info) => renamed.push(info),
   });
@@ -171,7 +173,7 @@ test("dev hashes and watches root config.schema.json and updates plugins.yml whe
   editJson(join(dir, "package.json"), (pkg) => {
     pkg.name = "@someone/fuyu-hello-renamed";
   });
-  assert.ok(await until(() => renamed.length === 1, 5000), "renaming package.json triggers onRename");
+  assert.ok(await until(() => renamed.length === 1, 5000), `renaming package.json triggers onRename; builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"}`);
   assert.equal(renamed[0].from, "@someone/fuyu-hello");
   assert.equal(renamed[0].to, "@someone/fuyu-hello-renamed");
   assert.equal(session.id, "@someone/fuyu-hello-renamed");

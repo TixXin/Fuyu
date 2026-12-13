@@ -16,20 +16,20 @@ use super::{
 
 const DEVICE_INFO_EVERY_MS: u64 = 60 * 60 * 1000;
 
-pub(crate) trait Clockwork {
+pub trait Clockwork {
     fn tick(&mut self) -> Hlc;
     fn observe(&mut self, seen: &Hlc);
     fn now_ms(&self) -> u64;
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Options {
+pub struct Options {
     pub allow_deletions: bool,
     pub allow_reset: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Synced { changed_local: bool, pushed: bool },
     NotReady,
     NewerVersion,
@@ -38,7 +38,7 @@ pub(crate) enum Outcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum RoundResult {
+pub enum RoundResult {
     FolderMissing(String),
     RemoteCleared,
     NewerVersion,
@@ -52,7 +52,7 @@ pub(crate) enum RoundResult {
     },
 }
 
-pub(crate) struct Round<'a> {
+pub struct Round<'a> {
     pub backend: &'a dyn Backend,
     pub me: &'a DeviceInfo,
     pub state_dir: &'a Path,
@@ -292,7 +292,7 @@ impl Round<'_> {
         }
     }
 
-    pub(crate) fn run(
+    pub fn run(
         &mut self,
         categories: &mut [&mut dyn Category],
         disabled: &[SyncCategory],

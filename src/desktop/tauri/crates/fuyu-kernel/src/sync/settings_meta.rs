@@ -8,14 +8,14 @@ use std::{
 
 use super::{record, Clock, Hlc, Tombstone};
 
-pub(crate) const FILE_NAME: &str = "settings-sync-meta.json";
-pub(crate) const FILE_VERSION: u32 = 1;
-pub(crate) const SETTINGS_KEY: &str = "fuyu-settings";
-pub(crate) const PRESETS_KEY: &str = "fuyu-setting-presets";
+pub const FILE_NAME: &str = "settings-sync-meta.json";
+pub const FILE_VERSION: u32 = 1;
+pub const SETTINGS_KEY: &str = "fuyu-settings";
+pub const PRESETS_KEY: &str = "fuyu-setting-presets";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum Mode {
+pub enum Mode {
     Sync,
     Local,
     FirstMergeOnly,
@@ -31,29 +31,29 @@ impl Mode {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
-pub(crate) enum Rule {
+pub enum Rule {
     Whole(Mode),
     Fields { fields: BTreeMap<String, Mode> },
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Whitelist {
-    pub(crate) keys: BTreeMap<String, Rule>,
+pub struct Whitelist {
+    pub keys: BTreeMap<String, Rule>,
     #[serde(default)]
-    pub(crate) optional_groups: BTreeMap<String, Vec<String>>,
+    pub optional_groups: BTreeMap<String, Vec<String>>,
 }
 
 impl Whitelist {
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, String> {
         serde_json::from_str(text).map_err(|error| format!("Bad settings sync whitelist: {error}"))
     }
 
-    pub(crate) fn group_of(&self, member: &str) -> Option<&str> {
+    pub fn group_of(&self, member: &str) -> Option<&str> {
         self.optional_groups.iter().find(|(_, members)| members.iter().any(|kept| kept == member)).map(|(group, _)| group.as_str())
     }
 
-    pub(crate) fn field_mode(&self, key: &str, field: &str) -> Mode {
+    pub fn field_mode(&self, key: &str, field: &str) -> Mode {
         match self.keys.get(key) {
             Some(Rule::Fields { fields }) => fields.get(field).copied().unwrap_or(Mode::Local),
             _ => Mode::Local,
@@ -61,7 +61,7 @@ impl Whitelist {
     }
 }
 
-pub(crate) fn whitelist() -> &'static Whitelist {
+pub fn whitelist() -> &'static Whitelist {
     static WHITELIST: OnceLock<Whitelist> = OnceLock::new();
     WHITELIST.get_or_init(|| {
         Whitelist::parse(include_str!("settings_whitelist.json")).unwrap_or_else(|error| {
@@ -100,14 +100,14 @@ impl Default for SettingsMeta {
     }
 }
 
-pub(crate) fn record_name(key: &str, field: Option<&str>) -> String {
+pub fn record_name(key: &str, field: Option<&str>) -> String {
     match field {
         Some(field) => format!("{key}/{field}"),
         None => key.to_string(),
     }
 }
 
-pub(crate) fn load(path: &Path) -> SettingsMeta {
+pub fn load(path: &Path) -> SettingsMeta {
     let Ok(text) = std::fs::read_to_string(path) else {
         return SettingsMeta::default();
     };
@@ -121,12 +121,12 @@ pub(crate) fn load(path: &Path) -> SettingsMeta {
     }
 }
 
-pub(crate) fn save(path: &Path, meta: &SettingsMeta) -> Result<(), String> {
+pub fn save(path: &Path, meta: &SettingsMeta) -> Result<(), String> {
     let text = serde_json::to_vec_pretty(meta).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(path, &text).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(path, &text).map_err(|error| error.to_string())
 }
 
-pub(crate) fn all(meta: &SettingsMeta) -> impl Iterator<Item = &Hlc> {
+pub fn all(meta: &SettingsMeta) -> impl Iterator<Item = &Hlc> {
     let fields = meta.fields.values().flat_map(BTreeMap::values);
     let records = meta.records.values().flat_map(|record| {
         record.items.values().chain(record.order.iter()).chain(record.tombstones.iter().map(|tombstone| &tombstone.deleted_at))
@@ -134,11 +134,11 @@ pub(crate) fn all(meta: &SettingsMeta) -> impl Iterator<Item = &Hlc> {
     meta.keys.values().chain(fields).chain(records)
 }
 
-pub(crate) fn parse_value(text: &str) -> Value {
+pub fn parse_value(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_string()))
 }
 
-pub(crate) fn syncable_preset(whitelist: &Whitelist, preset: &Value) -> Value {
+pub fn syncable_preset(whitelist: &Whitelist, preset: &Value) -> Value {
     let mut preset = preset.clone();
     if let Some(Value::Object(settings)) = preset.get_mut("settings") {
         settings.retain(|field, _| whitelist.field_mode(SETTINGS_KEY, field) == Mode::Sync);
@@ -202,7 +202,7 @@ fn as_object(value: Option<&Value>) -> Option<&Map<String, Value>> {
     value.and_then(Value::as_object)
 }
 
-pub(crate) fn restamp(
+pub fn restamp(
     whitelist: &Whitelist,
     old: Option<&Map<String, Value>>,
     new: &Map<String, Value>,

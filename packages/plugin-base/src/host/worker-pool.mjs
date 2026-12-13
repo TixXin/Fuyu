@@ -1,12 +1,20 @@
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
-import { SOURCE } from "./sources.mjs";
-import { WORKER_CHILD_URL, createWorkerSlot, emitRemoteService, mountRemoteProvider, publishSubHostWindowEvent, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
+import { SOURCE } from "./sources-key.mjs";
+import { serializeWorkerEntry } from "./tiers.mjs";
+import {
+  WORKER_CHILD_URL, createWorkerSlot, emitRemoteService, isWorkerSlotSaturated, mountRemoteProvider,
+  publishSubHostWindowEvent, selectHealthyWorkerSlot, unmountRemoteProviders, verifyRpcOwnership,
+} from "./worker-slot.mjs";
 
 export { WORKER_CHILD_URL };
 export const WORKER_WINDOW = "worker";
 export const WORKER_REASON = "runs in the third-party worker fault pool";
 export const DEFAULT_WORKER_POOL_MAX = 4;
+export const DEFAULT_WORKER_MAX_PLUGINS = 8;
+export const DEFAULT_WORKER_LOAD_HEAP_RATIO = 0.6;
+export const DEFAULT_WORKER_LOAD_CPU_RATIO = 0.5;
+export const DEFAULT_WORKER_LOAD_LAG_MS = 150;
 export const DEFAULT_WORKER_OLD_SPACE_MB = 48;
 export const DEFAULT_WORKER_YOUNG_SPACE_MB = 4;
 export const DEFAULT_WORKER_STACK_MB = 1;
@@ -18,26 +26,43 @@ export class WorkerPoolHub {
   constructor(opts) {
     const {
       dir, config = "plugins.yml", dataDir = null, appVersion = null, locale = "zh-CN", apiNames = [], dev = false,
-      maxWorkers = DEFAULT_WORKER_POOL_MAX, maxOldGenerationSizeMb = DEFAULT_WORKER_OLD_SPACE_MB,
+      maxWorkers = DEFAULT_WORKER_POOL_MAX, maxPluginsPerWorker = DEFAULT_WORKER_MAX_PLUGINS,
+      maxSlotHeapRatio = DEFAULT_WORKER_LOAD_HEAP_RATIO, maxSlotCpuRatio = DEFAULT_WORKER_LOAD_CPU_RATIO,
+      maxSlotLagMs = DEFAULT_WORKER_LOAD_LAG_MS, maxOldGenerationSizeMb = DEFAULT_WORKER_OLD_SPACE_MB,
       maxYoungGenerationSizeMb = DEFAULT_WORKER_YOUNG_SPACE_MB, stackSizeMb = DEFAULT_WORKER_STACK_MB,
       heartbeatMs = DEFAULT_WORKER_HEARTBEAT_MS, hangTimeoutMs = DEFAULT_WORKER_HANG_MS, timeoutMs = 30_000, faultNotifier = null,
     } = opts;
     Object.assign(this, {
       dir, config, dataDir, appVersion, locale, apiNames, dev,
-      maxWorkers: Math.max(1, maxWorkers),
+      maxWorkers: Math.max(1, maxWorkers), maxPluginsPerWorker: Math.max(1, maxPluginsPerWorker),
+      maxSlotHeapRatio, maxSlotCpuRatio, maxSlotLagMs,
       resourceLimits: { maxOldGenerationSizeMb, maxYoungGenerationSizeMb, stackSizeMb },
       heartbeatMs, hangTimeoutMs, timeoutMs, faultNotifier,
       slots: new Map(), nextSlotId: 0, pluginToSlot: new Map(), pluginIndices: new Map(), indexToPlugin: new Map(), nextPluginIndex: 0,
       quarantined: new Set(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null, netGateway: null, lifecycle: null,
-      logs: null, onClientMessage: null, windows: null, extensions: null, rpc: null, powerPolicy: null, syncing: null, syncQueued: false, stopped: false,
+      logs: null, onClientMessage: null, windows: null, extensions: null, rpc: null, powerPolicy: null,
+      offServicesWatch: null, syncing: null, syncQueued: false, stopped: false,
     });
     this.watchdog = setInterval(() => this.checkHeartbeats(), this.heartbeatMs);
     this.watchdog.unref?.();
   }
 
   attach(deps) {
+    this.offServicesWatch?.();
     Object.assign(this, deps);
+    this.offServicesWatch = this.serviceHub?.watch?.(() => this.broadcastServices()) ?? null;
+  }
+
+  hostServiceNames() {
+    if (!this.serviceHub) return [];
+    return [...new Set([...(this.serviceHub.builtins?.keys() ?? []), ...(this.serviceHub.providers?.keys() ?? [])])];
+  }
+
+  broadcastServices() {
+    if (this.stopped || this.slots.size === 0) return;
+    const services = this.hostServiceNames();
+    for (const slot of this.slots.values()) slot.notify("worker.services", { services });
   }
 
   attachWindows(windows) {
@@ -56,38 +81,14 @@ export class WorkerPoolHub {
     return idx;
   }
 
-  workerCount() {
-    return this.slots.size;
-  }
-
-  watch(listener) {
-    this.watchers.add(listener);
-    return () => this.watchers.delete(listener);
-  }
-
-  changed() {
-    for (const listener of this.watchers) listener();
-  }
-
-  isManaged(plugin) {
-    return typeof plugin === "string" && this.activeIds().includes(plugin);
-  }
-
-  statusOf(id) {
-    return this.statuses.get(id) ?? null;
-  }
-
-  running(id) {
-    return this.statusOf(id)?.state === "running";
-  }
-
-  timers() {
-    return Object.fromEntries(this.timersByPlugin.entries());
-  }
-
-  subscribers() {
-    return [...this.pluginToSlot.keys()].map((id) => subscriberId(WORKER_WINDOW, id));
-  }
+  workerCount() { return this.slots.size; }
+  watch(listener) { this.watchers.add(listener); return () => this.watchers.delete(listener); }
+  changed() { for (const listener of this.watchers) listener(); }
+  isManaged(plugin) { return typeof plugin === "string" && this.activeIds().includes(plugin); }
+  statusOf(id) { return this.statuses.get(id) ?? null; }
+  running(id) { return this.statusOf(id)?.state === "running"; }
+  timers() { return Object.fromEntries(this.timersByPlugin.entries()); }
+  subscribers() { return [...this.pluginToSlot.keys()].map((id) => subscriberId(WORKER_WINDOW, id)); }
 
   forwardWindowPublish(name, data, options) {
     if (name !== "service" || options?.privilegedOnly || options?.peer) return;
@@ -150,33 +151,47 @@ export class WorkerPoolHub {
       this.pluginToSlot.set(plugin, slot.id);
     }
     const updates = [];
+    const remoteServices = this.hostServiceNames();
     for (const [slotId, slot] of [...this.slots.entries()]) {
       if (slot.assigned.size === 0) {
         updates.push(this.terminateSlot(slotId));
         continue;
       }
-      const key = JSON.stringify([...slot.assigned].sort());
+      const ids = [...slot.assigned].sort();
+      const specs = ids.map((id) => ({ id, entrySpec: serializeWorkerEntry(this.entryOfId(id)) }));
+      const key = JSON.stringify(specs.map(({ id, entrySpec }) => [id, entrySpec?.options?.name ?? "", entrySpec?.sourceMeta?.version ?? "", entrySpec?.options?.config ?? null]));
       if (key !== slot.assignedKey) {
         slot.assignedKey = key;
-        const payload = [...slot.assigned].map((id) => ({ id, index: this.indexOf(id), snapshot: this.lifecycle?.takeRawSnapshot?.(id) ?? null }));
-        updates.push(slot.call("worker.assign", { plugins: payload }).catch(() => null));
+        slot.lastAssignAt = Date.now();
+        const payload = specs.map(({ id, entrySpec }) => ({ id, index: this.indexOf(id), entrySpec, snapshot: this.lifecycle?.takeRawSnapshot?.(id) ?? null }));
+        updates.push(slot.call("worker.assign", { plugins: payload, remoteServices }).catch(() => null));
       }
     }
     await Promise.all(updates);
     this.changed();
   }
 
+  slotSaturationLimits() {
+    return {
+      maxPluginsPerWorker: this.maxPluginsPerWorker,
+      maxOldGenerationSizeMb: this.resourceLimits.maxOldGenerationSizeMb,
+      maxSlotHeapRatio: this.maxSlotHeapRatio,
+      maxSlotCpuRatio: this.maxSlotCpuRatio,
+      maxSlotLagMs: this.maxSlotLagMs,
+    };
+  }
+
+  isSlotSaturated(slot) {
+    return isWorkerSlotSaturated(slot, this.slotSaturationLimits());
+  }
+
   async pickOrCreateSlot(plugin) {
     if (this.stopped) return null;
     if (!this.quarantined.has(plugin)) {
-      const limit = Math.min(this.maxWorkers, Math.max(1, this.activeIds().length));
-      if (this.slots.size < limit) return this.spawnSlot();
-      let best = null;
-      for (const slot of this.slots.values()) {
-        if ([...slot.assigned].some((p) => this.quarantined.has(p))) continue;
-        if (!best || slot.assigned.size < best.assigned.size) best = slot;
-      }
-      if (best) return best;
+      const { bestOpen, lightest, healthyCount } = selectHealthyWorkerSlot(this.slots.values(), this.quarantined, this.slotSaturationLimits());
+      if (bestOpen) return bestOpen;
+      if (healthyCount < this.maxWorkers) return this.spawnSlot();
+      if (lightest) return lightest;
     }
     if (this.slots.size < this.maxWorkers + this.quarantined.size) return this.spawnSlot();
     let fallback = null;
@@ -199,9 +214,7 @@ export class WorkerPoolHub {
       timeoutMs: this.timeoutMs,
       onNotify: (s, method, params) => this.handleWorkerNotify(s, method, params),
       onCall: (s, msg) => this.handleWorkerCall(s, msg),
-      onCrash: (s, kind, detail) => {
-        if (!this.stopped) this.handleSlotCrash(s, kind, detail);
-      },
+      onCrash: (s, kind, detail) => { if (!this.stopped) this.handleSlotCrash(s, kind, detail); },
     });
     this.slots.set(id, slot);
     if (this.powerPolicy) void slot.call("power", this.powerPolicy).catch(() => null);
@@ -210,6 +223,8 @@ export class WorkerPoolHub {
 
   handleWorkerNotify(slot, method, params) {
     if (method === "worker.state") {
+      if (typeof params?.load?.heapUsedBytes === "number") slot.heapUsedBytes = params.load.heapUsedBytes;
+      if (typeof params?.load?.cpuRatio === "number") slot.cpuRatio = params.load.cpuRatio;
       for (const st of Array.isArray(params?.plugins) ? params.plugins : []) {
         if (!slot.assigned.has(st?.id)) continue;
         const prev = this.statuses.get(st.id)?.state;
@@ -277,24 +292,14 @@ export class WorkerPoolHub {
 
   registerRemoteProvider(slot, plugin, defSpec, replacing) {
     mountRemoteProvider({
-      providers: this.remoteProviders,
-      serviceHub: this.serviceHub,
-      entry: this.entryOfId(plugin),
-      plugin,
-      defSpec,
-      replacing,
+      providers: this.remoteProviders, serviceHub: this.serviceHub, entry: this.entryOfId(plugin), plugin, defSpec, replacing,
       invokeRemote: (service, method, params, caller, progress) => slot.call("service.invoke", { service, method, params, caller }, progress),
       onInterest: (service, events) => slot.notify("worker.interest", { service, events }),
     });
   }
 
-  unregisterRemoteProvider(plugin, serviceName) {
-    unmountRemoteProviders(this.remoteProviders, plugin, serviceName);
-  }
-
-  dropProvidersForPlugin(plugin) {
-    unmountRemoteProviders(this.remoteProviders, plugin);
-  }
+  unregisterRemoteProvider(plugin, serviceName) { unmountRemoteProviders(this.remoteProviders, plugin, serviceName); }
+  dropProvidersForPlugin(plugin) { unmountRemoteProviders(this.remoteProviders, plugin); }
 
   checkHeartbeats() {
     if (this.stopped) return;
@@ -378,18 +383,13 @@ export class WorkerPoolHub {
     return slot.call(kind, { plugin, ...payload });
   }
 
-  setLocale(locale) {
-    this.locale = locale;
-    for (const slot of this.slots.values()) void slot.call("locale", { locale }).catch(() => null);
-  }
-
-  setPowerPolicy(policy) {
-    this.powerPolicy = policy;
-    for (const slot of this.slots.values()) void slot.call("power", policy).catch(() => null);
-  }
+  setLocale(locale) { this.locale = locale; for (const slot of this.slots.values()) void slot.call("locale", { locale }).catch(() => null); }
+  setPowerPolicy(policy) { this.powerPolicy = policy; for (const slot of this.slots.values()) void slot.call("power", policy).catch(() => null); }
 
   async stop() {
     this.stopped = true;
+    this.offServicesWatch?.();
+    this.offServicesWatch = null;
     clearInterval(this.watchdog);
     await Promise.all([...this.slots.keys()].map((id) => this.terminateSlot(id)));
   }

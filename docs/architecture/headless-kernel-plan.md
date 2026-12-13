@@ -203,6 +203,14 @@ last_reviewed: 2026-12-13
 | 缓存岛窗口的句柄 | 连同 `lifecycle::generation()` 一起存，编号变了就重取 |
 | 试一下 | 开发版 `PUT /v1/dev/island/window`；启动时不建岛用 `FUYU_START_WITHOUT_ISLAND=1` |
 
+### 给用户的开关（`E113.11.14` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 问用户要不要岛 | `desktop_forms::island_on(app)`；岛窗口现在在不在用 `island::entry::is_open` |
+| 开关岛 | `desktop_forms::switch_island`（不在主线程调），它会存盘、处理托盘图标、通知设置页。只是临时打开岛时不要动它 |
+| 加一个全局快捷键 | 由内核从设置里读了注册，不要在岛页面里注册。例子见 `island/shortcuts.rs`、`screenshot/preferences.rs` |
+
 ## 任务
 
 ### 第一条线：后台搬出岛（`E113.11`）

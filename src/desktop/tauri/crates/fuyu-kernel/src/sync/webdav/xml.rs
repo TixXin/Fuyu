@@ -2,7 +2,7 @@ use quick_xml::{events::Event, Reader};
 use reqwest::Url;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct DavEntry {
+pub struct DavEntry {
     pub href: String,
     pub is_collection: bool,
     pub etag: Option<String>,
@@ -31,7 +31,7 @@ fn parse_http_status_line(line: &str) -> Option<u16> {
     }
 }
 
-pub(crate) fn parse_multistatus(xml: &str) -> Option<Vec<DavEntry>> {
+pub fn parse_multistatus(xml: &str) -> Option<Vec<DavEntry>> {
     let mut reader = Reader::from_str(xml);
     let mut saw_multistatus = false;
     let mut entries = Vec::new();
@@ -171,7 +171,7 @@ pub(crate) fn parse_multistatus(xml: &str) -> Option<Vec<DavEntry>> {
     saw_multistatus.then_some(entries)
 }
 
-pub(crate) fn percent_decode_str(input: &str) -> String {
+pub fn percent_decode_str(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut idx = 0;
@@ -191,7 +191,7 @@ pub(crate) fn percent_decode_str(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(crate) fn extract_href_path(href: &str) -> (String, bool) {
+pub fn extract_href_path(href: &str) -> (String, bool) {
     let trimmed = href.trim();
     let raw_path = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
         Url::parse(trimmed).map(|url| url.path().to_string()).unwrap_or_default()
@@ -206,7 +206,7 @@ pub(crate) fn extract_href_path(href: &str) -> (String, bool) {
     (percent_decode_str(&raw_path), trailing_slash)
 }
 
-pub(crate) fn decoded_segments(path: &str) -> Vec<String> {
+pub fn decoded_segments(path: &str) -> Vec<String> {
     percent_decode_str(path)
         .split('/')
         .filter(|part| !part.is_empty())

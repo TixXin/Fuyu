@@ -54,7 +54,7 @@ fn starts_without_island(value: Option<&str>) -> bool {
 
 pub(crate) fn open_at_startup(app: &AppHandle) {
     super::shortcuts::sync(app);
-    if starts_without_island(std::env::var(NO_ISLAND_ENV).ok().as_deref()) {
+    if starts_without_island(std::env::var(NO_ISLAND_ENV).ok().as_deref()) || !crate::desktop_forms::island_on(app) {
         KEPT.store(false, Ordering::SeqCst);
         crate::startup_trace::release_first_frame_gate();
         return;
@@ -201,6 +201,25 @@ fn close_window(app: &AppHandle, window: WebviewWindow) -> Result<(), String> {
         thread::sleep(GONE_POLL);
     }
     Ok(())
+}
+
+pub(super) fn hidden_by_user(app: &AppHandle) {
+    if kept() {
+        return;
+    }
+    let app = app.clone();
+    let spawned = thread::Builder::new().name("island-hidden".into()).spawn(move || {
+        let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(window) = main_window(&app).ok().filter(|_| !kept()) else {
+            return;
+        };
+        if let Err(error) = close_window(&app, window) {
+            eprintln!("could not close the island window: {error}");
+        }
+    });
+    if let Err(error) = spawned {
+        eprintln!("could not close the island window: {error}");
+    }
 }
 
 pub(super) fn mode_changed(app: &AppHandle, was_expanded: bool, expanded: bool) {

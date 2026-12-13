@@ -27,7 +27,7 @@ use super::{
     layout::DeviceInfo,
     round::{Clockwork, Options, Round, RoundResult},
     status::{EncryptionState, SyncPhase, SyncStatus},
-    webdav::{self, WebdavBackend},
+    webdav,
     Hlc,
 };
 
@@ -268,7 +268,7 @@ impl Engine {
                         return;
                     }
                 };
-                let backend = match WebdavBackend::new(&webdav_cfg.url, &webdav_cfg.username, &password) {
+                let backend = match webdav::connect(&webdav_cfg.url, &webdav_cfg.username, &password) {
                     Ok(backend) => backend,
                     Err(error) => {
                         self.fail_round(&config, true, has_enc, error);
@@ -368,7 +368,7 @@ pub(super) fn open_backend(config: &SyncConfig) -> Result<Box<dyn Backend>, User
             let password = webdav::secret::read_password()?.ok_or_else(|| {
                 UserError::new("sync.webdavNeedPassword", "Enter the WebDAV app password.")
             })?;
-            Ok(Box::new(WebdavBackend::new(
+            Ok(Box::new(webdav::connect(
                 &webdav_cfg.url,
                 &webdav_cfg.username,
                 &password,
@@ -580,7 +580,7 @@ pub(crate) async fn test_webdav(
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
-    let backend = WebdavBackend::new(parsed_url.as_str(), &trimmed_user, &resolved_password)?;
+    let backend = webdav::connect(parsed_url.as_str(), &trimmed_user, &resolved_password)?;
     backend.test_connection().await
 }
 

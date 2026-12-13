@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-13 | Mac | #2054 | 94 | 约 12-13 01:46 起 | 1 小时 48 分 | 3 | 第一轮 ebc467ebe：rust-macos 编译测试找不到 classic_batteries（9fc458e2d 修）；第二轮 winrel 上一条插件监听单测和 4 个 builtins-off 回归页超时，只重跑这两项后过 | 计时和文件监听两条偶发单测报给总管 |
 | 2026-12-13 | Mac | — | 36 | 约 1 小时 | 45 分 | 2 | mq:verify 第一轮：CI 的 rust 挂在只给测试用的函数（9cf69634d 修）和一条偶发计时单测；第二轮只剩 rust-macos 的 3 条 Mac clippy，没推 | 交作者修 |
 | 2026-12-13 | Mac | — | 13 | 约 1 小时 | 15 分 | 1 | mq:verify a0554ded0 没过：verify、ci；四条单测（plugin-view 越出包边界、岛侧读了设置文案、engines-too-low、预览样式没重生成），没推 | 交作者修 |
 | 2026-12-13 | Mac | #2033 | 52 | 约 20 小时 | 1 小时 34 分 | 6 | 连挂五轮：Mac clippy（岛玻璃 chunks_exact、组件监视器元组、窗口 focus 多余 return）、设置页颜色字面量与空白名单、页签焦点、文档索引缺 investigations/assets、E122.7 的模板/schema/media.sessions 单测、todo 岛视图菜单；推手补 474b57c12、740ee93a2、8078b43bb、85224f2db、a30b7077f，插件页文案和快照由 0cb078ef3 补上，第六轮 a30b7077 过 | 本机 autoland 没装，一批攒到 52 个 |

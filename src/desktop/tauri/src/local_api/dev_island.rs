@@ -51,6 +51,11 @@ pub(super) fn set_notch(app: &AppHandle, params: &Value) -> Result<Value, ApiErr
 
 pub(super) fn set_window(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
     let failed = |error: String| ApiError::new(503, error);
+    match params.get("enabled") {
+        None => {}
+        Some(Value::Bool(enabled)) => crate::desktop_forms::switch_island(app, *enabled).map_err(failed)?,
+        Some(_) => return Err(ApiError::new(400, "\"enabled\" must be true or false.")),
+    }
     match params.get("open") {
         None => {}
         Some(Value::Bool(true)) => {
@@ -61,6 +66,8 @@ pub(super) fn set_window(app: &AppHandle, params: &Value) -> Result<Value, ApiEr
         Some(_) => return Err(ApiError::new(400, "\"open\" must be true or false.")),
     }
     Ok(json!({
+        "enabled": crate::desktop_forms::island_on(app),
+        "trayIcon": crate::tray_visibility::on_screen(app),
         "open": crate::island::entry::is_open(app),
         "expanded": crate::island::is_expanded(),
         "kept": crate::island::lifecycle::kept(),

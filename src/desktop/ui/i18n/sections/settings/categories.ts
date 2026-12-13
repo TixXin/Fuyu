@@ -121,7 +121,7 @@ export const zhCN: SettingsCategoriesText = {
   keywords: {
     overview: "概览 开始 新手 入门 常用 功能 开启 关闭 启用",
     changed: "改过 修改过 恢复默认 默认值 重置 还原 初始",
-    general: "开机 自启 登录 语言 托盘 菜单栏 权限",
+    general: "开机 自启 登录 语言 托盘 菜单栏 权限 桌面形态 关闭岛 关掉灵动岛 隐藏岛 不显示岛 系统通知",
     generalNetwork: "网络 代理 proxy VPN 梯子 端口 GitHub 加速 镜像 站点 测速 下载慢 连不上",
     generalData: "数据 文件夹 备份 恢复 导出 导入 迁移",
     generalSync: "跨设备 同步 云盘 网盘 OneDrive iCloud 坚果云 Syncthing NAS 设备 合并 同步通道 同步文件夹 WebDAV 端到端加密 同步内容 换电脑",
@@ -351,7 +351,7 @@ export const en: SettingsCategoriesText = {
   keywords: {
     overview: "overview start beginner getting started common features turn on off enable",
     changed: "changed modified reset restore default defaults original",
-    general: "startup launch login language tray menu bar permissions",
+    general: "startup launch login language tray menu bar permissions desktop forms turn off island hide island system notifications",
     generalNetwork: "network proxy vpn port github mirror speed test slow download cannot connect",
     generalData: "data folder backup restore export import move",
     generalSync: "cross-device sync cloud drive onedrive icloud nutstore syncthing nas devices merge transport sync folder webdav end-to-end encryption what to sync new computer",

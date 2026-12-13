@@ -77,6 +77,26 @@ export function saveTrayIconVisible(visible: boolean) {
   return invoke<void>("set_tray_icon_visible", { visible });
 }
 
+export type DesktopForms = { island: boolean; notificationsAllowed: boolean };
+
+const DESKTOP_FORMS_CHANGED_EVENT = "desktop-forms-changed";
+
+export function readDesktopForms() {
+  return invoke<DesktopForms | null>("get_desktop_forms");
+}
+
+export function saveIslandEnabled(enabled: boolean) {
+  return invoke<void>("set_island_enabled", { enabled });
+}
+
+export function requestNotificationAccess() {
+  return invoke<boolean>("request_notification_access");
+}
+
+export function listenDesktopFormsChanged(onIsland: (island: boolean) => void) {
+  return listen<{ island: boolean }>(DESKTOP_FORMS_CHANGED_EVENT, ({ payload }) => onIsland(payload.island));
+}
+
 export type CrashLogsHome = {
   home: string;
   crashLog?: string | null;

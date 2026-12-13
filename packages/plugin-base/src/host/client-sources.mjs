@@ -1,4 +1,4 @@
-import { TIER } from "./peer.mjs";
+import { TIER } from "./tiers.mjs";
 import { DEV_PREFIX, SOURCE } from "./sources.mjs";
 
 const ACTIVE = 2;
