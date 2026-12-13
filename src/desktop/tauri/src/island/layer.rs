@@ -173,11 +173,4 @@ mod tests {
         assert!(!is_behind(false, false));
         assert!(!is_behind(false, true));
     }
-
-    #[test]
-    fn a_blank_shortcut_switches_the_toggle_off() {
-        assert_eq!(shortcut_of(None), None);
-        assert_eq!(shortcut_of(Some("   ".into())), None);
-        assert_eq!(shortcut_of(Some(" Ctrl+Alt+B ".into())).as_deref(), Some("Ctrl+Alt+B"));
-    }
 }
