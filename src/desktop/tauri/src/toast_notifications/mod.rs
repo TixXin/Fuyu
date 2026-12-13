@@ -22,7 +22,7 @@ use std::{
 
 #[cfg(windows)]
 use crate::{
-    plugin_kernel::{builtins::Background, worker::Worker},
+    plugin_kernel::worker::Worker,
     user_error::UserError,
 };
 #[cfg(windows)]

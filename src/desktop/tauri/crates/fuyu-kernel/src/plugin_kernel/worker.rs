@@ -104,6 +104,20 @@ impl Worker {
     }
 }
 
+impl crate::builtins::Background for Worker {
+    fn start(&self) -> Result<(), String> {
+        Worker::start(self)
+    }
+
+    fn stop(&self) {
+        Worker::stop(self);
+    }
+
+    fn running(&self) -> bool {
+        Worker::running(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
