@@ -2,7 +2,7 @@ import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/
 import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
-import { commands, emittedTo, islandNotch } from "../shared/settingsMocks";
+import { commands, islandEntries, islandNotch, islandWindow } from "../shared/settingsMocks";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -25,7 +25,7 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const play = () => document.querySelector<HTMLButtonElement>(".agent-reminder-stage__play");
   const tryOnIsland = () => document.querySelector<HTMLButtonElement>(".agent-reminder-stage__try");
   const stageNote = () => document.querySelector(".agent-reminder-stage__caption")?.textContent ?? "";
-  const tests = () => emittedTo.filter((sent) => sent.event === "agent-test-notice").map((sent) => ({ label: sent.label, ...(sent.payload as { id: number; event: string; sessions: unknown[]; request: unknown }) }));
+  const tests = () => islandEntries.filter((sent) => sent.event === "agent-test-notice").map((sent) => ({ ...(sent.payload as { id: number; event: string; sessions: unknown[]; request: unknown }) }));
   const toggle = (key: string) => document.querySelector<HTMLInputElement>(`#agent-reminder-${key}`);
   const soundSwitch = (name: string) => document.querySelector<HTMLInputElement>(`#agent-sound-${name}`);
   const pushSwitch = (name: string) => document.querySelector<HTMLInputElement>(`#agent-push-${name}`);
@@ -108,7 +108,7 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const idle = stageNote();
   await click(tryOnIsland());
   const asked = tests()[0];
-  check(tests().length === 1 && asked.label === "main" && asked.event === "approval" && asked.sessions.length === 1 && asked.request,
+  check(tests().length === 1 && asked.event === "approval" && asked.sessions.length === 1 && asked.request,
     "「在岛上试一下」 asks the island window for a test of the notice the preview shows, with its sample session and request");
   await act(async () => { await emit("agent-test-notice-result", { id: asked.id, outcome: "busy" }); });
   check(await until(() => stageNote() === "岛上正有真的提醒，等它收起后再试") && tryOnIsland()?.disabled === false, "When the island answers that a real notice is up, the stage says so");
@@ -119,6 +119,15 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   check(await until(() => stageNote() === "岛没有回应，确认岛在运行后再试"), "When the island does not answer, the stage says so instead of waiting forever");
   await click(chip("approval"));
   check(stageNote() === idle, "…and the usual note about this notice is back");
+  islandWindow.open = false;
+  await click(tryOnIsland());
+  await act(async () => { await wait(1800); });
+  check(tests().length === 3 && tryOnIsland()?.disabled === true, "With the island closed, the stage keeps waiting while it is brought back");
+  await act(async () => { await emit("agent-test-notice-result", { id: tests()[2].id, outcome: "busy" }); });
+  check(await until(() => stageNote() === "岛上正有真的提醒，等它收起后再试"), "…and shows its answer once it is there");
+  islandWindow.open = true;
+  await click(chip("stack"));
+  await click(chip("approval"));
 
   await click(head(3)?.querySelector(".agent-event-table__go"));
   check(openSettingsPageId() === "agentPush", "The link in the phone column header goes to the push tab");

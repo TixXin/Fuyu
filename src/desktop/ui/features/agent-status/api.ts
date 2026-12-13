@@ -6,7 +6,7 @@ import type { AgentEffortLabels } from "./effortLabels";
 import type { AgentProvider, RemoteProvider, SessionProvider } from "./agents.ts";
 import type { AgentCost, AgentUsage, HoverProviderId, HoverUsage, RelayProviderId } from "../../lib/agent-usage/types";
 import { readTestNoticeRequest, readTestNoticeResult, type TestNoticeRequest, type TestNoticeResult } from "./testNotice.ts";
-import { listenIslandEntry } from "../../lib/island-entry/api.ts";
+import { listenIslandEntry, openIslandEntry } from "../../lib/island-entry/api.ts";
 
 export type { AgentProvider, RemoteProvider, SessionProvider } from "./agents.ts";
 export type AgentTaskPhase = "idle" | "running" | "waiting" | "completed" | "failed" | "stale";
@@ -353,11 +353,11 @@ export const AGENT_TEST_NOTICE_EVENT = "agent-test-notice";
 export const AGENT_TEST_NOTICE_RESULT_EVENT = "agent-test-notice-result";
 
 export function requestAgentTestNotice(request: TestNoticeRequest) {
-  return emitTo("main", AGENT_TEST_NOTICE_EVENT, request);
+  return openIslandEntry(AGENT_TEST_NOTICE_EVENT, request);
 }
 
 export function listenAgentTestNotice(onRequest: (request: TestNoticeRequest) => void) {
-  return listen<unknown>(AGENT_TEST_NOTICE_EVENT, ({ payload }) => {
+  return listenIslandEntry(AGENT_TEST_NOTICE_EVENT, (payload) => {
     const request = readTestNoticeRequest(payload);
     if (request) onRequest(request);
   });

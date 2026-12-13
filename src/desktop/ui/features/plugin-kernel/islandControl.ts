@@ -63,6 +63,10 @@ const localControl: IslandControl = {
   collapse: (plugin) => (local ? local.collapse(plugin) : Promise.reject(islandFailure("not-ready", "the island is not ready yet"))),
 };
 
+export function openOwnIslandPage(plugin: string, page?: string): Promise<void> {
+  return localControl.open(plugin, page);
+}
+
 export function islandControlFor(window: string, call: HostCall): IslandControl {
   const remote: IslandControl = {
     open: async (plugin, page) => {

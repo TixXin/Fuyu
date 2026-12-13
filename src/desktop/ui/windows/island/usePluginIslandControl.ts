@@ -6,7 +6,7 @@ import { whenOwnIslandPage, type OwnPageSource } from "../../features/plugin-ker
 import { takeIslandClickFocus } from "./api";
 import { pageSlot } from "./slots/pageSlot";
 import type { IslandMode, IslandPage } from "./types";
-import { showIfHidden } from "./usePluginPageRequests";
+import { showIfHidden } from "./showIfHidden";
 
 const BUILTIN_TARGET_TO_PAGE: Readonly<Record<string, IslandPage>> = {
   todo: "todo",

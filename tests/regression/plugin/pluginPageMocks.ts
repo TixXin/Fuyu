@@ -106,6 +106,7 @@ mockIPC((command, payload) => {
   if (command === "open_plugin_try_window") return (ipc.calls.push(`try-window:${String(args.id)}:${String(args.theme)}:${String(args.title)}`), "plugin-try-1");
   if (command === "close_plugin_try_window") return (ipc.calls.push("try-window:close"), null);
   if (command === "plugin:opener|open_url") return (ipc.calls.push(`open:${String(args.url)}`), null);
+  if (command === "open_island_entry") return (ipc.calls.push(`island:${String(args.event)}:${JSON.stringify(args.payload)}`), true);
   if (command === "plugin:event|emit_to") return (ipc.calls.push(`emit:${String(args.event)}:${JSON.stringify(args.payload)}`), null);
   return null;
 });

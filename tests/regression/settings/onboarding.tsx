@@ -72,14 +72,14 @@ mockIPC((command, payload) => {
   }
 }, { shouldMockEvents: true });
 mockWindows("onboarding");
-const emittedTo: { label: string; event: string; payload: unknown }[] = [];
+const islandEntries: { event: string; payload: unknown }[] = [];
 type Invoke = (command: string, args?: unknown, options?: unknown) => Promise<unknown>;
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } }).__TAURI_INTERNALS__;
 const mockedInvoke = internals.invoke;
 internals.invoke = (command, args, options) => {
-  const sent = (args ?? {}) as { target?: { label?: string }; event?: unknown; payload?: unknown };
-  if (command === "plugin:event|emit_to") emittedTo.push({ label: sent.target?.label ?? "", event: String(sent.event), payload: sent.payload });
-  return mockedInvoke(command, args, options);
+  if (command !== "open_island_entry") return mockedInvoke(command, args, options);
+  islandEntries.push(args as { event: string; payload: unknown });
+  return Promise.resolve(true);
 };
 
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -184,8 +184,8 @@ if (!automated) {
     check(commands.some(({ command, args }) => command === "set_island_edge" && args.edge === "right"), "Clicking Dock Right drives real side-edge adsorption");
 
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-director-scene="agentApproval"]')!.click(); });
-    await until(() => emittedTo.some((sent) => sent.label === "main" && sent.event === "agent-test-notice"));
-    const noticeEmit = emittedTo.find((sent) => sent.label === "main" && sent.event === "agent-test-notice");
+    await until(() => islandEntries.some((sent) => sent.event === "agent-test-notice"));
+    const noticeEmit = islandEntries.find((sent) => sent.event === "agent-test-notice");
     check((noticeEmit?.payload as { event?: string } | undefined)?.event === "approval", "Clicking an Agent notice scene triggers a real Agent test notice on the island");
 
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-director-scene="sideSplit"]')!.click(); });

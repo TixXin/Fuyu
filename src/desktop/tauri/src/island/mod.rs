@@ -753,6 +753,7 @@ macro_rules! tauri_commands {
             crate::island::get_island_bottom_tuck_clipped,
             crate::island::get_island_top_inset,
             crate::island::get_island_edge,
+            crate::island::entry::open_island_entry,
             crate::island::entry::take_island_entries,
             crate::island::get_island_taskbar,
             crate::island::taskbar::start_island_taskbar_drag,

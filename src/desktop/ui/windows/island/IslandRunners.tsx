@@ -16,7 +16,7 @@ import { useCustomPanelPages } from "./custom-panels/useCustomPanelPages";
 import { useIslandQuitNotice } from "./useIslandQuitNotice";
 import { usePluginIslandControl } from "./usePluginIslandControl";
 import { usePluginIslandRequests } from "./usePluginIslandRequests";
-import { showIfHidden, usePluginPageRequests } from "./usePluginPageRequests";
+import { showIfHidden } from "./showIfHidden";
 import { usePluginSpotlightRequests } from "./usePluginSpotlight";
 import { useTrayMenuCommands } from "./useTrayMenuCommands";
 import { useTrayMenuOpenPage } from "./useTrayMenuOpenPage";
@@ -131,7 +131,6 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
   useCustomPanelPages();
   useTrayMenuOpenPage(base.openEnabledPage);
   useTrayMenuCommands();
-  usePluginPageRequests(base.openEnabledPage);
   usePluginSpotlightRequests();
   useIslandDropGateway();
   usePluginIslandRequests();

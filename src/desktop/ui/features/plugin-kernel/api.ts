@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { listenIslandEntry } from "../../lib/island-entry/api.ts";
+import { listenIslandEntry, openIslandEntry } from "../../lib/island-entry/api.ts";
 import { ISLAND_MIRROR_FRAME, ISLAND_MIRROR_REQUEST, readMirrorFrame, type MirrorFrame } from "./barMirror.ts";
 import { PLUGIN_BAR_USAGE_REPORT, PLUGIN_BAR_USAGE_REQUEST, readBarUsageReport, type BarUsageReport } from "./barUsage.ts";
 import { ISLAND_PLUGIN_PAGE_EVENT, islandPluginPageRequest, readIslandPluginPageRequest, type IslandPluginPageRequest } from "./islandPageRequest.ts";
@@ -239,12 +239,12 @@ export function onIslandMirrorFrame(handler: (frame: MirrorFrame) => void): Prom
   });
 }
 
-export function requestIslandPluginPage(pluginId: string, page?: string): Promise<void> {
-  return emitTo("main", ISLAND_PLUGIN_PAGE_EVENT, islandPluginPageRequest(pluginId, page));
+export function requestIslandPluginPage(pluginId: string, page?: string): Promise<boolean> {
+  return openIslandEntry(ISLAND_PLUGIN_PAGE_EVENT, islandPluginPageRequest(pluginId, page));
 }
 
 export function listenIslandPluginPageRequest(handler: (request: IslandPluginPageRequest) => void): Promise<UnlistenFn> {
-  return listen<unknown>(ISLAND_PLUGIN_PAGE_EVENT, ({ payload }) => {
+  return listenIslandEntry(ISLAND_PLUGIN_PAGE_EVENT, (payload) => {
     const request = readIslandPluginPageRequest(payload);
     if (request) handler(request);
   });
