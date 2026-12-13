@@ -11,14 +11,14 @@ use super::sqlite::{clear_backup, key, meta, meta_json, set_meta};
 use super::PersistedClipboardHistory;
 use crate::clipboard_history::snippets::ClipboardSnippet;
 
-pub(super) const WINDOW_MS: i64 = 7 * 24 * 60 * 60 * 1000;
-pub(super) const WINDOW_OPENS: u32 = 3;
+pub const WINDOW_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+pub const WINDOW_OPENS: u32 = 3;
 
-pub(super) fn sha256_of(bytes: &[u8]) -> String {
+pub fn sha256_of(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(super) fn snippet_ids(snippets: &[ClipboardSnippet]) -> HashSet<String> {
+pub fn snippet_ids(snippets: &[ClipboardSnippet]) -> HashSet<String> {
     snippets
         .iter()
         .filter_map(|snippet| serde_json::to_value(snippet).ok())
@@ -26,25 +26,25 @@ pub(super) fn snippet_ids(snippets: &[ClipboardSnippet]) -> HashSet<String> {
         .collect()
 }
 
-pub(super) fn item_hashes(history: &PersistedClipboardHistory) -> HashSet<String> {
+pub fn item_hashes(history: &PersistedClipboardHistory) -> HashSet<String> {
     history.items.iter().map(|item| item.hash.clone()).collect()
 }
 
-pub(super) struct Backup {
+pub struct Backup {
     path: PathBuf,
     hashes: HashSet<String>,
     snippets: HashSet<String>,
 }
 
-pub(super) struct Recorded {
-    pub(super) sha: String,
-    pub(super) hashes: HashSet<String>,
-    pub(super) snippets: HashSet<String>,
-    pub(super) since: i64,
-    pub(super) opens: u32,
+pub struct Recorded {
+    pub sha: String,
+    pub hashes: HashSet<String>,
+    pub snippets: HashSet<String>,
+    pub since: i64,
+    pub opens: u32,
 }
 
-pub(super) fn recorded(conn: &Connection) -> Result<Option<Recorded>, String> {
+pub fn recorded(conn: &Connection) -> Result<Option<Recorded>, String> {
     let Some(sha) = meta(conn, key::BACKUP_SHA)? else { return Ok(None) };
     Ok(Some(Recorded {
         sha,
@@ -61,7 +61,7 @@ fn json_set(set: &HashSet<String>) -> Result<String, String> {
     serde_json::to_string(&sorted).map_err(|error| error.to_string())
 }
 
-pub(super) fn record(conn: &Connection, recorded: &Recorded) -> Result<(), String> {
+pub fn record(conn: &Connection, recorded: &Recorded) -> Result<(), String> {
     set_meta(conn, key::BACKUP_SHA, &recorded.sha)?;
     set_meta(conn, key::BACKUP_HASHES, &json_set(&recorded.hashes)?)?;
     set_meta(conn, key::BACKUP_SNIPPETS, &json_set(&recorded.snippets)?)?;
@@ -69,7 +69,7 @@ pub(super) fn record(conn: &Connection, recorded: &Recorded) -> Result<(), Strin
     set_meta(conn, key::BACKUP_OPENS, &recorded.opens.to_string())
 }
 
-pub(super) fn count_open(conn: &Connection, path: &Path, recorded: &mut Recorded, now: i64) -> Result<bool, String> {
+pub fn count_open(conn: &Connection, path: &Path, recorded: &mut Recorded, now: i64) -> Result<bool, String> {
     recorded.opens = recorded.opens.saturating_add(1);
     if recorded.opens >= WINDOW_OPENS && now.saturating_sub(recorded.since) >= WINDOW_MS {
         match fs::remove_file(path) {
@@ -85,11 +85,11 @@ pub(super) fn count_open(conn: &Connection, path: &Path, recorded: &mut Recorded
 }
 
 impl Backup {
-    pub(super) fn new(path: PathBuf, recorded: Recorded) -> Self {
+    pub fn new(path: PathBuf, recorded: Recorded) -> Self {
         Self { path, hashes: recorded.hashes, snippets: recorded.snippets }
     }
 
-    pub(super) fn shrink(&mut self, conn: &Connection, history: &PersistedClipboardHistory) -> Result<(), String> {
+    pub fn shrink(&mut self, conn: &Connection, history: &PersistedClipboardHistory) -> Result<(), String> {
         let current = item_hashes(history);
         let current_snippets = snippet_ids(&history.snippets);
         let gone: HashSet<String> = self.hashes.difference(&current).cloned().collect();
@@ -119,7 +119,7 @@ impl Backup {
             keep(snippets, "id", &gone_snippets);
         }
         let written = serde_json::to_vec(&file).map_err(|error| error.to_string())?;
-        crate::fs_write::replace_file(&self.path, &written).map_err(|error| format!("could not rewrite the old clipboard history backup: {error}"))?;
+        fuyu_base::fs_write::replace_file(&self.path, &written).map_err(|error| format!("could not rewrite the old clipboard history backup: {error}"))?;
         self.hashes.retain(|hash| !gone.contains(hash));
         self.snippets.retain(|id| !gone_snippets.contains(id));
         set_meta(conn, key::BACKUP_SHA, &sha256_of(&written))?;
@@ -128,7 +128,7 @@ impl Backup {
     }
 }
 
-pub(super) fn merge(own: &mut PersistedClipboardHistory, older: &PersistedClipboardHistory, known: &HashSet<String>, known_snippets: &HashSet<String>) {
+pub fn merge(own: &mut PersistedClipboardHistory, older: &PersistedClipboardHistory, known: &HashSet<String>, known_snippets: &HashSet<String>) {
     let older_hashes = item_hashes(older);
     own.items.retain(|item| !(known.contains(&item.hash) && !older_hashes.contains(&item.hash)));
     for item in &older.items {

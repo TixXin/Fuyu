@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use super::secrets::{looks_like_secret, mask};
-use super::store::{hash_bytes, preview_text};
+use super::store::preview_text;
 use super::{current_unix_millis, service, ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardHistorySnapshot, SecretHandling};
 
 pub(super) const UNDO_WINDOW_MS: i64 = 10_000;
@@ -29,9 +29,7 @@ pub(super) fn remember(edit: Edit) {
     *LAST_EDIT.lock().unwrap_or_else(PoisonError::into_inner) = Some(edit);
 }
 
-pub(crate) fn text_hash(text: &str) -> String {
-    hash_bytes([b"text:", text.as_bytes()].concat().as_slice())
-}
+pub(crate) use fuyu_kernel::clipboard_history::edit::text_hash;
 
 pub(super) fn rewritten(item: &ClipboardHistoryItem, text: &str, secrets: SecretHandling, limit: usize, now: i64) -> Result<ClipboardHistoryItem, String> {
     if item.kind != ClipboardHistoryItemKind::Text {

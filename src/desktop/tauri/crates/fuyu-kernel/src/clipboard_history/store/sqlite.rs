@@ -8,22 +8,22 @@ use std::{
 use super::{PersistedClipboardHistory, StorageNotice, HISTORY_VERSION};
 use crate::clipboard_history::ClipboardHistoryItem;
 
-pub(super) const SCHEMA: &str = "1";
+pub const SCHEMA: &str = "1";
 
-pub(super) mod key {
-    pub(in crate::clipboard_history::store) const SCHEMA: &str = "schema";
-    pub(in crate::clipboard_history::store) const CREATED_AT: &str = "createdAt";
-    pub(in crate::clipboard_history::store) const SETTINGS: &str = "settings";
-    pub(in crate::clipboard_history::store) const SNIPPETS: &str = "snippets";
-    pub(in crate::clipboard_history::store) const SNIPPET_TOMBSTONES: &str = "snippetTombstones";
-    pub(in crate::clipboard_history::store) const FAVORITE_TOMBSTONES: &str = "favoriteTombstones";
-    pub(in crate::clipboard_history::store) const ORDER: &str = "order";
-    pub(in crate::clipboard_history::store) const RECOVERED: &str = "recovered";
-    pub(in crate::clipboard_history::store) const BACKUP_SHA: &str = "backupSha256";
-    pub(in crate::clipboard_history::store) const BACKUP_HASHES: &str = "backupHashes";
-    pub(in crate::clipboard_history::store) const BACKUP_SNIPPETS: &str = "backupSnippets";
-    pub(in crate::clipboard_history::store) const BACKUP_SINCE: &str = "backupSince";
-    pub(in crate::clipboard_history::store) const BACKUP_OPENS: &str = "backupOpenCount";
+pub mod key {
+    pub const SCHEMA: &str = "schema";
+    pub const CREATED_AT: &str = "createdAt";
+    pub const SETTINGS: &str = "settings";
+    pub const SNIPPETS: &str = "snippets";
+    pub const SNIPPET_TOMBSTONES: &str = "snippetTombstones";
+    pub const FAVORITE_TOMBSTONES: &str = "favoriteTombstones";
+    pub const ORDER: &str = "order";
+    pub const RECOVERED: &str = "recovered";
+    pub const BACKUP_SHA: &str = "backupSha256";
+    pub const BACKUP_HASHES: &str = "backupHashes";
+    pub const BACKUP_SNIPPETS: &str = "backupSnippets";
+    pub const BACKUP_SINCE: &str = "backupSince";
+    pub const BACKUP_OPENS: &str = "backupOpenCount";
 }
 
 const BACKUP_KEYS: [&str; 5] = [key::BACKUP_SHA, key::BACKUP_HASHES, key::BACKUP_SNIPPETS, key::BACKUP_SINCE, key::BACKUP_OPENS];
@@ -36,7 +36,7 @@ fn tune(conn: &Connection) -> Result<(), String> {
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF;").map_err(|error| failed("set up", error))
 }
 
-pub(super) fn create(path: &Path) -> Result<Connection, String> {
+pub fn create(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|error| failed("create", error))?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -47,7 +47,7 @@ pub(super) fn create(path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
-pub(super) fn open_existing(path: &Path) -> Result<Connection, String> {
+pub fn open_existing(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|error| failed("open", error))?;
     tune(&conn)?;
     let schema = meta(&conn, key::SCHEMA)?;
@@ -61,19 +61,19 @@ pub(super) fn open_existing(path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
-pub(super) fn meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+pub fn meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
     conn.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| row.get(0)).optional().map_err(|error| failed("read meta", error))
 }
 
-pub(super) fn meta_json<T: DeserializeOwned>(conn: &Connection, key: &str) -> Result<Option<T>, String> {
+pub fn meta_json<T: DeserializeOwned>(conn: &Connection, key: &str) -> Result<Option<T>, String> {
     meta(conn, key)?.map(|text| serde_json::from_str(&text).map_err(|error| failed(key, error))).transpose()
 }
 
-pub(super) fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+pub fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", params![key, value]).map(drop).map_err(|error| failed("write meta", error))
 }
 
-pub(super) fn clear_backup(conn: &Connection) -> Result<(), String> {
+pub fn clear_backup(conn: &Connection) -> Result<(), String> {
     for name in BACKUP_KEYS {
         conn.execute("DELETE FROM meta WHERE key = ?1", params![name]).map_err(|error| failed("clear the backup", error))?;
     }
@@ -84,7 +84,7 @@ fn json<T: Serialize + ?Sized>(value: &T) -> Result<String, String> {
     serde_json::to_string(value).map_err(|error| failed("serialize", error))
 }
 
-pub(super) fn read_history(conn: &Connection) -> Result<PersistedClipboardHistory, String> {
+pub fn read_history(conn: &Connection) -> Result<PersistedClipboardHistory, String> {
     let settings = meta_json(conn, key::SETTINGS)?.ok_or_else(|| failed("read", "the settings are missing"))?;
     let order: Vec<String> = meta_json(conn, key::ORDER)?.unwrap_or_default();
     let mut statement = conn.prepare("SELECT id, copied_at, body FROM items").map_err(|error| failed("read items", error))?;
@@ -112,14 +112,14 @@ pub(super) fn read_history(conn: &Connection) -> Result<PersistedClipboardHistor
     })
 }
 
-pub(super) struct Writer {
+pub struct Writer {
     conn: Connection,
     items: HashMap<String, String>,
     metas: HashMap<&'static str, String>,
 }
 
 impl Writer {
-    pub(super) fn new(conn: Connection, written: &PersistedClipboardHistory) -> Result<Self, String> {
+    pub fn new(conn: Connection, written: &PersistedClipboardHistory) -> Result<Self, String> {
         let mut writer = Self { conn, items: HashMap::new(), metas: HashMap::new() };
         for item in &written.items {
             writer.items.insert(item.id.clone(), json(item)?);
@@ -128,11 +128,11 @@ impl Writer {
         Ok(writer)
     }
 
-    pub(super) fn conn(&self) -> &Connection {
+    pub fn conn(&self) -> &Connection {
         &self.conn
     }
 
-    pub(super) fn into_conn(self) -> Connection {
+    pub fn into_conn(self) -> Connection {
         self.conn
     }
 
@@ -151,7 +151,7 @@ impl Writer {
         Ok(metas)
     }
 
-    pub(super) fn write(&mut self, history: &PersistedClipboardHistory) -> Result<(), String> {
+    pub fn write(&mut self, history: &PersistedClipboardHistory) -> Result<(), String> {
         let mut bodies = HashMap::with_capacity(history.items.len());
         for item in &history.items {
             bodies.insert(item.id.clone(), (item, json(item)?));
@@ -186,7 +186,7 @@ impl Writer {
     }
 }
 
-pub(super) fn write_all(conn: &Connection, history: &PersistedClipboardHistory, now: i64) -> Result<(), String> {
+pub fn write_all(conn: &Connection, history: &PersistedClipboardHistory, now: i64) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|error| failed("begin", error))?;
     tx.execute("DELETE FROM items", []).map_err(|error| failed("write", error))?;
     for item in &history.items {
@@ -201,6 +201,6 @@ pub(super) fn write_all(conn: &Connection, history: &PersistedClipboardHistory, 
     tx.commit().map_err(|error| failed("commit", error))
 }
 
-pub(super) fn checkpoint(conn: &Connection) -> Result<(), String> {
+pub fn checkpoint(conn: &Connection) -> Result<(), String> {
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").map_err(|error| failed("checkpoint", error))
 }

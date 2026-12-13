@@ -5,62 +5,12 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+pub(super) use fuyu_kernel::clipboard_history::privacy::{cap_text, lan_device_source, other_device_source, secret_expired, should_forget};
 use super::workers::Ticker;
-#[cfg(test)]
-use fuyu_kernel::clipboard_history::settings::PrivacySettings;
-use super::{current_unix_millis, popup, preview_window, ClipboardHistoryItem, ClipboardHistoryService, ClipboardSource};
+use super::{current_unix_millis, popup, preview_window, ClipboardHistoryService};
 
-pub(super) const FORGET_WINDOW_MS: i64 = 2 * 60 * 1000;
 const CLEARED_CONFIRM_DELAY: Duration = Duration::from_millis(500);
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
-const MINUTE_MS: i64 = 60 * 1000;
-pub(super) const OTHER_DEVICE_PATH: &str = "fuyu:other-device";
-
-pub(super) const LAN_DEVICE_PATH: &str = "fuyu:lan-device";
-
-pub(super) fn lan_device_source(name: &str) -> ClipboardSource {
-    ClipboardSource {
-        path: LAN_DEVICE_PATH.to_string(),
-        name: name.to_string(),
-    }
-}
-
-pub(super) fn other_device_source() -> ClipboardSource {
-    ClipboardSource {
-        path: OTHER_DEVICE_PATH.to_string(),
-        name: "Other device".to_string(),
-    }
-}
-
-pub(super) fn should_forget(item: &ClipboardHistoryItem, last_capture_hash: Option<&str>, now: i64) -> bool {
-    let age = now.saturating_sub(item.created_at);
-    !item.favorite
-        && last_capture_hash == Some(item.hash.as_str())
-        && (0..=FORGET_WINDOW_MS).contains(&age)
-}
-
-pub(super) fn secret_expired(item: &ClipboardHistoryItem, expiry_minutes: u32, now: i64) -> bool {
-    expiry_minutes > 0
-        && item.masked
-        && !item.favorite
-        && now.saturating_sub(item.copied_at) >= i64::from(expiry_minutes) * MINUTE_MS
-}
-
-pub(super) fn cap_text(mut text: String, html: Option<String>, limit: usize) -> (String, Option<String>, bool) {
-    if limit == 0 {
-        return (text, html, false);
-    }
-    let html = html.filter(|html| html.len() <= limit);
-    if text.len() <= limit {
-        return (text, html, false);
-    }
-    let mut end = limit;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.truncate(end);
-    (text, None, true)
-}
 
 static SWEEPER: Mutex<Option<Ticker>> = Mutex::new(None);
 
@@ -191,5 +141,16 @@ pub(crate) fn show_popup_in_screenshot(app: &AppHandle) -> bool {
 }
 
 #[cfg(test)]
-#[path = "privacy_tests.rs"]
-mod tests;
+mod tests {
+    use super::effective_capture_protection;
+    use fuyu_kernel::clipboard_history::settings::ClipboardHistorySettings;
+
+    #[test]
+    fn capture_hiding_defaults_to_off_and_yields_to_recording_mode() {
+        assert!(!ClipboardHistorySettings::default().hide_from_capture);
+        assert!(!effective_capture_protection(false, false, false));
+        assert!(effective_capture_protection(true, false, false));
+        assert!(effective_capture_protection(false, true, false));
+        assert!(!effective_capture_protection(true, false, true));
+    }
+}

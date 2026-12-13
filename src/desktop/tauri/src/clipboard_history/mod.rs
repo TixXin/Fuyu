@@ -22,7 +22,6 @@ pub(crate) mod image_protocol;
 mod listener;
 #[cfg(windows)]
 mod open_trace;
-mod persist;
 pub(crate) mod pins;
 mod plugin_view;
 #[cfg_attr(target_os = "macos", path = "popup_macos.rs")]
@@ -41,13 +40,12 @@ mod service;
 pub(crate) mod shortcut_macos;
 mod snippets;
 pub(crate) mod storage;
-mod store;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
 mod system;
 mod transfer;
 mod workers;
 
-use fuyu_kernel::clipboard_history::{capture_pause, command_text, links_order, secrets};
+use fuyu_kernel::clipboard_history::{capture_pause, command_text, links_order, persist, secrets, store};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -60,7 +58,7 @@ use tauri::{AppHandle, Manager};
 use store::{HISTORY_FILE_NAME, IMAGE_DIRECTORY_NAME};
 
 pub(crate) use fuyu_kernel::clipboard_history::item::{ClipboardFileImage, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
-pub(crate) use fuyu_kernel::clipboard_history::note_tags::{normalized_tags, split_note_tags};
+pub(crate) use fuyu_kernel::clipboard_history::note_tags::split_note_tags;
 pub(crate) use fuyu_kernel::clipboard_history::settings::{
     default_shortcut_binding, ClipboardHistorySettings, ClipboardSource, OpenIn, PopupLayout, PopupPosition, SecretHandling,
 };

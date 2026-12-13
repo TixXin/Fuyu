@@ -350,3 +350,33 @@ fn a_synthetic_five_hundred_entry_history_survives_migration_trimming_and_the_wa
     assert_eq!(old_reader.snippet_tombstones.len(), 1);
     assert_eq!(serde_json::to_value(&old_reader.items).expect("items"), serde_json::to_value(&trimmed.items).expect("items"));
 }
+
+const FROZEN_V3: &str = r##"{"version":3,"settings":{"enabled":true,"captureImages":true,"maxItems":120,"shortcut":"Ctrl+Shift+W","retentionDays":30,"secrets":"mask","excludedApps":["keepass.exe"],"aiPrompts":[{"id":"p1","title":"Mail","prompt":"Make it formal"}]},"items":[
+{"id":"1800000000300-aaaaaaaaaaaa","kind":"text","hash":"aaaaaaaaaaaa1111","createdAt":1800000000300,"copiedAt":1800000000300,"favorite":true,"note":"keep","preview":"hello","text":"hello world","pinKey":"K","pinOrder":0,"tags":["work"],"updatedAt":"0000018000000003-0000-devA","deviceId":"devA"},
+{"id":"1800000000200-bbbbbbbbbbbb","kind":"image","hash":"bbbbbbbbbbbb2222","createdAt":1800000000200,"copiedAt":1800000000200,"favorite":false,"note":"","preview":"image","text":null,"image":{"width":10,"height":20,"byteSize":3,"originalPath":"clipboard-images/b.png","thumbnailPath":"clipboard-images/b-thumb.png","thumbnailDataUrl":null},"ocrText":"scanned"},
+{"id":"1800000000100-cccccccccccc","kind":"files","hash":"cccccccccccc3333","createdAt":1800000000100,"copiedAt":1800000000100,"favorite":false,"note":"","preview":"2 files","text":null,"image":null,"files":["C:/a.txt","C:/b.txt"],"source":{"path":"C:/app.exe","name":"app"},"masked":false}
+],"snippets":[{"id":"1800000000000-snippet0","title":"sig","text":"Regards"}],"snippetTombstones":[],"favoriteTombstones":[]}"##;
+
+#[test]
+fn a_frozen_v3_history_reads_survives_one_edit_and_every_other_field_stays() {
+    let dir = dir("frozen");
+    let json = dir.0.join("clipboard-history.json");
+    fs::write(&json, FROZEN_V3).expect("frozen json");
+    let before = as_value(&open(&json, T0).history);
+    let mut opened = open(&json, T0 + 1);
+    assert!(is_sqlite(&opened.sink));
+    assert_eq!(ids(&opened.history), ["1800000000300-aaaaaaaaaaaa", "1800000000200-bbbbbbbbbbbb", "1800000000100-cccccccccccc"]);
+    assert_eq!(opened.history.items[0].pin_key.as_deref(), Some("K"));
+    assert_eq!(opened.history.items[1].ocr_text.as_deref(), Some("scanned"));
+    assert_eq!(opened.history.items[2].files.as_ref().map(Vec::len), Some(2));
+    assert_eq!(opened.history.snippets.len(), 1);
+    assert_eq!(opened.history.settings.excluded_apps, ["keepass.exe"]);
+    opened.history.items[1].note = "edited".into();
+    let edited = opened.history.clone();
+    opened.sink.write(&edited).expect("write");
+    drop(opened);
+    let after = as_value(&open(&json, T0 + 2).history);
+    let mut expected = before.clone();
+    expected["items"][1]["note"] = serde_json::json!("edited");
+    assert_eq!(after, expected);
+}

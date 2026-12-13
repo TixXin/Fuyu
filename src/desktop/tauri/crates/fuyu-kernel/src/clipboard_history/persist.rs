@@ -7,16 +7,16 @@ use std::{
 
 use super::store::{open::Sink, PersistedClipboardHistory};
 
-pub(super) const PERSIST_DEBOUNCE: Duration = Duration::from_millis(200);
+pub const PERSIST_DEBOUNCE: Duration = Duration::from_millis(200);
 
-pub(super) fn serialize_compact(history: &PersistedClipboardHistory) -> Result<Vec<u8>, String> {
+pub fn serialize_compact(history: &PersistedClipboardHistory) -> Result<Vec<u8>, String> {
     serde_json::to_vec(history)
         .map_err(|error| format!("Failed to serialize clipboard history: {error}"))
 }
 
-pub(super) fn write_history(path: &Path, history: &PersistedClipboardHistory) -> Result<(), String> {
+pub fn write_history(path: &Path, history: &PersistedClipboardHistory) -> Result<(), String> {
     let bytes = serialize_compact(history)?;
-    crate::fs_write::replace_file(path, &bytes)
+    fuyu_base::fs_write::replace_file(path, &bytes)
         .map_err(|error| format!("Failed to write clipboard history: {error}"))
 }
 
@@ -49,13 +49,13 @@ impl Drop for ExitGuard {
     }
 }
 
-pub(super) struct HistoryWriter {
+pub struct HistoryWriter {
     shared: Arc<Shared>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl HistoryWriter {
-    pub(super) fn new(path: PathBuf, debounce: Duration) -> Self {
+    pub fn new(path: PathBuf, debounce: Duration) -> Self {
         Self {
             shared: Arc::new(Shared {
                 sink: Mutex::new(Sink::json(path)),
@@ -67,7 +67,7 @@ impl HistoryWriter {
         }
     }
 
-    pub(super) fn schedule(&self, history: PersistedClipboardHistory) -> Result<(), String> {
+    pub fn schedule(&self, history: PersistedClipboardHistory) -> Result<(), String> {
         let mut worker = self.worker.lock().unwrap_or_else(PoisonError::into_inner);
         let mut queue = self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
         if queue.closed {
@@ -103,16 +103,16 @@ impl HistoryWriter {
         self.shared.sink.lock().unwrap_or_else(PoisonError::into_inner).write(history)
     }
 
-    pub(super) fn use_sink(&self, sink: Sink) {
+    pub fn use_sink(&self, sink: Sink) {
         *self.shared.sink.lock().unwrap_or_else(PoisonError::into_inner) = sink;
     }
 
-    pub(super) fn checkpoint(&self) -> Result<(), String> {
+    pub fn checkpoint(&self) -> Result<(), String> {
         self.flush()?;
         self.shared.sink.lock().unwrap_or_else(PoisonError::into_inner).checkpoint()
     }
 
-    pub(super) fn flush(&self) -> Result<(), String> {
+    pub fn flush(&self) -> Result<(), String> {
         let mut queue = self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
         let target = queue.queued_seq;
         if target == 0 {
@@ -131,7 +131,7 @@ impl HistoryWriter {
         }
     }
 
-    pub(super) fn shutdown(&self) {
+    pub fn shutdown(&self) {
         let handle = {
             let mut worker = self.worker.lock().unwrap_or_else(PoisonError::into_inner);
             let mut queue = self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner);

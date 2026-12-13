@@ -8,23 +8,23 @@ use super::backup::{self, Backup, Recorded};
 use super::sqlite::{self, Writer};
 use super::{normalized_history, parse_history, HistoryStorage, PersistedClipboardHistory, StorageNotice};
 
-pub(crate) const DB_FILE: &str = "clipboard-history.db";
+pub const DB_FILE: &str = "clipboard-history.db";
 const SIDE_FILES: [&str; 3] = ["", "-wal", "-shm"];
 
-pub(in crate::clipboard_history) enum Sink {
+pub enum Sink {
     Json { path: PathBuf, migrate: bool },
     Sqlite(Box<SqliteSink>),
 }
 
-pub(in crate::clipboard_history) struct SqliteSink {
+pub struct SqliteSink {
     json_path: PathBuf,
     writer: Writer,
     backup: Option<Backup>,
 }
 
-pub(in crate::clipboard_history) struct Opened {
-    pub(in crate::clipboard_history) history: PersistedClipboardHistory,
-    pub(in crate::clipboard_history) sink: Sink,
+pub struct Opened {
+    pub history: PersistedClipboardHistory,
+    pub sink: Sink,
 }
 
 fn db_path(json_path: &Path) -> PathBuf {
@@ -138,7 +138,7 @@ fn reconcile(conn: &Connection, json_path: &Path, history: &mut PersistedClipboa
     Ok(changed)
 }
 
-pub(in crate::clipboard_history) fn open_history(json_path: &Path, now: i64) -> Opened {
+pub fn open_history(json_path: &Path, now: i64) -> Opened {
     let db = db_path(json_path);
     let _ = fs::remove_file(tmp_path(json_path));
     let mut notice = None;
@@ -196,11 +196,11 @@ pub(in crate::clipboard_history) fn open_history(json_path: &Path, now: i64) -> 
 }
 
 impl Sink {
-    pub(in crate::clipboard_history) fn json(path: PathBuf) -> Self {
+    pub fn json(path: PathBuf) -> Self {
         json_sink(&path, false)
     }
 
-    pub(in crate::clipboard_history) fn write(&mut self, history: &PersistedClipboardHistory) -> Result<(), String> {
+    pub fn write(&mut self, history: &PersistedClipboardHistory) -> Result<(), String> {
         match self {
             Sink::Json { path, migrate: wants } => {
                 crate::clipboard_history::persist::write_history(path, history)?;
@@ -232,7 +232,7 @@ impl Sink {
         }
     }
 
-    pub(in crate::clipboard_history) fn checkpoint(&self) -> Result<(), String> {
+    pub fn checkpoint(&self) -> Result<(), String> {
         match self {
             Sink::Sqlite(sink) => sqlite::checkpoint(sink.writer.conn()),
             Sink::Json { .. } => Ok(()),

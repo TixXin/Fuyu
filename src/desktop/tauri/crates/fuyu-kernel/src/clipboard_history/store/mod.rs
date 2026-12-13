@@ -5,50 +5,50 @@ use std::{collections::HashSet, io::Cursor, path::Path};
 
 use super::{ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardHistorySettings};
 
-pub(super) const HISTORY_FILE_NAME: &str = "clipboard-history.json";
+pub const HISTORY_FILE_NAME: &str = "clipboard-history.json";
 
-pub(super) const HISTORY_VERSION: u32 = 3;
+pub const HISTORY_VERSION: u32 = 3;
 
-pub(super) const IMAGE_DIRECTORY_NAME: &str = "clipboard-images";
+pub const IMAGE_DIRECTORY_NAME: &str = "clipboard-images";
 
-pub(super) const MAX_IMAGE_PNG_BYTES: usize = 10 * 1024 * 1024;
+pub const MAX_IMAGE_PNG_BYTES: usize = 10 * 1024 * 1024;
 
 const THUMBNAIL_MAX_SIDE: u32 = 128;
 
 mod backup;
-pub(super) mod open;
+pub mod open;
 mod sqlite;
 #[cfg(test)]
 mod sqlite_tests;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct PersistedClipboardHistory {
+pub struct PersistedClipboardHistory {
     #[serde(default)]
-    pub(super) version: u32,
-    pub(super) settings: ClipboardHistorySettings,
-    pub(super) items: Vec<ClipboardHistoryItem>,
+    pub version: u32,
+    pub settings: ClipboardHistorySettings,
+    pub items: Vec<ClipboardHistoryItem>,
     #[serde(default)]
-    pub(super) snippets: Vec<super::snippets::ClipboardSnippet>,
+    pub snippets: Vec<super::snippets::ClipboardSnippet>,
     #[serde(default)]
-    pub(super) snippet_tombstones: Vec<crate::sync::Tombstone>,
+    pub snippet_tombstones: Vec<crate::sync::Tombstone>,
     #[serde(default)]
-    pub(super) favorite_tombstones: Vec<crate::sync::Tombstone>,
+    pub favorite_tombstones: Vec<crate::sync::Tombstone>,
     #[serde(skip)]
-    pub(super) storage_notice: Option<StorageNotice>,
+    pub storage_notice: Option<StorageNotice>,
 }
 
-pub(crate) use fuyu_kernel::clipboard_history::settings::HistoryStorage;
+pub use super::settings::HistoryStorage;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct StorageNotice {
-    pub(super) broken_file: String,
-    pub(super) restored: usize,
-    pub(super) at: i64,
+pub struct StorageNotice {
+    pub broken_file: String,
+    pub restored: usize,
+    pub at: i64,
 }
 
-pub(super) fn referenced_image_names(items: &[ClipboardHistoryItem]) -> HashSet<String> {
+pub fn referenced_image_names(items: &[ClipboardHistoryItem]) -> HashSet<String> {
     let file_name = |path: &str| Path::new(path).file_name().map(|name| name.to_string_lossy().to_lowercase());
     items
         .iter()
@@ -58,7 +58,7 @@ pub(super) fn referenced_image_names(items: &[ClipboardHistoryItem]) -> HashSet<
         .collect()
 }
 
-pub(super) fn strip_disk_backed_thumbnails(items: &mut [ClipboardHistoryItem]) {
+pub fn strip_disk_backed_thumbnails(items: &mut [ClipboardHistoryItem]) {
     for item in items {
         let Some(image) = item.image.as_mut() else {
             continue;
@@ -72,11 +72,11 @@ pub(super) fn strip_disk_backed_thumbnails(items: &mut [ClipboardHistoryItem]) {
     }
 }
 
-pub(super) fn item_with_protocol_thumbnail(item: &ClipboardHistoryItem) -> ClipboardHistoryItem {
+pub fn item_with_protocol_thumbnail(item: &ClipboardHistoryItem) -> ClipboardHistoryItem {
     let mut clone = item.clone();
     if let Some(image) = clone.image.as_mut() {
         if image.thumbnail_data_url.is_none() && !image.thumbnail_path.is_empty() {
-            image.thumbnail_data_url = Some(super::image_protocol::thumbnail_url(&clone.id, &clone.hash));
+            image.thumbnail_data_url = Some(super::image_url::thumbnail_url(&clone.id, &clone.hash));
         }
     }
     clone.missing = clone.files.as_ref().is_some_and(|files| !files.is_empty() && files.iter().all(|path| file_gone(path)));
@@ -88,18 +88,18 @@ fn file_gone(path: &str) -> bool {
     !remote && !Path::new(path).exists()
 }
 
-pub(super) fn migrate_settings(version: u32, mut settings: ClipboardHistorySettings) -> ClipboardHistorySettings {
+pub fn migrate_settings(version: u32, mut settings: ClipboardHistorySettings) -> ClipboardHistorySettings {
     if version < HISTORY_VERSION {
         settings.hide_from_capture = false;
     }
     settings.normalized()
 }
 
-pub(super) fn parse_history(content: &str) -> Option<PersistedClipboardHistory> {
+pub fn parse_history(content: &str) -> Option<PersistedClipboardHistory> {
     serde_json::from_str::<PersistedClipboardHistory>(content).ok().map(normalized_history)
 }
 
-pub(super) fn normalized_history(mut history: PersistedClipboardHistory) -> PersistedClipboardHistory {
+pub fn normalized_history(mut history: PersistedClipboardHistory) -> PersistedClipboardHistory {
     history.settings = migrate_settings(history.version, history.settings);
     history.version = HISTORY_VERSION;
     history.items.retain(|item| match item.kind {
@@ -118,11 +118,11 @@ pub(super) fn normalized_history(mut history: PersistedClipboardHistory) -> Pers
 }
 
 #[cfg(test)]
-pub(super) fn load_history(history_path: &Path) -> PersistedClipboardHistory {
+pub fn load_history(history_path: &Path) -> PersistedClipboardHistory {
     std::fs::read_to_string(history_path).ok().and_then(|content| parse_history(&content)).unwrap_or_default()
 }
 
-pub(super) fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
+pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
     let mut bytes = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(image.clone())
         .write_to(&mut bytes, ImageFormat::Png)
@@ -130,7 +130,7 @@ pub(super) fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
     Ok(bytes.into_inner())
 }
 
-pub(super) fn make_thumbnail(image: &RgbaImage) -> RgbaImage {
+pub fn make_thumbnail(image: &RgbaImage) -> RgbaImage {
     let width = image.width().max(1);
     let height = image.height().max(1);
     let scale = (THUMBNAIL_MAX_SIDE as f32 / width.max(height) as f32).min(1.0);
@@ -145,12 +145,12 @@ pub(super) fn make_thumbnail(image: &RgbaImage) -> RgbaImage {
     )
 }
 
-pub(super) fn hash_bytes(bytes: &[u8]) -> String {
+pub fn hash_bytes(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(super) fn preview_text(text: &str) -> String {
+pub fn preview_text(text: &str) -> String {
     const PREVIEW_LIMIT: usize = 140;
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
 
@@ -163,7 +163,7 @@ pub(super) fn preview_text(text: &str) -> String {
     preview
 }
 
-pub(super) fn create_item_id(timestamp: i64, hash: &str) -> String {
+pub fn create_item_id(timestamp: i64, hash: &str) -> String {
     let short_hash = hash.chars().take(12).collect::<String>();
     format!("{timestamp}-{short_hash}")
 }
@@ -171,7 +171,7 @@ pub(super) fn create_item_id(timestamp: i64, hash: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{item_with_protocol_thumbnail, load_history, strip_disk_backed_thumbnails, PersistedClipboardHistory, HISTORY_VERSION};
-    use crate::clipboard_history::{privacy::effective_capture_protection, ClipboardHistoryItem, ClipboardHistorySettings};
+    use crate::clipboard_history::{ClipboardHistoryItem, ClipboardHistorySettings};
 
     #[test]
     fn capture_hiding_defaults_to_off_migrates_old_history_and_yields_to_recording_mode() {
@@ -191,11 +191,6 @@ mod tests {
         std::fs::write(&v3, serde_json::to_string(&saved_v3).expect("json")).expect("v3");
         assert!(load_history(&v3).settings.hide_from_capture);
         let _ = std::fs::remove_dir_all(&dir);
-
-        assert!(!effective_capture_protection(false, false, false));
-        assert!(effective_capture_protection(true, false, false));
-        assert!(effective_capture_protection(false, true, false));
-        assert!(!effective_capture_protection(true, false, true));
     }
 
     #[test]

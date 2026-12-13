@@ -1,6 +1,7 @@
+pub(crate) use fuyu_kernel::clipboard_history::image_url::SCHEME;
+#[cfg(test)]
+use fuyu_kernel::clipboard_history::image_url::thumbnail_url_for_os;
 use tauri::http::{header, Request, Response, StatusCode};
-
-pub(crate) const SCHEME: &str = "fuyu-clip";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Asset {
@@ -19,38 +20,6 @@ pub(super) fn parse_path(path: &str) -> Option<(String, Asset)> {
         return None;
     }
     Some((id, asset))
-}
-
-fn percent_encode(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for &byte in value.as_bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push('%');
-            out.push_str(&format!("{byte:02X}"));
-        }
-    }
-    out
-}
-
-pub(super) fn thumbnail_url_for_os(id: &str, hash: &str, windows: bool) -> String {
-    let encoded = percent_encode(id);
-    let version: String = hash.chars().take(16).collect();
-    let query = if version.is_empty() {
-        String::new()
-    } else {
-        format!("?v={}", percent_encode(&version))
-    };
-    if windows {
-        format!("http://{SCHEME}.localhost/{encoded}/thumb{query}")
-    } else {
-        format!("{SCHEME}://localhost/{encoded}/thumb{query}")
-    }
-}
-
-pub(super) fn thumbnail_url(id: &str, hash: &str) -> String {
-    thumbnail_url_for_os(id, hash, cfg!(windows))
 }
 
 fn percent_decode(value: &str) -> Option<String> {
