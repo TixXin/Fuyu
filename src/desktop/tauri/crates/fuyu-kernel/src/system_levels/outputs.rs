@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum AudioOutputKind {
     Bluetooth,
@@ -14,7 +14,7 @@ pub enum AudioOutputKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AudioOutputDevice {
     pub id: String,
@@ -59,7 +59,7 @@ fn looks_like_headphones(lower_name: &str) -> bool {
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(super) fn classify_windows_output(
+pub fn classify_windows_output(
     form_factor: u32,
     enumerator: &str,
     name: &str,
@@ -91,7 +91,7 @@ pub(super) fn classify_windows_output(
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(super) fn classify_macos_output(
+pub fn classify_macos_output(
     transport_code: u32,
     has_input: bool,
     name: &str,
@@ -136,7 +136,7 @@ pub(super) fn classify_macos_output(
     AudioOutputKind::Other
 }
 
-pub(super) fn sort_outputs(devices: &mut [AudioOutputDevice]) {
+pub fn sort_outputs(devices: &mut [AudioOutputDevice]) {
     devices.sort_by(|left, right| {
         right
             .is_default

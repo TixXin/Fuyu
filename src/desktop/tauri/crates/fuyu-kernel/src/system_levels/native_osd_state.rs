@@ -5,16 +5,16 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::fs_write::replace_file;
+use fuyu_base::fs_write::replace_file;
 
-pub(crate) const CLASSIC_OSD_CLASS: &str = "NativeHWNDHost";
+pub const CLASSIC_OSD_CLASS: &str = "NativeHWNDHost";
 #[cfg(windows)]
-pub(crate) const CLASSIC_OSD_CHILD_CLASS: &str = "DirectUIHWND";
-pub(crate) const XAML_OSD_CLASS: &str = "XamlExplorerHostIslandWindow";
+pub const CLASSIC_OSD_CHILD_CLASS: &str = "DirectUIHWND";
+pub const XAML_OSD_CLASS: &str = "XamlExplorerHostIslandWindow";
 #[cfg(windows)]
-pub(crate) const XAML_BRIDGE_CHILD_CLASS: &str = "Windows.UI.Composition.DesktopWindowContentBridge";
+pub const XAML_BRIDGE_CHILD_CLASS: &str = "Windows.UI.Composition.DesktopWindowContentBridge";
 #[cfg(windows)]
-pub(crate) const STATE_FILE_NAME: &str = "native-osd-state.json";
+pub const STATE_FILE_NAME: &str = "native-osd-state.json";
 
 const MAX_CLASSIC_WIDTH: i32 = 640;
 const MAX_CLASSIC_HEIGHT: i32 = 480;
@@ -25,13 +25,13 @@ const MAX_XAML_HEIGHT: i32 = 260;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum OsdWindowKind {
+pub enum OsdWindowKind {
     ClassicNativeHost,
     XamlExplorerIsland,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct OsdWindowCandidate {
+pub struct OsdWindowCandidate {
     pub hwnd: isize,
     pub pid: u32,
     pub process_name: String,
@@ -48,7 +48,7 @@ pub(crate) struct OsdWindowCandidate {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct HiddenOsdRecord {
+pub struct HiddenOsdRecord {
     pub hwnd: isize,
     pub child_hwnd: Option<isize>,
     pub kind: OsdWindowKind,
@@ -59,12 +59,12 @@ pub(crate) struct HiddenOsdRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PersistedOsdState {
+pub struct PersistedOsdState {
     pub active: bool,
     pub records: Vec<HiddenOsdRecord>,
 }
 
-pub(crate) trait OsdBackend {
+pub trait OsdBackend {
     fn find_osd_windows(&self) -> Vec<OsdWindowCandidate>;
     fn hide_window(&self, record: &HiddenOsdRecord) -> bool;
     fn verify_window(&self, record: &HiddenOsdRecord) -> bool;
@@ -72,7 +72,7 @@ pub(crate) trait OsdBackend {
     fn restore_orphaned_classic_children(&self);
 }
 
-pub(crate) fn is_osd_host_process(process_name: &str) -> bool {
+pub fn is_osd_host_process(process_name: &str) -> bool {
     let base = process_name
         .rsplit(['\\', '/'])
         .next()
@@ -81,7 +81,7 @@ pub(crate) fn is_osd_host_process(process_name: &str) -> bool {
     base.eq_ignore_ascii_case("explorer.exe") || base.eq_ignore_ascii_case("shellexperiencehost.exe")
 }
 
-pub(crate) fn classify_osd_window(candidate: &OsdWindowCandidate) -> Option<OsdWindowKind> {
+pub fn classify_osd_window(candidate: &OsdWindowCandidate) -> Option<OsdWindowKind> {
     if candidate.hwnd == 0 || candidate.pid == 0 || !is_osd_host_process(&candidate.process_name) {
         return None;
     }
@@ -118,7 +118,7 @@ pub(crate) fn classify_osd_window(candidate: &OsdWindowCandidate) -> Option<OsdW
     None
 }
 
-pub(crate) fn record_from_candidate(candidate: &OsdWindowCandidate) -> Option<HiddenOsdRecord> {
+pub fn record_from_candidate(candidate: &OsdWindowCandidate) -> Option<HiddenOsdRecord> {
     let kind = classify_osd_window(candidate)?;
     let child_hwnd = match kind {
         OsdWindowKind::ClassicNativeHost => candidate.direct_ui_child,
@@ -139,7 +139,7 @@ pub(crate) fn record_from_candidate(candidate: &OsdWindowCandidate) -> Option<Hi
     })
 }
 
-pub(crate) struct NativeOsdController<B: OsdBackend> {
+pub struct NativeOsdController<B: OsdBackend> {
     backend: B,
     state_path: Option<PathBuf>,
     enabled: bool,
@@ -147,7 +147,7 @@ pub(crate) struct NativeOsdController<B: OsdBackend> {
 }
 
 impl<B: OsdBackend> NativeOsdController<B> {
-    pub(crate) fn new(backend: B, state_path: Option<PathBuf>) -> Self {
+    pub fn new(backend: B, state_path: Option<PathBuf>) -> Self {
         Self {
             backend,
             state_path,
@@ -156,11 +156,11 @@ impl<B: OsdBackend> NativeOsdController<B> {
         }
     }
 
-    pub(crate) fn is_enabled(&self) -> bool {
+    pub fn is_enabled(&self) -> bool {
         self.enabled
     }
 
-    pub(crate) fn recover_from_disk(&mut self) -> usize {
+    pub fn recover_from_disk(&mut self) -> usize {
         let Some(path) = self.state_path.clone() else {
             return 0;
         };
@@ -183,7 +183,7 @@ impl<B: OsdBackend> NativeOsdController<B> {
         restored
     }
 
-    pub(crate) fn set_enabled(&mut self, enabled: bool) -> bool {
+    pub fn set_enabled(&mut self, enabled: bool) -> bool {
         if self.enabled == enabled {
             return false;
         }
@@ -197,7 +197,7 @@ impl<B: OsdBackend> NativeOsdController<B> {
         true
     }
 
-    pub(crate) fn suppress_visible_now(&mut self) -> usize {
+    pub fn suppress_visible_now(&mut self) -> usize {
         if !self.enabled {
             return 0;
         }
@@ -211,7 +211,7 @@ impl<B: OsdBackend> NativeOsdController<B> {
         count
     }
 
-    pub(crate) fn suppress_candidate(&mut self, candidate: &OsdWindowCandidate) -> bool {
+    pub fn suppress_candidate(&mut self, candidate: &OsdWindowCandidate) -> bool {
         if !self.enabled {
             return false;
         }
@@ -228,7 +228,7 @@ impl<B: OsdBackend> NativeOsdController<B> {
         true
     }
 
-    pub(crate) fn restore_all(&mut self) -> usize {
+    pub fn restore_all(&mut self) -> usize {
         self.enabled = false;
         let records = std::mem::take(&mut self.records);
         let mut restored = 0;

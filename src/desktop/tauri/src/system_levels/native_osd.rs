@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::{home_dir::fuyu_home, win32::native_osd as win32_osd};
 
-use super::native_osd_state::{
+use fuyu_kernel::system_levels::native_osd_state::{
     is_osd_host_process, HiddenOsdRecord, NativeOsdController, OsdBackend, OsdWindowCandidate,
     CLASSIC_OSD_CHILD_CLASS, CLASSIC_OSD_CLASS, STATE_FILE_NAME, XAML_BRIDGE_CHILD_CLASS,
     XAML_OSD_CLASS,

@@ -3,7 +3,7 @@ use std::sync::{
     Arc,
 };
 
-use crate::macos::{
+use fuyu_platform::macos::{
     audio::{self, DefaultOutputSubscription, VolumeSubscription},
     audio_devices,
     brightness::{self, BuiltinBrightness},
@@ -11,24 +11,24 @@ use crate::macos::{
 
 use super::outputs::{classify_macos_output, sort_outputs, AudioOutputDevice};
 
-pub(super) struct AudioThread {
+pub struct AudioThread {
     seen_epoch: u64,
     epoch: Option<Arc<AtomicU64>>,
     _subscription: Option<DefaultOutputSubscription>,
 }
 
-pub(super) struct OutputVolume {
+pub struct OutputVolume {
     device: u32,
     subscription: Option<VolumeSubscription>,
 }
 
 impl OutputVolume {
-    pub(super) fn is_subscribed(&self) -> bool {
+    pub fn is_subscribed(&self) -> bool {
         self.subscription.is_some()
     }
 }
 
-pub(super) fn start_thread() -> Option<AudioThread> {
+pub fn start_thread() -> Option<AudioThread> {
     let (subscription, epoch) = match audio::subscribe_default_output() {
         Some((sub, ep)) => (Some(sub), Some(ep)),
         None => (None, None),
@@ -36,7 +36,7 @@ pub(super) fn start_thread() -> Option<AudioThread> {
     Some(AudioThread { seen_epoch: 0, epoch, _subscription: subscription })
 }
 
-pub(super) fn should_reopen_volume(
+pub fn should_reopen_volume(
     thread: &mut AudioThread,
     has_volume: bool,
     fallback_due: bool,
@@ -52,12 +52,12 @@ pub(super) fn should_reopen_volume(
     !has_volume || fallback_due
 }
 
-pub(super) fn volume_reading(device: &OutputVolume) -> Option<(u32, bool)> {
+pub fn volume_reading(device: &OutputVolume) -> Option<(u32, bool)> {
     let level = audio::volume(device.device)?.clamp(0.0, 1.0);
     Some(((level * 100.0).round() as u32, audio::muted(device.device)))
 }
 
-pub(super) fn open_volume<F>(_thread: &AudioThread, on_change: F) -> Option<OutputVolume>
+pub fn open_volume<F>(_thread: &AudioThread, on_change: F) -> Option<OutputVolume>
 where
     F: Fn(u32, bool) + Send + Sync + 'static,
 {
@@ -66,15 +66,15 @@ where
     Some(OutputVolume { device, subscription })
 }
 
-pub(super) fn open_brightness() -> Option<BuiltinBrightness> {
+pub fn open_brightness() -> Option<BuiltinBrightness> {
     brightness::open()
 }
 
-pub(super) fn brightness_percent(brightness: &BuiltinBrightness) -> Option<u32> {
+pub fn brightness_percent(brightness: &BuiltinBrightness) -> Option<u32> {
     brightness.level().map(|level| (level * 100.0).round() as u32)
 }
 
-pub(super) fn read_now() -> (Option<(u32, bool)>, Option<u32>, bool) {
+pub fn read_now() -> (Option<(u32, bool)>, Option<u32>, bool) {
     let volume = audio::default_output()
         .map(|device| OutputVolume { device, subscription: None })
         .as_ref()
@@ -84,23 +84,23 @@ pub(super) fn read_now() -> (Option<(u32, bool)>, Option<u32>, bool) {
     (volume, percent, percent.is_some() && brightness.as_ref().is_some_and(BuiltinBrightness::can_set))
 }
 
-pub(super) fn set_brightness_now(level: f32) -> bool {
+pub fn set_brightness_now(level: f32) -> bool {
     open_brightness().is_some_and(|brightness| brightness.set_level(level))
 }
 
-pub(super) fn set_volume_now(level: f32) -> bool {
+pub fn set_volume_now(level: f32) -> bool {
     audio::default_output().is_some_and(|device| audio::set_volume(device, level))
 }
 
-pub(super) fn set_muted_now(muted: bool) -> bool {
+pub fn set_muted_now(muted: bool) -> bool {
     audio::default_output().is_some_and(|device| audio::set_muted(device, muted))
 }
 
-pub(super) fn read_volume_now() -> Option<(u32, bool)> {
+pub fn read_volume_now() -> Option<(u32, bool)> {
     audio::default_output().map(|device| OutputVolume { device, subscription: None }).as_ref().and_then(volume_reading)
 }
 
-pub(super) fn list_outputs_now() -> Vec<AudioOutputDevice> {
+pub fn list_outputs_now() -> Vec<AudioOutputDevice> {
     let default_id = audio::default_output();
     let mut list: Vec<AudioOutputDevice> = audio_devices::output_details()
         .into_iter()
@@ -114,7 +114,7 @@ pub(super) fn list_outputs_now() -> Vec<AudioOutputDevice> {
     list
 }
 
-pub(super) fn set_default_output_now(id: &str) -> bool {
+pub fn set_default_output_now(id: &str) -> bool {
     audio_devices::set_default_output_by_uid(id)
 }
 
