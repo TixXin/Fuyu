@@ -1,11 +1,19 @@
 #![forbid(unsafe_code)]
 
+pub mod background;
 pub mod commands;
+pub mod computer_control;
 pub mod events;
 pub mod integration_health;
 pub mod locale;
+pub mod mcp_client;
+pub mod notice_pause;
+pub mod outlet;
+pub mod phone_push;
 pub mod reminders;
 pub mod runtime;
 pub mod settings;
+pub mod startup_trace;
 pub mod sync;
 pub mod todos;
+pub mod ui_language;

@@ -23,7 +23,7 @@ function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-export function useSystemMonitor(ctx: Context, watchPage = false) {
+export function useSystemMonitor(host: Context["host"], watchPage = false) {
   const locale = useSyncExternalStore(onLocaleChange, currentLocale);
   const viewerId = useId();
   const [state, setState] = useState<MonitorState>(initialState);
@@ -33,28 +33,28 @@ export function useSystemMonitor(ctx: Context, watchPage = false) {
     const take = (next: MonitorState) => {
       setState((prev) => (next.updatedAt >= prev.updatedAt ? next : prev));
     };
-    const off = ctx.host.on(TOPICS.state, take);
+    const off = host.on(TOPICS.state, take);
     if (watchPage) {
-      ctx.host
+      host
         .call<MonitorState>(METHODS.watchPage, { viewerId, active: true, locale: currentLocale() })
         .then(take, (reason: unknown) => setError(errorText(reason)));
     } else {
-      ctx.host
+      host
         .call<MonitorState>(METHODS.getState, { locale: currentLocale() })
         .then(take, (reason: unknown) => setError(errorText(reason)));
     }
     return () => {
       void off();
       if (watchPage) {
-        void ctx.host.call(METHODS.watchPage, { viewerId, active: false }).catch(() => {});
+        void host.call(METHODS.watchPage, { viewerId, active: false }).catch(() => {});
       }
     };
-  }, [ctx, viewerId, watchPage]);
+  }, [host, viewerId, watchPage]);
 
   const updateConfig = useCallback(
     (patch: Partial<MonitorConfig>) => {
       setError(null);
-      return ctx.host
+      return host
         .call<MonitorState>(METHODS.setConfig, { ...patch, locale: currentLocale() })
         .then((next) => {
           setState(next);
@@ -65,16 +65,16 @@ export function useSystemMonitor(ctx: Context, watchPage = false) {
           return null;
         });
     },
-    [ctx],
+    [host],
   );
 
   const refresh = useCallback(() => {
     setError(null);
-    ctx.host
+    host
       .call<MonitorState>(METHODS.refresh, { locale: currentLocale() })
       .then(setState)
       .catch((reason: unknown) => setError(errorText(reason)));
-  }, [ctx]);
+  }, [host]);
 
   return { state, locale, error, updateConfig, refresh };
 }

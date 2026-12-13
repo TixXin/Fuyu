@@ -23,8 +23,8 @@ use super::{
     wire::{decode_bytes, Entry, Reply, Request},
 };
 
-pub(crate) const STORE_DIR: &str = "sync-lan";
-pub(crate) const CACHE_DIR: &str = "sync-lan-cache";
+pub const STORE_DIR: &str = "sync-lan";
+pub const CACHE_DIR: &str = "sync-lan-cache";
 
 fn own_dir(me: &str) -> String {
     format!("{DEVICES_DIR}/{me}")
@@ -34,7 +34,7 @@ fn is_under(path: &str, dir: &str) -> bool {
     path == dir || path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'))
 }
 
-pub(crate) struct LanBackend {
+pub struct LanBackend {
     me: String,
     own_root: PathBuf,
     cache_root: PathBuf,
@@ -45,7 +45,7 @@ pub(crate) struct LanBackend {
 }
 
 impl LanBackend {
-    pub(crate) fn new(home: &Path, me: &str, host: Option<Arc<Host>>) -> Self {
+    pub fn new(home: &Path, me: &str, host: Option<Arc<Host>>) -> Self {
         let (own_root, cache_root) = (home.join(STORE_DIR), home.join(CACHE_DIR));
         Self { me: me.to_string(), own: FolderBackend::new(own_root.clone()), cache: FolderBackend::new(cache_root.clone()), own_root, cache_root, host, wrote: AtomicBool::new(false) }
     }
@@ -58,11 +58,11 @@ impl LanBackend {
         self.host.as_ref().map(|host| host.peers().into_iter().map(|peer| peer.device_id).collect())
     }
 
-    pub(crate) fn wrote(&self) -> bool {
+    pub fn wrote(&self) -> bool {
         self.wrote.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn poke_peers(&self) {
+    pub fn poke_peers(&self) {
         let Some(host) = self.host.clone() else { return };
         let _ = thread::Builder::new().name("fuyu-lan-poke".into()).spawn(move || {
             for peer in host.peers() {
@@ -100,7 +100,7 @@ fn fetch(identity: &Identity, peer: &Peer, cache: &FolderBackend) -> Result<(), 
     Ok(())
 }
 
-pub(crate) fn forget_cache(home: &Path, device_id: &str) {
+pub fn forget_cache(home: &Path, device_id: &str) {
     if crate::sync::device::is_valid_id(device_id) {
         let _ = fs::remove_dir_all(own_dir(device_id).split('/').fold(home.join(CACHE_DIR), |full, part| full.join(part)));
     }
@@ -162,15 +162,23 @@ impl Backend for LanBackend {
     }
 }
 
-pub(crate) struct StoreServe {
+pub type ClipSink = Arc<dyn Fn(&Peer, serde_json::Value) -> Result<(), String> + Send + Sync>;
+
+pub struct StoreServe {
     me: String,
     own: FolderBackend,
     wake: Arc<dyn Fn() + Send + Sync>,
+    on_clip: ClipSink,
 }
 
 impl StoreServe {
-    pub(crate) fn new(home: &Path, me: &str, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
-        Self { me: me.to_string(), own: FolderBackend::new(home.join(STORE_DIR)), wake }
+    pub fn new(
+        home: &Path,
+        me: &str,
+        wake: Arc<dyn Fn() + Send + Sync>,
+        on_clip: ClipSink,
+    ) -> Self {
+        Self { me: me.to_string(), own: FolderBackend::new(home.join(STORE_DIR)), wake, on_clip }
     }
 }
 
@@ -191,7 +199,7 @@ impl Serve for StoreServe {
     }
 
     fn clip(&self, from: &Peer, item: serde_json::Value) -> Result<(), String> {
-        super::clip::receive(from, &item)
+        (self.on_clip)(from, item)
     }
 
     fn paired(&self, _peer: &Peer) {

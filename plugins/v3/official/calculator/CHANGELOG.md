@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.4
+
+- 岛上子组件改传 `ctx.host` 而非 Cordis `ctx` Proxy，避免 React 检查组件 props 时触发 `without inject` 报错。
+
+- Pass `ctx.host` instead of the Cordis `ctx` proxy as a React prop to island subcomponents so React prop inspection never triggers a `without inject` error.
+
 ## 1.3.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open"]`、`idleUnload: "15m"`）：仅在统一搜索计算、命令触发或打开岛页时唤醒，闲置后释放宿主内存。

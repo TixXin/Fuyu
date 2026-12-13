@@ -50,21 +50,21 @@ export function usePrefs(ctx: Context): PrefsApi {
   return { prefs, update, field, setField, setSettings };
 }
 
-export function useRates(ctx: Context, enabled = true) {
+export function useRates(host: Context["host"], enabled = true) {
   const [rates, setRates] = useState<RatesSnapshot>(EMPTY_RATES);
 
   useEffect(() => {
     if (!enabled) return;
-    const off = ctx.host.on(TOPICS.rates, (next: RatesSnapshot) => setRates(next));
-    ctx.host.call<RatesSnapshot>(METHODS.rates).then(setRates, () => {});
+    const off = host.on(TOPICS.rates, (next: RatesSnapshot) => setRates(next));
+    host.call<RatesSnapshot>(METHODS.rates).then(setRates, () => {});
     return () => {
       void off();
     };
-  }, [ctx, enabled]);
+  }, [host, enabled]);
 
   const refresh = useCallback(() => {
-    ctx.host.call<RatesSnapshot>(METHODS.refreshRates).then(setRates, () => {});
-  }, [ctx]);
+    host.call<RatesSnapshot>(METHODS.refreshRates).then(setRates, () => {});
+  }, [host]);
 
   return { rates, refresh };
 }

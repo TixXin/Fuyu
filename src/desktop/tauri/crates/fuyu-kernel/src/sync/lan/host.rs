@@ -12,7 +12,7 @@ use super::{
     wire::{reason, Entry},
 };
 
-pub(crate) trait Serve: Send + Sync {
+pub trait Serve: Send + Sync {
     fn list(&self, dir: &str) -> Result<Vec<Entry>, String>;
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>, String>;
     fn clip(&self, from: &Peer, item: serde_json::Value) -> Result<(), String>;
@@ -20,11 +20,11 @@ pub(crate) trait Serve: Send + Sync {
     fn poke(&self) {}
 }
 
-pub(crate) struct Host {
-    pub(crate) identity: Identity,
-    pub(crate) device_id: String,
-    pub(crate) name: String,
-    pub(crate) serve: Arc<dyn Serve>,
+pub struct Host {
+    pub identity: Identity,
+    pub device_id: String,
+    pub name: String,
+    pub serve: Arc<dyn Serve>,
     peers_dir: PathBuf,
     saved: Mutex<Saved>,
     pairing: Mutex<Option<Window>>,
@@ -32,9 +32,9 @@ pub(crate) struct Host {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Nearby {
-    pub(crate) name: String,
-    pub(crate) address: String,
+pub struct Nearby {
+    pub name: String,
+    pub address: String,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -42,7 +42,7 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Host {
-    pub(crate) fn new(identity: Identity, device_id: String, name: String, peers_dir: PathBuf, serve: Arc<dyn Serve>) -> Arc<Self> {
+    pub fn new(identity: Identity, device_id: String, name: String, peers_dir: PathBuf, serve: Arc<dyn Serve>) -> Arc<Self> {
         let saved = peers::load(&peers_dir);
         Arc::new(Self {
             identity,
@@ -67,23 +67,23 @@ impl Host {
         Ok(true)
     }
 
-    pub(crate) fn peers(&self) -> Vec<Peer> {
+    pub fn peers(&self) -> Vec<Peer> {
         locked(&self.saved).peers.clone()
     }
 
-    pub(crate) fn peer(&self, fingerprint: &str) -> Option<Peer> {
+    pub fn peer(&self, fingerprint: &str) -> Option<Peer> {
         locked(&self.saved).peers.iter().find(|peer| peer.fingerprint == fingerprint).cloned()
     }
 
-    pub(crate) fn clip_push(&self) -> bool {
+    pub fn clip_push(&self) -> bool {
         locked(&self.saved).clip_push
     }
 
-    pub(crate) fn set_clip_push(&self, on: bool) -> Result<(), String> {
+    pub fn set_clip_push(&self, on: bool) -> Result<(), String> {
         self.change(|saved| std::mem::replace(&mut saved.clip_push, on) != on).map(|_| ())
     }
 
-    pub(crate) fn add_peer(&self, peer: Peer) -> Result<(), String> {
+    pub fn add_peer(&self, peer: Peer) -> Result<(), String> {
         locked(&self.nearby).remove(&peer.device_id);
         self.change(|saved| {
             peers::upsert(&mut saved.peers, peer);
@@ -92,7 +92,7 @@ impl Host {
         .map(|_| ())
     }
 
-    pub(crate) fn remove_peer(&self, fingerprint: &str) -> Result<bool, String> {
+    pub fn remove_peer(&self, fingerprint: &str) -> Result<bool, String> {
         self.change(|saved| {
             let before = saved.peers.len();
             saved.peers.retain(|peer| peer.fingerprint != fingerprint);
@@ -100,7 +100,7 @@ impl Host {
         })
     }
 
-    pub(crate) fn remember_device(&self, device_id: &str, name: &str, address: &str) -> bool {
+    pub fn remember_device(&self, device_id: &str, name: &str, address: &str) -> bool {
         let fingerprint = locked(&self.saved).peers.iter().find(|peer| peer.device_id == device_id).map(|peer| peer.fingerprint.clone());
         let Some(fingerprint) = fingerprint else {
             locked(&self.nearby).insert(device_id.to_string(), Nearby { name: peers::clean_name(name), address: address.to_string() });
@@ -110,26 +110,26 @@ impl Host {
         true
     }
 
-    pub(crate) fn forget_nearby(&self, device_id: &str) {
+    pub fn forget_nearby(&self, device_id: &str) {
         locked(&self.nearby).remove(device_id);
     }
 
-    pub(crate) fn nearby(&self) -> Vec<(String, Nearby)> {
+    pub fn nearby(&self) -> Vec<(String, Nearby)> {
         locked(&self.nearby).iter().map(|(id, found)| (id.clone(), found.clone())).collect()
     }
 
-    pub(crate) fn open_pairing(&self, now: Instant) -> Result<(String, u64), String> {
+    pub fn open_pairing(&self, now: Instant) -> Result<(String, u64), String> {
         let window = Window::open(new_code()?, now);
         let shown = (window.code().to_string(), window.seconds_left(now));
         *locked(&self.pairing) = Some(window);
         Ok(shown)
     }
 
-    pub(crate) fn close_pairing(&self) {
+    pub fn close_pairing(&self) {
         *locked(&self.pairing) = None;
     }
 
-    pub(crate) fn pairing(&self, now: Instant) -> Option<(String, u64)> {
+    pub fn pairing(&self, now: Instant) -> Option<(String, u64)> {
         let mut slot = locked(&self.pairing);
         match slot.as_ref() {
             Some(window) if window.seconds_left(now) > 0 && !window.spent() => Some((window.code().to_string(), window.seconds_left(now))),
@@ -141,7 +141,7 @@ impl Host {
         }
     }
 
-    pub(crate) fn admit(&self, now: Instant) -> Result<String, &'static str> {
+    pub fn admit(&self, now: Instant) -> Result<String, &'static str> {
         match locked(&self.pairing).as_mut() {
             None => Err(reason::NOT_PAIRING),
             Some(window) => window.admit(now).map_err(|refusal| match refusal {
@@ -151,7 +151,7 @@ impl Host {
         }
     }
 
-    pub(crate) fn admits(&self, fingerprint: &str) -> bool {
+    pub fn admits(&self, fingerprint: &str) -> bool {
         locked(&self.saved).peers.iter().any(|peer| peer.fingerprint == fingerprint) || locked(&self.pairing).is_some()
     }
 }

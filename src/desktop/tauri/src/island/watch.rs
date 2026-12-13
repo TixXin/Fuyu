@@ -155,7 +155,7 @@ pub(super) fn start_window_watch(window: WebviewWindow, generation: u64) {
                     StartupFallbackAction::Clear => startup_fallback = None,
                     StartupFallbackAction::RevealNow => {
                         startup_fallback = None;
-                        let _ = super::show_island_without_focus(window.app_handle());
+                        let _ = super::show_window_without_focus(window.app_handle());
                     }
                 }
             }

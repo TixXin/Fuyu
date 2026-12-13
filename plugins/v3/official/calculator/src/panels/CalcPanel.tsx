@@ -22,7 +22,7 @@ function convert(query: Query, rates: Record<string, number>): number | null {
   return null;
 }
 
-export function CalcPanel({ api, ctx }: { api: PrefsApi; ctx: Context }) {
+export function CalcPanel({ api, host }: { api: PrefsApi; host: Context["host"] }) {
   const input = useRef<HTMLInputElement | null>(null);
   const [cursor, setCursor] = useState(-1);
   const expr = api.field("calc.expr");
@@ -30,7 +30,7 @@ export function CalcPanel({ api, ctx }: { api: PrefsApi; ctx: Context }) {
   const ansText = api.field("calc.ans");
   const vars: Record<string, number> = ansText && Number.isFinite(Number(ansText)) ? { ans: Number(ansText) } : {};
   const query = expr.trim() ? parseQuery(expr, vars) : null;
-  const { rates } = useRates(ctx, query?.from.kind === "currency");
+  const { rates } = useRates(host, query?.from.kind === "currency");
   const converted = query ? convert(query, rates.rates) : null;
   const value = !query && expr.trim() ? tryEvaluate(expr, vars) : null;
   const history = api.prefs.history;

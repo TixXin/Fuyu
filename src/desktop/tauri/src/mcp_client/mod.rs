@@ -1,29 +1,29 @@
 mod host;
-mod import;
-mod store;
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 
+pub use fuyu_kernel::mcp_client::{McpAuditEntry, McpImportResult, McpServerInput, McpServerView};
+use fuyu_kernel::mcp_client::{
+    import, Store, SystemVault, FILE_NAME, HOST_CHANGED_EVENT, VAULT_SERVICE,
+};
 use serde_json::json;
 use tauri::WebviewWindow;
 
-pub use import::McpImportResult;
-pub use store::{McpAuditEntry, McpServerInput, McpServerView};
-use store::Store;
-
-use crate::plugin_kernel::secrets::SystemVault;
 use crate::user_error::UserError;
-
-pub(crate) const HOST_CHANGED_EVENT: &str = "mcpClient.changed";
 
 static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
 
 fn store_path() -> std::path::PathBuf {
-    crate::home_dir::current().map(|home| home.join(store::FILE_NAME)).unwrap_or_else(|| std::env::temp_dir().join(store::FILE_NAME))
+    crate::home_dir::current()
+        .map(|home| home.join(FILE_NAME))
+        .unwrap_or_else(|| std::env::temp_dir().join(FILE_NAME))
 }
 
 pub(crate) fn with_store<T>(read: impl FnOnce(&mut Store) -> T) -> T {
-    let mut store = STORE.get_or_init(|| Mutex::new(Store::load(store_path()))).lock().unwrap_or_else(PoisonError::into_inner);
+    let mut store = STORE
+        .get_or_init(|| Mutex::new(Store::load_with_service(store_path(), crate::dev_lane::service(VAULT_SERVICE))))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     read(&mut store)
 }
 
@@ -76,7 +76,12 @@ pub async fn import_mcp_servers(window: WebviewWindow) -> Result<McpImportResult
 }
 
 #[tauri::command]
-pub async fn set_mcp_server_grant(window: WebviewWindow, plugin_id: String, server_id: String, granted: bool) -> Result<Vec<McpServerView>, UserError> {
+pub async fn set_mcp_server_grant(
+    window: WebviewWindow,
+    plugin_id: String,
+    server_id: String,
+    granted: bool,
+) -> Result<Vec<McpServerView>, UserError> {
     require_settings(&window)?;
     let views = with_store(|store| store.set_grant(plugin_id.trim(), &server_id, granted).map(|_| store.views()))?;
     changed();
@@ -114,6 +119,3 @@ macro_rules! tauri_commands {
 }
 
 pub(crate) use tauri_commands;
-
-#[cfg(test)]
-mod tests;

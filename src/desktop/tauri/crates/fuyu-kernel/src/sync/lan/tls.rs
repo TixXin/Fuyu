@@ -9,11 +9,11 @@ use std::sync::Arc;
 
 use super::identity::{fingerprint, Identity};
 
-pub(crate) type Pins = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+pub type Pins = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
-pub(crate) const SERVER_NAME: &str = "fuyu.local";
+pub const SERVER_NAME: &str = "fuyu.local";
 
-pub(crate) struct Pinned {
+pub struct Pinned {
     pins: Pins,
     provider: Arc<CryptoProvider>,
 }
@@ -98,7 +98,7 @@ fn failed(error: Error) -> String {
     format!("Could not set up the encrypted link: {error}")
 }
 
-pub(crate) fn server_config(identity: &Identity, pins: Pins) -> Result<Arc<ServerConfig>, String> {
+pub fn server_config(identity: &Identity, pins: Pins) -> Result<Arc<ServerConfig>, String> {
     let provider = provider();
     let verifier = Arc::new(Pinned { pins, provider: provider.clone() });
     let (certs, key) = chain(identity);
@@ -111,7 +111,7 @@ pub(crate) fn server_config(identity: &Identity, pins: Pins) -> Result<Arc<Serve
     Ok(Arc::new(config))
 }
 
-pub(crate) fn client_config(identity: &Identity, pins: Pins) -> Result<Arc<ClientConfig>, String> {
+pub fn client_config(identity: &Identity, pins: Pins) -> Result<Arc<ClientConfig>, String> {
     let provider = provider();
     let verifier = Arc::new(Pinned { pins, provider: provider.clone() });
     let (certs, key) = chain(identity);
@@ -125,6 +125,6 @@ pub(crate) fn client_config(identity: &Identity, pins: Pins) -> Result<Arc<Clien
     Ok(Arc::new(config))
 }
 
-pub(crate) fn peer_fingerprint(state: &CommonState) -> Option<String> {
+pub fn peer_fingerprint(state: &CommonState) -> Option<String> {
     state.peer_certificates()?.first().map(|cert| fingerprint(cert.as_ref()))
 }

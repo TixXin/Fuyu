@@ -153,6 +153,13 @@ export class DevConsole {
     try {
       inspector.open(port, LOOPBACK, false);
     } catch (error) {
+      if (error?.code === "ERR_INSPECTOR_NOT_AVAILABLE") {
+        throw refused(
+          "inspector-unavailable",
+          "the plugin host was started without --allow-inspector; restart the plugin host or Fuyu now that a dev plugin is registered, or launch Fuyu with FUYU_PLUGIN_INSPECT=1",
+          409,
+        );
+      }
       throw refused(error?.code ?? "inspect-failed", String(error?.message ?? error), 500);
     }
     const url = inspector.url();

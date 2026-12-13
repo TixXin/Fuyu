@@ -18,9 +18,9 @@ use super::{
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub(crate) struct Session {
+pub struct Session {
     tls: StreamOwned<ClientConnection, TcpStream>,
-    pub(crate) fingerprint: String,
+    pub fingerprint: String,
 }
 
 fn open(identity: &Identity, addr: SocketAddr, pins: Pins) -> io::Result<Session> {
@@ -36,20 +36,20 @@ fn open(identity: &Identity, addr: SocketAddr, pins: Pins) -> io::Result<Session
     Ok(Session { tls, fingerprint })
 }
 
-pub(crate) fn connect(identity: &Identity, addr: SocketAddr, expected: &str) -> io::Result<Session> {
+pub fn connect(identity: &Identity, addr: SocketAddr, expected: &str) -> io::Result<Session> {
     let expected = expected.to_string();
     open(identity, addr, Arc::new(move |fingerprint: &str| fingerprint == expected))
 }
 
 impl Session {
-    pub(crate) fn call(&mut self, request: &Request) -> io::Result<Reply> {
+    pub fn call(&mut self, request: &Request) -> io::Result<Reply> {
         write_frame(&mut self.tls, request)?;
         read_frame(&mut self.tls)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PairError {
+pub enum PairError {
     Unreachable(String),
     WrongCode,
     Refused(String),
@@ -68,7 +68,7 @@ fn broken(error: io::Error) -> PairError {
     PairError::Broken(error.to_string())
 }
 
-pub(crate) fn pair(host: &Host, addr: SocketAddr, code: &str) -> Result<Peer, PairError> {
+pub fn pair(host: &Host, addr: SocketAddr, code: &str) -> Result<Peer, PairError> {
     let mut session = open(&host.identity, addr, Arc::new(|_: &str| true)).map_err(|error| PairError::Unreachable(error.to_string()))?;
     let (exchange, outbound) = pairing::start(code);
     let start = Request::PairStart { device_id: host.device_id.clone(), name: host.name.clone(), spake: encode_bytes(&outbound) };

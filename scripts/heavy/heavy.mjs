@@ -7,7 +7,7 @@ import { targetDir, TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 import { backgroundBuildEnv } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
-import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, queueDir, slotCount } from "./queue.mjs";
+import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, queueDir, slotCount, targetRootOf } from "./queue.mjs";
 import { configFile, isTestCommand, LOCAL_TESTS_ENV, remoteConfig, runRemote } from "./remote.mjs";
 import { classifyJob, evaluateHybridRoute, hostBudget, tryClaimMacLightSlot, wrapWithTaskpolicy } from "./resources.mjs";
 
@@ -162,6 +162,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     release = acquire({
       label,
       lane: lane ?? laneOf(command, jobEnv),
+      targetRoot: targetRootOf(command, jobEnv),
       dir: queueDir(jobEnv),
       slots: slotCount(jobEnv),
       budget: useWeighted ? hostBudget({ env: jobEnv }) : null,

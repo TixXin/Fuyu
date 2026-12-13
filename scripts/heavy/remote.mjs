@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { alive, queueDir, sleepSync } from "./queue.mjs";
 import { classifyJob, DEFAULT_LIGHT_WORKTREES } from "./resources.mjs";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
+import { sshOptions } from "./ssh-options.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
@@ -21,7 +22,7 @@ const HOST = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 const PATIENCE_MS = 30 * 60_000;
 const SHELL_TESTS = /(^|[\s;&|(`])(node(\s+--?[\w-]+(=\S+)?)*\s+--test\b|pnpm(\s+-[-\w]+(\s+(?!-)\S+)?)*\s+(run\s+)?(test|check|lint)(?=$|[\s;&|)])|(\S*[\\/])?tsc(?=$|[\s;&|)]))/;
 const TEST_SCRIPTS = /(^|[\s"'])(\S*[\\/])?scripts[\\/]regression[\\/](run-regression\.mjs\b|test-changed\.mjs\s+--plan\b)/;
-export const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"];
+export const SSH = sshOptions();
 
 export function remoteIdleTimeoutSec(env = process.env, read = (file) => readFileSync(file, "utf8")) {
   const fromEnv = env[IDLE_TIMEOUT_ENV]?.trim();

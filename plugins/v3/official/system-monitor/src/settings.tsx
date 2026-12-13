@@ -31,7 +31,7 @@ export default function apply(ctx: Context) {
 
   function SystemMonitorSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, locale, error, updateConfig, refresh } = useSystemMonitor(ctx, false);
+    const { state, locale, error, updateConfig, refresh } = useSystemMonitor(ctx.host, false);
     const copy = TEXT[locale];
     const { config, features, sample } = state;
     const [draft, setDraft] = useState<Draft>(() => draftOf(config));

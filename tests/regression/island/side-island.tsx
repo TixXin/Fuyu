@@ -1,4 +1,4 @@
-import { act, StrictMode, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { act, StrictMode, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -14,6 +14,8 @@ import type { MediaState } from "../../../src/desktop/ui/features/media/api";
 import type { MessagePreview } from "../../../src/desktop/ui/features/messages/messagePreview";
 import type { LevelChange } from "../../../src/desktop/ui/features/system-levels/api";
 import { useFixtureLines } from "../shared/islandLines";
+import { updatePluginNames } from "../../../src/desktop/ui/features/plugin-kernel/pluginNames";
+import "../../../src/desktop/ui/features/timer/TimerChip.css";
 import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 
 const FULL_DEVICES = { camera: ["会议"], microphone: [] };
@@ -47,6 +49,7 @@ type State = {
   tucked: boolean;
   full: boolean;
   gauges: number;
+  chip: string | null;
   cover: boolean;
   preview: MessagePreview | null;
   level: LevelChange | null;
@@ -71,12 +74,13 @@ registry.add("island.collapsed/v1", { id: "clocks-bar", opens: "clocks", compone
 registry.add("island.collapsed/v1", { id: "idle-bar", component: () => null }, "@someone/idle", { external: true });
 
 function Fixture() {
-  const [state, setState] = useState<State>({ side: "left", expanded: false, tucked: false, full: false, gauges: 0, cover: false, preview: null, level: null, height: null, lyric: false });
+  const [state, setState] = useState<State>({ side: "left", expanded: false, tucked: false, full: false, gauges: 0, chip: null, cover: false, preview: null, level: null, height: null, lyric: false });
   change = (next) => setState((current) => ({ ...current, ...next }));
   const qq = useQQNotifications(true);
   const wechat = useWeChatReminders(true);
   const qqMail = useMail(true);
-  const gauges = Array.from({ length: state.gauges }, (_, index) => ({ id: `gauge-${index}`, node: <span className="gauge-dot">{index}</span> }));
+  const gauges: { id: string; node: ReactNode }[] = Array.from({ length: state.gauges }, (_, index) => ({ id: `gauge-${index}`, node: <span className="gauge-dot">{index}</span> }));
+  if (state.chip) gauges.push({ id: "timer", node: <button type="button" className="timer-chip timer-chip--done"><svg width={11} height={11} /><span className="timer-chip__time">{state.chip}</span></button> });
   useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin: NO_PLUGIN_NOTIFICATIONS, preview: state.preview }, agents: state.full ? 3 : 0, status: { state: state.full ? "running" : "idle", label: "AI Agent" }, todoCount: state.full ? 5 : null, levelPopup: state.level, deviceUse: state.full ? FULL_DEVICES : NO_DEVICES, media: state.full ? PLAYING : MEDIA, sideCover: state.cover, lyricLine: state.lyric ? LYRIC : null, sideLyric: state.lyric, shelfCount: state.full ? 2 : null });
   return <div className="stage" style={{ "--collapsed-island-width": "340px", "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1, "--expanded-island-width": "560px", "--expanded-island-height": "306px", "--island-top-fillet-size": 8 } as CSSProperties}>
     <IslandShell
@@ -137,6 +141,10 @@ async function runChecks() {
     shell = island().getBoundingClientRect();
     check(items().join(",") === "agent,music,todo,device-camera,shelf,plugin-bar:clocks-bar", "图标从上到下按收起条的顺序排，插件的收起项排在最后");
     check(!items().includes("plugin-bar:idle-bar"), "插件收起项没内容时不占一行");
+    await act(async () => { updatePluginNames([{ id: PLUGIN, icon: "missing.png" }]); });
+    const pluginCell = '[data-side-item="plugin-bar:clocks-bar"]';
+    await waitFor(() => Boolean(document.querySelector(`${pluginCell} svg`)) && !document.querySelector(`${pluginCell} img`), "插件图标读不到时换成通用图标，不留破图");
+    check(true, "插件图标读不到时换成通用图标，不留破图");
     document.querySelector<HTMLElement>('[data-side-item="plugin-bar:clocks-bar"] button')!.click();
     check(last(opened) === "clocks", "点插件那行打开它登记的页面");
     for (const [sideItem, expectedPage] of [["agent", "agents"], ["music", "music"], ["todo", "todo"], ["shelf", "shelf"]] as const) {
@@ -166,6 +174,14 @@ async function runChecks() {
     check(more && /^\+\d+$/.test(more.textContent ?? ""), "放不下时最后一行是 +N");
     check(island().getBoundingClientRect().height <= 300, "竖向岛不超过 300 高");
     await set({ gauges: 0 });
+    for (const chip of ["00:00", "59:59", "1:00:00"]) {
+      await set({ chip });
+      const row = box('[data-side-item="timer"]');
+      const inner = box('[data-side-item="timer"] .timer-chip');
+      const time = box('[data-side-item="timer"] .timer-chip__time');
+      check(inner.left >= row.left && inner.right <= row.right && time.left >= inner.left && time.right <= inner.right && inner.height <= row.height, `计时 ${chip} 竖着放进 44 宽的侧边岛，不超出`);
+    }
+    await set({ chip: null });
 
     await set({ height: 320 });
     await settleTransitions();

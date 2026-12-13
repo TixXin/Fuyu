@@ -271,3 +271,39 @@ test("a host launched with --permission-audit and --allow-inspector opens the in
   assert.ok(parsed.seen > 0, "permission-audit channels still fire");
   assert.match(parsed.url, /^ws:\/\/127\.0\.0\.1:\d+\//);
 });
+
+test("inspect reports a clear restart hint when launched with --permission-audit without --allow-inspector", { skip: !HAS_PERMISSION_AUDIT && "this Node has no --permission-audit" }, async () => {
+  const made = workspace({});
+  cleanup.push(made.remove);
+  const probe = `
+    import { DevConsole } from ${JSON.stringify(new URL("../src/host/dev-console.mjs", import.meta.url).href)};
+    const consoleHost = new DevConsole({
+      dir: ${JSON.stringify(join(made.dir, "no-inspector"))},
+      devLog: { devIds: () => ["@ann/dev"], isDev: (id) => id === "@ann/dev" },
+      services: { root: {}, listening: new Map(), invoke: async () => null },
+    });
+    try {
+      consoleHost.inspect({ port: 0 });
+      console.log(JSON.stringify({ ok: true }));
+    } catch (error) {
+      console.log(JSON.stringify({ ok: false, code: error.code, status: error.status, message: error.message }));
+    }
+  `;
+  const result = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--permission-audit", "--input-type=module", "-e", probe], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.on("error", reject);
+    child.on("exit", (code) => resolve({ code, stdout, stderr }));
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /PERM0004/);
+  const parsed = JSON.parse(result.stdout.trim());
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.code, "inspector-unavailable");
+  assert.equal(parsed.status, 409);
+  assert.match(parsed.message, /--allow-inspector/);
+  assert.match(parsed.message, /FUYU_PLUGIN_INSPECT=1/);
+});

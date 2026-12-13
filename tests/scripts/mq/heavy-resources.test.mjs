@@ -184,3 +184,19 @@ test("heavy hybrid mode runs light tests locally on healthy Mac and routes to re
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("checks and single-package cargo jobs book less than a build of the whole workspace", () => {
+  const cost = (...command) => {
+    const { tier, cpu, ramGB } = classifyJob(command);
+    return [tier, cpu, ramGB];
+  };
+  const small = ["rust-check", 3, 3];
+  const full = ["rust-dev", 6, 4];
+  assert.deepEqual(cost("cargo", "check", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--tests"), small);
+  assert.deepEqual(cost("cargo", "test", "--manifest-path", "x/Cargo.toml", "-p", "fuyu-kernel", "sync"), small);
+  assert.deepEqual(cost("cargo", "+1.100.0", "check"), small);
+  assert.deepEqual(cost("cargo", "check", "--workspace", "--all-targets"), full);
+  assert.deepEqual(cost("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"), full);
+  assert.deepEqual(cost("cargo", "test", "--lib", "--", "-p"), full);
+  assert.equal(cost("cargo", "build", "-p", "fuyu-kernel", "--release")[0], "rust-release");
+});

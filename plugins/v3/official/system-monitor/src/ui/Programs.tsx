@@ -37,7 +37,7 @@ function OpenIcon() {
   );
 }
 
-function useProgramIcons(ctx: Context, names: readonly string[], enabled: boolean) {
+function useProgramIcons(host: Context["host"], names: readonly string[], enabled: boolean) {
   const [icons, setIcons] = useState<Record<string, string | null>>({});
   const asked = useRef(new Set<string>());
   const key = names.join("\n");
@@ -46,7 +46,7 @@ function useProgramIcons(ctx: Context, names: readonly string[], enabled: boolea
     const missing = key.split("\n").filter((name) => name && !asked.current.has(name));
     if (missing.length === 0) return;
     for (const name of missing) asked.current.add(name);
-    ctx.host
+    host
       .call<ProgramIcons>(METHODS.getProgramIcons, { names: missing })
       .then((result) => {
         if (result?.icons) setIcons((prev) => ({ ...prev, ...result.icons }));
@@ -54,7 +54,7 @@ function useProgramIcons(ctx: Context, names: readonly string[], enabled: boolea
       .catch(() => {
         for (const name of missing) asked.current.delete(name);
       });
-  }, [ctx, key, enabled]);
+  }, [host, key, enabled]);
   return icons;
 }
 
@@ -98,14 +98,14 @@ function Row({
 }
 
 export function Programs({
-  ctx,
+  host,
   sample,
   features,
   platform,
   locale,
   columns,
 }: {
-  ctx: Context;
+  host: Context["host"];
   sample: MonitorSample;
   features: MonitorFeatures;
   platform: Platform;
@@ -120,7 +120,7 @@ export function Programs({
   const programs = readingValue(sample.programs);
   const rows = programs ? (sortBy === "cpu" ? programs.byCpu : programs.byMemory).slice(0, count) : null;
   const icons = useProgramIcons(
-    ctx,
+    host,
     rows?.map((row) => row.name) ?? [],
     features.programIcons,
   );
@@ -128,7 +128,7 @@ export function Programs({
   const [openError, setOpenError] = useState<string | null>(null);
   const open = () => {
     setOpenError(null);
-    ctx.host.call(METHODS.openTaskManager).catch((reason: unknown) => {
+    host.call(METHODS.openTaskManager).catch((reason: unknown) => {
       setOpenError(reason instanceof Error ? reason.message : String(reason));
     });
   };

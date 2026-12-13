@@ -16,13 +16,13 @@ export function columnsFor(layout: Layout, width: number): "single" | "double" {
   return width > 0 && width < SINGLE_COLUMN_BELOW ? "single" : "double";
 }
 
-export function MonitorPage({ ctx }: { ctx: Context }) {
-  const { state, locale, error } = useSystemMonitor(ctx, true);
+export function MonitorPage({ host }: { host: Context["host"] }) {
+  const { state, locale, error } = useSystemMonitor(host, true);
   const copy = TEXT[locale];
   const rootRef = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(rootRef);
   const { sample, features, platform, config } = state;
-  const history = useHistory(ctx, sample);
+  const history = useHistory(host, sample);
   const columns = columnsFor(config.layout, width);
 
   if (!sample) {
@@ -58,7 +58,7 @@ export function MonitorPage({ ctx }: { ctx: Context }) {
       </div>
       {showPrograms && (
         <Programs
-          ctx={ctx}
+          host={host}
           sample={sample}
           features={features}
           platform={platform}

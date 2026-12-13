@@ -39,8 +39,8 @@ pub(crate) fn attach_to_desktop(window: &WebviewWindow) -> Result<(), String> {
             .map_err(|error| format!("Could not convert {} to desktop panel: {error}", window.label()))?,
     };
     panel.as_panel().setAnimationBehavior(NSWindowAnimationBehavior::None);
-    panel.set_level(desktop_level());
     panel.set_floating_panel(false);
+    panel.set_level(desktop_level());
     panel.set_hides_on_deactivate(false);
     panel.set_has_shadow(false);
     panel.set_opaque(false);

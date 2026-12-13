@@ -7,6 +7,7 @@ pub mod codec;
 pub mod config;
 pub mod crypto;
 pub mod device;
+pub mod lan;
 pub mod layout;
 pub mod merge;
 pub mod record;
@@ -28,3 +29,12 @@ pub use record::Tombstone;
 pub use status::SyncStatus;
 
 pub type SyncRecords = (Vec<serde_json::Value>, Vec<Tombstone>);
+
+pub const LOCAL_FILES: [&str; 6] = [
+    device::FILE_NAME,
+    config::FILE_NAME,
+    base::DIR_NAME,
+    lan::peers::FILE_NAME,
+    lan::store::STORE_DIR,
+    lan::store::CACHE_DIR,
+];

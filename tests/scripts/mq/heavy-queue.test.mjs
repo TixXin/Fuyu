@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "../../../scripts/heavy/heavy.mjs";
-import { acquire, canRun, laneOf, readSlots, slotCount, waitingNote } from "../../../scripts/heavy/queue.mjs";
+import { acquire, canRun, laneOf, readSlots, sameLane, slotCount, targetRootOf, waitingNote } from "../../../scripts/heavy/queue.mjs";
 
 const scratch = () => mkdtempSync(path.join(os.tmpdir(), "heavy-"));
 
@@ -86,6 +86,34 @@ test("cargo jobs are put in the lane of the build folder they lock", () => {
   assert.equal(laneOf(["cargo", "test", "--target-dir", "/r/src/desktop/tauri/target"], {}), "target:debug");
   assert.equal(laneOf(["cargo", "build", "--target-dir", "/r/src/desktop/tauri/target", "--release"], {}), "target:release");
   assert.equal(laneOf(["node", "scripts/x.mjs"], { CARGO_TARGET_DIR: "/r/agents" }), null);
+});
+
+test("two checkouts with a build folder each do not wait for one another", () => {
+  const cwd = path.resolve("/runner/wt/2");
+  const real = (dir) => dir;
+  const target = (checkout) => path.join(path.resolve("/runner/wt", checkout), "src", "desktop", "tauri", "target");
+  assert.equal(targetRootOf(["cargo", "test"], {}, { cwd, real }), target("2"));
+  assert.equal(targetRootOf(["node", "verify.mjs"], { FUYU_CARGO_TARGET_ROOT: target("1") }, { cwd, real }), target("1"));
+  assert.equal(targetRootOf(["cargo", "test"], { CARGO_TARGET_DIR: path.join(target("1"), "agents"), FUYU_CARGO_TARGET_ROOT: target("2") }, { cwd, real }), target("1"));
+  assert.equal(targetRootOf(["cargo", "test"], {}, { cwd, real: () => target("3") }), target("3"));
+  const dir = scratch();
+  const job = (checkout, options = {}) => acquire({ label: "cargo test", lane: "target:agents", targetRoot: checkout && target(checkout), dir, slots: 3, log: () => {}, ...options });
+  const blocked = (checkout) => {
+    assert.throws(() => job(checkout, { sleep: () => { throw new Error("waits"); } }), /waits/);
+  };
+  try {
+    const first = job("1");
+    const second = job("2", { sleep: () => assert.fail("a different build folder must not wait") });
+    blocked("1");
+    blocked("2");
+    blocked(null);
+    second();
+    first();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(sameLane({ lane: null }, { lane: null }), false);
+  assert.equal(sameLane({ lane: "target:agents", targetRoot: "a" }, { lane: "target:release", targetRoot: "a" }), false);
 });
 
 test("a job waits while another job holds its lane, and does not hold up other lanes", () => {

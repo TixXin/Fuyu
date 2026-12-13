@@ -3,39 +3,39 @@ use std::{fs, path::Path};
 
 use super::identity::is_fingerprint;
 
-pub(crate) const FILE_NAME: &str = "sync-lan-peers.json";
+pub const FILE_NAME: &str = "sync-lan-peers.json";
 const VERSION: u32 = 1;
 const MAX_NAME: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Peer {
-    pub(crate) fingerprint: String,
-    pub(crate) device_id: String,
+pub struct Peer {
+    pub fingerprint: String,
+    pub device_id: String,
     #[serde(default)]
-    pub(crate) name: String,
+    pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) address: Option<String>,
+    pub address: Option<String>,
     #[serde(default)]
-    pub(crate) paired_at: u64,
+    pub paired_at: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Saved {
+pub struct Saved {
     #[serde(default)]
     version: u32,
     #[serde(default)]
-    pub(crate) peers: Vec<Peer>,
+    pub peers: Vec<Peer>,
     #[serde(default)]
-    pub(crate) clip_push: bool,
+    pub clip_push: bool,
 }
 
-pub(crate) fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
 }
 
-pub(crate) fn clean_name(name: &str) -> String {
+pub fn clean_name(name: &str) -> String {
     name.chars().filter(|ch| !ch.is_control()).take(MAX_NAME).collect::<String>().trim().to_string()
 }
 
@@ -43,7 +43,7 @@ fn usable(peer: &Peer) -> bool {
     is_fingerprint(&peer.fingerprint) && crate::sync::device::is_valid_id(&peer.device_id)
 }
 
-pub(crate) fn load(dir: &Path) -> Saved {
+pub fn load(dir: &Path) -> Saved {
     let Ok(text) = fs::read_to_string(dir.join(FILE_NAME)) else {
         return Saved::default();
     };
@@ -60,20 +60,20 @@ pub(crate) fn load(dir: &Path) -> Saved {
     Saved { version: VERSION, peers, clip_push: file.clip_push }
 }
 
-pub(crate) fn save(dir: &Path, saved: &Saved) -> Result<(), String> {
+pub fn save(dir: &Path, saved: &Saved) -> Result<(), String> {
     let file = Saved { version: VERSION, ..saved.clone() };
     let text = serde_json::to_string_pretty(&file).map_err(|error| format!("Could not encode the paired devices: {error}"))?;
     fs::create_dir_all(dir).map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
     let path = dir.join(FILE_NAME);
-    crate::fs_write::replace_file(&path, text.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))
+    fuyu_base::fs_write::replace_file(&path, text.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
-pub(crate) fn upsert(peers: &mut Vec<Peer>, peer: Peer) {
+pub fn upsert(peers: &mut Vec<Peer>, peer: Peer) {
     peers.retain(|kept| kept.fingerprint != peer.fingerprint && kept.device_id != peer.device_id);
     peers.push(peer);
 }
 
-pub(crate) fn remember_address(peers: &mut [Peer], fingerprint: &str, address: &str) -> bool {
+pub fn remember_address(peers: &mut [Peer], fingerprint: &str, address: &str) -> bool {
     match peers.iter_mut().find(|peer| peer.fingerprint == fingerprint) {
         Some(peer) if peer.address.as_deref() != Some(address) => {
             peer.address = Some(address.to_string());
