@@ -16,6 +16,7 @@ pub mod integration_health;
 pub mod locale;
 pub mod lyrics;
 pub mod mcp_client;
+pub mod media_control;
 pub mod notice_pause;
 pub mod notification_diagnostics;
 pub mod ocr_language;
