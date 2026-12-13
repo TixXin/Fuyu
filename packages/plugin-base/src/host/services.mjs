@@ -7,6 +7,7 @@ import { kindOf } from "./gate.mjs";
 import { fiberEntry, ownerOrHost } from "./owner.mjs";
 import { clearAllInterest, dropSubscriber, interestIn, notifyInterest, publishToSubscribers, subscriberId, watchProviderInterest } from "./service-interest.mjs";
 import { attachDevStack, isHostDevMode, jsonOrUndefined } from "./dev-stack.mjs";
+import { SOURCE } from "./sources.mjs";
 
 export function serviceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
@@ -123,7 +124,8 @@ export class Services {
     if (kind === "third-party" && this.essential.has(definition.name)) {
       throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
     }
-    const replacing = kind === "third-party" && listOf(options.replaces).includes(definition.name);
+    const replaces = [...listOf(options?.replaces), ...listOf(options?.[SOURCE]?.declared?.replaces)];
+    const replacing = kind === "third-party" && replaces.includes(definition.name);
     const provider = { definition, impl, methods, plugin: pluginId(ctx), ctx, kind, replacing, pending: new Set(), active: true, unprovide: null };
     const unregister = ctx.effect(() => {
       this.enter(provider);

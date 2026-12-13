@@ -157,6 +157,8 @@ export interface ExtensionPointSpec<Data = unknown> {
   allowHandoff?: boolean;
   /** Optional service name associated with this extension point (used with `allowHandoff` so a plugin replacing that service can take over this point). */
   service?: string;
+  /** Optional list of service names associated with this extension point. */
+  services?: readonly string[];
   /** Called whenever the resolved contribution list changes. */
   onChange?: (entries: readonly ExtensionContributionEntry<Data>[]) => void;
   /** Called when ownership of this extension point is handed off to or restored from a replacement owner. */
@@ -228,6 +230,14 @@ export interface PluginExtensionsApi {
    * `fuyu.replaces`. Automatically cleaned up when the defining plugin stops.
    */
   define<Data = unknown, Payload = unknown, Result = unknown>(
+    pointName: string,
+    spec?: ExtensionPointSpec<Data>,
+  ): ExtensionPointHandle<Data, Payload, Result>;
+  /**
+   * Takes over consumption of a built-in or handoff-enabled extension point (typically by a plugin replacing the
+   * corresponding service via `fuyu.replaces`). Equivalent to `define(pointName, { allowHandoff: true, ...spec })`.
+   */
+  consume<Data = unknown, Payload = unknown, Result = unknown>(
     pointName: string,
     spec?: ExtensionPointSpec<Data>,
   ): ExtensionPointHandle<Data, Payload, Result>;

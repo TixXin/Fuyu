@@ -1,8 +1,9 @@
 import { commandsV1, marketV1, searchV1 } from "@fuyu/plugin-services";
+import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
 import { COMMANDS_SOURCE, commandSource } from "./commandSource.mjs";
 import { MARKET_SOURCE, marketSource } from "./marketSource.mjs";
 import { createSearchRegistry } from "./registry.mjs";
-import { openParamsOf, queryParamsOf, runParamsOf } from "./spec.mjs";
+import { openParamsOf, queryParamsOf, runParamsOf, searchError, sourceOf } from "./spec.mjs";
 
 export const name = "search";
 export const inject = { commands: null };
@@ -18,6 +19,8 @@ const ownerOf = (caller) => {
   return typeof id === "string" && id ? id : null;
 };
 
+const searchIdOf = (entry) => (typeof entry?.data?.id === "string" && entry.data.id ? entry.data.id : entry.id);
+
 export function apply(ctx) {
   let provider = null;
   const registry = createSearchRegistry({
@@ -26,28 +29,119 @@ export function apply(ctx) {
     onResults: (payload) => provider?.emit("results", payload),
   });
 
-  const stopAccessor = ctx.reflect.accessor("searchSources", {
-    get() {
-      const caller = this;
-      return Object.freeze({
-        register: (spec) => {
-          const off = registry.register(spec, ownerOf(caller));
-          caller.effect(() => off, `searchSources.register(${spec?.id ?? ""})`);
-          return off;
-        },
-        changed: (id) => registry.changed(id),
-      });
+  const mirrored = new Map();
+
+  const syncEntries = (entries) => {
+    const nextKeys = new Set();
+    for (const entry of entries) {
+      nextKeys.add(`${entry.plugin}:${entry.id}`);
+    }
+    for (const [key, record] of [...mirrored.entries()]) {
+      if (!nextKeys.has(key)) {
+        record.off();
+        mirrored.delete(key);
+      }
+    }
+    for (const entry of entries) {
+      const key = `${entry.plugin}:${entry.id}`;
+      if (mirrored.has(key)) continue;
+      const data = entry.data && typeof entry.data === "object" ? entry.data : {};
+      const id = searchIdOf(entry);
+      const label = data.label && typeof data.label === "object" ? data.label : { "zh-CN": id, en: id };
+      const hasItems = data.hasItems === true;
+      const hasSearch = data.hasSearch === true || (!hasItems && data.hasSearch !== false);
+      const hasRun = data.hasRun === true;
+      const proxySpec = {
+        id,
+        label,
+        icon: data.icon,
+        keyword: data.keyword,
+        order: data.order ?? entry.order,
+        minLength: data.minLength,
+        timeoutMs: data.timeoutMs,
+        cacheMs: data.cacheMs,
+        ...(hasItems && entry.invoke ? { items: ({ locale }) => entry.invoke({ op: "items", locale }) } : {}),
+        ...(hasSearch && entry.invoke ? { search: ({ text, locale }, opts) => entry.invoke({ op: "search", text, locale, signal: opts?.signal, limit: opts?.limit }) } : {}),
+        ...(hasRun && entry.invoke ? { run: (raw, context) => entry.invoke({ op: "run", raw, locale: context?.locale, text: context?.text }) } : {}),
+      };
+      const owner = Object.hasOwn(data, "owner")
+        ? data.owner
+        : entry.plugin && entry.plugin !== "host" && entry.plugin !== "search"
+          ? entry.plugin
+          : null;
+      try {
+        const off = registry.register(proxySpec, owner);
+        mirrored.set(key, { sourceId: id, off });
+      } catch {}
+    }
+  };
+
+  let nextOwnerOverride = undefined;
+
+  const seam = defineBuiltinSeam(ctx, {
+    point: "search.sources/v1",
+    legacySeam: "search.sources",
+    accessor: "searchSources",
+    service: "search/v1",
+    onChange: (entries) => syncEntries(entries),
+    onHandoff: (event) => {
+      if (event.active) syncEntries(seam.list());
     },
-  });
-  ctx.effect(() => stopAccessor, "searchSources.accessor");
-  ctx.provide(
-    "search.sources",
-    Object.freeze({
-      register: (spec) => registry.register(spec),
+    toContribution: (rawSpec, caller, handle) => {
+      const source = sourceOf(rawSpec);
+      if (handle.list().some((entry) => searchIdOf(entry) === source.id)) {
+        throw searchError("conflict", `the search source ${source.id} is already registered`);
+      }
+      const owner = nextOwnerOverride !== undefined ? nextOwnerOverride : ownerOf(caller);
+      return {
+        id: source.id,
+        order: source.order,
+        data: {
+          id: source.id,
+          label: source.label,
+          icon: source.icon,
+          keyword: source.keyword,
+          order: source.order,
+          minLength: source.minLength,
+          timeoutMs: source.timeoutMs,
+          cacheMs: source.cacheMs,
+          hasItems: Boolean(source.items),
+          hasSearch: Boolean(source.search),
+          hasRun: Boolean(source.run),
+          owner,
+        },
+        handler: async (payload) => {
+          if (payload?.op === "items") return source.items ? await source.items({ locale: payload.locale }) : [];
+          if (payload?.op === "search") {
+            return source.search
+              ? await source.search({ text: payload.text, locale: payload.locale }, { signal: payload.signal, limit: payload.limit })
+              : [];
+          }
+          if (payload?.op === "run") {
+            return source.run ? await source.run(payload.raw, { locale: payload.locale, text: payload.text }) : null;
+          }
+          if (source.search) return await source.search({ text: payload?.text ?? "", locale: payload?.locale ?? "zh-CN" }, { signal: payload?.signal, limit: payload?.limit ?? 20 });
+          if (source.items) return await source.items({ locale: payload?.locale ?? "zh-CN" });
+          return [];
+        },
+      };
+    },
+    legacyMethods: () => ({
       changed: (id) => registry.changed(id),
       sources: () => registry.sources(),
     }),
-  );
+  });
+
+  syncEntries(seam.list());
+
+  const registerBuiltinSource = (spec) => {
+    nextOwnerOverride = null;
+    try {
+      return seam.register(spec, ctx);
+    } finally {
+      nextOwnerOverride = undefined;
+    }
+  };
 
   provider = ctx.services.provide(searchV1, {
     open: (params) => {
@@ -59,10 +153,14 @@ export function apply(ctx) {
     query: (params) => registry.query(queryParamsOf(params)),
     run: (params) => registry.run(runParamsOf(params)),
   });
-  ctx.effect(() => () => registry.cancel(), "search.cancel");
+  ctx.effect(() => () => {
+    registry.cancel();
+    for (const record of mirrored.values()) record.off();
+    mirrored.clear();
+  }, "search.cancel");
 
   const commands = ctx.services.get(commandsV1);
-  ctx.effect(() => registry.register(commandSource(commands)), "search.commands");
+  ctx.effect(() => registerBuiltinSource(commandSource(commands)), "search.commands");
   commands.on("changed", () => registry.changed(COMMANDS_SOURCE));
 
   let market = null;
@@ -71,7 +169,7 @@ export function apply(ctx) {
   } catch {
     market = null;
   }
-  ctx.effect(() => registry.register(marketSource(market)), "search.market");
+  ctx.effect(() => registerBuiltinSource(marketSource(market)), "search.market");
   market?.on("changed", () => registry.changed(MARKET_SOURCE));
 
   ctx.commands.register(OPEN_COMMAND, () => void provider?.emit("open", { query: "" }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });

@@ -1,4 +1,4 @@
-import { CONTRIBUTION_ID, SERVICE_NAME, isJsonValue, validateExtensionValue } from "@fuyu/plugin-manifest";
+import { CONTRIBUTION_ID, SERVICE_NAME, isJsonValue, validateExtensionSchema, validateExtensionValue } from "@fuyu/plugin-manifest";
 import { ownsService } from "@fuyu/plugin-manifest/names";
 import { defineService } from "../services.mjs";
 import { pluginId } from "../host/clients.mjs";
@@ -6,6 +6,9 @@ import { entryOf } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { INTERNAL } from "../host/status.mjs";
+import { BUILTIN_SEAM_SERVICES, servicesForPoint } from "./builtinSeam.mjs";
+
+export { BUILTIN_SEAM_SERVICES, servicesForPoint };
 
 export const EXTENSIONS_BRIDGE_NAME = "extensions.bridge/v1";
 export const REMOTE_CALLBACK_PREFIX = "__fuyu_ext__:";
@@ -29,29 +32,80 @@ export function assertPointName(pointName, who = "ctx.extensions") {
   }
 }
 
-export function callerInfo(caller) {
+export function callerInfo(caller, essential = null) {
   const entry = entryOf(caller);
   const meta = entry?.options?.[SOURCE] ?? null;
   const plugin = entry?.options?.id ?? pluginId(caller) ?? "host";
   const isBuiltin = !entry || meta?.source === "builtin" || plugin === "host";
   const declared = meta?.declared ?? null;
-  const replaces = Array.isArray(declared?.replaces)
-    ? declared.replaces
-    : Array.isArray(entry?.options?.replaces)
-      ? entry.options.replaces
-      : [];
+  const rawReplaces = [
+    ...(Array.isArray(entry?.options?.replaces) ? entry.options.replaces : []),
+    ...(Array.isArray(declared?.replaces) ? declared.replaces : []),
+  ];
+  const replaces = [...new Set(rawReplaces)].filter((item) => typeof item === "string" && (!essential || !essential.has(item)));
   return { entry, meta, plugin, isBuiltin, declared, replaces };
 }
 
-export function canOwnPoint(info, pointName, existing, service) {
+export function normalizePointServices(pointName, spec = {}, existing = null) {
+  const list = [];
+  if (typeof spec.service === "string" && SERVICE_NAME.test(spec.service)) list.push(spec.service);
+  if (Array.isArray(spec.services)) {
+    for (const item of spec.services) {
+      if (typeof item === "string" && SERVICE_NAME.test(item)) list.push(item);
+    }
+  }
+  if (Array.isArray(existing?.services)) list.push(...existing.services);
+  else if (typeof existing?.service === "string" && SERVICE_NAME.test(existing.service)) list.push(existing.service);
+  list.push(...servicesForPoint(pointName));
+  return [...new Set(list)];
+}
+
+export function canOwnPoint(info, pointName, existing, services = []) {
   if (info.isBuiltin) return { allowed: true, replacing: false };
   if (ownsService(info.plugin, pointName)) return { allowed: true, replacing: false };
   if (info.replaces.includes(pointName)) return { allowed: true, replacing: true };
-  const targetService = service ?? existing?.service ?? null;
-  if (targetService && info.replaces.includes(targetService)) {
-    if (!existing || existing.allowHandoff) return { allowed: true, replacing: true };
+  const targetServices = Array.isArray(services)
+    ? services
+    : typeof services === "string"
+      ? [services]
+      : [];
+  const candidates = [...new Set([...targetServices, ...(existing?.services ?? (existing?.service ? [existing.service] : [])), ...servicesForPoint(pointName)])];
+  if (candidates.some((svc) => info.replaces.includes(svc))) {
+    if (!existing || existing.allowHandoff || servicesForPoint(pointName).length > 0) {
+      return { allowed: true, replacing: true };
+    }
   }
   return { allowed: false, replacing: false };
+}
+
+export function buildPointDef(caller, info, pointName, spec, existing, declaredSpec, auth, services) {
+  const schema = spec.schema !== undefined ? spec.schema : (declaredSpec?.schema ?? existing?.schema ?? null);
+  if (schema !== null && schema !== undefined) {
+    const checked = validateExtensionSchema(schema, `${pointName}.schema`);
+    if (!checked.ok) throw serviceError("bad-params", checked.errors.map((err) => err.message).join("; "), { point: pointName, errors: checked.errors });
+  }
+  if (spec.onChange !== undefined && typeof spec.onChange !== "function") {
+    throw serviceError("bad-params", `ctx.extensions.define(${pointName}): spec.onChange must be a function`);
+  }
+  if (spec.onHandoff !== undefined && typeof spec.onHandoff !== "function") {
+    throw serviceError("bad-params", `ctx.extensions.define(${pointName}): spec.onHandoff must be a function`);
+  }
+  return {
+    point: pointName,
+    owner: info.plugin,
+    ctx: caller,
+    isBuiltin: info.isBuiltin,
+    replacing: auth.replacing,
+    allowHandoff: spec.allowHandoff === true || Boolean(existing?.allowHandoff) || servicesForPoint(pointName).length > 0,
+    service: services[0] ?? null,
+    services,
+    schema: schema ? cloneData(schema) : null,
+    multiple: spec.multiple !== undefined ? Boolean(spec.multiple) : (declaredSpec?.multiple ?? existing?.multiple ?? true),
+    description: spec.description ?? declaredSpec?.description ?? existing?.description ?? null,
+    listeners: new Set(spec.onChange ? [spec.onChange] : []),
+    onHandoff: spec.onHandoff ?? null,
+    disposed: false,
+  };
 }
 
 export function normalizeContributionInput(pointName, input, declared, allowRemoteCommand = false) {
