@@ -139,12 +139,18 @@ pub(crate) fn take_pending_shell_files() -> Vec<ShellOpenBatch> {
     shell_open::take()
 }
 
+#[tauri::command]
+pub(crate) fn classify_shell_paths(paths: Vec<String>) -> shell_open::ClassifiedPaths {
+    shell_open::classify_dropped(&paths)
+}
+
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
             crate::shell_integration::shell_integration_sync,
             crate::shell_integration::shell_integration_status,
             crate::shell_integration::take_pending_shell_files,
+            crate::shell_integration::classify_shell_paths,
         ] $($rest)*)
     };
 }

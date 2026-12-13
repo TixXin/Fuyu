@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
+import { useIslandDropGateway } from "../../features/plugin-kernel/useIslandDropGateway";
 import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { openSettingsWindow } from "../settings/api";
@@ -131,6 +132,7 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
   useTrayMenuCommands();
   usePluginPageRequests(base.openEnabledPage);
   usePluginSpotlightRequests();
+  useIslandDropGateway();
   usePluginIslandControl({ mode: base.mode, page, openEnabledPage: base.openEnabledPage, collapseIsland: base.collapseIsland });
   const showQuitToast = useIslandQuitNotice(base.mode);
   return (

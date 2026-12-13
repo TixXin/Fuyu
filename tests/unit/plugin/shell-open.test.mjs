@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { callArgs, collectHandlers, extensionOf, fileNameOf, offerTitle, offersFor, registeredExtensions } from "../../../src/desktop/ui/features/updater/shell-open/fileHandlers.ts";
-import { failedNotice, noHandlerNotice, pickNotice, unreadableNotice } from "../../../src/desktop/ui/features/updater/shell-open/notices.ts";
+import { buildContentDropActions } from "../../../src/desktop/ui/features/updater/shell-open/contentDrop.ts";
+import { contentDropNotice, failedNotice, noHandlerNotice, pickNotice, SHELF_ACTION_ID, unreadableNotice } from "../../../src/desktop/ui/features/updater/shell-open/notices.ts";
 import { planBatch } from "../../../src/desktop/ui/features/updater/shell-open/plan.ts";
 import { normalizeShellIntegration } from "../../../src/desktop/ui/features/updater/shell-open/storage.ts";
 
@@ -91,4 +92,137 @@ test("the switch is off unless it was stored as true", () => {
   assert.deepEqual(normalizeShellIntegration("yes"), { enabled: false });
   assert.deepEqual(normalizeShellIntegration({ enabled: "true" }), { enabled: false });
   assert.deepEqual(normalizeShellIntegration({ enabled: true }), { enabled: true });
+});
+
+test("directory and wildcard handlers match folders without polluting registry extensions", () => {
+  const dirItems = [
+    item("@ann/dir", "inspect", [handler("inspect", ["directory"], true)]),
+    item("@bob/all", "any", [handler("any", ["*"], true)]),
+    item("@cat/png", "img", [handler("img", ["png"], true)]),
+  ];
+  const entries = collectHandlers(dirItems);
+  assert.deepEqual(registeredExtensions(entries), ["png"]);
+
+  const dirs = new Set(["/work/my-repo"]);
+  const offers = offersFor(entries, ["/work/my-repo", "/work/pic.png"], { directories: dirs });
+  assert.deepEqual(
+    offers.map((offer) => [offer.entry.handlerId, offer.calls]),
+    [
+      ["inspect", [["/work/my-repo"]]],
+      ["any", [["/work/my-repo", "/work/pic.png"]]],
+      ["img", [["/work/pic.png"]]],
+    ],
+  );
+  assert.deepEqual(callArgs(["/work/my-repo"], "drop", ["/work/my-repo"]), {
+    files: ["/work/my-repo"],
+    source: "drop",
+    directories: ["/work/my-repo"],
+  });
+  assert.equal(fileNameOf("/work/my-repo/"), "my-repo");
+});
+
+test("drop pick notice includes the file shelf option when enabled and respects the button cap", () => {
+  const many = Array.from({ length: 7 }, (_, at) => item(`@p/p${at}`, "run", [handler(`h${at}`, ["png"])]));
+  const entries = collectHandlers(many);
+  const plan = planBatch(entries, { files: ["/a/1.png"], source: "drop", rejected: 0, canSaveToShelf: true });
+  assert.equal(plan.kind, "pick");
+  assert.equal(plan.canSaveToShelf, true);
+
+  const text = {
+    pickTitle: (count) => `pick ${count}`,
+    pickBody: (name, count) => `${name}/${count}`,
+    saveToShelf: "Save to File Shelf",
+    noHandlerTitle: "none",
+    noHandlerBody: (count) => `none ${count}`,
+    unreadableTitle: "unreadable",
+    unreadableBody: "body",
+    failedTitle: (name) => `failed ${name}`,
+    failedBody: (reason) => reason,
+    dropTextTitle: "Text",
+    dropUrlTitle: "Link",
+    dropImageTitle: "Image",
+    dropOpenTextActions: "Text actions",
+    dropOpenAsk: "Ask",
+  };
+  const notice = pickNotice(plan.offers, plan.files, text, "en", { includeShelf: true });
+  assert.equal(notice.actions.length, 6);
+  assert.deepEqual(notice.actions.at(-1), { id: SHELF_ACTION_ID, title: "Save to File Shelf" });
+});
+
+test("html content drops assemble matching plugin commands, text actions, and built-in fallbacks", () => {
+  const commands = [
+    {
+      pluginId: "@ann/reader",
+      id: "save-url",
+      active: true,
+      title: { "zh-CN": "收藏链接", en: "Save link" },
+      accepts: ["url"],
+    },
+    {
+      pluginId: "@bob/img",
+      id: "upload",
+      active: true,
+      title: { "zh-CN": "传图床", en: "Upload image" },
+      accepts: ["image"],
+    },
+    {
+      pluginId: "@cat/off",
+      id: "skip",
+      active: false,
+      title: { "zh-CN": "关闭", en: "Disabled" },
+      accepts: ["*"],
+    },
+  ];
+  const copy = { dropOpenTextActions: "Text actions", dropOpenAsk: "Quick Ask" };
+
+  const urlPayload = { kind: "url", url: "https://fuyu.tix.xin", title: "Fuyu" };
+  const urlActions = buildContentDropActions(urlPayload, {
+    commands,
+    pluginTextActions: [{ id: "translate", label: "Translate", note: null, icon: "languages" }],
+    copy,
+    locale: "en",
+  });
+  assert.deepEqual(
+    urlActions.map((action) => action.kind),
+    ["plugin-command", "text-action", "open-text-actions", "open-ask"],
+  );
+  assert.equal(urlActions[0].title, "Save link");
+  assert.deepEqual(urlActions[0].args, {
+    source: "drop",
+    kind: "url",
+    url: "https://fuyu.tix.xin",
+    text: "https://fuyu.tix.xin",
+    title: "Fuyu",
+  });
+
+  const imgPayload = { kind: "image", url: "https://example.com/a.png", name: "a.png", mime: "image/png" };
+  const imgActions = buildContentDropActions(imgPayload, {
+    commands,
+    pluginTextActions: [],
+    copy,
+    locale: "zh-CN",
+  });
+  assert.equal(imgActions[0].kind, "plugin-command");
+  assert.equal(imgActions[0].title, "传图床");
+
+  const notice = contentDropNotice(urlPayload, urlActions, {
+    menuLabel: "Handle",
+    pickTitle: () => "",
+    pickBody: () => "",
+    saveToShelf: "Shelf",
+    noHandlerTitle: "",
+    noHandlerBody: () => "",
+    unreadableTitle: "",
+    unreadableBody: "",
+    failedTitle: () => "",
+    failedBody: () => "",
+    dropTextTitle: "Text dropped",
+    dropUrlTitle: "Link dropped",
+    dropImageTitle: "Image dropped",
+    dropOpenTextActions: "Text actions",
+    dropOpenAsk: "Quick Ask",
+  });
+  assert.equal(notice.title, "Link dropped");
+  assert.match(notice.body, /Fuyu/);
+  assert.equal(notice.actions.length, 4);
 });

@@ -10,6 +10,7 @@ import { runIslandAction, useIslandContributed } from "../../features/plugin-ker
 import { lineSlot, type CollapsedLineContext } from "./slots/line";
 import type { CollapsedSlots, IslandPage } from "./types";
 import { useCollapsedContextMenu } from "./useCollapsedContextMenu";
+import { useCollapsedBarGestures } from "./useCollapsedBarGestures";
 import { useWindowDragGesture } from "./useWindowDragGesture";
 import { hasNotchDrop, MAX_NOTCH_WING, reportNotchTextRow, useIslandNotch } from "./notch";
 import { useNotchText } from "./useNotchText";
@@ -157,6 +158,12 @@ export function IslandCollapsedBar({
   const leftWingRef = useRef<HTMLDivElement>(null);
   const rightWingRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const barGestures = useCollapsedBarGestures({
+    barRef,
+    active: !isExpanded && !isTucked,
+    homePage: openTarget,
+    onOpenPage,
+  });
   const leftItems = zone("left");
   const centerItems = zone("center");
   const rightItems = zone("right");
@@ -311,6 +318,9 @@ export function IslandCollapsedBar({
       aria-hidden={isExpanded}
       inert={isExpanded}
       onContextMenu={openItemsMenu}
+      onDoubleClick={barGestures.onDoubleClick}
+      onMouseDown={barGestures.onMouseDown}
+      onAuxClick={barGestures.onAuxClick}
       onClick={(event) => {
         if (event.target === event.currentTarget || (event.target instanceof Element && event.target.hasAttribute(OPENS_BAR))) {
           if (peekLine && !preview) openPeek();

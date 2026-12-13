@@ -186,18 +186,35 @@ fn files(dir: &Path, names: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_shell_open_flag_collects_real_files_and_marks_the_context_menu() {
+fn the_shell_open_flag_collects_files_and_folders_while_blocking_dangerous_ones() {
     let dir = temp_dir("args");
     let made = files(&dir, &["a.png", "b.jpg", "c.exe"]);
-    fs::create_dir_all(dir.join("folder")).unwrap();
-    let args = ["fuyu.exe".to_string(), "--shell-open".to_string(), "--context-menu".to_string(), made[0].clone(), made[1].clone(), made[2].clone(), dir.join("folder").to_string_lossy().into_owned(), made[0].clone()];
+    let folder = dir.join("folder");
+    let bundle = dir.join("evil.app");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&bundle).unwrap();
+    let folder_str = folder.to_string_lossy().into_owned();
+    let bundle_str = bundle.to_string_lossy().into_owned();
+    let args = [
+        "fuyu.exe".to_string(),
+        "--shell-open".to_string(),
+        "--context-menu".to_string(),
+        made[0].clone(),
+        made[1].clone(),
+        made[2].clone(),
+        folder_str.clone(),
+        bundle_str,
+        made[0].clone(),
+    ];
     let batch = shell_open::parse(args.iter(), None).unwrap();
     assert_eq!(batch.source, "context-menu");
-    assert_eq!(batch.files, vec![made[0].clone(), made[1].clone()]);
+    assert_eq!(batch.files, vec![made[0].clone(), made[1].clone(), folder_str.clone()]);
+    assert_eq!(batch.directories, vec![folder_str]);
     assert_eq!(batch.rejected, 2);
 
     let plain = shell_open::parse(["--shell-open".to_string(), made[0].clone()].iter(), None).unwrap();
     assert_eq!(plain.source, "open-with");
+    assert!(plain.directories.is_empty());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -250,22 +267,82 @@ fn files_opened_by_the_finder_become_one_batch_and_other_links_pass_through() {
 
 #[test]
 fn files_the_system_hands_over_one_process_at_a_time_come_out_as_one_batch_per_source() {
-    let batch = |files: &[&str], source: &'static str, rejected: usize| shell_open::ShellOpenBatch { files: files.iter().map(|name| (*name).to_string()).collect(), source, rejected };
+    let batch = |files: &[&str], directories: &[&str], source: &'static str, rejected: usize| shell_open::ShellOpenBatch {
+        files: files.iter().map(|name| (*name).to_string()).collect(),
+        directories: directories.iter().map(|name| (*name).to_string()).collect(),
+        source,
+        rejected,
+    };
     let merged = shell_open::merge(vec![
-        batch(&["a.png"], "context-menu", 0),
-        batch(&["b.png"], "context-menu", 0),
-        batch(&["a.png", "c.png"], "context-menu", 1),
-        batch(&["d.png"], "open-with", 0),
+        batch(&["a.png", "docs"], &["docs"], "context-menu", 0),
+        batch(&["b.png"], &[], "context-menu", 0),
+        batch(&["a.png", "c.png"], &[], "context-menu", 1),
+        batch(&["d.png"], &[], "open-with", 0),
     ]);
     assert_eq!(merged.len(), 2);
     assert_eq!(merged[0].source, "context-menu");
-    assert_eq!(merged[0].files, vec!["a.png", "b.png", "c.png"]);
+    assert_eq!(merged[0].files, vec!["a.png", "docs", "b.png", "c.png"]);
+    assert_eq!(merged[0].directories, vec!["docs"]);
     assert_eq!(merged[0].rejected, 1);
     assert_eq!(merged[1].files, vec!["d.png"]);
 
     let many: Vec<String> = (0..shell_open::MAX_FILES + 3).map(|at| format!("f{at}.png")).collect();
-    let capped = shell_open::merge(many.iter().map(|name| batch(&[name], "context-menu", 0)).collect());
+    let capped = shell_open::merge(many.iter().map(|name| batch(&[name], &[], "context-menu", 0)).collect());
     assert_eq!(capped.len(), 1);
     assert_eq!(capped[0].files.len(), shell_open::MAX_FILES);
     assert_eq!(capped[0].rejected, 3);
+}
+
+#[test]
+fn classify_dropped_separates_folders_blocks_dangerous_extensions_and_enforces_cap() {
+    let dir = temp_dir("classify");
+    let made = files(&dir, &["photo.png", "script.ps1", "bad.exe"]);
+    let folder = dir.join("project-dir");
+    let bundle = dir.join("launcher.app");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&bundle).unwrap();
+    let folder_str = folder.to_string_lossy().into_owned();
+    let bundle_str = bundle.to_string_lossy().into_owned();
+    let parent_traversal = format!("{}/../escape.png", dir.to_string_lossy());
+
+    let result = shell_open::classify_dropped(&[
+        made[0].clone(),
+        folder_str.clone(),
+        made[1].clone(),
+        made[2].clone(),
+        bundle_str,
+        parent_traversal,
+        folder_str.clone(),
+    ]);
+    assert_eq!(result.files, vec![made[0].clone(), folder_str.clone()]);
+    assert_eq!(result.directories, vec![folder_str]);
+    assert_eq!(result.rejected, 4);
+
+    let many_names: Vec<String> = (0..shell_open::MAX_FILES + 4).map(|at| format!("d{at}.txt")).collect();
+    let many_paths = files(&dir, &many_names.iter().map(String::as_str).collect::<Vec<_>>());
+    let capped = shell_open::classify_dropped(&many_paths);
+    assert_eq!(capped.files.len(), shell_open::MAX_FILES);
+    assert_eq!(capped.rejected, 4);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn opened_finder_urls_preserve_directories_and_reject_app_bundles() {
+    let dir = temp_dir("opened-dir");
+    let folder = dir.join("workspace");
+    let bundle = dir.join("tool.app");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&bundle).unwrap();
+    let urls = vec![
+        tauri::Url::from_file_path(&folder).unwrap(),
+        tauri::Url::from_file_path(&bundle).unwrap(),
+    ];
+    let (batch, rest) = shell_open::split_opened_urls(&urls);
+    let batch = batch.unwrap();
+    let folder_str = folder.to_string_lossy().into_owned();
+    assert_eq!(batch.files, vec![folder_str.clone()]);
+    assert_eq!(batch.directories, vec![folder_str]);
+    assert_eq!(batch.rejected, 1);
+    assert!(rest.is_empty());
+    let _ = fs::remove_dir_all(&dir);
 }

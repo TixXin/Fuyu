@@ -2065,6 +2065,54 @@
       }
     },
     {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "收起条手势",
+        "title": "双击收起条"
+      },
+      "en": {
+        "group": "Collapsed bar gestures",
+        "title": "Double-click bar"
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "收起条手势",
+        "title": "中键点击收起条"
+      },
+      "en": {
+        "group": "Collapsed bar gestures",
+        "title": "Middle-click bar"
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "收起条手势",
+        "title": "滚轮向上"
+      },
+      "en": {
+        "group": "Collapsed bar gestures",
+        "title": "Scroll wheel up"
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "收起条手势",
+        "title": "滚轮向下"
+      },
+      "en": {
+        "group": "Collapsed bar gestures",
+        "title": "Scroll wheel down"
+      },
+      "since": "next"
+    },
+    {
       "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
