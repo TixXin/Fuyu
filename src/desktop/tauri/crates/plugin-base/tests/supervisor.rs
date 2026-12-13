@@ -74,6 +74,17 @@ fn wait_for(states: &mpsc::Receiver<HostState>, matches: impl Fn(&HostState) -> 
     }
 }
 
+fn wait_until(within: Duration, ready: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + within;
+    while !ready() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
 fn ready_pid(state: &HostState) -> u32 {
     match state {
         HostState::Ready { pid, .. } => *pid,
@@ -90,7 +101,7 @@ fn the_host_becomes_ready_answers_calls_and_its_stderr_is_passed_on() {
     let watched = start("ok", fast());
     let pid = ready_pid(&wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20)));
     assert!(pid_alive(pid, &watched.supervisor));
-    assert!(watched.stderr.lock().unwrap().iter().any(|line| line == "fake host started"));
+    assert!(wait_until(Duration::from_secs(10), || watched.stderr.lock().unwrap().iter().any(|line| line == "fake host started")));
     watched.supervisor.stop();
     assert_eq!(watched.supervisor.state(), HostState::Stopped);
 }
