@@ -1,32 +1,77 @@
 import { createHash } from "node:crypto";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import module from "node:module";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const VERSION_PARAM = "fuyu-v";
+const MAX_CONTENT_HASH_BYTES = 2 * 1024 * 1024;
 const SKIPPED = (name) => name === "node_modules" || name.startsWith(".");
 
 const roots = new Map();
+const nonces = new Map();
 let installed = false;
 
-function stamps(root, dir = root, out = []) {
+function realRoot(root) {
+  try {
+    return realpathSync(root);
+  } catch {
+    return root;
+  }
+}
+
+function normalizeExcluded(root, exclude) {
+  const set = new Set();
+  for (const item of exclude ?? []) {
+    if (typeof item !== "string" || !item) continue;
+    const rel = isAbsolute(item) ? relative(root, item) : item;
+    const clean = rel.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!clean || clean.startsWith("..")) continue;
+    set.add(clean);
+    if (/\.m?js$/i.test(clean)) set.add(clean.replace(/\.m?js$/i, ".css"));
+  }
+  return set;
+}
+
+function filesOf(root, excluded, dir = root, out = []) {
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     if (SKIPPED(item.name)) continue;
     const path = join(dir, item.name);
-    if (item.isDirectory()) stamps(root, path, out);
+    if (item.isDirectory()) filesOf(root, excluded, path, out);
     else if (item.isFile()) {
-      const { size, mtimeMs } = statSync(path);
-      out.push(`${relative(root, path)}\0${size}\0${mtimeMs}`);
+      const rel = relative(root, path).replace(/\\/g, "/");
+      if (excluded.has(rel)) continue;
+      out.push({ rel, path });
     }
   }
   return out;
 }
 
-export function packageToken(root, version) {
-  const hash = createHash("sha256").update(root).update("\n");
-  for (const line of stamps(root).sort()) hash.update(line).update("\n");
+export function bumpHostNonce(root) {
+  const key = realRoot(root);
+  const next = (nonces.get(key) ?? 0) + 1;
+  nonces.set(key, next);
+  return next;
+}
+
+export function hostToken(root, version, { exclude = [] } = {}) {
+  const resolved = realRoot(root);
+  const excluded = normalizeExcluded(resolved, exclude);
+  const hash = createHash("sha256").update(resolved).update("\n");
+  const nonce = nonces.get(resolved) ?? 0;
+  if (nonce > 0) hash.update(`nonce:${nonce}\n`);
+  for (const { rel, path } of filesOf(resolved, excluded).sort((a, b) => a.rel.localeCompare(b.rel))) {
+    const { size, mtimeMs } = statSync(path);
+    hash.update(`${rel}\0${size}\0`);
+    if (size <= MAX_CONTENT_HASH_BYTES) hash.update(readFileSync(path));
+    else hash.update(String(mtimeMs));
+    hash.update("\n");
+  }
   return `${version}-${hash.digest("hex").slice(0, 16)}`;
+}
+
+export function packageToken(root, version, options) {
+  return hostToken(root, version, options);
 }
 
 function tokenOf(url) {
@@ -58,9 +103,9 @@ function install() {
   });
 }
 
-export function versionedUrl(root, file, version) {
+export function versionedUrl(root, file, version, options) {
   install();
-  const token = packageToken(root, version);
+  const token = hostToken(root, version, options);
   const base = pathToFileURL(root).href;
   roots.set(token, base.endsWith("/") ? base : `${base}/`);
   return withToken(pathToFileURL(file).href, token);

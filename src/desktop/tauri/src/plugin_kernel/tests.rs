@@ -153,7 +153,7 @@ fn args_for(mode: &HostMode) -> Vec<String> {
 #[test]
 fn a_development_host_hot_reloads_and_a_release_host_never_does() {
     let release = args_for(&mode(false, None));
-    assert!(!release.iter().any(|arg| arg == "--dev" || arg == "--expose-internals"), "{release:?}");
+    assert!(!release.iter().any(|arg| arg == "--dev" || arg == "--expose-internals" || arg == "--enable-source-maps"), "{release:?}");
     let development = args_for(&mode(true, None));
     let script_at = development.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
     assert_eq!(
@@ -163,6 +163,7 @@ fn a_development_host_hot_reloads_and_a_release_host_never_does() {
             "--max-semi-space-size=2",
             "--max-old-space-size=192",
             "--expose-internals",
+            "--enable-source-maps",
         ],
         "Node flags come before the script"
     );

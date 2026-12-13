@@ -8,6 +8,10 @@ import { fiberEntry } from "./owner.mjs";
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
 const CLIENT_PERMISSIONS = new Set(["desktop:bounds"]);
 
+function styleFileOf(file) {
+  return typeof file === "string" && /\.m?js$/i.test(file) ? file.replace(/\.m?js$/i, ".css") : null;
+}
+
 function clientPermissions(permissions) {
   return Array.isArray(permissions) ? permissions.filter((value) => CLIENT_PERMISSIONS.has(value)) : [];
 }
@@ -61,7 +65,7 @@ export class Clients extends Service {
   }
 
   recheck() {
-    const key = JSON.stringify([this.declared().map(({ id, path, version, experimental, permissions }) => [id, path, version, experimental ?? [], permissions ?? []]), this.unreachable()]);
+    const key = JSON.stringify([this.declared().map(({ id, path, version, stylePath, styleVersion, experimental, permissions }) => [id, path, version, stylePath ?? null, styleVersion ?? null, experimental ?? [], permissions ?? []]), this.unreachable()]);
     if (key === this.declaredKey) return;
     this.declaredKey = key;
     this.changed();
@@ -83,8 +87,23 @@ export class Clients extends Service {
       } catch {
         return [];
       }
-      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) }];
+      const style = this.styleOf(file);
+      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...style, ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) }];
     });
+  }
+
+  styleOf(file) {
+    const cssFile = styleFileOf(file);
+    if (!cssFile) return {};
+    const stylePath = this.locate(cssFile);
+    if (!stylePath) return {};
+    try {
+      const cssStat = statSync(cssFile);
+      if (!cssStat.isFile()) return {};
+      return { stylePath, styleVersion: `${cssStat.size}-${Math.round(cssStat.mtimeMs)}` };
+    } catch {
+      return {};
+    }
   }
 
   unreachable() {

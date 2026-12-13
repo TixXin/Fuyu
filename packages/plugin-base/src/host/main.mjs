@@ -170,6 +170,7 @@ try {
     const withClientTokens = (entries) => entries.map((entry) => ({ ...entry, token: windows.issuePluginToken(entry.plugin) }));
     windows = await openWindowSocket({
       origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
+      includeStack: (plugin) => Boolean(values.dev || (plugin && host.devLog?.isDev(plugin))),
       snapshot: (caller) => {
         if (!caller?.plugin) void host.activation.forWindow(caller?.window);
         if (caller?.window === "settings") void host.sampleMemory();
@@ -240,7 +241,11 @@ try {
       if (windows.windows().includes("settings")) void host.sampleMemory();
       windows.publish("host", host.info(), { privilegedOnly: true });
     }, HOST_TICK_MS).unref();
-    const tellRust = (clients) => rpc.notify("clients", { paths: [...new Set(clients.map((entry) => entry.path))], roots: host.clientRoots(clients) });
+    const tellRust = (clients) =>
+      rpc.notify("clients", {
+        paths: [...new Set(clients.flatMap((entry) => (entry.stylePath ? [entry.path, entry.stylePath] : [entry.path])))],
+        roots: host.clientRoots(clients),
+      });
     host.watchClients((clients) => {
       tellRust(clients);
       windows.publish("clients", withClientTokens(clients), { privilegedOnly: true });

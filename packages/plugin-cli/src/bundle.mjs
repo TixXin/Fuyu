@@ -174,20 +174,27 @@ function cssScopeWarnings(found, output) {
   ];
 }
 
-export async function bundleClient({ dir, entry, output, plugin, shared, packageDepth, appModules, target = "es2022" }) {
+export async function bundleClient({ dir, outDir = dir, entry, output, plugin, shared, packageDepth, appModules, target = "es2022", sourceMap = false }) {
   const used = new Set();
+  const dev = sourceMap === true;
   const base = {
     ...common(dir, target),
     platform: "browser",
-    outfile: join(dir, output),
-    define: { "process.env.NODE_ENV": '"production"' },
+    outfile: join(outDir, output),
+    sourcemap: dev ? "inline" : false,
+    define: { "process.env.NODE_ENV": dev ? '"development"' : '"production"' },
     plugins: [sharedPlugin({ dir, output, shared, packageDepth, appModules, used })],
   };
   const first = await run({ ...base, entryPoints: [entry] }, output);
   const rawCss = first.result.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
   const { css, found } = rawCss ? scopeCss(rawCss, plugin) : { css: "", found: [] };
   const cssWarnings = cssScopeWarnings(found, output);
-  if (!css) return { code: outputOf(first.result).text, css: "", inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: first.warnings };
+  const inputs = Object.keys(first.result.metafile.inputs).sort();
+  if (dev) {
+    const cssFile = css ? output.replace(/\.m?js$/i, ".css") : null;
+    return { code: outputOf(first.result).text, css, cssFile, inputs, shared: [...used].sort(), warnings: [...first.warnings, ...cssWarnings] };
+  }
+  if (!css) return { code: outputOf(first.result).text, css: "", cssFile: null, inputs, shared: [...used].sort(), warnings: first.warnings };
   const styles = {
     name: "fuyu-styles",
     setup(build) {
@@ -202,5 +209,5 @@ export async function bundleClient({ dir, entry, output, plugin, shared, package
     },
     output,
   );
-  return { code: outputOf(second.result).text, css, inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: [...first.warnings, ...cssWarnings] };
+  return { code: outputOf(second.result).text, css, cssFile: null, inputs, shared: [...used].sort(), warnings: [...first.warnings, ...cssWarnings] };
 }

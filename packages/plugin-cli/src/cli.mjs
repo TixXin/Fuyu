@@ -333,6 +333,7 @@ const commands = {
       slowMs: slowMsOption(values["slow-ms"]),
       once: Boolean(values.once),
       onRebuild: (res) => out.out(`rebuilt ${res.manifest.name} ${res.manifest.version}`),
+      onRename: ({ from, to }) => out.warn(`plugin renamed from ${from} to ${to}; updated plugins.yml — restart "fuyu-plugin dev" to follow logs for ${to}`),
       onError: (err) => out.error(err instanceof Error ? err.message : String(err)),
     });
     session.result.warnings.forEach(out.warn);

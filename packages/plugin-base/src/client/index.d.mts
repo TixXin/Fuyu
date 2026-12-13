@@ -55,6 +55,8 @@ export interface ClientEntry {
   window: string;
   path: string;
   version: string;
+  stylePath?: string;
+  styleVersion?: string;
   token?: string;
   experimental?: readonly string[];
 }
@@ -166,6 +168,7 @@ export function createLoader(options: {
   locale?: LocaleStore | null;
   importModule?: (url: string) => Promise<any>;
   checkFile?: (url: string) => Promise<void>;
+  loadStyle?: (url: string) => Promise<string>;
   onStatus?: (status: Map<string, ClientStatus>) => void;
   sendDevLog?: ((plugin: string, records: WindowDevLogRecord[]) => Promise<unknown>) | null;
 } & AppLoaderOptions & Record<string, unknown>): ClientLoader;

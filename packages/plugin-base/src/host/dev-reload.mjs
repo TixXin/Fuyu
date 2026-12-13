@@ -1,9 +1,14 @@
 import { existsSync, unwatchFile, utimesSync, watchFile } from "node:fs";
 import { join, resolve } from "node:path";
 import { SOURCE } from "./sources.mjs";
+import { bumpHostNonce } from "./versioned.mjs";
 
 export const DEV_POLL_MS = 500;
 export const DEV_SETTLE_MS = 400;
+
+function companionCss(file) {
+  return typeof file === "string" && /\.m?js$/i.test(file) ? file.replace(/\.m?js$/i, ".css") : null;
+}
 
 export function devFiles(ctx, dir) {
   const files = new Map();
@@ -12,7 +17,11 @@ export function devFiles(ctx, dir) {
     if (source !== "dev" || typeof path !== "string" || !path) continue;
     const root = resolve(dir, path);
     const meta = entry.options[SOURCE];
-    const entryFiles = [meta?.host, ...(meta?.clients ?? []).map((client) => client.file)].filter((file) => typeof file === "string");
+    const clientFiles = (meta?.clients ?? []).flatMap((client) => {
+      const css = companionCss(client.file);
+      return css ? [client.file, css] : [client.file];
+    });
+    const entryFiles = [meta?.host, ...clientFiles].filter((file) => typeof file === "string");
     for (const file of [join(root, "package.json"), ...entryFiles]) files.set(file, root);
   }
   return files;
@@ -22,6 +31,7 @@ export function touchDevPlugin(ctx, dir, id) {
   const entry = [...(ctx.loader?.entries() ?? [])].find((item) => item.options.id === id && item.options.source === "dev");
   if (!entry || typeof entry.options.path !== "string") return 0;
   const root = resolve(dir, entry.options.path);
+  bumpHostNonce(root);
   const now = new Date();
   let touched = 0;
   for (const [file, owner] of devFiles(ctx, dir)) {
@@ -46,6 +56,7 @@ export function watchDevBuilds(ctx, { dir, include, pollMs = DEV_POLL_MS, settle
       if (closed) return;
       try {
         await include.reapply();
+        ctx.clients?.recheck();
         onReload?.(roots);
       } catch (error) {
         ctx.logger("dev").warn(error);

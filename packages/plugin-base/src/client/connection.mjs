@@ -4,12 +4,45 @@ const RETRY_MS = [0, 100, 250, 500, 1000, 2000];
 const READY_MS = 5000;
 const FATAL = new Set([CLOSE.badProtocol]);
 
+export const ERROR_PLUGIN = Symbol.for("fuyu.error-plugin");
+
+export function tagPluginError(error, plugin) {
+  if (error && typeof error === "object" && typeof plugin === "string" && plugin && !error[ERROR_PLUGIN]) {
+    error[ERROR_PLUGIN] = plugin;
+  }
+  return error;
+}
+
+function captureCallFrames() {
+  const raw = new Error().stack;
+  if (typeof raw !== "string") return "";
+  return raw
+    .split("\n")
+    .slice(1)
+    .filter((line) => !line.includes("captureCallFrames"))
+    .join("\n");
+}
+
+function applyErrorStacks(error, callFrames, data) {
+  const devStack = typeof data?.__devStack === "string" && data.__devStack ? data.__devStack : "";
+  if (!callFrames && !devStack) return error;
+  const parts = [`${error.name}: ${error.message}`];
+  if (callFrames) parts.push(callFrames);
+  if (devStack) parts.push("--- host stack ---", devStack);
+  error.stack = parts.join("\n");
+  return error;
+}
+
 export class HostCallError extends Error {
   constructor(code, message, data) {
     super(message);
     this.name = "HostCallError";
     this.code = code;
     this.data = data;
+    if (typeof data?.__devStack === "string" && data.__devStack) {
+      const base = typeof this.stack === "string" ? this.stack : `${this.name}: ${this.message}`;
+      this.stack = `${base}\n--- host stack ---\n${data.__devStack}`;
+    }
   }
 }
 
@@ -37,7 +70,9 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
   const failWaiting = (reason) => {
     for (const pending of waiting.values()) {
       clearTimeout(pending.timer);
-      pending.reject(new HostCallError("peer-gone", `the plugin host is gone: ${reason}`));
+      const error = applyErrorStacks(new HostCallError("peer-gone", `the plugin host is gone: ${reason}`), pending.callFrames);
+      tagPluginError(error, pending.plugin);
+      pending.reject(error);
     }
     waiting.clear();
   };
@@ -73,8 +108,13 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
       if (!pending) return;
       waiting.delete(message.id);
       clearTimeout(pending.timer);
-      if (message.error) pending.reject(new HostCallError(message.error.code, message.error.message, message.error.data));
-      else pending.resolve(message.result);
+      if (message.error) {
+        const error = applyErrorStacks(new HostCallError(message.error.code, message.error.message, message.error.data), pending.callFrames, message.error.data);
+        tagPluginError(error, pending.plugin);
+        pending.reject(error);
+      } else {
+        pending.resolve(message.result);
+      }
     } else if (message.type === "progress") {
       const pending = waiting.get(message.id);
       if (!pending?.onProgress) return;
@@ -138,15 +178,21 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
     get state() {
       return state;
     },
-    call(method, params, { timeoutMs = callTimeoutMs, onProgress } = {}) {
-      if (state !== "open" || !socket) return Promise.reject(new HostCallError("peer-gone", "the plugin host is not connected"));
+    call(method, params, { timeoutMs = callTimeoutMs, onProgress, plugin } = {}) {
+      const callFrames = captureCallFrames();
+      const callerPlugin = typeof plugin === "string" && plugin ? plugin : (method === "plugin.call" && typeof params?.plugin === "string" && params.plugin ? params.plugin : null);
+      if (state !== "open" || !socket) {
+        const error = applyErrorStacks(new HostCallError("peer-gone", "the plugin host is not connected"), callFrames);
+        return Promise.reject(tagPluginError(error, callerPlugin));
+      }
       const id = ++next;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(id);
-          reject(new HostCallError("timeout", `${method} got no answer in ${timeoutMs} ms`));
+          const error = applyErrorStacks(new HostCallError("timeout", `${method} got no answer in ${timeoutMs} ms`), callFrames);
+          reject(tagPluginError(error, callerPlugin));
         }, timeoutMs);
-        waiting.set(id, { resolve, reject, timer, onProgress: typeof onProgress === "function" ? onProgress : null });
+        waiting.set(id, { resolve, reject, timer, onProgress: typeof onProgress === "function" ? onProgress : null, callFrames, plugin: callerPlugin });
         socket.send(JSON.stringify({ type: "call", id, method, params }));
       });
     },

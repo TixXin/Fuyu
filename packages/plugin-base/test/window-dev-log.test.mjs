@@ -4,6 +4,12 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { createDevLog, DEV_LOG_BATCH } from "../src/client/dev-log.mjs";
+import { HostCallError } from "../src/client/connection.mjs";
+import { createBridge } from "../src/client/bridge.mjs";
+import { createLoader } from "../src/client/loader.mjs";
+import { createServiceProxy } from "../src/client/services.mjs";
+import { createSlots } from "../src/client/slots.mjs";
+import { defineService } from "../src/services.mjs";
 import { DevLog, devLogFile, WINDOW_TEXT_LIMIT } from "../src/host/dev-log.mjs";
 import { workspace } from "./workspace.mjs";
 
@@ -138,4 +144,60 @@ test("the host writes window records of development plugins with the window name
   assert.equal(lines[2].text.length, WINDOW_TEXT_LIMIT);
   log.windowRecords("@ann/chatty", "Not A Window", [{ level: "info", source: "console", text: "odd" }]);
   assert.equal(JSON.parse(readFileSync(devLogFile(dir, "@ann/chatty"), "utf8").trim().split("\n").at(-1)).window, "window");
+});
+
+test("unhandled HostCallError rejections from ctx.host and ctx.services are attributed to the dev plugin even without dev URL frames", async () => {
+  const { sent, scope, devLog } = await setup();
+  devLog.track({ id: "@ann/chatty#island", plugin: "@ann/chatty", path: "dev/@ann/chatty/dist/client.mjs" });
+  const registry = createSlots({ "island.page/v1": {} });
+  const def = defineService("ann.demo/v1", { methods: { fail: true }, events: {} });
+  const makeHostError = (msg) => {
+    const err = new HostCallError("failed", msg, { __devStack: "Error: host boom\n    at src/host.ts:12:3" });
+    err.stack = `HostCallError: ${msg}\n    at internal/connection.mjs:76:1\n--- host stack ---\nError: host boom\n    at src/host.ts:12:3`;
+    return err;
+  };
+  let capturedHostErr = null;
+  let capturedServiceErr = null;
+  let capturedQuietErr = null;
+  const loader = createLoader({
+    registry,
+    base: "fuyu-plugin://localhost",
+    connectPlugin: (entry) => ({
+      bridge: createBridge(() => Promise.reject(makeHostError(`host call failed for ${entry.plugin}`))),
+      services: createServiceProxy(() => Promise.reject(makeHostError(`service call failed for ${entry.plugin}`))),
+      ready: Promise.resolve(true),
+    }),
+    checkFile: async () => {},
+    importModule: async (url) => ({
+      default: (ctx) => {
+        if (url.includes("@ann/chatty")) {
+          void ctx.host.call("boom").catch((err) => (capturedHostErr = err));
+          void ctx.services.get(def).fail().catch((err) => (capturedServiceErr = err));
+        } else {
+          void ctx.host.call("boom").catch((err) => (capturedQuietErr = err));
+        }
+      },
+    }),
+  });
+  await loader.sync([
+    { id: "@ann/chatty#island", plugin: "@ann/chatty", window: "island", path: "dev/@ann/chatty/dist/client.mjs", version: "1", token: "t1" },
+    { id: "@ann/quiet#island", plugin: "@ann/quiet", window: "island", path: "packages/@ann/quiet/dist/client.mjs", version: "1", token: "t2" },
+  ]);
+  await new Promise((done) => setTimeout(done, 20));
+  assert.ok(capturedHostErr && capturedServiceErr && capturedQuietErr);
+
+  scope.dispatchEvent(errorEvent("unhandledrejection", { reason: capturedHostErr }));
+  scope.dispatchEvent(errorEvent("unhandledrejection", { reason: capturedServiceErr }));
+  scope.dispatchEvent(errorEvent("unhandledrejection", { reason: capturedQuietErr }));
+  devLog.flush();
+
+  assert.equal(sent.length, 1);
+  const [plugin, records] = sent[0];
+  assert.equal(plugin, "@ann/chatty");
+  assert.equal(records.length, 2, "both host and service HostCallError rejections are attributed, quiet plugin is ignored");
+  assert.match(records[0].text, /host call failed for @ann\/chatty/);
+  assert.match(records[0].text, /--- host stack ---/);
+  assert.match(records[1].text, /service call failed for @ann\/chatty/);
+  assert.match(records[1].text, /src\/host\.ts:12:3/);
+  await loader.stop();
 });

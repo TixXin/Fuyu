@@ -147,7 +147,8 @@ export function sourceOf(options, { dir, appVersion }) {
 
 function hostUrl(meta) {
   if (!meta.host) return CLIENT_ONLY;
-  return versionedUrl(meta.root, meta.host, meta.version);
+  const exclude = (meta.clients ?? []).map((client) => client.file);
+  return versionedUrl(meta.root, meta.host, meta.version, { exclude });
 }
 
 export function withSource(options, context) {

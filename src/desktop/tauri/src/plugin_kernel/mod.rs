@@ -206,6 +206,7 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
     }
     if mode.development {
         args.push("--expose-internals".into());
+        args.push("--enable-source-maps".into());
     }
     if mode.audit {
         args.push("--permission-audit".into());
