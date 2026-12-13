@@ -168,17 +168,17 @@ pub(super) async fn fetch_provider_usage(
 
 pub(super) fn execute_reminder_target(app: &AppHandle, target: ReminderTarget) {
     match target {
-        ReminderTarget::OpenUrl(url) => {
+        ReminderTarget::Url(url) => {
             tauri::async_runtime::spawn_blocking(move || {
                 if let Err(error) = tauri_plugin_opener::open_url(&url, None::<&str>) {
                     eprintln!("failed to open agent reset link: {error}");
                 }
             });
         }
-        ReminderTarget::OpenAgentsPage => {
+        ReminderTarget::AgentsPage => {
             let _ = crate::island::entry::open(app, crate::island::entry::Reveal::Show, "agent-notification-opened", "quota");
         }
-        ReminderTarget::OpenAgentConnectSettings => {
+        ReminderTarget::AgentConnectSettings => {
             if let Err(error) = crate::settings_window::open_section(app, "agentConnect") {
                 eprintln!("failed to open agent connect settings: {error}");
             }

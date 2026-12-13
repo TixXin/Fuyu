@@ -11,6 +11,7 @@ use super::super::{
     cost::AgentCost,
     usage::{AgentUsage, UsageWindow},
 };
+#[cfg(test)]
 use super::format::{build_quota_reminder, format_official_reset, format_quota_alert};
 use super::prefs::{OfficialResetSettings, QuotaSoundEvent};
 
@@ -115,7 +116,7 @@ pub(crate) struct BudgetAlert {
 pub(crate) enum QuotaAlert {
     Window(WindowAlert),
     Budget(BudgetAlert),
-    OfficialReset(OfficialResetEvent),
+    OfficialReset(Box<OfficialResetEvent>),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -178,9 +179,9 @@ pub(crate) enum ResetConfirmStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ReminderTarget {
-    OpenUrl(String),
-    OpenAgentsPage,
-    OpenAgentConnectSettings,
+    Url(String),
+    AgentsPage,
+    AgentConnectSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -135,7 +135,7 @@ fn official_reset_and_due_window_subs_produce_reminders_and_pushes() {
     };
     let batch = evaluate_official_reset_events(&[event], &reset_settings, &[], &push, Locale::English, NOW);
     assert_eq!(batch.reminders.len(), 1);
-    assert_eq!(batch.reminders[0].1, ReminderTarget::OpenUrl("https://didcodexreset.com".to_owned()));
+    assert_eq!(batch.reminders[0].1, ReminderTarget::Url("https://didcodexreset.com".to_owned()));
     assert_eq!(batch.sound, Some(QuotaSoundEvent::QuotaReset));
     assert_eq!(batch.pushes.len(), 1);
     assert!(batch.pushes[0].immediate);
@@ -156,7 +156,7 @@ fn reminder_actions_handle_complete_snooze_and_dismiss_with_queue_semantics() {
     let mut queue = ReminderQueue::new();
 
     let reset_id = format!("{OFFICIAL_RESET_REMINDER_PREFIX}claude:offer");
-    targets.insert(reset_id.clone(), ReminderTarget::OpenUrl("https://clau.de/reset".to_owned()));
+    targets.insert(reset_id.clone(), ReminderTarget::Url("https://clau.de/reset".to_owned()));
     queue.push(Reminder {
         id: reset_id.clone(),
         source: QUOTA_REMINDER_SOURCE.to_owned(),
@@ -176,19 +176,19 @@ fn reminder_actions_handle_complete_snooze_and_dismiss_with_queue_semantics() {
     assert!(queue.act(&reset_id, ReminderAction::Complete, NOW + crate::kernel::reminders::SNOOZE_MS));
     assert_eq!(
         resolve_reminder_action(&mut targets, &reset_id, ReminderAction::Complete),
-        Some(ReminderTarget::OpenUrl("https://clau.de/reset".to_owned()))
+        Some(ReminderTarget::Url("https://clau.de/reset".to_owned()))
     );
     assert!(!targets.contains_key(&reset_id));
 
     let quota_id = format!("{QUOTA_REMINDER_PREFIX}low:claude:fiveHour");
-    targets.insert(quota_id.clone(), ReminderTarget::OpenAgentsPage);
+    targets.insert(quota_id.clone(), ReminderTarget::AgentsPage);
     assert_eq!(resolve_reminder_action(&mut targets, &quota_id, ReminderAction::Dismiss), None);
     assert!(!targets.contains_key(&quota_id));
 
     let hook_id = format!("{AUTO_HOOK_REMINDER_PREFIX}codex");
     assert_eq!(
         resolve_reminder_action(&mut targets, &hook_id, ReminderAction::Complete),
-        Some(ReminderTarget::OpenAgentConnectSettings)
+        Some(ReminderTarget::AgentConnectSettings)
     );
     assert_eq!(resolve_reminder_action(&mut targets, "todo:123", ReminderAction::Complete), None);
 }
@@ -208,7 +208,7 @@ fn reminder_labels_and_body_click_match_agent_reminders_only() {
     let reset_id = format!("{OFFICIAL_RESET_REMINDER_PREFIX}claude:offer");
     {
         let mut state = super::lock();
-        state.targets.insert(reset_id.clone(), ReminderTarget::OpenUrl("https://clau.de/reset".to_owned()));
+        state.targets.insert(reset_id.clone(), ReminderTarget::Url("https://clau.de/reset".to_owned()));
     }
     assert_eq!(super::reminder_action_label(&reset_id, Locale::Chinese), Some("打开详情"));
     assert_eq!(super::reminder_action_label(&reset_id, Locale::English), Some("Open link"));

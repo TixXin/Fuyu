@@ -52,7 +52,7 @@ fn format_remaining_span(ms: i64, locale: Locale) -> String {
     }
 }
 
-fn window_label<'a>(window: &'a str, locale: Locale) -> &'a str {
+fn window_label(window: &str, locale: Locale) -> &str {
     match (window, locale) {
         ("fiveHour", Locale::Chinese) => "5 小时",
         ("fiveHour", Locale::English) => "5-hour",
@@ -203,20 +203,20 @@ pub(crate) fn build_quota_reminder(alert: &QuotaAlert, locale: Locale, now: i64)
             format!("{QUOTA_REMINDER_PREFIX}{}:{}:{}", window.kind.as_str(), window.agent.as_str(), window.window),
             if window.kind == WindowAlertKind::Reset { ReminderIcon::Bell } else { ReminderIcon::Flag },
             None,
-            ReminderTarget::OpenAgentsPage,
+            ReminderTarget::AgentsPage,
         ),
         QuotaAlert::Budget(budget) => (
             format!("{QUOTA_REMINDER_PREFIX}budget:{}:{}:{}", budget.period.as_str(), budget.period_start, budget.budget),
             ReminderIcon::Flag,
             None,
-            ReminderTarget::OpenAgentsPage,
+            ReminderTarget::AgentsPage,
         ),
         QuotaAlert::OfficialReset(event) => {
             let detail = (!formatted.body.is_empty() && formatted.body != formatted.title).then(|| formatted.body.clone());
             let target = formatted
                 .action_url
                 .clone()
-                .map_or(ReminderTarget::OpenAgentsPage, ReminderTarget::OpenUrl);
+                .map_or(ReminderTarget::AgentsPage, ReminderTarget::Url);
             (format!("{OFFICIAL_RESET_REMINDER_PREFIX}{}", event.id), ReminderIcon::Bell, detail, target)
         }
     };

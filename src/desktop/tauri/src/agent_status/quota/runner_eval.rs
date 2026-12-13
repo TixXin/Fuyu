@@ -127,25 +127,25 @@ pub(crate) fn evaluate_usage_alerts(
     for alert in &all {
         batch.reminders.push(build_quota_reminder(alert, locale, usages.read_at));
         match alert {
-            QuotaAlert::Window(window) if window.kind == WindowAlertKind::Low => {
-                if push_settings.enabled && push_settings.events.quota_low {
-                    let formatted = format_quota_alert(alert, locale, usages.read_at);
-                    batch.pushes.push(PushDispatch {
-                        title: formatted.title.clone(),
-                        body: formatted.body,
-                        immediate: false,
-                    });
-                }
+            QuotaAlert::Window(window)
+                if window.kind == WindowAlertKind::Low && push_settings.enabled && push_settings.events.quota_low =>
+            {
+                let formatted = format_quota_alert(alert, locale, usages.read_at);
+                batch.pushes.push(PushDispatch {
+                    title: formatted.title.clone(),
+                    body: formatted.body,
+                    immediate: false,
+                });
             }
-            QuotaAlert::Window(window) if window.kind == WindowAlertKind::Reset => {
-                if push_settings.enabled && push_settings.events.quota_reset {
-                    let formatted = format_quota_alert(alert, locale, usages.read_at);
-                    batch.pushes.push(PushDispatch {
-                        title: formatted.title.clone(),
-                        body: formatted.body,
-                        immediate: false,
-                    });
-                }
+            QuotaAlert::Window(window)
+                if window.kind == WindowAlertKind::Reset && push_settings.enabled && push_settings.events.quota_reset =>
+            {
+                let formatted = format_quota_alert(alert, locale, usages.read_at);
+                batch.pushes.push(PushDispatch {
+                    title: formatted.title.clone(),
+                    body: formatted.body,
+                    immediate: false,
+                });
             }
             _ => {}
         }
@@ -173,7 +173,7 @@ pub(crate) fn evaluate_usage_alerts(
         for event in &credit_events {
             batch
                 .reminders
-                .push(build_quota_reminder(&QuotaAlert::OfficialReset(event.clone()), locale, usages.read_at));
+                .push(build_quota_reminder(&QuotaAlert::OfficialReset(Box::new(event.clone())), locale, usages.read_at));
         }
         if push_settings.enabled && (push_settings.events.official_reset || push_settings.events.quota_reset) {
             for event in credit_events.iter().take(3) {
@@ -210,7 +210,7 @@ pub(crate) fn evaluate_official_reset_events(
     for event in &matched {
         batch
             .reminders
-            .push(build_quota_reminder(&QuotaAlert::OfficialReset((*event).clone()), locale, now));
+            .push(build_quota_reminder(&QuotaAlert::OfficialReset(Box::new((*event).clone())), locale, now));
     }
     if push_settings.enabled && push_settings.events.official_reset {
         for event in matched.iter().take(3) {
@@ -279,9 +279,9 @@ pub(crate) fn resolve_reminder_action(
     match action {
         ReminderAction::Complete => targets.remove(id).or_else(|| {
             if id.starts_with(AUTO_HOOK_REMINDER_PREFIX) {
-                Some(ReminderTarget::OpenAgentConnectSettings)
+                Some(ReminderTarget::AgentConnectSettings)
             } else {
-                Some(ReminderTarget::OpenAgentsPage)
+                Some(ReminderTarget::AgentsPage)
             }
         }),
         ReminderAction::Dismiss => {

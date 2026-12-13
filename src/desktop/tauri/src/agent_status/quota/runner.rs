@@ -138,7 +138,7 @@ pub(crate) fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static
         });
     }
     if id.starts_with(OFFICIAL_RESET_REMINDER_PREFIX) {
-        let has_url = matches!(lock().targets.get(id), Some(ReminderTarget::OpenUrl(_)));
+        let has_url = matches!(lock().targets.get(id), Some(ReminderTarget::Url(_)));
         if has_url {
             return Some(match locale {
                 Locale::Chinese => "打开详情",
@@ -307,7 +307,7 @@ fn check_auto_hooks(home_dir: &Path, agent_dir: &Path, bg: &BackgroundSettings, 
     let after = read_agent_hooks_state_in(agent_dir, home_dir);
     if let Some(reminder) = format_auto_hook_reminder(&before, &after, &targets, locale) {
         let mut state = lock();
-        remember_target(&mut state.targets, reminder.id.clone(), ReminderTarget::OpenAgentConnectSettings);
+        remember_target(&mut state.targets, reminder.id.clone(), ReminderTarget::AgentConnectSettings);
         drop(state);
         outlet::push(reminder);
     }

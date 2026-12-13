@@ -288,9 +288,9 @@ fn official_reset_subscription_filtering_and_bilingual_formatting_match_ts() {
     assert!(format_official_reset(&prov, Locale::Chinese, NOW).title.starts_with("疑似："));
     assert!(format_official_reset(&prov, Locale::English, NOW).title.starts_with("Unconfirmed:"));
 
-    let (reminder, target) = build_quota_reminder(&QuotaAlert::OfficialReset(ev), Locale::Chinese, NOW);
+    let (reminder, target) = build_quota_reminder(&QuotaAlert::OfficialReset(Box::new(ev)), Locale::Chinese, NOW);
     assert_eq!(reminder.id, "agent-reset:antigravity:x:2129336314948681895");
-    assert_eq!(target, ReminderTarget::OpenUrl("https://x.com/_mohansolo/status/2129336314948681895".to_owned()));
+    assert_eq!(target, ReminderTarget::Url("https://x.com/_mohansolo/status/2129336314948681895".to_owned()));
 }
 
 #[test]
