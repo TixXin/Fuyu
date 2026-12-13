@@ -2,6 +2,7 @@
 
 pub mod background;
 pub mod commands;
+pub mod computer_control;
 pub mod events;
 pub mod integration_health;
 pub mod locale;

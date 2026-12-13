@@ -1,5 +1,5 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Key {
+pub enum Key {
     Letter(u8),
     Digit(u8),
     Enter,
@@ -20,16 +20,16 @@ pub(crate) enum Key {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Modifiers {
-    pub(crate) ctrl: bool,
-    pub(crate) shift: bool,
-    pub(crate) alt: bool,
-    pub(crate) meta: bool,
+pub struct Modifiers {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub meta: bool,
 }
 
-pub(crate) const MAX_TYPED_CHARS: usize = 2000;
+pub const MAX_TYPED_CHARS: usize = 2000;
 
-pub(crate) fn parse_key(name: &str) -> Option<Key> {
+pub fn parse_key(name: &str) -> Option<Key> {
     let lower = name.trim().to_ascii_lowercase();
     if lower.len() == 1 {
         let byte = lower.as_bytes()[0];
@@ -61,7 +61,7 @@ pub(crate) fn parse_key(name: &str) -> Option<Key> {
     })
 }
 
-pub(crate) fn parse_modifiers(names: &[String]) -> Option<Modifiers> {
+pub fn parse_modifiers(names: &[String]) -> Option<Modifiers> {
     let mut modifiers = Modifiers::default();
     for name in names {
         match name.trim().to_ascii_lowercase().as_str() {
@@ -75,7 +75,7 @@ pub(crate) fn parse_modifiers(names: &[String]) -> Option<Modifiers> {
     Some(modifiers)
 }
 
-pub(crate) fn typed_text(text: &str) -> Option<&str> {
+pub fn typed_text(text: &str) -> Option<&str> {
     let count = text.chars().count();
     let clean = !text.chars().any(|character| character.is_control() && character != '\n' && character != '\t');
     (count > 0 && count <= MAX_TYPED_CHARS && clean).then_some(text)
