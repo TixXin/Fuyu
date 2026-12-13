@@ -30,7 +30,10 @@ function entryEvents() {
     const local = constants(rust.filter(([other]) => inner(other) === inner(path)).map(([, source]) => source).join("\n"), RUST_CONSTANT);
     const beside = constants(rust.filter(([other]) => folder(other) === folder(path)).map(([, source]) => source).join("\n"), RUST_CONSTANT);
     for (const [, name] of text.matchAll(/\bentry::open\(\s*[^,]+,\s*[\w:]+\s*,\s*(\w+)\s*,/g)) {
-      const named = local.get(name) ?? (name === name.toUpperCase() ? beside.get(name) : undefined);
+      const from = new RegExp(`\\buse\\s+(?:crate|fuyu_\\w+)::([\\w:]+)::(?:${name}\\b|\\{[^}]*\\b${name}\\b[^}]*\\})`).exec(text)?.[1].replaceAll("::", "/");
+      const source = rust.filter(([other]) => inner(other) === `${from}.rs` || inner(other) === `${from}/mod.rs`);
+      const imported = constants(source.map(([, body]) => body).join("\n"), RUST_CONSTANT);
+      const named = local.get(name) ?? (name === name.toUpperCase() ? (beside.get(name) ?? imported.get(name)) : undefined);
       const values = named ? [named] : [...local].filter(([key]) => key.endsWith("OPENED_EVENT")).map(([, value]) => value);
       assert.notEqual(values.length, 0, `${path}: cannot tell which event ${name} is`);
       values.forEach((value) => events.add(value));
