@@ -10,8 +10,9 @@ async function settle() {
   for (let index = 0; index < 20; index += 1) await tick();
 }
 
-function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234", keepAlive = false, platform = "apns" } = {}) {
+function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234", keepAlive = false, platform = "apns", slowService = false } = {}) {
   const log = [];
+  const later = [];
   const listeners = new Set();
   const appListeners = new Set();
   const state = { app: "active", permission, token, pending: { "desk-aaaaaa": [], "desk-bbbbbb": [] }, presented: [], tokenListener: null, failRegister: new Set(), running: false };
@@ -64,7 +65,7 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
     showLocal: async (notice) => void log.push({ method: "local", notice }),
     openSettings: async () => undefined,
   };
-  const native = keepAlive ? { start: () => void ((state.running = true), log.push({ method: "keepAlive.start" })), stop: () => void ((state.running = false), log.push({ method: "keepAlive.stop" })), running: () => state.running } : null;
+  const native = keepAlive ? { start: () => void ((state.running = !slowService), log.push({ method: "keepAlive.start" })), stop: () => void ((state.running = false), log.push({ method: "keepAlive.stop" })), running: () => state.running } : null;
   const controller = createPushController({
     connection: {
       subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
@@ -76,7 +77,7 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
     keepAlive: native,
     app: { state: () => state.app, subscribe: (listener) => (appListeners.add(listener), () => appListeners.delete(listener)) },
     now: () => Date.now(),
-    schedule: () => () => undefined,
+    schedule: (run, ms) => (later.push({ run, ms }), () => undefined),
     localText: (language, computer, item) => ({ title: `${computer} 等你`, body: item.toolName }),
   });
   const changed = () => {
@@ -88,7 +89,7 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
     await settle();
   };
   const calls = (method) => log.filter((item) => item.method === method);
-  return { controller, prefs, log, state, computers, changed, setApp, calls, events, writes };
+  return { controller, prefs, log, state, computers, changed, setApp, calls, events, writes, later };
 }
 
 const enabledPrefs = { enabled: true };
@@ -249,6 +250,40 @@ test("with keep connected on, the service follows the pairing and an approval ar
   assert.equal(controller.getState().keepAliveRunning, false);
   assert.equal(await controller.setKeepAlive(false), "ok");
   assert.equal(controller.getState().prefs.keepAlive, false);
+});
+
+test("turning keep connected on takes a baseline, so the very next approval in the background notifies", async () => {
+  const { controller, calls, state, setApp, events } = rig({ stored: { sawApproval: true }, keepAlive: true });
+  await controller.start();
+  await settle();
+  assert.equal(calls("approvals.list").length, 0);
+  assert.equal(await controller.setKeepAlive(true), "ok");
+  await settle();
+  await setApp("background");
+  state.pending["desk-aaaaaa"] = [3];
+  events.get("desk-aaaaaa:approvals.arrived")();
+  await settle();
+  assert.deepEqual(calls("local").map((item) => item.notice.data.approvalId), ["3"]);
+});
+
+test("the running note follows a service that only comes up after the start call returned", async () => {
+  const { controller, state, later } = rig({ keepAlive: true, slowService: true });
+  await controller.start();
+  await controller.setKeepAlive(true);
+  assert.equal(controller.getState().keepAliveRunning, false);
+  state.running = true;
+  for (const item of later.filter((entry) => entry.ms <= 1000)) item.run();
+  assert.equal(controller.getState().keepAliveRunning, true);
+});
+
+test("a tapped link still gets the pending list when another refresh starts meanwhile", async () => {
+  const { controller, state, events } = rig({ stored: enabledPrefs });
+  await controller.start();
+  await settle();
+  state.pending["desk-aaaaaa"] = [4];
+  const asked = controller.fetchPending("desk-aaaaaa");
+  events.get("desk-aaaaaa:approvals.arrived")();
+  assert.deepEqual(await asked, [4]);
 });
 
 test("keep connected is not offered without the native service", async () => {

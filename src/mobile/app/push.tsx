@@ -18,6 +18,7 @@ export default function PushScreen() {
   const target = parsePushTarget(params);
   const computer = snap.computers.find((item) => item.id === target?.desktopId);
   const online = computer?.state === "online";
+  const epoch = computer?.epoch ?? 0;
   const done = useRef(false);
   const waited = useRef(false);
   const latest = useRef({ target, paired: Boolean(computer), t });
@@ -42,8 +43,10 @@ export default function PushScreen() {
     const { target: current, paired } = latest.current;
     if (!current || !paired || current.screen !== "approval") return finish(planOpen(current, { paired, online: false, waiting: null }));
     if (!online) return;
-    void pushController.fetchPending(current.desktopId).then((waiting) => finish(planOpen(current, { paired, online: true, waiting })));
-  }, [snap.loaded, online, targetKey, finish]);
+    void pushController.fetchPending(current.desktopId).then((waiting) => {
+      if (waiting) finish(planOpen(current, { paired, online: true, waiting }));
+    });
+  }, [snap.loaded, online, epoch, targetKey, finish]);
 
   useEffect(() => {
     if (!snap.loaded || waited.current || latest.current.target?.screen !== "approval") return;

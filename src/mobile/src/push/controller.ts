@@ -39,6 +39,7 @@ export type PushState = {
 };
 
 const UNREGISTER_WAIT_MS = 2500;
+const KEEP_SETTLE_MS = 500;
 const RENEW_CHECK_MS = 6 * 60 * 60 * 1000;
 
 export function createPushController(deps: ControllerDeps) {
@@ -137,8 +138,13 @@ export function createPushController(deps: ControllerDeps) {
     const native = deps.keepAlive;
     if (!native) return;
     const want = prefs.get().keepAlive && connection.computers().length > 0;
-    if (!want && native.running()) native.stop();
-    else if (want && !native.running() && app.state() === "active") native.start();
+    if (!want && native.running()) {
+      native.stop();
+      deps.schedule(emit, KEEP_SETTLE_MS);
+    } else if (want && !native.running() && app.state() === "active") {
+      native.start();
+      deps.schedule(emit, KEEP_SETTLE_MS);
+    }
     emit();
   }
 
@@ -275,14 +281,15 @@ export function createPushController(deps: ControllerDeps) {
       }
       await prefs.update({ keepAlive: on });
       syncKeepAlive();
+      if (on) for (const id of onlineIds()) void refreshPending(id);
       return "ok";
     },
     retry: (id: string) => registrar.sync(id, true),
     dismissPrompt: () => prefs.update({ promptDismissed: true }),
     openSettings: () => system?.openSettings() ?? Promise.resolve(),
     async fetchPending(id: string): Promise<number[] | null> {
-      const result = await watch.refresh(id);
-      return result ? result.all.map((item) => item.id) : null;
+      const items = await watch.list(id);
+      return items ? items.map((item) => item.id) : null;
     },
   };
   return api;

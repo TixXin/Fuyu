@@ -24,6 +24,13 @@ export function createPendingWatch(request: (desktopId: string) => Promise<unkno
         return null;
       }
     },
+    async list(desktopId: string): Promise<PendingItem[] | null> {
+      try {
+        return readItems(await request(desktopId));
+      } catch {
+        return null;
+      }
+    },
     idsFor(desktopIds: Iterable<string>): Record<string, number[]> {
       const out: Record<string, number[]> = {};
       for (const id of desktopIds) {
