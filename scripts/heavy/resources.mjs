@@ -28,6 +28,14 @@ function countTestFiles(words) {
   return words.filter((word) => /\.test\.[cm]?[jt]sx?$/.test(word)).length;
 }
 
+function isSmallCargoJob(words) {
+  const at = words.findIndex((word) => /(^|[\\/])cargo(\.exe)?$/i.test(word));
+  const own = words.slice(at + 1, words.includes("--") ? words.indexOf("--", at) : undefined);
+  if (own.includes("--workspace") || own.includes("--all")) return false;
+  if (own.find((word) => !word.startsWith("+") && !word.startsWith("-")) === "check") return true;
+  return own.some((word) => word === "-p" || word === "--package" || /^(-p|--package=)./.test(word));
+}
+
 export function classifyJob(command) {
   const words = command.map(String);
   const joined = words.join(" ");
@@ -38,7 +46,9 @@ export function classifyJob(command) {
     const release = words.includes("--release") || words.includes("-r");
     return release
       ? { tier: "rust-release", pool: "rust", cpu: 8, ramGB: 6, localEligible: false }
-      : { tier: "rust-dev", pool: "rust", cpu: 6, ramGB: 4, localEligible: false };
+      : isSmallCargoJob(words)
+        ? { tier: "rust-check", pool: "rust", cpu: 3, ramGB: 3, localEligible: false }
+        : { tier: "rust-dev", pool: "rust", cpu: 6, ramGB: 4, localEligible: false };
   }
   if (words.some((word) => /(^|[\\/])land-check\.mjs$/.test(word)) || /(^|\s)pnpm(\s+run)?\s+verify(?=$|\s)/.test(joined)) {
     return { tier: "rust-dev", pool: "rust", cpu: 6, ramGB: 4, localEligible: false };
