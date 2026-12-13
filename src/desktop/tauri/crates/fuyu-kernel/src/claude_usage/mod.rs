@@ -7,21 +7,38 @@ mod cursor_token;
 mod dsh;
 mod dsh_credentials;
 mod fallback;
-mod plan;
+pub mod plan;
 mod plan_config;
-mod relay;
+pub mod relay;
 mod source;
 mod workbuddy;
 mod workbuddy_plan;
 #[cfg(test)]
 mod tests;
 
-pub(crate) async fn antigravity_usage(refresh: bool) -> crate::agent_status::usage::AgentUsage {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UsageSecret {
+    Plan,
+    Relay,
+    ClaudeKeychain,
+    CursorSafeStorage,
+}
+
+pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime.block_on(future),
+        Err(error) => panic!("could not start a runtime for the usage poller: {error}"),
+    }
+}
+
+pub type AgentUsage = crate::agent_status::usage::AgentUsage<UsageError>;
+
+pub async fn antigravity_usage(refresh: bool) -> AgentUsage {
     antigravity::read(refresh).await
 }
-pub(crate) use background::init;
-pub(crate) use cached::read as cached_usage;
-pub(crate) use fallback::usage as fallback_usage;
+pub use background::init;
+pub use cached::read as cached_usage;
+pub use fallback::usage as fallback_usage;
 use serde::Serialize;
 use source::{FetchError, Limits};
 use std::{
@@ -43,7 +60,7 @@ pub(super) fn home_dir() -> Option<PathBuf> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct UsageWindow {
+pub struct UsageWindow {
     pub percent: f64,
     pub resets_at: Option<String>,
 }
@@ -113,7 +130,7 @@ pub struct HoverUsage {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct ClaudeUsage {
+pub struct ClaudeUsage {
     pub five_hour: Option<UsageWindow>,
     pub seven_day: Option<UsageWindow>,
     pub updated_at: Option<u64>,
@@ -122,7 +139,7 @@ pub(crate) struct ClaudeUsage {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct UsageConfig {
+pub struct UsageConfig {
     pub proxy: Option<String>,
     pub interval_minutes: u64,
 }
@@ -146,7 +163,7 @@ fn state() -> MutexGuard<'static, State> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) fn start(config: UsageConfig) -> Result<(), String> {
+pub fn start(config: UsageConfig) -> Result<(), String> {
     let mut state = state();
     if state.config != config {
         state.config = config;
@@ -169,14 +186,14 @@ pub(crate) fn start(config: UsageConfig) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn stop() {
+pub fn stop() {
     let mut state = state();
     state.poller = None;
     state.usage = ClaudeUsage::default();
     state.failures = 0;
 }
 
-pub(crate) fn current() -> Option<ClaudeUsage> {
+pub fn current() -> Option<ClaudeUsage> {
     let state = state();
     state
         .poller
@@ -190,7 +207,7 @@ const MIN_POLL_WAIT: Duration = Duration::from_secs(1);
 fn poll(wake: &mpsc::Receiver<()>) {
     loop {
         if wait_before_poll(&state(), Instant::now()).is_zero() {
-            tauri::async_runtime::block_on(refresh(false));
+            crate::claude_usage::block_on(refresh(false));
         }
         let wait = wait_before_poll(&state(), Instant::now()).max(MIN_POLL_WAIT);
         if let Err(mpsc::RecvTimeoutError::Disconnected) = wake.recv_timeout(wait) {
@@ -292,7 +309,6 @@ fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: I
     });
 }
 
-#[tauri::command]
 pub async fn refresh_claude_usage() -> Result<(), String> {
     if current().is_some() {
         refresh(true).await;
@@ -300,23 +316,19 @@ pub async fn refresh_claude_usage() -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn get_plan_usage(provider: String, refresh: bool) -> Result<crate::agent_status::usage::AgentUsage, String> {
+pub async fn get_plan_usage(provider: String, refresh: bool) -> Result<AgentUsage, String> {
     let provider = plan::PlanProvider::parse(&provider)?;
     Ok(plan::read(provider, refresh).await)
 }
 
-#[tauri::command]
-pub async fn get_antigravity_usage(refresh: bool) -> Result<crate::agent_status::usage::AgentUsage, String> {
+pub async fn get_antigravity_usage(refresh: bool) -> Result<AgentUsage, String> {
     Ok(antigravity::read(refresh).await)
 }
 
-#[tauri::command]
-pub async fn get_cursor_usage(refresh: bool) -> Result<crate::agent_status::usage::AgentUsage, String> {
+pub async fn get_cursor_usage(refresh: bool) -> Result<AgentUsage, String> {
     Ok(cursor::read(refresh).await)
 }
 
-#[tauri::command]
 pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsage, String> {
     match provider.as_str() {
         "workbuddy" => Ok(workbuddy::read(refresh).await),
@@ -328,74 +340,49 @@ pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsa
     }
 }
 
-#[tauri::command]
-pub async fn set_plan_key(provider: String, key: String, platform: Option<String>) -> Result<bool, crate::user_error::UserError> {
+pub async fn set_plan_key(provider: String, key: String, platform: Option<String>) -> Result<bool, fuyu_base::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || plan::save_key(provider, &key, platform.as_deref()))
+    tokio::task::spawn_blocking(move || plan::save_key(provider, &key, platform.as_deref()))
         .await
-        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+        .map_err(|error| fuyu_base::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-#[tauri::command]
-pub async fn has_plan_key(provider: String) -> Result<bool, crate::user_error::UserError> {
+pub async fn has_plan_key(provider: String) -> Result<bool, fuyu_base::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || plan::has_key(provider))
+    tokio::task::spawn_blocking(move || plan::has_key(provider))
         .await
-        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+        .map_err(|error| fuyu_base::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-#[tauri::command]
-pub async fn get_plan_key(provider: String) -> Result<plan::PlanKeyState, crate::user_error::UserError> {
+pub async fn get_plan_key(provider: String) -> Result<plan::PlanKeyState, fuyu_base::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || plan::key_state(provider))
+    tokio::task::spawn_blocking(move || plan::key_state(provider))
         .await
-        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+        .map_err(|error| fuyu_base::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-#[tauri::command]
 pub async fn set_relay_key(
     provider: String,
     key: String,
     url: Option<String>,
     refresh_token: Option<String>,
-) -> Result<bool, crate::user_error::UserError> {
+) -> Result<bool, fuyu_base::user_error::UserError> {
     let provider = relay::RelayProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || relay::save_key(provider, &key, url.as_deref(), refresh_token.as_deref()))
+    tokio::task::spawn_blocking(move || relay::save_key(provider, &key, url.as_deref(), refresh_token.as_deref()))
         .await
-        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+        .map_err(|error| fuyu_base::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-#[tauri::command]
-pub async fn get_relay_key(provider: String) -> Result<relay::RelayKeyState, crate::user_error::UserError> {
+pub async fn get_relay_key(provider: String) -> Result<relay::RelayKeyState, fuyu_base::user_error::UserError> {
     let provider = relay::RelayProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || relay::key_state(provider))
+    tokio::task::spawn_blocking(move || relay::key_state(provider))
         .await
-        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+        .map_err(|error| fuyu_base::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-#[tauri::command]
-pub async fn has_plan_config_key(provider: String) -> Result<bool, crate::user_error::UserError> {
+pub async fn has_plan_config_key(provider: String) -> Result<bool, fuyu_base::user_error::UserError> {
     let provider = plan::PlanProvider::parse(&provider)?;
-    tauri::async_runtime::spawn_blocking(move || plan::has_config_key(provider))
+    tokio::task::spawn_blocking(move || plan::has_config_key(provider))
         .await
-        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))
+        .map_err(|error| fuyu_base::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))
 }
-
-macro_rules! tauri_commands {
-    ($next:ident [$($done:tt)*] $($rest:tt)*) => {
-        $next!([$($done)*
-            crate::claude_usage::refresh_claude_usage,
-            crate::claude_usage::get_plan_usage,
-            crate::claude_usage::get_antigravity_usage,
-            crate::claude_usage::get_cursor_usage,
-            crate::claude_usage::get_hover_usage,
-            crate::claude_usage::set_plan_key,
-            crate::claude_usage::has_plan_key,
-            crate::claude_usage::get_plan_key,
-            crate::claude_usage::has_plan_config_key,
-            crate::claude_usage::set_relay_key,
-            crate::claude_usage::get_relay_key,
-        ] $($rest)*)
-    };
-}
-pub(crate) use tauri_commands;

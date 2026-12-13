@@ -9,7 +9,7 @@ pub(crate) use fuyu_kernel::calendar::ics;
 pub(crate) use fuyu_kernel::calendar::meeting_link;
 pub(crate) use fuyu_kernel::calendar::prefs;
 mod shortcut;
-mod secrets;
+pub(crate) mod secrets;
 pub(crate) use fuyu_kernel::calendar::sources;
 mod sync;
 

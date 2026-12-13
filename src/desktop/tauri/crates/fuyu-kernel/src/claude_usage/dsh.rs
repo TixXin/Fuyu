@@ -71,7 +71,7 @@ fn empty(err: Option<UsageError>) -> HoverUsage {
 
 pub(super) async fn read(refresh: bool) -> HoverUsage {
     let now = now_ms();
-    let located = tauri::async_runtime::spawn_blocking(|| {
+    let located = tokio::task::spawn_blocking(|| {
         let home = super::home_dir().ok_or_else(|| {
             error(UsageErrorKind::NoSessions, "User home directory is unknown.")
         })?;
@@ -461,7 +461,7 @@ async fn fetch_wallets(credential: &DshCredential, now: i64) -> Result<HoverUsag
 
     match send_once(&direct, credential, now).await {
         Err(first) if first.kind == UsageErrorKind::Network => {
-            let configured = crate::plugin_kernel::builtins::config(background::PLUGIN_ID)
+            let configured = crate::builtins::config(background::PLUGIN_ID)
                 .get("proxy")
                 .and_then(Value::as_str)
                 .map(str::to_string);

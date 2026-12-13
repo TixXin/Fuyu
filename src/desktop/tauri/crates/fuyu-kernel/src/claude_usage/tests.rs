@@ -376,7 +376,7 @@ fn requests_are_gated_by_flight_cooldown_and_manual_gap() {
 #[ignore = "Calls api.anthropic.com with this account's Claude Code login through the proxy"]
 fn live_usage_endpoint() {
     let now_ms = unix_ms(SystemTime::now());
-    let limits = tauri::async_runtime::block_on(fetch_api(resolve_proxy(None).as_deref(), Keychain::Read, now_ms))
+    let limits = crate::claude_usage::block_on(fetch_api(resolve_proxy(None).as_deref(), Keychain::Read, now_ms))
         .unwrap_or_else(|error| panic!("{:?}: {}", error.kind, error.message));
     println!(
         "five_hour={:?} seven_day={:?}",
@@ -400,7 +400,7 @@ fn the_poller_asks_anthropic_only_when_switched_on() {
 #[test]
 fn the_poller_is_the_background_listed_for_claude_usage() {
     use super::background::{PLUGIN_ID, POLLER};
-    let catalog = crate::plugin_kernel::builtins::catalog();
+    let catalog = crate::builtins::catalog();
     let usage = catalog.iter().find(|plugin| plugin.id == PLUGIN_ID).expect("claude-usage is a built-in plugin");
     assert_eq!(usage.background.as_deref(), Some(&[POLLER.to_owned()][..]));
 }
@@ -408,7 +408,7 @@ fn the_poller_is_the_background_listed_for_claude_usage() {
 #[test]
 #[ignore = "Queries real local Antigravity, WorkBuddy and DSH accounts on this machine"]
 fn live_antigravity_workbuddy_and_dsh_usage() {
-    let agy = tauri::async_runtime::block_on(super::antigravity::read(true));
+    let agy = crate::claude_usage::block_on(super::antigravity::read(true));
     println!(
         "antigravity: source={:?} plan={:?} five_hour={:?} seven_day={:?} models={:?} error={:?}",
         agy.source, agy.plan, agy.five_hour, agy.seven_day, agy.models, agy.error
@@ -416,12 +416,12 @@ fn live_antigravity_workbuddy_and_dsh_usage() {
     assert!(agy.error.is_none(), "antigravity error: {:?}", agy.error);
     assert!(agy.five_hour.is_some() || agy.seven_day.is_some());
 
-    let wb = tauri::async_runtime::block_on(super::workbuddy::read(true));
+    let wb = crate::claude_usage::block_on(super::workbuddy::read(true));
     println!("workbuddy: credits={:?} error={:?}", wb.credits, wb.error);
     assert!(wb.error.is_none(), "workbuddy error: {:?}", wb.error);
     assert!(wb.credits.is_some());
 
-    let dsh = tauri::async_runtime::block_on(super::dsh::read(true));
+    let dsh = crate::claude_usage::block_on(super::dsh::read(true));
     println!("dsh: source={:?} available={:?} wallets={:?} error={:?}", dsh.source, dsh.available, dsh.wallets, dsh.error);
     assert!(dsh.error.is_none(), "dsh error: {:?}", dsh.error);
     assert!(!dsh.wallets.is_empty());
@@ -438,7 +438,7 @@ fn the_stale_check_is_on_unless_turned_off() {
 #[test]
 fn no_proxy_stops_before_reading_the_login() {
     for keychain in [Keychain::Read, Keychain::Skip] {
-        let error = tauri::async_runtime::block_on(fetch_api(None, keychain, 0)).err();
+        let error = crate::claude_usage::block_on(fetch_api(None, keychain, 0)).err();
         assert_eq!(error.map(|error| error.kind), Some(UsageErrorKind::NoProxy));
     }
 }

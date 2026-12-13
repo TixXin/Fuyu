@@ -6,14 +6,14 @@ use std::sync::{
 use serde_json::{Map, Value};
 
 use super::UsageConfig;
-use crate::plugin_kernel::builtins::{self, Background};
+use crate::builtins::{self, Background};
 
-pub(crate) const PLUGIN_ID: &str = "claude-usage";
-pub(crate) const POLLER: &str = "poller";
+pub const PLUGIN_ID: &str = "claude-usage";
+pub const POLLER: &str = "poller";
 const ASK_ANTHROPIC: &str = "askAnthropic";
 const DEFAULT_INTERVAL_MINUTES: u64 = 5;
 
-pub(crate) fn usage_config(config: &Map<String, Value>) -> Option<UsageConfig> {
+pub fn usage_config(config: &Map<String, Value>) -> Option<UsageConfig> {
     if !config.get(ASK_ANTHROPIC).and_then(Value::as_bool).unwrap_or(false) {
         return None;
     }
@@ -69,7 +69,7 @@ impl Background for Poller {
     }
 }
 
-pub(crate) fn init() {
+pub fn init() {
     if let Err(error) = builtins::register(PLUGIN_ID, POLLER, Arc::new(Poller { on: AtomicBool::new(false) })) {
         eprintln!("the Claude usage poller is unavailable: {error}");
     }

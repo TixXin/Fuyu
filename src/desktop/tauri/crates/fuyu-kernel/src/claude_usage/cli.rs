@@ -36,7 +36,7 @@ pub(super) fn fetch(home_dir: &Path, proxy: Option<&str>) -> Option<Result<Limit
 }
 
 fn candidates(home_dir: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = crate::cc_connect::find_command("claude").into_iter().collect();
+    let mut found: Vec<PathBuf> = crate::shell_hooks::current().find_command("claude").into_iter().collect();
     if let Some(bundled) = bundled(&crate::agent_status::claude_desktop_dir(home_dir).join("claude-code")) {
         if !found.contains(&bundled) {
             found.push(bundled);

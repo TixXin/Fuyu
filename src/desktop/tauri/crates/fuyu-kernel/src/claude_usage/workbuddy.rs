@@ -63,7 +63,7 @@ pub(super) async fn read(refresh: bool) -> HoverUsage {
             return cached;
         }
     }
-    let usage = tauri::async_runtime::spawn_blocking(move || scan_local(now))
+    let usage = tokio::task::spawn_blocking(move || scan_local(now))
         .await
         .unwrap_or_else(|_| empty(Some(error(UsageErrorKind::InvalidResponse, "Could not scan WorkBuddy sessions."))));
     *cache().lock().unwrap_or_else(PoisonError::into_inner) = Some((now, usage.clone()));

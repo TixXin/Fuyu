@@ -16,7 +16,7 @@ type Cache = Option<(PathBuf, SystemTime, Option<ClaudeUsage>)>;
 
 static CACHE: Mutex<Cache> = Mutex::new(None);
 
-pub(crate) fn read(home_dir: &Path) -> Option<ClaudeUsage> {
+pub fn read(home_dir: &Path) -> Option<ClaudeUsage> {
     let path = config_path(home_dir);
     let meta = fs::metadata(&path).ok()?;
     if meta.len() > MAX_CONFIG_BYTES {

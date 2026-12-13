@@ -63,6 +63,22 @@ pub trait KernelHooks: Send + Sync {
         Ok(())
     }
 
+    fn read_usage_secret(&self, _kind: crate::claude_usage::UsageSecret, _account: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_usage_secret(&self, _kind: crate::claude_usage::UsageSecret, _account: &str, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_usage_secret(&self, _kind: crate::claude_usage::UsageSecret, _account: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn find_command(&self, _name: &str) -> Option<PathBuf> {
+        None
+    }
+
     fn read_apple_music_token(&self) -> Result<Option<String>, UserError> {
         Ok(None)
     }

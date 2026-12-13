@@ -116,7 +116,7 @@ fn statuses_map_to_error_kinds() {
 #[test]
 #[ignore = "reads this computer's Cursor login and calls api2.cursor.sh"]
 fn live_cursor_usage() {
-    let usage = tauri::async_runtime::block_on(read(true));
+    let usage = crate::claude_usage::block_on(read(true));
     let windows: Vec<(String, f64)> = usage.models.iter().map(|window| (window.name.clone(), window.used)).collect();
     println!("plan={:?} windows={windows:?} error={:?}", usage.plan, usage.error.as_ref().map(|failure| (failure.kind, failure.message.clone())));
     assert!(usage.error.is_none());

@@ -10,10 +10,10 @@ use std::{
 use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde_json::{json, Value};
 
-use super::{background, source, UsageError, UsageErrorKind};
+use super::{background, source, AgentUsage, UsageError, UsageErrorKind};
 use crate::agent_status::{
     parse_timestamp_ms,
-    usage::{AgentUsage, UsageSource, UsageWindow},
+    usage::{UsageSource, UsageWindow},
 };
 
 const LS_TIMEOUT: Duration = Duration::from_secs(2);
@@ -105,7 +105,7 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
 }
 
 async fn fetch(now: i64) -> Result<(UsageSource, QuotaWindows), (UsageSource, UsageError)> {
-    let servers = tauri::async_runtime::spawn_blocking(discover_servers)
+    let servers = tokio::task::spawn_blocking(discover_servers)
         .await
         .unwrap_or_default();
     let mut ls_endpoint_changed = false;
@@ -126,7 +126,7 @@ async fn fetch(now: i64) -> Result<(UsageSource, QuotaWindows), (UsageSource, Us
         }
     }
 
-    let token = tauri::async_runtime::spawn_blocking(move || read_saved_token(now))
+    let token = tokio::task::spawn_blocking(move || read_saved_token(now))
         .await
         .map_err(|_| {
             (
@@ -152,7 +152,7 @@ async fn fetch(now: i64) -> Result<(UsageSource, QuotaWindows), (UsageSource, Us
 }
 
 fn discover_servers() -> Vec<LanguageServer> {
-    let live_pids = crate::platform::process::pids_matching_name("language_server");
+    let live_pids = fuyu_platform::platform::process::pids_matching_name("language_server");
     let mut found = gemini_dir()
         .map(|dir| discover_daemon_servers(&dir, &live_pids))
         .unwrap_or_default();
@@ -160,7 +160,7 @@ fn discover_servers() -> Vec<LanguageServer> {
         if found.iter().any(|server| server.pid == pid) {
             continue;
         }
-        let Some(args) = crate::platform::process_env::command_line_args(pid) else {
+        let Some(args) = fuyu_platform::platform::process_env::command_line_args(pid) else {
             continue;
         };
         let listening = listening_loopback_ports(pid);
@@ -640,7 +640,7 @@ fn read_saved_token(now_ms: i64) -> Result<String, UsageError> {
 }
 
 fn cloud_client() -> Result<reqwest::Client, UsageError> {
-    let configured = crate::plugin_kernel::builtins::config(background::PLUGIN_ID)
+    let configured = crate::builtins::config(background::PLUGIN_ID)
         .get("proxy")
         .and_then(Value::as_str)
         .map(str::to_string);

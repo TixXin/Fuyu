@@ -4,14 +4,12 @@ use std::{
     time::Duration,
 };
 
-use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{DshWallet, HoverUsage, UsageError, UsageErrorKind};
-use crate::user_error::{credential, UserError};
+use fuyu_base::user_error::UserError;
 
-const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.relay-balance";
 const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const CACHE_MS: i64 = 5 * 60_000;
@@ -24,7 +22,7 @@ const MAX_KEY_BYTES: usize = 512;
 const MAX_SUB2API_SECRET_BYTES: usize = 16_384;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum RelayProvider {
+pub enum RelayProvider {
     OpenRouter,
     NewApi,
     Sub2Api,
@@ -80,44 +78,31 @@ struct ChunkManifest {
     chunks: usize,
 }
 
-pub(super) trait SecretStore {
+pub trait SecretStore {
     fn get(&self, account: &str) -> Result<Option<String>, UserError>;
     fn set(&self, account: &str, value: &str) -> Result<(), UserError>;
     fn delete(&self, account: &str) -> Result<(), UserError>;
 }
 
-struct KeyringStore {
-    service: String,
-}
+struct HookStore;
 
-impl KeyringStore {
+impl HookStore {
     fn default_service() -> Self {
-        Self { service: crate::dev_lane::service(CREDENTIAL_SERVICE) }
-    }
-
-    fn entry(&self, account: &str) -> Result<Entry, UserError> {
-        Entry::new(&self.service, account).map_err(credential::open)
+        Self
     }
 }
 
-impl SecretStore for KeyringStore {
+impl SecretStore for HookStore {
     fn get(&self, account: &str) -> Result<Option<String>, UserError> {
-        match self.entry(account)?.get_password() {
-            Ok(text) => Ok(Some(text)),
-            Err(KeyringError::NoEntry) => Ok(None),
-            Err(failure) => Err(credential::read(failure)),
-        }
+        crate::shell_hooks::current().read_usage_secret(super::UsageSecret::Relay, account)
     }
 
     fn set(&self, account: &str, value: &str) -> Result<(), UserError> {
-        self.entry(account)?.set_password(value).map_err(credential::save)
+        crate::shell_hooks::current().save_usage_secret(super::UsageSecret::Relay, account, value)
     }
 
     fn delete(&self, account: &str) -> Result<(), UserError> {
-        match self.entry(account)?.delete_credential() {
-            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-            Err(failure) => Err(credential::delete(failure)),
-        }
+        crate::shell_hooks::current().delete_usage_secret(super::UsageSecret::Relay, account)
     }
 }
 
@@ -425,10 +410,10 @@ pub(super) fn write_stored_to(store: &impl SecretStore, provider: RelayProvider,
 }
 
 fn read_stored(provider: RelayProvider) -> Result<Option<Stored>, UserError> {
-    read_stored_from(&KeyringStore::default_service(), provider)
+    read_stored_from(&HookStore::default_service(), provider)
 }
 
-pub(super) fn key_state(provider: RelayProvider) -> Result<RelayKeyState, UserError> {
+pub fn key_state(provider: RelayProvider) -> Result<RelayKeyState, UserError> {
     let stored = read_stored(provider)?;
     let has_refresh = stored
         .as_ref()
@@ -437,7 +422,7 @@ pub(super) fn key_state(provider: RelayProvider) -> Result<RelayKeyState, UserEr
     Ok(RelayKeyState { saved: stored.is_some(), url: stored.and_then(|stored| stored.url), has_refresh })
 }
 
-pub(super) fn save_key_in(
+pub fn save_key_in(
     store: &impl SecretStore,
     provider: RelayProvider,
     key: &str,
@@ -472,14 +457,14 @@ pub(super) fn save_key_in(
     Ok(true)
 }
 
-pub(super) fn save_key(
+pub fn save_key(
     provider: RelayProvider,
     key: &str,
     url: Option<&str>,
     refresh_token: Option<&str>,
 ) -> Result<bool, UserError> {
     cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
-    save_key_in(&KeyringStore::default_service(), provider, key, url, refresh_token)
+    save_key_in(&HookStore::default_service(), provider, key, url, refresh_token)
 }
 
 fn client(proxy: Option<reqwest::Proxy>) -> Result<reqwest::Client, UsageError> {
@@ -601,7 +586,7 @@ async fn ask(client: &reqwest::Client, provider: RelayProvider, stored: &Stored)
 async fn fetch(provider: RelayProvider, stored: &Stored) -> Result<BalanceResult, UsageError> {
     let first = ask(&client(None)?, provider, stored).await;
     match first {
-        Err(failure) if failure.kind == UsageErrorKind::Network => match crate::system::updater::reqwest_proxy() {
+        Err(failure) if failure.kind == UsageErrorKind::Network => match crate::system::proxy::reqwest_proxy() {
             Ok(Some(proxy)) => ask(&client(Some(proxy))?, provider, stored).await,
             _ => Err(failure),
         },
@@ -636,13 +621,13 @@ pub(super) async fn read(provider: RelayProvider, refresh: bool) -> HoverUsage {
             return usage.clone();
         }
     }
-    let stored = tauri::async_runtime::spawn_blocking(move || read_stored(provider)).await;
+    let stored = tokio::task::spawn_blocking(move || read_stored(provider)).await;
     let usage = match stored {
         Ok(Ok(Some(stored))) => match fetch(provider, &stored).await {
             Ok(result) => {
                 if let Some(updated) = result.refreshed {
-                    let _ = tauri::async_runtime::spawn_blocking(move || {
-                        write_stored_to(&KeyringStore::default_service(), provider, &updated)
+                    let _ = tokio::task::spawn_blocking(move || {
+                        write_stored_to(&HookStore::default_service(), provider, &updated)
                     })
                     .await;
                 }

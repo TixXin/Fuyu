@@ -65,9 +65,6 @@ fn credentials_path() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-const KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
-
-#[cfg(target_os = "macos")]
 static KEYCHAIN_GAVE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
@@ -86,7 +83,7 @@ async fn keychain_credentials() -> Option<String> {
     }
     let user = std::env::var("USER").ok().filter(|user| !user.is_empty());
     let text = match user {
-        Some(user) => tauri::async_runtime::spawn_blocking(move || keyring::Entry::new(KEYCHAIN_SERVICE, &user).ok()?.get_password().ok())
+        Some(user) => tokio::task::spawn_blocking(move || crate::shell_hooks::current().read_usage_secret(super::UsageSecret::ClaudeKeychain, &user).ok().flatten())
             .await
             .ok()
             .flatten(),
@@ -225,8 +222,8 @@ pub(super) fn scutil_https_proxy(text: &str) -> Option<String> {
 #[cfg(windows)]
 fn system_proxy() -> Option<String> {
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
-    let enabled = crate::win32::registry::read_u32(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyEnable")?;
-    let server = crate::win32::registry::read_string(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyServer")?;
+    let enabled = fuyu_platform::win32::registry::read_u32(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyEnable")?;
+    let server = fuyu_platform::win32::registry::read_string(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyServer")?;
     (enabled != 0).then(|| https_entry(&server)).flatten()
 }
 

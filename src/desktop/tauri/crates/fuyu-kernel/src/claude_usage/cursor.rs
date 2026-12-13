@@ -8,10 +8,10 @@ use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGE
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
-use super::{cursor_token, UsageError, UsageErrorKind};
+use super::{cursor_token, AgentUsage, UsageError, UsageErrorKind};
 use crate::agent_status::{
     parse_timestamp_ms,
-    usage::{AgentUsage, UsageSource, UsageWindow},
+    usage::{UsageSource, UsageWindow},
 };
 
 const USAGE_URL: &str = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
@@ -82,7 +82,7 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
 }
 
 async fn fetch(now: i64) -> Result<AgentUsage, UsageError> {
-    let login = tauri::async_runtime::spawn_blocking(read_login)
+    let login = tokio::task::spawn_blocking(read_login)
         .await
         .map_err(|_| error(UsageErrorKind::NoCredentials, "Could not inspect the Cursor login."))??;
     let body = request(&login.token).await?;

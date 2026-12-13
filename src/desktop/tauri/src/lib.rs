@@ -53,6 +53,7 @@ mod reset_feed;
 mod rename_migration;
 mod screenshot;
 mod settings_file;
+mod shell_hooks;
 mod settings_window;
 mod shell_integration;
 mod side_dock;

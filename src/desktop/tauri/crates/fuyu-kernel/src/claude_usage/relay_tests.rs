@@ -265,7 +265,7 @@ fn sub2api_refreshes_on_401_and_retries_auth_me() {
         url: Some(format!("http://{addr}")),
         refresh_token: Some("old-refresh".to_string()),
     };
-    let result = tauri::async_runtime::block_on(async {
+    let result = crate::claude_usage::block_on(async {
         let http = client(None).unwrap();
         ask_sub2api(&http, &stored).await.unwrap()
     });
@@ -311,7 +311,7 @@ fn sub2api_falls_back_to_v1_usage_for_api_keys_without_refresh_token() {
         url: Some(format!("http://{addr}")),
         refresh_token: None,
     };
-    let result = tauri::async_runtime::block_on(async {
+    let result = crate::claude_usage::block_on(async {
         let http = client(None).unwrap();
         ask_sub2api(&http, &stored).await.unwrap()
     });

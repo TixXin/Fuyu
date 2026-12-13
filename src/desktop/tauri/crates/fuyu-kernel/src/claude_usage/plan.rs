@@ -1,21 +1,21 @@
-use crate::user_error::{credential, UserError};
+use fuyu_base::user_error::UserError;
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use super::UsageSecret;
 use super::plan_config::{self, ConfigKey};
 use super::{UsageError, UsageErrorKind};
 use crate::agent_status::parse_timestamp_ms;
-use crate::agent_status::usage::{AgentUsage, UsageSource, UsageWindow};
+use super::AgentUsage;
+use crate::agent_status::usage::{UsageSource, UsageWindow};
 
-const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.plan-usage";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const CACHE_MS: i64 = 60_000;
 const REFRESH_GAP_MS: i64 = 10_000;
@@ -24,7 +24,7 @@ const MCP_MONTH: &str = "mcpMonth";
 const WEEKLY_AFTER_MS: i64 = 12 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum PlanProvider {
+pub enum PlanProvider {
     Glm,
     Kimi,
 }
@@ -259,10 +259,6 @@ async fn fetch(provider: PlanProvider, url: &str, key: &str, now: i64) -> Result
     }
 }
 
-fn entry(provider: PlanProvider) -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), provider.id()).map_err(credential::open)
-}
-
 pub(super) fn decode_saved(provider: PlanProvider, text: &str) -> Option<SavedKey> {
     let saved = match serde_json::from_str::<Stored>(text) {
         Ok(stored) => SavedKey { key: stored.key, platform: stored.platform.and_then(|name| GlmPlatform::parse(&name).ok()) },
@@ -281,46 +277,43 @@ fn encode_saved(provider: PlanProvider, key: &str, platform: Option<GlmPlatform>
 }
 
 fn read_key(provider: PlanProvider) -> Result<Option<SavedKey>, UserError> {
-    match entry(provider)?.get_password() {
-        Ok(text) => Ok(decode_saved(provider, &text)),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(credential::read(error)),
+    match crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())? {
+        Some(text) => Ok(decode_saved(provider, &text)),
+        None => Ok(None),
     }
 }
 
-pub(super) fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
+pub fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
     let platform = platform.map(GlmPlatform::parse).transpose()?;
     let key = key.trim();
-    let entry = entry(provider)?;
+    let hooks = crate::shell_hooks::current();
     cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
     if key.is_empty() {
         if let (PlanProvider::Glm, Some(platform)) = (provider, platform) {
             let Some(saved) = read_key(provider)? else { return Ok(false) };
-            entry.set_password(&encode_saved(provider, &saved.key, Some(platform))).map_err(credential::save)?;
+            hooks.save_usage_secret(UsageSecret::Plan, provider.id(), &encode_saved(provider, &saved.key, Some(platform)))?;
             return Ok(true);
         }
-        return match entry.delete_credential() {
-            Ok(()) | Err(KeyringError::NoEntry) => Ok(false),
-            Err(error) => Err(credential::delete(error)),
-        };
+        hooks.delete_usage_secret(UsageSecret::Plan, provider.id())?;
+        return Ok(false);
     }
     if key.chars().any(char::is_whitespace) || key.len() > 512 {
         return Err(UserError::new("planUsage.key", "That does not look like an API key."));
     }
-    entry.set_password(&encode_saved(provider, key, platform)).map_err(credential::save)?;
+    hooks.save_usage_secret(UsageSecret::Plan, provider.id(), &encode_saved(provider, key, platform))?;
     Ok(true)
 }
 
-pub(super) fn has_key(provider: PlanProvider) -> Result<bool, UserError> {
+pub fn has_key(provider: PlanProvider) -> Result<bool, UserError> {
     read_key(provider).map(|key| key.is_some())
 }
 
-pub(super) fn key_state(provider: PlanProvider) -> Result<PlanKeyState, UserError> {
+pub fn key_state(provider: PlanProvider) -> Result<PlanKeyState, UserError> {
     let saved = read_key(provider)?;
     Ok(PlanKeyState { saved: saved.is_some(), platform: saved.and_then(|saved| saved.platform).map(|platform| platform.id().to_string()) })
 }
 
-pub(super) fn has_config_key(provider: PlanProvider) -> bool {
+pub fn has_config_key(provider: PlanProvider) -> bool {
     plan_config::find(provider).is_some()
 }
 
@@ -361,7 +354,7 @@ pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
             return usage.clone();
         }
     }
-    let saved = match tauri::async_runtime::spawn_blocking(move || read_key(provider)).await {
+    let saved = match tokio::task::spawn_blocking(move || read_key(provider)).await {
         Ok(result) => result,
         Err(error) => Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)),
     };

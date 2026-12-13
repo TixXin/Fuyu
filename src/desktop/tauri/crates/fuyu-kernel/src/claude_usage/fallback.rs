@@ -42,11 +42,11 @@ fn may_try(state: &Fallback, now: Instant) -> bool {
     !state.in_flight && state.next_try.is_none_or(|next| next <= now)
 }
 
-pub(crate) async fn usage(stale: bool) -> Option<ClaudeUsage> {
+pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
     if let Some(current) = super::current() {
         return Some(current);
     }
-    let config = crate::plugin_kernel::builtins::config(PLUGIN_ID);
+    let config = crate::builtins::config(PLUGIN_ID);
     if !allowed(&config) {
         return None;
     }
@@ -99,7 +99,7 @@ async fn ask(proxy: Option<String>, now_ms: u64) -> Result<Limits, FetchError> {
     let cli = match super::home_dir() {
         Some(home) => {
             let proxy = proxy.clone();
-            tauri::async_runtime::spawn_blocking(move || cli::fetch(&home, proxy.as_deref())).await.ok().flatten()
+            tokio::task::spawn_blocking(move || cli::fetch(&home, proxy.as_deref())).await.ok().flatten()
         }
         None => None,
     };

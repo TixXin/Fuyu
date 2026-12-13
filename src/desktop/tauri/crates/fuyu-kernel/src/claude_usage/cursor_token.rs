@@ -40,7 +40,7 @@ pub(super) fn reveal(stored: Stored) -> Option<String> {
 #[cfg(target_os = "macos")]
 fn decrypt_with_keychain(blob: &[u8]) -> Option<String> {
     ["Cursor Key", "Cursor"].into_iter().find_map(|account| {
-        let password = keyring::Entry::new("Cursor Safe Storage", account).ok()?.get_password().ok()?;
+        let password = crate::shell_hooks::current().read_usage_secret(super::UsageSecret::CursorSafeStorage, account).ok().flatten()?;
         decrypt(blob, &password)
     })
 }
@@ -50,7 +50,7 @@ fn decrypt_with_keychain(blob: &[u8]) -> Option<String> {
     let path = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("Cursor").join("Local State");
     let state: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let wrapped = STANDARD.decode(state["os_crypt"]["encrypted_key"].as_str()?).ok()?;
-    let key = crate::win32::dpapi::unprotect(wrapped.strip_prefix(b"DPAPI")?)?;
+    let key = fuyu_platform::win32::dpapi::unprotect(wrapped.strip_prefix(b"DPAPI")?)?;
     decrypt_gcm(blob, &key)
 }
 
