@@ -28,8 +28,9 @@ fn point_inside_contour(plan: &MaskPlan, x: f64, y: f64) -> bool {
     }
     let body = along - 2.0 * fillet;
     let side = (u - fillet).min(along - fillet - u);
-    let top = plan.top_radius.min(body / 2.0).min(away / 2.0);
-    let bottom = plan.bottom_radius.min(body / 2.0).min(away / 2.0);
+    let tallest = if plan.edge.is_some() { away } else { away / 2.0 };
+    let top = plan.top_radius.min(body / 2.0).min(tallest);
+    let bottom = plan.bottom_radius.min(body / 2.0).min(tallest);
     if v < top && side < top {
         return inside_corner(plan.corner_shape, top - side, top - v, top);
     }
@@ -265,4 +266,33 @@ fn a_bar_too_short_to_stretch_still_reuses_one_mask_while_its_width_animates() {
     assert_eq!(narrow.key, wide.key);
     assert_eq!((narrow.top_cap, narrow.bottom_cap), (0.0, 0.0));
     assert!(narrow.left_cap > 0.0 && narrow.right_cap > 0.0);
+}
+
+#[test]
+fn a_stretched_mask_keeps_the_whole_corner_whichever_way_appkit_reads_the_caps() {
+    for edge in [GlassEdge::Top, GlassEdge::Bottom] {
+        let spec = NativeGlassSpec {
+            bottom_radius: 32.0,
+            fillet_radius: 12.0,
+            corner_shape: GlassCornerShape::Round,
+            edge: Some(edge),
+            ..sample_spec()
+        };
+        let plan = build_mask_plan(&spec, 824.0, 360.0, 2.0);
+        assert!(plan.bottom_cap > 0.0 && plan.top_cap > 0.0);
+        let alpha = rasterize_mask_alpha(&plan);
+        let row = |index: u32| {
+            let start = (index * plan.pixel_width) as usize;
+            &alpha[start..start + plan.pixel_width as usize]
+        };
+        for (first, last) in [(plan.top_cap, plan.bottom_cap), (plan.bottom_cap, plan.top_cap)] {
+            let stretched = (first * 2.0) as u32..plan.pixel_height - (last * 2.0) as u32;
+            let straight = stretched.clone().all(|index| row(index) == row(stretched.start));
+            assert!(straight, "{edge:?}: the stretched rows reach into a corner");
+            assert_eq!(row(stretched.start)[24], 255, "{edge:?}: the sides stay flush with the island");
+        }
+        let outer_row = if edge == GlassEdge::Top { plan.pixel_height - 1 } else { 0 };
+        let reach = row(outer_row).iter().position(|value| *value == 255).unwrap_or_default() as f64 / 2.0;
+        assert!((36.0..=44.0).contains(&reach), "{edge:?}: a 32pt corner starts {reach}pt from the box edge");
+    }
 }

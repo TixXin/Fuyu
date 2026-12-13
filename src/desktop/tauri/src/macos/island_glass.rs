@@ -213,31 +213,19 @@ pub fn build_mask_plan(spec: &NativeGlassSpec, box_width: f64, box_height: f64, 
     let top_radius = if spec.edge.is_some() { 0.0 } else { half_points(spec.top_radius) };
     let bottom_radius = half_points(spec.bottom_radius);
 
-    let (top_cap, bottom_cap, left_cap, right_cap) = match spec.edge {
-        Some(GlassEdge::Top) => {
-            let side = (fillet + bottom_radius).ceil() + 1.0;
-            (fillet.ceil() + 1.0, bottom_radius.ceil() + 1.0, side, side)
-        }
-        Some(GlassEdge::Bottom) => {
-            let side = (fillet + bottom_radius).ceil() + 1.0;
-            (bottom_radius.ceil() + 1.0, fillet.ceil() + 1.0, side, side)
-        }
-        Some(GlassEdge::Left) => {
-            let vert = (fillet + bottom_radius).ceil() + 1.0;
-            (vert, vert, fillet.ceil() + 1.0, bottom_radius.ceil() + 1.0)
-        }
-        Some(GlassEdge::Right) => {
-            let vert = (fillet + bottom_radius).ceil() + 1.0;
-            (vert, vert, bottom_radius.ceil() + 1.0, fillet.ceil() + 1.0)
-        }
+    let along_cap = (fillet + bottom_radius).ceil() + 1.0;
+    let away_cap = fillet.max(bottom_radius).ceil() + 1.0;
+    let (cap_h, cap_w) = match spec.edge {
+        Some(GlassEdge::Top | GlassEdge::Bottom) => (away_cap, along_cap),
+        Some(GlassEdge::Left | GlassEdge::Right) => (along_cap, away_cap),
         None => {
-            let horiz = top_radius.max(bottom_radius).ceil() + 1.0;
-            (top_radius.ceil() + 1.0, bottom_radius.ceil() + 1.0, horiz, horiz)
+            let cap = top_radius.max(bottom_radius).ceil() + 1.0;
+            (cap, cap)
         }
     };
 
-    let min_stretch_w = left_cap + right_cap + STRETCH_CENTER_PT;
-    let min_stretch_h = top_cap + bottom_cap + STRETCH_CENTER_PT;
+    let min_stretch_w = 2.0 * cap_w + STRETCH_CENTER_PT;
+    let min_stretch_h = 2.0 * cap_h + STRETCH_CENTER_PT;
     let stretch_w = box_width >= min_stretch_w;
     let stretch_h = box_height >= min_stretch_h;
     let logical_width = if stretch_w { min_stretch_w } else { box_width.max(2.0) };
@@ -263,10 +251,10 @@ pub fn build_mask_plan(spec: &NativeGlassSpec, box_width: f64, box_height: f64, 
         logical_height,
         pixel_width,
         pixel_height,
-        top_cap: if stretch_h { top_cap } else { 0.0 },
-        left_cap: if stretch_w { left_cap } else { 0.0 },
-        bottom_cap: if stretch_h { bottom_cap } else { 0.0 },
-        right_cap: if stretch_w { right_cap } else { 0.0 },
+        top_cap: if stretch_h { cap_h } else { 0.0 },
+        left_cap: if stretch_w { cap_w } else { 0.0 },
+        bottom_cap: if stretch_h { cap_h } else { 0.0 },
+        right_cap: if stretch_w { cap_w } else { 0.0 },
         top_radius,
         bottom_radius,
         fillet,
@@ -322,8 +310,9 @@ pub fn rasterize_mask_alpha(plan: &MaskPlan) -> Vec<u8> {
     };
     let fillet = if plan.edge.is_some() { plan.fillet } else { 0.0 };
     let body = (along - 2.0 * fillet).max(0.0);
-    let top_radius = plan.top_radius.min(body / 2.0).min(away / 2.0);
-    let bottom_radius = plan.bottom_radius.min(body / 2.0).min(away / 2.0);
+    let tallest = if plan.edge.is_some() { away } else { away / 2.0 };
+    let top_radius = plan.top_radius.min(body / 2.0).min(tallest);
+    let bottom_radius = plan.bottom_radius.min(body / 2.0).min(tallest);
     let grid = SampleGrid {
         pixels: along_px,
         per_unit: (along_px * SUPERSAMPLES) as f64 / along,

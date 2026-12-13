@@ -40,9 +40,11 @@ flowchart TD
 
 ### 1. 一条轮廓九宫格遮罩（`capInsets`）
 
-贴边岛的外接盒比岛宽（顶/底贴边）或岛高（左/右贴边）多出 `2 * filletRadius`。`macos/island_glass.rs` 只对四个角区加中间 `6pt` 可拉伸带做 4x 超采样栅格化（例如 `2x` Retina 下顶边贴合仅生成一张 `136 × 76 px` 的 Alpha 模板图），设 `NSImageResizingMode::Stretch` 与 `capInsets` 后缓存复用，宽、高各自判断能不能拉伸。
+贴边岛的外接盒比岛宽（顶/底贴边）或岛高（左/右贴边）多出 `2 * filletRadius`。`macos/island_glass.rs` 只对四个角区加中间 `6pt` 可拉伸带做 4x 超采样栅格化（例如 `2x` Retina 下顶边贴合仅生成一张一百多像素见方的 Alpha 模板图），设 `NSImageResizingMode::Stretch` 与 `capInsets` 后缓存复用，宽、高各自判断能不能拉伸。
 
 展开、收起时下圆角每帧都在变，不是只有一张遮罩（2026-12-12 查到，之前这里写的「全程零次重绘」不成立）：每个新半径都要一张新遮罩，原来在主线程上逐点采样、编码成 PNG 再解码。现在半径取整到 `0.5pt`，最近用过的 32 张留着（关掉玻璃时清空）；栅格化改成按行求区间，直接交给 `CGImage`，不经过 PNG。量到的数见 [expansion-performance.md](../performance/expansion-performance.md)「透明和磨砂主题」。
+
+`capInsets` 上下（左右）两边要一样大，取反向圆弧和圆角里较大的那个。`NSVisualEffectView` 的 `maskImage` 会把上、下边距对调着用（2026-12-12 在 macOS 27 上用独立小程序复现）：原来上边 13pt、下边 33pt，圆角上半截被当成中间拉长，玻璃侧边往里斜最多 2.5pt，离底 13pt 处有个折角，下角还露出描边外。遮罩里的圆角也不能按小图高度的一半封顶，贴边时只按整个高度封顶。圆角形状用网页实际画出来的，见 [island.md](../../design/island.md)「岛屿圆角默认为"方圆"」。
 
 ### 2. 展开收起逐帧同步且闲置零开销
 

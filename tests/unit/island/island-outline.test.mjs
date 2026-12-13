@@ -75,3 +75,22 @@ test("fillets bend into the screen edge: ccw on top and right, cw on the mirrore
     }
   }
 });
+
+test("the native layer gets the corner shape the engine really draws", async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+  const load = async (supported) => {
+    Object.defineProperty(globalThis, "CSS", { configurable: true, value: { supports: () => supported } });
+    return import(`../../../src/desktop/ui/windows/island/islandOutline.ts?squircle=${supported}`);
+  };
+  try {
+    const plain = await load(false);
+    assert.equal(plain.drawnCornerShape("squircle"), "round");
+    assert.equal(plain.drawnCornerShape("round"), "round");
+    const full = await load(true);
+    assert.equal(full.drawnCornerShape("squircle"), "squircle");
+    assert.equal(full.drawnCornerShape("round"), "round");
+  } finally {
+    if (before) Object.defineProperty(globalThis, "CSS", before);
+    else delete globalThis.CSS;
+  }
+});
