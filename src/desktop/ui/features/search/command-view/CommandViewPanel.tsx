@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, RotateCw } from "lucide-react";
-import { intentsV1, type IntentTarget, type Json, type ViewAction } from "@fuyu/plugin-services";
+import { intentsV1, type IntentTarget, type Json, type TypedPayload, type ViewAction } from "@fuyu/plugin-services";
+import type { ViewAction as UnifiedViewAction, ViewActionDispatch } from "@fuyu/plugin-view";
 import { useErrorText, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { windowServices } from "../../plugin-kernel/services";
 import { openExternalUrl } from "../api.ts";
 import { ViewActionPanel } from "./ViewActionPanel";
+import { ViewBlocks } from "./ViewBlocks";
 import { ViewConfirm } from "./ViewConfirm";
 import { ViewDetailBody } from "./ViewDetailBody";
 import { ViewForm } from "./ViewForm";
@@ -14,6 +16,7 @@ import { ViewList } from "./ViewList";
 import type { useCommandView } from "./useCommandView.ts";
 import { viewKeyHandler } from "./viewKeys.ts";
 import { actionsOf, formValuesOf, groupsOf, hostFilters, inferItemPayload, isWebLink, missingField, primaryOf, rowsOf, textOf, type FormValue, type ViewLocale, type ViewRow } from "./viewModel.ts";
+import { actionDispatchesOf, asLegacyCommandView, documentActionsOf, isRichBlockDocument, isViewDocument, normalizeQuickPanelDocument, viewTitleOf } from "./viewV1.ts";
 import "./CommandView.css";
 
 const intents = windowServices.get(intentsV1);
@@ -31,7 +34,11 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
   const t = useTranslation().search;
   const errorText = useErrorText();
   const level = stack.top!;
-  const view = level.view;
+  const rawView = level.view;
+  const v1Doc = useMemo(() => (isViewDocument(rawView) ? normalizeQuickPanelDocument(rawView, locale) : null), [rawView, locale]);
+  const view = useMemo(() => asLegacyCommandView(rawView, locale), [rawView, locale]);
+  const richDoc = isRichBlockDocument(v1Doc) ? v1Doc : null;
+  const dispatches = useMemo(() => actionDispatchesOf(v1Doc), [v1Doc]);
   const [selected, setSelected] = useState(0);
   const [panel, setPanel] = useState(false);
   const [sendToTargets, setSendToTargets] = useState<IntentTarget[]>([]);
@@ -46,7 +53,7 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
   const rows = useMemo(() => rowsOf(groups), [groups]);
   const current = rows.length > 0 ? Math.min(selected, rows.length - 1) : -1;
   const row = current >= 0 ? rows[current] : null;
-  const actions = view ? actionsOf(view, row) : [];
+  const actions = view ? actionsOf(view, row) : documentActionsOf(v1Doc);
   const activePayload = useMemo(() => stack.pendingHandoff ?? inferItemPayload(view, row, locale), [stack.pendingHandoff, view, row, locale]);
   const values = view?.type === "form" ? (forms[level.key] ?? formValuesOf(view)) : {};
   const searchable = view?.type === "list" || view?.type === "grid";
@@ -105,6 +112,20 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
     rootRef.current?.focus();
   };
 
+  const executeDispatch = (dispatch: ViewActionDispatch, target: ViewRow | null, extraValues: Record<string, FormValue> = {}) => {
+    if (dispatch.kind === "copy") {
+      void navigator.clipboard.writeText(dispatch.text).then(() => setMessage(t.copied)).catch(() => undefined);
+    } else if (dispatch.kind === "openUrl") {
+      if (isWebLink(dispatch.url)) void openExternalUrl(dispatch.url).catch((error) => setMessage(t.failed(errorText(error))));
+    } else if (dispatch.kind === "command") {
+      void stack.runCommand(level.plugin, dispatch.command, dispatch.args as Json | undefined);
+    } else if (dispatch.kind === "intent") {
+      stack.startHandoff({ type: dispatch.payloadType as TypedPayload["type"], data: dispatch.data as Json });
+    } else {
+      void stack.act(level, dispatch.action, target ? { id: target.item.id, section: target.section } : null, { ...values, ...extraValues });
+    }
+  };
+
   const run = (action: ViewAction, target: ViewRow | null = row, confirmed = false) => {
     setPanel(false);
     stack.clearHandoff();
@@ -113,13 +134,36 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
       return;
     }
     setConfirming(null);
-    if (action.copy !== undefined) {
+    const dispatch = dispatches.get(action.id);
+    if (dispatch) {
+      executeDispatch(dispatch, target);
+    } else if (action.copy !== undefined) {
       void navigator.clipboard.writeText(action.copy).then(() => setMessage(t.copied)).catch(() => undefined);
     } else if (action.openUrl !== undefined) {
       if (isWebLink(action.openUrl)) void openExternalUrl(action.openUrl).catch((error) => setMessage(t.failed(errorText(error))));
     } else {
       void stack.act(level, action.id, target ? { id: target.item.id, section: target.section } : null, values);
     }
+    rootRef.current?.focus();
+  };
+
+  const runUnified = (action: UnifiedViewAction, extra?: { value?: string | number | boolean }) => {
+    setPanel(false);
+    stack.clearHandoff();
+    if (action.confirm) {
+      const legacyConfirm: ViewAction = {
+        id: action.id,
+        title: action.title as ViewAction["title"],
+        confirm: {
+          title: action.confirm.title as ViewAction["title"],
+          ...(action.confirm.message ? { message: action.confirm.message as ViewAction["title"] } : {}),
+        },
+        ...(action.destructive ? { style: "destructive" } : {}),
+      };
+      setConfirming({ action: legacyConfirm, row: null });
+      return;
+    }
+    executeDispatch(action.dispatch, null, extra?.value === undefined ? {} : { value: extra.value });
     rootRef.current?.focus();
   };
 
@@ -162,9 +206,9 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
     submit,
   });
 
-  const title = view ? textOf(view.navigationTitle, locale) : "";
+  const title = viewTitleOf(rawView, locale);
   const empty = view && (view.type === "list" || view.type === "grid") && rows.length === 0 && !level.loading;
-  const status = level.error ? t.view.failed(errorText(level.error)) : message ?? (level.loading && !view ? t.view.loading : empty ? (level.query && hostFilters(view) ? t.view.noMatch(level.query) : textOf(view.emptyView?.title, locale) || t.view.empty) : null);
+  const status = level.error ? t.view.failed(errorText(level.error)) : message ?? (level.loading && !rawView ? t.view.loading : empty ? (level.query && hostFilters(view) ? t.view.noMatch(level.query) : textOf(view.emptyView?.title, locale) || t.view.empty) : null);
 
   return (
     <div ref={rootRef} className="search-view" tabIndex={-1} onKeyDown={onKeyDown}>
@@ -209,6 +253,11 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
             onChange={(id, value) => setForms((all) => ({ ...all, [level.key]: { ...values, [id]: value } }))}
             onSubmit={submit}
           />
+        </div>
+      )}
+      {richDoc && (
+        <div className="search-view__scroll">
+          <ViewBlocks block={richDoc.block} locale={locale} onAction={runUnified} />
         </div>
       )}
       {status && (

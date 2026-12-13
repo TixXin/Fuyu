@@ -1,4 +1,6 @@
-use super::{clear, command_id, knows, listed, set, tidy, CardAction, CardBody, CardButton, CardItem, MAX_CARDS};
+use super::{clear, command_id, knows, listed, resolve_action, set, set_view, tidy, CardAction, CardBody, CardButton, CardItem, MAX_CARDS};
+use crate::plugin_kernel::view_ir::{ViewActionDispatch, ViewBlock, ViewDocument, VIEW_PROTOCOL_VERSION};
+use serde_json::json;
 use std::sync::Mutex;
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -67,4 +69,90 @@ fn only_commands_named_on_a_card_may_run_from_it() {
     assert!(!knows(&command_id("@bob/give", "open")));
     clear(None);
     assert!(!knows(&command_id("@ann/give", "open")));
+}
+
+#[test]
+fn fuyu_view_v1_tray_cards_adapt_to_tray_limits_and_whitelist_copy_and_open_url() {
+    let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    clear(None);
+    let doc: ViewDocument = serde_json::from_value(json!({
+        "protocol": VIEW_PROTOCOL_VERSION,
+        "id": "weather",
+        "title": { "zh-CN": "天气", "en": "Weather" },
+        "block": {
+            "type": "stack",
+            "direction": "vertical",
+            "children": [
+                {
+                    "type": "controls",
+                    "items": [
+                        {
+                            "kind": "toggle",
+                            "id": "t1",
+                            "label": "Skip toggle",
+                            "value": true,
+                            "action": { "id": "t", "title": "T", "dispatch": { "kind": "callback", "action": "toggle" } }
+                        },
+                        {
+                            "kind": "button",
+                            "id": "refresh",
+                            "label": { "zh-CN": "刷新", "en": "Refresh" },
+                            "action": { "id": "r", "title": "Refresh", "dispatch": { "kind": "command", "command": "weather.refresh", "args": { "city": "shanghai" } } }
+                        },
+                        {
+                            "kind": "button",
+                            "id": "copy",
+                            "label": "Copy",
+                            "action": { "id": "c", "title": "Copy", "dispatch": { "kind": "copy", "text": "24C" } }
+                        },
+                        {
+                            "kind": "button",
+                            "id": "docs",
+                            "label": "Docs",
+                            "action": { "id": "d", "title": "Docs", "dispatch": { "kind": "openUrl", "url": "https://fuyu.ing" } }
+                        }
+                    ]
+                }
+            ]
+        }
+    }))
+    .unwrap();
+    assert_eq!(set_view("@ann/weather", "Weather", doc, "zh-CN"), Ok(true));
+    let cards = listed();
+    assert_eq!(cards.len(), 1);
+    let view = cards[0].view.as_ref().expect("tray card includes adapted fuyu-view/v1 document");
+    let ViewBlock::Controls { items } = &view.block else { panic!("expected controls block") };
+    assert_eq!(items.len(), 3);
+    assert!(knows(&command_id("@ann/weather", "weather.refresh")));
+    assert_eq!(
+        resolve_action("@ann/weather", "ctrl:refresh"),
+        Some(ViewActionDispatch::Command { command: "weather.refresh".to_string(), args: Some(json!({ "city": "shanghai" })) })
+    );
+    assert_eq!(resolve_action("@ann/weather", "ctrl:copy"), Some(ViewActionDispatch::Copy { text: "24C".to_string() }));
+    assert_eq!(resolve_action("@ann/weather", "ctrl:docs"), Some(ViewActionDispatch::OpenUrl { url: "https://fuyu.ing".to_string() }));
+    assert_eq!(resolve_action("@ann/weather", "ctrl:t1"), None);
+    clear(None);
+}
+
+#[test]
+fn unsupported_fuyu_view_v1_blocks_downgrade_to_metric_summary_on_tray() {
+    let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    clear(None);
+    let doc: ViewDocument = serde_json::from_value(json!({
+        "protocol": VIEW_PROTOCOL_VERSION,
+        "title": "Report",
+        "block": {
+            "type": "detail",
+            "markdown": "# Full report",
+            "actions": [
+                { "id": "open", "title": "Open", "primary": true, "dispatch": { "kind": "command", "command": "report.open" } }
+            ]
+        }
+    }))
+    .unwrap();
+    assert_eq!(set_view("@ann/report", "Report", doc, "en"), Ok(true));
+    let cards = listed();
+    assert!(matches!(cards[0].card, CardBody::Status { .. }));
+    assert_eq!(resolve_action("@ann/report", "open"), Some(ViewActionDispatch::Command { command: "report.open".to_string(), args: None }));
+    clear(None);
 }

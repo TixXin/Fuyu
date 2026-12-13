@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { PluginTrayCards, TRAY_CARD_DEBOUNCE_MS, cardBody } from "../src/app/tray.mjs";
+import { PluginTrayCards, TRAY_CARD_DEBOUNCE_MS, cardBody, isViewDocumentCard, viewCardBody } from "../src/app/tray.mjs";
 import { connect } from "../src/host/rpc.mjs";
 import { until, workspace } from "./workspace.mjs";
 
@@ -136,4 +136,50 @@ test("cards are checked before they leave the plugin", () => {
 test("without a connection to the island the card says not-ready", async () => {
   const cards = new PluginTrayCards();
   await assert.rejects(cards.ask("set", {}), { code: "not-ready" });
+});
+
+test("fuyu-view/v1 documents are accepted, adapted to tray capabilities, and checked against declared commands", async () => {
+  const doc = {
+    protocol: "fuyu-view/v1",
+    id: "pomo",
+    title: { "zh-CN": "番茄钟", en: "Pomodoro" },
+    block: {
+      type: "controls",
+      items: [
+        { kind: "toggle", id: "auto", label: "Auto", value: true, action: { id: "t", title: "Auto", dispatch: { kind: "callback", action: "toggle" } } },
+        { kind: "button", id: "go", label: "Start", action: { id: "s", title: "Start", dispatch: { kind: "command", command: "start" } } },
+        { kind: "button", id: "copy", label: "Copy", action: { id: "c", title: "Copy", dispatch: { kind: "copy", text: "25:00" } } },
+      ],
+    },
+  };
+  assert.equal(isViewDocumentCard(doc), true);
+  const adapted = viewCardBody(doc, { commands: ["start", "pause"] }, "en");
+  assert.equal(adapted.protocol, "fuyu-view/v1");
+  assert.equal(adapted.block.type, "controls");
+  assert.deepEqual(
+    adapted.block.items.map((item) => item.id),
+    ["go", "copy"],
+  );
+  assert.throws(
+    () =>
+      viewCardBody(
+        {
+          protocol: "fuyu-view/v1",
+          block: {
+            type: "metric",
+            value: "1",
+            label: "X",
+            actions: [{ id: "bad", title: "Bad", dispatch: { kind: "command", command: "undeclared" } }],
+          },
+        },
+        { commands: ["start"] },
+      ),
+    { code: "bad-params", message: /undeclared/ },
+  );
+  const { rust, ctx } = await start();
+  assert.deepEqual(await ctx.tray.card.set(doc), { sent: true });
+  const [method, params] = rust.seen.at(-1);
+  assert.equal(method, "pluginKernel.trayCardSet");
+  assert.equal(params.card.protocol, "fuyu-view/v1");
+  assert.equal(params.card.block.type, "controls");
 });

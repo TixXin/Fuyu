@@ -81,6 +81,25 @@
   color: var(--tray-danger);
 }
 
+.tray-pcard__value--info {
+  color: var(--info-text, var(--tray-accent));
+}
+
+.tray-pcard__progress {
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--tray-line);
+  overflow: hidden;
+}
+
+.tray-pcard__progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tray-accent);
+}
+
 .tray-pcard__list {
   display: flex;
   flex-direction: column;

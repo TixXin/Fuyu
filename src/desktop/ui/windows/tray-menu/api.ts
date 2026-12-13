@@ -38,7 +38,8 @@ export type TrayMenuAction =
   | "restart"
   | "quit"
   | "close"
-  | "command";
+  | "command"
+  | "card_action";
 
 export function getTrayMenuState() {
   return invoke<TrayMenuState>("tray_menu_state");

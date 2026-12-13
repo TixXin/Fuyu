@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.13.0
+
+- 手机卡片与视图桥统一迁入 `fuyu-view/v1`：第三方插件的视图命令（`metric` / `list` / `controls` / `grid` / `detail` / `form` / `stack`）与 `fuyu.mobile/v1` 注册面板均通过能力矩阵透明适配到手机端，不再对 `grid`、`detail`、`form` 报错拒显，同时保留旧版 `card` 字段兼容老版本手机 App。
+
+- Converge phone cards and view bridges onto `fuyu-view/v1`: plugin view commands (`metric`, `list`, `controls`, `grid`, `detail`, `form`, `stack`) and `fuyu.mobile/v1` surfaces now adapt transparently through the mobile capability profile instead of rejecting `grid`/`detail`/`form`, while keeping the legacy `card` field for older phone apps.
+
 ## 0.12.0
 
 - 手机连着时，插件会告诉浮屿「现在有人能批准」。关掉岛窗口后，只有手机真的连着、并且你给了这个插件「允许和拒绝」的授权，AI 的审批才继续等手机回答；手机一断开就立刻交回终端，不让 AI 干等。需要新版浮屿；老版本照旧。

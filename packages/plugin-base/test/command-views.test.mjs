@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { commandsV1 } from "@fuyu/plugin-base/services";
+import { checkPatch, checkView } from "../src/host/command-view-check.mjs";
 import { until, workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -160,4 +161,39 @@ test("bad data, run commands and unknown views fail with the protocol's codes", 
     assert.equal(error.data.path, "result.replace.sections[0].items[0].content");
     return true;
   });
+});
+
+test("command-view check accepts fuyu-view/v1 documents, patches and rejects unsafe urls", () => {
+  const doc = {
+    protocol: "fuyu-view/v1",
+    id: "weather",
+    title: { "zh-CN": "天气", en: "Weather" },
+    block: {
+      type: "stack",
+      direction: "vertical",
+      children: [
+        { type: "metric", value: "24°C", label: "Shanghai", tone: "accent" },
+        { type: "controls", items: [{ kind: "button", id: "r", label: "Refresh", action: { id: "refresh", title: "Refresh", dispatch: { kind: "command", command: "refresh" } } }] },
+      ],
+    },
+  };
+  assert.deepEqual(checkView(doc), doc);
+
+  const detail = { protocol: "fuyu-view/v1", title: "Log", block: { type: "detail", markdown: "hello" } };
+  const patched = checkPatch(detail, { appendMarkdown: " world" });
+  assert.equal(patched.view.block.markdown, "hello world");
+
+  assert.throws(
+    () =>
+      checkView({
+        protocol: "fuyu-view/v1",
+        block: {
+          type: "metric",
+          value: "1",
+          label: "Bad",
+          actions: [{ id: "x", title: "X", dispatch: { kind: "openUrl", url: "javascript:alert(1)" } }],
+        },
+      }),
+    { code: "bad-view" },
+  );
 });

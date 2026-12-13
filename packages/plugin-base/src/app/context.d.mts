@@ -1,3 +1,5 @@
+import type { ViewDocument } from "@fuyu/plugin-view";
+
 export type PluginSetupHint = string | { "zh-CN"?: string; en?: string };
 
 export interface PluginSetupState {
@@ -105,7 +107,7 @@ export interface PluginProcessStatus {
   reason?: string;
 }
 
-export type TrayCardTone = "neutral" | "accent" | "success" | "warning" | "danger";
+export type TrayCardTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
 
 /** A button or list action on a tray card. `command` is the id of one of this plugin's own commands (`fuyu.commands`). */
 export interface TrayCardAction {
@@ -142,7 +144,7 @@ export type TrayControlsCard = {
  * (`icon`, `staleAfterMs`, toggles, sliders) are dropped, and an action that names a `method` but no `command` is
  * dropped too. The tray never runs plugin code.
  */
-export type TrayCard = TrayStatusCard | TrayListCard | TrayControlsCard;
+export type TrayCard = TrayStatusCard | TrayListCard | TrayControlsCard | ViewDocument;
 
 export type ExtensionContributionKind = "declarative" | "runtime";
 

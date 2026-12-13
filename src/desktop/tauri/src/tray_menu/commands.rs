@@ -54,18 +54,40 @@ pub(crate) fn run(id: &str) {
         eprintln!("the tray command {} names no plugin", id.replace('\n', " "));
         return;
     };
-    let (plugin, command) = (plugin.to_owned(), command.to_owned());
-    tauri::async_runtime::spawn_blocking(move || crate::plugin_kernel::notify_hotkey(&plugin, &command, None));
+    run_with_args(plugin, command, None);
 }
 
-#[tauri::command]
-pub async fn tray_menu_set_commands(app: AppHandle, commands: Vec<TrayCommand>) {
+pub(crate) fn run_with_args(plugin: &str, command: &str, args: Option<serde_json::Value>) {
+    let (plugin, command) = (plugin.to_owned(), command.to_owned());
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = crate::plugin_kernel::host_service_call::run_command(&plugin, &command, args) {
+            eprintln!("failed to run tray command {plugin}:{command}: {error}");
+        }
+    });
+}
+
+fn apply(app: &AppHandle, commands: Vec<TrayCommand>) {
     let next = keep(commands);
     if !replace(next.clone()) {
         return;
     }
-    crate::tray::set_native_commands(&app, &next);
-    super::push_state(&app);
+    crate::tray::set_native_commands(app, &next);
+    super::push_state(app);
+}
+
+pub(crate) fn sync_from_host(app: &AppHandle) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("tray-commands-sync".into()).spawn(move || {
+        let locale = crate::kernel::locale().code();
+        if let Ok(commands) = crate::plugin_kernel::host_service_call::list_tray_commands(locale) {
+            apply(&app, commands);
+        }
+    });
+}
+
+#[tauri::command]
+pub async fn tray_menu_set_commands(app: AppHandle, commands: Vec<TrayCommand>) {
+    apply(&app, commands);
 }
 
 #[cfg(test)]

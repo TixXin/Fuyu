@@ -178,9 +178,7 @@ async function runChecks() {
 
     localStorage.removeItem("fuyu-settings-focus");
     await act(async () => $("[data-action='plugin-settings']", card())!.click());
-    const focus = JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}") as { section?: string };
-    check(actions().slice(-1)[0] === 'tray_menu_action:{"action":"open_settings","arg":null}' && focus.section === "pluginSettings", "页头的插件设置按钮打开设置并跳到插件设置页");
-    localStorage.removeItem("fuyu-settings-focus");
+    check(actions().slice(-1)[0] === 'tray_menu_action:{"action":"open_settings","arg":"pluginSettings"}' && localStorage.getItem("fuyu-settings-focus") === null, "页头的插件设置按钮打开设置并跳到插件设置页");
 
     await key($$("button", card())[0], "Escape");
     check(actions().slice(-1)[0]?.includes('"close"'), "Esc 调 tray_menu_action(\"close\")");

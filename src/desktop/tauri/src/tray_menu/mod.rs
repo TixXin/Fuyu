@@ -1,3 +1,4 @@
+pub(crate) mod card_view;
 pub(crate) mod cards;
 pub(crate) mod commands;
 pub(crate) mod island_menu;
@@ -11,6 +12,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::{
     island::{self, entry::Reveal},
+    plugin_kernel::view_ir::{is_safe_http_url, ViewActionDispatch},
     settings_window, translation,
 };
 
@@ -21,7 +23,7 @@ const OPEN_PAGE_EVENT: &str = "tray-menu-open-page";
 const PAGES: [&str; 5] = ["todo", "notes", "calendar", "file-shelf", "agent"];
 const UPDATE_STAGES: [&str; 3] = ["available", "downloading", "ready"];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrayMenuState {
     island_visible: bool,
@@ -83,12 +85,13 @@ enum Action {
     Clipboard,
     ToggleClipboardPause,
     OpenPage(&'static str),
-    OpenSettings,
+    OpenSettings(Option<String>),
     Update,
     Restart,
     Quit,
     Close,
     Command(String),
+    CardAction { plugin: String, action_id: String },
 }
 
 fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
@@ -116,7 +119,10 @@ fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
             let page = arg.and_then(|arg| PAGES.iter().find(|page| **page == arg)).ok_or_else(|| format!("Unknown island page: {}", arg.unwrap_or("")))?;
             Action::OpenPage(page)
         }
-        "open_settings" => Action::OpenSettings,
+        "open_settings" => {
+            let section = arg.map(str::trim).filter(|value| !value.is_empty()).map(ToOwned::to_owned);
+            Action::OpenSettings(section)
+        }
         "update" => Action::Update,
         "restart" => Action::Restart,
         "quit" => Action::Quit,
@@ -124,6 +130,14 @@ fn parse_action(action: &str, arg: Option<&str>) -> Result<Action, String> {
         "command" => {
             let id = arg.filter(|id| !id.trim().is_empty()).ok_or_else(|| "Running a tray card command needs its id.".to_string())?;
             Action::Command(id.to_string())
+        }
+        "card_action" => {
+            let raw = arg.filter(|value| !value.trim().is_empty()).ok_or_else(|| "Running a tray card action needs its target.".to_string())?;
+            let (plugin, action_id) = raw
+                .split_once('\n')
+                .filter(|(plugin, action_id)| !plugin.trim().is_empty() && !action_id.trim().is_empty())
+                .ok_or_else(|| "Invalid tray card action target.".to_string())?;
+            Action::CardAction { plugin: plugin.to_string(), action_id: action_id.to_string() }
         }
         other => return Err(format!("Unknown tray card action: {other}")),
     })
@@ -140,6 +154,46 @@ fn open_settings(app: &AppHandle, section: Option<&str>) {
     };
     if let Err(error) = opened {
         eprintln!("failed to open settings window: {error}");
+    }
+}
+
+fn copy_text_native(text: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if crate::macos::pasteboard::write_text(&text) {
+            Ok(())
+        } else {
+            Err("Could not write text to the macOS pasteboard.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut clipboard = arboard::Clipboard::new().map_err(|error| format!("Could not open the clipboard: {error}"))?;
+        clipboard.set_text(text).map_err(|error| format!("Could not write the clipboard: {error}"))
+    }
+}
+
+fn dispatch_card_action(plugin: &str, dispatch: ViewActionDispatch) {
+    match dispatch {
+        ViewActionDispatch::Command { command, args } => commands::run_with_args(plugin, &command, args),
+        ViewActionDispatch::Copy { text } => {
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(error) = copy_text_native(text) {
+                    eprintln!("failed to copy tray card text: {error}");
+                }
+            });
+        }
+        ViewActionDispatch::OpenUrl { url } => {
+            if !is_safe_http_url(&url) {
+                return;
+            }
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(error) = tauri_plugin_opener::open_url(&url, None::<&str>) {
+                    eprintln!("failed to open tray card url: {error}");
+                }
+            });
+        }
+        _ => {}
     }
 }
 
@@ -161,7 +215,7 @@ fn run(app: &AppHandle, action: Action) {
         Action::OpenPage(page) => {
             let _ = island::entry::open(app, Reveal::Show, OPEN_PAGE_EVENT, page);
         }
-        Action::OpenSettings => open_settings(app, None),
+        Action::OpenSettings(section) => open_settings(app, section.as_deref()),
         Action::Update => open_settings(app, Some("updates")),
         Action::Restart => {
             settings_window::remember_bounds(app);
@@ -173,11 +227,19 @@ fn run(app: &AppHandle, action: Action) {
         }
         Action::Close => {}
         Action::Command(id) => commands::run(&id),
+        Action::CardAction { plugin, action_id } => {
+            if let Some(dispatch) = cards::resolve_action(&plugin, &action_id) {
+                dispatch_card_action(&plugin, dispatch);
+            }
+        }
     }
 }
 
 #[tauri::command]
 pub async fn tray_menu_state(app: AppHandle) -> TrayMenuState {
+    if commands::listed().is_empty() {
+        commands::sync_from_host(&app);
+    }
     let state = current(&app);
     *LAST_PUSHED.lock().unwrap_or_else(PoisonError::into_inner) = Some(state.clone());
     state
@@ -186,10 +248,18 @@ pub async fn tray_menu_state(app: AppHandle) -> TrayMenuState {
 #[tauri::command]
 pub async fn tray_menu_action(app: AppHandle, action: String, arg: Option<String>) -> Result<(), String> {
     let action = parse_action(&action, arg.as_deref())?;
-    if let Action::Command(id) = &action {
-        if !commands::knows(id) && !cards::knows(id) {
-            return Err(format!("The tray card has no command {}.", id.replace('\n', " ")));
+    match &action {
+        Action::Command(id) => {
+            if !commands::knows(id) && !cards::knows(id) {
+                return Err(format!("The tray card has no command {}.", id.replace('\n', " ")));
+            }
         }
+        Action::CardAction { plugin, action_id } => {
+            if cards::resolve_action(plugin, action_id).is_none() {
+                return Err(format!("The tray card for {plugin} has no action {action_id}."));
+            }
+        }
+        _ => {}
     }
     run(&app, action);
     Ok(())
@@ -236,6 +306,10 @@ mod tests {
         assert_eq!(parse_action("command", Some("@ann/give\nrefresh")), Ok(Action::Command("@ann/give\nrefresh".to_string())));
         assert!(parse_action("command", None).is_err());
         assert!(parse_action("command", Some(" ")).is_err());
+        assert_eq!(parse_action("open_settings", None), Ok(Action::OpenSettings(None)));
+        assert_eq!(parse_action("open_settings", Some("pluginSettings")), Ok(Action::OpenSettings(Some("pluginSettings".to_string()))));
+        assert_eq!(parse_action("card_action", Some("@ann/give\nitem:a:copy")), Ok(Action::CardAction { plugin: "@ann/give".to_string(), action_id: "item:a:copy".to_string() }));
+        assert!(parse_action("card_action", Some("@ann/give")).is_err());
     }
 
     #[test]
@@ -243,7 +317,18 @@ mod tests {
         assert!(keeps_card_open(&Action::ToggleIsland));
         assert!(keeps_card_open(&Action::RaiseIsland));
         assert!(keeps_card_open(&Action::ToggleClipboardPause));
-        for action in [Action::Screenshot, Action::Translate, Action::Clipboard, Action::OpenSettings, Action::Update, Action::Restart, Action::Quit, Action::Close, Action::Command("@ann/give\nrefresh".to_string())] {
+        for action in [
+            Action::Screenshot,
+            Action::Translate,
+            Action::Clipboard,
+            Action::OpenSettings(None),
+            Action::Update,
+            Action::Restart,
+            Action::Quit,
+            Action::Close,
+            Action::Command("@ann/give\nrefresh".to_string()),
+            Action::CardAction { plugin: "@ann/give".to_string(), action_id: "act".to_string() },
+        ] {
             assert!(!keeps_card_open(&action));
         }
     }

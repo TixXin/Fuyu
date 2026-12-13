@@ -141,6 +141,14 @@ rpc.handle("power", (params) => {
   if (host) host.setPowerPolicy(params ?? null);
   return true;
 });
+rpc.handle("service.call", async (params) => {
+  if (!host) throw new RpcError("not-ready", "the plugin host has not loaded its plugins yet");
+  try {
+    return await host.serviceHub.windowCall("service.call", params, "kernel");
+  } catch (error) {
+    throw toRpcError(error);
+  }
+});
 rpc.handle("stop", () => {
   setImmediate(() => stop(0));
   return true;

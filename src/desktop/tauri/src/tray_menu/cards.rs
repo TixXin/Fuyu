@@ -2,14 +2,18 @@ use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+use crate::plugin_kernel::view_ir::{ViewActionDispatch, ViewDocument};
+
+use super::card_view::{adapt_view_for_tray, legacy_card_to_view, AllowedCardAction};
+
 pub(crate) const MAX_CARDS: usize = 4;
 const MAX_ITEMS: usize = 5;
 const MAX_BUTTONS: usize = 4;
-const MAX_TITLE: usize = 60;
-const MAX_VALUE: usize = 40;
-const MAX_CAPTION: usize = 100;
-const MAX_LABEL: usize = 24;
-const MAX_ID: usize = 64;
+pub(crate) const MAX_TITLE: usize = 60;
+pub(crate) const MAX_VALUE: usize = 40;
+pub(crate) const MAX_CAPTION: usize = 100;
+pub(crate) const MAX_LABEL: usize = 24;
+pub(crate) const MAX_ID: usize = 64;
 const SEPARATOR: char = '\n';
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +24,7 @@ pub(crate) enum Tone {
     Success,
     Warning,
     Danger,
+    Info,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,15 +56,23 @@ pub(crate) enum CardBody {
     Controls { title: Option<String>, controls: Vec<CardButton> },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrayPluginCard {
     pub(crate) plugin: String,
     pub(crate) name: String,
     pub(crate) card: CardBody,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) view: Option<ViewDocument>,
 }
 
-static CARDS: Mutex<Vec<TrayPluginCard>> = Mutex::new(Vec::new());
+#[derive(Debug, Clone, PartialEq)]
+struct StoredCard {
+    public: TrayPluginCard,
+    actions: Vec<AllowedCardAction>,
+}
+
+static CARDS: Mutex<Vec<StoredCard>> = Mutex::new(Vec::new());
 
 fn cut(text: &str, max: usize) -> String {
     text.trim().chars().take(max).collect()
@@ -138,34 +151,62 @@ fn commands_of(card: &TrayPluginCard) -> Vec<String> {
 }
 
 pub(super) fn listed() -> Vec<TrayPluginCard> {
-    CARDS.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    CARDS.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|entry| entry.public.clone()).collect()
 }
 
 pub(super) fn knows(id: &str) -> bool {
-    CARDS.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|card| commands_of(card).iter().any(|command| command == id))
+    CARDS.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|entry| {
+        commands_of(&entry.public).iter().any(|command| command == id)
+            || entry.actions.iter().any(|action| match &action.dispatch {
+                ViewActionDispatch::Command { command, .. } => command_id(&entry.public.plugin, command) == id,
+                _ => false,
+            })
+    })
 }
 
-pub(crate) fn set(plugin: &str, name: &str, body: CardBody) -> Result<bool, String> {
-    let card = TrayPluginCard { plugin: plugin.to_string(), name: cut(name, MAX_TITLE), card: tidy(body)? };
+pub(super) fn resolve_action(plugin: &str, action_id: &str) -> Option<ViewActionDispatch> {
+    CARDS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .find(|entry| entry.public.plugin == plugin)
+        .and_then(|entry| entry.actions.iter().find(|action| action.id == action_id))
+        .map(|action| action.dispatch.clone())
+}
+
+fn upsert(entry: StoredCard) -> Result<bool, String> {
     let mut cards = CARDS.lock().unwrap_or_else(PoisonError::into_inner);
-    match cards.iter().position(|seen| seen.plugin == plugin) {
-        Some(at) if cards[at] == card => Ok(false),
+    match cards.iter().position(|seen| seen.public.plugin == entry.public.plugin) {
+        Some(at) if cards[at] == entry => Ok(false),
         Some(at) => {
-            cards[at] = card;
+            cards[at] = entry;
             Ok(true)
         }
         None if cards.len() >= MAX_CARDS => Err(format!("The tray card has room for {MAX_CARDS} plugin cards.")),
         None => {
-            cards.push(card);
+            cards.push(entry);
             Ok(true)
         }
     }
 }
 
+pub(crate) fn set(plugin: &str, name: &str, body: CardBody) -> Result<bool, String> {
+    let clean_name = cut(name, MAX_TITLE);
+    let clean_body = tidy(body)?;
+    let (view, actions) = legacy_card_to_view(&clean_name, &clean_body);
+    upsert(StoredCard { public: TrayPluginCard { plugin: plugin.to_string(), name: clean_name, card: clean_body, view: Some(view) }, actions })
+}
+
+pub(crate) fn set_view(plugin: &str, name: &str, doc: ViewDocument, locale: &str) -> Result<bool, String> {
+    let clean_name = cut(name, MAX_TITLE);
+    let (card, view, actions) = adapt_view_for_tray(&doc, locale)?;
+    upsert(StoredCard { public: TrayPluginCard { plugin: plugin.to_string(), name: clean_name, card, view: Some(view) }, actions })
+}
+
 pub(crate) fn clear(plugin: Option<&str>) -> bool {
     let mut cards = CARDS.lock().unwrap_or_else(PoisonError::into_inner);
     let before = cards.len();
-    cards.retain(|card| plugin.is_some_and(|plugin| card.plugin != plugin));
+    cards.retain(|entry| plugin.is_some_and(|plugin| entry.public.plugin != plugin));
     cards.len() != before
 }
 

@@ -279,3 +279,22 @@ export function apply() {
   const statuses = (await next((message) => message.id === 6 && !message.method)).result;
   assert.equal(statuses.find((entry) => entry.id === "counter")?.state, "running");
 });
+
+test("Rust can call host services directly over stdio service.call without opening any WebView window", async () => {
+  const { next, send } = launch([{ id: "cmd-demo", name: "./cmd-demo.mjs" }], {
+    "cmd-demo.mjs": `export const name = "cmd-demo";
+export const inject = ["commands"];
+export function apply(ctx) {
+  ctx.commands.register("ping", (args) => ({ pong: args?.who ?? "kernel" }), { title: { "zh-CN": "测试", en: "Ping" } });
+}
+`,
+  });
+  await next((message) => message.method === "ready");
+  send({ id: 10, method: "service.call", params: { service: "commands/v1", method: "list", params: {} } });
+  const listed = await next((message) => message.id === 10 && !message.method);
+  assert.ok(listed.result.items.some((item) => item.pluginId === "cmd-demo" && item.id === "ping"));
+
+  send({ id: 11, method: "service.call", params: { service: "commands/v1", method: "run", params: { plugin: "cmd-demo", command: "ping", args: { who: "tray" } } } });
+  const ran = await next((message) => message.id === 11 && !message.method);
+  assert.deepEqual(ran.result, { pong: "tray" });
+});

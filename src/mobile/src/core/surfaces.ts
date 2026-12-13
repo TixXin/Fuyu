@@ -1,8 +1,10 @@
+import { readViewDocument, viewFromLegacyCard, viewToCompatCard, type ViewDocument } from "./viewProtocol.ts";
+
 export type Level = "read" | "write" | "control";
 export type Allowed = Record<Level, boolean>;
 export type Title = { "zh-CN"?: string; en?: string } | null;
 export type Target = { plugin: string; surface: string };
-export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
 
 export type StatusCard = { kind: "status"; title?: string; value: string; caption?: string; icon?: string; tone: Tone; staleAfterMs?: number };
 export type ListItem = { id: string; title: string; caption?: string; icon?: string; action?: { method: string; label: string } };
@@ -15,7 +17,7 @@ export type ControlsCard = { kind: "controls"; title?: string; controls: Control
 export type Card = StatusCard | ListCard | ControlsCard;
 
 export type SurfaceError = { code: string; message: string };
-export type SurfaceInfo = Target & { title: Title; card: Card | null; methods: { name: string; level: Level }[]; events: string[]; allowed: Allowed; updatedAt: number | null; error: SurfaceError | null };
+export type SurfaceInfo = Target & { title: Title; card: Card | null; view?: ViewDocument | null; methods: { name: string; level: Level }[]; events: string[]; allowed: Allowed; updatedAt: number | null; error: SurfaceError | null };
 export type AuditEntry = { at: number; device: string; plugin: string; level: Level; method: string; outcome: string };
 
 export const BUILTINS = {
@@ -29,7 +31,7 @@ export const BUILTINS = {
 } as const;
 
 const LEVELS: Level[] = ["read", "write", "control"];
-const TONES: Tone[] = ["neutral", "accent", "success", "warning", "danger"];
+const TONES: Tone[] = ["neutral", "accent", "success", "warning", "danger", "info"];
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const words = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.slice(0, max) : undefined);
@@ -111,11 +113,15 @@ export function readSurfaces(listed: unknown): SurfaceInfo[] {
     if (!isObject(item) || typeof item.plugin !== "string" || typeof item.surface !== "string") return [];
     const methods = Array.isArray(item.methods) ? item.methods.flatMap((entry) => (isObject(entry) && typeof entry.name === "string" && levelOf(entry.level) ? [{ name: entry.name, level: levelOf(entry.level) as Level }] : [])) : [];
     const allowed = isObject(item.allowed) ? item.allowed : {};
+    const parsedView = readViewDocument(item.view);
+    const parsedCard = readCard(item.card) ?? (parsedView ? viewToCompatCard(parsedView) : null);
+    const view = parsedView ?? (parsedCard ? viewFromLegacyCard(parsedCard) : null);
     return [{
       plugin: item.plugin,
       surface: item.surface,
       title: readTitle(item.title),
-      card: readCard(item.card),
+      card: parsedCard,
+      view,
       methods,
       events: Array.isArray(item.events) ? item.events.filter((event): event is string => typeof event === "string") : [],
       allowed: { read: allowed.read === true, write: allowed.write === true, control: allowed.control === true },

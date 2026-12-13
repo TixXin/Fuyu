@@ -1,10 +1,12 @@
 import type { MobileCard, MobileDeclaredPlugin, MobileSurfaceLevel } from "@fuyu/plugin-services";
+import type { ViewAdaptWarning, ViewDocument } from "@fuyu/plugin-view";
 import type { Locale } from "./locale.ts";
 import { staleAfterOf, viewCard, viewMethods, VIEW_RUN, VIEW_RUN_DANGER, type ViewCard, type ViewItemTarget } from "./viewCard.ts";
 
 export interface CommandsClient {
   view(params: { plugin: string; command: string; viewId?: string; locale?: Locale }): Promise<{ viewId: string; view: unknown }>;
-  action(params: { plugin: string; command: string; viewId: string; action: string; item?: { id: string; section: string | null } }): Promise<unknown>;
+  action(params: { plugin: string; command: string; viewId: string; action: string; item?: { id: string; section: string | null }; values?: Record<string, unknown> }): Promise<unknown>;
+  run?(params: { plugin: string; command: string; args?: unknown }): Promise<unknown>;
   closeView(params: { viewId: string }): Promise<unknown>;
 }
 
@@ -16,6 +18,8 @@ export interface ViewSlot {
   staleAfterMs: number | undefined;
   viewId: string | null;
   card: MobileCard | null;
+  view: ViewDocument | null;
+  warnings: readonly ViewAdaptWarning[];
   items: Map<string, ViewItemTarget>;
   updatedAt: number | null;
   error: { code: string; message: string } | null;
@@ -64,7 +68,7 @@ export class ViewSurfaces {
         let slot = this.slots.get(key);
         if (!slot || slot.command !== surface.view || slot.level !== surface.level) {
           if (slot) this.close(slot);
-          slot = { plugin: item.plugin, surface: surface.id, command: surface.view, level: surface.level, staleAfterMs, viewId: null, card: null, items: new Map(), updatedAt: null, error: null, inflight: null };
+          slot = { plugin: item.plugin, surface: surface.id, command: surface.view, level: surface.level, staleAfterMs, viewId: null, card: null, view: null, warnings: [], items: new Map(), updatedAt: null, error: null, inflight: null };
           this.slots.set(key, slot);
         }
         slot.staleAfterMs = staleAfterMs;
@@ -97,9 +101,11 @@ export class ViewSurfaces {
         slot.viewId = answer.viewId;
         const built: ViewCard | null = viewCard(answer.view, this.locale(), slot.staleAfterMs);
         if (!built) {
-          slot.error = { code: "UNSUPPORTED_VIEW", message: "only list views can be shown on the phone" };
+          slot.error = { code: "UNSUPPORTED_VIEW", message: "this view cannot be represented on the phone" };
         } else {
           slot.card = built.card;
+          slot.view = built.view;
+          slot.warnings = built.warnings;
           slot.items = built.items;
           slot.error = null;
         }
@@ -129,7 +135,23 @@ export class ViewSurfaces {
     }
     let result: unknown;
     try {
-      result = await client.action({ plugin: slot.plugin, command: slot.command, viewId: slot.viewId, action: target.action.id, item: { id, section: target.section } });
+      if (target.action.dispatchKind === "command" && target.action.command && typeof client.run === "function") {
+        result = await client.run({
+          plugin: slot.plugin,
+          command: target.action.command,
+          ...(target.action.args === undefined ? {} : { args: target.action.args }),
+        });
+      } else {
+        const values = params.value === undefined ? undefined : { value: params.value };
+        result = await client.action({
+          plugin: slot.plugin,
+          command: slot.command,
+          viewId: slot.viewId,
+          action: target.action.id,
+          item: { id, section: target.section },
+          ...(values ? { values } : {}),
+        });
+      }
     } catch (error) {
       const info = errorOf(error);
       throw failure(info.code === "not-found" ? "NOT_FOUND" : info.code === "timeout" ? "TIMEOUT" : "FAILED", info.message);

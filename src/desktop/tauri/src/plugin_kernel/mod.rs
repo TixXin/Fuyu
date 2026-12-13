@@ -13,6 +13,7 @@ mod containment;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
 pub(crate) mod host_log;
+pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
 pub(crate) mod mcp_tools;
@@ -48,6 +49,7 @@ mod tray_cards;
 mod v2_builtins;
 pub(crate) mod v2_migration;
 mod v2_third_party;
+pub(crate) mod view_ir;
 mod windows_manage;
 pub(crate) mod windows_manage_layout;
 pub(crate) mod worker;
@@ -330,6 +332,9 @@ fn track(event: &Event) {
             let _ = std::thread::Builder::new().name("plugin-host-proxy".into()).spawn(move || resend_proxy(generation));
             let _ = std::thread::Builder::new().name("plugin-host-locale".into()).spawn(move || resend_locale(generation));
             let _ = std::thread::Builder::new().name("plugin-host-power".into()).spawn(move || resend_power(generation));
+            if let Some(app) = APP.get() {
+                crate::tray_menu::commands::sync_from_host(app);
+            }
             let _ = std::thread::Builder::new().name("plugin-host-healthy".into()).spawn(move || {
                 std::thread::sleep(safe_mode::HEALTHY_AFTER);
                 if let Some(mut tracker) = tracker() {

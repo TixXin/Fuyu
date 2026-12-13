@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SurfaceHub } from "../../../plugins/v3/official/mobile-bridge/src/surfaces.ts";
-import { normalizeCard } from "../../../plugins/v3/official/mobile-bridge/src/mobileService.ts";
+import { normalizeCard, normalizeSurfacePayload } from "../../../plugins/v3/official/mobile-bridge/src/mobileService.ts";
 import { mainAction, viewCard, viewMethods } from "../../../plugins/v3/official/mobile-bridge/src/viewCard.ts";
 
 const PLUGIN = "@ann/downloads";
@@ -40,13 +40,62 @@ test("a list view becomes a phone list card with one main action per item", () =
   assert.equal(viewCard(view(), "en").card.items[0].action.label, "Pause");
 });
 
-test("only list views are drawn, host-side actions are skipped, and a card holds at most 50 items", () => {
-  assert.equal(viewCard({ type: "grid", sections: [] }, "en"), null);
-  assert.equal(viewCard({ type: "detail", markdown: "x" }, "en"), null);
+test("non-list views downgrade transparently through fuyu-view/v1, host-side actions are skipped, and a card holds at most 50 items", () => {
+  const gridBuilt = viewCard({ type: "grid", navigationTitle: "Icons", sections: [] }, "en");
+  assert.equal(gridBuilt.view.protocol, "fuyu-view/v1");
+  assert.equal(gridBuilt.view.block.type, "metric");
+  assert.equal(gridBuilt.card.kind, "status");
+  assert.ok(gridBuilt.warnings.some((warning) => warning.code === "block-downgraded"));
+
+  const detailBuilt = viewCard({ type: "detail", navigationTitle: "Notes", markdown: "x" }, "en");
+  assert.equal(detailBuilt.view.protocol, "fuyu-view/v1");
+  assert.equal(detailBuilt.view.block.type, "metric");
+  assert.equal(detailBuilt.card.kind, "status");
+
   assert.equal(mainAction([{ id: "open", title: "Open", openUrl: "https://example.com" }], "en"), null);
   assert.equal(mainAction([{ id: "one", title: "One" }, { id: "two", title: "Two", primary: true }], "en").id, "two");
   const many = { type: "list", sections: [{ items: Array.from({ length: 80 }, (_, index) => ({ id: `i${index}`, title: `Item ${index}` })) }] };
   assert.equal(viewCard(many, "en").card.items.length, 50);
+});
+
+test("fuyu-view/v1 documents adapt natively for mobile-bridge and fuyu.mobile/v1 registration", () => {
+  const v1Controls = {
+    protocol: "fuyu-view/v1",
+    id: "audio",
+    title: { "zh-CN": "音量", en: "Audio" },
+    staleAfterMs: 20_000,
+    block: {
+      type: "controls",
+      items: [
+        { kind: "toggle", id: "mute", label: "Mute", value: false, action: { id: "m", title: "Mute", dispatch: { kind: "callback", action: "setMute" } } },
+        { kind: "button", id: "reset", label: "Reset", action: { id: "r", title: "Reset", destructive: true, dispatch: { kind: "command", command: "audio.reset" } } },
+      ],
+    },
+  };
+  const built = viewCard(v1Controls, "en");
+  assert.equal(built.view.protocol, "fuyu-view/v1");
+  assert.equal(built.view.block.type, "controls");
+  assert.equal(built.card.kind, "controls");
+  assert.equal(built.items.get("mute").action.destructive, false);
+  assert.equal(built.items.get("reset").action.destructive, true);
+  assert.equal(built.items.get("reset").action.dispatchKind, "command");
+
+  const declared = { id: "audio", level: "write", methods: ["setMute"] };
+  const payload = normalizeSurfacePayload(
+    {
+      protocol: "fuyu-view/v1",
+      title: "Audio",
+      block: {
+        type: "controls",
+        items: [{ kind: "toggle", id: "mute", label: "Mute", value: true, action: { id: "m", title: "Mute", dispatch: { kind: "callback", action: "setMute" } } }],
+      },
+    },
+    declared,
+    "en",
+  );
+  assert.equal(payload.view.protocol, "fuyu-view/v1");
+  assert.equal(payload.card.kind, "controls");
+  assert.equal(payload.card.controls[0].method, "setMute");
 });
 
 test("the surface level decides which view methods the phone sees", () => {

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { COMMAND_VIEW_LIMITS, commandsV1, type CommandActionResult, type CommandView, type Json, type TypedPayload, type ViewText } from "@fuyu/plugin-services";
+import { COMMAND_VIEW_LIMITS, commandsV1, type CommandActionResult, type Json, type TypedPayload, type ViewText } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
-import { mergeViewPatch, type FormValue, type ViewLocale } from "./viewModel.ts";
+import { type FormValue, type ViewLocale } from "./viewModel.ts";
+import { mergeQuickPanelPatch, type QuickPanelView } from "./viewV1.ts";
 
 export type ViewTarget = { plugin: string; command: string; args?: Json; query?: string };
 
@@ -11,7 +12,7 @@ export type ViewLevel = {
   command: string;
   args?: Json;
   viewId: string | null;
-  view: CommandView | null;
+  view: QuickPanelView | null;
   query: string;
   loading: boolean;
   error: unknown;
@@ -56,7 +57,7 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
           void commands.closeView({ viewId: answer.viewId }).catch(() => undefined);
           return;
         }
-        patchLevel(level.key, { viewId: answer.viewId, view: answer.view, loading: false });
+        patchLevel(level.key, { viewId: answer.viewId, view: answer.view as QuickPanelView, loading: false });
       } catch (error) {
         if (seq.current.get(level.key) === mine) patchLevel(level.key, { loading: false, error });
       }
@@ -102,11 +103,11 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
     (level: ViewLevel, result: CommandActionResult & { push?: { viewId?: string } }) => {
       if (result.push && "command" in result.push) open({ plugin: result.push.plugin ?? level.plugin, command: result.push.command, args: result.push.args });
       else if (result.push && "view" in result.push) {
-        push({ plugin: level.plugin, command: level.command, args: level.args, viewId: result.push.viewId ?? null, view: result.push.view, query: "", loading: false, error: null });
+        push({ plugin: level.plugin, command: level.command, args: level.args, viewId: result.push.viewId ?? null, view: result.push.view as QuickPanelView, query: "", loading: false, error: null });
       }
       if (result.handoff?.payload) setPendingHandoff(result.handoff.payload);
       if (result.pop) pop(result.pop === true ? 1 : result.pop);
-      if (result.replace) patchLevel(level.key, { view: result.replace });
+      if (result.replace) patchLevel(level.key, { view: result.replace as QuickPanelView });
       if (result.copy) onCopy(result.copy);
       if (result.page) onPage(level.plugin, result.page);
       if (result.message) onMessage(result.message);
@@ -129,6 +130,25 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
     [apply, onMessage, patchLevel],
   );
 
+  const runCommand = useCallback(
+    async (plugin: string, command: string, args?: Json) => {
+      onMessage(null);
+      try {
+        const result = await commands.run({ plugin, command, ...(args === undefined ? {} : { args }) });
+        if (result && typeof result === "object") {
+          const record = result as { copy?: string; page?: string; message?: ViewText; close?: boolean };
+          if (record.copy) onCopy(record.copy);
+          if (record.page) onPage(plugin, record.page);
+          if (record.message) onMessage(record.message);
+          if (record.close) onClose();
+        }
+      } catch (error) {
+        onMessage(String(error instanceof Error ? error.message : error));
+      }
+    },
+    [onClose, onCopy, onMessage, onPage],
+  );
+
   const setQuery = useCallback((level: ViewLevel, query: string) => patchLevel(level.key, { query }), [patchLevel]);
 
   const reset = useCallback(() => {
@@ -139,7 +159,7 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
 
   useEffect(() => {
     const off = commands.on("viewUpdated", (event) => {
-      setLevels((current) => current.map((level) => (level.viewId === event.viewId && level.view ? { ...level, view: mergeViewPatch(level.view, event.patch) } : level)));
+      setLevels((current) => current.map((level) => (level.viewId === event.viewId && level.view ? { ...level, view: mergeQuickPanelPatch(level.view, event.patch) } : level)));
     });
     return () => void off();
   }, []);
@@ -149,6 +169,7 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
   }, []);
 
   const clearHandoff = useCallback(() => setPendingHandoff(null), []);
+  const startHandoff = useCallback((payload: TypedPayload) => setPendingHandoff(payload), []);
 
-  return { levels, top: levels[levels.length - 1] ?? null, open, pop, act, load, setQuery, reset, pendingHandoff, clearHandoff };
+  return { levels, top: levels[levels.length - 1] ?? null, open, pop, act, runCommand, load, setQuery, reset, pendingHandoff, clearHandoff, startHandoff };
 }

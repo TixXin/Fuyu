@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { findSurface, titleText } from "../src/core/surfaces.ts";
+import { resolveViewText, viewFromLegacyCard } from "../src/core/viewProtocol.ts";
 import { useLang, useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { PluginCardList } from "../src/ui/computer/PluginCardList.tsx";
@@ -21,14 +22,15 @@ export default function PluginCardScreen() {
   const name = info ? titleText(info.title, lang, info.plugin) : "";
   const act = useSurfaceAction(info, name);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/computer"));
-  const card = info?.card;
+  const doc = info?.view ?? (info?.card ? viewFromLegacyCard(info.card) : null);
+  const screenTitle = (doc?.title ? resolveViewText(doc.title, lang) : "") || info?.card?.title || name;
   return (
-    <Screen title={card?.title ?? name} onBack={back}>
-      {!info || card?.kind !== "list" ? (
+    <Screen title={screenTitle} onBack={back}>
+      {!info || !doc || doc.block.type !== "list" ? (
         <EmptyState message={surfaces === null ? t("pcLoading") : t("pcPluginNoCard")} />
       ) : (
         <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={palette.textMuted} />}>
-          {card.items.length === 0 ? <Text style={[styles.empty, { color: palette.subtle }]}>{t("pcCardAllEmpty")}</Text> : <View style={[styles.list, { backgroundColor: palette.surface, borderColor: palette.border }]}><PluginCardList items={card.items} info={info} palette={palette} act={act} /></View>}
+          {doc.block.items.length === 0 ? <Text style={[styles.empty, { color: palette.subtle }]}>{t("pcCardAllEmpty")}</Text> : <View style={[styles.list, { backgroundColor: palette.surface, borderColor: palette.border }]}><PluginCardList items={doc.block.items} info={info} palette={palette} act={act} /></View>}
         </ScrollView>
       )}
     </Screen>

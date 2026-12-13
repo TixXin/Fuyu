@@ -92,7 +92,7 @@
 - [x] **E122.17**（[#2031](https://github.com/TixXin/fuyu/issues/2031)，`90862798d`）**统一声明式表面协议 `fuyu-view/v1`**：新建 `@fuyu/plugin-view`（统一 Tone、Action、分级视图原语）、渲染器 `capabilities` 与降级规范、`fuyu-plugin preview` 多表面预览
   - 主要改动：`packages/plugin-view/`（新建）、`packages/plugin-manifest/`、`packages/plugin-cli/src/preview*`、`docs/plugins/`
   - 依赖：无（可提前启动原型，与 `E121` GPUI 推进对齐）
-- [ ] **E122.18**（[#2032](https://github.com/TixXin/fuyu/issues/2032)）**全端表面收敛与去 WebView 桥**：Rust 托盘直调宿主 `service.call`（砍掉唤醒 `main` WebView 与 `window.eval(localStorage)`）、快速面板/托盘/手机统一迁入 `fuyu-view/v1` 并对接 GPUI 壳层
+- [x] **E122.18**（[#2032](https://github.com/TixXin/fuyu/issues/2032)）**全端表面收敛与去 WebView 桥**：Rust 托盘直调宿主 `service.call`（砍掉唤醒 `main` WebView 与 `window.eval(localStorage)`）、快速面板/托盘/手机统一迁入 `fuyu-view/v1` 并对接 GPUI 壳层
   - 主要改动：`src/desktop/tauri/src/tray_menu/`、`plugin_kernel/`、`src/desktop/ui/features/search/`、`plugins/v3/official/mobile-bridge/`、`src/mobile/src/ui/computer/`
   - 依赖：`E122.17`、`E113.11`
 

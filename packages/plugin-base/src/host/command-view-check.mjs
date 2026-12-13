@@ -1,4 +1,5 @@
 import { isSemanticPayloadType } from "@fuyu/plugin-manifest";
+import { VIEW_PROTOCOL_VERSION, validateViewDocument } from "@fuyu/plugin-view";
 import {
   COMMAND_VIEW_LIMITS as LIMITS,
   COMMAND_VIEW_TYPES,
@@ -272,8 +273,20 @@ function plain(value, path) {
   return JSON.parse(json);
 }
 
+export function isViewDocument(value) {
+  return isObject(value) && value.protocol === VIEW_PROTOCOL_VERSION && isObject(value.block);
+}
+
 export function checkView(value, path = "view") {
   const view = object(plain(value, path), path);
+  if (isViewDocument(view)) {
+    const checked = validateViewDocument(view);
+    if (!checked.ok) {
+      const first = checked.errors[0];
+      bad(first?.path ? `${path}.${first.path}` : path, first?.message ?? "is not a valid fuyu-view/v1 document");
+    }
+    return view;
+  }
   if (!COMMAND_VIEW_TYPES.includes(view.type)) bad(`${path}.type`, `must be one of ${COMMAND_VIEW_TYPES.join(", ")}`);
   text(view.navigationTitle, `${path}.navigationTitle`);
   flag(view.isLoading, `${path}.isLoading`);
@@ -283,6 +296,17 @@ export function checkView(value, path = "view") {
 
 export function mergeViewPatch(current, patch) {
   if (isObject(patch.replace)) return patch.replace;
+  if (isViewDocument(current)) {
+    const { appendMarkdown, replace: _replace, block: blockPatch, ...topFields } = patch;
+    let nextBlock = current.block;
+    if (isObject(blockPatch)) {
+      nextBlock = { ...current.block, ...blockPatch, type: current.block.type };
+    }
+    if (typeof appendMarkdown === "string" && nextBlock.type === "detail") {
+      nextBlock = { ...nextBlock, markdown: `${nextBlock.markdown ?? ""}${appendMarkdown}` };
+    }
+    return { ...current, ...topFields, protocol: VIEW_PROTOCOL_VERSION, block: nextBlock };
+  }
   const { appendMarkdown, replace: _replace, ...fields } = patch;
   const next = { ...current, ...fields, type: current.type };
   if (typeof appendMarkdown === "string" && current.type === "detail") next.markdown = `${next.markdown ?? ""}${appendMarkdown}`;
@@ -294,6 +318,15 @@ export function checkPatch(current, value) {
   if (patch.replace !== undefined) {
     checkView(patch.replace, "patch.replace");
     return { patch, view: patch.replace };
+  }
+  if (isViewDocument(current)) {
+    if (isObject(patch.block) && patch.block.type !== undefined && patch.block.type !== current.block.type) {
+      bad("patch.block.type", `cannot turn a ${current.block.type} block into ${String(patch.block.type)}`);
+    }
+    if (patch.appendMarkdown !== undefined && (typeof patch.appendMarkdown !== "string" || current.block.type !== "detail")) {
+      bad("patch.appendMarkdown", "must be a string, and only for a detail view");
+    }
+    return { patch, view: checkView(mergeViewPatch(current, patch), "patch") };
   }
   if (patch.type !== undefined && patch.type !== current.type) bad("patch.type", `cannot turn a ${current.type} view into ${String(patch.type)}`);
   if (patch.appendMarkdown !== undefined && (typeof patch.appendMarkdown !== "string" || current.type !== "detail")) {

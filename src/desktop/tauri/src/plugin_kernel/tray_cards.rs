@@ -15,8 +15,13 @@ fn refresh() {
 
 #[host_service("pluginKernel.trayCardSet")]
 pub(crate) fn tray_card_set(plugin: String, name: String, card: Value) -> Result<Value, ServeError> {
-    let body = serde_json::from_value(card).map_err(|error| failure(format!("The tray card is not a status, list or controls card: {error}")))?;
-    let changed = cards::set(&plugin, &name, body).map_err(|message| ServeError::new("limit", message))?;
+    let changed = if super::view_ir::is_view_document(&card) {
+        let doc = serde_json::from_value(card).map_err(|error| failure(format!("Invalid fuyu-view/v1 tray card: {error}")))?;
+        cards::set_view(&plugin, &name, doc, &super::current_locale()).map_err(|message| ServeError::new("limit", message))?
+    } else {
+        let body = serde_json::from_value(card).map_err(|error| failure(format!("The tray card is not a fuyu-view/v1 document or a status, list or controls card: {error}")))?;
+        cards::set(&plugin, &name, body).map_err(|message| ServeError::new("limit", message))?
+    };
     if changed {
         refresh();
     }

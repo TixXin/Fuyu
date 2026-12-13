@@ -1,29 +1,71 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
 import { canCall, type ListItem, type SurfaceInfo } from "../../core/surfaces.ts";
 import { iconFor } from "../../core/surfaceIcons.ts";
+import { actionMethodOf, iconNameOf, isSafeHttpUrl, resolveViewText, type ViewAction, type ViewListItem } from "../../core/viewProtocol.ts";
+import { useLang } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { Icon } from "../Icon.tsx";
 import { Chip } from "./Tile.tsx";
 import type { useSurfaceAction } from "./useSurfaceAction.ts";
 import { surfaceCall } from "./useSurfaces.ts";
 
-type Props = { items: ListItem[]; info: SurfaceInfo; palette: Palette; act: ReturnType<typeof useSurfaceAction> };
+type AnyItem = ListItem | ViewListItem;
+type Props = { items: AnyItem[]; info: SurfaceInfo; palette: Palette; act: ReturnType<typeof useSurfaceAction> };
+
+function isViewItem(item: AnyItem): item is ViewListItem {
+  return "actions" in item || "subtitle" in item || typeof item.title !== "string" || (item.icon !== undefined && typeof item.icon !== "string");
+}
+
+function itemAction(item: AnyItem): { label: string; method: string | null; openUrl: string | null } | null {
+  if (isViewItem(item)) {
+    const first: ViewAction | undefined = item.actions?.[0];
+    if (!first) return null;
+    if (first.dispatch.kind === "openUrl") {
+      return isSafeHttpUrl(first.dispatch.url) ? { label: typeof first.title === "string" ? first.title : "", method: null, openUrl: first.dispatch.url } : null;
+    }
+    return { label: typeof first.title === "string" ? first.title : "", method: actionMethodOf(first), openUrl: null };
+  }
+  return item.action ? { label: item.action.label, method: item.action.method, openUrl: null } : null;
+}
 
 export function PluginCardList({ items, info, palette, act }: Props) {
+  const lang = useLang();
   return (
     <>
-      {items.map((item) => (
-        <View key={item.id} style={styles.item}>
-          <Icon name={iconFor(item.icon, "right")} size={item.icon ? 16 : 12} color={palette.subtle} />
-          <View style={styles.text}>
-            <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>{item.title}</Text>
-            {item.caption ? <Text numberOfLines={1} style={[styles.small, { color: palette.textMuted }]}>{item.caption}</Text> : null}
+      {items.map((item) => {
+        const viewItem = isViewItem(item) ? item : null;
+        const iconName = viewItem ? iconNameOf(viewItem.icon) : (item as ListItem).icon;
+        const title = viewItem ? resolveViewText(viewItem.title, lang) : (item as ListItem).title;
+        const caption = viewItem ? resolveViewText(viewItem.subtitle, lang) : ((item as ListItem).caption ?? "");
+        const action = itemAction(item);
+        const actionLabel = viewItem && viewItem.actions?.[0] ? resolveViewText(viewItem.actions[0].title, lang, viewItem.actions[0].id) : action?.label ?? "";
+        const dim = action ? (action.openUrl ? false : !action.method || !canCall(info, action.method)) : false;
+        return (
+          <View key={item.id} style={styles.item}>
+            <Icon name={iconFor(iconName, "right")} size={iconName ? 16 : 12} color={palette.subtle} />
+            <View style={styles.text}>
+              <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>{title}</Text>
+              {caption ? <Text numberOfLines={1} style={[styles.small, { color: palette.textMuted }]}>{caption}</Text> : null}
+            </View>
+            {action ? (
+              <Chip
+                label={actionLabel}
+                palette={palette}
+                dim={dim}
+                onPress={() => {
+                  if (action.openUrl) {
+                    void Linking.openURL(action.openUrl);
+                    return;
+                  }
+                  if (action.method) {
+                    void act(action.method, () => surfaceCall({ plugin: info.plugin, surface: info.surface }, action.method ?? "", { id: item.id }));
+                  }
+                }}
+              />
+            ) : null}
           </View>
-          {item.action ? (
-            <Chip label={item.action.label} palette={palette} dim={!canCall(info, item.action.method)} onPress={() => void act(item.action?.method ?? "", () => surfaceCall({ plugin: info.plugin, surface: info.surface }, item.action?.method ?? "", { id: item.id }))} />
-          ) : null}
-        </View>
-      ))}
+        );
+      })}
     </>
   );
 }
