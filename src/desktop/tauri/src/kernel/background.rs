@@ -59,7 +59,7 @@ pub(crate) struct BackgroundSettings {
     agent_keep_awake_display: bool,
     pub(crate) calendar_remind_minutes: u32,
     pub(crate) calendar_show_title: bool,
-    carry_over_incomplete_todos: bool,
+    pub(crate) carry_over_incomplete_todos: bool,
     message_notice: MessageNoticeStyle,
     game_do_not_disturb: bool,
     game_mode_apps: Vec<GameModeApp>,
