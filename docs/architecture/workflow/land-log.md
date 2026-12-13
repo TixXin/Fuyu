@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-13 | Mac | — | 13 | 约 1 小时 | 15 分 | 1 | mq:verify a0554ded0 没过：verify、ci；四条单测（plugin-view 越出包边界、岛侧读了设置文案、engines-too-low、预览样式没重生成），没推 | 交作者修 |
 | 2026-12-13 | Mac | #2033 | 52 | 约 20 小时 | 1 小时 34 分 | 6 | 连挂五轮：Mac clippy（岛玻璃 chunks_exact、组件监视器元组、窗口 focus 多余 return）、设置页颜色字面量与空白名单、页签焦点、文档索引缺 investigations/assets、E122.7 的模板/schema/media.sessions 单测、todo 岛视图菜单；推手补 474b57c12、740ee93a2、8078b43bb、85224f2db、a30b7077f，插件页文案和快照由 0cb078ef3 补上，第六轮 a30b7077 过 | 本机 autoland 没装，一批攒到 52 个 |
 | 2026-12-12 | Mac | #2007 | 1 | 约 8 分 | 10 分 | 1 | mq:land 没推上去（冲突或推前检查没过）：land；这一批到 7ed7451a1，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-12T11-23-24-117Z-7ed7451a1.log | autoland |
 | 2026-12-12 | Mac | — | 3 | 约 9 分 | 15 分 | 1 | mq:verify 6ca500cab 没过：verify、ci；这一批到 6ca500cab，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-12T10-37-59-876Z-6ca500cab.log | autoland |
