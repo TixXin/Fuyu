@@ -1,9 +1,9 @@
 use serde_json::json;
 
 use super::{reminder_of, BreakClock, BreakItem, BreakSettings, Presence, AWAY_AFTER_SECONDS, MAX_STEP_MS};
-use crate::kernel::{
+use crate::{
+    locale::Locale,
     reminders::{ReminderAction, ReminderIcon, SNOOZE_MS},
-    Locale,
 };
 
 const MINUTE: i64 = 60_000;

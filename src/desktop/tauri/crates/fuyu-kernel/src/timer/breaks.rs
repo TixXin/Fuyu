@@ -2,13 +2,13 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::Value;
 
-use crate::kernel::{
+use crate::{
+    locale::Locale,
     reminders::{Reminder, ReminderAction, ReminderIcon, SNOOZE_MS},
-    Locale,
 };
 
-pub(crate) const SETTINGS_KEY: &str = "fuyu-break-reminders";
-pub(super) const SOURCE: &str = "break";
+pub const SETTINGS_KEY: &str = "fuyu-break-reminders";
+pub const SOURCE: &str = "break";
 const ID_PREFIX: &str = "break:";
 const MAX_MINUTES: f64 = 480.0;
 const DEFAULT_MINUTES: u32 = 60;
@@ -18,7 +18,7 @@ const AWAY_AFTER_SECONDS: u32 = 300;
 const MAX_STEP_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct BreakItem {
+pub struct BreakItem {
     id: String,
     name: String,
     icon: ReminderIcon,
@@ -33,15 +33,15 @@ impl BreakItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct BreakSettings {
+pub struct BreakSettings {
     enabled: bool,
     items: Vec<BreakItem>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Presence {
-    pub(super) idle_seconds: Option<u32>,
-    pub(super) locked: bool,
+pub struct Presence {
+    pub idle_seconds: Option<u32>,
+    pub locked: bool,
 }
 
 impl Presence {
@@ -72,7 +72,7 @@ fn item_of(value: &Value) -> Option<BreakItem> {
 }
 
 impl BreakSettings {
-    pub(super) fn parse(raw: Option<&str>) -> Self {
+    pub fn parse(raw: Option<&str>) -> Self {
         let stored = raw.and_then(|raw| serde_json::from_str::<Value>(raw).ok()).filter(Value::is_object).unwrap_or(Value::Null);
         let items = match stored.get("items").and_then(Value::as_array) {
             Some(items) => {
@@ -84,30 +84,30 @@ impl BreakSettings {
         Self { enabled: stored.get("enabled") == Some(&Value::Bool(true)), items }
     }
 
-    pub(super) fn running(&self) -> bool {
+    pub fn running(&self) -> bool {
         self.enabled && self.items.iter().any(|item| item.enabled)
     }
 }
 
 #[derive(Debug, Default)]
-pub(super) struct BreakClock {
+pub struct BreakClock {
     progress: BTreeMap<String, i64>,
 }
 
 impl BreakClock {
-    pub(super) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self { progress: BTreeMap::new() }
     }
 
-    pub(super) fn progress(&self) -> &BTreeMap<String, i64> {
+    pub fn progress(&self) -> &BTreeMap<String, i64> {
         &self.progress
     }
 
-    pub(super) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.progress.clear();
     }
 
-    pub(super) fn advance<'a>(&mut self, settings: &'a BreakSettings, step_ms: i64, presence: Presence) -> Vec<&'a BreakItem> {
+    pub fn advance<'a>(&mut self, settings: &'a BreakSettings, step_ms: i64, presence: Presence) -> Vec<&'a BreakItem> {
         let step = if presence.away() { 0 } else { step_ms.clamp(0, MAX_STEP_MS) };
         let counted: Vec<&BreakItem> = settings.items.iter().filter(|item| settings.enabled && item.enabled).collect();
         self.progress = counted
@@ -117,13 +117,13 @@ impl BreakClock {
         counted.into_iter().filter(|item| self.progress.get(&item.id).is_some_and(|elapsed| *elapsed >= item.interval_ms())).collect()
     }
 
-    pub(super) fn reset(&mut self, id: &str) {
+    pub fn reset(&mut self, id: &str) {
         if let Some(elapsed) = self.progress.get_mut(id) {
             *elapsed = 0;
         }
     }
 
-    pub(super) fn acted(&mut self, settings: &BreakSettings, reminder_id: &str, action: ReminderAction) -> bool {
+    pub fn acted(&mut self, settings: &BreakSettings, reminder_id: &str, action: ReminderAction) -> bool {
         let Some(id) = reminder_id.strip_prefix(ID_PREFIX) else { return false };
         self.reset(id);
         if action == ReminderAction::Snooze {
@@ -174,7 +174,7 @@ fn prompt(item: &BreakItem, locale: Locale) -> String {
     }
 }
 
-pub(super) fn reminder_of(item: &BreakItem, locale: Locale) -> Reminder {
+pub fn reminder_of(item: &BreakItem, locale: Locale) -> Reminder {
     let named = item.name.trim();
     Reminder {
         id: format!("{ID_PREFIX}{}", item.id),

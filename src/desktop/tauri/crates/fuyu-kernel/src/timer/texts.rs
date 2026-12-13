@@ -1,12 +1,12 @@
 use super::pomodoro::PomodoroRound;
-use crate::kernel::{
+use crate::{
+    locale::Locale,
     reminders::{Reminder, ReminderIcon},
-    Locale,
 };
 
-pub(super) const TIMER_SOURCE: &str = "@timer";
-pub(super) const POMODORO_SOURCE: &str = "@pomodoro";
-pub(super) const TIMER_PREFIX: &str = "timer:";
+pub const TIMER_SOURCE: &str = "@timer";
+pub const POMODORO_SOURCE: &str = "@pomodoro";
+pub const TIMER_PREFIX: &str = "timer:";
 
 fn clock(ms: u64) -> String {
     let total = ms.div_ceil(1000);
@@ -31,7 +31,7 @@ fn island_shows_it(id: String, source: &str, title: String) -> Reminder {
     }
 }
 
-pub(super) fn time_up(id: &str, duration_ms: u64, locale: Locale) -> Reminder {
+pub fn time_up(id: &str, duration_ms: u64, locale: Locale) -> Reminder {
     let length = clock(duration_ms);
     let title = match locale {
         Locale::Chinese => format!("{length} 的计时到了"),
@@ -40,7 +40,7 @@ pub(super) fn time_up(id: &str, duration_ms: u64, locale: Locale) -> Reminder {
     Reminder { snoozable: true, owner_snoozes: true, ..island_shows_it(format!("{TIMER_PREFIX}{id}"), TIMER_SOURCE, title) }
 }
 
-pub(super) fn pomodoro_done(round: &PomodoroRound, locale: Locale) -> Reminder {
+pub fn pomodoro_done(round: &PomodoroRound, locale: Locale) -> Reminder {
     let minutes = round.minutes;
     let title = match locale {
         Locale::Chinese => format!("番茄钟结束，专注了 {minutes} 分钟"),
@@ -52,7 +52,7 @@ pub(super) fn pomodoro_done(round: &PomodoroRound, locale: Locale) -> Reminder {
 #[cfg(test)]
 mod tests {
     use super::{clock, time_up};
-    use crate::kernel::Locale;
+    use crate::locale::Locale;
 
     #[test]
     fn lengths_read_like_the_island_writes_them() {

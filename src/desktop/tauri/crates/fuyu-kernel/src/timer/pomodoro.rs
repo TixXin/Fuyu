@@ -2,44 +2,44 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) const FILE_NAME: &str = "pomodoro.json";
+pub const FILE_NAME: &str = "pomodoro.json";
 const ANNOUNCE_WITHIN_MS: i64 = 10 * 60_000;
 const KEPT: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PomodoroRound {
-    pub(super) ends_at: i64,
-    pub(super) minutes: u32,
+    pub ends_at: i64,
+    pub minutes: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub(super) struct Pomodoro {
+pub struct Pomodoro {
     run: Option<PomodoroRound>,
     finished: Vec<PomodoroRound>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Finished {
-    pub(super) round: PomodoroRound,
-    pub(super) announce: bool,
+pub struct Finished {
+    pub round: PomodoroRound,
+    pub announce: bool,
 }
 
 impl Pomodoro {
-    pub(super) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self { run: None, finished: Vec::new() }
     }
 
-    pub(super) fn ends_at(&self) -> Option<i64> {
+    pub fn ends_at(&self) -> Option<i64> {
         self.run.as_ref().map(|run| run.ends_at)
     }
 
-    pub(super) fn finished(&self) -> &[PomodoroRound] {
+    pub fn finished(&self) -> &[PomodoroRound] {
         &self.finished
     }
 
-    pub(super) fn report(&mut self, run: Option<PomodoroRound>) -> bool {
+    pub fn report(&mut self, run: Option<PomodoroRound>) -> bool {
         let done = run.as_ref().is_some_and(|run| self.finished.contains(run));
         if done || self.run == run {
             return false;
@@ -48,7 +48,7 @@ impl Pomodoro {
         true
     }
 
-    pub(super) fn settle(&mut self, now: i64) -> Option<Finished> {
+    pub fn settle(&mut self, now: i64) -> Option<Finished> {
         let round = self.run.take_if(|run| run.ends_at <= now)?;
         self.finished.push(round.clone());
         if self.finished.len() > KEPT {
@@ -57,20 +57,20 @@ impl Pomodoro {
         Some(Finished { announce: now - round.ends_at <= ANNOUNCE_WITHIN_MS, round })
     }
 
-    pub(super) fn recorded(&mut self, ends_at: &[i64]) -> bool {
+    pub fn recorded(&mut self, ends_at: &[i64]) -> bool {
         let before = self.finished.len();
         self.finished.retain(|round| !ends_at.contains(&round.ends_at));
         self.finished.len() != before
     }
 }
 
-pub(super) fn load(home: &Path) -> Pomodoro {
+pub fn load(home: &Path) -> Pomodoro {
     std::fs::read_to_string(home.join(FILE_NAME)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
-pub(super) fn save(home: &Path, pomodoro: &Pomodoro) -> Result<(), String> {
+pub fn save(home: &Path, pomodoro: &Pomodoro) -> Result<(), String> {
     let text = serde_json::to_string(pomodoro).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(&home.join(FILE_NAME), text.as_bytes()).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(&home.join(FILE_NAME), text.as_bytes()).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
