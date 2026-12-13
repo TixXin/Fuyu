@@ -1,6 +1,7 @@
 import { useCallback, useRef, type WheelEvent } from "react";
 import { Bell, Bot } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
+import { externalSlotProps, safeExternalCheck } from "../../features/plugin-kernel/externalSlotProps";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
 import { PluginIcon } from "../../features/plugin-kernel/PluginIcon";
@@ -197,11 +198,16 @@ export function IslandHeader({
     );
   };
 
+  const isHeaderItemEnabled = (item: (typeof headerEntries)[number]) =>
+    item.external
+      ? safeExternalCheck(item.enabled, externalSlotProps("island.header/v1", buttons) as IslandHeaderContext)
+      : (item.enabled?.(buttons) ?? true);
+
   const leadActions = (
     <SlotView
       slot={headerSlot}
       props={buttons}
-      select={(items) => items.filter((item) => item.id !== "messages" && !TRAILING_HEADER_IDS.has(item.id) && (item.enabled?.(buttons) ?? true))}
+      select={(items) => items.filter((item) => item.id !== "messages" && !TRAILING_HEADER_IDS.has(item.id) && isHeaderItemEnabled(item))}
     />
   );
 
@@ -210,7 +216,7 @@ export function IslandHeader({
       key="qq"
       slot={headerSlot}
       props={buttons}
-      select={(items) => items.filter((item) => item.id === "messages" && (item.enabled?.(buttons) ?? true))}
+      select={(items) => items.filter((item) => item.id === "messages" && isHeaderItemEnabled(item))}
     />
   );
 
@@ -374,7 +380,7 @@ export function IslandHeader({
 
       <div ref={actionsRef} className="window-actions">
         {notchHeader && leadActions}
-        <SlotView slot={headerSlot} props={buttons} select={(items) => items.filter((item) => TRAILING_HEADER_IDS.has(item.id) && (item.enabled?.(buttons) ?? true))} />
+        <SlotView slot={headerSlot} props={buttons} select={(items) => items.filter((item) => TRAILING_HEADER_IDS.has(item.id) && isHeaderItemEnabled(item))} />
       </div>
     </header>
   );

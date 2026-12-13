@@ -11,6 +11,7 @@
 - **侧边翼快捷条**：多一个番茄钟按钮，没在专注时点一下开始专注，专注中点一下暂停、再点继续，不用打开岛。只有三段式侧边翼有快捷条。
 - **设置 → 插件 → 番茄钟**：时长、自动开始、提示音、每日目标等全部设置。
 - **开放只读数据服务（`fuyu.pomodoro/v1`）**：向其他插件、桌面组件和手机端提供 `status()`、`today()` 与 `changed` 事件，复用当前专注/休息状态、任务标签与今日完成轮数。
+- **岛面进度环与悬浮预览卡（`island.surface/v1`）**：专注或休息运行时自动同步进度环、收起条状态行和悬浮预览卡（支持一键暂停/继续/停止），每轮结束点亮短暂的完成呼吸灯；可在插件详情里独立控制权限。
 
 ## 怎么用
 
@@ -70,6 +71,7 @@ Pick a to-do and focus; the island counts down, tells you when to take a break, 
 - **Collapsed bar**: the time left while it runs, with "Break" in front during a break and greyed out while paused; click it to open the Pomodoro page.
 - **Side dock**: a Pomodoro button. Click it to start focusing, click again to pause, and once more to go on, without opening the island. Only the three-step side wing has the dock.
 - **Settings → Plugins → Pomodoro**: lengths, auto-start, sound, daily goal and every other setting.
+- **Island surface (`island.surface/v1`)**: pushes a progress ring, status line, and hover preview card with pause/resume/stop controls while a round runs, plus a brief completion glow when a round ends.
 
 ### How to use it
 
@@ -119,7 +121,7 @@ Changes apply right away; a round already running finishes at the length it star
 
 ## 给开发者 · For developers
 
-- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选服务 `system-context/v1`（锁屏和睡眠，浮屿 0.3.16 起；只写在清单的 `inject.optional`，更早的浮屿上照常启动）
+- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选服务 `system-context/v1`（锁屏和睡眠，浮屿 0.3.16 起）与 `island.surface/v1`（岛面进度环、收起条状态行、悬浮卡与完成呼吸灯，浮屿 0.3.17-beta.6 起；均写在清单的 `inject.optional`，更早的浮屿上照常启动）
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`settings.section/v1`
 - 命令：`start`（默认 `Ctrl+Alt+P`）、`stop`、`pause`
 - 在本目录 `pnpm build` 构建、`pnpm dev` 调试；写插件看[插件文档](https://github.com/TixXin/fuyu/blob/main/docs/plugins/README.md)。

@@ -65,10 +65,11 @@ class ItemBoundary extends Component {
   }
 }
 
-export function SlotItems({ registry, name, group, props, select, wrap, fallback, onError }) {
+export function SlotItems({ registry, name, group, props, propsFor, select, wrap, fallback, onError }) {
   const items = useSlotItems(registry, name, group);
   return (select ? select(items) : items).map((item) => {
-    const node = createElement(Suspense, { fallback: null }, createElement(item.component, props));
+    const itemProps = propsFor ? propsFor(item, props) : props;
+    const node = createElement(Suspense, { fallback: null }, createElement(item.component, itemProps));
     return createElement(ItemBoundary, { key: `${item.owner}:${item.id}:${item.seq}`, slot: name, item, fallback, onError }, wrap ? wrap(item, node) : node);
   });
 }

@@ -59,6 +59,7 @@ export const ISSUE_CODES = Object.freeze({
   "engines-too-low": "Raise the lower bound of engines.fuyu to the version the message names, so no Fuyu without the interface can install the plugin; an injected service or ctx member can instead move to fuyu.inject.optional, with a check that it is there before use.",
   deprecated: "Switch to the interface the message names before Fuyu removes this one; services-and-slots.md says what changes.",
   "unknown-slot": "Pick a slot from services-and-slots.md: check the spelling and the /v1.",
+  "builtin-only-slot": 'This slot is reserved for built-in features and does not render for third-party plugins: remove it from fuyu.slots and use the "island.surface/v1" service instead.',
   "service-name": 'Write services as <name>/v<version>, such as "timers/v1", or use one of the names the message lists.',
   "not-experimental": "Remove the name from fuyu.experimental: it is stable now.",
   "accounts-network": "List the provider's sign-in, token and API hosts in fuyu.network.",

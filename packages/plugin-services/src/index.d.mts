@@ -14,6 +14,7 @@ export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
 export * from "./services/computerControl.mjs";
 export * from "./services/input.mjs";
+export * from "./services/islandSurface.mjs";
 export * from "./services/mcpClient.mjs";
 export * from "./services/fileShelf.mjs";
 export * from "./services/fuyuCountdown.mjs";
@@ -68,6 +69,7 @@ export declare const SERVICES: readonly [
   "fuyu.weather/v1",
   "fuyu.world-clock/v1",
   "input/v1",
+  "island.surface/v1",
   "lyrics/v1",
   "mcp.client/v1",
   "market/v1",

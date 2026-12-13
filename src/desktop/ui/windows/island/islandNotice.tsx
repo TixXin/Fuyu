@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowUpRight, Blocks, Check, Layers, Monitor, MousePointer, Power, ShieldOff } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
+import { hasSlotComponent } from "../../features/plugin-kernel/externalSlotProps";
 import { defineSlot, type IslandNoticeMeta } from "../../features/plugin-kernel/slots";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
@@ -163,6 +164,10 @@ noticeSlot.add({ id: "island-space", order: 62, active: ({ space }) => Boolean(s
 noticeSlot.add({ id: "v2-plugin-migration", order: 65, active: ({ v2Upgrade }) => Boolean(v2Upgrade?.active), component: V2UpgradeContent, actions: V2UpgradeButtons });
 noticeSlot.add({ id: "first-hints", order: 70, active: ({ firstHints }) => Boolean(firstHints.current), component: FirstHintContent, actions: FirstHintButtons });
 
+export function hasNoticeActions(entry: { actions?: unknown } | null | undefined): boolean {
+  return hasSlotComponent(entry?.actions);
+}
+
 export function useIslandNotice(sources: NoticeSources): IslandNotice | null {
   const pointerMonitor = usePointerMonitorNotice();
   const mergedSources = sources.pointerMonitor ? sources : { ...sources, pointerMonitor };
@@ -172,6 +177,8 @@ export function useIslandNotice(sources: NoticeSources): IslandNotice | null {
   if (!entry) return null;
   return {
     content: <SlotView slot={noticeSlot} props={mergedSources} select={() => [entry]} />,
-    actions: <SlotView slot={noticeSlot} props={mergedSources} select={() => [{ ...entry, component: entry.actions }]} />,
+    actions: hasNoticeActions(entry)
+      ? <SlotView slot={noticeSlot} props={mergedSources} select={() => [{ ...entry, component: entry.actions }]} />
+      : null,
   };
 }

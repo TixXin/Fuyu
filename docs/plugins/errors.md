@@ -295,6 +295,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `fuyu.slots` 里的插槽不存在。从[服务、接缝与插槽](services-and-slots.md)的插槽表里挑，注意拼写和末尾的 `/v1`。编出来的插槽名会让插件加载失败。
 
+### `builtin-only-slot`
+
+`island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1` 仅限内置功能使用，第三方插件不会在岛上渲染。请从 `fuyu.slots` 移除，改用声明式公开服务 `island.surface/v1`（`setLine` / `setGlow` / `setProgress` / `setHoverCard` / `requestReveal`）。
+
 ### `service-name`
 
 `fuyu.inject`、`fuyu.provides` 或 `fuyu.replaces` 里的名字不像服务名。服务写成 `<名字>/v<版本>`，例如 `timers/v1`；`ctx` 成员（`clients`、`http`、`island` 等）按报错里列出的名字写。

@@ -1,5 +1,6 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
+import { externalSlotProps, safeExternalCheck } from "../../features/plugin-kernel/externalSlotProps";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { openSettingsWindow } from "../settings/api";
 import { CollapsedFit } from "./CollapsedFit";
@@ -43,9 +44,14 @@ export function useCollapsedBarItems(input: Omit<CollapsedBarContext, "onOpenSet
     if (entry.group === "gauges") {
       if (!gaugesPlaced) for (const gauge of context.slots.gauges ?? []) items.push({ ...gauge, group: "gauges" });
       gaugesPlaced = true;
-    } else if (entry.shown?.(context) ?? true) {
+    } else if (
+      entry.external
+        ? safeExternalCheck(entry.shown, externalSlotProps("island.collapsed/v1", context) as CollapsedBarContext)
+        : (entry.shown?.(context) ?? true)
+    ) {
       const view = <SlotView slot={collapsedBarSlot} props={context} select={(all) => all.filter((item) => item.id === entry.id)} />;
-      const node = entry.external ? <CollapsedFit id={entry.id} floor={fitFloor(entry.width, context)}>{view}</CollapsedFit> : view;
+      const widthContext = entry.external ? externalSlotProps("island.collapsed/v1", context) : context;
+      const node = entry.external ? <CollapsedFit id={entry.id} floor={fitFloor(entry.width, widthContext)}>{view}</CollapsedFit> : view;
       const { page, warning } = collapsedOpensTarget(entry, pages);
       warnCollapsedOpens(warning);
       items.push({ id: entry.id, page, node: page === null ? node : <OpensPage page={page} onOpenPage={context.onOpenPage}>{node}</OpensPage> });

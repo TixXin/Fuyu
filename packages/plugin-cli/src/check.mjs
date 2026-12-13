@@ -52,6 +52,14 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
       if (typeof slot !== "string" || slot.trim() === "") return;
       if (HOST_SLOTS.includes(slot)) return;
       if (Object.hasOwn(SLOTS, slot)) {
+        if (SLOTS[slot].builtinOnly === true) {
+          issues.push({
+            path: `${appKey}.slots[${index}]`,
+            code: "builtin-only-slot",
+            message: `"${slot}" is reserved for Fuyu's built-in features and does not render for third-party plugins; use the "island.surface/v1" service instead`,
+          });
+          return;
+        }
         if (SLOTS[slot].experimental === true) {
           if (allowExperimental && experimental.has(slot)) return;
           issues.push({
@@ -147,7 +155,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "mcp.client/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "island.surface/v1", "mcp.client/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },

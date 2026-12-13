@@ -315,7 +315,7 @@ ctx.slots.add("island.header/v1", { id: "world-clock-refresh", component: Refres
 
 - **尺寸**：`component` 画左翼、`trailing` 画右翼，和收起条同高（约 28px），宽度按内容；`popup`（必填）是岛下面的详情框，宽度跟岛走。
 - **props**：三个组件都拿 `IslandAlertSlotProps`，没有字段。
-- **现状**：提醒要宿主「点亮」才出现，目前只有内置功能能点亮。第三方插件登记得上、`fuyu-plugin shots` 也画得出（截图用），但岛上不会显示；要提醒用户先用 `messages/v1.notify` 或 `ctx.activities`。
+- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下并引导改用 `island.surface/v1`、`messages/v1.notify` 或 `ctx.activities`。
 
 ```tsx
 ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: QuotaPercent, popup: QuotaDetails });
@@ -327,7 +327,7 @@ ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: 
 
 - **尺寸**：和收起条同高（约 28px）。`component` 是左边的文字，建议 14px 图标加一行字，放不下时省略号；`actions`（必填）是右端的按钮，图标 13px。
 - **props**：两个组件都拿 `IslandNoticeSlotProps`，没有字段。
-- **现状**：宿主每次重画岛时依次问各条的 `active()`，第一个答 `true` 的占用横条。插件自己的状态变了不会让岛重画，所以第三方的通知出现得不准时；要准时提醒用 `messages/v1.notify` 或 `ctx.activities`。
+- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下并引导改用 `island.surface/v1`、`messages/v1.notify` 或 `ctx.activities`。
 
 ```tsx
 ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, component: SyncDoneText, actions: SyncDoneButtons });
@@ -339,7 +339,7 @@ ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, c
 
 - **尺寸**：收起条的文字区，高约 28px，宽度跟收起条（最宽 520px 或用户拉宽后的宽度）。内容只占一行，放不下用省略号。
 - **props**：`IslandLineSlotProps`，没有字段。
-- **现状**：哪一行出现由宿主按优先级排，目前只排内置功能的行；第三方插件登记得上，但不会显示。收起条上要显示插件自己的读数用 `island.collapsed/v1`。
+- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下；要在收起条主行展示文本请用 `island.surface/v1.setLine`，要在收起条放小格请用 `island.collapsed/v1`。
 
 ```tsx
 ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
@@ -351,7 +351,7 @@ ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
 
 - **尺寸**：竖条宽 44px，每项默认高 28px，项之间 6px，整列最高 300px；放不下的收成「+N」。
 - **props**：`IslandSideSlotProps`，没有字段。
-- **现状**：哪几项出现、各多高由宿主排，目前只排内置功能的项；第三方插件登记得上，但不会显示。
+- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下；贴边时的探出与状态提示请用 `island.surface/v1`。
 
 ```tsx
 ctx.slots.add("island.side/v1", { id: "unread", component: UnreadDot });
@@ -888,6 +888,26 @@ export function apply(ctx) {
 - **默认不显示**：用户要在「设置 › 通用」里「托盘卡片样式」下面逐个打开你的卡片，所以别指望一定被看到；托盘图标隐藏时卡片也打不开。
 - 卡片区高度有上限，超过时在卡片里滚动。
 
+## 十三、受控岛体贡献（`island.surface/v1`）
+
+宿主侧声明式服务（0.3.17-beta.6 起）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡和受控贴边探出，兼容未来原生壳层，由浮屿统一排版与仲裁优先级。
+
+1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。
+2. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
+
+| 方法 | 说明 |
+|---|---|
+| `setLine({ text, icon?, command?, level?, ttlMs? })` | 收起条主行（限 64 字）。`level` 为 `ambient`（25）/ `active`（32）/ `urgent`（48），硬封顶在内置紧急提醒与会议之下；点击触发插件自己声明的 `command` |
+| `setGlow({ tone, pulse?, ttlMs? })` | 刘海呼吸灯。仅接受预设语义色 `accent` / `success` / `warning` / `danger` / `info`，优先级硬封顶在 42（严格低于硬件指示灯、Agent 等待与消息） |
+| `setProgress({ value? \| startedAt + durationMs, label? })` | 进度环：支持 `0..1` 固定进度或 `startedAt + durationMs` 实时进度 |
+| `setHoverCard({ title, subtitle?, badge?, chips?, urgent?, action?, secondaryAction? })` | 悬浮预览卡（`category: "plugin"`），按钮动作绑定本插件在 `fuyu.commands` 声明的命令 |
+| `requestReveal({ reason?, holdMs? })` | 受控贴边探出与短暂防收起：每插件 30 秒冷静期、单次 `holdMs` 上限 10 秒，受用户开关控制（默认关闭），未授权或超频返回 `{ accepted: false, reason }` |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献；插件停用/卸载时自动清空 |
+| `snapshot()` + 事件 `changed` | 获取/订阅当前活跃贡献（宿主按插件 ≥250 ms 防抖合并推送） |
+
+- 手动未信任的受限插件不可调用（返回 `restricted`）；每插件 10 秒最多 30 次写入。
+- 用户可在插件详情弹窗的「岛面显示权限」中按插件独立关闭「收起条/进度环/悬浮卡」「刘海呼吸灯」「自动探出与防收起」。
+
 ---
 
 ## 各接口从哪版浮屿开始有
@@ -909,6 +929,6 @@ export function apply(ctx) {
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
-| 0.3.17-beta.6 | `computer-control/v1`、`input/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
+| 0.3.17-beta.6 | `computer-control/v1`、`input/v1`、`island.surface/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

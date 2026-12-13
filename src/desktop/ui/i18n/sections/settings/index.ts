@@ -14,6 +14,7 @@ import type { SettingsDevBuildText } from "./devBuild";
 import type { SettingsLocalApiText } from "./localApi";
 import type { SettingsActionsText } from "./actions";
 import type { SettingsPluginHostText } from "./pluginHost";
+import type { SettingsPluginSurfaceText } from "./pluginSurface";
 import type { SettingsCategoriesText } from "./categories";
 import type { SettingsBehaviorText } from "./behavior";
 import type { SettingsTranslationText } from "./translation";
@@ -71,6 +72,7 @@ import * as devBuild from "./devBuild.ts";
 import * as localApi from "./localApi.ts";
 import * as actions from "./actions.ts";
 import * as pluginHost from "./pluginHost.ts";
+import * as pluginSurface from "./pluginSurface.ts";
 import * as categories from "./categories.ts";
 import * as behavior from "./behavior.ts";
 import * as translation from "./translation.ts";
@@ -128,6 +130,7 @@ export type SettingsText = {
   windowControls: SettingsWindowControlsText;
   devBuild: SettingsDevBuildText;
   pluginHost: SettingsPluginHostText;
+  pluginSurface: SettingsPluginSurfaceText;
 
   categories: SettingsCategoriesText;
 
@@ -208,6 +211,7 @@ export const zhCN: SettingsText = {
   windowControls: windowControls.zhCN,
   devBuild: devBuild.zhCN,
   pluginHost: pluginHost.zhCN,
+  pluginSurface: pluginSurface.zhCN,
 
   categories: categories.zhCN,
 
@@ -288,6 +292,7 @@ export const en: SettingsText = {
   windowControls: windowControls.en,
   devBuild: devBuild.en,
   pluginHost: pluginHost.en,
+  pluginSurface: pluginSurface.en,
 
   categories: categories.en,
 

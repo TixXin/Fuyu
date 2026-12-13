@@ -13,6 +13,23 @@ import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
+import {
+  ISLAND_SURFACE_ACTION_ICONS,
+  ISLAND_SURFACE_DEBOUNCE_MS,
+  ISLAND_SURFACE_GLOW_PRIORITY,
+  ISLAND_SURFACE_GLOW_TONES,
+  ISLAND_SURFACE_KINDS,
+  ISLAND_SURFACE_LEVELS,
+  ISLAND_SURFACE_LINE_PRIORITY,
+  ISLAND_SURFACE_MAX_BADGE,
+  ISLAND_SURFACE_MAX_HOLD_MS,
+  ISLAND_SURFACE_MAX_LABEL,
+  ISLAND_SURFACE_MAX_SUBTITLE,
+  ISLAND_SURFACE_MAX_TEXT,
+  ISLAND_SURFACE_MAX_TITLE,
+  ISLAND_SURFACE_REVEAL_COOLDOWN_MS,
+  islandSurfaceV1,
+} from "./services/islandSurface.mjs";
 import { MCP_CLIENT_ERROR_CODES, mcpClientV1 } from "./services/mcpClient.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
@@ -66,6 +83,21 @@ export {
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
   inputV1,
+  islandSurfaceV1,
+  ISLAND_SURFACE_ACTION_ICONS,
+  ISLAND_SURFACE_DEBOUNCE_MS,
+  ISLAND_SURFACE_GLOW_PRIORITY,
+  ISLAND_SURFACE_GLOW_TONES,
+  ISLAND_SURFACE_KINDS,
+  ISLAND_SURFACE_LEVELS,
+  ISLAND_SURFACE_LINE_PRIORITY,
+  ISLAND_SURFACE_MAX_BADGE,
+  ISLAND_SURFACE_MAX_HOLD_MS,
+  ISLAND_SURFACE_MAX_LABEL,
+  ISLAND_SURFACE_MAX_SUBTITLE,
+  ISLAND_SURFACE_MAX_TEXT,
+  ISLAND_SURFACE_MAX_TITLE,
+  ISLAND_SURFACE_REVEAL_COOLDOWN_MS,
   mcpClientV1,
   MCP_CLIENT_ERROR_CODES,
   INPUT_KEYS,
@@ -141,6 +173,7 @@ export const SERVICES = Object.freeze([
   fuyuWeatherV1.name,
   fuyuWorldClockV1.name,
   inputV1.name,
+  islandSurfaceV1.name,
   lyricsV1.name,
   mcpClientV1.name,
   marketV1.name,

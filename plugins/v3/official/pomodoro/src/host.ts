@@ -3,27 +3,13 @@ import type { Context } from "@fuyu/plugin-base";
 import { messagesV1, timersV1, todosV1, type Timer } from "@fuyu/plugin-services";
 import { Heartbeat, WAKE_WAIT_MS, watchAway, type Beat } from "./away.ts";
 import {
-  METHODS,
-  TOPICS,
-  formatMs,
-  isPaused,
-  isTicking,
-  msUntilNextDay,
-  nextBreak,
-  applySettings,
-  phaseMinutes,
-  remainingMs,
-  settingsOf,
-  todayKey,
-  type AwayReason,
-  type BreakKind,
-  type OpenTodoItem,
-  type Phase,
-  type PomodoroSettings,
-  type PomodoroSnapshot,
+  METHODS, TOPICS, formatMs, isPaused, isTicking, msUntilNextDay, nextBreak, applySettings,
+  phaseMinutes, remainingMs, settingsOf, todayKey,
+  type AwayReason, type BreakKind, type OpenTodoItem, type Phase, type PomodoroSettings, type PomodoroSnapshot,
 } from "./model.ts";
 import { bindLocale } from "./locale.ts";
 import { registerPomodoroService } from "./pomodoroService.ts";
+import { createPomodoroSurface } from "./surface.ts";
 import { readStored, writeStored } from "./storage.ts";
 import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
@@ -92,7 +78,9 @@ export function apply(ctx: Context) {
       stopTick = ctx.setInterval(() => {
         const now = Date.now();
         if (activeTimer) heart.beat(now, remainingMs(activeTimer, now));
-        ctx.clients.publish(TOPICS.snapshot, snapshot(now));
+        const next = snapshot(now);
+        ctx.clients.publish(TOPICS.snapshot, next);
+        surface.sync(next);
       }, 1000);
     } else if (!ticking && stopTick) {
       void stopTick();
@@ -101,6 +89,7 @@ export function apply(ctx: Context) {
   }
 
   const pomodoroService = registerPomodoroService(ctx, () => snapshot());
+  const surface = createPomodoroSurface(ctx);
 
   function publish(at = Date.now()): PomodoroSnapshot {
     syncTicker(at);
@@ -108,6 +97,7 @@ export function apply(ctx: Context) {
     const next = snapshot(at);
     ctx.clients.publish(TOPICS.snapshot, next);
     pomodoroService.notifyChanged(next);
+    surface.sync(next);
     return next;
   }
 
@@ -306,6 +296,7 @@ export function apply(ctx: Context) {
       clearActive();
       await timers.remove({ id: timerId }).catch(() => {});
       if (stored.sound) ctx.clients.publish(TOPICS.chime, { at: Date.now() });
+      surface.celebrate(phase);
       if (phase === "focus" && todoId) await recordFocus(todoId, focusedMs);
       if (phase === "focus") await finishFocus(label);
       else await finishBreak();

@@ -6,6 +6,7 @@ import { isManualSignatureVerified, PluginEnableSwitch, PluginRowNote, PluginSet
 import { OfficialMark } from "./OfficialMark";
 import { PluginLogo } from "./PluginLogo";
 import { PluginNoticeSwitch } from "./PluginNoticeSwitch";
+import { PluginSurfacePrefs } from "./PluginSurfacePrefs";
 import type { AccessReader } from "./PluginAccessRecord";
 import { PluginActivityTab, PluginCommandsTab, PluginOverviewExtras, PluginSettingsTab } from "./PluginDetailTabs";
 import { PluginDiagnosisTab, type DiagnosisLinks } from "./PluginDiagnosisTab";
@@ -158,6 +159,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
               <PluginWhereLine entry={entry} stale={stale} onOpenSettings={() => setTab("settings")} />
               {entry.source === "manual" ? <PluginTrustNote entry={entry} stale={stale} /> : null}
               <PluginNoticeSwitch entry={entry} />
+              <PluginSurfacePrefs entry={entry} />
               <div className="plugin-facts">
                 {facts.map(([label, value]) => (
                   <div key={label}><span>{label}</span><b title={value}>{value}</b></div>

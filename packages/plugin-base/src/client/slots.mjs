@@ -90,7 +90,10 @@ export function createSlots(definitions = {}) {
       const group = rule.groupBy === undefined ? undefined : item[rule.groupBy];
       if (rule.groupBy !== undefined && (typeof group !== "string" || !group)) throw new SlotError("bad-item", `${item.id} in ${name} needs a ${rule.groupBy}`);
       const bucket = stacks.get(name) ?? new Map();
-      if (external && rule.builtinOnly === true) throw new SlotError("forbidden", `${name} only takes the app's built-in plugins for now`);
+      if (external && rule.builtinOnly === true) {
+        const hint = name.startsWith("island.") ? '; use the "island.surface/v1" service instead' : "";
+        throw new SlotError("forbidden", `${name} only takes the app's built-in plugins${hint}`);
+      }
       if (external && rule.experimental === true && !(Array.isArray(experimental) && experimental.includes(name))) {
         throw new SlotError("forbidden", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`);
       }
