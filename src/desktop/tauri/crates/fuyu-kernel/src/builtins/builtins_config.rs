@@ -81,7 +81,7 @@ fn scalar(raw: &str) -> Option<Value> {
     })
 }
 
-pub(crate) fn format_scalar(value: &Value) -> Result<String, String> {
+pub fn format_scalar(value: &Value) -> Result<String, String> {
     match value {
         Value::Bool(flag) => Ok(flag.to_string()),
         Value::Number(number) => Ok(number.to_string()),
@@ -90,11 +90,11 @@ pub(crate) fn format_scalar(value: &Value) -> Result<String, String> {
     }
 }
 
-pub(crate) fn valid_key(key: &str) -> bool {
+pub fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 64 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-pub(crate) fn configs(text: &str) -> BTreeMap<String, Map<String, Value>> {
+pub fn configs(text: &str) -> BTreeMap<String, Map<String, Value>> {
     if shape(text) != Shape::Block {
         return BTreeMap::new();
     }
@@ -129,7 +129,7 @@ fn appended(text: &str, id: &str, line: String) -> String {
     join(&out)
 }
 
-pub(crate) fn set_config(text: &str, id: &str, key: &str, value: Option<&Value>) -> Result<String, String> {
+pub fn set_config(text: &str, id: &str, key: &str, value: Option<&Value>) -> Result<String, String> {
     if !valid_key(key) {
         return Err(format!("{key} cannot be a config key"));
     }

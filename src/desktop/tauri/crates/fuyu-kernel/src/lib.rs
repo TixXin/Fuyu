@@ -2,6 +2,7 @@
 
 pub mod app_notices;
 pub mod background;
+pub mod builtins;
 pub mod commands;
 pub mod computer_control;
 pub mod events;
