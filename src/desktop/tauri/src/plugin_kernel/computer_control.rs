@@ -8,192 +8,30 @@ use std::{
 };
 
 use base64::Engine;
+use fuyu_kernel::plugin_kernel::computer_control::{
+    code_error, failed, gate_act, native_code, native_error, parse_action, ActGate,
+    HostComputerActResult, HostComputerCapture, HostComputerNode, HostComputerSnapshot,
+    HostComputerStop, HostComputerWindow, HostComputerWindows, DEFAULT_CAPTURE_WIDTH,
+    DEFAULT_QUALITY, MAX_CAPTURE_WIDTH, NAME_CHARS, STOP_COOLDOWN_MS,
+};
 use image::{codecs::jpeg::JpegEncoder, imageops::FilterType, RgbaImage};
 use plugin_base::{host_service, ServeError};
-use serde::Serialize;
 
 use crate::computer_control::{
     clip_text,
-    guards::{self, ComputerErrorCode, RefTable, RefTarget},
-    Bounds, NativeAction, NativeError, NativeWindow, SnapshotLimits, DEFAULT_DEPTH, MAX_DEPTH, MAX_NODES,
+    guards::{self, ComputerErrorCode, RefTable},
+    NativeError, NativeWindow, SnapshotLimits, DEFAULT_DEPTH, MAX_DEPTH, MAX_NODES,
 };
 use crate::platform::desktop_ax;
 
 use super::system_control::with_grants;
 use super::system_control_grants::{
-    unix_millis, valid_plugin_id, GrantStore, RateBucket, SystemControlAuditEntry, SystemControlAuditOutcome,
-    SystemControlScope, WriteCheckError,
+    unix_millis, valid_plugin_id, SystemControlAuditEntry, SystemControlAuditOutcome,
+    SystemControlScope,
 };
-
-const STOP_COOLDOWN_MS: i64 = 30_000;
-const DEFAULT_CAPTURE_WIDTH: u32 = 1280;
-const MAX_CAPTURE_WIDTH: u32 = 3840;
-const DEFAULT_QUALITY: u8 = 70;
-const MAX_VALUE_CHARS: usize = 4000;
-const NAME_CHARS: usize = 160;
 
 static REFS: Mutex<RefTable> = Mutex::new(RefTable::new());
 static STOPPED_UNTIL: AtomicI64 = AtomicI64::new(0);
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct HostComputerWindow {
-    #[cfg_attr(test, ts(type = "number"))]
-    pub window_id: u64,
-    pub pid: u32,
-    pub app_name: String,
-    pub bundle_or_exe: String,
-    pub title: String,
-    pub bounds: Bounds,
-    pub is_focused: bool,
-    pub is_minimized: bool,
-    pub restricted: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HostComputerWindows {
-    pub windows: Vec<HostComputerWindow>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct HostComputerNode {
-    #[serde(rename = "ref")]
-    #[cfg_attr(test, ts(rename = "ref"))]
-    pub reference: String,
-    pub role: String,
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub value: Option<String>,
-    pub bounds: Bounds,
-    pub actions: Vec<String>,
-    pub enabled: bool,
-    pub focused: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct HostComputerSnapshot {
-    pub generation_id: String,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub window_id: u64,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub taken_at: i64,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub elapsed_ms: u64,
-    pub truncated: bool,
-    pub nodes: Vec<HostComputerNode>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct HostComputerActResult {
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional, type = "\"background\""))]
-    pub mode: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub error_code: Option<ComputerErrorCode>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HostComputerCapture {
-    pub mime: &'static str,
-    pub width: u32,
-    pub height: u32,
-    pub base64: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct HostComputerStop {
-    pub stopped: bool,
-    #[cfg_attr(test, ts(type = "number"))]
-    pub until: i64,
-}
-
-pub(crate) struct ActGate<'a> {
-    pub(crate) plugin_id: &'a str,
-    pub(crate) restricted_host: bool,
-    pub(crate) window: Option<&'a NativeWindow>,
-    pub(crate) locked: bool,
-    pub(crate) stopped: bool,
-    pub(crate) own_pid: u32,
-    pub(crate) action: &'a str,
-}
-
-fn deny(
-    store: &mut GrantStore,
-    gate: &ActGate,
-    now_ms: i64,
-    code: ComputerErrorCode,
-    outcome: SystemControlAuditOutcome,
-) -> ComputerErrorCode {
-    store.record_audit(SystemControlAuditEntry {
-        at: now_ms,
-        plugin_id: gate.plugin_id.to_owned(),
-        scope: SystemControlScope::Computer,
-        action: gate.action.to_owned(),
-        outcome,
-        target: gate.window.map(|window| window.app_name.clone()),
-    });
-    code
-}
-
-pub(crate) fn gate_act(
-    store: &mut GrantStore,
-    refs: &RefTable,
-    gate: &ActGate,
-    generation_id: &str,
-    reference: &str,
-    now_ms: i64,
-) -> Result<RefTarget, ComputerErrorCode> {
-    if gate.restricted_host {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission, SystemControlAuditOutcome::Denied));
-    }
-    let Some(window) = gate.window else {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::WindowGone, SystemControlAuditOutcome::Failed));
-    };
-    if guards::is_restricted_app(window, gate.own_pid) {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::RestrictedApp, SystemControlAuditOutcome::RestrictedApp));
-    }
-    if gate.locked {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::ScreenLocked, SystemControlAuditOutcome::ScreenLocked));
-    }
-    if gate.stopped {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission, SystemControlAuditOutcome::Stopped));
-    }
-    store
-        .check_write_on(
-            gate.plugin_id,
-            SystemControlScope::Computer,
-            gate.action,
-            Some(&window.app_name),
-            RateBucket::Computer,
-            now_ms,
-        )
-        .map_err(|error| match error {
-            WriteCheckError::PermissionDenied => ComputerErrorCode::NoPermission,
-            WriteCheckError::RateLimited => ComputerErrorCode::RateLimited,
-        })?;
-    refs.resolve(gate.plugin_id, generation_id, window.id, reference)
-}
 
 pub(crate) fn stopped_at(now_ms: i64) -> bool {
     STOPPED_UNTIL.load(Ordering::SeqCst) > now_ms
@@ -210,30 +48,6 @@ fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     } else {
         Err(ServeError::new("forbidden", "A valid plugin id is required."))
     }
-}
-
-fn code_error(code: ComputerErrorCode, message: &str) -> ServeError {
-    ServeError::new(code.as_str(), message)
-}
-
-fn native_code(error: &NativeError) -> ComputerErrorCode {
-    match error {
-        NativeError::WindowGone => ComputerErrorCode::WindowGone,
-        NativeError::NoAccess => ComputerErrorCode::NoPermission,
-        NativeError::Stale => ComputerErrorCode::StaleRef,
-        NativeError::Unsupported => ComputerErrorCode::Unsupported,
-        NativeError::Failed(_) => ComputerErrorCode::Failed,
-    }
-}
-
-fn native_error(error: NativeError) -> ServeError {
-    let code = native_code(&error);
-    let message = match error {
-        NativeError::NoAccess => "Fuyu has no accessibility or screen recording permission for this.".to_owned(),
-        NativeError::Failed(detail) => detail,
-        _ => format!("Desktop control failed: {}", code.as_str()),
-    };
-    code_error(code, &message)
 }
 
 fn own_pid() -> u32 {
@@ -306,26 +120,6 @@ fn host_snapshot(
         })
         .collect();
     Ok(HostComputerSnapshot { generation_id, window_id: window.id, taken_at: unix_millis(), elapsed_ms, truncated, nodes })
-}
-
-fn parse_action(action: &str, value: Option<String>) -> Result<NativeAction, ServeError> {
-    match action {
-        "press" => Ok(NativeAction::Press),
-        "focus" => Ok(NativeAction::Focus),
-        "setValue" => {
-            let value = value.ok_or_else(|| ServeError::new("bad-params", "setValue needs a value."))?;
-            if value.chars().count() > MAX_VALUE_CHARS {
-                return Err(ServeError::new("bad-params", "The value is too long."));
-            }
-            Ok(NativeAction::SetValue(value))
-        }
-        "pasteText" | "keyCombo" => Err(code_error(ComputerErrorCode::Unsupported, "This action is not available yet.")),
-        _ => Err(ServeError::new("bad-params", "Unknown action.")),
-    }
-}
-
-fn failed(code: ComputerErrorCode) -> HostComputerActResult {
-    HostComputerActResult { ok: false, mode: None, error_code: Some(code) }
 }
 
 #[host_service("computerControl.act", timeout_ms = 15_000)]
@@ -441,7 +235,3 @@ fn host_stop(plugin_id: Option<String>, global: bool) -> Result<HostComputerStop
     });
     Ok(HostComputerStop { stopped: global, until })
 }
-
-#[cfg(test)]
-#[path = "computer_control_tests.rs"]
-mod tests;

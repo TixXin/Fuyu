@@ -4,7 +4,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use super::super::system_control_grants::{
+use super::{
     authorize_grant_window, authorize_read_window, GrantStore, RateBucket,
     SystemControlAuditOutcome, SystemControlScope, WriteCheckError, CONTINUOUS_RATE_LIMIT_MAX,
     DISCRETE_RATE_LIMIT_MAX, TRIM_COOLDOWN_MS,

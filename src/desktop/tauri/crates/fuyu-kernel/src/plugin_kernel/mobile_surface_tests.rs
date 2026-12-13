@@ -4,7 +4,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use super::super::mobile_surface_grants::{
+use super::{
     authorize_grant_window, authorize_read_window, valid_surface_owner, CallSite, CheckError, MobileGrantStore,
     MobileSurfaceAuditOutcome, MobileSurfaceLevel, MobileSurfaceRateBucket, AUDIT_LIMIT, CONTINUOUS_RATE_LIMIT_MAX,
     DISCRETE_RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS,
