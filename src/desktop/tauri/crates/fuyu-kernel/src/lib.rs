@@ -33,6 +33,7 @@ pub mod pets;
 pub mod phone_push;
 pub mod platform_support;
 pub mod plugin_kernel;
+pub mod profile;
 pub mod recording;
 pub mod reminders;
 pub mod rename_migration;

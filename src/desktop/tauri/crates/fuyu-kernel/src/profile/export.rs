@@ -6,8 +6,8 @@ use super::{
     format::{self, Parts},
     rules::{self, ROSTER_KEY},
 };
-use crate::plugin_kernel::builtins::{self, Kind, Table};
-use crate::user_error::UserError;
+use crate::builtins::{self, Kind, Table};
+use fuyu_base::user_error::UserError;
 
 const SETTINGS_FILE: &str = "settings.json";
 const PLUGINS_DIR: &str = "plugins-v3";
@@ -71,7 +71,7 @@ fn shortcuts(home: &Path) -> Option<Value> {
     (rules::is_shortcut_map(&value) && value.as_object().is_some_and(|map| !map.is_empty())).then_some(value)
 }
 
-pub(crate) fn build(home: &Path, app_version: &str, exported_at: &str) -> Result<Value, UserError> {
+pub fn build(home: &Path, app_version: &str, exported_at: &str) -> Result<Value, UserError> {
     let mut keys = settings_keys(home)?;
     let roster = keys.remove(ROSTER_KEY);
     let mut machine_specific = Vec::new();
@@ -88,10 +88,10 @@ pub(crate) fn build(home: &Path, app_version: &str, exported_at: &str) -> Result
     }))
 }
 
-pub(crate) fn now() -> String {
+pub fn now() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-pub(crate) fn file_stamp() -> String {
+pub fn file_stamp() -> String {
     chrono::Local::now().format("%Y-%m-%d-%H%M").to_string()
 }

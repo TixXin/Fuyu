@@ -1,61 +1,18 @@
-use std::{
-    ffi::{OsStr, OsString},
-    io::Read,
-    path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
-    thread,
-    time::Duration,
-};
+use std::{thread, time::Duration};
 
-use serde::Serialize;
-use serde_json::Value;
+pub(crate) use fuyu_kernel::profile::open::{
+    find_in_args, read_file, store_pending, take_pending, PendingProfile, ProfileOpen,
+    PROFILE_OPEN_EVENT,
+};
 use tauri::AppHandle;
 
-use super::{cli, format};
+use super::format;
 use crate::plugin_kernel::market_link;
 use crate::user_error::UserError;
 
-pub(crate) const PROFILE_OPEN_EVENT: &str = "profile-open-requested";
 const SETTINGS_SECTION: &str = "general";
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ProfileOpen {
-    File(PathBuf),
-    Url(String),
-    Install(String),
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PendingProfile {
-    pub(crate) source: &'static str,
-    pub(crate) label: String,
-    pub(crate) profile: Value,
-}
-
-static PENDING: Mutex<Option<ProfileOpen>> = Mutex::new(None);
-
-pub(crate) fn find_in_args<I, S>(args: I, cwd: Option<&Path>) -> Option<ProfileOpen>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    let args: Vec<OsString> = args.into_iter().map(|arg| arg.as_ref().to_os_string()).collect();
-    match cli::parse(&args, cwd)? {
-        Ok(cli::Command::Hand(request)) => Some(request),
-        _ => None,
-    }
-}
-
-pub(crate) fn store_pending(request: ProfileOpen) {
-    *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(request);
-}
-
-fn take_pending() -> Option<ProfileOpen> {
-    PENDING.lock().unwrap_or_else(PoisonError::into_inner).take()
-}
 
 pub(crate) fn open(app: &AppHandle, request: ProfileOpen, cold_start: bool) {
     if let ProfileOpen::Install(name) = request {
@@ -73,17 +30,6 @@ pub(crate) fn open(app: &AppHandle, request: ProfileOpen, cold_start: bool) {
     if let Err(error) = spawned {
         eprintln!("could not open a profile: {error}");
     }
-}
-
-pub(crate) fn read_file(path: &Path) -> Result<String, UserError> {
-    let read_error = |error: std::io::Error| UserError::new("file.read", format!("Could not read {}.", path.display())).arg("path", path.display().to_string()).detail(error);
-    let file = std::fs::File::open(path).map_err(read_error)?;
-    let mut bytes = Vec::new();
-    file.take(format::MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(read_error)?;
-    if bytes.len() > format::MAX_BYTES {
-        return Err(UserError::new("profile.tooLarge", "The profile is larger than 1 MB."));
-    }
-    String::from_utf8(bytes).map_err(|_| UserError::new("profile.notJson", "The profile is not valid JSON."))
 }
 
 async fn download(url: &str) -> Result<String, UserError> {

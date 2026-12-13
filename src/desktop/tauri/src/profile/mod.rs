@@ -1,45 +1,14 @@
 pub(crate) mod cli;
-mod export;
-mod format;
 mod open;
-mod rules;
-#[cfg(test)]
-mod tests;
 
-use std::{
-    fs::OpenOptions,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
 
+pub(crate) use fuyu_kernel::profile::{export, format, write_unique};
+pub(crate) use open::{find_in_args, open, PendingProfile, ProfileOpen};
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-pub(crate) use open::{find_in_args, open, PendingProfile, ProfileOpen};
-
 use crate::user_error::UserError;
-
-const FILE_SUFFIX: &str = ".fuyu-profile";
-const MAX_NAME_TRIES: u32 = 50;
-
-fn write_unique(dir: &Path, stem: &str, content: &str) -> Result<PathBuf, UserError> {
-    for attempt in 1..=MAX_NAME_TRIES {
-        let name = if attempt == 1 { format!("{stem}{FILE_SUFFIX}") } else { format!("{stem} ({attempt}){FILE_SUFFIX}") };
-        let path = dir.join(name);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(mut file) => {
-                file.write_all(content.as_bytes())
-                    .map_err(|error| UserError::new("file.write", format!("Could not write {}.", path.display())).arg("path", path.display().to_string()).detail(error))?;
-                return Ok(path);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => {
-                return Err(UserError::new("file.create", format!("Could not create {}.", path.display())).arg("path", path.display().to_string()).detail(error));
-            }
-        }
-    }
-    Err(UserError::new("settingsBackup.tooManyNames", format!("Too many files named {stem} in {}.", dir.display())).arg("name", stem).arg("dir", dir.display().to_string()))
-}
 
 #[tauri::command]
 pub(crate) async fn export_profile(app: AppHandle) -> Result<String, UserError> {

@@ -1,26 +1,26 @@
 use serde_json::{Map, Value};
 
 use super::rules::{clean_plugin, clean_settings, is_shortcut_map};
-use crate::sync::scrub_secrets;
-use crate::user_error::UserError;
+use crate::sync::categories::settings::scrub as scrub_secrets;
+use fuyu_base::user_error::UserError;
 
-pub(crate) const FORMAT: &str = "fuyu-profile";
-pub(crate) const VERSION: u64 = 1;
-pub(crate) const MAX_BYTES: usize = 1024 * 1024;
+pub const FORMAT: &str = "fuyu-profile";
+pub const VERSION: u64 = 1;
+pub const MAX_BYTES: usize = 1024 * 1024;
 const MAX_LISTED: usize = 500;
 
-pub(crate) struct Parts {
-    pub(crate) exported_at: String,
-    pub(crate) app: String,
-    pub(crate) platform: String,
-    pub(crate) plugins: Vec<Value>,
-    pub(crate) builtins: Map<String, Value>,
-    pub(crate) settings: Map<String, Value>,
-    pub(crate) shortcuts: Option<Value>,
-    pub(crate) machine_specific: Vec<String>,
+pub struct Parts {
+    pub exported_at: String,
+    pub app: String,
+    pub platform: String,
+    pub plugins: Vec<Value>,
+    pub builtins: Map<String, Value>,
+    pub settings: Map<String, Value>,
+    pub shortcuts: Option<Value>,
+    pub machine_specific: Vec<String>,
 }
 
-pub(crate) fn platform() -> &'static str {
+pub fn platform() -> &'static str {
     if cfg!(windows) {
         "windows"
     } else if cfg!(target_os = "macos") {
@@ -30,7 +30,7 @@ pub(crate) fn platform() -> &'static str {
     }
 }
 
-pub(crate) fn is_builtin_id(id: &str) -> bool {
+pub fn is_builtin_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
 }
 
@@ -51,7 +51,7 @@ fn plugin_order(plugins: &mut Vec<Value>) {
     plugins.dedup_by(|a, b| a["id"] == b["id"]);
 }
 
-pub(crate) fn assemble(parts: Parts) -> Value {
+pub fn assemble(parts: Parts) -> Value {
     let Parts { exported_at, app, platform, mut plugins, builtins, settings, shortcuts, mut machine_specific } = parts;
     plugin_order(&mut plugins);
     machine_specific.sort();
@@ -71,7 +71,7 @@ pub(crate) fn assemble(parts: Parts) -> Value {
     sorted(Value::Object(profile))
 }
 
-pub(crate) fn render(profile: &Value) -> Result<String, UserError> {
+pub fn render(profile: &Value) -> Result<String, UserError> {
     serde_json::to_string_pretty(profile)
         .map(|text| format!("{text}\n"))
         .map_err(|error| UserError::new("internal", "Could not write the profile.").detail(error))
@@ -101,11 +101,11 @@ fn clean_builtin(entry: &Value) -> Option<Value> {
     Some(Value::Object(next))
 }
 
-pub(crate) fn builtin_entry(enabled: bool, config: &Map<String, Value>) -> Option<Value> {
+pub fn builtin_entry(enabled: bool, config: &Map<String, Value>) -> Option<Value> {
     clean_builtin(&serde_json::json!({ "enabled": enabled, "config": config }))
 }
 
-pub(crate) fn parse(text: &str) -> Result<Value, UserError> {
+pub fn parse(text: &str) -> Result<Value, UserError> {
     if text.len() > MAX_BYTES {
         return Err(UserError::new("profile.tooLarge", "The profile is larger than 1 MB."));
     }

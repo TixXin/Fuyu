@@ -1,10 +1,11 @@
 use serde_json::{Map, Value};
 
-use crate::sync::{roster_item, scrub_secrets};
+use crate::sync::categories::{plugin_roster::syncable as roster_item, settings::scrub as scrub_secrets};
 
-pub(crate) const ROSTER_KEY: &str = "fuyu-market-plugins";
+pub const ROSTER_KEY: &str = "fuyu-market-plugins";
 
-pub(crate) const MACHINE_KEYS: [&str; 5] = ["fuyu-save-directory", "fuyu-desktop-widgets", "fuyu-qq-mail-settings", "fuyu-update-preferences", ROSTER_KEY];
+pub const MACHINE_KEYS: [&str; 5] = ["fuyu-save-directory", "fuyu-desktop-widgets", "fuyu-qq-mail-settings", "fuyu-update-preferences", ROSTER_KEY];
+const MAX_PLUGIN_NAME_LENGTH: usize = 214;
 
 const MACHINE_FIELDS: [(&str, &[&str]); 3] = [
     (
@@ -19,7 +20,7 @@ fn machine_fields(key: &str) -> &'static [&'static str] {
     MACHINE_FIELDS.iter().find(|(name, _)| *name == key).map_or(&[], |(_, fields)| fields)
 }
 
-pub(crate) fn decode_setting(raw: &str) -> Value {
+pub fn decode_setting(raw: &str) -> Value {
     match serde_json::from_str::<Value>(raw) {
         Ok(value @ (Value::Object(_) | Value::Array(_))) => value,
         _ => Value::String(raw.to_string()),
@@ -38,7 +39,7 @@ fn clean_setting(key: &str, mut value: Value, left_out: &mut Vec<String>) -> Val
     value
 }
 
-pub(crate) fn clean_settings(settings: Map<String, Value>, left_out: &mut Vec<String>) -> Map<String, Value> {
+pub fn clean_settings(settings: Map<String, Value>, left_out: &mut Vec<String>) -> Map<String, Value> {
     let mut kept = Map::new();
     for (key, value) in settings {
         if !key.starts_with("fuyu-") {
@@ -59,14 +60,37 @@ pub(crate) fn clean_settings(settings: Map<String, Value>, left_out: &mut Vec<St
     kept
 }
 
-pub(crate) fn is_plugin_id(id: &str) -> bool {
+fn is_valid_package_part(part: &str) -> bool {
+    let mut chars = part.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
+        return false;
+    }
+    if part == "." || part == ".." || part.contains("..") {
+        return false;
+    }
+    chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '.' | '_' | '~' | '-'))
+}
+
+fn package_name(raw_scope: &str, name: &str) -> Option<String> {
+    let scope = raw_scope.strip_prefix('@').unwrap_or(raw_scope);
+    if !is_valid_package_part(scope) || !is_valid_package_part(name) {
+        return None;
+    }
+    let normalized = format!("@{scope}/{name}");
+    (normalized.len() <= MAX_PLUGIN_NAME_LENGTH).then_some(normalized)
+}
+
+pub fn is_plugin_id(id: &str) -> bool {
     id.strip_prefix('@')
         .and_then(|rest| rest.split_once('/'))
-        .and_then(|(scope, name)| crate::plugin_kernel::market_link::package_name(scope, name))
+        .and_then(|(scope, name)| package_name(scope, name))
         .is_some_and(|normalized| normalized == id)
 }
 
-pub(crate) fn clean_plugin(item: &Value) -> Option<Value> {
+pub fn clean_plugin(item: &Value) -> Option<Value> {
     let id = item.get("id").and_then(Value::as_str)?;
     if !is_plugin_id(id) {
         return None;
@@ -84,7 +108,7 @@ pub(crate) fn clean_plugin(item: &Value) -> Option<Value> {
     Some(next)
 }
 
-pub(crate) fn is_version_range(text: &str) -> bool {
+pub fn is_version_range(text: &str) -> bool {
     let core = text.strip_prefix(['^', '~']).unwrap_or(text);
     let numeric = |part: &str| !part.is_empty() && part.len() <= 9 && part.chars().all(|ch| ch.is_ascii_digit());
     let mut parts = core.splitn(3, '.');
@@ -95,12 +119,12 @@ pub(crate) fn is_version_range(text: &str) -> bool {
     numeric(major) && numeric(minor) && numeric(patch) && rest.len() <= 64 && rest.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '+'))
 }
 
-pub(crate) fn caret(version: &str) -> Option<String> {
+pub fn caret(version: &str) -> Option<String> {
     let range = format!("^{}", version.trim());
     is_version_range(&range).then_some(range)
 }
 
-pub(crate) fn is_shortcut_map(value: &Value) -> bool {
+pub fn is_shortcut_map(value: &Value) -> bool {
     value.as_object().is_some_and(|plugins| {
         plugins.iter().all(|(id, commands)| {
             (is_plugin_id(id) || super::format::is_builtin_id(id)) && commands.as_object().is_some_and(|commands| commands.values().all(|key| key.is_string() || key.is_null()))
