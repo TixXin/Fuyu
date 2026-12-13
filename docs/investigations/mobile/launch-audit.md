@@ -4,9 +4,11 @@
 
 ## 结论
 
-**现在不能上线。**两条 P0 已在走查期间修掉并复核通过；还剩 16 条 P1、27 条 P2，另外换网络、锁屏提醒、性能、稳定性、iPad、真机这几项还没有任何证据。
+**现在不能上线。**两条 P0 已在走查期间修掉并复核通过；还剩 12 条 P1、23 条 P2（含别的会话改过但还没复核的），另外换网络、锁屏提醒、性能、稳定性、iPad、真机这几项还没有任何证据。
 
-最该先修的五条：
+首页、电脑页、审批页那批修复（`b385cd89c`）已复核，下面的 L-03、L-05、L-06、L-12 已经修好。**现在最要紧的是 L-46（应用里的隐私政策链接打不开，官网时通时不通）**，其次 L-42。
+
+最初最该先修的五条：
 
 1. **L-03** 审批页在出错、离线时显示「没有等你处理的审批。」，用户会以为没事要批。
 2. **L-04** 「取消配对」只删了手机这一头，电脑照样认这台手机，再点一下直接连上。
@@ -39,7 +41,7 @@
 
 ### P1
 
-**L-03 · P1 · 审批页 · 归 .6**
+**L-03 · P1 · 审批页 · 归 .6**〔已修，复核通过 `b385cd89c`〕
 - 复现：`ctl scenario errors` 打开审批页；或连上后 `ctl down` 再看审批页。
 - 现在：显示「没有等你处理的审批。」。
 - 应该：出错写「没拿到审批列表」加重试；离线写电脑没连上、这里可能有漏的。
@@ -51,18 +53,18 @@
 - 应该：取消时让电脑删掉这台手机（离线就下次连上补删）；做不到之前文案写实话，并提示去电脑上「手机远控」里移除。
 - 改：`src/core/connection.ts:275`（`forget` 只清本地）、`src/i18n/zh.ts:133` 和 `en.ts`；电脑端要在 `packages/mobile-client/src/gateway.mjs` 和 `plugins/v3/official/mobile-bridge/` 加「移除自己」。
 
-**L-05 · P1 · 未配对首页、配对步骤 · 归 .6（引导）**
+**L-05 · P1 · 未配对首页、配对步骤 · 归 .6（引导）**〔已修，复核通过 `b385cd89c`、`d7d3c817a`；指向的官网另见 L-46〕
 - 现在：首页和「配对码在哪」只写「设置 › 手机远控 › 生成配对二维码」，没说要先在电脑上装「手机远控」插件；这个插件默认只在一个引导组合里带上（看代码：`docs/features/onboarding-bundles.json`），没装就找不到这个菜单。
 - 应该：第一步写「电脑上浮屿 → 插件 → 装手机远控」，并给电脑版下载地址。
 - 改：`src/ui/home/EmptyHome.tsx`、`src/ui/home/PairStepsSheet.tsx`、`src/i18n/zh.ts`、`en.ts`。截图 `home-unpaired`、`home-steps-sheet`。
 
-**L-06 · P1 · 首页会话列表 · 归 .6**
+**L-06 · P1 · 首页会话列表 · 归 .6**〔已修，复核通过 `b385cd89c`〕
 - 复现：`ctl scenario errors`。
 - 现在：一直转圈（等了 30 秒以上），没有文字。
 - 应该：几秒后显示出错原因和重试。
 - 改：`src/ui/home/SessionList.tsx:70-71`、`src/core/useFleetRpc.ts`。截图 `home-error-spinner`。
 
-**L-07 · P1 · 电脑页、桌面视图 · 归 .6**
+**L-07 · P1 · 电脑页、桌面视图 · 归 .6**〔电脑页部分已修，复核通过 `b385cd89c`；桌面视图部分没复核〕
 - 复现：`ctl scenario errors` 或 `old`，进电脑页。
 - 现在：一直「正在读取电脑上的功能…」；老版本也不说版本太旧。
 - 应该：出错给原因和重试；老版本写要升到哪个版本。
@@ -92,7 +94,7 @@
 - 应该：加「去系统设置打开」按钮。
 - 改：`app/scan.tsx`。截图 `scan-no-camera`。
 
-**L-12 · P1 · 未配对首页 · 归 .10（乙组）**
+**L-12 · P1 · 未配对首页 · 归 .10（乙组）**〔已修，复核通过 `b385cd89c`〕
 - 复现：iPhone SE，系统字号调大。
 - 现在：页面不能滚动，XXXL 时底部「扫码连别的电脑」被切；最大字号时「连接」整个在屏幕外。
 - 应该：整页可滚动。
@@ -104,7 +106,7 @@
 - 应该：大标题和胶囊设 `maxFontSizeMultiplier`，按钮用最小高度不用固定高度，并排的格子在大字号时改单列。全仓库现在没有一处限制。
 - 改：`src/ui/home/HomeTopbar.tsx`、`PairedHome.tsx`、`src/ui/Screen.tsx`、`src/ui/approvals/ApprovalCard.tsx`、`src/ui/session/ModeBar.tsx`、`src/ui/computer/`。截图 `home-bigfont`、`approvals-bigfont`、`session-bigfont`、`computer-bigfont`。
 
-**L-14 · P1 · 电脑页 · 归 .10（乙组）**
+**L-14 · P1 · 电脑页 · 归 .10（乙组）**〔已修，复核通过 `b385cd89c`〕
 - 复现：开 VoiceOver（或 `inspect`）看电脑页。
 - 现在：「正在播放」「声音与屏幕」「计时器」「动作」、插件卡每个都是一个「停用」的整块，里面的切歌、音量、静音按钮点不到。
 - 应该：不可点的格子用 `View`，让里面的按钮各自可读。
@@ -145,6 +147,11 @@
 - 应该：在底部就一直贴底，审批卡留在眼前；往上翻着读时保持不动（这一点现在是对的，改的时候别弄坏）。
 - 改：`app/session.tsx:174-218`。倒置列表开了 `maintainVisibleContentPosition` 又没有贴底阈值，临时气泡放在 `ListHeaderComponent` 里长高时列表保持原位。截图 `session-stream-not-following`、`session-stream-over-approval`。
 
+**L-46 · P1 · 设置 › 隐私政策、配对步骤里的官网 · 归 官网（不在 .10）**
+- 现在：`https://fuyu.ing/privacy` 打开是 404 或 522（14:07 左右连试 7 次没有一次 200），官网源码 `src/website/` 里也没有隐私政策页；首页 `https://fuyu.ing/` 7 次里 6 次正常、1 次 522，另一次单独试也是 522。
+- 应该：隐私政策页上线后再送审（商店要求能打开）；查官网偶发 522。
+- 改：`src/website/` 加页面并部署；链接在 `src/ui/settings/aboutLinks.ts:2`。
+
 ### P2
 
 **L-17 · P2 · 会话页 · 归 .10（甲组）**点停止成功后没有任何反馈。应该显示「已发停止」直到状态变化。改 `app/session.tsx:129-137`、`src/ui/session/Composer.tsx`。
@@ -153,19 +160,19 @@
 
 **L-19 · P2 · 会话页离线 · 归 .10（甲组）**电脑离线时停止键仍是红色可点。应该置灰。改 `src/ui/session/Composer.tsx`。截图 `session-offline`。
 
-**L-20 · P2 · 首页 · 归 .10（乙组）**提问类审批写「等你批准」「1 个待批」，其实要回答问题。复现 `ctl approve question`（`b7d126a60` 上仍在）。改 `src/ui/home/SessionRow.tsx`、`sessionMeta.ts`。截图 `verify-home-question`。
+**L-20 · P2 · 首页 · 归 .10（乙组）**〔已修，复核通过 `b385cd89c`；断线后的标签另见 L-47〕提问类审批写「等你批准」「1 个待批」，其实要回答问题。复现 `ctl approve question`（`b7d126a60` 上仍在）。改 `src/ui/home/SessionRow.tsx`、`sessionMeta.ts`。截图 `verify-home-question`。
 
 **L-21 · P2 · 会话页 · 归 .10（甲组）**翻「加载更早的消息」后「↓」按钮冒出新消息蓝点。应该只算末尾新增的。改 `app/session.tsx:72-79`。截图 `session-long-earlier`。
 
-**L-22 · P2 · 首页 200 个会话 · 归 .10（乙组）**`ctl scenario many`：标题和剪贴板卡常占约 35% 屏高，没有搜索。应该随列表滚走，会话多时给搜索。改 `src/ui/home/PairedHome.tsx`、`SessionList.tsx`。截图 `home-many`。
+**L-22 · P2 · 首页 200 个会话 · 归 .10（乙组）**〔已修，复核通过 `b385cd89c`〕`ctl scenario many`：标题和剪贴板卡常占约 35% 屏高，没有搜索。应该随列表滚走，会话多时给搜索。改 `src/ui/home/PairedHome.tsx`、`SessionList.tsx`。截图 `home-many`。
 
-**L-23 · P2 · 首页多台全离线 · 归 .6**只有「0/3 台在线」「还没拿到会话列表」，没说下一步。改 `src/ui/home/ComputerSections.tsx`。截图 `home-offline-multi`。
+**L-23 · P2 · 首页多台全离线 · 归 .6**〔已修，复核通过 `b385cd89c`；有缓存列表时另见 L-49〕只有「0/3 台在线」「还没拿到会话列表」，没说下一步。改 `src/ui/home/ComputerSections.tsx`。截图 `home-offline-multi`。
 
-**L-24 · P2 · 首页空会话 · 归 .6**「电脑上还没有 AI 会话。」之后没有指引（在电脑上开一个 Claude Code / Codex 就会出现）。改 `src/ui/home/SessionList.tsx`、`src/i18n/zh.ts` 的 `sessionsNone`。截图 `home-empty`。
+**L-24 · P2 · 首页空会话 · 归 .6**〔已修，复核通过 `b385cd89c`〕「电脑上还没有 AI 会话。」之后没有指引（在电脑上开一个 Claude Code / Codex 就会出现）。改 `src/ui/home/SessionList.tsx`、`src/i18n/zh.ts` 的 `sessionsNone`。截图 `home-empty`。
 
-**L-25 · P2 · 电脑页、审批 · 归 .6**没权限时格子只写「在电脑上打开」，审批写「这条只能在电脑上处理。」，都不说为什么、怎么开。复现 `ctl scenario no-permission`。改 `src/ui/computer/Tile.tsx`、`src/ui/approvals/ApprovalCard.tsx`、i18n。截图 `computer-no-permission`、`approvals-no-permission`。
+**L-25 · P2 · 电脑页、审批 · 归 .6**〔已修，复核通过 `b385cd89c`〕没权限时格子只写「在电脑上打开」，审批写「这条只能在电脑上处理。」，都不说为什么、怎么开。复现 `ctl scenario no-permission`。改 `src/ui/computer/Tile.tsx`、`src/ui/approvals/ApprovalCard.tsx`、i18n。截图 `computer-no-permission`、`approvals-no-permission`。
 
-**L-26 · P2 · 黑话 · 归 .10（首页归乙组，其余丙组）**「E2EE · LAN」（`src/ui/home/PairedHome.tsx:26`、`EmptyHome.tsx:92`）、「L2 亮屏操控」（`src/i18n/desktopZh.ts:4`）、「mobile-relay，Docker Compose」（`src/i18n/zh.ts:214`）、诊断页「WebCrypto / URL / TextDecoder」（`app/diagnostics.tsx`）。换成人话，技术细节收进诊断页的折叠区。
+**L-26 · P2 · 黑话 · 归 .10（首页归乙组，其余丙组）**〔首页部分已修，复核通过 `b385cd89c`；其余没复核〕「E2EE · LAN」（`src/ui/home/PairedHome.tsx:26`、`EmptyHome.tsx:92`）、「L2 亮屏操控」（`src/i18n/desktopZh.ts:4`）、「mobile-relay，Docker Compose」（`src/i18n/zh.ts:214`）、诊断页「WebCrypto / URL / TextDecoder」（`app/diagnostics.tsx`）。换成人话，技术细节收进诊断页的折叠区。
 
 **L-27 · P2 · 桌面视图 · 归 .10（丙组）**急停后同时出现两条内容重复的横幅（倒计时条和「已急停」提示）。留一条。改 `app/desktop.tsx`、`src/ui/desktop/TierBanner.tsx`。截图 `desktop-view-stopped`。
 
@@ -173,7 +180,7 @@
 
 **L-29 · P2 · 读屏名字 · 归 .11**授权页每个插件的档位按钮都只叫「只读」「可写」；我的电脑里每个垃圾桶都叫「取消配对」。名字里带上插件名、电脑名。改 `app/grants.tsx:63`、`app/computers.tsx:46`。
 
-**L-30 · P2 · 电脑页计时器 · 归 .10（乙组）**垃圾桶不确认就删。改 `src/ui/computer/TimersTile.tsx:48`。
+**L-30 · P2 · 电脑页计时器 · 归 .10（乙组）**〔已修，复核通过 `b385cd89c`〕垃圾桶不确认就删。改 `src/ui/computer/TimersTile.tsx:48`。
 
 **L-31 · P2 · 设置 · 归 .10（丙组）**「官方托管 · 即将推出」的占位项上架版不该出现（审核常拒）。.9 做完就启用，做不完先藏。改 `src/ui/settings/LinkModeCard.tsx`。
 
@@ -183,7 +190,7 @@
 
 **L-34 · P2 · 文件 · 归 .6 · 看代码**下拉刷新的转圈固定为 `false`；读取出错显示成空架子。改 `app/files.tsx:97`。
 
-**L-35 · P2 · 首页 · 归 .6**正式界面里还留着演示假数据：打开 `fuyu:///?demo=found` 出现假的「MacBook Air」。做演示模式时换掉。改 `app/(tabs)/index.tsx:14`、`:46` 起。截图 `home-demo-link`。
+**L-35 · P2 · 首页 · 归 .6**〔已修，复核通过 `b385cd89c`〕正式界面里还留着演示假数据：打开 `fuyu:///?demo=found` 出现假的「MacBook Air」。做演示模式时换掉。改 `app/(tabs)/index.tsx:14`、`:46` 起。截图 `home-demo-link`。
 
 **L-36 · P2 · 减弱动态效果 · 归 .11 · 看代码**弹层的滑入和淡入没跟随（水母、配对舞台、流式气泡已跟随）。改 `src/ui/InputSheet.tsx`、`desktop/ElementList.tsx`、`session/ChangesCard.tsx`、`session/RunOptions.tsx`、`home/PairStepsSheet.tsx`。
 
@@ -191,7 +198,7 @@
 
 **L-38 · P2 · 会话页标题 · 归 .10（甲组）**只写代理名，不写项目文件夹（设计稿有），多个会话分不清。改 `app/session.tsx` 顶栏。
 
-**L-39 · P2 · 首页连接中 · 归 .10（乙组）**状态写「正在连接…」，下面的卡片却写「电脑可能睡着了…」且没有按钮。连接中换一句话。改 `src/ui/home/PairedHome.tsx:39`。安卓上看到，可能受干扰、待重测；按代码，连接中确实走这条文案。截图 `android-after-reload`。
+**L-39 · P2 · 首页连接中 · 归 .10（乙组）**〔已修，复核通过 `b385cd89c`〕状态写「正在连接…」，下面的卡片却写「电脑可能睡着了…」且没有按钮。连接中换一句话。改 `src/ui/home/PairedHome.tsx:39`。安卓上看到，可能受干扰、待重测；按代码，连接中确实走这条文案。截图 `android-after-reload`。
 
 **L-40 · P2 · 添加第二台电脑 · 归 .10（丙组）· 看代码**已经配过一台时 `cancelPairing` 直接返回，配对中取消不掉。改 `src/core/connection.ts:181-182`。
 
@@ -201,6 +208,21 @@
 
 **L-45 · P2 · 会话页「正在做什么」 · 归 .10（甲组）**「正在运行 pnpm test:changed · 已用 6 分 03 秒」里的时间是整轮的，这条命令刚开始几秒。写成「这一轮已用」。改 `src/i18n/sessionZh.ts:92` 和英文。截图 `session-working-status`。
 
+**L-47 · P2 · 首页断线 · 归 .10（乙组）**提问类会话在连着时写「等你回答」，断线后写「断开前：等你批准」（英文 `Needs approval`）。断线时分不出类型就写「等你处理」。改 `src/ui/home/SessionRow.tsx`。截图 `review-home-revoked`。
+
+**L-48 · P2 · 首页，电脑端移除了这台手机 · 归 .10（乙组）**卡片正文写对了「电脑已经取消了这台手机的配对，请重新配对」，标题却是「电脑没连上」，唯一的按钮是「现在重连」，点了没用。标题改成配对已取消，按钮改「重新配对」。两台以上时连这段正文都没有，只有「0/2 台在线」。复现 `ctl revoke`。改 `src/ui/home/PairedHome.tsx:48`、`ComputerSections.tsx`。截图 `review-home-revoked`。
+
+**L-49 · P2 · 首页多台全离线但有缓存列表 · 归 .10（乙组）**只有灰掉的列表和「上次在线」，没有「现在重连」，也没说下一步（没缓存时的统一提示是好的）。改 `src/ui/home/ComputerSections.tsx`。截图 `review-home-offline-multi`。
+
+**L-50 · P2 · 未配对首页、配对步骤，最大字号 · 归 .10（乙组）、引导**「配对码在哪」里的示意图跟着放大，单词一个字母一行，步骤序号被切掉；首页「首次配对怎么开始？」卡片正文被「看步骤」挤成一行一个词。示意图限制放大倍数，「看步骤」换到下一行。改 `src/ui/home/PairStepsSheet.tsx`、`EmptyHome.tsx`。截图 `review-steps-ax5`、`review-home-unpaired-ax5-bottom`。
+
+## 修复复核（`b385cd89c`，14:00 左右）
+
+- 用当时最新 `main` 的 JS，iPhone 17（iOS 27.0），场景和命令照 E113.19.6 的报告。
+- 过了：L-03、05、06、12、14、20、22、23、24、25、30、35（看代码）、39，L-07 的电脑页部分，L-26 的首页部分。审批「看全才能批」没被带坏；200 个会话里搜索时输入框不掉焦点、能接着打字。
+- 看过中文浅色、英文深色、最大字号（未配对首页和配对步骤）。文案里写的电脑端菜单路径、按钮名和版本号和源码对得上。
+- 没测：窄屏（本机只有 iPhone 17）、大屏、已配对页面的大字号、审批页的 8 秒超时、连接超过 8 秒的提示（连接先超时转成离线）、「减弱动态效果」、真的开 VoiceOver 走焦点顺序（只看了无障碍树）。
+
 ## 怎么分给 .10、.6、.11
 
 E113.19.10 走查期间已经开工（`cadcad703`）；统筹另外并给它两条（批完一条后下一条原地顶上的连点误批、零宽和双向控制符藏命令），这里不重复列。.10 的条目按文件分三组，组与组不碰同一个文件：
@@ -208,7 +230,7 @@ E113.19.10 走查期间已经开工（`cadcad703`）；统筹另外并给它两�
 | 组 | 条目 | 独占文件 |
 |---|---|---|
 | 甲 会话页 | L-17 L-18 L-19 L-21 L-38 L-41 到 L-45 | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts,useTranscript.ts,ToolCard.tsx,toolLabel.ts}`、`src/core/transcriptSync.ts`、`src/i18n/session{Zh,En}.ts` |
-| 乙 首页和电脑页 | L-12 L-14 L-20 L-22 L-30 L-39，L-26 的首页部分 | `src/ui/home/{EmptyHome,PairedHome,SessionRow,SessionList}.tsx`、`sessionMeta.ts`、`src/ui/computer/{Tile,TimersTile}.tsx` |
+| 乙 首页和电脑页 | L-47 到 L-50（L-12 L-14 L-20 L-22 L-30 L-39、L-26 首页部分已修） | `src/ui/home/{EmptyHome,PairedHome,SessionRow,SessionList,ComputerSections,PairStepsSheet}.tsx`、`sessionMeta.ts`、`src/ui/computer/{Tile,TimersTile}.tsx` |
 | 丙 配对、设置和其余页 | L-04 L-16 L-27 L-31 L-32 L-33 L-37 L-40，L-26 的其余部分 | `src/core/connection.ts`、`app/(tabs)/{settings,todos}.tsx`、`app/{scan,desktop,diagnostics}.tsx`、`src/ui/settings/LinkModeCard.tsx`、`src/ui/desktop/TierBanner.tsx` |
 
 - `src/i18n/zh.ts`、`en.ts` 是三组共用的：各组只加自己那几行，用 `pnpm mq:commit-part` 提交。
