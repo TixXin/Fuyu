@@ -1,11 +1,9 @@
-mod history;
 mod launcher;
 mod listener;
 
 #[cfg(test)]
 mod tests;
 
-use serde::Serialize;
 use std::{
     sync::{mpsc, Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
@@ -16,91 +14,22 @@ use windows::UI::Notifications::Management::{
     UserNotificationListener, UserNotificationListenerAccessStatus,
 };
 
-use history::NotificationBuffer;
 use launcher::{activate_existing_qq, qq_executable};
 use listener::{handle_poll, QQ_APP_ID};
 
 use crate::messages_plugin::{self, SourceSwitch};
 use crate::toast_notifications::{self, Subscription, ToastMatcher};
 use crate::user_error::UserError;
+use fuyu_kernel::qq_notifications::{
+    history::NotificationBuffer, notification_diagnostics, MonitorState, NotificationEvent, NotificationSnapshot,
+    NotificationStatus, QQNotification,
+};
+#[allow(unused_imports)]
+use fuyu_kernel::qq_notifications::{from_toast_item, is_diagnostic};
 
 const EVENT_NAME: &str = "qq-notifications-changed";
 
 static SERVICE: OnceLock<Arc<NotificationService>> = OnceLock::new();
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QQNotification {
-    id: String,
-    title: String,
-    body: String,
-    created_at: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum NotificationStatus {
-    Disabled,
-    Waiting,
-    Listening,
-    PermissionDenied,
-    PermissionRequired,
-    Error,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotificationSnapshot {
-    revision: u64,
-    enabled: bool,
-    status: NotificationStatus,
-    items: Vec<QQNotification>,
-    error: Option<UserError>,
-}
-
-impl Default for NotificationSnapshot {
-    fn default() -> Self {
-        Self {
-            revision: 0,
-            enabled: false,
-            status: NotificationStatus::Disabled,
-            items: Vec::new(),
-            error: None,
-        }
-    }
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct NotificationEvent {
-    snapshot: NotificationSnapshot,
-    newest_id: Option<String>,
-    window_visible: bool,
-}
-
-#[derive(Default)]
-struct MonitorState {
-    snapshot: NotificationSnapshot,
-    generation: u64,
-    buffer: NotificationBuffer,
-    auto_clear: bool,
-}
-
-impl MonitorState {
-    fn forget_seen(&mut self, at: i64) -> bool {
-        if !self.snapshot.enabled || !self.auto_clear {
-            return false;
-        }
-        let before = self.buffer.items.len();
-        self.buffer.items.retain(|item| item.created_at > at);
-        if self.buffer.items.len() == before {
-            return false;
-        }
-        self.snapshot.items = self.buffer.items.clone();
-        self.snapshot.revision += 1;
-        true
-    }
-}
 
 #[derive(Default)]
 struct RepairState {
@@ -209,15 +138,6 @@ pub(crate) fn diagnostic_state() -> Result<serde_json::Value, String> {
         .lock()
         .map_err(|_| unavailable().to_string())?;
     Ok(notification_diagnostics(&state.snapshot))
-}
-
-fn notification_diagnostics(snapshot: &NotificationSnapshot) -> serde_json::Value {
-    serde_json::json!({
-        "enabled": snapshot.enabled,
-        "status": snapshot.status,
-        "error": snapshot.error,
-        "itemCount": snapshot.items.len(),
-    })
 }
 
 fn set_enabled(service: &NotificationService, enabled: bool) {

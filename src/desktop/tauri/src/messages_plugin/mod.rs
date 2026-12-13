@@ -177,6 +177,7 @@ mod tests {
     use serde_json::{json, Map, Value};
 
     use super::*;
+    use fuyu_kernel::messages::{DINGTALK, DISCORD, FEISHU, LINE, TELEGRAM, WECOM, WHATSAPP};
 
     fn config(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()

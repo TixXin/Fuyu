@@ -2,16 +2,16 @@ use std::collections::HashMap;
 
 use super::QQNotification;
 
-pub(super) const MAX_ITEMS: usize = 20;
+pub const MAX_ITEMS: usize = 20;
 
 #[derive(Default)]
-pub(super) struct NotificationBuffer {
+pub struct NotificationBuffer {
     baseline: Option<HashMap<String, QQNotification>>,
-    pub(super) items: Vec<QQNotification>,
+    pub items: Vec<QQNotification>,
 }
 
 impl NotificationBuffer {
-    pub(super) fn sync(&mut self, mut current: Vec<QQNotification>) -> Option<String> {
+    pub fn sync(&mut self, mut current: Vec<QQNotification>) -> Option<String> {
         current.sort_by_key(|item| item.created_at);
         let mut newest = None;
         if let Some(previous) = &self.baseline {

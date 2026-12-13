@@ -26,6 +26,7 @@ pub mod notification_diagnostics;
 pub mod ocr_language;
 pub mod outlet;
 pub mod messages;
+pub mod qq_notifications;
 pub mod pets;
 pub mod phone_push;
 pub mod platform_support;
