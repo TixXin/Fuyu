@@ -30,8 +30,8 @@ fn text(args: &[std::ffi::OsString]) -> Vec<String> {
 }
 
 #[test]
-fn the_restricted_host_may_read_only_its_plugins_folders_and_write_only_their_data() {
-    let all = text(&args_for_plugin(&launch(NodeVersion(26, 13, 1)), "@ann/hand", 4321, "zh-CN").expect("valid args"));
+fn the_restricted_host_may_read_only_its_plugins_folders_write_only_their_data_and_never_gets_allow_net() {
+    let all = text(&args_for_plugin(&launch(NodeVersion(26, 13, 1)), "@ann/hand", "zh-CN").expect("valid args"));
     let script_at = all.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
     let node = &all[..script_at];
     let dir = root_path("/home/me/.fuyu/plugins-v3", r"C:\home\me\.fuyu\plugins-v3");
@@ -46,17 +46,16 @@ fn the_restricted_host_may_read_only_its_plugins_folders_and_write_only_their_da
     assert!(node.contains(&write(dir.join("data").join("@ann").join("hand"))));
     assert!(!node.iter().any(|arg| arg.contains("@bob")), "sibling restricted plugins are never granted: {node:?}");
     assert!(node.contains(&read(home.join("package.json"))), "the loader looks for package.json up the tree");
-    assert!(node.contains(&"--allow-net".to_owned()));
     let writes: Vec<&String> = node.iter().filter(|arg| arg.starts_with("--allow-fs-write=")).collect();
     let writable_tail = PathBuf::from("plugins-v3").join("data").join("@ann").join("hand").display().to_string();
     assert!((1..=2).contains(&writes.len()) && writes.iter().all(|arg| arg.ends_with(&writable_tail)), "nothing else is writable: {writes:?}");
-    for forbidden in ["--allow-child-process", "--allow-worker", "--allow-addons", "--allow-wasi", "--allow-inspector", "--permission-audit"] {
-        assert!(!node.iter().any(|arg| arg.starts_with(forbidden)), "{forbidden} must not be passed: {node:?}");
+    for forbidden in ["--allow-net", "--allow-child-process", "--allow-worker", "--allow-addons", "--allow-wasi", "--allow-inspector", "--permission-audit"] {
+        assert!(!node.iter().any(|arg| arg.starts_with(forbidden)), "{forbidden} must never be passed: {node:?}");
     }
     let host = &all[script_at..];
     assert!(host.windows(2).any(|pair| pair == ["--tier", "restricted"]));
     assert!(host.windows(2).any(|pair| pair == ["--plugin", "@ann/hand"]));
-    assert!(host.windows(2).any(|pair| pair == ["--peer-port", "4321"]));
+    assert!(host.contains(&"--peer-rpc".to_owned()));
     assert!(!all.iter().any(|arg| arg.contains("peer-token")), "the token travels in the environment, not on the command line");
 }
 
@@ -65,14 +64,14 @@ fn args_for_plugin_refuses_invalid_ids_short_names_and_relative_dirs_by_default(
     let base = launch(NodeVersion(26, 13, 1));
     for bad in ["", "../evil", "@ann/..", "@ann/hand~1", "@ann/hand.", "@", "@ann", "@@ann/hand", "@ann/@hand", "@a/b/c", "a\\b", "hand\0x"] {
         assert!(!valid_id(bad), "{bad:?} must be rejected");
-        assert!(args_for_plugin(&base, bad, 4321, "en").is_err(), "{bad:?} must fail closed");
+        assert!(args_for_plugin(&base, bad, "en").is_err(), "{bad:?} must fail closed");
     }
     let mut relative = base.clone();
     relative.dir = PathBuf::from("relative/plugins-v3");
-    assert!(args_for_plugin(&relative, "@ann/hand", 4321, "en").is_err());
+    assert!(args_for_plugin(&relative, "@ann/hand", "en").is_err());
     let mut empty = base;
     empty.dir = PathBuf::new();
-    assert!(args_for_plugin(&empty, "@ann/hand", 4321, "en").is_err());
+    assert!(args_for_plugin(&empty, "@ann/hand", "en").is_err());
 }
 
 #[test]
@@ -86,9 +85,11 @@ fn is_strictly_inside_checks_segment_boundaries_case_and_dot_dot() {
 }
 
 #[test]
-fn node_before_25_gets_no_allow_net_since_its_permission_model_does_not_limit_the_network() {
-    let all = text(&args_for_plugin(&launch(NodeVersion(24, 20, 0)), "@ann/hand", 1, "en").expect("valid args"));
-    assert!(!all.contains(&"--allow-net".to_owned()), "{all:?}");
+fn neither_node_24_nor_node_26_ever_gets_allow_net_on_restricted_hosts() {
+    for version in [NodeVersion(23, 4, 0), NodeVersion(24, 20, 0), NodeVersion(25, 0, 0), NodeVersion(26, 13, 1)] {
+        let all = text(&args_for_plugin(&launch(version), "@ann/hand", "en").expect("valid args"));
+        assert!(!all.iter().any(|arg| arg.starts_with("--allow-net")), "{version:?} must never pass --allow-net: {all:?}");
+    }
 }
 
 #[test]
@@ -123,7 +124,7 @@ fn plain_path_strips_windows_extended_length_and_unc_prefixes() {
 
 #[test]
 fn node_23_before_23_5_gets_the_experimental_permission_flag() {
-    let all = text(&args_for_plugin(&launch(NodeVersion(23, 4, 0)), "@ann/hand", 1, "en").expect("valid args"));
+    let all = text(&args_for_plugin(&launch(NodeVersion(23, 4, 0)), "@ann/hand", "en").expect("valid args"));
     assert!(all.contains(&"--experimental-permission".to_owned()), "{all:?}");
     assert!(!all.contains(&"--permission".to_owned()), "{all:?}");
 }
@@ -160,7 +161,7 @@ fn aliased_host_and_data_folders_grant_both_given_and_canonical_paths() {
         },
         env: Vec::new(),
     };
-    let all = text(&args_for_plugin(&custom, "@ann/hand", 4321, "zh-CN").expect("valid args"));
+    let all = text(&args_for_plugin(&custom, "@ann/hand", "zh-CN").expect("valid args"));
     let canon_app = plain_path(&std::fs::canonicalize(real_app.join("plugins-v3")).expect("canon app"));
     let canon_data = plain_path(&std::fs::canonicalize(real_data.join("plugins-v3")).expect("canon data"));
     let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());

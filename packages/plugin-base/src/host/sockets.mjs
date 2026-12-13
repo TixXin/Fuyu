@@ -125,6 +125,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
   return {
     port: server.address().port,
     token,
+    resolvePeerToken,
     issuePluginToken(plugin) {
       if (typeof plugin !== "string" || !plugin) throw new TypeError("issuePluginToken requires a plugin id");
       const existing = tokensByPlugin.get(plugin);

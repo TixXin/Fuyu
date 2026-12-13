@@ -73,8 +73,29 @@ export function launch(dir, args, nodeArgs = []) {
   cleanup.push(() => child.kill("SIGKILL"));
   const messages = [];
   const waiters = [];
+  let requestHandler = null;
+  const notifyListeners = [];
   createInterface({ input: child.stdout }).on("line", (line) => {
     const message = JSON.parse(line);
+    if (message.id !== undefined && typeof message.method === "string" && requestHandler) {
+      Promise.resolve()
+        .then(() => requestHandler(message.method, message.params))
+        .then(
+          (result) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: result ?? null })}\n`),
+          (error) =>
+            child.stdin.write(
+              `${JSON.stringify({
+                jsonrpc: "2.0",
+                id: message.id,
+                error: { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) },
+              })}\n`,
+            ),
+        );
+      return;
+    }
+    if (message.id === undefined && typeof message.method === "string") {
+      for (const fn of notifyListeners) fn(message.method, message.params);
+    }
     messages.push(message);
     for (const waiter of [...waiters]) if (waiter.match(message)) waiters.splice(waiters.indexOf(waiter), 1) && waiter.resolve(message);
   });
@@ -92,10 +113,27 @@ export function launch(dir, args, nodeArgs = []) {
     const asked = ++id;
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: asked, method, params })}\n`);
     const answer = await next((message) => message.id === asked && !message.method);
-    if (answer.error) throw new Error(answer.error.message);
+    if (answer.error) {
+      throw Object.assign(new Error(answer.error.message), { code: answer.error.code, data: answer.error.data });
+    }
     return answer.result;
   };
-  return { child, next, call };
+  const notify = (name, data, pushMethod = "peer.push") => {
+    const asked = ++id;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: asked, method: pushMethod, params: { name, data } })}\n`);
+  };
+  return {
+    child,
+    next,
+    call,
+    notify,
+    onRequest: (fn) => {
+      requestHandler = fn;
+    },
+    onNotify: (fn) => {
+      notifyListeners.push(fn);
+    },
+  };
 }
 
 export async function eventually(check, label, ms = 10000) {

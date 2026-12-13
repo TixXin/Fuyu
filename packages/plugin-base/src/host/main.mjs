@@ -38,6 +38,8 @@ const { values } = parseArgs({
     plugin: { type: "string" },
     "peer-port": { type: "string" },
     "peer-token": { type: "string" },
+    "peer-rpc": { type: "boolean", default: false },
+    "proxy-port": { type: "string" },
   },
 });
 
@@ -49,6 +51,18 @@ let windows = null;
 let link = null;
 let stopping = null;
 const earlyFaults = [];
+
+function toRpcError(error) {
+  if (error instanceof RpcError) return error;
+  const code = typeof error?.code === "string" ? error.code : "failed";
+  const data =
+    error?.data !== undefined
+      ? error.data
+      : error?.host || error?.reason
+        ? { ...(error.host ? { host: error.host } : {}), ...(error.reason ? { reason: error.reason } : {}) }
+        : undefined;
+  return new RpcError(code, String(error?.message ?? error), data);
+}
 
 function stop(code) {
   stopping ??= (async () => {
@@ -132,7 +146,12 @@ rpc.handle("stop", () => {
 
 try {
   if (values.tier === "restricted") {
-    link = new PeerLink({ port: Number(values["peer-port"]), token: values["peer-token"] ?? process.env.FUYU_PLUGIN_PEER_TOKEN });
+    link = new PeerLink({
+      port: values["peer-rpc"] ? 0 : Number(values["peer-port"]),
+      rpc: values["peer-rpc"] ? rpc : null,
+      proxyPort: values["proxy-port"] ? Number(values["proxy-port"]) : 0,
+      token: values["peer-token"] ?? process.env.FUYU_PLUGIN_PEER_TOKEN,
+    });
     await link.open();
     link.onClose = () => void stop(3);
   }
@@ -152,6 +171,12 @@ try {
     remote: link,
     rpc,
     fetchImpl: proxyFetch.fetch,
+    useRealTransport: true,
+    upstreamProxy: proxyFetch,
+    blockedPorts: () => (windows ? [windows.port] : []),
+    resolveExternalToken: (tok) => windows?.resolvePeerToken(tok)?.scope ?? null,
+    interceptNet: true,
+    strictNet: values.tier === "restricted",
     onLog: (entry) => {
       if (FORWARDED_LOGS.has(entry.type)) rpc.notify("log", entry);
     },
@@ -169,6 +194,7 @@ try {
     await link.report();
     rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: "restricted" });
   } else {
+    await host.netGateway.open();
     const withClientTokens = (entries) => entries.map((entry) => ({ ...entry, token: windows.issuePluginToken(entry.plugin) }));
     windows = await openWindowSocket({
       origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
@@ -225,7 +251,10 @@ try {
         throw Object.assign(new Error(`no method ${method}`), { code: "no-method" });
       },
     });
-    host.peer?.attach(windows, host.restrictedIds);
+    host.peer?.attach(windows, host.restrictedIds, {
+      netGateway: host.netGateway,
+      pushRpc: (payload) => rpc.notify("peer.push", payload),
+    });
     rpc.handle("peer.issue", (params) => {
       if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
       const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : null;
@@ -233,7 +262,27 @@ try {
         throw new RpcError("forbidden", `${plugin} is not a restricted plugin`);
       }
       host.peer.starting(plugin);
-      return { port: windows.port, token: windows.issuePeerToken(plugin), ...(plugin ? { plugin } : {}) };
+      return { port: windows.port, proxyPort: host.netGateway.port, token: windows.issuePeerToken(plugin), ...(plugin ? { plugin } : {}) };
+    });
+    rpc.handle("peer.rpc", async (params) => {
+      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
+      const resolved = windows.resolvePeerToken(params?.token);
+      if (!resolved) throw new RpcError("ERR_ACCESS_DENIED", "invalid or revoked peer token");
+      try {
+        return await host.peer.call(params?.method, params?.params, host.serviceHub, { scope: resolved.scope, viaRpc: true });
+      } catch (error) {
+        throw toRpcError(error);
+      }
+    });
+    rpc.handle("peer.net", async (params) => {
+      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
+      const resolved = windows.resolvePeerToken(params?.token);
+      if (!resolved) throw new RpcError("ERR_ACCESS_DENIED", "invalid or revoked peer token");
+      try {
+        return await host.peer.call("net.fetch", params, host.serviceHub, { scope: resolved.scope, viaRpc: true });
+      } catch (error) {
+        throw toRpcError(error);
+      }
     });
     rpc.handle("peer.down", (params) => {
       if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
@@ -250,7 +299,8 @@ try {
         for (const oldId of prevRestricted) {
           if (!nextSet.has(oldId)) {
             windows.revokePeerToken(oldId);
-            host.peer.statuses.delete(oldId);
+            host.netGateway.revokeToken(oldId);
+            host.peer.gone(oldId);
             host.peer.failures.delete(oldId);
           }
         }
@@ -287,7 +337,13 @@ try {
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));
-    host.serviceHub.attachWindows({ connected: () => windows.subscribers(), publish: (name, data, options) => windows.publish(name, data, options) });
+    host.serviceHub.attachWindows({
+      connected: () => [...windows.subscribers(), ...(host.peer?.rpcSubscribers?.() ?? [])],
+      publish: (name, data, options) => {
+        windows.publish(name, data, options);
+        host.peer?.forwardWindowPublish?.(name, data, options);
+      },
+    });
     for (const extension of host.extensions) extension.attachWindows?.({ connected: () => windows.windows(), publish: (name, data) => windows.publish(name, data, { privilegedOnly: true }) });
     host.ctx.clients.onMessage((message) => windows.publish("plugin", message, { plugin: message.plugin }));
     tellRust(host.clients());
@@ -298,6 +354,7 @@ try {
       plugins: host.status(),
       safe,
       windows: { port: windows.port, token: windows.token },
+      proxyPort: host.netGateway.port,
       tier: host.tier,
       restricted: host.peer ? host.restrictedIds() : [],
     });

@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import { createInterface } from "node:readline";
 
 export const PEER_GONE = "peer-gone";
@@ -91,14 +92,16 @@ export function connect({ input, write, onClose }) {
       if (signal?.aborted) return Promise.reject(signal.reason);
       const id = ++next;
       return new Promise((resolve, reject) => {
+        const boundResolve = AsyncResource.bind(resolve);
+        const boundReject = AsyncResource.bind(reject);
         const give = (error) => {
           if (!waiting.delete(id)) return;
           clearTimeout(pending.timer);
           pending.unlisten?.();
           send({ method: "cancel", params: { id } });
-          reject(error);
+          boundReject(error);
         };
-        const pending = { resolve, reject, onProgress: typeof onProgress === "function" ? onProgress : null };
+        const pending = { resolve: boundResolve, reject: boundReject, onProgress: typeof onProgress === "function" ? onProgress : null };
         pending.timer = setTimeout(() => give(new RpcError("timeout", `${method} got no answer in ${timeoutMs} ms`, { method, timeoutMs })), timeoutMs);
         if (signal) {
           const abort = () => give(signal.reason);

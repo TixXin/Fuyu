@@ -200,7 +200,11 @@ export interface HostOptions {
   onLog?: (entry: LogEntry) => void;
   rpc?: HostRpc | null;
   fetchImpl?: (input: any, init?: any) => Promise<any>;
+  useRealTransport?: boolean;
+  interceptNet?: boolean;
+  strictNet?: boolean;
   clock?: HostClock;
+  now?: () => number;
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
   onlyPlugin?: string | null;

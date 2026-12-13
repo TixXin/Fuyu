@@ -6,16 +6,17 @@ use std::{
     time::Duration,
 };
 
-use plugin_base::{Event, HostSpec, HostState, NodeVersion, Supervisor, Timing};
-use serde_json::Value;
+use plugin_base::{Event, HostSpec, HostState, NodeVersion, RpcError, Serve, ServeError, Supervisor, Timing};
+use serde_json::{json, Value};
 
 use super::{builtins, builtins_file, containment, HostFiles};
 use crate::user_error::UserError;
 
-const PEER_TIMEOUT: Duration = Duration::from_secs(5);
+const PEER_TIMEOUT: Duration = Duration::from_secs(30);
+const NET_TIMEOUT: Duration = Duration::from_secs(60);
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const OLD_SPACE_MB: u32 = 96;
 const PEER_TOKEN_VARIABLE: &str = "FUYU_PLUGIN_PEER_TOKEN";
-const NET_SINCE: NodeVersion = NodeVersion(25, 0, 0);
 const MAX_DETAIL_LINES: usize = 6;
 const MAX_DETAIL_CHARS: usize = 1200;
 
@@ -238,7 +239,7 @@ fn grant(args: &mut Vec<OsString>, name: &str, path: &Path) {
     }
 }
 
-pub(super) fn args_for_plugin(launch: &Launch, id: &str, port: u64, locale: &str) -> Result<Vec<OsString>, String> {
+pub(super) fn args_for_plugin(launch: &Launch, id: &str, locale: &str) -> Result<Vec<OsString>, String> {
     if !valid_id(id) {
         return Err(format!("refusing invalid restricted plugin id {id:?}"));
     }
@@ -270,9 +271,6 @@ pub(super) fn args_for_plugin(launch: &Launch, id: &str, port: u64, locale: &str
             push_unique(&mut args, flag("allow-fs-read", &ancestor.join("package.json")));
         }
     }
-    if launch.version >= NET_SINCE {
-        args.push("--allow-net".into());
-    }
     let script = canonical_variant(&launch.files.script).unwrap_or_else(|| plain_path(&launch.files.script));
     args.extend([
         script.into_os_string(),
@@ -282,8 +280,7 @@ pub(super) fn args_for_plugin(launch: &Launch, id: &str, port: u64, locale: &str
         "restricted".into(),
         "--plugin".into(),
         id.into(),
-        "--peer-port".into(),
-        port.to_string().into(),
+        "--peer-rpc".into(),
         "--app-version".into(),
         env!("CARGO_PKG_VERSION").into(),
         "--locale".into(),
@@ -297,16 +294,31 @@ fn running() -> std::sync::MutexGuard<'static, BTreeMap<String, RunningPlugin>> 
 }
 
 pub(super) fn observe(event: &Event) {
-    let ids = match event {
-        Event::State(HostState::Ready { ready, .. }) => ids_in(ready, "restricted"),
-        Event::Notification { method, params } if method == "restricted" => ids_in(params, "plugins"),
+    match event {
+        Event::State(HostState::Ready { ready, .. }) => {
+            let ids = ids_in(ready, "restricted");
+            let _ = std::thread::Builder::new().name("plugin-host-restricted".into()).spawn(move || apply(ids));
+        }
+        Event::Notification { method, params } if method == "restricted" => {
+            let ids = ids_in(params, "plugins");
+            let _ = std::thread::Builder::new().name("plugin-host-restricted".into()).spawn(move || apply(ids));
+        }
+        Event::Notification { method, params } if method == "peer.push" => {
+            let Some(plugin) = params.get("plugin").and_then(Value::as_str).map(str::to_owned) else { return };
+            let Some(name) = params.get("name").and_then(Value::as_str).map(str::to_owned) else { return };
+            let data = params.get("data").cloned().unwrap_or(Value::Null);
+            let target = running().get(&plugin).map(|entry| Arc::clone(&entry.supervisor));
+            if let Some(sup) = target {
+                let _ = std::thread::Builder::new().name("plugin-host-restricted-push".into()).spawn(move || {
+                    let _ = sup.call("peer.push", json!({ "name": name, "data": data }), CONTROL_TIMEOUT);
+                });
+            }
+        }
         Event::State(HostState::Down { .. } | HostState::Stopped) => {
             let _ = std::thread::Builder::new().name("plugin-host-restricted".into()).spawn(stop);
-            return;
         }
-        _ => return,
-    };
-    let _ = std::thread::Builder::new().name("plugin-host-restricted".into()).spawn(move || apply(ids));
+        _ => {}
+    }
 }
 
 fn note_line(lines: &Mutex<Vec<String>>, line: &str) {
@@ -340,10 +352,63 @@ fn tell_main_down(generation: u32, plugin: String, reason: String) {
         let Some(main) = super::supervisor().filter(|main| super::ready_generation(main) == Some(generation)) else {
             return;
         };
-        if let Err(error) = main.call("peer.down", serde_json::json!({ "plugin": plugin, "reason": reason }), PEER_TIMEOUT) {
+        if let Err(error) = main.call("peer.down", json!({ "plugin": plugin, "reason": reason }), CONTROL_TIMEOUT) {
             eprintln!("[plugins-v3] could not report restricted host failure to main host: {error}");
         }
     });
+}
+
+fn map_rpc_err(error: RpcError) -> ServeError {
+    match error {
+        RpcError::Remote { code, message, data } => {
+            let code_str = code.as_str().map_or_else(|| code.to_string(), str::to_owned);
+            let err = ServeError::new(code_str, message);
+            match data {
+                Some(d) => err.with_data(d),
+                None => err,
+            }
+        }
+        other => ServeError::new("peer-gone", other.to_string()),
+    }
+}
+
+fn call_main_outside_serve(generation: u32, method: &str, params: Value, timeout: Duration) -> Result<Value, ServeError> {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                let Some(main) = super::supervisor().filter(|m| super::ready_generation(m) == Some(generation)) else {
+                    return Err(ServeError::new("peer-gone", "the main plugin host is not running"));
+                };
+                main.call(method, params, timeout).map_err(map_rpc_err)
+            })
+            .join()
+            .unwrap_or_else(|_| Err(ServeError::new("failed", "restricted relay thread panicked")))
+    })
+}
+
+fn build_peer_serve(generation: u32, token: String) -> Result<Arc<Serve>, String> {
+    let mut serve = Serve::new();
+    let tok_call = token.clone();
+    serve.add("peer.call", PEER_TIMEOUT, move |params, _call| {
+        call_main_outside_serve(
+            generation,
+            "peer.rpc",
+            json!({
+                "token": tok_call,
+                "method": params.get("method").cloned().unwrap_or(Value::Null),
+                "params": params.get("params").cloned().unwrap_or(Value::Null),
+            }),
+            PEER_TIMEOUT,
+        )
+    })?;
+    let tok_net = token;
+    serve.add("peer.net", NET_TIMEOUT, move |mut params, _call| {
+        if let Some(obj) = params.as_object_mut() {
+            obj.insert("token".into(), Value::String(tok_net.clone()));
+        }
+        call_main_outside_serve(generation, "peer.net", params, NET_TIMEOUT)
+    })?;
+    Ok(Arc::new(serve))
 }
 
 fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, locale: &str) -> Option<RunningPlugin> {
@@ -352,21 +417,28 @@ fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, loca
         tell_main_down(generation, id.to_owned(), error);
         return None;
     }
-    let peer = match main.call("peer.issue", serde_json::json!({ "plugin": id }), PEER_TIMEOUT) {
+    let peer = match main.call("peer.issue", json!({ "plugin": id, "transport": "rpc" }), CONTROL_TIMEOUT) {
         Ok(peer) => peer,
         Err(error) => {
             eprintln!("[plugins-v3] the main plugin host gave no peer token for {id}: {error:?}");
             return None;
         }
     };
-    let (Some(port), Some(token)) = (peer.get("port").and_then(Value::as_u64), peer.get("token").and_then(Value::as_str)) else {
-        eprintln!("[plugins-v3] the main plugin host answered peer.issue for {id} without a port and token");
+    let Some(token) = peer.get("token").and_then(Value::as_str) else {
+        eprintln!("[plugins-v3] the main plugin host answered peer.issue for {id} without a token");
         return None;
     };
-    let cli_args = match args_for_plugin(launch, id, port, locale) {
+    let cli_args = match args_for_plugin(launch, id, locale) {
         Ok(list) => list,
         Err(error) => {
             eprintln!("[plugins-v3] could not build restricted host arguments for {id}: {error}");
+            tell_main_down(generation, id.to_owned(), error);
+            return None;
+        }
+    };
+    let serve = match build_peer_serve(generation, token.to_owned()) {
+        Ok(s) => s,
+        Err(error) => {
             tell_main_down(generation, id.to_owned(), error);
             return None;
         }
@@ -378,7 +450,7 @@ fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, loca
     let lines = Arc::new(Mutex::new(Vec::<String>::new()));
     let owned_id = id.to_owned();
     let label_id = id.to_owned();
-    match Supervisor::start(spec, containment::shared(), Timing::default(), move |event| match &event {
+    match Supervisor::start_serving(move |_| spec.clone(), containment::shared(), Timing::default(), Some(serve), move |event| match &event {
         Event::State(state) => {
             eprintln!("[plugins-v3] restricted host ({label_id}): {}", super::describe(state));
             match state {
@@ -453,7 +525,7 @@ pub(super) fn notify_power(payload: Value) {
     };
     for supervisor in supervisors {
         if matches!(supervisor.state(), HostState::Ready { .. }) {
-            if let Err(error) = supervisor.call("power", payload.clone(), PEER_TIMEOUT) {
+            if let Err(error) = supervisor.call("power", payload.clone(), CONTROL_TIMEOUT) {
                 eprintln!("[plugins-v3] could not update power policy in a restricted plugin host: {error}");
             }
         }
