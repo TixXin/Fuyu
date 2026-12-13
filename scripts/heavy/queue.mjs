@@ -1,6 +1,7 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 
 export const HEAVY_ENV = "FUYU_HEAVY";
 const NOTE_EVERY_MS = 30_000;
@@ -154,6 +155,22 @@ export function laneOf(command, env = process.env) {
   return `target:${base}${release ? "/release" : ""}`;
 }
 
+export function targetRootOf(command, env = process.env, { cwd = process.cwd(), real = realpathSync } = {}) {
+  const shared = env[TARGET_ROOT_ENV]?.trim();
+  const explicit = explicitCargoTargetDir(command, env);
+  const dir = path.resolve(cwd, explicit || shared || DEFAULT_CARGO_TARGET_DIR);
+  const root = path.basename(dir) === "target" ? dir : path.dirname(dir);
+  try {
+    return real(root);
+  } catch {
+    return root;
+  }
+}
+
+export function sameLane(a, b) {
+  return Boolean(a.lane) && a.lane === b.lane && (!a.targetRoot || !b.targetRoot || a.targetRoot === b.targetRoot);
+}
+
 const minutes = (since, now) => Math.max(0, Math.round((now - since) / 60_000));
 
 export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null }) {
@@ -196,6 +213,7 @@ function claimSlot(dir, slots, owner) {
 export function acquire({
   label,
   lane = null,
+  targetRoot = null,
   dir = queueDir(),
   slots = slotCount(),
   budget = null,
@@ -214,17 +232,16 @@ export function acquire({
   mkdirSync(slotDir, { recursive: true });
   const needCpu = cost?.cpu ?? 4;
   const needRamGB = cost?.ramGB ?? 3;
-  const owner = { pid, label, lane, cpu: needCpu, ramGB: needRamGB, cwd: process.cwd(), since: now() };
+  const owner = { pid, label, lane, targetRoot, cpu: needCpu, ramGB: needRamGB, cwd: process.cwd(), since: now() };
   const ticket = writeTicket(queue, owner);
   const maxSlotFiles = budget ? Math.max(slots, Math.ceil(budget.cpuBudget / 2) + 2) : slots;
   let noted = 0;
   try {
     for (;;) {
       const held = readSlots(slotDir, { isAlive, now });
-      const busyLanes = new Set(held.map((entry) => entry.lane).filter(Boolean));
       const earlier = readTickets(queue, isAlive).filter((entry) => entry.name < ticket);
-      const laneBusy = Boolean(lane) && (busyLanes.has(lane) || earlier.some((entry) => entry.lane === lane));
-      const ahead = earlier.filter((entry) => !(entry.lane && busyLanes.has(entry.lane))).length;
+      const laneBusy = [...held, ...earlier].some((entry) => sameLane(entry, owner));
+      const ahead = earlier.filter((entry) => !held.some((busy) => sameLane(busy, entry))).length;
       const freeRamGB = budget ? freeRam() : null;
       const fits = budget
         ? canRunWeighted({ ...budget, held, needCpu, needRamGB, freeRamGB, laneBusy })
