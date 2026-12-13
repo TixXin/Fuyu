@@ -1,6 +1,6 @@
 # 万物皆插件（Everything is a Plugin）三阶段演进计划与 Todo 总表（E122）
 
-> **状态**：已立项待执行（2026-12-12）。  
+> **状态**：Stage 1 已完成（8/8 已提交到本地 `main`，待推手合入），Stage 2 / 3 待执行（2026-12-13）。  
 > **父任务**：[E122](/docs/tasks/E/E122.md)（GitHub [#2014](https://github.com/TixXin/fuyu/issues/2014)）  
 > **审查依据**：[万物皆插件代码级穿透审查报告](/docs/research/plugin/everything-plugin-parity-audit.md)（基于 `HEAD` `5c76c3db0`）  
 > **关联路线**：衔接 [E119 新电脑必装路线](/docs/tasks/0-archive/E/E119.md)、[E113.11 后台搬出岛窗口](/docs/tasks/E/E113.11.md) 与 [GPUI 版方案](/docs/architecture/gpui-shell-plan.md)（[E121](/docs/tasks/0-archive/E/E121.md)）。
@@ -27,28 +27,28 @@
 
 > **阶段验收标准**：消除全部 P0/P1 DX 暗坑与静默数据丢失风险；第三方能写出具备呼吸灯/进度环/悬浮卡/无框 `NSPanel` 叠层的重度插件；`replaces` 在独立窗口和设置页真正闭环；信任边界逻辑自洽。
 
-- [ ] **E122.1**（[#2015](https://github.com/TixXin/fuyu/issues/2015)）**P0 止血修复**：SDK 发包补全 5 模板、`installer.mjs` 升级保 `trusted`、`peer.mjs` 补 `tray`/`uri` 与修正 `secrets`/`accounts` 报错、`windowServices.has` 查 `host`、补 `reminders/v1` 宿主提供方
+- [x] **E122.1**（[#2015](https://github.com/TixXin/fuyu/issues/2015)，`84cc0b41e`）**P0 止血修复**：SDK 发包补全 5 模板、`installer.mjs` 升级保 `trusted`、`peer.mjs` 补 `tray`/`uri` 与修正 `secrets`/`accounts` 报错、`windowServices.has` 查 `host`、补 `reminders/v1` 宿主提供方
   - 主要改动：`scripts/plugins-v3/pack-npm-sdk.mjs`、`packages/plugin-cli/src/installer.mjs`、`packages/plugin-base/src/host/peer.mjs`、`packages/plugin-base/src/host/secrets.mjs`、`accounts.mjs`、`packages/plugin-base/src/client/window-services.mjs`、`src/desktop/ui/features/timer/host/index.mjs`
   - 依赖：无（可立即并行开工）
-- [ ] **E122.2**（[#2016](https://github.com/TixXin/fuyu/issues/2016)）**P0 升版数据安全**：新增 `onUpgrade` 迁移钩子、`plugin-config/v1` 保护旧配置键与 `readRaw()`、`ctx.storage` 补插件 `schemaVersion`
+- [x] **E122.2**（[#2016](https://github.com/TixXin/fuyu/issues/2016)，`1522268f8` + `ac41b92f4`）**P0 升版数据安全**：新增 `onUpgrade` 迁移钩子、`plugin-config/v1` 保护旧配置键与 `readRaw()`、`ctx.storage` 补插件 `schemaVersion`
   - 主要改动：`packages/plugin-base/src/host/plugin-config.mjs`、`plugin-storage.mjs`、`kernel.mjs`、`packages/plugin-manifest/`、`src/desktop/ui/windows/settings/PluginSchemaForm.tsx`
   - 依赖：无（可立即并行开工）
-- [ ] **E122.3**（[#2017](https://github.com/TixXin/fuyu/issues/2017)）**P1 Dev 调试与分离式热重载**：跨边界堆栈透传、客户端 dev sourcemap + `NODE_ENV="development"`、宿主 `--enable-source-maps`、修 `HostCallError` 日志归属、拆分 `hostToken`/`clientToken` 与 CSS 无卸载热替换
+- [x] **E122.3**（[#2017](https://github.com/TixXin/fuyu/issues/2017)，`332588fc7`）**P1 Dev 调试与分离式热重载**：跨边界堆栈透传、客户端 dev sourcemap + `NODE_ENV="development"`、宿主 `--enable-source-maps`、修 `HostCallError` 日志归属、拆分 `hostToken`/`clientToken` 与 CSS 无卸载热替换
   - 主要改动：`packages/plugin-cli/src/dev.mjs`、`build.mjs`、`bundle.mjs`、`packages/plugin-base/src/host/versioned.mjs`、`services.mjs`、`sockets.mjs`、`packages/plugin-base/src/client/dev-log.mjs`、`connection.mjs`、`src/desktop/tauri/src/plugin_kernel/mod.rs`
   - 依赖：无（可立即并行开工）
-- [ ] **E122.4**（[#2018](https://github.com/TixXin/fuyu/issues/2018)）**P1 CSS 隔离与公开类型补齐**：`scopeCss` 补 `@keyframes`/`@font-face`/`@property`/`@scope` 并收紧 `HOST_ANCESTOR`、`FuyuPortal` 浅色根容器修复、拆分 `HostContext`/`WindowContext`、清 `slot-props.d.mts` 的 `never`、导出 `usePluginLocale` 与 `HostCallError`
+- [x] **E122.4**（[#2018](https://github.com/TixXin/fuyu/issues/2018)，`dcd672f8b`）**P1 CSS 隔离与公开类型补齐**：`scopeCss` 补 `@keyframes`/`@font-face`/`@property`/`@scope` 并收紧 `HOST_ANCESTOR`、`FuyuPortal` 浅色根容器修复、拆分 `HostContext`/`WindowContext`、清 `slot-props.d.mts` 的 `never`、导出 `usePluginLocale` 与 `HostCallError`
   - 主要改动：`packages/plugin-cli/src/scopeCss.mjs`、`packages/plugin-base/src/client/ui/portal.mjs`、`index.d.mts`、`slot-props.d.mts`、`protocol.mjs`、`scripts/plugins-v3/pack-npm-sdk.mjs`、`src/desktop/ui/windows/`
   - 依赖：无（与 `E122.1` 仅共用 `pack-npm-sdk.mjs`，错开提交或按部分提交）
-- [ ] **E122.5**（[#2019](https://github.com/TixXin/fuyu/issues/2019)）**P0 岛体同权核心**：开放声明式 `island.surface/v1`（主行/呼吸灯/进度环/悬浮卡/受控探出）、解耦 `island.collapsed-center/v1`、清理 4 个死槽与 1 个陷阱槽及内部 props 泄漏
+- [x] **E122.5**（[#2019](https://github.com/TixXin/fuyu/issues/2019)，`2ae02f55`）**P0 岛体同权核心**：开放声明式 `island.surface/v1`（主行/呼吸灯/进度环/悬浮卡/受控探出）、解耦 `island.collapsed-center/v1`、清理 4 个死槽与 1 个陷阱槽及内部 props 泄漏
   - 主要改动：`packages/plugin-services/`、`packages/plugin-base/src/protocol.mjs`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/features/center-pattern/`、`src/desktop/ui/windows/island/`、`src/desktop/ui/windows/settings/`
   - 依赖：无（公共定义先单独提交）
-- [ ] **E122.6**（[#2020](https://github.com/TixXin/fuyu/issues/2020)）**P0 窗口与热键同权**：`ctx.windows` 支持 macOS `NSPanel`（`nonActivating`/`aboveFullscreen`）、无框 `frameless`、`contentProtected`、`opacity`、光标锚定、`interactiveRects`；全局热键支持 `focusIsland`/`captureSelection`/`when.app`
+- [x] **E122.6**（[#2020](https://github.com/TixXin/fuyu/issues/2020)，`cd18f2d2b`）**P0 窗口与热键同权**：`ctx.windows` 支持 macOS `NSPanel`（`nonActivating`/`aboveFullscreen`）、无框 `frameless`、`contentProtected`、`opacity`、光标锚定、`interactiveRects`；全局热键支持 `focusIsland`/`captureSelection`/`when.app`
   - 主要改动：`packages/plugin-base/src/host/windows.mjs`、`packages/plugin-manifest/`、`src/desktop/tauri/src/plugin_kernel/plugin_windows*.rs`、`keybindings.rs`、`src/desktop/tauri/src/macos/island_panel.rs`、`src/desktop/ui/windows/plugin-window/PluginWindowApp.tsx`
   - 依赖：无（涉及 Rust 双端编译，合入前须跑 `pnpm mq:try --wait`）
-- [ ] **E122.7**（[#2021](https://github.com/TixXin/fuyu/issues/2021)）**P1 高频底层原语服务**：`media/v1` 补封面与多会话控制、`clipboard/v1` 补富条目与变更事件、新增受权限门控的 `capture/v1`、`ocr/v1`、`drag/v1`
+- [x] **E122.7**（[#2021](https://github.com/TixXin/fuyu/issues/2021)，`c2d51ffbb`）**P1 高频底层原语服务**：`media/v1` 补封面与多会话控制、`clipboard/v1` 补富条目与变更事件、新增受权限门控的 `capture/v1`、`ocr/v1`、`drag/v1`
   - 主要改动：`packages/plugin-services/`、`packages/plugin-manifest/`、`src/desktop/tauri/src/`（`screenshot` / `clipboard_history` / `media` / `plugin_kernel`）、`src/desktop/ui/features/media/host/`、`clipboard/host/`、`screenshot/host/`
   - 依赖：无（公共服务定义先单独提交）
-- [ ] **E122.8**（[#2022](https://github.com/TixXin/fuyu/issues/2022)）**P1 `replaces` 闭环与信任边界重划**：`translation`/`screenshot` 独立窗接入轻量 `hostProxy`、设置页新增服务接管管理视图、按信任根重划团队源/离线验签包/未签名手动包分层及安装确认引导
+- [x] **E122.8**（[#2022](https://github.com/TixXin/fuyu/issues/2022)，`d1057e8a`）**P1 `replaces` 闭环与信任边界重划**：`translation`/`screenshot` 独立窗接入轻量 `hostProxy`、设置页新增服务接管管理视图、按信任根重划团队源/离线验签包/未签名手动包分层及安装确认引导
   - 主要改动：`src/desktop/ui/windows/translation/`、`screenshot/`、`settings/`、`src/desktop/ui/features/updater/host/marketInstall.mjs`、`marketPackageSignature.mjs`、`packages/plugin-base/src/host/peer.mjs`
   - 依赖：建议在 `E122.1` 之后（复用 `peer` 与 `windowServices.has` 修复）
 
