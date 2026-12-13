@@ -1,6 +1,7 @@
 import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
 import { MAX_CONTRIBUTE_POINTS, MAX_CONTRIBUTIONS_PER_POINT, MAX_EXTENSION_POINTS } from "./extensions.mjs";
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
+import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_PATTERN } from "./intents.mjs";
 import { SERVICE_NAME } from "./names.mjs";
 import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
@@ -87,6 +88,16 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
                 app: { ...list(text), minItems: 1, maxItems: MAX_COMMAND_WHEN_APPS, description: "Foreground application or process names (case-insensitive) where this keybinding is active" },
               },
               additionalProperties: false,
+            },
+            accepts: {
+              ...list({ type: "string", pattern: SEMANTIC_PAYLOAD_PATTERN }),
+              maxItems: MAX_COMMAND_PAYLOAD_TYPES,
+              description: "Semantic payload types this command can consume via intents/v1 (text/plain, text/markdown, url, file, files, image, json, or json/<schema>)",
+            },
+            produces: {
+              ...list({ type: "string", pattern: SEMANTIC_PAYLOAD_PATTERN }),
+              maxItems: MAX_COMMAND_PAYLOAD_TYPES,
+              description: "Semantic payload types this command produces when executed",
             },
           },
         },

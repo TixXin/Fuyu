@@ -4,7 +4,8 @@ type Json = null | boolean | number | string | readonly Json[] | { readonly [key
 
 export type ActionKind = "market" | "local";
 export type RiskLevel = "none" | "low" | "medium" | "high";
-export type ActionInput = "none" | "text";
+export type ActionInput = "none" | "text" | "url" | "file" | "files" | "image" | "json";
+export type BranchConditionKey = "contains" | "equals" | "matches" | "kind" | "exists" | "notEmpty";
 export type ActionSurface = "clipboard" | "selection" | "search" | "island" | "hotkey";
 export type ActionMatch = "url" | "email" | "number" | "path" | "json" | "timestamp" | { readonly regex: string };
 export type TemplateFilter = "url" | "json" | "trim" | "lower" | "upper" | "first-line" | "truncate";
@@ -66,7 +67,7 @@ export type HttpStep = StepBase & {
   readonly timeoutMs?: number;
 };
 export type AiStep = StepBase & { readonly type: "ai"; readonly text: string } & ({ readonly task: AiTask; readonly prompt?: never } | { readonly prompt: string; readonly task?: never });
-export type CommandStep = StepBase & { readonly type: "command"; readonly plugin: string; readonly command: string; readonly args?: Json };
+export type CommandStep = StepBase & { readonly type: "command"; readonly plugin: string; readonly command: string; readonly args?: Json; readonly inputFrom?: string };
 export type RunStep = StepBase & {
   readonly type: "run";
   readonly program: string;
@@ -75,11 +76,47 @@ export type RunStep = StepBase & {
   readonly stdin?: string;
   readonly timeoutMs?: number;
 };
-export type ActionStep = TransformStep | ShowStep | CopyStep | PasteStep | OpenUrlStep | TodoStep | NoteStep | HttpStep | AiStep | CommandStep | RunStep;
+export type BranchWhen = {
+  readonly from?: string;
+  readonly contains?: string;
+  readonly equals?: string | number | boolean | null;
+  readonly matches?: string;
+  readonly kind?: string;
+  readonly exists?: boolean;
+  readonly notEmpty?: boolean;
+};
+export type BranchStep = StepBase & {
+  readonly type: "branch";
+  readonly when: BranchWhen;
+  readonly then: readonly ActionStep[];
+  readonly else?: readonly ActionStep[];
+};
+export type ServiceStep = StepBase & {
+  readonly type: "service";
+  readonly service: string;
+  readonly method: string;
+  readonly params?: Json;
+  readonly inputFrom?: string;
+  readonly pick?: string;
+  readonly timeoutMs?: number;
+};
+export type IntentStep = StepBase & {
+  readonly type: "intent";
+  readonly payloadType?: string;
+  readonly plugin?: string;
+  readonly command?: string;
+  readonly inputFrom?: string;
+  readonly text?: string;
+  readonly url?: string;
+  readonly path?: string;
+  readonly paths?: readonly string[];
+  readonly data?: Json;
+};
+export type ActionStep = TransformStep | ShowStep | CopyStep | PasteStep | OpenUrlStep | TodoStep | NoteStep | HttpStep | AiStep | CommandStep | RunStep | BranchStep | ServiceStep | IntentStep;
 export type StepType = ActionStep["type"];
 
 export type ActionDocument = {
-  readonly format: 1;
+  readonly format: 1 | 2;
   readonly id: string;
   readonly version?: string;
   readonly title: LocalText;
@@ -106,6 +143,7 @@ export type ActionSummary = {
   readonly surfaces: readonly ActionSurface[];
   readonly domains: readonly string[];
   readonly plugins: readonly string[];
+  readonly services?: readonly string[];
   readonly ai: boolean;
   readonly commands: readonly ActionCommand[];
   readonly secrets: readonly string[];
@@ -132,6 +170,8 @@ export type TemplateValues = {
 export type UrlTarget = { readonly scheme: string; readonly host: string | null; readonly error?: never } | { readonly error: string; readonly scheme?: never; readonly host?: never };
 
 export declare const ACTION_FORMAT: 1;
+export declare const ACTION_FORMAT_V2: 2;
+export declare const ACTION_FORMATS: readonly (1 | 2)[];
 export declare const ACTION_SUFFIX: ".fuyu-action.json";
 export declare const MAX_ACTION_BYTES: number;
 export declare const MAX_STEPS: number;
@@ -140,7 +180,13 @@ export declare const MAX_ACTION_KEYWORDS: number;
 export declare const MAX_REGEX: number;
 export declare const MAX_HTTP_TIMEOUT_MS: number;
 export declare const MAX_RUN_TIMEOUT_MS: number;
+export declare const MAX_BRANCH_DEPTH: number;
+export declare const MAX_INTENT_PATHS: number;
+export declare const TYPED_VALUE_TAG: "__fuyuTypedValue";
+export declare const V1_INPUTS: readonly ("none" | "text")[];
 export declare const INPUTS: readonly ActionInput[];
+export declare const BRANCH_CONDITIONS: readonly BranchConditionKey[];
+export declare const HIGH_RISK_SERVICES: readonly string[];
 export declare const MATCHES: readonly Exclude<ActionMatch, object>[];
 export declare const SURFACES: readonly ActionSurface[];
 export declare const PARAM_TYPES: readonly ActionParam["type"][];

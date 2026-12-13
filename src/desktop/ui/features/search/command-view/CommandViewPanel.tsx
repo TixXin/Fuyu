@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, RotateCw } from "lucide-react";
-import type { ViewAction } from "@fuyu/plugin-services";
+import { intentsV1, type IntentTarget, type Json, type ViewAction } from "@fuyu/plugin-services";
 import { useErrorText, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
+import { windowServices } from "../../plugin-kernel/services";
 import { openExternalUrl } from "../api.ts";
 import { ViewActionPanel } from "./ViewActionPanel";
 import { ViewConfirm } from "./ViewConfirm";
@@ -12,8 +13,10 @@ import { ViewGrid } from "./ViewGrid";
 import { ViewList } from "./ViewList";
 import type { useCommandView } from "./useCommandView.ts";
 import { viewKeyHandler } from "./viewKeys.ts";
-import { actionsOf, formValuesOf, groupsOf, hostFilters, isWebLink, missingField, primaryOf, rowsOf, textOf, type FormValue, type ViewLocale, type ViewRow } from "./viewModel.ts";
+import { actionsOf, formValuesOf, groupsOf, hostFilters, inferItemPayload, isWebLink, missingField, primaryOf, rowsOf, textOf, type FormValue, type ViewLocale, type ViewRow } from "./viewModel.ts";
 import "./CommandView.css";
+
+const intents = windowServices.get(intentsV1);
 
 type Props = {
   stack: ReturnType<typeof useCommandView>;
@@ -31,6 +34,7 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
   const view = level.view;
   const [selected, setSelected] = useState(0);
   const [panel, setPanel] = useState(false);
+  const [sendToTargets, setSendToTargets] = useState<IntentTarget[]>([]);
   const [confirming, setConfirming] = useState<{ action: ViewAction; row: ViewRow | null } | null>(null);
   const [forms, setForms] = useState<Record<number, Record<string, FormValue>>>({});
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -43,21 +47,67 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
   const current = rows.length > 0 ? Math.min(selected, rows.length - 1) : -1;
   const row = current >= 0 ? rows[current] : null;
   const actions = view ? actionsOf(view, row) : [];
+  const activePayload = useMemo(() => stack.pendingHandoff ?? inferItemPayload(view, row, locale), [stack.pendingHandoff, view, row, locale]);
   const values = view?.type === "form" ? (forms[level.key] ?? formValuesOf(view)) : {};
   const searchable = view?.type === "list" || view?.type === "grid";
 
   useEffect(() => {
     setSelected(0);
     setPanel(false);
+    setSendToTargets([]);
     setConfirming(null);
     setInvalid(null);
     (inputRef.current ?? rootRef.current)?.focus();
   }, [level.key]);
 
+  useEffect(() => {
+    if (stack.pendingHandoff) setPanel(true);
+  }, [stack.pendingHandoff]);
+
+  useEffect(() => {
+    if (!panel || !activePayload) {
+      setSendToTargets([]);
+      return;
+    }
+    let alive = true;
+    void intents
+      .find({ accepts: activePayload.type, excludePlugin: level.plugin })
+      .then((res) => {
+        if (alive) setSendToTargets(Array.isArray(res?.targets) ? res.targets : []);
+      })
+      .catch(() => {
+        if (alive) setSendToTargets([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [panel, activePayload, level.plugin]);
+
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const runSendTo = (target: IntentTarget) => {
+    setPanel(false);
+    const payload = activePayload;
+    stack.clearHandoff();
+    if (!payload) return;
+    void intents
+      .dispatch({ plugin: target.plugin, command: target.command, payload })
+      .then((res) => {
+        if (res?.open) {
+          stack.open({ plugin: res.open.plugin, command: res.open.command, args: res.open.args as unknown as Json });
+        } else if (typeof res?.output === "string" && res.output.trim() !== "") {
+          setMessage(res.output);
+        } else {
+          setMessage(t.view.sentTo(textOf(target.title, locale)));
+        }
+      })
+      .catch((error) => setMessage(t.failed(errorText(error))));
+    rootRef.current?.focus();
+  };
 
   const run = (action: ViewAction, target: ViewRow | null = row, confirmed = false) => {
     setPanel(false);
+    stack.clearHandoff();
     if (action.confirm && !confirmed) {
       setConfirming({ action, row: target });
       return;
@@ -176,7 +226,22 @@ export function CommandViewPanel({ stack, locale, message, setMessage }: Props) 
         <span className="search-view__hint-keys">{t.view.hint}</span>
         <span className="search-view__hint-actions">{t.view.actionsHint(`${MOD}K`)}</span>
       </p>
-      {panel && <ViewActionPanel actions={actions} plugin={level.plugin} locale={locale} mac={isMacOS} onRun={(action) => run(action)} onClose={() => { setPanel(false); rootRef.current?.focus(); }} />}
+      {panel && (
+        <ViewActionPanel
+          actions={stack.pendingHandoff ? [] : actions}
+          sendToTargets={sendToTargets}
+          plugin={level.plugin}
+          locale={locale}
+          mac={isMacOS}
+          onRun={(action) => run(action)}
+          onSendTo={runSendTo}
+          onClose={() => {
+            setPanel(false);
+            stack.clearHandoff();
+            rootRef.current?.focus();
+          }}
+        />
+      )}
       {confirming && <ViewConfirm action={confirming.action} locale={locale} onConfirm={() => run(confirming.action, confirming.row, true)} onCancel={() => { setConfirming(null); rootRef.current?.focus(); }} />}
     </div>
   );

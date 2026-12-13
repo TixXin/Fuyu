@@ -1,4 +1,4 @@
-type StepKey = "transform" | "show" | "copy" | "paste" | "openUrl" | "todo" | "note" | "http" | "ai" | "command" | "run";
+type StepKey = "transform" | "show" | "copy" | "paste" | "openUrl" | "todo" | "note" | "http" | "ai" | "command" | "run" | "branch" | "service" | "intent";
 type Risk = "none" | "low" | "medium" | "high";
 type Surface = "clipboard" | "selection" | "search" | "island" | "hotkey";
 type Template = "blank" | "search" | "format" | "ai" | "command";
@@ -319,7 +319,7 @@ export const zhCN: SettingsActionsText = {
   fieldKeywordHint: "例如 gh：在搜索里输入 gh tauri 时直接用 tauri",
   stepsTitle: "步骤",
   addStep: "加一步",
-  steps: { transform: "改文字", show: "在岛上显示", copy: "复制", paste: "粘贴", openUrl: "打开网址", todo: "加待办", note: "写进笔记", http: "发请求", ai: "问 AI", command: "调插件命令", run: "运行程序" },
+  steps: { transform: "改文字", show: "在岛上显示", copy: "复制", paste: "粘贴", openUrl: "打开网址", todo: "加待办", note: "写进笔记", http: "发请求", ai: "问 AI", command: "调插件命令", run: "运行程序", branch: "条件分支", service: "调插件服务", intent: "语义分发" },
   stepNumber: (n) => `第 ${n} 步`,
   stepName: "名字",
   stepNameHint: "可选，后面的步骤用它引用这一步的结果",
@@ -570,7 +570,7 @@ export const en: SettingsActionsText = {
   fieldKeywordHint: "Like gh: typing gh tauri in search runs it on tauri",
   stepsTitle: "Steps",
   addStep: "Add a step",
-  steps: { transform: "Change text", show: "Show on island", copy: "Copy", paste: "Paste", openUrl: "Open address", todo: "Add to-do", note: "Add to note", http: "Send request", ai: "Ask AI", command: "Plugin command", run: "Run program" },
+  steps: { transform: "Change text", show: "Show on island", copy: "Copy", paste: "Paste", openUrl: "Open address", todo: "Add to-do", note: "Add to note", http: "Send request", ai: "Ask AI", command: "Plugin command", run: "Run program", branch: "Condition branch", service: "Call service", intent: "Send via intent" },
   stepNumber: (n) => `Step ${n}`,
   stepName: "Name",
   stepNameHint: "Optional. Later steps use it to refer to this step's result",

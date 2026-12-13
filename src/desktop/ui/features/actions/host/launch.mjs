@@ -21,16 +21,28 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     if (runs.has(runId)) throw actionError("busy", `the run ${runId} is still going`);
     const surface = SURFACE_NAMES.has(options.surface) ? options.surface : "settings";
     const { doc, summary } = record;
-    const input = summary.input === "text" ? (typeof options.input === "string" ? options.input : "") : "";
+    const input =
+      summary.input === "none"
+        ? ""
+        : summary.input === "text"
+          ? typeof options.input === "string"
+            ? options.input
+            : ""
+          : options.payload !== undefined
+            ? options.payload
+            : options.input ?? "";
     const base = { runId, actionId: id, output: null, shown: [], ai: null, error: null };
     const notifyOnFailure = typeof options.notifyOnFailure === "boolean" ? options.notifyOnFailure : undefined;
     const finish = (result) => {
       emit({ runId, actionId: id, surface, state: result.state, result, ...(notifyOnFailure === undefined ? {} : { notifyOnFailure }) });
       return result;
     };
-    const waiting = (fields) => finish({ ...base, ...fields, ...(summary.input === "text" ? { input } : {}) });
+    const waiting = (fields) => finish({ ...base, ...fields, ...(summary.input !== "none" ? { input } : {}) });
     if (summary.input === "text" && input.trim() === "") {
       return finish({ ...base, state: "failed", error: { step: 0, type: "input", code: "no-input", message: "this action needs text, and there was none" } });
+    }
+    if (summary.input !== "none" && summary.input !== "text" && (input === "" || input === null || input === undefined)) {
+      return finish({ ...base, state: "failed", error: { step: 0, type: "input", code: "no-input", message: `this action needs ${summary.input} input, and there was none` } });
     }
     const saved = await state.read();
     const resolved = resolveParams(doc, options.params, saved.params[id]);
@@ -69,6 +81,7 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
         log: (entry) => log({ id, ...entry }),
         onStep: (step) => emit({ runId, actionId: id, surface, state: "running", step }),
         trace,
+        confirmed: Boolean(options.confirmed || !reason),
       });
       return finish({ ...base, ...result, ...(trace ? { trace } : {}) });
     } finally {

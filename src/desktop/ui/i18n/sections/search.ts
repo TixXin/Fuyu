@@ -55,6 +55,8 @@ export type SearchViewText = {
   actions: string;
   actionsHint: (key: string) => string;
   noActions: string;
+  sendTo: string;
+  sentTo: (title: string) => string;
   confirm: string;
   cancel: string;
   hint: string;
@@ -115,6 +117,8 @@ export const zhCN: SearchText = {
     actions: "动作",
     actionsHint: (key) => `${key} 动作`,
     noActions: "这里没有可用的动作",
+    sendTo: "发送到…",
+    sentTo: (title) => `已发送到「${title}」`,
     confirm: "确定",
     cancel: "取消",
     hint: "↑↓ 选择 · Enter 执行 · Esc 返回",
@@ -176,6 +180,8 @@ export const en: SearchText = {
     actions: "Actions",
     actionsHint: (key) => `${key} Actions`,
     noActions: "No actions here",
+    sendTo: "Send to…",
+    sentTo: (title) => `Sent to “${title}”`,
     confirm: "Confirm",
     cancel: "Cancel",
     hint: "↑↓ to pick · Enter to run · Esc to go back",

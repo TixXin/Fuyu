@@ -1,11 +1,12 @@
 import { STEP_TYPES, type ActionProblem, type StepType } from "./validator.ts";
 
 export type DraftStep = { type: StepType; id?: string; [field: string]: unknown };
-export type DraftDoc = { format: 1; id: string; title: unknown; steps: DraftStep[]; [field: string]: unknown };
+export type DraftDoc = { format: 1 | 2; id: string; title: unknown; steps: DraftStep[]; [field: string]: unknown };
 export type DraftLocale = "zh-CN" | "en";
 
-export const OUTPUT_STEPS: ReadonlySet<StepType> = new Set<StepType>(["transform", "todo", "http", "ai", "command", "run"]);
-export const STEP_CHOICES: readonly StepType[] = STEP_TYPES;
+export const OUTPUT_STEPS: ReadonlySet<StepType> = new Set<StepType>(["transform", "todo", "http", "ai", "command", "run", "branch", "service", "intent"]);
+const FORM_STEPS: ReadonlySet<StepType> = new Set<StepType>(["transform", "show", "copy", "paste", "openUrl", "todo", "note", "http", "ai", "command", "run"]);
+export const STEP_CHOICES: readonly StepType[] = STEP_TYPES.filter((type) => FORM_STEPS.has(type));
 
 const ID_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,7 +37,8 @@ export function inputOf(doc: DraftDoc): "none" | "text" {
 export function toDraft(doc: Record<string, unknown>): DraftDoc {
   const copy = structuredClone(doc);
   const steps = Array.isArray(copy.steps) ? copy.steps.filter(isObject).map((step) => step as DraftStep) : [];
-  return { ...copy, format: 1, id: typeof copy.id === "string" ? copy.id : newLocalId(), title: copy.title ?? "", steps };
+  const format = copy.format === 2 ? 2 : 1;
+  return { ...copy, format, id: typeof copy.id === "string" ? copy.id : newLocalId(), title: copy.title ?? "", steps };
 }
 
 export function copyAsLocal(doc: DraftDoc, locale: DraftLocale, suffix: string, id: string = newLocalId()): DraftDoc {
@@ -73,6 +75,9 @@ export function defaultStep(type: StepType, doc: DraftDoc, index: number = doc.s
     case "ai": return { type, task: "summarize", text };
     case "command": return { type, plugin: "todos", command: "" };
     case "run": return { type, program: "", args: [] };
+    case "branch": return { type, when: { notEmpty: true }, then: [{ type: "show", text }] };
+    case "service": return { type, service: "todos/v1", method: "list" };
+    case "intent": return { type, payloadType: "text/plain", text };
   }
 }
 

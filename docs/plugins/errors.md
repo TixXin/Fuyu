@@ -187,6 +187,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 宿主代码给某条命令提供了视图（`ctx.commands.view("<命令 id>", …)`），`fuyu.commands` 里却没有这条命令，或者它没写 `mode: "view"`（告警）：快速面板不会打开这个视图。给命令加上 `mode: "view"`，或删掉这次调用。视图协议见 [命令的声明式视图](../architecture/plugins/command-views.md)。
 
+### `command-payload-type`
+
+`fuyu.commands[].accepts` 或 `fuyu.commands[].produces` 中包含了无效的语义载荷类型。只允许内核定义的 7 种基础类型（`text/plain`、`text/markdown`、`url`、`file`、`files`、`image`、`json`）或自定义结构化子类型 `json/<schema>`（如 `json/invoice-v1`，最多 8 项）。
+
 ### `binary-name`
 
 `fuyu.binaries` 里的名字不合规：要 1–32 个小写字母、数字或 `-`，字母开头，也不能和运行时同名（`python`）。`ctx.process.run` 就用这个名字。

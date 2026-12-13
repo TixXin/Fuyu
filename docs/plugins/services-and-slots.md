@@ -923,6 +923,19 @@ export function apply(ctx) {
    - 运行时可通过 `const dispose = ctx.extensions.contribute("alice.sinks/v1", { id, data, handler, command, order })` 注册（支持先贡献后定义，不满足 `schema` 时抛出 `bad-contribution`）；注册自动绑定 `caller.effect`，插件停用、卸载或崩溃时自动清理。受限宿主中的贡献者同样支持 `contribute` 与反向 RPC 回调，无需跨进程传递裸函数。
    - `ctx.extensions.list(pointName?)` 可查询已声明/已定义扩展点摘要或指定点的贡献列表。
 
+## 十五、语义载荷总线与跨插件分发（`intents/v1`）
+
+从 0.3.17-beta.6 起，插件可在 `fuyu.commands[]` 中声明 `accepts` 与 `produces`（支持 `text/plain`、`text/markdown`、`url`、`file`、`files`、`image`、`json` 及 `json/<schema>`，每项最多 8 个），通过 `intents/v1` 服务实现松耦合的跨插件数据流转，无需两两硬编码 `fuyu.requires`：
+
+| 方法 | 说明 |
+|---|---|
+| `find({ accepts?, query?, excludePlugin? })` | 扫描所有已启用（含 `dormant` 休眠态）插件中声明了兼容 `accepts` 的命令（兼容 `text/markdown` / `url` 降级到 `text/plain`、`file` 提升到 `files`、`json/<schema>` 匹配 `json`） |
+| `dispatch({ plugin, command, payload, confirm? })` | 校验目标命令兼容该载荷类型并对本地文件路径做安全检查（单次只读传递、拒绝系统敏感路径），通过 `commands/v1.run` 按需唤醒休眠插件执行；目标为 `mode: "view"` 命令时返回 `open: { plugin, command, args: { payload } }` 供壳层打开视图 |
+| `types()` | 返回内核支持的语义载荷类型清单与内联体积/路径上限 |
+
+- 命令视图（`command-view`）的 `CommandActionResult.push` 支持可选 `plugin` 跨插件打开其他已启用插件的 `mode: "view"` 命令，同时支持 `handoff: { payload, target? }` 发起语义分发。
+- 在命令视图的 `Ctrl/⌘+K` 动作面板中，若当前条目带有可推断或显式 `payload`，浮屿自动展示基于 `intents/v1.find` 的「发送到…」二级动作区。
+
 ---
 
 ## 各接口从哪版浮屿开始有
@@ -944,6 +957,6 @@ export function apply(ctx) {
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
-| 0.3.17-beta.6 | `capture/v1`、`computer-control/v1`、`drag/v1`、`input/v1`、`island.surface/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`ocr/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `extensions`、`keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
+| 0.3.17-beta.6 | `capture/v1`、`computer-control/v1`、`drag/v1`、`input/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`ocr/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | `tray-menu.card/v1` | `extensions`、`keys`、`process`、`storage`、`tray`、`uri`（`process`、`uri` 是实验接口） |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

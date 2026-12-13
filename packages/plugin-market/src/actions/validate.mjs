@@ -1,17 +1,20 @@
 import { PLATFORMS, isObject, isText, parseName } from "../fields.mjs";
 import { isValidRange, isValidVersion } from "../semver.mjs";
 import { checkBoolean, checkLocalText, checkRegex, createContext } from "./context.mjs";
-import { checkStep } from "./steps.mjs";
+import { checkStepList } from "./steps.mjs";
 import { NAME } from "./template.mjs";
 
 export const ACTION_FORMAT = 1;
+export const ACTION_FORMAT_V2 = 2;
+export const ACTION_FORMATS = Object.freeze([ACTION_FORMAT, ACTION_FORMAT_V2]);
 export const ACTION_SUFFIX = ".fuyu-action.json";
 export const MAX_STEPS = 20;
 export const MAX_PARAMS = 4;
 export const MAX_ACTION_KEYWORDS = 16;
 export const MAX_KEYWORD_LENGTH = 32;
 export const MAX_SELECT_OPTIONS = 32;
-export const INPUTS = Object.freeze(["none", "text"]);
+export const V1_INPUTS = Object.freeze(["none", "text"]);
+export const INPUTS = Object.freeze(["none", "text", "url", "file", "files", "image", "json"]);
 export const MATCHES = Object.freeze(["url", "email", "number", "path", "json", "timestamp"]);
 export const SURFACES = Object.freeze(["clipboard", "selection", "search", "island", "hotkey"]);
 export const PARAM_TYPES = Object.freeze(["text", "number", "select", "boolean"]);
@@ -29,20 +32,21 @@ export function actionKind(id) {
   return null;
 }
 
-export const inputOf = (doc) => (isObject(doc?.accepts) && doc.accepts.input === "text" ? "text" : "none");
+export const inputOf = (doc) => (isObject(doc?.accepts) && INPUTS.includes(doc.accepts.input) ? doc.accepts.input : "none");
 
 export function surfacesOf(doc) {
   if (Array.isArray(doc?.surfaces)) return [...doc.surfaces];
-  return inputOf(doc) === "text" ? ["selection", "clipboard", "search"] : ["search", "island"];
+  return inputOf(doc) !== "none" ? ["selection", "clipboard", "search"] : ["search", "island"];
 }
 
-function checkAccepts(context, accepts) {
+function checkAccepts(context, accepts, format) {
   if (!context.check(isObject(accepts), "accepts", 'must be an object like { "input": "text" }')) return;
   context.unknown(accepts, ["input", "match", "minLength", "maxLength"], "accepts");
-  if (!context.check(INPUTS.includes(accepts.input), "accepts.input", `must be one of ${INPUTS.join(", ")}`)) return;
-  const text = accepts.input === "text";
+  const allowed = format === ACTION_FORMAT_V2 ? INPUTS : V1_INPUTS;
+  if (!context.check(allowed.includes(accepts.input), "accepts.input", `must be one of ${allowed.join(", ")}`)) return;
+  const text = accepts.input === "text" || accepts.input === "url";
   for (const key of ["match", "minLength", "maxLength"]) {
-    if (accepts[key] !== undefined) context.check(text, `accepts.${key}`, 'only applies when input is "text"');
+    if (accepts[key] !== undefined) context.check(text, `accepts.${key}`, 'only applies when input is "text" or "url"');
   }
   if (!text) return;
   const match = accepts.match;
@@ -91,12 +95,12 @@ function checkSurfaces(context, surfaces, input) {
   if (!context.check(ok, "surfaces", `must list some of ${SURFACES.join(", ")}, each once`)) return;
   surfaces.forEach((surface, i) => {
     if (input === "none") context.check(!TEXT_ONLY_SURFACES.includes(surface), `surfaces[${i}]`, `${surface} gives the action text, but accepts.input is "none"`);
-    if (input === "text" && surface === "island") context.warn(`surfaces[${i}]`, "an island button gives no text, so {{input}} is empty there");
+    if (input !== "none" && input !== null && surface === "island") context.warn(`surfaces[${i}]`, "an island button gives no text, so {{input}} is empty there");
   });
 }
 
 function checkHeader(context, doc, kind) {
-  context.check(doc.format === ACTION_FORMAT, "format", `must be ${ACTION_FORMAT}`);
+  context.check(ACTION_FORMATS.includes(doc.format), "format", `must be ${ACTION_FORMATS.join(" or ")}`);
   const market = kind === "market";
   if (market || doc.version !== undefined) context.check(isValidVersion(doc.version), "version", "must be a semver version");
   checkLocalText(context, doc.title, "title");
@@ -124,17 +128,7 @@ function checkHeader(context, doc, kind) {
 }
 
 function checkSteps(context, doc, scope) {
-  const steps = doc.steps;
-  if (!context.check(Array.isArray(steps) && steps.length >= 1 && steps.length <= MAX_STEPS, "steps", `must list 1 to ${MAX_STEPS} steps`)) return;
-  steps.forEach((step, i) => {
-    const path = `steps[${i}]`;
-    const spec = checkStep(context, scope, step, path);
-    const id = isObject(step) ? step.id : undefined;
-    if (id !== undefined && context.check(typeof id === "string" && NAME.test(id), `${path}.id`, "must be a letter then letters, digits, _ or -, at most 32")) {
-      if (context.check(!scope.steps.has(id), `${path}.id`, "is used by an earlier step")) scope.steps.set(id, spec ? spec.output : true);
-    }
-    if (spec?.output) scope.prev = true;
-  });
+  checkStepList(context, scope, doc.steps, "steps", 0, { count: 0, max: MAX_STEPS }, { required: true });
 }
 
 export function validateActionDocument(doc, options = {}) {
@@ -145,14 +139,15 @@ export function validateActionDocument(doc, options = {}) {
   context.check(kind !== null, "id", "must be @<github user>/<name> or local/<8 lowercase letters or digits>");
   if (options.kind !== undefined && kind !== null) context.check(kind === options.kind, "id", `must be a ${options.kind} action id`);
   checkHeader(context, doc, kind);
-  if (doc.accepts !== undefined) checkAccepts(context, doc.accepts);
+  if (doc.accepts !== undefined) checkAccepts(context, doc.accepts, doc.format);
   const input = inputOf(doc);
-  const inputKnown = doc.accepts === undefined || (isObject(doc.accepts) && INPUTS.includes(doc.accepts.input));
+  const allowedInputs = doc.format === ACTION_FORMAT_V2 ? INPUTS : V1_INPUTS;
+  const inputKnown = doc.accepts === undefined || (isObject(doc.accepts) && allowedInputs.includes(doc.accepts.input));
   const params = new Set();
   if (doc.params !== undefined && context.check(Array.isArray(doc.params) && doc.params.length <= MAX_PARAMS, "params", `must be a list of at most ${MAX_PARAMS}`)) {
     doc.params.forEach((param, i) => checkParam(context, param, `params[${i}]`, params));
   }
   if (doc.surfaces !== undefined) checkSurfaces(context, doc.surfaces, inputKnown ? input : null);
-  checkSteps(context, doc, { input: input === "text" || !inputKnown, params, steps: new Map(), prev: false });
+  checkSteps(context, doc, { format: doc.format, input: input !== "none" || !inputKnown, params, steps: new Map(), prev: false });
   return { kind, context };
 }

@@ -1,5 +1,18 @@
+import type { SemanticPayloadType } from "@fuyu/plugin-manifest";
 import type { SearchSourceIcon } from "./index.mjs";
 import type { Json } from "./services.mjs";
+
+/** Semantic payload attached to a view item or passed in `CommandActionResult.handoff`. */
+export interface ViewPayload {
+  type: SemanticPayloadType;
+  text?: string;
+  url?: string;
+  path?: string;
+  paths?: string[];
+  mime?: string;
+  data?: Json;
+  meta?: Json;
+}
 
 /** Text shown in a view: one string, or one per language (`{ "zh-CN": "…", en: "…" }`). */
 export type ViewText = string | { readonly "zh-CN"?: string; readonly en?: string };
@@ -77,6 +90,8 @@ export interface ViewListItem {
   actions?: ViewAction[];
   /** Shown at the right when the view sets `showDetail` and this row is selected. */
   detail?: ViewDetailContent;
+  /** Optional semantic payload exposed to the "Send to…" action menu (`intents/v1`). */
+  payload?: ViewPayload;
 }
 
 export interface ViewSection<Item> {
@@ -102,6 +117,8 @@ export interface ViewGridItem {
   content: ViewIcon | { readonly color: string };
   keywords?: string[];
   actions?: ViewAction[];
+  /** Optional semantic payload exposed to the "Send to…" action menu (`intents/v1`). */
+  payload?: ViewPayload;
 }
 
 export interface GridView {
@@ -124,6 +141,8 @@ export interface DetailView {
   markdown: string;
   metadata?: ViewMetadataEntry[];
   actions?: ViewAction[];
+  /** Optional semantic payload exposed to the "Send to…" action menu (`intents/v1`). */
+  payload?: ViewPayload;
 }
 
 export type ViewFormFieldType = "text" | "textarea" | "number" | "checkbox" | "select" | "date";
@@ -194,11 +213,14 @@ export interface CommandActionEvent {
 
 /**
  * What an action handler can return; every field is optional and they run in this order. `push` opens another
- * `view` command of this plugin, or a view given inline (8 levels at most); `pop` goes back one level, or `n`.
+ * `view` command of this plugin (or another enabled plugin when `plugin` is set), or a view given inline (8 levels at most);
+ * `handoff` dispatches a semantic payload to another plugin via `intents/v1`; `pop` goes back one level, or `n`.
  */
 export interface CommandActionResult {
-  /** With `{ view }`, `viewId` is filled in by Fuyu when it passes the result to the island; plugins leave it out. */
-  push?: { command: string; args?: Json } | { view: CommandView; viewId?: string };
+  /** With `{ view }`, `viewId` is filled in by Fuyu when it passes the result to the island; plugins leave it out. Set `plugin` to push another plugin's `mode: "view"` command. */
+  push?: { plugin?: string; command: string; args?: Json } | { view: CommandView; viewId?: string };
+  /** Hand off a semantic payload to another compatible plugin (`target` runs immediately; omit `target` to open the "Send to…" picker). */
+  handoff?: { payload: ViewPayload; target?: { plugin: string; command: string } };
   pop?: true | number;
   replace?: CommandView;
   copy?: string;

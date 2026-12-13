@@ -38,8 +38,10 @@ test("a local action may leave those out and use a plain title", () => {
   assert.deepEqual(errorPaths(localAction({ version: "next" })), ["version"]);
 });
 
-test("format must be 1, and the document must be an object", () => {
-  assert.deepEqual(errorPaths(localAction({ format: 2 })), ["format"]);
+test("format must be 1 or 2, and the document must be an object", () => {
+  assert.deepEqual(errorPaths(localAction({ format: 1 })), []);
+  assert.deepEqual(errorPaths(localAction({ format: 2 })), []);
+  assert.deepEqual(errorPaths(localAction({ format: 3 })), ["format"]);
   assert.deepEqual(errorPaths(omit(localAction(), "format")), ["format"]);
   assert.deepEqual(errorPaths([]), [""]);
   assert.deepEqual(errorPaths(null), [""]);
@@ -77,6 +79,15 @@ test("accepts: input is none or text, and match and lengths only go with text", 
   assert.deepEqual(errorPaths(localAction({ accepts: { input: "text", minLength: -1, maxLength: 0 } })), ["accepts.minLength", "accepts.maxLength"]);
   const none = localAction({ accepts: { input: "none", match: "url", minLength: 1 }, steps: [{ type: "show", text: "hi" }] });
   assert.deepEqual(errorPaths(none), ["accepts.match", "accepts.minLength"]);
+});
+
+test("format 2 accepts semantic payload inputs (url, file, files, image, json)", () => {
+  for (const input of ["none", "text", "url", "file", "files", "image", "json"]) {
+    const steps = input === "none" ? [{ type: "show", text: "hi" }] : [{ type: "copy", text: "{{input}}" }];
+    assert.deepEqual(errorPaths(localAction({ format: 2, accepts: { input }, steps })), [], input);
+  }
+  assert.deepEqual(errorPaths(localAction({ format: 2, accepts: { input: "image", minLength: 1 } })), ["accepts.minLength"]);
+  assert.deepEqual(errorPaths(localAction({ format: 2, accepts: { input: "audio" } })), ["accepts.input"]);
 });
 
 test("a match regex is at most 200 characters and must compile", () => {

@@ -360,6 +360,26 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "accepts": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:text/plain|text/markdown|url|file|files|image|json|json/[a-z][a-z0-9._-]{0,63})$"
+                },
+                "uniqueItems": true,
+                "maxItems": 8,
+                "description": "Semantic payload types this command can consume via intents/v1 (text/plain, text/markdown, url, file, files, image, json, or json/<schema>)"
+              },
+              "produces": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:text/plain|text/markdown|url|file|files|image|json|json/[a-z][a-z0-9._-]{0,63})$"
+                },
+                "uniqueItems": true,
+                "maxItems": 8,
+                "description": "Semantic payload types this command produces when executed"
               }
             }
           }

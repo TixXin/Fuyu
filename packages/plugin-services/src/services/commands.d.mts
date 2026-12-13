@@ -30,6 +30,7 @@ export {
   type ViewIcon,
   type ViewListItem,
   type ViewMetadataEntry,
+  type ViewPayload,
   type ViewSearchBar,
   type ViewSection,
   type ViewText,

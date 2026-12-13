@@ -1,4 +1,5 @@
 import { COMMAND_VIEW_LIMITS as LIMITS } from "../command-views.mjs";
+import { intentsDef, sanitizeTypedPayload } from "../app/intents.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
 import { entryOf } from "./owner.mjs";
@@ -175,6 +176,32 @@ export class CommandViews {
       throw failed(error);
     }
     const result = checkActionResult(raw);
+    if (result.push && "command" in result.push && result.push.plugin && result.push.plugin !== plugin) {
+      const target = this.commands.rawItems().find((item) => item.pluginId === result.push.plugin && item.id === result.push.command && item.active);
+      if (!target) {
+        throw serviceError("not-found", `command ${result.push.command} of plugin ${result.push.plugin} is not available`, { plugin: result.push.plugin, command: result.push.command });
+      }
+      if (target.mode !== "view") {
+        throw serviceError("not-view", `command ${result.push.command} of plugin ${result.push.plugin} is not a view command`, { plugin: result.push.plugin, command: result.push.command });
+      }
+    }
+    if (result.handoff) {
+      if (result.handoff.target) {
+        const intents = this.commands.ctx?.services?.get(intentsDef);
+        if (!intents) throw serviceError("failed", "intents/v1 is not available");
+        const dispatched = await intents.dispatch({
+          plugin: result.handoff.target.plugin,
+          command: result.handoff.target.command,
+          payload: result.handoff.payload,
+        });
+        if (dispatched?.open) {
+          result.push = { plugin: dispatched.open.plugin, command: dispatched.open.command, args: dispatched.open.args };
+        }
+        delete result.handoff;
+      } else {
+        result.handoff.payload = sanitizeTypedPayload(result.handoff.payload);
+      }
+    }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
     if (result.push?.view) {
       const viewId = this.newId();

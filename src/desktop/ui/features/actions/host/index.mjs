@@ -1,4 +1,4 @@
-import { actionsV1, aiV1, clipboardV1, commandsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
+import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
 import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
@@ -33,10 +33,15 @@ export function apply(ctx) {
     translator: ctx.services.get(translatorV1),
     ai: ctx.services.get(aiV1),
     commands: ctx.services.get(commandsV1),
+    intents: ctx.services.get(intentsV1),
   };
   const secrets = createActionSecrets(ctx.services.get(secretsV1));
   const steps = createSteps({
     services,
+    callService: (serviceName, method, params, options) => {
+      const def = defineService(serviceName, { methods: { [method]: true } });
+      return ctx.services.get(def)[method](params, options);
+    },
     fetch: (input, init) => ctx.http.fetch(input, init),
     http: httpRequest,
     openUrl: (url) => openExternal(url),

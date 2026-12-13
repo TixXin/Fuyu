@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { COMMAND_VIEW_LIMITS, commandsV1, type CommandActionResult, type CommandView, type Json, type ViewText } from "@fuyu/plugin-services";
+import { COMMAND_VIEW_LIMITS, commandsV1, type CommandActionResult, type CommandView, type Json, type TypedPayload, type ViewText } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { mergeViewPatch, type FormValue, type ViewLocale } from "./viewModel.ts";
 
@@ -33,6 +33,7 @@ const commands = windowServices.get(commandsV1);
 
 export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMessage, tooDeep }: Options) {
   const [levels, setLevels] = useState<ViewLevel[]>([]);
+  const [pendingHandoff, setPendingHandoff] = useState<TypedPayload | null>(null);
   const latest = useRef<ViewLevel[]>([]);
   const nextKey = useRef(0);
   const seq = useRef(new Map<number, number>());
@@ -99,10 +100,11 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
 
   const apply = useCallback(
     (level: ViewLevel, result: CommandActionResult & { push?: { viewId?: string } }) => {
-      if (result.push && "command" in result.push) open({ plugin: level.plugin, command: result.push.command, args: result.push.args });
+      if (result.push && "command" in result.push) open({ plugin: result.push.plugin ?? level.plugin, command: result.push.command, args: result.push.args });
       else if (result.push && "view" in result.push) {
         push({ plugin: level.plugin, command: level.command, args: level.args, viewId: result.push.viewId ?? null, view: result.push.view, query: "", loading: false, error: null });
       }
+      if (result.handoff?.payload) setPendingHandoff(result.handoff.payload);
       if (result.pop) pop(result.pop === true ? 1 : result.pop);
       if (result.replace) patchLevel(level.key, { view: result.replace });
       if (result.copy) onCopy(result.copy);
@@ -146,5 +148,7 @@ export function useCommandView({ locale, onExit, onClose, onCopy, onPage, onMess
     for (const level of latest.current) if (level.viewId) void commands.closeView({ viewId: level.viewId }).catch(() => undefined);
   }, []);
 
-  return { levels, top: levels[levels.length - 1] ?? null, open, pop, act, load, setQuery, reset };
+  const clearHandoff = useCallback(() => setPendingHandoff(null), []);
+
+  return { levels, top: levels[levels.length - 1] ?? null, open, pop, act, load, setQuery, reset, pendingHandoff, clearHandoff };
 }

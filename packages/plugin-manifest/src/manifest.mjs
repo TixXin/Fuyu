@@ -3,10 +3,11 @@ import { checkBinaries, checkRuntimes } from "./binaries.mjs";
 import { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS, checkCommands } from "./commands.mjs";
 import { checkContributes, checkExtensionPoints } from "./extensions.mjs";
 import { checkFileHandlers } from "./fileHandlers.mjs";
+import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_TYPES, isSemanticPayloadType, payloadBaseType, semanticPayloadCompatible, semanticPayloadMatches } from "./intents.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
 
-export { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS };
+export { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_PAYLOAD_TYPES, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS, SEMANTIC_PAYLOAD_TYPES, isSemanticPayloadType, payloadBaseType, semanticPayloadCompatible, semanticPayloadMatches };
 
 export const DEFAULT_APP_KEY = "fuyu";
 export const DEFAULT_OFFICIAL_SCOPE = "fuyu";

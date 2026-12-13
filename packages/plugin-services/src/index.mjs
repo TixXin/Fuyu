@@ -15,6 +15,7 @@ import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
 import { DRAG_MAX_PATHS, dragV1 } from "./services/drag.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
+import { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, SEMANTIC_PAYLOAD_TYPES, intentsV1 } from "./services/intents.mjs";
 import {
   ISLAND_SURFACE_ACTION_ICONS,
   ISLAND_SURFACE_DEBOUNCE_MS,
@@ -93,6 +94,10 @@ export {
   dragV1,
   DRAG_MAX_PATHS,
   inputV1,
+  intentsV1,
+  INTENTS_MAX_INLINE_BYTES,
+  INTENTS_MAX_PATHS,
+  SEMANTIC_PAYLOAD_TYPES,
   islandSurfaceV1,
   ISLAND_SURFACE_ACTION_ICONS,
   ISLAND_SURFACE_DEBOUNCE_MS,
@@ -187,6 +192,7 @@ export const SERVICES = Object.freeze([
   fuyuWeatherV1.name,
   fuyuWorldClockV1.name,
   inputV1.name,
+  intentsV1.name,
   islandSurfaceV1.name,
   lyricsV1.name,
   mcpClientV1.name,

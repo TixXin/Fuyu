@@ -2,6 +2,7 @@ export * from "./activation.mjs";
 export * from "./binaries.mjs";
 export * from "./extensions.mjs";
 export * from "./fileHandlers.mjs";
+export * from "./intents.mjs";
 export * from "./manifest.mjs";
 export * from "./names.mjs";
 export * from "./package.mjs";

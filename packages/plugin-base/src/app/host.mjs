@@ -1,5 +1,6 @@
 import { PluginActivities } from "./activities.mjs";
 import { PluginExtensions } from "./extensions.mjs";
+import { PluginIntents } from "./intents.mjs";
 import { IslandControl } from "./island.mjs";
 import { IslandSurface } from "./islandSurface.mjs";
 import { PluginMcpTools } from "./mcp-tools.mjs";
@@ -10,6 +11,7 @@ import { PluginUriRouter } from "./uri.mjs";
 
 export { ACTIVITY_PRESSED } from "./activities.mjs";
 export { EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, PluginExtensions, REMOTE_CALLBACK_PREFIX } from "./extensions.mjs";
+export { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, INTENTS_SERVICE_NAME, PluginIntents, checkSafePayloadFile, intentsDef, sanitizeTypedPayload } from "./intents.mjs";
 export { MCP_TOOL_CALL, MCP_TOOLS_LIST } from "./mcp-tools.mjs";
 export { ISLAND_NOTICE_TIMEOUT_MS, ISLAND_REQUEST_EVENT, ISLAND_TIMEOUT_MS, ISLAND_WINDOW } from "./island.mjs";
 export {
@@ -29,6 +31,7 @@ export const APP_HOST_EXTENSIONS = Object.freeze([
   Object.freeze({ name: "islandSurface", create: ({ services }) => new IslandSurface({ services }) }),
   Object.freeze({ name: "pluginActivities", create: ({ usage }) => new PluginActivities({ usage }) }),
   Object.freeze({ name: "pluginExtensions", create: ({ services, usage, activation }) => new PluginExtensions({ services, usage, activation }) }),
+  Object.freeze({ name: "pluginIntents", create: ({ services }) => new PluginIntents({ services }) }),
   Object.freeze({ name: "pluginMcpTools", create: ({ usage }) => new PluginMcpTools({ usage }) }),
   Object.freeze({ name: "pluginTrayCards", create: ({ usage }) => new PluginTrayCards({ usage }) }),
   Object.freeze({ name: "pluginUris", create: ({ activation }) => new PluginUriRouter({ activation }) }),

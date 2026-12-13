@@ -38,6 +38,18 @@ const valid = {
     { type: "run", program: "git", args: ["pull"], cwd: "/Users/me/site" },
     { type: "run", program: "C:\\Tools\\open.exe", args: ["--path", "{{input}}"], stdin: "{{prev}}", timeoutMs: 60000 },
   ],
+  branch: [
+    { type: "branch", when: { contains: "err" }, then: [{ type: "show", text: "failed" }], else: [{ type: "copy", text: "{{prev}}" }] },
+    { type: "branch", when: { from: "steps.src", kind: "json", notEmpty: true }, then: [{ type: "copy", text: "{{steps.src}}" }] },
+  ],
+  service: [
+    { type: "service", service: "todos/v1", method: "list", params: { limit: 10 }, pick: "items" },
+    { type: "service", service: "alice.notes/v1", method: "save", inputFrom: "prev", timeoutMs: 5000 },
+  ],
+  intent: [
+    { type: "intent", payloadType: "text/markdown", text: "{{prev}}", plugin: "@bob/notes", command: "save" },
+    { type: "intent", inputFrom: "prev" },
+  ],
 };
 
 const invalid = {
@@ -112,6 +124,46 @@ const invalid = {
     [{ type: "run", program: "git", args: [], timeoutMs: 60001 }, ["steps[1].timeoutMs"]],
     [{ type: "run", program: "", args: [] }, ["steps[1].program"]],
   ],
+  branch: [
+    [{ type: "branch", when: {}, then: [{ type: "show", text: "x" }] }, ["steps[1].when"]],
+    [{ type: "branch", when: { contains: "a" }, then: [] }, ["steps[1].then"]],
+    [{ type: "branch", when: { kind: "video/mp4" }, then: [{ type: "show", text: "x" }] }, ["steps[1].when.kind"]],
+    [{ type: "branch", when: { from: "steps.missing", exists: true }, then: [{ type: "show", text: "x" }] }, ["steps[1].when.from"]],
+    [
+      {
+        type: "branch",
+        when: { notEmpty: true },
+        then: [
+          {
+            type: "branch",
+            when: { notEmpty: true },
+            then: [
+              {
+                type: "branch",
+                when: { notEmpty: true },
+                then: [{ type: "branch", when: { notEmpty: true }, then: [{ type: "show", text: "too deep" }] }],
+              },
+            ],
+          },
+        ],
+      },
+      ["steps[1].then[0].then[0].then[0]"],
+    ],
+  ],
+  service: [
+    [{ type: "service", service: "NotAService", method: "list" }, ["steps[1].service"]],
+    [{ type: "service", service: "todos/v1", method: "BadMethod" }, ["steps[1].method"]],
+    [{ type: "service", service: "{{input}}", method: "list" }, ["steps[1].service"]],
+    [{ type: "service", service: "todos/v1", method: "list", inputFrom: "steps.nope" }, ["steps[1].inputFrom"]],
+    [{ type: "service", service: "todos/v1", method: "list", timeoutMs: 30001 }, ["steps[1].timeoutMs"]],
+  ],
+  intent: [
+    [{ type: "intent" }, ["steps[1].payloadType"]],
+    [{ type: "intent", payloadType: "video/mp4" }, ["steps[1].payloadType"]],
+    [{ type: "intent", payloadType: "text/plain", plugin: "actions", command: "run" }, ["steps[1].plugin"]],
+    [{ type: "intent", payloadType: "text/plain", plugin: "@bob/notes" }, ["steps[1].command"]],
+    [{ type: "intent", payloadType: "files", paths: [] }, ["steps[1].paths"]],
+  ],
 };
 
 const lang = { params: [{ id: "lang", label: "Language", type: "select", options: ["en", "ja"] }] };
@@ -119,7 +171,7 @@ const lang = { params: [{ id: "lang", label: "Language", type: "select", options
 test("every step type has valid and invalid examples here", () => {
   assert.deepEqual(Object.keys(valid).sort(), [...STEP_TYPES].sort());
   assert.deepEqual(Object.keys(invalid).sort(), [...STEP_TYPES].sort());
-  assert.equal(STEP_TYPES.length, 11);
+  assert.equal(STEP_TYPES.length, 14);
 });
 
 for (const type of STEP_TYPES) {

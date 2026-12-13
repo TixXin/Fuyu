@@ -39,6 +39,18 @@ export function stepSentences(step, { carries, host, line, secrets }) {
       ];
     case "run":
       return [say(`会在你的电脑上运行：${line}`, `Runs on your computer: ${line}`)];
+    case "service":
+      return [
+        carries
+          ? say(`会把你的数据交给服务 ${step.service} 的 ${step.method}`, `Passes your data to ${step.method} on service ${step.service}`)
+          : say(`会调用服务 ${step.service} 的 ${step.method}`, `Calls ${step.method} on service ${step.service}`),
+      ];
+    case "intent":
+      return [
+        step.plugin && step.command
+          ? say(`会把数据分发给插件 ${step.plugin} 的命令 ${step.command}`, `Dispatches data to command ${step.command} of plugin ${step.plugin}`)
+          : say("会通过语义总线把数据分发给兼容插件", "Dispatches data through the semantic intent bus to a compatible plugin"),
+      ];
     default:
       return [];
   }

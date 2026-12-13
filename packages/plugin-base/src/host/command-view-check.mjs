@@ -1,3 +1,4 @@
+import { isSemanticPayloadType } from "@fuyu/plugin-manifest";
 import {
   COMMAND_VIEW_LIMITS as LIMITS,
   COMMAND_VIEW_TYPES,
@@ -124,6 +125,20 @@ function markdown(value, path, required = false) {
   if (value.length > LIMITS.markdown) bad(path, `is longer than ${LIMITS.markdown} characters`);
 }
 
+function payload(value, path, required = false) {
+  if (value === undefined && !required) return null;
+  const item = object(value, path);
+  if (!isSemanticPayloadType(item.type)) bad(`${path}.type`, "must be a valid semantic payload type");
+  if (item.text !== undefined && typeof item.text !== "string") bad(`${path}.text`, "must be a string");
+  if (item.url !== undefined && (typeof item.url !== "string" || !httpUrl(item.url))) bad(`${path}.url`, "must be an http or https link");
+  if (item.path !== undefined) string(item.path, `${path}.path`, true);
+  if (item.paths !== undefined) {
+    for (const [index, entry] of list(item.paths, `${path}.paths`, LIMITS.items, true).entries()) string(entry, `${path}.paths[${index}]`, true);
+  }
+  if (item.mime !== undefined) string(item.mime, `${path}.mime`, true);
+  return item;
+}
+
 function listItem(item, at) {
   text(item.subtitle, `${at}.subtitle`);
   icon(item.icon, `${at}.icon`);
@@ -140,11 +155,13 @@ function listItem(item, at) {
     markdown(item.detail.markdown, `${at}.detail.markdown`);
     metadata(item.detail.metadata, `${at}.detail.metadata`);
   }
+  payload(item.payload, `${at}.payload`);
 }
 
 function gridItem(item, at) {
   text(item.title, `${at}.title`);
   text(item.subtitle, `${at}.subtitle`);
+  payload(item.payload, `${at}.payload`);
   if (isObject(item.content) && typeof item.content.color === "string" && item.content.color !== "") return;
   icon(item.content, `${at}.content`, true);
 }
@@ -236,6 +253,7 @@ function byType(view, path) {
     markdown(view.markdown, `${path}.markdown`, true);
     metadata(view.metadata, `${path}.metadata`);
     actions(view.actions, `${path}.actions`);
+    payload(view.payload, `${path}.payload`);
   } else {
     form(view, path);
     actions(view.actions, `${path}.actions`);
@@ -292,9 +310,27 @@ export function checkActionResult(value) {
     const push = object(result.push, "result.push");
     if (push.view !== undefined) clean.push = { view: checkView(push.view, "result.push.view") };
     else {
+      string(push.plugin, "result.push.plugin", false);
+      if (push.plugin !== undefined && push.plugin === "") bad("result.push.plugin", "must be a non-empty string");
       string(push.command, "result.push.command", true);
-      clean.push = push.args === undefined ? { command: push.command } : { command: push.command, args: push.args };
+      clean.push = {
+        ...(push.plugin === undefined ? {} : { plugin: push.plugin }),
+        command: push.command,
+        ...(push.args === undefined ? {} : { args: push.args }),
+      };
     }
+  }
+  if (result.handoff !== undefined) {
+    const handoff = object(result.handoff, "result.handoff");
+    const cleanPayload = payload(handoff.payload, "result.handoff.payload", true);
+    let target;
+    if (handoff.target !== undefined) {
+      const rawTarget = object(handoff.target, "result.handoff.target");
+      string(rawTarget.plugin, "result.handoff.target.plugin", true);
+      string(rawTarget.command, "result.handoff.target.command", true);
+      target = { plugin: rawTarget.plugin, command: rawTarget.command };
+    }
+    clean.handoff = target ? { payload: cleanPayload, target } : { payload: cleanPayload };
   }
   if (result.pop !== undefined) {
     if (result.pop !== true && !(Number.isSafeInteger(result.pop) && result.pop > 0)) bad("result.pop", "must be true or a positive whole number");

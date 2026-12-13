@@ -1,6 +1,7 @@
 import type { PluginBinary, PluginRuntimes } from "./binaries.mjs";
 import type { PluginExtensionPoint } from "./extensions.mjs";
 import type { FileHandler } from "./fileHandlers.mjs";
+import type { SemanticPayloadType } from "./intents.mjs";
 
 export type LocalizedText = Record<string, string>;
 
@@ -97,6 +98,10 @@ export interface PluginCommand {
   captureSelection?: boolean;
   /** Conditions under which this command's global keybinding fires. */
   when?: PluginCommandWhen;
+  /** Semantic payload types this command can consume via `intents/v1` (at most 8). */
+  accepts?: SemanticPayloadType[];
+  /** Semantic payload types this command produces when executed (at most 8). */
+  produces?: SemanticPayloadType[];
 }
 
 export type PluginCommandMode = "run" | "view";
