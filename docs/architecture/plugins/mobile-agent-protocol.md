@@ -33,6 +33,14 @@
 
 Codex 的命令、改文件事件和调用之间没有共用的编号，只在同一时间只有一个调用在跑时才配上；几个调用并行时宁可不给。其他代理（Antigravity、DeepSeek、WorkBuddy、Cursor）的记录里没有这些信息，不给。
 
+## 往前翻历史：`transcript.tail` 的 `before`（E113.19.4）
+
+`transcript.tail` 多一个可选参数 `before`（只含数字的字符串，和 `cursor` 二选一，同时给报 `BAD_PARAMS`）：取 `seq` 比它小的最后 `limit` 条（升序），`hasMore` 表示再往前还有。`before: "1"` 或没有更早的就返回空页、`hasMore: false`。每条消息的 `seq` 是它在整份记录里的序号（从 1 起），翻页、新消息到来、文件变长都不会变，手机按 `id` 去重、按 `seq` 排序即可合并。
+
+- **能力判断**：`desktop.about` 多了 `features`（字符串数组）：有 `transcript.before` 才用 `before`，有 `transcript.stream` 才会收到 `transcript.stream`。老电脑没有 `features`，手机保持原来「加载更早」只能点一次的行为。手机桥连着老版浮屿时，`before` 被拒（`bad-params`）会退回不带 `before` 的最后一页，手机发现这一页里没有更早的消息就停下，不会循环。
+- **大文件**：超过 1 MB 的会话文件不再整份读进内存。电脑端把文件按约 256 KB 一块（以整行为界）建一份行数索引（每块有多少条消息，缓存在内存里，最多 6 个文件，文件变长只补新增部分），翻一页只读和解析要的那一两块。首次对一个大文件取记录要扫一遍建索引（最多 4 个短命线程并行数每块的条数，不留线程），之后每页只读几块。分块解析时，跨块的 Claude 工具耗时和 Codex 的模型、推理档标记可能缺（只影响显示的小标签）。
+- **回退**：没有 `uuid` 的消息 `id` 是 `claude-<seq>` 这种按整份记录序号编的，跨块也不重复。
+
 ## 取完整输出：`transcript.toolOutput`
 
 参数 `{ provider, sessionId, callId, maxBytes? }`，只读。返回 `{ provider, sessionId, callId, found, output, totalBytes, truncated }`。`toolResult.truncated` 为真时手机可以调它把整段取回来。手机桥按链路封顶：局域网 / Tailscale 最多 256 KB，中继最多 32 KB，手机要得再多也按这个给。电脑端从会话文件里按 `callId` 找最后一条结果，目前支持 Claude 和 Codex，找不到时 `found: false`。老版浮屿没有这个方法，调了会报错。
@@ -86,12 +94,13 @@ interface TranscriptStreamEvent {
 - **断线重连**：手机断线立即丢弃内存中的临时气泡（电脑端不持久化流缓冲）；重连后照常先 `transcript.tail` 追齐正式消息再 `transcript.subscribe`，若电脑端仍在流式生成，下一次推送用 `mode: "replace"` 带上当前累计脱敏文本即可恢复显示。
 - **无增量代理兜底**：未收到 `transcript.stream` 且会话 `light === "working"` 时，手机端用已有 `working` 状态、`turnStartedAt`（回退到本轮首条消息时间戳）和本轮最近一个工具调用计算并显示「正在做什么」（当前工具名与已用时间），不编造正文或耗时。
 
-### 电脑端待补改动清单（待 `agent_status` 迁入 `fuyu-kernel` 后实施）
+### 电脑端实现（E113.19.4）
 
-1. `agent_status/transcript/mod.rs`（迁入 `fuyu-kernel` 后对应路径）：新增 `TranscriptStream` 结构、`HOST_STREAM_EVENT = "agents.transcript.stream"`，以及带累计原文 `redact_secrets`、100 ms 节流和订阅过滤的推送入口。
-2. `agent_status/control/l1.rs`：`build_claude_resume_args` 增加 `--output-format stream-json --verbose --include-partial-messages`；`spawn_cli_command` 对 `ClaudeCli`（及后续确认可用的 `CodexCli --json`）改为 `Stdio::piped()`，起读取线程解析 `content_block_delta`（`text_delta` / `thinking_delta`）与结束事件，并在 `control/interrupt.rs` 中止子进程时发 `phase: "abort"`。
-3. `packages/plugin-services/src/services/agentsTranscript.d.mts` 与桌面 `agents` 宿主转发：在 `AgentsTranscriptEvents` 补 `stream` 事件并透传 `agents.transcript.stream`。
-4. `plugins/v3/official/mobile-bridge/src/handlers.ts`（`forwardEvents`）：监听 `services.transcript.on("stream", ...)`，按 `fanout.devicesFor` 过滤后发出 `transcript.stream`。
+- **哪条通道有增量**：只有手机经 `claude-cli` 通道发消息（`claude --resume <id> -p --output-format stream-json --verbose --include-partial-messages …`）才有；`codex-cli` 本机没查到逐字增量，这次不做，终端直连、GUI 会话同样退回「正在做什么」。命令行参数在本机 `claude 2.1.341` 的 `--help` 里核对过，和原来的 `--resume`、`-p`、`--permission-mode`、`--model`、`--effort` 同时使用没有冲突。
+- **读流**：子进程的 stdout 改成管道，由一条读线程（`fuyu-claude-stream`）按行读到进程结束，不留线程和句柄；没人订阅也照样读完丢掉，免得管道写满卡住子进程；单行超过 4 MB 的丢弃。stderr 仍然丢弃，成败仍按 120 ms 内的退出码判断，和以前一样。
+- **解析**：只认顶层（`parent_tool_use_id` 为空）的 `stream_event`：`message_start` 记 `messageId` 并清空缓冲，`content_block_delta` 的 `text_delta` / `thinking_delta` 追加，其余增量类型（`input_json_delta`、`signature_delta`）忽略；`result`（`is_error: false`）发 `done`，出错的 `result`、进程被杀（`control.interrupt`）或异常退出（流没有 `result` 就断了）发 `abort`。样本格式取自 Anthropic 流式响应事件（`message_start`、`content_block_delta`、`message_stop`）加上 Claude Agent SDK 文档里 `--include-partial-messages` 的 `stream_event` 外壳；没有为验证去真的调用模型，单测用手写的同形样本。
+- **推送**：只给订阅了这个 `(provider, sessionId)` 的手机推（订阅表在 `transcript/watch.rs`，订阅集合一变就换一个版本号，流发现版本变了就用 `mode: "replace"` 重发整段，晚订阅或重连的手机能追上）；每 100 ms 最多一次，遇到块结束、消息结束、`result` 立刻补发；累计原文脱敏后再发（完整的行脱敏一次后不再重算，只重算最后一行），前文被打码时发 `replace`；每包正文不超过 4 KB，按字符边界切；流缓冲每个字段最多 512 KB。
+- **接线**：Rust 事件 `agents.transcript.stream` → 桌面宿主 `agents.transcript/v1` 的 `stream` 事件 → 手机桥按 `fanout.devicesFor` 过滤后发 `transcript.stream`。类型见 `packages/plugin-services/src/services/agentsTranscript.d.mts`。
 
 ## 发消息：`control.sendPrompt` 和离线排队
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connection, errorCode } from "../../core/connection.ts";
-import { catchUp, lastSeq, mergeMessages, PAGE_LIMIT, type SyncTail, type TailRequest } from "../../core/transcriptSync.ts";
+import { catchUp, fetchEarlier, lastSeq, mergeMessages, PAGE_LIMIT, type SyncTail, type TailRequest } from "../../core/transcriptSync.ts";
 import type { Message } from "./MessageView.tsx";
 import { applyStreamEvent, isStreamEvent, reconcileStreamDraft, type StreamDraft } from "./transcriptStream.ts";
 
@@ -17,7 +17,7 @@ export type Transcript = {
   clearStreamDraft: () => void;
 };
 
-export function useTranscript(desktopId: string | null, provider: string, sessionId: string, online: boolean): Transcript {
+export function useTranscript(desktopId: string | null, provider: string, sessionId: string, online: boolean, pagedHistory = false): Transcript {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [olderExist, setOlderExist] = useState(false);
@@ -29,6 +29,7 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
   seen.current = messages;
   const draftRef = useRef<StreamDraft | null>(null);
   draftRef.current = streamDraft;
+  const sessionEpoch = useRef(0);
 
   const commitMessages = useCallback((incoming: Message[], reset = false) => {
     const next = mergeMessages(reset ? null : seen.current, incoming);
@@ -58,6 +59,8 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
   }, []);
 
   useEffect(() => {
+    sessionEpoch.current += 1;
+    setLoadingEarlier(false);
     setMessages(null);
     seen.current = null;
     setProblem(null);
@@ -119,8 +122,23 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
 
   const loadEarlier = useCallback(() => {
     const client = connection.rpcFor(desktopId);
-    if (!client || widened || loadingEarlier) return;
+    if (!client || loadingEarlier || (!pagedHistory && widened)) return;
     setLoadingEarlier(true);
+    if (pagedHistory) {
+      const epoch = sessionEpoch.current;
+      const request: TailRequest<Message> = (params) => client.request<SyncTail<Message>>("transcript.tail", params);
+      fetchEarlier(request, { provider, sessionId }, seen.current)
+        .then((page) => {
+          if (sessionEpoch.current !== epoch) return;
+          if (page.messages.length > 0) commitMessages(page.messages, false);
+          setOlderExist(page.hasMore);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (sessionEpoch.current === epoch) setLoadingEarlier(false);
+        });
+      return;
+    }
     client
       .request<SyncTail<Message>>("transcript.tail", { provider, sessionId, limit: PAGE_LIMIT })
       .then((tail) => {
@@ -129,7 +147,7 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
       })
       .catch(() => undefined)
       .finally(() => setLoadingEarlier(false));
-  }, [desktopId, provider, sessionId, widened, loadingEarlier, commitMessages]);
+  }, [desktopId, provider, sessionId, widened, loadingEarlier, pagedHistory, commitMessages]);
 
-  return { messages, problem, canLoadEarlier: olderExist && !widened, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft };
+  return { messages, problem, canLoadEarlier: pagedHistory ? olderExist : olderExist && !widened, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft };
 }

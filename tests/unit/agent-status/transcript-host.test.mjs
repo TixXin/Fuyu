@@ -78,6 +78,9 @@ test("normalizeTailParams validates provider, sessionId, limit, and cursor", () 
   assert.throws(() => normalizeTailParams({ provider: "claudeCode", sessionId: "ok", limit: 0 }), { code: "bad-params" });
   assert.throws(() => normalizeTailParams({ provider: "claudeCode", sessionId: "ok", limit: 201 }), { code: "bad-params" });
   assert.throws(() => normalizeTailParams({ provider: "claudeCode", sessionId: "ok", cursor: "abc" }), { code: "bad-params" });
+  assert.deepEqual(normalizeTailParams({ provider: "claudeCode", sessionId: "ok", before: "42" }), { provider: "claudeCode", sessionId: "ok", limit: null, cursor: null, before: "42" });
+  assert.throws(() => normalizeTailParams({ provider: "claudeCode", sessionId: "ok", before: "-1" }), { code: "bad-params" });
+  assert.throws(() => normalizeTailParams({ provider: "claudeCode", sessionId: "ok", before: "4", cursor: "2" }), { code: "bad-params" });
   assert.throws(() => normalizeSubscribeParams({ provider: "", sessionId: "ok" }), { code: "bad-params" });
   assert.throws(() => normalizeUnsubscribeParams({ provider: "codex", sessionId: "a/b" }), { code: "bad-params" });
 });
@@ -115,6 +118,20 @@ test("provideTranscriptService deduplicates multi-caller subscriptions, pauses w
 
   const cleanup = harness.effects[0]();
   await cleanup();
+  assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, []);
+});
+
+test("stream events from Rust reach service listeners and keep the watch alive on their own", async () => {
+  const harness = fakeCtx();
+  provideTranscriptService(harness.ctx);
+  const impl = harness.getImpl();
+  await impl.subscribe({ provider: "claudeCode", sessionId: "s1" }, { plugin: "@fuyu/a" });
+  harness.setInterest(["stream"]);
+  assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, [{ provider: "claudeCode", sessionId: "s1" }]);
+  harness.rustListeners.get("agents.transcript.stream")({ provider: "claudeCode", sessionId: "s1", streamId: "a", phase: "delta", seq: 1, text: "hi", mode: "replace" });
+  harness.rustListeners.get("agents.transcript.stream")("not an object");
+  assert.deepEqual(harness.emitted, [{ event: "stream", data: { provider: "claudeCode", sessionId: "s1", streamId: "a", phase: "delta", seq: 1, text: "hi", mode: "replace" } }]);
+  harness.setInterest([]);
   assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, []);
 });
 

@@ -9,15 +9,24 @@ use serde::{Deserialize, Serialize};
 use super::host::{local_and_remote, HostServiceError};
 
 mod locate;
+mod paging;
 mod parsers;
+mod stream;
 mod tool_detail;
 mod tool_output;
 mod watch;
 
+pub use stream::start_relay;
+#[cfg(test)]
+use stream::{run_relay, StreamRelay, TranscriptStreamEvent};
 pub use tool_detail::{ResultDetail, ToolEdit};
 pub use tool_output::{tool_output_in, ToolOutput};
 pub use watch::{on_connection_gone, set_subscriptions};
 
+#[cfg(test)]
+mod paging_tests;
+#[cfg(test)]
+mod stream_tests;
 #[cfg(test)]
 mod tests;
 
@@ -350,16 +359,15 @@ pub fn has_transcript(home_dir: &Path, agent_dir: &Path, provider: &str, session
     locate::valid_session_id(session_id) && locate::locate_transcript(home_dir, agent_dir, provider, session_id).is_some()
 }
 
-fn parse_located(located: &locate::LocatedTranscript) -> Option<Vec<TranscriptMessage>> {
-    let text = read_bounded_file(&located.path)?;
-    Some(match located.format {
-        locate::TranscriptFormat::ClaudeJsonl => parsers::parse_claude_jsonl(&text),
-        locate::TranscriptFormat::AntigravityJsonl => parsers::parse_antigravity_jsonl(&text),
-        locate::TranscriptFormat::CodexJsonl => parsers::parse_codex_jsonl(&text),
-        locate::TranscriptFormat::DshCheckpoint => parsers::parse_dsh_checkpoint(&text),
-        locate::TranscriptFormat::WorkbuddyJsonl => parsers::parse_workbuddy_jsonl(&text),
-        locate::TranscriptFormat::CursorJsonl => parsers::parse_cursor_jsonl(&text),
-    })
+fn parse_text(format: locate::TranscriptFormat, text: &str) -> Vec<TranscriptMessage> {
+    match format {
+        locate::TranscriptFormat::ClaudeJsonl => parsers::parse_claude_jsonl(text),
+        locate::TranscriptFormat::AntigravityJsonl => parsers::parse_antigravity_jsonl(text),
+        locate::TranscriptFormat::CodexJsonl => parsers::parse_codex_jsonl(text),
+        locate::TranscriptFormat::DshCheckpoint => parsers::parse_dsh_checkpoint(text),
+        locate::TranscriptFormat::WorkbuddyJsonl => parsers::parse_workbuddy_jsonl(text),
+        locate::TranscriptFormat::CursorJsonl => parsers::parse_cursor_jsonl(text),
+    }
 }
 
 pub fn tail_in(
@@ -371,34 +379,70 @@ pub fn tail_in(
     limit: Option<usize>,
     cursor: Option<&str>,
 ) -> Result<TranscriptTail, HostServiceError> {
+    let window = match parse_position("cursor", cursor)? {
+        Some(after) => paging::Window::After(after),
+        None => paging::Window::Latest,
+    };
+    tail_window(home_dir, app_dir, agent_dir, provider, session_id, limit, window)
+}
+
+pub fn tail_before_in(
+    home_dir: &Path,
+    app_dir: &Path,
+    agent_dir: &Path,
+    provider: &str,
+    session_id: &str,
+    limit: Option<usize>,
+    before: &str,
+) -> Result<TranscriptTail, HostServiceError> {
+    let position = parse_position("before", Some(before))?
+        .ok_or_else(|| HostServiceError::bad_params("agents.transcript.tail", "before must be a non-negative integer string"))?;
+    tail_window(home_dir, app_dir, agent_dir, provider, session_id, limit, paging::Window::Before(position))
+}
+
+fn parse_position(name: &str, raw: Option<&str>) -> Result<Option<u64>, HostServiceError> {
+    match raw {
+        Some(raw) if !raw.is_empty() => raw
+            .parse::<u64>()
+            .map(Some)
+            .map_err(|_| HostServiceError::bad_params("agents.transcript.tail", format!("{name} must be a non-negative integer string"))),
+        _ => Ok(None),
+    }
+}
+
+fn tail_window(
+    home_dir: &Path,
+    app_dir: &Path,
+    agent_dir: &Path,
+    provider: &str,
+    session_id: &str,
+    limit: Option<usize>,
+    window: paging::Window,
+) -> Result<TranscriptTail, HostServiceError> {
     if provider.trim().is_empty() || session_id.trim().is_empty() {
         return Err(HostServiceError::bad_params("agents.transcript.tail", "provider and sessionId must be non-empty strings"));
     }
     if !locate::valid_session_id(session_id) {
         return Err(HostServiceError::bad_params("agents.transcript.tail", "sessionId contains invalid path characters"));
     }
-    let parsed_cursor = match cursor {
-        Some(raw) if !raw.is_empty() => Some(
-            raw.parse::<u64>()
-                .map_err(|_| HostServiceError::bad_params("agents.transcript.tail", "cursor must be a non-negative integer string"))?,
-        ),
-        _ => None,
-    };
     let effective_limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     if let Some(located) = locate::locate_transcript(home_dir, agent_dir, provider, session_id) {
-        if let Some(messages) = parse_located(&located) {
-            let (sliced, next_cursor, has_more) = parsers::slice_tail(messages, effective_limit, parsed_cursor);
+        if let Some(page) = paging::read_page(&located, window, effective_limit) {
+            let next_cursor = match window {
+                paging::Window::After(after) => Some(page.messages.last().map_or(after, |item| item.seq).to_string()),
+                _ => page.messages.last().map(|item| item.seq.to_string()),
+            };
             return Ok(TranscriptTail {
                 provider: provider.to_string(),
                 session_id: session_id.to_string(),
                 mode: "full".to_string(),
-                messages: sliced,
+                messages: page.messages,
                 next_cursor,
-                has_more,
+                has_more: page.has_more,
             });
         }
     }
-    Ok(summary_fallback(home_dir, app_dir, agent_dir, provider, session_id, effective_limit, parsed_cursor))
+    Ok(summary_fallback(home_dir, app_dir, agent_dir, provider, session_id, effective_limit, window))
 }
 
 fn summary_fallback(
@@ -408,7 +452,7 @@ fn summary_fallback(
     provider: &str,
     session_id: &str,
     limit: usize,
-    cursor: Option<u64>,
+    window: paging::Window,
 ) -> TranscriptTail {
     let sessions = local_and_remote(home_dir, app_dir, agent_dir, DEFAULT_SUMMARY_WINDOW_MS);
     let Some(found) = sessions
@@ -420,7 +464,10 @@ fn summary_fallback(
             session_id: session_id.to_string(),
             mode: "unavailable".to_string(),
             messages: Vec::new(),
-            next_cursor: cursor.map(|value| value.to_string()),
+            next_cursor: match window {
+                paging::Window::After(after) => Some(after.to_string()),
+                _ => None,
+            },
             has_more: false,
         };
     };
@@ -450,7 +497,15 @@ fn summary_fallback(
             timestamp: Some(found.updated_at),
         });
     }
-    let (sliced, next_cursor, has_more) = parsers::slice_tail(messages, limit, cursor);
+    let (sliced, next_cursor, has_more) = match window {
+        paging::Window::Before(before) => {
+            let (taken, has_more) = paging::slice_before(messages, before, limit);
+            let next_cursor = taken.last().map(|item| item.seq.to_string());
+            (taken, next_cursor, has_more)
+        }
+        paging::Window::After(after) => parsers::slice_tail(messages, limit, Some(after)),
+        paging::Window::Latest => parsers::slice_tail(messages, limit, None),
+    };
     TranscriptTail {
         provider: provider.to_string(),
         session_id: session_id.to_string(),

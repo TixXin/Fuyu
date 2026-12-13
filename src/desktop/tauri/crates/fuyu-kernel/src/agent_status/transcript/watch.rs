@@ -3,7 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, PoisonError,
     },
     thread,
@@ -11,7 +11,7 @@ use std::{
 };
 
 use super::super::host::{dirs, HostServiceError};
-use super::{locate, parse_located, parsers, TranscriptAppended, TranscriptWatchEntry, DEFAULT_LIMIT};
+use super::{locate, paging, TranscriptAppended, TranscriptWatchEntry, DEFAULT_LIMIT};
 use crate::agent_status::env::windows_home_dir;
 
 pub(super) const HOST_APPENDED_EVENT: &str = "agents.transcript.appended";
@@ -41,6 +41,13 @@ struct WatchState {
 }
 
 static STATE: Mutex<Option<WatchState>> = Mutex::new(None);
+static EPOCH: AtomicU64 = AtomicU64::new(1);
+
+pub(super) fn subscription_epoch(provider: &str, session_id: &str) -> Option<u64> {
+    let key = (provider.to_string(), session_id.to_string());
+    let watched = with_state(|state| state.by_connection.values().any(|map| map.contains_key(&key)));
+    watched.then(|| EPOCH.load(Ordering::SeqCst))
+}
 
 fn with_state<T>(f: impl FnOnce(&mut WatchState) -> T) -> T {
     let mut guard = STATE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -76,6 +83,7 @@ pub fn set_subscriptions(
         next_for_conn.insert((entry.provider, entry.session_id), cursor);
     }
     let mut result = (0u32, false);
+    EPOCH.fetch_add(1, Ordering::SeqCst);
     with_state(|state| {
         if next_for_conn.is_empty() {
             state.by_connection.remove(&connection_id);
@@ -104,6 +112,7 @@ pub fn set_subscriptions(
 }
 
 pub fn on_connection_gone(connection_id: u64) {
+    EPOCH.fetch_add(1, Ordering::SeqCst);
     with_state(|state| {
         state.by_connection.remove(&connection_id);
         state.hooked.remove(&connection_id);
@@ -196,15 +205,18 @@ pub(super) fn poll_once(home_dir: &Path, agent_dir: &Path) -> Vec<TranscriptAppe
         if prev_stamp.as_ref() == Some(&stamp) {
             continue;
         }
-        let Some(messages) = parse_located(&located) else {
+        let initial = prev_stamp.is_none() && prev_seq == 0;
+        let window = if initial { paging::Window::Latest } else { paging::Window::After(prev_seq) };
+        let Some(page) = paging::read_page(&located, window, if initial { 1 } else { DEFAULT_LIMIT }) else {
             continue;
         };
-        let max_seq = messages.last().map(|item| item.seq).unwrap_or(prev_seq);
-        if prev_stamp.is_none() && prev_seq == 0 {
+        let max_seq = if page.last_seq == 0 { prev_seq } else { page.last_seq };
+        if initial {
             updates.push((key, stamp, max_seq));
             continue;
         }
-        let (delta, next_cursor, _) = parsers::slice_tail(messages, DEFAULT_LIMIT, Some(prev_seq));
+        let next_cursor = Some(page.messages.last().map_or(prev_seq, |item| item.seq).to_string());
+        let delta = page.messages;
         updates.push((key.clone(), stamp, max_seq));
         if !delta.is_empty() {
             emitted.push(TranscriptAppended {

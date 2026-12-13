@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.18.0
+
+- 手机上能看到回复边写边显示，也能把很长的会话一直往前翻到头。从手机发消息给 Claude Code 时，回复会逐段出现在手机上（只推手机正打开的那个会话，每秒最多约 10 次，密钥已打码），写完后由正式消息接管；会话很长时，「加载更早」可以一页一页往前翻，不再只能点一次。`desktop.about` 多了 `features`（`transcript.before`、`transcript.stream`）；`transcript.tail` 多了可选参数 `before`；新增手机事件 `transcript.stream`。老手机不认识这些就照旧，新手机连老版浮屿时也退回原来的样子。需要新版浮屿和新版手机 App。
+
+- Replies now appear on the phone while they are still being written, and very long sessions can be paged back to the very first message. When a message is sent from the phone to Claude Code, the reply shows up piece by piece (only for the session open on the phone, at most about 10 updates a second, secrets masked) and the finished message takes over; in long sessions "Load earlier" pages back one screen at a time instead of working once. `desktop.about` gains `features` (`transcript.before`, `transcript.stream`), `transcript.tail` gains an optional `before`, and the phone gets a new `transcript.stream` event. Older phones ignore all of it, and a new phone on an older Fuyu behaves as before. Needs a newer Fuyu and the new phone app.
+
 ## 0.17.0
 
 - 补发漏掉的审批提醒：审批到达时如果手机正开着 App（所以没发提醒），随后手机把 App 切到后台、或连接断开，这时仍在等你批准的审批会补发一次锁屏提醒；补发前会再确认这条审批还在等，已经提醒过的不会重复发。

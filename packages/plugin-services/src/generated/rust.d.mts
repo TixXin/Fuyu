@@ -347,7 +347,7 @@ export type RustMethods = {
   "agents.focus": { params: { provider: string; sessionId?: string | null; cwd?: string | null; title?: string | null }; result: AgentFocus };
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };
-  "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null }; result: TranscriptTail };
+  "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null; before?: string | null }; result: TranscriptTail };
   "agents.transcript.toolOutput": { params: { provider: string; sessionId: string; callId: string; maxBytes?: number | null }; result: ToolOutput };
   "agents.transcript.watch": { params: { subscriptions: Array<TranscriptWatchEntry> }; result: TranscriptWatch };
   "agents.usage": { params: Record<string, never> | null; result: AgentUsages };

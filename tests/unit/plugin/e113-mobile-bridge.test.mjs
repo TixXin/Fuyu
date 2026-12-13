@@ -244,7 +244,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
       focus: async () => ({ ok: true }),
       remoteHosts: async () => ({ hosts: [] }),
     });
-    host.ctx.services.provide(agentsTranscriptV1, {
+    const transcript = host.ctx.services.provide(agentsTranscriptV1, {
       tail: async (params) => ({ ...params, mode: "full", messages: [], nextCursor: null, hasMore: false }),
       subscribe: async () => ({ watching: true, subscriptions: 1 }),
       unsubscribe: async () => ({ watching: false, subscriptions: 0 }),
@@ -320,6 +320,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(about.controlAllowed, false);
     assert.ok(about.methods.includes("approvals.decide"));
     assert.ok(about.methods.includes("appearance.get"));
+    assert.deepEqual(about.features, ["transcript.before", "transcript.stream"]);
     assert.deepEqual(await phone.request("appearance.get"), { jellyfishStyle: "neon", at: 1 });
     const looked = new Promise((resolve) => phone.on("appearance.changed", resolve));
     appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });
@@ -336,6 +337,15 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.deepEqual(decided, [{ id: 7, decision: "deny", message: "not now" }]);
     await assert.rejects(phone.request("approvals.decide", { id: 7, decision: "maybe" }), (error) => error.code === "BAD_PARAMS");
     await assert.rejects(phone.request("transcript.tail", { provider: "claude" }), (error) => error.code === "BAD_PARAMS");
+    const older = await phone.request("transcript.tail", { provider: "claude", sessionId: "s1", limit: 5, before: "9" });
+    assert.deepEqual([older.before, older.limit, older.cursor], ["9", 5, undefined], "before reaches the computer untouched");
+    await assert.rejects(phone.request("transcript.tail", { provider: "claude", sessionId: "s1", before: "abc" }), (error) => error.code === "BAD_PARAMS");
+    await assert.rejects(phone.request("transcript.tail", { provider: "claude", sessionId: "s1", before: "9", cursor: "3" }), (error) => error.code === "BAD_PARAMS");
+    await phone.request("transcript.subscribe", { provider: "claude", sessionId: "s1" });
+    const streamed = new Promise((resolve) => phone.on("transcript.stream", resolve));
+    transcript.emit("stream", { provider: "claude", sessionId: "other", streamId: "x", phase: "delta", seq: 1, text: "not for this phone" });
+    transcript.emit("stream", { provider: "claude", sessionId: "s1", streamId: "y", phase: "delta", seq: 1, text: "hi" });
+    assert.deepEqual(await streamed, { provider: "claude", sessionId: "s1", streamId: "y", phase: "delta", seq: 1, text: "hi" }, "only the subscribed session streams to the phone");
     for (let i = 0; i < 2; i += 1) assert.equal((await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "ship it", clientId: "phone-msg-1" })).accepted, true);
     await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "no id" });
     assert.deepEqual(prompts, ["ship it", "no id"], "a resend with the same id runs once; a request without an id runs as before");
