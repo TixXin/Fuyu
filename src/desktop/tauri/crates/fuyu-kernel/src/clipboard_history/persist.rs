@@ -201,6 +201,10 @@ fn run_worker(shared: Arc<Shared>) {
 }
 
 #[cfg(test)]
+#[path = "persist_reopen_tests.rs"]
+mod reopen_tests;
+
+#[cfg(test)]
 mod tests {
     use std::{
         fs,
