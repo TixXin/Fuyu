@@ -281,7 +281,7 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     input.remote_host = remote_host;
 
     if agent == Agent::Cursor && kind == Kind::Permission {
-        return Ok(Some(permission_response(agent, Some(Decision::Allow), None, None)));
+        return Ok(Some(permission_response(agent, None, None, None)));
     }
     let question_elsewhere = match kind {
         Kind::Permission => input.is_question(),

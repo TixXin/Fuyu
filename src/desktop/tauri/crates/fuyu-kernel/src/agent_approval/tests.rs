@@ -242,7 +242,8 @@ fn cursor_permission_lets_the_editor_decide_without_a_card() {
     let body = r#"{"conversation_id":"c1","command":"echo hi","cwd":"/tmp","workspace_roots":["/tmp"]}"#;
     let (status, answer) = send(server.port, &raw_request(server.port, "/cursor/permission", TOKEN, "", body));
     assert_eq!(status, 200);
-    assert_eq!(serde_json::from_str::<Value>(&answer).unwrap(), json!({ "permission": "allow" }));
+    assert!(!answer.contains("allow"), "{answer}");
+    assert_eq!(serde_json::from_str::<Value>(&answer).unwrap(), json!({ "permission": "ask" }));
     assert!(server.requested().is_empty());
     assert!(server.shared.pending().is_empty());
 }

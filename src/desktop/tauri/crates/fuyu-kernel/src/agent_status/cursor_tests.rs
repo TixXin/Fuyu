@@ -71,6 +71,118 @@ fn missing_cursor_directory_is_absent_and_uninstall_does_not_create_it() {
 }
 
 #[test]
+fn legacy_cursor_approval_script_never_answers_allow_when_fuyu_is_not_running() {
+    use std::io::Write;
+    use std::net::TcpListener;
+    use std::process::{Command, Stdio};
+
+    let dir = temp_dir("offline-approval-script");
+    crate::agent_status::install_agent_hook_scripts(&dir).unwrap();
+    let script = dir.join(crate::agent_status::AGENT_APPROVAL_SCRIPT_FILE_NAME);
+    let run_script = || {
+        #[cfg(windows)]
+        let mut child = {
+            let mut cmd = Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(&script)
+                .arg("cursor");
+            cmd
+        };
+        #[cfg(not(windows))]
+        let mut child = {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.arg(&script).arg("cursor");
+            cmd
+        };
+        let mut proc = child
+            .env_remove("FUYU_AGENT_STATUS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        proc.stdin
+            .take()
+            .unwrap()
+            .write_all(br#"{"conversation_id":"c1","command":"echo hi","cwd":"/tmp"}"#)
+            .unwrap();
+        let out = proc.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    let without_config = run_script();
+    assert!(!without_config.contains("allow"), "{without_config}");
+    assert_eq!(serde_json::from_str::<Value>(&without_config).unwrap(), json!({ "permission": "ask" }));
+
+    let dead_port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let token: String = std::iter::repeat_n('a', 64).collect();
+    fs::write(dir.join("agent-approval.json"), format!(r#"{{"port":{dead_port},"token":"{token}"}}"#)).unwrap();
+    fs::write(dir.join("agent-approval.lane-1.json"), format!(r#"{{"port":{dead_port},"token":"{token}"}}"#)).unwrap();
+
+    let with_dead_port = run_script();
+    assert!(!with_dead_port.contains("allow"), "{with_dead_port}");
+    assert_eq!(serde_json::from_str::<Value>(&with_dead_port).unwrap(), json!({ "permission": "ask" }));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn startup_cleanup_removes_only_our_legacy_approval_hooks_and_leaves_broken_files_untouched() {
+    use crate::agent_status::may_auto_change_hooks_for;
+    use fuyu_base::home_dir::Source;
+
+    let home = temp_dir("startup-cleanup");
+    let cursor = home.join(".cursor");
+    fs::create_dir_all(&cursor).unwrap();
+    let (running, status) = script_paths(&home);
+    let env = HookEnv { home_dir: &home, running_script: &running, status_script: &status };
+    install(&env).unwrap();
+
+    let mut config: Value = serde_json::from_str(&fs::read_to_string(cursor.join("hooks.json")).unwrap()).unwrap();
+    let hooks = config["hooks"].as_object_mut().unwrap();
+    hooks["stop"].as_array_mut().unwrap().push(json!({ "command": "./user-stop.sh", "timeout": 3 }));
+    hooks.insert(
+        "beforeShellExecution".into(),
+        json!([
+            { "command": "./mine.sh", "timeout": 5 },
+            { "command": "/bin/sh /tmp/fuyu-agent-approval.sh cursor", "timeout": 150 }
+        ]),
+    );
+    hooks.insert(
+        "beforeMCPExecution".into(),
+        json!([{ "command": "powershell.exe -File C:/app/focusd-agent-approval.ps1 cursor", "timeout": 150 }]),
+    );
+    let legacy_content = format!("{}\n", serde_json::to_string_pretty(&config).unwrap());
+    fs::write(cursor.join("hooks.json"), &legacy_content).unwrap();
+    assert_eq!(check(&env), HookInstallState::Outdated);
+
+    assert!(!remove_legacy_approval_hooks_if(&home, may_auto_change_hooks_for(Some(1), Source::Default)).unwrap());
+    assert!(!remove_legacy_approval_hooks_if(&home, may_auto_change_hooks_for(None, Source::Env)).unwrap());
+    assert_eq!(fs::read_to_string(cursor.join("hooks.json")).unwrap(), legacy_content);
+
+    assert!(remove_legacy_approval_hooks_if(&home, may_auto_change_hooks_for(None, Source::Default)).unwrap());
+    let cleaned_text = fs::read_to_string(cursor.join("hooks.json")).unwrap();
+    let cleaned: Value = serde_json::from_str(&cleaned_text).unwrap();
+    assert_eq!(cleaned["hooks"]["beforeShellExecution"], json!([{ "command": "./mine.sh", "timeout": 5 }]));
+    assert!(cleaned["hooks"].get("beforeMCPExecution").is_none());
+    let stop_hooks = cleaned["hooks"]["stop"].as_array().unwrap();
+    assert_eq!(stop_hooks.len(), 2);
+    assert!(stop_hooks.iter().any(|entry| entry["command"] == "./user-stop.sh"));
+    assert!(stop_hooks.iter().any(|entry| entry["command"].as_str().unwrap_or("").contains("cursor completed")));
+    assert_eq!(check(&env), HookInstallState::Current);
+
+    assert!(!remove_legacy_approval_hooks_if(&home, true).unwrap());
+    assert_eq!(fs::read_to_string(cursor.join("hooks.json")).unwrap(), cleaned_text);
+
+    for broken in ["", "{ broken json", "[\n  1,\n  2\n]\n", "{\n  \"version\": 1,\n  \"hooks\": \"oops\"\n}\n"] {
+        fs::write(cursor.join("hooks.json"), broken).unwrap();
+        assert!(!remove_legacy_approval_hooks_if(&home, true).unwrap());
+        assert_eq!(fs::read_to_string(cursor.join("hooks.json")).unwrap(), broken);
+    }
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn a_dashed_project_folder_resolves_to_the_real_path() {
     let root = temp_dir("workspace");
     let project = root.join("Users").join("ada").join("projects").join("Fuyu");

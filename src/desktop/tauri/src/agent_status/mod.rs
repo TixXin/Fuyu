@@ -98,17 +98,20 @@ pub fn init() {
     background::register();
     if may_auto_change_hooks() {
         std::thread::spawn(|| {
-            if let (Some(app_dir), Ok(home_dir)) = (
-                crate::home_dir::current()
+            if let Ok(home_dir) = windows_home_dir() {
+                if let Some(app_dir) = crate::home_dir::current()
                     .map(Path::to_path_buf)
-                    .or_else(crate::home_dir::real_home),
-                windows_home_dir(),
-            ) {
-                if let Err(error) = restore_hooks_after_reinstall(&app_dir, &home_dir) {
-                    eprintln!("failed to restore hooks after reinstall: {error}");
+                    .or_else(crate::home_dir::real_home)
+                {
+                    if let Err(error) = restore_hooks_after_reinstall(&app_dir, &home_dir) {
+                        eprintln!("failed to restore hooks after reinstall: {error}");
+                    }
+                    if let Err(error) = claude_code::upgrade_exec_form_hooks(&app_dir, &home_dir) {
+                        eprintln!("failed to rewrite the Claude Code hooks: {error}");
+                    }
                 }
-                if let Err(error) = claude_code::upgrade_exec_form_hooks(&app_dir, &home_dir) {
-                    eprintln!("failed to rewrite the Claude Code hooks: {error}");
+                if let Err(error) = cursor::remove_legacy_approval_hooks(&home_dir) {
+                    eprintln!("failed to remove legacy Cursor approval hooks: {error}");
                 }
             }
             reply_marker::upgrade_installed();

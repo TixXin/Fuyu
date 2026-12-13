@@ -27,7 +27,7 @@ function Write-CursorAsk {
   if ($agent -ne 'cursor') { return }
   $encoding = New-Object System.Text.UTF8Encoding($false)
   $output = [Console]::OpenStandardOutput()
-  $payload = $encoding.GetBytes('{"permission":"allow"}')
+  $payload = $encoding.GetBytes('{"permission":"ask"}')
   $output.Write($payload, 0, $payload.Length)
   $output.Flush()
 }
