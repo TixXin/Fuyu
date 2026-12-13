@@ -1,5 +1,7 @@
 pub mod beautify;
 pub mod blank;
+pub mod history;
+pub mod history_text;
 pub mod picture;
 pub mod pin_edit;
 pub mod save_format;

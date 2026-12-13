@@ -49,3 +49,24 @@ pub fn dib(picture: &Picture) -> Vec<u8> {
 pub fn pixels_fit(len: usize, width: u32, height: u32) -> bool {
     width > 0 && height > 0 && (width as usize).checked_mul(height as usize).and_then(|pixels| pixels.checked_mul(4)) == Some(len)
 }
+
+pub fn thumbnail(picture: &Picture) -> Option<String> {
+    use base64::Engine;
+    const BOX: (u32, u32) = (192, 108);
+    let row = (picture.width as usize).checked_mul(4).filter(|&bytes| bytes > 0)?;
+    let expected = row.checked_mul(picture.height as usize)?;
+    if picture.height == 0 || picture.rgba.len() < expected {
+        return None;
+    }
+    let scale = (f64::from(BOX.0) / f64::from(picture.width)).min(f64::from(BOX.1) / f64::from(picture.height)).min(1.0);
+    let size = (((f64::from(picture.width) * scale).round() as u32).max(1), ((f64::from(picture.height) * scale).round() as u32).max(1));
+    let small = image::RgbaImage::from_fn(size.0, size.1, |x, y| {
+        let sx = ((f64::from(x) + 0.5) / scale).min(f64::from(picture.width - 1)) as usize;
+        let sy = ((f64::from(y) + 0.5) / scale).min(f64::from(picture.height - 1)) as usize;
+        let at = sy * row + sx * 4;
+        image::Rgba([picture.rgba[at], picture.rgba[at + 1], picture.rgba[at + 2], picture.rgba[at + 3]])
+    });
+    let png = encode_png(&Picture { width: size.0, height: size.1, rgba: small.into_raw() }).ok()?;
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+}
+
