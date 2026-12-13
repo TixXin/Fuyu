@@ -2,18 +2,20 @@ use std::{fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{agent_status::remote_hosts::is_valid_alias, user_error::UserError};
+use fuyu_base::user_error::UserError;
 
-pub(super) const FILE_NAME: &str = "ssh-tunnels.json";
+use crate::agent_status::remote_hosts::is_valid_alias;
+
+pub const FILE_NAME: &str = "ssh-tunnels.json";
 const MAX_HOSTS: usize = 32;
-pub(super) const MIN_REMOTE_PORT: u16 = 1024;
+pub const MIN_REMOTE_PORT: u16 = 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct HostTunnel {
-    pub(super) host: String,
-    pub(super) enabled: bool,
-    pub(super) remote_port: u16,
+pub struct HostTunnel {
+    pub host: String,
+    pub enabled: bool,
+    pub remote_port: u16,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -26,7 +28,7 @@ fn is_valid(tunnel: &HostTunnel) -> bool {
     is_valid_alias(&tunnel.host) && tunnel.remote_port >= MIN_REMOTE_PORT
 }
 
-pub(super) fn read(app_dir: &Path) -> Vec<HostTunnel> {
+pub fn read(app_dir: &Path) -> Vec<HostTunnel> {
     let file = fs::read_to_string(app_dir.join(FILE_NAME))
         .ok()
         .and_then(|text| serde_json::from_str::<TunnelsFile>(&text).ok())
@@ -41,7 +43,7 @@ pub(super) fn read(app_dir: &Path) -> Vec<HostTunnel> {
     hosts
 }
 
-pub(super) fn set(app_dir: &Path, host: &str, enabled: bool, remote_port: Option<u16>) -> Result<Vec<HostTunnel>, UserError> {
+pub fn set(app_dir: &Path, host: &str, enabled: bool, remote_port: Option<u16>) -> Result<Vec<HostTunnel>, UserError> {
     let host = host.trim();
     if !is_valid_alias(host) {
         return Err(UserError::new("remoteHosts.host", format!("\"{host}\" is not an SSH host name.")).arg("host", host));
@@ -72,7 +74,7 @@ pub(super) fn set(app_dir: &Path, host: &str, enabled: bool, remote_port: Option
             .arg("path", app_dir.display().to_string())
             .detail(error)
     })?;
-    crate::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes())
+    fuyu_base::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes())
         .map_err(|error| UserError::new("sshTunnel.save", "Could not save the SSH tunnels.").detail(error))?;
     Ok(hosts)
 }

@@ -47,6 +47,8 @@ pub mod settings_file;
 pub mod shell_integration;
 pub mod shortcut_capture;
 pub mod startup_trace;
+#[cfg(any(windows, target_os = "macos"))]
+pub mod ssh_tunnel;
 pub mod sync;
 pub mod system;
 pub mod system_levels;

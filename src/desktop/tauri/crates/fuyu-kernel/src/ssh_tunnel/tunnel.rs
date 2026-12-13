@@ -11,15 +11,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+use fuyu_base::user_error::UserError;
+use fuyu_platform::platform::job::{self, Job};
+
 use crate::{
     agent_status::{remote_fetch::write_island_config, remote_hosts::SshTarget},
-    platform::job::{self, Job},
     system::CREATE_NO_WINDOW,
-    user_error::UserError,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Status {
+pub enum Status {
     Connecting,
     Connected,
     PortInUse,
@@ -27,11 +28,11 @@ pub(super) enum Status {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Spec {
-    pub(super) host: String,
-    pub(super) target: SshTarget,
-    pub(super) remote_port: u16,
-    pub(super) local_port: u16,
+pub struct Spec {
+    pub host: String,
+    pub target: SshTarget,
+    pub remote_port: u16,
+    pub local_port: u16,
 }
 
 const POLL: Duration = Duration::from_millis(250);
@@ -39,12 +40,12 @@ const STABLE: Duration = Duration::from_secs(60);
 const FIRST_RETRY_SECONDS: u64 = 5;
 const MAX_RETRY_SECONDS: u64 = 120;
 
-pub(super) fn backoff(failures: u32) -> Duration {
+pub fn backoff(failures: u32) -> Duration {
     let doublings = failures.saturating_sub(1).min(8);
     Duration::from_secs((FIRST_RETRY_SECONDS << doublings).min(MAX_RETRY_SECONDS))
 }
 
-pub(super) fn ssh_args(remote_port: u16, local_port: u16, destination: &str) -> Vec<String> {
+pub fn ssh_args(remote_port: u16, local_port: u16, destination: &str) -> Vec<String> {
     let options = [
         "BatchMode=yes",
         "ConnectTimeout=10",
@@ -66,14 +67,14 @@ pub(super) fn ssh_args(remote_port: u16, local_port: u16, destination: &str) -> 
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Heard {
+pub enum Heard {
     Up,
     PortTaken,
     Said(String),
     Noise,
 }
 
-pub(super) fn hear(line: &str) -> Heard {
+pub fn hear(line: &str) -> Heard {
     let line = line.trim();
     if line.contains("remote forward success") {
         Heard::Up
@@ -86,10 +87,10 @@ pub(super) fn hear(line: &str) -> Heard {
     }
 }
 
-pub(super) const PORT_CHECK_SCRIPT: &str =
+pub const PORT_CHECK_SCRIPT: &str =
     "PATH=\"$PATH:/usr/sbin:/sbin\"\nss -ltn 2>/dev/null || netstat -ltn 2>/dev/null || echo FUYU_NO_PORT_TOOL\n";
 
-pub(super) fn port_listening(output: &str, port: u16) -> Result<bool, UserError> {
+pub fn port_listening(output: &str, port: u16) -> Result<bool, UserError> {
     if output.contains("FUYU_NO_PORT_TOOL") {
         return Err(UserError::new("sshTunnel.noPortTool", "Neither ss nor netstat runs on the server."));
     }
@@ -125,11 +126,11 @@ impl Drop for Live {
     }
 }
 
-pub(super) fn live() -> usize {
+pub fn live() -> usize {
     LIVE.load(Ordering::SeqCst)
 }
 
-pub(super) fn supervise(app_dir: &Path, spec: &Spec, status: &Mutex<Status>, stop: &mpsc::Receiver<()>) {
+pub fn supervise(app_dir: &Path, spec: &Spec, status: &Mutex<Status>, stop: &mpsc::Receiver<()>) {
     let _live = Live::new();
     let mut failures = 0u32;
     loop {

@@ -14,7 +14,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
 const INTERNET_SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Choice {
+pub enum Choice {
     Auto,
     ClashVerge,
     V2rayN,
@@ -23,7 +23,7 @@ pub(super) enum Choice {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum Found {
+pub enum Found {
     ClashVerge,
     V2rayN,
     SystemProxy,
@@ -35,12 +35,12 @@ pub(super) enum Found {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalProxy {
-    pub(super) port: u16,
-    pub(super) found: Found,
-    pub(super) listening: bool,
+    pub port: u16,
+    pub found: Found,
+    pub listening: bool,
 }
 
-pub(super) fn choice(settings: &Map<String, Value>) -> Result<Choice, String> {
+pub fn choice(settings: &Map<String, Value>) -> Result<Choice, String> {
     match settings.get("localProxy").and_then(Value::as_str) {
         Some("clash-verge") => Ok(Choice::ClashVerge),
         Some("v2rayn") => Ok(Choice::V2rayN),
@@ -57,7 +57,7 @@ pub(super) fn choice(settings: &Map<String, Value>) -> Result<Choice, String> {
     }
 }
 
-pub(super) fn find(choice: Choice, current: Option<LocalProxy>) -> LocalProxy {
+pub fn find(choice: Choice, current: Option<LocalProxy>) -> LocalProxy {
     let checked = |(port, found): (u16, Found)| LocalProxy { port, found, listening: listening(port) };
     match choice {
         Choice::Auto => pick(&candidates(), listening, current),
@@ -80,7 +80,7 @@ fn candidates() -> Vec<(u16, Found)> {
     .collect()
 }
 
-pub(super) fn pick(candidates: &[(u16, Found)], mut listening: impl FnMut(u16) -> bool, current: Option<LocalProxy>) -> LocalProxy {
+pub fn pick(candidates: &[(u16, Found)], mut listening: impl FnMut(u16) -> bool, current: Option<LocalProxy>) -> LocalProxy {
     let mut down: Vec<u16> = Vec::new();
     for &(port, found) in candidates {
         if down.contains(&port) {
@@ -109,7 +109,7 @@ fn clash_verge_port() -> Option<u16> {
     read("clash-verge.yaml", "mixed-port").or_else(|| read("verge.yaml", "verge_mixed_port"))
 }
 
-pub(super) fn yaml_port(text: &str, key: &str) -> Option<u16> {
+pub fn yaml_port(text: &str, key: &str) -> Option<u16> {
     text.lines().find_map(|line| {
         let value = line.strip_prefix(key)?.strip_prefix(':')?;
         let value = value.split('#').next()?.trim().trim_matches(|c| c == '\'' || c == '"');
@@ -128,13 +128,13 @@ fn app_data_dir() -> Option<PathBuf> {
 }
 
 fn v2rayn_port() -> Option<u16> {
-    let exe = crate::platform::process::running_executable(&["v2rayN.exe", "v2rayN"])?;
+    let exe = fuyu_platform::platform::process::running_executable(&["v2rayN.exe", "v2rayN"])?;
     let beside = Path::new(&exe).parent()?.join("guiConfigs");
     let dirs = [Some(beside), app_data_dir().map(|dir| dir.join("v2rayN").join("guiConfigs"))];
     dirs.into_iter().flatten().find_map(|dir| v2rayn_config_port(&std::fs::read_to_string(dir.join("guiNConfig.json")).ok()?))
 }
 
-pub(super) fn v2rayn_config_port(text: &str) -> Option<u16> {
+pub fn v2rayn_config_port(text: &str) -> Option<u16> {
     let config: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     let port = config.get("Inbound")?.get(0)?.get("LocalPort")?.as_u64()?;
     u16::try_from(port).ok().filter(|&port| port > 0)
@@ -143,8 +143,8 @@ pub(super) fn v2rayn_config_port(text: &str) -> Option<u16> {
 #[cfg(windows)]
 fn system_proxy_port() -> Option<u16> {
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
-    let enabled = crate::win32::registry::read_u32(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyEnable")?;
-    let server = crate::win32::registry::read_string(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyServer")?;
+    let enabled = fuyu_platform::win32::registry::read_u32(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyEnable")?;
+    let server = fuyu_platform::win32::registry::read_string(HKEY_CURRENT_USER, INTERNET_SETTINGS, "ProxyServer")?;
     (enabled != 0).then(|| loopback_port(&server)).flatten()
 }
 
@@ -155,7 +155,7 @@ fn system_proxy_port() -> Option<u16> {
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(super) fn scutil_http_port(text: &str) -> Option<u16> {
+pub fn scutil_http_port(text: &str) -> Option<u16> {
     let field = |key: &str| {
         text.lines().find_map(|line| {
             let (name, value) = line.split_once(':')?;
@@ -168,7 +168,7 @@ pub(super) fn scutil_http_port(text: &str) -> Option<u16> {
     loopback_port(&format!("{}:{}", field("HTTPProxy")?, field("HTTPPort")?))
 }
 
-pub(super) fn loopback_port(server: &str) -> Option<u16> {
+pub fn loopback_port(server: &str) -> Option<u16> {
     let entry = if server.contains('=') {
         server.split(';').find_map(|part| {
             let (scheme, address) = part.split_once('=')?;
