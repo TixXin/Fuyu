@@ -3,19 +3,19 @@ use serde::Serialize;
 use std::time::Duration;
 
 use super::provider::{completions_url, find_provider, is_loopback_url, parse_completion, resolve_model, Provider};
-use super::{address, read_secret, stream};
-use crate::user_error::UserError;
+use super::{address, hooks, stream};
+use fuyu_base::user_error::UserError;
 
-pub(super) type Pieces<'a> = &'a (dyn Fn(String) -> bool + Send + Sync);
+pub type Pieces<'a> = &'a (dyn Fn(String) -> bool + Send + Sync);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub(crate) struct Translated {
-    pub(super) text: String,
-    pub(super) engine: &'static str,
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+pub struct Translated {
+    pub text: String,
+    pub engine: &'static str,
 }
 
-pub(super) fn resolve_secret(
+pub fn resolve_secret(
     provider: &Provider,
     endpoint: &Url,
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
@@ -31,26 +31,26 @@ pub(super) fn resolve_secret(
     Err(UserError::new("translation.noKey", format!("Set up the API key for {name} first.")).arg("service", name))
 }
 
-pub(super) struct Target {
-    pub(super) provider: &'static Provider,
-    pub(super) endpoint: Url,
-    pub(super) model: String,
-    pub(super) secret: Option<String>,
-    pub(super) reasoning_effort: Option<String>,
+pub struct Target {
+    pub provider: &'static Provider,
+    pub endpoint: Url,
+    pub model: String,
+    pub secret: Option<String>,
+    pub reasoning_effort: Option<String>,
 }
 
-pub(super) fn normalize_reasoning_effort(raw: Option<&str>) -> Option<String> {
+pub fn normalize_reasoning_effort(raw: Option<&str>) -> Option<String> {
     match raw.map(str::trim) {
         Some(value @ ("none" | "low" | "medium" | "high")) => Some(value.to_owned()),
         _ => None,
     }
 }
 
-pub(super) fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
-    target_with(provider, base_url, model, reasoning_effort, read_secret)
+pub fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
+    target_with(provider, base_url, model, reasoning_effort, hooks::read_secret)
 }
 
-pub(super) async fn target_async(
+pub async fn target_async(
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
@@ -60,14 +60,14 @@ pub(super) async fn target_async(
     let base_url = base_url.map(str::to_owned);
     let model = model.map(str::to_owned);
     let reasoning_effort = reasoning_effort.map(str::to_owned);
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         target(provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref())
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-pub(super) fn target_with(
+pub fn target_with(
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
@@ -75,7 +75,7 @@ pub(super) fn target_with(
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
 ) -> Result<Target, UserError> {
     let provider = find_provider(provider)?;
-    let base_url = address::stored_or(provider, base_url, address::read)?;
+    let base_url = address::stored_or(provider, base_url, hooks::stored_address)?;
     let endpoint = completions_url(provider, base_url.as_deref())?;
     let model = resolve_model(provider, model)?;
     let secret = resolve_secret(provider, &endpoint, read)?;
@@ -83,7 +83,7 @@ pub(super) fn target_with(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Wait {
+pub enum Wait {
     Whole,
     Conversation,
 }
@@ -98,14 +98,14 @@ impl Wait {
     }
 }
 
-pub(super) fn instruction_and_text(instruction: &str, text: &str) -> serde_json::Value {
+pub fn instruction_and_text(instruction: &str, text: &str) -> serde_json::Value {
     serde_json::json!([
         {"role":"system","content":instruction},
         {"role":"user","content":text}
     ])
 }
 
-pub(super) async fn complete(
+pub async fn complete(
     instruction: &str,
     text: &str,
     provider: Option<&str>,
@@ -118,14 +118,14 @@ pub(super) async fn complete(
     request(&target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
 }
 
-pub(super) async fn request(target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
+pub async fn request(target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
     let provider = target.provider;
     let name = provider.name;
     let mut client = wait.client();
     if is_loopback_url(&target.endpoint) {
         client = client.no_proxy();
     } else {
-        client = crate::system::proxy::apply_reqwest(client)?;
+        client = hooks::apply_proxy(client)?;
     }
     let client = client
         .build()

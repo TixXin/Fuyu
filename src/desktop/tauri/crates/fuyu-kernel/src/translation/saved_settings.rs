@@ -1,20 +1,20 @@
-use plugin_base::host_service;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use super::provider::{find_provider, DEFAULT_PROVIDER_ID};
 use super::request::normalize_reasoning_effort;
-use crate::user_error::UserError;
 
+pub const SETTINGS_FILE_NAME: &str = "settings.json";
 const STORAGE_KEY: &str = "fuyu-translation-settings";
 const MAX_SETTINGS_BYTES: usize = 4 * 1024 * 1024;
 const MAX_OVERRIDE_PROVIDER: usize = 100;
 const MAX_OVERRIDE_MODEL: usize = 300;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AiPurpose {
+pub enum AiPurpose {
     Translate,
     Ask,
     Vision,
@@ -31,44 +31,44 @@ impl AiPurpose {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct PurposeOverride {
-    pub(super) provider: String,
-    pub(super) model: Option<String>,
+pub struct PurposeOverride {
+    pub provider: String,
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct SavedSettings {
-    pub(super) provider: Option<String>,
-    pub(super) models: HashMap<String, String>,
-    pub(super) image_models: Vec<String>,
-    pub(super) reasoning_efforts: HashMap<String, String>,
-    pub(super) legacy_reasoning_effort: Option<String>,
-    pub(super) overrides: HashMap<String, PurposeOverride>,
-    pub(super) custom_base_url: Option<String>,
+pub struct SavedSettings {
+    pub provider: Option<String>,
+    pub models: HashMap<String, String>,
+    pub image_models: Vec<String>,
+    pub reasoning_efforts: HashMap<String, String>,
+    pub legacy_reasoning_effort: Option<String>,
+    pub overrides: HashMap<String, PurposeOverride>,
+    pub custom_base_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct HostChoice {
-    pub(super) provider: String,
-    pub(super) model: Option<String>,
-    pub(super) reasoning_effort: Option<String>,
-    pub(super) images: bool,
+pub struct HostChoice {
+    pub provider: String,
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+    pub images: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DefaultEngine {
-    pub(super) provider: String,
-    pub(super) model: Option<String>,
+pub struct DefaultEngine {
+    pub provider: String,
+    pub model: Option<String>,
 }
 
-pub(super) fn model_key(provider: &str, model: Option<&str>) -> String {
+pub fn model_key(provider: &str, model: Option<&str>) -> String {
     format!("{provider}:{}", model.map(str::trim).unwrap_or(""))
 }
 
 impl SavedSettings {
-    pub(super) fn parse_settings_file(text: &str) -> Self {
+    pub fn parse_settings_file(text: &str) -> Self {
         if text.len() > MAX_SETTINGS_BYTES {
             return Self::default();
         }
@@ -85,7 +85,7 @@ impl SavedSettings {
         Self::parse_translation_json(raw)
     }
 
-    pub(super) fn parse_translation_json(raw: &str) -> Self {
+    pub fn parse_translation_json(raw: &str) -> Self {
         let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw) else {
             return Self::default();
         };
@@ -189,26 +189,26 @@ impl SavedSettings {
         }
     }
 
-    pub(super) fn read_from_home(home: &Path) -> Self {
-        let path = home.join(crate::settings_file::FILE_NAME);
+    pub fn read_from_home(home: &Path) -> Self {
+        let path = home.join(SETTINGS_FILE_NAME);
         let Ok(text) = std::fs::read_to_string(path) else {
             return Self::default();
         };
         Self::parse_settings_file(&text)
     }
 
-    pub(super) fn default_engine(&self) -> DefaultEngine {
+    pub fn default_engine(&self) -> DefaultEngine {
         let provider = self.provider.as_deref().unwrap_or(DEFAULT_PROVIDER_ID).to_owned();
         let model = self.models.get(&provider).cloned();
         DefaultEngine { provider, model }
     }
 
-    pub(super) fn can_see_images(&self, provider: &str, model: Option<&str>) -> bool {
+    pub fn can_see_images(&self, provider: &str, model: Option<&str>) -> bool {
         let key = model_key(provider, model);
         self.image_models.iter().any(|entry| entry == &key)
     }
 
-    pub(super) fn reasoning_effort_for(&self, provider: &str, model: Option<&str>) -> Option<String> {
+    pub fn reasoning_effort_for(&self, provider: &str, model: Option<&str>) -> Option<String> {
         let key = model_key(provider, model);
         if let Some(effort) = self.reasoning_efforts.get(&key) {
             return Some(effort.clone());
@@ -219,12 +219,11 @@ impl SavedSettings {
         (key == model_key(saved_provider, saved_model)).then(|| legacy.to_owned())
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn resolve_for_host(&self, provider: Option<&str>, model: Option<&str>) -> HostChoice {
+    pub fn resolve_for_host(&self, provider: Option<&str>, model: Option<&str>) -> HostChoice {
         self.resolve_for_host_purpose(AiPurpose::Ask, provider, model)
     }
 
-    pub(super) fn resolve_for_host_purpose(&self, purpose: AiPurpose, provider: Option<&str>, model: Option<&str>) -> HostChoice {
+    pub fn resolve_for_host_purpose(&self, purpose: AiPurpose, provider: Option<&str>, model: Option<&str>) -> HostChoice {
         let explicit_provider = provider.map(str::trim).filter(|value| !value.is_empty());
         let explicit_model = model.map(str::trim).filter(|value| !value.is_empty());
         let (chosen_provider, chosen_model) = match explicit_provider {
@@ -256,48 +255,13 @@ impl SavedSettings {
     }
 }
 
-#[cfg(not(test))]
-mod store {
-    use super::SavedSettings;
-    use crate::translation::APP;
-    use tauri::Manager;
+static HOME: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-    pub(super) fn read() -> SavedSettings {
-        APP.get()
-            .and_then(|app| crate::home_dir::fuyu_home(app.path()).ok())
-            .map(|home| SavedSettings::read_from_home(&home))
-            .unwrap_or_default()
-    }
+pub fn set_home(home: Option<PathBuf>) {
+    *HOME.lock().unwrap_or_else(PoisonError::into_inner) = home;
 }
 
-#[cfg(test)]
-mod store {
-    use super::SavedSettings;
-    use std::path::PathBuf;
-    use std::sync::{Mutex, PoisonError};
-
-    static TEST_HOME: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-    pub(super) fn read() -> SavedSettings {
-        let home = TEST_HOME.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        home.map(|dir| SavedSettings::read_from_home(&dir)).unwrap_or_default()
-    }
-
-    pub(super) fn set_test_home(home: Option<PathBuf>) {
-        *TEST_HOME.lock().unwrap_or_else(PoisonError::into_inner) = home;
-    }
-}
-
-pub(super) fn read() -> SavedSettings {
-    store::read()
-}
-
-#[cfg(test)]
-pub(super) fn set_test_home(home: Option<std::path::PathBuf>) {
-    store::set_test_home(home);
-}
-
-#[host_service("translator.defaultEngine")]
-fn default_engine() -> Result<DefaultEngine, UserError> {
-    Ok(read().default_engine())
+pub fn read() -> SavedSettings {
+    let home = HOME.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    home.map(|dir| SavedSettings::read_from_home(&dir)).unwrap_or_default()
 }

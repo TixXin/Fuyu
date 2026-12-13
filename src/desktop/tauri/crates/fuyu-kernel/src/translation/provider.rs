@@ -1,9 +1,9 @@
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use reqwest::Url;
 
-pub(super) struct Provider {
-    pub(super) id: &'static str,
-    pub(super) name: &'static str,
+pub struct Provider {
+    pub id: &'static str,
+    pub name: &'static str,
     base_url: Option<&'static str>,
     default_model: Option<&'static str>,
 }
@@ -53,22 +53,22 @@ const PROVIDERS: &[Provider] = &[
     },
 ];
 
-pub(super) const DEFAULT_PROVIDER_ID: &str = "deepseek";
+pub const DEFAULT_PROVIDER_ID: &str = "deepseek";
 
-pub(super) fn providers() -> &'static [Provider] {
+pub fn providers() -> &'static [Provider] {
     PROVIDERS
 }
 
 impl Provider {
-    pub(super) fn needs_address(&self) -> bool {
+    pub fn needs_address(&self) -> bool {
         self.base_url.is_none()
     }
 }
 
-pub(super) const MAX_BASE_URL_LENGTH: usize = 500;
+pub const MAX_BASE_URL_LENGTH: usize = 500;
 const MAX_MODEL_LENGTH: usize = 200;
 
-pub(super) fn find_provider(id: Option<&str>) -> Result<&'static Provider, UserError> {
+pub fn find_provider(id: Option<&str>) -> Result<&'static Provider, UserError> {
     let id = id.unwrap_or(DEFAULT_PROVIDER_ID);
     PROVIDERS
         .iter()
@@ -76,7 +76,7 @@ pub(super) fn find_provider(id: Option<&str>) -> Result<&'static Provider, UserE
         .ok_or_else(|| UserError::new("translation.provider", format!("Unsupported translation service: {id}")).arg("service", id))
 }
 
-pub(super) fn completions_url(
+pub fn completions_url(
     provider: &Provider,
     custom_base_url: Option<&str>,
 ) -> Result<Url, UserError> {
@@ -93,7 +93,7 @@ pub(super) fn completions_url(
     Url::parse(&endpoint).map_err(|error| UserError::new("translation.url", "The service address is not valid.").detail(error))
 }
 
-pub(super) fn models_url(
+pub fn models_url(
     provider: &Provider,
     custom_base_url: Option<&str>,
 ) -> Result<Url, UserError> {
@@ -111,11 +111,11 @@ pub(super) fn models_url(
     Url::parse(&endpoint).map_err(|error| UserError::new("translation.url", "The service address is not valid.").detail(error))
 }
 
-pub(super) fn is_loopback_url(url: &Url) -> bool {
+pub fn is_loopback_url(url: &Url) -> bool {
     matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
 
-pub(super) fn is_loopback_custom_address(raw: Option<&str>) -> bool {
+pub fn is_loopback_custom_address(raw: Option<&str>) -> bool {
     raw.and_then(|raw| validate_custom_base_url(raw).ok())
         .and_then(|valid| Url::parse(&valid).ok())
         .is_some_and(|url| is_loopback_url(&url))
@@ -146,7 +146,7 @@ fn validate_custom_base_url(raw: &str) -> Result<String, UserError> {
     Ok(url.to_string())
 }
 
-pub(super) fn resolve_model(provider: &Provider, model: Option<&str>) -> Result<String, UserError> {
+pub fn resolve_model(provider: &Provider, model: Option<&str>) -> Result<String, UserError> {
     let model = model.map(str::trim).filter(|model| !model.is_empty());
     match model.or(provider.default_model) {
         Some(model) if model.chars().count() <= MAX_MODEL_LENGTH => Ok(model.to_string()),
@@ -155,7 +155,7 @@ pub(super) fn resolve_model(provider: &Provider, model: Option<&str>) -> Result<
     }
 }
 
-pub(super) fn parse_completion(
+pub fn parse_completion(
     provider: &Provider,
     result: &serde_json::Value,
 ) -> Result<String, UserError> {

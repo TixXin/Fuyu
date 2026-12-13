@@ -31,3 +31,4 @@ pub mod sync;
 pub mod toast_notifications;
 pub mod todos;
 pub mod ui_language;
+pub mod translation;

@@ -1,16 +1,16 @@
 use super::provider::Provider;
 use super::request::Pieces;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Event {
+pub enum Event {
     Text(String),
     Done,
     CutOff,
     Nothing,
 }
 
-pub(super) fn parse_line(line: &str) -> Event {
+pub fn parse_line(line: &str) -> Event {
     let Some(data) = line.trim().strip_prefix("data:") else { return Event::Nothing };
     let data = data.trim();
     if data == "[DONE]" {
@@ -27,7 +27,7 @@ pub(super) fn parse_line(line: &str) -> Event {
     }
 }
 
-pub(super) async fn read(mut response: reqwest::Response, provider: &Provider, on_chunk: Pieces<'_>) -> Result<String, UserError> {
+pub async fn read(mut response: reqwest::Response, provider: &Provider, on_chunk: Pieces<'_>) -> Result<String, UserError> {
     let name = provider.name;
     let unreadable = |error: reqwest::Error| UserError::new("net.unreadable", format!("Could not read {name}'s answer.")).arg("service", name).detail(error);
     let mut pending: Vec<u8> = Vec::new();

@@ -1,15 +1,17 @@
-use super::ask::{ai_status, conversation, readiness_with, Readiness};
+use fuyu_kernel::translation::ask::{conversation, readiness_with, Readiness};
+use fuyu_kernel::translation::engines::EngineSecret;
+use super::ask::ai_status;
 use super::{
     parse_translation_custom_address, parse_translation_shortcuts, parse_translation_target_is_island,
     should_open_in_island,
 };
-use super::provider::{completions_url, find_provider};
-use super::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
-use super::saved_settings::{self, DefaultEngine, SavedSettings};
+use fuyu_kernel::translation::provider::{completions_url, find_provider};
+use fuyu_kernel::translation::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
+use fuyu_kernel::translation::saved_settings::{self, DefaultEngine, SavedSettings};
 use super::{
     address::{self, save_translation_custom_address}, delete_translation_secret, engines, engines_with,
     has_translation_secret, parse_optional_shortcut, save_translation_secret, secret_store,
-    EngineSecret, TranslatorEngines, WantedBinding, DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
+    TranslatorEngines, WantedBinding, DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
 };
 use crate::user_error::UserError;
 use plugin_base::{Rpc, Serve, ServiceFailure};
@@ -120,7 +122,7 @@ fn a_stream_stops_reading_once_the_caller_stops_wanting_pieces() {
 fn a_conversation_goes_out_whole_and_streams_back_without_the_secret() {
     let body = "data: {\"choices\":[{\"delta\":{\"content\":\"三\"}}]}\n\ndata: [DONE]\n\n";
     let (endpoint, seen) = engine("200 OK", "text/event-stream", body);
-    let turns = serde_json::from_value::<Vec<super::ask::AskMessage>>(json!([
+    let turns = serde_json::from_value::<Vec<fuyu_kernel::translation::ask::AskMessage>>(json!([
         { "role": "user", "text": "一" },
         { "role": "assistant", "text": "二" },
         { "role": "user", "text": "看图", "images": ["data:image/png;base64,iVBORw0KGgo="] }
@@ -141,7 +143,7 @@ fn a_conversation_goes_out_whole_and_streams_back_without_the_secret() {
     let roles: Vec<&str> = sent["messages"].as_array().unwrap().iter().map(|message| message["role"].as_str().unwrap()).collect();
     assert_eq!(roles, ["system", "user", "assistant", "user"]);
     assert_eq!(sent["messages"][3]["content"][1]["image_url"]["url"], "data:image/png;base64,iVBORw0KGgo=");
-    assert!(serde_json::from_value::<Vec<super::ask::AskMessage>>(json!([{ "role": "user", "text": "x", "secret": "y" }])).is_err());
+    assert!(serde_json::from_value::<Vec<fuyu_kernel::translation::ask::AskMessage>>(json!([{ "role": "user", "text": "x", "secret": "y" }])).is_err());
 }
 
 #[test]
@@ -258,6 +260,7 @@ struct HostTestScope {
 impl HostTestScope {
     fn new(translation_settings: Option<Value>) -> Self {
         let guard = HOST_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        super::wire();
         secret_store::clear();
         address::save("").unwrap();
         let home = translation_settings.map(|value| {
@@ -281,14 +284,14 @@ impl HostTestScope {
             std::fs::write(dir.join("settings.json"), file.to_string()).unwrap();
             dir
         });
-        saved_settings::set_test_home(home.clone());
+        saved_settings::set_home(home.clone());
         Self { _guard: guard, home }
     }
 }
 
 impl Drop for HostTestScope {
     fn drop(&mut self) {
-        saved_settings::set_test_home(None);
+        saved_settings::set_home(None);
         secret_store::clear();
         let _ = address::save("");
         if let Some(dir) = &self.home {
@@ -377,7 +380,7 @@ fn the_host_cannot_choose_where_a_secret_goes_and_custom_uses_the_saved_address(
 
 #[test]
 fn readiness_says_whether_a_model_is_set_up_and_local_without_reaching_it() {
-    let none = |_: &super::provider::Provider| Ok(None);
+    let none = |_: &fuyu_kernel::translation::provider::Provider| Ok(None);
     let local = readiness_with(Some("custom"), Some("http://127.0.0.1:11434/v1"), Some("qwen3:8b"), none).unwrap();
     assert_eq!(local, Readiness { engine: "custom", ready: true, local: true });
     let remote = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), none).unwrap();
@@ -400,13 +403,13 @@ fn only_the_custom_engine_falls_back_to_the_saved_address() {
     let saved = || Ok(Some("https://saved.example/v1".to_owned()));
     let nothing = || Ok(None);
     let never = || -> Result<Option<String>, UserError> { panic!("the saved address should not be read") };
-    assert_eq!(address::stored_or(custom, None, saved).unwrap().as_deref(), Some("https://saved.example/v1"));
-    assert_eq!(address::stored_or(custom, Some("https://window.example"), never).unwrap().as_deref(), Some("https://window.example"));
-    assert_eq!(address::stored_or(deepseek, None, never).unwrap(), None);
-    let missing = address::stored_or(custom, None, nothing).unwrap_err();
+    assert_eq!(fuyu_kernel::translation::address::stored_or(custom, None, saved).unwrap().as_deref(), Some("https://saved.example/v1"));
+    assert_eq!(fuyu_kernel::translation::address::stored_or(custom, Some("https://window.example"), never).unwrap().as_deref(), Some("https://window.example"));
+    assert_eq!(fuyu_kernel::translation::address::stored_or(deepseek, None, never).unwrap(), None);
+    let missing = fuyu_kernel::translation::address::stored_or(custom, None, nothing).unwrap_err();
     assert_eq!(missing.code(), "translation.noAddress");
     assert!(!shown_to_the_host(missing).contains(SECRET));
-    let failed = address::stored_or(custom, None, || Err(UserError::new("credential.read", "Could not read."))).unwrap_err();
+    let failed = fuyu_kernel::translation::address::stored_or(custom, None, || Err(UserError::new("credential.read", "Could not read."))).unwrap_err();
     assert_eq!(failed.code(), "credential.read");
     assert_eq!(address::save(&format!("https://{}.example", "a".repeat(500))).unwrap_err().code(), "translation.urlLong");
 }
@@ -530,7 +533,7 @@ fn legacy_global_reasoning_effort_applies_only_to_current_provider_and_model_whe
 
 #[test]
 fn purpose_overrides_route_translate_ask_and_vision_independently() {
-    use super::saved_settings::AiPurpose;
+    use fuyu_kernel::translation::saved_settings::AiPurpose;
 
     let parsed = SavedSettings::parse_translation_json(
         &json!({
