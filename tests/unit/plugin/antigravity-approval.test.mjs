@@ -5,14 +5,15 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { startHost } from "@fuyu/plugin-base/host";
 import { hookCommand, hooksFile, install, installed, layoutOf, uninstall, PLUGIN_DIR_NAME } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
 import { normalizeConfig, remember, DEFAULT_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isHighRisk, parseTriage, screen, triagePrompt } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
 import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
 
 const cleanup = [];
-after(() => {
-  for (const step of cleanup.reverse()) step();
+after(async () => {
+  for (const step of cleanup.reverse()) await step();
 });
 
 test("read-only commands pass quietly and anything that writes or chains a writer is asked", () => {
@@ -67,7 +68,7 @@ test("hook input becomes a tool call and island answers become Antigravity repli
   assert.deepEqual(replyFor({ decision: "allow" }), { decision: "allow" });
   assert.deepEqual(replyFor({ decision: "deny", message: " 不行 " }), { decision: "deny", reason: "不行" });
   assert.deepEqual(replyFor({ decision: "deny" }), { decision: "deny", reason: "Denied on the Fuyu island" });
-  assert.deepEqual(replyFor({ decision: "ask" }), {});
+  assert.equal(replyFor({ decision: "ask" }), null);
 });
 
 test("config and the recent list stay small and keep old values", () => {
@@ -105,9 +106,9 @@ test("the hook lives in its own Antigravity plugin folder and leaves when uninst
   assert.equal(readFileSync(join(home, ".gemini", "config", "hooks.json"), "utf8"), '{"fuyu":{"enabled":true}}');
 });
 
-test("hook commands fall back to an empty answer when the relay or node is gone", () => {
-  assert.equal(hookCommand("/n/node", "/h/it's/relay.mjs", "darwin"), "[ -f '/h/it'\\''s/relay.mjs' ] && [ -x '/n/node' ] && exec '/n/node' '/h/it'\\''s/relay.mjs' || printf '{}'");
-  assert.equal(hookCommand("C:\\n\\node.exe", "C:\\h\\relay.mjs", "win32"), 'cmd.exe /d /s /c "if exist "C:\\h\\relay.mjs" ("C:\\n\\node.exe" "C:\\h\\relay.mjs") else echo {}"');
+test("hook commands exit 0 with empty stdout when the relay or node is gone", () => {
+  assert.equal(hookCommand("/n/node", "/h/it's/relay.mjs", "darwin"), "[ -f '/h/it'\\''s/relay.mjs' ] && [ -x '/n/node' ] && exec '/n/node' '/h/it'\\''s/relay.mjs' || true");
+  assert.equal(hookCommand("C:\\n\\node.exe", "C:\\h\\relay.mjs", "win32"), 'cmd.exe /d /s /c "if exist "C:\\h\\relay.mjs" ("C:\\n\\node.exe" "C:\\h\\relay.mjs") else exit /b 0"');
   assert.deepEqual(Object.keys(hooksFile("x")), [PLUGIN_DIR_NAME]);
 });
 
@@ -116,12 +117,12 @@ function runRelay(relay, input) {
     const child = spawn(process.execPath, [relay], { stdio: ["pipe", "pipe", "inherit"] });
     let out = "";
     child.stdout.on("data", (chunk) => (out += chunk));
-    child.on("close", () => resolve(out));
+    child.on("close", (code) => resolve({ code, out }));
     child.stdin.end(input);
   });
 }
 
-test("the relay forwards the hook input with its key and fails open on any trouble", async () => {
+test("the relay forwards the hook input with its key and fails open with empty stdout on any trouble", async () => {
   const home = mkdtempSync(join(tmpdir(), "agy-approval-relay-"));
   cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const layout = layoutOf(home);
@@ -131,21 +132,94 @@ test("the relay forwards the hook input with its key and fails open on any troub
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
       seen.push({ url: req.url, key: req.headers["x-fuyu-key"], body });
-      res.end(body.includes("broken") ? "not json" : '{"decision":"allow"}');
+      if (body.includes("broken")) res.end("not json");
+      else if (body.includes("empty-obj")) res.end("{}");
+      else if (body.includes("quiet")) res.end();
+      else res.end('{"decision":"allow"}');
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   cleanup.push(() => server.close());
-  install(layout, { node: process.execPath, platform: process.platform, version: "0.1.0", port: server.address().port, key: "secret-key" });
+  install(layout, { node: process.execPath, platform: process.platform, version: "0.3.1", port: server.address().port, key: "secret-key" });
 
-  assert.equal(await runRelay(layout.relay, '{"conversationId":"c1"}'), '{"decision":"allow"}');
+  assert.deepEqual(await runRelay(layout.relay, '{"conversationId":"c1"}'), { code: 0, out: '{"decision":"allow"}' });
   assert.deepEqual(seen[0], { url: "/pre-tool-use", key: "secret-key", body: '{"conversationId":"c1"}' });
-  assert.equal(await runRelay(layout.relay, '{"broken":true}'), "{}");
+  assert.deepEqual(await runRelay(layout.relay, '{"quiet":true}'), { code: 0, out: "" });
+  assert.deepEqual(await runRelay(layout.relay, '{"empty-obj":true}'), { code: 0, out: "" });
+  assert.deepEqual(await runRelay(layout.relay, '{"broken":true}'), { code: 0, out: "" });
 
   writeFileSync(layout.target, JSON.stringify({ port: 1, key: "secret-key" }));
-  assert.equal(await runRelay(layout.relay, "{}"), "{}");
+  assert.deepEqual(await runRelay(layout.relay, "{}"), { code: 0, out: "" });
   rmSync(layout.target);
-  assert.equal(await runRelay(layout.relay, "{}"), "{}");
+  assert.deepEqual(await runRelay(layout.relay, "{}"), { code: 0, out: "" });
+});
+
+test("market uninstall disposes the removed plugin and awaits its async cleanup before returning", async () => {
+  const root = mkdtempSync(join(tmpdir(), "agy-approval-uninstall-"));
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, "data");
+  const builtinsDir = join(root, "builtins");
+  const hookDir = join(root, "hook-dir");
+  mkdirSync(join(dir, "packages/@ann/clean-check/dist"), { recursive: true });
+  mkdirSync(join(builtinsDir, "updater"), { recursive: true });
+  mkdirSync(hookDir, { recursive: true });
+  writeFileSync(join(builtinsDir, "builtins.json"), JSON.stringify({
+    format: 1,
+    plugins: [{ id: "updater", kind: "essential", root: "updater", host: "index.mjs", provides: ["market/v1"] }],
+  }));
+  const providerHref = new URL("../../../src/desktop/ui/features/updater/host/marketProvider.mjs", import.meta.url).href;
+  writeFileSync(join(builtinsDir, "updater/index.mjs"), [
+    `import { provideMarketService } from ${JSON.stringify(providerHref)};`,
+    'export const name = "updater";',
+    "export function apply(ctx) {",
+    `  globalThis.__agyUninstallMarket = provideMarketService(ctx, { pluginsDir: ${JSON.stringify(dir)} });`,
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(dir, "packages/@ann/clean-check/package.json"), JSON.stringify({
+    name: "@ann/clean-check",
+    version: "1.0.0",
+    type: "module",
+    license: "MIT",
+    repository: "github:ann/clean-check",
+    engines: { fuyu: ">=0.3.0" },
+    fuyu: {
+      manifest: 1,
+      displayName: { "zh-CN": "清理测试", en: "Clean check" },
+      description: { "zh-CN": "卸载清理测试", en: "Uninstall cleanup check" },
+      icon: "icon.png",
+      categories: ["utilities"],
+      host: "dist/host.mjs",
+    },
+  }));
+  writeFileSync(join(dir, "packages/@ann/clean-check/dist/host.mjs"), [
+    'import { rmSync } from "node:fs";',
+    'import { createServer } from "node:http";',
+    'export const name = "@ann/clean-check";',
+    "export function apply(ctx) {",
+    "  const srv = createServer((_req, res) => res.end());",
+    "  srv.listen(0, '127.0.0.1');",
+    "  globalThis.__agyUninstallProbe = { disposed: false, closed: false, srv };",
+    "  ctx.effect(() => () => {",
+    "    globalThis.__agyUninstallProbe.disposed = true;",
+    `    rmSync(${JSON.stringify(hookDir)}, { recursive: true, force: true });`,
+    "    return new Promise((resolve) => { srv.close(() => { globalThis.__agyUninstallProbe.closed = true; resolve(); }); srv.closeAllConnections?.(); });",
+    '  }, "clean-check");',
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(dir, "plugins.yml"), '- id: "@ann/clean-check"\n  source: market\n  official: true\n');
+  const host = await startHost({ dir, builtins: builtinsDir, appVersion: "0.3.17", watch: false });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  assert.equal(existsSync(hookDir), true);
+  await globalThis.__agyUninstallMarket.uninstall({ id: "@ann/clean-check" });
+  assert.equal(globalThis.__agyUninstallProbe.disposed, true);
+  assert.equal(globalThis.__agyUninstallProbe.closed, true);
+  assert.equal(existsSync(hookDir), false);
+  assert.equal(host.status().some((item) => item.id === "@ann/clean-check"), false);
+  delete globalThis.__agyUninstallMarket;
+  delete globalThis.__agyUninstallProbe;
 });
 
 test("high-risk commands always reach the island, everyday ones are left to the model", () => {

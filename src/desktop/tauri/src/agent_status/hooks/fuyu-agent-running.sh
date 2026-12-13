@@ -26,7 +26,6 @@ if [ "$provider" = antigravity ]; then
   saved_dir="$dir/agent-antigravity"
   saved_name=$2
   case "$2" in start|answered) saved_name=running ;; esac
-  case "$2" in ask|answered) printf '{}\n' ;; esac
   mode=notification
   if [ "$2" = running ]; then
     : > "$dir/$marker"

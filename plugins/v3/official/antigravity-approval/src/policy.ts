@@ -1,4 +1,4 @@
-export type HookReply = Record<string, string>;
+export type HookReply = { decision: "allow" } | { decision: "deny"; reason: string } | null;
 
 export interface ToolCall {
   sessionId: string;
@@ -135,5 +135,5 @@ export function toolInputFor(call: ToolCall): { command: string; cwd?: string } 
 export function replyFor(outcome: SubmitOutcome): HookReply {
   if (outcome.decision === "allow") return { decision: "allow" };
   if (outcome.decision === "deny") return { decision: "deny", reason: outcome.message?.trim() || DENY_REASON };
-  return {};
+  return null;
 }

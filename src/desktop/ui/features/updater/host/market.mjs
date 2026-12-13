@@ -368,7 +368,7 @@ export function createMarketService(options = {}) {
       if (params.removeData === true && forgetSecrets) await Promise.resolve(forgetSecrets(params.id)).catch(() => undefined);
       if (forgetApprovalGrant) await Promise.resolve(forgetApprovalGrant(params.id)).catch(() => undefined);
       if (forgetSystemGrant) await Promise.resolve(forgetSystemGrant(params.id)).catch(() => undefined);
-      if (onConfigChanged) await onConfigChanged();
+      if (onConfigChanged) await onConfigChanged({ removedId: params.id });
       notifyChanged();
       return { id: params.id, removed: true };
     },

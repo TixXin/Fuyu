@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.3.1
+
+- 修复 Antigravity 2.0 下 `PreToolUse` 钩子输出 `{}` 会被判为拒绝的问题（issue #1998）：放行、交回与异常兜底改为空 stdout + 退出码 0；`hooks.json` 缺文件兜底改为 `else exit /b 0`（Windows）/ `|| true`（macOS）。
+- 修复卸载或停用插件时本地审批端口与钩子目录清理竞态：增加 `disposed` 守卫、关闭全部活动连接并等待异步清理结束。
+
+- Fix Antigravity 2.0 denying `PreToolUse` hooks that write `{}` to stdout (issue #1998): quiet pass-through, hand-back and fallback paths now exit 0 with empty stdout, and the missing-file guard in `hooks.json` falls back to `else exit /b 0` (Windows) / `|| true` (macOS).
+- Harden plugin disposal on uninstall: guard in-flight startup against disposal, close active keep-alive connections and return the stop promise from `ctx.effect`.
+
 ## 0.3.0
 
 - 新增第三档「AI 分诊」（issue #1941）：放行规则之外，高危命令（`rm -rf`、`git push --force`、`sudo`、改 `~/.ssh`、`curl … | sh` 等）直接弹到岛上，其余的先问「设置 › AI 服务」里的模型，判为低风险就交给 Antigravity，要看或拿不准才弹岛。模型只能让命令「不打扰」，从不替你允许；没配、15 秒内没答或出错一律交给 Antigravity。

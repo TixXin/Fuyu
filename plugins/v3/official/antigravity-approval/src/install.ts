@@ -26,8 +26,8 @@ export function relaySource(): string {
     'import { dirname, join } from "node:path";',
     'import { fileURLToPath } from "node:url";',
     'let finished = false;',
-    'const done = (text) => { if (finished) return; finished = true; process.stdout.write(text, () => process.exit(0)); };',
-    'const fallback = () => done("{}");',
+    'const done = (text) => { if (finished) return; finished = true; if (!text) { process.exit(0); return; } process.stdout.write(text, () => process.exit(0)); };',
+    'const fallback = () => done("");',
     `const guard = setTimeout(fallback, ${RELAY_WAIT_MS + 2_000});`,
     'guard.unref?.();',
     'let input = "";',
@@ -45,7 +45,16 @@ export function relaySource(): string {
     '    let body = "";',
     '    res.setEncoding("utf8");',
     '    res.on("data", (chunk) => { body += chunk; });',
-    '    res.on("end", () => { try { JSON.parse(body); done(body); } catch { fallback(); } });',
+    '    res.on("end", () => {',
+    '      if (!body.trim()) return fallback();',
+    '      try {',
+    '        const parsed = JSON.parse(body);',
+    '        if (parsed && typeof parsed === "object" && typeof parsed.decision === "string") done(body);',
+    '        else fallback();',
+    '      } catch {',
+    '        fallback();',
+    '      }',
+    '    });',
     '    res.on("error", fallback);',
     '  });',
     '  req.on("error", fallback);',
@@ -62,9 +71,9 @@ function quotePosix(path: string): string {
 
 export function hookCommand(node: string, relay: string, platform: string): string {
   if (platform === "win32") {
-    return `cmd.exe /d /s /c "if exist "${relay}" ("${node}" "${relay}") else echo {}"`;
+    return `cmd.exe /d /s /c "if exist "${relay}" ("${node}" "${relay}") else exit /b 0"`;
   }
-  return `[ -f ${quotePosix(relay)} ] && [ -x ${quotePosix(node)} ] && exec ${quotePosix(node)} ${quotePosix(relay)} || printf '{}'`;
+  return `[ -f ${quotePosix(relay)} ] && [ -x ${quotePosix(node)} ] && exec ${quotePosix(node)} ${quotePosix(relay)} || true`;
 }
 
 export function hooksFile(command: string): Record<string, unknown> {

@@ -17,7 +17,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function readConfig(dir: string): ApprovalConfig {
@@ -67,6 +67,7 @@ export function apply(ctx: Context) {
   const layout: Layout = layoutOf(home);
   let config = readConfig(ctx.dataDir);
   let server: Server | null = null;
+  let disposed = false;
   let problem: ProblemCode | null = null;
   let recent: RecentCall[] = [];
   let aiState: AiState | null = null;
@@ -116,19 +117,19 @@ export function apply(ctx: Context) {
     try {
       call = parseToolCall(JSON.parse(raw));
     } catch {
-      return {};
+      return null;
     }
-    if (!call || call.toolName !== WATCHED_TOOL || config.mode === "turbo") return {};
+    if (!call || call.toolName !== WATCHED_TOOL || config.mode === "turbo") return null;
     const quiet = passesQuietly(call.command, config) || (config.followCliRules && isCliSession(call.transcriptPath) && cliDecidesAlone(call.command, readCliRules(home)));
     if (quiet) {
       note(call, "skipped");
-      return {};
+      return null;
     }
     if (config.mode === "triage") {
       const verdict: Screen = await screen(call.command, call.cwd, askModel);
       if (verdict !== "review") {
         note(call, verdict);
-        return {};
+        return null;
       }
     }
     try {
@@ -139,11 +140,16 @@ export function apply(ctx: Context) {
     } catch (error) {
       if ((error as { code?: unknown })?.code === "not-ready") problem = "no-approvals";
       note(call, "ask");
-      return {};
+      return null;
     }
   };
 
   const answer = (res: ServerResponse, reply: HookReply) => {
+    if (reply === null) {
+      res.writeHead(200);
+      res.end();
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(reply));
   };
@@ -157,8 +163,8 @@ export function apply(ctx: Context) {
           return;
         }
         void readBody(req)
-          .then((raw) => (raw === null ? {} : judge(raw)))
-          .catch(() => ({}))
+          .then((raw) => (raw === null ? null : judge(raw)))
+          .catch(() => null)
           .then((reply) => answer(res, reply));
       });
       next.once("error", reject);
@@ -169,12 +175,17 @@ export function apply(ctx: Context) {
     uninstall(layout);
     const current = server;
     server = null;
-    if (current) await new Promise<void>((resolve) => current.close(() => resolve()));
+    if (current) {
+      await new Promise<void>((resolve) => {
+        current.close(() => resolve());
+        (current as Server & { closeAllConnections?: () => void }).closeAllConnections?.();
+      });
+    }
   }
 
   async function start() {
     problem = null;
-    if (config.mode === "turbo") return;
+    if (disposed || config.mode === "turbo") return;
     if (!antigravityPresent(layout)) {
       problem = "no-antigravity";
       return;
@@ -182,6 +193,10 @@ export function apply(ctx: Context) {
     const key = randomBytes(24).toString("hex");
     try {
       server = await listen(key);
+      if (disposed) {
+        await stop();
+        return;
+      }
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
       install(layout, { node: process.execPath, platform: process.platform, version: VERSION, port, key });
@@ -207,6 +222,7 @@ export function apply(ctx: Context) {
   });
 
   ctx.clients.handle(METHODS.setConfig, async (patch: unknown) => {
+    if (disposed) return snapshot();
     const before = config;
     config = normalizeConfig(patch, config);
     writeFileSync(join(ctx.dataDir, "config.json"), JSON.stringify(config), "utf8");
@@ -216,8 +232,11 @@ export function apply(ctx: Context) {
   });
 
   ctx.effect(() => () => {
+    disposed = true;
     uninstall(layout);
-    chain = chain.then(stop);
+    const task = chain.then(stop);
+    chain = task;
+    return task;
   }, "antigravity-approval");
 
   void restart();
