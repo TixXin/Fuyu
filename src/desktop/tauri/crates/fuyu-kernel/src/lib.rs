@@ -5,6 +5,7 @@ pub mod background;
 pub mod bluetooth_access;
 pub mod builtins;
 pub mod calendar;
+pub mod caps_lock;
 pub mod commands;
 pub mod computer_control;
 pub mod custom_fonts;
