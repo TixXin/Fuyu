@@ -2,6 +2,7 @@
 
 pub mod commands;
 pub mod events;
+pub mod integration_health;
 pub mod locale;
 pub mod reminders;
 pub mod runtime;

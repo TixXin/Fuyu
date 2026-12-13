@@ -1,5 +1,5 @@
 use super::*;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 #[test]
 fn tracker_tracks_failures_preserves_last_success_and_resets_on_recovery() {
