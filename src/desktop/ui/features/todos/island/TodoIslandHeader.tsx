@@ -87,12 +87,23 @@ export function TodoIslandHeader({
     selected: prefs.doneDisplay === mode,
     onSelect: () => setPrefs((current) => ({ ...current, doneDisplay: mode })),
   });
+  const expandSubtasksItem: RowMenuItem = {
+    key: "subtasks:expand",
+    label: text.viewMenu.expandSubtasks,
+    selected: prefs.expandSubtasksByDefault,
+    onSelect: () => setPrefs((current) => ({ ...current, expandSubtasksByDefault: !current.expandSubtasksByDefault })),
+  };
   const viewGroups: RowMenuGroup[] = [
     { key: "sort", label: text.viewMenu.sortGroup, selection: "radio", keepOpen: true, items: [sortItem("manual"), sortItem("priority"), sortItem("createdDesc")] },
     { key: "done", label: text.viewMenu.doneGroup, selection: "radio", keepOpen: true, items: [doneDisplayItem("fold"), doneDisplayItem("inline"), doneDisplayItem("hide")] },
+    { key: "subtasks", label: text.viewMenu.subtasksGroup, selection: "checkbox", keepOpen: true, items: [expandSubtasksItem] },
   ];
-  const viewSummary = `${text.sortShort[prefs.sortBy]} · ${text.doneDisplayShort[prefs.doneDisplay]}`;
-  const viewHasCustomDone = prefs.doneDisplay !== "fold";
+  const viewSummary = [
+    text.sortShort[prefs.sortBy],
+    text.doneDisplayShort[prefs.doneDisplay],
+    ...(prefs.expandSubtasksByDefault ? [text.viewMenu.expandSubtasksShort] : []),
+  ].join(" · ");
+  const viewHasCustomDone = prefs.doneDisplay !== "fold" || prefs.expandSubtasksByDefault;
   const total = openCount + doneCount;
   const menu: RowMenuItem[] = [
     { key: "save", label: text.save.idle, icon: <Download size={14} strokeWidth={2} />, onSelect: onSaveToday },

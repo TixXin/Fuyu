@@ -79,6 +79,8 @@ export type SettingsTodoText = {
   dayStartMidnight: string;
   doneDisplay: string;
   doneDisplayOptions: Record<TodoDoneDisplay, string>;
+  expandSubtasksByDefault: string;
+  expandSubtasksByDefaultHint: string;
   markdownMeta: string;
   markdownMetaOptions: { project: string; priority: string; subtasks: string; note: string; elapsed: string };
   archiveRetention: string;
@@ -209,6 +211,8 @@ export const zhCN: SettingsTodoText = {
     inline: "保持原位划掉",
     hide: "从今日列表隐藏",
   },
+  expandSubtasksByDefault: "默认展开子任务",
+  expandSubtasksByDefaultHint: "有子任务的未完成待办在列表里默认展开，仍可随时单独折叠。",
   markdownMeta: "Markdown 导出附带信息",
   markdownMetaOptions: {
     project: "项目名",
@@ -350,6 +354,8 @@ export const en: SettingsTodoText = {
     inline: "Crossed out in place",
     hide: "Hide from today's list",
   },
+  expandSubtasksByDefault: "Expand subtasks by default",
+  expandSubtasksByDefaultHint: "Open tasks with subtasks start expanded in the list; you can still collapse any task manually.",
   markdownMeta: "Include in Markdown export",
   markdownMetaOptions: {
     project: "Project",

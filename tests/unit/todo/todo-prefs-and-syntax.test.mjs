@@ -9,6 +9,8 @@ import {
   formatElapsedMinutes,
   getLogicalTodoDate,
   insertTodoItem,
+  isTodoExpandedByDefault,
+  isTodoRowExpanded,
   normalizeTodoPrefs,
   playTodoCompleteSound,
   sortTodos,
@@ -47,6 +49,7 @@ test("normalizeTodoPrefs keeps valid choices and falls back to defaults on broke
     markdownPriority: false,
     markdownElapsed: true,
     archiveRetentionDays: 180,
+    expandSubtasksByDefault: true,
   });
   assert.deepEqual(custom, {
     ...DEFAULT_TODO_PREFS,
@@ -60,6 +63,7 @@ test("normalizeTodoPrefs keeps valid choices and falls back to defaults on broke
     markdownPriority: false,
     markdownElapsed: true,
     archiveRetentionDays: 180,
+    expandSubtasksByDefault: true,
   });
 
   const invalid = normalizeTodoPrefs({
@@ -69,6 +73,7 @@ test("normalizeTodoPrefs keeps valid choices and falls back to defaults on broke
     dayStartHour: 1,
     doneDisplay: "popup",
     archiveRetentionDays: 30,
+    expandSubtasksByDefault: "yes",
   });
   assert.deepEqual(invalid, DEFAULT_TODO_PREFS);
 
@@ -214,4 +219,29 @@ test("formatElapsedMinutes, Markdown optional metadata, archive retention and so
   ]);
 
   assert.doesNotThrow(() => playTodoCompleteSound());
+});
+
+test("isTodoRowExpanded respects expandSubtasksByDefault and preserves manual overrides when subtasks are added", () => {
+  const withSubtasks = { id: "a", completed: false, subtasks: [{ id: "s1", title: "Step 1", completed: false }] };
+  const withoutSubtasks = { id: "b", completed: false };
+  const doneWithSubtasks = { id: "c", completed: true, subtasks: [{ id: "s2", title: "Done step", completed: true }] };
+  const empty = new Map();
+
+  assert.equal(isTodoExpandedByDefault(withSubtasks, false), false);
+  assert.equal(isTodoExpandedByDefault(withSubtasks, true), true);
+  assert.equal(isTodoExpandedByDefault(withoutSubtasks, true), false);
+  assert.equal(isTodoExpandedByDefault(doneWithSubtasks, true), false);
+
+  assert.equal(isTodoRowExpanded(withSubtasks, false, empty), false);
+  assert.equal(isTodoRowExpanded(withSubtasks, false, new Map([["a", true]])), true);
+  assert.equal(isTodoRowExpanded(withSubtasks, true, empty), true);
+  assert.equal(isTodoRowExpanded(withSubtasks, true, new Map([["a", false]])), false);
+  assert.equal(isTodoRowExpanded(doneWithSubtasks, true, empty), false);
+
+  const openedEmpty = new Map([["b", true]]);
+  assert.equal(isTodoRowExpanded(withoutSubtasks, true, openedEmpty), true);
+  assert.equal(
+    isTodoRowExpanded({ ...withoutSubtasks, subtasks: [{ id: "s3", title: "First", completed: false }] }, true, openedEmpty),
+    true,
+  );
 });

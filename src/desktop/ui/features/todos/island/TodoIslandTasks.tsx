@@ -6,7 +6,7 @@ import { composerTarget } from "../newTodoDefaults.ts";
 import { groupByProject, projectsOf } from "../project";
 import { resolveTodoAlertState } from "../stagedReminders.ts";
 import type { TodoTags } from "../tags";
-import { sortTodos } from "../todoPrefs.ts";
+import { isTodoRowExpanded, sortTodos } from "../todoPrefs.ts";
 import type { AddTodoOptions, TodoItem } from "../types";
 import { useTodoAlertNow } from "../useTodoAlertClock";
 import { useTodoNotebookEditing } from "../useTodoNotebookEditing";
@@ -90,12 +90,16 @@ export function TodoIslandTasks({
   const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo, onMoveTodoProject, canMoveProject);
   const pinnedSet = new Set(pinnedProjects ?? []);
   const [doneFolded, setDoneFolded] = useState(false);
-  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandOverrides, setExpandOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  useEffect(() => {
+    setExpandOverrides((current) => (current.size === 0 ? current : new Map()));
+  }, [prefs.expandSubtasksByDefault]);
   const toggleExpand = (id: string) => {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+    const todo = todos.find((item) => item.id === id);
+    setExpandOverrides((current) => {
+      const currentlyExpanded = todo ? isTodoRowExpanded(todo, prefs.expandSubtasksByDefault, current) : current.get(id) === true;
+      const next = new Map(current);
+      next.set(id, !currentlyExpanded);
       return next;
     });
   };
@@ -142,7 +146,7 @@ export function TodoIslandTasks({
         isDragging={editing.draggedTodoId === todo.id}
         isDragOver={editing.dragOverTodoId === todo.id}
         isEditing={editing.editingTodoId === todo.id}
-        isExpanded={expandedIds.has(todo.id)}
+        isExpanded={isTodoRowExpanded(todo, prefs.expandSubtasksByDefault, expandOverrides)}
         isConfirmingDelete={editable && confirmDeleteId === todo.id}
         titleDraft={editing.todoTitleDraft}
         onTitleDraftChange={editing.setTodoTitleDraft}

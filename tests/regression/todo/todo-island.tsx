@@ -18,6 +18,7 @@ import { runTodoIslandRecurrenceScheduleChecks } from "./todoIslandRecurrenceSch
 import { runTodoIslandDeleteConfirmChecks } from "./todoIslandDeleteConfirmChecks";
 import { runTodoProjectPinDragChecks } from "./todoProjectPinDragChecks";
 import { runTodoStagedReminderChecks } from "./todoStagedReminderChecks";
+import { runTodoSubtaskExpandChecks } from "./todoSubtaskExpandChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
@@ -381,6 +382,7 @@ try {
   await runTodoIslandDeleteConfirmChecks({ check });
   await runTodoProjectPinDragChecks({ check });
   await runTodoStagedReminderChecks({ check });
+  await runTodoSubtaskExpandChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

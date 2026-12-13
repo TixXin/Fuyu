@@ -79,7 +79,7 @@ export type TodoIslandText = {
   sortShort: { manual: string; priority: string; createdDesc: string };
   doneDisplay: { fold: string; inline: string; hide: string };
   doneDisplayShort: { fold: string; inline: string; hide: string };
-  viewMenu: { label: string; sortGroup: string; doneGroup: string };
+  viewMenu: { label: string; sortGroup: string; doneGroup: string; subtasksGroup: string; expandSubtasks: string; expandSubtasksShort: string };
   addSubtaskPlaceholder: string;
   itemNotePlaceholder: string;
   itemNoteLabel: string;
@@ -283,6 +283,9 @@ export const zhCN: TodoIslandText = {
     label: "排序与显示方式",
     sortGroup: "排序方式",
     doneGroup: "已完成显示",
+    subtasksGroup: "子任务",
+    expandSubtasks: "默认展开子任务",
+    expandSubtasksShort: "展开子任务",
   },
   addSubtaskPlaceholder: "添加子步骤，回车继续",
   itemNotePlaceholder: "添加一行简短备注…",
@@ -481,6 +484,9 @@ export const en: TodoIslandText = {
     label: "Sort and display",
     sortGroup: "Sort",
     doneGroup: "Completed tasks",
+    subtasksGroup: "Subtasks",
+    expandSubtasks: "Expand subtasks by default",
+    expandSubtasksShort: "Subtasks open",
   },
   addSubtaskPlaceholder: "Add a step, press Enter",
   itemNotePlaceholder: "Add a short note…",
