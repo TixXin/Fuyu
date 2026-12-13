@@ -1,9 +1,19 @@
 import type { Json, ServiceDefinition } from "../define.mjs";
 
 export type ApprovalKind = "permission" | "question";
-export type ApprovalDecision = "allow" | "deny";
-export type ApprovalGrantLevel = "deny-only" | "allow-and-deny";
+export type ApprovalDecision = "allow" | "deny" | "allowSession";
+export type ApprovalGrantLevel = "deny-only" | "allow-and-deny" | "allow-session-and-deny";
 export type ApprovalCloseReason = "decided" | "timeout" | "disconnected" | "handedBack" | "shutdown" | "answeredElsewhere";
+
+export type ApprovalSessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
+
+/** @since 0.3.18-beta.1 */
+export type ApprovalSessionAllow = {
+  id: string;
+  kind: ApprovalSessionAllowKind;
+  summary: { "zh-CN": string; en: string };
+  rule?: string;
+};
 
 export type ApprovalDecidedBy =
   | { kind: "user" }
@@ -20,6 +30,8 @@ export type ApprovalItem = {
   receivedAt: number;
   remoteHost?: string;
   canDecide: boolean;
+  /** @since 0.3.18-beta.1 Present only when the agent hook natively supports scoped session-only allow rules and the suggested rule is not overly broad. */
+  sessionAllow?: ApprovalSessionAllow;
 };
 
 export type ApprovalList = {
@@ -31,6 +43,8 @@ export type ApprovalDecideParams = {
   id: number;
   decision: ApprovalDecision;
   message?: string;
+  /** @since 0.3.18-beta.1 Required when `decision` is `"allowSession"`; must match the active approval's `sessionAllow.id`. */
+  sessionAllowId?: string;
 };
 
 export type ApprovalDecideResult = {
@@ -49,7 +63,7 @@ export type ApprovalSubmitParams = {
 
 export type ApprovalSubmitResult = {
   id: number;
-  decision: ApprovalDecision | "ask";
+  decision: "allow" | "deny" | "ask";
   reason: ApprovalCloseReason;
   message?: string;
 };

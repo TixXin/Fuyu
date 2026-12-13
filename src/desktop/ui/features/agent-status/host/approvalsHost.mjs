@@ -4,6 +4,7 @@ const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const PEER_WINDOW = "peer";
 const MAX_MESSAGE_CHARS = 500;
+const MAX_SCOPE_ID_CHARS = 256;
 const SUBMIT_WAIT_MS = 130_000;
 const MAX_EARLY = 32;
 const ACTIVE = 2;
@@ -16,6 +17,7 @@ const PASSED = new Set([
   "rate-limited",
   "forbidden",
   "bad-params",
+  "scope-mismatch",
   "not-found",
   "already-decided",
   "unsupported-kind",
@@ -44,19 +46,32 @@ export function fromApprovalRust(error) {
 
 export function normalizeDecideParams(params) {
   if (!isObject(params)) {
-    throw approvalsError("bad-params", 'approvals/v1 decide takes { id, decision: "allow" | "deny", message? }');
+    throw approvalsError("bad-params", 'approvals/v1 decide takes { id, decision: "allow" | "deny" | "allowSession", message?, sessionAllowId? }');
   }
-  const { id, decision, message } = params;
+  const { id, decision, message, sessionAllowId } = params;
   if (!Number.isInteger(id) || id <= 0) {
     throw approvalsError("bad-params", "approvals/v1 decide requires a positive integer id");
   }
-  if (decision !== "allow" && decision !== "deny") {
-    throw approvalsError("bad-params", 'approvals/v1 decide only accepts "allow" or "deny"');
+  if (decision !== "allow" && decision !== "deny" && decision !== "allowSession") {
+    throw approvalsError("bad-params", 'approvals/v1 decide only accepts "allow", "deny" or "allowSession"');
   }
   if (message !== undefined) {
     if (typeof message !== "string" || [...message].length > MAX_MESSAGE_CHARS) {
       throw approvalsError("bad-params", `approvals/v1 decide message must be a string of at most ${MAX_MESSAGE_CHARS} characters`);
     }
+  }
+  if (decision === "allowSession") {
+    if (typeof sessionAllowId !== "string") {
+      throw approvalsError("bad-params", "approvals/v1 decide with allowSession requires a non-empty string sessionAllowId");
+    }
+    const cleanScopeId = sessionAllowId.trim();
+    if (!cleanScopeId || [...cleanScopeId].length > MAX_SCOPE_ID_CHARS || /[\u0000-\u001f\u007f]/.test(cleanScopeId)) {
+      throw approvalsError("bad-params", `approvals/v1 decide sessionAllowId must be 1 to ${MAX_SCOPE_ID_CHARS} printable characters`);
+    }
+    return { id, decision, message: message ?? null, sessionAllowId: cleanScopeId };
+  }
+  if (sessionAllowId !== undefined) {
+    throw approvalsError("bad-params", "approvals/v1 decide sessionAllowId is only accepted when decision is allowSession");
   }
   return { id, decision, message: message ?? null };
 }
@@ -228,7 +243,10 @@ export function provideApprovalsService(ctx) {
         return { readDeclared: info.readDeclared, decideDeclared: false, decideGrant: "none" };
       }
       const status = await call("grantStatus", { pluginId: info.pluginId });
-      const grant = status?.grant === "deny-only" || status?.grant === "allow-and-deny" ? status.grant : "none";
+      const grant =
+        status?.grant === "deny-only" || status?.grant === "allow-and-deny" || status?.grant === "allow-session-and-deny"
+          ? status.grant
+          : "none";
       return {
         readDeclared: info.readDeclared,
         decideDeclared: info.decideDeclared,
@@ -250,6 +268,7 @@ export function provideApprovalsService(ctx) {
         id: normalized.id,
         decision: normalized.decision,
         message: normalized.message,
+        ...(normalized.sessionAllowId ? { sessionAllowId: normalized.sessionAllowId } : {}),
       });
     },
     attend: async (params, caller) => {

@@ -163,10 +163,15 @@ test("approvals/v1 enforces manifest permissions, host-only decide, restricted b
     ].join("\n") + "\n",
   );
 
+  let deciderGrant = "deny-only";
+  let decideError = null;
   const rust = fakeRust({
     "approvals.list": () => ({ approvals: [SAMPLE_APPROVAL], at: 2000 }),
-    "approvals.grantStatus": ({ pluginId }) => ({ grant: pluginId === "@ann/decider" ? "deny-only" : "none" }),
-    "approvals.decide": ({ id, decision }) => ({ accepted: true, id, decision }),
+    "approvals.grantStatus": ({ pluginId }) => ({ grant: pluginId === "@ann/decider" ? deciderGrant : "none" }),
+    "approvals.decide": (params) => {
+      if (decideError) throw decideError;
+      return { accepted: true, id: params.id, decision: params.decision };
+    },
     "approvals.watch": ({ watching }) => ({ watching }),
   });
 
@@ -199,15 +204,44 @@ test("approvals/v1 enforces manifest permissions, host-only decide, restricted b
   assert.equal(closed[0].decidedBy.pluginId, "@ann/decider");
 
   assert.deepEqual(await apis["@ann/decider"].service.permission(), { readDeclared: true, decideDeclared: true, decideGrant: "deny-only" });
+  deciderGrant = "allow-session-and-deny";
+  assert.deepEqual(await apis["@ann/decider"].service.permission(), {
+    readDeclared: true,
+    decideDeclared: true,
+    decideGrant: "allow-session-and-deny",
+  });
   await assert.rejects(apis["@ann/decider"].service.decide({ id: 0, decision: "deny" }), { code: "bad-params" });
   await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allowAlways" }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allowSession" }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allowSession", sessionAllowId: "   " }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allow", sessionAllowId: "rule:Bash(npm test:*)" }), { code: "bad-params" });
   await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "deny", message: "a".repeat(501) }), { code: "bad-params" });
 
   const decided = await apis["@ann/decider"].service.decide({ id: 42, decision: "deny", message: "blocked by policy" });
   assert.deepEqual(decided, { accepted: true, id: 42, decision: "deny" });
+  const sessionDecided = await apis["@ann/decider"].service.decide({
+    id: 42,
+    decision: "allowSession",
+    sessionAllowId: "rule:Bash(npm test:*)",
+  });
+  assert.deepEqual(sessionDecided, { accepted: true, id: 42, decision: "allowSession" });
   assert.deepEqual(rust.asked("approvals.decide"), [
     { pluginId: "@ann/decider", displayName: "自动守卫", id: 42, decision: "deny", message: "blocked by policy" },
+    {
+      pluginId: "@ann/decider",
+      displayName: "自动守卫",
+      id: 42,
+      decision: "allowSession",
+      message: null,
+      sessionAllowId: "rule:Bash(npm test:*)",
+    },
   ]);
+  decideError = Object.assign(new Error("scope changed"), { code: "scope-mismatch" });
+  await assert.rejects(
+    apis["@ann/decider"].service.decide({ id: 42, decision: "allowSession", sessionAllowId: "rule:old" }),
+    { code: "scope-mismatch" },
+  );
+  decideError = null;
 
   await assert.rejects(
     host.serviceHub.windowCall("service.call", { service: "approvals/v1", method: "decide", params: { id: 42, decision: "deny" } }, "main", "@ann/decider"),

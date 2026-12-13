@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useText } from "../../i18n/useText.ts";
+import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { folderName, providerName } from "../agents.ts";
+import { confirmAction } from "../confirm.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useAgo } from "../useAgo.ts";
@@ -10,6 +11,14 @@ import { CARD_LINES } from "./approvalGate.ts";
 import { ApprovalBody, CARD_FONT, CARD_INSET } from "./ApprovalBody.tsx";
 import { useApprovalView } from "./useApprovalView.ts";
 import { useTapGuard } from "./useTapGuard.ts";
+import {
+  buildSessionAllowConfirm,
+  readSessionAllow,
+  sessionAllowScope,
+  type ApprovalDecisionChoice,
+  type DecideOptions,
+  type SessionAllow,
+} from "./sessionAllow.ts";
 
 export type Approval = {
   id: number;
@@ -22,6 +31,7 @@ export type Approval = {
   receivedAt: number;
   remoteHost?: string;
   canDecide: boolean;
+  sessionAllow?: SessionAllow;
 };
 
 const KEYS = ["command", "file_path", "path", "url", "pattern", "query", "description", "prompt", "question"];
@@ -38,11 +48,20 @@ export function summarize(input: unknown): string {
   return input == null ? "" : String(input);
 }
 
-type Props = { item: Approval; computer?: string; busy: boolean; disabled: boolean; onDecide: (decision: "allow" | "deny", message?: string) => void };
+type Props = {
+  item: Approval;
+  computer?: string;
+  computerLabel?: string;
+  sessionTitle?: string;
+  busy: boolean;
+  disabled: boolean;
+  onDecide: (decision: ApprovalDecisionChoice, options?: DecideOptions) => void;
+};
 
-export function ApprovalCard({ item, computer, busy, disabled, onDecide }: Props) {
+export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy, disabled, onDecide }: Props) {
   const palette = useTheme();
   const t = useText();
+  const lang = useLang();
   const ago = useAgo();
   const place = [computer, providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const question = item.kind === "question";
@@ -55,6 +74,27 @@ export function ApprovalCard({ item, computer, busy, disabled, onDecide }: Props
   const view = useApprovalView(item, CARD_LINES, CARD_FONT, CARD_INSET);
   const guard = useTapGuard(view.tapKey, busy);
   const held = locked || !guard.ready;
+  const sessionAllow = question || !item.canDecide || view.gate !== "approve" ? null : readSessionAllow(item.sessionAllow);
+  const scope = sessionAllow ? sessionAllowScope(sessionAllow, lang) : null;
+  const allowLabel = sessionAllow ? t("approvalAllowOnce") : t("approvalAllow");
+
+  const askSessionAllow = () => {
+    if (!sessionAllow) return;
+    const fallbackSession = [providerName(item.agent), folderName(item.cwd)].filter(Boolean).join(" · ");
+    const prompt = buildSessionAllowConfirm(
+      {
+        allow: sessionAllow,
+        lang,
+        sessionTitle: sessionTitle?.trim() || fallbackSession || t("sessionsUntitled"),
+        computerName: computerLabel?.trim() || computer?.trim() || t("settingsComputer"),
+      },
+      t,
+    );
+    confirmAction(prompt.title, prompt.body, { ok: prompt.ok, cancel: prompt.cancel }, () =>
+      guard.tap(() => onDecide("allowSession", { sessionAllowId: sessionAllow.id })),
+    );
+  };
+
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.top}>
@@ -99,11 +139,26 @@ export function ApprovalCard({ item, computer, busy, disabled, onDecide }: Props
           ) : (
             <Pressable accessibilityRole="button" disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
               {busy ? <ActivityIndicator color={palette.onInk} /> : <Icon name="check" size={17} color={palette.onInk} />}
-              <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalAllow")}</Text>
+              <Text style={[styles.buttonText, { color: palette.onInk }]}>{allowLabel}</Text>
             </Pressable>
           )}
         </View>
       )}
+      {sessionAllow && scope ? (
+        <View style={[styles.sessionBox, { backgroundColor: palette.group, borderColor: palette.border }]}>
+          <Text style={[styles.sessionScope, { color: palette.textMuted }]}>{scope}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t("approvalAllowSession")} · ${scope}`}
+            disabled={held}
+            onPress={askSessionAllow}
+            style={[styles.sessionButton, { backgroundColor: palette.surface, borderColor: palette.border, opacity: held ? 0.5 : 1 }]}
+          >
+            <Icon name="shield" size={15} color={palette.text} />
+            <Text style={[styles.sessionButtonText, { color: palette.text }]}>{t("approvalAllowSession")}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {question || !item.canDecide ? null : reason === null ? (
         <Pressable accessibilityRole="button" disabled={locked} hitSlop={8} onPress={() => setReason("")} style={styles.reasonLink}>
           <Text style={[styles.reasonLinkText, { color: palette.textMuted }]}>{t("approvalDenyWithReason")}</Text>
@@ -127,7 +182,7 @@ export function ApprovalCard({ item, computer, busy, disabled, onDecide }: Props
             <Pressable
               accessibilityRole="button"
               disabled={locked || !trimmed}
-              onPress={() => onDecide("deny", trimmed)}
+              onPress={() => onDecide("deny", { message: trimmed })}
               style={[styles.button, { backgroundColor: palette.danger, opacity: locked || !trimmed ? 0.5 : 1 }]}
             >
               <Text style={[styles.buttonText, { color: "#ffffff" }]}>{t("approvalDenySend")}</Text>
@@ -154,6 +209,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 10 },
   button: { flex: 1, height: 46, borderRadius: 23, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   buttonText: { fontSize: 15, fontWeight: "700", flexShrink: 1 },
+  sessionBox: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10 },
+  sessionScope: { flex: 1, minWidth: 160, fontSize: 12.5, lineHeight: 18 },
+  sessionButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  sessionButtonText: { fontSize: 13.5, fontWeight: "700" },
   reasonLink: { alignSelf: "center", paddingVertical: 2 },
   reasonLinkText: { fontSize: 13, fontWeight: "600" },
   reasonBox: { gap: 10 },

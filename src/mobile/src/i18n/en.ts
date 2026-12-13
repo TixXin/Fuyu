@@ -1,3 +1,4 @@
+import { approvalsEn } from "./approvalsEn.ts";
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
 import { pluginCardEn } from "./pluginCardEn.ts";
@@ -339,6 +340,7 @@ export const en: Record<TextKey, string> = {
   auditTimerRemove: "remove a timer",
   auditRinging: "stop the alarm",
   auditRun: "run an action",
+  ...approvalsEn,
   ...desktopEn,
   ...filesEn,
   ...pluginCardEn,

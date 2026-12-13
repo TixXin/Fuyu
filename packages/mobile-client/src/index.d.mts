@@ -284,4 +284,17 @@ export declare function connectDesktopRelay(options: {
   onStatus?: (status: RelayStatus) => void;
 }): { status(): RelayStatus; close(): void };
 
-export type { AgentSessionEntry, AgentSessionsAnswer, ToolEdit, ToolOutputAnswer, ToolResultDetail } from "./protocol.mjs";
+export type {
+  AgentSessionEntry,
+  AgentSessionsAnswer,
+  MobileApprovalDecideAnswer,
+  MobileApprovalDecideParams,
+  MobileApprovalDecision,
+  MobileApprovalItem,
+  MobileApprovalsListAnswer,
+  MobileApprovalSessionAllow,
+  MobileApprovalSessionAllowKind,
+  ToolEdit,
+  ToolOutputAnswer,
+  ToolResultDetail,
+} from "./protocol.mjs";

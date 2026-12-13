@@ -201,7 +201,15 @@ export default function SessionScreen() {
                     {pinned.length ? (
                       <View style={styles.pinned}>
                         {pinned.map((item) => (
-                          <ApprovalCard key={item.key} item={item} busy={deciding.has(item.key)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
+                          <ApprovalCard
+                            key={item.key}
+                            item={item}
+                            computerLabel={computer?.paired.desktop.name || t("settingsComputer")}
+                            sessionTitle={title || t("sessionsUntitled")}
+                            busy={deciding.has(item.key)}
+                            disabled={!online}
+                            onDecide={(decision, options) => void decide(item, decision, options)}
+                          />
                         ))}
                       </View>
                     ) : null}

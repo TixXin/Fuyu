@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
+import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
 import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
@@ -135,14 +136,8 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       return sendOnce(deviceId, clientId, () => services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) }));
     },
     "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),
-    "approvals.list": () => services.approvals.list(),
-    "approvals.decide": (params: Params) => {
-      const id = integer(params, "id", 0, Number.MAX_SAFE_INTEGER) as number;
-      const decision = params.decision;
-      if (decision !== "allow" && decision !== "deny") throw Object.assign(new Error("decision must be allow or deny"), { code: "BAD_PARAMS" });
-      const message = text(params, "message", 2000, true);
-      return services.approvals.decide({ id, decision, ...(message ? { message } : {}) });
-    },
+    "approvals.list": () => listApprovalsForPhone(services.approvals),
+    "approvals.decide": (params: Params) => decideApprovalForPhone(services.approvals, params),
     "todos.list": (params: Params) => {
       const day = date(params, "date");
       return services.todos.list(day ? { date: day } : {});
@@ -166,7 +161,7 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
   return [
     services.agents.on("changed", send("agents.changed")),
     services.approvals.on("arrived", (data) => {
-      void gateway.emit("approvals.arrived", data);
+      void arrivedApprovalForPhone(services.approvals, data).then((filtered) => gateway.emit("approvals.arrived", filtered));
       void gateway.emit("agents.changed", { approvals: true });
     }),
     services.approvals.on("closed", (data) => {
