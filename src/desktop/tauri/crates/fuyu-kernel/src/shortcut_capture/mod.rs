@@ -3,8 +3,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub const MOD_ALT: u32 = 0x0001;
-pub const MOD_SHIFT: u32 = 0x0004;
+use crate::clipboard_history::shortcut::{MOD_ALT, MOD_SHIFT};
+
 pub const KEY_SPACE: u32 = 0x20;
 const CAPTURE_LIMIT_MS: i64 = 60_000;
 
@@ -61,11 +61,14 @@ pub fn capture_space_step(pressed: bool, capture_active: bool, foreground_own_pr
 #[cfg(test)]
 mod tests {
     use super::{capture_space_step, capture_system_shortcut, CaptureSpaceStep, KEY_SPACE, MOD_ALT, MOD_SHIFT};
+    use crate::clipboard_history::shortcut::binding_label;
 
     #[test]
     fn only_alt_space_and_alt_shift_space_are_captured_as_system_shortcuts() {
         assert_eq!(capture_system_shortcut(KEY_SPACE, false, true, false, false), Some(MOD_ALT));
+        assert_eq!(binding_label(MOD_ALT, KEY_SPACE).as_deref(), Some("Alt+Space"));
         assert_eq!(capture_system_shortcut(KEY_SPACE, false, true, true, false), Some(MOD_ALT | MOD_SHIFT));
+        assert_eq!(binding_label(MOD_ALT | MOD_SHIFT, KEY_SPACE).as_deref(), Some("Alt+Shift+Space"));
         assert_eq!(capture_system_shortcut(KEY_SPACE, false, false, false, false), None);
         assert_eq!(capture_system_shortcut(KEY_SPACE, true, false, false, false), None);
         assert_eq!(capture_system_shortcut(KEY_SPACE, true, true, false, false), None);
