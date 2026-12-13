@@ -205,6 +205,8 @@ last_reviewed: 2026-12-13
 
 **留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），`kernel/shell.rs`（`AppEvents` 调 `AppHandle::emit*`、`Desktop` 查 Tauri `main` 窗口/前台全屏并弹系统通知按钮、`toast_clicked` 与依赖 `&AppHandle` 的跨模块提醒动作分发），`settings_file.rs` 薄壳（`#[tauri::command]`、`#[host_service]` 宏登记与唤醒挂起 WebView 推送 `settings-sync-applied` 的 `tell_a_window`），`plugin_kernel/{v2_builtins.rs, v2_migration.rs}`（旧版 v2 一次性迁移）与 `plugin_kernel/builtins.rs` 薄壳，以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
 
+**消息线留在外壳的部分（`E123.4`）**：`wechat_reminders/` 整个留外壳——Windows 下靠 `HWND` 和 UI Automation（`win32::uia_list`）读微信窗口、会话列表和任务栏按钮，Mac 下靠辅助功能和 Dock 角标，没有窗口就没有数据来源。`qq_notifications/` 只搬了通知快照类型、历史缓冲、自动清除状态、通知转换、诊断 toast 过滤和 7 条单测（`fuyu_kernel::qq_notifications`）；`UserNotificationListener` 监听、QQ 窗口激活（`launcher.rs`）、注册修复脚本和 Tauri 命令留外壳。`im_sources/` 只搬了八个来源的规格表和状态机（`fuyu_kernel::im_sources`，含 8 条单测）；服务本体（读岛窗口可见性、`coexist`、向设置窗口和岛发事件、Windows 的 Shell 订阅、Mac 的 Dock 角标）和命令留外壳。`messages_plugin` 搬了引擎、验证码提取和 HTML 清洗（`fuyu_kernel::messages`）；`background.rs` 依赖 `plugin_kernel`、`mail`、`wechat_reminders`、`im_sources` 和设置窗口的动作分发，待上面几块接上 `KernelEnv` 后再搬。`mail/` 依赖 `system::proxy` 的原始 TCP 代理连接、`keyring` 钥匙串和 `dev_lane`，还要给内核加 imap、lettre、mailparse 依赖，尚未搬。
+
 ### 岛窗口怎么开关（`E113.11.13` 已做）
 
 | 要做的事 | 写法 |
