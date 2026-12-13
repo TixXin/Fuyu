@@ -66,21 +66,26 @@ export function CollapsedMessageContent({
   const { wrap, scroll } = useSummaryFit(rowRef, current ? key : null, grow && !bodyOnly && current !== null);
   const { previous, version } = transition;
   const moving = previous !== undefined;
-  const settle = () => setTransition((state) => state.version === version && state.previous !== undefined
-    ? { ...state, previous: undefined } : state);
+  const settle = () => setTransition((state) => {
+    if (state.version !== version) return state;
+    const clearAnimated = !current || wrap;
+    if (state.previous === undefined && (!clearAnimated || !state.animated)) return state;
+    return { ...state, previous: undefined, ...(clearAnimated ? { animated: false } : {}) };
+  });
+  const finishTextEnter = () => setTransition((state) => state.version === version && (state.previous !== undefined || state.animated)
+    ? { ...state, previous: undefined, animated: false } : state);
 
   useEffect(() => {
-    if (!moving) return;
-    const finish = () => setTransition((state) => state.version === version
-      ? { ...state, previous: undefined } : state);
+    if (!moving && !transition.animated) return;
+    const finish = () => setTransition((state) => state.version === version && (state.previous !== undefined || state.animated)
+      ? { ...state, previous: undefined, animated: false } : state);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setTransition((state) => state.version === version
-        ? { ...state, previous: undefined, animated: false } : state);
+      finish();
       return;
     }
     const timer = window.setTimeout(finish, 720);
     return () => window.clearTimeout(timer);
-  }, [moving, version]);
+  }, [moving, transition.animated, version]);
 
   const label = current ? t.messages.qqPreview(t.messages.sourceLabels[current.source], messagePreviewText(current, t.messages)) : undefined;
   const row = (message: MessagePreview | null) => message ? <MessageContent preview={message} bodyOnly={bodyOnly} /> : children;
@@ -97,7 +102,10 @@ export function CollapsedMessageContent({
       )}
       <span key={version} className={`island__summary-layer${moving ? " island__summary-layer--incoming" : ""}`}>
         <span ref={rowRef} className={`island__summary-row${transition.animated ? " island__summary-row--animated" : ""}${current ? " island-message-preview" : ""}${wrap ? " island-message-preview--wrap" : ""}${scroll ? " island-message-preview--scroll" : ""}`}
-          onAnimationEnd={(event) => { if (event.target === event.currentTarget) settle(); }}>
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) settle();
+            else if (event.animationName === "islandMessageTextEnter") finishTextEnter();
+          }}>
           {row(current)}
         </span>
       </span>

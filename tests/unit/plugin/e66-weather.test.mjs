@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
@@ -135,11 +135,11 @@ test("E66.9 rain alert: lead time, quiet hours, cool-down", () => {
   assert.deepEqual(rainDecision(raining, config, at(14)), { kind: "raining" });
 });
 
-test("E66.9 weather host: built 1.9.0 runs in the test host with v1 config migration and refresh command", async (t) => {
+test("E66.9 weather host: built 1.9.1 runs in the test host with v1 config migration and refresh command", async (t) => {
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "ui/v1 graduated, so nothing keeps the market from taking it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.equal(built.manifest.version, "1.9.0");
+  assert.equal(built.manifest.version, "1.9.1");
   assert.equal(built.manifest.fuyu.kind, "hybrid");
   assert.ok(built.manifest.fuyu.provides.includes("fuyu.weather/v1"));
   assert.deepEqual(built.manifest.fuyu.experimental ?? [], []);
@@ -214,4 +214,85 @@ test("weather host: tolerates older Fuyu without ctx.settings or ctx.http", asyn
   assert.doesNotThrow(() => apply(failing.ctx));
   assert.equal((await failing.call("setConfig", { city: "杭州" })).config.city, "杭州");
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test("weather host: concurrent refreshes do not emit duplicate rain alerts", async () => {
+  const now = new Date();
+  const iso = (offsetMin) => {
+    const d = new Date(now.getTime() + offsetMin * 60_000);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const payload = {
+    current: { time: iso(0), temperature_2m: 18, apparent_temperature: 17, relative_humidity_2m: 62, wind_speed_10m: 10, weather_code: 2, is_day: 1, precipitation: 0 },
+    hourly: {
+      time: [iso(0), iso(60)],
+      temperature_2m: [18, 17],
+      precipitation_probability: [20, 80],
+      weather_code: [2, 61],
+      is_day: [1, 1],
+      wind_speed_10m: [10, 12],
+    },
+    daily: {
+      time: [iso(0).slice(0, 10)],
+      weather_code: [61],
+      temperature_2m_max: [20],
+      temperature_2m_min: [12],
+      precipitation_probability_max: [80],
+    },
+    minutely_15: {
+      time: [iso(15), iso(30)],
+      precipitation: [0, 0.6],
+    },
+  };
+  let markEntered;
+  const entered = new Promise((resolve) => {
+    markEntered = resolve;
+  });
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
+  const sent = [];
+  const dataDir = join(scratch, "concurrent-rain");
+  mkdirSync(dataDir, { recursive: true });
+  const handlers = new Map();
+  const ctx = {
+    dataDir,
+    clients: { handle: (method, fn) => handlers.set(method, fn), publish: () => {} },
+    commands: { register: () => {} },
+    http: { fetch: async () => new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } }) },
+    services: {
+      get: () => ({
+        notify: async (notice) => {
+          sent.push(notice);
+          if (sent.length === 1) {
+            markEntered();
+            await firstGate;
+          }
+          return { shown: true };
+        },
+      }),
+    },
+    setInterval: () => async () => {},
+  };
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+    version: CONFIG_VERSION,
+    cities: [],
+    activeCityId: "",
+    sample: false,
+    weatherSource: "open-meteo",
+    rainAlert: true,
+    rainLeadMinutes: 60,
+    quietHours: false,
+  }));
+  apply(ctx);
+  const place = { name: "杭州", region: "浙江", country: "中国", latitude: 30.29, longitude: 120.16 };
+  const first = handlers.get("addCity")({ place });
+  await Promise.race([entered, first]);
+  assert.equal(sent.length, 1);
+  await handlers.get("refresh")();
+  releaseFirst();
+  await first;
+  assert.equal(sent.length, 1);
 });

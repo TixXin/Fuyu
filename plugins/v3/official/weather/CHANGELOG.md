@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.9.1
+
+- 修复并发刷新时降雨与极端天气提醒可能在静默窗口落盘前重复推送的问题。
+
+- Fixed a race where concurrent weather refreshes could emit duplicate rain or severe-weather alerts before the cool-down timestamp was saved.
+
 ## 1.9.0
 
 - 上手机：装了「手机远控」并配对手机后，手机的「电脑」页多一张天气卡片，显示首选城市的温度、天气和体感温度。默认关，要在电脑上「手机远控」插件详情的「哪些插件能上手机」里打开天气的只读档。

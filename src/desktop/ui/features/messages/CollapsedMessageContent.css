@@ -25,8 +25,8 @@
   animation: islandMessageIconEnter var(--motion-slow) var(--summary-spring) backwards;
 }
 
-.island__summary-row--animated > .island-message-preview__text,
-.island__summary-row--animated > .island-message-preview__body {
+.island__summary-row--animated:not(.island-message-preview--wrap) > .island-message-preview__text,
+.island__summary-row--animated:not(.island-message-preview--wrap) > .island-message-preview__body {
   animation: islandMessageTextEnter var(--motion-slow) var(--motion-ease) 100ms backwards;
 }
 
@@ -89,8 +89,8 @@
 @media (prefers-reduced-motion: reduce) {
   .island__summary-layer--outgoing,
   .island__summary-row--animated.island-message-preview > .message-brand-icon,
-  .island__summary-row--animated > .island-message-preview__text,
-  .island__summary-row--animated > .island-message-preview__body {
+  .island__summary-row--animated:not(.island-message-preview--wrap) > .island-message-preview__text,
+  .island__summary-row--animated:not(.island-message-preview--wrap) > .island-message-preview__body {
     animation: none;
   }
 
