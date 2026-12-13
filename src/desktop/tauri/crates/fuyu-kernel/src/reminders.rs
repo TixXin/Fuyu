@@ -229,4 +229,4 @@ impl ReminderQueue {
 
 #[cfg(test)]
 #[path = "reminders_tests.rs"]
-mod tests;
+pub(crate) mod tests;

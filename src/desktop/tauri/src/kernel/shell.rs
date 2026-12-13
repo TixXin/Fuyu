@@ -9,8 +9,8 @@ use super::{
     notice_pause::{self, NoticePause},
     outlet::{self, Desk, IslandReminders, World},
     reminders::{Reminder, ReminderAction},
-    settings::{Settings, LOCALE_KEY},
-    ui_language, Kernel, Locale, KERNEL,
+    settings::{self, Settings, LOCALE_KEY},
+    ui_language, Locale,
 };
 use crate::{island::WINDOW_LABEL as ISLAND, plugin_kernel::notifications::{self, NotificationButton}};
 
@@ -206,7 +206,7 @@ pub(crate) fn init(app: &AppHandle) {
         .map(|text| Settings::parse(&text))
         .unwrap_or_default();
     let chosen = settings.text(LOCALE_KEY).is_some();
-    let kernel = Kernel::new(Box::new(AppEvents(app.clone())), settings);
+    let kernel = super::create_shell_kernel(std::sync::Arc::new(AppEvents(app.clone())), settings);
     if let Some(locale) = home.as_deref().filter(|_| !chosen).and_then(ui_language::load) {
         kernel.set_locale(locale);
     }
@@ -226,6 +226,6 @@ pub(crate) fn init(app: &AppHandle) {
         }
     });
     kernel.on_settings(|_, _| crate::companion_windows::refresh());
-    let _ = KERNEL.set(kernel);
+    settings::init_global(kernel);
     outlet::start(home.as_deref().and_then(notice_pause::load), Desktop);
 }

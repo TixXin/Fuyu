@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{IslandReminders, Outlet, World};
-use crate::kernel::{
+use crate::{
     notice_pause::NoticePause,
     reminders::{tests::reminder, ReminderAction, ToastChange, SNOOZE_MS},
 };
