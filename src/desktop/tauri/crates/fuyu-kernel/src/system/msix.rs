@@ -1,20 +1,20 @@
 #[cfg(windows)]
-pub(crate) fn is_packaged() -> bool {
+pub fn is_packaged() -> bool {
     static PACKAGED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *PACKAGED.get_or_init(|| windows::ApplicationModel::Package::Current().is_ok())
 }
 
 #[cfg(not(windows))]
-pub(crate) fn is_packaged() -> bool {
+pub fn is_packaged() -> bool {
     false
 }
 
 #[cfg(windows)]
-pub(crate) use startup_task::{set_startup, startup_enabled};
+pub use startup_task::{set_startup, startup_enabled};
 
 #[cfg(windows)]
 mod startup_task {
-    use crate::user_error::UserError;
+    use fuyu_base::user_error::UserError;
     use windows::{
         core::HSTRING,
         ApplicationModel::{StartupTask, StartupTaskState},
@@ -34,7 +34,7 @@ mod startup_task {
         StartupTask::GetAsync(&HSTRING::from(TASK_ID)).and_then(|operation| operation.join()).map_err(read_failed)
     }
 
-    pub(crate) fn startup_enabled() -> Result<bool, UserError> {
+    pub fn startup_enabled() -> Result<bool, UserError> {
         let state = task()?.State().map_err(read_failed)?;
         if let Some(error) = refusal(true, state) {
             return Err(error);
@@ -42,7 +42,7 @@ mod startup_task {
         Ok(state == StartupTaskState::Enabled || state == StartupTaskState::EnabledByPolicy)
     }
 
-    pub(crate) fn set_startup(enabled: bool) -> Result<(), UserError> {
+    pub fn set_startup(enabled: bool) -> Result<(), UserError> {
         let task = task()?;
         let state = if enabled {
             task.RequestEnableAsync().and_then(|operation| operation.join()).map_err(change_failed)?

@@ -5,7 +5,6 @@ pub(crate) mod drag_grid;
 pub(crate) mod input;
 pub(crate) mod island_glass;
 pub(crate) mod island_panel;
-pub(crate) mod keep_awake;
 pub(crate) mod managed_windows;
 pub(crate) mod notch;
 pub(crate) mod preview_panel;

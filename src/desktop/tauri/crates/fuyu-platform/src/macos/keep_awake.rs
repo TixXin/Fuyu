@@ -2,7 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use objc2_core_foundation::CFString;
 
-use crate::system::keep_awake::KeepAwakeLevel;
+use crate::platform::KeepAwakeLevel;
 
 const IOPM_ASSERTION_LEVEL_ON: u32 = 255;
 const REASON: &str = "Fuyu Keep Awake";
@@ -20,7 +20,7 @@ extern "C" {
 
 static ACTIVE: Mutex<Option<(u32, KeepAwakeLevel)>> = Mutex::new(None);
 
-pub(crate) fn assertion_type_name(level: KeepAwakeLevel) -> Option<&'static str> {
+pub fn assertion_type_name(level: KeepAwakeLevel) -> Option<&'static str> {
     match level {
         KeepAwakeLevel::Off => None,
         KeepAwakeLevel::System => Some("PreventUserIdleSystemSleep"),
@@ -28,7 +28,7 @@ pub(crate) fn assertion_type_name(level: KeepAwakeLevel) -> Option<&'static str>
     }
 }
 
-pub(crate) fn apply(level: KeepAwakeLevel) -> Result<(), String> {
+pub fn apply(level: KeepAwakeLevel) -> Result<(), String> {
     let mut guard = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     if guard.map(|(_, current)| current) == Some(level) || (level == KeepAwakeLevel::Off && guard.is_none()) {
         return Ok(());

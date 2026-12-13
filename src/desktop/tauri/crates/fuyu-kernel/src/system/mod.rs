@@ -8,13 +8,22 @@ pub mod download_mirrors;
 pub mod foreground_app;
 pub mod fullscreen;
 pub mod keep_awake;
+pub mod keep_awake_service;
 pub mod keychain_access;
+pub mod msix;
 pub mod permissions;
 pub mod power_mode;
 pub mod proxy;
 pub mod settings_backup;
+#[cfg(windows)]
+pub mod startup;
+#[cfg(target_os = "macos")]
+#[path = "startup_macos.rs"]
+pub mod startup;
 pub mod startup_command;
 pub mod todo_export;
+pub mod update;
+pub mod update_backup;
 
 use std::{env, path::PathBuf};
 

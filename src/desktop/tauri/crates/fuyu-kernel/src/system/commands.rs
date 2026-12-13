@@ -6,8 +6,10 @@ use crate::commands::{CommandError, CommandTable};
 
 use super::{
     download_mirrors::{self, SaveGithubMirrorsInput},
+    keep_awake_service,
     power_mode::{self, PowerMode},
     settings_backup, todo_export,
+    update_backup::store as backup_store,
 };
 
 #[derive(Deserialize)]
@@ -40,6 +42,26 @@ struct SaveTodoMarkdownParams {
 struct SaveSettingsBackupParams {
     file_name: String,
     content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeepAwakeManualParams {
+    enabled: bool,
+    #[serde(default)]
+    duration_minutes: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeepAwakePolicyParams {
+    agent_active: bool,
+    keep_display: bool,
+}
+
+#[derive(Deserialize)]
+struct RestoreBackupParams {
+    id: String,
 }
 
 pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
@@ -82,6 +104,27 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
         todo_export::legacy_default_directory()
             .map(|path| path.to_string_lossy().to_string())
             .map_err(CommandError::failed)
+    })?;
+
+    table.register_typed("get_keep_awake_state", |_: EmptyParams, _| Ok(keep_awake_service::global().state()))?;
+
+    table.register_typed("set_keep_awake_manual", |params: KeepAwakeManualParams, _| {
+        keep_awake_service::global()
+            .set_manual(params.enabled, params.duration_minutes)
+            .map_err(CommandError::failed)
+    })?;
+
+    table.register_typed("set_keep_awake_policy", |params: KeepAwakePolicyParams, _| {
+        keep_awake_service::global()
+            .set_agent_policy(params.agent_active, params.keep_display)
+            .map_err(CommandError::failed)
+    })?;
+
+    let list_home = home.clone();
+    table.register_typed("update_backup_list", move |_: EmptyParams, _| Ok(backup_store::list(&list_home)))?;
+
+    table.register_typed("update_backup_restore", move |params: RestoreBackupParams, _| {
+        backup_store::prepare_restore(&home, &params.id).map_err(CommandError::from)
     })?;
 
     Ok(())

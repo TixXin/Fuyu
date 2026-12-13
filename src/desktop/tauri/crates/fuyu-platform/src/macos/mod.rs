@@ -21,6 +21,7 @@ pub mod hid_battery;
 pub mod hotkeys;
 pub mod icon;
 pub mod job;
+pub mod keep_awake;
 pub mod keychain;
 pub mod login_item;
 pub mod memory_processes;

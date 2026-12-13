@@ -68,7 +68,7 @@
 |---|---|---|
 | 旧数据目录 `com.focusd.island`、旧安装项、旧 exe、旧凭据 | `src/desktop/tauri/src/rename_migration/`（已经是一个模块） | 老用户升级后数据、凭据全空 |
 | localStorage `focusd-island-*` → `fuyu-*` | `src/desktop/ui/lib/renamedKeys.ts`（已经是一个文件） | 同上 |
-| 开机自启旧值 `FocuSD Island` | `system/startup.rs` | 旧值留在注册表，开机启动两次或指向不存在的 exe |
+| 开机自启旧值 `FocuSD Island` | `crates/fuyu-kernel/src/system/startup.rs` | 旧值留在注册表，开机启动两次或指向不存在的 exe |
 | Agent hook 旧签名 `focusd-agent-`、旧标记块、旧请求头 `x-focusd-remote` | `agent_status/{mod,claude_hooks,codex_hooks}.rs`、`agent_approval/http.rs` | 用户机器上的旧 hook 不再被识别成「需要修复」，旧块永远留在配置里 |
 | 回复标记旧文件 `rules/focusd-island-reply-marker.md` | `agent_status/reply_marker.rs` | 旧规则文件不再被清掉，提示词里出现两份标记说明 |
 | SSH 远端旧目录 `~/.focusd-island/` | `agent_status/{remote_setup,remote_fetch}.rs` | 没修复 hook 的远端主机的通知读不到 |

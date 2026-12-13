@@ -7,23 +7,23 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-pub(crate) const BACKUP_DIR: &str = "backups";
-pub(crate) const PREFIX: &str = "pre-update-";
+pub const BACKUP_DIR: &str = "backups";
+pub const PREFIX: &str = "pre-update-";
 const TEMP_PREFIX: &str = ".tmp-";
-pub(crate) const KEEP: usize = 3;
+pub const KEEP: usize = 3;
 const MANIFEST: &str = "manifest.json";
 const LOCAL_STORAGE: &str = "local-storage.json";
 const FILES_DIR: &str = "files";
-pub(crate) const PENDING: &str = "restore-pending.json";
+pub const PENDING: &str = "restore-pending.json";
 const CLIPBOARD_DB: &str = "clipboard-history.db";
 const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024;
 
-pub(crate) const FILES: &[&str] = &[
+pub const FILES: &[&str] = &[
     "settings.json",
     "todos.json",
     "plugins.json",
@@ -40,9 +40,9 @@ pub(crate) const FILES: &[&str] = &[
     "plugins-v3/plugins.yml",
 ];
 
-pub(crate) const DIRS: &[&str] = &["plugins-data", "plugins", "sound-packs", "pets", "fonts"];
+pub const DIRS: &[&str] = &["plugins-data", "plugins", "sound-packs", "pets", "fonts"];
 
-pub(crate) const EXCLUDED_KEYS: &[&str] = &[
+pub const EXCLUDED_KEYS: &[&str] = &[
     "fuyu-settings-focus",
     "fuyu-translation-handoff",
     "fuyu-position-reset",
@@ -53,7 +53,7 @@ pub(crate) const EXCLUDED_KEYS: &[&str] = &[
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Entry {
+pub struct Entry {
     pub path: String,
     pub size: u64,
     pub sha256: String,
@@ -61,7 +61,7 @@ pub(crate) struct Entry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Manifest {
+pub struct Manifest {
     pub version: u32,
     pub from_version: String,
     pub to_version: String,
@@ -91,7 +91,7 @@ pub struct BackupList {
     pending_restore: Option<String>,
 }
 
-pub(crate) struct Request<'a> {
+pub struct Request<'a> {
     pub from_version: &'a str,
     pub to_version: &'a str,
     pub snapshot: &'a str,
@@ -116,11 +116,11 @@ fn clean_version(version: &str) -> String {
     if cleaned.is_empty() { "unknown".into() } else { cleaned }
 }
 
-pub(crate) fn is_backup_id(id: &str) -> bool {
+pub fn is_backup_id(id: &str) -> bool {
     id.starts_with(PREFIX) && id.len() <= 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 
-pub(crate) fn normalize_snapshot(snapshot: &str) -> Result<BTreeMap<String, String>, UserError> {
+pub fn normalize_snapshot(snapshot: &str) -> Result<BTreeMap<String, String>, UserError> {
     let bad = || UserError::new("updateBackup.badSnapshot", "The settings snapshot from the page is not valid.");
     if snapshot.len() > MAX_SNAPSHOT_BYTES {
         return Err(bad());
@@ -153,7 +153,7 @@ fn collect_dir(home: &Path, relative: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-pub(crate) fn sources(home: &Path) -> Vec<PathBuf> {
+pub fn sources(home: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = FILES
         .iter()
         .map(PathBuf::from)
@@ -190,7 +190,7 @@ fn write_checked(path: &Path, bytes: &[u8]) -> Result<Entry, UserError> {
     Ok(Entry { path: String::new(), size: bytes.len() as u64, sha256: expected })
 }
 
-pub(crate) fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError> {
+pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError> {
     let keys = normalize_snapshot(request.snapshot)?;
     let root = home.join(BACKUP_DIR);
     fs::create_dir_all(&root).map_err(failed)?;
@@ -267,7 +267,7 @@ fn check(path: &Path, entry: &Entry) -> Result<Vec<u8>, UserError> {
     Ok(bytes)
 }
 
-pub(crate) fn verify(dir: &Path, manifest: &Manifest) -> Result<Vec<u8>, UserError> {
+pub fn verify(dir: &Path, manifest: &Manifest) -> Result<Vec<u8>, UserError> {
     let snapshot = check(&dir.join(LOCAL_STORAGE), &manifest.local_storage)?;
     for entry in &manifest.files {
         let relative = safe_relative(&entry.path).ok_or_else(|| corrupt(&entry.path))?;
@@ -276,7 +276,7 @@ pub(crate) fn verify(dir: &Path, manifest: &Manifest) -> Result<Vec<u8>, UserErr
     Ok(snapshot)
 }
 
-pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
+pub fn read_manifest(dir: &Path) -> Option<Manifest> {
     let text = fs::read_to_string(dir.join(MANIFEST)).ok()?;
     serde_json::from_str::<Manifest>(&text).ok().filter(|manifest| manifest.version == 1)
 }
@@ -318,7 +318,7 @@ fn remove_leftovers(root: &Path) {
     }
 }
 
-pub(crate) fn prune(root: &Path, keep: usize) {
+pub fn prune(root: &Path, keep: usize) {
     for (id, _) in backups(root).into_iter().skip(keep) {
         let _ = fs::remove_dir_all(root.join(id));
     }
@@ -344,7 +344,7 @@ fn broken_files(home: &Path, newest: Option<i64>) -> Vec<String> {
     found
 }
 
-pub(crate) fn list(home: &Path) -> BackupList {
+pub fn list(home: &Path) -> BackupList {
     let root = home.join(BACKUP_DIR);
     let found = backups(&root);
     let newest = found.first().map(|(_, manifest)| manifest.created_at);
@@ -369,7 +369,7 @@ fn not_found() -> UserError {
     UserError::new("updateBackup.notFound", "This backup no longer exists.")
 }
 
-pub(crate) fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, String>, UserError> {
+pub fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, String>, UserError> {
     if !is_backup_id(id) {
         return Err(not_found());
     }
@@ -379,7 +379,7 @@ pub(crate) fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, 
     let snapshot = verify(&dir, &manifest)?;
     let keys: BTreeMap<String, String> = serde_json::from_slice(&snapshot).map_err(|_| corrupt(LOCAL_STORAGE))?;
     let marker = serde_json::to_vec(&Pending { id: id.into() }).map_err(failed)?;
-    crate::fs_write::replace_file(&root.join(PENDING), &marker).map_err(failed)?;
+    fuyu_base::fs_write::replace_file(&root.join(PENDING), &marker).map_err(failed)?;
     Ok(keys)
 }
 
@@ -399,7 +399,7 @@ fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {
     }
 }
 
-pub(crate) fn apply_pending(home: &Path) -> Result<Option<String>, String> {
+pub fn apply_pending(home: &Path) -> Result<Option<String>, String> {
     let root = home.join(BACKUP_DIR);
     let Some(id) = pending(&root) else {
         let _ = fs::remove_file(root.join(PENDING));
@@ -417,7 +417,7 @@ pub(crate) fn apply_pending(home: &Path) -> Result<Option<String>, String> {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", entry.path))?;
         }
-        crate::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
+        fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
     }
     Ok(Some(id))
 }

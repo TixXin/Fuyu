@@ -19,6 +19,7 @@ pub mod file_version;
 pub mod hotkey;
 pub mod icon;
 pub mod job;
+pub mod keep_awake;
 pub mod known_folder;
 pub mod memory_trim;
 pub mod message_box;

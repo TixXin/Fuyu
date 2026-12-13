@@ -4,6 +4,6 @@ pub(crate) use fuyu_platform::platform::{
 };
 
 #[cfg(target_os = "macos")]
-pub(crate) use crate::macos::{desktop_ax, input, keep_awake, ocr, window_frame};
+pub(crate) use crate::macos::{desktop_ax, input, ocr, window_frame};
 #[cfg(windows)]
-pub(crate) use crate::win32::{desktop_ax, input, keep_awake, ocr, window_frame};
+pub(crate) use crate::win32::{desktop_ax, input, ocr, window_frame};

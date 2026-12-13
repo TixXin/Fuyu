@@ -2,15 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use fuyu_platform::platform::KeepAwakeLevel;
+
 pub const KEEP_AWAKE_CHANGED_EVENT: &str = "keep-awake-changed";
 const MAX_MANUAL_MINUTES: u32 = 24 * 60;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KeepAwakeLevel {
-    Off,
-    System,
-    Display,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

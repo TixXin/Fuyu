@@ -5,13 +5,13 @@ use windows::Win32::System::Power::{
     EXECUTION_STATE,
 };
 
-use crate::system::keep_awake::KeepAwakeLevel;
+use crate::platform::KeepAwakeLevel;
 
 type Request = (KeepAwakeLevel, mpsc::Sender<Result<(), String>>);
 
 static WORKER: Mutex<Option<mpsc::Sender<Request>>> = Mutex::new(None);
 
-pub(crate) fn flags_for(level: KeepAwakeLevel) -> EXECUTION_STATE {
+pub fn flags_for(level: KeepAwakeLevel) -> EXECUTION_STATE {
     match level {
         KeepAwakeLevel::Off => ES_CONTINUOUS,
         KeepAwakeLevel::System => ES_CONTINUOUS | ES_SYSTEM_REQUIRED,
@@ -49,7 +49,7 @@ fn sender_for(level: KeepAwakeLevel) -> Result<Option<mpsc::Sender<Request>>, St
     Ok(guard.clone())
 }
 
-pub(crate) fn apply(level: KeepAwakeLevel) -> Result<(), String> {
+pub fn apply(level: KeepAwakeLevel) -> Result<(), String> {
     let Some(sender) = sender_for(level)? else {
         return Ok(());
     };

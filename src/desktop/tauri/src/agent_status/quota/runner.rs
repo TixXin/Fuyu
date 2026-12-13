@@ -233,7 +233,7 @@ fn sync_keep_awake_and_tide(
         }
     };
     if should_apply_awake {
-        if let Err(error) = crate::system::keep_awake::set_agent_policy(keep_awake_active, keep_display) {
+        if let Err(error) = crate::system::keep_awake::set_keep_awake_policy(keep_awake_active, keep_display) {
             eprintln!("failed to update agent keep-awake policy: {error}");
         }
     }
@@ -389,7 +389,7 @@ fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
                 state.last_keep_awake = Some((false, bg.agent_keep_awake_display));
                 drop(state);
                 if need_release {
-                    let _ = crate::system::keep_awake::set_agent_policy(false, bg.agent_keep_awake_display);
+                    let _ = crate::system::keep_awake::set_keep_awake_policy(false, bg.agent_keep_awake_display);
                 }
             }
             let guard = lock();

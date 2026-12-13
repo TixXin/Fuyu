@@ -1,7 +1,5 @@
 use std::collections::HashSet;
 
-use crate::kernel::{reminders::ReminderAction, Locale};
-
 use super::*;
 
 const HOUR_MS: i64 = 3_600_000;

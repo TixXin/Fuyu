@@ -4,7 +4,6 @@ pub(crate) mod desktop_layer;
 pub(crate) mod display_config;
 pub(crate) mod graphics_capture;
 pub(crate) mod input;
-pub(crate) mod keep_awake;
 pub(crate) mod managed_windows;
 pub(crate) mod ocr;
 pub(crate) mod ocr_worker;

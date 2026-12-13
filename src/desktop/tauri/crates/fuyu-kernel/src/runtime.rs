@@ -36,6 +36,8 @@ pub trait KernelHooks: Send + Sync {
 
     fn play_completion_sound(&self) {}
 
+    fn keep_awake_changed(&self) {}
+
     fn shortcut_problem(&self) -> Option<&'static str> {
         None
     }

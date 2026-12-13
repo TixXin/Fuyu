@@ -30,6 +30,10 @@ fn foreign_service(kind: UsageSecret) -> Option<&'static str> {
 }
 
 impl KernelHooks for GlobalHooks {
+    fn keep_awake_changed(&self) {
+        crate::plugin_kernel::system_control::notify_change("keepAwake");
+    }
+
     fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, UserError> {
         crate::system::proxy::apply_reqwest(client)
     }

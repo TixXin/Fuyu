@@ -156,3 +156,27 @@ fn restoring_a_json_only_backup_sets_the_newer_database_aside() {
     assert_eq!(aside.len(), 2, "{aside:?}");
     let _ = fs::remove_dir_all(&home);
 }
+
+#[test]
+fn a_backup_before_a_background_install_or_sync_settles_the_clipboard_first_and_keeps_the_saved_keys() {
+    let home = temp_home("from-settings");
+    seed(&home);
+    fs::write(home.join("settings.json"), r#"{"keys":{"fuyu-locale":"\"en\""}}"#).unwrap();
+    let settle = || fs::write(home.join("clipboard-history.db"), "settled").unwrap();
+
+    super::create_from_settings_file(&home, "0.3.9", "0.4.0", settle).unwrap();
+
+    let root = home.join(BACKUP_DIR);
+    let id = store::list(&home);
+    let id = serde_json::to_value(&id).unwrap()["backups"][0]["id"].as_str().unwrap().to_owned();
+    let stamp = id.strip_prefix("pre-update-0.3.9-").unwrap();
+    assert!(stamp.len() == 15 && stamp.as_bytes()[8] == b'-');
+    assert_eq!(fs::read_to_string(root.join(&id).join("files/clipboard-history.db")).unwrap(), "settled");
+    assert!(fs::read_to_string(root.join(&id).join("local-storage.json")).unwrap().contains("fuyu-locale"));
+
+    fs::write(home.join("settings.json"), "broken").unwrap();
+    super::create_before_sync(&home, "0.4.0", || ()).unwrap();
+    let listed = serde_json::to_value(store::list(&home)).unwrap();
+    assert!(listed["backups"].as_array().unwrap().iter().any(|backup| backup["toVersion"] == "sync" && backup["fromVersion"] == "0.4.0"));
+    let _ = fs::remove_dir_all(&home);
+}
