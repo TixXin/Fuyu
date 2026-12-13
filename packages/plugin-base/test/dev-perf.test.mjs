@@ -7,6 +7,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { devLogFile } from "../src/host/dev-log.mjs";
 import { DevPerf, locate } from "../src/host/perf.mjs";
 import { SOURCE } from "../src/host/sources.mjs";
+import { Usage } from "../src/host/usage.mjs";
 import { until, workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -204,6 +205,45 @@ test("a stack frame is reported relative to the plugin folder, without the versi
   const { perf } = harness([entry]);
   perf.arm();
   assert.equal(perf.where("@ann/market"), null, "only development plugins pay for a stack");
+});
+
+test("dev perf stack capture is lazy and excluded from the enclosing apply frame's own time", () => {
+  const usage = new Usage();
+  const slowCalls = [];
+  let resolves = 0;
+  usage.perf = {
+    floorMs: 50,
+    captureWhere() {
+      const end = performance.now() + 70;
+      while (performance.now() < end);
+      return () => {
+        resolves += 1;
+        return "dist/host.js:4:3";
+      };
+    },
+    slow(id, took, site) {
+      slowCalls.push([id, took, site]);
+    },
+  };
+  let wrapped;
+  usage.time("@ann/dev", () => {
+    wrapped = usage.wrap("@ann/dev", () => {}, 'ctx.on("x")');
+  }, null, [], { label: "apply", where: null });
+  assert.deepEqual(slowCalls, [], "stack capture overhead during apply is not reported as a slow apply");
+  assert.equal(resolves, 0, "the registration stack is not formatted until a slow record is actually written");
+  assert.ok((usage.cpu.get("@ann/dev")?.cpuMs ?? 0) < 50);
+
+  const entry = { options: { id: "@ann/dev", source: "dev", [SOURCE]: { root: made().dir } } };
+  const { perf, written } = harness([entry]);
+  perf.arm();
+  const site = { label: 'ctx.on("x")', where: () => { resolves += 1; return "dist/host.js:4:3"; } };
+  perf.slow("@ann/dev", 80, site);
+  perf.slow("@ann/dev", 90, site);
+  assert.equal(resolves, 1, "the lazy stack resolver runs once and caches its string");
+  assert.equal(written.length, 2);
+  assert.equal(written[0][1].where, "dist/host.js:4:3");
+  assert.equal(written[1][1].where, "dist/host.js:4:3");
+  assert.equal(typeof wrapped, "function");
 });
 
 function made() {

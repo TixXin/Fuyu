@@ -109,14 +109,18 @@ export class DevPerf {
     return Math.max(LAG_MS, ...[...this.dev.values()].map((entry) => slowMsOf(entry.options)));
   }
 
-  where(id) {
+  captureWhere(id) {
     const root = this.dev.get(id)?.options[SOURCE]?.root;
     if (!root) return null;
     const limit = Error.stackTraceLimit;
     Error.stackTraceLimit = STACK_DEPTH;
-    const { stack } = new Error();
+    const error = new Error();
     Error.stackTraceLimit = limit;
-    return locate(stack, root);
+    return () => locate(error.stack, root);
+  }
+
+  where(id) {
+    return this.captureWhere(id)?.() ?? null;
   }
 
   note(plugin, label, took) {
@@ -133,7 +137,8 @@ export class DevPerf {
     const thresholdMs = slowMsOf(entry.options);
     if (took < thresholdMs) return;
     const meta = entry.options[SOURCE];
-    const where = site?.where ? this.maps.original(meta?.root, site.where) : label === "apply" && meta?.root ? inside(meta.root, meta.host) : null;
+    const rawWhere = typeof site?.where === "function" ? (site.where = site.where()) : site?.where;
+    const where = rawWhere ? this.maps.original(meta?.root, rawWhere) : label === "apply" && meta?.root ? inside(meta.root, meta.host) : null;
     const text = `${label} blocked the plugin host for ${ms(took)}${where ? ` (${where})` : ""}`;
     this.devLog.write(id, { kind: "perf", type: "slow", level: "warn", label, ms: tenth(took), thresholdMs, ...(where ? { where } : {}), text });
   }
