@@ -126,7 +126,8 @@ function provideAttendance(ctx, call) {
     "approvals.attend",
   );
   return async (pluginId, on) => {
-    if (attending.has(pluginId) === on) return;
+    if (on && !stillRuns(pluginId)) return false;
+    if (attending.has(pluginId) === on) return on;
     if (on) attending.add(pluginId);
     else attending.delete(pluginId);
     try {
@@ -135,6 +136,7 @@ function provideAttendance(ctx, call) {
       attending.delete(pluginId);
       throw error;
     }
+    return attending.has(pluginId);
   };
 }
 
@@ -261,8 +263,7 @@ export function provideApprovalsService(ctx) {
       if (!isObject(params) || typeof params.attending !== "boolean") {
         throw approvalsError("bad-params", "approvals/v1 attend takes { attending: boolean }");
       }
-      await attend(info.pluginId, params.attending);
-      return { attending: params.attending };
+      return { attending: await attend(info.pluginId, params.attending) };
     },
     submit: async (params, caller) => {
       const info = lookupCaller(ctx, caller);

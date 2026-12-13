@@ -120,4 +120,7 @@ test("a plugin in a host of its own keeps attending until that host reports it g
   entry.options.disabled = true;
   listeners.get("internal/status")();
   assert.deepEqual(reports.at(-1), []);
+
+  assert.deepEqual(await methods.attend({ attending: true }, caller), { attending: false });
+  assert.deepEqual(reports.at(-1), [], "a late attend from a disabled plugin does not put it back");
 });
