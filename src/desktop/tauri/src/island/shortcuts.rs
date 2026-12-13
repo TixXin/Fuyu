@@ -51,21 +51,27 @@ pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{json, Value};
+
     use super::{wanted, Wanted};
-    use crate::kernel::background::BackgroundSettings;
+    use crate::kernel::{background::BackgroundSettings, settings::{Settings, Stored}};
+
+    fn wanted_by(saved: &Value) -> Wanted {
+        let file = json!({ "app": "fuyu", "version": 1, "keys": { BackgroundSettings::KEY: saved.to_string() } });
+        wanted(&Settings::parse(&file.to_string()).read())
+    }
 
     #[test]
     fn nothing_is_registered_until_a_shortcut_is_chosen() {
-        assert_eq!(wanted(&BackgroundSettings::default()), Wanted::default());
-        let blank = BackgroundSettings { island_expand_shortcut: "  ".into(), ..Default::default() };
-        assert_eq!(wanted(&blank), Wanted::default());
+        assert_eq!(wanted_by(&json!({})), Wanted::default());
+        assert_eq!(wanted_by(&json!({ "islandExpandShortcut": "  " })), Wanted::default());
     }
 
     #[test]
     fn the_layer_shortcut_an_old_version_filled_in_by_itself_is_left_out() {
-        let old = BackgroundSettings { island_expand_shortcut: " Ctrl+Alt+Space ".into(), island_layer_shortcut: "Alt+I".into(), ..Default::default() };
-        assert_eq!(wanted(&old), Wanted { expand: Some("Ctrl+Alt+Space".into()), layer: None });
-        let picked = BackgroundSettings { island_layer_shortcut_chosen: true, ..old };
-        assert_eq!(wanted(&picked).layer.as_deref(), Some("Alt+I"));
+        let old = wanted_by(&json!({ "islandExpandShortcut": " Ctrl+Alt+Space ", "islandLayerShortcut": "Alt+I" }));
+        assert_eq!(old, Wanted { expand: Some("Ctrl+Alt+Space".into()), layer: None });
+        let picked = wanted_by(&json!({ "islandLayerShortcut": "Alt+I", "islandLayerShortcutChosen": true }));
+        assert_eq!(picked.layer.as_deref(), Some("Alt+I"));
     }
 }
