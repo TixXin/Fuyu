@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter};
 
-use fuyu_kernel::timer::{breaks, pomodoro, texts};
+use fuyu_kernel::timer::{breaks, texts};
 
 pub(crate) use breaks::SETTINGS_KEY as BREAK_REMINDERS_KEY;
 

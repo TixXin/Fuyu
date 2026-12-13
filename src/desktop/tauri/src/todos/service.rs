@@ -84,6 +84,22 @@ impl KernelHooks for ShellHooks {
     }
 }
 
+pub(crate) fn shell_env(hooks: Arc<dyn KernelHooks>) -> KernelEnv {
+    let outlet = Arc::clone(fuyu_kernel::outlet::global());
+    let env = KernelEnv::new(
+        Arc::new(ShellEvents),
+        fuyu_kernel::settings::global_reader(),
+        Arc::clone(&outlet) as Arc<dyn ReminderSink>,
+        hooks,
+    )
+    .with_builtins(Arc::clone(fuyu_kernel::builtins::global()))
+    .with_outlet(outlet);
+    match fuyu_kernel::settings::try_global() {
+        Some(hub) => env.with_settings_hub(Arc::clone(hub)),
+        None => env,
+    }
+}
+
 fn kernel_instance() -> Result<&'static Kernel, String> {
     KERNEL
         .get()
@@ -110,19 +126,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
         default_save_dir,
         app_version: app.package_info().version.to_string(),
     };
-    let outlet = Arc::clone(fuyu_kernel::outlet::global());
-    let mut env = KernelEnv::new(
-        Arc::new(ShellEvents),
-        fuyu_kernel::settings::global_reader(),
-        Arc::clone(&outlet) as Arc<dyn ReminderSink>,
-        Arc::new(ShellHooks),
-    )
-    .with_builtins(Arc::clone(fuyu_kernel::builtins::global()))
-    .with_outlet(outlet);
-    if let Some(hub) = fuyu_kernel::settings::try_global() {
-        env = env.with_settings_hub(Arc::clone(hub));
-    }
-    let instance = Kernel::new(config, env)?;
+    let instance = Kernel::new(config, shell_env(Arc::new(ShellHooks)))?;
     let _ = KERNEL.set(instance);
     Ok(())
 }
