@@ -6,13 +6,13 @@ use super::{
     alerts::{
         due_meeting_banner, evaluate_health_notices, format_health_reminder, format_holiday_eve_reminder,
         format_meeting_reminder, holiday_eve, holiday_title_name, meeting_banner_id, next_wakeup_ms,
-        opens_on_body_click, reminder_action_label, resolve_join_target, upcoming_meeting, EVE_HOUR,
+        opens_on_body_click, reminder_action_label, resolve_candidates, resolve_join_target, upcoming_meeting, EVE_HOUR,
         HEALTH_REMINDER_PREFIX, STARTED_HOLD_MS,
     },
     ics::CalendarEvent,
     prefs::{
         extract_custom_meeting_link, merge_duplicate_events, normalize_remind_minutes, parse_meeting_domain,
-        prepare_events, todo_events, CalendarPrefs, CountdownScope, PreparedEvent, TodoInput,
+        todo_events, CalendarPrefs, CountdownScope, PreparedEvent, TodoInput,
     },
 };
 use crate::{
@@ -178,7 +178,7 @@ fn prefs_and_custom_domain_matching_match_typescript() {
     has_link.meeting_link = Some("https://vc.feishu.cn/j/99".into());
 
     let prefs = CalendarPrefs { custom_meeting_domain: "vc.corp.example.com".into(), ..CalendarPrefs::default() };
-    let prepared = prepare_events(vec![internal, declined, has_link], &prefs);
+    let prepared = resolve_candidates(&[internal, declined, has_link], &prefs);
     assert_eq!(prepared.len(), 2);
     assert_eq!(prepared[0].event.meeting_link.as_deref(), Some("https://vc.corp.example.com/m/11"));
     assert_eq!(prepared[1].event.meeting_link.as_deref(), Some("https://vc.feishu.cn/j/99"));
@@ -252,15 +252,15 @@ fn hold_minutes_and_started_hold_match_typescript() {
     let review = make_event("r", "架构评审", start, end);
     let default_prefs = CalendarPrefs::default();
 
-    assert_eq!(upcoming_meeting(&[review.clone()], start + 2 * MIN, 10, &default_prefs).unwrap().minutes, 0);
-    assert_eq!(upcoming_meeting(&[review.clone()], start + STARTED_HOLD_MS, 10, &default_prefs), None);
+    assert_eq!(upcoming_meeting(std::slice::from_ref(&review), start + 2 * MIN, 10, &default_prefs).unwrap().minutes, 0);
+    assert_eq!(upcoming_meeting(std::slice::from_ref(&review), start + STARTED_HOLD_MS, 10, &default_prefs), None);
 
     let zero_hold = CalendarPrefs { hold_minutes: 0, ..CalendarPrefs::default() };
-    assert_eq!(upcoming_meeting(&[review.clone()], start, 10, &zero_hold), None);
+    assert_eq!(upcoming_meeting(std::slice::from_ref(&review), start, 10, &zero_hold), None);
 
     let until_end = CalendarPrefs { hold_minutes: -1, ..CalendarPrefs::default() };
     let mid = start + 8 * MIN + 20_000;
-    let showing = upcoming_meeting(&[review.clone()], mid, 10, &until_end).unwrap();
+    let showing = upcoming_meeting(std::slice::from_ref(&review), mid, 10, &until_end).unwrap();
     assert_eq!(showing.minutes, 0);
     assert_eq!(showing.remaining_end_minutes, Some(22));
     assert_eq!(upcoming_meeting(&[review], end, 10, &until_end), None);

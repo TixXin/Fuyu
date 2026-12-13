@@ -154,12 +154,12 @@ fn markdown_export_matches_frontend_output_and_resolves_save_directory() {
     }];
 
     assert_eq!(
-        markdown::format_todos_as_markdown(&[item.clone()], &MarkdownOptions::default(), 0),
+        markdown::format_todos_as_markdown(std::slice::from_ref(&item), &MarkdownOptions::default(), 0),
         "- [ ] [论文] [!高] 写引言\n  > 先列提纲\n  - [x] 查文献"
     );
     assert_eq!(
         markdown::format_todos_as_markdown(
-            &[item.clone()],
+            std::slice::from_ref(&item),
             &MarkdownOptions {
                 priority: false,
                 elapsed: false,
@@ -227,24 +227,24 @@ fn staged_timed_deadline_wrap_up_and_due_reminders_fire_once_and_persist_seen() 
     let call = todo("call", "15:00 回电话");
     let mut seen = ReminderSeenStore::default();
 
-    assert!(collect_staged_timed_reminders(&clock, date, &[call.clone()], at(14, 44), at(9, 0), &all_strong, &mut seen, Locale::Chinese).is_empty());
-    let step1 = collect_staged_timed_reminders(&clock, date, &[call.clone()], at(14, 45), at(9, 0), &all_strong, &mut seen, Locale::Chinese);
+    assert!(collect_staged_timed_reminders(&clock, date, std::slice::from_ref(&call), at(14, 44), at(9, 0), &all_strong, &mut seen, Locale::Chinese).is_empty());
+    let step1 = collect_staged_timed_reminders(&clock, date, std::slice::from_ref(&call), at(14, 45), at(9, 0), &all_strong, &mut seen, Locale::Chinese);
     assert_eq!(step1.len(), 1);
     assert_eq!(step1[0].detail.as_deref(), Some("15 分钟后"));
     assert!(step1[0].completable);
     assert_eq!(todo_id_for_reminder(&step1[0].id), Some("call"));
-    assert!(collect_staged_timed_reminders(&clock, date, &[call.clone()], at(14, 50), at(9, 0), &all_strong, &mut seen, Locale::Chinese).is_empty());
+    assert!(collect_staged_timed_reminders(&clock, date, std::slice::from_ref(&call), at(14, 50), at(9, 0), &all_strong, &mut seen, Locale::Chinese).is_empty());
 
-    let step2 = collect_staged_timed_reminders(&clock, date, &[call.clone()], at(15, 0), at(9, 0), &all_strong, &mut seen, Locale::Chinese);
+    let step2 = collect_staged_timed_reminders(&clock, date, std::slice::from_ref(&call), at(15, 0), at(9, 0), &all_strong, &mut seen, Locale::Chinese);
     assert_eq!(step2.len(), 1);
     assert_eq!(step2[0].detail.as_deref(), Some("时间到了"));
 
-    let step3 = collect_staged_timed_reminders(&clock, date, &[call.clone()], at(15, 10), at(9, 0), &all_strong, &mut seen, Locale::Chinese);
+    let step3 = collect_staged_timed_reminders(&clock, date, std::slice::from_ref(&call), at(15, 10), at(9, 0), &all_strong, &mut seen, Locale::Chinese);
     assert_eq!(step3.len(), 1);
     assert_eq!(step3[0].detail.as_deref(), Some("已超时 10 分钟"));
 
     let mut late_seen = ReminderSeenStore::default();
-    assert!(collect_staged_timed_reminders(&clock, date, &[call.clone()], at(16, 0), at(16, 0), &all_strong, &mut late_seen, Locale::Chinese).is_empty());
+    assert!(collect_staged_timed_reminders(&clock, date, std::slice::from_ref(&call), at(16, 0), at(16, 0), &all_strong, &mut late_seen, Locale::Chinese).is_empty());
 
     let mut soon = todo("d-soon", "订车票");
     soon.deadline = Some("2026-12-08".into());
@@ -265,11 +265,11 @@ fn staged_timed_deadline_wrap_up_and_due_reminders_fire_once_and_persist_seen() 
     assert_eq!(todo_id_for_reminder(&picked[0].id), Some("d-soon"));
     assert!(collect_staged_deadline_reminders(date, &deadlines, &all_strong, &mut seen, Locale::Chinese).is_empty());
 
-    assert!(collect_wrap_up_reminder(&clock, date, &[call.clone()], at(17, 59), at(9, 0), &all_strong, &mut seen, Locale::English).is_none());
-    let wrap = collect_wrap_up_reminder(&clock, date, &[call.clone()], at(18, 0), at(9, 0), &all_strong, &mut seen, Locale::English).unwrap();
+    assert!(collect_wrap_up_reminder(&clock, date, std::slice::from_ref(&call), at(17, 59), at(9, 0), &all_strong, &mut seen, Locale::English).is_none());
+    let wrap = collect_wrap_up_reminder(&clock, date, std::slice::from_ref(&call), at(18, 0), at(9, 0), &all_strong, &mut seen, Locale::English).unwrap();
     assert_eq!(wrap.title, "1 task still open today");
     assert!(!wrap.completable);
-    assert!(collect_wrap_up_reminder(&clock, date, &[call.clone()], at(18, 5), at(9, 0), &all_strong, &mut seen, Locale::English).is_none());
+    assert!(collect_wrap_up_reminder(&clock, date, std::slice::from_ref(&call), at(18, 5), at(9, 0), &all_strong, &mut seen, Locale::English).is_none());
 
     let due_list = vec![
         scheduled("h", "交报告", date, Some("high")),
@@ -310,7 +310,7 @@ fn day_start_hour_routes_after_midnight_timed_and_wrap_up_reminders_to_the_comin
     let night_due = clock.local_time_ms(next_date, 1, 30).unwrap();
     let mut seen = ReminderSeenStore::default();
 
-    let before = evaluate_cycle(&clock, date, &[release.clone()], evening, evening, evening, &prefs, &mut seen, Locale::Chinese);
+    let before = evaluate_cycle(&clock, date, std::slice::from_ref(&release), evening, evening, evening, &prefs, &mut seen, Locale::Chinese);
     assert!(before.reminders.is_empty());
 
     let at_due = evaluate_cycle(&clock, date, &[release], night_due, evening, evening, &prefs, &mut seen, Locale::Chinese);

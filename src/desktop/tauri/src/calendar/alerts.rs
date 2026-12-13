@@ -105,7 +105,7 @@ fn is_calendar_excluded(
     })
 }
 
-fn resolve_candidates(events: &[CalendarEvent], prefs: &CalendarPrefs) -> Vec<PreparedEvent> {
+pub(super) fn resolve_candidates(events: &[CalendarEvent], prefs: &CalendarPrefs) -> Vec<PreparedEvent> {
     let hidden_set: HashSet<&str> = prefs
         .hidden_calendars
         .iter()
@@ -311,7 +311,7 @@ pub(crate) fn format_meeting_reminder(due: &DueMeetingBanner, show_title: bool, 
     }
 }
 
-fn strip_holiday_mark_suffix<'a>(title: &'a str, marker: char) -> Option<&'a str> {
+fn strip_holiday_mark_suffix(title: &str, marker: char) -> Option<&str> {
     let trimmed = title.trim();
     let without_close = trimmed.strip_suffix('）').or_else(|| trimmed.strip_suffix(')'))?;
     let without_mark = without_close.strip_suffix(marker)?;

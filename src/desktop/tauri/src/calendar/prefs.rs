@@ -266,20 +266,14 @@ fn duplicate_event_key(event: &CalendarEvent) -> Option<String> {
 }
 
 fn find_matching_index(out: &[PreparedEvent], bucket: &[usize], incoming_location: &str) -> Option<usize> {
-    for &index in bucket {
-        if normalize_key_text(out[index].event.location.as_deref()) == incoming_location {
-            return Some(index);
-        }
+    let location_of = |index: usize| normalize_key_text(out[index].event.location.as_deref());
+    if let Some(same) = bucket.iter().copied().find(|&index| location_of(index) == incoming_location) {
+        return Some(same);
     }
     if incoming_location.is_empty() {
         return bucket.first().copied();
     }
-    for &index in bucket {
-        if normalize_key_text(out[index].event.location.as_deref()).is_empty() {
-            return Some(index);
-        }
-    }
-    None
+    bucket.iter().copied().find(|&index| location_of(index).is_empty())
 }
 
 fn combine_events(existing: &PreparedEvent, incoming: PreparedEvent) -> PreparedEvent {
@@ -333,34 +327,6 @@ pub(crate) fn merge_duplicate_events(events: Vec<PreparedEvent>) -> Vec<Prepared
         }
     }
     out
-}
-
-pub(crate) fn prepare_events(events: Vec<CalendarEvent>, prefs: &CalendarPrefs) -> Vec<PreparedEvent> {
-    let hidden: HashSet<&str> = prefs.hidden_calendars.iter().map(|name| name.trim()).filter(|name| !name.is_empty()).collect();
-    let mut out = Vec::new();
-    for event in events {
-        if prefs.hide_declined && event.declined {
-            continue;
-        }
-        let mut prepared = PreparedEvent::from_event(event);
-        if !hidden.is_empty() {
-            let sources = prepared.sources();
-            if !sources.is_empty() {
-                let visible: Vec<String> = sources.into_iter().filter(|name| !hidden.contains(name.as_str())).collect();
-                if visible.is_empty() {
-                    continue;
-                }
-                prepared.event.calendar = visible[0].clone();
-                prepared.calendars = visible;
-            }
-        }
-        out.push(prepared.with_custom_domain(&prefs.custom_meeting_domain));
-    }
-    if prefs.merge_duplicate_events {
-        merge_duplicate_events(out)
-    } else {
-        out
-    }
 }
 
 pub(crate) struct TodoInput<'a> {
