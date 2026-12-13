@@ -1,8 +1,8 @@
 use plugin_base::{host_service, ServeError};
 use serde_json::{Map, Value};
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
-use super::service;
+use super::{recurrence::HolidayMark, service};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -61,4 +61,23 @@ fn note_for_host(date: Option<Value>) -> Result<Value, ServeError> {
 #[host_service("todos.setNote")]
 fn set_note_for_host(note: Option<Value>, append: Option<Value>) -> Result<Value, ServeError> {
     run("todos.setNote", "note.set", params([("note", note), ("append", append)]))
+}
+
+#[host_service("todos.creditFocus")]
+fn credit_focus_for_host(todo_id: String, minutes: u32, kind: String) -> Result<bool, ServeError> {
+    service::wait_until_decided(READY_TIMEOUT);
+    let due_only = match kind.as_str() {
+        "due" => true,
+        "stopped" => false,
+        _ => return Err(ServeError::new("bad-params", "todos.creditFocus: kind must be \"due\" or \"stopped\"")),
+    };
+    service::credit_focus(&todo_id, u64::from(minutes), due_only)
+        .map_err(|message| ServeError::new("failed", format!("todos.creditFocus: {message}")))
+}
+
+#[host_service("todos.setHolidayMarks")]
+fn set_holiday_marks_for_host(marks: HashMap<String, HolidayMark>) -> Result<bool, ServeError> {
+    service::set_holiday_marks_from_host(marks)
+        .map(|()| true)
+        .map_err(|message| ServeError::new("failed", format!("todos.setHolidayMarks: {message}")))
 }

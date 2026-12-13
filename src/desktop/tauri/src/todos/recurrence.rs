@@ -41,6 +41,7 @@ const LUNAR_YEARS: [u32; 201] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum HolidayMark {
     Off,

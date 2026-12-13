@@ -57,6 +57,7 @@ impl Kernel {
         });
         kernel.on_settings(|_, _| outlet::refresh());
         kernel.on_settings(|_, _| crate::timer::refresh());
+        kernel.on_settings(|_, change| crate::todos::settings_changed(&change.keys));
         kernel
     }
 
@@ -125,6 +126,10 @@ pub(crate) fn set_locale(value: &str) {
 
 pub(crate) fn plugin_notices_muted(plugin_id: &str) -> bool {
     settings().list(NOTICE_MUTES_KEY).iter().any(|muted| muted == plugin_id)
+}
+
+pub(crate) fn carry_over_incomplete_todos() -> bool {
+    settings().read::<background::BackgroundSettings>().carry_over_incomplete_todos
 }
 
 pub(crate) fn settings_saved(text: &str) -> Option<Change> {

@@ -1,20 +1,25 @@
 use std::collections::HashMap;
 
 mod calls;
+mod focus;
 mod history;
 mod host;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
+mod markdown;
+mod merge;
 mod migration;
 mod model;
+mod prefs;
 mod recurrence;
+mod reminder_state;
+mod reminders;
 mod rollover;
 mod service;
 mod shortcut;
 mod stamps;
 mod store;
-#[cfg(test)]
-mod tests;
+mod worker;
 
 pub use migration::{LocalTodoKeys, TodosSnapshot};
 pub use model::TodosData;
@@ -24,10 +29,36 @@ pub use service::{AppliedTodosChange, TodosChange};
 pub(crate) use service::{call, for_sync, replace_from_sync, wait_until_decided};
 #[cfg(windows)]
 pub(crate) use shortcut::coexist_refresh;
+pub(crate) use worker::{settings_changed, TODO_PREFS_KEY};
+
+const COMPLETE_SOUND: &[u8] = include_bytes!("../../../ui/assets/sounds/thumb-piano/complete.wav");
 
 pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), String> {
     shortcut::init(app);
-    service::init(app)
+    service::init(app)?;
+    worker::start();
+    Ok(())
+}
+
+pub(crate) fn complete_from_reminder(id: &str) -> bool {
+    let Some(todo_id) = reminders::todo_id_for_reminder(id) else {
+        return false;
+    };
+    match service::complete_todo(todo_id) {
+        Ok(completed) => {
+            if completed {
+                let prefs = prefs::TodoPrefs::from_raw(crate::kernel::settings().text(TODO_PREFS_KEY));
+                if prefs.completion_sound && !crate::kernel::outlet::paused() {
+                    let _ = crate::platform::sound::play(COMPLETE_SOUND);
+                }
+            }
+            completed
+        }
+        Err(error) => {
+            eprintln!("failed to complete todo from reminder {id}: {error}");
+            false
+        }
+    }
 }
 
 #[tauri::command]
@@ -90,3 +121,8 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod worker_tests;

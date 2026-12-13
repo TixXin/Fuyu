@@ -36,7 +36,11 @@ function fakeRust(methods) {
     }
   });
   const rpc = connect({ input: toHost, write: (text) => fromHost.write(text) });
-  return { rpc, asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params) };
+  return {
+    rpc,
+    asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params),
+    emit: (name, data) => write({ method: "host.event", params: { name, data } }),
+  };
 }
 
 async function open(methods, pluginsYml = "[]\n") {
@@ -156,4 +160,96 @@ test("todos still provides todos/v1 when screenshot is disabled, and attaches sc
   assert.ok(await until(() => !host.services().some((service) => service.name === "screenshot.actions/v1")));
   assert.equal(host.status().find((plugin) => plugin.id === "todos").state, "running");
   assert.deepEqual((await todos.list({})).todos, [TODO]);
+});
+
+test("todos host tracks focus countdowns without any window, credits Rust on due or stop, and syncs holiday marks", async () => {
+  const { createHostFocusTracker } = await import("../../../src/desktop/ui/features/todos/host/focusTimer.mjs");
+  const { mkdtempSync: mkdtemp, rmSync: rm } = await import("node:fs");
+  const dataDir = mkdtemp(join(tmpdir(), "todos-focus-"));
+  cleanup.push(() => rm(dataDir, { recursive: true, force: true }));
+
+  const timers = new Map();
+  const dueListeners = new Set();
+  const state = { at: 1_000 };
+  let seq = 0;
+  const fakeTimers = {
+    list: () => ({ timers: [...timers.values()], at: state.at }),
+    start: ({ durationMs }) => {
+      const id = `timer-${++seq}`;
+      const timer = { id, kind: "countdown", durationMs, elapsedMs: 0, runningSince: state.at, alerted: false };
+      timers.set(id, timer);
+      return { timer };
+    },
+    remove: ({ id }) => ({ removed: timers.delete(id) }),
+    on: (event, fn) => {
+      if (event === "due") dueListeners.add(fn);
+      return () => dueListeners.delete(fn);
+    },
+  };
+  const credited = [];
+  const tracker = createHostFocusTracker({
+    timers: fakeTimers,
+    dataDir,
+    creditFocus: (todoId, minutes, kind) => {
+      credited.push({ todoId, minutes, kind });
+    },
+  });
+
+  const firstId = await tracker.startFocus("todo-1", 25);
+  assert.equal(firstId, "timer-1");
+  for (const fn of dueListeners) {
+    fn({ timer: { id: firstId, kind: "countdown", durationMs: 25 * 60_000, elapsedMs: 25 * 60_000, runningSince: null, alerted: true } });
+  }
+  assert.deepEqual(credited, [{ todoId: "todo-1", minutes: 25, kind: "due" }]);
+
+  await tracker.startFocus("todo-2", 25);
+  state.at += 12 * 60_000 + 30_000;
+  await tracker.stopFocus("todo-2", "stopped");
+  assert.deepEqual(credited.at(-1), { todoId: "todo-2", minutes: 12, kind: "stopped" });
+  assert.equal(timers.has("timer-2"), false);
+
+  const thirdId = await tracker.startFocus("todo-3", 20);
+  tracker.dispose();
+  timers.set(thirdId, { ...timers.get(thirdId), elapsedMs: 20 * 60_000, runningSince: null, alerted: true });
+  const reloaded = createHostFocusTracker({
+    timers: fakeTimers,
+    dataDir,
+    creditFocus: (todoId, minutes, kind) => {
+      credited.push({ todoId, minutes, kind });
+    },
+  });
+  await reloaded.reconcile();
+  assert.deepEqual(credited.at(-1), { todoId: "todo-3", minutes: 20, kind: "due" });
+  reloaded.dispose();
+
+  const { rust } = await open({
+    "calendar.events": () => ({
+      events: [
+        {
+          uid: "h-1",
+          title: "国庆节（休）",
+          startMs: new Date(2026, 9, 1, 0, 0, 0).getTime(),
+          endMs: new Date(2026, 9, 2, 0, 0, 0).getTime(),
+          allDay: true,
+        },
+        {
+          uid: "w-1",
+          title: "调休（班）",
+          startMs: new Date(2026, 9, 10, 0, 0, 0).getTime(),
+          endMs: new Date(2026, 9, 11, 0, 0, 0).getTime(),
+          allDay: true,
+        },
+      ],
+      problems: [],
+      fetchedAt: 1,
+      fromMs: 0,
+      toMs: 0,
+      sourceCount: 1,
+    }),
+    "todos.setHolidayMarks": () => true,
+  });
+  assert.ok(await until(() => rust.asked("todos.setHolidayMarks").length > 0));
+  assert.deepEqual(rust.asked("todos.setHolidayMarks")[0], {
+    marks: { "2026-10-01": "off", "2026-10-10": "work" },
+  });
 });

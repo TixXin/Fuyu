@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { rescheduleTaggedTodo } from "./anchorMove.ts";
-import { setTodoHolidayMarks } from "./api";
-import type { TodoGameQuietSettings } from "./gameQuiet.ts";
 import { defaultProjectName, planNewTodoAddition } from "./newTodoDefaults.ts";
 import { removeNoteImageTag } from "./noteImages.ts";
 import { MAX_TODO_PROJECTS, readProject, sortTodoProjects } from "./project.ts";
@@ -11,14 +9,12 @@ import { loadCurrentTodoDate, loadDailyNote, saveCurrentTodoDate, saveDailyNote 
 import type { TodoTags } from "./tags.ts";
 import { filterArchivesByRetention } from "./todoPrefs.ts";
 import { canRolloverTodoFile, subscribeTodoCompletions } from "./todoStore.ts";
-import type { AddTodoOptions, ScheduledTodo, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
+import type { AddTodoOptions, TodoItem, TodoPageMode, TodoProject } from "./types.ts";
 import { useHolidayMarks } from "./useHolidayMarks";
 import { useScheduledTodos } from "./useScheduledTodos";
 import { useTodoApiHandlers } from "./useTodoApiHandlers";
 import { useTodoArchives } from "./useTodoArchives";
-import { useTodoDayReminders } from "./useTodoDayReminders";
 import { useTodoFileField } from "./useTodoFileField";
-import { useTodoFocusTimer, type FocusCreditKind } from "./useTodoFocusTimer";
 import { discardUnreferencedTodoImages, useTodoImageCleanup } from "./useTodoImageCleanup";
 import { useTodoList } from "./useTodoList";
 import { useTodoNotes } from "./useTodoNotes";
@@ -28,19 +24,19 @@ import { useTodoRollover } from "./useTodoRollover";
 import { useTodoSaving } from "./useTodoSaving";
 
 type TodosOptions = {
-  carryOverIncompleteTodos: boolean;
-  remindersEnabled?: boolean;
-  gameQuiet?: TodoGameQuietSettings;
+  carryOverIncompleteTodos?: boolean;
   projects: readonly TodoProject[];
   onProjectsChange: (projects: TodoProject[]) => void;
   onStartTodo: () => void;
   onMissingSaveDirectory: () => void;
 };
 
+function isMainIslandWindow() {
+  return typeof window === "undefined" || new URLSearchParams(window.location.search).get("window") === null;
+}
+
 export function useTodos({
-  carryOverIncompleteTodos,
-  remindersEnabled = true,
-  gameQuiet,
+  carryOverIncompleteTodos = false,
   projects,
   onProjectsChange,
   onStartTodo,
@@ -48,35 +44,37 @@ export function useTodos({
 }: TodosOptions) {
   const [prefs] = useTodoPrefs();
   const holidayMarks = useHolidayMarks();
-  const focusDoneRef = useRef<(todoId: string, minutes: number, kind: FocusCreditKind) => void>(() => undefined);
   const completedRef = useRef<(todo: TodoItem) => void>(() => undefined);
-  const focusTimer = useTodoFocusTimer({
-    enabled: prefs.focusTimerEnabled,
-    focusMinutes: prefs.focusTimerMinutes,
-    onFocusCompleted: (todoId, minutes, kind) => focusDoneRef.current(todoId, minutes, kind),
-  });
   const list = useTodoList(onStartTodo, {
     completionSound: prefs.completionSound,
     insertPosition: prefs.insertPosition,
     autoCompleteFromSubtasks: prefs.autoCompleteFromSubtasks,
-    onTodoStarted: focusTimer.start,
-    onTodoStopped: focusTimer.stop,
     onTodoCompleted: (todo) => completedRef.current(todo),
   });
-  focusDoneRef.current = list.addFocusMinutes;
   const { todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos, insertItem, tagTodo: tagListTodo } = list;
   const [dailyNote, setDailyNote] = useState(loadDailyNote);
   useTodoFileField("dailyNote", setDailyNote);
   const [currentTodoDate, setCurrentTodoDate] = useState<string>(() => loadCurrentTodoDate(prefs.dayStartHour));
-  useTodoFileField("date", setCurrentTodoDate);
-  useTodoDayReminders(prefs, currentTodoDate, todos, list.completeTodo, { enabled: remindersEnabled, gameQuiet });
+  const currentTodoDateRef = useRef(currentTodoDate);
+  currentTodoDateRef.current = currentTodoDate;
+  const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
+  const [selectedArchiveDate, setSelectedArchiveDate] = useState<string | null>(null);
+  const onFileDateChange = useCallback((next: SetStateAction<string>) => {
+    if (typeof next === "function") return;
+    setCurrentTodoDate(next);
+    if (next !== currentTodoDateRef.current) {
+      setTodoPageMode("today");
+      setSelectedArchiveDate(null);
+    }
+  }, []);
+  useTodoFileField("date", onFileDateChange);
   const { archives, setArchives, upsertArchive, refreshArchive } = useTodoArchives(prefs.archiveRetentionDays);
   const visibleArchives = useMemo(
     () => filterArchivesByRetention(archives, currentTodoDate, prefs.archiveRetentionDays),
     [archives, currentTodoDate, prefs.archiveRetentionDays],
   );
-  const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo, notifyDueTodos } =
-    useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour, prefs.dueReminderScope);
+  const { scheduledTodos, setScheduledTodos, scheduleTodo, deleteScheduledTodo, tagScheduledTodo } =
+    useScheduledTodos(currentTodoDate, setTodos, prefs.dayStartHour);
   const latestSourcesRef = useRef({ todos, scheduled: scheduledTodos, dailyNote, notes: [] as ReturnType<typeof useTodoNotes>["notes"], archives });
   const { notes, createNote, updateNote, updateNoteTitle, togglePinNote, deleteNote, removeNoteImage, syncDailyNote } = useTodoNotes({
     dailyNote,
@@ -88,17 +86,6 @@ export function useTodos({
   });
   latestSourcesRef.current = { todos, scheduled: scheduledTodos, dailyNote, notes, archives };
   useTodoImageCleanup(latestSourcesRef.current);
-
-  const holidaySyncSignatureRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!canRolloverTodoFile()) return;
-    const record: Record<string, "off" | "work"> = {};
-    for (const [day, mark] of holidayMarks.entries()) record[day] = mark;
-    const signature = `${prefs.recurrenceHolidayAware ? "1" : "0"}:${JSON.stringify(record)}`;
-    if (holidaySyncSignatureRef.current === signature) return;
-    holidaySyncSignatureRef.current = signature;
-    void setTodoHolidayMarks(record, prefs.recurrenceHolidayAware).catch(() => undefined);
-  }, [holidayMarks, prefs.recurrenceHolidayAware]);
 
   completedRef.current = (todo: TodoItem) => {
     if (canRolloverTodoFile()) return;
@@ -219,8 +206,6 @@ export function useTodos({
     discardUnreferencedTodoImages([targetPath], latestSourcesRef.current);
   }, [syncDailyNote]);
 
-  const [todoPageMode, setTodoPageMode] = useState<TodoPageMode>("today");
-  const [selectedArchiveDate, setSelectedArchiveDate] = useState<string | null>(null);
   const selectedArchive = visibleArchives.find((archive) => archive.date === selectedArchiveDate) ?? null;
   const { saveDirectory, saveState, markdownOptions, saveTodosToDisk, saveTodayTodos } = useTodoSaving({
     currentTodoDate,
@@ -230,6 +215,7 @@ export function useTodos({
     upsertArchive,
     refreshArchive,
     onMissingSaveDirectory,
+    autoSaveEnabled: isMainIslandWindow(),
   });
 
   const openMode = useCallback((mode: TodoPageMode, clearDraft = true) => {
@@ -266,18 +252,10 @@ export function useTodos({
     setSelectedArchiveDate(null);
   }, [carryOverIncompleteTodos, currentTodoDate, holidayMarks, prefs.noteTemplate, prefs.recurrenceHolidayAware, scheduleTodo, scheduledTodos, setTodos, stopAllTodos, todos]);
 
-  const onAtomicRollover = useCallback((promotedDue: ScheduledTodo[]) => {
-    stopAllTodos();
-    notifyDueTodos(promotedDue);
-    setTodoPageMode("today");
-    setSelectedArchiveDate(null);
-  }, [notifyDueTodos, stopAllTodos]);
-
   useTodoRollover({
+    enabled: !canRolloverTodoFile(),
     currentTodoDate,
     dayStartHour: prefs.dayStartHour,
-    archiveRetentionDays: prefs.archiveRetentionDays,
-    recurrenceHolidayAware: prefs.recurrenceHolidayAware,
     markdownOptions,
     noteTemplate: prefs.noteTemplate,
     todos,
@@ -288,7 +266,6 @@ export function useTodos({
     upsertArchive,
     refreshArchive,
     onStartDay: startDay,
-    onAtomicRollover,
   });
 
   const showUpcoming = useCallback(() => openMode("upcoming", false), [openMode]);

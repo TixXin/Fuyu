@@ -1,7 +1,7 @@
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     thread,
@@ -9,65 +9,35 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
+pub(crate) use super::merge::{changed_fields, patched, without_conflicts, OutsideChanges};
+pub use super::merge::TodosChange;
 use super::{
     calls::{self, todos_reason, CallError},
+    focus::{self, FocusEvent},
+    markdown::{self, MarkdownOptions},
     migration::{self, LocalTodoKeys, TodosSnapshot, FILE_NAME},
-    model::{is_date, keep_unknown, ScheduledTodo, TodoArchive, TodoItem, TodoNote, TodosData, TodosFile},
+    model::{is_date, ScheduledTodo, TodoItem, TodosData, TodosFile},
+    prefs::TodoPrefs,
     recurrence::{self, HolidayMark, RecurrenceConfig},
     rollover::{self, RolloverTodosRequest, RolloverTodosResult},
     stamps,
     store::{self, LoadError},
+    worker::{self, TODO_PREFS_KEY},
 };
-use crate::{desktop_widgets::geometry::is_desktop_widgets_label, island, side_dock::geometry::SideDockEdge, sync::clock};
+use crate::{
+    desktop_widgets::geometry::is_desktop_widgets_label,
+    island,
+    kernel::{self, events::Target},
+    side_dock::geometry::SideDockEdge,
+    sync::clock,
+};
 
 const CHANGED_EVENT: &str = "todos-changed";
+const FOCUS_HOST_EVENT: &str = "todos.focus";
 
 type Announce = Box<dyn Fn(Value, Option<&str>) + Send + Sync>;
 
 static ANNOUNCE: OnceLock<Announce> = OnceLock::new();
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct OutsideChanges {
-    pub date: u64,
-    pub todos: u64,
-    pub scheduled: u64,
-    pub archives: u64,
-    pub daily_note: u64,
-    pub notes: u64,
-    pub active_todo_id: u64,
-}
-
-impl OutsideChanges {
-    pub(crate) fn record(&mut self, fields: &[&str], revision: u64) {
-        for field in fields {
-            match *field {
-                "date" => self.date = revision,
-                "todos" => self.todos = revision,
-                "scheduled" => self.scheduled = revision,
-                "archives" => self.archives = revision,
-                "dailyNote" => self.daily_note = revision,
-                "notes" => self.notes = revision,
-                "activeTodoId" => self.active_todo_id = revision,
-                _ => {}
-            }
-        }
-    }
-}
-
-pub(crate) fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static str> {
-    [
-        ("date", old.date != new.date),
-        ("todos", old.todos != new.todos),
-        ("scheduled", old.scheduled != new.scheduled),
-        ("archives", old.archives != new.archives),
-        ("dailyNote", old.daily_note != new.daily_note),
-        ("notes", old.notes != new.notes),
-        ("activeTodoId", old.active_todo_id != new.active_todo_id),
-    ]
-    .into_iter()
-    .filter_map(|(field, changed)| changed.then_some(field))
-    .collect()
-}
 
 pub(crate) struct Loaded {
     pub(crate) file: TodosFile,
@@ -76,12 +46,14 @@ pub(crate) struct Loaded {
 
 enum Source {
     Pending,
-    File(Box<Loaded>),
+    File { loaded: Box<Loaded>, page_checked: bool, mutated: bool },
     Local,
 }
 
 struct TodosHost {
     dir: PathBuf,
+    legacy_save_dir: Option<String>,
+    default_save_dir: Option<String>,
     app_version: String,
     source: Mutex<Source>,
     recurrence: Mutex<RecurrenceConfig>,
@@ -90,9 +62,28 @@ struct TodosHost {
 
 static HOST: OnceLock<TodosHost> = OnceLock::new();
 
+pub(crate) fn load_existing_file(dir: &Path) -> Option<Loaded> {
+    let mut file = store::load(&dir.join(FILE_NAME)).ok()??;
+    let device = clock::with(|clock, _| clock.device().to_string());
+    stamps::upgrade(&mut file, &device);
+    clock::observe(stamps::all(&file.data));
+    Some(Loaded {
+        file,
+        outside: OutsideChanges::default(),
+    })
+}
+
 pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     let dir = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
+    let app_data = app.path().app_data_dir().ok();
+    let legacy_save_dir = crate::system::todo_export::legacy_default_directory()
+        .ok()
+        .map(|path| path.to_string_lossy().to_string());
+    let default_save_dir = app_data
+        .as_deref()
+        .and_then(|data| crate::system::todo_export::default_directory_for(&dir, data).ok())
+        .map(|path| path.to_string_lossy().to_string());
     let handle = app.clone();
     let _ = ANNOUNCE.set(Box::new(move |payload, caller| {
         let _ = handle.emit_filter(CHANGED_EVENT, payload, |target| match target {
@@ -103,14 +94,31 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
             _ => false,
         });
     }));
-    HOST.get_or_init(|| TodosHost {
-        dir,
-        app_version: app.package_info().version.to_string(),
-        source: Mutex::new(Source::Pending),
-        recurrence: Mutex::new(RecurrenceConfig::default()),
-        decided: Condvar::new(),
+    HOST.get_or_init(|| {
+        let initial = match load_existing_file(&dir) {
+            Some(loaded) => Source::File {
+                loaded: Box::new(loaded),
+                page_checked: false,
+                mutated: false,
+            },
+            None => Source::Pending,
+        };
+        TodosHost {
+            dir,
+            legacy_save_dir,
+            default_save_dir,
+            app_version: app.package_info().version.to_string(),
+            source: Mutex::new(initial),
+            recurrence: Mutex::new(RecurrenceConfig::default()),
+            decided: Condvar::new(),
+        }
     });
     Ok(())
+}
+
+pub(crate) fn paths() -> Option<(PathBuf, Option<String>, Option<String>)> {
+    let host = HOST.get()?;
+    Some((host.dir.clone(), host.legacy_save_dir.clone(), host.default_save_dir.clone()))
 }
 
 pub(crate) fn hears_todo_changes(label: &str, caller: Option<&str>) -> bool {
@@ -127,6 +135,18 @@ pub(crate) fn set_holiday_marks(marks: HashMap<String, HolidayMark>, holiday_awa
     let mut cfg = lock(&host.recurrence);
     cfg.holiday_aware = holiday_aware;
     cfg.marks = cleaned;
+    drop(cfg);
+    worker::wake();
+    Ok(())
+}
+
+pub(crate) fn set_holiday_marks_from_host(marks: HashMap<String, HolidayMark>) -> Result<(), String> {
+    let host = host()?;
+    let cleaned: HashMap<String, HolidayMark> = marks.into_iter().filter(|(date, _)| is_date(date)).collect();
+    let mut cfg = lock(&host.recurrence);
+    cfg.marks = cleaned;
+    drop(cfg);
+    worker::wake();
     Ok(())
 }
 
@@ -153,14 +173,17 @@ pub(crate) fn wait_until_decided(timeout: Duration) -> bool {
         }
         source = host.decided.wait_timeout(source, left).unwrap_or_else(PoisonError::into_inner).0;
     }
-    matches!(*source, Source::File(_))
+    matches!(*source, Source::File { .. })
 }
 
 pub(crate) fn migrate(keys: LocalTodoKeys, normalized: TodosData) -> Result<TodosSnapshot, String> {
     let host = host()?;
     let mut source = lock(&host.source);
-    if let Source::File(loaded) = &*source {
-        return Ok(snapshot(&loaded.file, None));
+    if let Source::File { loaded, page_checked, mutated } = &mut *source {
+        if *page_checked || *mutated {
+            *page_checked = true;
+            return Ok(snapshot(&loaded.file, None));
+        }
     }
     let device = clock::with(|clock, _| clock.device().to_string());
     let mut normalized = normalized;
@@ -171,7 +194,11 @@ pub(crate) fn migrate(keys: LocalTodoKeys, normalized: TodosData) -> Result<Todo
             stamps::upgrade(&mut file, &device);
             clock::observe(stamps::all(&file.data));
             let answer = Ok(snapshot(&file, notice));
-            *source = Source::File(Box::new(Loaded { file, outside: OutsideChanges::default() }));
+            *source = Source::File {
+                loaded: Box::new(Loaded { file, outside: OutsideChanges::default() }),
+                page_checked: true,
+                mutated: false,
+            };
             answer
         }
         Err(error) => {
@@ -180,6 +207,8 @@ pub(crate) fn migrate(keys: LocalTodoKeys, normalized: TodosData) -> Result<Todo
         }
     };
     host.decided.notify_all();
+    drop(source);
+    worker::wake();
     answer
 }
 
@@ -199,155 +228,10 @@ fn snapshot(file: &TodosFile, notice: Option<&'static str>) -> TodosSnapshot {
 
 pub(crate) fn current() -> Result<TodosSnapshot, String> {
     match &*lock(&host()?.source) {
-        Source::File(loaded) => Ok(snapshot(&loaded.file, None)),
+        Source::File { loaded, .. } => Ok(snapshot(&loaded.file, None)),
         Source::Pending => Err("The todos are not loaded yet.".into()),
         Source::Local => Err("The todos are kept by the island window (todos.json could not be used).".into()),
     }
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TodosChange {
-    #[serde(default)]
-    pub base_revision: Option<u64>,
-    pub date: Option<String>,
-    pub todos: Option<Vec<TodoItem>>,
-    pub scheduled: Option<Vec<ScheduledTodo>>,
-    pub archives: Option<Vec<TodoArchive>>,
-    pub daily_note: Option<String>,
-    pub notes: Option<Vec<TodoNote>>,
-    #[serde(default, deserialize_with = "present")]
-    pub active_todo_id: Option<Option<String>>,
-}
-
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(deserializer).map(Some)
-}
-
-fn merge_archive_entry(outside: &TodoArchive, incoming: &TodoArchive) -> TodoArchive {
-    let mut seen = HashSet::new();
-    let mut todos = Vec::with_capacity(outside.todos.len() + incoming.todos.len());
-    for todo in outside.todos.iter().chain(incoming.todos.iter()) {
-        if seen.insert(rollover::origin_entity_id(todo).to_string()) {
-            todos.push(todo.clone());
-        }
-    }
-    let daily_note = if outside.daily_note.trim().is_empty() && !incoming.daily_note.trim().is_empty() {
-        incoming.daily_note.clone()
-    } else {
-        outside.daily_note.clone()
-    };
-    let saved_at = if incoming.saved_at.as_f64().unwrap_or(0.0) > outside.saved_at.as_f64().unwrap_or(0.0) {
-        incoming.saved_at.clone()
-    } else {
-        outside.saved_at.clone()
-    };
-    let mut extra = incoming.extra.clone();
-    for (key, value) in &outside.extra {
-        extra.insert(key.clone(), value.clone());
-    }
-    TodoArchive {
-        date: outside.date.clone(),
-        todos,
-        daily_note,
-        saved_at,
-        saved_to_disk: outside.saved_to_disk || incoming.saved_to_disk,
-        file_path: outside.file_path.clone().or_else(|| incoming.file_path.clone()),
-        updated_at: outside.updated_at.clone(),
-        extra,
-    }
-}
-
-pub(crate) fn merge_archives(outside: &[TodoArchive], incoming: &[TodoArchive]) -> Vec<TodoArchive> {
-    let mut by_date: HashMap<String, TodoArchive> = HashMap::new();
-    for archive in outside {
-        by_date
-            .entry(archive.date.clone())
-            .and_modify(|kept| *kept = merge_archive_entry(kept, archive))
-            .or_insert_with(|| archive.clone());
-    }
-    for archive in incoming {
-        by_date
-            .entry(archive.date.clone())
-            .and_modify(|kept| *kept = merge_archive_entry(kept, archive))
-            .or_insert_with(|| archive.clone());
-    }
-    let mut merged: Vec<TodoArchive> = by_date.into_values().collect();
-    merged.sort_by(|a, b| b.date.cmp(&a.date));
-    merged
-}
-
-pub(crate) fn without_conflicts(
-    change: &TodosChange,
-    outside: &OutsideChanges,
-    current_archives: &[TodoArchive],
-) -> (TodosChange, Vec<&'static str>) {
-    let Some(base) = change.base_revision else {
-        return (change.clone(), Vec::new());
-    };
-    let mut kept = change.clone();
-    let mut conflicts = Vec::new();
-    if kept.date.is_some() && outside.date > base {
-        kept.date = None;
-        conflicts.push("date");
-    }
-    if kept.todos.is_some() && outside.todos > base {
-        kept.todos = None;
-        conflicts.push("todos");
-    }
-    if kept.scheduled.is_some() && outside.scheduled > base {
-        kept.scheduled = None;
-        conflicts.push("scheduled");
-    }
-    if let Some(archives) = &change.archives {
-        if outside.archives > base {
-            kept.archives = Some(merge_archives(current_archives, archives));
-            conflicts.push("archives");
-        }
-    }
-    if kept.daily_note.is_some() && outside.daily_note > base {
-        kept.daily_note = None;
-        conflicts.push("dailyNote");
-    }
-    if kept.notes.is_some() && outside.notes > base {
-        kept.notes = None;
-        conflicts.push("notes");
-    }
-    if kept.active_todo_id.is_some() && outside.active_todo_id > base {
-        kept.active_todo_id = None;
-        conflicts.push("activeTodoId");
-    }
-    (kept, conflicts)
-}
-
-pub(crate) fn patched(data: &TodosData, change: &TodosChange) -> TodosData {
-    let mut next = data.clone();
-    if let Some(date) = &change.date {
-        next.date = date.clone();
-    }
-    if let Some(todos) = &change.todos {
-        next.todos = todos.clone();
-        keep_unknown(&data.todos, &mut next.todos);
-    }
-    if let Some(scheduled) = &change.scheduled {
-        next.scheduled = scheduled.clone();
-        keep_unknown(&data.scheduled, &mut next.scheduled);
-    }
-    if let Some(archives) = &change.archives {
-        next.archives = archives.clone();
-        keep_unknown(&data.archives, &mut next.archives);
-    }
-    if let Some(note) = &change.daily_note {
-        next.daily_note = note.clone();
-    }
-    if let Some(notes) = &change.notes {
-        next.notes = notes.clone();
-        keep_unknown(&data.notes, &mut next.notes);
-    }
-    if let Some(active) = &change.active_todo_id {
-        next.active_todo_id = active.clone();
-    }
-    next
 }
 
 fn stamped(old: &TodosData, next: TodosData) -> TodosData {
@@ -421,28 +305,45 @@ pub(crate) fn apply_loaded(
 pub(crate) fn apply(change: &TodosChange, caller: &str) -> Result<AppliedTodosChange, String> {
     let host = host()?;
     let recurrence_cfg = recurrence_config(host);
-    let mut source = lock(&host.source);
-    let Source::File(loaded) = &mut *source else {
-        return Err("The todos are not kept in todos.json right now.".into());
+    let (result, saved, old_data, new_data) = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Err("The todos are not kept in todos.json right now.".into());
+        };
+        let old = loaded.file.data.clone();
+        let (result, saved) = apply_loaded(loaded, &host.dir, change, &recurrence_cfg, now_ms())?;
+        let new = if saved.is_some() {
+            *mutated = true;
+            Some(loaded.file.data.clone())
+        } else {
+            None
+        };
+        (result, saved, old, new)
     };
-    let (result, saved) = apply_loaded(loaded, &host.dir, change, &recurrence_cfg, now_ms())?;
     if let Some(payload) = saved {
         announce(payload, Some(caller));
+        if let Some(new_data) = &new_data {
+            emit_focus_events(&old_data, new_data);
+        }
         crate::sync::notify_local_change();
+        worker::wake();
     }
     Ok(result)
 }
 
-pub(crate) fn rollover_loaded(
+#[expect(clippy::too_many_arguments, reason = "Rollover helper takes file state, request, recurrence config, markdown export options, and caller.")]
+pub(crate) fn rollover_with_export_loaded(
     loaded: &mut Loaded,
     dir: &Path,
     req: &RolloverTodosRequest,
     recurrence_cfg: &RecurrenceConfig,
+    md_opts: &MarkdownOptions,
+    save_dir: Option<&str>,
     now_ms: u64,
-    announce: bool,
+    announce_change: bool,
     caller: Option<&str>,
 ) -> Result<RolloverTodosResult, String> {
-    let Some(plan) = rollover::plan_rollover(&loaded.file.data, req, recurrence_cfg, now_ms)? else {
+    let Some(mut plan) = rollover::plan_rollover(&loaded.file.data, req, recurrence_cfg, now_ms)? else {
         return Ok(RolloverTodosResult {
             rolled_over: false,
             revision: loaded.file.revision,
@@ -453,10 +354,27 @@ pub(crate) fn rollover_loaded(
             promoted_due: Vec::new(),
         });
     };
+    if let (Some(archived_date), Some(directory)) = (plan.archived_date.as_deref(), save_dir) {
+        let content = markdown::format_todo_document_as_markdown(
+            &plan.archived_todos,
+            &plan.archived_daily_note,
+            md_opts,
+            now_ms as i64,
+        );
+        match markdown::export_markdown_file(directory, archived_date, &content) {
+            Ok(file_path) => {
+                if let Some(entry) = plan.next.archives.iter_mut().find(|archive| archive.date == archived_date) {
+                    entry.saved_to_disk = true;
+                    entry.file_path = Some(file_path);
+                }
+            }
+            Err(error) => eprintln!("failed to auto-export todo markdown for {archived_date}: {error}"),
+        }
+    }
     let data = stamped(&loaded.file.data, plan.next);
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
     store::save(&dir.join(FILE_NAME), &next)?;
-    if announce {
+    if announce_change {
         announce_outside_change(loaded, next, Vec::new(), caller);
     } else {
         let old = std::mem::replace(&mut loaded.file, next);
@@ -474,18 +392,198 @@ pub(crate) fn rollover_loaded(
     })
 }
 
+#[cfg(test)]
+pub(crate) fn rollover_loaded(
+    loaded: &mut Loaded,
+    dir: &Path,
+    req: &RolloverTodosRequest,
+    recurrence_cfg: &RecurrenceConfig,
+    now_ms: u64,
+    announce: bool,
+    caller: Option<&str>,
+) -> Result<RolloverTodosResult, String> {
+    rollover_with_export_loaded(loaded, dir, req, recurrence_cfg, &MarkdownOptions::default(), None, now_ms, announce, caller)
+}
+
 pub(crate) fn rollover(req: &RolloverTodosRequest, caller: &str) -> Result<RolloverTodosResult, String> {
     let host = host()?;
     let recurrence_cfg = recurrence_config(host);
-    let mut source = lock(&host.source);
-    let Source::File(loaded) = &mut *source else {
-        return Err("The todos are not kept in todos.json right now.".into());
+    let (result, old_data) = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Err("The todos are not kept in todos.json right now.".into());
+        };
+        let old = loaded.file.data.clone();
+        let result = rollover_with_export_loaded(
+            loaded,
+            &host.dir,
+            req,
+            &recurrence_cfg,
+            &MarkdownOptions::default(),
+            None,
+            now_ms(),
+            true,
+            Some(caller),
+        )?;
+        if result.rolled_over {
+            *mutated = true;
+        }
+        (result, old)
     };
-    let result = rollover_loaded(loaded, &host.dir, req, &recurrence_cfg, now_ms(), true, Some(caller))?;
     if result.rolled_over {
+        emit_focus_events(&old_data, &result.data);
         crate::sync::notify_local_change();
+        worker::wake();
     }
     Ok(result)
+}
+
+pub(crate) fn run_background_rollover(
+    target_date: &str,
+    carry_over: bool,
+    prefs: &TodoPrefs,
+    save_dir: Option<&str>,
+    now_ms: u64,
+) -> Result<Option<Vec<ScheduledTodo>>, String> {
+    let host = host()?;
+    let recurrence_cfg = recurrence_config(host);
+    let md_opts = MarkdownOptions::from_prefs(prefs);
+    let (result, old_data) = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Ok(None);
+        };
+        if is_date(&loaded.file.data.date) && loaded.file.data.date.as_str() >= target_date {
+            return Ok(None);
+        }
+        let req = RolloverTodosRequest {
+            expected_date: loaded.file.data.date.clone(),
+            target_date: target_date.to_string(),
+            carry_over_incomplete: carry_over,
+            note_template: prefs.note_template.clone(),
+            archive_retention_days: prefs.archive_retention_days,
+            holiday_aware: Some(prefs.recurrence_holiday_aware),
+            left_behind_scheduled: Vec::new(),
+        };
+        let old = loaded.file.data.clone();
+        let result = rollover_with_export_loaded(loaded, &host.dir, &req, &recurrence_cfg, &md_opts, save_dir, now_ms, true, None)?;
+        if result.rolled_over {
+            *mutated = true;
+        }
+        (result, old)
+    };
+    if !result.rolled_over {
+        return Ok(None);
+    }
+    emit_focus_events(&old_data, &result.data);
+    crate::sync::notify_local_change();
+    Ok(Some(result.promoted_due))
+}
+
+pub(crate) fn promote_due_scheduled(live_date: &str) -> Result<Vec<ScheduledTodo>, String> {
+    let host = host()?;
+    let due = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Ok(Vec::new());
+        };
+        let Some((next_data, due)) = rollover::plan_due_promotion(&loaded.file.data, live_date) else {
+            return Ok(Vec::new());
+        };
+        let data = stamped(&loaded.file.data, next_data);
+        let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+        store::save(&host.dir.join(FILE_NAME), &next)?;
+        *mutated = true;
+        announce_outside_change(loaded, next, Vec::new(), None);
+        due
+    };
+    crate::sync::notify_local_change();
+    Ok(due)
+}
+
+pub(crate) fn snapshot_for_reminders() -> Option<(String, Vec<TodoItem>)> {
+    let host = HOST.get()?;
+    let source = lock(&host.source);
+    let Source::File { loaded, .. } = &*source else {
+        return None;
+    };
+    Some((loaded.file.data.date.clone(), loaded.file.data.todos.clone()))
+}
+
+pub(crate) fn complete_todo_loaded(
+    loaded: &mut Loaded,
+    dir: &Path,
+    todo_id: &str,
+    recurrence_cfg: &RecurrenceConfig,
+    now_ms: u64,
+    announce_change: bool,
+) -> Result<Option<(TodosData, TodosData)>, String> {
+    let Some(mut next_data) = focus::complete_todo(&loaded.file.data, todo_id) else {
+        return Ok(None);
+    };
+    recurrence::spawn_next_for_completed(&mut next_data, &[todo_id.to_string()], recurrence_cfg, now_ms);
+    let data = stamped(&loaded.file.data, next_data);
+    let old_data = loaded.file.data.clone();
+    let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+    store::save(&dir.join(FILE_NAME), &next)?;
+    let new_data = next.data.clone();
+    if announce_change {
+        announce_outside_change(loaded, next, vec![todo_id.to_string()], None);
+    } else {
+        let old = std::mem::replace(&mut loaded.file, next);
+        let fields = changed_fields(&old.data, &loaded.file.data);
+        loaded.outside.record(&fields, loaded.file.revision);
+    }
+    Ok(Some((old_data, new_data)))
+}
+
+pub(crate) fn complete_todo(todo_id: &str) -> Result<bool, String> {
+    let host = host()?;
+    let recurrence_cfg = recurrence_config(host);
+    let completed = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Ok(false);
+        };
+        let done = complete_todo_loaded(loaded, &host.dir, todo_id, &recurrence_cfg, now_ms(), true)?;
+        if done.is_some() {
+            *mutated = true;
+        }
+        done
+    };
+    let Some((old_data, new_data)) = completed else {
+        return Ok(false);
+    };
+    emit_focus_events(&old_data, &new_data);
+    crate::sync::notify_local_change();
+    worker::wake();
+    Ok(true)
+}
+
+pub(crate) fn credit_focus(todo_id: &str, minutes: u64, due_only: bool) -> Result<bool, String> {
+    let host = host()?;
+    let credited = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Ok(false);
+        };
+        let Some(next_data) = focus::credit_focus(&loaded.file.data, todo_id, minutes, due_only, now_ms()) else {
+            return Ok(false);
+        };
+        let data = stamped(&loaded.file.data, next_data);
+        if data == loaded.file.data {
+            return Ok(false);
+        }
+        let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+        store::save(&host.dir.join(FILE_NAME), &next)?;
+        *mutated = true;
+        announce_outside_change(loaded, next, Vec::new(), None);
+        true
+    };
+    if credited {
+        crate::sync::notify_local_change();
+    }
+    Ok(credited)
 }
 
 pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallError>> {
@@ -494,11 +592,23 @@ pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallErr
     }
     let host = host().ok()?;
     let recurrence_cfg = recurrence_config(host);
-    let mut source = lock(&host.source);
-    let Source::File(loaded) = &mut *source else { return None };
-    let result = call_on_loaded(loaded, &host.dir, method, params, &recurrence_cfg, now_ms(), true);
-    if result.as_ref().is_ok_and(|(_, saved)| *saved) {
+    let (result, old_data, new_data) = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else { return None };
+        let old = loaded.file.data.clone();
+        let result = call_on_loaded(loaded, &host.dir, method, params, &recurrence_cfg, now_ms(), true);
+        let new = if result.as_ref().is_ok_and(|(_, saved)| *saved) {
+            *mutated = true;
+            Some(loaded.file.data.clone())
+        } else {
+            None
+        };
+        (result, old, new)
+    };
+    if let Some(new_data) = &new_data {
+        emit_focus_events(&old_data, new_data);
         crate::sync::notify_local_change();
+        worker::wake();
     }
     Some(result.map(|(value, _)| value))
 }
@@ -559,28 +669,64 @@ fn announce_outside_change(loaded: &mut Loaded, next: TodosFile, completed: Vec<
 
 pub(crate) fn for_sync() -> Option<(u64, TodosData)> {
     match &*lock(&host().ok()?.source) {
-        Source::File(loaded) => Some((loaded.file.revision, loaded.file.data.clone())),
+        Source::File { loaded, .. } => Some((loaded.file.revision, loaded.file.data.clone())),
         _ => None,
     }
 }
 
 pub(crate) fn replace_from_sync(revision: u64, data: TodosData) -> Result<(), String> {
     let host = host()?;
-    let mut source = lock(&host.source);
-    let Source::File(loaded) = &mut *source else {
-        return Err("The todos are not kept in todos.json right now.".into());
+    let (old_data, new_data) = {
+        let mut source = lock(&host.source);
+        let Source::File { loaded, mutated, .. } = &mut *source else {
+            return Err("The todos are not kept in todos.json right now.".into());
+        };
+        if loaded.file.revision != revision {
+            return Err("The todos changed while syncing; trying again later.".into());
+        }
+        if data == loaded.file.data {
+            return Ok(());
+        }
+        let old = loaded.file.data.clone();
+        clock::observe(stamps::all(&data));
+        let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
+        store::save(&host.dir.join(FILE_NAME), &next)?;
+        *mutated = true;
+        let new = next.data.clone();
+        announce_outside_change(loaded, next, Vec::new(), None);
+        (old, new)
     };
-    if loaded.file.revision != revision {
-        return Err("The todos changed while syncing; trying again later.".into());
-    }
-    if data == loaded.file.data {
-        return Ok(());
-    }
-    clock::observe(stamps::all(&data));
-    let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
-    store::save(&host.dir.join(FILE_NAME), &next)?;
-    announce_outside_change(loaded, next, Vec::new(), None);
+    emit_focus_events(&old_data, &new_data);
+    worker::wake();
     Ok(())
+}
+
+fn emit_focus_events(old: &TodosData, new: &TodosData) {
+    let events = focus::detect_focus_events(old, new);
+    if events.is_empty() {
+        return;
+    }
+    let prefs = TodoPrefs::from_raw(kernel::settings().text(TODO_PREFS_KEY));
+    for event in events {
+        match event {
+            FocusEvent::Start { todo_id } => {
+                if prefs.focus_timer_enabled {
+                    kernel::send(
+                        Target::PluginHost,
+                        FOCUS_HOST_EVENT,
+                        json!({ "action": "start", "todoId": todo_id, "minutes": prefs.focus_timer_minutes }),
+                    );
+                }
+            }
+            FocusEvent::Stop { todo_id, reason } => {
+                kernel::send(
+                    Target::PluginHost,
+                    FOCUS_HOST_EVENT,
+                    json!({ "action": "stop", "todoId": todo_id, "reason": reason }),
+                );
+            }
+        }
+    }
 }
 
 fn now_ms() -> u64 {

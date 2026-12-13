@@ -40,14 +40,7 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
     setSettings((current) => ({ ...current, todoProjects }));
   }, [setSettings]);
   const on = settings.todoEnabled;
-  const gameQuiet = useMemo(
-    () => ({ gameDoNotDisturb: settings.gameDoNotDisturb, gameModeApps: settings.gameModeApps }),
-    [settings.gameDoNotDisturb, settings.gameModeApps],
-  );
   const { todos, activeTodoId, apiHandlers, notebookProps, addTodoOn } = useTodos({
-    carryOverIncompleteTodos: settings.carryOverIncompleteTodos,
-    remindersEnabled: on,
-    gameQuiet,
     projects: settings.todoProjects,
     onProjectsChange: saveProjects,
     onStartTodo: collapseIsland,

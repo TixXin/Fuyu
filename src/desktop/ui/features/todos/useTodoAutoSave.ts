@@ -5,6 +5,7 @@ import { loadLastSavedSignature } from "./storage.ts";
 import type { SaveState, TodoItem } from "./types.ts";
 
 type TodoAutoSaveOptions = {
+  enabled?: boolean;
   currentTodoDate: string;
   todos: TodoItem[];
   dailyNote: string;
@@ -17,6 +18,7 @@ type TodoAutoSaveOptions = {
 };
 
 export function useTodoAutoSave({
+  enabled = true,
   currentTodoDate,
   todos,
   dailyNote,
@@ -32,6 +34,7 @@ export function useTodoAutoSave({
   const didHydrateAutoSave = useRef(false);
 
   useEffect(() => {
+    if (!enabled) return;
     if (!didHydrateAutoSave.current) {
       didHydrateAutoSave.current = true;
       return;
@@ -79,7 +82,7 @@ export function useTodoAutoSave({
         autoSaveTimer.current = null;
       }
     };
-  }, [currentTodoDate, dailyNote, markdownOptions, noteTemplate, refreshTodayArchive, saveDirectory, saveTodosToDisk, setSaveState, todos]);
+  }, [currentTodoDate, dailyNote, enabled, markdownOptions, noteTemplate, refreshTodayArchive, saveDirectory, saveTodosToDisk, setSaveState, todos]);
 
   useEffect(
     () => () => {

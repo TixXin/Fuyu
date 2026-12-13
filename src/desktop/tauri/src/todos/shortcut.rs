@@ -25,11 +25,14 @@ struct Shortcut;
 
 impl Background for Shortcut {
     fn start(&self) -> Result<(), String> {
-        super::hotkey::start(shortcut_of(&builtins::config(PLUGIN_ID)))
+        let result = super::hotkey::start(shortcut_of(&builtins::config(PLUGIN_ID)));
+        super::worker::wake();
+        result
     }
 
     fn stop(&self) {
         super::hotkey::stop();
+        super::worker::wake();
     }
 
     fn running(&self) -> bool {

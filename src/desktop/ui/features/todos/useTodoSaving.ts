@@ -23,6 +23,7 @@ type TodoSavingOptions = {
   upsertArchive: UpsertArchive;
   refreshArchive?: (date: string, todoList: TodoItem[], nextDailyNote: string) => void;
   onMissingSaveDirectory: () => void;
+  autoSaveEnabled?: boolean;
 };
 
 export function useTodoSaving({
@@ -33,6 +34,7 @@ export function useTodoSaving({
   upsertArchive,
   refreshArchive,
   onMissingSaveDirectory,
+  autoSaveEnabled = true,
 }: TodoSavingOptions) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const saveStateResetTimer = useRef<number | null>(null);
@@ -92,6 +94,7 @@ export function useTodoSaving({
   }, [currentTodoDate, dailyNote, onMissingSaveDirectory, saveDirectory, saveTodosToDisk, showTodoSavedState, todos]);
 
   useTodoAutoSave({
+    enabled: autoSaveEnabled,
     currentTodoDate,
     todos,
     dailyNote,

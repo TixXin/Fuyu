@@ -55,7 +55,7 @@ export function actOnIslandReminder(id: string, action: ReminderAction) {
 }
 
 export function canCompleteReminder(id: string): boolean {
-  return handlers.completes(id);
+  return id.startsWith("todo-") || handlers.completes(id);
 }
 
 function subscribe(listener: () => void) {

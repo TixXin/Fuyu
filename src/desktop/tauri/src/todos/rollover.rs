@@ -4,9 +4,9 @@ use std::collections::HashSet;
 
 use super::{
     calls,
+    merge::merge_archives,
     model::{is_date, validate, ScheduledTodo, TodoArchive, TodoItem, TodosData},
     recurrence::{self, RecurrenceConfig},
-    service::merge_archives,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -337,4 +337,33 @@ pub(crate) fn plan_rollover(
         archived_daily_note,
         promoted_due,
     }))
+}
+
+pub(crate) fn plan_due_promotion(data: &TodosData, live_date: &str) -> Option<(TodosData, Vec<ScheduledTodo>)> {
+    if !is_date(live_date) || data.date != live_date {
+        return None;
+    }
+    let mut due = Vec::new();
+    let mut later = Vec::new();
+    for item in &data.scheduled {
+        if item.date.as_str() <= live_date {
+            due.push(item.clone());
+        } else {
+            later.push(item.clone());
+        }
+    }
+    if due.is_empty() {
+        return None;
+    }
+    let existing_ids: HashSet<&str> = data.todos.iter().map(|todo| todo.id.as_str()).collect();
+    let mut next_todos: Vec<TodoItem> = due
+        .iter()
+        .filter(|todo| !existing_ids.contains(todo.id.as_str()))
+        .map(scheduled_to_todo_item)
+        .collect();
+    next_todos.extend(data.todos.iter().cloned());
+    let mut next = data.clone();
+    next.todos = next_todos;
+    next.scheduled = later;
+    Some((next, due))
 }

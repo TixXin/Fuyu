@@ -85,6 +85,9 @@ fn act(id: &str, action: ReminderAction) -> bool {
     let acted = outlet::act(id, action);
     if acted {
         crate::timer::reminder_acted(id, action);
+        if action == ReminderAction::Complete {
+            crate::todos::complete_from_reminder(id);
+        }
         super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
     }
     acted
