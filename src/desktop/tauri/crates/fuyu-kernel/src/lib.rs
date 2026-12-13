@@ -33,6 +33,7 @@ pub mod platform_support;
 pub mod plugin_kernel;
 pub mod recording;
 pub mod reminders;
+pub mod rename_migration;
 pub mod reset_feed;
 pub mod runtime;
 pub mod screenshot;

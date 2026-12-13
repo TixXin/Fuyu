@@ -1,8 +1,4 @@
-#[allow(dead_code)]
-#[path = "data_dirs.rs"]
-pub(crate) mod data_dirs;
-
-pub(crate) const NEW_IDENTIFIER: &str = "com.tixxin.fuyu";
+pub(crate) use fuyu_kernel::rename_migration::{data_dirs, NEW_IDENTIFIER};
 
 pub(crate) fn before_start() {}
 

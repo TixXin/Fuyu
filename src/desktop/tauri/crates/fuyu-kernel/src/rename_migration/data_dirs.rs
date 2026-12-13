@@ -3,9 +3,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(crate) const STATE_FILE: &str = "rename-migration.json";
+pub const STATE_FILE: &str = "rename-migration.json";
 
-pub(crate) fn copy_data_dirs(bases: &[PathBuf], old: &str, new: &str, state: &str) -> io::Result<bool> {
+pub fn copy_data_dirs(bases: &[PathBuf], old: &str, new: &str, state: &str) -> io::Result<bool> {
     let Some(roaming) = bases.first() else {
         return Ok(false);
     };
@@ -49,7 +49,7 @@ fn is_cache(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with("cache")
 }
 
-pub(crate) fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+pub fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
