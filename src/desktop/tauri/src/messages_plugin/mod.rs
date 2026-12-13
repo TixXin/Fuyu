@@ -1,14 +1,8 @@
 mod background;
-pub(crate) mod engine;
-mod html;
-pub(crate) mod otp;
+pub(crate) use fuyu_kernel::messages::{engine, otp};
 
 #[cfg(test)]
 mod background_tests;
-#[cfg(test)]
-mod engine_tests;
-#[cfg(test)]
-mod otp_tests;
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};

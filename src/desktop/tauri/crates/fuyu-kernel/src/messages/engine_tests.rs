@@ -13,7 +13,8 @@ use super::engine::{
 };
 use crate::{
     integration_health::{IntegrationHealth, IntegrationHealthStatus},
-    kernel::{reminders::ReminderAction, Locale},
+    locale::Locale,
+    reminders::ReminderAction,
 };
 
 fn closed_policy() -> DeliveryPolicy {

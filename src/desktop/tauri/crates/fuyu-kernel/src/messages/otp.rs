@@ -674,9 +674,9 @@ fn extract_from_plain_text(raw: &str) -> Option<String> {
     best_code
 }
 
-pub(crate) use super::html::html_to_plain_text;
+pub use super::html::html_to_plain_text;
 
-pub(crate) fn extract_verification_code(subject: &str, body: &str, is_html: bool) -> Option<String> {
+pub fn extract_verification_code(subject: &str, body: &str, is_html: bool) -> Option<String> {
     if let Some(code) = extract_from_plain_text(subject) {
         return Some(code);
     }
@@ -714,6 +714,6 @@ fn contains_clue(text: &str) -> bool {
     false
 }
 
-pub(crate) fn has_verification_clue(subject: &str, sender: &str) -> bool {
+pub fn has_verification_clue(subject: &str, sender: &str) -> bool {
     contains_clue(subject) || contains_clue(sender)
 }

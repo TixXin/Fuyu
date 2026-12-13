@@ -45,7 +45,7 @@ fn decode_entities(text: &str) -> String {
     out
 }
 
-pub(crate) fn html_to_plain_text(html: &str) -> String {
+pub fn html_to_plain_text(html: &str) -> String {
     if html.is_empty() {
         return String::new();
     }

@@ -5,22 +5,20 @@ use serde_json::{Map, Value};
 
 use crate::{
     integration_health::{IntegrationHealth, IntegrationHealthStatus},
-    kernel::{
-        reminders::{Reminder, ReminderAction, ReminderIcon},
-        Locale,
-    },
+    locale::Locale,
+    reminders::{Reminder, ReminderAction, ReminderIcon},
 };
 
-pub(crate) const MESSAGE_REMINDER_PREFIX: &str = "msg:";
-pub(crate) const HEALTH_REMINDER_PREFIX: &str = "messages.health.";
-pub(crate) const MESSAGE_REMINDER_SOURCE: &str = "@messages";
-pub(crate) const HEALTH_REMINDER_SOURCE: &str = "messages.health";
-pub(crate) const COPY_OTP_ACTION: &str = "copy-otp";
+pub const MESSAGE_REMINDER_PREFIX: &str = "msg:";
+pub const HEALTH_REMINDER_PREFIX: &str = "messages.health.";
+pub const MESSAGE_REMINDER_SOURCE: &str = "@messages";
+pub const HEALTH_REMINDER_SOURCE: &str = "messages.health";
+pub const COPY_OTP_ACTION: &str = "copy-otp";
 
-pub(crate) const BURST_WINDOW_MS: i64 = 5_000;
-pub(crate) const BURST_LIMIT_MS: i64 = 10_000;
-pub(crate) const FAILURE_COUNT_THRESHOLD: u32 = 3;
-pub(crate) const FAILURE_DURATION_MS: i64 = 30 * 60_000;
+pub const BURST_WINDOW_MS: i64 = 5_000;
+pub const BURST_LIMIT_MS: i64 = 10_000;
+pub const FAILURE_COUNT_THRESHOLD: u32 = 3;
+pub const FAILURE_DURATION_MS: i64 = 30 * 60_000;
 const MAX_MAIL_ACCOUNTS: usize = 5;
 const MAX_TARGETS: usize = 64;
 
@@ -29,19 +27,19 @@ const IM_SOURCE_IDS: [&str; 8] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NativeAlert {
+pub enum NativeAlert {
     FuyuOnly,
     NativeToast,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LockScreenPreview {
+pub enum LockScreenPreview {
     ShowContent,
     HideContent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum MessageSourceKind {
+pub enum MessageSourceKind {
     Mail,
     WeChat,
     Qq,
@@ -49,13 +47,13 @@ pub(crate) enum MessageSourceKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum HealthSection {
+pub enum HealthSection {
     Mail,
     Messages,
 }
 
 impl HealthSection {
-    pub(crate) fn settings_section(self) -> &'static str {
+    pub fn settings_section(self) -> &'static str {
         match self {
             Self::Mail => "mail",
             Self::Messages => "messages",
@@ -64,14 +62,14 @@ impl HealthSection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum MessageOpenTarget {
+pub enum MessageOpenTarget {
     Mail { email: String },
     WeChat { chat: Option<String>, account: Option<String> },
     Im { source: &'static str },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ActionEffect {
+pub enum ActionEffect {
     None,
     Open(MessageOpenTarget),
     OpenSettings(HealthSection),
@@ -79,38 +77,38 @@ pub(crate) enum ActionEffect {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct IncomingMessage {
-    pub(crate) source: MessageSourceKind,
-    pub(crate) slot_key: String,
-    pub(crate) native_alert: NativeAlert,
-    pub(crate) source_label: String,
-    pub(crate) title: String,
-    pub(crate) body: String,
-    pub(crate) otp: Option<String>,
-    pub(crate) open_target: MessageOpenTarget,
-    pub(crate) now_ms: i64,
+pub struct IncomingMessage {
+    pub source: MessageSourceKind,
+    pub slot_key: String,
+    pub native_alert: NativeAlert,
+    pub source_label: String,
+    pub title: String,
+    pub body: String,
+    pub otp: Option<String>,
+    pub open_target: MessageOpenTarget,
+    pub now_ms: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct DeliveryPolicy {
-    pub(crate) plugin_enabled: bool,
-    pub(crate) source_enabled: bool,
-    pub(crate) muted: bool,
-    pub(crate) yielding: bool,
-    pub(crate) island_open: bool,
-    pub(crate) otp_copy_enabled: bool,
-    pub(crate) locked: bool,
-    pub(crate) lock_screen_preview: LockScreenPreview,
-    pub(crate) locale: Locale,
+pub struct DeliveryPolicy {
+    pub plugin_enabled: bool,
+    pub source_enabled: bool,
+    pub muted: bool,
+    pub yielding: bool,
+    pub island_open: bool,
+    pub otp_copy_enabled: bool,
+    pub locked: bool,
+    pub lock_screen_preview: LockScreenPreview,
+    pub locale: Locale,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct BurstTiming {
-    pub(crate) burst_started_at: i64,
-    pub(crate) last_arrival_at: i64,
+pub struct BurstTiming {
+    pub burst_started_at: i64,
+    pub last_arrival_at: i64,
 }
 
-pub(crate) fn next_preview_timing(
+pub fn next_preview_timing(
     previous: Option<BurstTiming>,
     now_ms: i64,
 ) -> (BurstTiming, Option<i64>) {
@@ -140,18 +138,18 @@ struct ActiveRecord {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct EngineOutput {
-    pub(crate) push: Vec<Reminder>,
-    pub(crate) dismiss: Vec<String>,
+pub struct EngineOutput {
+    pub push: Vec<Reminder>,
+    pub dismiss: Vec<String>,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct MessageEngine {
+pub struct MessageEngine {
     timings: HashMap<MessageSourceKind, BurstTiming>,
     targets: HashMap<String, ActiveRecord>,
 }
 
-pub(crate) fn hash_key(text: &str) -> String {
+pub fn hash_key(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in text.as_bytes() {
         hash ^= u64::from(*byte);
@@ -160,7 +158,7 @@ pub(crate) fn hash_key(text: &str) -> String {
     format!("{hash:016x}")
 }
 
-pub(crate) fn message_reminder_id(source: MessageSourceKind, slot_key: &str) -> String {
+pub fn message_reminder_id(source: MessageSourceKind, slot_key: &str) -> String {
     match source {
         MessageSourceKind::Mail => format!("{MESSAGE_REMINDER_PREFIX}mail:{}", hash_key(slot_key)),
         MessageSourceKind::WeChat => format!("{MESSAGE_REMINDER_PREFIX}wechat:{}", hash_key(slot_key)),
@@ -169,7 +167,7 @@ pub(crate) fn message_reminder_id(source: MessageSourceKind, slot_key: &str) -> 
     }
 }
 
-pub(crate) fn health_reminder_id(section: HealthSection, source_key: &str) -> String {
+pub fn health_reminder_id(section: HealthSection, source_key: &str) -> String {
     format!(
         "{HEALTH_REMINDER_PREFIX}{}:{}",
         section.settings_section(),
@@ -177,7 +175,7 @@ pub(crate) fn health_reminder_id(section: HealthSection, source_key: &str) -> St
     )
 }
 
-pub(crate) fn health_section_of_reminder(id: &str) -> Option<HealthSection> {
+pub fn health_section_of_reminder(id: &str) -> Option<HealthSection> {
     let rest = id.strip_prefix(HEALTH_REMINDER_PREFIX)?;
     if rest.starts_with("mail:") {
         Some(HealthSection::Mail)
@@ -188,11 +186,11 @@ pub(crate) fn health_section_of_reminder(id: &str) -> Option<HealthSection> {
     }
 }
 
-pub(crate) fn opens_on_body_click(id: &str) -> bool {
+pub fn opens_on_body_click(id: &str) -> bool {
     id.starts_with(MESSAGE_REMINDER_PREFIX) || id.starts_with(HEALTH_REMINDER_PREFIX)
 }
 
-pub(crate) fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
+pub fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
     if id.starts_with(MESSAGE_REMINDER_PREFIX) {
         return Some(match locale {
             Locale::Chinese => "打开",
@@ -259,7 +257,7 @@ fn format_body_with_more(body: &str, count: u32, source: MessageSourceKind, loca
 }
 
 impl MessageEngine {
-    pub(crate) fn on_message(
+    pub fn on_message(
         &mut self,
         msg: IncomingMessage,
         policy: &DeliveryPolicy,
@@ -348,7 +346,7 @@ impl MessageEngine {
         }
     }
 
-    pub(crate) fn on_action(&mut self, id: &str, action: ReminderAction) -> ActionEffect {
+    pub fn on_action(&mut self, id: &str, action: ReminderAction) -> ActionEffect {
         if let Some(section) = health_section_of_reminder(id) {
             return if action == ReminderAction::Complete {
                 ActionEffect::OpenSettings(section)
@@ -372,7 +370,7 @@ impl MessageEngine {
         }
     }
 
-    pub(crate) fn on_custom_action(&mut self, id: &str, action: &str) -> ActionEffect {
+    pub fn on_custom_action(&mut self, id: &str, action: &str) -> ActionEffect {
         if action != COPY_OTP_ACTION || !id.starts_with(MESSAGE_REMINDER_PREFIX) {
             return ActionEffect::None;
         }
@@ -382,7 +380,7 @@ impl MessageEngine {
         }
     }
 
-    pub(crate) fn reminder_buttons(&self, id: &str, locale: Locale) -> Option<Vec<(String, String)>> {
+    pub fn reminder_buttons(&self, id: &str, locale: Locale) -> Option<Vec<(String, String)>> {
         if !id.starts_with(MESSAGE_REMINDER_PREFIX) {
             return None;
         }
@@ -402,7 +400,7 @@ impl MessageEngine {
         ])
     }
 
-    pub(crate) fn on_source_cleared(
+    pub fn on_source_cleared(
         &mut self,
         source: MessageSourceKind,
         slot_key: Option<&str>,
@@ -425,41 +423,41 @@ impl MessageEngine {
         gone
     }
 
-    pub(crate) fn clear_all(&mut self) -> Vec<String> {
+    pub fn clear_all(&mut self) -> Vec<String> {
         self.timings.clear();
         let gone: Vec<String> = self.targets.keys().cloned().collect();
         self.targets.clear();
         gone
     }
 
-    #[cfg(test)]
-    pub(crate) fn has_target(&self, id: &str) -> bool {
+    #[doc(hidden)]
+    pub fn has_target(&self, id: &str) -> bool {
         self.targets.contains_key(id)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HealthNoticeInput {
-    pub(crate) source_key: String,
-    pub(crate) section: HealthSection,
-    pub(crate) label: String,
-    pub(crate) health: IntegrationHealth,
+pub struct HealthNoticeInput {
+    pub source_key: String,
+    pub section: HealthSection,
+    pub label: String,
+    pub health: IntegrationHealth,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HealthNoticeCandidate {
-    pub(crate) source_key: String,
-    pub(crate) section: HealthSection,
-    pub(crate) label: String,
-    pub(crate) health: IntegrationHealth,
+pub struct HealthNoticeCandidate {
+    pub source_key: String,
+    pub section: HealthSection,
+    pub label: String,
+    pub health: IntegrationHealth,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HealthNoticeEvaluation {
-    pub(crate) to_notify: Vec<HealthNoticeCandidate>,
-    pub(crate) recovered_ids: Vec<String>,
-    pub(crate) next_dismissed: BTreeMap<String, String>,
-    pub(crate) changed: bool,
+pub struct HealthNoticeEvaluation {
+    pub to_notify: Vec<HealthNoticeCandidate>,
+    pub recovered_ids: Vec<String>,
+    pub next_dismissed: BTreeMap<String, String>,
+    pub changed: bool,
 }
 
 fn health_status_str(status: IntegrationHealthStatus) -> &'static str {
@@ -493,7 +491,7 @@ fn failure_notice_signature(source_key: &str, health: &IntegrationHealth) -> Str
     )
 }
 
-pub(crate) fn evaluate_health_notices(
+pub fn evaluate_health_notices(
     entries: &[HealthNoticeInput],
     now_ms: i64,
     dismissed: &BTreeMap<String, String>,
@@ -536,7 +534,7 @@ pub(crate) fn evaluate_health_notices(
     }
 }
 
-pub(crate) fn format_health_reminder(candidate: &HealthNoticeCandidate, locale: Locale) -> Reminder {
+pub fn format_health_reminder(candidate: &HealthNoticeCandidate, locale: Locale) -> Reminder {
     let status_label = match (candidate.health.status, locale) {
         (IntegrationHealthStatus::Ok, Locale::Chinese) => "正常",
         (IntegrationHealthStatus::AuthFailed, Locale::Chinese) => "授权已失效",
@@ -572,11 +570,11 @@ pub(crate) fn format_health_reminder(candidate: &HealthNoticeCandidate, locale: 
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SavedMailAccount {
-    pub(crate) email: String,
+pub struct SavedMailAccount {
+    pub email: String,
     #[serde(default)]
-    pub(crate) host: String,
-    pub(crate) enabled: bool,
+    pub host: String,
+    pub enabled: bool,
 }
 
 fn parse_single_mail_account(value: &Value) -> Option<SavedMailAccount> {
@@ -595,7 +593,7 @@ fn parse_single_mail_account(value: &Value) -> Option<SavedMailAccount> {
     Some(SavedMailAccount { email, host, enabled })
 }
 
-pub(crate) fn parse_mail_accounts(raw: &str) -> Vec<SavedMailAccount> {
+pub fn parse_mail_accounts(raw: &str) -> Vec<SavedMailAccount> {
     let Ok(stored) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
     };
@@ -627,7 +625,7 @@ fn is_watch_separator(ch: char) -> bool {
     matches!(ch, '\r' | '\n' | ',' | '，' | '、')
 }
 
-pub(crate) fn parse_wechat_watch_contacts(raw: &str) -> Vec<String> {
+pub fn parse_wechat_watch_contacts(raw: &str) -> Vec<String> {
     let Ok(parsed) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
     };
@@ -658,7 +656,7 @@ pub(crate) fn parse_wechat_watch_contacts(raw: &str) -> Vec<String> {
     out
 }
 
-pub(crate) fn merged_auto_clear(
+pub fn merged_auto_clear(
     config: &Map<String, Value>,
     legacy_qq: Option<&str>,
     legacy_wechat: Option<&str>,
@@ -675,11 +673,11 @@ pub(crate) fn merged_auto_clear(
     qq && wechat && im_all
 }
 
-pub(crate) fn otp_copy_enabled(config: &Map<String, Value>) -> bool {
+pub fn otp_copy_enabled(config: &Map<String, Value>) -> bool {
     !matches!(config.get("otpCopy"), Some(Value::Bool(false)))
 }
 
-pub(crate) fn mail_web_url(email: &str) -> String {
+pub fn mail_web_url(email: &str) -> String {
     let domain = email
         .trim()
         .to_ascii_lowercase()
@@ -698,7 +696,7 @@ pub(crate) fn mail_web_url(email: &str) -> String {
     }
 }
 
-pub(crate) fn im_source_label(source: &str, locale: Locale) -> &'static str {
+pub fn im_source_label(source: &str, locale: Locale) -> &'static str {
     match (source, locale) {
         ("telegram", _) => "Telegram",
         ("discord", _) => "Discord",
