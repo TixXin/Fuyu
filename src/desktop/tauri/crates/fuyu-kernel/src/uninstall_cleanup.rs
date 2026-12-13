@@ -1,7 +1,7 @@
 use std::{
     ffi::OsStr,
     fs, io,
-    path::{Component, Path, PathBuf},
+    path::{Component, Path},
 };
 
 const MANAGED_HOME_ITEMS: &[&str] = &[
