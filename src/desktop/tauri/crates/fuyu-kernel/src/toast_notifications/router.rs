@@ -4,7 +4,7 @@ use super::cache::ToastApp;
 
 const FILETIME_EPOCH_DIFF_MS: i64 = 11_644_473_600_000;
 
-pub(crate) fn ticks_to_unix_ms(ticks: i64) -> i64 {
+pub fn ticks_to_unix_ms(ticks: i64) -> i64 {
     ticks / 10_000 - FILETIME_EPOCH_DIFF_MS
 }
 
@@ -28,8 +28,7 @@ fn contains_ignore_ascii_case(text: &str, needle: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub(crate) enum ToastMatcher {
+pub enum ToastMatcher {
     AumidExact(String),
     AumidPrefix(String),
     AumidContains(String),
@@ -37,7 +36,7 @@ pub(crate) enum ToastMatcher {
 }
 
 impl ToastMatcher {
-    pub(crate) fn matches(&self, app: &ToastApp) -> bool {
+    pub fn matches(&self, app: &ToastApp) -> bool {
         match self {
             Self::AumidExact(expected) => app.aumid.eq_ignore_ascii_case(expected),
             Self::AumidPrefix(prefix) => {
@@ -51,21 +50,21 @@ impl ToastMatcher {
     }
 }
 
-pub(crate) fn matches_any(matchers: &[ToastMatcher], app: &ToastApp) -> bool {
+pub fn matches_any(matchers: &[ToastMatcher], app: &ToastApp) -> bool {
     matchers.iter().any(|matcher| matcher.matches(app))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ToastItem {
-    pub(crate) id: u32,
-    pub(crate) ticks: i64,
-    pub(crate) created_at: i64,
-    pub(crate) app: ToastApp,
-    pub(crate) texts: Vec<String>,
+pub struct ToastItem {
+    pub id: u32,
+    pub ticks: i64,
+    pub created_at: i64,
+    pub app: ToastApp,
+    pub texts: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ToastPoll {
+pub enum ToastPoll {
     Listening(Vec<ToastItem>),
     PermissionDenied,
     PermissionRequired,
@@ -73,21 +72,21 @@ pub(crate) enum ToastPoll {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PollBatch {
+pub enum PollBatch {
     Allowed(Vec<ToastItem>),
     PermissionDenied,
     PermissionRequired,
 }
 
-pub(crate) type PollCallback = Arc<dyn Fn(ToastPoll) + Send + Sync>;
-pub(crate) type ForegroundCallback = Arc<dyn Fn(i64) + Send + Sync>;
+pub type PollCallback = Arc<dyn Fn(ToastPoll) + Send + Sync>;
+pub type ForegroundCallback = Arc<dyn Fn(i64) + Send + Sync>;
 
-pub(crate) struct Subscription {
-    pub(crate) source: &'static str,
-    pub(crate) matchers: Vec<ToastMatcher>,
-    pub(crate) executables: Vec<String>,
-    pub(crate) on_poll: PollCallback,
-    pub(crate) on_foreground: ForegroundCallback,
+pub struct Subscription {
+    pub source: &'static str,
+    pub matchers: Vec<ToastMatcher>,
+    pub executables: Vec<String>,
+    pub on_poll: PollCallback,
+    pub on_foreground: ForegroundCallback,
 }
 
 struct RegisteredSource {
@@ -101,12 +100,12 @@ struct RegisteredSource {
 }
 
 #[derive(Default)]
-pub(crate) struct Dispatcher {
+pub struct Dispatcher {
     sources: Vec<RegisteredSource>,
 }
 
 impl Dispatcher {
-    pub(crate) fn subscribe(&mut self, subscription: Subscription) {
+    pub fn subscribe(&mut self, subscription: Subscription) {
         if let Some(existing) = self
             .sources
             .iter_mut()
@@ -129,7 +128,7 @@ impl Dispatcher {
         });
     }
 
-    pub(crate) fn set_enabled(&mut self, source: &'static str, enabled: bool) -> (bool, bool) {
+    pub fn set_enabled(&mut self, source: &'static str, enabled: bool) -> (bool, bool) {
         let mut newly_enabled = false;
         if let Some(entry) = self.sources.iter_mut().find(|entry| entry.source == source) {
             if !entry.enabled && enabled {
@@ -143,24 +142,24 @@ impl Dispatcher {
         (self.any_enabled(), newly_enabled)
     }
 
-    pub(crate) fn is_enabled(&self, source: &'static str) -> bool {
+    pub fn is_enabled(&self, source: &'static str) -> bool {
         self.sources
             .iter()
             .any(|entry| entry.source == source && entry.enabled)
     }
 
-    pub(crate) fn any_enabled(&self) -> bool {
+    pub fn any_enabled(&self) -> bool {
         self.sources.iter().any(|entry| entry.enabled)
     }
 
-    pub(crate) fn claimed_by(&self, app: &ToastApp, except: &str) -> Option<&'static str> {
+    pub fn claimed_by(&self, app: &ToastApp, except: &str) -> Option<&'static str> {
         self.sources
             .iter()
             .find(|entry| entry.enabled && entry.source != except && matches_any(&entry.matchers, app))
             .map(|entry| entry.source)
     }
 
-    pub(crate) fn active_matchers(&self) -> Vec<ToastMatcher> {
+    pub fn active_matchers(&self) -> Vec<ToastMatcher> {
         let mut matchers = Vec::new();
         for entry in &self.sources {
             if entry.enabled {
@@ -170,7 +169,7 @@ impl Dispatcher {
         matchers
     }
 
-    pub(crate) fn dispatch_poll(
+    pub fn dispatch_poll(
         &self,
         outcome: &Result<PollBatch, String>,
     ) -> Vec<(PollCallback, ToastPoll)> {
@@ -197,7 +196,7 @@ impl Dispatcher {
         deliveries
     }
 
-    pub(crate) fn dispatch_foreground(
+    pub fn dispatch_foreground(
         &mut self,
         foreground_exe: Option<&str>,
     ) -> Vec<ForegroundCallback> {

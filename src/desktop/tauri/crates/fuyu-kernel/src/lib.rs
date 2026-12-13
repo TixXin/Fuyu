@@ -15,5 +15,6 @@ pub mod runtime;
 pub mod settings;
 pub mod startup_trace;
 pub mod sync;
+pub mod toast_notifications;
 pub mod todos;
 pub mod ui_language;

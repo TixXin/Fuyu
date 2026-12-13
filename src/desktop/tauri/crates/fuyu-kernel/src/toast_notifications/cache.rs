@@ -3,19 +3,19 @@ use std::collections::{HashMap, HashSet};
 const MAX_RECENT_APPS: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ToastApp {
-    pub(crate) aumid: String,
-    pub(crate) display_name: String,
+pub struct ToastApp {
+    pub aumid: String,
+    pub display_name: String,
 }
 
 #[derive(Default)]
-pub(crate) struct AppInfoCache {
+pub struct AppInfoCache {
     by_id: HashMap<u32, Option<ToastApp>>,
     recent: Vec<ToastApp>,
 }
 
 impl AppInfoCache {
-    pub(crate) fn resolve(
+    pub fn resolve(
         &mut self,
         id: u32,
         fetch: impl FnOnce() -> Option<ToastApp>,
@@ -33,15 +33,15 @@ impl AppInfoCache {
         resolved
     }
 
-    pub(crate) fn retain_active(&mut self, active_ids: &HashSet<u32>) {
+    pub fn retain_active(&mut self, active_ids: &HashSet<u32>) {
         self.by_id.retain(|id, _| active_ids.contains(id));
     }
 
-    pub(crate) fn clear_active(&mut self) {
+    pub fn clear_active(&mut self) {
         self.by_id.clear();
     }
 
-    pub(crate) fn recent_apps(&self) -> Vec<ToastApp> {
+    pub fn recent_apps(&self) -> Vec<ToastApp> {
         self.recent.clone()
     }
 
