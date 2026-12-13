@@ -27,6 +27,7 @@
     "plugin-kernel.bar-mirror",
     "plugin-kernel.bar-usage",
     "plugin-kernel.collapsed-center",
+    "plugin-kernel.sound",
     "plugin-kernel.surface",
     "screenshot.runner",
     "search.runner",
