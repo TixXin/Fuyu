@@ -1,26 +1,21 @@
-#[cfg(any(windows, test))]
 use std::collections::HashMap;
 
 use serde::Serialize;
 
 use super::specs::ImSourceSpec;
-#[cfg(any(windows, test))]
 use crate::integration_health::redact_sensitive_text;
 use crate::integration_health::{
     classify_error_code, HealthTracker, IntegrationHealth, IntegrationHealthStatus,
 };
-#[cfg(any(windows, test))]
 use crate::toast_notifications::{ToastItem, ToastPoll};
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-pub(crate) const MAX_ITEMS: usize = 20;
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub(crate) const FLASH_TOAST_WINDOW_MS: i64 = 2_000;
+pub const MAX_ITEMS: usize = 20;
+pub const FLASH_TOAST_WINDOW_MS: i64 = 2_000;
 const HEALTH_SAMPLE_INTERVAL_MS: i64 = 60_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub enum ImNotificationKind {
     Toast,
     Flash,
@@ -41,7 +36,6 @@ pub struct ImNotificationItem {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub enum ImSourceStatus {
     Disabled,
     Waiting,
@@ -65,7 +59,7 @@ pub struct ImSourceSnapshot {
 }
 
 impl ImSourceSnapshot {
-    pub(crate) fn new(source: &'static str) -> Self {
+    pub fn new(source: &'static str) -> Self {
         Self {
             source,
             revision: 0,
@@ -80,49 +74,41 @@ impl ImSourceSnapshot {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct StateChange {
-    pub(crate) changed: bool,
-    pub(crate) newest_id: Option<String>,
-    pub(crate) replaced_id: Option<String>,
+pub struct StateChange {
+    pub changed: bool,
+    pub newest_id: Option<String>,
+    pub replaced_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(crate) enum BadgeReading {
+pub enum BadgeReading {
     NotAllowed,
     NotInDock,
     Label(Option<String>),
 }
 
-pub(crate) struct SourceState {
-    pub(crate) spec: &'static ImSourceSpec,
-    pub(crate) snapshot: ImSourceSnapshot,
-    pub(crate) generation: u64,
-    pub(crate) auto_clear: bool,
-    #[cfg(any(windows, test))]
+pub struct SourceState {
+    pub spec: &'static ImSourceSpec,
+    pub snapshot: ImSourceSnapshot,
+    pub generation: u64,
+    pub auto_clear: bool,
     toast_baseline: Option<HashMap<String, ImNotificationItem>>,
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     last_toast_at: Option<i64>,
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     last_flash_at: Option<i64>,
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     flash_pending: bool,
-    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
     unread: u32,
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-    pub(crate) last_packaged_aumid: Option<String>,
+    pub last_packaged_aumid: Option<String>,
     health: HealthTracker,
     last_failure_recorded_at: Option<i64>,
 }
 
 impl SourceState {
-    pub(crate) fn new(spec: &'static ImSourceSpec) -> Self {
+    pub fn new(spec: &'static ImSourceSpec) -> Self {
         Self {
             spec,
             snapshot: ImSourceSnapshot::new(spec.id),
             generation: 0,
             auto_clear: false,
-            #[cfg(any(windows, test))]
             toast_baseline: None,
             last_toast_at: None,
             last_flash_at: None,
@@ -162,7 +148,7 @@ impl SourceState {
         }
     }
 
-    pub(crate) fn prepare_retry(&mut self) -> bool {
+    pub fn prepare_retry(&mut self) -> bool {
         self.last_failure_recorded_at = None;
         if !self.snapshot.enabled {
             return false;
@@ -181,12 +167,11 @@ impl SourceState {
         changed
     }
 
-    pub(crate) fn set_enabled(&mut self, enabled: bool) -> StateChange {
+    pub fn set_enabled(&mut self, enabled: bool) -> StateChange {
         if self.snapshot.enabled == enabled {
             return StateChange::default();
         }
         self.generation += 1;
-        #[cfg(any(windows, test))]
         {
             self.toast_baseline = None;
         }
@@ -213,7 +198,7 @@ impl SourceState {
         }
     }
 
-    pub(crate) fn set_installed(&mut self, installed: bool) -> bool {
+    pub fn set_installed(&mut self, installed: bool) -> bool {
         if self.snapshot.installed == installed {
             return false;
         }
@@ -222,7 +207,7 @@ impl SourceState {
         true
     }
 
-    pub(crate) fn clear(&mut self) -> bool {
+    pub fn clear(&mut self) -> bool {
         self.flash_pending = false;
         if self.snapshot.items.is_empty() {
             return false;
@@ -232,7 +217,7 @@ impl SourceState {
         true
     }
 
-    pub(crate) fn apply_foreground(&mut self, at_ms: i64) -> StateChange {
+    pub fn apply_foreground(&mut self, at_ms: i64) -> StateChange {
         if !self.snapshot.enabled {
             return StateChange::default();
         }
@@ -253,8 +238,7 @@ impl SourceState {
         }
     }
 
-    #[cfg(any(windows, test))]
-    pub(crate) fn apply_toast_poll(&mut self, poll: ToastPoll, now_ms: i64) -> StateChange {
+    pub fn apply_toast_poll(&mut self, poll: ToastPoll, now_ms: i64) -> StateChange {
         if !self.snapshot.enabled {
             return StateChange::default();
         }
@@ -348,8 +332,7 @@ impl SourceState {
         }
     }
 
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-    pub(crate) fn apply_flash(&mut self, now_ms: i64) -> StateChange {
+    pub fn apply_flash(&mut self, now_ms: i64) -> StateChange {
         if !self.snapshot.enabled {
             return StateChange::default();
         }
@@ -404,8 +387,7 @@ impl SourceState {
         }
     }
 
-    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-    pub(crate) fn apply_badge(&mut self, reading: BadgeReading, now_ms: i64) -> StateChange {
+    pub fn apply_badge(&mut self, reading: BadgeReading, now_ms: i64) -> StateChange {
         if !self.snapshot.enabled {
             return StateChange::default();
         }
@@ -472,13 +454,11 @@ impl SourceState {
     }
 }
 
-#[cfg(any(windows, test))]
 fn within_window(flash_at: i64, now_ms: i64, toast_at: i64) -> bool {
     (now_ms - flash_at).abs() <= FLASH_TOAST_WINDOW_MS
         || (toast_at - flash_at).abs() <= FLASH_TOAST_WINDOW_MS
 }
 
-#[cfg(any(windows, test))]
 fn from_toast_item(spec: &ImSourceSpec, item: ToastItem) -> ImNotificationItem {
     let title = item
         .texts
@@ -503,8 +483,7 @@ fn from_toast_item(spec: &ImSourceSpec, item: ToastItem) -> ImNotificationItem {
     }
 }
 
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(crate) fn parse_badge_unread(label: &str) -> u32 {
+pub fn parse_badge_unread(label: &str) -> u32 {
     let digits: String = label.chars().filter(char::is_ascii_digit).collect();
     digits.parse().unwrap_or(1).max(1)
 }

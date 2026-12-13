@@ -15,6 +15,7 @@ pub mod device_events;
 pub mod events;
 pub mod foundation;
 pub mod file_shelf;
+pub mod im_sources;
 pub mod integration_health;
 pub mod locale;
 pub mod lyrics;

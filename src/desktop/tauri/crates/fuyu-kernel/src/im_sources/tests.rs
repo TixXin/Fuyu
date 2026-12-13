@@ -5,10 +5,7 @@ use super::{
         FLASH_TOAST_WINDOW_MS,
     },
 };
-use crate::{
-    messages_plugin,
-    toast_notifications::{ToastApp, ToastItem, ToastMatcher, ToastPoll},
-};
+use crate::{messages, toast_notifications::{ToastApp, ToastItem, ToastMatcher, ToastPoll}};
 
 fn rule_to_toast_matcher(rule: &MatchRule) -> ToastMatcher {
     match rule {
@@ -38,14 +35,14 @@ fn eight_sources_align_with_messages_plugin_and_bundle_specs() {
     assert_eq!(
         ids,
         vec![
-            messages_plugin::TELEGRAM,
-            messages_plugin::DISCORD,
-            messages_plugin::WHATSAPP,
-            messages_plugin::TIM,
-            messages_plugin::FEISHU,
-            messages_plugin::DINGTALK,
-            messages_plugin::WECOM,
-            messages_plugin::LINE,
+            messages::TELEGRAM,
+            messages::DISCORD,
+            messages::WHATSAPP,
+            messages::TIM,
+            messages::FEISHU,
+            messages::DINGTALK,
+            messages::WECOM,
+            messages::LINE,
         ]
     );
     for (idx, spec) in SOURCES.iter().enumerate() {

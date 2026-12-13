@@ -1,7 +1,6 @@
-use crate::messages_plugin::{DINGTALK, DISCORD, FEISHU, LINE, TELEGRAM, TIM, WECOM, WHATSAPP};
+use crate::messages::{DINGTALK, DISCORD, FEISHU, LINE, TELEGRAM, TIM, WECOM, WHATSAPP};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum MatchRule {
     AumidExact(&'static str),
     AumidPrefix(&'static str),
@@ -9,7 +8,6 @@ pub enum MatchRule {
     DisplayNameExact(&'static str),
 }
 
-#[allow(dead_code)]
 impl MatchRule {
     pub fn matches(&self, aumid: &str, display_name: &str) -> bool {
         match self {
@@ -51,7 +49,6 @@ fn contains_ignore_case(text: &str, needle: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[allow(dead_code)]
 pub struct ImSourceSpec {
     pub id: &'static str,
     pub display_name: &'static str,
@@ -65,7 +62,6 @@ pub struct ImSourceSpec {
     pub macos_bundle_ids: &'static [&'static str],
 }
 
-#[allow(dead_code)]
 impl ImSourceSpec {
     pub fn matches_toast(&self, aumid: &str, display_name: &str) -> bool {
         self.toast_rules
@@ -247,19 +243,16 @@ pub const SOURCES: [ImSourceSpec; 8] = [
     },
 ];
 
-#[allow(dead_code)]
 pub fn find_spec(source: &str) -> Option<&'static ImSourceSpec> {
     let trimmed = source.trim();
     SOURCES.iter().find(|spec| spec.id == trimmed)
 }
 
-#[allow(dead_code)]
 pub fn find_index(source: &str) -> Option<usize> {
     let trimmed = source.trim();
     SOURCES.iter().position(|spec| spec.id == trimmed)
 }
 
-#[allow(dead_code)]
 pub fn match_source(aumid: &str, display_name: &str) -> Option<&'static str> {
     SOURCES
         .iter()

@@ -19,26 +19,8 @@ pub(crate) use background::{
 };
 pub(crate) use engine::{opens_on_body_click, reminder_action_label, NativeAlert};
 
-pub(crate) const PLUGIN_ID: &str = "messages";
-pub(crate) const QQ: &str = "qq";
-pub(crate) const WECHAT: &str = "wechat";
-pub(crate) const MAIL: &str = "mail";
-#[allow(dead_code)]
-pub(crate) const TELEGRAM: &str = "telegram";
-#[allow(dead_code)]
-pub(crate) const DISCORD: &str = "discord";
-#[allow(dead_code)]
-pub(crate) const WHATSAPP: &str = "whatsapp";
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const TIM: &str = "tim";
-#[allow(dead_code)]
-pub(crate) const FEISHU: &str = "feishu";
-#[allow(dead_code)]
-pub(crate) const DINGTALK: &str = "dingtalk";
-#[allow(dead_code)]
-pub(crate) const WECOM: &str = "wecom";
-#[allow(dead_code)]
-pub(crate) const LINE: &str = "line";
+#[allow(unused_imports)]
+pub(crate) use fuyu_kernel::messages::{MAIL, PLUGIN_ID, QQ, TIM, WECHAT};
 
 pub(crate) fn island_banner_visible(app: &AppHandle) -> bool {
     crate::coexist::banner_visible(
