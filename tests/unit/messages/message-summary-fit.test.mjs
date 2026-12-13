@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregateContributions } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
 import { heldOnHover, remainingAtHover } from "../../../src/desktop/ui/features/messages/island/heldPreview.ts";
-import { BAR_HEIGHT, FIT_ROUNDS, fitGrow, INITIAL_FIT, MAX_GROWN_HEIGHT, stepFit } from "../../../src/desktop/ui/features/messages/island/summaryFit.ts";
+import { BAR_HEIGHT, FIT_ROUNDS, fitGrow, INITIAL_FIT, MAX_GROWN_HEIGHT, stepFit, WRAP_ROUNDS } from "../../../src/desktop/ui/features/messages/island/summaryFit.ts";
 
 const fits = { deficit: 0, available: 300, chrome: 0, content: 0 };
 
@@ -47,6 +47,16 @@ test("a wrapped message grows the bar to its text and scrolls past the ceiling",
   assert.equal(overflow.scroll, true);
   assert.equal(stepFit(overflow, { ...fits, chrome: 18, content: 36.4 }).scroll, false);
   assert.equal(stepFit(wrapped, { ...fits, chrome: 18, content: 10 }), wrapped);
+});
+
+test("wrapped height adjustments stop after the round cap so jitter cannot oscillate forever", () => {
+  let state = { ...INITIAL_FIT, extra: 180, wrap: true, rounds: 1 };
+  for (let round = 0; round < WRAP_ROUNDS; round++) {
+    const next = stepFit(state, { ...fits, chrome: 18, content: round % 2 === 0 ? 36 : 56 });
+    assert.notEqual(next, state);
+    state = next;
+  }
+  assert.equal(stepFit(state, { ...fits, chrome: 18, content: 72 }), state);
 });
 
 test("the summary's grown size reaches the shell and an equal one keeps the same object", () => {

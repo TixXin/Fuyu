@@ -369,8 +369,8 @@ try {
       && [...wide.querySelectorAll<HTMLElement>(".sync-tile")].some((tile) => tile.dataset.searchHint === en.categories.items.todos.hint)
       && [...wide.querySelectorAll<HTMLElement>(".settings-row")].some((row) => (row.dataset.searchHint ?? "").includes("Off by default:"))
       && wide.textContent?.includes(en.encryption.groupTitle)
-      && wide.textContent?.includes(en.help.items.nutstoreWebdav.title),
-    "Switching to English translates all sections, encryption controls, WebDAV guides and optional hints",
+      && wide.textContent?.includes(en.help.items.cloudDrive.title) && !wide.textContent.includes(en.help.items.nutstoreWebdav.title),
+    "Switching to English translates all sections, encryption controls, the guides of the method in use and optional hints",
   );
   await act(async () => { switchLocale("zh-CN"); });
   await settle();

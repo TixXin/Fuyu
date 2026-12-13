@@ -52,3 +52,9 @@
   width: 60%;
   background: rgba(var(--builtin-ink), 0.32);
 }
+
+.builtin-themes__more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-md);
+}

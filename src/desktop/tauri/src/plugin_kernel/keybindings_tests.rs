@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use super::{
-    apply_registered, clear, merge_conflicts, prepare, selection_capture, snapshot_counts, sync_hotkeys,
-    PluginHotkeyBindings, PluginHotkeySpec,
+    apply_registered, clear, matches_when_apps, merge_conflicts, prepare, resolve_fire_mode,
+    selection_capture, snapshot_counts, sync_hotkeys, FireMode, PluginHotkeyBindings,
+    PluginHotkeySpec,
 };
 
 fn spec(plugin_id: &str, command: &str, shortcut: &str) -> PluginHotkeySpec {
@@ -10,6 +11,9 @@ fn spec(plugin_id: &str, command: &str, shortcut: &str) -> PluginHotkeySpec {
         plugin_id: plugin_id.to_owned(),
         command: command.to_owned(),
         shortcut: shortcut.to_owned(),
+        focus_island: None,
+        capture_selection: None,
+        when_apps: None,
     }
 }
 
@@ -80,4 +84,71 @@ fn text_actions_capture_the_selection_without_taking_focus_while_the_selection_b
     assert_eq!(selection_capture("actions", "run:local/ab12cd34"), None);
     assert_eq!(selection_capture("@someone/actions", "text:x"), None);
     assert_eq!(selection_capture("search", "open"), None);
+}
+
+#[test]
+fn declared_hotkey_flags_and_when_apps_unify_with_builtin_defaults() {
+    let mut custom = spec("@alice/reader", "translate", "Ctrl+Shift+Y");
+    custom.focus_island = Some(true);
+    custom.capture_selection = Some(true);
+    custom.when_apps = Some(vec![" Code ".to_owned(), "code".to_owned(), "Safari.app".to_owned(), "".to_owned()]);
+
+    let builtin_search = spec("search", "open", "Ctrl+Alt+Space");
+    let builtin_text = spec("text-actions", "open", "Alt+Shift+S");
+    let builtin_action = spec("actions", "text:local/1234", "Alt+Shift+D");
+
+    let (wanted, conflicts) = prepare(&[custom, builtin_search, builtin_text, builtin_action]);
+    assert!(conflicts.is_empty());
+    assert_eq!(wanted.len(), 4);
+    assert_eq!(wanted[0].when_apps, vec!["Code".to_owned(), "Safari.app".to_owned()]);
+
+    assert_eq!(
+        resolve_fire_mode(&wanted[0]),
+        FireMode {
+            focus_island: true,
+            capture_selection: true,
+            builtin_selection: false,
+        }
+    );
+    assert_eq!(
+        resolve_fire_mode(&wanted[1]),
+        FireMode {
+            focus_island: true,
+            capture_selection: false,
+            builtin_selection: false,
+        }
+    );
+    assert_eq!(
+        resolve_fire_mode(&wanted[2]),
+        FireMode {
+            focus_island: true,
+            capture_selection: true,
+            builtin_selection: true,
+        }
+    );
+    assert_eq!(
+        resolve_fire_mode(&wanted[3]),
+        FireMode {
+            focus_island: false,
+            capture_selection: true,
+            builtin_selection: true,
+        }
+    );
+}
+
+#[test]
+fn when_app_matching_is_case_insensitive_and_ignores_platform_suffixes() {
+    let apps = vec!["Code".to_owned(), "Safari.app".to_owned(), "Notion.exe".to_owned()];
+    assert!(matches_when_apps(&[], None));
+    assert!(!matches_when_apps(&apps, None));
+    assert!(matches_when_apps(&apps, Some(("code", Some("Code.exe")))));
+    assert!(matches_when_apps(&apps, Some(("Safari", Some("Safari")))));
+    assert!(matches_when_apps(&apps, Some(("Notion", Some("Notion.app")))));
+    assert!(!matches_when_apps(&apps, Some(("Firefox", Some("firefox.exe")))));
+}
+
+#[test]
+fn hotkey_selection_capture_rejects_ungranted_third_party_plugin() {
+    let err = crate::plugin_kernel::selection::capture_for_hotkey("@alice/ungranted-hotkey-test").unwrap_err();
+    assert_eq!(err.code, "permission-denied");
 }

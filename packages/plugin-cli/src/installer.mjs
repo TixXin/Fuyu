@@ -36,12 +36,13 @@ function idLinePattern(id) {
   return new RegExp(`^-\\s+id:\\s*(?:${escaped}|"${escaped}"|'${escaped}')\\s*$`);
 }
 
-function entryHasTrusted(lines, id) {
+function entryHasFlag(lines, id, key) {
   const pattern = idLinePattern(id);
+  const flagPattern = new RegExp(`^\\s+${key}:\\s*true\\s*$`, "i");
   let inside = false;
   for (const line of lines) {
     if (line.startsWith("- ")) inside = pattern.test(line.trim());
-    else if (inside && /^\s+trusted:\s*true\s*$/i.test(line)) return true;
+    else if (inside && flagPattern.test(line)) return true;
   }
   return false;
 }
@@ -57,12 +58,14 @@ export function stripEntryBlock(lines, id) {
   return result;
 }
 
-export function writeInstalledToYml(ymlFile, { id, source, trusted, disabled = false, official = false, replaces = [] }) {
+export function writeInstalledToYml(ymlFile, { id, source, trusted, verified, unreviewed, disabled = false, official = false, replaces = [] }) {
   mkdirSync(dirname(ymlFile), { recursive: true });
   const raw = existsSync(ymlFile) ? readFileSync(ymlFile, "utf8").replace(/\r\n/g, "\n") : "";
   const trimmed = raw.trim();
   const rawLines = !trimmed || trimmed === "[]" ? [] : raw.split("\n");
-  const keepTrusted = source === "manual" && (trusted === true || (trusted === undefined && entryHasTrusted(rawLines, id)));
+  const keepVerified = source === "manual" && (verified === true || (verified === undefined && entryHasFlag(rawLines, id, "verified")));
+  const keepUnreviewed = source === "market" && (unreviewed === true || (unreviewed === undefined && entryHasFlag(rawLines, id, "unreviewed")));
+  const keepTrusted = (source === "manual" || keepUnreviewed) && (trusted === true || (trusted === undefined && entryHasFlag(rawLines, id, "trusted")));
   const baseLines = rawLines.length === 0
     ? []
     : stripEntryBlock(rawLines, id).filter((line, idx, arr) => !(idx === arr.length - 1 && line === ""));
@@ -70,7 +73,9 @@ export function writeInstalledToYml(ymlFile, { id, source, trusted, disabled = f
     `- id: ${JSON.stringify(id)}`,
     `  source: ${source}`,
   ];
-  if (source === "market" && official === true) entry.push(`  official: true`);
+  if ((source === "market" || (source === "manual" && keepVerified)) && official === true) entry.push(`  official: true`);
+  if (keepVerified) entry.push(`  verified: true`);
+  if (keepUnreviewed) entry.push(`  unreviewed: true`);
   if (keepTrusted) entry.push(`  trusted: true`);
   if (disabled) entry.push(`  disabled: true`);
   if (Array.isArray(replaces) && replaces.length > 0) {
@@ -140,6 +145,7 @@ export function inspectPackage(zipBuffer, options = {}) {
       provides: Array.isArray(fuyu.provides) ? fuyu.provides : [],
       replaces: Array.isArray(fuyu.replaces) ? fuyu.replaces : [],
       slots: Array.isArray(fuyu.slots) ? fuyu.slots : [],
+      binaries: fuyu.binaries && typeof fuyu.binaries === "object" && !Array.isArray(fuyu.binaries) ? Object.keys(fuyu.binaries) : [],
     },
   };
 }
@@ -166,8 +172,11 @@ export function stagePackage(zipBuffer, options = {}) {
     digest: inspected.digest,
     sha256: inspected.sha256,
     confirmation: inspected.confirmation,
-    official: inspected.source === "market" && options.official === true,
+    official: (inspected.source === "market" || (inspected.source === "manual" && options.verified === true)) && options.official === true,
     disabled: options.disabled === true,
+    ...(typeof options.trusted === "boolean" ? { trusted: options.trusted } : {}),
+    ...(typeof options.verified === "boolean" ? { verified: options.verified } : {}),
+    ...(typeof options.unreviewed === "boolean" ? { unreviewed: options.unreviewed } : {}),
     target,
     dir,
   };
@@ -183,7 +192,9 @@ export function commitStaged(dir, staged, { configFile = "plugins.yml" } = {}) {
     writeConfig: (item) => writeInstalledToYml(ymlFile, {
       id: item.id,
       source: item.source,
-      trusted: item.trusted === true,
+      trusted: typeof item.trusted === "boolean" ? item.trusted : undefined,
+      verified: typeof item.verified === "boolean" ? item.verified : undefined,
+      unreviewed: typeof item.unreviewed === "boolean" ? item.unreviewed : undefined,
       official: item.official === true,
       disabled: item.disabled,
       replaces: item.confirmation.replaces,

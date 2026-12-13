@@ -295,6 +295,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `fuyu.slots` 里的插槽不存在。从[服务、接缝与插槽](services-and-slots.md)的插槽表里挑，注意拼写和末尾的 `/v1`。编出来的插槽名会让插件加载失败。
 
+### `builtin-only-slot`
+
+`island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1` 仅限内置功能使用，第三方插件不会在岛上渲染。请从 `fuyu.slots` 移除，改用声明式公开服务 `island.surface/v1`（`setLine` / `setGlow` / `setProgress` / `setHoverCard` / `requestReveal`）。
+
 ### `service-name`
 
 `fuyu.inject`、`fuyu.provides` 或 `fuyu.replaces` 里的名字不像服务名。服务写成 `<名字>/v<版本>`，例如 `timers/v1`；`ctx` 成员（`clients`、`http`、`island` 等）按报错里列出的名字写。
@@ -388,6 +392,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `selection/v1`，但 `fuyu.permissions` 没声明 `"selection:read"`。写上它；装好后还要用户在插件详情里打开。
 
+### `command-selection-permission`
+
+`fuyu.commands[]` 里声明了 `captureSelection: true`，但 `fuyu.permissions` 没声明 `"selection:read"`。把 `"selection:read"` 加进 `fuyu.permissions`；装好后还需用户在插件详情里打开选中文字权限，否则全局热键触发时不会捕获选区。
+
 ### `windows-manage-inject`
 
 源码用到了 `windowsManageV1` / `"windows.manage/v1"`，但 `fuyu.inject` 里没声明。把 `"windows.manage/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
@@ -400,6 +408,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 源码在使用 `windows.manage/v1` 的同时调用了 `focus`、`move`、`resize`、`minimize` 或 `snap`，但 `fuyu.permissions` 没声明 `"windows:write"`（告警）。和 `"windows:read"` 一起写上。
 
+### `windows-above-fullscreen-permission`
+
+源码在 `ctx.windows` 中使用了 `aboveFullscreen: true`，但 `fuyu.permissions` 没声明 `"windows:above-fullscreen"`。把 `"windows:above-fullscreen"` 加进 `fuyu.permissions`（市场审核会标黄复核）。
+
 ### `notifications-inject`
 
 源码用到了 `notificationsV1` / `"notifications/v1"`，但 `fuyu.inject` 里没声明。把 `"notifications/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
@@ -407,6 +419,30 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `notifications-permission`
 
 注入或使用了 `notifications/v1`，但 `fuyu.permissions` 没声明 `"notifications:show"`。写上它。
+
+### `capture-inject`
+
+源码用到了 `captureV1` / `"capture/v1"`，但 `fuyu.inject` 里没声明。把 `"capture/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `capture-permission`
+
+注入或使用了 `capture/v1`，但 `fuyu.permissions` 没声明 `"capture:screen"`。读取显示器、窗口几何或抓屏都要它；装好后默认关，要用户在插件详情里打开「屏幕捕获」，只有宿主部分能调用，手动安装的插件拿不到。
+
+### `ocr-inject`
+
+源码用到了 `ocrV1` / `"ocr/v1"`，但 `fuyu.inject` 里没声明。把 `"ocr/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `ocr-permission`
+
+注入或使用了 `ocr/v1`，但 `fuyu.permissions` 没声明 `"ocr:read"`。调用本地文字识别与二维码解码前请写上它（手动安装的受限插件只能传 `imageDataUrl`，不能传本地 `path`）。
+
+### `drag-inject`
+
+源码用到了 `dragV1` / `"drag/v1"`，但 `fuyu.inject` 里没声明。把 `"drag/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `drag-permission`
+
+注入或使用了 `drag/v1`，但 `fuyu.permissions` 没声明 `"drag:files"`。发起原生系统文件拖出需要它；装好后默认关，要用户在插件详情里打开「原生文件拖出」，只有宿主部分能调用，手动安装的插件拿不到。
 
 ### `process-experimental`
 

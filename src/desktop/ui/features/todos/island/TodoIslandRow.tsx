@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Check, FileText, GripVertical, Image, ListChecks, Play, Square, Trash2 } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { activeSubtaskOf } from "../activeTodos.ts";
 import { carriedDaysCount, formatDeadlineBadge } from "../deadline.ts";
 import { noteImagePaths, stripNoteImages } from "../noteImages.ts";
 import type { TodoAlertState } from "../stagedReminders.ts";
@@ -96,6 +97,7 @@ export function TodoIslandRow({
   onTag,
   onToggleExpand,
   onAddSubtask,
+  onStartSubtask,
   onToggleSubtask,
   onDeleteSubtask,
   onUpdateTodoNote,
@@ -130,6 +132,7 @@ export function TodoIslandRow({
   onTag: (id: string, tags: TodoTags) => void;
   onToggleExpand?: (id: string) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
+  onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
   onUpdateTodoNote?: (todoId: string, note: string) => void;
@@ -142,6 +145,7 @@ export function TodoIslandRow({
   const trackElapsed = isActive && showElapsed && typeof todo.startedAt === "number";
   const now = useElapsedNow(trackElapsed);
   const elapsed = isActive ? todoElapsedLabel(todo.startedAt, now, showElapsed) : null;
+  const activeSubtask = isActive ? activeSubtaskOf(todo) : null;
   const subtaskTotal = todo.subtasks?.length ?? 0;
   const subtaskDone = todo.subtasks ? todo.subtasks.filter((subtask) => subtask.completed).length : 0;
   const imageCount = noteImagePaths(todo.note).length;
@@ -320,7 +324,10 @@ export function TodoIslandRow({
         <TodoSubtaskPanel
           todo={todo}
           editable={canEditDetails}
+          activeSubtaskId={activeSubtask?.id ?? null}
+          elapsed={activeSubtask ? elapsed : null}
           onAddSubtask={onAddSubtask}
+          onStartSubtask={onStartSubtask}
           onToggleSubtask={onToggleSubtask}
           onDeleteSubtask={onDeleteSubtask}
           onUpdateTodoNote={onUpdateTodoNote}

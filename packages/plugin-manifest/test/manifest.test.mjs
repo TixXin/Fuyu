@@ -129,8 +129,13 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "selection:read",
     "windows:read",
     "windows:write",
+    "windows:above-fullscreen",
     "notifications:show",
     "desktop:bounds",
+    "clipboard:rich",
+    "capture:screen",
+    "ocr:read",
+    "drag:files",
   ]);
 });
 
@@ -150,13 +155,13 @@ test("nodeApis and builtWith written by hand in the source give warnings", () =>
 test("unknown fields give warnings, not errors", () => {
   const pkg = withApp((app, root) => {
     app.theme = "dark";
-    app.commands[0].when = "always";
+    app.commands[0].shortcutHint = "always";
     root.island = true;
     root.scripts = { build: "x" };
   });
   const result = validateManifest(pkg);
   assert.equal(result.ok, true);
-  assert.deepEqual(warningCodes(result), ["island:unknown", "fuyu.commands[0].when:unknown", "fuyu.theme:unknown"]);
+  assert.deepEqual(warningCodes(result), ["island:unknown", "fuyu.commands[0].shortcutHint:unknown", "fuyu.theme:unknown"]);
 });
 
 test("a configured app key moves both the section and engines", () => {
@@ -266,11 +271,56 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
 });
 
 test("selection, window and notification permissions are known, and windows:write needs windows:read", () => {
-  const ok = validateManifest(withApp((app) => (app.permissions = ["selection:read", "windows:read", "windows:write", "notifications:show"])));
+  const ok = validateManifest(
+    withApp((app) => (app.permissions = ["selection:read", "windows:read", "windows:write", "windows:above-fullscreen", "notifications:show", "clipboard:rich", "capture:screen", "ocr:read", "drag:files"])),
+  );
   assert.deepEqual(codes(ok), []);
+  assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:above-fullscreen"])))), []);
   assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:write"])))), ["fuyu.permissions:permission-requires"]);
   assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:all"])))).length, 1);
   assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("selection:read"));
+  assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("windows:above-fullscreen"));
+  for (const perm of ["clipboard:rich", "capture:screen", "ocr:read", "drag:files"]) {
+    assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes(perm), perm);
+  }
+});
+
+test("commands validate focusIsland, captureSelection permission gate, and when.app filters", () => {
+  const valid = validateManifest(
+    withApp((app) => {
+      app.permissions = ["selection:read"];
+      app.commands[0].focusIsland = true;
+      app.commands[0].captureSelection = true;
+      app.commands[0].when = { app: ["Code", "Safari"] };
+    }),
+  );
+  assert.deepEqual(codes(valid), []);
+
+  fails(
+    withApp((app) => {
+      app.commands[0].captureSelection = true;
+    }),
+    "fuyu.commands[0].captureSelection:command-selection-permission",
+  );
+
+  const builtinAllowed = validateManifest(
+    withApp((app) => {
+      app.commands[0].captureSelection = true;
+    }),
+    { builtin: true },
+  );
+  assert.deepEqual(codes(builtinAllowed), []);
+
+  fails(withApp((app) => (app.commands[0].focusIsland = "yes")), "fuyu.commands[0].focusIsland:type");
+  fails(withApp((app) => (app.commands[0].captureSelection = 1)), "fuyu.commands[0].captureSelection:type");
+  fails(withApp((app) => (app.commands[0].when = "always")), "fuyu.commands[0].when:type");
+  fails(withApp((app) => (app.commands[0].when = { app: [] })), "fuyu.commands[0].when.app:type");
+  fails(withApp((app) => (app.commands[0].when = { app: [""] })), "fuyu.commands[0].when.app[0]:type");
+
+  const cmdSchema = manifestSchema().properties.fuyu.properties.commands.items.properties;
+  assert.equal(cmdSchema.focusIsland.type, "boolean");
+  assert.equal(cmdSchema.captureSelection.type, "boolean");
+  assert.equal(cmdSchema.when.properties.app.type, "array");
 });
 
 test("fuyu.mobile lists at most eight surfaces, each with a level and the methods the phone may call", () => {

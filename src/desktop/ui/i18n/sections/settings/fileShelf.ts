@@ -17,7 +17,7 @@ export type SettingsFileShelfText = {
 };
 
 export const zhCN: SettingsFileShelfText = {
-  title: "文件中转",
+  title: "拖放与打开",
   cleanupTitle: "清理",
   expandOnDrop: "拖入文件时自动展开",
   expandOnDropHint: "关闭后，只能把文件拖到已经打开的文件中转页里。",
@@ -30,12 +30,12 @@ export const zhCN: SettingsFileShelfText = {
   doubleClick: "双击文件",
   doubleClickOpen: "打开文件",
   doubleClickReveal: "在文件夹中显示",
-  showCount: "折叠时显示文件数量",
+  showCount: "收起时显示文件数量",
   cleanupHint: "清理和移除只影响列表，不会删除你的文件。",
 };
 
 export const en: SettingsFileShelfText = {
-  title: "File shelf",
+  title: "Dropping and opening",
   cleanupTitle: "Cleanup",
   expandOnDrop: "Open when files are dragged in",
   expandOnDropHint: "When off, files can only be dropped on the shelf page while it is open.",

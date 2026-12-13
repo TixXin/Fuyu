@@ -201,6 +201,11 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["mcp:client", "声明了调用 MCP 服务器权限（mcp:client），用户在插件详情里逐个打开后，可调用户在设置里配好的 MCP 服务器的工具；插件说明里要写明会调哪些工具、做什么", "mcp-client"],
     ["windows:read", "声明了窗口读取权限（windows:read），用户打开后可列出其他应用窗口的标题、位置和所在显示器", "windows-read"],
     ["windows:write", "声明了窗口管理权限（windows:write），用户打开后可移动、缩放、最小化和分屏其他应用的窗口", "windows-write"],
+    ["windows:above-fullscreen", "声明了全屏上浮窗口权限（windows:above-fullscreen），窗口可覆盖在全屏应用之上显示，需核实合理性", "windows-above-fullscreen"],
+    ["clipboard:rich", "声明了富剪贴板历史读取权限（clipboard:rich），可读取剪贴板文件列表、HTML 片段与来源应用元数据，需核实合理性", "clipboard-rich"],
+    ["capture:screen", "声明了屏幕捕获权限（capture:screen），用户打开后可读取显示器与窗口几何并抓取屏幕像素；插件说明里要写明为什么需要它", "capture-screen"],
+    ["ocr:read", "声明了本地 OCR 与二维码识别权限（ocr:read），可对传入图片或本地图片路径运行文字与二维码识别", "ocr-read"],
+    ["drag:files", "声明了原生文件拖出权限（drag:files），用户打开后可从当前窗口向系统其他应用发起文件拖拽；插件说明里要写明为什么需要它", "drag-files"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {

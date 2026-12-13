@@ -39,18 +39,21 @@ export function AgentHooksOptions({
     <SettingsGroup title={text.optionsSection}>
       <SettingsToggleRow
         title={text.autoInstall}
+        since="off"
         hint={text.autoInstallHint}
         checked={settings.agentHooksAutoInstall}
         onChange={(agentHooksAutoInstall) => onSettingsChange({ ...settings, agentHooksAutoInstall })}
       />
       <SettingsToggleRow
         title={text.autoUpdate}
+        since="off"
         hint={text.autoUpdateHint}
         checked={settings.agentHooksAutoUpdate}
         onChange={(agentHooksAutoUpdate) => onSettingsChange({ ...settings, agentHooksAutoUpdate })}
       />
       <SettingsRow
         title={text.reinstallAll}
+        since="off"
         hint={text.reinstallAllHint}
         control={
           <SettingsLinkButton disabled={working} onClick={onReinstallAll}>
@@ -63,6 +66,7 @@ export function AgentHooksOptions({
       {devBuild ? null : (
         <SettingsRow
           title={text.removeAll}
+          since="off"
           description={text.removeAllHint}
           control={
             <SettingsInlineConfirm disabled={working} onConfirm={onRemoveAll}>

@@ -10,6 +10,25 @@
   min-width: 0;
 }
 
+.ai-model-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.ai-model-field__input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.ai-model-field__input > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .ai-profiles {
   display: flex;
   flex-direction: column;

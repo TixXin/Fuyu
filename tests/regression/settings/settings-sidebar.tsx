@@ -62,11 +62,11 @@ try {
 
   const groupRows = () => [...host.querySelectorAll<HTMLButtonElement>(".settings-sidebar__folder")];
   const group = (name: string) => element<HTMLButtonElement>(`.settings-sidebar__folder[data-group='${name}']`);
-  check(groupRows().map((row) => row.dataset.group).join() === "basics,features,agents,extensions"
+  check(groupRows().map((row) => row.dataset.group).join() === "basics,features,extensions"
     && groupRows().every((row) => row.getAttribute("aria-expanded") === "true"),
     "Every group is a row that folds, and all start unfolded");
-  check(listed().join() === "overview,general,appearance,islandLayout,sideDocks,behavior,shortcuts,todos,calendar,music,translation,clipboard,shelf,screenshot,voiceInput,behaviorAlerts,messages,aiServices,agents,agentAppearance,agentAlerts,agentRemote,pluginsV3,pluginSettings,pluginMarket,pluginDiagnostics,actions,generalApi,about",
-    "Every sidebar item is listed at first: the overview on top, Appearance and the island layout, AI services leading the AI Agent group, the four AI Agent items in their groups, and Plugins, Plugin settings, the plugin market, Plugin monitor and the local API in Extensions");
+  check(listed().join() === "overview,general,islandLayout,noticeCenter,shortcuts,todos,calendar,messagesIm,timer,music,clipboard,screenshot,translation,shelf,aiServices,agents,pluginsV3,about",
+    "The sidebar lists 18 items at first: the overview on top, four basics, the features, then AI services, AI Agent and plugins");
   check(host.querySelector(".settings-sidebar__footer [data-category='about']"), "About is pinned below the page list");
   check(element(".settings-sidebar__item--active").dataset.category === "general", "The open page is marked");
 
@@ -74,12 +74,12 @@ try {
   check(group("features").getAttribute("aria-expanded") === "false" && !listed().includes("todos") && listed().includes("agents"),
     "Folding Features hides only its pages");
   await act(async () => { group("basics").click(); });
-  check(listed().filter((item) => ["general", "behavior", "appearance", "theme", "shortcuts"].includes(item)).join() === "general",
+  check(listed().filter((item) => ["general", "islandLayout", "noticeCenter", "shortcuts"].includes(item)).join() === "general",
     "A folded group keeps the open page listed");
   check(group("basics").getAttribute("aria-label") === "展开「基础」", "The row says what clicking it does");
 
   await type("蓝牙");
-  check(listed().join() === "behaviorAlerts", "Searching a keyword lists only the pages that have it");
+  check(listed().join() === "noticeCenter" && host.querySelector(".settings-sidebar__hit--tab[data-tab='behaviorAlerts']"), "Searching a keyword lists only the item that holds the page with it");
   await type("剪贴");
   check(listed().join() === "clipboard" && group("features").disabled, "Search also finds pages in folded groups");
   await press("Enter");
@@ -91,7 +91,7 @@ try {
   check(search().value === "" && group("features").getAttribute("aria-expanded") === "false", "Escape clears the search; folded groups stay folded");
   await act(async () => { group("features").click(); });
   await act(async () => { group("basics").click(); });
-  check(listed().length === 29, "Unfolding shows the pages again");
+  check(listed().length === 18, "Unfolding shows the pages again");
   check(!host.querySelector(".settings-sidebar__more"), "With every feature on there is no link to turn more on");
 
   host.style.height = "600px";
@@ -101,11 +101,11 @@ try {
     const box = element(`.settings-sidebar__item[data-category='${page}']`).getBoundingClientRect();
     return box.bottom <= list.getBoundingClientRect().bottom;
   };
-  check(group("features").getAttribute("aria-expanded") === "false" && group("extensions").getAttribute("aria-expanded") === "true"
-    && list.scrollHeight <= list.clientHeight && shownAt("actions") && shownAt("generalApi"),
-    "When the list does not fit, the biggest group folds first so Extensions and Actions show without scrolling");
-  await mount("todos");
-  check(group("features").getAttribute("aria-expanded") === "true" && listed().includes("todos") && listed().includes("calendar"),
+  check(group("extensions").getAttribute("aria-expanded") === "false" && group("features").getAttribute("aria-expanded") === "true"
+    && list.scrollHeight <= list.clientHeight && shownAt("shortcuts") && shownAt("shelf"),
+    "When the list does not fit, AI and plugins fold first so the basics and every feature show without scrolling");
+  await mount("agents");
+  check(group("extensions").getAttribute("aria-expanded") === "true" && listed().includes("agents") && listed().includes("pluginsV3"),
     "The group holding the open page never folds by itself");
   host.removeAttribute("style");
 
@@ -119,7 +119,7 @@ try {
   await mount("music", off);
   check(listed().includes("music") && element(".settings-sidebar__item--active").dataset.category === "music", "The open page stays listed even when its feature is off");
   await type("岛上显示");
-  check(listed().join() === "music,agentAppearance", "Search still finds the pages of features that are off");
+  check(["music", "agents"].every((item) => listed().includes(item)), "Search still finds the pages of features that are off");
   let dismissed = 0;
   await mount("overview", undefined, {
     unreadPages: new Set<SettingsCategory>(["general", "behaviorTuck"]),
@@ -138,7 +138,7 @@ try {
   check(
     generalBadge.textContent === "NEW"
       && Math.round(generalBadgeBox.height) === 16 && generalBadgeBox.width < 48
-      && element(".settings-sidebar__item[data-category='behavior'] .settings-sidebar__new").textContent === "NEW",
+      && element(".settings-sidebar__item[data-category='islandLayout'] .settings-sidebar__new").textContent === "NEW",
     "Unread pages and tabs bubble compact NEW badges onto their sidebar items",
   );
   await act(async () => { group("basics").click(); });
@@ -154,14 +154,14 @@ try {
   check(dismissed === 1, "Clicking mark all as read invokes the dismiss handler");
 
   await mount("sounds");
-  check(element(".settings-sidebar__item--active").dataset.category === "agentAlerts", "A tab marks the sidebar item it belongs to");
+  check(element(".settings-sidebar__item--active").dataset.category === "noticeCenter", "A tab marks the sidebar item it belongs to");
   await type("音效");
-  check(listed().join() === "agentAlerts" && host.querySelector(".settings-sidebar__hit--tab[data-tab='sounds']"), "A tab found by search shows under its sidebar item");
+  check(listed().includes("noticeCenter") && host.querySelector(".settings-sidebar__hit--tab[data-tab='sounds']"), "A tab found by search shows under its sidebar item");
   await act(async () => { element<HTMLButtonElement>(".settings-sidebar__hit--tab[data-tab='sounds']").click(); });
   check(opened[opened.length - 1] === "sounds", "…and opens that tab");
   await press("Escape");
-  await act(async () => { element<HTMLButtonElement>(".settings-sidebar__item[data-category='appearance']").click(); });
-  check(opened[opened.length - 1] === "theme", "Appearance opens on its first tab, Style");
+  await act(async () => { element<HTMLButtonElement>(".settings-sidebar__item[data-category='islandLayout']").click(); });
+  check(opened[opened.length - 1] === "theme", "Island opens on its first tab, Appearance");
 
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

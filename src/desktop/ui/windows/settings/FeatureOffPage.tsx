@@ -8,14 +8,14 @@ export function FeatureOffPage({
   onEnable,
   onOpenOverview,
 }: {
-  feature: Exclude<HeaderFeature, "messages">;
+  feature: HeaderFeature;
   onEnable?: () => void;
   onOpenOverview: () => void;
 }) {
   const text = useTranslation().settings.modules;
   return (
     <div className="feature-off" data-feature={feature} data-search="off">
-      <FeatureHeader feature={feature} icon={settingsCategoryIcon(feature)} off />
+      <FeatureHeader feature={feature} icon={settingsCategoryIcon(feature)} />
       <div className="feature-off__status">
         <p>{text.offNote}</p>
         <div className="feature-off__actions">

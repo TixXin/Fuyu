@@ -1,7 +1,16 @@
-import type { TodoItem } from "./types";
+import type { TodoItem, TodoSubtask } from "./types";
 
 export function isInProgress(todo: TodoItem) {
   return !todo.completed && typeof todo.startedAt === "number";
+}
+
+export function activeSubtaskOf(todo: TodoItem): TodoSubtask | null {
+  if (!isInProgress(todo) || !todo.activeSubtaskId) return null;
+  return todo.subtasks?.find((subtask) => subtask.id === todo.activeSubtaskId && !subtask.completed) ?? null;
+}
+
+export function activeTodoTitle(todo: TodoItem): string {
+  return activeSubtaskOf(todo)?.title ?? todo.title;
 }
 
 export function latestStartedId(todos: readonly TodoItem[]) {
@@ -13,9 +22,10 @@ export function latestStartedId(todos: readonly TodoItem[]) {
 }
 
 export function withoutStart(todo: TodoItem): TodoItem {
-  if (todo.startedAt === undefined) return todo;
+  if (todo.startedAt === undefined && todo.activeSubtaskId === undefined) return todo;
   const next = { ...todo };
   delete next.startedAt;
+  delete next.activeSubtaskId;
   return next;
 }
 
@@ -23,6 +33,16 @@ export function toggleStarted(todos: TodoItem[], id: string, now: number) {
   return todos.map((todo) => {
     if (todo.id !== id || todo.completed) return todo;
     return isInProgress(todo) ? withoutStart(todo) : { ...todo, startedAt: now };
+  });
+}
+
+export function toggleSubtaskStarted(todos: TodoItem[], todoId: string, subtaskId: string, now: number) {
+  return todos.map((todo) => {
+    if (todo.id !== todoId || todo.completed) return todo;
+    const subtask = todo.subtasks?.find((item) => item.id === subtaskId);
+    if (!subtask || subtask.completed) return todo;
+    if (isInProgress(todo) && todo.activeSubtaskId === subtaskId) return withoutStart(todo);
+    return { ...todo, startedAt: now, activeSubtaskId: subtaskId };
   });
 }
 

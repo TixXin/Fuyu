@@ -37,6 +37,10 @@ pub(crate) fn get_frame(_window: &tauri::WebviewWindow) -> Option<super::geometr
     None
 }
 
+pub(crate) fn cursor_target(_app: &AppHandle) -> Option<super::geometry::DesktopCursorTarget> {
+    None
+}
+
 pub(crate) fn set_frame(
     _window: &tauri::WebviewWindow,
     _frame: super::geometry::CanvasFrame,

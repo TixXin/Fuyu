@@ -2,8 +2,11 @@ pub(crate) mod accounts;
 pub(crate) mod action_link;
 pub(crate) mod activities;
 mod bisect;
+mod capture_service;
 mod computer_control;
+mod drag_service;
 mod input_control;
+mod ocr_service;
 pub(crate) mod builtins;
 mod builtins_file;
 mod containment;
@@ -206,6 +209,7 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
     }
     if mode.development {
         args.push("--expose-internals".into());
+        args.push("--enable-source-maps".into());
     }
     if mode.audit {
         args.push("--permission-audit".into());
@@ -408,6 +412,7 @@ fn cleanup_host_resources() {
     tray_cards::clear_all();
     system_control::on_host_disconnected();
     pointer_monitor::on_host_disconnected();
+    crate::clipboard_history::host::on_host_disconnected();
     if let Some(app) = APP.get() {
         plugin_windows::close_all(app);
     } else {

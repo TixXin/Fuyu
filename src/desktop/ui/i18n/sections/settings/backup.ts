@@ -31,10 +31,8 @@ export type SettingsBackupText = {
     installAnywayAction: string;
   };
   profile: {
-    export: string;
     exportAction: string;
     exportHint: string;
-    import: string;
     importAction: string;
     importHint: string;
     pickTitle: string;
@@ -73,35 +71,35 @@ export type SettingsBackupText = {
 
 export const zhCN: SettingsBackupText = {
   title: "备份与恢复",
-  save: "导出设置",
-  restore: "从文件恢复",
-  saveAction: "导出…",
-  restoreAction: "选择文件…",
-  hint: "把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。",
-  hintMac: "把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在钥匙串里的密钥与授权码。",
+  save: "备份",
+  restore: "恢复",
+  saveAction: "只备份设置",
+  restoreAction: "选设置文件…",
+  hint: "只备份设置：把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。",
+  hintMac: "只备份设置：把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在钥匙串里的密钥与授权码。",
   saved: (path) => `已导出到 ${path}`,
   reveal: "在文件夹中显示",
   revealMac: "在访达中显示",
   confirmRestore: "用这个文件里的设置替换当前设置？当前设置不会另外保存，需要的话请先导出一份。",
   confirmRestoreAction: "确认恢复",
-  restored: (count) => `已恢复 ${count} 项设置。大部分立即生效，个别设置重启岛屿后生效。`,
-  restart: "立即重启岛屿",
+  restored: (count) => `已恢复 ${count} 项设置。大部分立即生效，个别设置重启浮屿后生效。`,
+  restart: "立即重启浮屿",
   problems: {
     notJson: "这个文件不是有效的 JSON，无法恢复。",
     notBackup: "这不是浮屿导出的设置文件。",
-    newerVersion: "这个设置文件来自更新的版本，请先把岛屿更新到最新版。",
+    newerVersion: "这个设置文件来自更新的版本，请先把浮屿更新到最新版。",
     empty: "这个文件里没有可以恢复的设置。",
   },
   updates: {
     title: "升级前的备份",
-    hint: "每次安装更新前，岛屿自动把设置、待办、剪贴板记录、插件数据等备份到数据文件夹的 backups，核对无误才安装，只留最近 3 份。不含截图、缓存和凭据里的密码。恢复会把数据换回备份时的样子并重启岛屿，不会改回旧版本的程序。",
+    hint: "每次安装更新前，浮屿自动把设置、待办、剪贴板记录、插件数据等备份到数据文件夹的 backups，核对无误才安装，只留最近 3 份。不含截图、缓存和凭据里的密码。恢复会把数据换回备份时的样子并重启浮屿，不会改回旧版本的程序。",
     none: "还没有备份。下次安装更新前会自动备份。",
     item: (from, to) => `${from} → ${to}`,
     meta: (time, size, files) => `${time} · ${size} · ${files} 个文件`,
     restoreAction: "恢复…",
-    confirmRestore: (from, time) => `把数据恢复到 ${time}（${from} 升级前）的样子？之后的设置和待办改动会丢失，岛屿会立即重启。`,
+    confirmRestore: (from, time) => `把数据恢复到 ${time}（${from} 升级前）的样子？之后的设置和待办改动会丢失，浮屿会立即重启。`,
     restoring: "正在恢复…",
-    pending: "已恢复设置，重启岛屿后放回其余数据。",
+    pending: "已恢复设置，重启浮屿后放回其余数据。",
     broken: "升级后有数据没读出来，可以从升级前的备份恢复。",
     brokenFiles: (files) => `读不出来的文件已另存为：${files}`,
     installAnyway: "不备份，仍然安装",
@@ -109,12 +107,10 @@ export const zhCN: SettingsBackupText = {
     installAnywayAction: "仍然安装",
   },
   profile: {
-    export: "导出配置包",
-    exportAction: "导出…",
-    exportHint: "配置包（.fuyu-profile）记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。",
-    import: "导入配置包",
-    importAction: "选择文件…",
-    importHint: "先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。",
+    exportAction: "设置和插件一起备份",
+    exportHint: "设置和插件一起备份：存成配置包（.fuyu-profile），记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。",
+    importAction: "选配置包…",
+    importHint: "设置文件会直接替换现在的设置。配置包先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。",
     pickTitle: "选择浮屿配置包",
     title: "导入配置包",
     from: (source) => `来自 ${source}`,
@@ -141,7 +137,7 @@ export const zhCN: SettingsBackupText = {
     applying: (done, total) => `正在应用（${done}/${total}）…`,
     cancel: "取消",
     close: "关闭",
-    done: "已应用。大部分立即生效，个别设置重启岛屿后生效。",
+    done: "已应用。大部分立即生效，个别设置重启浮屿后生效。",
     review: (names) => `这些插件要在市场页逐个确认后再装：${names}`,
     openMarket: "打开插件市场",
     unavailable: (names) => `市场里没有，没装上：${names}`,
@@ -151,12 +147,12 @@ export const zhCN: SettingsBackupText = {
 
 export const en: SettingsBackupText = {
   title: "Backup and restore",
-  save: "Export settings",
-  restore: "Restore from file",
-  saveAction: "Export…",
-  restoreAction: "Choose file…",
-  hint: "Export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included.",
-  hintMac: "Export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in the keychain are not included.",
+  save: "Back up",
+  restore: "Restore",
+  saveAction: "Settings only",
+  restoreAction: "Settings file…",
+  hint: "Settings only: export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included.",
+  hintMac: "Settings only: export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in the keychain are not included.",
   saved: (path) => `Exported to ${path}`,
   reveal: "Show in folder",
   revealMac: "Show in Finder",
@@ -187,12 +183,10 @@ export const en: SettingsBackupText = {
     installAnywayAction: "Install anyway",
   },
   profile: {
-    export: "Export profile",
-    exportAction: "Export…",
-    exportHint: "A profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply.",
-    import: "Import profile",
-    importAction: "Choose file…",
-    importHint: "Lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed.",
+    exportAction: "Settings and plugins",
+    exportHint: "Settings and plugins: a profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply.",
+    importAction: "Profile…",
+    importHint: "A settings file replaces your current settings right away. A profile lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed.",
     pickTitle: "Choose a Fuyu profile",
     title: "Import profile",
     from: (source) => `From ${source}`,

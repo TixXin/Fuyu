@@ -52,9 +52,10 @@ function scrollIntoPanel(target: HTMLElement, block: "center" | "nearest") {
   }
 }
 
-export function IslandLayoutPage({ settings, onSettingsChange }: {
+export function IslandLayoutPage({ settings, onSettingsChange, onOpenSizes }: {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
+  onOpenSizes: () => void;
 }) {
   const layout = useCollapsedLayout();
   const { names, listed } = layout;
@@ -150,7 +151,7 @@ export function IslandLayoutPage({ settings, onSettingsChange }: {
       </LayoutStage>
       <IslandArrangeGroup settings={settings} notch={notch} onSettingsChange={onSettingsChange} />
       <CollapsedLanes layout={layout} editor={editor} notch={notch} frame={mirror.view?.live ? mirror.view.frame : null} styled={styled} selected={openItem} onSelect={setOpenItem} onStyle={showStyle} />
-      <CollapsedBarRulesGroup settings={settings} notch={notch} onSettingsChange={onSettingsChange} />
+      <CollapsedBarRulesGroup settings={settings} notch={notch} onSettingsChange={onSettingsChange} onOpenSizes={onOpenSizes} />
       <ItemStyleTabs items={styleItems} current={openItem} onPick={setOpenItem} settings={settings} onSettingsChange={onSettingsChange} />
     </div>
   );

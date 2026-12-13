@@ -1,3 +1,4 @@
+import { PEER_WINDOW } from "../protocol.mjs";
 import { secretsV1 } from "../services.mjs";
 import { serviceError } from "./services.mjs";
 
@@ -23,6 +24,13 @@ function valueOf(params) {
 }
 
 function ownerOf(method, caller) {
+  if (caller?.window === PEER_WINDOW) {
+    throw serviceError(
+      "restricted",
+      `secrets/v1 ${method}: a plugin installed by hand cannot use secrets/v1; install it from the market or trust it on the plugins page`,
+      { service: secretsV1.name },
+    );
+  }
   if (caller?.window || typeof caller?.plugin !== "string" || !caller.plugin) {
     throw serviceError("forbidden", `secrets/v1 ${method}: only a plugin's host part keeps secrets; its window asks its own host part instead`);
   }

@@ -1,8 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
-import { entryOf, parentOf, type SettingsCategory } from "./categories";
+import { entryOf, parentOf, tabLeadOf, type SettingsCategory, type TabLead } from "./categories";
 import { DevBar } from "./DevBar";
 import { pageWidthOf } from "./pageWidth";
 import { SettingsTabs } from "./SettingsTabs";
@@ -20,33 +20,36 @@ export function LayoutEditor({
   hidden,
   whatsNew,
   titleAction,
-  layoutSwitch,
   entering,
   motion,
+  found,
   children,
   onCategoryChange,
+  onRowOpen,
 }: {
   category: SettingsCategory;
   hidden?: ReadonlySet<SettingsCategory>;
   whatsNew?: SettingsWhatsNewView;
   titleAction?: ReactNode;
-  layoutSwitch?: ReactNode;
   entering?: boolean;
   motion: SettingsSwitchMotion;
+  found: FoundRow | null;
   children: ReactNode;
   onCategoryChange: (category: SettingsCategory) => void;
+  onRowOpen: (page: SettingsCategory, title: string) => void;
 }) {
   const t = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
   const layout = useRef<HTMLDivElement>(null);
-  const skipSwitch = useSettingsPageSwitch(category, layout, panel, motion);
-  const [found, setFound] = useState<FoundRow | null>(null);
+  useSettingsPageSwitch(category, layout, panel, motion, found);
   useFoundRow(found, category, panel);
   const parent = parentOf(category);
   const pageTitle = (page: SettingsCategory) => {
     const owner = entryOf(page);
     return owner ? t.settings.categories.entries[owner] : t.settings.categories[page];
   };
+  const lead = tabLeadOf(category);
+  const subPageTitle = lead in t.settings.categories.sections ? t.settings.categories.sections[lead as TabLead] : t.settings.categories[category];
   return (
     <div className={`settings-layout${entering ? " settings-layout--enter" : ""}`} ref={layout} data-tauri-drag-region>
       {!isMacOS && <WindowControls style="windows" />}
@@ -57,15 +60,11 @@ export function LayoutEditor({
           hidden={hidden}
           whatsNew={whatsNew}
           onCategoryChange={onCategoryChange}
-          onRowOpen={(page, title) => {
-            skipSwitch();
-            onCategoryChange(page);
-            setFound({ page, title, at: Date.now() });
-          }}
+          onRowOpen={onRowOpen}
         />
       </div>
 
-      <div className="settings-content" data-page-width={pageWidthOf(category)}>
+      <div className="settings-content" data-page={category} data-page-width={pageWidthOf(category)}>
         <div className="settings-page__header" data-tauri-drag-region>
           {parent ? (
             <div className="settings-page__crumb" data-tauri-drag-region>
@@ -74,17 +73,14 @@ export function LayoutEditor({
                 <span>{pageTitle(parent)}</span>
               </button>
               <span className="settings-page__crumb-sep" aria-hidden="true">/</span>
-              <h1 className="settings-page__title" data-tauri-drag-region>{t.settings.categories[category]}</h1>
+              <h1 className="settings-page__title" data-tauri-drag-region>{subPageTitle}</h1>
             </div>
           ) : (
             <h1 className="settings-page__title" data-tauri-drag-region>{pageTitle(category)}</h1>
           )}
-          <div className="settings-page__actions">
-            {titleAction}
-            {layoutSwitch}
-          </div>
+          {titleAction ? <div className="settings-page__actions">{titleAction}</div> : null}
         </div>
-        <SettingsTabs category={category} unreadPages={whatsNew?.unreadPages} onCategoryChange={onCategoryChange} />
+        <SettingsTabs category={category} hidden={hidden} unreadPages={whatsNew?.unreadPages} onCategoryChange={onCategoryChange} />
         <div className="editor-panel" key={category} ref={panel}>
           {children}
         </div>

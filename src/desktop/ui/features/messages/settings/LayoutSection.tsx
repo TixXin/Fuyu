@@ -1,5 +1,4 @@
 import { SettingsChoiceCards } from "../../../components/settings/SettingsChoiceCards";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
@@ -11,8 +10,8 @@ export function LayoutSection() {
   const text = useTranslation().messages.feed;
   const layout = useMessageLayout();
   return (
-    <SettingsGroup title={text.layoutTitle} footer={<SettingsFootnote text={text.layoutHint} />}>
-      <SettingsRow title={text.layoutTitle}>
+    <SettingsGroup>
+      <SettingsRow title={text.layoutTitle} hint={text.layoutHint}>
         <SettingsChoiceCards<MessageLayout>
           value={layout}
           ariaLabel={text.layoutTitle}

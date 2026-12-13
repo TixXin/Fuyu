@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
 import { listenFullscreen, readFullscreen } from "./api";
 import { useIslandReminders, type IslandReminder } from "./reminders";
 
@@ -7,6 +8,7 @@ export type ShownReminder = { current: IslandReminder; more: number };
 export function useIslandReminder(): ShownReminder | null {
   const queue = useIslandReminders();
   const [fullscreen, setFullscreen] = useState(false);
+  const { paused } = useNoticePause();
 
   useEffect(() => {
     let active = true;
@@ -23,5 +25,5 @@ export function useIslandReminder(): ShownReminder | null {
   }, []);
 
   const current = queue[0];
-  return current && !fullscreen ? { current, more: queue.length - 1 } : null;
+  return current && !fullscreen && !paused ? { current, more: queue.length - 1 } : null;
 }

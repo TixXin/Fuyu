@@ -22,6 +22,11 @@ export type TranslatorText = {
   model: string;
   modelDefault: (model: string) => string;
   modelRequired: string;
+  fetchModels: string;
+  fetchingModels: string;
+  remoteModelsFound: (count: number) => string;
+  remoteModelsEmpty: string;
+  remoteModelsPick: string;
   localModels: string;
   localModelsHint: string;
   localDetect: string;
@@ -147,6 +152,11 @@ export const zhCN: TranslatorText = {
   model: "模型",
   modelDefault: (model) => `留空使用 ${model}`,
   modelRequired: "填写服务商提供的模型名称或接入点 ID",
+  fetchModels: "拉取模型",
+  fetchingModels: "拉取中…",
+  remoteModelsFound: (count) => `已拉取 ${count} 个模型，可点选填入或手动输入`,
+  remoteModelsEmpty: "接口没有返回可用模型，请手动填写模型名",
+  remoteModelsPick: "选择已拉取的模型",
   localModels: "本机模型",
   localModelsHint: "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型",
   localDetect: "检测",
@@ -272,6 +282,11 @@ export const en: TranslatorText = {
   model: "Model",
   modelDefault: (model) => `Leave empty for ${model}`,
   modelRequired: "Model name or endpoint ID from the provider",
+  fetchModels: "Fetch models",
+  fetchingModels: "Fetching…",
+  remoteModelsFound: (count) => `Fetched ${count} ${count === 1 ? "model" : "models"}; pick one or enter manually`,
+  remoteModelsEmpty: "No models returned by this endpoint; enter the model name manually",
+  remoteModelsPick: "Pick a fetched model",
   localModels: "Local models",
   localModelsHint: "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in",
   localDetect: "Detect",

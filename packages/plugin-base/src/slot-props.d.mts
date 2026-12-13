@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { LocalizedText, SlotName } from "./protocol.mjs";
 import type { SettingsLayoutMeta, SettingsLayoutProps } from "./index.mjs";
+import type { PluginConfigSchema } from "./services.mjs";
 
 type NoSlotProps = Readonly<Record<never, never>>;
 
@@ -139,25 +140,48 @@ export interface SlotPropsMap {
   "plugin-window.view/v1": PluginWindowViewSlotProps;
 }
 
+export interface IslandCollapsedShownContext {
+  readonly [key: string]: unknown;
+}
+
+export interface IslandCollapsedCenterContext extends IslandCollapsedCenterSlotProps {
+  readonly [key: string]: unknown;
+}
+
+export interface IslandNoticeSourcesContext {
+  readonly [key: string]: unknown;
+}
+
+export interface SettingsAvailableContext {
+  readonly [key: string]: unknown;
+}
+
 export interface IslandPageSlotMeta {
   title?: LocalizedText;
   icon?: SlotIcon;
   shortcutOrder?: number;
   headerDot?: boolean;
+  enabled?: boolean | ((context: Readonly<Record<string, unknown>>) => boolean);
+  fallback?: boolean;
+  fold?: boolean;
+}
+
+export interface IslandHeaderSlotMeta {
+  enabled?: boolean | ((context: IslandHeaderSlotProps) => boolean);
 }
 
 export interface IslandCollapsedSlotMeta {
   group?: "gauges";
-  width?: number | ((context: never) => number);
+  width?: number | ((context: IslandCollapsedShownContext) => number);
   hideable?: boolean;
-  shown?: (context: never) => boolean;
+  shown?: (context: IslandCollapsedShownContext) => boolean;
   opens?: string;
   label?: LocalizedText;
 }
 
 export interface IslandCollapsedCenterSlotMeta {
-  width?: number | ((context: never) => number);
-  shown?: (context: never) => boolean;
+  width?: number | ((context: IslandCollapsedCenterContext) => number);
+  shown?: (context: IslandCollapsedCenterContext) => boolean;
 }
 
 export interface IslandWidgetSlotMeta {
@@ -182,7 +206,7 @@ export interface DesktopWidgetSlotMeta {
   lockChrome?: boolean;
   allowCustomBackdrop?: boolean;
   multipleInstances?: boolean;
-  configSchema?: Record<string, unknown>;
+  configSchema?: PluginConfigSchema;
 }
 
 export interface IslandAlertSlotMeta {
@@ -195,7 +219,7 @@ export interface IslandNoticeSlotMeta {
   /** The buttons at the end of the strip; `component` is the text. */
   actions: ComponentType<IslandNoticeSlotProps>;
   /** Asked whenever the island renders; the first item that answers `true` takes the strip. */
-  active?: (sources: never) => boolean;
+  active?: (sources: IslandNoticeSourcesContext) => boolean;
 }
 
 export interface SideDockActionSlotMeta {
@@ -207,7 +231,7 @@ export interface SettingsCategorySlotMeta {
   group?: "basics" | "features" | "agents" | "extensions" | null;
   icon?: SlotIcon;
   tabs?: readonly string[];
-  available?: (context: never) => boolean;
+  available?: (context: SettingsAvailableContext) => boolean;
   feature?: string;
   aliases?: readonly string[];
 }
@@ -224,7 +248,7 @@ export interface PluginWindowViewSlotMeta {
 /** The metadata fields each slot reads from an item, besides `id`, `order` and `component`. */
 export interface SlotMetaMap {
   "island.page/v1": IslandPageSlotMeta;
-  "island.header/v1": NoSlotProps;
+  "island.header/v1": IslandHeaderSlotMeta;
   "island.collapsed/v1": IslandCollapsedSlotMeta;
   "island.collapsed-center/v1": IslandCollapsedCenterSlotMeta;
   "island.widget/v1": IslandWidgetSlotMeta;

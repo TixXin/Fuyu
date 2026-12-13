@@ -38,6 +38,13 @@ tauri_panel! {
             is_floating_panel: true
         }
     })
+
+    panel!(PluginPanel {
+        config: {
+            can_become_key_window: panels_can_become_key(),
+            is_floating_panel: true
+        }
+    })
 }
 
 static HOVER_KEY_LOOK: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
@@ -136,6 +143,66 @@ pub(crate) fn make_side_dock_panel(window: &WebviewWindow) -> Result<(), String>
 pub(crate) fn make_preview_panel(window: &WebviewWindow) -> Result<(), String> {
     super::preview_panel::reset_can_become_key();
     float_above_island(window, window.to_panel::<PreviewPanel>().map_err(|error| error.to_string())?)
+}
+
+pub(crate) fn configure_plugin_panel(
+    window: &WebviewWindow,
+    non_activating: bool,
+    above_fullscreen: bool,
+    always_on_top: bool,
+    focusable: bool,
+) -> Result<(), String> {
+    let needs_panel = non_activating || above_fullscreen;
+    let existing = window.app_handle().get_webview_panel(window.label()).ok();
+    let panel = match existing {
+        Some(panel) => panel,
+        None if needs_panel => window.to_panel::<PluginPanel>().map_err(|error| error.to_string())?,
+        None => return Ok(()),
+    };
+    let level = if above_fullscreen {
+        PanelLevel::MainMenu.value() + 1
+    } else if always_on_top {
+        PanelLevel::Floating.value()
+    } else {
+        PanelLevel::Normal.value()
+    };
+    panel.set_level(level);
+    panel.set_floating_panel(above_fullscreen || always_on_top);
+    panel.set_hides_on_deactivate(false);
+    panel.set_has_shadow(false);
+    let behavior = if above_fullscreen {
+        CollectionBehavior::new()
+            .can_join_all_spaces()
+            .full_screen_auxiliary()
+            .ignores_cycle()
+            .into()
+    } else if non_activating {
+        CollectionBehavior::new()
+            .can_join_all_spaces()
+            .ignores_cycle()
+            .into()
+    } else {
+        CollectionBehavior::new().into()
+    };
+    panel.set_collection_behavior(behavior);
+    let mask = if non_activating {
+        panel.as_panel().styleMask() | objc2_app_kit::NSWindowStyleMask::NonactivatingPanel
+    } else {
+        panel.as_panel().styleMask() & !objc2_app_kit::NSWindowStyleMask::NonactivatingPanel
+    };
+    let _ = panel.set_style_mask(mask);
+    panel.as_panel().setBecomesKeyOnlyIfNeeded(non_activating || !focusable);
+    Ok(())
+}
+
+pub(crate) fn set_window_opacity(window: &WebviewWindow, opacity: f64) {
+    let clamped = opacity.clamp(0.15, 1.0);
+    if let Ok(raw) = window.ns_window() {
+        if !raw.is_null() {
+            let ns_window = unsafe { &*(raw as *const objc2_app_kit::NSWindow) };
+            ns_window.setAlphaValue(clamped);
+        }
+    }
 }
 
 fn float_above_island(window: &WebviewWindow, panel: PanelHandle<tauri::Wry>) -> Result<(), String> {

@@ -12,23 +12,25 @@ export function SideDocksSettingsPage({ settings }: { settings: IslandSettings }
   const { pages } = useCollapsedPluginItems();
   const { rows, layout, save } = useIslandPageRows(settings, pages);
   const { settings: sideDocks, save: saveSideDocks } = useSideDocks();
+  const on = sideDocks.left.enabled || sideDocks.right.enabled;
 
   return (
     <div className="settings-stack">
-      <SettingsGroup title={text.title}>
-        <SettingsToggleRow
-          title={text.zones.right}
-          hint={text.hint}
-          checked={sideDocks.right.enabled}
-          onChange={(enabled) => saveSideDocks({ ...sideDocks, right: { ...sideDocks.right, enabled } })}
-        />
+      <SettingsGroup title={text.title} hint={text.hint} footer={on ? undefined : text.offNote}>
         <SettingsToggleRow
           title={text.zones.left}
+          since="off"
           checked={sideDocks.left.enabled}
           onChange={(enabled) => saveSideDocks({ ...sideDocks, left: { ...sideDocks.left, enabled } })}
         />
+        <SettingsToggleRow
+          title={text.zones.right}
+          since="off"
+          checked={sideDocks.right.enabled}
+          onChange={(enabled) => saveSideDocks({ ...sideDocks, right: { ...sideDocks.right, enabled } })}
+        />
       </SettingsGroup>
-      <SideDockSettingsSection rows={rows} layout={layout} save={save} />
+      {on ? <SideDockSettingsSection rows={rows} layout={layout} save={save} sideDocks={sideDocks} saveSideDocks={saveSideDocks} /> : null}
     </div>
   );
 }

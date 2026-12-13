@@ -95,6 +95,8 @@ export type SettingsAppearanceText = {
     label: string;
     collapsed: string;
     expanded: string;
+    spotHint: string;
+    spots: Record<"light" | "left" | "text" | "right" | "notch" | "bar" | "leftDock" | "rightDock" | "tabs" | "panel", string>;
     sessions: {
       needs: { project: string; title: string };
       yourTurn: { project: string; title: string };
@@ -105,19 +107,19 @@ export type SettingsAppearanceText = {
 
 export const zhCN: SettingsAppearanceText = {
   font: "字体",
-  fontLabel: "岛屿字体",
+  fontLabel: "字体",
   fontGroupTitle: "字体",
   fontStyle: "字体样式",
   fontSize: "字体大小",
-  fontSizeHint: "按比例调整岛屿与设置页的文字大小。",
+  fontSizeHint: "按比例调整岛与设置页的文字大小。",
   systemFont: "默认",
   pixelFont: "像素",
   roundedFont: "圆润",
   serifFont: "衬线",
   monoFont: "等宽",
   customFonts: {
-    importRow: "本地字体",
-    importHint: "导入本地字体文件后可立即切换使用，缺失时自动回退默认字体。",
+    importRow: "导入的字体",
+    importHint: "导入字体文件后马上能用；文件丢了会换回默认字体。",
     importAction: "导入字体",
     importing: "导入中…",
     openFolder: "打开文件夹",
@@ -127,12 +129,12 @@ export const zhCN: SettingsAppearanceText = {
     inUse: "使用中",
     remove: "删除",
     removeConfirm: "确认删除",
-    confirmRemove: (name) => `确定删除本地字体「${name}」吗？`,
+    confirmRemove: (name) => `确定删除字体「${name}」吗？`,
     tooLarge: (name) => `字体文件太大或为空：${name}（最大 32 MB）`,
     unsupportedFormat: (name) => `不支持的字体格式：${name}（支持 TTF、OTF、WOFF、WOFF2）`,
     footer: "支持导入 .ttf、.otf、.woff、.woff2 格式字体文件（单个不超过 32 MB），保存在浮屿数据目录的 fonts 文件夹内。",
     installedRow: "电脑上的字体",
-    installedHint: "直接用这台电脑已经安装的字体显示岛屿和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。",
+    installedHint: "直接用这台电脑已经安装的字体显示岛和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。",
     installedPick: "选择字体…",
     installedLoading: "正在读取字体…",
     installedEmpty: "没有读到已安装的字体",
@@ -148,9 +150,9 @@ export const zhCN: SettingsAppearanceText = {
   idleDim: {
     title: "闲置变淡",
     enable: "闲置时自动变淡",
-    enableHint: "收起状态下长时间无操作时自动降低整岛不透明度，变淡期间鼠标点击穿透到下方窗口；光标靠近或有新提醒时立即恢复。",
+    enableHint: "收起状态下长时间无操作时自动让整个岛变淡，变淡期间点它会点到下面的窗口；光标靠近或有新提醒时立即恢复。",
     seconds: "闲置多久后变淡",
-    opacity: "变淡后不透明度",
+    opacity: "变淡后的不透明度",
   },
   glass: {
     title: "液态玻璃",
@@ -172,7 +174,7 @@ export const zhCN: SettingsAppearanceText = {
     flowSpeed: "流动速度",
     still: "静止",
     blobScale: "色块大小",
-    flowWhen: "折叠时流动",
+    flowWhen: "收起时流动",
     flowWhens: { always: "一直", expanded: "只在展开时" },
     pauseHint: "收到边缘、游戏免打扰、隐藏和系统减少动态效果时一律停下。",
     rim: "油膜边",
@@ -189,7 +191,7 @@ export const zhCN: SettingsAppearanceText = {
     backdrops: { none: "无", wallpaper: "只透壁纸", native: "透出窗口" },
     backdropHint: "只透出岛正后方的壁纸并磨砂，背后的窗口不显示，比透出窗口省电；「玻璃强度」决定盖在上面的底色有多浓。系统关掉「透明效果」或读不到壁纸时用纯色玻璃。",
     nativeHintWindows: "实时磨砂岛正后方的窗口与桌面，只在岛露出来时采集，全屏游戏和贴边隐藏时停下；采不到时退回只透壁纸，再不行用纯色玻璃。为了不采到自己，岛不进桌面复制：OBS「显示器采集」的 DXGI 方式等录屏、直播、远程软件看不到岛，需要时切到「只透壁纸」。",
-    nativeHintMac: "由 macOS 原生玻璃实时磨砂岛正后方的窗口与桌面（macOS 26 用系统液态玻璃，旧版用毛玻璃）；刘海形态折叠时保持纯黑，开启系统「降低透明度」时自动退回纯色玻璃。",
+    nativeHintMac: "由 macOS 原生玻璃实时磨砂岛正后方的窗口与桌面（macOS 26 用系统液态玻璃，旧版用毛玻璃）；刘海形态收起时保持纯黑，开启系统「降低透明度」时自动退回纯色玻璃。",
     fallbackShown: { wallpaper: "现在只透出壁纸：", css: "现在用纯色玻璃：" },
     fallbackReasons: { unsupported: "这个系统透不出窗口。", "no-d3d": "显卡不支持 Direct3D 11。", remote: "远程桌面里采不到画面。", failed: "连续几次采集失败。", "transparency-off": "系统关掉了透明效果。", "no-wallpaper": "读不到桌面壁纸。" },
     blur: "模糊",
@@ -197,9 +199,22 @@ export const zhCN: SettingsAppearanceText = {
     noise: "噪点",
   },
   preview: {
-    label: "按当前设置画出的岛屿",
-    collapsed: "折叠",
+    label: "按当前设置画出的岛",
+    collapsed: "收起",
     expanded: "展开",
+    spotHint: "点哪一块，就去改哪一块",
+    spots: {
+      light: "状态灯的颜色",
+      left: "左边显示什么",
+      text: "中间的文字",
+      right: "右边显示什么",
+      notch: "刘海的外框和内圈",
+      bar: "收起时的位置和大小",
+      leftDock: "左侧边翼",
+      rightDock: "右侧边翼",
+      tabs: "页签的名称、图标和顺序",
+      panel: "面板的大小",
+    },
     sessions: {
       needs: { project: "Fuyu", title: "设置页切换动画" },
       yourTurn: { project: "notes", title: "整理周报大纲" },
@@ -305,6 +320,19 @@ export const en: SettingsAppearanceText = {
     label: "The island with the current settings",
     collapsed: "Collapsed",
     expanded: "Expanded",
+    spotHint: "Click a part to change it",
+    spots: {
+      light: "Status light color",
+      left: "What shows on the left",
+      text: "The text in the middle",
+      right: "What shows on the right",
+      notch: "Notch rim and ring",
+      bar: "Collapsed position and size",
+      leftDock: "Left side dock",
+      rightDock: "Right side dock",
+      tabs: "Tab names, icons and order",
+      panel: "Panel size",
+    },
     sessions: {
       needs: { project: "Fuyu", title: "Settings page transition" },
       yourTurn: { project: "notes", title: "Weekly report outline" },

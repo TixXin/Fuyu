@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useTranslation } from "../../../i18n";
+import { keyText } from "../../../lib/shortcut/shortcut";
 import { placeIslandPage, resetIslandPageOrder, setIslandPageHidden, type IslandPagesLayout } from "../../../lib/settings/islandPages";
 import { useChipReorder } from "./useChipReorder";
 import type { IslandPageRow } from "./useIslandPageRows";
@@ -21,7 +22,7 @@ export function PageStrip({ rows, layout, save, current, onPick, pluginsListed }
   const customized = layout.order.length > 0 || layout.hidden.length > 0;
 
   return (
-    <SettingsGroup title={text.title} hint={text.hint}>
+    <SettingsGroup title={text.title} hint={keyText(text.hint)}>
       <div className="layout-chips island-pages" role="listbox" aria-label={text.title}>
         {rows.map((row) => {
           const Icon = row.icon;

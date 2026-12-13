@@ -25,7 +25,7 @@ export function BreakRemindersGroup() {
   const setItems = (next: BreakReminder[]) => update({ ...settings, items: next });
 
   return (
-    <SettingsGroup title={t.title}>
+    <SettingsGroup>
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<Coffee size={15} strokeWidth={1.9} />}>{t.toggle}</SettingsIconTitle>}
         hint={t.hint}

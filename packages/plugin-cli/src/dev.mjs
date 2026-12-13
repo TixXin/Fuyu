@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { build, readManifest, realPath } from "./build.mjs";
 import { SOURCE_DIR } from "./entries.mjs";
 import { removeInstalledFromYml, stripEntryBlock } from "./installer.mjs";
@@ -44,9 +44,27 @@ function hashTree(hash, root, dir) {
   }
 }
 
+function configPathOf(root) {
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    const config = pkg?.fuyu?.config;
+    if (typeof config !== "string" || !config || config.startsWith("dist/")) return null;
+    const full = resolve(root, config);
+    const rel = relative(root, full).replace(/\\/g, "/");
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;
+    const top = rel.split("/")[0];
+    if (SKIP_DIRS.has(top)) return null;
+    return { rel, top, full };
+  } catch {
+    return null;
+  }
+}
+
 export function snapshotPluginSources(root) {
   const hash = createHash("sha1");
   hashFile(hash, root, join(root, "package.json"));
+  const configFile = configPathOf(root);
+  if (configFile) hashFile(hash, root, configFile.full);
   for (const folder of [SOURCE_DIR, "assets", "screenshots"]) {
     const dir = join(root, folder);
     if (existsSync(dir)) hashTree(hash, root, dir);
@@ -106,25 +124,40 @@ export async function dev(dir, options = {}) {
     outDir: options.outDir,
   };
   let latest = await build(root, buildOpts);
-  registerDevEntry(ymlFile, latest.manifest.name, latest.outDir, { slowMs: options.slowMs ?? null });
+  let currentId = latest.manifest.name;
+  registerDevEntry(ymlFile, currentId, latest.outDir, { slowMs: options.slowMs ?? null });
+
+  const syncRegistration = (next) => {
+    if (next.manifest.name === currentId) return;
+    const from = currentId;
+    const to = next.manifest.name;
+    unregisterDevEntry(ymlFile, from);
+    registerDevEntry(ymlFile, to, next.outDir, { slowMs: options.slowMs ?? null });
+    currentId = to;
+    options.onRename?.({ from, to, ymlFile });
+  };
 
   if (options.once) {
     return {
-      id: latest.manifest.name,
+      get id() {
+        return currentId;
+      },
       ymlFile,
       cleaned: false,
       result: latest,
       rebuild: async () => {
         latest = await build(root, buildOpts);
+        syncRegistration(latest);
         return latest;
       },
       close: async ({ clean = false } = {}) => {
-        if (clean) unregisterDevEntry(ymlFile, latest.manifest.name);
+        if (clean) unregisterDevEntry(ymlFile, currentId);
       },
     };
   }
 
   const watchers = [];
+  const watchedDirs = new Set();
   let timer = null;
   let closed = false;
   let building = false;
@@ -132,6 +165,24 @@ export async function dev(dir, options = {}) {
   let lastFailed = false;
   let lastFingerprint = snapshotPluginSources(root);
   const debounceMs = typeof options.debounceMs === "number" ? options.debounceMs : 120;
+
+  const watchDir = (dir) => {
+    const target = resolve(dir);
+    if (watchedDirs.has(target) || !existsSync(target)) return;
+    watchedDirs.add(target);
+    try {
+      watchers.push(watch(target, { recursive: true }, () => triggerRebuild()));
+    } catch {
+      watchers.push(watch(target, () => triggerRebuild()));
+    }
+  };
+
+  const syncConfigWatch = () => {
+    const configFile = configPathOf(root);
+    if (!configFile) return;
+    const folder = dirname(configFile.full);
+    if (folder !== root) watchDir(folder);
+  };
 
   const runRebuild = async (force = false) => {
     if (closed) return;
@@ -145,6 +196,8 @@ export async function dev(dir, options = {}) {
     lastFingerprint = nextFingerprint;
     try {
       latest = await build(root, buildOpts);
+      syncRegistration(latest);
+      syncConfigWatch();
       lastFailed = false;
       options.onRebuild?.(latest);
     } catch (error) {
@@ -167,25 +220,21 @@ export async function dev(dir, options = {}) {
     }, debounceMs);
   };
 
-  const watchDir = (dir) => {
-    if (!existsSync(dir)) return;
-    try {
-      watchers.push(watch(dir, { recursive: true }, () => triggerRebuild()));
-    } catch {
-      watchers.push(watch(dir, () => triggerRebuild()));
-    }
-  };
-
   watchDir(join(root, SOURCE_DIR));
   watchDir(join(root, "assets"));
+  syncConfigWatch();
   watchers.push(
     watch(root, (_event, filename) => {
-      if (!filename || filename === "package.json") triggerRebuild();
+      if (!filename || filename === "package.json") return triggerRebuild();
+      const configFile = configPathOf(root);
+      if (configFile && filename === configFile.top) triggerRebuild();
     }),
   );
 
   return {
-    id: latest.manifest.name,
+    get id() {
+      return currentId;
+    },
     ymlFile,
     cleaned: false,
     get result() {
@@ -194,6 +243,8 @@ export async function dev(dir, options = {}) {
     rebuild: async () => {
       lastFingerprint = snapshotPluginSources(root);
       latest = await build(root, buildOpts);
+      syncRegistration(latest);
+      syncConfigWatch();
       lastFailed = false;
       options.onRebuild?.(latest);
       return latest;
@@ -203,7 +254,7 @@ export async function dev(dir, options = {}) {
       closed = true;
       clearTimeout(timer);
       for (const watcher of watchers) watcher.close();
-      if (clean) unregisterDevEntry(ymlFile, latest.manifest.name);
+      if (clean) unregisterDevEntry(ymlFile, currentId);
     },
   };
 }

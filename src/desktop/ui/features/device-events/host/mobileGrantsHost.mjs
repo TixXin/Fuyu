@@ -106,7 +106,8 @@ export function declaredSurfaces(ctx) {
     const meta = entry.options?.[SOURCE];
     const id = entry.options?.id;
     const surfaces = meta?.declared?.mobile;
-    if (typeof id !== "string" || entry.options?.[TIER] === "restricted" || meta?.source === "manual") continue;
+    const untrustedManual = meta?.source === "manual" && entry.options?.trusted !== true && entry.options?.verified !== true;
+    if (typeof id !== "string" || entry.options?.[TIER] === "restricted" || untrustedManual) continue;
     if (!Array.isArray(surfaces) || surfaces.length === 0) continue;
     plugins.push({
       plugin: id,

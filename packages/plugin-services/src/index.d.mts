@@ -9,11 +9,14 @@ export * from "./services/appearance.mjs";
 export * from "./services/approvals.mjs";
 export * from "./services/ask.mjs";
 export * from "./services/calendar.mjs";
+export * from "./services/capture.mjs";
 export * from "./services/clipboard.mjs";
 export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
 export * from "./services/computerControl.mjs";
+export * from "./services/drag.mjs";
 export * from "./services/input.mjs";
+export * from "./services/islandSurface.mjs";
 export * from "./services/mcpClient.mjs";
 export * from "./services/fileShelf.mjs";
 export * from "./services/fuyuCountdown.mjs";
@@ -27,6 +30,7 @@ export * from "./services/market.mjs";
 export * from "./services/media.mjs";
 export * from "./services/messages.mjs";
 export * from "./services/mobileGrants.mjs";
+export * from "./services/ocr.mjs";
 export * from "./services/pluginConfig.mjs";
 export * from "./services/pluginStorage.mjs";
 export * from "./services/pluginWindows.mjs";
@@ -56,10 +60,12 @@ export declare const SERVICES: readonly [
   "approvals/v1",
   "ask/v1",
   "calendar/v1",
+  "capture/v1",
   "clipboard/v1",
   "clipboard.actions/v1",
   "commands/v1",
   "computer-control/v1",
+  "drag/v1",
   "file-shelf/v1",
   "fuyu.countdown/v1",
   "fuyu.mobile/v1",
@@ -68,12 +74,14 @@ export declare const SERVICES: readonly [
   "fuyu.weather/v1",
   "fuyu.world-clock/v1",
   "input/v1",
+  "island.surface/v1",
   "lyrics/v1",
   "mcp.client/v1",
   "market/v1",
   "media/v1",
   "messages/v1",
   "mobile-grants/v1",
+  "ocr/v1",
   "plugin-config/v1",
   "plugin-storage/v1",
   "plugin-windows/v1",

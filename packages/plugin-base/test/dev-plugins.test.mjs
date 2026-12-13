@@ -133,3 +133,64 @@ test("a development log moves to .old once it passes the size limit", async () =
   assert.equal(log.console("@ann/other", "info", ["x"]), undefined);
   assert.equal(existsSync(devLogFile(made.data, "@ann/other")), false, "only plugins with source: dev are written");
 });
+
+test("editing client JS or CSS in a dev plugin updates client versions without restarting the host fiber", async () => {
+  globalThis.splitReloadProbe = { applies: 0, disposes: 0 };
+  const hostCode = (tag) => `export const name = "split";
+export function apply(ctx) {
+  globalThis.splitReloadProbe.applies += 1;
+  globalThis.splitReloadProbe.tag = ${JSON.stringify(tag)};
+  ctx.effect(() => () => {
+    globalThis.splitReloadProbe.disposes += 1;
+  });
+}
+`;
+  const pkg = manifest("@ann/split", { host: "dist/host.js", client: { island: "dist/island.js" } });
+  const made = space({
+    "data/plugins.yml": devEntry("@ann/split", "build/package"),
+    "build/package/package.json": pkg,
+    "build/package/dist/host.js": hostCode("v1"),
+    "build/package/dist/island.js": 'export default () => "js-v1";\n',
+    "build/package/dist/island.css": ".card { color: blue; }\n",
+  });
+  const host = await open(made);
+  assert.equal(globalThis.splitReloadProbe.applies, 1);
+  assert.equal(globalThis.splitReloadProbe.disposes, 0);
+  const firstClient = host.clients("island").find((item) => item.plugin === "@ann/split");
+  assert.equal(firstClient.stylePath, "dev/@ann/split/dist/island.css");
+  const initialJsVersion = firstClient.version;
+  const initialCssVersion = firstClient.styleVersion;
+
+  let cssUpdated = false;
+  for (let round = 0; round < 16 && !cssUpdated; round += 1) {
+    made.write({ "build/package/dist/island.css": `.card { color: red; padding: ${round + 1}px; }\n` });
+    cssUpdated = await until(() => {
+      const current = host.clients("island").find((item) => item.plugin === "@ann/split");
+      return Boolean(current && current.styleVersion !== initialCssVersion);
+    }, 500);
+  }
+  assert.ok(cssUpdated, "client styleVersion updated on CSS change");
+  assert.equal(host.clients("island").find((item) => item.plugin === "@ann/split").version, initialJsVersion, "JS version stayed unchanged on CSS-only change");
+  assert.equal(globalThis.splitReloadProbe.applies, 1, "host fiber did not restart on CSS change");
+  assert.equal(globalThis.splitReloadProbe.disposes, 0, "host effects/windows were not torn down on CSS change");
+
+  let jsUpdated = false;
+  for (let round = 0; round < 16 && !jsUpdated; round += 1) {
+    made.write({ "build/package/dist/island.js": `export default () => "js-v2-${round}";\n` });
+    jsUpdated = await until(() => {
+      const current = host.clients("island").find((item) => item.plugin === "@ann/split");
+      return Boolean(current && current.version !== initialJsVersion);
+    }, 500);
+  }
+  assert.ok(jsUpdated, "client JS version updated on TSX/JS change");
+  assert.equal(globalThis.splitReloadProbe.applies, 1, "host fiber did not restart on client JS change");
+  assert.equal(globalThis.splitReloadProbe.disposes, 0, "host effects/windows were not torn down on client JS change");
+
+  let hostReloaded = false;
+  for (let round = 0; round < 16 && !hostReloaded; round += 1) {
+    made.write({ "build/package/dist/host.js": hostCode(`v2-${round}`) });
+    hostReloaded = await until(() => globalThis.splitReloadProbe.applies >= 2, 500);
+  }
+  assert.ok(hostReloaded, "editing host.js still reloads the host fiber");
+  assert.equal(globalThis.splitReloadProbe.disposes, 1);
+});

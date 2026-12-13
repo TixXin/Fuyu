@@ -300,7 +300,7 @@ try {
   await act(async () => { mergeSwitch.click(); });
   check(!document.querySelector(".calendar-form"), "已经有日历时，添加表单先收着");
   const openForm = async () => {
-    if (!document.querySelector(".calendar-form")) await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "添加日历")!.click(); });
+    if (!document.querySelector(".calendar-form")) await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "添加")!.click(); });
   };
   await openForm();
   const addButton = () => document.querySelector<HTMLButtonElement>(".calendar-form__add")!;
@@ -336,7 +336,10 @@ try {
   check(labels() === "地址或链接|账号|密码|名称（可不填）", "其他：粘贴服务器地址时要账号和密码");
   await act(async () => { setInput(inputs()[0], "https://example.com/team.ics"); });
   check(labels() === "地址或链接|名称（可不填）", "其他：粘贴 .ics 链接时就不要账号密码");
-  const holidays = [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent === "订阅中国节假日")!;
+  const holidayRow = document.querySelector<HTMLElement>(".calendar-source__region-controls")!;
+  await act(async () => { holidayRow.querySelector<HTMLButtonElement>(".select-control__trigger")!.click(); });
+  await act(async () => { [...document.querySelectorAll<HTMLElement>(".select-control__option")].find((item) => item.textContent?.startsWith("中国大陆"))!.click(); });
+  const holidays = holidayRow.querySelector<HTMLButtonElement>(".settings-link-button")!;
   const beforeHolidays = calls.filter((call) => call.command === "add_calendar_source").length;
   await act(async () => { holidays.click(); });
   await until(() => calls.filter((call) => call.command === "add_calendar_source").length > beforeHolidays);

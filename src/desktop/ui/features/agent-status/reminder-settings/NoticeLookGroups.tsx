@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Check } from "lucide-react";
+import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import "../../../components/settings/SettingsChoiceCards.css";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
@@ -158,36 +159,38 @@ export function NoticeLookGroups({
       <SettingsGroup title={text.lookTitle} action={reset}>
         {cards("agentNoticeStyle", text.style, AGENT_NOTICE_STYLES, text.styleOptions, thumbEvent, notch)}
         {notch && cards("agentNoticeNotch", text.notch, AGENT_NOTICE_NOTCHES, text.notchOptions, thumbEvent, true)}
-        <SettingsSliderRow
-          title={text.width}
-          hint={text.widthHint}
-          value={widthSliderValue}
-          min={AGENT_NOTICE_MIN_WIDTH}
-          max={SLIDER_MAX_WIDTH}
-          step={20}
-          defaultValue={AGENT_NOTICE_DEFAULT_WIDTH}
-          resetLabel={text.reset}
-          format={() => text.pxValue(settings.agentNoticeWidth)}
-          onChange={(agentNoticeWidth) => onUpdate({ agentNoticeWidth })}
-        />
-        <SettingsSliderRow
-          title={text.maxHeight}
-          hint={text.maxHeightHint}
-          value={heightSliderValue}
-          min={SLIDER_AUTO_HEIGHT}
-          max={SLIDER_MAX_HEIGHT}
-          step={20}
-          defaultValue={SLIDER_AUTO_HEIGHT}
-          resetLabel={text.reset}
-          format={(value) => (value <= SLIDER_AUTO_HEIGHT ? text.heightAuto : text.pxValue(settings.agentNoticeMaxHeight || value))}
-          onChange={(value) => onUpdate({ agentNoticeMaxHeight: value <= SLIDER_AUTO_HEIGHT ? 0 : value })}
-        />
-        {lines("agentNoticeMessageLines", text.messageLines, AGENT_NOTICE_MESSAGE_LINES, text.messageLinesHint)}
-        {lines("agentNoticeHoverLines", text.hoverLines, AGENT_NOTICE_HOVER_LINES, text.hoverLinesHint, text.hoverLinesAuto)}
-        {lines("agentNoticeCommandLines", text.commandLines, AGENT_NOTICE_COMMAND_LINES)}
-        <SettingsToggleRow title={text.markdown} hint={text.markdownHint} checked={settings.agentNoticeMarkdown} onChange={(agentNoticeMarkdown) => onUpdate({ agentNoticeMarkdown })} />
-        {segments("agentNoticeMeta", text.meta, AGENT_NOTICE_METAS, text.metaOptions)}
-        {segments("agentNoticeScrollbar", text.scrollbar, AGENT_NOTICE_SCROLLBARS, text.scrollbarOptions)}
+        <SettingsAdvanced>
+          <SettingsSliderRow
+            title={text.width}
+            hint={text.widthHint}
+            value={widthSliderValue}
+            min={AGENT_NOTICE_MIN_WIDTH}
+            max={SLIDER_MAX_WIDTH}
+            step={20}
+            defaultValue={AGENT_NOTICE_DEFAULT_WIDTH}
+            resetLabel={text.reset}
+            format={() => text.pxValue(settings.agentNoticeWidth)}
+            onChange={(agentNoticeWidth) => onUpdate({ agentNoticeWidth })}
+          />
+          <SettingsSliderRow
+            title={text.maxHeight}
+            hint={text.maxHeightHint}
+            value={heightSliderValue}
+            min={SLIDER_AUTO_HEIGHT}
+            max={SLIDER_MAX_HEIGHT}
+            step={20}
+            defaultValue={SLIDER_AUTO_HEIGHT}
+            resetLabel={text.reset}
+            format={(value) => (value <= SLIDER_AUTO_HEIGHT ? text.heightAuto : text.pxValue(settings.agentNoticeMaxHeight || value))}
+            onChange={(value) => onUpdate({ agentNoticeMaxHeight: value <= SLIDER_AUTO_HEIGHT ? 0 : value })}
+          />
+          {lines("agentNoticeMessageLines", text.messageLines, AGENT_NOTICE_MESSAGE_LINES, text.messageLinesHint)}
+          {lines("agentNoticeHoverLines", text.hoverLines, AGENT_NOTICE_HOVER_LINES, text.hoverLinesHint, text.hoverLinesAuto)}
+          {lines("agentNoticeCommandLines", text.commandLines, AGENT_NOTICE_COMMAND_LINES)}
+          <SettingsToggleRow title={text.markdown} hint={text.markdownHint} checked={settings.agentNoticeMarkdown} onChange={(agentNoticeMarkdown) => onUpdate({ agentNoticeMarkdown })} />
+          {segments("agentNoticeMeta", text.meta, AGENT_NOTICE_METAS, text.metaOptions)}
+          {segments("agentNoticeScrollbar", text.scrollbar, AGENT_NOTICE_SCROLLBARS, text.scrollbarOptions)}
+        </SettingsAdvanced>
       </SettingsGroup>
       <SettingsGroup title={text.behaviorTitle}>
         <SettingsToggleRow title={text.hoverHold} hint={text.hoverHoldHint} checked={settings.agentNoticeHoverHold} onChange={(agentNoticeHoverHold) => onUpdate({ agentNoticeHoverHold })} />
@@ -206,28 +209,30 @@ export function NoticeLookGroups({
             }
           />
         )}
-        <SettingsToggleRow title={text.resizable} hint={text.resizableHint} checked={settings.agentNoticeResizable} onChange={(agentNoticeResizable) => onUpdate({ agentNoticeResizable })} />
-        {settings.agentNoticeResizable && (
-          <SettingsToggleRow indent title={text.rememberSize} hint={text.rememberSizeHint} checked={settings.agentNoticeRememberSize} onChange={(agentNoticeRememberSize) => onUpdate({ agentNoticeRememberSize })} />
-        )}
-        <SettingsToggleRow title={text.recentBar} hint={text.recentBarHint} checked={settings.agentNoticeRecentBar} onChange={(agentNoticeRecentBar) => onUpdate({ agentNoticeRecentBar })} />
-        {settings.agentNoticeRecentBar && (
-          <SettingsRow
-            indent
-            className="agent-reminder-wide"
-            title={text.recentLimit}
-            control={
-              <SettingsChoice
-                value={String(settings.agentNoticeRecentLimit)}
-                options={AGENT_NOTICE_RECENT_LIMITS.map((value) => ({ value: String(value), label: text.recentLimitValue(value) }))}
-                ariaLabel={text.recentLimit}
-                onChange={(value) => onUpdate({ agentNoticeRecentLimit: Number(value) })}
-              />
-            }
-          />
-        )}
         {segments("agentNoticeClick", text.click, AGENT_NOTICE_CLICKS, text.clickOptions, text.clickHint)}
         {cards("agentNoticeStack", text.stack, AGENT_NOTICE_STACKS, text.stackOptions, "stack", notch, text.stackHint)}
+        <SettingsAdvanced>
+          <SettingsToggleRow title={text.resizable} hint={text.resizableHint} checked={settings.agentNoticeResizable} onChange={(agentNoticeResizable) => onUpdate({ agentNoticeResizable })} />
+          {settings.agentNoticeResizable && (
+            <SettingsToggleRow indent title={text.rememberSize} hint={text.rememberSizeHint} checked={settings.agentNoticeRememberSize} onChange={(agentNoticeRememberSize) => onUpdate({ agentNoticeRememberSize })} />
+          )}
+          <SettingsToggleRow title={text.recentBar} hint={text.recentBarHint} checked={settings.agentNoticeRecentBar} onChange={(agentNoticeRecentBar) => onUpdate({ agentNoticeRecentBar })} />
+          {settings.agentNoticeRecentBar && (
+            <SettingsRow
+              indent
+              className="agent-reminder-wide"
+              title={text.recentLimit}
+              control={
+                <SettingsChoice
+                  value={String(settings.agentNoticeRecentLimit)}
+                  options={AGENT_NOTICE_RECENT_LIMITS.map((value) => ({ value: String(value), label: text.recentLimitValue(value) }))}
+                  ariaLabel={text.recentLimit}
+                  onChange={(value) => onUpdate({ agentNoticeRecentLimit: Number(value) })}
+                />
+              }
+            />
+          )}
+        </SettingsAdvanced>
       </SettingsGroup>
       <SettingsGroup title={text.approvalTitle} footer={<SettingsFootnote text={text.footer} />}>
         {segments("agentNoticeButtonOrder", text.buttonOrder, AGENT_NOTICE_BUTTON_ORDERS, text.buttonOrderOptions)}

@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings"
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { mockBuiltinPlugins, settingsLayoutCalls } from "../shared/settingsMocks";
+import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -70,7 +71,9 @@ const dragsWindowAt = (x: number, y: number) => {
   }
   return false;
 };
+const openGeneral = () => click(".settings-sidebar__item[data-category='general']");
 const chooseLayout = async (layout: string) => {
+  if (document.querySelector(".settings-sidebar")) await openGeneral();
   await click(".layout-switch__button");
   check(document.querySelectorAll(".layout-switch__item[role='menuitemradio']").length === 2, "The layout menu lists the island-first and classic layouts");
   const hint = element(".layout-switch__caption").getBoundingClientRect();
@@ -87,7 +90,9 @@ try {
   await mount();
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "A fresh settings window opens in the classic sidebar layout");
   check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
-  check(document.querySelector(".settings-page__header .layout-switch"), "The classic layout keeps the layout menu in its header");
+  check(!document.querySelector(".layout-switch"), "The classic layout keeps its page headers free of the layout menu");
+  await openGeneral();
+  check(await until(() => text(".editor-panel .layout-switch__button") === "经典侧栏"), "General has the layout menu, its button showing the layout in use");
 
   await click(".layout-switch__button");
   const menuItems = [...document.querySelectorAll<HTMLElement>(".layout-switch__item[role='menuitemradio']")];
@@ -110,7 +115,7 @@ try {
   await mount();
   check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar"), "The settings window opens in the remembered island-first layout");
   check(!document.querySelector(".isf--enter") && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === false, "Reopening in the remembered island-first layout sizes the window without replaying the switch animation");
-  check(topTab() === "island" && title() === "收起条" && element(".isf-map__part[data-region='bar']").getAttribute("aria-pressed") === "true", "It starts on the island tab with the collapsed bar picked on the map");
+  check(topTab() === "island" && title() === "收起的岛" && element(".isf-map__part[data-region='bar']").getAttribute("aria-pressed") === "true", "It starts on the island tab with the collapsed bar picked on the map");
   const bar = element(".isf-bar").getBoundingClientRect();
   const firstTabBox = element(".isf-bar__tab[data-top-tab='island']").getBoundingClientRect();
   const secondTabBox = element(".isf-bar__tab[data-top-tab='features']").getBoundingClientRect();
@@ -137,7 +142,7 @@ try {
   check(macLead >= 98 && macTabCenterY >= 28 && macTabCenterY <= 30, `On macOS the top bar leaves room past the traffic lights (lead=${macLead}, centerY=${macTabCenterY})`);
 
   await click(".isf-map__part[data-region='panel']");
-  check(title() === "展开面板" && element(".isf-map__item[data-region='panel']").classList.contains("isf-map__item--active"), "Clicking the panel on the map opens its settings and marks it in the list under the map");
+  check(title() === "展开的面板" && element(".isf-map__item[data-region='panel']").classList.contains("isf-map__item--active"), "Clicking the panel on the map opens its settings and marks it in the list under the map");
   await click(".isf-map__item[data-region='look']");
   check(title() === "外观" && subTab() === "theme" && document.querySelector(".isf-tabs .settings-tabs__tab[data-tab='themeStyle']"), "Picking 外观 in the list shows its two pages as tabs");
 
@@ -197,7 +202,6 @@ try {
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "classic", "Choosing the classic layout switches to the sidebar and remembers it");
   check(element(".settings-content").dataset.pageWidth === "wide", "The classic layout applies the same page width tier to wide pages");
   check(Boolean(document.querySelector(".settings-layout--enter")) && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === true, "Switching to the classic layout animates the window size and fades the incoming chrome");
-  check(document.querySelector(".settings-page__header .layout-switch"), "The classic layout keeps the layout menu in its header");
   await act(async () => { root.unmount(); });
   root = createRoot(host);
   await mount();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted, withoutStart } from "./activeTodos.ts";
+import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted, toggleSubtaskStarted, withoutStart } from "./activeTodos.ts";
 import { addTodoSubtask, creditFocus, deleteTodoSubtask, normalizeTodoNote, toggleTodoSubtask, updateTodoNote } from "./normalize.ts";
 import { moveTodoToProject, reorderTodoItem, splitProjectPrefix } from "./project.ts";
 import { isDateString } from "./schedule.ts";
@@ -131,6 +131,25 @@ export function useTodoList(
     [onStartTodo, onTodoStarted, onTodoStopped, todos],
   );
 
+  const startSubtask = useCallback(
+    (todoId: string, subtaskId: string) => {
+      const todo = todos.find((item) => item.id === todoId);
+      const subtask = todo?.subtasks?.find((item) => item.id === subtaskId);
+      if (!todo || todo.completed || !subtask || subtask.completed) return;
+      const wasInProgress = isInProgress(todo);
+      const wasActiveSubtask = wasInProgress && todo.activeSubtaskId === subtaskId;
+      setTodos((currentTodos) => toggleSubtaskStarted(currentTodos, todoId, subtaskId, Date.now()));
+      if (wasActiveSubtask) {
+        onTodoStopped?.(todoId, "stopped");
+      } else {
+        if (wasInProgress) onTodoStopped?.(todoId, "stopped");
+        onStartTodo();
+        onTodoStarted?.(todoId);
+      }
+    },
+    [onStartTodo, onTodoStarted, onTodoStopped, todos],
+  );
+
   const addSubtask = useCallback((todoId: string, title: string) => {
     setTodos((currentTodos) => currentTodos.map((todo) => (todo.id === todoId ? addTodoSubtask(todo, title) : todo)));
   }, []);
@@ -144,6 +163,8 @@ export function useTodoList(
           if (completionSound) playTodoCompleteSound();
           onTodoCompleted?.(target);
           onTodoStopped?.(todoId, "completed");
+        } else if (preview.stoppedActiveSubtask) {
+          onTodoStopped?.(todoId, "completed");
         }
       }
       setTodos((currentTodos) =>
@@ -156,8 +177,12 @@ export function useTodoList(
   );
 
   const deleteSubtask = useCallback((todoId: string, subtaskId: string) => {
+    const target = todosRef.current.find((todo) => todo.id === todoId);
+    if (target && isInProgress(target) && target.activeSubtaskId === subtaskId) {
+      onTodoStopped?.(todoId, "removed");
+    }
     setTodos((currentTodos) => currentTodos.map((todo) => (todo.id === todoId ? deleteTodoSubtask(todo, subtaskId) : todo)));
-  }, []);
+  }, [onTodoStopped]);
 
   const updateNote = useCallback((todoId: string, note: string) => {
     setTodos((currentTodos) => currentTodos.map((todo) => (todo.id === todoId ? updateTodoNote(todo, note) : todo)));
@@ -192,7 +217,7 @@ export function useTodoList(
 
   return {
     todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos,
-    insertItem, addTodo, completeTodo, toggleTodo, updateTodoTitle, tagTodo, startTodo, deleteTodo, reorderTodo, moveTodoProject,
+    insertItem, addTodo, completeTodo, toggleTodo, updateTodoTitle, tagTodo, startTodo, startSubtask, deleteTodo, reorderTodo, moveTodoProject,
     addSubtask, toggleSubtask, deleteSubtask, updateNote, addFocusMinutes,
   };
 }

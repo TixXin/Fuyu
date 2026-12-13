@@ -6,17 +6,17 @@ import { pluginId } from "./clients.mjs";
 import { kindOf } from "./gate.mjs";
 import { fiberEntry, ownerOrHost } from "./owner.mjs";
 import { clearAllInterest, dropSubscriber, interestIn, notifyInterest, publishToSubscribers, subscriberId, watchProviderInterest } from "./service-interest.mjs";
+import { attachDevStack, isHostDevMode, jsonOrUndefined } from "./dev-stack.mjs";
 
 export function serviceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
 }
 
-const jsonOrUndefined = (value) => {
-  if (value === undefined) return undefined;
-  try { return JSON.parse(JSON.stringify(value)); } catch { return undefined; }
+const failure = (error, withStack = false) => {
+  const hasCode = typeof error?.code === "string" && error.code;
+  const data = attachDevStack(hasCode ? jsonOrUndefined(error.data) : undefined, error, withStack);
+  return serviceError(hasCode ? error.code : "failed", String(error?.message ?? error), data);
 };
-
-const failure = (error) => (typeof error?.code === "string" && error.code ? serviceError(error.code, String(error.message ?? error), jsonOrUndefined(error.data)) : serviceError("failed", String(error?.message ?? error)));
 
 function checkName(name) {
   if (typeof name !== "string" || !SERVICE_NAME.test(name)) throw serviceError("bad-params", `${String(name)} is not a service name like "timers/v1"`);
@@ -50,9 +50,9 @@ function entryOptionsOf(ctx) {
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
-  constructor({ essential = [], onUse = null, activate = null, extend = null, onEmit = null, remote = null } = {}) {
+  constructor({ essential = [], onUse = null, activate = null, extend = null, onEmit = null, remote = null, dev = isHostDevMode() } = {}) {
     this.essential = new Set(essential);
-    Object.assign(this, { onUse, activate, extend, onEmit, remote });
+    Object.assign(this, { onUse, activate, extend, onEmit, remote, dev: Boolean(dev) });
     this.root = null;
     this.allowed = null;
     this.mayProvide = null;
@@ -277,15 +277,16 @@ export class Services {
       const progress = (chunk) => {
         if (streams && provider.pending.has(call)) options.onProgress(chunk);
       };
+      const withStack = this.dev || entryOptionsOf(provider.ctx)?.source === "dev" || Boolean(caller?.plugin && this.root?.loader && [...this.root.loader.entries()].some((entry) => entry.options.id === caller.plugin && entry.options.source === "dev"));
       let result;
       try {
         result = runAs(provider.plugin === "host" ? null : provider.plugin, () => Reflect.apply(provider.methods[method], provider.impl, [params, Object.freeze({ ...caller, progress })]));
       } catch (error) {
-        return call.fail(failure(error));
+        return call.fail(failure(error, withStack));
       }
       Promise.resolve(result).then(
         (value) => finish(resolve, value),
-        (error) => call.fail(failure(error)),
+        (error) => call.fail(failure(error, withStack)),
       );
     });
   }

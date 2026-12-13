@@ -73,3 +73,7 @@ export type LocalServer = {
 export function detectLocalModels() {
   return invoke<LocalServer[]>("detect_local_models");
 }
+
+export function listProviderModels(provider: TranslationProvider, baseUrl?: string | null) {
+  return invoke<string[]>("list_provider_models", { provider, baseUrl: baseUrl ?? null });
+}

@@ -37,15 +37,15 @@ export function apply(ctx) {
 
 export const HAND = `import { defineService } from "@fuyu/plugin-base/services";
 const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
-export const inject = ["clients", "secrets"];
+export const inject = ["clients", "tray"];
 export function apply(ctx) {
-  let secrets = null;
+  let tray = null;
   try {
-    void ctx.secrets;
+    void ctx.tray;
   } catch (error) {
-    secrets = error.code;
+    tray = error.code;
   }
-  ctx.clients.handle("report", async () => ({ echoed: await ctx.services.get(echoV1).echo({ text: "hi" }), secrets }));
+  ctx.clients.handle("report", async () => ({ echoed: await ctx.services.get(echoV1).echo({ text: "hi" }), tray }));
 }
 `;
 

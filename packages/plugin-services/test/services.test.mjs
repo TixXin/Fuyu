@@ -70,3 +70,15 @@ test("accounts/v1 is a stable service, has only its owner-only changed event and
   assert.ok(services.accountsV1.methods.signIn.timeoutMs >= services.SIGN_IN_TIMEOUT_SECONDS * 1000);
   assert.ok(!services.EXPERIMENTAL_SERVICES.includes("accounts/v1") && services.SERVICES.includes("accounts/v1"), "it graduated on 2026-12-03");
 });
+
+test("capture/v1, ocr/v1, drag/v1 and rich media/clipboard contracts are stable services", () => {
+  for (const name of ["capture/v1", "ocr/v1", "drag/v1"]) {
+    assert.ok(services.SERVICES.includes(name), name);
+    assert.ok(!services.EXPERIMENTAL_SERVICES.includes(name), name);
+  }
+  assert.deepEqual(Object.keys(services.captureV1.methods).sort(), ["capture", "displays", "permissions", "targets"]);
+  assert.deepEqual(Object.keys(services.ocrV1.methods).sort(), ["readQr", "recognize"]);
+  assert.deepEqual(Object.keys(services.dragV1.methods).sort(), ["permissions", "start"]);
+  assert.deepEqual(Object.keys(services.mediaV1.methods).sort(), ["next", "nowPlaying", "playPause", "previous", "seek", "sessions"]);
+  assert.deepEqual(Object.keys(services.clipboardV1.events).sort(), ["captured", "changed"]);
+});

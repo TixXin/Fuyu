@@ -82,8 +82,7 @@ export type SettingsIslandPagesText = {
     removeWidget: (name: string) => string;
     moveWidget: (name: string) => string;
     unavailable: string;
-    sizeTitle: string;
-    sizeHint: string;
+    sizeOf: (name: string) => string;
     sizeCard: (size: string, cols: number, rows: number) => string;
     oneSize: string;
   };
@@ -91,6 +90,9 @@ export type SettingsIslandPagesText = {
     title: (name: string) => string;
     nameTitle: string;
     nameHint: (fallback: string) => string;
+    iconTitle: string;
+    openPicker: string;
+    closePicker: string;
     hint: string;
     fuyuHint: string;
     useDefault: string;
@@ -119,6 +121,7 @@ export type SettingsIslandPagesText = {
     closeAria: string;
     openSettingsAria: string;
     emptyHint: string;
+    offNote: string;
     autoSplit: string;
     allToTop: string;
     reset: string;
@@ -127,8 +130,7 @@ export type SettingsIslandPagesText = {
       top: string;
       right: string;
       hidden: string;
-      enabled: string;
-      disabled: string;
+      turnOn: string;
       dropHint: string;
       hiddenHint: string;
       centerTitle: string;
@@ -137,57 +139,40 @@ export type SettingsIslandPagesText = {
     monitor: {
       title: string;
       hint: string;
-      single: string;
-      dual: string;
-      secondary: string;
-      seamBlocked: string;
-      primaryHint: string;
+      side: string;
       compact: string;
       standard: string;
       wide: string;
+      size: string;
+      customSize: (width: number, height: number) => string;
       previewOpen: string;
       previewClose: string;
-      readout: (edge: string, percent: number, width: number, height: number) => string;
     };
     mode: {
       title: string;
-      hint: string;
       threeAuto: string;
       threeAutoDesc: string;
       threeHover: string;
       threeHoverDesc: string;
       twoDirect: string;
       twoDirectDesc: string;
-      recommended: string;
     };
-    nav: {
+    look: {
       title: string;
-      full: string;
-      fullDesc: string;
-      minimal: string;
-      minimalDesc: string;
-      icons: string;
-      iconsDesc: string;
-    };
-    radius: {
-      title: string;
-      summary: (outer: number, inner: number, handle: number) => string;
-      sharp: string;
-      balanced: string;
-      soft: string;
-      custom: string;
-    };
-    appearance: {
-      title: string;
-      hint: string;
+      nav: string;
+      navHint: string;
+      navFull: string;
+      navMinimal: string;
+      navIcons: string;
+      radius: string;
+      appearance: string;
+      appearanceHint: string;
       follow: string;
       custom: string;
-      followSummary: (tone: string, material: string, opacity: number) => string;
       glassOpacity: string;
+      reset: (name: string) => string;
     };
     fine: {
-      title: string;
-      summary: (trigger: string, handleW: number, handleH: number, density: string) => string;
       trigger: string;
       hover: string;
       click: string;
@@ -202,12 +187,10 @@ export type SettingsIslandPagesText = {
       handleDot: string;
       theme: string;
       material: string;
-      follow: string;
       dark: string;
       light: string;
       glass: string;
       solid: string;
-      surfaceOpacity: string;
       density: string;
       cozy: string;
       compact: string;
@@ -222,7 +205,7 @@ export type SettingsIslandPagesText = {
 
 export const zhCN: SettingsIslandPagesText = {
   title: "展开页面",
-  hint: "点一下在上面的岛里看这一页。Alt+数字和切换上一页、下一页按这里的顺序。隐藏只是不在顶部出现，功能照常在后台运行，从收起条或通知仍能打开那一页。",
+  hint: "点一下在上面的岛里看这一页。Alt+数字和切换上一页、下一页按这里的顺序。隐藏只是不在顶部出现，功能照常在后台运行，从收起的岛或通知仍能打开那一页。",
   plugin: "插件",
   off: "功能已关",
   hidden: "已隐藏",
@@ -251,8 +234,7 @@ export const zhCN: SettingsIslandPagesText = {
     removeWidget: (name) => `从面板拿掉：${name}`,
     moveWidget: (name) => `${name}，拖动或按住 Alt 加方向键换顺序`,
     unavailable: "功能已关",
-    sizeTitle: "大小",
-    sizeHint: "点缩略图换大小，上面的岛跟着变。",
+    sizeOf: (name) => `「${name}」的大小`,
     sizeCard: (size, cols, rows) => `${size} · ${cols}×${rows} 格`,
     oneSize: "这个组件只有一种大小。",
   },
@@ -260,6 +242,9 @@ export const zhCN: SettingsIslandPagesText = {
     title: (name) => `页签名称与图标 · ${name}`,
     nameTitle: "名称",
     nameHint: (fallback) => `这一页在页签、侧边翼和「更多」菜单里叫什么，最多 16 个字；留空用默认的「${fallback}」`,
+    iconTitle: "图标",
+    openPicker: "更换",
+    closePicker: "收起",
     hint: "展开后顶部这一页用哪个图标。可以挑图标、emoji、写字或用自己的图片，选「默认」换回原来的。",
     fuyuHint: "首页默认把页面名当文字显示，也可以换成水母或其他图标。",
     useDefault: "默认",
@@ -360,110 +345,91 @@ export const zhCN: SettingsIslandPagesText = {
     translation: "翻译",
   },
   sideDocks: {
-    title: "屏幕左右侧边翼",
-    hint: "把待办、剪贴板、文件中转等纵长列表拖到屏幕左侧或右侧独立展开，顶部主岛只留轻感知项。拖进未开启的一侧会自动启用它。",
+    title: "在屏幕两侧放一块面板",
+    hint: "待办、剪贴板、文件中转这类长列表可以放到屏幕左边或右边，鼠标碰到屏幕边上的小条就滑出来，顶部的岛只留常看的。",
     openAria: "展开侧边翼",
     pinAria: "钉住常驻",
     closeAria: "收起侧边翼",
     openSettingsAria: "配置侧边翼布局",
     emptyHint: "这一侧还没有分配页面，可在设置里拖入任意页面。",
-    autoSplit: "一键清爽分流",
-    allToTop: "全部回顶岛",
+    offNote: "打开任意一侧后，在这里选放哪些页面、放多高、多大。",
+    autoSplit: "帮我分好",
+    allToTop: "全部放回顶部",
     reset: "恢复默认",
     zones: {
-      left: "左侧翼",
-      top: "顶部主岛",
-      right: "右侧翼",
-      hidden: "暂不显示",
-      enabled: "已开启",
-      disabled: "未开启",
-      dropHint: "拖页面卡片到这里",
-      hiddenHint: "拖到这里隐藏，功能仍在后台运行",
-      centerTitle: "跨区拖拽页面卡片",
-      centerHint: "支持同区拖动排序，拖入左侧翼或右侧翼时自动开启对应侧边翼",
+      left: "左侧",
+      top: "顶部的岛",
+      right: "右侧",
+      hidden: "不显示",
+      turnOn: "打开",
+      dropHint: "把页面拖到这里",
+      hiddenHint: "拖到这里就不显示，功能照常在后台运行",
+      centerTitle: "哪些页面放在哪里",
+      centerHint: "拖动页面换位置。拖到没打开的一侧，会自动打开那一侧。",
     },
     monitor: {
-      title: "位置、尺寸与多屏边缘",
-      hint: "直接拖动显示器上的边缘把手调垂直位置，拖动微缩抽屉的内边和底边改宽高；双屏拼接边自动禁触。",
-      single: "单屏",
-      dual: "双屏拼接",
-      secondary: "副屏",
-      seamBlocked: "拼接边禁触",
-      primaryHint: "拖把手上下移 · 拖虚框调宽高",
-      compact: "紧凑",
-      standard: "标准",
-      wide: "宽大",
-      previewOpen: "预览展开",
-      previewClose: "收起预览",
-      readout: (edge, percent, width, height) => `${edge} · 沿边 ${percent}% · 抽屉 ${width} × ${height}px · 仅贴物理外侧边`,
+      title: "位置和大小",
+      hint: "在小屏幕上拖边上的小条，调整它在屏幕边的高低；拖面板的边，调整宽和高。两块屏幕并排时，只放在最外侧的边上。",
+      side: "调整哪一侧",
+      compact: "小",
+      standard: "中",
+      wide: "大",
+      size: "面板大小",
+      customSize: (width, height) => `现在 ${width} × ${height}`,
+      previewOpen: "在屏幕上看看",
+      previewClose: "收起来",
     },
     mode: {
-      title: "展开形态与二层策略",
-      hint: "默认触发即同步展开快捷条与二层抽屉，无需二次点击。",
-      threeAuto: "三态 · 二层自动展开",
-      threeAutoDesc: "触碰把手同时滑出快捷条与抽屉，一步到位",
-      threeHover: "三态 · 悬停图标再开",
-      threeHoverDesc: "先出窄快捷条，光标停到图标再展开抽屉",
-      twoDirect: "两态 · 把手直达抽屉",
-      twoDirectDesc: "无快捷条，直接贴着屏幕边展开大抽屉",
-      recommended: "推荐",
+      title: "鼠标碰到小条时",
+      threeAuto: "图标栏和面板一起出来",
+      threeAutoDesc: "推荐，一步就能看到内容",
+      threeHover: "先出图标栏",
+      threeHoverDesc: "指到哪个图标，再打开哪一页",
+      twoDirect: "直接出面板",
+      twoDirectDesc: "没有图标栏，面板贴着屏幕边",
     },
-    nav: {
-      title: "快捷条与抽屉导航风格",
-      full: "完整双导航",
-      fullDesc: "快捷条带短字，抽屉顶部保留完整 Tab 栏",
-      minimal: "极简窄条 · 去重顶栏",
-      minimalDesc: "纯图标快捷条切页，隐藏抽屉重复 Tab 栏",
-      icons: "紧凑纯图标 Tab",
-      iconsDesc: "抽屉顶栏折叠为纯图标，放得下更多页",
-    },
-    radius: {
-      title: "圆角手感",
-      summary: (outer, inner, handle) => `外框 ${outer}px · 内层 ${inner}px · 把手 ${handle}px`,
-      sharp: "利落 8px",
-      balanced: "均衡 14px",
-      soft: "柔和 18px",
-      custom: "自定义",
-    },
-    appearance: {
-      title: "外观与材质",
-      hint: "默认直接继承主岛的配色、材质与透明度，保持视觉统一；需要独立区分时再切换自定义。",
-      follow: "跟随主岛",
-      custom: "独立自定义",
-      followSummary: (tone, material, opacity) => `当前已同步主岛外观：${tone} · ${material} · 不透明度 ${opacity}%（在「外观」中统一调整）`,
-      glassOpacity: "玻璃背景不透明度",
+    look: {
+      title: "样子",
+      nav: "怎么切换页面",
+      navHint: "图标栏是屏幕边上那一窄条，标签是面板顶部那一排。",
+      navFull: "图标栏和标签都有",
+      navMinimal: "只用图标栏",
+      navIcons: "标签只显示图标",
+      radius: "圆角",
+      appearance: "颜色和材质",
+      appearanceHint: "默认和顶部的岛一样，在「岛 › 主题与配色」里改。",
+      follow: "和岛一样",
+      custom: "单独设",
+      glassOpacity: "背景不透明度",
+      reset: (name) => `把「${name}」恢复默认`,
     },
     fine: {
-      title: "高级交互与把手参数",
-      summary: (trigger, handleW, handleH, density) => `${trigger} · 把手 ${handleW}×${handleH}px · ${density}`,
-      trigger: "触发方式",
-      hover: "悬停展开",
-      click: "仅点击把手",
-      hoverDelay: "悬停延迟",
-      leaveDelay: "移开收起延迟",
-      drawerWidth: "抽屉宽度",
-      drawerHeight: "抽屉高度",
-      gap: "抽屉与条间距",
-      handleWidth: "把手厚度",
-      handleHeight: "把手长度",
-      handleOpacity: "休眠把手可见度",
-      handleDot: "把手状态微点",
-      theme: "配色主题",
-      material: "面板材质",
-      follow: "跟随主岛",
+      trigger: "怎么打开",
+      hover: "鼠标碰到就打开",
+      click: "点一下才打开",
+      hoverDelay: "碰到后等多久打开",
+      leaveDelay: "移开后等多久收起",
+      drawerWidth: "面板宽度",
+      drawerHeight: "面板高度",
+      gap: "面板和图标栏的间隔",
+      handleWidth: "小条粗细",
+      handleHeight: "小条长短",
+      handleOpacity: "小条不透明度",
+      handleDot: "小条上用一个点显示 AI Agent 的状态",
+      theme: "深浅",
+      material: "材质",
       dark: "深色",
       light: "浅色",
       glass: "液态玻璃",
       solid: "纯色",
-      surfaceOpacity: "背景不透明度",
-      density: "列表密度",
-      cozy: "舒适",
+      density: "列表疏密",
+      cozy: "宽松",
       compact: "紧凑",
-      stripStyle: "快捷条样式",
-      stripLabel: "图标+文字",
-      stripIcon: "纯图标",
-      dragDropShelf: "拖文件到边缘展开中转",
-      hideInFullscreen: "全屏与游戏模式隐藏",
+      stripStyle: "图标栏显示",
+      stripLabel: "图标和文字",
+      stripIcon: "只有图标",
+      dragDropShelf: "把文件拖到屏幕边时打开文件中转",
+      hideInFullscreen: "全屏和玩游戏时隐藏",
     },
   },
 };
@@ -499,8 +465,7 @@ export const en: SettingsIslandPagesText = {
     removeWidget: (name) => `Remove from the panel: ${name}`,
     moveWidget: (name) => `${name}, drag or press Alt with an arrow key to move`,
     unavailable: "Feature off",
-    sizeTitle: "Size",
-    sizeHint: "Pick a thumbnail to change the size; the island above follows.",
+    sizeOf: (name) => `Size of ${name}`,
     sizeCard: (size, cols, rows) => `${size} · ${cols}×${rows}`,
     oneSize: "This widget comes in one size only.",
   },
@@ -508,6 +473,9 @@ export const en: SettingsIslandPagesText = {
     title: (name) => `Tab name and icon · ${name}`,
     nameTitle: "Name",
     nameHint: (fallback) => `What this page is called on its tab, in the side docks and in the More menu. Up to 16 characters; leave it empty for the default "${fallback}"`,
+    iconTitle: "Icon",
+    openPicker: "Change",
+    closePicker: "Close",
     hint: "Which icon this page uses at the top of the open island: an icon, an emoji, text or your own image. Pick Default to go back.",
     fuyuHint: "The Home page shows its name as text by default; it can use the jellyfish or another icon instead.",
     useDefault: "Default",
@@ -608,110 +576,91 @@ export const en: SettingsIslandPagesText = {
     translation: "Translate",
   },
   sideDocks: {
-    title: "Screen side docks",
-    hint: "Drag tall list pages such as Todos, Clipboard, and File shelf to the left or right screen edge so the top island stays clean. Dropping onto a disabled side enables it automatically.",
+    title: "A panel at each side of the screen",
+    hint: "Long lists such as to-dos, the clipboard and the file shelf can live at the left or right edge of the screen. Touch the small tab at the edge and the panel slides out, so the top island keeps only what you check often.",
     openAria: "Open side dock",
     pinAria: "Pin open",
     closeAria: "Collapse side dock",
     openSettingsAria: "Configure side docks",
     emptyHint: "No pages assigned to this side yet. Drag any page here in Settings.",
-    autoSplit: "Recommended split",
-    allToTop: "Move all to top",
-    reset: "Reset defaults",
+    offNote: "Turn on a side to choose its pages, where it sits and how big it is.",
+    autoSplit: "Sort them for me",
+    allToTop: "Move all to the top",
+    reset: "Reset",
     zones: {
-      left: "Left dock",
+      left: "Left side",
       top: "Top island",
-      right: "Right dock",
-      hidden: "Hidden",
-      enabled: "On",
-      disabled: "Off",
+      right: "Right side",
+      hidden: "Not shown",
+      turnOn: "Turn on",
       dropHint: "Drop pages here",
-      hiddenHint: "Drop here to hide while keeping background features running",
-      centerTitle: "Drag pages across zones",
-      centerHint: "Drag inside a zone to reorder, or drop onto a side dock to enable it automatically",
+      hiddenHint: "Pages dropped here are not shown; the features keep running",
+      centerTitle: "Which page goes where",
+      centerHint: "Drag a page to move it. Dropping it on a side that is off turns that side on.",
     },
     monitor: {
-      title: "Edge position, size, and displays",
-      hint: "Drag the edge handle vertically to position it, or drag the drawer borders to resize. Shared seams between displays are never triggered.",
-      single: "Single display",
-      dual: "Dual displays",
-      secondary: "Secondary",
-      seamBlocked: "Seam blocked",
-      primaryHint: "Drag handle or drawer edges",
-      compact: "Compact",
-      standard: "Standard",
-      wide: "Wide",
-      previewOpen: "Live preview",
-      previewClose: "Stop preview",
-      readout: (edge, percent, width, height) => `${edge} · ${percent}% along edge · ${width} × ${height}px · Outer edges only`,
+      title: "Position and size",
+      hint: "On the small screen, drag the tab at the edge up or down, and drag the panel's borders to resize it. With two screens side by side, only the outer edges are used.",
+      side: "Side to adjust",
+      compact: "Small",
+      standard: "Medium",
+      wide: "Large",
+      size: "Panel size",
+      customSize: (width, height) => `Now ${width} × ${height}`,
+      previewOpen: "Show it on screen",
+      previewClose: "Put it away",
     },
     mode: {
-      title: "Expand style & drawer behavior",
-      hint: "By default, both the quick strip and drawer open together on trigger.",
-      threeAuto: "3-stage · Auto drawer",
-      threeAutoDesc: "Open quick strip and drawer together in one step",
-      threeHover: "3-stage · Hover icon",
-      threeHoverDesc: "Open quick strip first, expand drawer on icon hover",
-      twoDirect: "2-stage · Direct drawer",
-      twoDirectDesc: "Skip quick strip and open the drawer directly from the edge",
-      recommended: "Recommended",
+      title: "When the pointer touches the tab",
+      threeAuto: "Icon bar and panel together",
+      threeAutoDesc: "Recommended: content in one step",
+      threeHover: "Icon bar first",
+      threeHoverDesc: "Point at an icon to open its page",
+      twoDirect: "Straight to the panel",
+      twoDirectDesc: "No icon bar; the panel sits at the edge",
     },
-    nav: {
-      title: "Quick strip & drawer header",
-      full: "Full dual navigation",
-      fullDesc: "Labeled quick strip plus full tabs in drawer header",
-      minimal: "Slim strip · Minimal header",
-      minimalDesc: "Icon-only strip switches pages; hide duplicate drawer tabs",
-      icons: "Compact icon tabs",
-      iconsDesc: "Icon-only drawer tabs to fit more pages",
-    },
-    radius: {
-      title: "Corner radius",
-      summary: (outer, inner, handle) => `Outer ${outer}px · Inner ${inner}px · Handle ${handle}px`,
-      sharp: "Crisp 8px",
-      balanced: "Balanced 14px",
-      soft: "Soft 18px",
-      custom: "Custom",
-    },
-    appearance: {
-      title: "Appearance & material",
-      hint: "Inherits the main island's colors, material, and opacity by default. Switch to Custom only if you want a separate look.",
-      follow: "Follow island",
-      custom: "Custom",
-      followSummary: (tone, material, opacity) => `Synced with island: ${tone} · ${material} · ${opacity}% opacity (adjust under Appearance)`,
-      glassOpacity: "Glass surface opacity",
+    look: {
+      title: "Look",
+      nav: "Switching pages",
+      navHint: "The icon bar is the narrow strip at the screen edge; the tabs are the row at the top of the panel.",
+      navFull: "Icon bar and tabs",
+      navMinimal: "Icon bar only",
+      navIcons: "Tabs with icons only",
+      radius: "Corners",
+      appearance: "Colours and material",
+      appearanceHint: "Same as the top island unless you set it here. Change that under Island › Theme and colours.",
+      follow: "Same as the island",
+      custom: "Set separately",
+      glassOpacity: "Background opacity",
+      reset: (name) => `Reset ${name}`,
     },
     fine: {
-      title: "Advanced interaction & handle",
-      summary: (trigger, handleW, handleH, density) => `${trigger} · Handle ${handleW}×${handleH}px · ${density}`,
-      trigger: "Trigger",
-      hover: "Hover",
-      click: "Click only",
-      hoverDelay: "Hover delay",
-      leaveDelay: "Auto-collapse delay",
-      drawerWidth: "Drawer width",
-      drawerHeight: "Drawer height",
-      gap: "Strip gap",
-      handleWidth: "Handle width",
-      handleHeight: "Handle height",
-      handleOpacity: "Idle handle opacity",
-      handleDot: "Handle status dot",
-      theme: "Theme",
+      trigger: "How it opens",
+      hover: "When the pointer touches it",
+      click: "Only on a click",
+      hoverDelay: "Wait before opening",
+      leaveDelay: "Wait before closing",
+      drawerWidth: "Panel width",
+      drawerHeight: "Panel height",
+      gap: "Space between panel and icon bar",
+      handleWidth: "Tab thickness",
+      handleHeight: "Tab length",
+      handleOpacity: "Tab opacity",
+      handleDot: "Show the AI agent's state as a dot on the tab",
+      theme: "Light or dark",
       material: "Material",
-      follow: "Follow island",
       dark: "Dark",
       light: "Light",
       glass: "Liquid glass",
       solid: "Solid",
-      surfaceOpacity: "Surface opacity",
-      density: "List density",
-      cozy: "Cozy",
+      density: "List spacing",
+      cozy: "Roomy",
       compact: "Compact",
-      stripStyle: "Quick strip style",
-      stripLabel: "Icon + label",
-      stripIcon: "Icon only",
-      dragDropShelf: "Open file shelf on edge drag",
-      hideInFullscreen: "Hide in fullscreen / game mode",
+      stripStyle: "Icon bar shows",
+      stripLabel: "Icons and labels",
+      stripIcon: "Icons only",
+      dragDropShelf: "Open the file shelf when a file is dragged to the edge",
+      hideInFullscreen: "Hide in full screen and games",
     },
   },
 };

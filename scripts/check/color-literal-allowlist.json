@@ -16,7 +16,6 @@
     "src/desktop/ui/features/media/MusicSourceList.css": 5,
     "src/desktop/ui/features/media/MusicWaveButton.css": 5,
     "src/desktop/ui/features/messages/mail/MailPanel.css": 4,
-    "src/desktop/ui/features/messages/mail/MailSettings.css": 2,
     "src/desktop/ui/features/messages/qq-notifications/QQNotifications.css": 4,
     "src/desktop/ui/features/ssh-tunnel/SshTunnelHosts.css": 2,
     "src/desktop/ui/features/system-levels/LevelPopup.css": 1,

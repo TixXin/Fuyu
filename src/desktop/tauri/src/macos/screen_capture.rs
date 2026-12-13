@@ -12,12 +12,39 @@ use objc2_screen_capture_kit::{
     SCCaptureResolutionType, SCContentFilter, SCRunningApplication, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow,
 };
 
+use crate::macos::page_buffer::PageBuffer;
+
 const WAIT: Duration = Duration::from_secs(4);
 
-pub(crate) struct Shot {
+pub(crate) trait PixelStore: Sized + Send + 'static {
+    fn zeroed(len: usize) -> Option<Self>;
+    fn bytes(&mut self) -> &mut [u8];
+}
+
+impl PixelStore for Vec<u8> {
+    fn zeroed(len: usize) -> Option<Self> {
+        Some(vec![0; len])
+    }
+
+    fn bytes(&mut self) -> &mut [u8] {
+        self
+    }
+}
+
+impl PixelStore for PageBuffer {
+    fn zeroed(len: usize) -> Option<Self> {
+        Self::zeroed(len)
+    }
+
+    fn bytes(&mut self) -> &mut [u8] {
+        self
+    }
+}
+
+pub(crate) struct Shot<B = Vec<u8>> {
     pub(crate) width: u32,
     pub(crate) height: u32,
-    pub(crate) rgba: Vec<u8>,
+    pub(crate) rgba: B,
 }
 
 pub(crate) fn has_access() -> bool {
@@ -45,10 +72,10 @@ pub(crate) struct Area {
     pub(crate) mark: Option<Mark>,
 }
 
-pub(crate) struct Pending(mpsc::Receiver<Option<Shot>>);
+pub(crate) struct Pending<B = Vec<u8>>(mpsc::Receiver<Option<Shot<B>>>);
 
-impl Pending {
-    pub(crate) fn wait(self) -> Option<Shot> {
+impl<B> Pending<B> {
+    pub(crate) fn wait(self) -> Option<Shot<B>> {
         self.0.recv_timeout(WAIT).ok().flatten()
     }
 }
@@ -67,11 +94,11 @@ pub(crate) fn capture(rect: (f64, f64, f64, f64), scale: f64, leave: Leave) -> O
     capture_all(vec![Area { rect, scale, leave, mark: None }]).pop()?.wait()
 }
 
-pub(crate) fn capture_all(areas: Vec<Area>) -> Vec<Pending> {
+pub(crate) fn capture_all<B: PixelStore>(areas: Vec<Area>) -> Vec<Pending<B>> {
     let mut pending = Vec::with_capacity(areas.len());
     let mut asked = Vec::with_capacity(areas.len());
     for area in areas {
-        let (sender, receiver) = mpsc::channel::<Option<Shot>>();
+        let (sender, receiver) = mpsc::channel::<Option<Shot<B>>>();
         pending.push(Pending(receiver));
         if area.rect.2 <= 0.0 || area.rect.3 <= 0.0 || !area.scale.is_finite() || area.scale <= 0.0 {
             let _ = sender.send(None);
@@ -153,7 +180,7 @@ fn contains(frame: CGRect, point: (f64, f64)) -> bool {
     point.0 >= frame.origin.x && point.0 < frame.origin.x + frame.size.width && point.1 >= frame.origin.y && point.1 < frame.origin.y + frame.size.height
 }
 
-fn shoot(content: &SCShareableContent, request: Area, sender: mpsc::Sender<Option<Shot>>) -> bool {
+fn shoot<B: PixelStore>(content: &SCShareableContent, request: Area, sender: mpsc::Sender<Option<Shot<B>>>) -> bool {
     let (x, y, width, height) = request.rect;
     let centre = (x + width / 2.0, y + height / 2.0);
     let displays = unsafe { content.displays() };
@@ -216,14 +243,14 @@ fn keeps(window: &SCWindow, left: &[u32]) -> bool {
     owner.is_some_and(|app| is_own(unsafe { app.processID() })) && !left.contains(&unsafe { window.windowID() })
 }
 
-pub(crate) fn bgra_to_rgba(bytes: &[u8], width: usize, height: usize, row: usize) -> Option<Vec<u8>> {
+pub(crate) fn bgra_to_rgba<B: PixelStore>(bytes: &[u8], width: usize, height: usize, row: usize) -> Option<B> {
     let row_bytes = width.checked_mul(4)?;
     let needed = row.checked_mul(height)?;
     if width == 0 || height == 0 || row < row_bytes || bytes.len() < needed {
         return None;
     }
-    let mut rgba = vec![0u8; row_bytes.checked_mul(height)?];
-    for (out, line) in rgba.chunks_exact_mut(row_bytes).zip(bytes.chunks_exact(row)) {
+    let mut rgba = B::zeroed(row_bytes.checked_mul(height)?)?;
+    for (out, line) in rgba.bytes().chunks_exact_mut(row_bytes).zip(bytes.chunks_exact(row)) {
         bgra_row_to_rgba(&line[..row_bytes], out);
     }
     Some(rgba)
@@ -253,7 +280,7 @@ fn bgra_row_to_rgba_scalar(src: &[u8], dst: &mut [u8]) {
     }
 }
 
-fn to_rgba(image: &CGImage) -> Option<Shot> {
+fn to_rgba<B: PixelStore>(image: &CGImage) -> Option<Shot<B>> {
     let (width, height) = (CGImage::width(Some(image)), CGImage::height(Some(image)));
     let row = CGImage::bytes_per_row(Some(image));
     if width == 0 || height == 0 || CGImage::bits_per_pixel(Some(image)) != 32 || row < width * 4 {

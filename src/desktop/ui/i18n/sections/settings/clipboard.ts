@@ -1,6 +1,5 @@
 export type SettingsClipboardText = {
   title: string;
-  headerShortcut: (keys: string) => string;
   captureImages: string;
   maxItems: string;
   shortcut: string;
@@ -122,14 +121,13 @@ export type SettingsClipboardText = {
 
 export const zhCN: SettingsClipboardText = {
   title: "剪贴板历史",
-  headerShortcut: (keys) => `按 ${keys} 打开`,
   captureImages: "记录图片",
   maxItems: "最大历史条数",
   shortcut: "快捷键",
   shortcutEnabled: "用快捷键打开",
   backupShortcut: "备用快捷键",
   backupShortcutHint: "Win+V 被远程桌面、游戏或以管理员身份运行的窗口拦住时，用它打开。",
-  noShortcut: "两个都关着时，只能从岛屿或托盘菜单打开剪贴板。",
+  noShortcut: "两个都关着时，只能从岛上或托盘菜单打开剪贴板。",
   pressKeys: "按下组合键",
   openTitle: "打开方式",
   pasteTitle: "粘贴",
@@ -160,7 +158,7 @@ export const zhCN: SettingsClipboardText = {
   retentionHint: "超过这个时间没再复制过的记录自动删除，收藏的不删。",
   retentionOption: (days) => (days === 0 ? "不清理" : `${days} 天`),
   winV: "用 Win+V 打开",
-  winVHint: "按 Win+V 打开岛屿的剪贴板，代替系统自带的剪贴板历史；关掉后 Win+V 还给系统。表情、GIF 和符号仍可用 Win+. 打开。",
+  winVHint: "按 Win+V 打开浮屿的剪贴板，代替系统自带的剪贴板历史；关掉后 Win+V 还给系统。表情、GIF 和符号仍可用 Win+. 打开。",
   ocr: "识别图片里的文字",
   ocrHint: "用 Windows 自带的文字识别在本机识别，不联网。识别出的文字可以搜索，也可以单独复制。",
   ocrHintMac: "用 macOS 自带的文字识别在本机识别，不联网。识别出的文字可以搜索，也可以单独复制。",
@@ -170,7 +168,7 @@ export const zhCN: SettingsClipboardText = {
   captureHtml: "保留格式",
   captureHtmlHint: "从网页、Word 复制的文字连同格式一起记下，粘贴时带格式；独立窗口里按 Shift+Enter 粘贴成纯文本。",
   captureHtmlHintMac: "从网页、Pages、Word 复制的文字连同格式一起记下，粘贴时带格式；独立窗口里按 ⇧↩ 粘贴成纯文本。",
-  secrets: "密钥和令牌",
+  secrets: "像密码的内容",
   secretsHint: "看起来像 API Key、GitHub 令牌、私钥的内容：打码显示（粘贴时仍是原文）、不记录，或照常记录。",
   secretsOptions: { mask: "打码", skip: "不记录", keep: "照常" },
   excludedApps: "不记录这些程序复制的内容",
@@ -244,7 +242,6 @@ export const zhCN: SettingsClipboardText = {
 
 export const en: SettingsClipboardText = {
   title: "Clipboard history",
-  headerShortcut: (keys) => `Opens with ${keys}`,
   captureImages: "Record images",
   maxItems: "Max entries",
   shortcut: "Shortcut",
@@ -292,7 +289,7 @@ export const en: SettingsClipboardText = {
   captureHtml: "Keep formatting",
   captureHtmlHint: "Text copied from web pages or Word keeps its formatting when pasted; Shift+Enter in the window pastes plain text.",
   captureHtmlHintMac: "Text copied from web pages, Pages or Word keeps its formatting when pasted; ⇧↩ in the window pastes plain text.",
-  secrets: "Keys and tokens",
+  secrets: "Password-like content",
   secretsHint: "What looks like an API key, GitHub token or private key: shown masked (pasted as it is), not recorded, or recorded as usual.",
   secretsOptions: { mask: "Mask", skip: "Skip", keep: "Keep" },
   excludedApps: "Do not record copies from these programs",

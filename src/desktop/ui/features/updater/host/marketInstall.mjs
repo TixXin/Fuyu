@@ -4,7 +4,7 @@ import { sha256Hex } from "../../../../../../packages/plugin-manifest/src/index.
 import { betaOf } from "./marketBeta.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
 import { planRequiredDependencies } from "./marketDependencies.mjs";
-import { OFFICIAL_SOURCE_ID, pinIdOf, pinsAfter, sourceIdOfPlugin } from "./marketSourcePins.mjs";
+import { OFFICIAL_SOURCE_ID, originOf, pinIdOf, pinsAfter, sourceIdOfPlugin } from "./marketSourcePins.mjs";
 import { detectTrustChange, marketError, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
 
 export const PACKAGE_TIMEOUT_MS = 120 * 1000;
@@ -33,14 +33,15 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
       throw marketError("unsupported-platform", `${pluginEntry.name}@${versionEntry.version} does not support ${platform}`);
     }
     const official = pluginEntry.publisher?.official === true;
+    const unreviewed = Boolean(originOf(pluginEntry));
     const keyId = official ? null : verifyVersionSignature(pluginEntry, versionEntry);
     if (!official && !keyId) {
       throw marketError("bad-author-signature", `Author signature verification failed for ${pluginEntry.name}@${versionEntry.version}`);
     }
-    return { pluginEntry, versionEntry, official, keyId };
+    return { pluginEntry, versionEntry, official, unreviewed, keyId };
   };
 
-  const downloadAndInstallSteps = async (steps, revocations, trustedAuthors, checkStaged = null, { onProgress = null, starting = false, now = Date.now } = {}) => {
+  const downloadAndInstallSteps = async (steps, revocations, trustedAuthors, checkStaged = null, { onProgress = null, starting = false, now = Date.now, trusted = undefined } = {}) => {
     const report = progressReporter(onProgress, steps, now);
     const downloaded = [];
     for (const [index, step] of steps.entries()) {
@@ -66,6 +67,8 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
           dir: pluginsDir,
           source: "market",
           official: item.official,
+          unreviewed: item.unreviewed === true,
+          ...(trusted === true && item.unreviewed === true ? { trusted: true } : {}),
           appVersion,
           expectedSha256: item.versionEntry.sha256,
           expectedName: item.pluginEntry.name,

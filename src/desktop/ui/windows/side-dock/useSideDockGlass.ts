@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isMacOS } from "../../lib/platform";
 import type { SideDockEdge } from "../../lib/settings/sideDocks";
 import type { IslandSettings } from "../../lib/settings/types";
+import { drawnCornerShape } from "../island/islandOutline";
 import type { NativeGlassState } from "../island/types";
 import { syncSideDockGlass, type SideDockGlassFrame } from "./api";
 import { sideDockGlassCapture } from "./sideDockGlassCapture";
@@ -45,7 +46,7 @@ export function useSideDockGlass({
   const drawerRef = useRef<HTMLElement>(null);
   const [reported, setReported] = useState<NativeGlassState>("css-fallback");
   const wanted = isMacOS && isTauri() && surface.isGlass && settings.glassBackdrop === "native" && open;
-  const squircle = settings.islandCornerShape === "squircle";
+  const squircle = drawnCornerShape(settings.islandCornerShape) === "squircle";
   const look = useMemo<Look>(
     () => ({
       attached: stages === 2 ? edge : null,

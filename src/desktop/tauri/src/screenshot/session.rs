@@ -10,6 +10,7 @@ use std::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use super::capture::FrameBytes;
 use super::targets::{self, LocalTarget, Target};
 use crate::island::screen;
 
@@ -58,7 +59,7 @@ struct Frame {
     width: u32,
     height: u32,
     scale: f64,
-    rgba: Arc<Vec<u8>>,
+    rgba: Arc<FrameBytes>,
 }
 
 struct Session {
@@ -511,7 +512,13 @@ pub(super) fn add_targets(id: u64, more: Vec<Target>) -> Option<Vec<String>> {
     Some(session.frames.iter().map(|frame| frame.label.clone()).collect())
 }
 
-pub(crate) fn frame_with_meta(label: &str) -> Option<(u64, u32, u32, Arc<Vec<u8>>)> {
+pub(super) const FRAME_PART_BYTES: usize = 8 << 20;
+
+pub(super) fn frame_part(rgba: &[u8], part: usize) -> Vec<u8> {
+    rgba.chunks(FRAME_PART_BYTES).nth(part).map(<[u8]>::to_vec).unwrap_or_default()
+}
+
+pub(crate) fn frame_with_meta(label: &str) -> Option<(u64, u32, u32, Arc<FrameBytes>)> {
     let guard = session();
     let session = guard.as_ref()?;
     let frame = session.frames.iter().find(|frame| frame.label == label && !frame.rgba.is_empty())?;

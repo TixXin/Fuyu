@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,11 +196,19 @@ function buildTypes(typesDir) {
     }
   }
 
+  const uiDtsDest = join(typesDir, "internal", "plugin-base", "client", "ui.d.mts");
+  let uiDtsText = readFileSync(join(UI_KIT, "ui.d.mts"), "utf8");
+  for (const [specifier, targetRel] of Object.entries(TYPE_PACKAGE_TARGETS)) {
+    const replacement = relativeImport(uiDtsDest, join(typesDir, targetRel));
+    uiDtsText = uiDtsText.replaceAll(`"${specifier}"`, `"${replacement}"`).replaceAll(`'${specifier}'`, `'${replacement}'`);
+  }
+  writeText(uiDtsDest, uiDtsText);
+
   writeText(join(typesDir, "index.d.mts"), 'export * from "./internal/plugin-base/index.mjs";\nexport * from "./internal/plugin-cli/index.mjs";\n');
   writeText(join(typesDir, "services.d.mts"), 'export * from "./internal/plugin-services/index.mjs";\n');
   writeText(join(typesDir, "eslint.d.mts"), 'export { default } from "./internal/plugin-cli/eslint/index.mjs";\nexport * from "./internal/plugin-cli/eslint/index.mjs";\n');
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
-  copyFileSync(join(UI_KIT, "ui.d.mts"), join(typesDir, "ui.d.mts"));
+  writeText(join(typesDir, "ui.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/client/ui.mjs";\n');
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
   writeText(join(typesDir, "testing.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/testing/index.mjs";\n');
 
@@ -239,7 +247,12 @@ function fuyuPluginManifest(version) {
   };
 }
 
-function createFuyuPluginManifest(version) {
+function createPluginTemplates() {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "packages", "create-plugin", "package.json"), "utf8"));
+  return (Array.isArray(pkg.files) ? pkg.files : []).filter((entry) => entry === "template" || entry.startsWith("template-"));
+}
+
+function createFuyuPluginManifest(version, templates) {
   return {
     name: "create-fuyu-plugin",
     version,
@@ -252,7 +265,7 @@ function createFuyuPluginManifest(version) {
     engines: { node: ">=22.15" },
     bin: { "create-fuyu-plugin": "bin/create-fuyu-plugin.mjs" },
     exports: { ".": { default: "./dist/index.mjs" }, "./package.json": "./package.json" },
-    files: ["bin", "dist", "template", "template-desktop-widget", "README.md", "LICENSE"],
+    files: ["bin", "dist", ...templates, "README.md", "LICENSE"],
   };
 }
 
@@ -334,11 +347,13 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   verifyRuntimeUrls(join(fuyuDir, "dist"));
   buildTypes(join(fuyuDir, "types"));
 
-  writeText(join(createDir, "package.json"), `${JSON.stringify(createFuyuPluginManifest(version), null, 2)}\n`);
+  const createTemplates = createPluginTemplates();
+  writeText(join(createDir, "package.json"), `${JSON.stringify(createFuyuPluginManifest(version, createTemplates), null, 2)}\n`);
   writeText(join(createDir, "LICENSE"), MIT_LICENSE);
   writeText(join(createDir, "README.md"), CREATE_FUYU_PLUGIN_README);
-  cpSync(join(ROOT, "packages", "create-plugin", "template"), join(createDir, "template"), { recursive: true });
-  cpSync(join(ROOT, "packages", "create-plugin", "template-desktop-widget"), join(createDir, "template-desktop-widget"), { recursive: true });
+  for (const template of createTemplates) {
+    cpSync(join(ROOT, "packages", "create-plugin", template), join(createDir, template), { recursive: true });
+  }
 
   const createBin = join(createDir, "bin", "create-fuyu-plugin.mjs");
   writeText(

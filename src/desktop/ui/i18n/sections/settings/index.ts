@@ -2,6 +2,7 @@ import type { SettingsFileShelfText } from "./fileShelf";
 import type { SettingsScreenshotText } from "./screenshot";
 import type { SettingsModulesText } from "./modules";
 import type { SettingsOverviewText } from "./overview";
+import type { SettingsChangedText } from "./changed";
 import type { SettingsMessageSourcesText } from "./messageSources";
 import type { SettingsIntegrationHealthText } from "./integrationHealth";
 import type { SettingsCollapsedItemsText } from "./collapsedItems";
@@ -13,6 +14,7 @@ import type { SettingsDevBuildText } from "./devBuild";
 import type { SettingsLocalApiText } from "./localApi";
 import type { SettingsActionsText } from "./actions";
 import type { SettingsPluginHostText } from "./pluginHost";
+import type { SettingsPluginSurfaceText } from "./pluginSurface";
 import type { SettingsCategoriesText } from "./categories";
 import type { SettingsBehaviorText } from "./behavior";
 import type { SettingsTranslationText } from "./translation";
@@ -52,11 +54,13 @@ import type { SettingsPluginsText } from "./plugins";
 import type { SettingsSoundsText } from "./sounds";
 import type { SettingsVersionHistoryText } from "./versionHistory";
 import type { SettingsIslandFirstText } from "./islandFirst";
+import type { SettingsNoticeCenterText } from "./noticeCenter";
 import * as fileShelf from "./fileShelf.ts";
 import * as screenshot from "./screenshot.ts";
 import * as plugins from "./plugins.ts";
 import * as modules from "./modules.ts";
 import * as overview from "./overview.ts";
+import * as changed from "./changed.ts";
 import * as messageSources from "./messageSources.ts";
 import * as integrationHealth from "./integrationHealth.ts";
 import * as collapsedItems from "./collapsedItems.ts";
@@ -68,6 +72,7 @@ import * as devBuild from "./devBuild.ts";
 import * as localApi from "./localApi.ts";
 import * as actions from "./actions.ts";
 import * as pluginHost from "./pluginHost.ts";
+import * as pluginSurface from "./pluginSurface.ts";
 import * as categories from "./categories.ts";
 import * as behavior from "./behavior.ts";
 import * as translation from "./translation.ts";
@@ -106,6 +111,7 @@ import * as save from "./save.ts";
 import * as sounds from "./sounds.ts";
 import * as versionHistory from "./versionHistory.ts";
 import * as islandFirst from "./islandFirst.ts";
+import * as noticeCenter from "./noticeCenter.ts";
 
 export type SettingsText = {
   fileShelf: SettingsFileShelfText;
@@ -118,11 +124,13 @@ export type SettingsText = {
 
   modules: SettingsModulesText;
   overview: SettingsOverviewText;
+  changed: SettingsChangedText;
   title: string;
   resetAppearance: SettingsResetAppearanceText;
   windowControls: SettingsWindowControlsText;
   devBuild: SettingsDevBuildText;
   pluginHost: SettingsPluginHostText;
+  pluginSurface: SettingsPluginSurfaceText;
 
   categories: SettingsCategoriesText;
 
@@ -183,6 +191,7 @@ export type SettingsText = {
   sounds: SettingsSoundsText;
   versionHistory: SettingsVersionHistoryText;
   islandFirst: SettingsIslandFirstText;
+  noticeCenter: SettingsNoticeCenterText;
 };
 
 export const zhCN: SettingsText = {
@@ -196,11 +205,13 @@ export const zhCN: SettingsText = {
 
   modules: modules.zhCN,
   overview: overview.zhCN,
+  changed: changed.zhCN,
   title: "设置",
   resetAppearance: resetAppearance.zhCN,
   windowControls: windowControls.zhCN,
   devBuild: devBuild.zhCN,
   pluginHost: pluginHost.zhCN,
+  pluginSurface: pluginSurface.zhCN,
 
   categories: categories.zhCN,
 
@@ -261,6 +272,7 @@ export const zhCN: SettingsText = {
   sounds: sounds.zhCN,
   versionHistory: versionHistory.zhCN,
   islandFirst: islandFirst.zhCN,
+  noticeCenter: noticeCenter.zhCN,
 };
 
 export const en: SettingsText = {
@@ -274,11 +286,13 @@ export const en: SettingsText = {
 
   modules: modules.en,
   overview: overview.en,
+  changed: changed.en,
   title: "Settings",
   resetAppearance: resetAppearance.en,
   windowControls: windowControls.en,
   devBuild: devBuild.en,
   pluginHost: pluginHost.en,
+  pluginSurface: pluginSurface.en,
 
   categories: categories.en,
 
@@ -339,4 +353,5 @@ export const en: SettingsText = {
   sounds: sounds.en,
   versionHistory: versionHistory.en,
   islandFirst: islandFirst.en,
+  noticeCenter: noticeCenter.en,
 };

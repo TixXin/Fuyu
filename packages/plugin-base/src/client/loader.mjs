@@ -1,5 +1,6 @@
 import { Context, Service } from "cordis";
 import { HostBridge } from "./bridge.mjs";
+import { tagPluginError } from "./connection.mjs";
 import { createDevLog } from "./dev-log.mjs";
 import { APP_CLIENT_SERVICES } from "../app/client.mjs";
 import { PluginLocale } from "./locale-service.mjs";
@@ -13,7 +14,21 @@ class PluginServices extends Service {
   }
 
   get(definition) {
-    return this.proxy.get(definition);
+    const client = this.proxy.get(definition);
+    const plugin = this.ctx.fiber.name;
+    if (!plugin || !client || typeof client !== "object") return client;
+    const wrapped = {};
+    for (const [key, value] of Object.entries(client)) {
+      if (key === "on" || typeof value !== "function") {
+        wrapped[key] = value;
+      } else {
+        wrapped[key] = (...args) =>
+          Promise.resolve(value(...args)).catch((error) => {
+            throw tagPluginError(error, plugin);
+          });
+      }
+    }
+    return Object.freeze(wrapped);
   }
 
   list() {
@@ -30,7 +45,7 @@ class PluginServices extends Service {
 }
 
 export function createLoader(options) {
-  const { registry, base, bridge, connectPlugin = null, locale = null, appServices = APP_CLIENT_SERVICES, importModule = (url) => import(/* @vite-ignore */ url), checkFile = defaultCheck, onStatus, sendDevLog = null } = options;
+  const { registry, base, bridge, connectPlugin = null, locale = null, appServices = APP_CLIENT_SERVICES, importModule = (url) => import(/* @vite-ignore */ url), checkFile = defaultCheck, loadStyle = defaultLoadStyle, documentObject = globalThis.document ?? null, onStatus, sendDevLog = null } = options;
   const devLog = sendDevLog ? createDevLog({ base, send: sendDevLog }) : null;
   globalThis.__FUYU_CSS_SCOPE__ = 1;
   const appNames = appServices.map((entry) => entry.name);
@@ -106,14 +121,34 @@ export function createLoader(options) {
     };
   }
 
+  async function syncStyle(record, entry) {
+    if (!entry.stylePath) {
+      record.styleEl?.remove?.();
+      record.styleEl = null;
+      return;
+    }
+    const url = `${base}/${entry.stylePath}?v=${encodeURIComponent(entry.styleVersion ?? entry.version)}`;
+    const css = await loadStyle(url);
+    if (loaded.get(entry.id) !== record) return;
+    if (!documentObject?.head) return;
+    if (!record.styleEl) {
+      const style = documentObject.createElement("style");
+      if (style.dataset) style.dataset.fuyuPlugin = entry.plugin;
+      documentObject.head.append(style);
+      record.styleEl = style;
+    }
+    record.styleEl.textContent = css;
+  }
+
   async function load(entry) {
     const url = `${base}/${entry.path}?v=${encodeURIComponent(entry.version)}`;
     report(entry.id, { plugin: entry.plugin, state: "loading" });
     let mounted = null;
+    const record = loaded.get(entry.id);
     devLog?.track(entry);
     try {
       await checkFile(url);
-      const module = await importModule(url);
+      const [module] = await Promise.all([importModule(url), entry.stylePath && record ? syncStyle(record, entry) : null]);
       const plugin = module.default ?? module;
       const apply = typeof plugin === "function" ? plugin : plugin?.apply;
       if (typeof apply !== "function") throw new Error(`${entry.path} does not export a plugin (a function, or an object with apply)`);
@@ -124,10 +159,17 @@ export function createLoader(options) {
         return;
       }
       const fiber = mounted.host.plugin({ name: entry.plugin, inject: mounted.inject, apply: (ctx) => apply(ctx) });
-      loaded.set(entry.id, { entry, fiber, close: mounted.close });
+      if (record) {
+        record.fiber = fiber;
+        record.close = mounted.close;
+      } else {
+        loaded.set(entry.id, { entry, fiber, close: mounted.close, styleEl: null });
+      }
       await fiber;
       report(entry.id, { plugin: entry.plugin, state: "running" });
     } catch (error) {
+      record?.styleEl?.remove?.();
+      if (record) record.styleEl = null;
       await mounted?.close?.();
       devLog?.report(entry, { level: "error", source: "load", text: `${entry.path} did not load: ${error?.stack ?? error}` });
       report(entry.id, { plugin: entry.plugin, state: "failed", error: String(error?.message ?? error) });
@@ -139,6 +181,7 @@ export function createLoader(options) {
     loaded.delete(id);
     status.delete(id);
     onStatus?.(new Map(status));
+    current?.styleEl?.remove?.();
     await current?.fiber?.dispose();
     await current?.close?.();
     devLog?.untrack(id);
@@ -151,14 +194,24 @@ export function createLoader(options) {
       for (const [id, current] of loaded) {
         const next = wanted.get(id);
         const sameExp = JSON.stringify(next?.experimental ?? []) === JSON.stringify(current.entry.experimental ?? []);
-        if (!next || next.version !== current.entry.version || next.path !== current.entry.path || next.token !== current.entry.token || !sameExp) tasks.push(unload(id));
+        const samePerms = JSON.stringify(next?.permissions ?? []) === JSON.stringify(current.entry.permissions ?? []);
+        if (!next || next.version !== current.entry.version || next.path !== current.entry.path || next.token !== current.entry.token || !sameExp || !samePerms) {
+          tasks.push(unload(id));
+        } else if (next.stylePath !== current.entry.stylePath || next.styleVersion !== current.entry.styleVersion) {
+          current.entry = next;
+          tasks.push(
+            syncStyle(current, next).catch((error) => {
+              devLog?.report(next, { level: "error", source: "load", text: `${next.stylePath} did not load: ${error?.stack ?? error}` });
+            }),
+          );
+        }
       }
       await Promise.all(tasks);
       await Promise.all(
         [...wanted.values()]
           .filter((entry) => !loaded.has(entry.id))
           .map((entry) => {
-            loaded.set(entry.id, { entry, fiber: null, close: null });
+            loaded.set(entry.id, { entry, fiber: null, close: null, styleEl: null });
             return load(entry);
           }),
       );
@@ -166,6 +219,12 @@ export function createLoader(options) {
     status: () => new Map(status),
     stop: () => Promise.all([...loaded.keys()].map(unload)),
   };
+}
+
+async function defaultLoadStyle(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`the stylesheet cannot be loaded (${response.status}): ${url}`);
+  return response.text();
 }
 
 async function defaultCheck(url) {

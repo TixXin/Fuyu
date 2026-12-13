@@ -6,7 +6,63 @@
 
 > 2026-12-06 补充：.NET 重写、Linux 与 C# + Swift 两套代码的调研见 [dotnet-rewrite-cross-platform.md](dotnet-rewrite-cross-platform.md)。
 
-## 结论
+> 2026-12-12 补充：GPUI 独立发布后重新评估要不要加一个 GPUI 外壳，见 [gpui-desktop.md](gpui-desktop.md)。
+
+## 2026-12-12 更新：完全重写的话，哪些框架又省内存又能做插件
+
+> 问题：如果完全重写，用跨平台框架、不用浏览器画界面、内存明显低于 Tauri + WebView，同时能做插件系统，有哪些可选。范围：各框架仓库和文档、两份同条件内存对比、Wox / Vicinae / Noctalia 的插件文档。**没有自己实测。** star 和版本为当天查询。
+
+### 结论
+
+- **插件要能自由画界面：选 Qt 6 + QML。** 它是唯一既跨平台、又能在运行时加载插件界面、还有大量岛类先例的方案。
+- **插件能接受「用浮屿给的组件拼界面」：选 Rust 内核 + Node 插件宿主 + Rust 原生界面**，界面框架先试 GPUI（原先写的是 Slint，同日补查后改，理由见 [GPUI 和 Slint 对比](gpui-vs-slint.md)）。现有 Rust 内核和插件后台代码保留得最多。
+- **最接近的现成产品是 Wox**（27,787 star，Windows / macOS / Linux）：2.4.0 把 Flutter 界面换成自己写的原生界面，插件仍跑在 Node 和 Python 宿主里，自述日常约 150 MB。
+- 这不改变[现在先不重写的建议](gpui-desktop.md)。
+
+### 内存：两份对比结果差很多
+
+| 来源 | 测法 | 结果 |
+|---|---|---|
+| [15 个框架的对比](https://zenn.dev/mizugeeks/articles/1019cf2353d343?locale=en)（2026-08） | 同一个应用，依次切换 5 个较重的页面，取物理内存峰值，含辅助进程。只测了 macOS（M1），代码由 AI 写 | Slint 130、egui 157、Qt 169、iced 177、Flutter 216、Avalonia 412、Compose 612、Electron 644、**Tauri 687 MB** |
+| [QuickGUI 的对比](https://quickgui.dev/)（框架作者自己测） | 同一个 1,000 条列表的应用，闲置，含辅助进程。只测了 macOS | GPUI 78、**Tauri 102**、Electron 136 MB |
+
+- 页面越重、开得越久，浏览器方案差得越多；小应用闲置时在 Mac 上只差二三十 MB。
+- **两份都没测 Windows**，而浮屿的内存问题主要在 Windows。
+- Windows 上显卡驱动影响很大：[Rune](https://github.com/anomalyco/rune) 自测一个空窗口，Intel 核显 22 MB，RTX 3080 Ti 70 MB，改用处理器画约 10 MB。
+- 浮屿的 Node 插件宿主（65–80 MB）在任何方案里都还在，除非插件改用别的运行时。
+
+### 候选
+
+| 方案 | 内存（上面第一份对比） | 插件怎么做 | 先例 | 主要问题 |
+|---|---|---|---|---|
+| **Qt 6 + QML** | 169 MB | QML 文件可在运行时加载，插件能自由画界面；也可以像 Vicinae 那样用 Node + React 描述 | [Vicinae](https://github.com/vicinaehq/vicinae)（10,891 star，三平台，Windows 版 2026-09 转正）；Linux 上的 Quickshell 岛 | 界面和插件界面全部重写；QML 里不能用 npm 包；LGPL 要动态链接；内核用 Rust 还要加一层绑定 |
+| **Rust + [Slint](https://github.com/slint-ui/slint)** | 130 MB，最低 | 官方解释器可在运行时加载 `.slint` 界面；或 Node 输出描述 | 几个很小的 Rust 岛，如 [Lumen](https://github.com/Risuleia/Lumen) | 1.x 稳定版（1.19.1），但复杂动画和富文本弱；插件界面嵌进主界面没验证过 |
+| **Rust + GPUI** | 没进这份对比 | Node 输出描述；或 gpui-shell | 见 [gpui-desktop.md](gpui-desktop.md) | 1.0 之前；不抢焦点、穿透要自己补 |
+| **Rust + Rune** | 没进这份对比 | 没有自带，要自己做。openNook 2.0 在上面做了 JavaScript 插件 | [openNook](https://github.com/prodBirdy/openNook)（18 star，刘海岛） | 自带不抢焦点的置顶浮层、托盘、快捷键，最对口；但还没发过正式版，不接受外部代码 |
+| **Avalonia（C#）** | 412 MB | .NET 程序集加 XAML，插件能自由画界面 | ClassIsland（2,978 star） | 内存优势小；Rust 内核要重写或做绑定；[.NET 调研](dotnet-rewrite-cross-platform.md)已经不建议 |
+
+不推荐：
+
+- **Flutter**（216 MB）：正式版不能在运行时加载新界面；Wox 就是从它换走的。
+- **Compose**（612 MB）：内存不比 Tauri 低多少。
+- **egui / iced**：内存低，但没有现成的插件界面方案，复杂界面吃力。
+- **[Valdi](https://github.com/Snapchat/Valdi)**：官方标的平台是 iOS、Android 和 macOS，没有 Windows。
+- **[Vercel Native SDK](https://github.com/vercel-labs/native)**：界面编译进程序，没查到插件机制。
+- **[QuickGUI](https://github.com/egoist/quickgui)**：0.1.x，Windows 还在做。
+
+### 插件系统的三种做法
+
+| 做法 | 谁在用 | 插件自由度 | 内存代价 |
+|---|---|---|---|
+| 运行时加载界面文件 | Quickshell（QML） | 高 | 低 |
+| 脚本描述界面，宿主来画 | Vicinae（React）、[Noctalia](https://github.com/noctalia-dev/noctalia)（Luau 脚本，12,662 star，只有 Linux） | 中，限于宿主给的组件 | 用 Node 高，用 Luau 或 QuickJS 低 |
+| 上一种，加网页预览兜底 | Wox（自带的 WoxView 组件，另有 webview 预览类型） | 高 | 平时低，打开网页时涨 |
+
+### 重写前先测
+
+用 Qt 和 GPUI 各做一个小样：同样的岛、一个列表页、一个插件，在 Windows 上和 Tauri 版同条件比内存。再测不抢焦点、穿透和中文输入。
+
+## 2026-11-14 的结论
 
 - **没有哪个框架能同时做到全部要求**：运行时加载 JS 插件、插件能改任何界面、常驻后台的插件宿主、悬浮岛窗口、顺手的系统接口、低内存、两个系统都成熟。每条路都要放弃至少一样。
 - **真正可选的只有四条路**，按建议程度排：

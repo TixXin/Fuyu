@@ -137,3 +137,91 @@ test("slot items carry the permissions the host gave the window code, and a plug
   assert.deepEqual(items, { pin: ["desktop:bounds"], plain: [] });
   await loader.stop();
 });
+
+test("CSS-only updates hot-swap the plugin style element in place without unloading or re-importing the module", async () => {
+  const registry = createSlots({ "island.page/v1": {} });
+  let mounts = 0;
+  let unmounts = 0;
+  const table = {
+    "dev/@ann/styled/dist/island.js": {
+      default: (ctx) => {
+        mounts += 1;
+        ctx.effect(() => () => {
+          unmounts += 1;
+        });
+        ctx.slots.add("island.page/v1", { id: "styled", component: View });
+      },
+    },
+  };
+  const styles = new Map([
+    ["fuyu-plugin://localhost/dev/@ann/styled/dist/island.css?v=css-1", ".a { color: blue; }"],
+    ["fuyu-plugin://localhost/dev/@ann/styled/dist/island.css?v=css-2", ".a { color: green; }"],
+  ]);
+  const headChildren = [];
+  const documentObject = {
+    head: {
+      append(node) {
+        headChildren.push(node);
+      },
+    },
+    createElement(tag) {
+      const node = {
+        tag,
+        dataset: {},
+        textContent: "",
+        remove() {
+          const at = headChildren.indexOf(node);
+          if (at >= 0) headChildren.splice(at, 1);
+        },
+      };
+      return node;
+    },
+  };
+  const modules = fakeModules(table);
+  const loader = createLoader({
+    registry,
+    base: "fuyu-plugin://localhost",
+    ...modules,
+    documentObject,
+    loadStyle: async (url) => {
+      if (!styles.has(url)) throw new Error(`missing style ${url}`);
+      return styles.get(url);
+    },
+  });
+  const baseEntry = {
+    id: "@ann/styled#island",
+    plugin: "@ann/styled",
+    window: "island",
+    path: "dev/@ann/styled/dist/island.js",
+    version: "js-1",
+    stylePath: "dev/@ann/styled/dist/island.css",
+    styleVersion: "css-1",
+  };
+
+  await loader.sync([baseEntry]);
+  assert.equal(mounts, 1);
+  assert.equal(unmounts, 0);
+  assert.equal(headChildren.length, 1);
+  const styleNode = headChildren[0];
+  assert.equal(styleNode.dataset.fuyuPlugin, "@ann/styled");
+  assert.equal(styleNode.textContent, ".a { color: blue; }");
+
+  await loader.sync([{ ...baseEntry, styleVersion: "css-2" }]);
+  assert.equal(mounts, 1, "CSS-only update does not re-apply the plugin");
+  assert.equal(unmounts, 0, "CSS-only update does not dispose the fiber or unmount the React tree");
+  assert.equal(modules.imported.length, 1, "CSS-only update does not re-import the JS module");
+  assert.equal(headChildren.length, 1);
+  assert.equal(headChildren[0], styleNode, "the existing <style> element is updated in place");
+  assert.equal(styleNode.textContent, ".a { color: green; }");
+
+  await loader.sync([{ ...baseEntry, stylePath: undefined, styleVersion: undefined }]);
+  assert.equal(mounts, 1);
+  assert.equal(unmounts, 0);
+  assert.equal(headChildren.length, 0, "removing stylePath drops the <style> element without unmounting");
+
+  await loader.sync([baseEntry]);
+  assert.equal(headChildren.length, 1);
+  await loader.stop();
+  assert.equal(headChildren.length, 0, "unloading cleans up the <style> element");
+  assert.equal(unmounts, 1);
+});

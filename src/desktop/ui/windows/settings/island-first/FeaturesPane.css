@@ -10,7 +10,7 @@
 .isf-features [data-feature="shelf"] { --feature-tone: #3cc8c8; }
 .isf-features [data-feature="screenshot"] { --feature-tone: #a98bff; }
 .isf-features [data-feature="voiceInput"] { --feature-tone: #4fd1c5; }
-.isf-features [data-feature="behaviorAlerts"] { --feature-tone: #f78c6c; }
+.isf-features [data-feature="timer"] { --feature-tone: #f78c6c; }
 .isf-features [data-feature="agents"] { --feature-tone: #ff9f43; }
 .isf-features [data-feature="messages"] { --feature-tone: #6fd26b; }
 

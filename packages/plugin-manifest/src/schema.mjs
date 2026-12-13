@@ -1,6 +1,6 @@
 import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
-import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -50,6 +50,16 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
             mode: { enum: ["run", "view"], description: "view: Enter in the quick panel opens the view the host code gives with ctx.commands.view instead of running the command" },
             fallback: { type: "boolean", description: "List this command at the bottom of the quick panel when nothing else matches, with what the user typed (at most 2 per plugin)" },
             keywords: { ...list({ type: "string", minLength: 1 }), maxItems: 16, description: "More words the quick panel matches this command by" },
+            focusIsland: { type: "boolean", description: "Reveal and focus the island window when this command's global keybinding fires" },
+            captureSelection: { type: "boolean", description: "Capture the foreground app's selected text when this command's global keybinding fires; requires selection:read in fuyu.permissions" },
+            when: {
+              type: "object",
+              description: "Conditions under which this command's global keybinding fires",
+              properties: {
+                app: { ...list(text), minItems: 1, maxItems: MAX_COMMAND_WHEN_APPS, description: "Foreground application or process names (case-insensitive) where this keybinding is active" },
+              },
+              additionalProperties: false,
+            },
           },
         },
       },

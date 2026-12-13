@@ -27,6 +27,7 @@ export type PluginInstallConfirmation = {
   provides: string[];
   replaces: string[];
   slots: string[];
+  binaries?: string[];
   trustChange?: MarketTrustChange;
   requiredPlugins?: string[];
   /** Set when the plugin comes from a team source; `unreviewed` is then always `true`. */
@@ -390,9 +391,9 @@ export type MarketMethods = {
   details(params: { name: string; locale?: string }): MarketPluginDetails;
   media(params: { url: string }): MarketMedia;
   inspectPackage(params: { base64: string }): MarketInspectedPackage;
-  installMarket(params: { name: string; version?: string; source?: string }): MarketInstallResult;
+  installMarket(params: { name: string; version?: string; source?: string; trusted?: boolean }): MarketInstallResult;
   installBundle(params: { id: string }): MarketBundleInstallResult;
-  installFile(params: { base64: string; expectedSha256?: string }): MarketInstallResult;
+  installFile(params: { base64: string; expectedSha256?: string; trusted?: boolean }): MarketInstallResult;
   setManualAllowed(params: { allowed: boolean }): { manualAllowed: boolean };
   setEnabled(params: { id: string; enabled: boolean }): { id: string; enabled: boolean };
   uninstall(params: { id: string; removeData?: boolean }): { id: string; removed: true };

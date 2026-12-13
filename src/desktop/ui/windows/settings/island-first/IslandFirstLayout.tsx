@@ -26,7 +26,7 @@ import "./IslandFirstLayout.css";
 
 const NOTHING: ReadonlySet<SettingsCategory> = new Set();
 
-export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, entering, motion, settings, switches, available, layoutSwitch, children, onCategoryChange, onSettingsChange }: {
+export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, entering, motion, settings, switches, available, layoutSwitch, found, children, onCategoryChange, onRowOpen, onSettingsChange }: {
   category: SettingsCategory;
   hidden: ReadonlySet<SettingsCategory>;
   whatsNew?: SettingsWhatsNewView;
@@ -37,25 +37,27 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
   switches: FeatureSwitches;
   available: (page: SettingsCategory) => boolean;
   layoutSwitch: ReactNode;
+  found: FoundRow | null;
   children: ReactNode;
   onCategoryChange: (category: SettingsCategory) => void;
+  onRowOpen: (page: SettingsCategory, title: string) => void;
   onSettingsChange: (patch: Partial<IslandSettings>) => void;
 }) {
   const s = useTranslation().settings;
   const text = s.islandFirst;
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const skipSwitch = useSettingsPageSwitch(category, root, panel, motion);
-  const [found, setFound] = useState<FoundRow | null>(null);
+  useSettingsPageSwitch(category, root, panel, motion, found);
   useFoundRow(found, category, panel);
   const [overviewAt, setOverviewAt] = useState<SettingsCategory | null>(null);
   const featuresOverview = overviewAt === category;
   const last = useRef<Partial<Record<TopTab, SettingsCategory>>>({});
-  const page = parentOf(category) ?? category;
+  const parent = pagesOf(tabOf(category)).includes(category) ? null : parentOf(category);
+  const page = parent ?? category;
   const tab: TopTab = featuresOverview ? "features" : tabOf(page);
   useEffect(() => {
-    last.current[tabOf(parentOf(category) ?? category)] = category;
-  }, [category]);
+    last.current[tabOf(page)] = category;
+  }, [category, page]);
 
   const unread = whatsNew?.unreadPages ?? NOTHING;
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((item) => unread.has(item));
@@ -76,8 +78,7 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
     if (target) go(target);
   };
   const firstUnread = TOP_TABS.flatMap((item) => pagesOf(item)).find((item) => unread.has(item) && available(item));
-  const child = parentOf(category);
-  const back = child ? { label: pageTitle(s.categories, child), title: s.categories.backTo(pageTitle(s.categories, child)), onBack: () => go(child) } : undefined;
+  const back = parent ? { label: pageTitle(s.categories, parent), title: s.categories.backTo(pageTitle(s.categories, parent)), onBack: () => go(parent) } : undefined;
   const tabsFor = (pages: readonly SettingsCategory[], label: string) => (
     <PageTabs tabs={pages.filter(available).map((item) => ({ id: item, label: pageTitle(s.categories, item) }))} active={page} label={label} unread={unread} onChange={go} />
   );
@@ -160,9 +161,8 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
           <SearchBox
             available={available}
             onOpen={(next, title) => {
-              skipSwitch();
-              go(next);
-              setFound({ page: next, title, at: Date.now() });
+              setOverviewAt(null);
+              onRowOpen(next, title);
             }}
           />
           {layoutSwitch}

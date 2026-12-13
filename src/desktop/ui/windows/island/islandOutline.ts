@@ -1,3 +1,5 @@
+import type { IslandCornerShape } from "../../lib/settings/types";
+
 export type OutlineEdge = "top" | "bottom" | "left" | "right";
 
 type Point = readonly [string, string];
@@ -7,6 +9,12 @@ type Segment =
   | { kind: "curve"; to: Point; c1: Point; c2: Point };
 
 type Corners = { near: string; far: string };
+
+const squircleCorners = typeof CSS !== "undefined" && CSS.supports("corner-shape", "squircle");
+
+export function drawnCornerShape(shape: IslandCornerShape): IslandCornerShape {
+  return squircleCorners ? shape : "round";
+}
 
 const FILLET = "var(--island-top-fillet)";
 const K = "var(--island-corner-k, 0.5523)";

@@ -2,13 +2,14 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { until } from "../shared/pollUntil";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
+import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
-import { entryOf, settingsCategoryFor, sidebarItemOf, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
+import { featureOf, settingsCategories, settingsCategoryFor, sidebarItemOf, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { checkAboutPlugins } from "./settings-about-plugins";
 import { checkAboutHelp } from "./settings-about-help";
@@ -96,8 +97,7 @@ const type = async (input: HTMLInputElement, value: string) => {
 const texts = (selector: string) => [...document.querySelectorAll(selector)].map((found) => found.textContent ?? "").join("|");
 const settingRow = (title: string) => [...document.querySelectorAll<HTMLElement>(".settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === title);
 const openPage = async (category: SettingsCategory) => {
-  await click(`.settings-sidebar__item[data-category='${sidebarItemOf(category)}']`);
-  if (entryOf(category)) await click(`.settings-tabs__tab[data-tab='${category}']`);
+  await unfoldSettingsSidebar(); for (const step of settingsPageSteps(category)) await until(() => document.querySelector(step), 8000).then(() => click(step));
   await until(() => document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section, .plugin-page"), 8000);
 };
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map(item => item.dataset.category!);
@@ -110,11 +110,11 @@ if (query.has("matrix")) {
 } else if (!automated) {
   mount();
   const page = settingsCategoryFor(query.get("page") ?? "");
+  const steps = page ? settingsPageSteps(page) : [];
   const openRequestedPage = () => {
-    const item = document.querySelector<HTMLButtonElement>(`.settings-sidebar__item[data-category='${sidebarItemOf(page!)}']`);
-    if (!item) { setTimeout(openRequestedPage, 20); return; }
-    item.click();
-    if (entryOf(page!)) setTimeout(() => document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${page}']`)?.click(), 20);
+    const step = document.querySelector<HTMLButtonElement>(steps[0]);
+    if (step) { steps.shift(); step.click(); }
+    if (steps.length > 0) setTimeout(openRequestedPage, 20);
   };
   if (page) openRequestedPage();
 } else {
@@ -123,14 +123,14 @@ if (query.has("matrix")) {
     await unfoldSettingsSidebar();
     check(categories().length > 0, "The sidebar lists the settings pages");
 
-    const pages = [...categories(), "generalData", "generalSync", "theme", "themeStyle", "appearance", "behaviorTuck", "shortcutsIsland", "shortcutsReference", "todosReminders", "todosArchive", "musicLyrics", "musicLyricsStyle", "clipboardHistory", "clipboardSnippets", "timerAlerts", "behaviorAlerts", "messagesIm", "agentConnect", "agentApprovals", "agentAppearance", "agentSessions", "agentRings", "agentAlerts", "sounds", "agentPush", "agentRemote"];
+    const pages = settingsCategories().filter((page) => !["screenshot", "voiceInput"].includes(featureOf(page) ?? ""));
     for (const category of pages) {
       await openPage(category as SettingsCategory);
       const item = element(`.settings-sidebar__item[data-category='${sidebarItemOf(category as SettingsCategory)}']`);
       const panel = element(".editor-panel");
-      check(item.getAttribute("aria-current") === "page" && (!entryOf(category as SettingsCategory) || element(".settings-tabs__tab--active").dataset.tab === category),
-        `${category}: the sidebar marks the open page, and its tab is selected`);
-      check(element(".settings-page__title").textContent === item.textContent, `${category}: the page title matches the sidebar`);
+      check(item.getAttribute("aria-current") === "page" && openSettingsPageId() === category,
+        `${category}: the sidebar marks the entry the open page belongs to`);
+      check((document.querySelector(".settings-page__crumb-back") ?? element(".settings-page__title")).textContent === item.textContent, `${category}: the page title, or the way back, matches the sidebar`);
       check(panel.querySelector(".settings-group, .settings-section, .plugin-page"), `${category}: the page has content`);
       check(panel.scrollWidth <= panel.clientWidth, `${category}: nothing overflows horizontally`);
     }
@@ -145,7 +145,7 @@ if (query.has("matrix")) {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     check(commandKeybindingCalls.length === 1 && commandKeybindingCalls[0].plugin === "dev.example.todo-sync" && commandKeybindingCalls[0].command === "sync-now" && commandKeybindingCalls[0].keybinding === "",
       "Turning a plugin shortcut off saves an empty shortcut for that command");
-    const islandShortcutGroup = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "岛屿");
+    const islandShortcutGroup = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "岛");
     const islandShortcutLabels = [...(islandShortcutGroup?.querySelectorAll(".shortcut-control__meta > span") ?? [])].map((span) => span.textContent ?? "").join("|");
     check(islandShortcutLabels === "展开 / 收起面板|切换岛的上下层", "Settings > Shortcuts lists both expand/collapse panel and island layer shortcuts under Island");
     const finder = element<HTMLButtonElement>("button[aria-label='按键查询']");
@@ -154,7 +154,7 @@ if (query.has("matrix")) {
     check(element(".shortcut-finder__result").textContent?.startsWith("Ctrl+Alt+T 已用于「翻译选中文字」（翻译）"), "The key finder names the shortcut that uses the pressed keys and its page");
     await act(async () => { element<HTMLButtonElement>(".shortcut-finder__result .settings-link-button").click(); });
     const translationRows = texts(".settings-group__card > .shortcut-row .shortcut-control__meta span");
-    check(element(".settings-page__title").textContent === "翻译" && translationRows === "打开快捷翻译|翻译选中文字",
+    check(element(".settings-page__title").textContent === "翻译与语音" && translationRows === "打开快捷翻译|翻译选中文字",
       "Its link opens the Translation page, where the same shortcuts are recorded in place");
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-group__header .settings-link-button")].find((link) => link.textContent === "全部快捷键 ›")?.click(); });
     check(element(".settings-page__title").textContent === "快捷键", "A feature page's shortcut group links back to all shortcuts");
@@ -170,22 +170,22 @@ if (query.has("matrix")) {
     await act(async () => { appleSwitch()!.click(); await new Promise((resolve) => setTimeout(resolve, 20)); });
     check(Boolean(settingRow("Apple Music 令牌")?.textContent?.includes("还没有保存令牌")) && (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { lyricsAppleMusic?: boolean }).lyricsAppleMusic === true,
       "Turning Apple Music lyrics on saves it and shows the token row, saying no token is saved and how to get one");
-    await act(async () => { appleSwitch()!.click(); });
-    await openPage("shortcutsReference"); check(document.querySelectorAll(".shortcut-sheet .settings-group").length >= 2, "Shortcuts > Reference shows fixed keys in a two-column sheet");
-    await openPage("timerAlerts"); check(texts(".settings-tabs__tab") === "计时与休息|系统提示" && texts(".settings-group__title") === "计时器|休息提醒" && texts(".settings-row__title") === "到点响一声|计时器页布局|休息提醒" && !document.querySelector(".break-reminder-row"), "Timer & alerts has two tabs starting with the timer's sound, layout and break reminders");
-    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在小岛上提示" && /^音量与亮度(\|隐藏 Windows 原生音量与亮度弹窗)?\|耳机与充电\|外设电量放到 Fuyu 面板\|外设电量显示在收起条上\|低电量提醒(\|提醒阈值)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, native OSD toggle, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab"); await checkNativeOsdSettings(check);
+    await act(async () => { appleSwitch()!.click(); }); await openPage("shortcutsReference"); check(document.querySelectorAll(".shortcut-sheet .settings-group").length >= 2, "Shortcuts > Reference shows fixed keys in a two-column sheet");
+    await openPage("timerAlerts"); check(texts(".settings-page__title") === "计时与休息" && texts(".settings-group__title") === "" && texts(".settings-row__title") === "到点响一声|休息提醒" && !document.querySelector(".break-reminder-row"), "Timer & breaks under Notifications has the timer's sound and break reminders"); await openPage("timer"); check(texts(".settings-page__title") === "计时器" && texts(".settings-row__title").startsWith("计时器页布局|"), "Timer is a page of its own with its layout, its shortcut and a link to its alerts");
+    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在岛上提示" && /^音量与亮度(\|隐藏 Windows 原生音量与亮度弹窗)?\|耳机与充电\|外设电量放到展开的面板\|外设电量显示在收起的岛上\|低电量提醒(\|低于多少时提醒)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, native OSD toggle, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab"); await checkNativeOsdSettings(check);
     const lowBatterySwitch = () => settingRow("低电量提醒")?.querySelector<HTMLInputElement>("input[type=checkbox]");
-    const lowBatterySlider = () => settingRow("提醒阈值")?.querySelector<HTMLInputElement>("input[type=range]");
+    const lowBatterySlider = () => settingRow("低于多少时提醒")?.querySelector<HTMLInputElement>("input[type=range]");
     check(lowBatterySwitch()?.checked === true && lowBatterySlider()?.min === "5" && lowBatterySlider()?.max === "50" && lowBatterySlider()?.step === "5" && lowBatterySlider()?.value === "20", "Peripheral low-battery alert defaults to on with a 5-50% step-5 slider at 20%");
     await act(async () => { lowBatterySwitch()?.click(); });
-    check(!settingRow("提醒阈值"), "Turning off peripheral low-battery alert hides the threshold slider");
+    check(!settingRow("低于多少时提醒"), "Turning off peripheral low-battery alert hides the threshold slider");
     await act(async () => { lowBatterySwitch()?.click(); });
     check(Boolean(lowBatterySlider()), "Turning peripheral low-battery alert back on restores the threshold slider");
     const layoutKeys = ["fuyu-custom-panels", "fuyu-collapsed-items"].map((key) => [key, localStorage.getItem(key)] as const);
-    await act(async () => { for (const title of ["外设电量放到 Fuyu 面板", "外设电量显示在收起条上"]) settingRow(title)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
+    await act(async () => { for (const title of ["外设电量放到展开的面板", "外设电量显示在收起的岛上"]) settingRow(title)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
     check(/"widget":"peripheral-battery"/.test(localStorage.getItem("fuyu-custom-panels") ?? "") && /"id":"peripheral-battery","zone":"right"}/.test(localStorage.getItem("fuyu-collapsed-items") ?? ""), "The device battery switches on System alerts put the widget on the Fuyu panel and the item on the collapsed bar");
     for (const [key, value] of layoutKeys) if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
-    await openPage("general"); check(texts(".settings-group__title") === "启动与语言|网络代理|GitHub 加速" && !texts(".settings-row__title").includes("最小化按钮") && !texts(".settings-tabs__tab").includes("本机接口"), "General opens on startup, language, network proxy and GitHub acceleration, without a Local API tab");
+    await openPage("general"); check(texts(".settings-group__title") === "启动与语言" && !texts(".settings-row__title").includes("最小化按钮"), "General opens on startup and language only");
+    await openPage("generalNetwork"); check(texts(".settings-group__title") === "网络代理|GitHub 加速", "Network is a tab of its own with the proxy and GitHub acceleration");
     const proxyModeRow = settingRow("代理模式");
     const proxyManualButton = [...(proxyModeRow?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === "手动代理");
     check(Boolean(proxyModeRow?.textContent?.includes("http://127.0.0.1:7890")) && !settingRow("代理地址"), "Network proxy defaults to system mode, showing detected proxy without manual fields");
@@ -198,8 +198,8 @@ if (query.has("matrix")) {
     await openPage("generalApi");
     const localApi = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "连接与凭据"); await act(async () => { [...(localApi?.querySelectorAll<HTMLElement>(".settings-row") ?? [])].find((row) => row.textContent?.startsWith("访问令牌"))?.querySelector<HTMLButtonElement>(".settings-row__control button")?.click(); });
     check(Boolean(document.querySelector(".settings-status-card--ok")?.textContent?.includes("运行中")) && Boolean(localApi?.textContent?.includes("http://127.0.0.1:39271/v1")) && commands.includes("copy_local_api_token") && !/[0-9a-f]{64}/.test(localApi?.textContent ?? ""), "The local API page shows a running status card and connection group, copies the token through Rust and never shows it");
-    check(categories().includes("generalApi") && element(".settings-sidebar__item[data-category='generalApi']").closest(".settings-sidebar__group")?.querySelector<HTMLElement>("[data-group]")?.dataset.group === "extensions" && !document.querySelector(".settings-tabs__tab"),
-      "The local API is its own sidebar page in the Extensions group, with no tabs");
+    check(!categories().includes("generalApi") && element(".settings-tabs__tab--active").dataset.tab === "generalApi",
+      "The local API is the last tab of General");
     const capabilityTitles = texts(".settings-capability-card__title");
     await until(() => texts(".settings-group__title").includes("插件提供的工具"));
     check(texts(".settings-group__title") === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）|插件提供的工具" && ["待办和每日笔记", "AI Agent 状态灯", "弹消息", "剪贴板历史"].every((title) => capabilityTitles.includes(title)),
@@ -255,7 +255,7 @@ if (query.has("matrix")) {
       "The holds stay in view and the minimize button closes the Sliding out group");
     const tuckedHover = settingRow("鼠标移到隐藏的岛上");
     const tuckedHoverButton = (label: string) => [...(tuckedHover?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === label);
-    check(tuckedHoverButton("只露出岛屿")?.getAttribute("aria-pressed") === "true", "Hovering a tucked island only slides it out by default");
+    check(tuckedHoverButton("只露出岛")?.getAttribute("aria-pressed") === "true", "Hovering a tucked island only slides it out by default");
     await act(async () => { tuckedHoverButton("展开面板")?.click(); });
     check((JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { tuckedHoverAction?: string }).tuckedHoverAction === "expand"
       && tuckedHoverButton("展开面板")?.getAttribute("aria-pressed") === "true",
@@ -309,16 +309,16 @@ if (query.has("matrix")) {
     await checkMessageNotice(check, openPage);
 
     await openPage("agentConnect");
-    check(texts(".settings-tabs__tab") === "钩子与代理|连接与扩展|审批" && texts(".settings-page__title") === "Agent"
+    check(texts(".settings-subtabs__tab") === "连接状态|编辑器与标记|审批" && texts(".settings-page__title") === "AI Agent"
       && element(".settings-sidebar__item--active").dataset.category === "agents",
-      "Agent is the first item in the AI Agent group, with tabs for hooks and agents, connection and approvals");
+      "AI Agent's connection tab holds three pages: connection state, editors and marker, and approvals");
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
     const connectGroups = [...document.querySelectorAll<HTMLElement>(".settings-group")];
     const markerGroup = connectGroups.find((group) => group.textContent?.includes("回复状态标记"));
     check(markerGroup && connectGroups.indexOf(markerGroup) === 0 && markerGroup.textContent!.includes("推荐打开") && !connectGroups.some((group) => group.textContent?.includes("安装/修复")), "The connection page opens with the reply status marker, marked as recommended, and no longer has the hooks card");
     const markerSwitch = markerGroup?.querySelector<HTMLInputElement>("[role='switch']");
-    check(markerSwitch && !markerSwitch.checked && markerGroup!.textContent!.includes(REPLY_MARKER.path) && markerGroup!.querySelector("pre")?.textContent === REPLY_MARKER.content && markerGroup!.textContent!.includes(`软链，写在 ${REPLY_MARKER.target}`) && markerGroup!.querySelector(".agent-reply-marker__file--error")?.textContent?.includes(REPLY_MARKER.dangling),
-      "The reply status marker is off by default and shows each agent's prompt file (a link names its target, a dangling one its error) and the text it would write");
+    check(markerSwitch && !markerSwitch.checked && markerGroup!.textContent!.includes(REPLY_MARKER.path) && markerGroup!.querySelector("pre")?.textContent === REPLY_MARKER.content && markerGroup!.textContent!.includes(`实际写在 ${REPLY_MARKER.target}`) && markerGroup!.querySelector(".agent-reply-marker__file--error")?.textContent?.includes("这个文件指向的位置已经不在了"),
+      "The reply status marker is off by default and shows each agent's prompt file (a link names its target, a dangling one says the place is gone) and the text it would write");
     await act(async () => { markerSwitch!.click(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     check(replyMarkerCalls.join() === "true" && markerSwitch!.checked, "Switching the reply status marker on writes it");
@@ -329,14 +329,14 @@ if (query.has("matrix")) {
     await openPage("agents"); await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
     check(agentPolls() > pollsAway, "The on-the-island page reads the agents' state");
     const summary = element(".agent-hooks-summary"), installAll = summary.querySelector<HTMLButtonElement>(".agent-hook-action--fix");
-    check(summary.textContent?.includes("还没有给任何 Agent 装钩子") && installAll?.textContent === "全部安装", "With no hooks anywhere the agents page opens with a summary that offers Install all");
+    check(summary.textContent?.includes("还没有连接任何 Agent") && installAll?.textContent === "全部连接", "With no hooks anywhere the agents page opens with a summary that offers Install all");
     await act(async () => { installAll!.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
     check(commands.includes("install_agent_status_hooks") && element(".settings-tabs__tab--active").dataset.tab === "agents", "Install all on the agents page installs every hook, remote hosts included");
     const codexInstall = element('.agent-provider-card[data-provider="codex"]').querySelector<HTMLButtonElement>(".agent-hook-action--install");
-    check(codexInstall?.textContent === "安装", "A card whose agent has no hooks yet offers its own Install");
+    check(codexInstall?.textContent === "连接", "A card whose agent has no hooks yet offers its own Install");
     await act(async () => { codexInstall!.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
     check(commands.includes("install_agent_hooks") && !commands.includes("uninstall_agent_status_hooks"), "Install on a card sets up that agent alone");
-    check(texts(".settings-group__title").includes("钩子设置") && document.body.textContent?.includes("自动配置新 Agent") && document.body.textContent?.includes("全部重装"), "The hook settings group has the auto setup switches and Reinstall all");
+    check(texts(".settings-group__title").includes("连接设置") && document.body.textContent?.includes("自动连接新 Agent") && document.body.textContent?.includes("全部重新连接"), "The hook settings group has the auto setup switches and Reinstall all");
     const primaryCards = [...document.querySelectorAll<HTMLElement>(".agent-provider-grid:not(.agent-provider-grid--more) .agent-provider-card")], moreToggle = element<HTMLButtonElement>(".agent-providers__more-toggle");
     check(primaryCards.map((card) => card.dataset.provider).join("|") === "codex|claudeCode" && moreToggle.getAttribute("aria-expanded") === "false", "Detected agents are shown in the primary grid while undetected ones start folded");
     await act(async () => { moreToggle.click(); }); check(moreToggle.getAttribute("aria-expanded") === "true" && document.querySelectorAll(".agent-provider-grid--more .agent-provider-card").length > 0, "Expanding more agents reveals the rest of the supported agents");

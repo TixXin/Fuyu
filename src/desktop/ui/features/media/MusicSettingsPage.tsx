@@ -7,10 +7,8 @@ import { LyricsSettingsSection } from "./lyrics/LyricsSettingsSection";
 import { LyricsKaraokeSettingsSection } from "./lyrics/LyricsKaraokeSettingsSection";
 import { TaskbarLyricsSettingsSection } from "./taskbar/TaskbarLyricsSettingsSection";
 import { useTranslation } from "../../i18n";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 
 type MusicSectionProps = {
   settings: IslandSettings;
@@ -69,10 +67,5 @@ sections.add({ id: "musicLyrics.sources", category: "musicLyrics", order: 10, co
 sections.add({ id: "musicLyricsStyle.karaoke", category: "musicLyricsStyle", order: 10, component: KaraokeSection });
 
 export function MusicSettingsPage({ tab, ...props }: MusicSectionProps & { tab: MusicTab }) {
-  return (
-    <>
-      <FeatureHeader feature="music" icon={settingsCategoryIcon("music")} />
-      <SlotView slot={sections} group={tab} props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group={tab} props={props} />;
 }

@@ -34,10 +34,14 @@ const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
   ["pointer:global", ["pointerGlobal"]],
   ["windows:read", ["windows"]],
   ["windows:write", ["arrangeWindows"]],
+  ["clipboard:rich", ["clipboard"]],
+  ["capture:screen", ["screenCapture"]],
+  ["ocr:read", ["ocr"]],
+  ["drag:files", ["dragFiles"]],
 ]);
 
-const READS: readonly PluginAbility[] = ["app", "windows", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];
-const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "promptAgents", "paste", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows", "radios", "typing", "mcpServers"];
+const READS: readonly PluginAbility[] = ["app", "windows", "screenCapture", "ocr", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];
+const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "promptAgents", "paste", "dragFiles", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows", "radios", "typing", "mcpServers"];
 
 export function pluginAbilities(inject: PluginInjectList | null | undefined, permissions: readonly string[] | null | undefined): { reads: PluginAbility[]; controls: PluginAbility[] } {
   const found = new Set<PluginAbility>();

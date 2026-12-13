@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
 import { loadLastIslandPage, saveLastIslandPage } from "./storage";
 import { nextTuckSource, type TuckEvent, type TuckSource } from "./tuckRecall";
 import type { IslandMode, IslandPage } from "./types";
@@ -16,7 +17,7 @@ export function useIslandNavigation() {
   const [tuckSource, setTuckSource] = useState<TuckSource>(null);
   const [openedByHover, setOpenedByHover] = useState(false);
   const [peekRetractDelayMs, setPeekRetractDelayMs] = useState<number | null>(null);
-  const [page, setPage] = useState<IslandPage>(() => loadLastIslandPage() ?? "todo");
+  const [page, setPage] = useState<IslandPage>(() => loadLastIslandPage() ?? FUYU_PAGE_ID);
   const clipboardShortcutToggleAt = useRef(0);
   const markTuck = useCallback((event: TuckEvent) => {
     setTuckSource((source) => nextTuckSource(source, event));

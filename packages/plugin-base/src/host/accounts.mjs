@@ -1,3 +1,4 @@
+import { PEER_WINDOW } from "../protocol.mjs";
 import { accountsV1, SIGN_IN_TIMEOUT_SECONDS } from "../services.mjs";
 import { serviceError } from "./services.mjs";
 
@@ -15,6 +16,13 @@ function isObject(value) {
 }
 
 function ownerOf(method, caller) {
+  if (caller?.window === PEER_WINDOW) {
+    throw serviceError(
+      "restricted",
+      `accounts/v1 ${method}: a plugin installed by hand cannot use accounts/v1; install it from the market or trust it on the plugins page`,
+      { service: accountsV1.name },
+    );
+  }
   if (caller?.window || typeof caller?.plugin !== "string" || !caller.plugin) {
     throw serviceError("forbidden", `accounts/v1 ${method}: only a plugin's host part signs in; its window asks its own host part instead`);
   }

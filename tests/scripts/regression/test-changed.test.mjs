@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
+import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -187,4 +187,14 @@ test("the plan adds the line-limit check, tsc and clippy, and none of them alone
 test("clippy runs with the same targets and deny-warnings flags as the CI rust job", () => {
   const ci = readFileSync(path.join(REPO, ".github", "workflows", "ci.yml"), "utf8").replace(/\r/g, "");
   assert.ok(ci.includes(`run: ${CLIPPY_ARGS.join(" ")}`), "ci.yml runs the clippy command test:changed runs");
+});
+
+test("a long file list is split so no command line passes the Windows limit, and every file stays in order", () => {
+  const files = Array.from({ length: 200 }, (_, index) => `src/desktop/ui/features/some-feature/settings/Page${index}.tsx`);
+  const batches = argBatches(files);
+  assert.ok(batches.length > 1);
+  assert.ok(batches.every((batch) => batch.length > 0 && batch.join(" ").length < 8000));
+  assert.deepEqual(batches.flat(), files);
+  assert.deepEqual(argBatches([]), []);
+  assert.deepEqual(argBatches(["a-very-long-name.ts", "b.ts"], 5), [["a-very-long-name.ts"], ["b.ts"]]);
 });

@@ -27,7 +27,7 @@ const sections = settingsSections<MessagesSectionProps, MessagesTab>();
 
 sections.add({ id: "messagesIm.sources", category: "messagesIm", order: 10, component: SourcesSection }, OWNER);
 sections.add({ id: "messages.notice", category: "messages", order: 10, component: NoticeSection }, OWNER);
-sections.add({ id: "messages.layout", category: "messages", order: 20, component: LayoutSection }, OWNER);
+sections.add({ id: "messagesIm.layout", category: "messagesIm", order: 30, component: LayoutSection }, OWNER);
 
 export function MessagesSettingsPage({ tab, ...page }: Omit<MessagesSectionProps, "qqNotifications" | "wechatReminders" | "imSources"> & { tab: MessagesTab }) {
   const controllers = useMessageControllers();

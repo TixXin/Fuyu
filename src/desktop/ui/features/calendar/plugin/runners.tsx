@@ -7,6 +7,7 @@ import type { IslandContribution } from "../../plugin-kernel/islandContributions
 import { windowServices } from "../../plugin-kernel/services";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandAction, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
+import { useNoticePause } from "../../../lib/notice-pause/useNoticePause";
 import { useTextRanks } from "../../plugin-kernel/useTextRanks";
 import type { LyricsIslandPriority } from "../../../lib/settings/lyricsSettings";
 import { listenCalendarJoinShortcut } from "../api";
@@ -114,7 +115,8 @@ function CalendarRunner({ barText, settings, openIslandPage, openSettings }: Run
   );
   meetingState.useProvide(meeting);
   useHolidayEve(settings.calendarEnabled && prefs.holidayEveReminder, calendar.snapshot.events, calendar.now);
-  const banner = useMeetingBanner(settings.calendarEnabled, calendar.snapshot.events, calendar.now, prefs, settings.calendarShowTitle);
+  const { paused } = useNoticePause();
+  const banner = useMeetingBanner(settings.calendarEnabled && !paused, calendar.snapshot.events, calendar.now, prefs, settings.calendarShowTitle);
   meetingBannerState.useProvide(banner);
   const ranks = useTextRanks(settings.lyricsIslandPriority);
   const lineContributions = useMeetingContributions(meeting, barText, ranks.meeting);

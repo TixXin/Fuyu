@@ -6,10 +6,14 @@ export const TIERS = ["all", "main", "restricted"];
 export const TIER = Symbol.for("fuyu.plugin-tier");
 export const PEER_TIMEOUT_MS = 30_000;
 export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
-export const UNAVAILABLE = ["secrets", "windows", "island", "settings", "activities", "mcp", "process"];
+export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
 
 export function restrictedEntry(options) {
-  return options !== null && typeof options === "object" && options.source === "manual" && options.trusted !== true;
+  if (options === null || typeof options !== "object") return false;
+  if (options.trusted === true) return false;
+  if (options.source === "manual") return options.verified !== true;
+  if (options.source === "market") return options.unreviewed === true;
+  return false;
 }
 
 export function withTier(entries, tier) {

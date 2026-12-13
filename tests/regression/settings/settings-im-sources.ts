@@ -24,8 +24,8 @@ export async function checkMessageSources(check: Check, openPage: OpenPage) {
   await openPage("messagesIm");
   await pause(40);
 
-  const tabs = [...document.querySelectorAll(".settings-tabs__tab")].map((tab) => tab.textContent).join("|");
-  check(tabs === "来源|提醒方式" && !document.querySelector(".editor-panel .feature-header"), "Messages has two tabs, sources first, and no header above them");
+  const tabs = [...document.querySelectorAll(".settings-subtabs__tab")].map((tab) => tab.textContent).join("|");
+  check(tabs === "" && !document.querySelector(".editor-panel .feature-header"), "Messages is one page of its own, with the sources and no header above them");
   check(names([...group("常用")!.querySelectorAll<HTMLElement>(".source-row")]) === "QQ|微信|邮箱", "QQ, WeChat and mail share one list");
   const others = () => group("更多聊天软件")!;
   const shown = () => [...others().querySelectorAll<HTMLElement>(":scope > .settings-group__card > .source-row")];

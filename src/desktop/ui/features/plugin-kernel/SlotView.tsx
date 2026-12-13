@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { SlotItems } from "@fuyu/plugin-base/client/react";
 import type { SlotItem } from "@fuyu/plugin-base/client/slots";
 import { reportCrash } from "../../lib/crash-report/crashReporter";
+import { externalSlotProps } from "./externalSlotProps.ts";
 import { reportSlotError, type SlotEntry, type SlotFailure, type SlotHandle } from "./slots";
 import "./PluginSlot.css";
 
@@ -33,5 +34,6 @@ export function SlotView<Props extends object, Meta extends object>({ slot, grou
       node
     );
   const pick = select && ((items: SlotItem[]) => select(items as unknown as SlotEntry<Props, Meta>[]) as unknown as SlotItem[]);
-  return <SlotItems registry={slot.registry} name={slot.name} group={group} props={(rest as { props?: Props }).props} select={pick} wrap={wrap} onError={onError} />;
+  const propsFor = (item: SlotItem, props: Props | undefined) => (item.external ? externalSlotProps(slot.name, props) : props);
+  return <SlotItems registry={slot.registry} name={slot.name} group={group} props={(rest as { props?: Props }).props} propsFor={propsFor} select={pick} wrap={wrap} onError={onError} />;
 }

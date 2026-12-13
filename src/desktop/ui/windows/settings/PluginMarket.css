@@ -208,3 +208,33 @@
 .market-progress__text { min-width: 0; display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: 12px; }
 .market-progress__text > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .market-progress__text > b { flex: none; color: var(--text-1); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.market-restricted {
+  display: grid;
+  gap: 10px;
+  padding: 11px 13px;
+  background: color-mix(in srgb, var(--warning-text, #ffd166) 8%, var(--color-white-a04));
+  border: 1px solid color-mix(in srgb, var(--warning-text, #ffd166) 28%, transparent);
+  border-radius: var(--radius-lg);
+}
+.market-restricted__head { display: flex; align-items: flex-start; gap: 8px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.market-restricted__head > svg { flex: none; margin-top: 2px; color: var(--warning-text, #ffd166); }
+.market-restricted__head b { color: var(--text-1); font-weight: 650; }
+.market-restricted__head p { margin: 2px 0 0; }
+.market-restricted__caps { display: grid; gap: 5px; padding-left: 23px; font-size: 12px; }
+.market-restricted__sub { color: var(--text-2); font-weight: 600; }
+.market-restricted__caps ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.market-restricted__caps li { display: flex; flex-wrap: wrap; gap: 4px 8px; color: var(--text-3); overflow-wrap: anywhere; }
+.market-restricted__caps li b { color: var(--warning-text, #ffd166); font-weight: 600; }
+.market-restricted__trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-white-a08);
+  cursor: pointer;
+}
+.market-restricted__trust input { margin-top: 3px; flex: none; accent-color: var(--color-accent); }
+.market-restricted__trust > span { display: grid; gap: 2px; }
+.market-restricted__trust b { color: var(--text-1); font-size: 12.5px; font-weight: 600; }
+.market-restricted__trust small { color: var(--text-3); font-size: 11.5px; line-height: 1.45; }

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/pomodoro",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "description": "Pick a to-do and focus; the island counts down, tells you when to take a break, and counts today's rounds.",
   "keywords": [
@@ -77,7 +77,8 @@
         "messages/v1"
       ],
       "optional": [
-        "system-context/v1"
+        "system-context/v1",
+        "island.surface/v1"
       ]
     },
     "provides": [

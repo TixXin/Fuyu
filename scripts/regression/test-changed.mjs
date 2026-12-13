@@ -194,6 +194,22 @@ function changedFiles(since) {
 
 export const lintable = (changed, exists = existsSync) => changed.filter((file) => /\.(ts|tsx|mjs|js)$/.test(file) && !file.startsWith("src/desktop/tauri/") && exists(path.join(ROOT, file)));
 
+const MAX_ARGS_LENGTH = 6000;
+
+export function argBatches(args, limit = MAX_ARGS_LENGTH) {
+  const batches = [];
+  let length = Infinity;
+  for (const arg of args) {
+    length += arg.length + 1;
+    if (length > limit) {
+      batches.push([]);
+      length = arg.length + 1;
+    }
+    batches.at(-1).push(arg);
+  }
+  return batches;
+}
+
 const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts"];
 
 export function lintGroups(files, exists = existsSync, root = ROOT) {
@@ -236,8 +252,10 @@ function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false
   let code = 0;
   if (size.length) code ||= spawnSync(process.execPath, ["scripts/check/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   for (const [dir, files] of lint) {
-    const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-    code ||= status;
+    for (const batch of argBatches(files)) {
+      const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...batch], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+      code ||= status;
+    }
   }
   for (const project of tsc) {
     console.log(`[test:changed] tsc -p ${project}`);

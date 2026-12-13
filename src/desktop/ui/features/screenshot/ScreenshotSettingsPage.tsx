@@ -1,25 +1,21 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { SettingsFolderRow } from "../../components/settings/SettingsFolderRow";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import type { IslandSettings } from "../../lib/settings/types";
-import { ScreenshotShortcutRows } from "./ScreenshotShortcutRows";
 import { AFTER_SELECTS, CARD_SECONDS, DEFAULT_FILE_NAME, DELAY_SECONDS, HISTORY_DAYS, MAX_FILE_NAME_CHARS, SAVE_FORMATS, SHORTCUT_PANEL_CORNERS, SHORTCUT_PANEL_STATES, type CardSeconds, type DelaySeconds, type AfterSelect, type HistoryDays, type SaveFormat, type ScreenshotSettings, type ShortcutPanelCorner, type ShortcutPanelState } from "./settings";
 import { RecordSettingsGroup } from "./RecordSettingsGroup";
 import { ReadTextSettingsGroup } from "./ReadTextSettingsGroup";
 import { useScreenshotSettings } from "./useScreenshotSettings";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
+import { shortcutLabel } from "../../lib/shortcut/shortcut";
 import { AllShortcutsLink } from "../../components/settings/AllShortcutsLink";
-import { useShortcutOwners } from "../../lib/shortcut/useShortcutOwners";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 
 type ScreenshotSectionProps = {
   settings: IslandSettings;
@@ -27,24 +23,21 @@ type ScreenshotSectionProps = {
   onOpenShortcuts: () => void;
   screenshot: ScreenshotSettings;
   onScreenshotChange: Dispatch<SetStateAction<ScreenshotSettings>>;
-  takenBy: ReturnType<typeof useShortcutOwners>["takenBy"];
   folderDraft: string;
   onFolderDraftChange: (folder: string) => void;
   onSaveFolder: () => void;
 };
 
-function ShortcutsSection({ onOpenShortcuts, screenshot, onScreenshotChange: setScreenshot, takenBy }: ScreenshotSectionProps) {
+function ShortcutsSection({ onOpenShortcuts, screenshot, onScreenshotChange: setScreenshot }: ScreenshotSectionProps) {
   const text = useTranslation().settings.screenshot;
+  const region = screenshot.shortcuts.region;
   return (
-    <SettingsGroup
-      title={text.shortcutsTitle}
-      footer={<SettingsFootnote text={isMacOS ? text.shortcutsHintMac : text.shortcutsHint} />}
-      action={<AllShortcutsLink onOpen={onOpenShortcuts} />}
-    >
-      <ScreenshotShortcutRows
-        settings={screenshot}
-        onSettingsChange={setScreenshot}
-        takenBy={(shortcut, action) => takenBy(shortcut, `screenshot:${action}`)}
+    <SettingsGroup>
+      <SettingsRow
+        searchable={false}
+        title={text.shortcutsTitle}
+        description={`${text.actions.region} ${region ? shortcutLabel(region) : text.shortcutOff}`}
+        control={<AllShortcutsLink onOpen={onOpenShortcuts} />}
       />
       {!isMacOS && (
         <SettingsToggleRow
@@ -272,20 +265,14 @@ export function ScreenshotSettingsPage({
   onOpenShortcuts: () => void;
 }) {
   const [screenshot, setScreenshot] = useScreenshotSettings();
-  const { takenBy } = useShortcutOwners(settings);
   const [folderDraft, setFolderDraft] = useState(screenshot.saveFolder);
   const saveFolder = () => {
     const folder = folderDraft.trim();
     setFolderDraft(folder);
     if (folder !== screenshot.saveFolder) setScreenshot({ ...screenshot, saveFolder: folder });
   };
-  const props = { settings, onSettingsChange, onOpenShortcuts, screenshot, onScreenshotChange: setScreenshot, takenBy, folderDraft, onFolderDraftChange: setFolderDraft, onSaveFolder: saveFolder };
+  const props = { settings, onSettingsChange, onOpenShortcuts, screenshot, onScreenshotChange: setScreenshot, folderDraft, onFolderDraftChange: setFolderDraft, onSaveFolder: saveFolder };
   const shown: ScreenshotTab = tab === "screenshotRecord" ? "screenshotRecord" : "screenshot";
 
-  return (
-    <>
-      <FeatureHeader feature="screenshot" icon={settingsCategoryIcon("screenshot")} />
-      <SlotView slot={sections} group={shown} props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group={shown} props={props} />;
 }

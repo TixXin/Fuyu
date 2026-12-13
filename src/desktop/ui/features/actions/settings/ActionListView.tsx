@@ -21,9 +21,11 @@ import type { ActionEntry } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
+import { keyText } from "../../../lib/shortcut/shortcut";
 import { ActionRow } from "./ActionRow";
 import { ActionSchedulesSection } from "./ActionSchedulesSection";
 import { isLocalId, textOf } from "./draft.ts";
+import { hostAway } from "./hostAway.ts";
 import { officialSample, SAMPLE_KEYS, type SampleKey } from "./officialActions.ts";
 import { TEMPLATE_KEYS, type TemplateKey } from "./templates.ts";
 import type { ActionListState } from "./useActionList.ts";
@@ -99,7 +101,7 @@ export function ActionListView({
           {errorText(importFailure)}
         </p>
       ) : null}
-      <SettingsGroup title={t.newTitle} hint={t.hint} plain>
+      <SettingsGroup title={t.newTitle} hint={keyText(t.hint)} plain>
         <div className="actions-templates" role="list">
           {TEMPLATE_KEYS.map((key) => {
             const Icon = TEMPLATE_ICONS[key];
@@ -131,7 +133,7 @@ export function ActionListView({
       </SettingsGroup>
       {list.failure && !list.entries ? (
         <p className="actions-page__error" role="alert">
-          {t.loadFailed(errorText(list.failure))}
+          {hostAway(list.failure) ? t.hostOff : t.loadFailed(errorText(list.failure))}
         </p>
       ) : null}
       <SettingsGroup title={t.mineTitle}>
@@ -139,7 +141,7 @@ export function ActionListView({
       </SettingsGroup>
       {importedOthers.length > 0 ? <SettingsGroup title={t.share.importedTitle}>{importedOthers.map(row)}</SettingsGroup> : null}
       {market.length > 0 ? <SettingsGroup title={t.marketTitle}>{market.map(row)}</SettingsGroup> : null}
-      <ActionSchedulesSection entries={entries} />
+      <ActionSchedulesSection entries={entries} quiet={Boolean(list.failure && !list.entries)} />
       {list.broken.length > 0 ? (
         <SettingsGroup title={t.brokenTitle} footer={t.brokenHint}>
           {list.broken.map((item) => (

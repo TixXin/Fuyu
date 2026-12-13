@@ -46,14 +46,17 @@ export function setDesktopWidgetMonitor(
   monitorKey: string | null,
   canvasWidth?: number,
   canvasHeight?: number,
+  position?: { x: number; y: number },
 ): DesktopWidgetsSettings {
   return {
     ...settings,
     widgets: settings.widgets.map((item) => {
       if (item.id !== instanceId) return item;
+      const baseX = position ? position.x : item.x;
+      const baseY = position ? position.y : item.y;
       const clamped = canvasWidth && canvasHeight
-        ? clampDesktopWidgetPosition(item.x, item.y, item.size, canvasWidth, canvasHeight, item)
-        : { x: item.x, y: item.y };
+        ? clampDesktopWidgetPosition(baseX, baseY, item.size, canvasWidth, canvasHeight, item)
+        : { x: baseX, y: baseY };
       if (monitorKey) {
         return { ...item, x: clamped.x, y: clamped.y, monitorKey };
       }

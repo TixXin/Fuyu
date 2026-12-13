@@ -186,7 +186,20 @@ async function runChecks() {
       const { blur, spread } = outerShadow(island);
       const reach = blur + spread;
       check(blur > 0 && reach <= Math.min(box.left - room.left, room.right - box.right) + 0.5, `${tone}：缩放 ${scale} 下最宽的展开岛外阴影（模糊 ${blur}px、收缩 ${spread}px）在 820px 窗口边以内淡完，不被切出硬边`);
+      check(spread < 0 && [...island.querySelectorAll("*")].every((node) => getComputedStyle(node).getPropertyValue("--glass-shadow-spread").trim() === "0px"), `${tone}：外阴影随外壳尺寸逐帧变的收缩量不传给面板内容，开合时不带着整棵面板重算样式`);
       stage.setAttribute("style", saved);
+    }
+
+    await settle(() => islands().every((island) => island.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity)));
+    for (const island of islands()) {
+      const highlight = () => getComputedStyle(island.querySelector(".island__glass-highlight")!).getPropertyValue("--glass-pointer-x").trim();
+      const box = island.getBoundingClientRect();
+      const move = (ratio: number) => act(async () => { island.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: box.left + box.width * ratio, clientY: box.top + 20 })); });
+      await move(0.75);
+      await settle(() => Math.abs(Number(highlight()) - 0.75) < 0.01);
+      check(Math.abs(Number(highlight()) - 0.75) < 0.01, "镜面高光跟着鼠标走");
+      check(getComputedStyle(island).getPropertyValue("--glass-pointer-x").trim() === "0.5", "鼠标位置只写在玻璃层上，移动鼠标不带着面板内容重算样式");
+      island.querySelector(".island__glass")!.removeAttribute("style");
     }
 
     await set({ settings: { glassRim: true, glassSheen: true, glassSpecular: false, glassMorph: "liquid" } });

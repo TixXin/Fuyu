@@ -18,6 +18,7 @@ export function SlotItems<P extends object>(props: {
   name: string;
   group?: string;
   props?: P;
+  propsFor?: (item: SlotItem, props: P | undefined) => unknown;
   select?: (items: SlotItem[]) => readonly SlotItem[];
   wrap?: (item: SlotItem, node: ReactNode) => ReactNode;
   fallback?: (error: unknown, item: SlotItem) => ReactNode;

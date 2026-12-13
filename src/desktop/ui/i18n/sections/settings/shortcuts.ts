@@ -68,7 +68,7 @@ export type SettingsShortcutsText = {
 };
 
 export const zhCN: SettingsShortcutsText = {
-  globalHint: "全局快捷键，在任何程序里都能按。点击按钮后按下新的组合键，按 Esc 取消。",
+  globalHint: "全局快捷键，在任何程序里都能按。点击按钮后按下新的组合键或 F1–F12 / PrintScreen 等功能键，按 Esc 取消。",
   openTranslation: "打开快捷翻译",
   featureTitle: "快捷键",
   allShortcuts: "全部快捷键 ›",
@@ -93,7 +93,7 @@ export const zhCN: SettingsShortcutsText = {
   approvalHint: "只在审批卡片显示时占用，卡片关闭就释放，不能修改。",
   islandTitle: "岛上操作",
   collapse: "收起展开的岛",
-  moveIsland: "移动岛屿",
+  moveIsland: "移动岛",
   longPressDrag: "拖动岛或面板顶部",
   inputTitle: "翻译输入框",
   translate: "翻译",
@@ -120,7 +120,7 @@ export const zhCN: SettingsShortcutsText = {
   todoQuickAddHint: (suggested) => `在任何地方按下都会展开岛并把光标放进待办输入框（推荐 ${suggested}）；回车添加或按 Esc 后自动收起并回到刚才的窗口。`,
   calendarJoinMeeting: "一键加入当前会议",
   calendarJoinMeetingHint: (suggested) => `当前有即将开始或正在进行的会议且含会议链接时，不展开岛即可直接打开链接入会（推荐 ${suggested}）；没有会议时不打扰。`,
-  shortcutInvalid: "这个快捷键用不了，换一个带修饰键的组合。",
+  shortcutInvalid: "这个快捷键用不了，请改用带修饰键的组合或 F1–F24 / PrintScreen 等功能键。",
   takenElsewhere: (shortcut) => `${shortcut} 被别的程序或系统占用了，查不出是哪个程序。换一个组合键吧。`,
   takenByFuyu: {
     release: (shortcut) => `正式版浮屿也开着，${shortcut} 被它先占了。退出它后重启浮屿，或换一个组合键。`,
@@ -128,9 +128,9 @@ export const zhCN: SettingsShortcutsText = {
   },
   restartFuyu: "重启浮屿",
   shortcutInvalidMac: "这个快捷键在 Mac 上用不了，换一个带 Control、Option 或 Command 的组合。",
-  islandLayerTitle: "岛屿",
+  islandLayerTitle: "岛",
   islandExpandToggle: "展开 / 收起面板",
-  islandExpandHint: "在任何程序里按下可展开岛屿面板，已展开时再按一次收起；默认不设。",
+  islandExpandHint: "在任何程序里按下可展开岛的面板，已展开时再按一次收起；默认不设。",
   islandLayerToggle: "切换岛的上下层",
   islandLayerHint: "按一次，岛退到所有窗口下面，不再挡住浏览器标签页、工具栏；再按一次回到最前。默认不设；退下去前岛上会提示一下，托盘卡片里也能叫回最前。只改前后层，位置和贴边不变；重启浮屿后回到最前。",
   islandLayerHintMac: "按一次，岛退到所有窗口下面，不再挡住菜单栏和窗口顶部；再按一次回到最前。默认不设；退下去前岛上会提示一下，菜单栏图标的卡片里也能叫回最前。只改前后层，位置和贴边不变；重启浮屿后回到最前。",
@@ -140,7 +140,7 @@ export const zhCN: SettingsShortcutsText = {
 };
 
 export const en: SettingsShortcutsText = {
-  globalHint: "Global shortcuts work in any program. Click a button, then press a new key combination; Esc cancels.",
+  globalHint: "Global shortcuts work in any program. Click a button, then press a key combination or a function key (F1–F12, PrintScreen, Pause); Esc cancels.",
   openTranslation: "Open quick translation",
   featureTitle: "Shortcuts",
   allShortcuts: "All shortcuts ›",
@@ -192,7 +192,7 @@ export const en: SettingsShortcutsText = {
   todoQuickAddHint: (suggested) => `Pressed anywhere, it expands the island with the cursor in the todo box (try ${suggested}); Enter adds the todo and Esc closes the island, returning focus to your previous window.`,
   calendarJoinMeeting: "Join current meeting",
   calendarJoinMeetingHint: (suggested) => `When an upcoming or ongoing meeting has a link, opens it right away without expanding the island (try ${suggested}); does nothing when there is no meeting.`,
-  shortcutInvalid: "This shortcut cannot be used; pick one with a modifier key.",
+  shortcutInvalid: "This shortcut cannot be used; pick a modifier combination or a function key (F1–F24, PrintScreen, Pause).",
   takenElsewhere: (shortcut) => `Another app or the system is using ${shortcut}, and Fuyu can't tell which. Pick another combination.`,
   takenByFuyu: {
     release: (shortcut) => `The installed Fuyu is also running and took ${shortcut} first. Quit it and restart Fuyu, or pick another combination.`,

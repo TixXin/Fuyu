@@ -84,21 +84,30 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
     });
   };
 
-  const run = async (action: PendingAction) => {
+  const run = async (action: PendingAction, trusted?: boolean) => {
     if (action.kind === "market") {
-      await marketClient.installMarket({ name: action.name, version: action.modal.version, ...(action.source ? { source: action.source } : {}) });
+      await marketClient.installMarket({
+        name: action.name,
+        version: action.modal.version,
+        ...(action.source ? { source: action.source } : {}),
+        ...(trusted === true ? { trusted: true } : {}),
+      });
       return;
     }
     if (!catalog?.manualAllowed) await marketClient.setManualAllowed({ allowed: true });
-    await marketClient.installFile({ base64: action.base64, expectedSha256: action.modal.sha256 });
+    await marketClient.installFile({
+      base64: action.base64,
+      expectedSha256: action.modal.sha256,
+      ...(trusted === true ? { trusted: true } : {}),
+    });
   };
 
-  const confirm = () => {
+  const confirm = (confirmOptions?: { trusted?: boolean }) => {
     if (!pending) return;
     if (pending.kind === "file" && pending.modal.signature?.blocked) return;
     setBusy(true);
     setError(null);
-    void run(pending)
+    void run(pending, confirmOptions?.trusted)
       .then(() => {
         const { id, version, kind, confirmation } = pending.modal;
         setNotice({ id, version, updated: kind === "update", name: pending.title });

@@ -95,10 +95,17 @@ export function TodoSettingsSection({ settings, onSettingsChange }: {
             />
           }
         />
+        <SettingsToggleRow
+          title={text.expandSubtasksByDefault}
+          hint={text.expandSubtasksByDefaultHint}
+          checked={prefs.expandSubtasksByDefault}
+          onChange={(expandSubtasksByDefault) => setPrefs((current) => ({ ...current, expandSubtasksByDefault }))}
+        />
       </SettingsGroup>
 
       <SettingsGroup title={text.inputGroup}>
         <SettingsToggleRow
+          since="off"
           title={text.inlineSyntax}
           hint={text.inlineSyntaxHint}
           checked={prefs.inlineSyntax}

@@ -260,6 +260,8 @@ export function IslandCollapsedBar({
                 if (preview.action) runIslandAction(preview.action);
               } else if (peekLine) {
                 openPeek();
+              } else if (line?.action && runIslandAction(line.action)) {
+                return;
               } else {
                 onOpenPage(rowLine ? (notchTextPage(rowLine) ?? openTarget) as IslandPage : openTarget);
               }

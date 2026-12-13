@@ -59,6 +59,7 @@ test("a running plugin that replaces a built-in service takes it, and the built-
   const host = await open(made, { watch: true });
   assert.equal(holder(host, "keeper/v1"), "mine");
   assert.equal(await ping(host, "keeper/v1"), "replaced");
+  assert.deepEqual(byId(host, "mine").replaces, ["keeper/v1"]);
   assert.equal(byId(host, "keeper").state, "running");
   assert.deepEqual(byId(host, "keeper").replacedServices, [{ service: "keeper/v1", by: "mine" }]);
   assert.deepEqual(byId(host, "keeper").disabledServices, ["keeper/v1"]);
@@ -66,6 +67,7 @@ test("a running plugin that replaces a built-in service takes it, and the built-
   made.write({ "data/plugins.yml": replacer("replacer.mjs", "keeper/v1", "  disabled: true\n") });
   assert.ok(await until(() => holder(host, "keeper/v1") === "keeper"), "the built-in did not take its service back");
   assert.equal(await ping(host, "keeper/v1"), "builtin");
+  assert.deepEqual(byId(host, "mine").replaces, ["keeper/v1"]);
   assert.equal(byId(host, "keeper").replacedServices, undefined);
   assert.equal(byId(host, "keeper").disabledServices, undefined);
 

@@ -18,7 +18,7 @@ import {
   type CalendarSnapshot,
   type CalendarSource,
 } from "./api";
-import { addChinaHolidays, addHolidayRegion, hasChinaHolidays, hasHolidayRegion, HOLIDAY_REGIONS, type HolidayRegionId } from "./holidays";
+import { addHolidayRegion, hasHolidayRegion, HOLIDAY_REGIONS, systemHolidayRegion, type HolidayRegionId } from "./holidays";
 import { CALENDAR_PRESETS, guessKind, needsServer, presetOf, type CalendarService } from "./presets";
 import { notifyCalendarRefresh } from "./storage";
 import { SubCalendarList } from "./SubCalendarList";
@@ -37,7 +37,7 @@ export function CalendarSourcesSection() {
   const [sources, setSources] = useState<CalendarSource[]>([]);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [service, setService] = useState<CalendarService>("feishu");
-  const [holidayRegion, setHolidayRegion] = useState<HolidayRegionId>("us");
+  const [holidayRegion, setHolidayRegion] = useState<HolidayRegionId>(() => systemHolidayRegion(navigator.languages));
   const [form, setForm] = useState(EMPTY_FORM);
   const [adding, setAdding] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -172,28 +172,17 @@ export function CalendarSourcesSection() {
     graph
       ? graphReady
       : kind === "ics" ? form.address.trim() !== "" : form.username.trim() !== "" && form.password.trim() !== "" && (!askServer || form.address.trim() !== "");
-  const holidaysAdded = hasChinaHolidays(sources);
-  const regionName = text.holidayRegionName(text.holidayRegions[holidayRegion]);
+  const regionName = holidayRegion === "cn" ? text.holidaysName : text.holidayRegionName(text.holidayRegions[holidayRegion]);
   const regionAdded = hasHolidayRegion(sources, holidayRegion, [regionName]);
-  const showForm = adding || sources.length === 0;
 
   return (
     <>
       <SettingsGroup
         title={text.sources}
         action={
-          sources.length > 0 ? (
-            <span className="calendar-source__header-actions">
-              <SettingsLinkButton disabled={state.busy || refreshing} onClick={() => void refreshSources()}>
-                {refreshed ? text.refreshed : refreshing ? text.refreshing : text.refreshNow}
-              </SettingsLinkButton>
-              <SettingsLinkButton disabled={holidaysAdded || state.busy} onClick={() => void run(() => addChinaHolidays(text.holidaysName))}>
-                {holidaysAdded ? text.holidaysAdded : text.addHolidays}
-              </SettingsLinkButton>
-            </span>
-          ) : (
-            <SettingsLinkButton disabled={holidaysAdded || state.busy} onClick={() => void run(() => addChinaHolidays(text.holidaysName))}>
-              {holidaysAdded ? text.holidaysAdded : text.addHolidays}
+          sources.length > 0 && (
+            <SettingsLinkButton disabled={state.busy || refreshing} onClick={() => void refreshSources()}>
+              {refreshed ? text.refreshed : refreshing ? text.refreshing : text.refreshNow}
             </SettingsLinkButton>
           )
         }
@@ -286,15 +275,15 @@ export function CalendarSourcesSection() {
           <SettingsRow searchable={false} title={<span className="calendar-source__sync calendar-source__sync--failed" role="alert">{text.sourcesFailed}</span>} description={listError} />
         )}
         {sources.length > 0 && <SettingsRow searchable={false} title="" description={text.autoSync(refreshMinutes(sync))} />}
-        {!showForm && (
+        {!adding && (
           <SettingsRow
-            searchable={false}
-            title=""
-            control={<SettingsLinkButton onClick={() => setAdding(true)}><Plus size={13} strokeWidth={2.2} aria-hidden="true" />{text.add}</SettingsLinkButton>}
+            since="off"
+            title={text.add}
+            description={sources.length === 0 ? text.noSources : undefined}
+            control={<SettingsLinkButton onClick={() => setAdding(true)}><Plus size={13} strokeWidth={2.2} aria-hidden="true" />{text.addOpen}</SettingsLinkButton>}
           />
         )}
-        {showForm && sources.length === 0 && <SettingsRow searchable={false} title={<span className="calendar-source__empty">{text.noSources}</span>} />}
-        {showForm && (
+        {adding && (
           <>
             <SettingsRow
               title={text.service}
@@ -342,17 +331,15 @@ export function CalendarSourcesSection() {
                   {state.busy ? (graph ? text.graphSigningIn : text.adding) : graph ? text.graphSignIn : text.addButton}
                 </button>
                 {graph && state.busy && <SettingsLinkButton onClick={() => void cancelGraphCalendarAuth()}>{text.graphCancel}</SettingsLinkButton>}
-                {sources.length > 0 && (
-                  <SettingsLinkButton
-                    disabled={state.busy}
-                    onClick={() => {
-                      setAdding(false);
-                      setState({ busy: false, error: "" });
-                    }}
-                  >
-                    {text.cancelAdd}
-                  </SettingsLinkButton>
-                )}
+                <SettingsLinkButton
+                  disabled={state.busy}
+                  onClick={() => {
+                    setAdding(false);
+                    setState({ busy: false, error: "" });
+                  }}
+                >
+                  {text.cancelAdd}
+                </SettingsLinkButton>
               </div>
             </div>
           </>

@@ -106,21 +106,34 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
     <>
       <SettingsRow
         title={text.save}
-        hint={isMacOS ? text.hintMac : text.hint}
+        since="off"
+        hint={<>{isMacOS ? text.hintMac : text.hint}<br />{text.profile.exportHint}</>}
         control={
-          <SettingsLinkButton onClick={save}>
-            <Download size={13} strokeWidth={2.2} aria-hidden="true" />
-            {text.saveAction}
-          </SettingsLinkButton>
+          <>
+            <SettingsLinkButton onClick={save}>
+              <Download size={13} strokeWidth={2.2} aria-hidden="true" />
+              {text.saveAction}
+            </SettingsLinkButton>
+            <SettingsLinkButton onClick={saveProfile}>
+              <FileDown size={13} strokeWidth={2.2} aria-hidden="true" />
+              {text.profile.exportAction}
+            </SettingsLinkButton>
+          </>
         }
       />
       <SettingsRow
         title={text.restore}
+        since="off"
+        hint={text.profile.importHint}
         control={
           <>
             <SettingsLinkButton onClick={() => fileInput.current?.click()}>
               <Upload size={13} strokeWidth={2.2} aria-hidden="true" />
               {text.restoreAction}
+            </SettingsLinkButton>
+            <SettingsLinkButton onClick={importProfile}>
+              <FileUp size={13} strokeWidth={2.2} aria-hidden="true" />
+              {text.profile.importAction}
             </SettingsLinkButton>
             <input
               ref={fileInput}
@@ -142,26 +155,6 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
           />
         ) : null}
       </SettingsRow>
-      <SettingsRow
-        title={text.profile.export}
-        hint={text.profile.exportHint}
-        control={
-          <SettingsLinkButton onClick={saveProfile}>
-            <FileDown size={13} strokeWidth={2.2} aria-hidden="true" />
-            {text.profile.exportAction}
-          </SettingsLinkButton>
-        }
-      />
-      <SettingsRow
-        title={text.profile.import}
-        hint={text.profile.importHint}
-        control={
-          <SettingsLinkButton onClick={importProfile}>
-            <FileUp size={13} strokeWidth={2.2} aria-hidden="true" />
-            {text.profile.importAction}
-          </SettingsLinkButton>
-        }
-      />
     </>
   );
 }

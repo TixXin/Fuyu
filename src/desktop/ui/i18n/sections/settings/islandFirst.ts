@@ -5,6 +5,7 @@ type Region = "bar" | "panel" | "display" | "look" | "place" | "motion" | "wings
 export type SettingsIslandFirstText = {
   layout: {
     menu: string;
+    row: string;
     menuHint: string;
     names: Record<Layout, string>;
     ideas: Record<Layout, string>;
@@ -35,14 +36,14 @@ export type SettingsIslandFirstText = {
   open: string;
   alertsHint: string;
   openAlerts: string;
-  voiceInput: string;
   on: string;
   off: string;
 };
 
 export const zhCN: SettingsIslandFirstText = {
   layout: {
-    menu: "布局",
+    menu: "窗口排法",
+    row: "设置窗口的排法",
     menuHint: "换一种设置窗口的排法，里面的设置不变",
     names: { island: "以岛为中心", classic: "经典侧栏" },
     ideas: {
@@ -52,9 +53,9 @@ export const zhCN: SettingsIslandFirstText = {
     defaultMark: "默认",
     pluginMark: "插件",
     crashedTitle: (plugin) => `布局插件「${plugin}」运行出错，已临时切回经典侧栏`,
-    crashedHint: "你的设置数据没有受影响，可以在插件监控中查看错误或停用该插件。",
+    crashedHint: "你的设置数据没有受影响，可以在内存监控中查看错误或停用该插件。",
     disablePlugin: "停用此插件",
-    openMonitor: "打开插件监控",
+    openMonitor: "打开内存监控",
     dismiss: "知道了",
     escapedNotice: "已通过快捷键切回经典侧栏布局。",
   },
@@ -62,11 +63,11 @@ export const zhCN: SettingsIslandFirstText = {
   pagesOf: (tab) => `${tab}的设置页`,
   mapTitle: "岛",
   mapHint: "点岛上的哪一块，右边就改哪一块",
-  regions: { bar: "收起条", panel: "展开面板", display: "文字与刘海", look: "外观", place: "位置与大小", motion: "展开与贴边", wings: "侧边翼" },
+  regions: { bar: "收起的岛", panel: "展开的面板", display: "文字与刘海", look: "外观", place: "位置与大小", motion: "展开与贴边", wings: "侧边翼" },
   regionHints: {
-    bar: "收起时条上放什么：中心图案、状态灯和各个小块",
+    bar: "收起时放什么：中心图案、状态灯和各个小块",
     panel: "展开后有哪些页面、顺序和尺寸",
-    display: "收起条上的文字、+N 和刘海屏的显示",
+    display: "收起的岛上的文字、+N 和刘海屏的显示",
     look: "主题、配色、材质和圆角",
     place: "放在哪块屏幕、离顶部多远、多大",
     motion: "怎么展开、怎么收起、闲置时贴边隐藏",
@@ -84,14 +85,14 @@ export const zhCN: SettingsIslandFirstText = {
   open: "设置",
   alertsHint: "这个功能的提醒放在「通知」里。",
   openAlerts: "去设置提醒",
-  voiceInput: "语音输入",
   on: "开",
   off: "关",
 };
 
 export const en: SettingsIslandFirstText = {
   layout: {
-    menu: "Layout",
+    menu: "Window layout",
+    row: "Settings window layout",
     menuHint: "Arrange the Settings window differently; the settings stay the same",
     names: { island: "Island first", classic: "Classic sidebar" },
     ideas: {
@@ -101,9 +102,9 @@ export const en: SettingsIslandFirstText = {
     defaultMark: "Default",
     pluginMark: "Plugin",
     crashedTitle: (plugin) => `Layout plugin "${plugin}" crashed; switched back to Classic sidebar`,
-    crashedHint: "Your settings are unaffected. You can disable this plugin or inspect the error in Plugin Monitor.",
+    crashedHint: "Your settings are unaffected. You can disable this plugin or inspect the error in Memory monitor.",
     disablePlugin: "Disable plugin",
-    openMonitor: "Open Plugin Monitor",
+    openMonitor: "Open Memory monitor",
     dismiss: "Dismiss",
     escapedNotice: "Switched back to Classic sidebar via escape shortcut.",
   },
@@ -133,7 +134,6 @@ export const en: SettingsIslandFirstText = {
   open: "Settings",
   alertsHint: "This feature's alerts live under Alerts.",
   openAlerts: "Set up alerts",
-  voiceInput: "Voice input",
   on: "On",
   off: "Off",
 };

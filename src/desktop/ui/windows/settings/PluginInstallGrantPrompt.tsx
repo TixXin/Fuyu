@@ -6,10 +6,11 @@ import { usePluginGrants } from "./usePluginGrants";
 import type { PluginStatus } from "./usePluginHostStatus";
 
 export function PluginInstallGrantPrompt({ plugin, title, onOpenDetails }: { plugin: PluginStatus | undefined; title: string; onOpenDetails: () => void }) {
-  const grantsOf = usePluginGrants(plugin !== undefined);
+  const eligible = plugin !== undefined && plugin.tier !== "restricted";
+  const grantsOf = usePluginGrants(eligible);
   const [closed, setClosed] = useState(false);
-  if (!plugin || !grantsOf || closed) return null;
-  const needs = grantNeeds(plugin.permissions, grantsOf(plugin.id));
+  if (!eligible || !grantsOf || closed) return null;
+  const needs = grantNeeds(plugin.permissions, grantsOf(plugin.id), plugin.tier);
   if (needs.length === 0) return null;
   return (
     <PluginGrantPrompt

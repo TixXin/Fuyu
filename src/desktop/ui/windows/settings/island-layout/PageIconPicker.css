@@ -1,3 +1,14 @@
+.page-icon-current {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 8px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-text);
+  background: var(--color-white-a08);
+  border-radius: var(--radius-pill);
+}
+
 .page-icon-picker {
   display: flex;
   flex-direction: column;

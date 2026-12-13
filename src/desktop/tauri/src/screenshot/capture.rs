@@ -15,12 +15,14 @@ pub(super) const PARKS_OVERLAYS: bool = true;
 
 static PARKED: AtomicU64 = AtomicU64::new(0);
 
+pub(super) type FrameBytes = Vec<u8>;
+
 pub(super) struct Grab {
     pub(super) origin: (i32, i32),
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) scale: f64,
-    pub(super) rgba: Vec<u8>,
+    pub(super) rgba: FrameBytes,
 }
 
 struct HdrStreamSlot {
@@ -171,6 +173,16 @@ pub(super) fn prepare_pin(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         let _ = win32::dwm::disable_transitions(hwnd);
     }
+}
+
+pub(super) fn has_permission() -> bool {
+    true
+}
+
+pub(super) fn grab_region_rgba(x: i32, y: i32, width: u32, height: u32, _scale: f64) -> Result<(u32, u32, Vec<u8>), String> {
+    win32::screen_capture::capture(x, y, width, height)
+        .map(|rgba| (width, height, rgba))
+        .ok_or_else(|| "Failed to capture the requested screen region.".to_string())
 }
 
 pub(super) fn drag_file(window: &WebviewWindow, path: PathBuf) -> Result<(), String> {

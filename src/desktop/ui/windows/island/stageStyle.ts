@@ -2,9 +2,8 @@ import type { CSSProperties } from "react";
 import { hexToRgba } from "../../lib/settings/settings";
 import type { IslandSettings } from "../../lib/settings/types";
 import { accentVariables, inkVariables } from "../../lib/theme/themeMode";
+import { drawnCornerShape } from "./islandOutline";
 import type { IslandMode } from "./types";
-
-const squircleCorners = typeof CSS !== "undefined" && CSS.supports("corner-shape", "squircle");
 
 export function getIslandStageStyle(
   settings: IslandSettings,
@@ -31,7 +30,7 @@ export function getIslandStageStyle(
     "--island-pixel-nudge": Number.isInteger(devicePixelRatio) ? "0px" : "0.001px",
     "--island-corner-radius-size": settings.islandCornerRadius,
     "--island-corner-shape": settings.islandCornerShape,
-    "--island-corner-k": settings.islandCornerShape === "squircle" && squircleCorners ? 0.9192 : 0.5523,
+    "--island-corner-k": drawnCornerShape(settings.islandCornerShape) === "squircle" ? 0.9192 : 0.5523,
     "--task-text-color": settings.taskTextColor,
     "--island-pulse-color": settings.pulseColor,
     "--island-pulse-glow-color": hexToRgba(settings.pulseColor, 0.72),

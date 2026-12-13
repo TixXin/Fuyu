@@ -109,9 +109,11 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `actions/v1` | `actionsV1` | the user's no-code action files: list, run |
 | `clipboard.actions/v1` | `clipboardActionsV1` | list and run clipboard actions |
 | `calendar/v1` | `calendarV1` | calendar events from last month to next month |
+| `capture/v1` | `captureV1` | list displays and windows, capture a screen region (host code only; declare `capture:screen`, the user grants it) |
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
 | `computer-control/v1` | `computerControlV1` | list desktop windows, read a window's accessibility tree as `@ref` nodes and capture it (`computer:read`); press, focus or set the value of a node in the background (host code only; declare `computer:control`, the user grants it in the plugin's details) |
+| `drag/v1` | `dragV1` | start a native file drag from the front window (host code only; declare `drag:files`, the user grants it) |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
 | `fuyu.countdown/v1` | `fuyuCountdownV1` | read-only countdowns, anniversaries and day deltas from `@fuyu/countdown` (inject as optional) |
 | `fuyu.mobile/v1` | `fuyuMobileV1` | put a panel on the paired phone: declare it under `fuyu.mobile.surfaces`, `register` it from host code, answer `call` events with `respond` (from `@fuyu/mobile-bridge`; the user allows each level on the computer) |
@@ -120,12 +122,14 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
 | `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
 | `input/v1` | `inputV1` | type text and tap keys into the front app (host code only; declare `input:simulate`, the user grants it in the plugin's details; reviewed as yellow) |
+| `island.surface/v1` | `islandSurfaceV1` | show a line, glow, progress, hover card or a short peek on the island; system alerts always come first |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `mcp.client/v1` | `mcpClientV1` | the user's MCP servers that the user switched on for this plugin: list their tools, call one with progress (host code only; declare `mcp:client`, the user grants each server in the plugin's details; reviewed as yellow) |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `mobile-grants/v1` | `mobileGrantsV1` | the phone gateway's own gate; plugins cannot call it |
+| `ocr/v1` | `ocrV1` | read text or a QR code from an image (host code only; declare `ocr:read`, the user grants it) |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
 | `plugin-storage/v1` | `pluginStorageV1` | Fuyu's side of `ctx.storage`: listing and syncing each plugin's small key-value store; a plugin reads only its own |
 | `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |

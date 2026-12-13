@@ -169,6 +169,8 @@ export type SettingsPluginHostText = {
       input: { title: string; description: string };
       "windows-read": { title: string; description: string };
       "windows-write": { title: string; description: string };
+      "capture-screen": { title: string; description: string };
+      "drag-files": { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -200,28 +202,28 @@ export const zhCN: SettingsPluginHostText = {
   stateCol: "状态",
   builtinSummaries: {
     todos: "待办列表、每日笔记与归档，提供 todos/v1 服务",
-    calendar: "日程视图与收起条会前倒计时，提供 calendar/v1 服务",
+    calendar: "日程视图与收起的岛会前倒计时，提供 calendar/v1 服务",
     music: "媒体控制、封面取色与同步歌词，提供 media/v1 服务",
     clipboard: "剪贴板历史、独立弹窗与空格预览，提供 clipboard/v1 服务",
     screenshot: "区域截图、屏幕贴图与录屏快捷键，提供 screenshot.actions/v1 服务",
-    "file-shelf": "拖入小岛暂存文件、拖出与批量打开，提供 file-shelf/v1 服务",
+    "file-shelf": "把文件拖到岛上暂存、拖出与批量打开，提供 file-shelf/v1 服务",
     translation: "划词翻译、独立翻译窗与岛内翻译页",
     "ai-services": "模型配置、密钥管理与 AI、翻译底层服务，提供 ai/v1 和 translator/v1 服务",
     "voice-input": "按住快捷键语音转文字并写入待办或笔记",
     timer: "倒计时、番茄钟与休息提醒，提供 timers/v1 服务",
     agents: "AI 代理会话状态、工具审批与远程连接，提供 agents/v1 服务",
-    "session-ring": "收起条上的 Agent 会话分段环；读 AI Agent 插件的会话列表",
-    "claude-usage": "收起条上的 Agent 用量双环（Claude、Codex、GLM、Kimi）",
-    "cc-connect": "设置在 AI Agent → 提醒",
+    "session-ring": "收起的岛上的 Agent 会话分段环；读 AI Agent 插件的会话列表",
+    "claude-usage": "收起的岛上的 Agent 用量双环（Claude、Codex、GLM、Kimi）",
+    "cc-connect": "设置在 通知中心 → AI Agent",
     "ssh-tunnel": "设置在 AI Agent → SSH 远程；只支持 Windows",
-    "local-api": "设置在 扩展 → 本机接口；转给待办、AI Agent、剪贴板的请求，那个插件关着时回 503",
-    "center-pattern": "收起条中心的眼睛动画与随 Agent 状态变表情的宠物",
+    "local-api": "设置在 通用 → 本机接口；转给待办、AI Agent、剪贴板的请求，那个插件关着时回 503",
+    "center-pattern": "收起的岛中心的眼睛动画与随 Agent 状态变表情的宠物",
     messages: "QQ、微信提醒与多邮箱收信",
     "app-notices": "勾选的其他应用发 Windows 通知时在岛上弹横幅，默认关",
-    "device-events": "耳机连接断开、蓝牙低电量与插拔电源时在小岛提示",
-    "system-levels": "调节音量或亮度时在收起的小岛或刘海两侧提示",
-    "caps-lock": "按 Caps Lock 时在小岛提示大小写，开着时留角标",
-    "device-use": "应用占用摄像头或麦克风时在收起条显示图标",
+    "device-events": "耳机连接断开、蓝牙低电量与插拔电源时在岛上提示",
+    "system-levels": "调节音量或亮度时在收起的岛或刘海两侧提示",
+    "caps-lock": "按 Caps Lock 时在岛上提示大小写，开着时留角标",
+    "device-use": "应用占用摄像头或麦克风时在收起的岛上显示图标",
     search: "一个快捷键打开岛上的搜索框，找应用、文件、插件命令、剪贴板和待办，提供 search/v1 服务",
     ask: "一个快捷键在岛上问 AI，用「AI 服务」里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
     "text-actions": "选中文字后按快捷键，岛上弹出翻译、解释、总结、改写、存为待办、搜索等动作，插件也能加动作；默认关，提供 text-actions/v1 服务",
@@ -267,8 +269,8 @@ export const zhCN: SettingsPluginHostText = {
   memoryShort: "内存",
   memoryTitles: { "private-working-set": "内存（私有工作集）", "phys-footprint": "内存（phys_footprint）", rss: "内存（工作集）" },
   memoryNotes: {
-    "private-working-set": "和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。",
-    "phys-footprint": "和活动监视器「内存」一栏同一个口径。",
+    "private-working-set": "和任务管理器「内存」一栏的算法一样。",
+    "phys-footprint": "和活动监视器「内存」一栏的算法一样。",
     rss: "插件进程自己报的常驻内存，含共享页，比实际占用大。",
   },
   hostCpu: "累计 CPU",
@@ -423,6 +425,14 @@ export const zhCN: SettingsPluginHostText = {
         title: "移动和分屏窗口（windows:write，实验）",
         description: "把其他应用的窗口切到前台、移动、改大小、最小化或摆成半屏和四角（每 10 秒最多 20 次）；要同时打开「读取窗口列表」，浮屿自己和系统的窗口一律拒绝。",
       },
+      "capture-screen": {
+        title: "屏幕捕获（capture:screen）",
+        description: "读取显示器与可捕获窗口的几何信息并抓取屏幕区域图像（每 10 秒最多 10 次抓帧）；锁屏时一律拒绝。",
+      },
+      "drag-files": {
+        title: "原生文件拖出（drag:files）",
+        description: "从当前活跃窗口发起原生系统文件拖拽（单次最多 20 个已存在文件，每 10 秒最多 10 次）。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -466,9 +476,9 @@ export const en: SettingsPluginHostText = {
     agents: "AI agent session status, tool approvals and remote links; provides agents/v1",
     "session-ring": "Segmented session ring on the collapsed bar; reads AI Agent sessions",
     "claude-usage": "Dual usage rings on the collapsed bar (Claude, Codex, GLM, Kimi)",
-    "cc-connect": "Settings under AI Agent → Alerts",
+    "cc-connect": "Settings under Notifications → AI Agent",
     "ssh-tunnel": "Settings under AI Agent → SSH remote; Windows only",
-    "local-api": "Settings under Extensions → Local API; answers 503 when target plugin is off",
+    "local-api": "Settings under General → Local API; answers 503 when target plugin is off",
     "center-pattern": "Center eye animation and pets that react to AI Agent states",
     messages: "QQ, WeChat and mail alerts",
     "app-notices": "Shows Windows notifications from apps you tick on the island; off by default",
@@ -676,6 +686,14 @@ export const en: SettingsPluginHostText = {
       "windows-write": {
         title: "Move and snap windows (windows:write, experimental)",
         description: "Bring other apps' windows to the front, move, resize, minimize or snap them to halves and corners (at most 20 times per 10s); needs \"Read the window list\" too, and Fuyu's own and system windows are always refused.",
+      },
+      "capture-screen": {
+        title: "Screen capture (capture:screen)",
+        description: "Read display and capturable window geometry and capture screen regions as images (at most 10 captures per 10s); always refused while the screen is locked.",
+      },
+      "drag-files": {
+        title: "Native file drag (drag:files)",
+        description: "Start a native OS file drag-out from the active window (1-20 existing files, at most 10 times per 10s).",
       },
     },
   },

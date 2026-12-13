@@ -39,8 +39,8 @@ export const zhCN: SettingsPresetsText = {
   look: (name) => `水母画风：${name}`,
   problems: {
     notJson: "这个文件不是有效的 JSON，无法导入。",
-    notTheme: "这不是浮屿导出的主题文件。完整的设置备份请在 通用 → 备份与恢复 里恢复。",
-    newerVersion: "这个主题文件来自更新的版本，请先把岛屿更新到最新版。",
+    notTheme: "这不是浮屿导出的主题文件。完整的设置备份请在 通用 → 数据与备份 里恢复。",
+    newerVersion: "这个主题文件来自更新的版本，请先把浮屿更新到最新版。",
   },
 };
 
@@ -64,7 +64,7 @@ export const en: SettingsPresetsText = {
   look: (name) => `Jellyfish look: ${name}`,
   problems: {
     notJson: "This file is not valid JSON and cannot be imported.",
-    notTheme: "This is not a theme file exported by Fuyu. Restore a full settings backup under General → Backup and restore.",
+    notTheme: "This is not a theme file exported by Fuyu. Restore a full settings backup under General → Data and backup.",
     newerVersion: "This theme file comes from a newer version. Update the island first.",
   },
 };

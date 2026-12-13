@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SettingsAdvanced } from "../../components/settings/SettingsAdvanced";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsNumberRow } from "../../components/settings/SettingsNumberRow";
@@ -51,9 +52,11 @@ export function AgentCostSettings({ settings, onSettingsChange }: Props) {
         <SettingsNumberRow title={text.weekly} hint={text.weeklyHint} value={settings.agentCostBudgetWeekly} min={0} max={AGENT_COST_BUDGET_MAX} unit={text.unit} onChange={(agentCostBudgetWeekly) => update({ agentCostBudgetWeekly })} />
       </SettingsGroup>
       <SettingsGroup title={text.relayTitle} footer={<SettingsFootnote text={text.relayHint} />}>
-        <AgentRelayKeyRow provider="openrouter" />
-        <AgentRelayKeyRow provider="newapi" />
-        <AgentRelayKeyRow provider="sub2api" />
+        <SettingsAdvanced label={text.relayOpen}>
+          <AgentRelayKeyRow provider="openrouter" />
+          <AgentRelayKeyRow provider="newapi" />
+          <AgentRelayKeyRow provider="sub2api" />
+        </SettingsAdvanced>
       </SettingsGroup>
     </>
   );

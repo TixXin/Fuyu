@@ -338,6 +338,7 @@ export function useTodos({
       onReorderTodo: list.reorderTodo,
       onMoveTodoProject: list.moveTodoProject,
       onAddSubtask: list.addSubtask,
+      onStartSubtask: list.startSubtask,
       onToggleSubtask: list.toggleSubtask,
       onDeleteSubtask: list.deleteSubtask,
       onUpdateTodoNote: list.updateNote,

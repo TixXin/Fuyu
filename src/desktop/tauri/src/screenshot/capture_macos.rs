@@ -12,6 +12,7 @@ use tauri::{AppHandle, Monitor, WebviewWindow};
 use crate::island::screen;
 use crate::macos::{
     island_panel,
+    page_buffer::PageBuffer,
     screen_capture::{self, Leave},
 };
 
@@ -22,12 +23,14 @@ pub(super) const PARKS_OVERLAYS: bool = false;
 static ASKED: AtomicBool = AtomicBool::new(false);
 static OVERLAYS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
+pub(super) type FrameBytes = PageBuffer;
+
 pub(super) struct Grab {
     pub(super) origin: (i32, i32),
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) scale: f64,
-    pub(super) rgba: Vec<u8>,
+    pub(super) rgba: FrameBytes,
 }
 
 pub(super) fn prewarm() {
@@ -52,10 +55,10 @@ pub(super) fn planned(monitor: &Monitor) -> Grab {
     let pixels = |points: u32| (f64::from(points) * monitor.scale_factor()).round().max(1.0) as u32;
     let width = pixels(size.width);
     let scale = f64::from(width) / f64::from(size.width.max(1));
-    Grab { origin: (origin.x, origin.y), width, height: pixels(size.height), scale, rgba: Vec::new() }
+    Grab { origin: (origin.x, origin.y), width, height: pixels(size.height), scale, rgba: FrameBytes::default() }
 }
 
-pub(super) struct Batch(Vec<Mutex<Option<screen_capture::Pending>>>);
+pub(super) struct Batch(Vec<Mutex<Option<screen_capture::Pending<FrameBytes>>>>);
 
 pub(super) fn start(monitors: &[Monitor]) -> Batch {
     let overlays = OVERLAYS.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -156,6 +159,19 @@ pub(super) fn finish_overlays(app: &AppHandle, windows: Vec<WebviewWindow>) {
 }
 
 pub(super) fn prepare_pin(_window: &WebviewWindow) {}
+
+pub(super) fn has_permission() -> bool {
+    screen_capture::has_access()
+}
+
+pub(super) fn grab_region_rgba(x: i32, y: i32, width: u32, height: u32, scale: f64) -> Result<(u32, u32, Vec<u8>), String> {
+    if !screen_capture::has_access() {
+        return Err("Screen Recording permission is required in System Settings → Privacy & Security.".to_string());
+    }
+    screen_capture::capture((f64::from(x), f64::from(y), f64::from(width), f64::from(height)), scale.max(1.0), Leave::OwnWindows)
+        .map(|shot| (shot.width, shot.height, shot.rgba))
+        .ok_or_else(|| "Failed to capture the requested screen region.".to_string())
+}
 
 pub(super) fn drag_file(window: &WebviewWindow, path: PathBuf) -> Result<(), String> {
     let image = std::fs::read(&path).map_err(|error| format!("Failed to read {}: {error}", path.display()))?;

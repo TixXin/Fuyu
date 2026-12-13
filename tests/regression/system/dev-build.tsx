@@ -94,7 +94,7 @@ try {
 
   const hooks = document.getElementById("hooks")!;
   const install = hooks.querySelector<HTMLButtonElement>(".agent-hook-action--fix");
-  check(install?.textContent === "全部安装" && !install.disabled && hooks.textContent?.includes(TRANSLATIONS["zh-CN"].settings.agent.hooksDevBuild), "A development build offers Install all and says the hooks belong to the installed app");
+  check(install?.textContent === "全部连接" && !install.disabled && hooks.textContent?.includes(TRANSLATIONS["zh-CN"].settings.agent.hooksDevBuild), "A development build offers Install all and says the hooks belong to the installed app");
   install?.click();
   check(hookInstalls === 1, "Install/repair in a development build installs the hooks");
 

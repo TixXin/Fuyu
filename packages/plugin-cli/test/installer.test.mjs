@@ -185,7 +185,7 @@ test("dev --clean drops only its own entry, through the same code the host uses"
   assert.equal(readFileSync(yml, "utf8"), viaCli);
 });
 
-test("writeInstalledToYml preserves trusted: true for manual plugins across enable/disable, while installing a .fuyu package resets trust", async () => {
+test("writeInstalledToYml and upgrading a manual .fuyu package preserve trusted: true unless explicitly cleared", async () => {
   const { writeInstalledToYml } = await import("../src/installer.mjs");
   const dir = tempDir();
   const yml = join(dir, "plugins.yml");
@@ -198,7 +198,22 @@ test("writeInstalledToYml preserves trusted: true for manual plugins across enab
   writeInstalledToYml(yml, { id: "@ann/hello", source: "manual", disabled: false });
   assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n  trusted: true\n');
 
-  const { zip } = makeBuiltPackage({ name: "@ann/hello" });
+  const { zip } = makeBuiltPackage({ name: "@ann/hello", version: "1.1.0" });
   installPackage(zip, { dir, source: "manual", allowManual: true });
+  assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n  trusted: true\n');
+
+  installPackage(zip, { dir, source: "manual", allowManual: true, trusted: false });
   assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n');
+
+  const fresh = makeBuiltPackage({ name: "@ann/fresh", version: "1.0.0" }).zip;
+  installPackage(fresh, { dir, source: "manual", allowManual: true });
+  assert.equal(readFileSync(yml, "utf8"), '- id: "@ann/hello"\n  source: manual\n- id: "@ann/fresh"\n  source: manual\n');
+
+  writeInstalledToYml(yml, { id: "@acme/team", source: "market", unreviewed: true, trusted: true });
+  writeInstalledToYml(yml, { id: "@acme/team", source: "market", disabled: true });
+  assert.match(readFileSync(yml, "utf8"), /- id: "@acme\/team"\n  source: market\n  unreviewed: true\n  trusted: true\n  disabled: true\n/);
+
+  writeInstalledToYml(yml, { id: "@fuyu/signed", source: "manual", official: true, verified: true });
+  writeInstalledToYml(yml, { id: "@fuyu/signed", source: "manual", official: true, disabled: true });
+  assert.match(readFileSync(yml, "utf8"), /- id: "@fuyu\/signed"\n  source: manual\n  official: true\n  verified: true\n  disabled: true\n/);
 });

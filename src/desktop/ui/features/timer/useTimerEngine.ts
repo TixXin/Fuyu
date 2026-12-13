@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { timersV1 } from "@fuyu/plugin-services";
+import { useNoticePause } from "../../lib/notice-pause/useNoticePause.ts";
 import { getPluginHostConnection } from "../plugin-kernel/api.ts";
 import { pluginRuntime } from "../plugin-kernel/runtime.ts";
 import { windowServices } from "../plugin-kernel/services.ts";
@@ -11,9 +12,11 @@ import { useTimerConfig } from "./useTimerConfig.ts";
 export function useTimerEngine() {
   const [{ sound }] = useTimerConfig();
 
+  const { paused } = useNoticePause();
+
   useEffect(() => {
-    configureTimers(true, sound);
-  }, [sound]);
+    configureTimers(true, sound && !paused);
+  }, [paused, sound]);
 
   useEffect(() => () => configureTimers(false, true), []);
 

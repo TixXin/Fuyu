@@ -43,20 +43,32 @@ export function apply(ctx) {
 }
 `;
 
-const HAND = `import { defineService } from "@fuyu/plugin-base/services";
+const HAND = `import { accountsV1, defineService, secretsV1 } from "@fuyu/plugin-base/services";
 const echoV1 = defineService("ann.echo/v1", { methods: { echo: true, pulse: true, interest: true }, events: { pulsed: true } });
-export const inject = ["clients", "secrets"];
+export const inject = ["clients", "tray", "uri"];
 export function apply(ctx) {
-  let secrets = null;
+  let tray = null;
+  let uri = null;
   try {
-    void ctx.secrets;
+    void ctx.tray;
   } catch (error) {
-    secrets = error.code;
+    tray = error.code;
+  }
+  try {
+    void ctx.uri;
+  } catch (error) {
+    uri = error.code;
   }
   const heard = [];
   const echo = ctx.services.get(echoV1);
+  const secrets = ctx.services.get(secretsV1);
+  const accounts = ctx.services.get(accountsV1);
   echo.on("pulsed", (event) => heard.push(event.value));
-  ctx.clients.handle("report", async () => ({ echoed: await echo.echo({ text: "hi" }), secrets, heard }));
+  ctx.clients.handle("report", async () => {
+    const secretsCode = await secrets.list().then(() => "ok", (error) => error.code);
+    const accountsCode = await accounts.status().then(() => "ok", (error) => error.code);
+    return { echoed: await echo.echo({ text: "hi" }), tray, uri, secrets: secretsCode, accounts: accountsCode, heard };
+  });
 }
 `;
 
@@ -133,14 +145,31 @@ async function window(port, token) {
     });
 }
 
-test("only plugins installed by hand and not trusted go to the restricted host", () => {
+test("trust root partitioning routes untrusted manual and unreviewed team plugins to restricted host while keeping official market, verified manual, and trusted plugins in main host", () => {
   assert.equal(restrictedEntry({ id: "a", source: "manual" }), true);
   assert.equal(restrictedEntry({ id: "a", source: "manual", trusted: true }), false);
+  assert.equal(restrictedEntry({ id: "a", source: "manual", verified: true }), false);
   assert.equal(restrictedEntry({ id: "a", source: "market" }), false);
-  const entries = [{ id: "m", source: "manual" }, { id: "k", source: "market" }, { id: "t", source: "manual", trusted: true }];
+  assert.equal(restrictedEntry({ id: "a", source: "market", unreviewed: true }), true);
+  assert.equal(restrictedEntry({ id: "a", source: "market", unreviewed: true, trusted: true }), false);
+  const entries = [
+    { id: "m", source: "manual" },
+    { id: "v", source: "manual", verified: true },
+    { id: "k", source: "market" },
+    { id: "u", source: "market", unreviewed: true },
+    { id: "ut", source: "market", unreviewed: true, trusted: true },
+    { id: "t", source: "manual", trusted: true },
+  ];
   assert.deepEqual(withTier(entries, "all"), entries);
-  assert.deepEqual(withTier(entries, "restricted").map((entry) => entry.id), ["m"]);
-  assert.deepEqual(withTier(entries, "main").map((entry) => [entry.id, entry[TIER] ?? null]), [["m", "restricted"], ["k", null], ["t", null]]);
+  assert.deepEqual(withTier(entries, "restricted").map((entry) => entry.id), ["m", "u"]);
+  assert.deepEqual(withTier(entries, "main").map((entry) => [entry.id, entry[TIER] ?? null]), [
+    ["m", "restricted"],
+    ["v", null],
+    ["k", null],
+    ["u", "restricted"],
+    ["ut", null],
+    ["t", null],
+  ]);
 });
 
 test("a plugin installed by hand runs in the restricted host, reaches services and windows through the main host, and comes back after the restricted host is killed", async () => {
@@ -167,7 +196,7 @@ test("a plugin installed by hand runs in the restricted host, reaches services a
 
   const restricted = await startRestricted();
   const report = await call("plugin.call", { plugin: "@ann/hand", method: "report" });
-  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, secrets: "restricted", heard: [] });
+  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, tray: "restricted", uri: "restricted", secrets: "restricted", accounts: "restricted", heard: [] });
   await eventually(
     async () => (await call("service.call", { service: "ann.echo/v1", method: "interest", params: {} }))?.events?.includes("pulsed"),
     "the main host provider to hear the restricted plugin's event subscription",

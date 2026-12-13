@@ -61,10 +61,10 @@ export function builtManifest(pkg, appKey, nodeApis, builtWith = VERSION) {
   return built;
 }
 
-function prepareOutDir(root, outDir, appKey) {
+function verifyOutDir(root, outDir, appKey) {
   const back = relative(outDir, root);
   if (back === "" || (!back.startsWith("..") && !isAbsolute(back))) throw new BuildError(`the output folder ${outDir} must not contain the plugin folder`);
-  if (!existsSync(outDir) || readdirSync(outDir).length === 0) return;
+  if (!existsSync(outDir) || readdirSync(outDir).length === 0) return false;
   let previous = null;
   try {
     previous = JSON.parse(readFileSync(join(outDir, "package.json"), "utf8"));
@@ -72,13 +72,32 @@ function prepareOutDir(root, outDir, appKey) {
     previous = null;
   }
   if (typeof previous?.[appKey]?.builtWith !== "string") throw new BuildError(`refusing to empty ${outDir}: it is not an earlier build output`);
-  rmSync(outDir, { recursive: true, force: true });
+  return true;
 }
 
-function write(outDir, path, data) {
+function write(outDir, path, data, incremental = false) {
   const file = join(outDir, path);
+  const next = Buffer.isBuffer(data) ? data : Buffer.from(data);
+  if (incremental && existsSync(file)) {
+    try {
+      if (Buffer.compare(readFileSync(file), next) === 0) return;
+    } catch {}
+  }
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, data);
+  writeFileSync(file, next);
+}
+
+function pruneOutDir(outDir, desired, current = outDir) {
+  for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const full = join(current, entry.name);
+    const rel = relative(outDir, full).replace(/\\/g, "/");
+    if (entry.isDirectory()) {
+      pruneOutDir(outDir, desired, full);
+      if (readdirSync(full).length === 0) rmSync(full, { recursive: true, force: true });
+    } else if (!desired.has(rel)) {
+      rmSync(full, { force: true });
+    }
+  }
 }
 
 export async function build(dir, options = {}) {
@@ -106,6 +125,7 @@ export async function build(dir, options = {}) {
   for (const client of plan.clients) {
     const result = await bundleClient({
       dir: root,
+      outDir,
       entry: client.source,
       output: client.output,
       plugin: pkg.name,
@@ -113,8 +133,10 @@ export async function build(dir, options = {}) {
       packageDepth: opts.packageDepth,
       appModules: opts.appModules,
       target: opts.browserTarget,
+      sourceMap: opts.sourceMap,
     });
     outputs.set(client.output, result.code);
+    if (result.cssFile && result.css) outputs.set(result.cssFile, result.css);
     warnings.push(...result.warnings);
     clients.push({ file: client.output, text: result.code });
     for (const name of result.shared) sharedModules.add(name);
@@ -127,14 +149,21 @@ export async function build(dir, options = {}) {
   const built = validateManifest(manifest, { appKey: opts.appKey, official: opts.official, allowExperimental: opts.allowExperimental, stage: "built" });
   if (!built.ok) throw new BuildError("the built package.json has errors", built.errors);
 
-  prepareOutDir(root, outDir, opts.appKey);
+  const hadPrevious = verifyOutDir(root, outDir, opts.appKey);
+  const incremental = opts.sourceMap && hadPrevious;
+  if (hadPrevious && !incremental) rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  write(outDir, "package.json", `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [path, data] of outputs) write(outDir, path, data);
-  for (const path of files) {
-    mkdirSync(dirname(join(outDir, path)), { recursive: true });
-    copyFileSync(join(root, path), join(outDir, path));
-  }
   const all = ["package.json", ...outputs.keys(), ...files].sort();
+  write(outDir, "package.json", `${JSON.stringify(manifest, null, 2)}\n`, incremental);
+  for (const [path, data] of outputs) write(outDir, path, data, incremental);
+  for (const path of files) {
+    if (incremental) {
+      write(outDir, path, readFileSync(join(root, path)), true);
+    } else {
+      mkdirSync(dirname(join(outDir, path)), { recursive: true });
+      copyFileSync(join(root, path), join(outDir, path));
+    }
+  }
+  if (incremental) pruneOutDir(outDir, new Set(all));
   return { dir: root, outDir, manifest, nodeApis, files: all, sharedModules: [...sharedModules].sort(), warnings };
 }

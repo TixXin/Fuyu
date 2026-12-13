@@ -51,9 +51,9 @@ export async function checkUsageViewAndEmpty({ root, sessions, check }: Context)
     await wait(20);
   });
   const groupLabels = [...document.querySelectorAll<HTMLElement>(".row-menu .row-menu__group-label")].map((entry) => entry.textContent);
-  check(groupLabels.join() === "布局,展示形态,额度口径,数据来源,显示项", `额度菜单按语义分组：${groupLabels}`);
+  check(groupLabels.join() === "布局,展示形态,已用还是剩余,数据来源,显示项", `额度菜单按语义分组：${groupLabels}`);
   const items = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio'], .row-menu [role='menuitemcheckbox']")];
-  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,水位刻度,表格,数字,进度条,圆环,已用,剩余,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
+  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,刻度条,表格,数字,进度条,圆环,已用,剩余,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
   check(items[6].getAttribute("role") === "menuitemradio" && items[6].getAttribute("aria-checked") === "true" && !items[6].disabled, "当前选中的额度布局标为 menuitemradio 且未禁用");
   check(items[12].getAttribute("role") === "menuitemcheckbox" && items[12].getAttribute("aria-checked") === "true", "额度来源项标为 menuitemcheckbox 并带 aria-checked");
   await act(async () => { items[9].click(); });
@@ -91,7 +91,7 @@ async function checkEmptyStates({ usages, sessions, check }: { usages: AgentUsag
   await show(empty("standby"));
   await act(async () => { await wait(30); });
   const names = [...host.querySelectorAll(".agent-standby__name")].map((name) => name.textContent);
-  check(names.join() === "Claude Code,Codex,去接入" && host.querySelector(".agent-standby")?.textContent?.includes("钩子需要更新"), `待命台先列 Claude Code、Codex，再加一张去接入：${names}`);
+  check(names.join() === "Claude Code,Codex,去连接" && host.querySelector(".agent-standby")?.textContent?.includes("连接需要更新"), `待命台先列 Claude Code、Codex，再加一张去连接：${names}`);
 
   const ended = sessions.map((session) => ({ ...session, phase: "completed" as const }));
   const settingsPatches: Partial<AgentSettingValues>[] = [];

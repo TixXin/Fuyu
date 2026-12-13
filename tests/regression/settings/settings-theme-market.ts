@@ -5,7 +5,7 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 
 export async function checkThemeMarket(check: (condition: unknown, message: string) => void, openOverview: () => Promise<void>) {
   const titles = [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent);
-  check(titles.slice(0, 3).join("|") === "主题|样式预设|主题市场", "The theme page starts with the themes, the style presets and the theme market");
+  check(titles.slice(0, 4).join("|") === `${titles[0]}|主题|样式预设|主题市场` && document.querySelector(".editor-panel .settings-group")?.textContent?.includes("深色"), "The theme page starts with light or dark, then the themes, the style presets and the theme market");
   const moreRow = [...document.querySelectorAll<HTMLElement>(".theme-market .settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === "更多主题");
   check(moreRow && !document.querySelector(".theme-market__item"), "The market is one More themes row and loads nothing until asked");
   await act(async () => { moreRow!.querySelector<HTMLButtonElement>(".settings-row__control button")!.click(); });
@@ -53,6 +53,9 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   const activeCard = () => themeCards().find((card) => card.getAttribute("aria-pressed") === "true")?.querySelector(".settings-cards__label")?.textContent;
   const themeCard = (label: string) => themeCards().find((found) => found.querySelector(".settings-cards__label")?.textContent === label)!;
   await act(async () => { themeCard("素灰陶瓷").click(); });
+  const moreThemes = () => [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent?.startsWith("再看"));
+  check(themeCards().length === 8 && moreThemes()?.textContent === "再看 9 套", "Two rows of themes show first and the rest are behind one button");
+  await act(async () => { moreThemes()!.click(); });
   check(activeCard() === "素灰陶瓷" && themeCards().length === 17 && getComputedStyle(themeCards()[0].parentElement!).gridTemplateColumns.split(" ").length === 4,
     "The themes are the 12 built-in sets and the 5 liquid glass looks, 4 to a row, and a picked set is selected");
   await act(async () => { themeCard("流彩极光").click(); });
@@ -84,6 +87,6 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   } finally {
     Element.prototype.scrollIntoView = scrollIntoView;
   }
-  check(document.querySelector<HTMLElement>(".settings-tabs__tab--active")?.dataset.tab === "theme" && scrolled.some((found) => found.classList.contains("theme-market")) && document.querySelector(".theme-market__item"),
+  check(document.querySelector<HTMLElement>(".settings-content")?.dataset.page === "theme" && scrolled.some((found) => found.classList.contains("theme-market")) && document.querySelector(".theme-market__item"),
     "The overview's theme market link opens the theme page, scrolled to the open market");
 }

@@ -219,7 +219,21 @@ test("the window's media state and the host's answer turn into the same shape", 
     sessions: [],
     updatedAt: 10,
   };
-  assert.deepEqual(serviceNowPlaying(windowState), PLAYING);
+  assert.deepEqual(serviceNowPlaying(windowState), {
+    ...PLAYING,
+    coverDataUrl: "data:image/png;base64,AA",
+    activeSessionId: "Spotify.exe",
+    canShuffle: false,
+    canRepeat: false,
+    sessions: [],
+  });
+  assert.deepEqual(serviceNowPlaying(windowState, { includeCover: false }), {
+    ...PLAYING,
+    activeSessionId: "Spotify.exe",
+    canShuffle: false,
+    canRepeat: false,
+    sessions: [],
+  });
   assert.deepEqual(serviceNowPlaying({ ...PLAYING, extra: 1 }), PLAYING);
   assert.equal(serviceNowPlaying({ ...PLAYING, sourceFrontmost: true }).sourceFrontmost, true);
   assert.deepEqual(serviceNowPlaying(null), { ...PLAYING, available: false, playing: false, audible: false, title: null, artist: null, sourceApp: null, positionMs: 0, durationMs: 0, canSeek: false, canNext: false, canPrevious: false, updatedAt: 0 });
@@ -315,4 +329,60 @@ test("lyrics/v1 looks up through custom lyrics sources and Rust fallback, and cl
     ["local", "kugou-local", "apple-music", "netease", "lrclib", "kugou", "qq"],
   );
   assert.equal(await lyrics.lookup({ title: "Fallback Song" }), null);
+});
+
+test("media/v1 exposes rich fields, sessions list and per-sessionId controls", async () => {
+  const { rust, media } = await open({
+    "media.nowPlaying": (params) => ({
+      ...PLAYING,
+      coverDataUrl: params?.includeCover === false ? undefined : "data:image/jpeg;base64,AA==",
+      activeSessionId: params?.sessionId ?? "spotify",
+      shuffleActive: true,
+      canShuffle: true,
+      repeatMode: "one",
+      canRepeat: true,
+      trackId: "track-42",
+      sessions: [
+        { id: "spotify", label: "Spotify", playing: true },
+        { id: "music", label: "Music", playing: false },
+      ],
+    }),
+    "media.sessions": () => ({
+      activeSessionId: "spotify",
+      sessions: [
+        { id: "spotify", label: "Spotify", playing: true },
+        { id: "music", label: "Music", playing: false },
+      ],
+    }),
+    "media.playPause": (params) => ({ ...PLAYING, playing: false, activeSessionId: params?.sessionId ?? "spotify" }),
+    "media.next": (params) => ({ ...PLAYING, title: "Next", activeSessionId: params?.sessionId ?? "spotify" }),
+    "media.previous": (params) => ({ ...PLAYING, title: "Prev", activeSessionId: params?.sessionId ?? "spotify" }),
+    "media.seek": (params) => ({ ...PLAYING, positionMs: params.positionMs, activeSessionId: params.sessionId ?? "spotify" }),
+  });
+
+  const full = await media.nowPlaying();
+  assert.equal(full.coverDataUrl, "data:image/jpeg;base64,AA==");
+  assert.equal(full.activeSessionId, "spotify");
+  assert.equal(full.shuffleActive, true);
+  assert.equal(full.canShuffle, true);
+  assert.equal(full.repeatMode, "one");
+  assert.equal(full.canRepeat, true);
+  assert.equal(full.trackId, "track-42");
+  assert.equal(full.sessions.length, 2);
+
+  const noCover = await media.nowPlaying({ sessionId: "music", includeCover: false });
+  assert.equal(noCover.activeSessionId, "music");
+  assert.equal("coverDataUrl" in noCover, false);
+
+  const listed = await media.sessions();
+  assert.equal(listed.activeSessionId, "spotify");
+  assert.equal(listed.sessions.length, 2);
+
+  assert.equal((await media.playPause({ sessionId: "music" })).activeSessionId, "music");
+  assert.equal((await media.next({ sessionId: "music" })).activeSessionId, "music");
+  assert.equal((await media.previous({ sessionId: "music" })).activeSessionId, "music");
+  assert.equal((await media.seek({ positionMs: 12_000, sessionId: "music" })).activeSessionId, "music");
+  assert.deepEqual(rust.asked("media.seek"), [{ positionMs: 12_000, sessionId: "music" }]);
+  await assert.rejects(media.playPause({ sessionId: "   " }), { code: "bad-params" });
+  await assert.rejects(media.nowPlaying({ includeCover: "no" }), { code: "bad-params" });
 });

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, test } from "node:test";
 import WebSocket from "ws";
-import { connectHost, createServiceProxy } from "@fuyu/plugin-base/client";
+import { connectHost, createServiceProxy, HostCallError } from "@fuyu/plugin-base/client";
 import { openWindowSocket } from "@fuyu/plugin-base/host";
+import { Services } from "../src/host/services.mjs";
+import { Context } from "cordis";
 import { CLOSE, PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "@fuyu/plugin-base/protocol";
 import { defineService } from "@fuyu/plugin-base/services";
 import { sleep, until } from "./workspace.mjs";
@@ -248,4 +250,76 @@ test("a restricted host socket that closes late does not drop the restricted hos
   current.close();
   assert.ok(await until(() => gone === 1));
   assert.deepEqual(dropped, [PEER_WINDOW]);
+});
+
+test("dev mode preserves truncated host stack across Services and WebSocket boundaries while non-dev omits it", async () => {
+  const def = defineService("ann.debug/v1", { methods: { explode: true }, events: {} });
+  const impl = {
+    explode() {
+      function innerHostCrash() {
+        throw new Error("host exploded");
+      }
+      innerHostCrash();
+    },
+  };
+
+  const devCtx = new Context();
+  const devServices = new Services({ dev: true });
+  devServices.install(devCtx);
+  devServices.provideBuiltin(devCtx, def, impl);
+  const devServer = await openWindowSocket({
+    origins: [ORIGIN],
+    includeStack: true,
+    snapshot: () => ({}),
+    onCall: (method, params, window, plugin) => devServices.windowCall(method, params, window, plugin),
+    helloWithinMs: 300,
+  });
+  servers.push(devServer);
+
+  const prodCtx = new Context();
+  const prodServices = new Services({ dev: false });
+  prodServices.install(prodCtx);
+  prodServices.provideBuiltin(prodCtx, def, impl);
+  const prodServer = await openWindowSocket({
+    origins: [ORIGIN],
+    includeStack: false,
+    snapshot: () => ({}),
+    onCall: (method, params, window, plugin) => prodServices.windowCall(method, params, window, plugin),
+    helloWithinMs: 300,
+  });
+  servers.push(prodServer);
+
+  const devConn = connectHost({ resolve: async () => ({ port: devServer.port, token: devServer.token }), window: "island", open });
+  const prodConn = connectHost({ resolve: async () => ({ port: prodServer.port, token: prodServer.token }), window: "island", open });
+  try {
+    assert.ok(await until(() => devConn.state === "open" && prodConn.state === "open"));
+    async function triggerFromWindow() {
+      return devConn.call("service.call", { service: "ann.debug/v1", method: "explode", params: null });
+    }
+    await assert.rejects(triggerFromWindow(), (error) => {
+      assert.ok(error instanceof HostCallError);
+      assert.equal(error.code, "failed");
+      assert.equal(typeof error.data?.__devStack, "string");
+      assert.match(error.data.__devStack, /innerHostCrash/);
+      assert.match(error.stack, /triggerFromWindow/);
+      assert.match(error.stack, /--- host stack ---/);
+      assert.match(error.stack, /innerHostCrash/);
+      return true;
+    });
+
+    await assert.rejects(
+      prodConn.call("service.call", { service: "ann.debug/v1", method: "explode", params: null }),
+      (error) => {
+        assert.ok(error instanceof HostCallError);
+        assert.equal(error.data?.__devStack, undefined, "production mode never leaks host stack traces");
+        assert.doesNotMatch(error.stack ?? "", /--- host stack ---/);
+        return true;
+      },
+    );
+  } finally {
+    devConn.close();
+    prodConn.close();
+    await devCtx.fiber.dispose();
+    await prodCtx.fiber.dispose();
+  }
 });

@@ -77,6 +77,7 @@ export function TodoIslandPage(props: TodoPageProps) {
       onReorderTodo={props.onReorderTodo}
       onMoveTodoProject={props.onMoveTodoProject}
       onAddSubtask={props.onAddSubtask}
+      onStartSubtask={props.onStartSubtask}
       onToggleSubtask={props.onToggleSubtask}
       onDeleteSubtask={props.onDeleteSubtask}
       onUpdateTodoNote={props.onUpdateTodoNote}

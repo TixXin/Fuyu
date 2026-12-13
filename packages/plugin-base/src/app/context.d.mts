@@ -287,3 +287,47 @@ export interface AppContext {
     status(name: string): PluginProcessStatus;
   };
 }
+
+export type PluginWindowAnchor = "cursor";
+
+export interface PluginWindowInteractiveRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+declare module "../index.mjs" {
+  interface PluginWindowSpec {
+    /** Prevent clicking or showing this window from stealing focus from the foreground application (converts to NSPanel on macOS and applies WS_EX_NOACTIVATE on Windows). */
+    nonActivating?: boolean;
+    /** Float above fullscreen apps and Spaces. Requires `"windows:above-fullscreen"` in `fuyu.permissions` and cannot be combined with `layer: "desktop"`. */
+    aboveFullscreen?: boolean;
+    /** Hide the default overlay header chrome while keeping host fallback close shortcuts (Escape / Mod+W) and window list management. */
+    frameless?: boolean;
+    /** Exclude the window contents from screenshots and screen recordings. */
+    contentProtected?: boolean;
+    /** Window opacity in the range `0.15` to `1.0`. */
+    opacity?: number;
+    /** Target display identifier (for example `"primary"`, a display id from `system-control/v1` / `windows.manage/v1`, or a monitor name). */
+    displayId?: string | null;
+    /** Anchor the window position near the current cursor location, clamped inside the display work area. */
+    anchor?: PluginWindowAnchor | null;
+    /** Local clickable rectangles in logical window pixels; areas outside these rectangles pass mouse events through. Pass `[]` or `null` to clear. */
+    interactiveRects?: PluginWindowInteractiveRect[] | null;
+    focusable?: boolean;
+    ownerWidgetInstanceId?: string | null;
+  }
+
+  interface PluginWindowPatch {
+    nonActivating?: boolean;
+    aboveFullscreen?: boolean;
+    frameless?: boolean;
+    contentProtected?: boolean;
+    opacity?: number;
+    displayId?: string | null;
+    anchor?: PluginWindowAnchor | null;
+    interactiveRects?: PluginWindowInteractiveRect[] | null;
+    focusable?: boolean;
+  }
+}

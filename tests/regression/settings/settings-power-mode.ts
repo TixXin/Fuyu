@@ -13,10 +13,10 @@ type Helpers = {
 export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts, settingRow, element }: Helpers) {
   await openPage("behavior");
   check(
-    texts(".settings-tabs__tab") === "展开与收起|贴边隐藏" &&
+    texts(".settings-subtabs__tab") === "展开与收起|动画|贴边隐藏|全屏与省电" &&
       !texts(".settings-group__title").includes("页面切换") &&
       texts(".settings-cards__label") === "点击|鼠标悬停|悬停预览",
-    "Behavior has two tabs; opening is chosen from three picture cards, and page keys are no longer repeated here",
+    "Expanding has four pages; opening is chosen from three picture cards, and page keys are no longer repeated here",
   );
   const leaveSwitch = () => settingRow("鼠标移开后自动收起")?.querySelector<HTMLInputElement>("input");
   check(leaveSwitch()?.checked === false && !settingRow("鼠标移开后收起前等待"), "Click mode offers close-on-leave, off by default without the delay slider");
@@ -34,14 +34,14 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
     await act(async () => { document.querySelector<HTMLElement>(`.select-control__option[data-value='${value}']`)!.click(); });
   };
   const startSaved = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { expandStartPage?: string; expandStartPageId?: string; rememberLastPage?: boolean };
-  check(startTrigger()?.textContent?.trim() === "首页" && !settingRow("指定的页面"), "The panel opens on Home by default, without the page picker");
+  check(startTrigger()?.textContent?.trim() === "上次停留的页面" && !settingRow("指定的页面"), "The panel opens on the last page by default, without the page picker");
   await act(async () => { startTrigger()!.click(); });
   check(
     [...document.querySelectorAll(".select-control__option")].map((option) => option.textContent?.trim()).join("|") === "首页|上次停留的页面|指定页面|当前活动",
     "Start page offers Home, last page, a chosen page and current activity",
   );
-  await pickOption("last");
-  check(startSaved().expandStartPage === "last" && startSaved().rememberLastPage === true, "Choosing the last page saves it and keeps the old switch in step");
+  await pickOption("home");
+  check(startSaved().expandStartPage === "home" && startSaved().rememberLastPage === false, "Choosing Home saves it and keeps the old switch in step");
   await act(async () => { startTrigger()!.click(); });
   await pickOption("fixed");
   const pageTrigger = () => settingRow("指定的页面")?.querySelector<HTMLButtonElement>(".select-control__trigger");
@@ -56,8 +56,8 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
   await act(async () => { lastPage.click(); });
   check(startSaved().expandStartPageId === lastId && pageTrigger()?.textContent?.trim() === lastLabel, "Picking a page saves its id and shows its name");
   await act(async () => { startTrigger()!.click(); });
-  await pickOption("home");
-  check(startSaved().expandStartPage === "home" && !settingRow("指定的页面"), "Back to Home hides the page picker");
+  await pickOption("last");
+  check(startSaved().expandStartPage === "last" && startSaved().rememberLastPage === true && !settingRow("指定的页面"), "Back to the last page hides the page picker and keeps the old switch in step");
 
   await act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "去设置")?.click();
@@ -69,7 +69,7 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
     "Its link opens Shortcuts > On the island: page keys on top as key caps",
   );
 
-  await openPage("behavior");
+  await openPage("behaviorPower");
   await checkGameModeApps(check);
 
   const button = (label: string) =>
@@ -91,7 +91,7 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
     "Power saver reduced motion stays active after leaving the Behavior page",
   );
 
-  await openPage("behavior");
+  await openPage("behaviorPower");
   await act(async () => { button("智能")?.click(); });
   check(
     saved() === "smart" && document.documentElement.dataset.powerMotion === undefined,

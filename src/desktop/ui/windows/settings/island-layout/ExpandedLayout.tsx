@@ -11,11 +11,9 @@ import { ExpandedPreview } from "./ExpandedPreview";
 import { PageIconPicker } from "./PageIconPicker";
 import { PageStrip } from "./PageStrip";
 import { PanelEditor } from "./PanelEditor";
-import { SizePicker } from "./SizePicker";
 import { useIslandPageRows } from "./useIslandPageRows";
 import { useWidgetLibrary } from "./useWidgetLibrary";
 import "./LayoutChips.css";
-import "./ExpandedLayout.css";
 
 type ExpandedLayoutProps = {
   settings: IslandSettings;
@@ -30,6 +28,7 @@ export function ExpandedLayout({ settings, pluginPages, pluginWidgets, stage }: 
   const library = useWidgetLibrary(pluginWidgets);
   const [pageId, setPageId] = useState<string | null>(null);
   const [widgetId, setWidgetId] = useState<string | null>(null);
+  const [iconsOpen, setIconsOpen] = useState(false);
   const current = rows.find((row) => row.id === pageId) ?? rows.find((row) => !row.hidden && !row.off) ?? rows[0];
   const sizesOf = skipMissingBattery((id: string) => {
     const widget = library.find(id);
@@ -46,13 +45,10 @@ export function ExpandedLayout({ settings, pluginPages, pluginWidgets, stage }: 
     <>
       {stage(<ExpandedPreview settings={settings} rows={rows} current={current} screenshotOn={screenshotOn} panel={panel} library={library} selected={selected} onPage={setPageId} onWidget={setWidgetId} onPanel={change} />)}
       <PageStrip rows={rows} layout={layout} save={save} current={current?.id} onPick={setPageId} pluginsListed={pluginsListed} />
-      {current ? <PageIconPicker key={current.id} row={current} layout={layout} save={save} legacyJellyfish={settings.fuyuTabIcon} nameOf={(id) => rows.find((row) => row.id === id)?.name ?? id} /> : null}
       {panel ? (
-        <div className="panel-editing" key={panel.id}>
-          <PanelEditor panel={panel} library={library} selected={selected} onSelect={setWidgetId} onChange={change} strip={strip} />
-          <SizePicker panel={panel} library={library} selected={selected} onSelect={setWidgetId} onChange={change} />
-        </div>
+        <PanelEditor key={panel.id} panel={panel} library={library} selected={selected} onSelect={setWidgetId} onChange={change} strip={strip} />
       ) : null}
+      {current ? <PageIconPicker key={current.id} row={current} layout={layout} save={save} legacyJellyfish={settings.fuyuTabIcon} nameOf={(id) => rows.find((row) => row.id === id)?.name ?? id} open={iconsOpen} onOpenChange={setIconsOpen} /> : null}
     </>
   );
 }

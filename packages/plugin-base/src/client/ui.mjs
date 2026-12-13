@@ -8,6 +8,8 @@ export { Popover } from "./ui/popover.mjs";
 export { FuyuPortal, installPortal } from "./ui/portal.mjs";
 export { Tabs } from "./ui/tabs.mjs";
 export { Toast, useToast } from "./ui/toast.mjs";
+export { HostCallError } from "./connection.mjs";
+export { usePluginLocale } from "./react.mjs";
 
 const VARIANTS = ["primary", "secondary", "ghost", "danger"];
 
@@ -187,4 +189,6 @@ export const UI_COMPONENTS = Object.freeze([
   "FuyuPortal",
 ]);
 
-export const UI_HOOKS = Object.freeze(["useToast"]);
+export const UI_HOOKS = Object.freeze(["useToast", "usePluginLocale"]);
+
+export const UI_ERRORS = Object.freeze(["HostCallError"]);

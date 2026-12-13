@@ -6,8 +6,8 @@ const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const GATEWAY = { plugin: "@fuyu/mobile-bridge" };
 
-function entry(id, { source = "market", tier = "main", mobile = [], displayName = null } = {}) {
-  return { options: { id, [TIER]: tier, [SOURCE]: { source, displayName, declared: { permissions: [], mobile } } } };
+function entry(id, { source = "market", tier = "main", mobile = [], displayName = null, trusted = false, verified = false } = {}) {
+  return { options: { id, ...(trusted ? { trusted: true } : {}), ...(verified ? { verified: true } : {}), [TIER]: tier, [SOURCE]: { source, displayName, declared: { permissions: [], mobile } } } };
 }
 
 function fakeHost(entries, rust = {}) {
@@ -131,16 +131,23 @@ test("control notices: the first shows at once, the rest of the minute merge int
   assert.equal(notices.note("Pixel", "builtin:clipboard", "pasteText"), "shown");
 });
 
-test("declared surfaces come from the manifests of installed plugins, never ones installed by hand", () => {
+test("declared surfaces exclude restricted and untrusted manual plugins but allow trusted or verified manual plugins", () => {
   const quotes = [{ id: "quotes", level: "read", methods: ["list"], events: ["changed"] }];
   const plugins = declaredSurfaces({
     loader: {
       entries: () => [
         entry("@alice/stocks", { mobile: quotes, displayName: { "zh-CN": "股票", en: "Stocks" } }),
         entry("@bob/hand", { source: "manual", mobile: quotes }),
+        entry("@dave/trusted-hand", { source: "manual", trusted: true, mobile: quotes }),
+        entry("@eve/verified-hand", { source: "manual", verified: true, mobile: quotes }),
+        entry("@frank/team-restricted", { source: "market", tier: "restricted", mobile: quotes }),
         entry("@carol/plain"),
       ],
     },
   });
-  assert.deepEqual(plugins, [{ plugin: "@alice/stocks", displayName: { "zh-CN": "股票", en: "Stocks" }, surfaces: quotes }]);
+  assert.deepEqual(plugins, [
+    { plugin: "@alice/stocks", displayName: { "zh-CN": "股票", en: "Stocks" }, surfaces: quotes },
+    { plugin: "@dave/trusted-hand", displayName: null, surfaces: quotes },
+    { plugin: "@eve/verified-hand", displayName: null, surfaces: quotes },
+  ]);
 });

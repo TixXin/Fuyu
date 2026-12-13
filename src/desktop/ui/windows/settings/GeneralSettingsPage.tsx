@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LocaleCode } from "../../i18n";
 import { BehaviorSettingsSection } from "./sections/BehaviorSettingsSection";
 import { CrashLogsSection } from "./sections/CrashLogsSection";
@@ -23,16 +24,17 @@ function moveTodoFolder(from: string, to: string) {
   if (sameDirectory(loadSaveDirectory(), join(from))) saveSaveDirectory(join(to));
 }
 
-export type GeneralTab = "general" | "generalData";
+export type GeneralTab = "general" | "generalNetwork" | "generalData";
 
 type GeneralSectionProps = {
   locale: LocaleCode;
   settings: IslandSettings;
+  layoutSwitch?: ReactNode;
   onLocaleChange: (locale: LocaleCode) => void;
   onSettingsChange: (settings: IslandSettings) => void;
 };
 
-function StartupSection({ locale, onLocaleChange }: GeneralSectionProps) {
+function StartupSection({ locale, layoutSwitch, onLocaleChange }: GeneralSectionProps) {
   const [launchAtStartup, updateLaunchAtStartup, launchAtStartupError] = useLaunchAtStartup();
   const [trayIconVisible, updateTrayIconVisible] = useTrayIconVisible();
 
@@ -42,6 +44,7 @@ function StartupSection({ locale, onLocaleChange }: GeneralSectionProps) {
       launchAtStartupError={launchAtStartupError}
       trayIconVisible={trayIconVisible}
       locale={locale}
+      layoutSwitch={layoutSwitch}
       onLaunchAtStartupChange={updateLaunchAtStartup}
       onTrayIconVisibleChange={updateTrayIconVisible}
       onLocaleChange={onLocaleChange}
@@ -56,8 +59,8 @@ function DataSection() {
 const sections = settingsSections<GeneralSectionProps, GeneralTab>();
 
 sections.add({ id: "general.startup", category: "general", order: 10, component: StartupSection });
-sections.add({ id: "general.networkProxy", category: "general", order: 20, component: NetworkProxySection });
-sections.add({ id: "general.githubMirrors", category: "general", order: 25, component: GithubMirrorsSection });
+sections.add({ id: "generalNetwork.proxy", category: "generalNetwork", order: 10, component: NetworkProxySection });
+sections.add({ id: "generalNetwork.githubMirrors", category: "generalNetwork", order: 20, component: GithubMirrorsSection });
 sections.add({ id: "general.permissions", category: "general", order: 30, component: SystemPermissionsSection });
 sections.add({ id: "generalData.data", category: "generalData", order: 10, component: DataSection });
 sections.add({ id: "generalData.crashLogs", category: "generalData", order: 20, component: CrashLogsSection });

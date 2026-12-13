@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
+import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { openSettingsWindow } from "../settings/api";
 import type { takeIslandClickFocus } from "./api";
@@ -123,7 +124,8 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
       onError: logExternalFocusError,
     });
   }, [base.openIslandPage, base.takeClickFocus]);
-  const runnerBase: BaseRunnerProps = { ...base, openExternalPage };
+  const { paused } = useNoticePause();
+  const runnerBase: BaseRunnerProps = { ...base, quiet: base.quiet || paused, openExternalPage };
   useCustomPanelPages();
   useTrayMenuOpenPage(base.openEnabledPage);
   useTrayMenuCommands();

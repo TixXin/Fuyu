@@ -19,8 +19,8 @@ use super::session_process::running_sessions_in;
 use super::session_files;
 use super::session_records;
 use super::sessions::{
-    codex_originator, codex_user_prompt, parse_claude_tail, parse_codex_meta, parse_codex_tail, record_cwd,
-    session_phase, AgentSessionSummary, SessionTail, TurnState,
+    claude_turn_started_at, codex_originator, codex_user_prompt, expire_stale_background, parse_claude_tail,
+    parse_codex_meta, parse_codex_tail, record_cwd, session_phase, AgentSessionSummary, SessionTail, TurnState,
 };
 use super::snapshot::{current_unix_millis, system_time_to_unix_millis};
 use super::title::{codex_thread_name, folder_title, user_prompt_in_record};
@@ -33,6 +33,7 @@ const MAX_CACHED_SESSIONS: usize = 128;
 const SESSION_CACHE_TTL_MS: i64 = 10 * 60 * 1000;
 const REGISTRY_GRACE_MS: i64 = 30_000;
 const TAIL_BYTES: u64 = 256 * 1024;
+const TURN_START_TAIL_BYTES: u64 = 2 * 1024 * 1024;
 const HEAD_BYTES: u64 = 4 * 1024 * 1024;
 
 static SESSION_CACHE: Mutex<SessionCache> = Mutex::new(SessionCache::new());
@@ -140,6 +141,9 @@ fn scan(
     }
     let roots = ScanRoots { home_dir, local_app_dir: app_dir };
     sessions.extend(harness::extra_sessions(&roots, now, window_ms));
+    for session in &mut sessions {
+        expire_stale_background(session, now, AGENT_RUNNING_STALE_AFTER_MS);
+    }
 
     let is_active = |phase: &str| matches!(phase, "running" | "waiting");
     sessions.sort_by_key(|session| (!is_active(session.phase), -session.updated_at));
@@ -175,6 +179,7 @@ fn settle(
     } else {
         session_phase(state, now - summary.updated_at, stale_after_ms)
     };
+    expire_stale_background(summary, now, stale_after_ms);
 }
 
 fn merge_thread(summary: &mut AgentSessionSummary, thread: Option<&Thread>) {
@@ -281,15 +286,14 @@ impl SessionCache {
             return Some((summary, cached.state));
         }
 
-        let known_turn_start = sessions.get(path).and_then(|cached| cached.summary.turn_started_at);
-        let known_prompt = sessions.get(path).and_then(|cached| cached.summary.last_prompt.clone());
-        let known_mode = sessions.get(path).and_then(|cached| cached.summary.permission_mode);
-        let known_rename = sessions
-            .get(path)
+        let cached_entry = sessions.get(path);
+        let known_turn_start = cached_entry.map(|cached| (cached.state, cached.summary.turn_started_at));
+        let known_prompt = cached_entry.and_then(|cached| cached.summary.last_prompt.clone());
+        let known_mode = cached_entry.and_then(|cached| cached.summary.permission_mode);
+        let known_rename = cached_entry
             .filter(|cached| cached.summary.title_source == Some(TITLE_FROM_RENAME))
             .and_then(|cached| cached.summary.title.clone());
-        let known_head = sessions
-            .get(path)
+        let known_head = cached_entry
             .map(|cached| cached.head.clone())
             .filter(|head| head.first_prompt.is_some());
         let tail = read_tail(path)?;
@@ -327,7 +331,26 @@ impl SessionCache {
         );
 
         let state = parsed.state;
-        let turn_started_at = parsed.turn_started_at.or(known_turn_start);
+        let active_turn = matches!(state, TurnState::Working | TurnState::AwaitingUser);
+        let inherited_turn_start = known_turn_start
+            .filter(|(prev_state, _)| !active_turn || matches!(prev_state, TurnState::Working | TurnState::AwaitingUser))
+            .and_then(|(_, started)| started);
+        let wider_turn_start = if parsed.turn_started_at.is_none()
+            && inherited_turn_start.is_none()
+            && active_turn
+            && provider == "claudeCode"
+            && metadata.len() > TAIL_BYTES
+        {
+            read_tail_bytes(path, TURN_START_TAIL_BYTES).and_then(|wider| claude_turn_started_at(&wider))
+        } else {
+            None
+        };
+        let fallback_turn_start = active_turn.then_some(parsed.earliest_turn_at).flatten();
+        let turn_started_at = parsed
+            .turn_started_at
+            .or(inherited_turn_start)
+            .or(wider_turn_start)
+            .or(fallback_turn_start);
         let mut summary = summary_from(provider, session_id, cwd, title, parsed, modified);
         summary.title_source = title_source;
         summary.turn_started_at = turn_started_at;
@@ -500,9 +523,13 @@ pub(super) fn cached_permission_mode(provider: &str, session_id: &str) -> Option
 }
 
 pub(super) fn read_tail(path: &Path) -> Option<String> {
+    read_tail_bytes(path, TAIL_BYTES)
+}
+
+fn read_tail_bytes(path: &Path, max_bytes: u64) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
-    let start = len.saturating_sub(TAIL_BYTES);
+    let start = len.saturating_sub(max_bytes);
     file.seek(SeekFrom::Start(start)).ok()?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).ok()?;

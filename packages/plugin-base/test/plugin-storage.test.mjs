@@ -136,3 +136,56 @@ test("a plugin reaches only its own storage through plugin-storage/v1", async ()
   assert.deepEqual(await call(host, "get", { id: "@ann/other" }, intruder), { id: "@ann/other", values: {} });
   assert.deepEqual(globalThis.storageProbe["@ann/notes"].api.all(), { theme: "dark" });
 });
+
+test("ctx.storage schemaVersion persists across restart and guards replace against old-device downgrade", async () => {
+  const { host, dir } = await openHost();
+  const notes = globalThis.storageProbe["@ann/notes"].api;
+  assert.equal(notes.getSchemaVersion(), 0);
+  await notes.set("items", ["a", "b"]);
+  assert.equal(await notes.setSchemaVersion(2), 2);
+  assert.equal(notes.getSchemaVersion(), 2);
+  await assert.rejects(notes.setSchemaVersion(-1), (error) => error.code === "bad-params");
+  await assert.rejects(notes.setSchemaVersion(1.5), (error) => error.code === "bad-params");
+
+  const file = join(dir, "data", "@ann", "notes", "storage.json");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { version: 1, schemaVersion: 2, values: { items: ["a", "b"] } });
+
+  const changesBefore = globalThis.storageProbe["@ann/notes"].changes.length;
+  const rejectedLegacy = await call(host, "replace", { id: "@ann/notes", values: { old: true } });
+  assert.deepEqual(rejectedLegacy, {
+    id: "@ann/notes",
+    values: { items: ["a", "b"] },
+    schemaVersion: 2,
+    rejected: true,
+    reason: "schema-version-downgrade",
+  });
+  const rejectedLower = await call(host, "replace", { id: "@ann/notes", values: { old: true }, schemaVersion: 1 });
+  assert.equal(rejectedLower.rejected, true);
+  assert.equal(rejectedLower.reason, "schema-version-downgrade");
+  assert.deepEqual(notes.all(), { items: ["a", "b"] });
+  assert.equal(globalThis.storageProbe["@ann/notes"].changes.length, changesBefore);
+
+  const acceptedSame = await call(host, "replace", { id: "@ann/notes", values: { items: ["c"] }, schemaVersion: 2 });
+  assert.deepEqual(acceptedSame, { id: "@ann/notes", values: { items: ["c"] }, schemaVersion: 2 });
+  assert.deepEqual(notes.all(), { items: ["c"] });
+
+  const acceptedHigher = await call(host, "replace", { id: "@ann/notes", values: { items: ["d"], v3: true }, schemaVersion: 3 });
+  assert.deepEqual(acceptedHigher, { id: "@ann/notes", values: { items: ["d"], v3: true }, schemaVersion: 3 });
+  assert.equal(notes.getSchemaVersion(), 3);
+
+  const forced = await call(host, "replace", { id: "@ann/notes", values: { rolledBack: true }, schemaVersion: 1, force: true });
+  assert.deepEqual(forced, { id: "@ann/notes", values: { rolledBack: true }, schemaVersion: 1 });
+  assert.equal(notes.getSchemaVersion(), 1);
+
+  await notes.clear();
+  assert.equal(notes.getSchemaVersion(), 1);
+  assert.equal(existsSync(file), true);
+  await host.stop();
+
+  const again = await startHost({ dir });
+  cleanup.push(() => again.stop());
+  await again.settle();
+  assert.ok(await until(() => globalThis.storageProbe["@ann/notes"]?.api !== notes));
+  assert.equal(globalThis.storageProbe["@ann/notes"].api.getSchemaVersion(), 1);
+  assert.deepEqual(await call(again, "get", { id: "@ann/notes" }), { id: "@ann/notes", values: {}, schemaVersion: 1 });
+});

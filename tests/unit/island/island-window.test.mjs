@@ -280,6 +280,30 @@ test("a hidden window flushes the frame queue on a timeout and goes back to anim
   queue.dispose();
 });
 
+test("latest sender sends at once, then only the newest item after the one in flight", async () => {
+  const { createLatestSender } = await import("../../../src/desktop/ui/windows/island/windowSync.ts");
+  const sent = [];
+  const finish = [];
+  const send = createLatestSender((item) => {
+    sent.push(item);
+    return new Promise((resolve) => finish.push(resolve));
+  });
+
+  send("first");
+  send("skipped");
+  send("last");
+  assert.deepEqual(sent, ["first"]);
+
+  finish.shift()();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent, ["first", "last"]);
+
+  finish.shift()();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  send("again");
+  assert.deepEqual(sent, ["first", "last", "again"]);
+});
+
 test("external resize tracker enters resizing mode only on rapid geometry StorageEvents and settles cleanly", async () => {
   const {
     EXTERNAL_RESIZE_BURST_MS,

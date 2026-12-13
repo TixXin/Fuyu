@@ -255,3 +255,61 @@ test("clipboard actions match text by default and images or files only when they
   assert.equal(wireItemOf({ item: { id: "i", kind: "image", path: "/tmp/a.png" } }, "forItem").path, "/tmp/a.png");
   assert.equal("path" in wireItemOf({ item: { id: "i", kind: "image", path: "" } }, "forItem"), false);
 });
+
+test("clipboard/v1 gates includeRich by clipboard:rich permission, masks secrets, and watches changed on interest", async () => {
+  const SOURCE = Symbol.for("fuyu.plugin-source");
+  const TIER = Symbol.for("fuyu.plugin-tier");
+  const { host, rust } = await open({
+    "clipboard.history": ({ includeRich }) => ({
+      items: includeRich
+        ? [
+            { id: "f-1", text: "a.txt", truncated: false, copiedAt: 30, favorite: false, masked: false, kind: "files", files: ["/tmp/a.txt"], sourceApp: "Finder", pinned: false },
+            { id: "h-1", text: "hi", truncated: false, copiedAt: 20, favorite: true, masked: false, kind: "text", html: "<b>hi</b>", note: "memo", sourceApp: "Notes", pinned: true },
+            { id: "m-1", text: "****", truncated: false, copiedAt: 10, favorite: false, masked: true, kind: "text", html: "<p>secret</p>", note: "pw", files: ["/secret"] },
+          ]
+        : [NOTE],
+    }),
+    "clipboard.watch": ({ enabled }) => ({ watching: enabled }),
+  });
+
+  const mount = async (id, opts) => {
+    let client;
+    const fork = host.ctx.plugin({
+      name: id,
+      apply: (ctx) => void (client = ctx.services.get(clipboardV1)),
+    });
+    await host.settle();
+    const baseEntries = [...host.ctx.loader.entries()];
+    baseEntries.push({ fork, options: { id, ...opts } });
+    host.ctx.loader.entries = () => baseEntries;
+    return client;
+  };
+  const richCaller = await mount("@demo/rich", { [SOURCE]: { source: "market", declared: { permissions: ["clipboard:rich"] } } });
+  const plainCaller = await mount("@demo/plain", { [SOURCE]: { source: "market", declared: { permissions: [] } } });
+  const restrictedCaller = await mount("@demo/restricted", { [TIER]: "restricted", [SOURCE]: { source: "manual", declared: { permissions: ["clipboard:rich"] } } });
+
+  const richResult = await richCaller.history({ includeRich: true });
+  assert.equal(richResult.items[0].kind, "files");
+  assert.deepEqual(richResult.items[0].files, ["/tmp/a.txt"]);
+  assert.equal(richResult.items[1].html, "<b>hi</b>");
+  assert.equal(richResult.items[1].note, "memo");
+  assert.equal(richResult.items[1].sourceApp, "Notes");
+  assert.equal(richResult.items[1].pinned, true);
+  assert.equal(richResult.items[2].masked, true);
+  assert.equal("html" in richResult.items[2], false);
+  assert.equal("note" in richResult.items[2], false);
+  assert.equal("files" in richResult.items[2], false);
+
+  await assert.rejects(plainCaller.history({ includeRich: true }), { code: "permission-undeclared" });
+  await assert.rejects(restrictedCaller.history({ includeRich: true }), { code: "forbidden" });
+  await assert.rejects(richCaller.history({ includeRich: "yes" }), { code: "bad-params" });
+
+  const seen = [];
+  const off = plainCaller.on("changed", (event) => seen.push(event));
+  assert.ok(await until(() => rust.asked("clipboard.watch").some((item) => item?.enabled === true)));
+  rust.send("clipboard.changed", { at: 1234, count: 3, latestId: "f-1" });
+  assert.ok(await until(() => seen.length === 1));
+  assert.deepEqual(seen[0], { at: 1234, count: 3, latestId: "f-1" });
+  off();
+  assert.ok(await until(() => rust.asked("clipboard.watch").some((item) => item?.enabled === false)));
+});

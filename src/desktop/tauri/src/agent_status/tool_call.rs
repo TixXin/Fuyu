@@ -22,7 +22,7 @@ pub(super) fn claude_tool_call(content: &Value) -> Option<ToolCall> {
     let input = &block["input"];
     let text = |key: &str| input[key].as_str().map(str::to_string);
     let detail = match name.as_str() {
-        "Bash" | "PowerShell" | "bash" | "shell" => text("command"),
+        "Bash" | "PowerShell" | "bash" | "shell" => text("command").map(|cmd| flatten_command(&cmd)),
         "Read" | "Edit" | "Write" | "MultiEdit" | "read" | "edit" | "write" => {
             text("file_path").or_else(|| text("path")).or_else(|| text("filePath")).map(|path| file_name(&path))
         }
@@ -65,10 +65,11 @@ pub(super) fn codex_tool_call(payload: &Value) -> Option<ToolCall> {
                 .unwrap_or(Value::Null);
             let detail = command_text(&arguments["command"])
                 .or_else(|| command_text(&arguments["cmd"]))
+                .map(|cmd| flatten_command(&cmd))
                 .or_else(|| arguments["path"].as_str().map(file_name));
             (tool_name(payload["name"].as_str()?)?, detail)
         }
-        "local_shell_call" => ("shell".to_string(), command_text(&payload["action"]["command"])),
+        "local_shell_call" => ("shell".to_string(), command_text(&payload["action"]["command"]).map(|cmd| flatten_command(&cmd))),
         "custom_tool_call" => (tool_name(payload["name"].as_str()?)?, None),
         _ => return None,
     };
@@ -81,7 +82,7 @@ pub(super) fn antigravity_tool_call(call: &Value) -> Option<ToolCall> {
     let path = ["AbsolutePath", "Path", "TargetFile"].iter().find_map(|key| args[*key].as_str()).map(file_name);
     let detail = args["CommandLine"]
         .as_str()
-        .map(str::to_string)
+        .map(flatten_command)
         .or(path)
         .or_else(|| args["query"].as_str().map(str::to_string))
         .or_else(|| args["questions"][0]["question"].as_str().map(str::to_string));
@@ -93,6 +94,7 @@ pub(super) fn opencode_tool_call(tool: &Value) -> Option<ToolCall> {
     let input = &tool["state"]["input"];
     let text = |key: &str| input[key].as_str().map(str::to_string);
     let detail = text("command")
+        .map(|cmd| flatten_command(&cmd))
         .or_else(|| text("filePath").map(|path| file_name(&path)))
         .or_else(|| text("pattern"))
         .or_else(|| text("url"))
@@ -119,6 +121,41 @@ fn command_text(value: &Value) -> Option<String> {
         }
         _ => None,
     }
+}
+
+fn flatten_command(raw: &str) -> String {
+    let mut out = String::new();
+    let mut continued = true;
+    for raw_line in raw.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(if continued || starts_shell_continuation(line) { " " } else { "; " });
+        }
+        if let Some(stripped) = line.strip_suffix('\\') {
+            out.push_str(stripped.trim_end());
+            continued = true;
+        } else {
+            out.push_str(line);
+            continued = continues_shell_line(line);
+        }
+    }
+    out
+}
+
+fn starts_shell_continuation(line: &str) -> bool {
+    line.starts_with([';', '|', '}', ')'])
+        || line.starts_with("&&")
+        || matches!(line.split_whitespace().next(), Some("then" | "do" | "else" | "elif" | "fi" | "done" | "esac"))
+}
+
+fn continues_shell_line(line: &str) -> bool {
+    line.ends_with([';', '|', '{', '('])
+        || line.ends_with("&&")
+        || line.ends_with("||")
+        || matches!(line.split_whitespace().last(), Some("then" | "do" | "else"))
 }
 
 fn file_name(path: &str) -> String {

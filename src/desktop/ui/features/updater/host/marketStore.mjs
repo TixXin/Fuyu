@@ -67,7 +67,7 @@ export function readYmlEntries(ymlFile) {
   for (const line of lines) {
     if (line.startsWith("- ")) {
       const idMatch = /^-\s+id:\s*(.+)$/.exec(line.trim());
-      current = idMatch ? { id: unquoteYamlScalar(idMatch[1]), source: null, name: null, official: false, disabled: false, replaces: [] } : null;
+      current = idMatch ? { id: unquoteYamlScalar(idMatch[1]), source: null, name: null, official: false, unreviewed: false, verified: false, trusted: false, disabled: false, replaces: [] } : null;
       inReplaces = false;
       if (current?.id) entries.set(current.id, current);
       continue;
@@ -102,7 +102,22 @@ export function readYmlEntries(ymlFile) {
       continue;
     }
     const officialMatch = /^\s{2}official:\s*(true|false)\s*$/.exec(line);
-    if (officialMatch) current.official = officialMatch[1] === "true";
+    if (officialMatch) {
+      current.official = officialMatch[1] === "true";
+      continue;
+    }
+    const unreviewedMatch = /^\s{2}unreviewed:\s*(true|false)\s*$/.exec(line);
+    if (unreviewedMatch) {
+      current.unreviewed = unreviewedMatch[1] === "true";
+      continue;
+    }
+    const verifiedMatch = /^\s{2}verified:\s*(true|false)\s*$/.exec(line);
+    if (verifiedMatch) {
+      current.verified = verifiedMatch[1] === "true";
+      continue;
+    }
+    const trustedMatch = /^\s{2}trusted:\s*(true|false)\s*$/.exec(line);
+    if (trustedMatch) current.trusted = trustedMatch[1] === "true";
   }
   return entries;
 }
@@ -129,6 +144,9 @@ export function readInstalledPackages(pluginsDir) {
           version: parsed.version,
           source: yml?.source === "manual" ? "manual" : "market",
           official: yml?.official === true,
+          unreviewed: yml?.unreviewed === true,
+          verified: yml?.verified === true,
+          trusted: yml?.trusted === true,
           enabled: yml ? !yml.disabled : false,
           displayName: fuyu.displayName,
           description: fuyu.description,
@@ -196,6 +214,7 @@ export function confirmationFromManifest(manifest, { unreviewed, official, trust
     provides: Array.isArray(m.provides) ? [...m.provides] : [],
     replaces: Array.isArray(m.replaces) ? [...m.replaces] : [],
     slots: Array.isArray(m.slots) ? [...m.slots] : [],
+    ...(isObject(m.binaries) ? { binaries: Object.keys(m.binaries) } : {}),
     ...(trustChange ? { trustChange } : {}),
     ...(Array.isArray(requiredPlugins) && requiredPlugins.length > 0 ? { requiredPlugins: [...requiredPlugins] } : {}),
   };

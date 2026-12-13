@@ -1,5 +1,7 @@
 import { act } from "react";
 import { until } from "../shared/pollUntil";
+import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
+import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { saveCollapsedText } from "../../../src/desktop/ui/lib/settings/collapsedText";
 import { FUYU_PANEL_ID, PANEL_ICONS, saveCustomPanels } from "../../../src/desktop/ui/lib/settings/customPanels";
 
@@ -41,10 +43,11 @@ export async function checkIslandLayout(check: (condition: unknown, message: str
   } finally {
     if (!hadMac) stage?.classList.remove("settings-stage--mac");
   }
-  check(tabs().join() === "islandLayout,islandPanel,islandDisplay" && activeTab() === "islandLayout" && !document.querySelector(".layout-stage__switch"),
-    "Island layout has the same tabs as the other pages, opening on the collapsed island, with no switch of its own on the stage");
+  const subTabs = [...document.querySelectorAll<HTMLElement>(".settings-subtabs__tab")].map((tab) => tab.dataset.subtab).join();
+  check(subTabs === "islandLayout,islandPanel" && activeTab() === "islandLayout" && !document.querySelector(".layout-stage__switch"),
+    "The content tab holds the collapsed island and the expanded panel, opening on the collapsed one, with no switch of its own on the stage");
   await openTab("islandDisplay");
-  check(rowTitles().includes("放不下的项目收进「+N」") && !document.querySelector(".layout-stage"), "Display and notch is its own tab with the +N switch and no preview stage");
+  check(rowTitles().includes("放不下的项目收进「+N」") && !document.querySelector(".layout-stage"), "Display and notch is its own page with the +N switch and no preview stage");
   await checkTextOrder(check);
 }
 
@@ -65,13 +68,12 @@ const pageRow = (page: string) => document.querySelector<HTMLElement>(`.island-p
 const savedPages = () => JSON.parse(localStorage.getItem("fuyu-island-pages") ?? "null") as { order: string[]; hidden: string[] } | null;
 const previewTabs = () => [...document.querySelectorAll<HTMLElement>(".expanded-preview__tab")].map((tab) => tab.dataset.page);
 const altArrow = (element: Element, key: string) => element.dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, bubbles: true }));
-const tabs = () => [...document.querySelectorAll<HTMLElement>(".settings-tabs__tab")].map((tab) => tab.dataset.tab);
-const activeTab = () => document.querySelector<HTMLElement>(".settings-tabs__tab--active")?.dataset.tab;
+const activeTab = () => openSettingsPageId();
 const rowTitles = () => [...document.querySelectorAll(".editor-panel .settings-row__title")].map((title) => title.textContent);
 const headActions = () => [...document.querySelectorAll<HTMLElement>(".expanded-preview__action")].map((action) => action.dataset.action).join();
 const islandBox = () => document.querySelector<HTMLElement>(".expanded-preview__island")?.style;
-const openTab = async (tab: string) => {
-  await act(async () => { document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${tab}']`)!.click(); });
+const openTab = async (tab: SettingsCategory) => {
+  for (const step of settingsPageSteps(tab)) await act(async () => { document.querySelector<HTMLButtonElement>(step)!.click(); });
   await until(() => document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section"), 8000);
 };
 
@@ -105,6 +107,8 @@ const typeName = (value: string) => {
 const savedIcons = () => (savedPages() as { icons?: Record<string, string> } | null)?.icons;
 
 async function checkPageIcons(check: (condition: unknown, message: string) => void) {
+  check(!document.querySelector(".page-icon-picker") && document.querySelector(".page-icon-toggle")?.getAttribute("aria-expanded") === "false", "The icon picker stays folded until Change is clicked");
+  await act(async () => { document.querySelector<HTMLButtonElement>(".page-icon-toggle")!.click(); });
   check(document.querySelector(".page-icon-picker[data-page='calendar']") && iconOption("default")?.getAttribute("aria-checked") === "true" && !iconOption("text"),
     "The picked page shows a tab icon picker with Default chosen");
   await act(async () => { iconOption("star")!.click(); });
@@ -190,9 +194,9 @@ export async function checkCustomPanels(check: (condition: unknown, message: str
   for (const widget of ["todos", "session-count", "lyrics"]) await act(async () => { addChip(widget)!.click(); });
   check(layoutOf() === "todos:m@0,0 session-count:m@32,0 lyrics:w@0,16" && !addChip("todos") && document.querySelectorAll(".expanded-preview__cell").length === 3,
     "Added widgets come in at medium or their only size and are laid out in order");
-  check(document.querySelector(".size-picker__tabs [aria-selected='true']")?.getAttribute("data-widget") === "lyrics" && document.querySelectorAll(".size-card").length === 1,
+  check(document.querySelector<HTMLElement>(".size-picker")?.dataset.widget === "lyrics" && document.querySelectorAll(".size-card").length === 1,
     "The last widget added is selected and a one-size widget offers one card");
-  await act(async () => { document.querySelector<HTMLButtonElement>(".size-picker__tabs [data-widget='todos']")!.click(); });
+  await act(async () => { panelChip("todos")!.click(); });
   await act(async () => { document.querySelector<HTMLButtonElement>(".size-card[data-size='l']")!.click(); });
   check(layoutOf() === "todos:l@0,0 session-count:m@32,0 lyrics:w@0,32" && document.querySelector<HTMLElement>(".expanded-preview__slot[data-widget='todos']")?.style.height === "248px",
     "Picking a larger size lays the panel out again and the preview follows");

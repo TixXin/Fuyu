@@ -17,14 +17,33 @@ export function shortcutLabel(shortcut: string, mac = isMacOS) {
   return modifiers.join("") + key;
 }
 
+export function keyText(text: string, mac = isMacOS) {
+  if (!mac) return text;
+  return text.replace(/(?:(?:Ctrl|Alt|Shift|Win)\+)+/g, (combo) => {
+    const names = combo.split("+").filter(Boolean);
+    if (names.length === 1 && names[0] === "Ctrl") return "⌘";
+    return MAC_ORDER.filter((name) => names.includes(name)).map((name) => MAC_SYMBOLS[name]).join("");
+  });
+}
+
 export type ShortcutKeyboardEvent = Pick<
   KeyboardEvent,
   "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
 > & { code?: string };
 
+const STANDALONE_SHORTCUT_KEYS = new Set(["PrintScreen", "Pause"]);
+const FUNCTION_KEY_PATTERN = /^F(?:[1-9]|1[0-9]|2[0-4])$/;
+
+export function isStandaloneShortcutKey(label: string) {
+  return FUNCTION_KEY_PATTERN.test(label) || STANDALONE_SHORTCUT_KEYS.has(label);
+}
+
 function keyFromCode(code: string | undefined) {
-  const match = code ? /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code) : null;
-  return match ? match[1] ?? match[2] : null;
+  if (!code) return null;
+  const match = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code);
+  if (match) return match[1] ?? match[2];
+  if (FUNCTION_KEY_PATTERN.test(code) || STANDALONE_SHORTCUT_KEYS.has(code)) return code;
+  return null;
 }
 
 export const MODIFIER_KEY_NAMES = new Set([
@@ -44,17 +63,36 @@ export function normalizeShortcutKeyLabel(key: string) {
     return key.toUpperCase();
   }
 
-  switch (key) {
-    case "Escape":
+  const upper = key.trim().toUpperCase();
+  if (FUNCTION_KEY_PATTERN.test(upper)) {
+    return upper;
+  }
+
+  switch (upper) {
+    case "ESCAPE":
+    case "ESC":
       return "Esc";
-    case "ArrowUp":
+    case "ARROWUP":
+    case "UP":
       return "Up";
-    case "ArrowDown":
+    case "ARROWDOWN":
+    case "DOWN":
       return "Down";
-    case "ArrowLeft":
+    case "ARROWLEFT":
+    case "LEFT":
       return "Left";
-    case "ArrowRight":
+    case "ARROWRIGHT":
+    case "RIGHT":
       return "Right";
+    case "PRINTSCREEN":
+    case "PRINT SCREEN":
+    case "PRTSC":
+    case "PRTSCR":
+    case "SNAPSHOT":
+      return "PrintScreen";
+    case "PAUSE":
+    case "PAUSEBREAK":
+      return "Pause";
     default:
       return key;
   }
@@ -83,11 +121,13 @@ export function buildShortcutFromEvent(event: ShortcutKeyboardEvent) {
     parts.push("Win");
   }
 
-  if (parts.length === 0) {
+  const keyLabel = keyFromCode(event.code) ?? normalizeShortcutKeyLabel(event.key);
+
+  if (parts.length === 0 && !isStandaloneShortcutKey(keyLabel)) {
     return null;
   }
 
-  parts.push(keyFromCode(event.code) ?? normalizeShortcutKeyLabel(event.key));
+  parts.push(keyLabel);
   return parts.join("+");
 }
 

@@ -125,6 +125,8 @@ export function apply(ctx: Context) {
       entry.rainQuietUntil = now + RAINING_QUIET_MS;
       saveCacheFile();
     } else if (rain.kind === "alert") {
+      entry.rainQuietUntil = now + RAIN_QUIET_MS;
+      saveCacheFile();
       await messages.notify({
         source: name,
         pluginId: name,
@@ -132,8 +134,6 @@ export function apply(ctx: Context) {
         body: copy.rainBody(place.name, formatClock(clockOfIso(rain.time), twelve, copy.isZh)),
         durationMs: 10_000,
       });
-      entry.rainQuietUntil = now + RAIN_QUIET_MS;
-      saveCacheFile();
     }
 
     const extreme = extremeDecision(forecast, config, now, entry.extremeQuietUntil);
@@ -146,6 +146,8 @@ export function apply(ctx: Context) {
       const body = extreme.now
         ? copy.extremeNowBody(place.name, label, detail)
         : copy.extremeSoonBody(place.name, formatClock(clockOfIso(extreme.time), twelve, copy.isZh), label, detail);
+      entry.extremeQuietUntil = { ...(entry.extremeQuietUntil ?? {}), [extreme.hazard]: now + EXTREME_QUIET_MS };
+      saveCacheFile();
       await messages.notify({
         source: name,
         pluginId: name,
@@ -153,8 +155,6 @@ export function apply(ctx: Context) {
         body,
         durationMs: 12_000,
       });
-      entry.extremeQuietUntil = { ...(entry.extremeQuietUntil ?? {}), [extreme.hazard]: now + EXTREME_QUIET_MS };
-      saveCacheFile();
     }
   }
 

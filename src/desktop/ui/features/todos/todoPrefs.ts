@@ -32,6 +32,7 @@ export type TodoPrefs = {
   markdownNote: boolean;
   archiveRetentionDays: TodoArchiveRetentionDays;
   autoCompleteFromSubtasks: boolean;
+  expandSubtasksByDefault: boolean;
   focusTimerEnabled: boolean;
   focusTimerMinutes: number;
   timedReminderEnabled: boolean;
@@ -89,6 +90,7 @@ export const DEFAULT_TODO_PREFS: TodoPrefs = {
   markdownNote: true,
   archiveRetentionDays: 0,
   autoCompleteFromSubtasks: false,
+  expandSubtasksByDefault: false,
   focusTimerEnabled: false,
   focusTimerMinutes: 25,
   timedReminderEnabled: true,
@@ -174,6 +176,7 @@ export function normalizeTodoPrefs(value: unknown): TodoPrefs {
     markdownNote: pickBoolean(saved.markdownNote, DEFAULT_TODO_PREFS.markdownNote),
     archiveRetentionDays: pickOne(TODO_ARCHIVE_RETENTION_DAYS, saved.archiveRetentionDays, DEFAULT_TODO_PREFS.archiveRetentionDays),
     autoCompleteFromSubtasks: pickBoolean(saved.autoCompleteFromSubtasks, DEFAULT_TODO_PREFS.autoCompleteFromSubtasks),
+    expandSubtasksByDefault: pickBoolean(saved.expandSubtasksByDefault, DEFAULT_TODO_PREFS.expandSubtasksByDefault),
     focusTimerEnabled: pickBoolean(saved.focusTimerEnabled, DEFAULT_TODO_PREFS.focusTimerEnabled),
     focusTimerMinutes: pickFocusMinutes(saved.focusTimerMinutes, DEFAULT_TODO_PREFS.focusTimerMinutes),
     timedReminderEnabled: pickBoolean(saved.timedReminderEnabled, DEFAULT_TODO_PREFS.timedReminderEnabled),
@@ -236,6 +239,19 @@ export function sortTodos<T extends Pick<TodoItem, "priority" | "createdAt" | "c
 
 export function insertTodoItem<T>(todos: readonly T[], item: T, position: TodoInsertPosition): T[] {
   return position === "top" ? [item, ...todos] : [...todos, item];
+}
+
+export function isTodoExpandedByDefault(todo: Pick<TodoItem, "completed" | "subtasks">, expandSubtasksByDefault: boolean): boolean {
+  return expandSubtasksByDefault && !todo.completed && (todo.subtasks?.length ?? 0) > 0;
+}
+
+export function isTodoRowExpanded(
+  todo: Pick<TodoItem, "id" | "completed" | "subtasks">,
+  expandSubtasksByDefault: boolean,
+  overrides: ReadonlyMap<string, boolean>,
+): boolean {
+  const manual = overrides.get(todo.id);
+  return manual !== undefined ? manual : isTodoExpandedByDefault(todo, expandSubtasksByDefault);
 }
 
 export function formatElapsedMinutes(startedAt: number, now: number = Date.now()): string {

@@ -1,6 +1,6 @@
 import type { PointerScope, SystemControlScope } from "../../features/plugin-kernel/api";
 
-export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write"];
+export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files"];
 export const POINTER_SCOPES: readonly PointerScope[] = ["region", "global"];
 
 const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
@@ -8,6 +8,8 @@ const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
   input: "input:simulate",
   "windows-read": "windows:read",
   "windows-write": "windows:write",
+  "capture-screen": "capture:screen",
+  "drag-files": "drag:files",
 };
 
 export const systemScopePermission = (scope: SystemControlScope): string => SYSTEM_PERMISSIONS[scope] ?? `system:${scope}`;
@@ -27,7 +29,12 @@ export interface PluginGrants {
 
 export const NO_GRANTS: PluginGrants = { system: [], pointer: [], selection: false, approvals: false };
 
-export function grantNeeds(permissions: readonly string[] | null | undefined, grants: PluginGrants = NO_GRANTS): GrantNeed[] {
+export function grantNeeds(
+  permissions: readonly string[] | null | undefined,
+  grants: PluginGrants = NO_GRANTS,
+  tier?: string | null,
+): GrantNeed[] {
+  if (tier === "restricted") return [];
   const declared = new Set(permissions ?? []);
   const needs: GrantNeed[] = [];
   for (const scope of SYSTEM_SCOPES) {
@@ -48,9 +55,9 @@ export function needKey(need: GrantNeed): string {
 }
 
 export function missingGrantCounts(
-  plugins: readonly { id: string; permissions?: readonly string[] }[] | null | undefined,
+  plugins: readonly { id: string; permissions?: readonly string[]; tier?: string }[] | null | undefined,
   grantsOf: ((pluginId: string) => PluginGrants) | null,
 ): ReadonlyMap<string, number> | null {
   if (!plugins || !grantsOf) return null;
-  return new Map(plugins.map((plugin) => [plugin.id, grantNeeds(plugin.permissions, grantsOf(plugin.id)).length]));
+  return new Map(plugins.map((plugin) => [plugin.id, grantNeeds(plugin.permissions, grantsOf(plugin.id), plugin.tier).length]));
 }

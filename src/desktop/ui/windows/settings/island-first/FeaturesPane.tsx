@@ -70,7 +70,7 @@ export function FeaturesPane({
   const alerts = alertsOf(card);
   const hasAgents = available("agents");
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((item) => unread.has(item));
-  const cardName = (item: FeatureCard) => (item.feature === "voiceInput" ? text.voiceInput : (s.categories.entries as Record<string, string>)[item.feature] ?? s.categories[item.feature]);
+  const cardName = (item: FeatureCard) => s.categories[item.feature];
   const enabledCount = cards.filter((item) => switches[item.feature].on).length + (hasAgents && switches.agents.on ? 1 : 0) + (timerOn ? 1 : 0);
   const totalCount = cards.length + (hasAgents ? 1 : 0) + 1;
   const activeFeatureOn = switches[card.feature].on;
@@ -166,21 +166,21 @@ export function FeaturesPane({
             );
           })()}
           {(() => {
-            const Icon = CATEGORY_ICONS.timerAlerts;
-            const name = s.categories.entries.behaviorAlerts;
+            const Icon = CATEGORY_ICONS.timer;
+            const name = s.categories.timer;
             return (
-              <div className={`isf-feature-nav__row${timerOn ? "" : " isf-feature-nav__row--off"}`} data-feature="behaviorAlerts">
+              <div className={`isf-feature-nav__row${timerOn ? "" : " isf-feature-nav__row--off"}`} data-feature="timer">
                 <button
                   className={`isf-side__item isf-feature-nav__btn${timerOn ? "" : " isf-side__item--dim"}`}
                   type="button"
-                  data-page="timerAlerts"
-                  onClick={() => onSelectFeature("timerAlerts")}
+                  data-page="timer"
+                  onClick={() => onSelectFeature("timer")}
                 >
                   <span className="isf-feature-nav__icon" aria-hidden="true">
                     <Icon size={14} strokeWidth={1.9} />
                   </span>
                   <span>{name}</span>
-                  {fresh(["timerAlerts", "behaviorAlerts"]) ? <span className="settings-tabs__new">{s.categories.whatsNew.badge}</span> : null}
+                  {fresh(["timer", "timerAlerts"]) ? <span className="settings-tabs__new">{s.categories.whatsNew.badge}</span> : null}
                 </button>
                 <MiniSwitch checked={timerOn} label={text.toggleFeature(name)} onChange={(next) => void switchBuiltinPlugin("timer", next)} />
               </div>
@@ -199,7 +199,7 @@ export function FeaturesPane({
                   <span className="isf-feature-nav__icon" aria-hidden="true">
                     <Icon size={14} strokeWidth={1.9} />
                   </span>
-                  <span>{s.categories.messages}</span>
+                  <span>{s.categories.messagesIm}</span>
                   {fresh(["messagesIm", "messages"]) ? <span className="settings-tabs__new">{s.categories.whatsNew.badge}</span> : null}
                 </button>
                 <ChevronRight className="isf-feature-nav__go" size={13} strokeWidth={2} aria-hidden="true" />

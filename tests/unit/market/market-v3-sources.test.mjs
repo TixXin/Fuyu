@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
+import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
+import { restrictedEntry } from "../../../packages/plugin-base/src/host/peer.mjs";
 import { createMarketWorld, makeKey } from "./market-v3-fixtures.mjs";
 import { makeTeam } from "./market-v3-team-fixtures.mjs";
 
@@ -139,6 +141,22 @@ test("a team plugin is listed with its source, always counts as unreviewed, and 
     assert.equal(result.confirmation.unreviewed, true);
     assert.deepEqual(result.origin, { id: team.id, name: "Acme" });
     assert.equal(versionOnDisk(world, "@acme/clock"), "1.0.0");
+    const ymlRestricted = readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock");
+    assert.equal(ymlRestricted?.source, "market");
+    assert.equal(ymlRestricted?.unreviewed, true);
+    assert.equal(ymlRestricted?.trusted, false);
+    assert.equal(restrictedEntry(ymlRestricted), true);
+
+    await world.market.installMarket({ name: "@acme/clock", trusted: true });
+    const ymlTrusted = readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock");
+    assert.equal(ymlTrusted?.unreviewed, true);
+    assert.equal(ymlTrusted?.trusted, true);
+    assert.equal(restrictedEntry(ymlTrusted), false);
+    await world.market.setEnabled({ id: "@acme/clock", enabled: false });
+    await world.market.setEnabled({ id: "@acme/clock", enabled: true });
+    const ymlAfterToggle = readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock");
+    assert.equal(ymlAfterToggle?.unreviewed, true);
+    assert.equal(ymlAfterToggle?.trusted, true);
     const state = JSON.parse(readFileSync(join(world.dataDir, "market-state.json"), "utf8"));
     assert.deepEqual(state.pluginSources, { "@acme/clock": { id: team.id, name: "Acme" } });
     const after = await world.market.catalog();

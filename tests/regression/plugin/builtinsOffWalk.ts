@@ -2,6 +2,8 @@ import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { DEV_ISLAND_ACTION_EVENT } from "../../../src/desktop/ui/features/island-bridge/api";
 import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import { settingsCategories } from "../../../src/desktop/ui/windows/settings/categories";
+import { openSettingsPageId, settingsPageSteps } from "../settings/settingsPageSteps";
 import type { IpcLedger } from "../../../src/desktop/ui/features/plugin-kernel/ipcLedger";
 
 export type Places = Map<string, Set<string>>;
@@ -43,14 +45,9 @@ export async function walk(): Promise<Places> {
     }
     if (await press(document.querySelector<HTMLElement>(".island__header button.island-message-button, button.island-message-button"))) record("island messages");
   }
-  const categories = [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map((item) => item.dataset.category!);
-  for (const category of categories) {
-    if (!(await press(document.querySelector<HTMLElement>(`.settings-sidebar__item[data-category='${category}']`)))) continue;
-    const tabs = [...document.querySelectorAll<HTMLElement>(".settings-tabs__tab[data-tab]")].map((tab) => tab.dataset.tab!);
-    if (!tabs.length) record(`settings ${category}`);
-    for (const tab of tabs) {
-      if (await press(document.querySelector<HTMLElement>(`.settings-tabs__tab[data-tab='${tab}']`))) record(`settings ${category}/${tab}`);
-    }
+  for (const page of settingsCategories()) {
+    for (const step of settingsPageSteps(page)) await press(document.querySelector<HTMLElement>(step));
+    if (openSettingsPageId() === page) record(`settings ${page}`);
   }
   return places;
 }

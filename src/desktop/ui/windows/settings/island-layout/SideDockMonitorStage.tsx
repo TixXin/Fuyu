@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
+import { SettingsChoice } from "../../../components/settings/SettingsChoice";
+import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
+import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
 import { SIDE_DOCK_LIMITS, type SideDockEdge, type SideDocksSettings } from "../../../lib/settings/sideDocks";
 import { previewSideDock } from "../../side-dock/api";
@@ -19,12 +22,10 @@ const SIZE_PRESETS = [
 
 export function SideDockMonitorStage({ sideDocks, saveSideDocks }: SideDockMonitorStageProps) {
   const text = useTranslation().settings.islandPages.sideDocks;
-  const [dual, setDual] = useState(false);
   const [selectedEdge, setSelectedEdge] = useState<SideDockEdge>("right");
   const [previewEdge, setPreviewEdge] = useState<SideDockEdge | null>(null);
   const [snappedCenter, setSnappedCenter] = useState(false);
   const primaryBoxRef = useRef<HTMLDivElement>(null);
-  const secondaryBoxRef = useRef<HTMLDivElement>(null);
   const latestRef = useRef(sideDocks);
   latestRef.current = sideDocks;
 
@@ -141,128 +142,101 @@ export function SideDockMonitorStage({ sideDocks, saveSideDocks }: SideDockMonit
     window.addEventListener("pointerup", onUp);
   };
 
-  const edgeName = activeEdge === "right" ? text.zones.right : text.zones.left;
+  const preset = SIZE_PRESETS.find(({ width, height }) => sideDocks.drawerWidth === width && sideDocks.drawerHeight === height)?.key;
   const drawerRadius = Math.max(4, Math.round(sideDocks.outerRadius * 0.45));
   const previewing = previewEdge === activeEdge;
 
   return (
-    <div className="sd-block">
-      <div className="sd-block__head">
-        <h4 className="sd-block__subtitle">
-          {text.monitor.title}
-          <SettingsInfoHint content={text.monitor.hint} />
-        </h4>
-        <div className="sd-monitor-controls">
-          <button
-            type="button"
-            className={`sd-btn sd-preview-btn${previewing ? " sd-btn--accent" : ""}`}
-            onClick={togglePreview}
-          >
-            {previewing ? <EyeOff size={13} strokeWidth={1.7} aria-hidden="true" /> : <Eye size={13} strokeWidth={1.7} aria-hidden="true" />}
-            <span>{previewing ? text.monitor.previewClose : text.monitor.previewOpen}</span>
-          </button>
-          <div className="sd-seg">
-            <button type="button" className="sd-seg__btn" data-on={activeEdge === "left"} onClick={() => setSelectedEdge("left")}>
-              {text.zones.left}
-            </button>
-            <button type="button" className="sd-seg__btn" data-on={activeEdge === "right"} onClick={() => setSelectedEdge("right")}>
-              {text.zones.right}
-            </button>
-          </div>
-          <div className="sd-seg">
-            <button type="button" className="sd-seg__btn" data-on={!dual} onClick={() => setDual(false)}>{text.monitor.single}</button>
-            <button type="button" className="sd-seg__btn" data-on={dual} onClick={() => setDual(true)}>{text.monitor.dual}</button>
-          </div>
-        </div>
-      </div>
-
+    <SettingsGroup
+      title={text.monitor.title}
+      hint={text.monitor.hint}
+      action={(
+        <SettingsLinkButton onClick={togglePreview}>
+          {previewing ? <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" /> : <Eye size={14} strokeWidth={1.8} aria-hidden="true" />}
+          {previewing ? text.monitor.previewClose : text.monitor.previewOpen}
+        </SettingsLinkButton>
+      )}
+    >
       <div className="sd-monitor-stage">
         <div className="sd-monitor-screens">
-          {dual && (
-            <div className="sd-mon sd-mon--secondary" ref={secondaryBoxRef}>
-              <span className="sd-mon__label">{text.monitor.secondary}</span>
-              <div
-                className="sd-mon__handle sd-mon__handle--left"
-                data-active={activeEdge === "left"}
-                data-enabled={sideDocks.left.enabled}
-                style={{ top: `${Math.round(sideDocks.left.along * 100)}%` }}
-                onPointerDown={startDragHandle("left", secondaryBoxRef.current)}
-              />
-              <div className="sd-mon__seam" aria-hidden="true" />
-              <span className="sd-mon__seam-tip">{text.monitor.seamBlocked}</span>
-            </div>
-          )}
-
           <div className="sd-mon sd-mon--primary" ref={primaryBoxRef}>
-            <span className="sd-mon__label">{text.monitor.primaryHint}</span>
             <div className="sd-mon__island" aria-hidden="true" />
             <div className="sd-mon__center-line" data-snap={snappedCenter} aria-hidden="true" />
-            {!dual && (
+            {sideDocks.left.enabled && (
               <div
                 className="sd-mon__handle sd-mon__handle--left"
                 data-active={activeEdge === "left"}
-                data-enabled={sideDocks.left.enabled}
                 style={{ top: `${Math.round(sideDocks.left.along * 100)}%` }}
                 onPointerDown={startDragHandle("left", primaryBoxRef.current)}
               />
             )}
-            <div
-              className="sd-mon__handle sd-mon__handle--right"
-              data-active={activeEdge === "right"}
-              data-enabled={sideDocks.right.enabled}
-              style={{ top: `${Math.round(sideDocks.right.along * 100)}%` }}
-              onPointerDown={startDragHandle("right", primaryBoxRef.current)}
-            />
-            {sideDocks.stages === 3 && (!dual || activeEdge === "right") && (
+            {sideDocks.right.enabled && (
+              <div
+                className="sd-mon__handle sd-mon__handle--right"
+                data-active={activeEdge === "right"}
+                style={{ top: `${Math.round(sideDocks.right.along * 100)}%` }}
+                onPointerDown={startDragHandle("right", primaryBoxRef.current)}
+              />
+            )}
+            {sideDocks.stages === 3 && (
               <div
                 className={`sd-mon__strip sd-mon__strip--${activeEdge}`}
                 style={{ top: `${Math.round(sideConfig.along * 100)}%` }}
                 aria-hidden="true"
               />
             )}
-            {(!dual || activeEdge === "right") && (
-              <div
-                className={`sd-mon__drawer sd-mon__drawer--${activeEdge}`}
-                style={{
-                  top: `${topPx}px`,
-                  [activeEdge]: `${previewOffset}px`,
-                  width: `${scaleW}px`,
-                  height: `${scaleH}px`,
-                  borderRadius:
-                    sideDocks.stages === 2
-                      ? activeEdge === "right"
-                        ? `${drawerRadius}px 0 0 ${drawerRadius}px`
-                        : `0 ${drawerRadius}px ${drawerRadius}px 0`
-                      : `${drawerRadius}px`,
-                }}
-              >
-                <span>{sideDocks.drawerWidth}×{sideDocks.drawerHeight}</span>
-                <div className="sd-mon__resize-w" onPointerDown={startResizeWidth} />
-                <div className="sd-mon__resize-h" onPointerDown={startResizeHeight} />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="sd-monitor-foot">
-          <span className="sd-monitor-readout">
-            {text.monitor.readout(edgeName, Math.round(sideConfig.along * 100), sideDocks.drawerWidth, sideDocks.drawerHeight)}
-          </span>
-          <div className="sd-seg">
-            {SIZE_PRESETS.map((preset) => (
-              <button
-                key={preset.key}
-                type="button"
-                className="sd-seg__btn"
-                data-on={sideDocks.drawerWidth === preset.width && sideDocks.drawerHeight === preset.height}
-                onClick={() => saveSideDocks({ ...sideDocks, drawerWidth: preset.width, drawerHeight: preset.height })}
-              >
-                {text.monitor[preset.key]} {preset.width}×{preset.height}
-              </button>
-            ))}
+            <div
+              className={`sd-mon__drawer sd-mon__drawer--${activeEdge}`}
+              style={{
+                top: `${topPx}px`,
+                [activeEdge]: `${previewOffset}px`,
+                width: `${scaleW}px`,
+                height: `${scaleH}px`,
+                borderRadius:
+                  sideDocks.stages === 2
+                    ? activeEdge === "right"
+                      ? `${drawerRadius}px 0 0 ${drawerRadius}px`
+                      : `0 ${drawerRadius}px ${drawerRadius}px 0`
+                    : `${drawerRadius}px`,
+              }}
+            >
+              <span>{sideDocks.drawerWidth}×{sideDocks.drawerHeight}</span>
+              <div className="sd-mon__resize-w" onPointerDown={startResizeWidth} />
+              <div className="sd-mon__resize-h" onPointerDown={startResizeHeight} />
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      {sideDocks.left.enabled && sideDocks.right.enabled ? (
+        <SettingsRow
+          title={text.monitor.side}
+          searchable={false}
+          control={(
+            <SettingsChoice
+              value={activeEdge}
+              ariaLabel={text.monitor.side}
+              options={[{ value: "left", label: text.zones.left }, { value: "right", label: text.zones.right }]}
+              onChange={setSelectedEdge}
+            />
+          )}
+        />
+      ) : null}
+      <SettingsRow
+        title={text.monitor.size}
+        description={preset ? undefined : text.monitor.customSize(sideDocks.drawerWidth, sideDocks.drawerHeight)}
+        control={(
+          <SettingsChoice
+            value={preset ?? ""}
+            ariaLabel={text.monitor.size}
+            options={SIZE_PRESETS.map(({ key }) => ({ value: key as string, label: text.monitor[key] }))}
+            onChange={(key) => {
+              const next = SIZE_PRESETS.find((candidate) => candidate.key === key);
+              if (next) saveSideDocks({ ...sideDocks, drawerWidth: next.width, drawerHeight: next.height });
+            }}
+          />
+        )}
+      />
+    </SettingsGroup>
   );
 }

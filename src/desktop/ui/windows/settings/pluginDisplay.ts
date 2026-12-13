@@ -4,7 +4,7 @@ import type { PluginStatus } from "./usePluginHostStatus";
 
 export const BUILTIN_PAGES: Record<BuiltinPluginName, SettingsCategory> = {
   todos: "todos", calendar: "calendar", music: "music", clipboard: "clipboard", screenshot: "screenshot",
-  "file-shelf": "shelf", translation: "translation", "ai-services": "aiServices", "voice-input": "voiceInput", timer: "timerAlerts", messages: "messages", "app-notices": "messagesIm",
+  "file-shelf": "shelf", translation: "translation", "ai-services": "aiServices", "voice-input": "voiceInput", timer: "timer", messages: "messagesIm", "app-notices": "messagesIm",
   agents: "agents", "session-ring": "agentRings", "claude-usage": "agentRings", "cc-connect": "agentPush",
   "ssh-tunnel": "agentRemote", "local-api": "generalApi", "center-pattern": "islandLayout",
   "device-events": "behaviorAlerts", "system-levels": "behaviorAlerts", "caps-lock": "behaviorAlerts", "device-use": "behaviorAlerts",

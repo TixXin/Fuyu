@@ -189,8 +189,8 @@ export const zhCN: SettingsScreenshotText = {
   recordFormatHintMac: "录屏时选区之前按 G 可以临时换成另一种。视频放在「影片 › 浮屿录屏」。",
   recordFormats: { mp4: "MP4 视频", gif: "GIF 动图" },
   recordOwnWindows: "录制浮屿自己的窗口",
-  recordOwnWindowsHint: "把剪贴板、快捷翻译、设置和悬浮岛也录进视频里。默认关，只录贴图。",
-  recordOwnWindowsHintMac: "把浮屿的窗口（悬浮岛、剪贴板、设置、贴图等）也录进视频里。默认关，这时贴图也不会录进去。",
+  recordOwnWindowsHint: "把剪贴板、快捷翻译、设置和岛也录进视频里。默认关，只录贴图。",
+  recordOwnWindowsHintMac: "把浮屿的窗口（岛、剪贴板、设置、贴图等）也录进视频里。默认关，这时贴图也不会录进去。",
 };
 
 export const en: SettingsScreenshotText = {

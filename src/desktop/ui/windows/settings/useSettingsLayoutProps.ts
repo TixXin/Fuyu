@@ -19,10 +19,11 @@ import {
 } from "./categories";
 import { pageLabel, pageTitle as resolvePageTitle } from "./island-first/pageTitle";
 import { searchSettingsRows } from "./island-first/search";
-import { getCachedSearchEntries, loadSearchEntries } from "./island-first/useLayoutSearch";
 import { pageWidthOf } from "./pageWidth";
-import type { SettingsSearchEntry } from "./settingsSearch";
+import { getCachedSearchEntries, loadSearchEntries } from "./searchEntries";
+import { visibleSearchEntries, type SettingsSearchEntry } from "./settingsSearch";
 import type { FeatureSwitches } from "./useFeatureSwitches";
+import { useIslandTopInset } from "./useIslandTopInset";
 import type { SettingsWhatsNewView } from "./useSettingsWhatsNew";
 
 const BUILTIN_BY_ID = new Map(BUILTIN_CATEGORIES.map((item) => [item.id, item]));
@@ -67,6 +68,7 @@ export function useSettingsLayoutProps({
   const searchUsedRef = useRef(false);
   const pinyin = usePinyin(searchUsed);
 
+  const topInset = useIslandTopInset(searchUsed);
   useEffect(() => {
     if (searchEntries) return;
     let cancelled = false;
@@ -102,8 +104,7 @@ export function useSettingsLayoutProps({
 
   const featureSwitches = useMemo<readonly SettingsLayoutFeatureSwitch[]>(() => {
     const labelOf = (feature: SettingsFeature): string => {
-      if (feature === "voiceInput") return t.settings.islandFirst.voiceInput;
-      if (feature === "agents") return t.settings.categories.groups.agents;
+      if (feature === "agents") return t.settings.categories.entries.agents;
       return t.settings.categories[feature];
     };
     const firstPageOf = (feature: SettingsFeature): SettingsCategory => (feature === "agents" ? "agents" : feature);
@@ -115,7 +116,7 @@ export function useSettingsLayoutProps({
       available: available(firstPageOf(feature)),
       toggle: (next?: boolean) => switches[feature].set(next ?? !switches[feature].on),
     }));
-  }, [available, switches, t.settings.categories, t.settings.islandFirst.voiceInput]);
+  }, [available, switches, t.settings.categories]);
 
   const search = useCallback(
     (query: string): readonly SettingsLayoutSearchHit[] => {
@@ -125,7 +126,7 @@ export function useSettingsLayoutProps({
         queueMicrotask(() => setSearchUsed(true));
       }
       if (!searchEntries) return [];
-      const visible = searchEntries.filter((entry) => available(entry.page));
+      const visible = visibleSearchEntries(searchEntries, { mac: isMacOS, topInset }).filter((entry) => available(entry.page));
       return searchSettingsRows(query, visible, locale, LOCALE_CODES, pinyin).map((hit) => ({
         page: hit.page,
         pageLabel: pageLabel(t.settings.categories, hit.page),
@@ -134,7 +135,7 @@ export function useSettingsLayoutProps({
         ...(hit.description ? { hint: hit.description } : {}),
       }));
     },
-    [available, locale, pinyin, searchEntries, t.settings.categories],
+    [available, locale, pinyin, searchEntries, topInset, t.settings.categories],
   );
 
   const pageTitle = useMemo(() => {

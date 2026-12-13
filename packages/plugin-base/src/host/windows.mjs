@@ -9,10 +9,17 @@ import {
   MAX_WINDOWS_TOTAL,
   WINDOW_RULES_FILE,
   applyGuardrails,
+  buildOpenRpcSpec,
+  buildUpdateRpcPatch,
   followUser,
+  normalizeAnchor,
+  normalizeDisplayId,
+  normalizeInteractiveRects,
   normalizeLayer,
+  normalizeOpacity,
   normalizeOwnerWidgetInstanceId,
   readRulesFile,
+  requireAboveFullscreenPermission,
   writeRulesFile,
 } from "./windowsHelpers.mjs";
 
@@ -99,9 +106,15 @@ export class PluginWindows {
       }
     }
     const layer = normalizeLayer(spec.layer);
-    if (layer === "desktop" && Boolean(spec.alwaysOnTop)) {
-      throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop');
+    const aboveFullscreen = Boolean(spec.aboveFullscreen);
+    if (layer === "desktop" && (Boolean(spec.alwaysOnTop) || aboveFullscreen)) {
+      throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop or aboveFullscreen');
     }
+    if (aboveFullscreen) requireAboveFullscreenPermission(ctx);
+    const opacity = normalizeOpacity(spec.opacity);
+    const displayId = normalizeDisplayId(spec.displayId);
+    const anchor = normalizeAnchor(spec.anchor);
+    const interactiveRects = normalizeInteractiveRects(spec.interactiveRects);
     const ownerWidgetInstanceId = normalizeOwnerWidgetInstanceId(spec.ownerWidgetInstanceId);
     const desired = {
       pluginId: owner,
@@ -113,7 +126,15 @@ export class PluginWindows {
       height: typeof spec.height === "number" && spec.height > 0 ? spec.height : 280,
       x: typeof spec.x === "number" ? spec.x : null,
       y: typeof spec.y === "number" ? spec.y : null,
-      alwaysOnTop: Boolean(spec.alwaysOnTop),
+      alwaysOnTop: Boolean(spec.alwaysOnTop || aboveFullscreen),
+      aboveFullscreen,
+      nonActivating: Boolean(spec.nonActivating),
+      frameless: Boolean(spec.frameless),
+      contentProtected: Boolean(spec.contentProtected),
+      opacity,
+      displayId,
+      anchor,
+      interactiveRects,
       clickThrough: Boolean(spec.clickThrough),
       resizable: Boolean(spec.resizable),
       visible: spec.visible === undefined ? true : Boolean(spec.visible),
@@ -133,25 +154,7 @@ export class PluginWindows {
       };
     }, `ctx.windows.create(${id})`);
     record.stopEffect = stopEffect;
-    await this.callRpc("pluginKernel.windowOpen", {
-      spec: {
-        pluginId: owner,
-        windowId: id,
-        title: state.title,
-        kind: state.kind,
-        layer: state.layer,
-        width: state.width,
-        height: state.height,
-        x: state.x,
-        y: state.y,
-        alwaysOnTop: state.alwaysOnTop,
-        clickThrough: state.clickThrough,
-        resizable: state.resizable,
-        visible: state.visible,
-        focusable: state.focusable,
-        ...(state.ownerWidgetInstanceId ? { ownerWidgetInstanceId: state.ownerWidgetInstanceId } : {}),
-      },
-    });
+    await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
     this.emitChanged();
     return { ...state };
   }
@@ -167,10 +170,23 @@ export class PluginWindows {
   async update(ctx, id, patch = {}) {
     const { owner, record } = this.requireWindow(ctx, id);
     const nextLayer = patch?.layer !== undefined ? normalizeLayer(patch.layer, record.desired.layer) : record.desired.layer;
-    const nextAlwaysOnTop = typeof patch?.alwaysOnTop === "boolean" ? patch.alwaysOnTop : nextLayer === "desktop" ? false : record.desired.alwaysOnTop;
-    if (nextLayer === "desktop" && nextAlwaysOnTop) {
-      throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop');
+    const nextAboveFullscreen =
+      typeof patch?.aboveFullscreen === "boolean" ? patch.aboveFullscreen : nextLayer === "desktop" ? false : record.desired.aboveFullscreen;
+    const nextAlwaysOnTop =
+      typeof patch?.alwaysOnTop === "boolean"
+        ? patch.alwaysOnTop
+        : nextLayer === "desktop"
+          ? false
+          : nextAboveFullscreen || record.desired.alwaysOnTop;
+    if (nextLayer === "desktop" && (nextAlwaysOnTop || nextAboveFullscreen)) {
+      throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop or aboveFullscreen');
     }
+    if (patch?.aboveFullscreen === true) requireAboveFullscreenPermission(ctx);
+    const nextOpacity = patch?.opacity !== undefined ? normalizeOpacity(patch.opacity, record.desired.opacity) : record.desired.opacity;
+    const nextDisplayId = patch?.displayId !== undefined ? normalizeDisplayId(patch.displayId, record.desired.displayId) : record.desired.displayId;
+    const nextAnchor = patch?.anchor !== undefined ? normalizeAnchor(patch.anchor, record.desired.anchor) : record.desired.anchor;
+    const nextInteractiveRects =
+      patch?.interactiveRects !== undefined ? normalizeInteractiveRects(patch.interactiveRects, record.desired.interactiveRects) : record.desired.interactiveRects;
     if (typeof patch?.title === "string") record.desired.title = patch.title;
     if (patch?.layer !== undefined) record.desired.layer = nextLayer;
     if (typeof patch?.width === "number" && patch.width > 0) record.desired.width = patch.width;
@@ -178,24 +194,20 @@ export class PluginWindows {
     if (patch?.x === null || typeof patch?.x === "number") record.desired.x = patch.x;
     if (patch?.y === null || typeof patch?.y === "number") record.desired.y = patch.y;
     record.desired.alwaysOnTop = nextAlwaysOnTop;
+    record.desired.aboveFullscreen = nextAboveFullscreen;
+    if (typeof patch?.nonActivating === "boolean") record.desired.nonActivating = patch.nonActivating;
+    if (typeof patch?.frameless === "boolean") record.desired.frameless = patch.frameless;
+    if (typeof patch?.contentProtected === "boolean") record.desired.contentProtected = patch.contentProtected;
+    record.desired.opacity = nextOpacity;
+    record.desired.displayId = nextDisplayId;
+    record.desired.anchor = nextAnchor;
+    record.desired.interactiveRects = nextInteractiveRects;
     if (typeof patch?.clickThrough === "boolean") record.desired.clickThrough = patch.clickThrough;
     if (typeof patch?.resizable === "boolean") record.desired.resizable = patch.resizable;
     if (typeof patch?.visible === "boolean") record.desired.visible = patch.visible;
     if (typeof patch?.focusable === "boolean") record.desired.focusable = patch.focusable;
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
-    const applied = {
-      ...(typeof patch?.title === "string" ? { title: record.state.title } : {}),
-      ...(patch?.layer !== undefined ? { layer: record.state.layer } : {}),
-      ...(typeof patch?.width === "number" ? { width: record.state.width } : {}),
-      ...(typeof patch?.height === "number" ? { height: record.state.height } : {}),
-      ...(patch?.x === null || typeof patch?.x === "number" ? { x: record.state.x } : {}),
-      ...(patch?.y === null || typeof patch?.y === "number" ? { y: record.state.y } : {}),
-      ...(typeof patch?.alwaysOnTop === "boolean" || patch?.layer !== undefined ? { alwaysOnTop: record.state.alwaysOnTop } : {}),
-      ...(typeof patch?.clickThrough === "boolean" ? { clickThrough: record.state.clickThrough } : {}),
-      ...(typeof patch?.resizable === "boolean" ? { resizable: record.state.resizable } : {}),
-      ...(typeof patch?.visible === "boolean" ? { visible: record.state.visible } : {}),
-      ...(typeof patch?.focusable === "boolean" || patch?.layer !== undefined ? { focusable: record.state.focusable } : {}),
-    };
+    const applied = buildUpdateRpcPatch(patch, record.state);
     await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "update", ...applied });
     this.emitChanged();
     return { ...record.state };
@@ -325,13 +337,22 @@ export class PluginWindows {
         } else if (!next.hideAll && !before.visible && after.visible) {
           await this.callRpc("pluginKernel.windowControl", { pluginId: id, windowId: record.id, action: "show" });
         }
-        if (before.alwaysOnTop !== after.alwaysOnTop || before.clickThrough !== after.clickThrough) {
+        if (
+          before.alwaysOnTop !== after.alwaysOnTop ||
+          before.aboveFullscreen !== after.aboveFullscreen ||
+          before.clickThrough !== after.clickThrough ||
+          Boolean(before.interactiveRects) !== Boolean(after.interactiveRects)
+        ) {
           await this.callRpc("pluginKernel.windowControl", {
             pluginId: id,
             windowId: record.id,
             action: "update",
             alwaysOnTop: after.alwaysOnTop,
+            aboveFullscreen: after.aboveFullscreen,
             clickThrough: after.clickThrough,
+            ...(Boolean(before.interactiveRects) !== Boolean(after.interactiveRects)
+              ? { interactiveRects: after.interactiveRects ?? [] }
+              : {}),
           });
         }
       }

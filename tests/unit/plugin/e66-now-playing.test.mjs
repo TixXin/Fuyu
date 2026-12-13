@@ -178,6 +178,7 @@ async function startWithPlugin(name, { config, emits }) {
   const host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
   const media = host.ctx.services.provide(mediaV1, {
     nowPlaying: async () => state.now,
+    sessions: async () => ({ activeSessionId: null, sessions: [] }),
     playPause: async () => state.now,
     next: async () => state.now,
     previous: async () => state.now,

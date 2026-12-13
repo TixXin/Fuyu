@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Context } from "cordis";
+import { PEER_WINDOW } from "../src/protocol.mjs";
+import { PluginAccounts } from "../src/host/accounts.mjs";
+import { UNAVAILABLE } from "../src/host/peer.mjs";
+import { PluginSecrets } from "../src/host/secrets.mjs";
+import { Services } from "../src/host/services.mjs";
+
+test("UNAVAILABLE lists tray and uri and removes the obsolete secrets accessor stub", () => {
+  assert.equal(UNAVAILABLE.includes("secrets"), false);
+  assert.equal(UNAVAILABLE.includes("tray"), true);
+  assert.equal(UNAVAILABLE.includes("uri"), true);
+});
+
+test("secrets/v1 and accounts/v1 reject restricted peer callers with code restricted instead of window forbidden", async () => {
+  const ctx = new Context();
+  const services = new Services();
+  services.install(ctx);
+  new PluginSecrets({ services }).install(ctx);
+  new PluginAccounts({ services }).install(ctx);
+
+  for (const [service, method, params] of [
+    ["secrets/v1", "list", {}],
+    ["secrets/v1", "get", { name: "token" }],
+    ["secrets/v1", "set", { name: "token", value: "abc" }],
+    ["secrets/v1", "remove", { name: "token" }],
+    ["accounts/v1", "status", {}],
+    ["accounts/v1", "signOut", {}],
+    ["accounts/v1", "request", { url: "https://example.com" }],
+    ["accounts/v1", "signIn", { provider: { authorizeUrl: "https://example.com/auth", exchangeUrl: "https://example.com/tok", clientId: "x" } }],
+  ]) {
+    await assert.rejects(
+      services.callFromWindow({ service, method, params }, PEER_WINDOW, "@ann/hand"),
+      (error) => error.code === "restricted" && /installed by hand/.test(error.message) && !/its window asks/.test(error.message),
+      `${service}.${method} from peer should reject with restricted`,
+    );
+    await assert.rejects(
+      services.callFromWindow({ service, method, params }, "settings", "@ann/hand"),
+      (error) => error.code === "forbidden" && /its window asks/.test(error.message),
+      `${service}.${method} from a UI window should still reject with forbidden`,
+    );
+  }
+});

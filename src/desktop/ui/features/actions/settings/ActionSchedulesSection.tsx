@@ -8,6 +8,7 @@ import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { ActionScheduleEditor, formatScheduleTime } from "./ActionScheduleEditor";
 import { textOf } from "./draft.ts";
+import { hostAway } from "./hostAway.ts";
 import { useActionSchedules } from "./useActionSchedules.ts";
 import "./ActionSchedules.css";
 
@@ -30,8 +31,9 @@ function triggerSummary(
   return t.summaryCron(trigger.expr);
 }
 
-export function ActionSchedulesSection({ entries }: { entries: readonly ActionEntry[] }) {
-  const t = useTranslation().settings.actions.schedule;
+export function ActionSchedulesSection({ entries, quiet }: { entries: readonly ActionEntry[]; quiet: boolean }) {
+  const actions = useTranslation().settings.actions;
+  const t = actions.schedule;
   const errorText = useErrorText();
   const { locale } = useLocale();
   const lang = locale === "en" ? "en" : "zh-CN";
@@ -53,13 +55,13 @@ export function ActionSchedulesSection({ entries }: { entries: readonly ActionEn
         ) : undefined
       }
     >
-      {state.failure ? (
+      {state.failure && !quiet ? (
         <p className="actions-page__error" role="alert" style={{ padding: "8px 16px 0" }}>
-          {errorText(state.failure)}
+          {hostAway(state.failure) ? actions.hostOff : errorText(state.failure)}
         </p>
       ) : null}
 
-      {state.schedules.length === 0 && !editing ? (
+      {state.schedules.length === 0 && !editing && !quiet ? (
         <p className="actions-page__empty">{entries.length > 0 ? t.empty : t.needActionHint}</p>
       ) : null}
 

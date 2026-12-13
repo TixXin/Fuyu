@@ -7,6 +7,10 @@ export const name = "clipboard";
 
 export const MAX_LIMIT = 50;
 
+const SOURCE = Symbol.for("fuyu.plugin-source");
+const TIER = Symbol.for("fuyu.plugin-tier");
+const PEER_WINDOW = "peer";
+const RICH_PERMISSION = "clipboard:rich";
 const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-found", "masked", "too-large"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28,10 +32,10 @@ export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 export function limitOf(params) {
   if (params === undefined || params === null) return undefined;
-  const limit = isObject(params) && Object.keys(params).every((key) => key === "limit" || key === "images") ? params.limit : null;
+  const limit = isObject(params) && Object.keys(params).every((key) => key === "limit" || key === "images" || key === "includeRich") ? params.limit : null;
   if (limit === undefined) return undefined;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-    throw clipboardError("bad-params", `clipboard/v1 history takes { limit?: number, images?: boolean } with a whole number from 1 to ${MAX_LIMIT}`);
+    throw clipboardError("bad-params", `clipboard/v1 history takes { limit?: number, images?: boolean, includeRich?: boolean } with a whole number from 1 to ${MAX_LIMIT}`);
   }
   return limit;
 }
@@ -40,6 +44,31 @@ export function imagesOf(params) {
   const images = isObject(params) ? params.images : undefined;
   if (images !== undefined && typeof images !== "boolean") throw clipboardError("bad-params", "clipboard/v1 history takes images as a boolean");
   return images === true;
+}
+
+export function includeRichOf(params) {
+  const includeRich = isObject(params) ? params.includeRich : undefined;
+  if (includeRich !== undefined && typeof includeRich !== "boolean") throw clipboardError("bad-params", "clipboard/v1 history takes includeRich as a boolean");
+  return includeRich === true;
+}
+
+function checkRichPermission(ctx, caller) {
+  const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+  if (!pluginId) return;
+  const entry = ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === pluginId) : null;
+  const meta = entry?.options?.[SOURCE] ?? null;
+  if (meta?.source === "builtin") return;
+  if (caller?.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
+    throw clipboardError("forbidden", "a plugin installed by hand cannot read rich clipboard history; install it from the market or trust it on the plugins page");
+  }
+  const declared = Array.isArray(meta?.declared?.permissions)
+    ? meta.declared.permissions
+    : Array.isArray(entry?.options?.permissions)
+      ? entry.options.permissions
+      : [];
+  if (!declared.includes(RICH_PERMISSION)) {
+    throw clipboardError("permission-undeclared", `clipboard/v1 history({ includeRich: true }) requires "${RICH_PERMISSION}" in fuyu.permissions`, { permission: RICH_PERMISSION });
+  }
 }
 
 export function imageParamsOf(params) {
@@ -89,19 +118,43 @@ export function capturedOf(message) {
   };
 }
 
+export function changedOf(message) {
+  if (!isObject(message)) return null;
+  const at = typeof message.at === "number" && Number.isFinite(message.at) && message.at >= 0 ? message.at : Date.now();
+  const count = typeof message.count === "number" && Number.isInteger(message.count) && message.count >= 0 ? message.count : undefined;
+  const latestId = typeof message.latestId === "string" && message.latestId !== "" ? message.latestId : message.latestId === null ? null : undefined;
+  return {
+    at,
+    ...(count !== undefined ? { count } : {}),
+    ...(latestId !== undefined ? { latestId } : {}),
+  };
+}
+
 const whole = (value) => (Number.isFinite(value) && value >= 0 ? value : 0);
 
 function serviceText(item) {
   const image = item.kind === "image" && isObject(item.image) ? { width: whole(item.image.width), height: whole(item.image.height), bytes: whole(item.image.bytes) } : null;
+  const kind = image ? "image" : item.kind === "files" ? "files" : item.kind === "html" ? "html" : "text";
+  const masked = item.masked === true;
+  const files = !masked && Array.isArray(item.files) ? item.files.filter((path) => typeof path === "string" && path.length > 0) : null;
+  const html = !masked && typeof item.html === "string" && item.html.length > 0 ? item.html : null;
+  const note = !masked && typeof item.note === "string" && item.note.length > 0 ? item.note : null;
+  const sourceApp = typeof item.sourceApp === "string" && item.sourceApp.length > 0 ? item.sourceApp : null;
+  const pinned = typeof item.pinned === "boolean" ? item.pinned : undefined;
   return {
     id: String(item.id),
     text: typeof item.text === "string" ? item.text : "",
     truncated: item.truncated === true,
     copiedAt: typeof item.copiedAt === "number" && Number.isFinite(item.copiedAt) ? item.copiedAt : 0,
     favorite: item.favorite === true,
-    masked: item.masked === true,
-    kind: image ? "image" : "text",
+    masked,
+    kind,
     ...(image ? { image } : {}),
+    ...(files ? { files } : {}),
+    ...(html ? { html } : {}),
+    ...(note ? { note } : {}),
+    ...(sourceApp ? { sourceApp } : {}),
+    ...(pinned !== undefined ? { pinned } : {}),
   };
 }
 
@@ -155,18 +208,30 @@ export function apply(ctx) {
   const stopWatching = actions.subscribe(() => actionsProvider.emit("changed", {}));
   ctx.effect(() => stopWatching, "clipboardActions.changed");
 
-  const history = async (limit, images = false) =>
+  const history = async (limit, images = false, includeRich = false) =>
     serviceTexts(
-      await ctx.rust.call("clipboard.history", { limit: limit ?? null, ...(images ? { images: true } : {}) }).catch((error) => {
-        throw fromRust(error);
-      }),
+      await ctx.rust
+        .call("clipboard.history", {
+          limit: limit ?? null,
+          ...(images ? { images: true } : {}),
+          ...(includeRich ? { includeRich: true } : {}),
+        })
+        .catch((error) => {
+          throw fromRust(error);
+        }),
     );
   ctx.inject(["search.sources"], (inner) => {
     inner.searchSources.register(clipboardSearchSource(history));
   });
 
   const clipboardProvider = ctx.services.provide(clipboardV1, {
-    history: async (params) => history(limitOf(params), imagesOf(params)),
+    history: async (params, caller) => {
+      const limit = limitOf(params);
+      const images = imagesOf(params);
+      const includeRich = includeRichOf(params);
+      if (includeRich) checkRichPermission(ctx, caller);
+      return history(limit, images, includeRich);
+    },
     image: async (params) =>
       serviceImage(
         await ctx.rust.call("clipboard.image", imageParamsOf(params)).catch((error) => {
@@ -188,8 +253,22 @@ export function apply(ctx) {
       return { ok: true };
     },
   });
+  let watchingChanged = false;
+  const syncWatch = (enabled) => {
+    if (watchingChanged === enabled) return;
+    watchingChanged = enabled;
+    void ctx.rust.call("clipboard.watch", { enabled }).catch(() => undefined);
+  };
+  clipboardProvider.onInterest?.((events) => {
+    syncWatch(Array.isArray(events) && events.includes("changed"));
+  });
+  ctx.effect(() => () => syncWatch(false), "clipboard.changed.watch");
   ctx.rust.on("clipboard.captured", (message) => {
     const event = capturedOf(message);
     if (event) clipboardProvider.emit("captured", event);
+  });
+  ctx.rust.on("clipboard.changed", (message) => {
+    const event = changedOf(message);
+    if (event) clipboardProvider.emit("changed", event);
   });
 }

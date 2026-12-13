@@ -5,6 +5,7 @@ import {
   listenDesktopWidgetsFrame,
   setDesktopWidgetFrame,
 } from "../../features/desktop-widgets/api";
+import { resolveResizeStageOffset } from "../../features/desktop-widgets/dragCoords";
 import {
   CANVAS_SHRINK_DELAY_MS,
   parseCanvasFrameState,
@@ -31,23 +32,22 @@ function sameState(a: CanvasFrameState, b: CanvasFrameState): boolean {
   );
 }
 
-export function useStageOriginSync(stageRef: RefObject<HTMLElement | null>, state: CanvasFrameState) {
-  const latest = useRef(state);
-  useEffect(() => {
-    latest.current = state;
-  }, [state]);
+export function useStageOriginSync(
+  stageRef: RefObject<HTMLElement | null>,
+  pendingFrameRef: RefObject<CanvasFrame | null>,
+) {
   useEffect(() => {
     if (isMacOS) return undefined;
     const onResize = () => {
       const stage = stageRef.current;
-      const { workX, workY } = latest.current;
-      if (!stage || workX === undefined || workY === undefined) return;
-      stage.style.left = `${workX - window.screenX}px`;
-      stage.style.top = `${workY - window.screenY}px`;
+      const offset = resolveResizeStageOffset(pendingFrameRef.current, window.innerWidth, window.innerHeight);
+      if (!stage || !offset) return;
+      stage.style.left = `${offset.left}px`;
+      stage.style.top = `${offset.top}px`;
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [stageRef]);
+  }, [pendingFrameRef, stageRef]);
 }
 
 export function useCanvasFrameState() {
@@ -85,11 +85,13 @@ export function useCanvasFramePlanner({
   setState,
   rects,
   expanded,
+  pendingFrameRef,
 }: {
   state: CanvasFrameState;
   setState: Dispatch<SetStateAction<CanvasFrameState>>;
   rects: readonly DesktopWidgetRect[];
   expanded: boolean;
+  pendingFrameRef?: { current: CanvasFrame | null };
 }) {
   const requestId = useRef(0);
   const rectsKey = rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
@@ -99,12 +101,16 @@ export function useCanvasFramePlanner({
     let timer = 0;
     const request = (frame: CanvasFrame) => {
       const id = ++requestId.current;
+      if (pendingFrameRef) pendingFrameRef.current = frame;
       void setDesktopWidgetFrame(frame)
         .then((value) => {
+          if (pendingFrameRef && id === requestId.current) pendingFrameRef.current = null;
           const next = parseCanvasFrameState(value);
           if (next && id === requestId.current) setState((prev) => (sameState(prev, next) ? prev : next));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (pendingFrameRef && id === requestId.current) pendingFrameRef.current = null;
+        });
     };
     if (plan.now) request(plan.now);
     else if (plan.later) {

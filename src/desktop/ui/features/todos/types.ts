@@ -31,6 +31,7 @@ export type TodoItem = {
   createdAt: number;
   project?: string;
   startedAt?: number;
+  activeSubtaskId?: string;
   priority?: TodoPriority;
   color?: TodoColor;
   recurrence?: TodoRecurrence;
@@ -138,6 +139,7 @@ export type TodoPageProps = {
   onReorderTodo: (sourceId: string, targetId: string) => void;
   onMoveTodoProject?: (todoId: string, project: string | undefined) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
+  onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
   onUpdateTodoNote?: (todoId: string, note: string) => void;

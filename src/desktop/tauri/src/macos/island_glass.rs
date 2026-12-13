@@ -1,8 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::io::Cursor;
 
-use image::{ImageBuffer, ImageFormat, Rgba};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{define_class, msg_send, sel, AnyThread, MainThreadOnly};
@@ -12,7 +10,11 @@ use objc2_app_kit::{
     NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
     NSWindow, NSWindowOrderingMode, NSWorkspace,
 };
-use objc2_foundation::{MainThreadMarker, NSEdgeInsets, NSData, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_core_foundation::CFData;
+use objc2_core_graphics::{
+    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+};
+use objc2_foundation::{MainThreadMarker, NSEdgeInsets, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use tauri::WebviewWindow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -27,18 +29,6 @@ pub enum GlassEdge {
 pub enum GlassCornerShape {
     Round,
     Squircle,
-}
-
-impl GlassCornerShape {
-    pub fn contains(self, dx: f64, dy: f64, radius: f64) -> bool {
-        if radius <= 0.0 {
-            return true;
-        }
-        match self {
-            Self::Round => dx * dx + dy * dy <= radius * radius,
-            Self::Squircle => dx.powi(4) + dy.powi(4) <= radius.powi(4),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,7 +108,8 @@ pub struct MaskPlan {
 }
 
 const STRETCH_CENTER_PT: f64 = 2.0;
-const SUPERSAMPLES: u32 = 4;
+const SUPERSAMPLES: usize = 4;
+const MAX_CACHED_MASKS: usize = 32;
 
 define_class!(
     #[unsafe(super(NSView, objc2_app_kit::NSResponder, NSObject))]
@@ -140,9 +131,18 @@ struct MountedGlass {
     host: Retained<IslandGlassHostView>,
     visual: Retained<NSVisualEffectView>,
     glass: Option<Retained<NSView>>,
-    cached_mask: Option<(MaskKey, Retained<NSImage>)>,
+    masks: Vec<(MaskKey, Retained<NSImage>)>,
+    applied_mask: Option<MaskKey>,
     visual_light: Option<bool>,
     visual_visible: bool,
+    glass_look: Option<GlassLook>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct GlassLook {
+    radius: f64,
+    light: bool,
+    tint_rgba: Option<(u8, u8, u8, u8)>,
 }
 
 thread_local! {
@@ -203,40 +203,33 @@ fn tenths(value: f64) -> u32 {
     (value.max(0.0) * 10.0).round() as u32
 }
 
+fn half_points(value: f64) -> f64 {
+    (value.max(0.0) * 2.0).round() / 2.0
+}
+
 pub fn build_mask_plan(spec: &NativeGlassSpec, box_width: f64, box_height: f64, backing_scale: f64) -> MaskPlan {
     let scale = backing_scale.clamp(1.0, 3.0);
     let fillet = if spec.edge.is_some() { spec.fillet_radius.max(0.0) } else { 0.0 };
-    let top_radius = if spec.edge.is_some() { 0.0 } else { spec.top_radius.max(0.0) };
-    let bottom_radius = spec.bottom_radius.max(0.0);
+    let top_radius = if spec.edge.is_some() { 0.0 } else { half_points(spec.top_radius) };
+    let bottom_radius = half_points(spec.bottom_radius);
 
-    let (top_cap, bottom_cap, left_cap, right_cap) = match spec.edge {
-        Some(GlassEdge::Top) => {
-            let side = (fillet + bottom_radius).ceil() + 1.0;
-            (fillet.ceil() + 1.0, bottom_radius.ceil() + 1.0, side, side)
-        }
-        Some(GlassEdge::Bottom) => {
-            let side = (fillet + bottom_radius).ceil() + 1.0;
-            (bottom_radius.ceil() + 1.0, fillet.ceil() + 1.0, side, side)
-        }
-        Some(GlassEdge::Left) => {
-            let vert = (fillet + bottom_radius).ceil() + 1.0;
-            (vert, vert, fillet.ceil() + 1.0, bottom_radius.ceil() + 1.0)
-        }
-        Some(GlassEdge::Right) => {
-            let vert = (fillet + bottom_radius).ceil() + 1.0;
-            (vert, vert, bottom_radius.ceil() + 1.0, fillet.ceil() + 1.0)
-        }
+    let along_cap = (fillet + bottom_radius).ceil() + 1.0;
+    let away_cap = fillet.max(bottom_radius).ceil() + 1.0;
+    let (cap_h, cap_w) = match spec.edge {
+        Some(GlassEdge::Top | GlassEdge::Bottom) => (away_cap, along_cap),
+        Some(GlassEdge::Left | GlassEdge::Right) => (along_cap, away_cap),
         None => {
-            let horiz = top_radius.max(bottom_radius).ceil() + 1.0;
-            (top_radius.ceil() + 1.0, bottom_radius.ceil() + 1.0, horiz, horiz)
+            let cap = top_radius.max(bottom_radius).ceil() + 1.0;
+            (cap, cap)
         }
     };
 
-    let min_stretch_w = left_cap + right_cap + STRETCH_CENTER_PT;
-    let min_stretch_h = top_cap + bottom_cap + STRETCH_CENTER_PT;
-    let stretchable = box_width >= min_stretch_w && box_height >= min_stretch_h;
-    let logical_width = if stretchable { min_stretch_w } else { box_width.max(2.0) };
-    let logical_height = if stretchable { min_stretch_h } else { box_height.max(2.0) };
+    let min_stretch_w = 2.0 * cap_w + STRETCH_CENTER_PT;
+    let min_stretch_h = 2.0 * cap_h + STRETCH_CENTER_PT;
+    let stretch_w = box_width >= min_stretch_w;
+    let stretch_h = box_height >= min_stretch_h;
+    let logical_width = if stretch_w { min_stretch_w } else { box_width.max(2.0) };
+    let logical_height = if stretch_h { min_stretch_h } else { box_height.max(2.0) };
     let pixel_width = ((logical_width * scale).round() as u32).max(2);
     let pixel_height = ((logical_height * scale).round() as u32).max(2);
 
@@ -249,7 +242,7 @@ pub fn build_mask_plan(spec: &NativeGlassSpec, box_width: f64, box_height: f64, 
         scale_tenths: tenths(scale),
         corner_shape: spec.corner_shape,
         edge: spec.edge,
-        stretchable,
+        stretchable: stretch_w || stretch_h,
     };
 
     MaskPlan {
@@ -258,10 +251,10 @@ pub fn build_mask_plan(spec: &NativeGlassSpec, box_width: f64, box_height: f64, 
         logical_height,
         pixel_width,
         pixel_height,
-        top_cap: if stretchable { top_cap } else { 0.0 },
-        left_cap: if stretchable { left_cap } else { 0.0 },
-        bottom_cap: if stretchable { bottom_cap } else { 0.0 },
-        right_cap: if stretchable { right_cap } else { 0.0 },
+        top_cap: if stretch_h { cap_h } else { 0.0 },
+        left_cap: if stretch_w { cap_w } else { 0.0 },
+        bottom_cap: if stretch_h { cap_h } else { 0.0 },
+        right_cap: if stretch_w { cap_w } else { 0.0 },
         top_radius,
         bottom_radius,
         fillet,
@@ -270,89 +263,120 @@ pub fn build_mask_plan(spec: &NativeGlassSpec, box_width: f64, box_height: f64, 
     }
 }
 
-pub fn point_inside_contour(plan: &MaskPlan, x: f64, y: f64) -> bool {
-    let w = plan.logical_width;
-    let h = plan.logical_height;
-    if x < 0.0 || x > w || y < 0.0 || y > h {
-        return false;
+struct SampleGrid {
+    pixels: usize,
+    per_unit: f64,
+}
+
+impl SampleGrid {
+    fn cover(&self, deltas: &mut [i32], from: f64, to: f64) {
+        let last = (self.pixels * SUPERSAMPLES) as f64 - 1.0;
+        let first_sample = (from * self.per_unit - 0.5).ceil().max(0.0);
+        let last_sample = (to * self.per_unit - 0.5).floor().min(last);
+        if last_sample < first_sample {
+            return;
+        }
+        let (start, end) = (first_sample as usize, last_sample as usize + 1);
+        add_boundary(deltas, start, 1);
+        add_boundary(deltas, end, -1);
     }
-    let (u, v, cw, ch, f) = match plan.edge {
-        None => (x, y, w, h, 0.0),
-        Some(GlassEdge::Top) => (x, y, w, h, plan.fillet),
-        Some(GlassEdge::Bottom) => (x, h - y, w, h, plan.fillet),
-        Some(GlassEdge::Left) => (y, x, h, w, plan.fillet),
-        Some(GlassEdge::Right) => (y, w - x, h, w, plan.fillet),
+}
+
+fn add_boundary(deltas: &mut [i32], sample: usize, sign: i32) {
+    let (pixel, offset) = (sample / SUPERSAMPLES, (sample % SUPERSAMPLES) as i32);
+    deltas[pixel] += sign * (SUPERSAMPLES as i32 - offset);
+    deltas[pixel + 1] += sign * offset;
+}
+
+fn corner_inset(shape: GlassCornerShape, radius: f64, depth: f64) -> f64 {
+    if radius <= 0.0 || depth <= 0.0 {
+        return 0.0;
+    }
+    let reach = match shape {
+        GlassCornerShape::Round => (radius * radius - depth * depth).max(0.0).sqrt(),
+        GlassCornerShape::Squircle => (radius.powi(4) - depth.powi(4)).max(0.0).sqrt().sqrt(),
     };
-
-    if u < f {
-        return f > 0.0 && v <= f && (u * u + (f - v) * (f - v) >= f * f);
-    }
-    if u > cw - f {
-        let rx = cw - u;
-        return f > 0.0 && v <= f && (rx * rx + (f - v) * (f - v) >= f * f);
-    }
-
-    let bw = (cw - 2.0 * f).max(0.0);
-    let bx = u - f;
-    let rt = plan.top_radius.min(bw / 2.0).min(ch / 2.0);
-    if rt > 0.0 && v < rt {
-        if bx < rt {
-            return plan.corner_shape.contains(rt - bx, rt - v, rt);
-        }
-        if bx > bw - rt {
-            return plan.corner_shape.contains(bx - (bw - rt), rt - v, rt);
-        }
-    }
-
-    let rb = plan.bottom_radius.min(bw / 2.0).min(ch / 2.0);
-    if rb > 0.0 && v > ch - rb {
-        let dy = v - (ch - rb);
-        if bx < rb {
-            return plan.corner_shape.contains(rb - bx, dy, rb);
-        }
-        if bx > bw - rb {
-            return plan.corner_shape.contains(bx - (bw - rb), dy, rb);
-        }
-    }
-    true
+    radius - reach
 }
 
-pub fn pixel_alpha(plan: &MaskPlan, px: u32, py: u32) -> u8 {
-    let sx_scale = plan.logical_width / f64::from(plan.pixel_width);
-    let sy_scale = plan.logical_height / f64::from(plan.pixel_height);
-    let mut hits = 0u32;
-    for sy in 0..SUPERSAMPLES {
-        let y = (f64::from(py) + (f64::from(sy) + 0.5) / f64::from(SUPERSAMPLES)) * sy_scale;
-        for sx in 0..SUPERSAMPLES {
-            let x = (f64::from(px) + (f64::from(sx) + 0.5) / f64::from(SUPERSAMPLES)) * sx_scale;
-            if point_inside_contour(plan, x, y) {
-                hits += 1;
+pub fn rasterize_mask_alpha(plan: &MaskPlan) -> Vec<u8> {
+    let (width, height) = (plan.pixel_width as usize, plan.pixel_height as usize);
+    let sideways = matches!(plan.edge, Some(GlassEdge::Left | GlassEdge::Right));
+    let (along_px, away_px) = if sideways { (height, width) } else { (width, height) };
+    let (along, away) = if sideways {
+        (plan.logical_height, plan.logical_width)
+    } else {
+        (plan.logical_width, plan.logical_height)
+    };
+    let fillet = if plan.edge.is_some() { plan.fillet } else { 0.0 };
+    let body = (along - 2.0 * fillet).max(0.0);
+    let tallest = if plan.edge.is_some() { away } else { away / 2.0 };
+    let top_radius = plan.top_radius.min(body / 2.0).min(tallest);
+    let bottom_radius = plan.bottom_radius.min(body / 2.0).min(tallest);
+    let grid = SampleGrid {
+        pixels: along_px,
+        per_unit: (along_px * SUPERSAMPLES) as f64 / along,
+    };
+    let away_step = away / (away_px * SUPERSAMPLES) as f64;
+    let full = (SUPERSAMPLES * SUPERSAMPLES) as i32;
+    let mut alpha = vec![0u8; width * height];
+    let mut deltas = vec![0i32; along_px + 2];
+    for row in 0..away_px {
+        deltas.fill(0);
+        for sub in 0..SUPERSAMPLES {
+            let depth = ((row * SUPERSAMPLES + sub) as f64 + 0.5) * away_step;
+            if fillet > 0.0 && depth <= fillet {
+                let wing = (fillet * fillet - (fillet - depth).powi(2)).max(0.0).sqrt();
+                grid.cover(&mut deltas, wing, fillet);
+                grid.cover(&mut deltas, along - fillet, along - wing);
             }
+            let inset = corner_inset(plan.corner_shape, top_radius, top_radius - depth)
+                .max(corner_inset(plan.corner_shape, bottom_radius, depth - (away - bottom_radius)));
+            grid.cover(&mut deltas, fillet + inset, along - fillet - inset);
+        }
+        let mut covered = 0;
+        for (column, delta) in deltas[..along_px].iter().enumerate() {
+            covered += delta;
+            let value = (covered.min(full) * 255 / full) as u8;
+            let index = match plan.edge {
+                Some(GlassEdge::Bottom) => (height - 1 - row) * width + column,
+                Some(GlassEdge::Left) => column * width + row,
+                Some(GlassEdge::Right) => column * width + (width - 1 - row),
+                Some(GlassEdge::Top) | None => row * width + column,
+            };
+            alpha[index] = value;
         }
     }
-    u8::try_from(hits * 255 / (SUPERSAMPLES * SUPERSAMPLES)).unwrap_or(u8::MAX)
-}
-
-pub fn rasterize_mask_png(plan: &MaskPlan) -> Result<Vec<u8>, String> {
-    let mut buffer = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(plan.pixel_width, plan.pixel_height);
-    for py in 0..plan.pixel_height {
-        for px in 0..plan.pixel_width {
-            let a = pixel_alpha(plan, px, py);
-            buffer.put_pixel(px, py, Rgba([0, 0, 0, a]));
-        }
-    }
-    let mut encoded = Vec::new();
-    buffer
-        .write_to(&mut Cursor::new(&mut encoded), ImageFormat::Png)
-        .map_err(|error| format!("Could not encode native glass mask: {error}"))?;
-    Ok(encoded)
+    alpha
 }
 
 fn build_mask_nsimage(plan: &MaskPlan) -> Option<Retained<NSImage>> {
-    let png = rasterize_mask_png(plan).ok()?;
-    let data = NSData::from_vec(png);
-    let image = NSImage::initWithData(NSImage::alloc(), &data)?;
-    image.setSize(NSSize::new(plan.logical_width, plan.logical_height));
+    let alpha = rasterize_mask_alpha(plan);
+    let mut pixels = vec![0u8; alpha.len() * 4];
+    for (pixel, value) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(&alpha) {
+        pixel[3] = *value;
+    }
+    let data = CFData::from_bytes(&pixels);
+    let provider = CGDataProvider::with_cf_data(Some(&data))?;
+    let space = CGColorSpace::new_device_rgb()?;
+    let (width, height) = (plan.pixel_width as usize, plan.pixel_height as usize);
+    let bitmap = unsafe {
+        CGImage::new(
+            width,
+            height,
+            8,
+            32,
+            width * 4,
+            Some(&space),
+            CGBitmapInfo(CGImageAlphaInfo::PremultipliedLast.0),
+            Some(&provider),
+            std::ptr::null(),
+            false,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
+    }?;
+    let size = NSSize::new(plan.logical_width, plan.logical_height);
+    let image = NSImage::initWithCGImage_size(NSImage::alloc(), &bitmap, size);
     if plan.key.stretchable {
         image.setCapInsets(NSEdgeInsets {
             top: plan.top_cap,
@@ -390,23 +414,29 @@ fn apply_view_appearance(view: &NSView, light: bool) {
 
 fn configure_glass_effect_view(
     view: &NSView,
-    radius: f64,
-    light: bool,
-    tint_rgba: Option<(u8, u8, u8, u8)>,
+    look: GlassLook,
+    previous: Option<GlassLook>,
 ) {
-    apply_view_appearance(view, light);
-    let has_style: bool = unsafe { msg_send![view, respondsToSelector: sel!(setStyle:)] };
-    if has_style {
-        let clear_style: isize = 1;
-        let _: () = unsafe { msg_send![view, setStyle: clear_style] };
+    if previous.is_none_or(|item| item.light != look.light) {
+        apply_view_appearance(view, look.light);
+    }
+    if previous.is_none() {
+        let has_style: bool = unsafe { msg_send![view, respondsToSelector: sel!(setStyle:)] };
+        if has_style {
+            let clear_style: isize = 1;
+            let _: () = unsafe { msg_send![view, setStyle: clear_style] };
+        }
     }
     let has_radius: bool = unsafe { msg_send![view, respondsToSelector: sel!(setCornerRadius:)] };
     if has_radius {
-        let _: () = unsafe { msg_send![view, setCornerRadius: radius.max(0.0)] };
+        let _: () = unsafe { msg_send![view, setCornerRadius: look.radius.max(0.0)] };
+    }
+    if previous.is_some_and(|item| item.tint_rgba == look.tint_rgba) {
+        return;
     }
     let has_tint: bool = unsafe { msg_send![view, respondsToSelector: sel!(setTintColor:)] };
     if has_tint {
-        let color = tint_rgba.map(|(r, g, b, a)| {
+        let color = look.tint_rgba.map(|(r, g, b, a)| {
             NSColor::colorWithSRGBRed_green_blue_alpha(
                 f64::from(r) / 255.0,
                 f64::from(g) / 255.0,
@@ -460,9 +490,11 @@ fn ensure_mounted(window: &NSWindow, mtm: MainThreadMarker) -> Option<()> {
             host,
             visual,
             glass,
-            cached_mask: None,
+            masks: Vec::new(),
+            applied_mask: None,
             visual_light: None,
             visual_visible: false,
+            glass_look: None,
         });
         Some(())
     })
@@ -491,8 +523,12 @@ pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThr
                 mounted.host.setHidden(true);
                 mounted.visual.setHidden(true);
                 mounted.visual_visible = false;
+                mounted.glass_look = None;
                 if let Some(ref glass) = mounted.glass {
                     glass.setHidden(true);
+                }
+                if !spec.enabled {
+                    mounted.masks.clear();
                 }
             }
         });
@@ -535,13 +571,18 @@ pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThr
                     mounted.visual_visible = false;
                     glass.setFrame(inner_frame);
                     let radius = spec.bottom_radius.min(effect_box.width / 2.0).min(effect_box.height / 2.0);
-                    configure_glass_effect_view(glass, radius, spec.light, spec.tint_rgba);
+                    let look = GlassLook { radius, light: spec.light, tint_rgba: spec.tint_rgba };
+                    if mounted.glass_look != Some(look) {
+                        configure_glass_effect_view(glass, look, mounted.glass_look);
+                        mounted.glass_look = Some(look);
+                    }
                     glass.setHidden(false);
                     return NativeGlassDecision::GlassEffectView;
                 }
                 apply_visual_effect(mounted, spec, inner_frame, effect_box, backing_scale)
             }
             NativeGlassDecision::VisualEffectView => {
+                mounted.glass_look = None;
                 if let Some(ref glass) = mounted.glass {
                     glass.setHidden(true);
                 }
@@ -550,6 +591,21 @@ pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThr
             other => other,
         }
     })
+}
+
+fn cached_mask(masks: &mut Vec<(MaskKey, Retained<NSImage>)>, plan: &MaskPlan) -> Option<Retained<NSImage>> {
+    if let Some(index) = masks.iter().position(|(key, _)| *key == plan.key) {
+        let entry = masks.remove(index);
+        let image = entry.1.clone();
+        masks.push(entry);
+        return Some(image);
+    }
+    let image = build_mask_nsimage(plan)?;
+    if masks.len() >= MAX_CACHED_MASKS {
+        masks.remove(0);
+    }
+    masks.push((plan.key, image.clone()));
+    Some(image)
 }
 
 fn apply_visual_effect(
@@ -571,19 +627,11 @@ fn apply_visual_effect(
     }
     mounted.visual.setFrame(inner_frame);
     let plan = build_mask_plan(spec, effect_box.width, effect_box.height, backing_scale);
-    let needs_rebuild = mounted
-        .cached_mask
-        .as_ref()
-        .is_none_or(|(cached_key, _)| *cached_key != plan.key);
     let needs_reassert = !mounted.visual_visible || appearance_changed;
-    if needs_rebuild {
-        if let Some(image) = build_mask_nsimage(&plan) {
+    if needs_reassert || mounted.applied_mask != Some(plan.key) {
+        if let Some(image) = cached_mask(&mut mounted.masks, &plan) {
             mounted.visual.setMaskImage(Some(&image));
-            mounted.cached_mask = Some((plan.key, image));
-        }
-    } else if needs_reassert {
-        if let Some((_, image)) = mounted.cached_mask.as_ref() {
-            mounted.visual.setMaskImage(Some(image));
+            mounted.applied_mask = Some(plan.key);
         }
     }
     if !mounted.visual_visible {

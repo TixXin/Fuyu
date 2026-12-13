@@ -34,6 +34,15 @@ export function normalizeTodoFocusMinutes(value: unknown, at?: unknown): { focus
 export function normalizeTodo(todo: Partial<TodoItem>): TodoItem {
   const entityId = normalizeOptionalToken(todo.entityId);
   const seriesId = normalizeOptionalToken(todo.seriesId);
+  const startedAt = typeof todo.startedAt === "number" && Number.isFinite(todo.startedAt) && !todo.completed ? todo.startedAt : undefined;
+  const normalizedSubtasks = normalizeTodoSubtasks(todo.subtasks);
+  const rawActiveSubtaskId = normalizeOptionalToken(todo.activeSubtaskId);
+  const activeSubtaskId =
+    startedAt !== undefined &&
+    rawActiveSubtaskId &&
+    normalizedSubtasks.subtasks?.some((subtask) => subtask.id === rawActiveSubtaskId && !subtask.completed)
+      ? rawActiveSubtaskId
+      : undefined;
   return {
     id: typeof todo.id === "string" && todo.id ? todo.id : createTodoId(),
     title: todo.title?.trim() ?? "",
@@ -42,8 +51,9 @@ export function normalizeTodo(todo: Partial<TodoItem>): TodoItem {
     ...withProject(todo.project),
     ...readTags(todo),
     ...(isDateString(todo.carriedFrom) ? { carriedFrom: todo.carriedFrom } : {}),
-    ...(typeof todo.startedAt === "number" && Number.isFinite(todo.startedAt) && !todo.completed ? { startedAt: todo.startedAt } : {}),
-    ...normalizeTodoSubtasks(todo.subtasks),
+    ...(startedAt !== undefined ? { startedAt } : {}),
+    ...(activeSubtaskId ? { activeSubtaskId } : {}),
+    ...normalizedSubtasks,
     ...normalizeTodoNote(todo.note),
     ...normalizeTodoFocusMinutes(todo.focusMinutes, todo.focusedAt),
     ...(entityId ? { entityId } : {}),
@@ -68,12 +78,13 @@ export function toggleTodoSubtask(
   todo: TodoItem,
   subtaskId: string,
   autoCompleteFromSubtasks = false,
-): { todo: TodoItem; autoCompleted: boolean } {
+): { todo: TodoItem; autoCompleted: boolean; stoppedActiveSubtask: boolean } {
   const current = todo.subtasks ?? [];
   const target = current.find((subtask) => subtask.id === subtaskId);
-  if (!target) return { todo, autoCompleted: false };
+  if (!target) return { todo, autoCompleted: false, stoppedActiveSubtask: false };
   const nextCompleted = !target.completed;
   const subtasks = current.map((subtask) => (subtask.id === subtaskId ? { ...subtask, completed: nextCompleted } : subtask));
+  const stoppedActiveSubtask = nextCompleted && isInProgress(todo) && todo.activeSubtaskId === subtaskId;
   const shouldAutoComplete =
     autoCompleteFromSubtasks &&
     !todo.completed &&
@@ -84,11 +95,14 @@ export function toggleTodoSubtask(
     return {
       todo: withoutStart({ ...todo, subtasks, completed: true }),
       autoCompleted: true,
+      stoppedActiveSubtask,
     };
   }
+  const updated = { ...todo, subtasks };
   return {
-    todo: { ...todo, subtasks },
+    todo: stoppedActiveSubtask ? withoutStart(updated) : updated,
     autoCompleted: false,
+    stoppedActiveSubtask,
   };
 }
 
@@ -96,12 +110,14 @@ export function deleteTodoSubtask(todo: TodoItem, subtaskId: string): TodoItem {
   const current = todo.subtasks ?? [];
   const subtasks = current.filter((subtask) => subtask.id !== subtaskId);
   if (subtasks.length === current.length) return todo;
+  const stoppedActiveSubtask = todo.activeSubtaskId === subtaskId;
   if (subtasks.length === 0) {
     const rest = { ...todo };
     delete rest.subtasks;
-    return rest;
+    return stoppedActiveSubtask ? withoutStart(rest) : rest;
   }
-  return { ...todo, subtasks };
+  const updated = { ...todo, subtasks };
+  return stoppedActiveSubtask ? withoutStart(updated) : updated;
 }
 
 export function updateTodoNote(todo: TodoItem, rawNote: string): TodoItem {

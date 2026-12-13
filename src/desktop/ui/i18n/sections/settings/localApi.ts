@@ -23,6 +23,7 @@ export type SettingsLocalApiText = {
   copy: string;
   copied: string;
   resetToken: string;
+  resetTokenAction: string;
   resetTokenConfirm: string;
   resetTokenHint: string;
   notRunning: string;
@@ -88,9 +89,9 @@ export const zhCN: SettingsLocalApiText = {
   statusOff: "已关闭",
   statusError: "异常",
   localOnlyBadge: "仅限本机 127.0.0.1",
-  tokenProtectedBadge: "需 Bearer 令牌",
+  tokenProtectedBadge: "需要令牌",
   connectionTitle: "连接与凭据",
-  connectionHint: "只接受本机回环请求，所有接口都需携带访问令牌。关闭开关后服务立即停止监听。",
+  connectionHint: "只有这台电脑上的程序能用，而且要带上访问令牌。关掉开关后马上停用。",
   addressOff: "开启本机接口后自动分配本机监听地址",
   allowWrite: "允许修改待办、笔记和 Agent 状态",
   allowWriteHint: "关闭时只能读取，写请求回 403。",
@@ -105,6 +106,7 @@ export const zhCN: SettingsLocalApiText = {
   copy: "复制",
   copied: "已复制",
   resetToken: "重新生成令牌",
+  resetTokenAction: "重新生成",
   resetTokenConfirm: "确认换新",
   resetTokenHint: "换一个新令牌，用旧令牌的脚本立即失效。",
   notRunning: "没有在运行",
@@ -168,7 +170,7 @@ export const en: SettingsLocalApiText = {
   statusOff: "Off",
   statusError: "Error",
   localOnlyBadge: "Local only · 127.0.0.1",
-  tokenProtectedBadge: "Bearer token required",
+  tokenProtectedBadge: "Token required",
   connectionTitle: "Connection & credentials",
   connectionHint: "Only accepts loopback requests from this computer, with an access token. Switching Local API off stops listening immediately.",
   addressOff: "Assigned when Local API is turned on",
@@ -185,6 +187,7 @@ export const en: SettingsLocalApiText = {
   copy: "Copy",
   copied: "Copied",
   resetToken: "Regenerate token",
+  resetTokenAction: "Regenerate",
   resetTokenConfirm: "Confirm regenerate",
   resetTokenHint: "Switches to a new token; scripts using the old one stop working at once.",
   notRunning: "Not running",

@@ -38,6 +38,20 @@ function fileHandlersFor(meta, commandId) {
   return handlers.length ? { fileHandlers: handlers } : {};
 }
 
+function normalizeWhen(when) {
+  if (!when || typeof when !== "object" || Array.isArray(when)) return null;
+  if (!Array.isArray(when.app)) return null;
+  const app = when.app.filter((item) => typeof item === "string" && item.trim() !== "").map((item) => item.trim());
+  return app.length ? { app } : null;
+}
+
+function hasSelectionPermission(entry) {
+  const meta = entry?.options?.[SOURCE];
+  if (!entry || !meta || meta.source === "builtin") return true;
+  const perms = Array.isArray(meta.declared?.permissions) ? meta.declared.permissions : Array.isArray(meta.permissions) ? meta.permissions : [];
+  return perms.includes("selection:read");
+}
+
 export class Commands {
   constructor({ dir, services, usage = null }) {
     this.file = join(dir, KEYBINDINGS_FILE);
@@ -107,6 +121,9 @@ export class Commands {
     }
     const entry = entryOf(ctx);
     const id = entry?.options?.id ?? pluginId(ctx);
+    if (meta?.captureSelection === true && !hasSelectionPermission(entry)) {
+      throw serviceError("permission-undeclared", 'command captureSelection requires "selection:read" in fuyu.permissions', { permission: "selection:read" });
+    }
     const run = this.usage ? this.usage.wrap(id, handler, `command ${commandId}`) : handler;
     const declared = entry?.options?.[SOURCE]?.declared;
     const isUndeclared = Boolean(declared && !(declared.commands ?? []).includes(commandId));
@@ -118,6 +135,9 @@ export class Commands {
         handler: run,
         title: meta?.title ?? { "zh-CN": commandId, en: commandId },
         defaultKeybinding: typeof meta?.keybinding === "string" ? meta.keybinding : null,
+        focusIsland: meta?.focusIsland === true,
+        captureSelection: meta?.captureSelection === true,
+        when: normalizeWhen(meta?.when),
       });
       if (isUndeclared) {
         let set = this.undeclared.get(id);
@@ -185,9 +205,15 @@ export class Commands {
       const active = entry.options.disabled !== true && !meta?.rejected;
       const seenCmds = new Set();
       const pluginItems = [];
+      const runtime = this.registered.get(id);
+      const canCaptureSelection = hasSelectionPermission(entry);
       for (const cmd of meta?.commands ?? []) {
         seenCmds.add(cmd.id);
+        const info = runtime?.get(cmd.id);
         const defaultKeybinding = cmd.keybinding ?? null;
+        const focusIsland = cmd.focusIsland === true || info?.focusIsland === true;
+        const captureSelection = (cmd.captureSelection === true || info?.captureSelection === true) && canCaptureSelection;
+        const when = normalizeWhen(cmd.when) ?? info?.when ?? null;
         pluginItems.push({
           pluginId: id,
           pluginName,
@@ -200,10 +226,12 @@ export class Commands {
           ...(Array.isArray(cmd.menus) && cmd.menus.length ? { menus: [...cmd.menus] } : {}),
           ...(cmd.fallback === true ? { fallback: true } : {}),
           ...(Array.isArray(cmd.keywords) && cmd.keywords.length ? { keywords: [...cmd.keywords] } : {}),
+          ...(focusIsland ? { focusIsland: true } : {}),
+          ...(captureSelection ? { captureSelection: true } : {}),
+          ...(when ? { when } : {}),
           ...fileHandlersFor(meta, cmd.id),
         });
       }
-      const runtime = this.registered.get(id);
       if (runtime) {
         for (const [cmdId, info] of runtime.entries()) {
           if (seenCmds.has(cmdId)) continue;
@@ -215,6 +243,9 @@ export class Commands {
             defaultKeybinding: info.defaultKeybinding,
             keybinding: this.effectiveKeybinding(id, cmdId, info.defaultKeybinding),
             active,
+            ...(info.focusIsland ? { focusIsland: true } : {}),
+            ...(info.captureSelection && canCaptureSelection ? { captureSelection: true } : {}),
+            ...(info.when ? { when: info.when } : {}),
           });
         }
       }
@@ -232,6 +263,9 @@ export class Commands {
           defaultKeybinding: info.defaultKeybinding,
           keybinding: this.effectiveKeybinding(id, cmdId, info.defaultKeybinding),
           active: true,
+          ...(info.focusIsland ? { focusIsland: true } : {}),
+          ...(info.captureSelection ? { captureSelection: true } : {}),
+          ...(info.when ? { when: info.when } : {}),
         });
       }
       if (pluginItems.length > 0) groups.push(pluginItems);
@@ -301,7 +335,14 @@ export class Commands {
   bindingsPayload() {
     return this.rawItems()
       .filter((item) => item.active && item.keybinding)
-      .map((item) => ({ pluginId: item.pluginId, command: item.id, shortcut: item.keybinding }));
+      .map((item) => ({
+        pluginId: item.pluginId,
+        command: item.id,
+        shortcut: item.keybinding,
+        ...(item.focusIsland ? { focusIsland: true } : {}),
+        ...(item.captureSelection ? { captureSelection: true } : {}),
+        ...(item.when?.app?.length ? { whenApps: item.when.app } : {}),
+      }));
   }
 
   async syncIfChanged() {

@@ -4,7 +4,7 @@ import { ShortcutResetButton } from "../../../components/controls/ShortcutResetB
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
-import { buildShortcutFromEvent, shortcutLabel } from "../../../lib/shortcut/shortcut.ts";
+import { buildShortcutFromEvent, keyText, shortcutLabel } from "../../../lib/shortcut/shortcut.ts";
 import { useShortcutCapture } from "../../../lib/shortcut/useShortcutCapture";
 import "../../../components/controls/ShortcutControl.css";
 import {
@@ -139,7 +139,7 @@ export function PageShortcutSection({
       />
       <SettingsToggleRow
         title={t.settings.pageShortcuts.arrowKeys}
-        hint={t.settings.pageShortcuts.arrowKeysHint}
+        hint={keyText(t.settings.pageShortcuts.arrowKeysHint)}
         checked={settings.pageArrowKeys}
         onChange={(pageArrowKeys) => onSettingsChange({ ...settings, pageArrowKeys })}
       />

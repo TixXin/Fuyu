@@ -43,6 +43,7 @@ export const marketInstalls: Record<string, unknown>[] = [];
 export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
 export const translateCalls: Record<string, unknown>[] = [];
+export const listProviderModelsCalls: Record<string, unknown>[] = [];
 const savedTranslationSecrets = new Set<string>(["deepseek"]);
 export const settingsLayoutCalls: { layout: string; animate: boolean; defaultSize?: { width: number; height: number } }[] = [];
 let mockPluginHostSafeMode: { mode: "manual" | "auto"; reason: string | null } | null = null;
@@ -250,6 +251,11 @@ mockIPC((command, payload) => {
       if (args.reasoningEffort || args.model === "broken") throw "HTTP 400: unknown parameter";
       return "你好";
     case "detect_local_models": return [{ server: "ollama", baseUrl: "http://127.0.0.1:11434/v1", models: ["qwen3:8b", "llama3.2:3b"] }];
+    case "list_provider_models":
+      listProviderModelsCalls.push(args);
+      if (args.baseUrl === "https://broken.example.com/v1") throw "HTTP 401: invalid api key";
+      if (args.baseUrl === "https://empty.example.com/v1") return [];
+      return ["deepseek-r1", "gpt-4.1-mini"];
     case "has_apple_music_token": return false;
     case "set_translation_shortcut": return args.shortcut;
     case "updater_configured": return true;

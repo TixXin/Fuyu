@@ -1,3 +1,5 @@
+import { ERROR_PLUGIN } from "./connection.mjs";
+
 export const DEV_LOG_METHOD = "devlog.write";
 export const DEV_PATH_PREFIX = "dev/";
 export const DEV_LOG_TEXT_LIMIT = 8000;
@@ -45,7 +47,9 @@ export function createDevLog({ base, send, scope = globalThis, consoleObject = g
   let original = null;
   let busy = false;
 
-  const owner = (where) => {
+  const owner = (where, source = null) => {
+    const tagged = source && typeof source === "object" ? source[ERROR_PLUGIN] : null;
+    if (typeof tagged === "string" && roots.has(tagged)) return tagged;
     for (const [plugin, { prefix }] of roots) if (where.includes(prefix)) return plugin;
     return null;
   };
@@ -96,7 +100,8 @@ export function createDevLog({ base, send, scope = globalThis, consoleObject = g
   const onConsole = (level, args) =>
     guarded(() => {
       const text = formatArgs(args);
-      const plugin = owner(`${captureStack()}\n${text}`);
+      const tagged = args.find((arg) => arg && typeof arg === "object" && typeof arg[ERROR_PLUGIN] === "string") ?? null;
+      const plugin = owner(`${captureStack()}\n${text}`, tagged);
       if (plugin) push(plugin, { level, source: "console", text });
     });
 
@@ -104,14 +109,14 @@ export function createDevLog({ base, send, scope = globalThis, consoleObject = g
     guarded(() => {
       const error = event?.error;
       const text = error instanceof Error ? describe(error) : `${event?.message ?? "error"}${event?.filename ? ` (${event.filename}:${event.lineno ?? 0}:${event.colno ?? 0})` : ""}`;
-      const plugin = owner(`${text}\n${event?.filename ?? ""}`);
+      const plugin = owner(`${text}\n${event?.filename ?? ""}`, error);
       if (plugin) push(plugin, { level: "error", source: "error", text });
     });
 
   const onRejection = (event) =>
     guarded(() => {
       const text = describe(event?.reason);
-      const plugin = owner(text);
+      const plugin = owner(text, event?.reason);
       if (plugin) push(plugin, { level: "error", source: "rejection", text: `unhandled rejection: ${text}` });
     });
 

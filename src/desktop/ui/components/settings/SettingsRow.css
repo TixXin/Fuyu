@@ -68,6 +68,14 @@
   gap: 6px;
 }
 
+.settings-row__changed {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--color-accent);
+  border-radius: 50%;
+}
+
 .settings-row__new {
   flex: none;
   display: inline-flex;

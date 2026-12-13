@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { WebSocketServer } from "ws";
 import { CLOSE, PEER_ORIGIN, WINDOW_PROTOCOL } from "../protocol.mjs";
+import { attachDevStack } from "./dev-stack.mjs";
 import { subscriberId } from "./service-interest.mjs";
 
 export { subscriberId };
@@ -22,11 +23,12 @@ function send(socket, message) {
   if (socket.readyState === 1) socket.send(JSON.stringify(message));
 }
 
-function failure(error) {
-  return { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) };
+function failure(error, withStack = false) {
+  const data = attachDevStack(error?.data, error, withStack);
+  return { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(data === undefined ? {} : { data }) };
 }
 
-export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, helloWithinMs = 2000, host = "127.0.0.1" }) {
+export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, helloWithinMs = 2000, host = "127.0.0.1", includeStack = false }) {
   const token = randomBytes(32).toString("hex");
   const pluginTokens = new Map();
   const tokensByPlugin = new Map();
@@ -101,7 +103,8 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
           const result = await onCall(message.method, message.params, client.window, client.plugin, client.peer, progress);
           send(socket, { type: "result", id: message.id, result: result ?? null });
         } catch (error) {
-          send(socket, { type: "result", id: message.id, error: failure(error) });
+          const withStack = typeof includeStack === "function" ? Boolean(includeStack(client.plugin)) : Boolean(includeStack);
+          send(socket, { type: "result", id: message.id, error: failure(error, withStack) });
         }
       }
     });

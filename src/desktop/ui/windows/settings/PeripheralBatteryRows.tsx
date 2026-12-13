@@ -48,6 +48,7 @@ export function PeripheralBatteryRows({
   return (
     <>
       <SettingsToggleRow
+        since="0.3.15-beta.2"
         title={<SettingsIconTitle icon={<BatteryMedium size={15} strokeWidth={1.9} />}>{text.peripherals}</SettingsIconTitle>}
         hint={isMacOS ? text.peripheralsHintMac : text.peripheralsHint}
         checked={onPanel}

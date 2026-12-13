@@ -75,15 +75,19 @@ fn toggle_on_main(
     let _ = window.emit_to(crate::onboarding_window::WINDOW_LABEL, OPENED_EVENT, trace.opened_payload());
     trace.mark("emit");
     crate::webview_memory::showing(&window);
-    if super::popup_passive::is_shell_flyout(foreground) {
+    if let Some(passive) = super::popup_passive::detect(foreground) {
         let placed = placed.map(|(position, size)| {
-            let clear = super::popup_passive::clear_of_flyout(app, foreground, position, size);
-            if clear != position {
-                apply(&window, clear, size);
+            if passive.moves_beside() {
+                let clear = super::popup_passive::clear_of_flyout(app, foreground, position, size);
+                if clear != position {
+                    apply(&window, clear, size);
+                }
+                (clear, size)
+            } else {
+                (position, size)
             }
-            (clear, size)
         });
-        super::popup_passive::show(app, &window)?;
+        super::popup_passive::show(app, &window, passive)?;
         settle(&window, placed);
         if settings.popup_pinned {
             let _ = window.set_skip_taskbar(false);
@@ -163,11 +167,17 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return Ok(());
     };
-    super::popup_passive::end();
-    window.hide().map_err(|error| error.to_string())?;
+    let was_passive = super::popup_passive::active();
+    if !was_passive {
+        window.hide().map_err(|error| error.to_string())?;
+    }
     if let Ok(hwnd) = window.hwnd() {
         win32::window::hide_window(hwnd);
     }
+    if was_passive {
+        let _ = window.hide();
+    }
+    super::popup_passive::end();
     crate::webview_memory::hidden_auxiliary(&window);
     Ok(())
 }

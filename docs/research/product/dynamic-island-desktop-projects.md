@@ -4,7 +4,121 @@
 
 > 2026-12-06 补充：下文有两处已经过时。ClassIsland 现在是 .NET 8 + Avalonia，发布 Windows、macOS、Linux 三个系统的安装包，不再是 WPF；DynamicWin 主仓库的默认分支已经不含源码，只用来放发布包。出处和更多项目见 [dotnet-rewrite-cross-platform.md](../platform/dotnet-rewrite-cross-platform.md)。
 
-## 结论
+## 2026-12-12 更新：各平台用什么语言和框架
+
+> 问题：GitHub 上的灵动岛都用什么语言和框架做，Windows、macOS、Linux 单平台和跨平台分别怎样。做法：用 50 多组关键词搜 GitHub，得到 2,955 个名称、简介或标签沾边的仓库；取 star 最多的 900 个（最低 2 star），用脚本读文件树、依赖清单和 README 判断框架；去掉手机、网页组件和演示后剩 **631 个桌面项目**。重点项目人工核对过，其余是自动归类，数量会有少量误差。star 数为当天查询。
+
+### 结论
+
+- **macOS 几乎清一色 Swift（SwiftUI + AppKit）**：297 个，占全部的 47%。头部项目无一例外。
+- **Windows 没有统一答案**：C#（主要是 WPF）44 个，Rust 不用浏览器的 30 多个，Python 约 20 个，再加上一大批只发 Windows 版的 Tauri 和 Electron。新出的高 star 项目明显偏向 Rust 原生自绘。
+- **Linux 看桌面环境**：Hyprland 用 Quickshell（QML），39 个；KDE 用 QML 小部件，14 个；GNOME 用 JavaScript 扩展，13 个。
+- **跨平台主要是 Tauri（71 个）和 Electron（51 个）**，但其中很多实际只支持 Windows。
+- **star 最高的跨平台岛没有共用界面**：coucou 在 Mac 上用 Swift，在 Windows 上用 Tauri。这样每个平台一套界面的有 25 个。
+- **GPUI 有人用，但很少**：找到 2 个，都只有 3 star；另有一个用过后换掉了。
+
+### 数量
+
+| 技术 | 项目数 | 主要平台 |
+|---|---|---|
+| Swift（SwiftUI / AppKit） | 297 | macOS |
+| Tauri（Rust + 网页界面） | 71 | Windows 为主，部分跨平台 |
+| Electron | 51 | Windows 为主，部分跨平台 |
+| Quickshell（QML） | 39 | Linux（Hyprland 等 Wayland 桌面） |
+| C# WPF | 36 | Windows |
+| Rust 自绘，只做 Windows（Direct2D 等系统接口） | 23 | Windows |
+| Python（PySide6 / PyQt6 / Tk） | 20 | Windows 为主 |
+| QML / Qt | 14 | Linux（KDE Plasma） |
+| GNOME 扩展（JavaScript） | 13 | Linux |
+| C++ | 11 | Windows 为主，Linux 少量 |
+| C# WinUI 3 / WinForms | 6 / 2 | Windows |
+| Rust Slint / egui | 6 / 3 | Windows 为主 |
+| C# Avalonia | 4 | 跨平台 |
+| Rust 自绘，跨平台 | 4 | Windows + macOS，部分含 Linux |
+| Rust GPUI | 2 | macOS 一个，Windows 一个 |
+| Flutter / Wails / Kotlin Compose / Rust GTK | 各 1 | — |
+| 每个平台一套界面（多为 Mac 用 Swift，Windows 用 Tauri、Electron 或 WPF） | 25 | 跨平台 |
+
+### 代表项目
+
+**Windows**
+
+| 项目 | star | 语言和框架 |
+|---|---|---|
+| [xiaotang-daozai](https://github.com/Renly1994/xiaotang-daozai)（岛仔） | 2,582 | Rust + egui / wgpu |
+| [BrimDeck](https://github.com/MoFeng2223/BrimDeck) | 1,386 | C# + WPF |
+| [fly-island](https://github.com/flyl1u/fly-island) | 1,362 | Tauri + React |
+| [PixelPerch](https://github.com/Rover1218/PixelPerch) | 534 | Rust，直接调系统接口 |
+| [eIsland](https://github.com/JNTMTMTM/eIsland) | 361 | 从 Electron 迁到 Tauri |
+| [nabyscape](https://github.com/BillyNabil/nabyscape) | 343 | C# + WPF |
+| [MacDock](https://github.com/wanghcongcong-lulu/MacDock) | 329 | C++20 + Direct2D |
+| [NetSpeed-Dynamic](https://github.com/GEORGEWWWU/NetSpeed-Dynamic) | 324 | Tauri + Vue |
+| [wisland](https://github.com/AsamiAkito/wisland) | 319 | Python + PySide6 |
+| [Azr](https://github.com/Ericismee/Azr) | 316 | Rust，直接调系统接口 |
+| [WinLand](https://github.com/luolangaga/WinLand) | 92 | C# + WinUI 3，有插件市场 |
+| [macdesk](https://github.com/ibi6/macdesk) | 81 | 从 Electron 重写成 Rust + Direct2D |
+
+**macOS**（全部是 Swift）
+
+| 项目 | star |
+|---|---|
+| [boring.notch](https://github.com/TheBoredTeam/boring.notch) | 11,584 |
+| [Atoll](https://github.com/Ebullioscopic/Atoll) | 5,470 |
+| [CodeIsland](https://github.com/wxtsky/CodeIsland) | 2,628 |
+| [vibe-notch](https://github.com/farouqaldori/vibe-notch) | 2,530 |
+| [NotchDrop](https://github.com/Lakr233/NotchDrop) | 2,142 |
+| [ping-island](https://github.com/erha19/ping-island) | 1,155 |
+
+例外很少，例如 [Dynamic-Island-Sketchybar](https://github.com/crissNb/Dynamic-Island-Sketchybar)（534）用 Shell 脚本配合 Sketchybar。
+
+**Linux**
+
+| 项目 | star | 语言和框架 |
+|---|---|---|
+| [Tide-island](https://github.com/enhaoswen/Tide-island) | 808 | Quickshell（QML），Hyprland |
+| [impasto](https://github.com/andreumassanet/impasto) | 540 | Quickshell（QML），Hyprland |
+| [ActivSpot](https://github.com/Devvvmn/ActivSpot) | 315 | Quickshell（QML），Hyprland |
+| [Tide-Island-New](https://github.com/enhaoswen/Tide-Island-New) | 91 | Tide-island 的 C++ 重写版，直接用 Vulkan / OpenGL ES |
+| [NotchNux](https://github.com/Adityasah2004/NotchNux) | 32 | GNOME 扩展（JavaScript） |
+| [dynamic-island](https://github.com/Alnyz/dynamic-island) | 19 | KDE Plasma 6（QML） |
+
+[Ax-Shell](https://github.com/Axenide/Ax-Shell)（1,558，Python + Fabric）是整套 Hyprland 桌面外壳，没计入上面的数量。
+
+**跨平台**
+
+| 项目 | star | 平台 | 做法 |
+|---|---|---|---|
+| [coucou](https://github.com/Louis-CFM/coucou) | 7,659 | Mac、Windows | 各写一套：Mac 用 Swift，Windows 用 Tauri |
+| [ClassIsland](https://github.com/ClassIsland/ClassIsland) | 2,978 | 三平台 | 共用：C# + Avalonia（课表工具，岛式界面） |
+| [Fuyu](https://github.com/TixXin/Fuyu)（浮屿） | 594 | Windows、Mac | 共用：Tauri + React |
+| [isle](https://github.com/zickrian/isle) | 412 | GNOME、Windows | 各写一套：GNOME 用扩展加 GTK，Windows 用 Rust 原生程序 |
+| [crest](https://github.com/andrealo20/crest) | 290 | Windows、Mac | 共用：Tauri + React |
+| [QuotaView](https://github.com/Duoasa/QuotaView) | 262 | Mac、Windows | 各写一套：Mac 用 Swift，Windows 用 C# + WebView2 |
+| [Ripple](https://github.com/TopMyster/Ripple) | 195 | 三平台 | 共用：Electron |
+| [oyenza-studio](https://github.com/lucacadalora/oyenza-studio) | 195 | Windows、Mac | Rust 共用核心，两边各调系统绘图接口 |
+| [agentbro](https://github.com/shirenchuang/agentbro) | 168 | Mac、Windows | 共用：Tauri |
+| [DynamicRust](https://github.com/AndrewQng/DynamicRust) | 135 | 三平台 | Rust，三边各调系统绘图接口 |
+
+### 用 GPUI 的项目
+
+| 项目 | star | 情况 |
+|---|---|---|
+| [notchling](https://github.com/dtthaison/notchling) | 3 | macOS，GPUI 0.2.2，自己带了一份打过补丁的 GPUI。窗口层级和鼠标穿透用系统接口补 |
+| [codenotch-windows](https://github.com/MakFly/codenotch-windows) | 3 | Windows，GPUI 0.2.2 + gpui-component。不抢焦点的标志自己补；穿透函数的注释写明没在 GPUI 的绘图方式下验证过 |
+| [openNook](https://github.com/prodBirdy/openNook) | 18 | 1.x 用 GPUI，2026-11-07 的 2.0 改用 Rune（另一个 Rust 界面框架）。更新日志没写原因 |
+
+### 能看出的趋势
+
+- **从浏览器方案往原生搬的有实例**：macdesk 从 Electron 改成纯 Rust，eIsland 从 Electron 改成 Tauri，Tide-island 从 QML 改成 C++。没有系统统计过反方向的例子。
+- **Windows 原生自绘的项目都拿内存当卖点**，以下都是**项目自己写的数字，没有复测，口径也不同**：PixelPerch 15–40 MB、DynamicRust 约 11 MB、[Wacisland](https://github.com/GEORGEWWWU/Wacisland) 约 3–4 MB（早期构建）、Azr 约 7 MB（单次截图）。它们的功能和插件能力比浮屿少，不能直接对比。
+
+### 局限
+
+- 只看公开仓库。Poni、exuupery/island、wizzly 等只放安装包，没算进数量。
+- 没覆盖只有 0–1 star 的仓库，也没覆盖名称、简介和标签都不提灵动岛或刘海的项目（例如 [OpenTaskbar](https://github.com/alztrk/OpenTaskbar)，Rust + Direct2D）。
+- 下面 2026-11-12 的清单有几处过时：FluidBar 现在是 SkiaSharp 画岛、Avalonia 画设置；agentbro 现在是 Tauri，支持 Windows；WinIslandProject/WinIsland 已打不开。
+
+## 2026-11-12 的结论
 
 1. **生态差异显著**：
    - **macOS**：大多基于 MacBook 屏幕物理刘海（Notch）或顶部状态栏延伸，主要使用 **Swift / SwiftUI + AppKit** 开发。代表作以硬件交互适配、文件暂存（AirDrop / Shelf）、媒体 HUD 和系统通知为主。

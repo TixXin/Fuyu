@@ -76,11 +76,13 @@
   border-color: var(--color-white-a10);
 }
 
-.agent-provider-card--active {
+.agent-provider-card--active,
+.settings-stage--light .agent-provider-card.agent-provider-card--active {
   border-color: color-mix(in srgb, var(--color-light-working) 36%, var(--color-white-a06));
 }
 
-.agent-provider-card--attention {
+.agent-provider-card--attention,
+.settings-stage--light .agent-provider-card.agent-provider-card--attention {
   border-color: color-mix(in srgb, var(--color-warning) 42%, var(--color-white-a06));
 }
 

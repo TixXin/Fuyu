@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -52,6 +52,7 @@ export type SettingsPluginMarketText = {
     failed: (count: number) => string;
   };
   trustLine: string;
+  downloadSource: (name: string, time: string) => string;
   settingsSearch: { heading: string; installed: string; open: (name: string) => string };
   loading: string;
   offline: { title: string; body: string; openPlugins: string };
@@ -181,6 +182,15 @@ export type SettingsPluginMarketText = {
     confirmKey: string;
     confirmFile: string;
     installing: string;
+    restricted: {
+      title: string;
+      body: string;
+      disabledHeading: string;
+      kinds: Record<"replaces" | "provides" | "permissions" | "windows" | "binaries" | "secrets" | "hostApis" | "nodeApis", string>;
+      trustToggle: string;
+      trustHint: string;
+      confirmTrustInstall: string;
+    };
   };
   sources: {
     title: string;
@@ -302,7 +312,7 @@ export const zhCN: SettingsPluginMarketText = {
   surfacesLabel: "市场类型",
   surfaces: { island: "岛插件", "desktop-widget": "桌面组件", actions: "动作" },
   surfaceHint: {
-    island: "扩展悬浮岛页面、收起条、侧边翼、搜索与服务生态。",
+    island: "扩展岛页面、收起的岛、侧边翼、搜索与服务生态。",
     "desktop-widget": "常驻在桌面壁纸上方的小组件，复用岛内数据并支持自定义样式与背景。",
     actions: "审核上架的轻量步骤动作，支持剪贴板、划词与快捷键触发。",
   },
@@ -349,6 +359,7 @@ export const zhCN: SettingsPluginMarketText = {
     failed: (count) => `${count} 个没更新成功：`,
   },
   trustLine: "市场里的插件都经过签名校验；名字旁带对勾的是浮屿团队发布的官方插件。",
+  downloadSource: (name, time) => `最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，签名照样校验。`,
   settingsSearch: { heading: "插件市场里有", installed: "已安装", open: (name) => `在插件市场查看「${name}」` },
   loading: "正在读取市场目录…",
   offline: {
@@ -490,6 +501,9 @@ export const zhCN: SettingsPluginMarketText = {
       arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
       radios: "开关蓝牙和 Wi-Fi",
       typing: "往最前面的应用里打字和按键",
+      screenCapture: "读取显示器与窗口位置并抓取屏幕图像",
+      ocr: "识别图片里的文字和二维码",
+      dragFiles: "向系统其他应用发起原生文件拖出",
       mcpServers: "调用你授权的 MCP 服务器",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
@@ -545,6 +559,24 @@ export const zhCN: SettingsPluginMarketText = {
     confirmKey: "确认是作者本人，更新",
     confirmFile: "仍然安装",
     installing: "正在安装…",
+    restricted: {
+      title: "默认将在受限模式运行",
+      body: "该插件未经过浮屿官方审核签名，默认在受限引擎中运行，仅可访问自身数据目录。",
+      disabledHeading: "受限模式下以下声明能力将被禁用：",
+      kinds: {
+        replaces: "替换内置服务",
+        provides: "对外提供服务",
+        permissions: "系统控制与高危权限",
+        windows: "独立窗口与托盘卡片",
+        binaries: "伴生程序与本地脚本",
+        secrets: "密钥与账号读写",
+        hostApis: "宿主岛体与扩展接口",
+        nodeApis: "子进程与外部文件读写",
+      },
+      trustToggle: "信任此插件并以完整权限安装（进入主引擎）",
+      trustHint: "勾选后它与浮屿同权运行，可读写文件、运行程序和使用已存密钥；仅在信任来源时勾选。",
+      confirmTrustInstall: "信任并以完整权限安装",
+    },
   },
   sources: {
     title: "团队源",
@@ -723,6 +755,7 @@ export const en: SettingsPluginMarketText = {
     failed: (count) => `${count} didn't update:`,
   },
   trustLine: "Every plugin in the market is signature-checked; a check mark next to the name means it's an official plugin from the Fuyu team.",
+  downloadSource: (name, time) => `Last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; signatures are still checked.`,
   settingsSearch: { heading: "In the plugin market", installed: "Installed", open: (name) => `See ${name} in the plugin market` },
   loading: "Loading the market…",
   offline: {
@@ -864,6 +897,9 @@ export const en: SettingsPluginMarketText = {
       arrangeWindows: "move, resize, minimize and snap other apps' windows",
       radios: "turn Bluetooth and Wi-Fi on or off",
       typing: "type and press keys in the app in front",
+      screenCapture: "read display and window bounds and capture screen pixels",
+      ocr: "recognize text and QR codes from images",
+      dragFiles: "start native OS file drags to other apps",
       mcpServers: "call the MCP servers you allow",
     },
     usesModules: (list) => `Through the Node modules ${list}`,
@@ -919,6 +955,24 @@ export const en: SettingsPluginMarketText = {
     confirmKey: "It's the author, update",
     confirmFile: "Install anyway",
     installing: "Installing…",
+    restricted: {
+      title: "Runs in restricted mode by default",
+      body: "This plugin is not signed by Fuyu's official market, so it starts in the restricted host and can only access its own data folder.",
+      disabledHeading: "Declared capabilities disabled in restricted mode:",
+      kinds: {
+        replaces: "Replacing built-in services",
+        provides: "Providing shared services",
+        permissions: "System control & elevated permissions",
+        windows: "Plugin windows & tray cards",
+        binaries: "Companion binaries",
+        secrets: "Secrets & account access",
+        hostApis: "Host island & extension APIs",
+        nodeApis: "Child processes & external files",
+      },
+      trustToggle: "Trust this plugin and install with full access (main host)",
+      trustHint: "When checked, it runs with the same rights as Fuyu and can read/write files, run programs and use saved secrets. Only check if you trust its source.",
+      confirmTrustInstall: "Trust and install with full access",
+    },
   },
   sources: {
     title: "Team sources",

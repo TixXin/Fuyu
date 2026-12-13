@@ -1,4 +1,5 @@
 import { Service } from "cordis";
+import { tagPluginError } from "./connection.mjs";
 
 export class HostBridge extends Service {
   constructor(ctx, bridge) {
@@ -7,7 +8,10 @@ export class HostBridge extends Service {
   }
 
   call(method, params) {
-    return this.bridge.call(this.ctx.fiber.name, method, params);
+    const plugin = this.ctx.fiber.name;
+    return Promise.resolve(this.bridge.call(plugin, method, params)).catch((error) => {
+      throw tagPluginError(error, plugin);
+    });
   }
 
   on(topic, listener) {

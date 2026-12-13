@@ -20,6 +20,17 @@ export const HOLIDAY_REGIONS = [
 
 export type HolidayRegionId = (typeof HOLIDAY_REGIONS)[number]["id"];
 
+export function systemHolidayRegion(languages: readonly string[]): HolidayRegionId {
+  for (const language of languages) {
+    const parts = language.toLowerCase().split(/[-_]/);
+    const region = parts.slice(1).find((part) => part.length === 2);
+    const found = HOLIDAY_REGIONS.find((item) => item.id === region);
+    if (found) return found.id;
+    if (parts[0] === "zh") return parts.includes("hant") ? "tw" : "cn";
+  }
+  return "us";
+}
+
 const KNOWN_REGION_NAMES: Record<HolidayRegionId, readonly string[]> = {
   cn: ["中国节假日", "中国大陆节假日", "china holidays", "china mainland holidays"],
   hk: ["中国香港节假日", "香港节假日", "hong kong holidays"],

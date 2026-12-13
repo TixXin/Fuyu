@@ -132,7 +132,7 @@
         var(--glass-c3),
         var(--glass-c1)
       ) !important;
-    animation: glassRimSpin calc(var(--glass-flow-duration, 23s) * 0.4) linear infinite;
+    animation: glassRimSpin calc(var(--glass-flow-duration, 23s) * 0.4) steps(180, end) infinite;
   }
 
   :root[data-island-notch] .island--collapsed.island--glass-rim::after {

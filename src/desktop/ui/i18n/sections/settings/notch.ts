@@ -49,7 +49,7 @@ export type SettingsNotchText = {
 
 export const zhCN: SettingsNotchText = {
   title: "刘海",
-  hint: "只在刘海模式下生效（Mac 的刘海，或岛屿实验台的模拟刘海）。预览和「试一下」只在这里演示，不会让真的岛亮。",
+  hint: "只在刘海模式下生效（Mac 的刘海，或浮屿实验台的模拟刘海）。预览和「试一下」只在这里演示，不会让真的岛亮。",
   states: { collapsed: "收起时", expanded: "展开时" },
   stateLabel: "预览和修改哪一边",
   link: "两边一样",

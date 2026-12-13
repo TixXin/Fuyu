@@ -1,25 +1,25 @@
 import { useId, useState } from "react";
-import { ArrowUpRight, ChevronRight, Keyboard, Languages, Palette, Power, SlidersHorizontal, Sparkles, SunMoon, type LucideIcon } from "lucide-react";
-import { SettingsChoice } from "../../components/settings/SettingsChoice";
-import { SettingsSelect } from "../../components/settings/SettingsSelect";
+import { ArrowUpRight, ChevronRight, Keyboard, Palette, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
+import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
-import { THEME_MODES } from "../../lib/theme/themeMode";
-import type { IslandSettings, ThemeMode } from "../../lib/settings/types";
-import { LOCALE_CODES, LOCALE_LABELS, isLocaleCode, useTranslation, type LocaleCode } from "../../i18n";
-import { isMacOS, useDevBuild, type PlatformFeature } from "../../lib/platform";
+import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
+import type { IslandSettings } from "../../lib/settings/types";
+import { useTranslation, type LocaleCode } from "../../i18n";
+import type { PlatformFeature } from "../../lib/platform";
 import { openOnboardingWindow } from "../onboarding/api";
 import { switchBuiltinPlugin } from "../../features/plugin-kernel/builtinSwitches";
 import { useBuiltinEnabled } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
-import { FEATURE_PAGES, isCategoryAvailable, SETTINGS_FEATURES, type SettingsFeature, type SettingsLink } from "./categories";
-import { categorySlot } from "./slots/categorySlot";
+import { featureLead, isCategoryAvailable, SETTINGS_FEATURES, type SettingsCategory, type SettingsFeature, type SettingsLink } from "./categories";
+import { HomeQuick } from "./home/HomeQuick";
+import { HomeRecent } from "./home/HomeRecent";
+import { HomeSearch } from "./home/HomeSearch";
+import { NoticePauseRow } from "./notice-center/NoticePauseRow";
+import { categorySlot, type SettingsPageProps } from "./slots/categorySlot";
 import { OverviewStage, type StageFeature } from "./OverviewStage";
 import { CATEGORY_ICONS } from "./SettingsSidebar";
 import type { FeatureSwitch, FeatureSwitches } from "./useFeatureSwitches";
-import { useLaunchAtStartup } from "./useLaunchAtStartup";
 import "./OverviewSettingsPage.css";
-
-const LOCALE_OPTIONS = LOCALE_CODES.map((code) => ({ value: code, label: LOCALE_LABELS[code] }));
 
 export function OverviewSettingsPage({
   settings,
@@ -29,30 +29,31 @@ export function OverviewSettingsPage({
   onLocaleChange,
   onSettingsChange,
   onOpenPage,
+  onOpenRow,
 }: {
   settings: IslandSettings;
   locale: LocaleCode;
   features: FeatureSwitches;
   unsupported: ReadonlySet<PlatformFeature>;
   onLocaleChange: (locale: LocaleCode) => void;
-  onSettingsChange: (settings: IslandSettings) => void;
+  onSettingsChange: SettingsPageProps["onSettingsChange"];
   onOpenPage: (page: SettingsLink) => void;
+  onOpenRow: (page: SettingsCategory, title: string) => void;
 }) {
   const t = useTranslation();
   const text = t.settings.overview;
-  const [launchAtStartup, updateLaunchAtStartup] = useLaunchAtStartup();
   const [spot, setSpot] = useState<StageFeature | null>(null);
-  const launchId = useId();
-  const devBuild = useDevBuild();
+  const [query, setQuery] = useState("");
+  const { paused } = useNoticePause();
   useSlotEntries(categorySlot);
-  const offered = SETTINGS_FEATURES.filter((feature) => isCategoryAvailable(FEATURE_PAGES[feature][0], unsupported));
+  const offered = SETTINGS_FEATURES.filter((feature) => isCategoryAvailable(featureLead(feature), unsupported));
   const timerOn = useBuiltinEnabled("timer");
   const marketOn = useBuiltinEnabled("theme-market");
 
   const switchedOn = offered.filter((feature) => features[feature].on);
   const onTotal = switchedOn.length + (timerOn ? 1 : 0);
   const allTotal = offered.length + 1;
-  const playing: StageFeature[] = [...switchedOn, ...(timerOn ? (["behaviorAlerts"] as const) : []), "messages"];
+  const playing: StageFeature[] = [...switchedOn, ...(timerOn ? (["timer"] as const) : []), "messages"];
   const watch = (feature: StageFeature) => ({
     onMouseEnter: () => setSpot(feature),
     onMouseLeave: () => setSpot(null),
@@ -60,7 +61,7 @@ export function OverviewSettingsPage({
     onBlur: () => setSpot(null),
   });
   const next: [LucideIcon, string, string, () => void][] = [
-    [SlidersHorizontal, text.look, text.lookHint, () => onOpenPage("appearance")],
+    [SlidersHorizontal, text.look, text.lookHint, () => onOpenPage("islandLayout")],
     ...(marketOn
       ? [[Palette, text.themes, text.themesHint, () => onOpenPage("themeMarket")] as [LucideIcon, string, string, () => void]]
       : []),
@@ -68,53 +69,28 @@ export function OverviewSettingsPage({
     [Sparkles, text.guide, text.guideHint, openOnboardingWindow],
   ];
 
+  const change = (patch: Partial<IslandSettings>) => onSettingsChange((current) => ({ ...current, ...patch }));
+  const search = <HomeSearch query={query} settings={settings} onQueryChange={setQuery} onChange={change} onOpenPage={onOpenPage} onOpenRow={onOpenRow} />;
+  if (query.trim() !== "") return <div className="settings-overview" data-search="off">{search}</div>;
+
   return (
     <div className="settings-overview" data-search="off">
-      <OverviewStage settings={settings} spot={spot} playing={playing} onCount={onTotal} />
-
-      <section className="settings-group">
-        <div className="settings-group__header">
-          <h2 className="settings-group__title">{text.basicsTitle}</h2>
-        </div>
-        <div className="settings-overview__quick">
-          <div className="settings-overview__tile" title={text.toneHint}>
-            <span className="settings-overview__tile-label"><SunMoon size={15} strokeWidth={1.9} aria-hidden="true" />{text.tone}</span>
-            <SettingsChoice<ThemeMode>
-              value={settings.themeMode}
-              ariaLabel={text.tone}
-              options={THEME_MODES.map((mode) => ({ value: mode, label: t.settings.colors.modes[mode] }))}
-              onChange={(themeMode) => onSettingsChange({ ...settings, themeMode })}
-            />
-          </div>
-          <div className="settings-overview__tile">
-            <span className="settings-overview__tile-label"><Languages size={15} strokeWidth={1.9} aria-hidden="true" />{t.settings.language.label}</span>
-            <SettingsSelect
-              value={locale}
-              options={LOCALE_OPTIONS}
-              ariaLabel={t.settings.language.label}
-              onChange={(value) => {
-                if (isLocaleCode(value)) onLocaleChange(value);
-              }}
-            />
-          </div>
-          <div className="settings-overview__tile" title={devBuild ? t.settings.devBuild.launchAtStartupOff : undefined}>
-            <label className="settings-overview__tile-label" htmlFor={launchId}><Power size={15} strokeWidth={1.9} aria-hidden="true" />{isMacOS ? t.settings.layout.launchAtStartupMac : t.settings.layout.launchAtStartup}</label>
-            <SettingsSwitch id={launchId} checked={launchAtStartup} disabled={devBuild} onChange={updateLaunchAtStartup} />
-            {devBuild && <span className="settings-overview__tile-note">{text.launchDevOff}</span>}
-          </div>
-        </div>
-      </section>
+      {search}
+      {paused && <SettingsGroup><NoticePauseRow searchable={false} /></SettingsGroup>}
+      <HomeQuick settings={settings} locale={locale} onLocaleChange={onLocaleChange} onChange={change} />
+      <HomeRecent settings={settings} onChange={change} onOpenRow={onOpenRow} />
 
       <section className="settings-group">
         <div className="settings-group__header">
           <h2 className="settings-group__title">{text.featuresTitle}</h2>
           <span className="settings-overview__count">{text.featuresOn(onTotal, allTotal)}</span>
         </div>
+        <OverviewStage settings={settings} spot={spot} playing={playing} />
         <ul className="settings-overview__features">
           {offered.map((feature) => (
-            <FeatureCard key={feature} feature={feature} state={features[feature]} watch={watch(feature)} onOpen={() => onOpenPage(FEATURE_PAGES[feature][0])} />
+            <FeatureCard key={feature} feature={feature} state={features[feature]} watch={watch(feature)} onOpen={() => onOpenPage(featureLead(feature))} />
           ))}
-          <TimerCard on={timerOn} watch={watch("behaviorAlerts")} onOpen={() => onOpenPage("behaviorAlerts")} />
+          <TimerCard on={timerOn} watch={watch("timer")} onOpen={() => onOpenPage("timer")} />
           <MessagesCard watch={watch("messages")} onOpen={() => onOpenPage("messagesIm")} />
         </ul>
         <div className="settings-group__footer">
@@ -148,8 +124,8 @@ type Watch = { onMouseEnter: () => void; onMouseLeave: () => void; onFocus: () =
 function FeatureCard({ feature, state, watch, onOpen }: { feature: SettingsFeature; state: FeatureSwitch; watch: Watch; onOpen: () => void }) {
   const t = useTranslation();
   const id = useId();
-  const page = FEATURE_PAGES[feature][0];
-  const name = feature === "agents" ? t.settings.categories.groups.agents : t.settings.categories[page];
+  const page = featureLead(feature);
+  const name = feature === "agents" ? t.settings.categories.entries.agents : t.settings.categories[page];
   const Icon = CATEGORY_ICONS[page];
   return (
     <li className={`settings-overview__feature${state.on ? " settings-overview__feature--on" : ""}`} data-feature={feature} {...watch}>
@@ -171,19 +147,19 @@ function FeatureCard({ feature, state, watch, onOpen }: { feature: SettingsFeatu
 function TimerCard({ on, watch, onOpen }: { on: boolean; watch: Watch; onOpen: () => void }) {
   const t = useTranslation();
   const id = useId();
-  const Icon = CATEGORY_ICONS.behaviorAlerts;
+  const Icon = CATEGORY_ICONS.timer;
   return (
-    <li className={`settings-overview__feature${on ? " settings-overview__feature--on" : ""}`} data-feature="behaviorAlerts" {...watch}>
+    <li className={`settings-overview__feature${on ? " settings-overview__feature--on" : ""}`} data-feature="timer" {...watch}>
       <span className="settings-overview__feature-icon" aria-hidden="true">
         <Icon size={18} strokeWidth={2} />
       </span>
       <span className="settings-overview__feature-text">
-        <label className="settings-overview__feature-name" htmlFor={id}>{t.settings.categories.entries.behaviorAlerts}</label>
-        <span className="settings-overview__feature-hint">{t.settings.overview.features.behaviorAlerts}</span>
+        <label className="settings-overview__feature-name" htmlFor={id}>{t.settings.categories.timer}</label>
+        <span className="settings-overview__feature-hint">{t.settings.overview.features.timer}</span>
       </span>
       <span className="settings-overview__feature-side">
         <SettingsSwitch id={id} checked={on} onChange={(next) => void switchBuiltinPlugin("timer", next)} />
-        <OpenLink label={t.settings.overview.open} onClick={onOpen} />
+        {on && <OpenLink label={t.settings.overview.open} onClick={onOpen} />}
       </span>
     </li>
   );
@@ -191,14 +167,14 @@ function TimerCard({ on, watch, onOpen }: { on: boolean; watch: Watch; onOpen: (
 
 function MessagesCard({ watch, onOpen }: { watch: Watch; onOpen: () => void }) {
   const t = useTranslation();
-  const Icon = CATEGORY_ICONS.messages;
+  const Icon = CATEGORY_ICONS.messagesIm;
   return (
     <li className="settings-overview__feature settings-overview__feature--on" data-feature="messages" {...watch}>
       <span className="settings-overview__feature-icon" aria-hidden="true">
         <Icon size={18} strokeWidth={2} />
       </span>
       <span className="settings-overview__feature-text">
-        <span className="settings-overview__feature-name">{t.settings.categories.messages}</span>
+        <span className="settings-overview__feature-name">{t.settings.categories.messagesIm}</span>
         <span className="settings-overview__feature-hint">{t.settings.overview.features.messages}</span>
       </span>
       <span className="settings-overview__feature-side settings-overview__feature-side--end">

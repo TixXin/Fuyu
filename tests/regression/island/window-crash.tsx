@@ -223,7 +223,7 @@ try {
   await click(named(bannerHost, "复制诊断摘要"));
   await wait(20);
   check(bannerCopies === 1 && bannerHost.textContent?.includes("已复制摘要"), "RecentCrashBanner copies summary and displays confirmation");
-  await click(named(bannerHost, "预填 Issue"));
+  await click(named(bannerHost, "去 GitHub 反馈"));
   check(bannerIssues === 1, "RecentCrashBanner triggers prefill issue handler");
   await click(bannerHost.querySelector("[data-action='recent-crash-dismiss']"));
   check(bannerHost.querySelector("[data-recent-crash-banner]") === null && localStorage.getItem(DIAGNOSTIC_ACK_STORAGE_KEY) === "1700000001000", "Dismissing RecentCrashBanner hides it and persists ack timestamp");

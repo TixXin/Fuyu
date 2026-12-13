@@ -133,6 +133,27 @@ export function createSingleFlightFrameQueue<T>(
   return { schedule, dispose };
 }
 
+export function createLatestSender<T>(run: (item: T) => Promise<void>) {
+  let inFlight = false;
+  let waiting: { item: T } | null = null;
+
+  const send = (item: T) => {
+    if (inFlight) {
+      waiting = { item };
+      return;
+    }
+    inFlight = true;
+    void run(item).finally(() => {
+      inFlight = false;
+      const next = waiting;
+      waiting = null;
+      if (next) send(next.item);
+    });
+  };
+
+  return send;
+}
+
 export type ExternalResizeTrackerOptions = {
   setResizing: (active: boolean) => void;
   setTimer?: (callback: () => void, ms: number) => ReturnType<typeof setTimeout>;

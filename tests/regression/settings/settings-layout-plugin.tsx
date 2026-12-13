@@ -10,6 +10,7 @@ import { SETTINGS_LAYOUT_STORAGE_KEY } from "../../../src/desktop/ui/windows/set
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { setMockPluginHostSafeMode, settingsLayoutCalls } from "../shared/settingsMocks";
+import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
@@ -147,6 +148,8 @@ const registerCommandLayout = () =>
     { external: true, experimental: ["settings.layout/v1"] },
   );
 
+const openGeneral = () => click(".settings-sidebar__item[data-category='general']");
+
 try {
   let rejectedExperimental = false;
   try {
@@ -186,6 +189,8 @@ try {
   await mount();
   check(document.querySelector(".settings-sidebar"), "Fresh settings window still opens in Classic sidebar by default");
 
+  await openGeneral();
+  check(await until(() => document.querySelector(".layout-switch__button")), "General shows the layout switch once its page has loaded");
   await click(".layout-switch__button");
   const items = [...document.querySelectorAll<HTMLElement>(".layout-switch__item[role='menuitemradio']")];
   check(items.some((item) => item.dataset.layout === "@example/command-layout:command"), "External layout appears in the LayoutSwitch menu");
@@ -230,6 +235,8 @@ try {
   const originalError = console.error;
   console.error = () => undefined;
   try {
+    await openGeneral();
+    check(await until(() => document.querySelector(".layout-switch__button")), "General shows the layout switch again after returning to the classic layout");
     await click(".layout-switch__button");
     await click(".layout-switch__item[data-layout='@example/broken:crash']");
     await wait(80);
@@ -265,6 +272,8 @@ try {
   await remount();
   await wait(60);
   check(Boolean(document.querySelector(".settings-sidebar")) && !document.querySelector(".cmd-layout"), "Safe mode forces built-in Classic layout even when an external layout is registered and remembered");
+  await openGeneral();
+  check(await until(() => document.querySelector(".layout-switch__button")), "General shows the layout switch in safe mode");
   await click(".layout-switch__button");
   check(!document.querySelector(".layout-switch__item[data-layout='@example/command-layout:command']"), "Safe mode hides external layouts from the LayoutSwitch menu");
 

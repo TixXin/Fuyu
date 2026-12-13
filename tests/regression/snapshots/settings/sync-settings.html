@@ -510,12 +510,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
+                <div class="settings-row" data-search-hint="默认关闭：收起的岛和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id13_">
-                          收起条项目、展开页面的顺序和自定义面板
+                          收起的岛项目、展开页面的顺序和自定义面板
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -613,131 +613,83 @@
           </div>
         </section>
         <section class="settings-group">
-          <div class="settings-group__header">
-            <h2 class="settings-group__title">
-              配置指南
-            </h2>
-          </div>
           <div class="settings-group__card">
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-key-round" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        坚果云 WebDAV（应用密码）
+            <details class="settings-advanced">
+              <summary class="settings-advanced__toggle">
+                <svg aria-hidden="true" class="lucide lucide-chevron-right settings-advanced__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                配置指南
+              </summary>
+              <div class="settings-advanced__body">
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-cloud" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            OneDrive / iCloud Drive
+                          </span>
+                        </span>
                       </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    登录坚果云网页版 → 账户信息 → 安全选项 → 第三方应用管理 → 添加应用密码（不能填登录密码）；先在坚果云新建同步文件夹（或用「我的坚果云」），地址填 https://dav.jianguoyun.com/dav/我的坚果云/。
-                  </span>
+                      <span class="settings-row__description">
+                        在网盘里新建一个文件夹（如 Sync/Fuyu），在各台电脑上都选中它即可；按需下载的占位文件会在同步时自动拉取。
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-folder-sync" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            坚果云桌面同步盘
+                          </span>
+                        </span>
+                      </span>
+                      <span class="settings-row__description">
+                        若已安装坚果云桌面客户端，也可直接用「同步文件夹」方式在 Windows 与 Mac 上选中同一个本地同步目录。
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-share2 lucide-share-2" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            Syncthing 局域网/跨网同步
+                          </span>
+                        </span>
+                      </span>
+                      <span class="settings-row__description">
+                        共享同一个文件夹给多台设备，浮屿会自动忽略 .sync-conflict 与临时文件，按条无锁合并。
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-hard-drive" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            NAS / SMB 局域网共享
+                          </span>
+                        </span>
+                      </span>
+                      <span class="settings-row__description">
+                        挂载群晖或飞牛等 SMB 共享目录后选中；外出未挂载共享盘时会自动跳过当轮同步，回来后继续。
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-globe" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        Nextcloud WebDAV
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    地址填 https://你的域名/remote.php/dav/files/你的用户名/Fuyu/（请勿使用旧版 /remote.php/webdav）；开启两步验证时请在「设置 → 安全 → 设备与会话」中生成专用应用密码。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        群晖 Synology WebDAV
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    在套件中心安装启用 WebDAV Server（默认 HTTPS 5006、局域网 HTTP 5005），确认账号有对应共享文件夹读写权限与 WebDAV 应用权限，地址填 https://NAS地址:5006/共享文件夹/Fuyu/。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-cloud" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        OneDrive / iCloud Drive
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    在网盘里新建一个文件夹（如 Sync/Fuyu），在各台电脑上都选中它即可；按需下载的占位文件会在同步时自动拉取。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-folder-sync" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        坚果云桌面同步盘
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    若已安装坚果云桌面客户端，也可直接用「同步文件夹」方式在 Windows 与 Mac 上选中同一个本地同步目录。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-share2 lucide-share-2" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        Syncthing 局域网/跨网同步
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    共享同一个文件夹给多台设备，浮屿会自动忽略 .sync-conflict 与临时文件，按条无锁合并。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-hard-drive" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        NAS / SMB 局域网共享
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    挂载群晖或飞牛等 SMB 共享目录后选中；外出未挂载共享盘时会自动跳过当轮同步，回来后继续。
-                  </span>
-                </div>
-              </div>
-            </div>
+            </details>
           </div>
           <div class="settings-group__footer">
             <p class="settings-footnote">
@@ -1247,12 +1199,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
+                <div class="settings-row" data-search-hint="默认关闭：收起的岛和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id27_">
-                          收起条项目、展开页面的顺序和自定义面板
+                          收起的岛项目、展开页面的顺序和自定义面板
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -1350,131 +1302,83 @@
           </div>
         </section>
         <section class="settings-group">
-          <div class="settings-group__header">
-            <h2 class="settings-group__title">
-              配置指南
-            </h2>
-          </div>
           <div class="settings-group__card">
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-key-round" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        坚果云 WebDAV（应用密码）
+            <details class="settings-advanced">
+              <summary class="settings-advanced__toggle">
+                <svg aria-hidden="true" class="lucide lucide-chevron-right settings-advanced__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                配置指南
+              </summary>
+              <div class="settings-advanced__body">
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-cloud" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            OneDrive / iCloud Drive
+                          </span>
+                        </span>
                       </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    登录坚果云网页版 → 账户信息 → 安全选项 → 第三方应用管理 → 添加应用密码（不能填登录密码）；先在坚果云新建同步文件夹（或用「我的坚果云」），地址填 https://dav.jianguoyun.com/dav/我的坚果云/。
-                  </span>
+                      <span class="settings-row__description">
+                        在网盘里新建一个文件夹（如 Sync/Fuyu），在各台电脑上都选中它即可；按需下载的占位文件会在同步时自动拉取。
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-folder-sync" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            坚果云桌面同步盘
+                          </span>
+                        </span>
+                      </span>
+                      <span class="settings-row__description">
+                        若已安装坚果云桌面客户端，也可直接用「同步文件夹」方式在 Windows 与 Mac 上选中同一个本地同步目录。
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-share2 lucide-share-2" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            Syncthing 局域网/跨网同步
+                          </span>
+                        </span>
+                      </span>
+                      <span class="settings-row__description">
+                        共享同一个文件夹给多台设备，浮屿会自动忽略 .sync-conflict 与临时文件，按条无锁合并。
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        <span class="sync-help__title">
+                          <svg aria-hidden="true" class="lucide lucide-hard-drive" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            NAS / SMB 局域网共享
+                          </span>
+                        </span>
+                      </span>
+                      <span class="settings-row__description">
+                        挂载群晖或飞牛等 SMB 共享目录后选中；外出未挂载共享盘时会自动跳过当轮同步，回来后继续。
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-globe" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        Nextcloud WebDAV
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    地址填 https://你的域名/remote.php/dav/files/你的用户名/Fuyu/（请勿使用旧版 /remote.php/webdav）；开启两步验证时请在「设置 → 安全 → 设备与会话」中生成专用应用密码。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        群晖 Synology WebDAV
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    在套件中心安装启用 WebDAV Server（默认 HTTPS 5006、局域网 HTTP 5005），确认账号有对应共享文件夹读写权限与 WebDAV 应用权限，地址填 https://NAS地址:5006/共享文件夹/Fuyu/。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-cloud" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        OneDrive / iCloud Drive
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    在网盘里新建一个文件夹（如 Sync/Fuyu），在各台电脑上都选中它即可；按需下载的占位文件会在同步时自动拉取。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-folder-sync" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        坚果云桌面同步盘
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    若已安装坚果云桌面客户端，也可直接用「同步文件夹」方式在 Windows 与 Mac 上选中同一个本地同步目录。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-share2 lucide-share-2" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        Syncthing 局域网/跨网同步
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    共享同一个文件夹给多台设备，浮屿会自动忽略 .sync-conflict 与临时文件，按条无锁合并。
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-row" data-search="off">
-              <div class="settings-row__main">
-                <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-help__title">
-                      <svg aria-hidden="true" class="lucide lucide-hard-drive" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        NAS / SMB 局域网共享
-                      </span>
-                    </span>
-                  </span>
-                  <span class="settings-row__description">
-                    挂载群晖或飞牛等 SMB 共享目录后选中；外出未挂载共享盘时会自动跳过当轮同步，回来后继续。
-                  </span>
-                </div>
-              </div>
-            </div>
+            </details>
           </div>
           <div class="settings-group__footer">
             <p class="settings-footnote">
@@ -1539,7 +1443,7 @@
                           选一个文件夹
                         </span>
                         <span class="settings-row__description">
-                          空文件夹，或别的电脑已经在用的 fuyu-sync 的上一级
+                          选一个空文件夹，或者另一台电脑选过的那个文件夹
                         </span>
                       </div>
                       <div class="settings-row__control">

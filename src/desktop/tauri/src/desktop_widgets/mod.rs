@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, WebviewWindow};
 
 use crate::user_error::UserError;
-use geometry::{CanvasFrame, CanvasFramePayload, WidgetRect};
+use geometry::{CanvasFrame, CanvasFramePayload, DesktopCursorTarget, WidgetRect};
 use media::{DesktopMediaGrantInfo, DesktopMediaMode};
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -73,6 +73,11 @@ pub async fn get_desktop_widget_frame(window: WebviewWindow) -> Option<CanvasFra
 }
 
 #[tauri::command]
+pub async fn get_desktop_widget_cursor_target(app: AppHandle) -> Option<DesktopCursorTarget> {
+    imp::cursor_target(&app)
+}
+
+#[tauri::command]
 pub async fn set_desktop_widget_frame(
     window: WebviewWindow,
     frame: CanvasFrame,
@@ -127,6 +132,7 @@ macro_rules! tauri_commands {
             crate::desktop_widgets::list_desktop_widget_monitors,
             crate::desktop_widgets::set_desktop_widget_rects,
             crate::desktop_widgets::get_desktop_widget_frame,
+            crate::desktop_widgets::get_desktop_widget_cursor_target,
             crate::desktop_widgets::set_desktop_widget_frame,
             crate::desktop_widgets::set_desktop_widgets_interactive,
             crate::desktop_widgets::open_desktop_widget_island_page,

@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { generateSigningKey, packFiles, readPackage, sha256Hex, signPackage } from "../../../packages/plugin-manifest/src/index.mjs";
 import { signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
 import { DEFAULT_TRUST, createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
+import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
+import { restrictedEntry } from "../../../packages/plugin-base/src/host/peer.mjs";
 
 const NOW = Date.parse("2026-11-18T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -183,6 +185,11 @@ test("official @fuyu/* manual packages require pinned market signature and rejec
     const installed = await service.installFile({ base64: validSigned.toString("base64") });
     assert.equal(installed.signature.status, "verified-market");
     assert.equal(installed.confirmation.official, true);
+    const ymlEntry = readYmlEntries(join(root, "plugins", "plugins.yml")).get("@fuyu/notes");
+    assert.equal(ymlEntry?.source, "manual");
+    assert.equal(ymlEntry?.verified, true);
+    assert.equal(ymlEntry?.official, true);
+    assert.equal(restrictedEntry(ymlEntry), false);
     const snap = await service.catalog();
     const row = snap.installed.find((item) => item.id === "@fuyu/notes");
     assert.equal(row?.source, "manual");
@@ -276,6 +283,16 @@ test("third-party manual packages distinguish verified-market, verified-author w
     assert.equal(inspectedUnsigned.signature.status, "missing");
     assert.equal(inspectedUnsigned.signature.blocked, false);
     await service.installFile({ base64: unsignedZip.zip.toString("base64") });
+    const ymlUnsigned = readYmlEntries(join(root, "plugins", "plugins.yml")).get("@other/tool");
+    assert.equal(ymlUnsigned?.verified, false);
+    assert.equal(ymlUnsigned?.trusted, false);
+    assert.equal(restrictedEntry(ymlUnsigned), true);
+
+    await service.installFile({ base64: unsignedZip.zip.toString("base64"), trusted: true });
+    const ymlTrusted = readYmlEntries(join(root, "plugins", "plugins.yml")).get("@other/tool");
+    assert.equal(ymlTrusted?.trusted, true);
+    assert.equal(restrictedEntry(ymlTrusted), false);
+
     const afterUnsigned = await service.catalog();
     assert.deepEqual(afterUnsigned.installed.find((item) => item.id === "@other/tool")?.signature, {
       status: "unverified",

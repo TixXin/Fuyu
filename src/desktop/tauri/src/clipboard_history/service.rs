@@ -626,6 +626,7 @@ impl ClipboardHistoryService {
 
     pub(super) fn emit_changed(&self) {
         let _ = self.app.emit(HISTORY_CHANGED_EVENT, ());
+        super::host::announce_changed_from_state(&self.state);
     }
 
     pub(super) fn emit_shortcut(&self) {

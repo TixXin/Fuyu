@@ -38,6 +38,7 @@ export interface PluginStatus {
   unreachableClients?: string[];
   waitingFor?: string[];
   provides?: string[];
+  replaces?: string[];
   permissions?: string[];
   disabledServices?: string[];
   replacedServices?: { service: string; by: string }[];
@@ -87,6 +88,7 @@ export type PluginHostConnector = (handlers: PluginHostHandlers) => {
 export interface PluginHostView {
   connection: ConnectionState;
   plugins: PluginStatus[] | null;
+  services?: ServiceEntry[] | null;
   host: HostInfo | null;
   memory: HostMemory | null;
   safeMode: HostSafeMode | null;
@@ -142,7 +144,7 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
     const proxy = createServiceProxy((method, params, options) => callRef!(method, params, options));
     const connection = connect({
       onSnapshot: (snapshot, info) => {
-        setView((current) => ({ ...current, plugins: snapshot.plugins ?? [], host: snapshot.host ?? null }));
+        setView((current) => ({ ...current, plugins: snapshot.plugins ?? [], services: snapshot.services ?? [], host: snapshot.host ?? null }));
         publishPluginStatuses(snapshot.plugins ?? []);
         if (snapshot.services) proxy.update(snapshot.services);
         if (info?.fresh && callRef) void proxy.resubscribe();
@@ -154,7 +156,11 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
         }
         if (name === "host") setView((current) => ({ ...current, host: data as HostInfo }));
         if (name === "service") proxy.deliver(data as ServiceEventMessage);
-        if (name === "services") proxy.update(data as ServiceEntry[]);
+        if (name === "services") {
+          const list = data as ServiceEntry[];
+          setView((current) => ({ ...current, services: list }));
+          proxy.update(list);
+        }
       },
       onState: (state) => setView((current) => ({ ...current, connection: state })),
     });

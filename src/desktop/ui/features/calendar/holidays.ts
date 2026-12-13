@@ -1,7 +1,7 @@
 import { addCalendarSource } from "./api";
-import { hasChinaHolidays, hasHolidayRegion, HOLIDAY_REGIONS, holidayLinkFor, type HolidayRegionId } from "./holidayRegions.ts";
+import { hasChinaHolidays, hasHolidayRegion, HOLIDAY_REGIONS, holidayLinkFor, systemHolidayRegion, type HolidayRegionId } from "./holidayRegions.ts";
 
-export { hasChinaHolidays, hasHolidayRegion, HOLIDAY_REGIONS, holidayLinkFor, type HolidayRegionId };
+export { hasChinaHolidays, hasHolidayRegion, HOLIDAY_REGIONS, holidayLinkFor, systemHolidayRegion, type HolidayRegionId };
 
 export function addHolidayRegion(region: HolidayRegionId, name: string) {
   return addCalendarSource({ kind: "ics", name, url: "", username: "", secret: holidayLinkFor(region) });

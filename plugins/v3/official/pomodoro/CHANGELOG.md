@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.0
+
+- 接入受控岛面服务 `island.surface/v1`（可选注入，兼容旧版浮屿）：专注或休息倒计时运行中自动向灵动岛推送收起条状态行、进度环与带暂停/停止按钮的悬浮预览卡，一轮结束时点亮短暂的刘海完成呼吸灯；可在「设置 → 插件 → 番茄钟」的岛面显示权限中按需关闭。
+
+- Integrated the controlled `island.surface/v1` service (optional inject for backwards compatibility): pushes a collapsed-bar status line, progress ring, and hover preview card with pause/stop actions while a round is active, and triggers a brief completion glow when a round ends.
+
 ## 1.5.0
 
 - 侧边翼快捷条多一个番茄钟按钮（插槽 `side-dock.action/v1`）：没在专注时点一下开始专注，专注中点一下暂停，再点继续。

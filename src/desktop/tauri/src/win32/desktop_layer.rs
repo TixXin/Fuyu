@@ -9,13 +9,13 @@ use windows::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         System::Threading::GetCurrentThreadId,
         UI::WindowsAndMessaging::{
-            CallWindowProcW, DefWindowProcW, FindWindowW, GetWindowLongPtrW,
+            CallWindowProcW, DefWindowProcW, FindWindowExW, FindWindowW, GetWindowLongPtrW,
             GetWindowThreadProcessId, RegisterWindowMessageW, SetWindowLongPtrW, SetWindowPos,
-            GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MA_NOACTIVATE,
-            SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-            SWP_NOZORDER, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEACTIVATE,
-            WM_NCDESTROY, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-            WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+            GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM, MA_NOACTIVATE,
+            SC_MINIMIZE, SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEACTIVATE,
+            WM_NCDESTROY, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW,
+            WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MINIMIZEBOX,
         },
     },
 };
@@ -42,15 +42,43 @@ fn progman_hwnd() -> Option<HWND> {
     unsafe { FindWindowW(w!("Progman"), None) }.ok().filter(|handle| !handle.is_invalid())
 }
 
+fn has_shell_def_view(hwnd: HWND) -> bool {
+    unsafe { FindWindowExW(Some(hwnd), None, w!("SHELLDLL_DefView"), None) }
+        .ok()
+        .is_some_and(|child| !child.is_invalid())
+}
+
+fn desktop_owner_hwnd() -> Option<HWND> {
+    let progman = progman_hwnd();
+    if progman.is_some_and(has_shell_def_view) {
+        return progman;
+    }
+    let mut worker: Option<HWND> = None;
+    let _ = window::for_each_top_level_window(|candidate| {
+        if worker.is_none() && window::class_name(candidate) == "WorkerW" && has_shell_def_view(candidate) {
+            worker = Some(candidate);
+        }
+    });
+    worker.or(progman)
+}
+
 fn apply_desktop_owner_and_styles(hwnd: HWND) {
     unsafe {
+        let base_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let next_base = base_style & !(WS_MINIMIZEBOX.0 as isize);
+        if next_base != base_style {
+            let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, next_base);
+        }
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let next = (style & !(WS_EX_APPWINDOW.0 as isize)) | ((WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize);
         if next != style {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
         }
-        if let Some(progman) = progman_hwnd() {
-            let _ = SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
+        if let Some(owner) = desktop_owner_hwnd() {
+            let target = owner.0 as isize;
+            if GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) != target {
+                let _ = SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, target);
+            }
         }
         let _ = SetWindowPos(
             hwnd,
@@ -62,6 +90,16 @@ fn apply_desktop_owner_and_styles(hwnd: HWND) {
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         );
     }
+}
+
+pub(crate) fn needs_desktop_reattach(hwnd: HWND) -> bool {
+    if hwnd.is_invalid() {
+        return false;
+    }
+    if !window::is_visible(hwnd) || window::is_minimized(hwnd) {
+        return true;
+    }
+    desktop_owner_hwnd().is_some_and(|owner| unsafe { GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) } != owner.0 as isize)
 }
 
 pub(crate) fn send_to_bottom(hwnd: HWND) -> bool {
@@ -227,6 +265,9 @@ unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, l
         WM_MOUSEACTIVATE => {
             return LRESULT(MA_NOACTIVATE as isize);
         }
+        WM_SYSCOMMAND if (wparam.0 & 0xFFF0) == SC_MINIMIZE as usize => {
+            return LRESULT(0);
+        }
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
             let _ = send_to_bottom(hwnd);
         }
@@ -284,6 +325,13 @@ mod tests {
 
         let mouse_activate = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
         assert_eq!(mouse_activate.0, MA_NOACTIVATE as isize);
+        let minimize_result = unsafe { SendMessageW(hwnd, WM_SYSCOMMAND, Some(WPARAM(SC_MINIMIZE as usize)), Some(LPARAM(0))) };
+        assert_eq!(minimize_result.0, 0);
+        assert!(!window::is_minimized(hwnd));
+        let base_style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        assert_eq!(base_style & WS_MINIMIZEBOX.0, 0);
+        assert!(!needs_desktop_reattach(HWND::default()));
+        assert!(needs_desktop_reattach(hwnd));
 
         let mut pos = WINDOWPOS {
             hwnd,

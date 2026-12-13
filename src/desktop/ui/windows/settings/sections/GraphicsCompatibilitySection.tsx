@@ -82,6 +82,7 @@ export function GraphicsCompatibilitySection() {
     >
       <SettingsToggleRow
         title={text.compatTitle}
+        since="off"
         hint={text.compatHint}
         description={autoNotice}
         checked={warpEnabled}
@@ -90,6 +91,7 @@ export function GraphicsCompatibilitySection() {
       />
       <SettingsRow
         title={text.clearCacheTitle}
+        since="off"
         hint={text.clearCacheHint}
         control={
           <SettingsLinkButton disabled={busy} onClick={clearCache}>

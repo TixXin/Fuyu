@@ -90,21 +90,27 @@ const callName: ServiceCallName = SERVICE_CALLS[0];
 const defaultTimeout: 30000 = SERVICE_TIMEOUT_MS;
 void [typedReply, counted, version, windowReply, callName, defaultTimeout];
 
-import { commandsV1, defineService as defineFromBase, pluginConfigV1, pluginWindowsV1 } from "@fuyu/plugin-base/services";
+import { commandsV1, defineService as defineFromBase, pluginConfigV1, pluginStorageV1, pluginWindowsV1 } from "@fuyu/plugin-base/services";
 const pingV1 = defineFromBase<{ ping(): { ok: boolean } }>("demo.ping/v1", { methods: { ping: true } });
 const pinged: Promise<{ ok: boolean }> = pluginCtx.services.get(pingV1).ping();
 const dirPath: string = pluginCtx.dataDir;
 const stopCommand: () => Promise<void> = pluginCtx.commands.register("open", () => ({ ok: true }));
 const cfgNow = pluginCtx.config.get<{ limit: number }>();
-const cfgNext: Promise<{ limit: number }> = pluginCtx.config.set<{ limit: number }>({ limit: 5 });
+const cfgNext: Promise<{ limit: number }> = pluginCtx.config.set<{ limit: number }>({ limit: 5 }, { clearKeys: ["oldLimit"] });
+const cfgRaw = pluginCtx.config.readRaw();
+const cfgCleared: Promise<{ limit: number }> = pluginCtx.config.clearKeys<{ limit: number }>(["oldLimit"]);
 const stopCfg: () => Promise<void> = pluginCtx.config.onChange<{ limit: number }>((vals) => vals.limit.toFixed());
+const storageVer: number = pluginCtx.storage.getSchemaVersion();
+const nextStorageVer: Promise<number> = pluginCtx.storage.setSchemaVersion(2);
+const storageReplaced = pluginCtx.services.get(pluginStorageV1).replace({ id: "@ann/weather", values: { a: 1 }, schemaVersion: 2, force: false });
+const cfgRawSvc = pluginCtx.services.get(pluginConfigV1).readRaw?.({ id: "@ann/weather" });
 const httpRes = pluginCtx.http.fetch("https://api.example.com");
 const winCreated = pluginCtx.windows.create({ id: "hud", title: "HUD", alwaysOnTop: true });
 const stopSlot = pluginCtx.slots.add("plugin-window.view/v1", { id: "hud", windowId: "hud", title: "HUD", component: () => null });
 const cmdItems = pluginCtx.services.get(commandsV1).list();
 const cfgEntry = pluginCtx.services.get(pluginConfigV1).get({ id: "@ann/weather" });
 const winRules = pluginCtx.services.get(pluginWindowsV1).getRules({ id: "@ann/weather" });
-void [pinged, dirPath, stopCommand, cfgNow, cfgNext, stopCfg, httpRes, winCreated, stopSlot, cmdItems, cfgEntry, winRules];
+void [pinged, dirPath, stopCommand, cfgNow, cfgNext, cfgRaw, cfgCleared, stopCfg, storageVer, nextStorageVer, storageReplaced, cfgRawSvc, httpRes, winCreated, stopSlot, cmdItems, cfgEntry, winRules];
 
 import type { IslandWidgetSlotProps, SlotPropsMap } from "@fuyu/plugin-base";
 const widgetView = (props: IslandWidgetSlotProps) => (props.width > props.height ? null : null);
@@ -140,7 +146,12 @@ const gridView: CommandView = { type: "grid", sections: [{ items: [{ id: "a" }] 
 const viewCall = pluginCtx.services.get(commandsV1).view({ plugin: "@ann/bookmarks", command: "bookmarks.search", query: "fu" });
 void [stopView, stopAction, updated, navigation, formView, gridView, viewCall];
 
-import type { KeyBindingEvent, PluginConfigSchema } from "@fuyu/plugin-base";
+import type { KeyBindingEvent, PluginConfigSchema, PluginUpgradeHook, PluginUpgradeInfo } from "@fuyu/plugin-base";
+const upgradeHook: PluginUpgradeHook = async (ctx, info: PluginUpgradeInfo) => {
+  await ctx.config.set({ migratedFrom: info.fromVersion }, { clearKeys: info.ignoredKeys });
+  await info.storage.setSchemaVersion(2);
+};
+void upgradeHook;
 type BrowserKeyEvent = KeyBindingEvent & { readonly location: number; getModifierState(key: string): boolean };
 const stopKey: () => Promise<void> = pluginCtx.keys.bind("Mod+K", (event: BrowserKeyEvent) => event.location > 0, { when: "focused", inInputs: true });
 const reservedKeys: readonly string[] = pluginCtx.keys.reserved;
@@ -165,3 +176,79 @@ const shown: string = rendered.text();
 // @ts-expect-error
 await renderSlot(() => {}, { slot: "island.nothing/v1" });
 void [shown, rendered.calls[0]?.method];
+
+import type { HostContext, WindowContext } from "@fuyu/plugin-base";
+import type { HostContext as HostCtxFromHost } from "@fuyu/plugin-base/host";
+import { HostCallError as UiHostCallError, usePluginLocale as uiUsePluginLocale, type WindowContext as WinCtxFromUi } from "@fuyu/plugin-base/client/ui";
+
+declare const hostCtx: HostContext;
+declare const hostCtx2: HostCtxFromHost;
+declare const winCtx: WindowContext;
+declare const winCtx2: WinCtxFromUi;
+
+const hostDir: string = hostCtx.dataDir;
+const hostOpen: Promise<void> = hostCtx2.island.open();
+// @ts-expect-error HostContext forbids window-only slots
+void hostCtx.slots;
+// @ts-expect-error HostContext forbids window-only keys
+void hostCtx.keys;
+// @ts-expect-error HostContext forbids window-only host bridge
+void hostCtx.host;
+// @ts-expect-error HostContext island has no collapse
+void hostCtx.island.collapse;
+
+const winCollapse: Promise<boolean> = winCtx.island.collapse();
+const winHas: boolean = winCtx.services.has("timers/v1");
+const winSlot = winCtx2.slots.add("island.collapsed/v1", {
+  id: "chip",
+  width: (ctx) => (ctx ? 80 : 60),
+  shown: (ctx) => Boolean(ctx),
+  component: () => null,
+});
+const centerSlot = winCtx.slots.add("island.collapsed-center/v1", {
+  id: "center",
+  width: ({ size }) => size,
+  shown: ({ paused }) => !paused,
+  component: () => null,
+});
+const noticeSlot = winCtx.slots.add("island.notice/v1", {
+  id: "notice",
+  actions: () => null,
+  active: (sources) => Boolean(sources),
+  component: () => null,
+});
+const catSlot = winCtx.slots.add("settings.category/v1", {
+  id: "cat",
+  available: (ctx) => Boolean(ctx),
+  component: () => null,
+});
+const desktopSlot = winCtx.slots.add("desktop.widget/v1", {
+  id: "desk",
+  configSchema: formSchema,
+  component: () => null,
+});
+const pageMetaSlot = winCtx.slots.add("island.page/v1", {
+  id: "p2",
+  enabled: true,
+  fallback: false,
+  fold: true,
+  component: () => null,
+});
+const headerMetaSlot = winCtx.slots.add("island.header/v1", {
+  id: "h2",
+  enabled: ({ page }) => page === "p2",
+  component: () => null,
+});
+// @ts-expect-error WindowContext forbids host-only dataDir
+void winCtx.dataDir;
+// @ts-expect-error WindowContext forbids host-only process
+void winCtx.process;
+// @ts-expect-error WindowContext forbids host-only storage
+void winCtx.storage;
+// @ts-expect-error WindowContext services cannot provide
+void winCtx.services.provide;
+
+const uiLocale: "zh-CN" | "en" = uiUsePluginLocale(winCtx);
+const uiErr = new UiHostCallError("not-ready", "host away");
+const uiErrCode: string = uiErr.code;
+void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, uiLocale, uiErrCode];

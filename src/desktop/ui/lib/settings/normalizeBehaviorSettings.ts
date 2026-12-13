@@ -23,7 +23,9 @@ function chosenIslandLayerShortcut(settings: LegacyIslandSettings | null | undef
 }
 
 function normalizeExpandStartPage(settings: LegacyIslandSettings | null | undefined) {
-  const legacy = settings?.rememberLastPage === true ? "last" : "home";
+  const legacy = typeof settings?.rememberLastPage === "boolean"
+    ? (settings.rememberLastPage ? "last" : "home")
+    : DEFAULT_SETTINGS.expandStartPage;
   const expandStartPage = oneOf(EXPAND_START_PAGES, settings?.expandStartPage, legacy);
   const expandStartPageId = typeof settings?.expandStartPageId === "string" ? settings.expandStartPageId.trim() : "";
   return { expandStartPage, expandStartPageId, rememberLastPage: expandStartPage === "last" };
@@ -156,6 +158,6 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     pageSwitchSettings: oneOf(PAGE_SWITCH_EFFECTS, settings?.pageSwitchSettings, DEFAULT_SETTINGS.pageSwitchSettings),
     pageSwitchIndicator: oneOf(PAGE_SWITCH_INDICATORS, settings?.pageSwitchIndicator, DEFAULT_SETTINGS.pageSwitchIndicator),
     pageSwitchSpeed: oneOf(PAGE_SWITCH_SPEEDS, settings?.pageSwitchSpeed, DEFAULT_SETTINGS.pageSwitchSpeed),
-    pageSwitchDirectional: settings?.pageSwitchDirectional !== false,
+    pageSwitchDirectional: typeof settings?.pageSwitchDirectional === "boolean" ? settings.pageSwitchDirectional : DEFAULT_SETTINGS.pageSwitchDirectional,
   } satisfies Partial<IslandSettings>;
 }

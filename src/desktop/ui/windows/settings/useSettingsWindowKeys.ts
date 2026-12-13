@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isMacOS } from "../../lib/platform";
 
+const HOME_SEARCH_INPUT = "input[data-home-search]";
 const SEARCH_INPUT = ".settings-sidebar__search input, input[data-settings-search]";
 const MODAL_DIALOG = "[role='dialog'][aria-modal='true']";
 
@@ -28,7 +29,7 @@ export function useSettingsWindowKeys() {
         void getCurrentWindow().minimize().catch(failed);
       } else if (key === "f" || key === "k") {
         if (document.querySelector(MODAL_DIALOG)) return;
-        const search = document.querySelector<HTMLInputElement>(SEARCH_INPUT);
+        const search = document.querySelector<HTMLInputElement>(HOME_SEARCH_INPUT) ?? document.querySelector<HTMLInputElement>(SEARCH_INPUT);
         if (!search) return;
         event.preventDefault();
         search.focus();

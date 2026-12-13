@@ -9,6 +9,8 @@ const DISABLED: &str = "disabled";
 const ID: &str = "id";
 const SOURCE: &str = "source";
 const TRUSTED: &str = "trusted";
+const UNREVIEWED: &str = "unreviewed";
+const VERIFIED: &str = "verified";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Shape {
@@ -231,8 +233,11 @@ pub(crate) fn set_trusted(text: &str, id: &str, trusted: bool) -> Result<String,
     let Some(item) = items(&rows).into_iter().find(|item| item.id() == Some(id)) else {
         return Err(format!("plugins.yml has no entry for {id}"));
     };
-    if item.get(SOURCE).map(|(_, _, value)| value.as_str()) != Some("manual") {
-        return Err(format!("{id} was not installed by hand, so it already runs in the main plugin host"));
+    let source = item.get(SOURCE).map(|(_, _, value)| value.as_str());
+    let is_untrusted_manual = source == Some("manual") && !item.get(VERIFIED).is_some_and(|(_, _, value)| truthy(value));
+    let is_unreviewed_market = source == Some("market") && item.get(UNREVIEWED).is_some_and(|(_, _, value)| truthy(value));
+    if !is_untrusted_manual && !is_unreviewed_market {
+        return Err(format!("{id} already runs in the main plugin host"));
     }
     let mut out: Vec<(String, String)> = rows.iter().map(|line| (line.text.to_owned(), line.ending.to_owned())).collect();
     match (item.get(TRUSTED), trusted) {

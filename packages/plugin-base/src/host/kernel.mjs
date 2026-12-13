@@ -28,6 +28,7 @@ import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
 import { PluginStorage } from "./plugin-storage.mjs";
+import { PluginUpgrade } from "./upgrade.mjs";
 import { DevPerf } from "./perf.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
@@ -113,7 +114,7 @@ function hostInfo(startedAt, safe, dev) {
   };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true, idleCheckMs = undefined } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
   const memory = new MemorySampler({ enabled: memorySampling });
@@ -275,6 +276,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   trackImportErrors(ctx);
   if (devLog) ctx.effect(() => new DevPerf({ devLog, usage }).install(ctx), "development performance");
   gate.install(ctx);
+  const upgrade = new PluginUpgrade({ dir, pluginConfig, timeoutMs: upgradeTimeoutMs, persist: !restricted });
+  ctx.effect(() => upgrade.install(ctx), "plugin upgrade");
   activation.install(ctx);
   ctx.effect(() => unloading.install(ctx), "idle unload");
   ctx.clients.activate = (plugin) => activation.forPlugin(plugin);

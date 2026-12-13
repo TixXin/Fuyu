@@ -1,3 +1,4 @@
+import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
@@ -26,7 +27,6 @@ import { maxCollapsedBarWidth, maxCollapsedWidthExtra } from "../../island/layou
 import type { CollapsedEdgeResize, CollapsedHeightPreset, CollapsedWidthMode, IslandCornerShape, IslandSettings } from "../../../lib/settings/types";
 import { useIslandNotchShown } from "../useIslandNotchShown";
 import { PageSizesRows } from "./PageSizesRows";
-import { IslandFormRow } from "./IslandFormRow";
 
 const scale = (value: number) => `${value.toFixed(2)}x`;
 const pixels = (value: number) => `${Math.round(value)} px`;
@@ -57,7 +57,6 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
 
   return (
       <>
-      <IslandFormGroup {...props} />
       <SettingsGroup title={text.collapsedSizeTitle}>
         <SettingsSliderRow
           title={text.collapsedScale}
@@ -86,6 +85,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         {(notch || settings.collapsedWidthMode === "auto") && (
           <SettingsSliderRow
             title={text.collapsedWidthExtra}
+            since="off"
             hint={text.collapsedWidthHint}
             value={settings.collapsedWidthExtra}
             min={MIN_COLLAPSED_WIDTH_EXTRA}
@@ -128,6 +128,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         )}
         <SettingsRow
           title={text.collapsedHeightPreset}
+          since="off"
           hint={text.collapsedHeightPresetHint}
           control={
             <SettingsChoice<CollapsedHeightPreset>
@@ -139,24 +140,26 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
             />
           }
         />
-        <SettingsRow
-          title={text.collapsedEdgeResize}
-          hint={isMacOS ? text.collapsedEdgeResizeHintMac : text.collapsedEdgeResizeHint}
-          control={
-            <SettingsChoice<CollapsedEdgeResize>
-              value={settings.collapsedEdgeResize}
-              options={COLLAPSED_EDGE_RESIZES.map((value) => ({ value, label: value === "alt" && isMacOS ? text.collapsedEdgeResizeAltMac : text.collapsedEdgeResizeOptions[value] }))}
-              ariaLabel={text.collapsedEdgeResize}
-              onChange={(collapsedEdgeResize) => change({ ...settings, collapsedEdgeResize })}
-            />
-          }
-        />
-        <SettingsToggleRow
-          title={text.collapsedResizeBadge}
-          hint={text.collapsedResizeBadgeHint}
-          checked={settings.collapsedResizeBadge}
-          onChange={(collapsedResizeBadge) => change({ ...settings, collapsedResizeBadge })}
-        />
+        <SettingsAdvanced>
+          <SettingsRow
+            title={text.collapsedEdgeResize}
+            hint={isMacOS ? text.collapsedEdgeResizeHintMac : text.collapsedEdgeResizeHint}
+            control={
+              <SettingsChoice<CollapsedEdgeResize>
+                value={settings.collapsedEdgeResize}
+                options={COLLAPSED_EDGE_RESIZES.map((value) => ({ value, label: value === "alt" && isMacOS ? text.collapsedEdgeResizeAltMac : text.collapsedEdgeResizeOptions[value] }))}
+                ariaLabel={text.collapsedEdgeResize}
+                onChange={(collapsedEdgeResize) => change({ ...settings, collapsedEdgeResize })}
+              />
+            }
+          />
+          <SettingsToggleRow
+            title={text.collapsedResizeBadge}
+            hint={text.collapsedResizeBadgeHint}
+            checked={settings.collapsedResizeBadge}
+            onChange={(collapsedResizeBadge) => change({ ...settings, collapsedResizeBadge })}
+          />
+        </SettingsAdvanced>
       </SettingsGroup>
       <SettingsGroup title={text.expandedSizeTitle}>
         <SettingsSliderRow
@@ -193,7 +196,9 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
           resetLabel={text.resetToDefault}
           onChange={(maxPanelHeight) => change({ ...settings, maxPanelHeight }, true)}
         />
-        <PageSizesRows pageSizes={settings.pageSizes} onChange={(pageSizes) => change({ ...settings, pageSizes }, true)} />
+        <SettingsAdvanced>
+          <PageSizesRows pageSizes={settings.pageSizes} onChange={(pageSizes) => change({ ...settings, pageSizes }, true)} />
+        </SettingsAdvanced>
       </SettingsGroup>
       <SettingsGroup title={text.dragTitle}>
         <SettingsToggleRow
@@ -204,15 +209,6 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         />
       </SettingsGroup>
       </>
-  );
-}
-
-function IslandFormGroup({ settings, onSettingsChange }: LayoutSectionProps) {
-  const text = useTranslation().settings.layout;
-  return (
-    <SettingsGroup title={text.formTitle}>
-      <IslandFormRow settings={settings} onSettingsChange={onSettingsChange} />
-    </SettingsGroup>
   );
 }
 

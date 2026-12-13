@@ -16,7 +16,7 @@ use super::harness::{Harness, Hooks, StatusLight};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::reply_text::reply_ending;
 use super::session_scan::{pick_title, read_tail};
-use super::sessions::{session_phase, AgentSessionSummary, TurnState};
+use super::sessions::{claude_model_label, expire_stale_background, parse_timestamp_ms, session_phase, AgentSessionSummary, TurnState};
 use super::snapshot::system_time_to_unix_millis;
 use super::title::{display_title, folder_title, prompt_title, tag_content};
 use super::tool_call::{antigravity_tool_call, ToolCall};
@@ -64,6 +64,7 @@ struct HookInput {
     conversation_id: String,
     cwd: Option<String>,
     prompt: Option<String>,
+    raw_model: Option<String>,
     model: Option<String>,
     effort: Option<String>,
     brain_dir: Option<PathBuf>,
@@ -83,6 +84,7 @@ struct TranscriptTail {
     reply_marker: Option<&'static str>,
     reply_asks: bool,
     running_tool: Option<ToolCall>,
+    turn_started_at: Option<i64>,
     context_tokens: Option<u64>,
     context_model: Option<String>,
 }
@@ -229,14 +231,15 @@ fn parse_hook_input(input: Value) -> Option<HookInput> {
             .map(|path| path.strip_prefix("file:///").map(str::to_string).unwrap_or(path))
     });
     let prompt = input["lastUserInput"].as_str().and_then(prompt_title);
-    let (model, effort) = text(&input["modelName"]).map(|name| model_and_effort(&name)).unzip();
+    let raw_model = text(&input["modelName"]);
+    let (model, effort) = raw_model.as_deref().map(model_and_effort).unzip();
     let brain_dir = text(&input["artifactDirectoryPath"])
         .as_deref()
         .and_then(brain_root)
         .or_else(|| text(&input["transcriptPath"]).as_deref().and_then(brain_root));
     let transcript_path = text(&input["transcriptPath"]).map(PathBuf::from);
     let tool = antigravity_tool_call(&input["toolCall"]);
-    Some(HookInput { conversation_id, cwd, prompt, model, effort: effort.flatten(), brain_dir, transcript_path, tool })
+    Some(HookInput { conversation_id, cwd, prompt, raw_model, model, effort: effort.flatten(), brain_dir, transcript_path, tool })
 }
 
 #[cfg(test)]
@@ -325,7 +328,7 @@ fn summary(
 ) -> Option<AgentSessionSummary> {
     let input = &saved.input;
     let annotation = read_annotation(cache, input, &session_id, home_dir, local, now);
-    if annotation.archived {
+    if annotation.archived || is_headless_cli(input, &annotation) {
         return None;
     }
     let transcript = resolve_transcript_path(input, &session_id, home_dir, local);
@@ -347,9 +350,9 @@ fn summary(
     let context_tokens = tail.context_tokens.or_else(|| matched.and_then(|snap| snap.current_tokens));
     let context_window = matched
         .map(|snap| snap.window_size)
-        .or_else(|| tail.context_model.as_deref().or(input.model.as_deref()).and_then(antigravity_window));
+        .or_else(|| tail.context_model.as_deref().or(input.raw_model.as_deref()).and_then(antigravity_window));
     let context_percent = context_tokens.zip(context_window).and_then(|(tokens, window)| antigravity_percent(tokens, window));
-    Some(AgentSessionSummary {
+    let mut summary = AgentSessionSummary {
         provider: PROVIDER,
         session_id,
         cwd: input.cwd.clone(),
@@ -363,7 +366,7 @@ fn summary(
         reply_asks: tail.reply_asks,
         updated_at: saved.at,
         host: None,
-        turn_started_at: None,
+        turn_started_at: tail.turn_started_at,
         last_prompt: input.prompt.clone(),
         current_tool: match saved.state {
             TurnState::AwaitingUser => input.tool.clone(),
@@ -380,13 +383,24 @@ fn summary(
         parent_id: None,
         context_tokens,
         context_percent,
-    })
+    };
+    expire_stale_background(&mut summary, now, AGENT_RUNNING_STALE_AFTER_MS);
+    Some(summary)
 }
 
 #[derive(Clone, Default)]
 struct Annotation {
+    present: bool,
     title: Option<String>,
     archived: bool,
+}
+
+fn is_headless_cli(input: &HookInput, annotation: &Annotation) -> bool {
+    if input.cwd.is_some() || annotation.present {
+        return false;
+    }
+    let from_cli = |path: &Path| path.components().any(|component| component.as_os_str() == "antigravity-cli");
+    input.brain_dir.as_deref().is_some_and(from_cli) || input.transcript_path.as_deref().is_some_and(from_cli)
 }
 
 #[derive(Clone)]
@@ -453,7 +467,7 @@ fn read_annotation(
 
 fn parse_annotation(text: &str) -> Annotation {
     let bytes = text.as_bytes();
-    let mut out = Annotation::default();
+    let mut out = Annotation { present: true, ..Annotation::default() };
     let mut index = 0;
     let mut depth = 0usize;
     while let Some(&byte) = bytes.get(index) {
@@ -603,24 +617,65 @@ fn read_transcript_tail(path: &Path) -> TranscriptTail {
         reply_marker: reply.marker,
         reply_asks: reply.asks,
         running_tool: running_tool(&tail),
+        turn_started_at: last_turn_started_at(&tail),
         context_tokens,
         context_model,
     }
 }
 
+fn last_turn_started_at(tail: &str) -> Option<i64> {
+    records(tail)
+        .find(|record| record["type"] == "USER_INPUT")
+        .and_then(|record| record["created_at"].as_str().and_then(parse_timestamp_ms))
+}
+
 fn model_and_effort(name: &str) -> (String, Option<String>) {
     let effort = |level: &str| EFFORTS.contains(&level.to_ascii_lowercase().as_str()).then(|| level.to_ascii_lowercase());
-    if let Some((model, level)) = name.strip_suffix(')').and_then(|rest| rest.rsplit_once(" (")) {
+    let (base, level) = if let Some((model, level)) = name.strip_suffix(')').and_then(|rest| rest.rsplit_once(" (")) {
         if let Some(level) = effort(level) {
-            return (model.trim().to_string(), Some(level));
+            (model.trim(), Some(level))
+        } else {
+            (name, None)
         }
+    } else if !name.contains(' ') {
+        match name.rsplit_once('-') {
+            Some((model, level)) => match effort(level) {
+                Some(level) => (model, Some(level)),
+                None => (name, None),
+            },
+            None => (name, None),
+        }
+    } else {
+        (name, None)
+    };
+    (format_model_name(base), level)
+}
+
+fn format_model_name(name: &str) -> String {
+    if name.contains(' ') {
+        return name.to_string();
     }
-    match name.rsplit_once('-') {
-        Some((model, level)) if !name.contains(' ') => match effort(level) {
-            Some(level) => (model.to_string(), Some(level)),
-            None => (name.to_string(), None),
-        },
-        _ => (name.to_string(), None),
+    let bare = name.rsplit('/').next().unwrap_or(name);
+    if bare.contains("claude-") {
+        return claude_model_label(bare);
+    }
+    let lower = bare.to_ascii_lowercase();
+    if lower.starts_with("gemini-") {
+        return lower
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .map(title_token)
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+    name.to_string()
+}
+
+fn title_token(token: &str) -> String {
+    let mut chars = token.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphabetic() => first.to_ascii_uppercase().to_string() + chars.as_str(),
+        _ => token.to_string(),
     }
 }
 

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isPointOutsideViewport,
+  resolveCrossMonitorDrop,
+  resolveResizeStageOffset,
+  stagePointFromClient,
+} from "../../../src/desktop/ui/features/desktop-widgets/dragCoords.ts";
+import {
   desiredCanvasFrame,
   frameContains,
   parseCanvasFrameState,
@@ -49,4 +55,30 @@ test("frame payloads from the host are validated", () => {
     parseCanvasFrameState({ x: 1, y: 2, width: 3, height: 4, workWidth: 5, workHeight: 6 }),
     { x: 1, y: 2, width: 3, height: 4, workWidth: 5, workHeight: 6 },
   );
+});
+
+test("stagePointFromClient keeps drag deltas invariant when canvas frame expands during drag", () => {
+  const beforeExpand = stagePointFromClient(50, 40, { left: -400, top: -200 });
+  const afterExpand = stagePointFromClient(450, 240, { left: 0, top: 0 });
+  assert.deepEqual(beforeExpand, { x: 450, y: 240 });
+  assert.deepEqual(afterExpand, { x: 450, y: 240 });
+  assert.deepEqual(stagePointFromClient(12, 34, null), { x: 12, y: 34 });
+});
+
+test("resolveResizeStageOffset aligns stage from pending frame without window.screenX drift", () => {
+  assert.deepEqual(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 1707, 1027), { left: -0, top: -0 });
+  assert.deepEqual(resolveResizeStageOffset({ x: 304, y: 204, width: 512, height: 368 }, 513, 367), { left: -304, top: -204 });
+  assert.equal(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 512, 368), null);
+  assert.equal(resolveResizeStageOffset(null, 1707, 1027), null);
+});
+
+test("cross-monitor drop maps physical cursor onto mixed-DPI target monitor preserving grab offset", () => {
+  assert.equal(isPointOutsideViewport({ x: 1925, y: 200 }, { width: 1920, height: 1040 }), true);
+  assert.equal(isPointOutsideViewport({ x: 100, y: 200 }, { width: 1920, height: 1040 }), false);
+  const dropped = resolveCrossMonitorDrop(
+    { monitorKey: "1920,0:2560x1600", logicalX: 600, logicalY: 300, workWidth: 1707, workHeight: 1027 },
+    { x: 120, y: 20 },
+    { size: "m" },
+  );
+  assert.deepEqual(dropped, { monitorKey: "1920,0:2560x1600", x: 480, y: 288 });
 });

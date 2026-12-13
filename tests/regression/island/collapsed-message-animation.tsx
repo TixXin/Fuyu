@@ -6,9 +6,9 @@ import { emit } from "@tauri-apps/api/event";
 import "../../../src/desktop/ui/windows/island/IslandApp";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { useLatestMessagePreview } from "../../../src/desktop/ui/features/messages/island/useLatestMessagePreview";
-import type { PluginNotificationsController } from "../../../src/desktop/ui/features/messages/island/usePluginNotifications";
-
-const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: null, dismiss: () => {}, runAction: () => {}, post: () => {} };
+import { usePluginNotifications } from "../../../src/desktop/ui/features/messages/island/usePluginNotifications";
+import type { IslandNotice } from "../../../src/desktop/ui/lib/island-notices/service";
+import { runPluginNoticeChecks } from "./collapsedPluginNoticeChecks";
 import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
@@ -71,6 +71,7 @@ let changeDeviceUse: (deviceUse: DeviceUse) => void;
 let changeLevel: (change: LevelChange | null) => void;
 let changeMeeting: (meeting: CollapsedMeeting | null) => void;
 let changeDeviceAlert: (alert: DeviceAlert | null) => void;
+let postPlugin: (notice: IslandNotice) => void;
 let openedPage: string | null = null;
 
 function Fixture() {
@@ -97,10 +98,12 @@ function Fixture() {
   const qq = useQQNotifications(canPreview);
   const wechat = useWeChatReminders(canPreview);
   const qqMail = useMail(canPreview);
-  const preview = useLatestMessagePreview(qq, wechat, qqMail, NO_PLUGIN_NOTIFICATIONS);
+  const plugin = usePluginNotifications(canPreview);
+  postPlugin = plugin.post;
+  const preview = useLatestMessagePreview(qq, wechat, qqMail, plugin);
   changeMode = setMode; changeTucked = setTucked; changeCount = setCount; changeTask = setTask;
   changeWidth = setWidth; changeTitle = setTitle; changeFont = setPixel; changeAgent = setAgent;
-  useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin: NO_PLUGIN_NOTIFICATIONS, preview: preview, open: (source) => { openedPage = source; } }, agents: agentsEnabled ? agentCount : null, status: { state: "idle", label: "AI Agent 空闲或已完成" }, todoTitle: task ?? `剩余${count}个待办`, agentSession: agent, meeting: meeting, levelPopup: level, deviceAlert, deviceUse });
+  useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin, preview: preview, open: (source) => { openedPage = source; } }, agents: agentsEnabled ? agentCount : null, status: { state: "idle", label: "AI Agent 空闲或已完成" }, todoTitle: task ?? `剩余${count}个待办`, agentSession: agent, meeting: meeting, levelPopup: level, deviceAlert, deviceUse });
   const summaryGrow = useIslandContributed((state) => state.summaryGrow);
   const grow = mode === "collapsed" && !tucked ? summaryGrow : null;
   const stageStyle = {
@@ -356,6 +359,7 @@ async function runChecks() {
     await settle();
     await waitFor(() => bar().width === 280 && bar().height === 38, "消息结束后岛回到原来的宽高");
     check(!summary().querySelector(".island-message-preview"), "消息结束后恢复原来的文字和尺寸");
+    await runPluginNoticeChecks({ summary, bar, wrapped, button, check, waitFor, settle, postPlugin });
     await act(async () => { changeAgentsEnabled(true); changeAgentCount(0); changeWidth(280); });
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

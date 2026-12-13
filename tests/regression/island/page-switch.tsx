@@ -5,7 +5,7 @@ import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
-import { isSearchIndexLoaded } from "../../../src/desktop/ui/windows/settings/SettingsSidebar";
+import { isSearchIndexLoaded } from "../../../src/desktop/ui/windows/settings/searchEntries";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import "../shared/settingsMocks";
@@ -20,7 +20,7 @@ window.addEventListener("beforeunload", () => {
 });
 for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) localStorage.removeItem(key);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
-localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, pageSwitchSettings: "wipe" }));
+localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, pageSwitchSettings: "wipe", pageSwitchDirectional: true }));
 
 saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
@@ -54,7 +54,7 @@ const hitsPanel = () => {
 };
 const finishAll = async () => {
   await act(async () => {
-    for (const animation of document.getAnimations()) animation.finish();
+    for (const animation of document.getAnimations()) if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
   });
   await waitFor(
     () => !document.querySelector(".settings-sidebar__ghost, .settings-tabs__ghost, [data-page-switch-overlay]"),
@@ -83,11 +83,11 @@ try {
   check(!document.querySelector(".settings-sidebar__ghost") && !document.querySelector(".settings-switch-arriving"), "播完高亮块删掉，新那一项画回自己的高亮");
   check(!document.querySelector("[data-page-switch-overlay]"), "播完幕布边上的亮线也删掉");
 
-  const behavior = items().find((item) => item.dataset.category === "behavior");
-  check(behavior, "侧栏里有行为");
+  const behavior = items().find((item) => item.dataset.category === "islandLayout");
+  check(behavior, "侧栏里有岛");
   click(behavior!);
   await finishAll();
-  check(tabs().length >= 2, "行为页有几个标签");
+  check(tabs().length >= 2, "岛这一项有几个标签");
   click(tabs()[1]);
   check(document.querySelector(".settings-tabs__ghost"), "点标签后下划线挪过去");
   check(reveal()[0] === "200% 100% @ 0% 0%" && reveal()[1] === "200% 100% @ 100% 0%", `往右的标签从右边拉开（${reveal().join(" → ")}）`);
@@ -95,9 +95,13 @@ try {
   click(tabs()[0]);
   await finishAll();
 
-  await waitFor(() => document.querySelector(".editor-panel .settings-choice__option"), "行为页内容加载完", 8000);
+  click(tabs().find((tab) => tab.dataset.tab === "behavior")!);
+  await finishAll();
+  click(document.querySelector<HTMLButtonElement>(".settings-subtabs__tab[data-subtab='behaviorMotion']")!);
+  await finishAll();
+  await waitFor(() => [...document.querySelectorAll(".editor-panel .settings-choice__option")].some((option) => option.textContent === "直接跳"), "动画页内容加载完", 8000);
   const jump = [...document.querySelectorAll<HTMLButtonElement>(".editor-panel .settings-choice__option")].find((button) => button.textContent === "直接跳");
-  check(jump, "展开页里有「标签和侧栏的高亮」");
+  check(jump, "动画页里有「标签和侧栏的高亮」");
   click(jump!);
   click(tabs()[1]);
   check(!document.querySelector(".settings-tabs__ghost"), "选「直接跳」后下划线不再挪");

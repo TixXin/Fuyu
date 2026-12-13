@@ -7,6 +7,7 @@ import { useIslandLayerShortcut } from "../../lib/island-layer/useIslandLayerSho
 import * as islandApi from "./api";
 import { taskbarHidesGlass } from "./glassStatus";
 import { islandMarginY } from "./islandForm";
+import { drawnCornerShape } from "./islandOutline";
 import { COLLAPSED_ISLAND_HEIGHT } from "./layout";
 import { clearIslandPosition } from "./storage";
 import type { IslandMode, NativeGlassState } from "./types";
@@ -138,7 +139,7 @@ export function useIslandWindow({
           topFilletRadius: nextSettings.topFilletRadius,
           glassFrame,
           cornerRadius: nextSettings.islandCornerRadius,
-          cornerShape: nextSettings.islandCornerShape,
+          cornerShape: drawnCornerShape(nextSettings.islandCornerShape),
           monitorFollow: nextSettings.islandMonitor,
           tuckStyle: nextSettings.tuckStyle,
           tuckLipHeight: nextSettings.tuckLipHeight,

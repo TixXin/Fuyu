@@ -16,9 +16,9 @@ export type SettingsMusicBarText = {
 };
 
 export const zhCN: SettingsMusicBarText = {
-  title: "岛屿",
+  title: "在岛上",
   wave: "在收起的岛上显示音乐波形",
-  waveHint: "收起的岛右侧跳动的竖条，点它打开音乐页。和 外观 → 收起条 里「音乐」的显示开关是同一个，位置也在那里调。",
+  waveHint: "收起的岛右侧跳动的竖条，点它打开音乐页。和「岛 → 收起的岛」里「音乐」的显示开关是同一个，位置也在那里调。",
   wheelReverse: "反转滚轮拉进度的方向",
   wheelReverseHint: "在音乐页的进度条上滚动滚轮可以前后跳：默认向上滚快进、向下滚后退，打开后反过来。普通鼠标每格跳 5 秒，触控板和高精度滚轮按滑动的距离细调，停下来才真正跳过去。",
   taskbar: {
@@ -35,7 +35,7 @@ export const zhCN: SettingsMusicBarText = {
 export const en: SettingsMusicBarText = {
   title: "Island",
   wave: "Show the music wave on the collapsed island",
-  waveHint: "The moving bars on the collapsed island, which open the music page. The same switch as Music under Appearance → Collapsed bar, where it can also be moved.",
+  waveHint: "The moving bars on the collapsed island, which open the music page. The same switch as Music under Island → Collapsed island, where it can also be moved.",
   wheelReverse: "Reverse the scroll direction for seeking",
   wheelReverseHint: "Scrolling over the progress bar on the music page skips through the song: by default up goes forward and down goes back; turn this on to swap them. A mouse wheel moves 5 seconds a notch, a trackpad or smooth wheel moves by how far you scroll, and the jump happens once you stop.",
   taskbar: {

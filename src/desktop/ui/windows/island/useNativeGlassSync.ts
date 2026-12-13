@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { isMacOS } from "../../lib/platform";
 import { syncIslandGlassFrame, type IslandGlassFrame } from "./api";
+import { createLatestSender } from "./windowSync";
 
 const GEOMETRY_PROPS = new Set([
   "--island-shell-width",
@@ -70,12 +71,13 @@ export function useNativeGlassSync(enabled: boolean) {
     let rafId = 0;
     let startedAt = 0;
     let lastSent: IslandGlassFrame | null = null;
+    const send = createLatestSender((frame: IslandGlassFrame) => syncIslandGlassFrame(frame).catch(() => {}));
 
     const pushFrame = (active: boolean) => {
       const next = readIslandGlassFrame(active);
       if (!next || sameFrame(lastSent, next)) return;
       lastSent = next;
-      void syncIslandGlassFrame(next).catch(() => {});
+      send(next);
     };
 
     const stopLoop = () => {

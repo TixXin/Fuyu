@@ -5,16 +5,15 @@ import { resolveThemeColors, surfaceThemeColors } from "../../lib/theme/themeMod
 import type { IslandSettings } from "../../lib/settings/types";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useTranslation } from "../../i18n";
-import { dayPeriod } from "../../utils/dayPeriod";
-import { FEATURE_PAGES, type SettingsFeature } from "./categories";
+import { featureLead, type SettingsFeature } from "./categories";
 import { CATEGORY_ICONS } from "./SettingsSidebar";
 import "./OverviewStage.css";
 
-export type StageFeature = SettingsFeature | "behaviorAlerts" | "messages";
+export type StageFeature = SettingsFeature | "timer" | "messages";
 
 const CYCLE_MS = 2_800;
 
-export function OverviewStage({ settings, spot, playing, onCount }: { settings: IslandSettings; spot: StageFeature | null; playing: readonly StageFeature[]; onCount: number }) {
+export function OverviewStage({ settings, spot, playing }: { settings: IslandSettings; spot: StageFeature | null; playing: readonly StageFeature[] }) {
   const t = useTranslation();
   const text = t.settings.overview;
   const systemDark = useSystemDark();
@@ -28,7 +27,7 @@ export function OverviewStage({ settings, spot, playing, onCount }: { settings: 
   }, [cycling]);
 
   const shown = spot ?? (playing.length > 0 ? playing[turn % playing.length] : null);
-  const Icon = shown ? CATEGORY_ICONS[shown === "messages" ? "messages" : shown === "behaviorAlerts" ? "behaviorAlerts" : FEATURE_PAGES[shown][0]] : null;
+  const Icon = shown ? CATEGORY_ICONS[shown === "messages" ? "messagesIm" : shown === "timer" ? "timer" : featureLead(shown)] : null;
   const colors = surfaceThemeColors(resolveThemeColors(settings, systemDark), "collapsed");
   const island = {
     "--stage-fill": colors.islandBackgroundColor,
@@ -37,7 +36,7 @@ export function OverviewStage({ settings, spot, playing, onCount }: { settings: 
   } as CSSProperties;
 
   return (
-    <section className="overview-stage" data-feature={shown ?? undefined}>
+    <div className="overview-stage" data-feature={shown ?? undefined}>
       <div className="overview-stage__island" style={island} aria-hidden="true">
         <i className="overview-stage__dot" />
         <span className="overview-stage__demo" key={shown ?? "idle"}>
@@ -45,10 +44,6 @@ export function OverviewStage({ settings, spot, playing, onCount }: { settings: 
           <span>{shown ? text.demo[shown] : t.settings.project.appName}</span>
         </span>
       </div>
-      <div className="overview-stage__copy">
-        <strong>{text.greeting[dayPeriod(new Date().getHours())]}</strong>
-        <span>{onCount > 0 ? text.summary(onCount) : text.summaryNone}</span>
-      </div>
-    </section>
+    </div>
   );
 }

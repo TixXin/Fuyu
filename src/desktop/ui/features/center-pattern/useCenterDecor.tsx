@@ -47,7 +47,7 @@ export function useCenterDecor({ paused, agents, markLight, doze = false, enable
   );
   return useMemo(() => {
     const decor: IslandDecor = {};
-    if (centerEntry && (centerEntry.shown?.(centerContext) ?? true)) {
+    if (centerEntry && !centerEntry.external && (centerEntry.shown?.(centerContext) ?? true)) {
       decor.center = <SlotView slot={centerSlot} props={centerContext} />;
       decor.centerWidth = slotWidth(centerEntry.width, centerContext);
     }

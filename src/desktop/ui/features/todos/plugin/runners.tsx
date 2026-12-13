@@ -5,6 +5,7 @@ import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandAction, useIslandContributed, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
 import { useTextRanks } from "../../plugin-kernel/useTextRanks";
 import { listenTodoNotificationOpened } from "../api";
+import { activeSubtaskOf } from "../activeTodos.ts";
 import { todoFileData } from "../todoStore";
 import type { TodoItem } from "../types";
 import { useCollapsedTodo } from "../useCollapsedTodo";
@@ -112,17 +113,21 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   if (on) {
     const incomplete = todos.filter((todo) => !todo.completed);
     const activeTodo = activeTodoId !== null ? incomplete.find((todo) => todo.id === activeTodoId) ?? null : null;
+    const activeSubtask = activeTodo ? activeSubtaskOf(activeTodo) : null;
     const featured = activeTodo ?? incomplete[0] ?? null;
     if (featured) {
+      const parentTitle = featured.title.trim();
       list.push({
         kind: "hoverCard",
         id: "todo:summary",
         category: "todo",
         priority: activeTodo ? 55 : 30,
         page: "todo",
-        title: featured.title.trim() || t.island.todoList,
+        title: activeSubtask?.title || parentTitle || t.island.todoList,
         subtitle: activeTodo
-          ? t.island.hoverPreviewCard.todoInProgress(incomplete.length)
+          ? activeSubtask && parentTitle
+            ? `${parentTitle} · ${t.island.hoverPreviewCard.todoInProgress(incomplete.length)}`
+            : t.island.hoverPreviewCard.todoInProgress(incomplete.length)
           : t.island.hoverPreviewCard.todoRemaining(incomplete.length),
         badge: String(incomplete.length),
       });

@@ -30,9 +30,14 @@ test("agent approvals need a level picked in the plugin's details, so the prompt
 });
 
 test("missing grants are counted per plugin once the grants are known", () => {
-  const plugins = [{ id: "a", permissions: DECLARED }, { id: "b", permissions: ["network:fetch"] }];
+  const plugins = [
+    { id: "a", permissions: DECLARED },
+    { id: "b", permissions: ["network:fetch"] },
+    { id: "c", permissions: DECLARED, tier: "restricted" },
+  ];
   assert.equal(missingGrantCounts(plugins, null), null);
-  assert.deepEqual([...missingGrantCounts(plugins, () => NO_GRANTS)], [["a", 6], ["b", 0]]);
+  assert.deepEqual([...missingGrantCounts(plugins, () => NO_GRANTS)], [["a", 6], ["b", 0], ["c", 0]]);
+  assert.deepEqual(grantNeeds(DECLARED, NO_GRANTS, "restricted"), []);
 });
 
 const live = { live: true, runtime: "ready", builtins: [] };

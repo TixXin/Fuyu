@@ -71,6 +71,23 @@ pub(super) fn windows_on_screen(app: &AppHandle) -> (Vec<Target>, Vec<ControlWin
     (targets, windows, native)
 }
 
+pub(super) fn window_rects(app: &AppHandle) -> Vec<(u32, i32, i32, u32, u32)> {
+    let (targets, _, _) = windows_on_screen(app);
+    targets
+        .into_iter()
+        .filter(|target| !target.element && target.rect.2 > target.rect.0 && target.rect.3 > target.rect.1)
+        .map(|target| {
+            (
+                target.window,
+                target.rect.0,
+                target.rect.1,
+                (target.rect.2 - target.rect.0) as u32,
+                (target.rect.3 - target.rect.1) as u32,
+            )
+        })
+        .collect()
+}
+
 fn rounded(area: Area) -> Rect {
     let (left, top) = (area.x.round() as i32, area.y.round() as i32);
     let (right, bottom) = ((area.x + area.width).round() as i32, (area.y + area.height).round() as i32);

@@ -17,6 +17,7 @@ import { grantNeeds, missingGrantCounts } from "./pluginGrantNeeds";
 import { installedEntries, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
 import { restartPlugin } from "./pluginMarketActions";
 import { PluginPageBanners } from "./PluginPageBanners";
+import { PluginServiceTakeoverSection } from "./PluginServiceTakeoverSection";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
 import { usePluginFilePicker } from "./PluginPageActions";
 import { onPluginDetailRequest, pullPendingPackage, requestMarketView, takePluginDetailRequest, type PluginDetailRequest, type PluginDetailTab } from "./pluginPageHandoff";
@@ -111,7 +112,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
     setGrantFor(blockedByGrant);
   }, [blockedByGrant, grantFor, detail]);
   const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
-  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id)) : [];
+  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier) : [];
   const stale = !live;
   const selected = detail ? entries.find((entry) => entry.id === detail.id) ?? null : null;
   const devLogEntry = devLogFor && view.devTools ? entries.find((entry) => entry.id === devLogFor) ?? null : null;
@@ -200,6 +201,14 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           onSearchMarket={() => openMarket({ query })}
           />
           <PluginBarUsage entries={entries} usage={stale ? undefined : barUsage} onOpenSettings={(id) => setDetail({ id, tab: "settings", uninstall: false })} />
+          <PluginServiceTakeoverSection
+            plugins={hostOff ? null : view.plugins}
+            services={hostOff ? null : view.services}
+            entries={entries}
+            builtins={builtins}
+            stale={stale}
+            onOpenPlugin={(id) => setDetail({ id, tab: "overview", uninstall: false })}
+          />
           <InstalledPluginSuggestions snapshot={catalog.snapshot} onBrowse={() => openMarket()} onInstall={install.offer} />
         </>
       ) : null}

@@ -89,7 +89,6 @@ export type SettingsCalendarText = {
   subCalendarCountdownOff: string;
   subCalendarCountdownToggle: (name: string) => string;
   addHolidays: string;
-  holidaysAdded: string;
   holidaysName: string;
   holidayRegionsRow: string;
   holidayRegionsHint: string;
@@ -98,6 +97,7 @@ export type SettingsCalendarText = {
   holidayRegionName: (region: string) => string;
   holidayRegions: Record<HolidayRegionId, string>;
   add: string;
+  addOpen: string;
   cancelAdd: string;
   service: string;
   services: Record<Service, string>;
@@ -119,15 +119,15 @@ export type SettingsCalendarText = {
 };
 
 export const zhCN: SettingsCalendarText = {
-  island: "小岛倒计时",
+  island: "岛上倒计时",
   remind: "会前倒计时",
-  remindHint: "会议开始前这么久，收起的小岛显示会前倒计时，有会议链接时旁边带「加入」按钮。",
+  remindHint: "会议开始前这么久，收起的岛显示会前倒计时，有会议链接时旁边带「加入」按钮。",
   remindOption: (minutes) => (minutes === 0 ? "不显示" : `${minutes} 分钟`),
   countdownScope: "倒计时范围",
-  countdownScopeHint: "只在关注视频会议时，可以把没有会议链接的普通日程排除在收起条倒计时外。",
+  countdownScopeHint: "只在关注视频会议时，可以把没有会议链接的普通日程排除在收起的岛倒计时外。",
   countdownScopes: { all: "全部非全天日程", meetingsOnly: "仅含视频会议链接" },
-  countdownFormat: "收起条显示格式",
-  countdownFormatHint: "选择收起条上怎么写会议的开始时间、标题和剩余分钟数。",
+  countdownFormat: "倒计时写法",
+  countdownFormatHint: "选择收起的岛上怎么写会议的开始时间、标题和剩余分钟数。",
   countdownFormatNames: { titleMinutes: "标题和倒计时", timeTitle: "时间和标题", compact: "紧凑" },
   countdownFormatHints: {
     titleMinutes: "写会议标题和「10 分钟后」。",
@@ -137,22 +137,22 @@ export const zhCN: SettingsCalendarText = {
   demoLabel: "会议提醒演示",
   demoTitle: "产品周会",
   demoCaption: (time, title, minutes) => `示例：${time} 的「${title}」，还有 ${minutes} 分钟。有会议链接时旁边带「加入」。`,
-  demoCaptionOff: "会前倒计时关着，收起的小岛不显示会议。在下面「小岛倒计时」里打开。",
+  demoCaptionOff: "会前倒计时关着，收起的岛不显示会议。在下面「岛上倒计时」里打开。",
   demoCaptionBanner: (detail) => `强提醒：${detail}弹一次横幅，有会议链接时带「立即加入」。`,
   demoBanner: "演示强提醒",
   demoBannerOff: "会前强提醒关着，打开后才会弹横幅。",
   showTitle: "显示会议标题",
-  showTitleHint: "关掉后收起条与横幅提醒只写「会议」，共享屏幕时不会露出会议内容。",
+  showTitleHint: "关掉后收起的岛与横幅提醒只写「会议」，共享屏幕时不会露出会议内容。",
   holdMinutes: "开始后保留时长",
-  holdMinutesHint: "会议开始后收起条继续保留的时长；选直至会议结束时会动态显示剩余分钟数。",
+  holdMinutesHint: "会议开始后收起的岛继续保留的时长；选直至会议结束时会动态显示剩余分钟数。",
   holdOption: (minutes) => {
     if (minutes === 0) return "开始即隐藏";
     if (minutes === -1) return "直至会议结束（显示剩余分钟）";
     return `开始后 ${minutes} 分钟`;
   },
   alertsGroup: "会前强提醒",
-  bannerEnabled: "会前弹出岛屿强提醒横幅",
-  bannerEnabledHint: "按右边的提前量，临近开会时在岛屿弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。",
+  bannerEnabled: "开会前弹出横幅",
+  bannerEnabledHint: "按右边的提前量，临近开会时在岛上弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。",
   bannerMinutes: "强提醒提前量",
   bannerOption: (minutes) => (minutes === 0 ? "准点" : `会前 ${minutes} 分钟`),
   holidayEveReminder: "调休和放假前一晚提醒",
@@ -173,7 +173,7 @@ export const zhCN: SettingsCalendarText = {
   hideDeclined: "隐藏已拒绝的日程",
   hideDeclinedHint: "不显示你已在日历邀请中选择「拒绝」的会议。",
   ignoreFreeInCountdown: "空闲日程不参与倒计时",
-  ignoreFreeInCountdownHint: "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起条倒计时和强提醒。",
+  ignoreFreeInCountdownHint: "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起的岛倒计时和强提醒。",
   mergeDuplicateEvents: "合并多来源重复日程",
   mergeDuplicateEventsHint: "不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。",
   foldAllDay: "在列表中折叠全天日程",
@@ -196,7 +196,7 @@ export const zhCN: SettingsCalendarText = {
   syncing: "正在同步…",
   notSynced: "还没同步",
   sourcesFailed: "读不出已添加的日历",
-  noSources: "还没有日历。可以先订阅中国节假日，不用账号；工作日历在下面添加。",
+  noSources: "还没有日历。飞书、钉钉、Outlook、Google 都能加；只想看节假日，订阅一下就行，不用账号。",
   icsFrom: (host) => `订阅 · ${host}`,
   remove: (name) => `删除日历「${name}」`,
   sourceShow: (name) => `切换显示日历「${name}」`,
@@ -209,7 +209,6 @@ export const zhCN: SettingsCalendarText = {
   subCalendarCountdownOff: "仅面板显示",
   subCalendarCountdownToggle: (name) => `切换子日历「${name}」是否参与会前倒计时`,
   addHolidays: "订阅中国节假日",
-  holidaysAdded: "已订阅节假日",
   holidaysName: "中国节假日",
   holidayRegionsRow: "国家/地区节假日订阅",
   holidayRegionsHint: "按需订阅各国家/地区官方 iCloud 公共假期日历，可同时订阅多个地区，无需账号。",
@@ -232,8 +231,9 @@ export const zhCN: SettingsCalendarText = {
     fr: "法国",
   },
   add: "添加日历",
+  addOpen: "添加",
   cancelAdd: "取消",
-  service: "用的是",
+  service: "哪家的日历",
   services: { feishu: "飞书", dingtalk: "钉钉", wecom: "企业微信", icloud: "iCloud", google: "Google 日历", outlook: "Outlook（订阅链接）", microsoft: "Outlook / Microsoft 365（登录）", other: "其他" },
   steps: {
     feishu: ["打开飞书电脑版 → 日历 → 右上角设置。", "找到「CalDAV 同步」，点生成账号和密码。", "把账号和密码复制到下面。"],
@@ -269,7 +269,7 @@ export const en: SettingsCalendarText = {
   countdownScope: "Countdown scope",
   countdownScopeHint: "Count down every timed event, or only events that include a video meeting link.",
   countdownScopes: { all: "All timed events", meetingsOnly: "Video meetings only" },
-  countdownFormat: "Collapsed bar format",
+  countdownFormat: "Bar format",
   countdownFormatHint: "Choose how the start time, title and remaining minutes appear on the bar.",
   countdownFormatNames: { titleMinutes: "Title + countdown", timeTitle: "Time + title", compact: "Compact" },
   countdownFormatHints: {
@@ -339,7 +339,7 @@ export const en: SettingsCalendarText = {
   syncing: "Syncing…",
   notSynced: "Not synced yet",
   sourcesFailed: "Could not read your calendars",
-  noSources: "No calendar yet. Subscribe to China's holidays without an account, or add a work calendar below.",
+  noSources: "No calendar yet. Add Outlook, Google, iCloud and others, or subscribe to public holidays without an account.",
   icsFrom: (host) => `Subscription · ${host}`,
   remove: (name) => `Delete the calendar "${name}"`,
   sourceShow: (name) => `Toggle visibility of "${name}"`,
@@ -352,7 +352,6 @@ export const en: SettingsCalendarText = {
   subCalendarCountdownOff: "Panel only",
   subCalendarCountdownToggle: (name) => `Toggle countdown participation for "${name}"`,
   addHolidays: "Subscribe to China's holidays",
-  holidaysAdded: "Holidays subscribed",
   holidaysName: "China holidays",
   holidayRegionsRow: "Regional public holidays",
   holidayRegionsHint: "Subscribe to official iCloud public holiday calendars by country or region; multiple regions can be active together without an account.",
@@ -375,6 +374,7 @@ export const en: SettingsCalendarText = {
     fr: "France",
   },
   add: "Add a calendar",
+  addOpen: "Add",
   cancelAdd: "Cancel",
   service: "Service",
   services: { feishu: "Feishu / Lark", dingtalk: "DingTalk", wecom: "WeCom", icloud: "iCloud", google: "Google Calendar", outlook: "Outlook (subscription link)", microsoft: "Outlook / Microsoft 365 (sign in)", other: "Other" },

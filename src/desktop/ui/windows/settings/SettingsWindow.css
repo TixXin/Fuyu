@@ -20,7 +20,7 @@
   color-scheme: light;
 }
 
-.settings-stage--light :is(.settings-group__card, .settings-section:not(.settings-section--list), .plugin-card, .plugin-market__item, .theme-market__item, .settings-overview__feature) {
+.settings-stage--light :is(.settings-group__card, .settings-section:not(.settings-section--list), .plugin-card, .plugin-market__item, .theme-market__item, .settings-overview__feature, .settings-overview__tile, .settings-overview__next-tile, .agent-provider-card) {
   background: #ffffff;
   border-color: rgba(0, 0, 0, 0.08);
 }

@@ -1,5 +1,6 @@
 import { lazy, useEffect, useLayoutEffect, type ComponentType } from "react";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
+import { NoticeCenterLinkGroup } from "../../../components/settings/NoticeCenterLinkGroup";
 import { useTranslation } from "../../../i18n";
 import { onSectionFocus } from "../../../lib/settings/sectionFocus";
 import type { IslandSettings } from "../../../lib/settings/types";
@@ -7,7 +8,7 @@ import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcut
 import { useShortcutOwners } from "../../../lib/shortcut/useShortcutOwners";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../../plugin-kernel/builtinSwitches";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
-import { islandItemStyleId, islandItemStyles, settingsRunners, settingsSections, shortcutSections, type SettingsRunnerProps, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
+import { islandItemStyleId, islandItemStyles, noticeSources, settingsRunners, settingsSections, shortcutSections, type SettingsRunnerProps, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import { useBuiltinPlugins } from "../../plugin-kernel/useBuiltinPlugins";
 import { announceSaveDirectorySetting, holdSaveDirectorySetting } from "../saveDirectoryStore";
 import { TodoCountStyleRow } from "../TodoCountStyleRow";
@@ -15,6 +16,7 @@ import { TodoShortcutSection } from "../TodoShortcutSection";
 import type { TodoSettingsTab } from "../TodosSettingsPage";
 import { useSaveDirectorySetting } from "../useSaveDirectorySetting";
 import { useTodoQuickAddShortcut } from "../useTodoShortcut";
+import { TodoNoticeSource } from "../TodoNoticeSource";
 import { OWNER } from "./owner.ts";
 
 const TodosSettingsPage = lazy(() => import("../TodosSettingsPage").then((m) => ({ default: m.TodosSettingsPage })));
@@ -22,6 +24,7 @@ const TodosSettingsPage = lazy(() => import("../TodosSettingsPage").then((m) => 
 type PageProps = {
   settings: IslandSettings;
   onSettingsChange(settings: IslandSettings): void;
+  onShowPage(page: "todosReminders"): void;
 };
 
 type TodosSectionProps = {
@@ -85,8 +88,13 @@ function TodosShortcutsPageSection({ settings, onSettingsChange, onOpenPage, tak
 const todosSections = settingsSections<TodosSectionProps, TodoSettingsTab>();
 
 const todosPage = (tab: TodoSettingsTab): ComponentType<PageProps> =>
-  function TodosPage({ settings, onSettingsChange }) {
-    return <TodosSettingsPage tab={tab} settings={settings} onSettingsChange={onSettingsChange} />;
+  function TodosPage({ settings, onSettingsChange, onShowPage }) {
+    return (
+      <>
+        <TodosSettingsPage tab={tab} settings={settings} onSettingsChange={onSettingsChange} />
+        {tab === "todos" ? <NoticeCenterLinkGroup onOpen={() => onShowPage("todosReminders")} /> : null}
+      </>
+    );
   };
 
 addSettingsCategory("todos", todosPage("todos"), OWNER);
@@ -97,3 +105,4 @@ shortcutSections.add({ id: "shortcuts.todos", category: "shortcuts", order: 42, 
 settingsRunners.add({ id: "todos.save-directory", component: SaveDirectoryRunner }, OWNER);
 settingsRunners.add({ id: "todos.shortcut-owners", component: TodoShortcutOwners }, OWNER);
 islandItemStyles.add({ id: islandItemStyleId("todos-count"), category: "islandLayout", order: 10, component: TodoCountStyleRow }, OWNER);
+noticeSources.add({ id: "noticeCenter.todos", category: "noticeCenter", order: 30, component: TodoNoticeSource }, OWNER);

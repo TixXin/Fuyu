@@ -8,11 +8,30 @@ import { aiV1 } from "./services/ai.mjs";
 import { approvalsV1 } from "./services/approvals.mjs";
 import { askV1 } from "./services/ask.mjs";
 import { calendarV1 } from "./services/calendar.mjs";
+import { CAPTURE_FORMATS, CAPTURE_MAX_RECT_SIDE, CAPTURE_MAX_WIDTH, CAPTURE_MIN_WIDTH, captureV1 } from "./services/capture.mjs";
 import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
+import { DRAG_MAX_PATHS, dragV1 } from "./services/drag.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
+import {
+  ISLAND_SURFACE_ACTION_ICONS,
+  ISLAND_SURFACE_DEBOUNCE_MS,
+  ISLAND_SURFACE_GLOW_PRIORITY,
+  ISLAND_SURFACE_GLOW_TONES,
+  ISLAND_SURFACE_KINDS,
+  ISLAND_SURFACE_LEVELS,
+  ISLAND_SURFACE_LINE_PRIORITY,
+  ISLAND_SURFACE_MAX_BADGE,
+  ISLAND_SURFACE_MAX_HOLD_MS,
+  ISLAND_SURFACE_MAX_LABEL,
+  ISLAND_SURFACE_MAX_SUBTITLE,
+  ISLAND_SURFACE_MAX_TEXT,
+  ISLAND_SURFACE_MAX_TITLE,
+  ISLAND_SURFACE_REVEAL_COOLDOWN_MS,
+  islandSurfaceV1,
+} from "./services/islandSurface.mjs";
 import { MCP_CLIENT_ERROR_CODES, mcpClientV1 } from "./services/mcpClient.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
@@ -26,6 +45,7 @@ import { marketV1 } from "./services/market.mjs";
 import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
 import { MOBILE_GATEWAY_PLUGIN, MOBILE_SURFACE_LEVELS, mobileGrantsV1 } from "./services/mobileGrants.mjs";
+import { OCR_MAX_INPUT_BYTES, ocrV1 } from "./services/ocr.mjs";
 import { pluginConfigV1 } from "./services/pluginConfig.mjs";
 import { pluginStorageV1 } from "./services/pluginStorage.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
@@ -59,13 +79,35 @@ export {
   approvalsV1,
   askV1,
   calendarV1,
+  captureV1,
+  CAPTURE_FORMATS,
+  CAPTURE_MAX_RECT_SIDE,
+  CAPTURE_MAX_WIDTH,
+  CAPTURE_MIN_WIDTH,
   clipboardV1,
   clipboardActionsV1,
   commandsV1,
   computerControlV1,
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
+  dragV1,
+  DRAG_MAX_PATHS,
   inputV1,
+  islandSurfaceV1,
+  ISLAND_SURFACE_ACTION_ICONS,
+  ISLAND_SURFACE_DEBOUNCE_MS,
+  ISLAND_SURFACE_GLOW_PRIORITY,
+  ISLAND_SURFACE_GLOW_TONES,
+  ISLAND_SURFACE_KINDS,
+  ISLAND_SURFACE_LEVELS,
+  ISLAND_SURFACE_LINE_PRIORITY,
+  ISLAND_SURFACE_MAX_BADGE,
+  ISLAND_SURFACE_MAX_HOLD_MS,
+  ISLAND_SURFACE_MAX_LABEL,
+  ISLAND_SURFACE_MAX_SUBTITLE,
+  ISLAND_SURFACE_MAX_TEXT,
+  ISLAND_SURFACE_MAX_TITLE,
+  ISLAND_SURFACE_REVEAL_COOLDOWN_MS,
   mcpClientV1,
   MCP_CLIENT_ERROR_CODES,
   INPUT_KEYS,
@@ -86,6 +128,8 @@ export {
   mobileGrantsV1,
   MOBILE_GATEWAY_PLUGIN,
   MOBILE_SURFACE_LEVELS,
+  ocrV1,
+  OCR_MAX_INPUT_BYTES,
   pluginConfigV1,
   pluginStorageV1,
   pluginWindowsV1,
@@ -129,10 +173,12 @@ export const SERVICES = Object.freeze([
   approvalsV1.name,
   askV1.name,
   calendarV1.name,
+  captureV1.name,
   clipboardV1.name,
   clipboardActionsV1.name,
   commandsV1.name,
   computerControlV1.name,
+  dragV1.name,
   fileShelfV1.name,
   fuyuCountdownV1.name,
   fuyuMobileV1.name,
@@ -141,12 +187,14 @@ export const SERVICES = Object.freeze([
   fuyuWeatherV1.name,
   fuyuWorldClockV1.name,
   inputV1.name,
+  islandSurfaceV1.name,
   lyricsV1.name,
   mcpClientV1.name,
   marketV1.name,
   mediaV1.name,
   messagesV1.name,
   mobileGrantsV1.name,
+  ocrV1.name,
   pluginConfigV1.name,
   pluginStorageV1.name,
   pluginWindowsV1.name,

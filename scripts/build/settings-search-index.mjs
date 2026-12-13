@@ -6,6 +6,7 @@ import { compareVersions } from "../release/channel.mjs";
 import { expiredSinceVersions } from "../release/since.mjs";
 import { isVersion } from "../release/versions.mjs";
 import { runPage, withRegressionBrowser } from "../regression/run-regression.mjs";
+import { MAC_NAMES, WINDOWS_ONLY } from "../../src/desktop/ui/windows/settings/searchPlatforms.ts";
 
 const LOCALES = ["zh-CN", "en"];
 const STATES = ["on", "default"];
@@ -13,6 +14,7 @@ const PAGE = "settings/settings-search.html";
 const NEXT_SINCE = "next";
 const OFF_SINCE = "off";
 const KEEP_BASES = 3;
+const MAC_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 
 function normalizeKeyText(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim();
@@ -69,9 +71,34 @@ export function pairLocales(byLocale) {
   });
 }
 
+export function mergePlatforms(windowsEntries, macEntries, macNames = MAC_NAMES) {
+  const keyOf = (entry) => rowTitleKey(entry.page, entry["zh-CN"].title);
+  const windowsOnly = new Set(WINDOWS_ONLY.map(({ page, title }) => rowTitleKey(page, title)));
+  const macRows = macEntries.filter((entry) => !windowsOnly.has(keyOf(entry)));
+  const macKeys = new Set(macRows.map(keyOf));
+  const renamed = new Map(macNames.map((name) => [rowTitleKey(name.page, name.from["zh-CN"]), name]));
+  const matched = new Set();
+  const merged = windowsEntries.map((entry) => {
+    const key = keyOf(entry);
+    const name = renamed.get(key);
+    const macKey = name ? rowTitleKey(name.page, name.to["zh-CN"]) : key;
+    if (!macKeys.has(macKey)) return { ...entry, os: "windows" };
+    matched.add(macKey);
+    return name ? { ...entry, mac: name.to } : entry;
+  });
+  for (const entry of macRows) {
+    if (matched.has(keyOf(entry))) continue;
+    matched.add(keyOf(entry));
+    const { since: _, ...rest } = entry;
+    const last = merged.findLastIndex((other) => other.page === entry.page);
+    merged.splice(last + 1 || merged.length, 0, { ...rest, since: OFF_SINCE, os: "mac" });
+  }
+  return merged;
+}
+
 export function applyAutoSince(
   entries,
-  { baseEntries = [], currentEntries = [], currentVersion = "", keepBases = KEEP_BASES } = {},
+  { baseEntries = [], currentEntries = [], currentVersion = "", keepBases = KEEP_BASES, keepNext = false } = {},
 ) {
   const hasBaseline = baseEntries.length > 0;
   const baseZh = new Set();
@@ -81,6 +108,14 @@ export function applyAutoSince(
     if (entry.en?.title) baseEn.add(rowTitleKey(entry.page, entry.en.title));
   }
 
+  const present = new Set(entries.map((entry) => rowTitleKey(entry.page, entry["zh-CN"]?.title)));
+  const moved = new Map();
+  for (const entry of baseEntries) {
+    if (present.has(rowTitleKey(entry.page, entry["zh-CN"]?.title))) continue;
+    moved.set(rowTitleKey(entry["zh-CN"]?.title, entry.en?.title), entry.since);
+  }
+
+  const stillNext = new Set((keepNext ? currentEntries : []).filter((entry) => entry.since === NEXT_SINCE).map((entry) => rowTitleKey(entry.page, entry["zh-CN"]?.title)));
   const carriedVersions = [];
   const carriedZh = new Map();
   const carriedEn = new Map();
@@ -112,7 +147,13 @@ export function applyAutoSince(
     if (!hasBaseline || inBaseline) {
       const carried = carriedZh.get(zhKey) ?? carriedEn.get(enKey);
       if (carried && !expired.has(carried)) return { ...rest, since: carried };
+      if (stillNext.has(zhKey)) return { ...rest, since: NEXT_SINCE };
       return rest;
+    }
+    const movedKey = rowTitleKey(rest["zh-CN"]?.title, rest.en?.title);
+    if (moved.has(movedKey)) {
+      const since = moved.get(movedKey);
+      return since && since !== NEXT_SINCE && !expired.has(since) ? { ...rest, since } : rest;
     }
     if (indent) return rest;
     autoTagged.push(rest);
@@ -175,28 +216,31 @@ function loadBaseline(root, indexPath) {
       if (baseEntries.length > 0) return { tag, baseEntries, currentEntries, currentVersion };
     }
   } catch {}
-  return { tag: null, baseEntries: currentEntries, currentEntries, currentVersion };
+  return { tag: null, baseEntries: currentEntries, currentEntries, currentVersion, keepNext: true };
 }
 
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   const skipAuto = process.argv.includes("--no-auto-since");
-  const byLocale = await withRegressionBrowser(root, PAGE, async ({ session, base }) => {
-    const collected = {};
-    for (const locale of LOCALES) {
-      const byState = [];
-      for (const state of STATES) {
-        const { outcome, state: shown, errors } = await runPage(session, `${base}${PAGE}?collect=${locale}&state=${state}${state === "on" ? "&notch" : ""}`);
-        if (outcome !== "passed") throw new Error(`${PAGE} (${locale}, ${state}) ${outcome}: ${shown.text ?? ""} ${errors.join(" ")}`);
-        const { result } = await session.send("Runtime.evaluate", { expression: "document.documentElement.dataset.index", returnByValue: true });
-        byState.push(JSON.parse(result.value));
+  const paired = await withRegressionBrowser(root, PAGE, async ({ session, base }) => {
+    const collect = async (userAgent) => {
+      const collected = {};
+      for (const locale of LOCALES) {
+        const byState = [];
+        for (const state of STATES) {
+          const beforeNavigate = userAgent ? () => session.send("Emulation.setUserAgentOverride", { userAgent }) : undefined;
+          const { outcome, state: shown, errors } = await runPage(session, `${base}${PAGE}?collect=${locale}&state=${state}${state === "on" ? "&notch" : ""}`, { beforeNavigate });
+          if (outcome !== "passed") throw new Error(`${PAGE} (${locale}, ${state}${userAgent ? ", mac" : ""}) ${outcome}: ${shown.text ?? ""} ${errors.join(" ")}`);
+          const { result } = await session.send("Runtime.evaluate", { expression: "document.documentElement.dataset.index", returnByValue: true });
+          byState.push(JSON.parse(result.value));
+        }
+        collected[locale] = mergeStates(byState);
       }
-      collected[locale] = mergeStates(byState);
-    }
-    return collected;
+      return pairLocales(collected);
+    };
+    return mergePlatforms(await collect(), await collect(MAC_USER_AGENT));
   });
   const file = path.join(root, "src/desktop/ui/windows/settings/searchIndex.json");
-  const paired = pairLocales(byLocale);
   const baseline = loadBaseline(root, file);
   const { entries, autoTagged, expired } = skipAuto
     ? { entries: paired.map(({ indent: _, ...rest }) => rest), autoTagged: [], expired: [] }

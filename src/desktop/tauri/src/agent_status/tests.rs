@@ -2173,3 +2173,70 @@ fn reinstall_local_hooks_skips_when_auto_hooks_disallowed_for_env_home() {
     let _ = fs::remove_dir_all(&home);
     let _ = fs::remove_dir_all(&real_app);
 }
+
+#[test]
+fn stale_or_closed_background_sessions_settle_to_done_and_long_turns_keep_start_time() {
+    use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
+    use super::sessions::{claude_turn_started_at, expire_stale_background, parse_claude_tail, AgentSessionSummary};
+    use super::tool_call::claude_tool_call;
+
+    let now = 2_000_000_000_i64;
+    let mut stale_bg = AgentSessionSummary {
+        provider: "claudeCode",
+        session_id: "s1".into(),
+        cwd: None,
+        title: None,
+        title_source: None,
+        model: None,
+        effort: None,
+        phase: "completed",
+        last_message: Some("done".into()),
+        reply_marker: Some("background"),
+        reply_asks: false,
+        updated_at: now - AGENT_RUNNING_STALE_AFTER_MS - 1,
+        host: None,
+        turn_started_at: None,
+        last_prompt: None,
+        current_tool: None,
+        permission_mode: None,
+        subagents: 0,
+        background_tasks: 0,
+        compacting: false,
+        todos: None,
+        closed: false,
+        remote_host: None,
+        context_tokens: None,
+        context_percent: None,
+        parent_id: None,
+    };
+    expire_stale_background(&mut stale_bg, now, AGENT_RUNNING_STALE_AFTER_MS);
+    assert_eq!(stale_bg.reply_marker, None);
+
+    let mut fresh_bg = AgentSessionSummary { updated_at: now - 60_000, reply_marker: Some("background"), ..stale_bg.clone() };
+    expire_stale_background(&mut fresh_bg, now, AGENT_RUNNING_STALE_AFTER_MS);
+    assert_eq!(fresh_bg.reply_marker, Some("background"));
+
+    let mut closed_bg = AgentSessionSummary { updated_at: now - 60_000, reply_marker: Some("background"), background_tasks: 2, closed: true, ..stale_bg };
+    expire_stale_background(&mut closed_bg, now, AGENT_RUNNING_STALE_AFTER_MS);
+    assert_eq!((closed_bg.reply_marker, closed_bg.background_tasks), (None, 0));
+
+    let long_tail = [
+        r#"{"type":"user","timestamp":"2026-12-13T05:10:00Z","turnOrigin":"peer","message":{"role":"user","content":"peer wake"}}"#,
+        r#"{"type":"assistant","timestamp":"2026-12-13T05:10:02Z","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cd /work/Fuyu\ngrep -n foo bar.ts"}}]}}"#,
+    ]
+    .join("\n");
+    let parsed = parse_claude_tail(&long_tail);
+    assert_eq!(parsed.turn_started_at, None);
+    assert_eq!(parsed.earliest_turn_at, super::sessions::parse_timestamp_ms("2026-12-13T05:10:00Z"));
+    assert_eq!(claude_turn_started_at(&long_tail), super::sessions::parse_timestamp_ms("2026-12-13T05:10:00Z"));
+    assert_eq!(
+        parsed.current_tool.as_ref().and_then(|tool| tool.detail.as_deref()),
+        Some("cd /work/Fuyu; grep -n foo bar.ts")
+    );
+
+    let multi = claude_tool_call(&serde_json::json!([
+        {"type": "tool_use", "name": "Bash", "input": {"command": "pnpm check &&\npnpm build \\\n  --force"}}
+    ]))
+    .unwrap();
+    assert_eq!(multi.detail.as_deref(), Some("pnpm check && pnpm build --force"));
+}

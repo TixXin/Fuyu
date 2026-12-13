@@ -1,19 +1,17 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, Layers, Search, X } from "lucide-react";
-import type { MarketCatalogSnapshot, MarketDownloadSource } from "@fuyu/plugin-services";
+import type { MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
 import type { BuiltinPlugin } from "../../features/plugin-kernel/api";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
-import { AppUsageCard } from "./AppUsageCard";
 import type { SettingsCategory } from "./categories";
 import { PluginBisectCard } from "./PluginBisectCard";
-import { PluginProcessCard } from "./PluginProcessCard";
+import { MemoryCoreCard } from "./MemoryCoreCard";
 import { BUILTIN_PAGES, megabytes, milliseconds } from "./pluginDisplay";
 import { installedEntries } from "./pluginEntries";
-import { formatMarketTime } from "./pluginMarketModel";
-import { cpuShare, filterMonitorRows, monitorRowId, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
+import { cpuPercentOf, cpuShare, filterMonitorRows, heaviestRow, monitorRowId, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
 import { RuntimeBanner, SafeBanner } from "./PluginPageBanners";
 import { requestPluginDetail } from "./pluginPageHandoff";
 import { stateOf } from "./pluginServiceStatus";
@@ -51,13 +49,14 @@ function SortHeader({ label, sortKey, activeKey, direction, align = "left", titl
   );
 }
 
-export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(), builtins: givenBuiltins, catalog = null, marketSource = null, onOpenPage }: {
+export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(), builtins: givenBuiltins, catalog = null, normalBytes, devBuild, onOpenPage }: {
   view: PluginHostView;
   hostOff?: boolean;
   now?: number;
   builtins?: readonly BuiltinPlugin[] | null;
   catalog?: MarketCatalogSnapshot | null;
-  marketSource?: MarketDownloadSource | null;
+  normalBytes?: number;
+  devBuild?: boolean;
   onOpenPage?: (page: SettingsCategory) => void;
 }) {
   const t = useTranslation().settings.pluginHost;
@@ -65,7 +64,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
   const { locale } = useLocale();
   const loadedBuiltins = useBuiltinPlugins();
   const builtins = givenBuiltins === undefined ? loadedBuiltins : givenBuiltins;
-  const [filter, setFilter] = useState<MonitorFilter>("all");
+  const [pickedFilter, setFilter] = useState<MonitorFilter | null>(null);
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<MonitorSortKey>("default");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
@@ -95,9 +94,11 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
   ], [entries, builtins, hostById, t]);
 
   const summary = useMemo(() => summarizeMonitorRows(rows), [rows]);
+  const filter: MonitorFilter = pickedFilter ?? (summary.plugins > 0 ? "plugins" : "all");
+  const heaviest = useMemo(() => heaviestRow(rows), [rows]);
   const filtered = useMemo(() => filterMonitorRows(rows, filter, query), [rows, filter, query]);
   const sorted = useMemo(() => sortMonitorRows(filtered, sortKey, sortDir), [filtered, sortKey, sortDir]);
-  const isDefaultScope = filter === "all" && query.trim() === "";
+  const isDefaultScope = (pickedFilter === null || filter === "all") && query.trim() === "";
   const visible = showAll || !isDefaultScope ? sorted : sorted.slice(0, PREVIEW_ROWS);
 
   const toggleSort = (next: Exclude<MonitorSortKey, "default">) => {
@@ -124,21 +125,28 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
   };
 
   const filterTabs: { key: MonitorFilter; label: string; count: number; alert?: boolean }[] = [
-    { key: "all", label: text.filters.all, count: summary.total },
     { key: "plugins", label: text.filters.plugins, count: summary.plugins },
     { key: "builtins", label: text.filters.builtins, count: summary.builtins },
     { key: "issues", label: text.filters.issues, count: summary.issues, alert: summary.issues > 0 },
+    { key: "all", label: text.filters.all, count: summary.total },
   ];
+  const findCulprit = () => document.querySelector("[data-bisect-phase]")?.scrollIntoView({ block: "center" });
 
   return (
     <div className="plugin-page plugin-diag">
       {hostOff ? null : <RuntimeBanner node={node} onRetry={retry} onImported={markChecking} />}
-      {live ? <SafeBanner view={view} onFindCulprit={() => document.querySelector("[data-bisect-phase]")?.scrollIntoView({ block: "center" })} /> : null}
+      {live ? <SafeBanner view={view} onFindCulprit={findCulprit} /> : null}
 
-      <div className="monitor-hero">
-        <AppUsageCard />
-        <PluginProcessCard view={view} hostOff={hostOff} now={now} summary={summary} activeFilter={filter} onSelectFilter={setFilter} />
-      </div>
+      <MemoryCoreCard
+        view={view}
+        hostOff={hostOff}
+        now={now}
+        heaviest={heaviest?.name ?? null}
+        normalBytes={normalBytes}
+        devBuild={devBuild}
+        onOpenHeaviest={heaviest ? () => openRow(heaviest) : undefined}
+        onFindCulprit={live && summary.plugins > 1 ? findCulprit : undefined}
+      />
 
       <section className="plugin-card monitor-modules">
         <header className="monitor-modules__head">
@@ -204,10 +212,8 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                 <tr>
                   <SortHeader label={text.name} sortKey="name" activeKey={sortKey} direction={sortDir} onSort={toggleSort} />
                   <th>{t.stateCol}</th>
-                  <SortHeader label={t.cpu} sortKey="cpu" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
                   <SortHeader label={text.heapCol} sortKey="memory" activeKey={sortKey} direction={sortDir} align="right" title={text.heapColTitle} onSort={toggleSort} />
-                  <SortHeader label={t.apply} sortKey="apply" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
-                  <SortHeader label={t.resourcesCol} sortKey="resources" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
+                  <SortHeader label={text.cpuCol} sortKey="cpu" activeKey={sortKey} direction={sortDir} align="right" title={text.cpuColTitle} onSort={toggleSort} />
                   <SortHeader label={t.errors} sortKey="errors" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
                   <th className="monitor-col-go" aria-hidden="true" />
                 </tr>
@@ -220,8 +226,9 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                   const memRatio = heapShare(u?.heapBytes, summary.maxHeapBytes);
                   const memLabel = formatHeapLabel(u?.heapBytes, text.heapTiny, megabytes);
                   const growth = significantHeapGrowth(u?.heapDeltaBytes);
-                  const resourceTitle = u ? text.resourceBreakdown(u.timers, u.listeners, u.services, u.clients) : undefined;
-                  const rowTitle = row.builtin ? text.openBuiltinTitle : text.openPluginTitle;
+                  const cpuPercent = cpuPercentOf(u?.cpuMs, summary.totalCpuMs);
+                  const extra = u ? [u.applyMs !== null ? `${t.apply} ${milliseconds(u.applyMs)}` : null, resources !== null ? `${t.resourcesCol}: ${text.resourceBreakdown(u.timers, u.listeners, u.services, u.clients)}` : null].filter(Boolean).join("\n") : "";
+                  const rowTitle = [row.builtin ? text.openBuiltinTitle : text.openPluginTitle, extra].filter(Boolean).join("\n");
                   return (
                     <tr
                       key={row.id}
@@ -249,14 +256,6 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                       <td>
                         <span className={`monitor-status monitor-status--${row.dot}`}>{row.label}</span>
                       </td>
-                      <td className="plugin-diag__num" title={u ? t.calls(u.calls) : undefined}>
-                        <div className="monitor-cpu-cell">
-                          <span>{u ? milliseconds(u.cpuMs) : "–"}</span>
-                          <span className="monitor-bar" aria-hidden="true">
-                            <i style={{ width: `${Math.round(ratio * 100)}%` }} />
-                          </span>
-                        </div>
-                      </td>
                       <td className="plugin-diag__num" data-diag-heap={typeof u?.heapBytes === "number" ? String(u.heapBytes) : undefined} title={growth ? text.heapDeltaTitle(megabytes(growth)) : text.heapColTitle}>
                         <div className="monitor-cpu-cell">
                           {growth ? <span className="monitor-growth-pill" data-heap-growth="">+{megabytes(growth)}</span> : null}
@@ -268,8 +267,14 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                           ) : null}
                         </div>
                       </td>
-                      <td className="plugin-diag__num">{u && u.applyMs !== null ? milliseconds(u.applyMs) : "–"}</td>
-                      <td className="plugin-diag__num" title={resourceTitle}>{resources ?? "–"}</td>
+                      <td className="plugin-diag__num" data-diag-cpu={cpuPercent === null ? undefined : String(Math.round(cpuPercent))} title={u ? `${milliseconds(u.cpuMs)} · ${t.calls(u.calls)}` : undefined}>
+                        <div className="monitor-cpu-cell">
+                          <span className={cpuPercent === null || cpuPercent < 1 ? "monitor-zero" : undefined}>{cpuPercent === null ? "–" : cpuPercent < 1 ? text.cpuTiny : `${Math.round(cpuPercent)}%`}</span>
+                          <span className="monitor-bar" aria-hidden="true">
+                            <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+                          </span>
+                        </div>
+                      </td>
                       <td className="plugin-diag__num">
                         {u ? (
                           u.errors > 0 ? <span className="monitor-err-pill">{u.errors}</span> : <span className="monitor-zero">0</span>
@@ -297,7 +302,6 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
 
       <PluginBisectCard plugins={entries.map((entry) => ({ id: entry.id, title: entry.title }))} onBisect={live ? view.bisect : undefined} onOpenPlugin={openPlugin} />
 
-      {marketSource ? <p className="plugin-foot" data-market-source={marketSource.name}>{text.marketSource(marketSource.name, formatMarketTime(marketSource.at, locale, now))}</p> : null}
     </div>
   );
 }
@@ -305,7 +309,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
 function ConnectedDiagnostics({ connect, onOpenPage }: { connect?: PluginHostConnector; onOpenPage?: (page: SettingsCategory) => void }) {
   const view = usePluginHostStatus(connect);
   const catalog = usePluginMarketCatalog(view.connection === "open");
-  return <PluginDiagnosticsView view={view} catalog={catalog.snapshot} marketSource={catalog.snapshot?.lastSource} onOpenPage={onOpenPage} />;
+  return <PluginDiagnosticsView view={view} catalog={catalog.snapshot} onOpenPage={onOpenPage} />;
 }
 
 const OFF_VIEW: PluginHostView = { connection: "closed", plugins: [], host: null, memory: null, safeMode: null };

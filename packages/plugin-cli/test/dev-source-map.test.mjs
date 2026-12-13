@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { readPackage } from "@fuyu/plugin-manifest";
 import { startHost } from "@fuyu/plugin-base/host";
 import { build, dev, devLogFile, pack, readDevLog } from "../src/index.mjs";
-import { copyFixture, tempDir, writeFiles } from "./helpers.mjs";
+import { snapshotPluginSources } from "../src/dev.mjs";
+import { copyFixture, editJson, tempDir, writeFiles } from "./helpers.mjs";
 
 const MAP_COMMENT = "//# sourceMappingURL=data:application/json;base64,";
 
@@ -82,10 +83,92 @@ test("the dev inline source map resolves back to the real src/host.ts file on di
 });
 
 test("build and pack leave the source map out, even when asked for one", async () => {
-  const dir = copyFixture();
+  const dir = copyFixture("hello", (plugin) => {
+    const island = readFileSync(join(plugin, "src", "island.tsx"), "utf8");
+    writeFileSync(join(plugin, "src", "island.tsx"), island.replace('data-plugin="hello"', 'data-plugin="hello" data-env={process.env.NODE_ENV}'));
+  });
   const built = await build(dir, { outDir: tempDir("plain") });
   assert.ok(!readFileSync(join(built.outDir, "dist", "host.js"), "utf8").includes("sourceMappingURL"));
+  const builtClient = readFileSync(join(built.outDir, "dist", "island.js"), "utf8");
+  assert.ok(!builtClient.includes("sourceMappingURL"));
+  assert.match(builtClient, /"data-env":\s*"production"/);
+  assert.equal(existsSync(join(built.outDir, "dist", "island.css")), false);
   const packed = await pack(dir, { sourceMap: true, outDir: tempDir("packed"), file: join(tempDir("fuyu"), "hello.fuyu") });
-  const host = readPackage(readFileSync(packed.file)).files.find((file) => file.path === "dist/host.js");
+  const files = readPackage(readFileSync(packed.file)).files;
+  const host = files.find((file) => file.path === "dist/host.js");
+  const client = files.find((file) => file.path === "dist/island.js");
   assert.ok(host && !host.data.toString("utf8").includes("sourceMappingURL"));
+  assert.ok(client && !client.data.toString("utf8").includes("sourceMappingURL"));
+  assert.match(client.data.toString("utf8"), /"data-env":\s*"production"/);
+  assert.equal(files.some((file) => file.path === "dist/island.css"), false);
+});
+
+test("dev builds client bundles with inline sourcemaps, NODE_ENV=development, companion CSS and incremental writes", async () => {
+  const data = join(tempDir("client-dev-map"), "data");
+  writeFiles(data, { "plugins.yml": "[]\n" });
+  const dir = copyFixture("hello", (plugin) => {
+    const island = readFileSync(join(plugin, "src", "island.tsx"), "utf8");
+    writeFileSync(join(plugin, "src", "island.tsx"), island.replace('data-plugin="hello"', 'data-plugin="hello" data-env={process.env.NODE_ENV}'));
+  });
+  const session = await dev(dir, { dataDir: data, once: true });
+  const clientFile = join(session.result.outDir, "dist", "island.js");
+  const hostFile = join(session.result.outDir, "dist", "host.js");
+  const cssFile = join(session.result.outDir, "dist", "island.css");
+  const clientCode = readFileSync(clientFile, "utf8");
+  assert.ok(clientCode.includes(MAP_COMMENT), "dev client bundle carries an inline source map");
+  assert.match(clientCode, /"data-env":\s*"development"/);
+  assert.equal(existsSync(cssFile), true, "dev client emits companion CSS for style-only hot swap");
+  const at = clientCode.lastIndexOf(MAP_COMMENT);
+  const map = JSON.parse(Buffer.from(clientCode.slice(at + MAP_COMMENT.length).trim(), "base64").toString("utf8"));
+  const clientEntry = map.sources.find((source) => source.endsWith("src/island.tsx"));
+  assert.ok(clientEntry, `expected src/island.tsx in ${JSON.stringify(map.sources)}`);
+  assert.equal(realpathSync(resolve(dirname(clientFile), clientEntry)), realpathSync(join(dir, "src", "island.tsx")));
+
+  const hostMtime = statSync(hostFile).mtimeMs;
+  const clientMtime = statSync(clientFile).mtimeMs;
+  await new Promise((done) => setTimeout(done, 40));
+  writeFileSync(join(dir, "src", "island.css"), `${readFileSync(join(dir, "src", "island.css"), "utf8")}\n.fuyu-hello__count { color: red; }\n`);
+  await session.rebuild();
+  assert.equal(statSync(hostFile).mtimeMs, hostMtime, "unchanged host.js keeps its mtime on CSS-only rebuild");
+  assert.equal(statSync(clientFile).mtimeMs, clientMtime, "unchanged island.js keeps its mtime on CSS-only rebuild");
+  assert.match(readFileSync(cssFile, "utf8"), /color:\s*red/);
+});
+
+test("dev hashes and watches root config.schema.json and updates plugins.yml when package name changes", async () => {
+  const data = join(tempDir("dev-schema-rename"), "data");
+  writeFiles(data, { "plugins.yml": "[]\n" });
+  const dir = copyFixture("hello", (plugin) => {
+    writeFileSync(join(plugin, "config.schema.json"), `${JSON.stringify({ type: "object", properties: { city: { type: "string", default: "Shanghai" } } }, null, 2)}\n`);
+    editJson(join(plugin, "package.json"), (pkg) => {
+      pkg.fuyu.config = "config.schema.json";
+    });
+  });
+  const before = snapshotPluginSources(dir);
+  writeFileSync(join(dir, "config.schema.json"), `${JSON.stringify({ type: "object", properties: { city: { type: "string", default: "Beijing" } } }, null, 2)}\n`);
+  assert.notEqual(snapshotPluginSources(dir), before, "root fuyu.config schema is included in source fingerprint");
+
+  const rebuilt = [];
+  const renamed = [];
+  const session = await dev(dir, {
+    dataDir: data,
+    debounceMs: 25,
+    onRebuild: (res) => rebuilt.push(res.manifest.name),
+    onRename: (info) => renamed.push(info),
+  });
+  stops.push(() => session.close({ clean: true }));
+
+  writeFileSync(join(dir, "config.schema.json"), `${JSON.stringify({ type: "object", properties: { city: { type: "string", default: "Shenzhen" } } }, null, 2)}\n`);
+  assert.ok(await until(() => rebuilt.length >= 1, 5000), "editing root config.schema.json triggers automatic dev rebuild");
+  assert.match(readFileSync(join(session.result.outDir, "config.schema.json"), "utf8"), /Shenzhen/);
+
+  editJson(join(dir, "package.json"), (pkg) => {
+    pkg.name = "@someone/fuyu-hello-renamed";
+  });
+  assert.ok(await until(() => renamed.length === 1, 5000), "renaming package.json triggers onRename");
+  assert.equal(renamed[0].from, "@someone/fuyu-hello");
+  assert.equal(renamed[0].to, "@someone/fuyu-hello-renamed");
+  assert.equal(session.id, "@someone/fuyu-hello-renamed");
+  const yml = readFileSync(session.ymlFile, "utf8");
+  assert.ok(yml.includes("@someone/fuyu-hello-renamed"), yml);
+  assert.ok(!yml.includes('"@someone/fuyu-hello"\n'), yml);
 });

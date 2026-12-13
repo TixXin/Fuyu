@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { IslandSettings } from "../../lib/settings/types.ts";
 import type { ShortcutTakenBy } from "../../lib/shortcut/conflicts.ts";
-import type { SettingsGroup } from "./settingsCategories.ts";
+import type { SettingsCategory, SettingsGroup } from "./settingsCategories.ts";
 import type { SlotTitle } from "./slotTitle.ts";
 import { defineSlot, type SettingsSectionMeta, type SlotHandle, type SlotIcon } from "./slots.ts";
 
@@ -119,6 +119,13 @@ export interface SettingsLayoutProps {
 export const settingsRunners = defineSlot<SettingsRunnerProps>("settings.runner/v1");
 export const settingsLayouts = defineSlot<SettingsLayoutProps, SettingsLayoutMeta>("settings.layout/v1");
 export const shortcutSections = settingsSections<ShortcutsSectionProps, "shortcuts" | "shortcutsIsland">();
+export interface NoticeSourceProps {
+  settings: IslandSettings;
+  onSettingsChange(settings: IslandSettings): void;
+  onShowPage(page: SettingsCategory): void;
+}
+
+export const noticeSources = settingsSections<NoticeSourceProps, "noticeCenter">();
 export const islandItemStyles = settingsSections<IslandItemStyleProps, "islandLayout">();
 export const islandPlacementLinks = settingsSections<IslandPlacementLinkProps, "islandPlacementLink">();
 export const shortcutReferences = settingsSections<ShortcutsSectionProps, "shortcutsReference">();

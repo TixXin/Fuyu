@@ -49,6 +49,7 @@ export function createCollapsedFit() {
       const droppedHold = holds.delete(id);
       if (droppedWidth || droppedHold) publish();
     },
+    has: (id: string) => held.has(id),
     total: () => total,
     isHeld: () => heldFlag,
     subscribe(listener: () => void) {

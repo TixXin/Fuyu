@@ -237,7 +237,7 @@ export const zhCN: SyncText = {
     methodTitle: "选同步方式",
     methodHint: "同步文件夹（网盘、Syncthing、NAS 的文件夹）、WebDAV，或同一网络里两台电脑直连",
     folderTitle: "选一个文件夹",
-    folderHint: "空文件夹，或别的电脑已经在用的 fuyu-sync 的上一级",
+    folderHint: "选一个空文件夹，或者另一台电脑选过的那个文件夹",
     webdavTitle: "填 WebDAV",
     webdavHint: "服务器目录、账号和应用密码，测试通过后保存",
     lanTitle: "和另一台电脑配对",
@@ -323,8 +323,8 @@ export const zhCN: SyncText = {
         description: "默认关闭：授权码保存在本机钥匙串中，同步过去后仍需在当地重新授权登录。",
       },
       collapsedItems: {
-        title: "收起条项目、展开页面的顺序和自定义面板",
-        description: "默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。",
+        title: "收起的岛项目、展开页面的顺序和自定义面板",
+        description: "默认关闭：收起的岛和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。",
       },
       updateChannel: {
         title: "更新通道（稳定版 / 测试版）",
@@ -493,7 +493,7 @@ export const en: SyncText = {
     methodTitle: "Choose how to sync",
     methodHint: "A synced folder (cloud drive, Syncthing, NAS), WebDAV, or two computers on the same network",
     folderTitle: "Choose a folder",
-    folderHint: "An empty folder, or the parent of the fuyu-sync folder another computer already uses",
+    folderHint: "Pick an empty folder, or the folder your other computer picked",
     webdavTitle: "Connect WebDAV",
     webdavHint: "Server folder, account and app password; test, then save",
     lanTitle: "Pair with another computer",

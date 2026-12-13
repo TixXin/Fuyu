@@ -217,3 +217,28 @@ test("while the owner of a window provider is switched off, its local events sti
   assert.deepEqual(host.calls.filter((call) => call.method === "service.on"), []);
   await off();
 });
+
+test("has() checks both local window providers and the attached host, including after a third party replaces the local provider", async () => {
+  const host = fakeHost((params) => ({ from: "third-party", method: params.method }));
+  const services = createWindowServices();
+  services.provide(echoV1, echoImpl(), { owner: "timer" });
+  services.attach(host.proxy);
+
+  assert.equal(services.has("demo.echo/v1"), true);
+  assert.equal(services.has("demo.other/v1"), false);
+
+  host.proxy.update([
+    { name: "demo.echo/v1", plugin: "@ann/custom-echo", methods: ["echo", "slow", "stream"], events: ["said", "bell"] },
+    { name: "demo.other/v1", plugin: "@ann/other", methods: ["ping"], events: [] },
+  ]);
+  assert.equal(services.has("demo.echo/v1"), true);
+  assert.equal(services.has("demo.other/v1"), true);
+  assert.deepEqual(await services.get(echoV1).echo({ text: "hi" }), { from: "third-party", method: "echo" });
+
+  services.setDisabledOwners(["timer"]);
+  assert.equal(services.has("demo.echo/v1"), true);
+
+  host.proxy.update([]);
+  assert.equal(services.has("demo.echo/v1"), false);
+  assert.equal(services.has("demo.other/v1"), false);
+});

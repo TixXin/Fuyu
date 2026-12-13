@@ -16,6 +16,7 @@ export type SettingsActionsText = {
   brokenHint: string;
   empty: string;
   loadFailed: (reason: string) => string;
+  hostOff: string;
   risk: Record<Risk, string>;
   surfaces: Record<Surface, string>;
   surfacesAuto: string;
@@ -244,6 +245,7 @@ export const zhCN: SettingsActionsText = {
   brokenHint: "这些文件没有加载，文件还在动作目录里。",
   empty: "还没有动作，从上面的模板建一个。",
   loadFailed: (reason) => `读不到动作：${reason}`,
+  hostOff: "插件没在运行，重启浮屿再试。",
   risk: { none: "不连网", low: "低风险", medium: "要确认", high: "会运行程序" },
   surfaces: { clipboard: "剪贴板", selection: "划词", search: "搜索", island: "岛上按钮", hotkey: "快捷键" },
   surfacesAuto: "自动",
@@ -494,6 +496,7 @@ export const en: SettingsActionsText = {
   brokenHint: "These files were not loaded. They are still in the actions folder.",
   empty: "No actions yet. Start one from a template above.",
   loadFailed: (reason) => `Could not read the actions: ${reason}`,
+  hostOff: "Plugins are not running. Restart Fuyu and try again.",
   risk: { none: "Offline", low: "Low risk", medium: "Asks first", high: "Runs programs" },
   surfaces: { clipboard: "Clipboard", selection: "Selection", search: "Search", island: "Island button", hotkey: "Shortcut" },
   surfacesAuto: "Automatic",

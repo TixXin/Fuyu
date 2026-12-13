@@ -82,7 +82,7 @@ export function FeatureCards({ settings, switches, available, unread, onOpen, on
   const cards = FEATURE_CARDS.filter((card) => available(card.pages[0]));
   const agents = available("agents");
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((page) => unread.has(page));
-  const name = (card: FeatureCard) => (card.feature === "voiceInput" ? text.voiceInput : (t.categories.entries as Record<string, string>)[card.feature] ?? t.categories[card.feature]);
+  const name = (card: FeatureCard) => (t.categories.entries as Record<string, string>)[card.feature] ?? t.categories[card.feature];
   const onCount = cards.filter((card) => switches[card.feature].on).length + (agents && switches.agents.on ? 1 : 0) + (timerOn ? 1 : 0);
   const totalCount = cards.length + (agents ? 1 : 0) + 1;
   const offCount = totalCount - onCount;
@@ -170,22 +170,22 @@ export function FeatureCards({ settings, switches, available, unread, onOpen, on
             )}
             {showTimer && (
               <Card
-                page="timerAlerts"
-                featureTone="behaviorAlerts"
-                name={t.categories.entries.behaviorAlerts}
-                hint={t.overview.features.behaviorAlerts}
+                page="timer"
+                featureTone="timer"
+                name={t.categories.timer}
+                hint={t.overview.features.timer}
                 on={timerOn}
-                fresh={fresh(["timerAlerts", "behaviorAlerts"])}
+                fresh={fresh(["timer", "timerAlerts"])}
                 action={text.open}
                 onSwitch={(next) => void switchBuiltinPlugin("timer", next)}
-                onOpen={() => onOpen("timerAlerts")}
+                onOpen={() => onOpen("timer")}
               />
             )}
             {showMessages && (
               <Card
                 page="messagesIm"
                 featureTone="messages"
-                name={t.categories.messages}
+                name={t.categories.messagesIm}
                 hint={t.overview.features.messages}
                 fresh={fresh(["messagesIm", "messages"])}
                 action={t.overview.messagesAction}

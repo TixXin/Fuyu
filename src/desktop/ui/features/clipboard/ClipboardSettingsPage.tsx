@@ -6,16 +6,13 @@ import { ClipboardRecordSettings } from "./ClipboardRecordSettings";
 import { ClipboardSettingsSection } from "./ClipboardSettingsSection";
 import { ClipboardSnippetSettings } from "./ClipboardSnippetSettings";
 import { ClipboardTransferSettings } from "./ClipboardTransferSettings";
-import { openShortcutLabel } from "./shortcut";
 import { useClipboardSettings } from "./useClipboardSettings";
 import { useTranslation } from "../../i18n";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { ClipboardShortcutGroup } from "./ClipboardShortcutGroup";
 import { AllShortcutsLink } from "../../components/settings/AllShortcutsLink";
 import { useShortcutOwners } from "../../lib/shortcut/useShortcutOwners";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 
 type ClipboardSectionProps = {
   onOpenShortcuts: () => void;
@@ -75,20 +72,9 @@ export function ClipboardSettingsPage({ tab, settings, onOpenShortcuts }: {
   settings: IslandSettings;
   onOpenShortcuts: () => void;
 }) {
-  const t = useTranslation();
   const [clipboardSettings, updateClipboardSettings] = useClipboardSettings();
   const { takenBy } = useShortcutOwners(settings);
-  const openKeys = openShortcutLabel(clipboardSettings);
   const props = { onOpenShortcuts, clipboardSettings, onClipboardSettingsChange: updateClipboardSettings, takenBy };
 
-  return (
-    <>
-      <FeatureHeader
-        feature="clipboard"
-        icon={settingsCategoryIcon("clipboard")}
-        status={openKeys ? t.settings.clipboard.headerShortcut(openKeys) : undefined}
-      />
-      <SlotView slot={sections} group={tab} props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group={tab} props={props} />;
 }

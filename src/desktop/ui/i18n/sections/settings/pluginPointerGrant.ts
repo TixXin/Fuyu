@@ -32,7 +32,7 @@ export const zhPointerGrant: PluginPointerGrantText = {
   revokeAll: "全部撤销",
   activeBadge: "监听中",
   modalTitle: (name, scope) => `授予「${name}」${scope}权限`,
-  riskWarning: "风险提示：授权后该插件宿主可按需监听屏幕鼠标位置（绝不含键盘内容，锁屏与密码管理器/系统授权窗自动暂停）。监听期间悬浮岛会常驻提示，可随时一键急停撤销。",
+  riskWarning: "风险提示：授权后该插件宿主可按需监听屏幕鼠标位置（绝不含键盘内容，锁屏与密码管理器/系统授权窗自动暂停）。监听期间岛会常驻提示，可随时一键急停撤销。",
   confirm: "确认授权",
   cancel: "取消",
   auditHeading: "最近鼠标监听记录",

@@ -4,7 +4,6 @@ import type { TranslationSettings } from "../../lib/ai-services/storage";
 import { TranslationSettingsSection } from "./TranslationSettingsSection";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useTranslation } from "../../i18n";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { TranslationShortcutGroup } from "./TranslationShortcutGroup";
 import { AllShortcutsLink } from "../../components/settings/AllShortcutsLink";
 import { useShortcutOwners } from "../../lib/shortcut/useShortcutOwners";
@@ -15,7 +14,6 @@ import { IslandGlyph } from "../../components/settings/IslandGlyph";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 
 type TranslationSectionProps = {
   settings: IslandSettings;
@@ -85,10 +83,5 @@ export function TranslationSettingsPage({
   const [translationSettings, setTranslationSettings] = useTranslationSettings();
   const { takenBy } = useShortcutOwners(settings);
   const props = { settings, onSettingsChange, onOpenShortcuts, onOpenPage, translation: translationSettings, onTranslationChange: setTranslationSettings, takenBy };
-  return (
-    <>
-      <FeatureHeader feature="translation" icon={settingsCategoryIcon("translation")} />
-      <SlotView slot={sections} group="translation" props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group="translation" props={props} />;
 }

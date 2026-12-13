@@ -3,7 +3,6 @@ import { IslandLayerShortcutSection } from "./sections/IslandLayerShortcutSectio
 import type { IslandSettings } from "../../lib/settings/types";
 import { PluginShortcutSection } from "./PluginShortcutSection";
 import { useTranslation } from "../../i18n";
-import { isMacOS } from "../../lib/platform";
 import type { SettingsCategory } from "./categories";
 import { FeaturePageLink } from "../../components/settings/FeaturePageLink";
 import { ShortcutConflictsBanner } from "./ShortcutConflictsBanner";
@@ -43,7 +42,7 @@ function ClipboardReference() {
         [text.clipboardPreview, "Space"],
         [text.clipboardSnippetsTab, "Tab"],
         [text.clipboardPlainPaste, "Shift+Enter"],
-        [text.clipboardAiRewrite, isMacOS ? "Cmd+I" : "Ctrl+I"],
+        [text.clipboardAiRewrite, "Ctrl+I"],
         [text.clipboardQuickPick, "Alt+1–9"],
       ]}
     />
