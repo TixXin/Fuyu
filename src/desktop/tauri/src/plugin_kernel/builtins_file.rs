@@ -147,6 +147,17 @@ pub(crate) fn disabled_ids(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+pub(crate) fn has_dev_plugins(text: &str) -> bool {
+    if shape(text) != Shape::Block {
+        return false;
+    }
+    let rows = lines(text);
+    items(&rows).into_iter().any(|item| {
+        item.get(SOURCE).is_some_and(|(_, _, value)| value == "dev")
+            && !item.get(DISABLED).is_some_and(|(_, _, value)| truthy(value))
+    })
+}
+
 fn newline(text: &str) -> &'static str {
     if text.contains("\r\n") {
         "\r\n"

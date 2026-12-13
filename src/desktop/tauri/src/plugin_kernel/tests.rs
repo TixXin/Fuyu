@@ -7,7 +7,7 @@ use std::{
 use plugin_base::{find_node, Event, HostSpec, HostState, NodeSearch, Supervisor, Timing, MINIMUM_NODE};
 use serde_json::Value;
 
-use super::{bisect, containment, node_status::{FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, memory_of, resolve_max_old_space_mb, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
+use super::{bisect, builtins_file, containment, node_status::{FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
 
 #[test]
 fn node_gets_the_installed_host_path_without_the_verbatim_prefix_it_cannot_resolve() {
@@ -173,14 +173,49 @@ fn a_development_host_hot_reloads_and_a_release_host_never_does() {
 #[test]
 fn a_new_enough_node_records_plugin_access_with_permission_audit_before_the_script() {
     assert!(!args_for(&HostMode::default()).iter().any(|arg| arg.starts_with("--permission") || arg == "--allow-inspector"));
-    let audited = args_for(&HostMode { audit: true, ..HostMode::default() });
-    let script_at = audited.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
-    assert_eq!(audited.iter().position(|arg| arg == "--permission-audit").map(|at| at < script_at), Some(true));
-    assert_eq!(audited.iter().position(|arg| arg == "--allow-inspector").map(|at| at < script_at), Some(true));
+    let release_audited = args_for(&HostMode { audit: true, ..HostMode::default() });
+    let script_at = release_audited.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert_eq!(release_audited.iter().position(|arg| arg == "--permission-audit").map(|at| at < script_at), Some(true));
     assert!(
-        !audited.iter().any(|arg| arg == "--permission" || (arg.starts_with("--allow-") && arg != "--allow-inspector")),
-        "audit only records and keeps inspector attachable, it must not switch on enforcement: {audited:?}"
+        !release_audited.iter().any(|arg| arg == "--allow-inspector"),
+        "release hosts without active plugin debugging must not pass --allow-inspector: {release_audited:?}"
     );
+    assert!(
+        !release_audited.iter().any(|arg| arg == "--permission" || arg.starts_with("--allow-")),
+        "audit only records in release mode, it must not enable enforcement or allow flags: {release_audited:?}"
+    );
+
+    let debug_audited = args_for(&HostMode { audit: true, inspect: true, ..HostMode::default() });
+    let debug_script_at = debug_audited.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert_eq!(debug_audited.iter().position(|arg| arg == "--permission-audit").map(|at| at < debug_script_at), Some(true));
+    assert_eq!(debug_audited.iter().position(|arg| arg == "--allow-inspector").map(|at| at < debug_script_at), Some(true));
+    assert!(
+        !debug_audited.iter().any(|arg| arg == "--permission" || (arg.starts_with("--allow-") && arg != "--allow-inspector")),
+        "audit with inspect keeps inspector attachable without switching on enforcement: {debug_audited:?}"
+    );
+}
+
+#[test]
+fn inspect_is_enabled_only_for_dev_builds_dev_plugins_or_explicit_switch() {
+    let dir = scratch("inspect-gate");
+    assert!(!inspect_enabled(false, None, &dir));
+    assert!(!inspect_enabled(false, Some("0"), &dir));
+    assert!(!inspect_enabled(false, Some("true"), &dir));
+    assert!(inspect_enabled(true, None, &dir));
+    assert!(inspect_enabled(false, Some("1"), &dir));
+
+    std::fs::write(dir.join("plugins.yml"), "- id: \"@fuyu/weather\"\n  source: market\n# - id: \"@me/dev\"\n#   source: dev\n").unwrap();
+    assert!(!builtins_file::has_dev_plugins(&std::fs::read_to_string(dir.join("plugins.yml")).unwrap()));
+    assert!(!inspect_enabled(false, None, &dir));
+
+    std::fs::write(dir.join("plugins.yml"), "- id: \"@me/dev\"\n  source: dev\n  disabled: true\n").unwrap();
+    assert!(!inspect_enabled(false, None, &dir));
+
+    std::fs::write(dir.join("plugins.yml"), "- id: \"@me/dev\"\n  source: dev\n  path: ../dev\n").unwrap();
+    assert!(builtins_file::has_dev_plugins(&std::fs::read_to_string(dir.join("plugins.yml")).unwrap()));
+    assert!(inspect_enabled(false, None, &dir));
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -150,6 +150,7 @@ fn host_origins(development: bool, dev_url: Option<&str>) -> Vec<String> {
 }
 
 const SAFE_SWITCH: &str = "FUYU_PLUGINS_V3_SAFE";
+const INSPECT_SWITCH: &str = "FUYU_PLUGIN_INSPECT";
 const MAX_OLD_SPACE_SWITCH: &str = "FUYU_PLUGIN_HOST_MAX_OLD_SPACE_MB";
 const MAX_SEMI_SPACE_MB: u32 = 2;
 const DEFAULT_MAX_OLD_SPACE_MB: u32 = 192;
@@ -162,6 +163,13 @@ fn resolve_max_old_space_mb(raw: Option<&str>) -> u32 {
         .unwrap_or(DEFAULT_MAX_OLD_SPACE_MB)
 }
 
+fn inspect_enabled(development: bool, switch: Option<&str>, dir: &std::path::Path) -> bool {
+    if development || switch == Some("1") {
+        return true;
+    }
+    std::fs::read_to_string(dir.join(CONFIG)).is_ok_and(|text| builtins_file::has_dev_plugins(&text))
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 struct HostMode {
     development: bool,
@@ -170,6 +178,7 @@ struct HostMode {
     max_old_space_mb: Option<u32>,
     locale: Option<String>,
     audit: bool,
+    inspect: bool,
 }
 
 fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMode) -> Vec<std::ffi::OsString> {
@@ -188,7 +197,9 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
     }
     if mode.audit {
         args.push("--permission-audit".into());
-        args.push("--allow-inspector".into());
+        if mode.inspect {
+            args.push("--allow-inspector".into());
+        }
     }
     args.extend([
         files.script.clone().into(),
@@ -312,6 +323,7 @@ fn spec_for(node: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>,
             max_old_space_mb: Some(resolve_max_old_space_mb(std::env::var(MAX_OLD_SPACE_SWITCH).ok().as_deref())),
             locale: Some(current_locale()),
             audit,
+            inspect: inspect_enabled(development, std::env::var(INSPECT_SWITCH).ok().as_deref(), &dir),
         };
         HostSpec { program: node.clone(), args: host_args(dir.clone(), &files, &origins, &mode), env: env.clone(), current_dir: None }
     }
