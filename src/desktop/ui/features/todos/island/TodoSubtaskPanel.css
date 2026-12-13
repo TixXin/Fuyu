@@ -1,0 +1,92 @@
+.todo-subtask--active,
+.todo-subtask--active:hover {
+  background: rgba(var(--todo-accent-rgb), 0.12);
+}
+
+.todo-subtask--active .todo-subtask__title {
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+.todo-subtask__start {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--motion-base) var(--motion-ease), color var(--motion-base) var(--motion-ease), background var(--motion-base) var(--motion-ease);
+}
+
+.todo-subtask:hover .todo-subtask__start,
+.todo-subtask:focus-within .todo-subtask__start {
+  opacity: 1;
+}
+
+.todo-subtask__start:hover {
+  color: var(--todo-accent);
+  background: rgba(var(--todo-accent-rgb), 0.14);
+}
+
+.todo-subtask__stop {
+  flex: none;
+  height: 20px;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 4px;
+  padding: 0 7px;
+  color: var(--todo-accent);
+  background: rgba(var(--todo-accent-rgb), 0.16);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-base) var(--motion-ease), background var(--motion-base) var(--motion-ease);
+}
+
+.todo-subtask__stop-state,
+.todo-subtask__stop-action {
+  grid-area: 1 / 2;
+}
+
+.todo-subtask__stop-action {
+  justify-self: center;
+}
+
+.todo-subtask__stop-action,
+.todo-subtask__stop:hover .todo-subtask__stop-state {
+  visibility: hidden;
+}
+
+.todo-subtask__stop:hover .todo-subtask__stop-action {
+  visibility: visible;
+}
+
+.todo-subtask__stop:hover {
+  color: var(--color-light-needs);
+  background: color-mix(in srgb, var(--color-light-needs) 14%, transparent);
+}
+
+.todo-subtask__start:focus-visible,
+.todo-subtask__stop:focus-visible {
+  outline: 1.5px solid rgba(var(--todo-accent-rgb), 0.7);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-subtask__start,
+  .todo-subtask__stop {
+    transition: none;
+  }
+}

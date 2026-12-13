@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileText, ImagePlus, Plus, X } from "lucide-react";
+import { Check, FileText, ImagePlus, Play, Plus, Square, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { MAX_TODO_NOTE_LENGTH, MAX_TODO_SUBTASKS } from "../normalize.ts";
 import {
@@ -12,18 +12,25 @@ import {
 import type { TodoItem } from "../types";
 import { pruneOverflowTodoImages, useTodoImageUpload } from "../useTodoImageUpload";
 import { TodoNoteImages } from "./TodoNoteImages";
+import "./TodoSubtaskPanel.css";
 
 export function TodoSubtaskPanel({
   todo,
   editable,
+  activeSubtaskId = null,
+  elapsed = null,
   onAddSubtask,
+  onStartSubtask,
   onToggleSubtask,
   onDeleteSubtask,
   onUpdateTodoNote,
 }: {
   todo: TodoItem;
   editable: boolean;
+  activeSubtaskId?: string | null;
+  elapsed?: string | null;
   onAddSubtask?: (todoId: string, title: string) => void;
+  onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
   onUpdateTodoNote?: (todoId: string, note: string) => void;
@@ -84,35 +91,67 @@ export function TodoSubtaskPanel({
     <div className="todo-island-row__details">
       {subtasks.length > 0 && (
         <div className="todo-subtask-list" role="list">
-          {subtasks.map((subtask) => (
-            <div
-              key={subtask.id}
-              className={subtask.completed ? "todo-subtask todo-subtask--done" : "todo-subtask"}
-              role="listitem"
-            >
-              <button
-                className="todo-subtask__check"
-                type="button"
-                aria-pressed={subtask.completed}
-                disabled={!editable}
-                aria-label={t.todo.actionOnTask(subtask.completed ? t.todo.markIncomplete : t.todo.complete, subtask.title)}
-                onClick={() => onToggleSubtask?.(todo.id, subtask.id)}
+          {subtasks.map((subtask) => {
+            const isSubtaskActive = editable && !subtask.completed && activeSubtaskId === subtask.id;
+            const rowClass = [
+              "todo-subtask",
+              subtask.completed ? "todo-subtask--done" : "",
+              isSubtaskActive ? "todo-subtask--active" : "",
+            ].filter(Boolean).join(" ");
+            return (
+              <div
+                key={subtask.id}
+                className={rowClass}
+                role="listitem"
+                data-subtask-id={subtask.id}
               >
-                {subtask.completed && <Check size={10} strokeWidth={2.6} aria-hidden="true" />}
-              </button>
-              <span className="todo-subtask__title">{subtask.title}</span>
-              {editable && (
                 <button
-                  className="todo-subtask__delete"
+                  className="todo-subtask__check"
                   type="button"
-                  aria-label={t.todo.deleteSubtask(subtask.title)}
-                  onClick={() => onDeleteSubtask?.(todo.id, subtask.id)}
+                  aria-pressed={subtask.completed}
+                  disabled={!editable}
+                  aria-label={t.todo.actionOnTask(subtask.completed ? t.todo.markIncomplete : t.todo.complete, subtask.title)}
+                  onClick={() => onToggleSubtask?.(todo.id, subtask.id)}
                 >
-                  <X size={12} strokeWidth={1.8} aria-hidden="true" />
+                  {subtask.completed && <Check size={10} strokeWidth={2.6} aria-hidden="true" />}
                 </button>
-              )}
-            </div>
-          ))}
+                <span className="todo-subtask__title">{subtask.title}</span>
+                {editable && onStartSubtask && !subtask.completed && (
+                  isSubtaskActive ? (
+                    <button
+                      className="todo-subtask__stop"
+                      type="button"
+                      aria-label={t.todo.actionOnTask(t.todo.stop, subtask.title)}
+                      onClick={() => onStartSubtask(todo.id, subtask.id)}
+                    >
+                      <Square size={8} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+                      <span className="todo-subtask__stop-state">{elapsed ? text.inProgressElapsed(elapsed) : text.inProgress}</span>
+                      <span className="todo-subtask__stop-action">{t.todo.stop}</span>
+                    </button>
+                  ) : (
+                    <button
+                      className="todo-subtask__start"
+                      type="button"
+                      aria-label={t.todo.actionOnTask(t.todo.start, subtask.title)}
+                      onClick={() => onStartSubtask(todo.id, subtask.id)}
+                    >
+                      <Play size={11} strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  )
+                )}
+                {editable && (
+                  <button
+                    className="todo-subtask__delete"
+                    type="button"
+                    aria-label={t.todo.deleteSubtask(subtask.title)}
+                    onClick={() => onDeleteSubtask?.(todo.id, subtask.id)}
+                  >
+                    <X size={12} strokeWidth={1.8} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
       {editable && subtasks.length < MAX_TODO_SUBTASKS && (

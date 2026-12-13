@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { IslandSettings } from "../../lib/settings/types";
+import { activeTodoTitle } from "./activeTodos.ts";
 import { highestTodoAlertStage, resolveTodoAlertState } from "./stagedReminders.ts";
 import { getLogicalTodoDate, todoElapsedLabel, type TodoReminderStage } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
@@ -38,7 +39,8 @@ export function useCollapsedTodo(
   const collapsedTaskTitle = useMemo(() => {
     if (!displayedTodo) return null;
     const elapsed = todoElapsedLabel(displayedTodo.startedAt, now, prefs.showElapsed);
-    return elapsed ? `${displayedTodo.title} · ${elapsed}` : displayedTodo.title;
+    const label = activeTodoTitle(displayedTodo);
+    return elapsed ? `${label} · ${elapsed}` : label;
   }, [displayedTodo, now, prefs.showElapsed]);
 
   const titleAlertStage: TodoReminderStage | null = useMemo(() => {

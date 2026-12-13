@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Sun } from "lucide-react";
 import { useTranslation } from "../../../i18n";
-import { isInProgress } from "../activeTodos";
+import { activeSubtaskOf, isInProgress } from "../activeTodos";
 import { composerTarget } from "../newTodoDefaults.ts";
 import { groupByProject, projectsOf } from "../project";
 import { resolveTodoAlertState } from "../stagedReminders.ts";
@@ -43,6 +43,7 @@ export function TodoIslandTasks({
   onReorderTodo,
   onMoveTodoProject,
   onAddSubtask,
+  onStartSubtask,
   onToggleSubtask,
   onDeleteSubtask,
   onUpdateTodoNote,
@@ -74,6 +75,7 @@ export function TodoIslandTasks({
   onReorderTodo: (sourceId: string, targetId: string) => void;
   onMoveTodoProject?: (todoId: string, project: string | undefined) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
+  onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
   onUpdateTodoNote?: (todoId: string, note: string) => void;
@@ -90,8 +92,13 @@ export function TodoIslandTasks({
   const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo, onMoveTodoProject, canMoveProject);
   const pinnedSet = new Set(pinnedProjects ?? []);
   const [doneFolded, setDoneFolded] = useState(false);
-  const [expandOverrides, setExpandOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [expandOverrides, setExpandOverrides] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(todos.filter((todo) => activeSubtaskOf(todo) !== null).map((todo) => [todo.id, true] as const)),
+  );
+  const prevExpandByDefaultRef = useRef(prefs.expandSubtasksByDefault);
   useEffect(() => {
+    if (prevExpandByDefaultRef.current === prefs.expandSubtasksByDefault) return;
+    prevExpandByDefaultRef.current = prefs.expandSubtasksByDefault;
     setExpandOverrides((current) => (current.size === 0 ? current : new Map()));
   }, [prefs.expandSubtasksByDefault]);
   const toggleExpand = (id: string) => {
@@ -159,6 +166,7 @@ export function TodoIslandTasks({
         onTag={onTagTodo}
         onToggleExpand={toggleExpand}
         onAddSubtask={onAddSubtask}
+        onStartSubtask={onStartSubtask}
         onToggleSubtask={onToggleSubtask}
         onDeleteSubtask={onDeleteSubtask}
         onUpdateTodoNote={onUpdateTodoNote}

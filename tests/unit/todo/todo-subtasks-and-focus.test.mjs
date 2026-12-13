@@ -62,6 +62,45 @@ test("subtasks add, toggle, delete and optionally auto-complete the parent todo"
   assert.equal("subtasks" in afterRemoveAll, false);
 });
 
+test("completing or deleting the active subtask stops focus while touching another subtask keeps focus running", () => {
+  const base = makeTodo({
+    startedAt: 1_760_000_060_000,
+    activeSubtaskId: "s1",
+    subtasks: [
+      { id: "s1", title: "写接口", completed: false },
+      { id: "s2", title: "补单测", completed: false },
+    ],
+  });
+
+  const completeOther = toggleTodoSubtask(base, "s2", false);
+  assert.equal(completeOther.stoppedActiveSubtask, false);
+  assert.equal(completeOther.autoCompleted, false);
+  assert.equal(completeOther.todo.startedAt, 1_760_000_060_000);
+  assert.equal(completeOther.todo.activeSubtaskId, "s1");
+
+  const completeActive = toggleTodoSubtask(base, "s1", false);
+  assert.equal(completeActive.stoppedActiveSubtask, true);
+  assert.equal(completeActive.autoCompleted, false);
+  assert.equal("startedAt" in completeActive.todo, false);
+  assert.equal("activeSubtaskId" in completeActive.todo, false);
+
+  const completeLastWithAuto = toggleTodoSubtask(completeOther.todo, "s1", true);
+  assert.equal(completeLastWithAuto.stoppedActiveSubtask, true);
+  assert.equal(completeLastWithAuto.autoCompleted, true);
+  assert.equal(completeLastWithAuto.todo.completed, true);
+  assert.equal("startedAt" in completeLastWithAuto.todo, false);
+  assert.equal("activeSubtaskId" in completeLastWithAuto.todo, false);
+
+  const deleteOther = deleteTodoSubtask(base, "s2");
+  assert.equal(deleteOther.startedAt, 1_760_000_060_000);
+  assert.equal(deleteOther.activeSubtaskId, "s1");
+
+  const deleteActive = deleteTodoSubtask(base, "s1");
+  assert.equal("startedAt" in deleteActive, false);
+  assert.equal("activeSubtaskId" in deleteActive, false);
+  assert.deepEqual(deleteActive.subtasks?.map((s) => s.id), ["s2"]);
+});
+
 test("normalizeTodo and note/focus helpers sanitize bounds and omit empty fields", () => {
   const dirty = normalizeTodo({
     id: "t1",
