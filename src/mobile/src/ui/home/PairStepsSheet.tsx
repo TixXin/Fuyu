@@ -31,7 +31,7 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
             onPress={onClose}
             style={({ pressed }) => [styles.done, { backgroundColor: pressed ? palette.fill : palette.surface }]}
           >
-            <Text style={[styles.doneText, { color: palette.text }]}>{t("stepsDone")}</Text>
+            <Text maxFontSizeMultiplier={1.35} style={[styles.doneText, { color: palette.text }]}>{t("stepsDone")}</Text>
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
@@ -45,7 +45,7 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
               {steps.map((step, index) => (
                 <View key={step.title} style={styles.step}>
                   <View style={[styles.num, index === 0 ? { backgroundColor: palette.ink, borderColor: palette.ink } : { backgroundColor: palette.fill, borderColor: palette.border }]}>
-                    <Text style={[styles.numText, { color: index === 0 ? palette.onInk : palette.text }]}>{index + 1}</Text>
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.numText, { color: index === 0 ? palette.onInk : palette.text }]}>{index + 1}</Text>
                   </View>
                   <View style={styles.stepBody}>
                     <View style={styles.stepHead}>
@@ -87,9 +87,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 30, fontWeight: "800", letterSpacing: -0.6, marginTop: 4, marginBottom: 4, paddingHorizontal: 4 },
   card: { borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   list: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16, gap: 18 },
-  rail: { position: "absolute", left: 31.5, top: 44, bottom: 44, width: 1.5 },
+  rail: { position: "absolute", left: 32.25, top: 44, bottom: 44, width: 1.5 },
   step: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
-  num: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  num: { minWidth: 30, minHeight: 30, paddingHorizontal: 6, borderRadius: 15, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   numText: { fontSize: 13, fontWeight: "700" },
   stepBody: { flex: 1, minWidth: 0 },
   stepHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },

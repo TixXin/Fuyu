@@ -7,7 +7,7 @@ import { Icon } from "../Icon.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { useAgo } from "../useAgo.ts";
 import type { ComputerGroup } from "./computerGroups.ts";
-import { resolveComputerFooterState } from "./homeState.ts";
+import { isRevokedError, resolveComputerFooterState } from "./homeState.ts";
 import type { SessionEntry } from "./SessionRow.tsx";
 
 type Props = {
@@ -19,33 +19,57 @@ type Props = {
   timedOut: Record<string, boolean>;
   refreshing: boolean;
   onRefresh: () => void;
+  hidePerSectionRevoked?: boolean;
+  onRepair?: () => void;
   renderRow: (item: SessionEntry, group: ComputerGroup<SessionEntry>) => ReactElement;
 };
 
-function ComputerHeader({ palette, group }: { palette: Palette; group: ComputerGroup<SessionEntry> }) {
+function ComputerHeader({ palette, group, showRevokedCard, onRepair }: { palette: Palette; group: ComputerGroup<SessionEntry>; showRevokedCard: boolean; onRepair?: () => void }) {
   const t = useText();
   const ago = useAgo();
   const { computer } = group;
   const connecting = computer.state === "connecting";
+  const revoked = !group.live && !connecting && isRevokedError(computer.error);
   const dot = group.live ? palette.success : connecting ? palette.wait : palette.danger;
-  const status = group.live ? t(linkKey(computer.link)) : connecting ? t("homeConnecting") : computer.lastSeenAt ? t("computersLastSeen", { when: ago(computer.lastSeenAt) }) : t("computersNeverSeen");
+  const status = group.live
+    ? t(linkKey(computer.link))
+    : connecting
+      ? t("homeConnecting")
+      : revoked
+        ? t("homeRevokedTitle")
+        : computer.lastSeenAt
+          ? t("computersLastSeen", { when: ago(computer.lastSeenAt) })
+          : t("computersNeverSeen");
   return (
-    <View style={[styles.header, !group.live && !connecting && styles.dim]}>
-      <Icon name="laptop" size={16} color={palette.textMuted} />
-      <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
-        {computer.paired.desktop.name || t("settingsComputer")}
-      </Text>
-      <View style={styles.status}>
-        <View style={[styles.dot, { backgroundColor: dot }]} />
-        <Text numberOfLines={1} style={[styles.statusText, { color: palette.textMuted }]}>
-          {status}
+    <View>
+      <View style={[styles.header, !group.live && !connecting && styles.dim]}>
+        <Icon name="laptop" size={16} color={palette.textMuted} />
+        <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+          {computer.paired.desktop.name || t("settingsComputer")}
         </Text>
+        <View style={styles.status}>
+          <View style={[styles.dot, { backgroundColor: dot }]} />
+          <Text numberOfLines={1} style={[styles.statusText, { color: palette.textMuted }]}>
+            {status}
+          </Text>
+        </View>
       </View>
+      {revoked && showRevokedCard ? (
+        <View style={styles.noticeFooter}>
+          <StateNotice
+            compact
+            kind="no-permission"
+            title={t("homeRevokedTitle")}
+            body={t("errNOT_PAIRED")}
+            action={onRepair ? { label: t("homeRepairAction"), onPress: onRepair } : undefined}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, renderRow }: Props) {
+export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, onRepair, renderRow }: Props) {
   const t = useText();
   const sections = groups.map((group) => ({ key: group.computer.id, group, data: group.sessions }));
   return (
@@ -58,15 +82,17 @@ export function ComputerSections({ palette, groups, header, emptyComponent, fail
       ListHeaderComponent={header}
       ListEmptyComponent={emptyComponent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.textMuted} />}
-      renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} />}
+      renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} showRevokedCard={!hidePerSectionRevoked} onRepair={onRepair} />}
       renderSectionFooter={({ section }) => {
         const { group } = section;
+        const revoked = !group.live && group.computer.state !== "connecting" && isRevokedError(group.computer.error);
         const footerState = resolveComputerFooterState({
           live: group.live,
           known: group.known,
           sessionCount: group.sessions.length,
           error: failed[group.computer.id] ?? null,
           timedOut: Boolean(timedOut[group.computer.id]),
+          revoked,
         });
         if (footerState === "none") return <View style={styles.footer} />;
         if (footerState === "loading") {

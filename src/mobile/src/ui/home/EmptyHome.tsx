@@ -173,15 +173,19 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
               onPress={() => setStepsOpen(true)}
               style={({ pressed }) => [styles.how, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}
             >
-              <View style={[styles.howIcon, { backgroundColor: palette.fill }]}>
-                <Icon name="laptop" size={16} color={palette.text} />
+              <View style={styles.howTop}>
+                <View style={[styles.howIcon, { backgroundColor: palette.fill }]}>
+                  <Icon name="laptop" size={16} color={palette.text} />
+                </View>
+                <View style={styles.howMain}>
+                  <Text style={[styles.howTitle, { color: palette.text }]}>{t("pairHowTitle")}</Text>
+                  <Text style={[styles.howPath, { color: palette.textMuted }]}>{t("pairHowPath")}</Text>
+                </View>
               </View>
-              <View style={styles.howMain}>
-                <Text style={[styles.howTitle, { color: palette.text }]}>{t("pairHowTitle")}</Text>
-                <Text style={[styles.howPath, { color: palette.textMuted }]}>{t("pairHowPath")}</Text>
+              <View style={styles.howFoot}>
+                <Text style={[styles.howGo, { color: palette.textMuted }]}>{t("homeHowGo")}</Text>
+                <Icon name="right" size={14} color={palette.textMuted} />
               </View>
-              <Text style={[styles.howGo, { color: palette.textMuted }]}>{t("homeHowGo")}</Text>
-              <Icon name="right" size={14} color={palette.textMuted} />
             </Pressable>
           )}
           {linked ? (
@@ -216,12 +220,14 @@ const styles = StyleSheet.create({
   deviceMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   deviceMetaText: { flexShrink: 1, fontSize: 12.5 },
   bottom: { marginTop: "auto", paddingTop: 4 },
-  how: { marginHorizontal: 22, minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
+  how: { marginHorizontal: 22, minHeight: 54, gap: 8, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
+  howTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   howIcon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   howMain: { flex: 1, minWidth: 0 },
   howTitle: { fontSize: 14, fontWeight: "700" },
   howPath: { fontSize: 12.5, lineHeight: 17, marginTop: 2 },
-  howGo: { fontSize: 13, fontWeight: "600", flexShrink: 0 },
+  howFoot: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingLeft: 44 },
+  howGo: { fontSize: 13, fontWeight: "600", flexShrink: 1 },
   legend: { marginHorizontal: 22, flexDirection: "row", flexWrap: "wrap", gap: 6 },
   legendItem: { flexGrow: 1, minWidth: 74, alignItems: "center", gap: 5, paddingTop: 10, paddingBottom: 8, paddingHorizontal: 6, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   legendText: { fontSize: 11.5, fontWeight: "600" },

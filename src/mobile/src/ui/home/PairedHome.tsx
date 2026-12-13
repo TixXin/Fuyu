@@ -8,6 +8,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { StateNotice, useLoadingTimeout } from "../StateNotice.tsx";
 import { ClipboardTile } from "./ClipboardTile.tsx";
 import { onlineSummary } from "./computerGroups.ts";
+import { isRevokedError, resolveSingleOfflineNotice } from "./homeState.ts";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { SessionList } from "./SessionList.tsx";
 
@@ -21,8 +22,10 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
   const summary = onlineSummary(snap.computers);
   const online = snap.state === "online";
   const connecting = snap.state === "connecting";
+  const revoked = !online && !connecting && isRevokedError(snap.error);
   const connectingSlow = useLoadingTimeout(connecting && !multi, snap.focusId ?? "");
-  const single = online ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : connecting ? t("homeConnecting") : t("pairedOffline");
+  const singleNotice = resolveSingleOfflineNotice({ state: snap.state, error: snap.error, connectingSlow });
+  const single = online ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : connecting ? t("homeConnecting") : revoked ? t("homeRevokedTitle") : t("pairedOffline");
   const label = multi ? t("computersOnline", summary) : single;
   const tone = multi ? (summary.online > 0 ? "ok" : snap.computers.some((item) => item.state === "connecting") ? "muted" : "warn") : online ? "ok" : connecting ? "muted" : "warn";
   const meta = !multi && online && snap.latencyMs != null ? `${snap.latencyMs} ms` : t("homeEncrypted");
@@ -33,15 +36,23 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
       <Text numberOfLines={2} maxFontSizeMultiplier={1.4} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
         {multi ? t("tabSessions") : snap.paired?.desktop.name || t("settingsComputer")}
       </Text>
-      {!online && !multi ? (
+      {singleNotice.kind !== "none" && !multi ? (
         <View style={styles.noticeWrap}>
-          {connecting ? (
+          {singleNotice.kind === "connecting" ? (
             <StateNotice
               compact
-              kind={connectingSlow ? "error" : "loading"}
+              kind={singleNotice.slow ? "error" : "loading"}
               title={t("homeConnectingTitle")}
-              body={connectingSlow ? t("homeConnectingSlowBody") : t("homeConnectingBody")}
-              action={connectingSlow ? { label: t("stateRetry"), onPress: () => void connection.reconnect() } : undefined}
+              body={singleNotice.slow ? t("homeConnectingSlowBody") : t("homeConnectingBody")}
+              action={singleNotice.slow ? { label: t("stateRetry"), onPress: () => void connection.reconnect() } : undefined}
+            />
+          ) : singleNotice.kind === "revoked" ? (
+            <StateNotice
+              compact
+              kind="no-permission"
+              title={t("homeRevokedTitle")}
+              body={t("errNOT_PAIRED")}
+              action={{ label: t("homeRepairAction"), onPress: onScan }}
             />
           ) : (
             <StateNotice
@@ -62,7 +73,7 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
       <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
       <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
-      <SessionList palette={palette} header={header} />
+      <SessionList palette={palette} header={header} onScan={onScan} />
     </View>
   );
 }

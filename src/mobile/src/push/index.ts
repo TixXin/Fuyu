@@ -19,8 +19,8 @@ const localText: LocalText = (language, computer, item) => {
 export const pushController = createPushController({
   connection: {
     subscribe: connection.subscribe,
-    computers: () => connection.snapshot().computers.map((item) => ({ id: item.id, state: item.state, epoch: item.epoch, name: item.paired.desktop.name ?? "" })),
-    rpcFor: (id) => connection.rpcFor(id),
+    computers: () => (connection.snapshot().demo ? [] : connection.snapshot().computers).map((item) => ({ id: item.id, state: item.state, epoch: item.epoch, name: item.paired.desktop.name ?? "" })),
+    rpcFor: (id) => (connection.snapshot().demo ? null : connection.rpcFor(id)),
   },
   system: nativeSystem,
   prefs: prefsStore,

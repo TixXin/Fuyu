@@ -21,12 +21,47 @@ export type MultiHomeViewState =
   | { kind: "all-offline"; connecting: boolean }
   | { kind: "list" };
 
+export type SingleOfflineNotice =
+  | { kind: "none" }
+  | { kind: "connecting"; slow: boolean }
+  | { kind: "revoked" }
+  | { kind: "offline" };
+
+export type MultiOfflineBanner =
+  | { kind: "none" }
+  | { kind: "connecting" }
+  | { kind: "all-revoked" }
+  | { kind: "offline"; revokedCount: number };
+
 export type ComputerFooterState = "none" | "loading" | "error" | "timeout" | "outdated" | "offline" | "empty";
 
 const OUTDATED_CODES = new Set(["UNKNOWN_METHOD", "METHOD_NOT_FOUND", "NOT_DECLARED"]);
 
+export function isRevokedError(error: string | undefined | null): boolean {
+  return error === "NOT_PAIRED";
+}
+
 export function isOutdatedSessionError(code: string | undefined | null): boolean {
   return Boolean(code && OUTDATED_CODES.has(code));
+}
+
+export function resolveSingleOfflineNotice(input: {
+  state: string;
+  error: string | null;
+  connectingSlow: boolean;
+}): SingleOfflineNotice {
+  if (input.state === "online") return { kind: "none" };
+  if (input.state === "connecting") return { kind: "connecting", slow: input.connectingSlow };
+  if (isRevokedError(input.error)) return { kind: "revoked" };
+  return { kind: "offline" };
+}
+
+export function resolveMultiOfflineBanner(computers: readonly { state: string; error?: string | null }[]): MultiOfflineBanner {
+  if (!computers.length || computers.some((item) => item.state === "online")) return { kind: "none" };
+  if (computers.some((item) => item.state === "connecting")) return { kind: "connecting" };
+  const revokedCount = computers.filter((item) => isRevokedError(item.error)).length;
+  if (revokedCount === computers.length) return { kind: "all-revoked" };
+  return { kind: "offline", revokedCount };
 }
 
 export function shouldShowSessionSearch(totalCount: number, query: string): boolean {
@@ -90,10 +125,11 @@ export function resolveComputerFooterState(input: {
   sessionCount: number;
   error: string | null;
   timedOut: boolean;
+  revoked?: boolean;
 }): ComputerFooterState {
-  const { live, known, sessionCount, error, timedOut } = input;
+  const { live, known, sessionCount, error, timedOut, revoked = false } = input;
   if (sessionCount > 0) return "none";
-  if (!live) return known ? "empty" : "offline";
+  if (!live) return revoked ? "none" : known ? "empty" : "offline";
   if (isOutdatedSessionError(error)) return "outdated";
   if (error) return "error";
   if (timedOut) return "timeout";

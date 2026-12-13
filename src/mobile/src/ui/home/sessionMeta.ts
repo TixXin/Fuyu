@@ -1,4 +1,5 @@
 import type { AgentSessionEntry } from "../../core/client.ts";
+import type { TextKey } from "../../i18n/zh.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -67,4 +68,59 @@ export function resolveSessionAttention(
 ): SessionAttention {
   if (approvalsKnown) return bySession.get(sessionId) ?? NO_ATTENTION;
   return fallbackCount > 0 ? makeAttention(fallbackCount, 0) : NO_ATTENTION;
+}
+
+export type SessionRowStateKey = TextKey;
+
+export type SessionRowStateLabel =
+  | { kind: "none" }
+  | { kind: "key"; key: SessionRowStateKey }
+  | { kind: "beforeOffline"; stateKey: SessionRowStateKey }
+  | { kind: "runningFor"; minutes: number };
+
+export type SessionRowBadge =
+  | { kind: "none" }
+  | { kind: "questions"; count: number }
+  | { kind: "mixed"; count: number }
+  | { kind: "permissions"; count: number };
+
+export function resolveSessionRowLabel(input: {
+  online: boolean;
+  beforeOffline: boolean;
+  light: string;
+  lightStateKey: SessionRowStateKey | null;
+  wasBusyBeforeOffline: boolean;
+  attention: SessionAttention;
+  minutes: number | null;
+}): { state: SessionRowStateLabel; badge: SessionRowBadge } {
+  const { online, beforeOffline, light, lightStateKey, wasBusyBeforeOffline: wasBusy, attention, minutes } = input;
+  if (!online) {
+    const needsOfflineAction = light === "needs" || attention.total > 0;
+    const badge: SessionRowBadge = attention.total > 0 ? { kind: "mixed", count: attention.total } : { kind: "none" };
+    if (needsOfflineAction) {
+      return {
+        state: beforeOffline ? { kind: "beforeOffline", stateKey: "sessionsNeedsAction" } : { kind: "key", key: "sessionsNeedsAction" },
+        badge,
+      };
+    }
+    if (beforeOffline && lightStateKey && wasBusy) {
+      return { state: { kind: "beforeOffline", stateKey: lightStateKey }, badge };
+    }
+    return { state: lightStateKey ? { kind: "key", key: lightStateKey } : { kind: "none" }, badge };
+  }
+
+  const badge: SessionRowBadge =
+    attention.mode === "question"
+      ? { kind: "questions", count: attention.questions }
+      : attention.mode === "mixed"
+        ? { kind: "mixed", count: attention.total }
+        : attention.mode === "permission"
+          ? { kind: "permissions", count: attention.permissions }
+          : { kind: "none" };
+
+  if (attention.mode === "question") return { state: { kind: "key", key: "sessionsNeedsAnswer" }, badge };
+  if (attention.mode === "mixed") return { state: { kind: "key", key: "sessionsNeedsAction" }, badge };
+  if (attention.mode === "permission") return { state: { kind: "key", key: "stateNeeds" }, badge };
+  if (minutes !== null) return { state: { kind: "runningFor", minutes }, badge };
+  return { state: lightStateKey ? { kind: "key", key: lightStateKey } : { kind: "none" }, badge };
 }

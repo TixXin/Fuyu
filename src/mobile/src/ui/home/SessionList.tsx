@@ -12,7 +12,7 @@ import { Icon } from "../Icon.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { buildComputerGroups } from "./computerGroups.ts";
 import { ComputerSections } from "./ComputerSections.tsx";
-import { filterSessions, resolveMultiHomeState, resolveSingleHomeState, shouldShowSessionSearch } from "./homeState.ts";
+import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resolveSingleHomeState, shouldShowSessionSearch } from "./homeState.ts";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
@@ -52,7 +52,7 @@ function SessionSearchBar({ palette, value, onChange }: { palette: Palette; valu
   );
 }
 
-export function SessionList({ palette, header }: { palette: Palette; header?: ReactElement }) {
+export function SessionList({ palette, header, onScan }: { palette: Palette; header?: ReactElement; onScan?: () => void }) {
   const t = useText();
   const { computers } = useConnection();
   const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"]);
@@ -95,9 +95,12 @@ export function SessionList({ palette, header }: { palette: Palette; header?: Re
   const reload = () => void fleet.reload();
   const clearSearch = () => setQuery("");
 
+  const openPair = () => (onScan ? onScan() : router.push("/scan"));
+
   if (computers.length > 1) {
     const totalLoaded = computers.reduce((sum, item) => sum + (fleet.byDesktop[item.id]?.sessions?.length ?? 0), 0);
     const multiState = resolveMultiHomeState({ computers, hasAnySessions: totalLoaded > 0 });
+    const multiBanner = resolveMultiOfflineBanner(computers);
     if (multiState.kind === "all-offline") {
       return (
         <ScrollView
@@ -105,18 +108,26 @@ export function SessionList({ palette, header }: { palette: Palette; header?: Re
           refreshControl={<RefreshControl refreshing={fleet.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
         >
           {header}
-          {multiState.connecting ? (
+          {multiBanner.kind === "connecting" ? (
             <StateNotice
               kind="loading"
               title={t("multiConnectingTitle")}
               body={t("multiConnectingBody", { total: computers.length })}
               action={{ label: t("stateManageComputers"), onPress: () => router.push("/computers"), tone: "secondary" }}
             />
+          ) : multiBanner.kind === "all-revoked" ? (
+            <StateNotice
+              kind="no-permission"
+              title={t("homeRevokedTitle")}
+              body={t("errNOT_PAIRED")}
+              action={{ label: t("homeRepairAction"), onPress: openPair }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
           ) : (
             <StateNotice
               kind="offline"
               title={t("multiAllOfflineTitle")}
-              body={t("multiAllOfflineBody")}
+              body={multiBanner.kind === "offline" && multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineBody")}
               action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
               secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
             />
@@ -140,6 +151,39 @@ export function SessionList({ palette, header }: { palette: Palette; header?: Re
     const multiHeader = (
       <View>
         {header}
+        {multiBanner.kind === "connecting" ? (
+          <View style={styles.refreshNotice}>
+            <StateNotice
+              compact
+              kind="loading"
+              title={t("multiConnectingTitle")}
+              body={t("multiConnectingBody", { total: computers.length })}
+              action={{ label: t("stateManageComputers"), onPress: () => router.push("/computers"), tone: "secondary" }}
+            />
+          </View>
+        ) : multiBanner.kind === "all-revoked" ? (
+          <View style={styles.refreshNotice}>
+            <StateNotice
+              compact
+              kind="no-permission"
+              title={t("homeRevokedTitle")}
+              body={t("errNOT_PAIRED")}
+              action={{ label: t("homeRepairAction"), onPress: openPair }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
+          </View>
+        ) : multiBanner.kind === "offline" ? (
+          <View style={styles.refreshNotice}>
+            <StateNotice
+              compact
+              kind="offline"
+              title={t("multiAllOfflineTitle")}
+              body={multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineCachedBody")}
+              action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
+          </View>
+        ) : null}
         {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
       </View>
     );
@@ -149,6 +193,8 @@ export function SessionList({ palette, header }: { palette: Palette; header?: Re
         palette={palette}
         groups={searchingEmpty ? [] : groups}
         header={multiHeader}
+        hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
+        onRepair={openPair}
         emptyComponent={
           searchingEmpty ? (
             <StateNotice

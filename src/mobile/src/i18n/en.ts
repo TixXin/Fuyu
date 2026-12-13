@@ -10,6 +10,7 @@ import { launchEn } from "./launchEn.ts";
 import { auditFixEn } from "./auditFixEn.ts";
 import { sessionPolishEn } from "./sessionPolishEn.ts";
 import { voiceEn } from "./voiceEn.ts";
+import { demoEn } from "./demoEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -357,4 +358,5 @@ export const en: Record<TextKey, string> = {
   ...sessionPolishEn,
   ...voiceEn,
   ...pushEn,
+  ...demoEn,
 };

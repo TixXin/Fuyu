@@ -9,7 +9,7 @@ import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useAgo } from "../useAgo.ts";
 import { wasBusyBeforeOffline } from "./computerGroups.ts";
 import { RowApproval } from "./RowApproval.tsx";
-import { replyLine, runningMinutes, type SessionAttention } from "./sessionMeta.ts";
+import { replyLine, resolveSessionRowLabel, runningMinutes, type SessionAttention } from "./sessionMeta.ts";
 
 export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number };
 
@@ -38,26 +38,33 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
   const ago = useAgo();
   const place = [providerName(item.provider), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const title = item.title?.trim() || t("sessionsUntitled");
-  const light = attention.mode === "question" ? "yourTurn" : attention.total > 0 ? "needs" : item.light;
+  const light = online && attention.mode === "question" ? "yourTurn" : attention.total > 0 ? "needs" : item.light;
   const state = lightKey(light);
-  const minutes = attention.total > 0 || (!online && beforeOffline) ? null : runningMinutes({ light, turnStartedAt: item.turnStartedAt }, now);
-  const earlier = !online && beforeOffline && state && wasBusyBeforeOffline(light) ? t("sessionsBeforeOffline", { state: t(state) }) : null;
-  const attentionStateText =
-    attention.mode === "question"
-      ? t("sessionsNeedsAnswer")
-      : attention.mode === "mixed"
-        ? t("sessionsNeedsAction")
-        : attention.mode === "permission"
-          ? t("stateNeeds")
+  const minutes = !online || attention.total > 0 ? null : runningMinutes({ light, turnStartedAt: item.turnStartedAt }, now);
+  const resolved = resolveSessionRowLabel({
+    online,
+    beforeOffline: Boolean(beforeOffline),
+    light,
+    lightStateKey: state,
+    wasBusyBeforeOffline: wasBusyBeforeOffline(light),
+    attention,
+    minutes,
+  });
+  const stateText =
+    resolved.state.kind === "beforeOffline"
+      ? t("sessionsBeforeOffline", { state: t(resolved.state.stateKey) })
+      : resolved.state.kind === "runningFor"
+        ? t("sessionsRunningFor", { n: resolved.state.minutes })
+        : resolved.state.kind === "key"
+          ? t(resolved.state.key)
           : null;
-  const stateText = earlier ?? attentionStateText ?? (minutes === null ? (state ? t(state) : null) : t("sessionsRunningFor", { n: minutes }));
   const badgeText =
-    attention.mode === "question"
-      ? t("sessionsQuestions", { count: attention.questions })
-      : attention.mode === "mixed"
-        ? t("sessionsPendingMixed", { count: attention.total })
-        : attention.mode === "permission"
-          ? t("sessionsPending", { count: attention.permissions })
+    resolved.badge.kind === "questions"
+      ? t("sessionsQuestions", { count: resolved.badge.count })
+      : resolved.badge.kind === "mixed"
+        ? t("sessionsPendingMixed", { count: resolved.badge.count })
+        : resolved.badge.kind === "permissions"
+          ? t("sessionsPending", { count: resolved.badge.count })
           : null;
   const reply = replyLine(item);
   const open = () => router.push({ pathname: "/session", params: { desktopId, provider: item.provider, sessionId: item.sessionId, title, light } });

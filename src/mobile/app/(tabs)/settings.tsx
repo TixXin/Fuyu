@@ -2,8 +2,9 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { connection } from "../../src/core/connection.ts";
 import { linkKey, useConnection } from "../../src/core/useConnection.ts";
-import { useText } from "../../src/i18n/useText.ts";
+import { useLang, useText } from "../../src/i18n/useText.ts";
 import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Icon } from "../../src/ui/Icon.tsx";
@@ -18,16 +19,29 @@ import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
 export default function SettingsScreen() {
   const palette = useTheme();
   const t = useText();
+  const lang = useLang();
   const snap = useConnection();
   const [licensesOpen, setLicensesOpen] = useState(false);
   const paired = snap.paired;
   const removing = Boolean(paired && snap.forgettingIds.includes(paired.desktop.id));
   const statusOf = (item: { state: string; link: string | null }) =>
-    item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
+    snap.demo ? t("demoStatusPill") : item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
 
   const openLink = (url: string) => {
     void Linking.openURL(url).catch(() => Alert.alert(t("settingsOpenFailed")));
   };
+
+  const enterDemo = () => {
+    connection.enterDemo(lang);
+    router.replace("/");
+  };
+
+  const exitDemo = () => {
+    connection.exitDemo();
+    router.replace("/");
+  };
+
+  const demoBlocked = () => Alert.alert(t("demoModeTitle"), t("demoNotAvailable"));
 
   const forget = () => {
     if (!paired) return;
@@ -68,25 +82,25 @@ export default function SettingsScreen() {
                 <Text style={[styles.value, { color: palette.textMuted }]}>{snap.deviceName ?? "-"}</Text>
               </View>
               <View style={[styles.divider, { backgroundColor: palette.border }]} />
-              <Pressable accessibilityRole="button" accessibilityLabel={t("computersManage")} onPress={() => router.push("/computers")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("computersManage")} onPress={() => (snap.demo ? demoBlocked() : router.push("/computers"))} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
                 <Text style={[styles.label, { color: palette.text }]}>{t("computersManage")}</Text>
                 <Icon name="right" size={16} color={palette.subtle} />
               </Pressable>
               {Platform.OS !== "web" ? (
                 <>
                   <View style={[styles.divider, { backgroundColor: palette.border }]} />
-                  <Pressable accessibilityRole="button" accessibilityLabel={t("pushTitle")} onPress={() => router.push("/notifications")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t("pushTitle")} onPress={() => (snap.demo ? demoBlocked() : router.push("/notifications"))} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
                     <View style={styles.entryMain}>
                       <Text style={[styles.label, { color: palette.text }]}>{t("pushTitle")}</Text>
                       <Text numberOfLines={2} style={{ color: palette.textMuted, fontSize: font.caption }}>
-                        {t("pushEntryHint")}
+                        {snap.demo ? t("demoNotAvailable") : t("pushEntryHint")}
                       </Text>
                     </View>
                     <Icon name="right" size={16} color={palette.subtle} />
                   </Pressable>
                 </>
               ) : null}
-              {snap.computers.length === 1 ? (
+              {!snap.demo && snap.computers.length === 1 ? (
                 <>
                   <View style={[styles.divider, { backgroundColor: palette.border }]} />
                   <Pressable accessibilityRole="button" accessibilityLabel={removing ? t("unpairing") : t("settingsForget")} accessibilityState={{ disabled: removing, busy: removing }} disabled={removing} onPress={forget} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
@@ -101,8 +115,33 @@ export default function SettingsScreen() {
             </View>
           )}
         </View>
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("demoModeTitle")}</Text>
+        <View style={card}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={snap.demo ? t("demoModeExit") : t("demoModeEnter")}
+            onPress={snap.demo ? exitDemo : enterDemo}
+            style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}
+          >
+            <View style={styles.entryMain}>
+              <Text style={[styles.label, { color: snap.demo ? palette.danger : palette.text }]}>{snap.demo ? t("demoModeExit") : t("demoModeEnter")}</Text>
+              <Text numberOfLines={2} style={{ color: palette.textMuted, fontSize: font.caption }}>
+                {snap.demo ? t("demoModeActiveHint") : t("demoModeEnterHint")}
+              </Text>
+            </View>
+            <Icon name="right" size={16} color={palette.subtle} />
+          </Pressable>
+        </View>
         <Text style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
-        <LinkModeCard />
+        {snap.demo ? (
+          <View style={card}>
+            <View style={styles.infoRow}>
+              <Text style={[styles.label, { color: palette.textMuted }]}>{t("demoNotAvailable")}</Text>
+            </View>
+          </View>
+        ) : (
+          <LinkModeCard />
+        )}
         <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
         <JellyLookCard />
         <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>

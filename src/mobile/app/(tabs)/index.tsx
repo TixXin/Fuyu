@@ -1,10 +1,10 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
 import { discoverySupported, useFoundDesktops } from "../../src/core/discovery.ts";
 import { errorKey, linkKey, useConnection } from "../../src/core/useConnection.ts";
-import { useText } from "../../src/i18n/useText.ts";
+import { useLang, useText } from "../../src/i18n/useText.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { EmptyHome, type FoundComputer } from "../../src/ui/home/EmptyHome.tsx";
 import { PairedHome } from "../../src/ui/home/PairedHome.tsx";
@@ -17,13 +17,14 @@ function hostOf(url: string | undefined): string {
 
 export default function SessionsScreen() {
   const t = useText();
+  const lang = useLang();
   const palette = useTheme();
   const snap = useConnection();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const busy = snap.pairing && !snap.paired;
   const problem = errorKey(snap.error);
-  const found = useFoundDesktops(snap.loaded && !snap.paired);
+  const found = useFoundDesktops(snap.loaded && !snap.paired && !snap.demo);
   const target = found[0];
 
   useEffect(() => {
@@ -31,6 +32,19 @@ export default function SessionsScreen() {
   }, [pasteOpen, snap.paired]);
 
   const scan = () => {
+    if (snap.demo) {
+      Alert.alert(t("demoModeTitle"), t("demoNotAvailable"), [
+        { text: t("stepsDone"), style: "cancel" },
+        {
+          text: t("demoExit"),
+          onPress: () => {
+            connection.exitDemo();
+            router.replace("/");
+          },
+        },
+      ]);
+      return;
+    }
     connection.clearError();
     router.push("/scan");
   };
@@ -109,6 +123,7 @@ export default function SessionsScreen() {
         onStart={() => void connection.finishOnboarding()}
         onNamePhone={() => setRenameOpen(true)}
         onSettings={settings}
+        onTryDemo={() => connection.enterDemo(lang)}
       />
       {sheets}
     </>

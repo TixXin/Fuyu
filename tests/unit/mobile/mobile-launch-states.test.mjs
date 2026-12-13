@@ -4,14 +4,17 @@ import { resolveApprovalsState } from "../../../src/mobile/src/ui/approvals/appr
 import { isSurfacesUnsupported, readDesktopAbout, resolveComputerViewState } from "../../../src/mobile/src/ui/computer/computerState.ts";
 import {
   filterSessions,
+  isRevokedError,
   matchesSessionQuery,
   resolveComputerFooterState,
   resolveMultiHomeState,
+  resolveMultiOfflineBanner,
   resolveSingleHomeState,
+  resolveSingleOfflineNotice,
   SESSION_SEARCH_THRESHOLD,
   shouldShowSessionSearch,
 } from "../../../src/mobile/src/ui/home/homeState.ts";
-import { attentionBySession, resolveSessionAttention } from "../../../src/mobile/src/ui/home/sessionMeta.ts";
+import { attentionBySession, NO_ATTENTION, resolveSessionAttention, resolveSessionRowLabel } from "../../../src/mobile/src/ui/home/sessionMeta.ts";
 
 test("approvals never show empty when offline, failing, timed out, or outdated", () => {
   const singleOnline = [{ id: "d1", state: "online" }];
@@ -105,6 +108,74 @@ test("home single and multi states surface errors, timeouts, outdated bridges, e
   assert.equal(resolveComputerFooterState({ live: false, known: false, sessionCount: 0, error: null, timedOut: false }), "offline");
   assert.equal(resolveComputerFooterState({ live: true, known: true, sessionCount: 0, error: null, timedOut: false }), "empty");
   assert.equal(resolveComputerFooterState({ live: true, known: true, sessionCount: 2, error: null, timedOut: false }), "none");
+  assert.equal(resolveComputerFooterState({ live: false, known: false, sessionCount: 0, error: null, timedOut: false, revoked: true }), "none");
+});
+
+test("offline session rows show generic needs-action instead of permission-only approval label (L-47)", () => {
+  assert.deepEqual(
+    resolveSessionRowLabel({
+      online: false,
+      beforeOffline: true,
+      light: "needs",
+      lightStateKey: "stateNeeds",
+      wasBusyBeforeOffline: true,
+      attention: NO_ATTENTION,
+      minutes: null,
+    }),
+    { state: { kind: "beforeOffline", stateKey: "sessionsNeedsAction" }, badge: { kind: "none" } },
+  );
+  assert.deepEqual(
+    resolveSessionRowLabel({
+      online: false,
+      beforeOffline: false,
+      light: "needs",
+      lightStateKey: "stateNeeds",
+      wasBusyBeforeOffline: true,
+      attention: NO_ATTENTION,
+      minutes: null,
+    }),
+    { state: { kind: "key", key: "sessionsNeedsAction" }, badge: { kind: "none" } },
+  );
+  assert.deepEqual(
+    resolveSessionRowLabel({
+      online: false,
+      beforeOffline: false,
+      light: "needs",
+      lightStateKey: "stateNeeds",
+      wasBusyBeforeOffline: true,
+      attention: { total: 2, permissions: 2, questions: 0, mode: "permission" },
+      minutes: null,
+    }),
+    { state: { kind: "key", key: "sessionsNeedsAction" }, badge: { kind: "mixed", count: 2 } },
+  );
+  assert.deepEqual(
+    resolveSessionRowLabel({
+      online: true,
+      beforeOffline: false,
+      light: "yourTurn",
+      lightStateKey: "stateYourTurn",
+      wasBusyBeforeOffline: true,
+      attention: { total: 1, permissions: 0, questions: 1, mode: "question" },
+      minutes: null,
+    }),
+    { state: { kind: "key", key: "sessionsNeedsAnswer" }, badge: { kind: "questions", count: 1 } },
+  );
+});
+
+test("revoked pairing and all-offline multi-computer banners resolve distinctly (L-48, L-49)", () => {
+  assert.equal(isRevokedError("NOT_PAIRED"), true);
+  assert.equal(isRevokedError("NO_LINK"), false);
+
+  assert.deepEqual(resolveSingleOfflineNotice({ state: "online", error: null, connectingSlow: false }), { kind: "none" });
+  assert.deepEqual(resolveSingleOfflineNotice({ state: "connecting", error: null, connectingSlow: true }), { kind: "connecting", slow: true });
+  assert.deepEqual(resolveSingleOfflineNotice({ state: "offline", error: "NOT_PAIRED", connectingSlow: false }), { kind: "revoked" });
+  assert.deepEqual(resolveSingleOfflineNotice({ state: "offline", error: "NO_LINK", connectingSlow: false }), { kind: "offline" });
+
+  assert.deepEqual(resolveMultiOfflineBanner([{ state: "online", error: null }, { state: "offline", error: "NOT_PAIRED" }]), { kind: "none" });
+  assert.deepEqual(resolveMultiOfflineBanner([{ state: "connecting", error: null }, { state: "offline", error: null }]), { kind: "connecting" });
+  assert.deepEqual(resolveMultiOfflineBanner([{ state: "offline", error: "NOT_PAIRED" }, { state: "offline", error: "NOT_PAIRED" }]), { kind: "all-revoked" });
+  assert.deepEqual(resolveMultiOfflineBanner([{ state: "offline", error: "NOT_PAIRED" }, { state: "offline", error: "NO_LINK" }]), { kind: "offline", revokedCount: 1 });
+  assert.deepEqual(resolveMultiOfflineBanner([{ state: "offline", error: null }, { state: "offline", error: null }]), { kind: "offline", revokedCount: 0 });
 });
 
 test("session search appears above threshold and matches title, project folder, and agent name", () => {

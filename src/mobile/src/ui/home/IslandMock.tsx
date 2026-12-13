@@ -47,17 +47,17 @@ export function IslandMock({ palette, labels }: { palette: Palette; labels: Labe
       <View style={styles.island}>
         <View style={styles.head}>
           <Jellyfish mood="waiting" height={17} light={false} still />
-          <Text style={styles.title}>{labels.title}</Text>
+          <Text maxFontSizeMultiplier={1.15} style={styles.title}>{labels.title}</Text>
           <View style={styles.timer}>
             <View style={styles.live} />
-            <Text style={styles.timerText}>01:58</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.timerText}>01:58</Text>
           </View>
         </View>
         <View style={styles.body}>
           <FakeQr size={64} />
           <View style={styles.meta}>
-            <Text style={styles.scan}>{labels.scan}</Text>
-            <Text style={styles.valid}>{labels.valid}</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.scan}>{labels.scan}</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.valid}>{labels.valid}</Text>
           </View>
         </View>
       </View>
@@ -66,8 +66,8 @@ export function IslandMock({ palette, labels }: { palette: Palette; labels: Labe
 }
 
 const styles = StyleSheet.create({
-  wall: { borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 18, alignItems: "center" },
-  island: { width: 260, borderRadius: 20, backgroundColor: "#141416", padding: 12, gap: 10 },
+  wall: { borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 18, paddingHorizontal: 14, alignItems: "center" },
+  island: { width: "100%", maxWidth: 280, borderRadius: 20, backgroundColor: "#141416", padding: 12, gap: 10 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 },
   title: { color: "#f5f4f0", fontSize: 13, fontWeight: "700", flex: 1 },
   timer: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.08)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
