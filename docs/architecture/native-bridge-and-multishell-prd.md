@@ -289,7 +289,7 @@ flowchart LR
 | `E113.8` | M2 | 市场可热更新官方插件 `@fuyu/native-agent-adapters`（按 `Claude > Antigravity > Codex > DeepSeek > WorkBuddy > Cursor` 顺序适配输入框与 effort） | `E113.2`, `E113.7` |
 | `E113.9` | M2 | 手机 Expo App 新增「桌面视图」Tab（窗口按需截屏、点选操控、L2/L3 降级提示与急停） | `E113.6`, `E113.7`, `E113.8` |
 | `E113.10` | M2 | 经插件 MCP 通道将受控 `computer-control/v1` 工具暴露给本机 AI Agent（默认关闭、独立二次授权） | `E113.7` |
-| `E113.11`（已立项 `#2013`） | M3 | 将非 UI 全局 runner 从 `main` 窗口剥离至无头内核，设置页开放「桌面形态开关（可关闭主岛释放 WebView 内存）」 | `E121`（GPUI 阶段 0 技术验证，`#2012`）有结论后 |
+| `E113.11`（已立项 `#2013`） | M3 | 将非 UI 全局 runner 从 `main` 窗口剥离至无头内核，设置页开放「桌面形态开关（可关闭主岛释放 WebView 内存）」 | `E121`（`#2012`）已有结论，可以开工；已拆成 15 个子任务，见[分步计划](headless-kernel-plan.md) |
 
 插件上手机（2026-12-10 因群反馈 FB-107 追加，方案见 [plugins/mobile-surface.md](plugins/mobile-surface.md)）：
 

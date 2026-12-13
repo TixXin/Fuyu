@@ -5,7 +5,7 @@ last_reviewed: 2026-12-12
 
 # 浮屿 GPUI 版：完整方案
 
-> 状态：**已拍板，阶段 0 已完成，可以进入阶段 1**，见[实测报告](../investigations/performance/gpui-spike.md)。用户 2026-12-12 定用 GPUI，6 个问题全部按推荐定，见「已拍板的决定」。这份方案讲做成什么样、分几步、每步怎么算完成。任务：阶段 0 是 `E121`，阶段 1 是 `E113.11`。仓库里还没有 GPUI 代码，也没创建 `src/desktop/gpui/`。
+> 状态：**已拍板，阶段 0 已完成，可以进入阶段 1**，见[实测报告](../investigations/performance/gpui-spike.md)。用户 2026-12-12 定用 GPUI，6 个问题全部按推荐定，见「已拍板的决定」。这份方案讲做成什么样、分几步、每步怎么算完成。任务：阶段 0 是 `E121`，阶段 1 是 `E113.11` 和 `E123`，已拆成子任务，见[分步计划](headless-kernel-plan.md)。仓库里还没有 GPUI 代码，也没创建 `src/desktop/gpui/`。
 >
 > 依据：[GPUI 外壳评估](../research/platform/gpui-desktop.md)、[GPUI 和 Slint 对比](../research/platform/gpui-vs-slint.md)、[631 个灵动岛的技术栈](../research/product/dynamic-island-desktop-projects.md)，加上这次新读的两个 GPUI 岛的源码。标「估计」的数字还没有在完整的岛上核实。
 
@@ -247,9 +247,11 @@ export function TodoRing({ done, total, onAdd }) {
 
 ### 阶段 1：剥内核
 
-1. 把后台协调代码搬出岛窗口（PRD 的 M1.3，任务 `E113.11`）。
-2. 设置改由内核保存，先在 Tauri 版发布一个版本。
-3. 抽 `fuyu-base`，再抽 `fuyu-platform`，最后逐个搬功能进 `fuyu-kernel`。
+已拆成两条线、19 个子任务，做法、顺序和验收见[后台逻辑搬出岛窗口：分步计划](headless-kernel-plan.md)：
+
+1. 把后台协调代码搬出岛窗口（PRD 的 M1.3，`E113.11`）。
+2. 设置改由内核保存，先在 Tauri 版发布一个版本（`E113.11.2`）。
+3. 抽 `fuyu-base`，再抽 `fuyu-platform`，最后逐个搬功能进 `fuyu-kernel`（`E123`）。
 4. 建命令表，Tauri 命令变成一行转发。
 5. Rust 版本从 1.99.1 升到 1.100（GPUI 用的版本），单独一个提交。
 
