@@ -58,7 +58,7 @@ last_reviewed: 2026-12-08
 
 ### 平台层
 
-- 系统 API 的 `unsafe` 调用只放在平台层：不依赖 Tauri 的共享平台包 `src/desktop/tauri/crates/fuyu-platform/src/{win32,macos}/`，以及留守 Tauri 壳层的 `src/desktop/tauri/src/{win32,macos}/`（决定 M10；工作区另有 `crates/sherpa-runtime` 一处例外）。不依赖 Tauri 的错误、原子写文件、家目录解析与日志脱敏抽在 `src/desktop/tauri/crates/fuyu-base/`（禁止 `unsafe`），不依赖 Tauri 的内核命令表、事件/设置/提醒接口与已迁出领域模块（当前以待办打样）在 `src/desktop/tauri/crates/fuyu-kernel/`（禁止 `unsafe`），依赖方向为 `fuyu-platform -> fuyu-base`、`fuyu-kernel -> fuyu-base`（`tests/unit/settings/feature-boundaries.test.mjs` 守住三包不依赖 Tauri）。业务模块不直接调系统 API。
+- 系统 API 的 `unsafe` 调用只放在平台层：不依赖 Tauri 的共享平台包 `src/desktop/tauri/crates/fuyu-platform/src/{win32,macos}/`，以及留守 Tauri 壳层的 `src/desktop/tauri/src/{win32,macos}/`（决定 M10；工作区另有 `crates/sherpa-runtime` 一处例外）。不依赖 Tauri 的错误、原子写文件、家目录解析与日志脱敏抽在 `src/desktop/tauri/crates/fuyu-base/`（禁止 `unsafe`），不依赖 Tauri 的内核命令表、事件/设置/提醒出口/内置插件开关底座（`foundation`）与已迁出领域模块（待办、同步核心等）在 `src/desktop/tauri/crates/fuyu-kernel/`（禁止 `unsafe`），依赖方向为 `fuyu-platform -> fuyu-base`、`fuyu-kernel -> fuyu-base`（`tests/unit/settings/feature-boundaries.test.mjs` 守住三包不依赖 Tauri）。业务模块不直接调系统 API。
 - 两个平台都有的能力（进程树、进程启动时间、可执行文件路径、进程环境变量、程序图标、作业对象、提示音等）在 `win32/` 和 `macos/` 里用同名模块和同样的函数签名，业务代码经 `src/desktop/tauri/src/platform.rs`（重导出 `fuyu_platform::platform`）引用，不写 `cfg`。
 - 只在 Windows 上有的模块，在 `lib.rs`（或所在模块的 `mod` 声明）上用 `#[cfg_attr(not(windows), path = "…unsupported.rs")]` 换成 Mac 上的空实现：命令名、参数和其他模块用到的函数保持不变，命令返回错误码 `platform.unsupported`（`user_error::unsupported_commands!` 批量生成）或无害的默认值。Windows 上原文件一行不改。
 - 只差几处的文件在原处用 `#[cfg(windows)]` / `#[cfg(not(windows))]` 写两份函数。

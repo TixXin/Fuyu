@@ -158,9 +158,20 @@ last_reviewed: 2026-12-13
 | 依赖 | 内核接口 | Tauri 壳怎么接 | 无头测试 / 未来 GPUI |
 |---|---|---|---|
 | 事件推送 | `events::EventSink` + `Target`（`Window`、`Everywhere`、`PluginHost`、`Group { name, exclude }`） | `kernel::shell::AppEvents` 把 `Group { name: "todos", exclude }` 转给原有 `emit_filter`（只发岛、侧边翼、桌面组件并排除调用者） | `events::RecordedEvents` 直接收集事件；GPUI 按 `Target` 分发给页面模型 |
-| 设置与语言 | `settings::SettingsReader`（`text(key)`、`locale()`、`carry_over_incomplete_todos()`） | 适配器直读现有 `crate::kernel::settings()` 与 `crate::kernel::locale()`，不存双份 | 内置 `settings::MemorySettings` 直接读写内存键值与语言 |
-| 提醒出口 | `reminders::ReminderSink`（`push`、`replace_source`、`paused`） | 适配器直调 `crate::kernel::outlet` | 内置 `reminders::RecordedReminders` 记录推入与清理 |
-| 宿主钩子 | `runtime::KernelHooks`（`is_feature_enabled`、`notify_sync_change`、`play_completion_sound`、`shortcut_problem`，均有默认无害实现） | 分别接 `builtins::is_enabled`、`sync::notify_local_change`、`platform::sound::play`、`todos::shortcut::problem` | 默认全启用、空回调，不触发音频或全局快捷键 |
+| 设置与语言 | `settings::SettingsReader` + `settings::SettingsHub`（`text(key)`、`read::<T>()`、`locale()`、`on_settings`、`on_locale`） | `todos::service::init` 直连 `fuyu_kernel::settings::global_reader()` 与 `settings::try_global()`，零双份快照 | `KernelEnv::headless_with_foundation` 内置隔离 `SettingsHub`，或单测用 `settings::MemorySettings` |
+| 提醒出口 | `reminders::ReminderSink` + `outlet::OutletRunner`（实现 `ReminderSink`，按 `outlet::Desk` 分流岛横幅与系统通知） | 直连 `fuyu_kernel::outlet::global()`，`kernel::shell::Desktop` 实现 `outlet::Desk` | `KernelEnv::headless_with_foundation` 内置隔离 `OutletRunner`（可接假 `Desk`），或单测用 `reminders::RecordedReminders` |
+| 内置插件开关 | `builtins::BuiltinRegistry`（`list`、`is_enabled`、`config`、`switch`、`configure`、`register` 后台启停、`plugins.yml` 保格式读写） | 直连 `fuyu_kernel::builtins::global()`，`plugin_kernel::builtins::init` 绑定 `plugins.yml` 路径与变更广播 | 每个 `KernelEnv` 默认带独立 `BuiltinRegistry`，可绑定临时目录 `plugins.yml` |
+| 宿主钩子 | `runtime::KernelHooks`（`is_feature_enabled`、`notify_sync_change`、`notify_synced_settings`、`play_completion_sound`、`shortcut_problem`，均有默认无害实现） | 分别接 `builtins::is_enabled`、`sync::notify_local_change`、`settings_file::tell_a_window`、`platform::sound::play`、`todos::shortcut::problem` | 默认全启用、空回调，不触发音频、窗口唤醒或全局快捷键 |
+
+#### `E123.4.1` 底座怎么用（供其余批次接命令表）
+
+`E123.4.1` 已把设置文件核心、设置快照与后台设置、提醒出口与暂停、内置插件开关表及底座命令收进 `fuyu-kernel`，去掉了待办打样阶段在 `src/desktop/tauri/src/todos/service.rs` 里的 `ShellSettings` / `ShellReminders` 临时适配器。其余批次接第 3 步（`KernelEnv` + `CommandTable`）时直接复用：
+
+- **读设置、后台偏好与界面语言**：优先从注入的 `env.settings`（`Arc<dyn SettingsReader>`）调 `text(key)`、`read::<BackgroundSettings>()`（或自定义 `DeserializeOwned + Default` 类型）、`locale()`；需要监听设置或语言变化时，从 `env.settings_hub`（`Option<Arc<SettingsHub>>`）调 `on_settings` / `on_locale`。仍在过渡期的模块也可调 `fuyu_kernel::settings::global_reader()` / `fuyu_kernel::settings::try_global()`。
+- **读写 `settings.json` 与宿主镜像键**：`fuyu_kernel::settings_file` 持有跨命令统一写锁、字段级三方合并、内置插件开关镜像以及 `c077faa7e` 损坏保护（`settings.json` 缺失或损坏时拒绝 `complete = false` 的局部写入与 `settings.writeKey`，只在页面提交 `complete = true` 完整恢复快照时先把坏文件备份为 `settings.json.damaged` 并留存 `original-settings/`）。`FoundationService`（`kernel.foundation()`）已在 `CommandTable` 登记 `read_settings_file`、`keep_original_settings`、`save_settings_changes`、`settings.readKey`、`settings.writeKey`、`settings.background`。
+- **发提醒与接提醒出口**：模块只管调 `env.reminders.push(reminder)`、`env.reminders.replace_source(source, reminders)` 与 `env.reminders.paused()`。主循环在 `fuyu_kernel::outlet::OutletRunner`（命令表已登记 `push_island_reminder`、`set_notice_pause`、`get_island_reminders`、`act_on_island_reminder`），窗口在不在、全屏与系统通知展示由外壳实现 `fuyu_kernel::outlet::Desk` 注入。
+- **查内置插件开关、读配置与挂后台任务**：从 `env.builtins`（`Arc<BuiltinRegistry>`，壳层全局实例为 `fuyu_kernel::builtins::global()`）调 `is_enabled(id)`、`config(id)`、`register(plugin_id, bg_name, Arc<dyn Background>)`。命令表已登记 `get_builtin_plugins`、`set_builtin_plugin_enabled`、`set_builtin_plugin_config`，改开关会自动同步镜像回 `settings.json`。
+- **无头集成测试写法**：用 `let env = KernelEnv::headless_with_foundation(events);` 加 `let kernel = Kernel::headless(temp_dir, env)?;` 即可在零 Tauri 环境下联调设置、插件开关、提醒出口与各业务命令（示例见 `src/desktop/tauri/crates/fuyu-kernel/tests/headless_foundation.rs`）。
 
 #### 待办打样：搬哪些、留哪些
 
@@ -191,7 +202,7 @@ last_reviewed: 2026-12-13
 | `E123.4.5` 系统能力、媒体与插件内核 | `media_control`、`system_levels`、`system_widgets`、`device_events`、`bluetooth_access`、`caps_lock`、`wallpaper`、`recording`、`shell_integration`、`shortcut_capture`、`coexist`、`timer`、`voice_input`、`computer_control`、`local_api`、`plugin_kernel`、`system`（更新器除外） | 本批起 `fuyu-kernel` 按需依赖 `fuyu-platform`（仍零 Tauri）；`local_api` 改为直接分发 `CommandTable` |
 | `E123.4.6` 半拆模块（数据/服务进内核，弹窗留壳） | `clipboard_history`、`translation`、`screenshot`、`file_shelf` | 存储、索引、翻译请求、抓屏与拼接进 `fuyu-kernel`；选区/预览/弹窗窗口留各自外壳 |
 
-**留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
+**留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），`kernel/shell.rs`（`AppEvents` 调 `AppHandle::emit*`、`Desktop` 查 Tauri `main` 窗口/前台全屏并弹系统通知按钮、`toast_clicked` 与依赖 `&AppHandle` 的跨模块提醒动作分发），`settings_file.rs` 薄壳（`#[tauri::command]`、`#[host_service]` 宏登记与唤醒挂起 WebView 推送 `settings-sync-applied` 的 `tell_a_window`），`plugin_kernel/{v2_builtins.rs, v2_migration.rs}`（旧版 v2 一次性迁移）与 `plugin_kernel/builtins.rs` 薄壳，以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
 
 ### 岛窗口怎么开关（`E113.11.13` 已做）
 
