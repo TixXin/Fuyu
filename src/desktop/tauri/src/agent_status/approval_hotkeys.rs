@@ -157,7 +157,7 @@ fn pressed(id: usize) {
         return;
     };
     if let Some(app) = &state.app {
-        let _ = island::entry::open(app, island::entry::Reveal::AsIs, HOTKEY_EVENT, json!({ "action": action }));
+        let _ = island::entry::tell(app, HOTKEY_EVENT, json!({ "action": action }));
     }
 }
 

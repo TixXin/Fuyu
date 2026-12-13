@@ -140,13 +140,32 @@ impl Default for QuietHours {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentSoundEvents {
+    pub(crate) start: bool,
+    pub(crate) complete: bool,
+    pub(crate) error: bool,
+    pub(crate) approval: bool,
+    pub(crate) question: bool,
+    pub(crate) ack: bool,
+    pub(crate) compact: bool,
+    pub(crate) idle: bool,
     pub(crate) quota_low: bool,
     pub(crate) quota_reset: bool,
 }
 
 impl Default for AgentSoundEvents {
     fn default() -> Self {
-        Self { quota_low: true, quota_reset: true }
+        Self {
+            start: true,
+            complete: true,
+            error: true,
+            approval: true,
+            question: true,
+            ack: true,
+            compact: true,
+            idle: true,
+            quota_low: true,
+            quota_reset: true,
+        }
     }
 }
 
@@ -157,6 +176,7 @@ pub(crate) struct AgentSoundSettings {
     pub(crate) volume: u32,
     pub(crate) pack: String,
     pub(crate) events: AgentSoundEvents,
+    pub(crate) quiet_when_in_front: bool,
     pub(crate) quiet_hours: QuietHours,
 }
 
@@ -167,6 +187,7 @@ impl Default for AgentSoundSettings {
             volume: 70,
             pack: "builtin".to_owned(),
             events: AgentSoundEvents::default(),
+            quiet_when_in_front: false,
             quiet_hours: QuietHours::default(),
         }
     }
@@ -224,6 +245,7 @@ impl AgentSoundSettings {
             .and_then(Value::as_str)
             .filter(|id| valid_pack_id(id))
             .map_or_else(|| fallback.pack.clone(), str::to_owned);
+        let event = |key: &str, unsaved: bool| events.map_or(unsaved, |m| read_bool(m, key, unsaved));
         let clock = |m: &serde_json::Map<String, Value>, key: &str, default: &str| {
             m.get(key)
                 .and_then(Value::as_str)
@@ -235,9 +257,18 @@ impl AgentSoundSettings {
             volume,
             pack,
             events: AgentSoundEvents {
-                quota_low: events.map_or(fallback.events.quota_low, |m| read_bool(m, "quotaLow", fallback.events.quota_low)),
-                quota_reset: events.map_or(fallback.events.quota_reset, |m| read_bool(m, "quotaReset", fallback.events.quota_reset)),
+                start: event("start", false),
+                complete: event("complete", true),
+                error: event("error", true),
+                approval: event("approval", true),
+                question: event("question", true),
+                ack: event("ack", false),
+                compact: event("compact", true),
+                idle: event("idle", false),
+                quota_low: event("quotaLow", true),
+                quota_reset: event("quotaReset", true),
             },
+            quiet_when_in_front: read_bool(&obj, "quietWhenInFront", true),
             quiet_hours: QuietHours {
                 enabled: quiet.map_or(fallback.quiet_hours.enabled, |m| read_bool(m, "enabled", fallback.quiet_hours.enabled)),
                 start: quiet.map_or_else(|| fallback.quiet_hours.start.clone(), |m| clock(m, "start", &fallback.quiet_hours.start)),
@@ -246,18 +277,37 @@ impl AgentSoundSettings {
         }
     }
 
+    pub(crate) fn wants(&self, event: &str) -> bool {
+        match event {
+            "start" => self.events.start,
+            "complete" => self.events.complete,
+            "error" => self.events.error,
+            "approval" => self.events.approval,
+            "question" => self.events.question,
+            "ack" => self.events.ack,
+            "compact" => self.events.compact,
+            "idle" => self.events.idle,
+            "quotaLow" => self.events.quota_low,
+            "quotaReset" => self.events.quota_reset,
+            _ => false,
+        }
+    }
+
+    pub(crate) fn audible(&self, event: &str, minute_of_day: u32) -> bool {
+        self.enabled
+            && self.volume > 0
+            && self.wants(event)
+            && !(self.quiet_hours.enabled && is_quiet_time_minutes(minute_of_day, &self.quiet_hours.start, &self.quiet_hours.end))
+    }
+
     pub(crate) fn allows(&self, event: QuotaSoundEvent, minute_of_day: u32) -> bool {
-        if !self.enabled || self.volume == 0 {
-            return false;
-        }
-        let event_on = match event {
-            QuotaSoundEvent::QuotaLow => self.events.quota_low,
-            QuotaSoundEvent::QuotaReset => self.events.quota_reset,
-        };
-        if !event_on {
-            return false;
-        }
-        !(self.quiet_hours.enabled && is_quiet_time_minutes(minute_of_day, &self.quiet_hours.start, &self.quiet_hours.end))
+        self.audible(
+            match event {
+                QuotaSoundEvent::QuotaLow => "quotaLow",
+                QuotaSoundEvent::QuotaReset => "quotaReset",
+            },
+            minute_of_day,
+        )
     }
 }
 
@@ -283,9 +333,19 @@ pub(crate) struct CcConnectPushHost {
     pub(crate) via_local: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PushRoute {
+    pub(crate) via: String,
+    pub(crate) chats: Vec<CcConnectPushChat>,
+    pub(crate) takeover: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentPushEvents {
+    pub(crate) waiting: bool,
+    pub(crate) completed: bool,
+    pub(crate) failed: bool,
     pub(crate) quota_low: bool,
     pub(crate) quota_reset: bool,
     pub(crate) official_reset: bool,
@@ -293,7 +353,7 @@ pub(crate) struct AgentPushEvents {
 
 impl Default for AgentPushEvents {
     fn default() -> Self {
-        Self { quota_low: false, quota_reset: true, official_reset: true }
+        Self { waiting: true, completed: true, failed: true, quota_low: false, quota_reset: true, official_reset: true }
     }
 }
 
@@ -427,6 +487,9 @@ impl AgentPushSettings {
             enabled: read_bool(&obj, "enabled", fallback.enabled),
             server: obj.get("server").and_then(Value::as_str).map(|s| trim_chars(s, 200)).unwrap_or_default(),
             events: AgentPushEvents {
+                waiting: events.is_none_or(|m| read_bool(m, "waiting", true)),
+                completed: events.is_none_or(|m| read_bool(m, "completed", true)),
+                failed: events.is_none_or(|m| read_bool(m, "failed", true)),
                 quota_low: events.map_or(fallback.events.quota_low, |m| read_bool(m, "quotaLow", fallback.events.quota_low)),
                 quota_reset: events.map_or(fallback.events.quota_reset, |m| read_bool(m, "quotaReset", fallback.events.quota_reset)),
                 official_reset: events.map_or(fallback.events.official_reset, |m| read_bool(m, "officialReset", fallback.events.official_reset)),
@@ -436,6 +499,14 @@ impl AgentPushSettings {
             muted_hosts,
             cc_connect: normalize_hosts(obj.get("ccConnect")),
         }
+    }
+
+    pub(crate) fn route(&self, host: &str) -> PushRoute {
+        let own = self.cc_connect.get(host);
+        let via_local = !host.is_empty() && own.is_none_or(|entry| entry.via_local);
+        let via = if via_local { "" } else { host };
+        let chats = self.cc_connect.get(via).map(|entry| entry.chats.clone()).unwrap_or_default();
+        PushRoute { via: via.to_owned(), chats, takeover: !via_local }
     }
 
     pub(crate) fn notice_cc_targets(&self) -> Vec<(String, CcConnectPushChat)> {

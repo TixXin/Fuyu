@@ -3,14 +3,9 @@ import type { AgentSessionSummary } from "./api";
 import { sessionKey } from "./unseen";
 import { useAgentApprovals } from "./approvals/useAgentApprovals";
 import { useAgentApprovalSettings } from "./approvals/useAgentApprovalSettings";
-import { alertKindsOf, useAgentAlerts } from "./useAgentAlerts";
+import { useAgentAlerts } from "./useAgentAlerts";
 import { useAgentTestNotice } from "./useAgentTestNotice";
-import { useAgentSounds } from "./sounds/useAgentSounds";
-import { useAgentPush } from "./push/useAgentPush";
-import { reminderSound } from "./sounds/events";
-import { playAgentSound } from "./sounds/player";
 import { useAgentSoundSettings } from "./sounds/useAgentSoundSettings";
-import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { IslandHost } from "../plugin-kernel/islandHost";
 import { useIslandHovered } from "../plugin-kernel/useHoverHold";
@@ -76,18 +71,10 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
     }
   }, [waiting, isOpenOnAgents, collapseIsland]);
 
-  useAgentSounds(sessions, enabled, unseen);
-  const { paused } = useNoticePause();
-  useAgentPush(sessions, settings.agentStatusEnabled && !paused, unseen);
   const isHovered = useIslandHovered(host);
   const [soundSettings] = useAgentSoundSettings();
-  const remind = (reminded: AgentSessionSummary[]) => {
-    const event = reminderSound(reminded[reminded.length - 1]);
-    if (soundSettings.enabled && soundSettings.events[event]) playAgentSound(event, soundSettings);
-  };
   const { alerted: rawAlerted, stack: alertedStack, recent: recentNotices, recallRecent, dismissRecent, clearRecent, pin, showTest, dismissTest } = useAgentAlerts({
     sessions,
-    kinds: alertKindsOf(settings),
     dwell: {
       completedMs: settings.agentAlertSeconds * 1000,
       yourTurnMs: settings.agentNoticeYourTurnSeconds * 1000,
@@ -104,8 +91,6 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
     onClose: () => {
       if (!waitingRef.current) collapseIsland();
     },
-    remindAfterMs: settings.agentRemindSeconds * 1000,
-    onRemind: remind,
     looked: (session) => !unseen.has(sessionKey(session)),
     isHovered,
   });

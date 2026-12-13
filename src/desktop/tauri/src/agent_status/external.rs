@@ -4,6 +4,7 @@ use std::sync::{Mutex, PoisonError};
 
 use super::harness;
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
+use super::sessions::AgentSessionSummary;
 use super::snapshot::current_unix_millis;
 
 const MAX_SOURCES: usize = 16;
@@ -177,10 +178,49 @@ pub(super) fn current() -> Vec<ExternalAgentStatus> {
         .collect()
 }
 
+pub(super) fn remote_sessions() -> Vec<AgentSessionSummary> {
+    current().into_iter().filter_map(remote_session).collect()
+}
+
+fn remote_session(report: ExternalAgentStatus) -> Option<AgentSessionSummary> {
+    let host = report.host.filter(|host| !host.is_empty())?;
+    let provider = harness::remote_ids().into_iter().find(|id| report.agent.as_deref() == Some(id))?;
+    let phase = ["running", "waiting", "completed", "failed", "stale"].into_iter().find(|phase| *phase == report.phase)?;
+    Some(AgentSessionSummary {
+        provider,
+        session_id: report.id,
+        cwd: report.cwd,
+        title: report.title,
+        title_source: None,
+        model: None,
+        effort: None,
+        phase,
+        last_message: None,
+        reply_marker: None,
+        reply_asks: false,
+        updated_at: report.updated_at,
+        host: None,
+        turn_started_at: None,
+        last_prompt: None,
+        current_tool: None,
+        permission_mode: None,
+        subagents: 0,
+        background_tasks: 0,
+        compacting: false,
+        todos: None,
+        closed: false,
+        remote_host: Some(host),
+        context_tokens: None,
+        context_percent: None,
+        parent_id: None,
+    })
+}
+
 pub(crate) fn report_external_status(owner: &str, default_name: &str, params: &Value) -> Result<Value, (u16, String)> {
     let parsed = parse_report(params).map_err(|message| (400, message))?;
     let status = report(owner, default_name, parsed).map_err(|message| (429, message))?;
     super::host::notify_changed();
+    super::notices::wake();
     serde_json::to_value(status).map_err(|error| (500, error.to_string()))
 }
 

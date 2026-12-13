@@ -1,5 +1,4 @@
 import type { AgentSessionSummary, ReplyMarker } from "./api";
-import type { IslandSettings } from "../../lib/settings/types";
 import { sessionKey } from "./unseen.ts";
 import { isQuestionTool, rememberedPhase, replyEnding } from "./sessionLight.ts";
 import type { AgentAlertStarted } from "./agentSettings";
@@ -63,22 +62,6 @@ export function waitingAllowed(
 ): boolean {
   const allowed = waitingCategory(session) === "question" ? kinds.question : kinds.approval;
   return allowed ?? kinds.waiting;
-}
-
-export function alertKindsOf(
-  settings: Pick<IslandSettings, "agentAlertStarted" | "agentAlertCompleted" | "agentAlertFailed" | "agentAlertWaiting"> &
-    Partial<Pick<IslandSettings, "agentAlertApproval" | "agentAlertQuestion">>,
-): AgentAlertKinds {
-  const approval = settings.agentAlertApproval ?? settings.agentAlertWaiting;
-  const question = settings.agentAlertQuestion ?? settings.agentAlertWaiting;
-  return {
-    started: settings.agentAlertStarted,
-    completed: settings.agentAlertCompleted,
-    failed: settings.agentAlertFailed,
-    waiting: approval || question,
-    approval,
-    question,
-  };
 }
 
 export function alertKind(before: Phase | undefined, after: Phase, marker: ReplyMarker | null = null): AgentAlertKind | null {

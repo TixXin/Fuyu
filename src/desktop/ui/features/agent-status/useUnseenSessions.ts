@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
-import { agentSessionsInFront, type AgentSessionSummary } from "./api";
-import { clearlyInFront, frontQuery } from "./frontSessions";
-import { isUnseen, loadSeenTurns, markSeen, saveSeen, sessionKey, type SeenTurns } from "./unseen";
-
-const IN_FRONT_CHECK_MS = 2000;
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AgentSessionSummary } from "./api";
+import { adoptAgentSeenTurns, listenAgentSeenTurns, markAgentSessionSeen } from "./attention/api";
+import { isUnseen, loadSeenTurns, markSeen, readSeenTurns, saveSeen, sessionKey, turnOf, type SeenTurns } from "./unseen";
 
 export type UnseenSessions = {
   keys: ReadonlySet<string>;
@@ -13,37 +10,34 @@ export type UnseenSessions = {
 
 export function useUnseenSessions(sessions: AgentSessionSummary[], enabled: boolean): UnseenSessions {
   const [turns, setTurns] = useState<SeenTurns>(loadSeenTurns);
-  const sessionsRef = useRef(sessions);
-  useLayoutEffect(() => {
-    sessionsRef.current = sessions;
-  });
+  const earlier = useRef(turns.seen);
   useEffect(() => saveSeen(turns.seen), [turns.seen]);
-  const unseen = useMemo(
-    () => (enabled ? sessions.filter((session) => isUnseen(session, turns)) : []),
-    [enabled, sessions, turns],
-  );
 
   useEffect(() => {
-    if (unseen.length === 0) return;
     let cancelled = false;
-    const check = async () => {
-      try {
-        const inFront = new Set(clearlyInFront(await agentSessionsInFront(frontQuery(unseen, sessionsRef.current)), unseen));
-        const seen = unseen.filter((session) => inFront.has(session.sessionId));
-        if (!cancelled && seen.length > 0) setTurns((current) => markSeen(current, seen));
-      } catch (error) {
-        console.error("Failed to check which agent windows are in front", error);
-      }
+    let stop: (() => void) | undefined;
+    const take = (value: unknown) => {
+      const next = readSeenTurns(value);
+      if (next && !cancelled) setTurns(next);
     };
-    void check();
-    const stop = visibilityInterval(() => void check(), IN_FRONT_CHECK_MS);
+    void listenAgentSeenTurns(take)
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .then(() => adoptAgentSeenTurns(earlier.current))
+      .then(take)
+      .catch((error: unknown) => console.error("Failed to read which agent sessions were looked at", error));
     return () => {
       cancelled = true;
-      stop();
+      stop?.();
     };
-  }, [unseen]);
+  }, []);
 
-  const keys = useMemo(() => new Set(unseen.map(sessionKey)), [unseen]);
-  const markSessionSeen = useCallback((session: AgentSessionSummary) => setTurns((current) => markSeen(current, [session])), []);
+  const keys = useMemo(
+    () => new Set(enabled ? sessions.filter((session) => isUnseen(session, turns)).map(sessionKey) : []),
+    [enabled, sessions, turns],
+  );
+  const markSessionSeen = useCallback((session: AgentSessionSummary) => {
+    setTurns((current) => markSeen(current, [session]));
+    void Promise.resolve(markAgentSessionSeen(sessionKey(session), turnOf(session))).catch((error: unknown) => console.error("Failed to remember a looked-at agent session", error));
+  }, []);
   return useMemo(() => ({ keys, markSeen: markSessionSeen }), [keys, markSessionSeen]);
 }

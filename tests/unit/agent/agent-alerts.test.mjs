@@ -168,7 +168,6 @@ test("a turn finished between looks keeps its ending marker", () => {
 
 test("reminders: once per wait, after the delay, for sessions still waiting on the user", async () => {
   const { isWaitingOnUser, takeDueReminders } = await import("../../../src/desktop/ui/features/agent-status/alerts.ts");
-  const { reminderSound } = await import("../../../src/desktop/ui/features/agent-status/sounds/events.ts");
   assert.equal(isWaitingOnUser(session("a", "waiting")), true);
   assert.equal(isWaitingOnUser({ ...session("a", "completed"), replyMarker: "yourTurn" }), true);
   assert.equal(isWaitingOnUser({ ...session("a", "completed"), replyMarker: "done" }), false);
@@ -188,15 +187,10 @@ test("reminders: once per wait, after the delay, for sessions still waiting on t
   const looked = (one) => one.sessionId === "w";
   takeDueReminders(fresh, [session("w", "waiting"), session("v", "waiting")], 0, 60_000, looked);
   assert.deepEqual(ids(takeDueReminders(fresh, [session("w", "waiting"), session("v", "waiting")], 61_000, 60_000, looked)), ["v"]);
-
-  assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "AskUserQuestion", detail: null } }), "question");
-  assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "ask_question", detail: "Which port?" } }), "question");
-  assert.equal(reminderSound({ ...session("a", "completed"), replyMarker: "yourTurn" }), "question");
-  assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "Bash", detail: "ls" } }), "approval");
 });
 
 test("approval and question auto-expand switches filter waiting alerts independently and migrate legacy agentAlertWaiting", async () => {
-  const { alertKindsOf, waitingAllowed, waitingCategory } = await import("../../../src/desktop/ui/features/agent-status/alerts.ts");
+  const { waitingAllowed, waitingCategory } = await import("../../../src/desktop/ui/features/agent-status/alerts.ts");
   const { normalizeAgentSettings } = await import("../../../src/desktop/ui/lib/settings/agentSettings.ts");
 
   const approvalSession = { ...session("perm", "waiting"), currentTool: { name: "Bash", detail: "npm test" } };
@@ -210,14 +204,7 @@ test("approval and question auto-expand switches filter waiting alerts independe
   const before = [session("perm", "running"), session("ask", "running"), session("turn", "running")];
   const after = [approvalSession, questionToolSession, yourTurnSession];
 
-  const approvalOnly = alertKindsOf({
-    agentAlertStarted: "off",
-    agentAlertCompleted: true,
-    agentAlertFailed: true,
-    agentAlertWaiting: true,
-    agentAlertApproval: true,
-    agentAlertQuestion: false,
-  });
+  const approvalOnly = { ...ALL, approval: true, question: false };
   assert.deepEqual(
     detectAlerts(phasesOf(before), after, approvalOnly).map(({ session: s }) => s.sessionId),
     ["perm"],
@@ -226,14 +213,7 @@ test("approval and question auto-expand switches filter waiting alerts independe
   assert.equal(waitingAllowed(questionToolSession, approvalOnly), false);
   assert.equal(waitingAllowed(yourTurnSession, approvalOnly), false);
 
-  const questionOnly = alertKindsOf({
-    agentAlertStarted: "off",
-    agentAlertCompleted: true,
-    agentAlertFailed: true,
-    agentAlertWaiting: true,
-    agentAlertApproval: false,
-    agentAlertQuestion: true,
-  });
+  const questionOnly = { ...ALL, approval: false, question: true };
   assert.deepEqual(
     detectAlerts(phasesOf(before), after, questionOnly).map(({ session: s }) => s.sessionId),
     ["ask", "turn"],

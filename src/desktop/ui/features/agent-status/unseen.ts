@@ -11,7 +11,7 @@ export function sessionKey(session: Pick<AgentSessionSummary, "provider" | "sess
   return `${session.provider}:${session.sessionId}`;
 }
 
-function turnOf(session: AgentSessionSummary) {
+export function turnOf(session: AgentSessionSummary) {
   return session.phase === "waiting" ? session.updatedAt : session.turnStartedAt ?? session.updatedAt;
 }
 
@@ -44,6 +44,11 @@ export function loadSeenTurns(): SeenTurns {
 
 export function saveSeen(seen: Record<string, number>) {
   writeJson(SEEN_TURNS_STORAGE_KEY, normalizeSeen(seen));
+}
+
+export function readSeenTurns(value: unknown): SeenTurns | null {
+  const raw = value && typeof value === "object" ? (value as { since?: unknown; seen?: unknown }) : null;
+  return typeof raw?.since === "number" ? { since: raw.since, seen: normalizeSeen(raw.seen) } : null;
 }
 
 export function markSeen(turns: SeenTurns, sessions: AgentSessionSummary[]): SeenTurns {

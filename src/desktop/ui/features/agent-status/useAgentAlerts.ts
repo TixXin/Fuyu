@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
-import { detectAlerts, phasesOf, takeDueReminders, trackWaiting, waitingAllowed, type AgentAlert, type AgentAlertKinds, type SessionPhases, type WaitingReminders } from "./alerts";
-import { agentSessionsInFront, type AgentSessionSummary } from "./api";
-import { clearlyInFront, frontQuery } from "./frontSessions";
+import type { AgentAlert } from "./alerts";
+import type { AgentSessionSummary } from "./api";
+import { listenAgentAlerts } from "./attention/api";
+import { addPending, matchAlerts, type PendingAlert } from "./islandAlerts";
 import { addNotices, hoverNotices, pruneNotices, refreshHoverActivity, sameNotices, sortNotices, type AlertedNotice, type NoticeDwell, type NoticeEntry } from "./noticeDwell";
 import { recordRecentNotices, removeRecentNotice, syncRecentNotices, trimRecentNotices, type RecentNotice } from "./recentNotices";
 import { isTestSession, testNoticeBlock, testNotices, type TestNoticeOutcome } from "./testNotice";
 
-export { alertKindsOf } from "./alerts";
 export type { AlertedNotice, NoticeDwell } from "./noticeDwell";
 export type { RecentNotice } from "./recentNotices";
 
 const NOTICE_TICK_MS = 200;
-const REMIND_CHECK_MS = 5000;
 const ACTIVITY_REFRESH_MS = 1000;
 
 export type AlertedSession = AlertedNotice & {
@@ -46,7 +44,6 @@ const isRealNotice = (entry: NoticeEntry) => !isTestSession(entry.session);
 
 type AgentAlertOptions = {
   sessions: AgentSessionSummary[];
-  kinds: AgentAlertKinds;
   dwell: NoticeDwell;
   recentLimit?: number;
   canAlert: boolean;
@@ -54,24 +51,22 @@ type AgentAlertOptions = {
   isCollapsed: boolean;
   onOpen: () => void;
   onClose: () => void;
-  remindAfterMs?: number;
-  onRemind?: (sessions: AgentSessionSummary[]) => void;
   looked?: (session: AgentSessionSummary) => boolean;
   isHovered?: () => boolean;
 };
 
-export function useAgentAlerts({ sessions, kinds, dwell, recentLimit = 0, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, remindAfterMs = 0, onRemind, looked = notLooked, isHovered = notHovered }: AgentAlertOptions): AgentAlerts {
+export function useAgentAlerts({ sessions, dwell, recentLimit = 0, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, looked = notLooked, isHovered = notHovered }: AgentAlertOptions): AgentAlerts {
   const [notices, setNotices] = useState<NoticeEntry[]>(NO_NOTICES);
   const [recent, setRecent] = useState<RecentNotice[]>(NO_RECENT);
   const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
   const noticesRef = useRef<NoticeEntry[]>(NO_NOTICES);
-  const phasesRef = useRef<SessionPhases | null>(null);
+  const pendingRef = useRef<PendingAlert[]>([]);
   const openedByAlertRef = useRef(false);
   const [ticking, setTicking] = useState(false);
   const sessionsRef = useRef(sessions);
-  const latest = useRef({ dwell, recentLimit, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, onRemind, looked, isHovered });
+  const latest = useRef({ dwell, recentLimit, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, looked, isHovered });
   useLayoutEffect(() => {
-    latest.current = { dwell, recentLimit, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, onRemind, looked, isHovered };
+    latest.current = { dwell, recentLimit, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, looked, isHovered };
     sessionsRef.current = sessions;
   });
 
@@ -174,51 +169,40 @@ export function useAgentAlerts({ sessions, kinds, dwell, recentLimit = 0, canAle
     if (openedByAlertRef.current) refresh(noticesRef.current, Date.now());
   }, [sessions, refresh]);
 
-  const popUpRef = useRef((alerts: AgentAlert[], onShown?: (shown: AgentAlert[]) => void) => {
-    const targets = alerts.map((alert) => alert.session);
-    void agentSessionsInFront(frontQuery(targets, sessionsRef.current))
-      .catch((error: unknown) => {
-        console.error("Failed to check which agent windows are in front", error);
-        return [] as string[];
-      })
-      .then((front) => {
-        const inFront = clearlyInFront(front, targets);
-        const shown = alerts.filter((alert) => !inFront.includes(alert.session.sessionId));
-        const current = latest.current;
-        if (shown.length === 0 || !current.canAlert) return;
-        onShown?.(shown);
-        if (!(current.isCollapsed || openedByAlertRef.current)) return;
-        const base = openedByAlertRef.current ? noticesRef.current.filter(isRealNotice) : NO_NOTICES;
-        commit(addNotices(base, shown, current.dwell, Date.now(), current.isHovered()));
-        openedByAlertRef.current = true;
-        setTicking(true);
-        current.onOpen();
-      });
-  });
+  const popUp = useCallback((alerts: AgentAlert[]) => {
+    const current = latest.current;
+    if (!current.canAlert || !(current.isCollapsed || openedByAlertRef.current)) return;
+    const base = openedByAlertRef.current ? noticesRef.current.filter(isRealNotice) : NO_NOTICES;
+    commit(addNotices(base, alerts, current.dwell, Date.now(), current.isHovered()));
+    openedByAlertRef.current = true;
+    setTicking(true);
+    current.onOpen();
+  }, [commit]);
 
-  const { started, completed, failed, waiting, approval, question } = kinds;
-  useEffect(() => {
-    const alerts = detectAlerts(phasesRef.current, sessions, { started, completed, failed, waiting, approval, question });
-    phasesRef.current = phasesOf(sessions, phasesRef.current);
-    if (alerts.length > 0 && latest.current.canAlert) popUpRef.current(alerts);
-  }, [sessions, started, completed, failed, waiting, approval, question]);
+  const showPending = useCallback(() => {
+    if (pendingRef.current.length === 0) return;
+    const { ready, pending } = matchAlerts(pendingRef.current, sessionsRef.current, Date.now());
+    pendingRef.current = pending;
+    if (ready.length > 0) popUp(ready);
+  }, [popUp]);
 
-  const remindersRef = useRef<WaitingReminders>({ since: new Map(), reminded: new Set() });
   useEffect(() => {
-    if (remindAfterMs > 0) trackWaiting(remindersRef.current, sessions, Date.now());
-  }, [sessions, remindAfterMs]);
-  useEffect(() => {
-    if (remindAfterMs <= 0 || !waiting) return;
-    const check = () => {
-      const due = takeDueReminders(remindersRef.current, sessionsRef.current, Date.now(), remindAfterMs, latest.current.looked)
-        .filter((session) => waitingAllowed(session, { waiting, approval, question }));
-      if (due.length > 0 && latest.current.canAlert) {
-        popUpRef.current(due.map((session) => ({ kind: "waiting", session })), (shown) => latest.current.onRemind?.(shown.map((alert) => alert.session)));
-      }
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void listenAgentAlerts((alerts) => {
+      if (cancelled) return;
+      pendingRef.current = addPending(pendingRef.current, alerts, Date.now());
+      showPending();
+    })
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch((error: unknown) => console.error("Failed to listen for agent alerts", error));
+    return () => {
+      cancelled = true;
+      stop?.();
     };
-    check();
-    return visibilityInterval(check, Math.min(REMIND_CHECK_MS, Math.max(50, remindAfterMs / 4)));
-  }, [remindAfterMs, waiting, approval, question]);
+  }, [showPending]);
+
+  useEffect(showPending, [sessions, showPending]);
 
   const openAgentPage = useCallback(() => {
     stopAuto();

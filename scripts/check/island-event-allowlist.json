@@ -4,6 +4,9 @@
     "local_api/bridge.rs": "本地 API 的请求和应答：发之前用 require_island 确认过岛在，发送失败要回给调用方。"
   },
   "pushes": {
+    "agent_status/approval_hotkeys.rs": "审批快捷键只对眼前这张卡片有效，没有页面就丢掉；排队会让下一张卡片被误批。",
+    "agent_status/approval_hotkeys_macos.rs": "同 approval_hotkeys.rs。",
+    "agent_status/notices/mod.rs": "哪些会话看过了，页面启动时用 adopt_agent_seen_turns 读；新提醒走 open 排队，不会丢。",
     "agent_status/mod.rs": "跳转代理窗口失败的提示，只在岛上点了跳转后才有。",
     "app_notices/windows.rs": "岛上显示的应用通知横幅，系统通知中心里还在。",
     "caps_lock/mod.rs": "大写锁定、数字锁定和密码框提示，过时就没意义。",

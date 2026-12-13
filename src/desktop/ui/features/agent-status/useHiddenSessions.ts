@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentSessionSummary } from "./api";
+import { reportAgentHiddenSessions } from "./attention/api";
 import { forgetReturned, hideSession, isHidden, loadHiddenSessions, saveHiddenSessions, unhideSession } from "./hiddenSessions";
 import { sessionKey } from "./unseen";
 
@@ -15,7 +16,10 @@ export function useHiddenSessions(sessions: AgentSessionSummary[]) {
   const [hidden, setHidden] = useState(loadHiddenSessions);
   const [removed, setRemoved] = useState<AgentSessionSummary | null>(null);
 
-  useEffect(() => saveHiddenSessions(hidden), [hidden]);
+  useEffect(() => {
+    saveHiddenSessions(hidden);
+    void Promise.resolve(reportAgentHiddenSessions(hidden)).catch((error: unknown) => console.error("Failed to report the removed agent sessions", error));
+  }, [hidden]);
   useEffect(() => setHidden((current) => forgetReturned(current, sessions)), [sessions]);
 
   useEffect(() => {

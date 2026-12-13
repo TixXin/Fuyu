@@ -90,7 +90,7 @@ fn apply() {
         let action = wanted.action;
         let pressed = move || {
             if let Some(app) = &app {
-                let _ = island::entry::open(app, island::entry::Reveal::AsIs, HOTKEY_EVENT, json!({ "action": action }));
+                let _ = island::entry::tell(app, HOTKEY_EVENT, json!({ "action": action }));
             }
         };
         if hotkeys::register(hotkey, pressed).is_ok() {

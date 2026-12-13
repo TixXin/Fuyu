@@ -6,6 +6,7 @@ use tauri::AppHandle;
 use crate::{
     kernel::{self, outlet},
     plugin_kernel::builtins,
+    user_error::UserError,
 };
 
 use super::super::{
@@ -22,6 +23,7 @@ use super::{
 };
 
 const PUSH_GROUP: &str = "Fuyu";
+pub(crate) const CC_CONNECT_PLUGIN: &str = "cc-connect";
 const QUOTA_LOW_WAV: &[u8] = include_bytes!("../../../../ui/assets/sounds/thumb-piano/quotaLow.wav");
 const QUOTA_RESET_WAV: &[u8] = include_bytes!("../../../../ui/assets/sounds/thumb-piano/quotaReset.wav");
 
@@ -39,6 +41,24 @@ pub(super) fn play_quota_sound(sound_settings: &AgentSoundSettings, event: Quota
         QuotaSoundEvent::QuotaReset => QUOTA_RESET_WAV,
     };
     let _ = crate::platform::sound::play(wav);
+}
+
+pub(crate) async fn send_bark(settings: &AgentPushSettings, title: String, body: String) -> Result<(), UserError> {
+    crate::phone_push::send_bark_push(settings.server.clone(), title, body, PUSH_GROUP.to_owned()).await
+}
+
+pub(crate) async fn send_cc_connect(host: String, project: String, key: String, text: String) -> Result<(), UserError> {
+    let path = builtins::config(CC_CONNECT_PLUGIN)
+        .get("path")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    if host.is_empty() {
+        crate::cc_connect::local::send_cc_connect_message(path, project, key, text).await
+    } else {
+        crate::cc_connect::remote::send_cc_connect_remote_message(host, path, project, key, text).await
+    }
 }
 
 pub(super) fn dispatch_pushes(pushes: Vec<PushDispatch>, push_settings: AgentPushSettings) {
@@ -62,50 +82,18 @@ pub(super) fn dispatch_pushes(pushes: Vec<PushDispatch>, push_settings: AgentPus
             }
             match push_settings.channel {
                 AgentPushChannel::Bark => {
-                    if let Err(error) = crate::phone_push::send_bark_push(
-                        push_settings.server.clone(),
-                        notice.title,
-                        notice.body,
-                        PUSH_GROUP.to_owned(),
-                    )
-                    .await
-                    {
+                    if let Err(error) = send_bark(&push_settings, notice.title, notice.body).await {
                         eprintln!("failed to push quota notice via Bark: {error}");
                     }
                 }
                 AgentPushChannel::CcConnect => {
-                    if !builtins::is_enabled("cc-connect") {
+                    if !builtins::is_enabled(CC_CONNECT_PLUGIN) {
                         continue;
                     }
-                    let cc_path = builtins::config("cc-connect")
-                        .get("path")
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty())
-                        .map(str::to_owned);
-                    let targets = push_settings.notice_cc_targets();
-                    for (host, chat) in targets {
+                    for (host, chat) in push_settings.notice_cc_targets() {
                         let platform = chat.key.split(':').next().unwrap_or_default();
                         let text = cc_connect_notice_text(&notice.title, &notice.body, platform);
-                        let result = if host.is_empty() {
-                            crate::cc_connect::local::send_cc_connect_message(
-                                cc_path.clone(),
-                                chat.project,
-                                chat.key,
-                                text,
-                            )
-                            .await
-                        } else {
-                            crate::cc_connect::remote::send_cc_connect_remote_message(
-                                host,
-                                cc_path.clone(),
-                                chat.project,
-                                chat.key,
-                                text,
-                            )
-                            .await
-                        };
-                        if let Err(error) = result {
+                        if let Err(error) = send_cc_connect(host, chat.project, chat.key, text).await {
                             eprintln!("failed to push quota notice via cc-connect: {error}");
                         }
                     }

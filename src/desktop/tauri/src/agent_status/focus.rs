@@ -552,8 +552,8 @@ fn foreground_process_id() -> u32 {
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRef {
-    provider: String,
-    session_id: String,
+    pub(super) provider: String,
+    pub(super) session_id: String,
 }
 
 pub(super) fn session_belongs_to_orca_record(

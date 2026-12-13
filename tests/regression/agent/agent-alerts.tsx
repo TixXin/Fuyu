@@ -5,22 +5,21 @@ import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent
 import { useAgentAlerts, type AlertedNotice, type AlertedSession, type NoticeDwell, type RecentNotice } from "../../../src/desktop/ui/features/agent-status/useAgentAlerts";
 import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
-import type { AgentAlertStarted } from "../../../src/desktop/ui/features/agent-status/agentSettings";
+import { mockAgentAlerts } from "../shared/mockAgentAlerts";
 import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const DURATION_MS = 300;
 const SUMMARY = "修好了，已合入 main。完成提醒现在显示最后的回复，Markdown 符号已经去掉，卡片最多三行，高度按内容。";
-let inFront: string[] = [];
 let focused: string[] = [];
 mockIPC((command, args) => {
-  if (command === "agent_sessions_in_front") return inFront;
   if (command === "focus_agent_window") {
     focused = [...focused, String((args as { sessionId?: string }).sessionId)];
     return true;
   }
   return null;
-});
+}, { shouldMockEvents: true });
+const kernel = mockAgentAlerts({ started: "off", completed: true, failed: true, waiting: true });
 let hovering = false;
 const looked = new Set<string>();
 const TIMED: NoticeDwell = { completedMs: DURATION_MS, yourTurnMs: DURATION_MS, failedMs: DURATION_MS, hoverHold: true };
@@ -37,12 +36,10 @@ let stack: readonly AlertedNotice[] = [];
 let recent: readonly RecentNotice[] = [];
 let recallRecent: (entry: RecentNotice) => void;
 let setSessions: (sessions: AgentSessionSummary[]) => void;
+let listSessions: (sessions: AgentSessionSummary[]) => void;
 let setIsland: (island: Island) => void;
 let setCanAlert: (value: boolean) => void;
-let setStarted: (value: AgentAlertStarted) => void;
-let setRemindAfter: (ms: number) => void;
 let setDwell: (dwell: NoticeDwell) => void;
-let reminded: string[] = [];
 let opens = 0;
 let closes = 0;
 
@@ -50,19 +47,18 @@ function Harness() {
   const [sessions, changeSessions] = useState<AgentSessionSummary[]>([session("a", "running"), session("b", "running")]);
   const [state, changeIsland] = useState<Island>(island);
   const [canAlert, changeCanAlert] = useState(true);
-  const [started, changeStarted] = useState<AgentAlertStarted>("off");
-  const [remindAfterMs, changeRemindAfter] = useState(0);
   const [dwell, changeDwell] = useState(TIMED);
-  setRemindAfter = changeRemindAfter;
   setDwell = changeDwell;
-  setStarted = changeStarted;
-  setSessions = changeSessions;
+  listSessions = changeSessions;
+  setSessions = (next) => {
+    changeSessions(next);
+    void kernel.look(next);
+  };
   setIsland = changeIsland;
   setCanAlert = changeCanAlert;
   island = state;
   ({ alerted, stack, recent, recallRecent } = useAgentAlerts({
     sessions,
-    kinds: { started, completed: true, failed: true, waiting: true },
     dwell,
     recentLimit: 5,
     canAlert,
@@ -70,8 +66,6 @@ function Harness() {
     isCollapsed: state.mode === "collapsed",
     onOpen: () => { opens += 1; changeIsland({ mode: "expanded", page: "agents" }); },
     onClose: () => { closes += 1; changeIsland((current) => ({ ...current, mode: "collapsed" })); },
-    remindAfterMs,
-    onRemind: (sessions) => { reminded = [...reminded, ...sessions.map((one) => one.sessionId)]; },
     looked: (one) => looked.has(one.sessionId),
     isHovered: () => hovering,
   }));
@@ -89,8 +83,9 @@ const results = document.getElementById("results")!;
 
 try {
   await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Harness /></StrictMode>); });
+  await kernel.look([session("a", "running"), session("b", "running")]);
   await wait(50);
-  check(island.mode === "collapsed", "打开时已有的会话不弹");
+  check(island.mode === "collapsed", "内核没说有新情况时不弹");
 
   await act(async () => setSessions([session("a", "completed"), session("b", "running")]));
   await until(() => island.mode === "expanded" && island.page === "agents" && latestAlert()?.key === "claudeCode:a");
@@ -99,16 +94,14 @@ try {
   await until(() => island.mode === "collapsed");
   check(island.mode === "collapsed", "停留时间到了自动收起");
 
-  inFront = ["b"];
-  await act(async () => setSessions([session("a", "completed"), session("b", "waiting")]));
+  await act(async () => kernel.tell([{ kind: "waiting", key: "claudeCode:b", phase: "waiting" }]));
   await wait(50);
-  check(island.mode === "collapsed", "会话窗口已在前台时不弹");
-  inFront = ["a", "b"];
-  await act(async () => setSessions([session("a", "completed"), session("b", "completed")]));
+  check(island.mode === "collapsed", "提醒比会话列表先到时先等着，不弹出旧的样子");
+  await act(async () => listSessions([session("a", "completed"), session("b", "waiting")]));
   await until(() => island.mode === "expanded" && latestAlert()?.key === "claudeCode:b");
-  check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:b", "前台的终端里不止一个会话时，分不清在看哪个，照常弹出");
+  check(latestAlert()?.kind === "waiting" && opens === 2, "会话列表跟上后弹出，只弹一次");
+  await act(async () => setSessions([session("a", "completed"), session("b", "running")]));
   await until(() => island.mode === "collapsed");
-  inFront = [];
 
   await act(async () => setSessions([session("a", "running"), session("b", "running")]));
   await act(async () => setCanAlert(false));
@@ -159,60 +152,35 @@ try {
   await until(() => island.mode === "collapsed" && latestAlert() === null);
   check(island.mode === "collapsed" && latestAlert() === null, "提醒自动收起后，下次打开 Agent 页是完整列表");
 
-  await act(async () => setStarted("everyTurn"));
+  kernel.kinds.started = "everyTurn";
   await act(async () => setSessions([session("a", "running"), session("b", "running")]));
   await until(() => island.mode === "expanded" && latestAlert()?.key === "claudeCode:a");
   check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:a" && latestAlert()?.kind === "started", "会话开始新一轮时弹出，只显示这个会话");
   await until(() => island.mode === "collapsed");
   await act(async () => setSessions([session("a", "completed"), session("b", "running")]));
   await until(() => island.mode === "collapsed" && latestAlert() === null);
-  await act(async () => setStarted("newSession"));
-  await act(async () => setSessions([session("a", "running"), session("b", "running")]));
-  await wait(50);
-  check(island.mode === "collapsed", "设为只在新会话时，已有会话的新一轮不弹");
-  await act(async () => setSessions([session("a", "running"), session("b", "running"), session("n", "running")]));
-  await until(() => island.mode === "expanded" && latestAlert()?.key === "claudeCode:n");
-  check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:n" && latestAlert()?.kind === "started", "新会话开始时弹出");
-  await until(() => island.mode === "collapsed");
-
-  const REMIND_MS = 800;
   const settle = async (ms: number) => { for (let waited = 0; waited < ms; waited += 25) await wait(25); };
   const waitFor = (sessions: AgentSessionSummary[]) => act(async () => setSessions(sessions));
   const done = [session("a", "completed"), session("b", "completed")];
-  await act(async () => setStarted("off"));
-  await waitFor(done);
-  await wait(50);
-  await act(async () => setRemindAfter(REMIND_MS));
+  const stillWaiting = () => act(async () => kernel.tell([{ kind: "waiting", key: "claudeCode:w", phase: "waiting" }]));
+  kernel.kinds.started = "off";
   await waitFor([...done, session("w", "running")]);
-  await wait(50);
+  await act(async () => setIsland({ mode: "collapsed", page: "agents" }));
   let opensBefore = opens;
   await waitFor([...done, session("w", "waiting")]);
-  await wait(50);
-  check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:w" && opens === opensBefore + 1 && reminded.length === 0, "开始等你确认时先弹一次，这时还不算补提醒");
+  await until(() => island.mode === "expanded");
+  check(latestAlert()?.key === "claudeCode:w" && opens === opensBefore + 1, "开始等你确认时弹一次");
   await settle(DURATION_MS + 100);
   check(island.mode === "expanded" && latestAlert()?.key === "claudeCode:w", "等你确认不按停留时间收起，留到处理");
   await act(async () => setIsland({ mode: "collapsed", page: "agents" }));
   check(latestAlert() === null, "你自己收起岛后不再记着这条");
   opensBefore = opens;
-  await settle(REMIND_MS + 400);
-  check(reminded.join() === "w" && opens === opensBefore + 1, `过了设定时间还在等，再弹一次并通知补提醒（放提示音）（${reminded.join()}，弹出 ${opens - opensBefore} 次）`);
-  await settle(REMIND_MS + DURATION_MS + 400);
-  check(island.mode === "expanded" && reminded.length === 1 && opens === opensBefore + 1, `同一次等待只补提醒一次（${island.mode}，${reminded.join()}，弹出 ${opens - opensBefore}，收起 ${closes}，${latestAlert()?.kind}）`);
+  await stillWaiting();
+  await until(() => island.mode === "expanded");
+  check(latestAlert()?.key === "claudeCode:w" && opens === opensBefore + 1, "内核再次提醒还在等你时，再弹一次");
   await waitFor([...done, session("w", "running")]);
   await until(() => island.mode === "collapsed" && latestAlert() === null);
   check(island.mode === "collapsed" && latestAlert() === null, "处理完（不再等你确认）就收起");
-  await waitFor([...done, session("w", "waiting")]);
-  await settle(REMIND_MS + DURATION_MS + 600);
-  check(reminded.join() === "w,w", `回答后再次等待，又会补提醒一次（${reminded.join()}）`);
-  inFront = ["w"];
-  await waitFor([...done, session("w", "running")]);
-  await wait(50);
-  await waitFor([...done, session("w", "waiting")]);
-  await settle(REMIND_MS + DURATION_MS + 600);
-  check(reminded.length === 2 && island.mode === "collapsed", `会话窗口在前台时不补提醒（${reminded.join()}，${island.mode}）`);
-  inFront = [];
-  await act(async () => setRemindAfter(0));
-  await settle(DURATION_MS + 100);
 
   const ids = () => stack.map((one) => one.session.sessionId).join();
   await act(async () => setDwell({ ...TIMED, yourTurnMs: 0, failedMs: 0 }));
