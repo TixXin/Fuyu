@@ -38,6 +38,16 @@ pub struct CanvasFramePayload {
     pub work_y: f64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCursorTarget {
+    pub monitor_key: String,
+    pub logical_x: f64,
+    pub logical_y: f64,
+    pub work_width: f64,
+    pub work_height: f64,
+}
+
 fn clamp_axis(start: f64, size: f64, limit: f64) -> (f64, f64) {
     let limit = limit.max(1.0);
     let min = MIN_FRAME_LOGICAL.min(limit);
@@ -233,4 +243,48 @@ pub(crate) fn resolve_active_monitor_keys(
         }
     }
     active
+}
+
+pub(crate) fn resolve_cursor_target(
+    cursor: (f64, f64),
+    monitors: &[(String, (i32, i32, i32, i32), f64)],
+) -> Option<DesktopCursorTarget> {
+    let (cx, cy) = cursor;
+    if !cx.is_finite() || !cy.is_finite() || monitors.is_empty() {
+        return None;
+    }
+    let contains = |work: (i32, i32, i32, i32)| {
+        let left = f64::from(work.0);
+        let top = f64::from(work.1);
+        let right = left + f64::from(work.2.max(1));
+        let bottom = top + f64::from(work.3.max(1));
+        cx >= left && cx < right && cy >= top && cy < bottom
+    };
+    let dist_sq = |work: (i32, i32, i32, i32)| {
+        let left = f64::from(work.0);
+        let top = f64::from(work.1);
+        let right = left + f64::from(work.2.max(1));
+        let bottom = top + f64::from(work.3.max(1));
+        let dx = if cx < left { left - cx } else if cx > right { cx - right } else { 0.0 };
+        let dy = if cy < top { top - cy } else if cy > bottom { cy - bottom } else { 0.0 };
+        dx * dx + dy * dy
+    };
+    let (key, work, scale) = monitors
+        .iter()
+        .find(|(_, work, _)| contains(*work))
+        .or_else(|| {
+            monitors.iter().min_by(|a, b| {
+                dist_sq(a.1)
+                    .partial_cmp(&dist_sq(b.1))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        })?;
+    let factor = if scale.is_finite() && *scale > 0.0 { *scale } else { 1.0 };
+    Some(DesktopCursorTarget {
+        monitor_key: key.clone(),
+        logical_x: (cx - f64::from(work.0)) / factor,
+        logical_y: (cy - f64::from(work.1)) / factor,
+        work_width: f64::from(work.2.max(1)) / factor,
+        work_height: f64::from(work.3.max(1)) / factor,
+    })
 }

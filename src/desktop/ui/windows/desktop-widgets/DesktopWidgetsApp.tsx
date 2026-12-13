@@ -17,6 +17,8 @@ import {
   openDesktopWidgetIslandPage,
   setDesktopWidgetRects,
 } from "../../features/desktop-widgets/api";
+import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "../../features/desktop-widgets/dragCoords";
+import type { CanvasFrame } from "../../features/desktop-widgets/frame";
 import {
   addDesktopWidgetInstance,
   clampDesktopWidgetPosition,
@@ -115,6 +117,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const pendingFrameRef = useRef<CanvasFrame | null>(null);
   const sentRects = useRef<DesktopWidgetRect[]>([]);
   const closePopover = useCallback(() => setPopoverId(null), []);
 
@@ -191,18 +194,26 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     [canvasMonitorKey, desktopSlotItems, islandLibrary, locale, settings.monitorKey, viewport.height, viewport.width, visibleWidgets],
   );
   const { layout, arrange } = useDesktopArrangement(cards, viewport);
-  const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
-    useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover, arrange });
+  const handleDropToMonitor = useCallback(
+    (id: string, target: DesktopCursorTarget, grabOffset: { x: number; y: number }) => {
+      save((prev) => {
+        const item = prev.widgets.find((entry) => entry.id === id);
+        if (!item) return prev;
+        const dropped = resolveCrossMonitorDrop(target, grabOffset, item);
+        return setDesktopWidgetMonitor(prev, id, dropped.monitorKey, target.workWidth, target.workHeight, { x: dropped.x, y: dropped.y });
+      });
+    },
+    [save],
+  );
+  const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } = useDesktopCardTransform({
+    locked: settings.locked, viewport, save, onStart: closePopover, arrange, stageRef,
+    canvasMonitorKey, canCrossMonitor: monitors.length > 1, onDropToMonitor: handleDropToMonitor,
+  });
   const arrangePreview = useArrangePreview(drag, resize, arrange, viewport);
   const boundsFns = useDesktopWidgetBounds({ cards, layout, locked: settings.locked, viewport, save });
-  useStageOriginSync(stageRef, frameState);
+  useStageOriginSync(stageRef, pendingFrameRef);
   const layoutRects = useMemo(() => [...layout.values()], [layout]);
-  useCanvasFramePlanner({
-    state: frameState,
-    setState: setFrameState,
-    rects: layoutRects,
-    expanded: Boolean(drag || resize || popoverId),
-  });
+  useCanvasFramePlanner({ state: frameState, setState: setFrameState, rects: layoutRects, expanded: Boolean(drag || resize || popoverId), pendingFrameRef });
 
   const needsWallpaper = useMemo(
     () => visibleWidgets.some((item) => item.appearance?.material === "liquid-glass"),

@@ -15,8 +15,8 @@ use tauri::{
 use super::{
     geometry::{
         canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, normalize_requested_keys,
-        point_in_widget_rects, resolve_active_monitor_keys, window_label_for_slot, CanvasFrame,
-        CanvasFramePayload, WidgetRect,
+        point_in_widget_rects, resolve_active_monitor_keys, resolve_cursor_target, window_label_for_slot,
+        CanvasFrame, CanvasFramePayload, DesktopCursorTarget, WidgetRect,
     },
     DesktopMonitorInfo, DesktopWidgetsStatus,
 };
@@ -230,10 +230,68 @@ fn position_window_to_monitor(window: &WebviewWindow, monitor: &Monitor) -> Resu
     let (x, y, width, height) = screen::monitor_work_rect(monitor);
     let w = width.max(1) as u32;
     let h = height.max(1) as u32;
-    screen::set_window_position(window, PhysicalPosition::new(x, y))?;
-    screen::set_window_size(window, PhysicalSize::new(w, h))?;
+    #[cfg(windows)]
+    let applied = if let Ok(hwnd) = window.hwnd() {
+        let ok = crate::win32::window::set_bounds(hwnd, x, y, w, h);
+        if ok {
+            let drifted = screen::window_position(window)
+                .ok()
+                .zip(screen::window_size(window).ok())
+                .is_some_and(|(pos, size)| (pos.x, pos.y, size.width, size.height) != (x, y, w, h));
+            if drifted {
+                let _ = crate::win32::window::set_bounds(hwnd, x, y, w, h);
+            }
+        }
+        ok
+    } else {
+        false
+    };
+    #[cfg(not(windows))]
+    let applied = false;
+    if !applied {
+        screen::set_window_position(window, PhysicalPosition::new(x, y))?;
+        screen::set_window_size(window, PhysicalSize::new(w, h))?;
+    }
     keep_canvas_bottom(window);
     Ok((x, y, width, height))
+}
+
+fn resync_slot_after_dpi_change(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let monitor_key = state_lock()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.slots.iter().find(|slot| slot.label == label).map(|slot| slot.monitor_key.clone()));
+    let Some(monitor_key) = monitor_key else {
+        return;
+    };
+    let monitors = app.available_monitors().unwrap_or_default();
+    let Some(monitor) = monitors.iter().find(|mon| monitor_key_of(mon) == monitor_key) else {
+        return;
+    };
+    let next_work = screen::monitor_work_rect(monitor);
+    let out_of_bounds = screen::window_position(&window)
+        .ok()
+        .zip(screen::window_size(&window).ok())
+        .is_some_and(|(pos, size)| {
+            pos.x < next_work.0
+                || pos.y < next_work.1
+                || pos.x + size.width as i32 > next_work.0 + next_work.2
+                || pos.y + size.height as i32 > next_work.1 + next_work.3
+        });
+    let work = if out_of_bounds {
+        position_window_to_monitor(&window, monitor).unwrap_or(next_work)
+    } else {
+        next_work
+    };
+    if let Ok(mut guard) = state_lock().lock() {
+        if let Some(slot) = guard.slots.iter_mut().find(|slot| slot.label == label) {
+            slot.work_rect = work;
+        }
+    }
+    emit_frame(app, &window, work);
 }
 
 fn create_canvas_window(
@@ -266,11 +324,21 @@ fn create_canvas_window(
     let handle = app.clone();
     let close_label = label.to_string();
     window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            if let Some(win) = handle.get_webview_window(&close_label) {
-                let _ = win.hide();
+        match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                if let Some(win) = handle.get_webview_window(&close_label) {
+                    let _ = win.hide();
+                }
             }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let sync_handle = handle.clone();
+                let sync_label = close_label.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    resync_slot_after_dpi_change(&sync_handle, &sync_label);
+                });
+            }
+            _ => {}
         }
     });
     Ok(work)
@@ -427,6 +495,16 @@ fn slot_work(label: &str) -> Option<(i32, i32, i32, i32)> {
 
 pub(crate) fn get_frame(window: &WebviewWindow) -> Option<CanvasFramePayload> {
     current_frame(window, slot_work(window.label())?)
+}
+
+pub(crate) fn cursor_target(app: &AppHandle) -> Option<DesktopCursorTarget> {
+    let cursor = screen::cursor_position()?;
+    let monitors = app.available_monitors().ok()?;
+    let entries: Vec<(String, (i32, i32, i32, i32), f64)> = monitors
+        .iter()
+        .map(|monitor| (monitor_key_of(monitor), screen::monitor_work_rect(monitor), screen::monitor_scale(monitor)))
+        .collect();
+    resolve_cursor_target(cursor, &entries)
 }
 
 pub(crate) fn set_frame(window: &WebviewWindow, frame: CanvasFrame) -> Result<Option<CanvasFramePayload>, String> {

@@ -1,5 +1,10 @@
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { setDesktopWidgetsInteractive } from "../../features/desktop-widgets/api";
+import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { getDesktopWidgetCursorTarget, setDesktopWidgetsInteractive } from "../../features/desktop-widgets/api";
+import {
+  isPointOutsideViewport,
+  stagePointFromClient,
+  type DesktopCursorTarget,
+} from "../../features/desktop-widgets/dragCoords";
 import {
   computeResizedRect,
   updateDesktopWidgetPosition,
@@ -18,8 +23,12 @@ import {
 
 export type DragState = {
   id: string;
-  startClientX: number;
-  startClientY: number;
+  startStageX: number;
+  startStageY: number;
+  lastStageX: number;
+  lastStageY: number;
+  grabOffsetX: number;
+  grabOffsetY: number;
   originX: number;
   originY: number;
   width: number;
@@ -33,8 +42,8 @@ export type ResizeBounds = DesktopResizeBounds;
 export type ResizeState = {
   id: string;
   dir: DesktopResizeDirection;
-  startClientX: number;
-  startClientY: number;
+  startStageX: number;
+  startStageY: number;
   originX: number;
   originY: number;
   originWidth: number;
@@ -54,16 +63,31 @@ export function useDesktopCardTransform({
   save,
   onStart,
   arrange,
+  stageRef,
+  canvasMonitorKey = null,
+  canCrossMonitor = false,
+  onDropToMonitor,
 }: {
   locked: boolean;
   viewport: { width: number; height: number };
   save: (updater: (prev: DesktopWidgetsSettings) => DesktopWidgetsSettings) => DesktopWidgetsSettings;
   onStart: () => void;
   arrange: DesktopArrangeFn;
+  stageRef?: RefObject<HTMLElement | null>;
+  canvasMonitorKey?: string | null;
+  canCrossMonitor?: boolean;
+  onDropToMonitor?: (id: string, target: DesktopCursorTarget, grabOffset: { x: number; y: number }) => void;
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [resize, setResize] = useState<ResizeState | null>(null);
   const dragActiveRef = useRef(false);
+  const dragRef = useRef<DragState | null>(null);
+
+  const stagePoint = useCallback(
+    (event: { clientX: number; clientY: number }) =>
+      stagePointFromClient(event.clientX, event.clientY, stageRef?.current?.getBoundingClientRect() ?? null),
+    [stageRef],
+  );
 
   const beginDrag = useCallback(
     (item: DesktopWidgetItem, rect: DesktopWidgetRect) => (event: ReactPointerEvent<HTMLElement>) => {
@@ -76,47 +100,89 @@ export function useDesktopCardTransform({
         undefined;
       }
       onStart();
-      dragActiveRef.current = true;
-      setDrag({
+      const start = stagePoint(event);
+      const initial: DragState = {
         id: item.id,
-        startClientX: event.clientX,
-        startClientY: event.clientY,
+        startStageX: start.x,
+        startStageY: start.y,
+        lastStageX: start.x,
+        lastStageY: start.y,
+        grabOffsetX: start.x - rect.x,
+        grabOffsetY: start.y - rect.y,
         originX: rect.x,
         originY: rect.y,
         width: rect.width,
         height: rect.height,
         dx: 0,
         dy: 0,
-      });
+      };
+      dragActiveRef.current = true;
+      dragRef.current = initial;
+      setDrag(initial);
       void setDesktopWidgetsInteractive(true).catch(() => undefined);
     },
-    [locked, onStart],
+    [locked, onStart, stagePoint],
   );
 
-  const moveDrag = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    if (!dragActiveRef.current) return;
-    setDrag((current) =>
-      current ? { ...current, dx: event.clientX - current.startClientX, dy: event.clientY - current.startClientY } : null,
-    );
-  }, []);
+  const moveDrag = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      const current = dragRef.current;
+      if (!dragActiveRef.current || !current) return;
+      const point = stagePoint(event);
+      const next: DragState = {
+        ...current,
+        lastStageX: point.x,
+        lastStageY: point.y,
+        dx: point.x - current.startStageX,
+        dy: point.y - current.startStageY,
+      };
+      dragRef.current = next;
+      setDrag(next);
+    },
+    [stagePoint],
+  );
+
+  const commitLocalDrop = useCallback(
+    (snapshot: DragState) => {
+      const result = arrange(snapshot.id, dragTargetRect(snapshot), dragOriginRect(snapshot), true);
+      if (result && !result.rejected) {
+        save((prev) =>
+          updateDesktopWidgetPosition(prev, snapshot.id, result.rect.x, result.rect.y, viewport.width, viewport.height),
+        );
+      }
+    },
+    [arrange, save, viewport.height, viewport.width],
+  );
 
   const finishDrag = useCallback(
     (commit: boolean) => {
       if (!dragActiveRef.current) return;
       dragActiveRef.current = false;
-      setDrag((current) => {
-        if (!current) return null;
-        const result = commit ? arrange(current.id, dragTargetRect(current), dragOriginRect(current), true) : null;
-        if (result && !result.rejected) {
-          save((prev) =>
-            updateDesktopWidgetPosition(prev, current.id, result.rect.x, result.rect.y, viewport.width, viewport.height),
-          );
+      const snapshot = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (commit && snapshot) {
+        const crossed =
+          canCrossMonitor
+          && Boolean(onDropToMonitor)
+          && isPointOutsideViewport({ x: snapshot.lastStageX, y: snapshot.lastStageY }, viewport);
+        if (crossed && onDropToMonitor) {
+          void getDesktopWidgetCursorTarget()
+            .then((target) => {
+              if (target && target.monitorKey !== canvasMonitorKey) {
+                onDropToMonitor(snapshot.id, target, { x: snapshot.grabOffsetX, y: snapshot.grabOffsetY });
+              } else {
+                commitLocalDrop(snapshot);
+              }
+            })
+            .catch(() => commitLocalDrop(snapshot));
+        } else {
+          commitLocalDrop(snapshot);
         }
-        return null;
-      });
+      }
       void setDesktopWidgetsInteractive(false).catch(() => undefined);
     },
-    [arrange, save, viewport.height, viewport.width],
+    [canCrossMonitor, canvasMonitorKey, commitLocalDrop, onDropToMonitor, viewport],
   );
 
   const beginResize = useCallback(
@@ -132,11 +198,12 @@ export function useDesktopCardTransform({
           undefined;
         }
         onStart();
+        const start = stagePoint(event);
         setResize({
           id: item.id,
           dir,
-          startClientX: event.clientX,
-          startClientY: event.clientY,
+          startStageX: start.x,
+          startStageY: start.y,
           originX: x,
           originY: y,
           originWidth: width,
@@ -151,15 +218,16 @@ export function useDesktopCardTransform({
         });
         void setDesktopWidgetsInteractive(true).catch(() => undefined);
       },
-    [locked, onStart],
+    [locked, onStart, stagePoint],
   );
 
   const moveResize = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
+      const point = stagePoint(event);
       setResize((current) => {
         if (!current) return null;
-        const dx = event.clientX - current.startClientX;
-        const dy = event.clientY - current.startClientY;
+        const dx = point.x - current.startStageX;
+        const dy = point.y - current.startStageY;
         const next = computeResizedRect(
           {
             x: current.originX,
@@ -177,7 +245,7 @@ export function useDesktopCardTransform({
         return { ...current, ...next, lastDx: dx, lastDy: dy };
       });
     },
-    [viewport],
+    [stagePoint, viewport],
   );
 
   const finishResize = useCallback(

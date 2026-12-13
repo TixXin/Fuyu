@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { DesktopCursorTarget } from "./dragCoords";
 import type { CanvasFrame } from "./frame";
 import { isMacOS } from "../../lib/platform";
 import type {
@@ -50,6 +51,10 @@ export function setDesktopWidgetRects(rects: readonly DesktopWidgetRect[]): Prom
 
 export function getDesktopWidgetFrame(): Promise<unknown> {
   return invoke("get_desktop_widget_frame");
+}
+
+export function getDesktopWidgetCursorTarget(): Promise<DesktopCursorTarget | null> {
+  return invoke<DesktopCursorTarget | null>("get_desktop_widget_cursor_target");
 }
 
 export function setDesktopWidgetFrame(frame: CanvasFrame): Promise<unknown> {
