@@ -440,7 +440,7 @@ pub fn read_mp4_rgba_frames(
     Ok(count)
 }
 
-#[cfg(test)]
+#[doc(hidden)]
 pub fn write_test_mp4(destination: &Path, width: u32, height: u32, fps: u32, frames: usize) -> Result<(), String> {
     use windows::Win32::Media::MediaFoundation::{MFCreateMemoryBuffer, MFCreateSample};
     let _apartment = WinRtApartment::multithreaded().map_err(|error| error.to_string())?;
