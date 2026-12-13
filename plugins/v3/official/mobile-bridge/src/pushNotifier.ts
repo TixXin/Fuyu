@@ -26,6 +26,7 @@ const MAX_APPROVALS = 200;
 
 interface ApprovalItem { id: number; kind?: string; agent?: string; sessionId?: string; toolName?: string; toolInput?: unknown }
 interface ApprovalEvent { approval?: ApprovalItem }
+interface ApprovalEntry { approval: { id: number; kind: string; agent: string; sessionId: string; toolName: string; toolInput: unknown }; pushId: string; collapseId: string; devices: Set<string> }
 interface ClosedEvent { id?: number; decision?: string }
 interface SessionEntry { key: string; provider: string; sessionId: string; title: string | null; light: string; lastReply?: string }
 
@@ -38,6 +39,7 @@ export interface NotifierOptions {
   config(): BridgeConfig;
   accessCode(): string | null;
   sessions(): Promise<{ sessions: SessionEntry[] }>;
+  pending?(): Promise<number[]>;
   schedule: Schedule;
   now?: () => number;
   fetchImpl?: typeof fetch;
@@ -70,11 +72,13 @@ export function isAway(sessions: GatewaySession[], deviceId: string): boolean {
 
 export function createPushNotifier(options: NotifierOptions) {
   const now = options.now ?? (() => Date.now());
-  const approvals = new Map<number, { pushId: string; collapseId: string; devices: Set<string> }>();
+  const approvals = new Map<number, ApprovalEntry>();
   const keys = new Map<string, Promise<Uint8Array>>();
   let baseline: Map<string, string> | null = null;
   let busy = false;
   let dirty = false;
+  let backfilling = false;
+  let backfillAgain = false;
 
   const newId = () => toBase64Url(randomBytes(12));
   const url = () => options.config().pushGatewayUrl;
@@ -143,15 +147,50 @@ export function createPushNotifier(options: NotifierOptions) {
     const approval = { id: raw.id, kind: raw.kind ?? "permission", agent: raw.agent ?? "", sessionId: raw.sessionId ?? "", toolName: raw.toolName ?? "", toolInput: raw.toolInput };
     let entry = approvals.get(approval.id);
     if (!entry) {
-      entry = { pushId: newId(), collapseId: newId(), devices: new Set() };
+      entry = { approval, pushId: newId(), collapseId: newId(), devices: new Set() };
       approvals.set(approval.id, entry);
       if (approvals.size > MAX_APPROVALS) approvals.delete(approvals.keys().next().value as number);
     }
+    await sendApproval(entry);
+  }
+
+  async function sendApproval(entry: ApprovalEntry): Promise<void> {
     for (const device of recipients("approval")) {
       if (entry.devices.has(device.id)) continue;
       entry.devices.add(device.id);
-      const notice = approvalNotice(approval, options.desktopName(), device.push?.language ?? "en");
+      const notice = approvalNotice(entry.approval, options.desktopName(), device.push?.language ?? "en");
       if (!(await deliver(device, notice, { kind: "alert", collapseId: entry.collapseId, id: entry.pushId }))) entry.devices.delete(device.id);
+    }
+  }
+
+  async function stillWaiting(): Promise<Set<number> | null | undefined> {
+    if (!options.pending) return undefined;
+    try {
+      return new Set(await options.pending());
+    } catch {
+      return null;
+    }
+  }
+
+  async function backfill(): Promise<void> {
+    if (approvals.size === 0) return;
+    if (backfilling) {
+      backfillAgain = true;
+      return;
+    }
+    backfilling = true;
+    try {
+      do {
+        backfillAgain = false;
+        const waiting = await stillWaiting();
+        if (waiting === null) break;
+        for (const [id, entry] of [...approvals]) {
+          if (waiting && !waiting.has(id)) continue;
+          if (approvals.get(id) === entry) await sendApproval(entry);
+        }
+      } while (backfillAgain);
+    } finally {
+      backfilling = false;
     }
   }
 
@@ -252,6 +291,7 @@ export function createPushNotifier(options: NotifierOptions) {
     approvalArrived,
     approvalClosed,
     agentsChanged,
+    backfill,
     forget: (device: PairedDevice | undefined) => (device?.push ? revokeGrant(device, device.push) : Promise.resolve()),
     registered: () => devices().filter((device) => activeRegistration(device.push, url(), now())).length,
     stop() {

@@ -82,6 +82,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     config,
     accessCode: () => options.accessCode,
     sessions: () => services.agents.sessions(),
+    pending: async () => ((await services.approvals.list())?.approvals ?? []).map((item) => item.id),
     schedule: options.schedule,
     fetchImpl: options.fetchImpl,
   });
@@ -97,6 +98,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
+      void notifier.backfill();
       syncKeepAwake();
       void attendance.sync();
       const active = new Set(gateway.activeSessions().map((session) => session.deviceId));

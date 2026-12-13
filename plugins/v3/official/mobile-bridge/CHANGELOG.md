@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.17.0
+
+- 补发漏掉的审批提醒：审批到达时如果手机正开着 App（所以没发提醒），随后手机把 App 切到后台、或连接断开，这时仍在等你批准的审批会补发一次锁屏提醒；补发前会再确认这条审批还在等，已经提醒过的不会重复发。
+
+- Catch-up alerts: an approval that arrived while the phone had the app open (so no alert went out) is now sent once the phone reports it moved to the background or the connection drops, as long as the approval is still waiting. Approvals that were already alerted are never sent twice.
+
 ## 0.16.0
 
 - 手机端取消配对同步移除：新增 `device.unpair` 方法，手机点「取消配对」时同步把这台手机从电脑的已配对列表里删掉、作废它的推送登记并断开当前连接；调用者只能移除自己那台手机，无法移除其他已配对设备。

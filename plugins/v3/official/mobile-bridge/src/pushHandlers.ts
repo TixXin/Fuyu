@@ -12,6 +12,7 @@ export function pushHandlers(notifier: PushNotifier): Record<string, Handler> {
       const foreground = bool(params, "foreground");
       if (foreground === undefined) throw new ParamError("foreground must be true or false");
       session.data.set(FOREGROUND, foreground);
+      if (!foreground) void notifier.backfill();
       return { foreground };
     },
   };
