@@ -8,7 +8,7 @@
 
 ### 准备（只做一次）
 
-1. **Mac**：装 Xcode 27，打开一次让它装完组件。在 Xcode → Settings → Accounts 里加上你的 Apple ID，会出现一个「Personal Team」。免费的个人 Team 就能装；付费开发者账号签出来的包能用一年，免费的 7 天后要重装。
+1. **Mac**：装 Xcode 27，打开一次让它装完组件。在 Xcode → Settings → Accounts 里加上你的 Apple ID。App 带推送能力，签名要付费的开发者账号（免费的个人 Team 签不出来），签出来的包能用一年。
 2. **iPhone**：用数据线连 Mac，手机上点「信任此电脑」。然后打开 设置 → 隐私与安全性 → 开发者模式，打开后重启手机。重启后再确认一次「打开」。
 3. **仓库**：
    ```bash
@@ -27,16 +27,14 @@ node scripts/mobile/ios-release.mjs
 
 它生成原生工程、用 Xcode 里登录的团队自动签名、编 Release 包、装到手机并打开。代码打在包里，不需要 Metro。脚本不新建、不吊销证书；钥匙串里没有 Apple Development 证书时直接停下。第一次用这个 Team 签通知扩展时，Xcode 会在开发者账号里登记 `com.tixxin.fuyu.mobile` 和 `com.tixxin.fuyu.mobile.notify` 两个 App ID。连着几台手机时加 `--device <UDID>`，有多个团队时加 `--team <Team ID>`；只编模拟器包用 `--simulator`，装进某台模拟器加 `--install "<名字>"`。
 
-远程推送要付费的 Apple 开发者账号。免费的个人 Team 签不出带推送能力的包。
-
 ### 设签名
 
 用 Xcode 手动签时：
 
 1. 第一次需要生成原生工程：`npx expo prebuild --platform ios`。`src/mobile/ios/` 已经有了就跳过。
 2. 用 Xcode 打开 `src/mobile/ios/Fuyu.xcworkspace`，左边选 Fuyu 工程 → TARGETS 里的 Fuyu → Signing & Capabilities：
-   - 勾上 Automatically manage signing，Team 选你的 Personal Team。
-   - 如果提示 Bundle Identifier 已经被占用，就在本机改成别的，例如 `com.tixxin.fuyu.mobile.<你的名字>`。这个改动不要提交。
+   - 勾上 Automatically manage signing，Team 选付费的开发者团队；TARGETS 里的 FuyuNotify（通知扩展）也照样选。
+   - Bundle Identifier 不要改：通知扩展的 ID 和两边共享的钥匙串组都跟着它。
 
 ### 装到手机
 
