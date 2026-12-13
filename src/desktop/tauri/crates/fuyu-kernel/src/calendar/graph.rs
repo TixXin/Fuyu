@@ -11,18 +11,18 @@ use super::{
     meeting_link::meeting_link,
     sources::{CalendarSource, SubCalendar},
 };
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-pub(super) const GRAPH_BASE: &str = "https://graph.microsoft.com/v1.0";
+pub const GRAPH_BASE: &str = "https://graph.microsoft.com/v1.0";
 const MAX_CALENDARS: usize = 20;
 const MAX_EVENTS: usize = 1000;
 const MAX_PAGES: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct GraphCalendar {
-    pub(super) id: String,
-    pub(super) name: String,
-    pub(super) color: Option<String>,
+pub struct GraphCalendar {
+    pub id: String,
+    pub name: String,
+    pub color: Option<String>,
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -45,11 +45,11 @@ fn preset_color(name: &str) -> Option<String> {
     Some(hex.to_string())
 }
 
-pub(super) fn account_of(profile: &Value) -> Option<String> {
+pub fn account_of(profile: &Value) -> Option<String> {
     text(profile, "mail").or_else(|| text(profile, "userPrincipalName")).map(str::to_string)
 }
 
-pub(super) fn calendars_of(list: &Value) -> Vec<GraphCalendar> {
+pub fn calendars_of(list: &Value) -> Vec<GraphCalendar> {
     let mut found: Vec<GraphCalendar> = Vec::new();
     for item in list.get("value").and_then(Value::as_array).into_iter().flatten() {
         let (Some(id), Some(name)) = (text(item, "id"), text(item, "name")) else { continue };
@@ -61,7 +61,7 @@ pub(super) fn calendars_of(list: &Value) -> Vec<GraphCalendar> {
     found
 }
 
-pub(super) fn sub_calendars(calendars: &[GraphCalendar]) -> Vec<SubCalendar> {
+pub fn sub_calendars(calendars: &[GraphCalendar]) -> Vec<SubCalendar> {
     let mut found: Vec<SubCalendar> = Vec::new();
     for calendar in calendars {
         match found.iter_mut().find(|item| item.name == calendar.name) {
@@ -119,12 +119,12 @@ fn event_of(item: &Value, calendar: &str) -> Option<CalendarEvent> {
     })
 }
 
-pub(super) fn events_of(page: &Value, calendar: &str) -> (Vec<CalendarEvent>, Option<String>) {
+pub fn events_of(page: &Value, calendar: &str) -> (Vec<CalendarEvent>, Option<String>) {
     let events = page.get("value").and_then(Value::as_array).into_iter().flatten().filter_map(|item| event_of(item, calendar)).collect();
     (events, text(page, "@odata.nextLink").map(str::to_string))
 }
 
-pub(super) fn follows(base: &str, next: &str) -> bool {
+pub fn follows(base: &str, next: &str) -> bool {
     match (Url::parse(base), Url::parse(next)) {
         (Ok(base), Ok(next)) => base.scheme() == next.scheme() && base.host_str() == next.host_str() && base.port() == next.port(),
         _ => false,
@@ -145,7 +145,7 @@ fn client() -> Result<reqwest::Client, UserError> {
     let builder = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
     crate::system::proxy::apply_reqwest(builder)?
         .build()
-        .map_err(|error| super::http_error(UserError::new("http.client", "Could not set up the connection."), error))
+        .map_err(|error| super::fetch::http_error(UserError::new("http.client", "Could not set up the connection."), error))
 }
 
 async fn get(client: &reqwest::Client, url: Url, token: &str, id: &str) -> Result<Value, UserError> {
@@ -156,7 +156,7 @@ async fn get(client: &reqwest::Client, url: Url, token: &str, id: &str) -> Resul
         .header("Prefer", "outlook.timezone=\"UTC\"")
         .send()
         .await
-        .map_err(|error| super::http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
+        .map_err(|error| super::fetch::http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
     match response.status().as_u16() {
         401 => {
             graph_auth::forget_access(id);
@@ -167,17 +167,17 @@ async fn get(client: &reqwest::Client, url: Url, token: &str, id: &str) -> Resul
         status if !(200..300).contains(&status) => return Err(UserError::new("calendar.status", format!("The calendar answered {status}.")).arg("status", status)),
         _ => {}
     }
-    response.json::<Value>().await.map_err(|error| super::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))
+    response.json::<Value>().await.map_err(|error| super::fetch::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))
 }
 
-pub(super) async fn profile(base: &str, token: &str) -> Result<(Value, Vec<GraphCalendar>), UserError> {
+pub async fn profile(base: &str, token: &str) -> Result<(Value, Vec<GraphCalendar>), UserError> {
     let client = client()?;
     let me = get(&client, api_url(base, &["me"], &[("$select", "displayName,mail,userPrincipalName")])?, token, "").await?;
     let list = get(&client, api_url(base, &["me", "calendars"], &[("$select", "id,name,hexColor,color,isDefaultCalendar"), ("$top", "50")])?, token, "").await?;
     Ok((me, calendars_of(&list)))
 }
 
-pub(super) async fn fetch(base: &str, token: &str, id: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
+pub async fn fetch(base: &str, token: &str, id: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
     let client = client()?;
     let list = get(&client, api_url(base, &["me", "calendars"], &[("$select", "id,name,hexColor,color,isDefaultCalendar"), ("$top", "50")])?, token, id).await?;
     let calendars = calendars_of(&list);
@@ -203,12 +203,12 @@ pub(super) async fn fetch(base: &str, token: &str, id: &str, from: DateTime<Utc>
     Ok((events, sub_calendars(&calendars)))
 }
 
-pub(super) async fn read(source: &CalendarSource, secret: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
+pub async fn read(source: &CalendarSource, secret: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
     let client_id = graph_auth::client_id().ok_or_else(graph_auth::not_configured)?;
     let access = graph_auth::access_token(&source.id, secret, &client_id, graph_auth::post_form).await?;
     if let Some(rotated) = access.rotated {
         let id = source.id.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || super::sources::save_secret(&id, &graph_auth::secret_json(&rotated))).await;
+        let _ = tokio::task::spawn_blocking(move || super::sources::save_secret(&id, &graph_auth::secret_json(&rotated))).await;
     }
     fetch(GRAPH_BASE, &access.token, &source.id, from, to).await
 }

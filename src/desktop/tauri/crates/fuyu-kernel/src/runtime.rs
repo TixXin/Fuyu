@@ -51,6 +51,8 @@ pub trait KernelHooks: Send + Sync {
         Ok(false)
     }
 
+    fn calendar_snapshot_updated(&self, _snapshot: &crate::calendar::snapshot::CalendarSnapshot, _sources: &[crate::calendar::sources::CalendarSource]) {}
+
     fn read_calendar_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
         Ok(None)
     }

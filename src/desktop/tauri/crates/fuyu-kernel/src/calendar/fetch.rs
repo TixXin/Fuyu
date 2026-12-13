@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use fuyu_base::user_error::UserError;
 
 use super::{
-    caldav,
+    caldav, graph,
     ics::{events_between, events_between_for, CalendarEvent},
     sources::{self, CalendarSource, SourceKind, SubCalendar},
 };
@@ -119,3 +119,30 @@ pub fn discovered_sub_calendars(source: &CalendarSource, feeds: &[caldav::Calend
     found
 }
 
+pub async fn read_source(
+    source: &CalendarSource,
+    secret: &str,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
+    let feeds = match source.kind {
+        SourceKind::MicrosoftGraph => {
+            return graph::read(source, secret, from, to)
+                .await
+                .map_err(|error| sanitize_user_error(error, &[secret, &source.username]));
+        }
+        SourceKind::Ics => vec![caldav::CalendarFeed {
+            displayname: None,
+            color: None,
+            texts: vec![fetch_ics(secret).await.map_err(|error| sanitize_user_error(error, &[secret]))?],
+        }],
+        SourceKind::Caldav => {
+            let account = caldav::Account { url: &source.url, username: &source.username, password: secret };
+            caldav::fetch(&account, from, to)
+                .await
+                .map_err(|error| sanitize_user_error(error, &[secret, &source.username, &source.url]))?
+        }
+    };
+    let calendars = discovered_sub_calendars(source, &feeds);
+    Ok((events_from_feeds(source, &feeds, from, to), calendars))
+}

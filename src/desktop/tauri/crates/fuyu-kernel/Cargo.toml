@@ -54,6 +54,9 @@ url = "2"
 fuyu-platform = { path = "../fuyu-platform" }
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Registry"] }
 
+[dev-dependencies]
+tiny_http = "0.12"
+
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

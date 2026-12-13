@@ -46,6 +46,10 @@ impl KernelHooks for GlobalHooks {
         crate::calendar::secrets::delete(id)
     }
 
+    fn calendar_snapshot_updated(&self, snapshot: &fuyu_kernel::calendar::snapshot::CalendarSnapshot, sources: &[fuyu_kernel::calendar::sources::CalendarSource]) {
+        crate::calendar::background::on_snapshot_updated(snapshot, sources);
+    }
+
     fn read_apple_music_token(&self) -> Result<Option<String>, UserError> {
         crate::lyrics::read_apple_music_token()
     }

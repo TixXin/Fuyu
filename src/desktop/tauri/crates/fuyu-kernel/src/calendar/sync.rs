@@ -1,6 +1,10 @@
-use super::{read_source, sources, window, window_for, CalendarSnapshot, SourceProblem, REFRESH_AFTER};
+use super::{
+    fetch::read_source,
+    snapshot::{window, window_for, CalendarSnapshot, SourceProblem, REFRESH_AFTER},
+    sources,
+};
 use crate::integration_health::HealthTracker;
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 use chrono::{Local, Utc};
 use sources::{CalendarSource, SourceKind};
 use std::{
@@ -34,7 +38,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) async fn read_events(dir: &Path, refresh: bool) -> Result<CalendarSnapshot, UserError> {
+pub async fn read_events(dir: &Path, refresh: bool) -> Result<CalendarSnapshot, UserError> {
     let sources = sources::read(dir)?;
     if sources.is_empty() {
         return Ok(CalendarSnapshot::default());
@@ -45,7 +49,7 @@ pub(super) async fn read_events(dir: &Path, refresh: bool) -> Result<CalendarSna
         }
     }
     let round = start(dir.to_path_buf(), sources.clone(), refresh);
-    let finished = tauri::async_runtime::spawn_blocking(move || wait(&round, WAIT)).await.ok().flatten();
+    let finished = tokio::task::spawn_blocking(move || wait(&round, WAIT)).await.ok().flatten();
     Ok(with_sync(finished.unwrap_or_else(|| pending(&sources))))
 }
 
@@ -57,13 +61,13 @@ fn start(dir: PathBuf, sources: Vec<CalendarSource>, retry: bool) -> Arc<Round> 
     let round = Arc::new(Round { started: Instant::now(), done: Mutex::new(None), ready: Condvar::new() });
     *current = Some(round.clone());
     let shared = round.clone();
-    tauri::async_runtime::spawn(async move {
+    tokio::spawn(async move {
         let mut sources = sources;
         let (snapshot, changed) = read_all(&mut sources, retry).await;
         let sources = if changed { save_discovered(&dir, &sources).unwrap_or(sources) } else { sources };
         remember(&snapshot, &sources, Utc::now().timestamp_millis());
         let published = with_sync(snapshot.clone());
-        super::background::on_snapshot_updated(&published, &sources);
+        super::host::snapshot_updated(&published, &sources);
         *lock(&CACHE) = Some(Cached { snapshot: snapshot.clone(), at: Instant::now(), sources });
         let mut current = lock(&ROUND);
         if current.as_ref().is_some_and(|round| Arc::ptr_eq(round, &shared)) {
@@ -157,12 +161,12 @@ fn syncing(sources: &[CalendarSource]) -> CalendarSnapshot {
 
 async fn secret_of(id: &str, retry: bool) -> Result<Option<String>, UserError> {
     let id = id.to_string();
-    tauri::async_runtime::spawn_blocking(move || sources::read_secret(&id, retry))
+    tokio::task::spawn_blocking(move || sources::read_secret(&id, retry))
         .await
         .unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)))
 }
 
-async fn read_one(source: CalendarSource, retry: bool) -> Result<(Vec<super::CalendarEvent>, Vec<sources::SubCalendar>), UserError> {
+async fn read_one(source: CalendarSource, retry: bool) -> Result<(Vec<super::ics::CalendarEvent>, Vec<sources::SubCalendar>), UserError> {
     match secret_of(&source.id, retry).await? {
         Some(secret) => {
             let (from, to) = window_for(&source, Local::now());
@@ -181,7 +185,7 @@ async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnaps
         source_count: sources.len(),
         ..CalendarSnapshot::default()
     };
-    let tasks: Vec<_> = sources.iter().cloned().map(|source| tauri::async_runtime::spawn(read_one(source, retry))).collect();
+    let tasks: Vec<_> = sources.iter().cloned().map(|source| tokio::spawn(read_one(source, retry))).collect();
     let mut changed = false;
     for (source, task) in sources.iter_mut().zip(tasks) {
         let result = task.await.unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)));

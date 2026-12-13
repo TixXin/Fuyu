@@ -13,17 +13,13 @@ use std::{
 
 use chrono::Utc;
 use serde_json::{json, Value};
-use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 
 use super::{
     graph::{self, GRAPH_BASE},
     sources::{self, CalendarSource, SourceKind, SubCalendar, MAX_SOURCES},
 };
-use crate::{
-    plugin_kernel::accounts::{challenge, form, verifier},
-    user_error::UserError,
-};
+use crate::plugin_kernel::accounts::{challenge, form, verifier};
+use fuyu_base::user_error::UserError;
 
 const AUTHORIZE_URL: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
 const TOKEN_URL: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
@@ -39,9 +35,9 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static ACCESS: Mutex<BTreeMap<String, (String, Instant)>> = Mutex::new(BTreeMap::new());
 
-pub(super) struct Access {
-    pub(super) token: String,
-    pub(super) rotated: Option<String>,
+pub struct Access {
+    pub token: String,
+    pub rotated: Option<String>,
 }
 
 struct Tokens {
@@ -68,12 +64,12 @@ fn valid_client_id(id: &str) -> bool {
     id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
-pub(super) fn client_id() -> Option<String> {
+pub fn client_id() -> Option<String> {
     let from_env = std::env::var(CLIENT_ID_VAR).ok();
     from_env.or_else(|| option_env!("FUYU_MS_GRAPH_CLIENT_ID").map(str::to_owned)).map(|id| id.trim().to_owned()).filter(|id| valid_client_id(id))
 }
 
-pub(super) fn not_configured() -> UserError {
+pub fn not_configured() -> UserError {
     UserError::new("calendar.graphNotConfigured", "Signing in with Microsoft is not set up in this build yet.")
 }
 
@@ -81,7 +77,7 @@ fn internal(error: impl std::fmt::Display) -> UserError {
     UserError::new("internal", "Something went wrong inside the island.").detail(error)
 }
 
-pub(super) fn secret_json(refresh: &str) -> String {
+pub fn secret_json(refresh: &str) -> String {
     json!({ "refreshToken": refresh, "tenantId": "common" }).to_string()
 }
 
@@ -94,7 +90,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn forget_access(id: &str) {
+pub fn forget_access(id: &str) {
     lock(&ACCESS).remove(id);
 }
 
@@ -125,11 +121,11 @@ fn tokens_from(body: &Value, refreshing: bool) -> Result<Tokens, UserError> {
     Ok(Tokens { access, refresh: text("refresh_token"), lasts })
 }
 
-pub(super) async fn post_form(url: String, body: String) -> Result<Value, UserError> {
+pub async fn post_form(url: String, body: String) -> Result<Value, UserError> {
     let builder = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
     let client = crate::system::proxy::apply_reqwest(builder)?
         .build()
-        .map_err(|error| super::http_error(UserError::new("http.client", "Could not set up the connection."), error))?;
+        .map_err(|error| super::fetch::http_error(UserError::new("http.client", "Could not set up the connection."), error))?;
     let response = client
         .post(url)
         .header("Content-Type", "application/x-www-form-urlencoded")
@@ -137,11 +133,11 @@ pub(super) async fn post_form(url: String, body: String) -> Result<Value, UserEr
         .body(body)
         .send()
         .await
-        .map_err(|error| super::http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
-    response.json::<Value>().await.map_err(|error| super::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))
+        .map_err(|error| super::fetch::http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
+    response.json::<Value>().await.map_err(|error| super::fetch::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))
 }
 
-pub(super) async fn access_token<P, F>(id: &str, secret: &str, client_id: &str, post: P) -> Result<Access, UserError>
+pub async fn access_token<P, F>(id: &str, secret: &str, client_id: &str, post: P) -> Result<Access, UserError>
 where
     P: FnOnce(String, String) -> F,
     F: Future<Output = Result<Value, UserError>>,
@@ -161,7 +157,7 @@ where
     Ok(Access { token: tokens.access, rotated: tokens.refresh.filter(|new| *new != refresh) })
 }
 
-pub(super) fn authorize_url(client_id: &str, redirect: &str, state: &str, verifier: &str) -> Result<String, UserError> {
+pub fn authorize_url(client_id: &str, redirect: &str, state: &str, verifier: &str) -> Result<String, UserError> {
     let mut url = reqwest::Url::parse(AUTHORIZE_URL).map_err(internal)?;
     url.query_pairs_mut()
         .append_pair("client_id", client_id)
@@ -233,15 +229,15 @@ fn wait_for_code(listener: &TcpListener, state: &str, cancel: &AtomicBool, wait:
     Err(UserError::new("calendar.graphAuthTimeout", "Nobody finished the Microsoft sign-in within five minutes."))
 }
 
-pub(super) struct Finished {
-    pub(super) refresh: String,
-    pub(super) access: String,
-    pub(super) lasts: Duration,
-    pub(super) account: String,
-    pub(super) calendars: Vec<SubCalendar>,
+pub struct Finished {
+    pub refresh: String,
+    pub access: String,
+    pub lasts: Duration,
+    pub account: String,
+    pub calendars: Vec<SubCalendar>,
 }
 
-pub(super) async fn finish<P, F>(base: &str, client_id: &str, code: &str, redirect: &str, verifier: &str, post: P) -> Result<Finished, UserError>
+pub async fn finish<P, F>(base: &str, client_id: &str, code: &str, redirect: &str, verifier: &str, post: P) -> Result<Finished, UserError>
 where
     P: FnOnce(String, String) -> F,
     F: Future<Output = Result<Value, UserError>>,
@@ -254,7 +250,7 @@ where
     Ok(Finished { refresh, access: tokens.access, lasts: tokens.lasts, account, calendars: graph::sub_calendars(&calendars) })
 }
 
-pub(super) fn merge_source(saved: &mut Vec<CalendarSource>, requested: Option<&str>, account: &str, name: Option<&str>, calendars: Vec<SubCalendar>, new_id: String) -> Result<CalendarSource, UserError> {
+pub fn merge_source(saved: &mut Vec<CalendarSource>, requested: Option<&str>, account: &str, name: Option<&str>, calendars: Vec<SubCalendar>, new_id: String) -> Result<CalendarSource, UserError> {
     let known = |source: &CalendarSource| {
         source.kind == SourceKind::MicrosoftGraph && (requested == Some(source.id.as_str()) || (requested.is_none() && source.username.eq_ignore_ascii_case(account)))
     };
@@ -272,11 +268,11 @@ pub(super) fn merge_source(saved: &mut Vec<CalendarSource>, requested: Option<&s
     Ok(source)
 }
 
-pub(super) fn cancel() {
+pub fn cancel() {
     CANCEL.store(true, Ordering::Release);
 }
 
-pub(super) async fn sign_in(app: &AppHandle, dir: &Path, name: Option<String>, requested: Option<String>) -> Result<CalendarSource, UserError> {
+pub async fn sign_in(open_url: impl FnOnce(String) -> Result<(), UserError>, dir: &Path, name: Option<String>, requested: Option<String>) -> Result<CalendarSource, UserError> {
     let client_id = client_id().ok_or_else(not_configured)?;
     if requested.is_none() && sources::read(dir)?.len() >= MAX_SOURCES {
         return Err(UserError::new("calendar.tooMany", format!("At most {MAX_SOURCES} calendars.")).arg("max", MAX_SOURCES));
@@ -288,15 +284,15 @@ pub(super) async fn sign_in(app: &AppHandle, dir: &Path, name: Option<String>, r
     let redirect = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
     let (state, verifier) = (verifier().map_err(internal)?, verifier().map_err(internal)?);
     let url = authorize_url(&client_id, &redirect, &state, &verifier)?;
-    app.opener().open_url(url, None::<&str>).map_err(|error| UserError::new("calendar.graphAuthFailed", "The Microsoft sign-in did not work.").detail(error))?;
+    open_url(url)?;
     let waiting_state = state.clone();
-    let code = tauri::async_runtime::spawn_blocking(move || wait_for_code(&listener, &waiting_state, &CANCEL, SIGN_IN_WAIT)).await.map_err(internal)??;
+    let code = tokio::task::spawn_blocking(move || wait_for_code(&listener, &waiting_state, &CANCEL, SIGN_IN_WAIT)).await.map_err(internal)??;
     let finished = finish(GRAPH_BASE, &client_id, &code, &redirect, &verifier, post_form).await.map_err(|error| sanitize(error, &code, &verifier))?;
     let id = format!("cal-{}", Utc::now().timestamp_millis());
     let dir = dir.to_path_buf();
     let keep = (finished.access.clone(), Instant::now() + finished.lasts);
     let secret = secret_json(&finished.refresh);
-    let source = tauri::async_runtime::spawn_blocking(move || {
+    let source = tokio::task::spawn_blocking(move || {
         let mut saved = sources::read(&dir)?;
         let source = merge_source(&mut saved, requested.as_deref(), &finished.account, name.as_deref(), finished.calendars, id)?;
         sources::save_secret(&source.id, &secret)?;

@@ -172,7 +172,7 @@ fn a_sync_reads_every_calendar_page_with_the_token_and_utc_header() {
         None
     });
     let (from, to) = (Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(), Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap());
-    let (events, subs) = tauri::async_runtime::block_on(graph::fetch(&base, "tok-123", "src-1", from, to)).unwrap();
+    let (events, subs) = crate::claude_usage::block_on(graph::fetch(&base, "tok-123", "src-1", from, to)).unwrap();
     let names: Vec<(&str, &str)> = events.iter().map(|event| (event.uid.as_str(), event.calendar.as_str())).collect();
     assert_eq!(names, [("uid-p1", "日历"), ("uid-p2", "日历"), ("uid-b1", "生日")]);
     assert_eq!(subs.iter().map(|sub| sub.name.as_str()).collect::<Vec<_>>(), ["日历", "生日"]);
@@ -188,9 +188,9 @@ fn graph_answers_become_calendar_errors() {
         let (base, _) = serve(|_, _| None);
         base
     };
-    let error = tauri::async_runtime::block_on(graph::fetch(&down(), "t", "src-2", from, to)).unwrap_err();
+    let error = crate::claude_usage::block_on(graph::fetch(&down(), "t", "src-2", from, to)).unwrap_err();
     assert_eq!(error.code(), "calendar.status");
-    let error = tauri::async_runtime::block_on(graph::fetch("http://127.0.0.1:1/v1.0", "t", "src-2", from, to)).unwrap_err();
+    let error = crate::claude_usage::block_on(graph::fetch("http://127.0.0.1:1/v1.0", "t", "src-2", from, to)).unwrap_err();
     assert_eq!(error.code(), "calendar.unreachable");
     let shown = serde_json::to_string(&error).unwrap();
     assert!(!shown.contains("127.0.0.1"), "{shown}");
@@ -290,19 +290,19 @@ fn counted(answers: Vec<Result<Value, UserError>>) -> (impl FnMut(String, String
 fn the_access_token_is_kept_in_memory_and_renewed_before_it_runs_out() {
     let secret = secret_json("refresh-1");
     let (post, bodies) = counted(vec![Ok(token_answer("access-1", Some("refresh-2"), 3600))]);
-    let first = tauri::async_runtime::block_on(access_token("mem-1", &secret, "cid", post)).unwrap();
+    let first = crate::claude_usage::block_on(access_token("mem-1", &secret, "cid", post)).unwrap();
     assert_eq!((first.token.as_str(), first.rotated.as_deref()), ("access-1", Some("refresh-2")));
     let sent = bodies.lock().unwrap()[0].clone();
     assert!(sent.contains("grant_type=refresh_token") && sent.contains("refresh_token=refresh-1") && sent.contains("client_id=cid"), "{sent}");
     let (never, asked) = counted(vec![]);
-    let again = tauri::async_runtime::block_on(access_token("mem-1", &secret, "cid", never)).unwrap();
+    let again = crate::claude_usage::block_on(access_token("mem-1", &secret, "cid", never)).unwrap();
     assert_eq!((again.token.as_str(), again.rotated), ("access-1", None));
     assert!(asked.lock().unwrap().is_empty());
 
     let (post, _) = counted(vec![Ok(token_answer("short-1", None, 200)), Ok(token_answer("short-2", None, 200))]);
     let mut post = post;
-    let first = tauri::async_runtime::block_on(access_token("mem-2", &secret, "cid", &mut post)).unwrap();
-    let second = tauri::async_runtime::block_on(access_token("mem-2", &secret, "cid", &mut post)).unwrap();
+    let first = crate::claude_usage::block_on(access_token("mem-2", &secret, "cid", &mut post)).unwrap();
+    let second = crate::claude_usage::block_on(access_token("mem-2", &secret, "cid", &mut post)).unwrap();
     assert_eq!((first.token.as_str(), first.rotated.as_deref(), second.token.as_str()), ("short-1", None, "short-2"));
 }
 
@@ -310,15 +310,15 @@ fn the_access_token_is_kept_in_memory_and_renewed_before_it_runs_out() {
 fn a_revoked_sign_in_asks_for_a_new_login_and_forgets_the_old_token() {
     let secret = secret_json("refresh-1");
     let (post, _) = counted(vec![Ok(token_answer("fine", None, 3600))]);
-    tauri::async_runtime::block_on(access_token("mem-3", &secret, "cid", post)).unwrap();
+    crate::claude_usage::block_on(access_token("mem-3", &secret, "cid", post)).unwrap();
     graph_auth::forget_access("mem-3");
     for error in ["invalid_grant", "interaction_required", "consent_required"] {
         let (post, _) = counted(vec![Ok(json!({ "error": error, "error_description": "AADSTS70000" }))]);
-        let failure = tauri::async_runtime::block_on(access_token("mem-3", &secret, "cid", post)).err().unwrap();
+        let failure = crate::claude_usage::block_on(access_token("mem-3", &secret, "cid", post)).err().unwrap();
         assert_eq!(failure.code(), "calendar.graphReauth", "{error}");
     }
     let (post, bodies) = counted(vec![]);
-    assert_eq!(tauri::async_runtime::block_on(access_token("mem-4", "{}", "cid", post)).err().unwrap().code(), "calendar.graphReauth");
+    assert_eq!(crate::claude_usage::block_on(access_token("mem-4", "{}", "cid", post)).err().unwrap().code(), "calendar.graphReauth");
     assert!(bodies.lock().unwrap().is_empty());
 }
 
@@ -334,7 +334,7 @@ fn signing_in_trades_the_code_for_an_account_and_its_calendars() {
         None
     });
     let (post, bodies) = counted(vec![Ok(token_answer("acc", Some("ref"), 3600))]);
-    let done = tauri::async_runtime::block_on(finish(&base, "cid", "the-code", "http://127.0.0.1:1/callback", "the-verifier", post)).unwrap();
+    let done = crate::claude_usage::block_on(finish(&base, "cid", "the-code", "http://127.0.0.1:1/callback", "the-verifier", post)).unwrap();
     assert_eq!((done.account.as_str(), done.refresh.as_str(), done.access.as_str()), ("ann@outlook.com", "ref", "acc"));
     assert_eq!(done.calendars.iter().map(|sub| sub.name.as_str()).collect::<Vec<_>>(), ["日历", "生日"]);
     let sent = bodies.lock().unwrap()[0].clone();
@@ -350,7 +350,7 @@ fn signing_in_trades_the_code_for_an_account_and_its_calendars() {
         (json!({ "token_type": "Bearer" }), "calendar.graphAuthFailed"),
     ] {
         let (post, _) = counted(vec![Ok(answer)]);
-        let failure = tauri::async_runtime::block_on(finish(&base, "cid", "c", "r", "v", post)).err().unwrap();
+        let failure = crate::claude_usage::block_on(finish(&base, "cid", "c", "r", "v", post)).err().unwrap();
         assert_eq!(failure.code(), code);
     }
 }
@@ -398,6 +398,6 @@ fn the_stored_secret_holds_only_the_refresh_token() {
 fn the_host_lists_a_microsoft_account_by_name_without_its_mail_address() {
     let mut source = saved("cal-9", SourceKind::MicrosoftGraph, "ann@outlook.com");
     source.host = "graph.microsoft.com".into();
-    let shown = serde_json::to_value(crate::calendar::CalendarSources::from(vec![source])).unwrap();
+    let shown = serde_json::to_value(crate::calendar::snapshot::CalendarSources::from(vec![source])).unwrap();
     assert_eq!(shown, json!({ "sources": [{ "id": "cal-9", "kind": "microsoftGraph", "name": "cal-9", "host": "graph.microsoft.com" }] }));
 }

@@ -13,7 +13,11 @@ fn current() -> &'static dyn KernelHooks {
 }
 
 pub(super) fn apply_proxy(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, UserError> {
-    current().apply_proxy(builder)
+    crate::system::proxy::apply_reqwest(builder)
+}
+
+pub(super) fn snapshot_updated(snapshot: &super::snapshot::CalendarSnapshot, sources: &[super::sources::CalendarSource]) {
+    current().calendar_snapshot_updated(snapshot, sources);
 }
 
 pub(super) fn read_secret(id: &str) -> Result<Option<String>, UserError> {
