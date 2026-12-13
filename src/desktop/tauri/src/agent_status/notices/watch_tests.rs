@@ -198,3 +198,23 @@ fn a_session_already_waiting_when_fuyu_starts_is_announced() {
     stage.watch = Watch::default();
     assert_eq!(stage.look(&[at("a", "waiting", 10), at("b", "completed", 10)]).alerts.len(), 1);
 }
+
+#[test]
+fn starting_fuyu_is_silent_and_takes_the_sessions_already_there_as_known() {
+    for island_open in [true, false] {
+        let mut stage = Stage::new(island_open);
+        stage.watch = Watch::default();
+        stage.prefs.kinds.started = AgentStartedAlert::NewSession;
+        stage.away.set(true);
+        let step = stage.look(&[at("a", "waiting", 10), session("b", "running"), at("c", "completed", 10)]);
+        let told: Vec<AlertKind> = step.alerts.iter().map(|alert| alert.kind).collect();
+        let expected: &[AlertKind] = if island_open { &[AlertKind::Waiting] } else { &[] };
+        assert_eq!(told, expected);
+        assert_eq!(step.toasts.len(), usize::from(!island_open));
+        assert!(step.sounds.is_empty(), "{:?}", step.sounds);
+        assert!(step.pushes.is_empty(), "already waiting before Fuyu started");
+
+        let step = stage.look(&[at("a", "waiting", 10), session("b", "running"), session("c", "running")]);
+        assert!(step.alerts.is_empty() && step.toasts.is_empty(), "c is not a new session");
+    }
+}

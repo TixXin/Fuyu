@@ -10,7 +10,7 @@ use super::super::{
 };
 use super::{
     attention::Attention,
-    detect::{detect, remembered_phase, session_key, waiting_allowed, Alert, AlertKind, AlertKinds, Looks, WaitingReminders},
+    detect::{detect, remembered_phase, session_key, waiting_allowed, waits_on_user, Alert, AlertKind, AlertKinds, Looks, WaitingReminders},
     push::{Push, PushQueue},
     sounds::{self, IdleSessions, SoundEvent},
     toast::{reminder_id, toast},
@@ -64,7 +64,7 @@ struct Shown {
 
 #[derive(Default)]
 pub(super) struct Watch {
-    looks: Looks,
+    looks: Option<Looks>,
     waiting: WaitingReminders,
     idle: IdleSessions,
     pushes: PushQueue,
@@ -102,9 +102,9 @@ impl Watch {
         }
         self.unseen_before.clone_from(&unseen);
 
-        let mut alerts = detect(Some(&self.looks), sessions, &prefs.kinds, now);
-        if self.island_was_open && !scene.island_open {
-            for session in sessions.iter().filter(|session| session.phase == "waiting" && unseen.contains(&session_key(session)) && waiting_allowed(session, &prefs.kinds)) {
+        let mut alerts = detect(self.looks.as_ref(), sessions, &prefs.kinds, now);
+        if self.looks.is_none() || (self.island_was_open && !scene.island_open) {
+            for session in sessions.iter().filter(|session| waits_on_user(session) && unseen.contains(&session_key(session)) && waiting_allowed(session, &prefs.kinds)) {
                 if !alerts.iter().any(|alert| session_key(alert.session) == session_key(session)) {
                     alerts.push(Alert { kind: AlertKind::Waiting, session });
                 }
@@ -129,7 +129,7 @@ impl Watch {
         }
 
         let audible = !scene.paused && !scene.game_quiet;
-        for candidates in [sounds::changes(Some(&self.looks), sessions), self.idle.take_due(sessions, &unseen, now)] {
+        for candidates in [sounds::changes(self.looks.as_ref(), sessions), self.idle.take_due(sessions, &unseen, now)] {
             if audible && !candidates.is_empty() {
                 step.sounds.extend(sounds::pick(candidates, &prefs.sounds, in_front));
             }
@@ -138,13 +138,13 @@ impl Watch {
         if prefs.push.enabled && !scene.paused {
             let events = &prefs.push.events;
             let kinds = AlertKinds { started: AgentStartedAlert::Off, completed: events.completed, failed: events.failed, approval: events.waiting, question: events.waiting };
-            self.pushes.add(&detect(Some(&self.looks), sessions, &kinds, now));
+            self.pushes.add(&detect(self.looks.as_ref(), sessions, &kinds, now));
             step.pushes = self.pushes.take_due(sessions, &unseen, || (scene.away)(prefs.push.away_minutes));
         } else {
             self.pushes.clear();
         }
 
-        self.looks = Looks::next(Some(&self.looks), sessions, now);
+        self.looks = Some(Looks::next(self.looks.as_ref(), sessions, now));
         step
     }
 
