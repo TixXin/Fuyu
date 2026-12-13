@@ -6,6 +6,7 @@ import type { AppHost, AppPluginStatus } from "../app/host.mjs";
 import type { DiagnosisProblem, PluginDiagnosis } from "../diagnosis.mjs";
 
 export * from "../app/host.mjs";
+export type { HostContext, HostIslandApi } from "../index.mjs";
 export type { DiagnosisCode, DiagnosisLevel, DiagnosisProblem, DiagnosisUse, DiagnosisUser, PluginDiagnosis } from "../diagnosis.mjs";
 
 export interface LogEntry {

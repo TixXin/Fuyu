@@ -98,6 +98,7 @@ export interface ScopedPluginConnection {
 }
 
 export type { LocaleId, LocalizedText } from "../protocol.mjs";
+export type { WindowContext, WindowIslandApi, WindowServicesApi } from "../index.mjs";
 import type { LocaleId, LocalizedText } from "../protocol.mjs";
 
 export interface LocaleStore {

@@ -176,3 +176,79 @@ const shown: string = rendered.text();
 // @ts-expect-error
 await renderSlot(() => {}, { slot: "island.nothing/v1" });
 void [shown, rendered.calls[0]?.method];
+
+import type { HostContext, WindowContext } from "@fuyu/plugin-base";
+import type { HostContext as HostCtxFromHost } from "@fuyu/plugin-base/host";
+import { HostCallError as UiHostCallError, usePluginLocale as uiUsePluginLocale, type WindowContext as WinCtxFromUi } from "@fuyu/plugin-base/client/ui";
+
+declare const hostCtx: HostContext;
+declare const hostCtx2: HostCtxFromHost;
+declare const winCtx: WindowContext;
+declare const winCtx2: WinCtxFromUi;
+
+const hostDir: string = hostCtx.dataDir;
+const hostOpen: Promise<void> = hostCtx2.island.open();
+// @ts-expect-error HostContext forbids window-only slots
+void hostCtx.slots;
+// @ts-expect-error HostContext forbids window-only keys
+void hostCtx.keys;
+// @ts-expect-error HostContext forbids window-only host bridge
+void hostCtx.host;
+// @ts-expect-error HostContext island has no collapse
+void hostCtx.island.collapse;
+
+const winCollapse: Promise<boolean> = winCtx.island.collapse();
+const winHas: boolean = winCtx.services.has("timers/v1");
+const winSlot = winCtx2.slots.add("island.collapsed/v1", {
+  id: "chip",
+  width: (ctx) => (ctx ? 80 : 60),
+  shown: (ctx) => Boolean(ctx),
+  component: () => null,
+});
+const centerSlot = winCtx.slots.add("island.collapsed-center/v1", {
+  id: "center",
+  width: ({ size }) => size,
+  shown: ({ paused }) => !paused,
+  component: () => null,
+});
+const noticeSlot = winCtx.slots.add("island.notice/v1", {
+  id: "notice",
+  actions: () => null,
+  active: (sources) => Boolean(sources),
+  component: () => null,
+});
+const catSlot = winCtx.slots.add("settings.category/v1", {
+  id: "cat",
+  available: (ctx) => Boolean(ctx),
+  component: () => null,
+});
+const desktopSlot = winCtx.slots.add("desktop.widget/v1", {
+  id: "desk",
+  configSchema: formSchema,
+  component: () => null,
+});
+const pageMetaSlot = winCtx.slots.add("island.page/v1", {
+  id: "p2",
+  enabled: true,
+  fallback: false,
+  fold: true,
+  component: () => null,
+});
+const headerMetaSlot = winCtx.slots.add("island.header/v1", {
+  id: "h2",
+  enabled: ({ page }) => page === "p2",
+  component: () => null,
+});
+// @ts-expect-error WindowContext forbids host-only dataDir
+void winCtx.dataDir;
+// @ts-expect-error WindowContext forbids host-only process
+void winCtx.process;
+// @ts-expect-error WindowContext forbids host-only storage
+void winCtx.storage;
+// @ts-expect-error WindowContext services cannot provide
+void winCtx.services.provide;
+
+const uiLocale: "zh-CN" | "en" = uiUsePluginLocale(winCtx);
+const uiErr = new UiHostCallError("not-ready", "host away");
+const uiErrCode: string = uiErr.code;
+void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, uiLocale, uiErrCode];

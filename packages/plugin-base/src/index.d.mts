@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from "react";
+import type { Context as CordisContext } from "cordis";
 import type { RustApi } from "./host/index.mjs";
 import type { LocaleId, LocalizedText, SlotName } from "./protocol.mjs";
-import type { Json, PluginWindowState, ServicesApi } from "./services.mjs";
+import type { Json, PluginWindowState, ServiceClient, ServiceDefinitionLike, ServiceEntry, ServicesApi } from "./services.mjs";
 import type { AppContext } from "./app/context.mjs";
 import type { SlotItemFor } from "./slot-props.mjs";
 import type { CommandActionEvent, CommandActionResult, CommandView, CommandViewPatch, CommandViewRequest } from "./command-views.mjs";
@@ -186,7 +187,7 @@ export interface PluginUpgradeInfo {
  * `export default { onUpgrade(ctx, info) { ... }, apply(ctx) { ... } }`). Invoked once before `apply(ctx)` when
  * a previously installed plugin starts under a different version; not called on fresh install or same-version restarts.
  */
-export type PluginUpgradeHook = (ctx: import("cordis").Context, info: PluginUpgradeInfo) => void | Promise<void>;
+export type PluginUpgradeHook = (ctx: HostContext, info: PluginUpgradeInfo) => void | Promise<void>;
 
 export interface PluginStorageApi {
   get<T extends Json = Json>(key: string): T | undefined;
@@ -217,7 +218,28 @@ export interface KeysApi {
   readonly reserved: readonly string[];
 }
 
+export interface HostIslandApi {
+  open(page?: string): Promise<void>;
+}
+
+export interface WindowIslandApi extends HostIslandApi {
+  collapse(): Promise<boolean>;
+}
+
+/** `ctx.services` in window code: read and call services provided in the host without providing new ones. */
+export interface WindowServicesApi {
+  get<S extends ServiceDefinitionLike>(definition: S): ServiceClient<S>;
+  list(): ServiceEntry[];
+  has(name: string): boolean;
+  watch(listener: (services: ServiceEntry[]) => void): () => Promise<void>;
+}
+
 declare module "cordis" {
+  /**
+   * Combined host + window plugin context kept for backwards compatibility.
+   * Prefer `HostContext` in host code (`fuyu.host`) and `WindowContext` in window/UI code (`fuyu.client`)
+   * so host-only and window-only APIs are checked at compile time.
+   */
   interface Context extends AppContext {
     dataDir: string;
     setTimeout(callback: (...args: any[]) => void, ms?: number, ...args: any[]): () => Promise<void>;
@@ -322,7 +344,7 @@ declare module "cordis" {
        * Puts a component into a slot of the window this code runs in. The slot must be one of that window's
        * (`island.*` and `side-dock.*` in the island), or the plugin fails with `no-slot`. An item with the id of an existing one
        * replaces it until this plugin stops. Extra fields are the slot's metadata (see `SLOTS` in
-       * `@fuyu/plugin-base/protocol`). Experimental until phase 5: the props a slot passes to the component.
+       * `@fuyu/plugin-base/protocol`).
        *
        * An `island.page/v1` page gets a button in the island's header, after the built-in pages: give it
        * `title` (a string, or `{ "zh-CN": "…", en: "…" }` picked by the interface language) and `icon` (a
@@ -375,6 +397,52 @@ declare module "cordis" {
       add<Name extends SlotName>(name: Name, item: SlotItemFor<Name>): () => Promise<void>;
     };
   }
+}
+
+type HostContextExcluded = "host" | "keys" | "slots" | "island" | "inject";
+
+/**
+ * Plugin context for host code (`fuyu.host`). Includes host-side APIs (`dataDir`, `setTimeout`, `setInterval`,
+ * `sleep`, `services`, `clients`, `commands`, `config`, `storage`, `http`, `locale`, `windows`, `activities`,
+ * `island.open`, `settings`, `tray`, `mcp`, `uri`, `process`, `searchSources`) and omits window-only APIs
+ * (`host`, `keys`, `slots`, `island.collapse`).
+ */
+export interface HostContext extends Omit<CordisContext, HostContextExcluded> {
+  island: HostIslandApi;
+  inject(deps: string[], callback: (ctx: HostContext) => void): unknown;
+}
+
+type WindowContextExcluded =
+  | "dataDir"
+  | "setTimeout"
+  | "setInterval"
+  | "sleep"
+  | "clients"
+  | "commands"
+  | "config"
+  | "storage"
+  | "http"
+  | "windows"
+  | "activities"
+  | "tray"
+  | "mcp"
+  | "uri"
+  | "process"
+  | "searchSources"
+  | "rust"
+  | "services"
+  | "island"
+  | "inject";
+
+/**
+ * Plugin context for window/UI code (`fuyu.client`). Includes window APIs (`host`, `keys`, `slots`, `locale`,
+ * `services` client proxy, `island`, `settings`) and omits host-only APIs (`dataDir`, `config`, `storage`,
+ * `http`, `windows`, `process`, etc.).
+ */
+export interface WindowContext extends Omit<CordisContext, WindowContextExcluded> {
+  services: WindowServicesApi;
+  island: WindowIslandApi;
+  inject(deps: string[], callback: (ctx: WindowContext) => void): unknown;
 }
 
 export interface SettingsLayoutSize {

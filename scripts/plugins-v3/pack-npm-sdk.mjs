@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,11 +196,19 @@ function buildTypes(typesDir) {
     }
   }
 
+  const uiDtsDest = join(typesDir, "internal", "plugin-base", "client", "ui.d.mts");
+  let uiDtsText = readFileSync(join(UI_KIT, "ui.d.mts"), "utf8");
+  for (const [specifier, targetRel] of Object.entries(TYPE_PACKAGE_TARGETS)) {
+    const replacement = relativeImport(uiDtsDest, join(typesDir, targetRel));
+    uiDtsText = uiDtsText.replaceAll(`"${specifier}"`, `"${replacement}"`).replaceAll(`'${specifier}'`, `'${replacement}'`);
+  }
+  writeText(uiDtsDest, uiDtsText);
+
   writeText(join(typesDir, "index.d.mts"), 'export * from "./internal/plugin-base/index.mjs";\nexport * from "./internal/plugin-cli/index.mjs";\n');
   writeText(join(typesDir, "services.d.mts"), 'export * from "./internal/plugin-services/index.mjs";\n');
   writeText(join(typesDir, "eslint.d.mts"), 'export { default } from "./internal/plugin-cli/eslint/index.mjs";\nexport * from "./internal/plugin-cli/eslint/index.mjs";\n');
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
-  copyFileSync(join(UI_KIT, "ui.d.mts"), join(typesDir, "ui.d.mts"));
+  writeText(join(typesDir, "ui.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/client/ui.mjs";\n');
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
   writeText(join(typesDir, "testing.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/testing/index.mjs";\n');
 

@@ -34,8 +34,11 @@ const SDK_TYPE_PROBE = `import {
   isServiceDefinition,
   pack,
   type Context,
+  type HostContext,
+  type WindowContext,
 } from "fuyu-plugin";
-import { startHost } from "fuyu-plugin/host";
+import { startHost, type HostContext as HostOnlyContext } from "fuyu-plugin/host";
+import { HostCallError, usePluginLocale, type WindowContext as UiWindowContext } from "fuyu-plugin/ui";
 import { assert as check2, createTestHost, json, test as testCase, type TestHost } from "fuyu-plugin/testing";
 import { SLOTS, SLOT_THEME } from "fuyu-plugin/protocol";
 import fuyuEslint from "fuyu-plugin/eslint";
@@ -50,6 +53,21 @@ import {
 const customV1 = defineService<{ ping(x: { ok: boolean }): { pong: boolean } }>("custom.demo/v1", {
   methods: { ping: true },
 });
+
+export function verifySplitContexts(hostCtx: HostContext, hostCtx2: HostOnlyContext, winCtx: WindowContext, winCtx2: UiWindowContext) {
+  const dir: string = hostCtx.dataDir;
+  const opened: Promise<void> = hostCtx2.island.open();
+  const locale = usePluginLocale(winCtx);
+  const err = new HostCallError("not-ready", "host disconnected");
+  const collapsed = winCtx2.island.collapse();
+  const off = winCtx2.slots.add("island.collapsed/v1", {
+    id: "chip",
+    shown: (context) => Boolean(context),
+    width: (context) => (context ? 64 : 48),
+    component: () => null,
+  });
+  return { dir, opened, locale, errCode: err.code, collapsed, off };
+}
 
 export function verifyTypes(ctx: Context) {
   const dir: string = ctx.dataDir;
@@ -310,6 +328,10 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.equal(shotsBare.status, 1);
   assert.match(shotsBare.output, /needs react and react-dom/);
   for (const dep of ["react", "react-dom"]) linkDir(join(REPO_ROOT, "node_modules", dep), join(projectDir, "node_modules", "fuyu-plugin", "node_modules", dep));
+  const packedUi = await import(pathToFileURL(join(projectDir, "node_modules", "fuyu-plugin", "dist", "ui.mjs")).href);
+  assert.equal(typeof packedUi.usePluginLocale, "function");
+  assert.equal(typeof packedUi.HostCallError, "function");
+  assert.equal(new packedUi.HostCallError("not-ready", "away").code, "not-ready");
   const shotsOwn = runNode(projectDir, cliBin, ["shots"], noBrowser);
   assert.equal(shotsOwn.status, 1);
   assert.match(shotsOwn.output, /CHROME_PATH points to .*no-such-browser/, shotsOwn.output);

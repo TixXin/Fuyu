@@ -1,4 +1,31 @@
 import type { ReactElement, ReactNode } from "react";
+import type { LocaleId, PluginLocaleApi, WindowContext, WindowIslandApi, WindowServicesApi } from "../index.mjs";
+
+export type { LocaleId, PluginLocaleApi, WindowContext, WindowIslandApi, WindowServicesApi };
+
+export interface PluginLocaleSource {
+  readonly current: LocaleId | (() => LocaleId);
+  onChange(listener: (locale: LocaleId) => void): (() => void) | (() => Promise<void>);
+}
+
+/**
+ * React hook that subscribes to Fuyu's current interface language (`"zh-CN"` or `"en"`) from a
+ * `WindowContext`, `ctx.locale`, or custom locale source and re-renders whenever the user switches languages.
+ */
+export declare function usePluginLocale(
+  source: { locale?: PluginLocaleSource | null } | PluginLocaleSource | null | undefined,
+  fallback?: LocaleId | string,
+): LocaleId;
+
+/**
+ * Error rejected by `ctx.host.call(...)` and `ctx.services.get(...)` calls when the host returns a structured
+ * error or the connection drops (`error.code` holds the machine-readable code such as `"not-ready"` or `"peer-gone"`).
+ */
+export declare class HostCallError extends Error {
+  constructor(code: string, message: string, data?: unknown);
+  code: string;
+  data?: unknown;
+}
 
 /**
  * Fuyu's plugin UI kit (`ui/v1`): controls drawn with the slot theme variables (`--fuyu-plugin-*`),
@@ -378,4 +405,6 @@ export declare const UI_COMPONENTS: readonly [
   "FuyuPortal",
 ];
 
-export declare const UI_HOOKS: readonly ["useToast"];
+export declare const UI_HOOKS: readonly ["useToast", "usePluginLocale"];
+
+export declare const UI_ERRORS: readonly ["HostCallError"];
