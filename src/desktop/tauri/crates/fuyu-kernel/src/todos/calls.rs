@@ -13,14 +13,14 @@ const MAX_FOCUS_CREDIT_MINUTES: u64 = 600;
 const MAX_FOCUS_MINUTES_TOTAL: u64 = 1_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct CallOutcome {
+pub struct CallOutcome {
     pub result: Value,
     pub next: Option<TodosData>,
 }
 
-pub(crate) type CallError = (u16, String);
+pub type CallError = (u16, String);
 
-pub(crate) fn is_todo_call(method: &str) -> bool {
+pub fn is_todo_call(method: &str) -> bool {
     matches!(
         method,
         "todos.list" | "todos.get" | "todos.days" | "todos.add" | "todos.update" | "todos.remove" | "note.get" | "note.set"
@@ -54,7 +54,7 @@ fn read_project(value: Option<&Value>) -> Result<Option<String>, CallError> {
     }
 }
 
-pub(crate) fn focus_minutes_to_add(todo: &TodoItem, asked: u64, now: u64) -> u64 {
+pub fn focus_minutes_to_add(todo: &TodoItem, asked: u64, now: u64) -> u64 {
     let asked = asked.min(MAX_FOCUS_CREDIT_MINUTES);
     match todo.focused_at.as_ref().and_then(Number::as_u64) {
         Some(last) if last <= now => asked.min((now - last + 30_000) / 60_000),
@@ -291,7 +291,7 @@ fn update_todo(input: &Map<String, Value>, data: &TodosData, now: u64) -> Result
     Err((404, "Todo not found.".to_string()))
 }
 
-pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now: u64) -> Result<CallOutcome, CallError> {
+pub fn run(method: &str, params: &Value, data: &TodosData, id: &str, now: u64) -> Result<CallOutcome, CallError> {
     let input = params.as_object().cloned().unwrap_or_default();
     let unchanged = |result: Value| Ok(CallOutcome { result, next: None });
     let changed = |result: Value, next: TodosData| Ok(CallOutcome { result, next: Some(next) });
@@ -457,7 +457,7 @@ pub(crate) fn run(method: &str, params: &Value, data: &TodosData, id: &str, now:
     }
 }
 
-pub(crate) fn daily_note_index(notes: &[TodoNote], date: &str) -> Option<usize> {
+pub fn daily_note_index(notes: &[TodoNote], date: &str) -> Option<usize> {
     if !is_date(date) {
         return None;
     }
@@ -469,7 +469,7 @@ pub(crate) fn daily_note_index(notes: &[TodoNote], date: &str) -> Option<usize> 
         .or_else(|| notes.iter().position(|note| note.id == daily_id || note.id == legacy_id))
 }
 
-pub(crate) fn sync_daily_note_into_notes(notes: &mut Vec<TodoNote>, date: &str, daily_note: &str, now: u64) -> bool {
+pub fn sync_daily_note_into_notes(notes: &mut Vec<TodoNote>, date: &str, daily_note: &str, now: u64) -> bool {
     if !is_date(date) {
         return false;
     }
@@ -504,7 +504,7 @@ pub(crate) fn sync_daily_note_into_notes(notes: &mut Vec<TodoNote>, date: &str, 
     true
 }
 
-pub(crate) fn project_daily_note_from_notes(
+pub fn project_daily_note_from_notes(
     previous_notes: &[TodoNote],
     next_notes: &[TodoNote],
     date: &str,
@@ -520,12 +520,12 @@ pub(crate) fn project_daily_note_from_notes(
     (daily_note_index(previous_notes, date).is_some() && !current_daily_note.is_empty()).then(String::new)
 }
 
-pub(crate) fn sort_scheduled(todos: &mut [ScheduledTodo]) {
+pub fn sort_scheduled(todos: &mut [ScheduledTodo]) {
     let time = |todo: &ScheduledTodo| todo.created_at.as_f64().unwrap_or(0.0);
     todos.sort_by(|a, b| a.date.cmp(&b.date).then(time(a).total_cmp(&time(b))));
 }
 
-pub(crate) fn todos_reason(old: &TodosData, new: &TodosData) -> Option<&'static str> {
+pub fn todos_reason(old: &TodosData, new: &TodosData) -> Option<&'static str> {
     if old.date != new.date {
         return Some("dayChanged");
     }
@@ -545,7 +545,7 @@ pub(crate) fn todos_reason(old: &TodosData, new: &TodosData) -> Option<&'static 
     (old.todos != new.todos || old.scheduled != new.scheduled || old.active_todo_id != new.active_todo_id).then_some("update")
 }
 
-pub(crate) fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
+pub fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
     new.todos
         .iter()
         .filter(|todo| {
@@ -557,7 +557,7 @@ pub(crate) fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn new_todo_id() -> Result<String, String> {
+pub fn new_todo_id() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| format!("Could not make a todo id: {error}"))?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;

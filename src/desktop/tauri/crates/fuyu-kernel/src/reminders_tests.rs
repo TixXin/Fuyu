@@ -1,6 +1,6 @@
 use super::{Reminder, ReminderAction, ReminderIcon, ReminderQueue, ToastChange, SNOOZE_MS};
 
-pub(crate) fn reminder(id: &str, source: &str) -> Reminder {
+pub fn reminder(id: &str, source: &str) -> Reminder {
     Reminder {
         id: id.into(),
         source: source.into(),

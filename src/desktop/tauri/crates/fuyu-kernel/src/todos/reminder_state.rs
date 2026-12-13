@@ -4,9 +4,7 @@ use std::{
     path::Path,
 };
 
-#[cfg(test)]
-use chrono::FixedOffset;
-use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{Datelike, FixedOffset, Local, NaiveDate, NaiveTime, Offset, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -14,16 +12,16 @@ use super::{
     rollover::{add_days, parse_ymd},
 };
 
-pub(crate) const SEEN_FILE_NAME: &str = "todo-reminder-seen.json";
+pub const SEEN_FILE_NAME: &str = "todo-reminder-seen.json";
 const MAX_KEYS_PER_DAY: usize = 200;
 
-pub(crate) trait LocalClock {
+pub trait LocalClock {
     fn logical_date(&self, now_ms: i64, day_start_hour: u8) -> String;
     fn local_time_ms(&self, date: &str, hours: u8, minutes: u8) -> Option<i64>;
     fn next_day_boundary_ms(&self, now_ms: i64, day_start_hour: u8) -> i64;
 }
 
-pub(crate) struct SystemLocalClock;
+pub struct SystemLocalClock;
 
 fn local_ms_for_naive(date: NaiveDate, hours: u8, minutes: u8) -> Option<i64> {
     let time = NaiveTime::from_hms_opt(u32::from(hours), u32::from(minutes), 0)?;
@@ -80,15 +78,23 @@ impl LocalClock for SystemLocalClock {
     }
 }
 
-#[cfg(test)]
-pub(crate) struct FixedOffsetClock(pub i32);
+pub struct FixedOffsetClock(pub i32);
 
-#[cfg(test)]
+impl FixedOffsetClock {
+    fn offset(&self) -> FixedOffset {
+        FixedOffset::east_opt(self.0).unwrap_or_else(|| Utc.fix())
+    }
+}
+
 impl LocalClock for FixedOffsetClock {
     fn logical_date(&self, now_ms: i64, day_start_hour: u8) -> String {
         let boundary = day_start_hour.min(23);
-        let offset = FixedOffset::east_opt(self.0).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-        let dt = Utc.timestamp_millis_opt(now_ms).single().unwrap().with_timezone(&offset);
+        let offset = self.offset();
+        let dt = Utc
+            .timestamp_millis_opt(now_ms)
+            .single()
+            .map(|utc| utc.with_timezone(&offset))
+            .unwrap_or_else(|| Utc::now().with_timezone(&offset));
         let mut date = dt.date_naive();
         if boundary > 0 && dt.hour() < u32::from(boundary) {
             date = date.pred_opt().unwrap_or(date);
@@ -105,8 +111,12 @@ impl LocalClock for FixedOffsetClock {
 
     fn next_day_boundary_ms(&self, now_ms: i64, day_start_hour: u8) -> i64 {
         let boundary = day_start_hour.min(23);
-        let offset = FixedOffset::east_opt(self.0).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-        let dt = Utc.timestamp_millis_opt(now_ms).single().unwrap().with_timezone(&offset);
+        let offset = self.offset();
+        let dt = Utc
+            .timestamp_millis_opt(now_ms)
+            .single()
+            .map(|utc| utc.with_timezone(&offset))
+            .unwrap_or_else(|| Utc::now().with_timezone(&offset));
         let today = dt.date_naive();
         let today_str = format_naive_date(today);
         if let Some(today_ms) = self.local_time_ms(&today_str, boundary, 0) {
@@ -121,7 +131,7 @@ impl LocalClock for FixedOffsetClock {
     }
 }
 
-pub(crate) fn logical_todo_time_ms(
+pub fn logical_todo_time_ms(
     clock: &impl LocalClock,
     date: &str,
     hours: u8,
@@ -147,20 +157,20 @@ struct PersistedSeenRing {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ReminderSeenStore {
+pub struct ReminderSeenStore {
     days: BTreeMap<String, Vec<String>>,
     dirty: bool,
 }
 
 impl ReminderSeenStore {
-    pub(crate) fn load(path: &Path) -> Self {
+    pub fn load(path: &Path) -> Self {
         let Ok(text) = fs::read_to_string(path) else {
             return Self::default();
         };
         Self::parse(&text)
     }
 
-    pub(crate) fn parse(text: &str) -> Self {
+    pub fn parse(text: &str) -> Self {
         let Ok(ring) = serde_json::from_str::<PersistedSeenRing>(text) else {
             return Self::default();
         };
@@ -189,7 +199,7 @@ impl ReminderSeenStore {
         Self { days, dirty: false }
     }
 
-    pub(crate) fn save_if_dirty(&mut self, path: &Path) -> Result<(), String> {
+    pub fn save_if_dirty(&mut self, path: &Path) -> Result<(), String> {
         if !self.dirty {
             return Ok(());
         }
@@ -201,12 +211,12 @@ impl ReminderSeenStore {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        crate::fs_write::replace_file(path, &bytes).map_err(|error| error.to_string())?;
+        fuyu_base::fs_write::replace_file(path, &bytes).map_err(|error| error.to_string())?;
         self.dirty = false;
         Ok(())
     }
 
-    pub(crate) fn prune(&mut self, logical_date: &str) -> bool {
+    pub fn prune(&mut self, logical_date: &str) -> bool {
         let (Some(oldest), Some(newest)) = (add_days(logical_date, -1), add_days(logical_date, 1)) else {
             return false;
         };
@@ -220,11 +230,11 @@ impl ReminderSeenStore {
         changed
     }
 
-    pub(crate) fn has(&self, date: &str, key: &str) -> bool {
+    pub fn has(&self, date: &str, key: &str) -> bool {
         self.days.get(date).is_some_and(|list| list.iter().any(|item| item == key))
     }
 
-    pub(crate) fn add(&mut self, date: &str, key: &str) -> bool {
+    pub fn add(&mut self, date: &str, key: &str) -> bool {
         if !is_date(date) || key.is_empty() {
             return false;
         }

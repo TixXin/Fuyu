@@ -7,7 +7,7 @@ use super::{
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct OutsideChanges {
+pub struct OutsideChanges {
     pub date: u64,
     pub todos: u64,
     pub scheduled: u64,
@@ -18,7 +18,7 @@ pub(crate) struct OutsideChanges {
 }
 
 impl OutsideChanges {
-    pub(crate) fn record(&mut self, fields: &[&str], revision: u64) {
+    pub fn record(&mut self, fields: &[&str], revision: u64) {
         for field in fields {
             match *field {
                 "date" => self.date = revision,
@@ -34,7 +34,7 @@ impl OutsideChanges {
     }
 }
 
-pub(crate) fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static str> {
+pub fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static str> {
     [
         ("date", old.date != new.date),
         ("todos", old.todos != new.todos),
@@ -102,7 +102,7 @@ fn merge_archive_entry(outside: &TodoArchive, incoming: &TodoArchive) -> TodoArc
     }
 }
 
-pub(crate) fn merge_archives(outside: &[TodoArchive], incoming: &[TodoArchive]) -> Vec<TodoArchive> {
+pub fn merge_archives(outside: &[TodoArchive], incoming: &[TodoArchive]) -> Vec<TodoArchive> {
     let mut by_date: HashMap<String, TodoArchive> = HashMap::new();
     for archive in outside {
         by_date
@@ -121,7 +121,7 @@ pub(crate) fn merge_archives(outside: &[TodoArchive], incoming: &[TodoArchive]) 
     merged
 }
 
-pub(crate) fn without_conflicts(
+pub fn without_conflicts(
     change: &TodosChange,
     outside: &OutsideChanges,
     current_archives: &[TodoArchive],
@@ -164,7 +164,7 @@ pub(crate) fn without_conflicts(
     (kept, conflicts)
 }
 
-pub(crate) fn patched(data: &TodosData, change: &TodosChange) -> TodosData {
+pub fn patched(data: &TodosData, change: &TodosChange) -> TodosData {
     let mut next = data.clone();
     if let Some(date) = &change.date {
         next.date = date.clone();

@@ -10,14 +10,14 @@ const MAX_FOCUS_MINUTES_TOTAL: u64 = 1_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum FocusStopReason {
+pub enum FocusStopReason {
     Stopped,
     Completed,
     Removed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum FocusEvent {
+pub enum FocusEvent {
     Start { todo_id: String },
     Stop { todo_id: String, reason: FocusStopReason },
 }
@@ -30,7 +30,7 @@ fn active_subtask_id(todo: &TodoItem) -> Option<&str> {
     todo.extra.get("activeSubtaskId").and_then(Value::as_str).filter(|id| !id.is_empty())
 }
 
-pub(crate) fn detect_focus_events(old: &TodosData, new: &TodosData) -> Vec<FocusEvent> {
+pub fn detect_focus_events(old: &TodosData, new: &TodosData) -> Vec<FocusEvent> {
     let mut events = Vec::new();
     if old.date != new.date {
         for todo in &old.todos {
@@ -104,7 +104,7 @@ pub(crate) fn detect_focus_events(old: &TodosData, new: &TodosData) -> Vec<Focus
     events
 }
 
-pub(crate) fn credit_focus(
+pub fn credit_focus(
     data: &TodosData,
     todo_id: &str,
     minutes: u64,
@@ -130,7 +130,7 @@ pub(crate) fn credit_focus(
     Some(next)
 }
 
-pub(crate) fn complete_todo(data: &TodosData, todo_id: &str) -> Option<TodosData> {
+pub fn complete_todo(data: &TodosData, todo_id: &str) -> Option<TodosData> {
     let index = data.todos.iter().position(|todo| todo.id == todo_id && !todo.completed)?;
     let mut next = data.clone();
     next.todos[index].completed = true;

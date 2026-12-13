@@ -15,7 +15,7 @@ fn no_archive(date: &str) -> CallError {
     (404, format!("Nothing was archived for {date}."))
 }
 
-pub(super) fn list(input: &Map<String, Value>, data: &TodosData) -> Result<Option<Value>, CallError> {
+pub fn list(input: &Map<String, Value>, data: &TodosData) -> Result<Option<Value>, CallError> {
     let Some(date) = asked_date(input, data)? else { return Ok(None) };
     if date > data.date {
         let scheduled: Vec<_> = data.scheduled.iter().filter(|todo| todo.date == date).collect();
@@ -25,7 +25,7 @@ pub(super) fn list(input: &Map<String, Value>, data: &TodosData) -> Result<Optio
     Ok(Some(json!({ "date": date, "todos": archive.todos, "scheduled": [], "activeTodoId": null, "archived": true })))
 }
 
-pub(super) fn note(input: &Map<String, Value>, data: &TodosData) -> Result<Option<Value>, CallError> {
+pub fn note(input: &Map<String, Value>, data: &TodosData) -> Result<Option<Value>, CallError> {
     let Some(date) = asked_date(input, data)? else { return Ok(None) };
     if date > data.date {
         return Err((400, "A note exists only for today and archived days.".into()));
@@ -34,7 +34,7 @@ pub(super) fn note(input: &Map<String, Value>, data: &TodosData) -> Result<Optio
     Ok(Some(json!({ "date": date, "note": archive.daily_note, "archived": true })))
 }
 
-pub(super) fn days(input: &Map<String, Value>, data: &TodosData) -> Result<Value, CallError> {
+pub fn days(input: &Map<String, Value>, data: &TodosData) -> Result<Value, CallError> {
     let bound = |key: &str| match input.get(key) {
         Some(Value::String(date)) if is_date(date) => Ok(date.clone()),
         _ => Err((400, "Send { from, to } as YYYY-MM-DD dates.".to_string())),

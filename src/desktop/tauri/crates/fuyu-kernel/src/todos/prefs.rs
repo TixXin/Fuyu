@@ -5,20 +5,20 @@ const ARCHIVE_RETENTION_DAYS: [u32; 4] = [0, 90, 180, 365];
 const REMINDER_LEAD_MINUTES: [u32; 5] = [0, 5, 10, 15, 30];
 const TIMED_THRESHOLD_MINUTES: [u32; 5] = [5, 10, 15, 30, 60];
 const DEADLINE_THRESHOLD_DAYS: [u32; 4] = [1, 2, 3, 7];
-pub(crate) const DEFAULT_WRAP_UP_REMINDER_TIME: &str = "18:00";
-pub(crate) const MAX_NOTE_TEMPLATE_LENGTH: usize = 2000;
-pub(crate) const MIN_FOCUS_TIMER_MINUTES: u32 = 5;
-pub(crate) const MAX_FOCUS_TIMER_MINUTES: u32 = 120;
+pub const DEFAULT_WRAP_UP_REMINDER_TIME: &str = "18:00";
+pub const MAX_NOTE_TEMPLATE_LENGTH: usize = 2000;
+pub const MIN_FOCUS_TIMER_MINUTES: u32 = 5;
+pub const MAX_FOCUS_TIMER_MINUTES: u32 = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReminderStage {
+pub enum ReminderStage {
     Approaching,
     Due,
     Overdue,
 }
 
 impl ReminderStage {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Approaching => "approaching",
             Self::Due => "due",
@@ -28,7 +28,7 @@ impl ReminderStage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReminderAlertLevel {
+pub enum ReminderAlertLevel {
     Off,
     Weak,
     Strong,
@@ -46,7 +46,7 @@ impl ReminderAlertLevel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DueReminderScope {
+pub enum DueReminderScope {
     Off,
     High,
     HighMedium,
@@ -66,7 +66,7 @@ impl DueReminderScope {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TodoPrefs {
+pub struct TodoPrefs {
     pub completion_sound: bool,
     pub day_start_hour: u8,
     pub markdown_priority: bool,
@@ -126,7 +126,7 @@ impl Default for TodoPrefs {
     }
 }
 
-pub(crate) fn parse_clock_time(value: &str) -> Option<(u8, u8)> {
+pub fn parse_clock_time(value: &str) -> Option<(u8, u8)> {
     let bytes = value.as_bytes();
     if bytes.len() != 5 || bytes[2] != b':' {
         return None;
@@ -198,7 +198,7 @@ fn pick_clock_time(saved: &Map<String, Value>, key: &str, fallback: &str) -> Str
 }
 
 impl TodoPrefs {
-    pub(crate) fn from_raw(raw: Option<&str>) -> Self {
+    pub fn from_raw(raw: Option<&str>) -> Self {
         let Some(raw) = raw else {
             return Self::default();
         };
@@ -208,7 +208,7 @@ impl TodoPrefs {
         Self::from_object(&saved)
     }
 
-    pub(crate) fn from_object(saved: &Map<String, Value>) -> Self {
+    pub fn from_object(saved: &Map<String, Value>) -> Self {
         let defaults = Self::default();
         let lead = pick_u32(saved, "timedReminderLeadMinutes", &REMINDER_LEAD_MINUTES, defaults.timed_reminder_lead_minutes);
         let legacy_lead_threshold = if lead != 0 { lead } else { defaults.timed_approaching_minutes };
@@ -248,7 +248,7 @@ impl TodoPrefs {
         }
     }
 
-    pub(crate) fn alert_level(&self, stage: ReminderStage) -> ReminderAlertLevel {
+    pub fn alert_level(&self, stage: ReminderStage) -> ReminderAlertLevel {
         match stage {
             ReminderStage::Approaching => self.approaching_alert_level,
             ReminderStage::Due => self.due_alert_level,
@@ -256,17 +256,17 @@ impl TodoPrefs {
         }
     }
 
-    pub(crate) fn has_strong_stage(&self) -> bool {
+    pub fn has_strong_stage(&self) -> bool {
         self.approaching_alert_level == ReminderAlertLevel::Strong
             || self.due_alert_level == ReminderAlertLevel::Strong
             || self.overdue_alert_level == ReminderAlertLevel::Strong
     }
 
-    pub(crate) fn has_staged_popup_stage(&self) -> bool {
+    pub fn has_staged_popup_stage(&self) -> bool {
         self.has_strong_stage() && (self.timed_reminder_enabled || self.deadline_reminder_enabled)
     }
 
-    pub(crate) fn due_reminder_covers(&self, priority: Option<&str>) -> bool {
+    pub fn due_reminder_covers(&self, priority: Option<&str>) -> bool {
         match self.due_reminder_scope {
             DueReminderScope::Off => false,
             DueReminderScope::All => true,

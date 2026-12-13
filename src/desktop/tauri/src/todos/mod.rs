@@ -1,24 +1,14 @@
 use std::collections::HashMap;
 
-mod calls;
-mod focus;
-mod history;
+pub(crate) use fuyu_kernel::todos::{
+    calls, focus, markdown, merge, migration, model, prefs, recurrence, reminder_state, reminders, rollover, stamps,
+    store,
+};
 mod host;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
-mod markdown;
-mod merge;
-mod migration;
-mod model;
-mod prefs;
-mod recurrence;
-mod reminder_state;
-mod reminders;
-mod rollover;
 mod service;
 mod shortcut;
-mod stamps;
-mod store;
 mod worker;
 
 pub use migration::{LocalTodoKeys, TodosSnapshot};

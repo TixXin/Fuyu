@@ -4,28 +4,28 @@ use super::{
     reminder_state::{logical_todo_time_ms, LocalClock, ReminderSeenStore},
     rollover::{days_from_civil, parse_ymd},
 };
-use crate::kernel::{
+use crate::{
+    locale::Locale,
     reminders::{Reminder, ReminderIcon},
-    Locale,
 };
 
-pub(crate) const TIMED_REMINDER_SOURCE: &str = "todos";
-pub(crate) const DEADLINE_REMINDER_SOURCE: &str = "todo-deadline";
-pub(crate) const DUE_REMINDER_SOURCE: &str = "todo-due";
-pub(crate) const WRAP_UP_REMINDER_SOURCE: &str = "todo-wrap-up";
-pub(crate) const ALL_TODO_REMINDER_SOURCES: [&str; 4] = [
+pub const TIMED_REMINDER_SOURCE: &str = "todos";
+pub const DEADLINE_REMINDER_SOURCE: &str = "todo-deadline";
+pub const DUE_REMINDER_SOURCE: &str = "todo-due";
+pub const WRAP_UP_REMINDER_SOURCE: &str = "todo-wrap-up";
+pub const ALL_TODO_REMINDER_SOURCES: [&str; 4] = [
     TIMED_REMINDER_SOURCE,
     DEADLINE_REMINDER_SOURCE,
     DUE_REMINDER_SOURCE,
     WRAP_UP_REMINDER_SOURCE,
 ];
 
-pub(crate) const TIMED_REMINDER_WINDOW_MS: i64 = 5 * 60_000;
-pub(crate) const TIMED_REMINDER_STARTUP_GRACE_MS: i64 = 2 * 60_000;
-pub(crate) const WRAP_UP_REMINDER_WINDOW_MS: i64 = 30 * 60_000;
+pub const TIMED_REMINDER_WINDOW_MS: i64 = 5 * 60_000;
+pub const TIMED_REMINDER_STARTUP_GRACE_MS: i64 = 2 * 60_000;
+pub const WRAP_UP_REMINDER_WINDOW_MS: i64 = 30 * 60_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ParsedTodoTime {
+pub struct ParsedTodoTime {
     pub hours: u8,
     pub minutes: u8,
     pub time_key: String,
@@ -63,7 +63,7 @@ fn strip_range_dash(input: &str) -> Option<&str> {
     }
 }
 
-pub(crate) fn parse_leading_todo_time(title: &str) -> Option<ParsedTodoTime> {
+pub fn parse_leading_todo_time(title: &str) -> Option<ParsedTodoTime> {
     let rest = title.trim_start();
     let (hours, rest) = take_digits(rest, 2)?;
     let rest = strip_colon(rest)?;
@@ -96,7 +96,7 @@ pub(crate) fn parse_leading_todo_time(title: &str) -> Option<ParsedTodoTime> {
     })
 }
 
-pub(crate) fn normalize_todo_time(value: &str) -> Option<String> {
+pub fn normalize_todo_time(value: &str) -> Option<String> {
     let rest = value.trim();
     let (hours, rest) = take_digits(rest, 2)?;
     let rest = strip_colon(rest)?;
@@ -107,7 +107,7 @@ pub(crate) fn normalize_todo_time(value: &str) -> Option<String> {
     Some(format!("{hours:02}:{minutes:02}"))
 }
 
-pub(crate) fn resolve_todo_time(todo: &TodoItem) -> Option<ParsedTodoTime> {
+pub fn resolve_todo_time(todo: &TodoItem) -> Option<ParsedTodoTime> {
     if let Some(raw) = todo.time_of_day.as_deref() {
         if let Some(normalized) = normalize_todo_time(raw) {
             if let Some((hours, minutes)) = parse_clock_time(&normalized) {
@@ -214,24 +214,24 @@ fn due_scheduled_title(locale: Locale, priority: Option<&str>) -> String {
     }
 }
 
-pub(crate) fn staged_timed_reminder_key(date: &str, todo_id: &str, time_key: &str, stage: ReminderStage) -> String {
+pub fn staged_timed_reminder_key(date: &str, todo_id: &str, time_key: &str, stage: ReminderStage) -> String {
     format!("{TIMED_REMINDER_SOURCE}:{date}:{todo_id}:{time_key}:{}", stage.as_str())
 }
 
-pub(crate) fn staged_deadline_reminder_key(date: &str, todo_id: &str, deadline: &str, stage: ReminderStage) -> String {
+pub fn staged_deadline_reminder_key(date: &str, todo_id: &str, deadline: &str, stage: ReminderStage) -> String {
     format!("{DEADLINE_REMINDER_SOURCE}:{date}:{todo_id}:{deadline}:{}", stage.as_str())
 }
 
-pub(crate) fn due_reminder_id(todo: &ScheduledTodo) -> String {
+pub fn due_reminder_id(todo: &ScheduledTodo) -> String {
     format!("{DUE_REMINDER_SOURCE}:{}:{}", todo.date, todo.id)
 }
 
-pub(crate) fn wrap_up_reminder_key(date: &str) -> String {
+pub fn wrap_up_reminder_key(date: &str) -> String {
     format!("{WRAP_UP_REMINDER_SOURCE}:{date}")
 }
 
 #[expect(clippy::too_many_arguments, reason = "Pure timed reminder collection receives clock, time, prefs, seen store, and locale.")]
-pub(crate) fn collect_staged_timed_reminders(
+pub fn collect_staged_timed_reminders(
     clock: &impl LocalClock,
     date: &str,
     todos: &[TodoItem],
@@ -316,7 +316,7 @@ pub(crate) fn collect_staged_timed_reminders(
     entries
 }
 
-pub(crate) fn collect_staged_deadline_reminders(
+pub fn collect_staged_deadline_reminders(
     date: &str,
     todos: &[TodoItem],
     prefs: &TodoPrefs,
@@ -383,7 +383,7 @@ pub(crate) fn collect_staged_deadline_reminders(
 }
 
 #[expect(clippy::too_many_arguments, reason = "Pure wrap-up reminder evaluation receives clock, time, prefs, seen store, and locale.")]
-pub(crate) fn collect_wrap_up_reminder(
+pub fn collect_wrap_up_reminder(
     clock: &impl LocalClock,
     date: &str,
     todos: &[TodoItem],
@@ -422,7 +422,7 @@ pub(crate) fn collect_wrap_up_reminder(
     })
 }
 
-pub(crate) fn collect_due_scheduled_reminders(
+pub fn collect_due_scheduled_reminders(
     current_date: &str,
     due: &[ScheduledTodo],
     prefs: &TodoPrefs,
@@ -451,7 +451,7 @@ pub(crate) fn collect_due_scheduled_reminders(
     reminders
 }
 
-pub(crate) fn next_todo_alert_boundary_ms(
+pub fn next_todo_alert_boundary_ms(
     clock: &impl LocalClock,
     todos: &[TodoItem],
     today: &str,
@@ -486,7 +486,7 @@ pub(crate) fn next_todo_alert_boundary_ms(
     next_ms
 }
 
-pub(crate) fn next_reminder_wake_ms(
+pub fn next_reminder_wake_ms(
     clock: &impl LocalClock,
     todos: &[TodoItem],
     logical_date: &str,
@@ -514,13 +514,13 @@ pub(crate) fn next_reminder_wake_ms(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CycleResult {
+pub struct CycleResult {
     pub reminders: Vec<Reminder>,
     pub next_wake_ms: i64,
 }
 
 #[expect(clippy::too_many_arguments, reason = "Pure reminder evaluation takes clock, time, prefs, seen store, and locale explicitly.")]
-pub(crate) fn evaluate_cycle(
+pub fn evaluate_cycle(
     clock: &impl LocalClock,
     current_todo_date: &str,
     todos: &[TodoItem],
@@ -586,7 +586,7 @@ fn strip_optional_stage(value: &str) -> &str {
     value
 }
 
-pub(crate) fn todo_id_for_reminder(id: &str) -> Option<&str> {
+pub fn todo_id_for_reminder(id: &str) -> Option<&str> {
     if let Some(rest) = id.strip_prefix("todos:") {
         let date = rest.get(..10)?;
         if !is_date(date) || rest.as_bytes().get(10) != Some(&b':') {

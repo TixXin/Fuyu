@@ -38,7 +38,7 @@ pub struct RolloverTodosResult {
     pub promoted_due: Vec<ScheduledTodo>,
 }
 
-pub(crate) struct RolloverPlan {
+pub struct RolloverPlan {
     pub next: TodosData,
     pub archived_date: Option<String>,
     pub archived_todos: Vec<TodoItem>,
@@ -46,7 +46,7 @@ pub(crate) struct RolloverPlan {
     pub promoted_due: Vec<ScheduledTodo>,
 }
 
-pub(crate) fn origin_entity_id(todo: &TodoItem) -> &str {
+pub fn origin_entity_id(todo: &TodoItem) -> &str {
     todo.entity_id
         .as_deref()
         .map(str::trim)
@@ -54,7 +54,7 @@ pub(crate) fn origin_entity_id(todo: &TodoItem) -> &str {
         .unwrap_or(&todo.id)
 }
 
-pub(crate) fn archive_snapshot_id(origin_id: &str, date: &str) -> String {
+pub fn archive_snapshot_id(origin_id: &str, date: &str) -> String {
     let suffix = format!("@{date}");
     if origin_id.ends_with(&suffix) {
         origin_id.to_string()
@@ -63,7 +63,7 @@ pub(crate) fn archive_snapshot_id(origin_id: &str, date: &str) -> String {
     }
 }
 
-pub(crate) fn to_archive_snapshot_item(todo: &TodoItem, date: &str) -> TodoItem {
+pub fn to_archive_snapshot_item(todo: &TodoItem, date: &str) -> TodoItem {
     let origin = origin_entity_id(todo).to_string();
     let mut item = todo.clone();
     item.id = archive_snapshot_id(&origin, date);
@@ -73,16 +73,16 @@ pub(crate) fn to_archive_snapshot_item(todo: &TodoItem, date: &str) -> TodoItem 
     item
 }
 
-pub(crate) fn to_archive_snapshot_items(todos: &[TodoItem], date: &str) -> Vec<TodoItem> {
+pub fn to_archive_snapshot_items(todos: &[TodoItem], date: &str) -> Vec<TodoItem> {
     todos.iter().map(|todo| to_archive_snapshot_item(todo, date)).collect()
 }
 
-pub(crate) fn has_note_content(note: &str, template: &str) -> bool {
+pub fn has_note_content(note: &str, template: &str) -> bool {
     let text = note.trim();
     !text.is_empty() && text != template.trim()
 }
 
-pub(crate) fn parse_ymd(date: &str) -> Option<(i32, u32, u32)> {
+pub fn parse_ymd(date: &str) -> Option<(i32, u32, u32)> {
     if !is_date(date) {
         return None;
     }
@@ -92,7 +92,7 @@ pub(crate) fn parse_ymd(date: &str) -> Option<(i32, u32, u32)> {
     Some((year, month, day))
 }
 
-pub(crate) fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
+pub fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
     let y = i64::from(year) - if month <= 2 { 1 } else { 0 };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -103,7 +103,7 @@ pub(crate) fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-pub(crate) fn civil_from_days(z: i64) -> (i32, u32, u32) {
+pub fn civil_from_days(z: i64) -> (i32, u32, u32) {
     let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
@@ -117,24 +117,24 @@ pub(crate) fn civil_from_days(z: i64) -> (i32, u32, u32) {
     (year as i32, m as u32, d as u32)
 }
 
-pub(crate) fn add_days(date: &str, delta: i64) -> Option<String> {
+pub fn add_days(date: &str, delta: i64) -> Option<String> {
     let (y, m, d) = parse_ymd(date)?;
     let shifted = days_from_civil(y, m, d) + delta;
     let (ny, nm, nd) = civil_from_days(shifted);
     Some(format!("{ny:04}-{nm:02}-{nd:02}"))
 }
 
-pub(crate) fn iso_weekday(date: &str) -> Option<u8> {
+pub fn iso_weekday(date: &str) -> Option<u8> {
     let (y, m, d) = parse_ymd(date)?;
     let days = days_from_civil(y, m, d);
     Some(((days + 3).rem_euclid(7) + 1) as u8)
 }
 
-pub(crate) fn subtract_days(date: &str, days: u32) -> Option<String> {
+pub fn subtract_days(date: &str, days: u32) -> Option<String> {
     add_days(date, -i64::from(days))
 }
 
-pub(crate) fn filter_archives_by_retention(archives: Vec<TodoArchive>, today: &str, retention_days: u32) -> Vec<TodoArchive> {
+pub fn filter_archives_by_retention(archives: Vec<TodoArchive>, today: &str, retention_days: u32) -> Vec<TodoArchive> {
     if retention_days == 0 {
         return archives;
     }
@@ -144,7 +144,7 @@ pub(crate) fn filter_archives_by_retention(archives: Vec<TodoArchive>, today: &s
     archives.into_iter().filter(|archive| archive.date >= cutoff).collect()
 }
 
-pub(crate) fn next_carried_from(todo: &TodoItem, from_date: &str) -> Option<String> {
+pub fn next_carried_from(todo: &TodoItem, from_date: &str) -> Option<String> {
     if let Some(existing) = todo.carried_from.as_deref() {
         if is_date(existing) {
             return Some(existing.to_string());
@@ -153,7 +153,7 @@ pub(crate) fn next_carried_from(todo: &TodoItem, from_date: &str) -> Option<Stri
     is_date(from_date).then(|| from_date.to_string())
 }
 
-pub(crate) fn carry_over_todo(todo: &TodoItem, from_date: &str) -> TodoItem {
+pub fn carry_over_todo(todo: &TodoItem, from_date: &str) -> TodoItem {
     TodoItem {
         id: origin_entity_id(todo).to_string(),
         title: todo.title.clone(),
@@ -181,7 +181,7 @@ pub(crate) fn carry_over_todo(todo: &TodoItem, from_date: &str) -> TodoItem {
     }
 }
 
-pub(crate) fn scheduled_to_todo_item(todo: &ScheduledTodo) -> TodoItem {
+pub fn scheduled_to_todo_item(todo: &ScheduledTodo) -> TodoItem {
     TodoItem {
         id: todo.id.clone(),
         title: todo.title.clone(),
@@ -209,7 +209,7 @@ pub(crate) fn scheduled_to_todo_item(todo: &ScheduledTodo) -> TodoItem {
     }
 }
 
-pub(crate) fn todo_item_to_scheduled(todo: &TodoItem, date: String) -> ScheduledTodo {
+pub fn todo_item_to_scheduled(todo: &TodoItem, date: String) -> ScheduledTodo {
     ScheduledTodo {
         id: todo.id.clone(),
         title: todo.title.clone(),
@@ -233,7 +233,7 @@ pub(crate) fn todo_item_to_scheduled(todo: &TodoItem, date: String) -> Scheduled
     }
 }
 
-pub(crate) fn plan_rollover(
+pub fn plan_rollover(
     data: &TodosData,
     req: &RolloverTodosRequest,
     recurrence_cfg: &RecurrenceConfig,
@@ -339,7 +339,7 @@ pub(crate) fn plan_rollover(
     }))
 }
 
-pub(crate) fn plan_due_promotion(data: &TodosData, live_date: &str) -> Option<(TodosData, Vec<ScheduledTodo>)> {
+pub fn plan_due_promotion(data: &TodosData, live_date: &str) -> Option<(TodosData, Vec<ScheduledTodo>)> {
     if !is_date(live_date) || data.date != live_date {
         return None;
     }

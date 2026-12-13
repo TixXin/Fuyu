@@ -75,7 +75,7 @@ fn fill_items<T: Stamped>(items: &mut [T], device: &str) {
     }
 }
 
-pub(crate) fn fill_missing(data: &mut TodosData, device: &str) {
+pub fn fill_missing(data: &mut TodosData, device: &str) {
     fill_items(&mut data.todos, device);
     fill_items(&mut data.scheduled, device);
     fill_items(&mut data.notes, device);
@@ -87,7 +87,7 @@ pub(crate) fn fill_missing(data: &mut TodosData, device: &str) {
     }
 }
 
-pub(crate) fn upgrade(file: &mut TodosFile, device: &str) {
+pub fn upgrade(file: &mut TodosFile, device: &str) {
     fill_missing(&mut file.data, device);
     file.version = FILE_VERSION;
 }
@@ -124,7 +124,7 @@ fn ids(data: &TodosData) -> HashSet<&str> {
     data.todos.iter().map(|todo| todo.id.as_str()).chain(data.scheduled.iter().map(|todo| todo.id.as_str())).chain(archived).chain(notes).collect()
 }
 
-pub(crate) fn restamp(old: &TodosData, mut new: TodosData, clock: &mut Clock, wall: u64) -> TodosData {
+pub fn restamp(old: &TodosData, mut new: TodosData, clock: &mut Clock, wall: u64) -> TodosData {
     restamp_items(&old.todos, &mut new.todos, clock, wall);
     restamp_items(&old.scheduled, &mut new.scheduled, clock, wall);
     restamp_items(&old.notes, &mut new.notes, clock, wall);
@@ -147,7 +147,7 @@ pub(crate) fn restamp(old: &TodosData, mut new: TodosData, clock: &mut Clock, wa
     new
 }
 
-pub(crate) fn all(data: &TodosData) -> impl Iterator<Item = &Hlc> {
+pub fn all(data: &TodosData) -> impl Iterator<Item = &Hlc> {
     let items = data.todos.iter().filter_map(|todo| todo.updated_at.as_ref());
     let scheduled = data.scheduled.iter().filter_map(|todo| todo.updated_at.as_ref());
     let notes = data.notes.iter().filter_map(|note| note.updated_at.as_ref());

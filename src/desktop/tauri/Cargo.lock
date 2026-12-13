@@ -1889,6 +1889,7 @@ dependencies = [
  "flate2",
  "fontdb",
  "fuyu-base",
+ "fuyu-kernel",
  "fuyu-platform",
  "getrandom 0.3.4",
  "gifski",
@@ -1973,6 +1974,19 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "fuyu-kernel"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "fuyu-base",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ts-rs",
 ]
 
 [[package]]

@@ -8,7 +8,7 @@ use super::{
 const MIN_REAL_TIMESTAMP_MS: i64 = 946_684_800_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MarkdownOptions {
+pub struct MarkdownOptions {
     pub priority: bool,
     pub elapsed: bool,
     pub project: bool,
@@ -29,7 +29,7 @@ impl Default for MarkdownOptions {
 }
 
 impl MarkdownOptions {
-    pub(crate) fn from_prefs(prefs: &TodoPrefs) -> Self {
+    pub fn from_prefs(prefs: &TodoPrefs) -> Self {
         Self {
             priority: prefs.markdown_priority,
             elapsed: prefs.markdown_elapsed,
@@ -73,7 +73,7 @@ fn format_focus_badge(focus_minutes: Option<u32>) -> Option<String> {
     (minutes > 0).then(|| format!("专注 {minutes}m"))
 }
 
-pub(crate) fn format_todos_as_markdown(todos: &[TodoItem], options: &MarkdownOptions, now_ms: i64) -> String {
+pub fn format_todos_as_markdown(todos: &[TodoItem], options: &MarkdownOptions, now_ms: i64) -> String {
     todos
         .iter()
         .map(|todo| {
@@ -117,7 +117,7 @@ pub(crate) fn format_todos_as_markdown(todos: &[TodoItem], options: &MarkdownOpt
         .join("\n")
 }
 
-pub(crate) fn format_todo_document_as_markdown(
+pub fn format_todo_document_as_markdown(
     todos: &[TodoItem],
     daily_note: &str,
     options: &MarkdownOptions,
@@ -143,12 +143,12 @@ fn comparable_directory(directory: &str) -> String {
         .to_ascii_lowercase()
 }
 
-pub(crate) fn same_directory(a: &str, b: &str) -> bool {
+pub fn same_directory(a: &str, b: &str) -> bool {
     let left = comparable_directory(a);
     !left.is_empty() && left == comparable_directory(b)
 }
 
-pub(crate) fn resolve_save_directory(
+pub fn resolve_save_directory(
     stored: Option<&str>,
     legacy_default: Option<&str>,
     current_default: Option<&str>,
@@ -169,7 +169,7 @@ pub(crate) fn resolve_save_directory(
     Some(trimmed.to_owned())
 }
 
-pub(crate) fn export_markdown_file(directory: &str, date: &str, content: &str) -> Result<String, String> {
+pub fn export_markdown_file(directory: &str, date: &str, content: &str) -> Result<String, String> {
     let directory = directory.trim();
     if directory.is_empty() {
         return Err("Todo save path is empty.".to_string());

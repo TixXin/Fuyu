@@ -41,7 +41,7 @@ const LUNAR_YEARS: [u32; 201] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum HolidayMark {
     Off,
@@ -61,7 +61,7 @@ impl Default for RecurrenceConfig {
 }
 
 impl RecurrenceConfig {
-    pub(crate) fn active_marks(&self) -> Option<&HashMap<String, HolidayMark>> {
+    pub fn active_marks(&self) -> Option<&HashMap<String, HolidayMark>> {
         self.holiday_aware.then_some(&self.marks)
     }
 }
@@ -254,14 +254,14 @@ fn add_lunar_years(date: &str, years: u32) -> String {
     add_months_clamped(date, 12 * years as i32)
 }
 
-pub(crate) fn is_statutory_workday(date: &str, marks: Option<&HashMap<String, HolidayMark>>) -> bool {
+pub fn is_statutory_workday(date: &str, marks: Option<&HashMap<String, HolidayMark>>) -> bool {
     if let Some(mark) = marks.and_then(|map| map.get(date)) {
         return matches!(mark, HolidayMark::Work);
     }
     iso_weekday(date).is_none_or(|day| day <= 5)
 }
 
-pub(crate) fn normalize_recurrence(raw: &TodoRecurrence) -> Option<TodoRecurrence> {
+pub fn normalize_recurrence(raw: &TodoRecurrence) -> Option<TodoRecurrence> {
     let kind = match raw.kind.as_str() {
         "daily" | "workdays" | "weekly" | "monthly" | "yearly" | "lunarYearly" => raw.kind.clone(),
         _ => return None,
@@ -299,7 +299,7 @@ pub(crate) fn normalize_recurrence(raw: &TodoRecurrence) -> Option<TodoRecurrenc
     Some(TodoRecurrence { kind, interval, remaining, weekdays, month, month_day })
 }
 
-pub(crate) fn same_recurrence_cadence(left: Option<&TodoRecurrence>, right: Option<&TodoRecurrence>) -> bool {
+pub fn same_recurrence_cadence(left: Option<&TodoRecurrence>, right: Option<&TodoRecurrence>) -> bool {
     match (left.and_then(normalize_recurrence), right.and_then(normalize_recurrence)) {
         (None, None) => true,
         (Some(a), Some(b)) => {
@@ -313,7 +313,7 @@ pub(crate) fn same_recurrence_cadence(left: Option<&TodoRecurrence>, right: Opti
     }
 }
 
-pub(crate) fn next_recurrence(raw: &TodoRecurrence) -> Option<TodoRecurrence> {
+pub fn next_recurrence(raw: &TodoRecurrence) -> Option<TodoRecurrence> {
     let mut normalized = normalize_recurrence(raw)?;
     if let Some(remaining) = normalized.remaining {
         if remaining <= 1 {
@@ -324,7 +324,7 @@ pub(crate) fn next_recurrence(raw: &TodoRecurrence) -> Option<TodoRecurrence> {
     Some(normalized)
 }
 
-pub(crate) fn next_occurrence_date(
+pub fn next_occurrence_date(
     from_date: &str,
     recurrence: &TodoRecurrence,
     marks: Option<&HashMap<String, HolidayMark>>,
@@ -417,7 +417,7 @@ fn clean_token(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|text| !text.is_empty())
 }
 
-pub(crate) fn has_pending_recurring_schedule(
+pub fn has_pending_recurring_schedule(
     scheduled: &[ScheduledTodo],
     todo: &TodoItem,
     after_date: &str,
@@ -477,12 +477,12 @@ fn build_next_scheduled(
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SpawnedOutcome {
+pub struct SpawnedOutcome {
     pub backfilled_todos: bool,
     pub spawned_scheduled: bool,
 }
 
-pub(crate) fn spawn_next_for_completed(
+pub fn spawn_next_for_completed(
     data: &mut TodosData,
     completed_ids: &[String],
     config: &RecurrenceConfig,
@@ -525,7 +525,7 @@ pub(crate) fn spawn_next_for_completed(
     outcome
 }
 
-pub(crate) fn spawn_left_behind(
+pub fn spawn_left_behind(
     todos: &[TodoItem],
     existing_scheduled: &[ScheduledTodo],
     from_date: &str,

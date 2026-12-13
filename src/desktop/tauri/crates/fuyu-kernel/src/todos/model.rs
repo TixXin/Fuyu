@@ -4,13 +4,13 @@ use std::collections::HashMap;
 
 use crate::sync::{clock, Hlc, Tombstone};
 
-pub(crate) const FILE_VERSION: u32 = 2;
-pub(crate) const MAX_SUBTASKS: usize = 50;
-pub(crate) const MAX_NOTE_CHARS: usize = 1000;
-pub(crate) const MAX_SOURCE_CHARS: usize = 32;
-pub(crate) const MAX_EXTERNAL_ID_CHARS: usize = 128;
+pub const FILE_VERSION: u32 = 2;
+pub const MAX_SUBTASKS: usize = 50;
+pub const MAX_NOTE_CHARS: usize = 1000;
+pub const MAX_SOURCE_CHARS: usize = 32;
+pub const MAX_EXTERNAL_ID_CHARS: usize = 128;
 
-pub(crate) type Unknown = Map<String, Value>;
+pub type Unknown = Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,7 +87,7 @@ pub struct TodoItem {
     pub extra: Unknown,
 }
 
-pub(crate) fn latest_started(todos: &[TodoItem]) -> Option<String> {
+pub fn latest_started(todos: &[TodoItem]) -> Option<String> {
     todos
         .iter()
         .filter(|todo| !todo.completed)
@@ -218,7 +218,7 @@ pub struct TodosFile {
     pub data: TodosData,
 }
 
-pub(crate) trait KeepsUnknown {
+pub trait KeepsUnknown {
     fn key(&self) -> &str;
     fn unknown(&self) -> &Unknown;
     fn unknown_mut(&mut self) -> &mut Unknown;
@@ -276,7 +276,7 @@ impl KeepsUnknown for TodoNote {
     }
 }
 
-pub(crate) fn keep_unknown<T: KeepsUnknown>(old: &[T], new: &mut [T]) {
+pub fn keep_unknown<T: KeepsUnknown>(old: &[T], new: &mut [T]) {
     let before: HashMap<&str, &T> = old.iter().map(|item| (item.key(), item)).collect();
     for item in new {
         let Some(previous) = before.get(item.key()).copied() else { continue };
@@ -287,7 +287,7 @@ pub(crate) fn keep_unknown<T: KeepsUnknown>(old: &[T], new: &mut [T]) {
     }
 }
 
-pub(crate) fn validate(data: &TodosData) -> Result<(), String> {
+pub fn validate(data: &TodosData) -> Result<(), String> {
     for todo in &data.todos {
         check_todo(todo)?;
     }
@@ -390,7 +390,7 @@ fn check_todo(todo: &TodoItem) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn is_source(value: &str) -> bool {
+pub fn is_source(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= MAX_SOURCE_CHARS
         && value
@@ -398,7 +398,7 @@ pub(crate) fn is_source(value: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-pub(crate) fn is_external_id(value: &str) -> bool {
+pub fn is_external_id(value: &str) -> bool {
     let count = value.chars().count();
     (1..=MAX_EXTERNAL_ID_CHARS).contains(&count)
         && value.chars().all(|ch| !ch.is_control() && !ch.is_whitespace())
@@ -418,7 +418,7 @@ fn check_external_ref(owner: &str, id: &str, source: Option<&str>, external_id: 
     Ok(())
 }
 
-pub(crate) fn is_time_of_day(value: &str) -> bool {
+pub fn is_time_of_day(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 5 || bytes[2] != b':' {
         return false;
@@ -437,7 +437,7 @@ fn check_item(id: &str, title: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn is_date(value: &str) -> bool {
+pub fn is_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;

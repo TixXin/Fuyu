@@ -7,21 +7,21 @@ use std::{
 use super::model::{validate, TodosFile, FILE_VERSION};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum LoadError {
+pub enum LoadError {
     Unreadable(String),
     Damaged(String),
     Newer(String),
 }
 
 impl LoadError {
-    pub(crate) fn message(&self) -> &str {
+    pub fn message(&self) -> &str {
         match self {
             Self::Unreadable(message) | Self::Damaged(message) | Self::Newer(message) => message,
         }
     }
 }
 
-pub(crate) fn load(path: &Path) -> Result<Option<TodosFile>, LoadError> {
+pub fn load(path: &Path) -> Result<Option<TodosFile>, LoadError> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -41,7 +41,7 @@ pub(crate) fn load(path: &Path) -> Result<Option<TodosFile>, LoadError> {
     Ok(Some(file))
 }
 
-pub(crate) fn save(path: &Path, file: &TodosFile) -> Result<(), String> {
+pub fn save(path: &Path, file: &TodosFile) -> Result<(), String> {
     validate(&file.data)?;
     let text = serde_json::to_string(file).map_err(|error| format!("Could not encode the todos: {error}"))?;
     if let Some(parent) = path.parent() {
@@ -60,7 +60,7 @@ pub(crate) fn save(path: &Path, file: &TodosFile) -> Result<(), String> {
     }
 }
 
-pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
     write_synced(path, bytes, true)
 }
 

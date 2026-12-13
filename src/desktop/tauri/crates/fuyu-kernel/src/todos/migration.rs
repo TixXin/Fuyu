@@ -13,7 +13,7 @@ use super::{
     store::{self, LoadError},
 };
 
-pub(crate) const FILE_NAME: &str = "todos.json";
+pub const FILE_NAME: &str = "todos.json";
 const BACKUP_FILE_NAME: &str = "todos-migration-backup.json";
 const MIGRATION_VERSION: u32 = 1;
 const REIMPORT_COPY_PREFIX: &str = "todos.before-reimport-";
@@ -43,7 +43,7 @@ impl LocalTodoKeys {
     }
 }
 
-pub(crate) fn source_hash(keys: &LocalTodoKeys) -> String {
+pub fn source_hash(keys: &LocalTodoKeys) -> String {
     let canonical = json!([
         keys.todos,
         keys.archives,
@@ -57,12 +57,12 @@ pub(crate) fn source_hash(keys: &LocalTodoKeys) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Plan {
+pub enum Plan {
     UseFile,
     Import { keep_old: bool, reimport: bool },
 }
 
-pub(crate) fn plan(
+pub fn plan(
     existing: &Result<Option<TodosFile>, LoadError>,
     hash: &str,
     local_empty: bool,
@@ -87,7 +87,7 @@ pub struct TodosSnapshot {
     pub notice: Option<&'static str>,
 }
 
-pub(crate) fn migrate(
+pub fn migrate(
     dir: &Path,
     keys: &LocalTodoKeys,
     normalized: TodosData,
@@ -142,7 +142,7 @@ pub(crate) fn migrate(
     Ok((file, reimport.then_some("reimported")))
 }
 
-pub(crate) fn prune_reimport_copies(dir: &Path) {
+pub fn prune_reimport_copies(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
