@@ -79,6 +79,7 @@ export function apply(ctx: Context) {
     discovering: runtime?.discovering() ?? false,
     fingerprint: print,
     hasAccessCode,
+    push: { gateway: Boolean(config.pushGatewayUrl), registered: runtime?.pushRegistered() ?? 0 },
     updatedAt: Date.now(),
   });
 
@@ -121,6 +122,7 @@ export function apply(ctx: Context) {
       accessCode,
       services,
       hub,
+      schedule: (fn, ms) => ctx.setTimeout(fn, ms),
       saveDevices,
       askToPair: (request) => prompt.ask(request),
       changed: publish,

@@ -1,3 +1,4 @@
+import type { PushRegistration } from "./pushWake.mjs";
 export type LinkKind = "lan" | "tailscale" | "relay";
 
 export interface CipherEnvelope {
@@ -52,6 +53,7 @@ export interface PairedDevice {
   publicKey: string;
   pairedAt: number;
   lastSeenAt: number;
+  push?: PushRegistration;
 }
 
 export interface DeviceStatus extends PairedDevice {
@@ -165,6 +167,7 @@ export interface PushPayload {
   body: string;
   open?: PushOpen;
   badge?: number;
+  closes?: string;
 }
 export interface PushEnvelope {
   v: number;
@@ -187,6 +190,8 @@ export declare function sealPush(options: { key: Uint8Array; desktopId: string; 
 export declare function openPush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<PushPayload>;
 export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly string[] }): "fresh" | "stale" | "replay";
 export declare function rememberPush(seen: readonly string[], id: string): string[];
+
+export * from "./pushWake.mjs";
 
 export declare const DIRECT_TIMEOUT_MS: number;
 export declare const OVERALL_TIMEOUT_MS: number;
@@ -242,6 +247,7 @@ export declare class DesktopGateway {
   cancelPairing(): void;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
+  patchDevice(deviceId: string, patch: Partial<PairedDevice>): PairedDevice | null;
   attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
   dropPeer(link: GatewayLink, deviceId: string): void;
   emit(event: string, data: unknown, filter?: (session: GatewaySession) => boolean): Promise<number>;

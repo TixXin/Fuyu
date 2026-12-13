@@ -19,6 +19,7 @@ const INITIAL: BridgeState = {
   discovering: false,
   fingerprint: null,
   hasAccessCode: false,
+  push: { gateway: false, registered: 0 },
   updatedAt: 0,
 };
 
@@ -274,6 +275,11 @@ export default function apply(ctx: Context) {
               {state.relay && <p className={state.relay.state === "error" ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{copy.relayState[state.relay.state]}</p>}
             </>
           )}
+        </Group>
+
+        <Group title={copy.pushTitle}>
+          <Field label={copy.pushGateway} value={config.pushGatewayUrl} placeholder="https://relay.example.com" onCommit={(pushGatewayUrl) => patch({ pushGatewayUrl })} />
+          <p className="fuyu-mobile-bridge__hint">{state.push.gateway ? copy.pushOn(state.push.registered) : copy.pushOff}</p>
         </Group>
 
         <Group title={copy.safetyTitle}>

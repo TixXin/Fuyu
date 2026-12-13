@@ -51,6 +51,10 @@ export interface Copy {
   requestBody: (code: string) => string;
   requestAllow: string;
   requestDeny: string;
+  pushTitle: string;
+  pushGateway: string;
+  pushOff: string;
+  pushOn: (count: number) => string;
 }
 
 const ZH: Copy = {
@@ -109,6 +113,10 @@ const ZH: Copy = {
   requestBody: (code) => `核对码 ${code}，和手机上显示的一样再点允许。`,
   requestAllow: "允许",
   requestDeny: "拒绝",
+  pushTitle: "锁屏提醒",
+  pushGateway: "推送网关",
+  pushOff: "没填推送网关，所以不发锁屏提醒：App 被系统关掉后，电脑上来了审批手机也不会响。填自托管中继的 https 地址（中继要打开推送），或以后的官方地址。",
+  pushOn: (count) => `已登记推送的手机：${count} 台。审批到达、会话做完或出错时提醒（手机上可以分别关）；手机开着 App 时不发。内容端到端加密，网关只看得到固定文案。`,
 };
 
 const EN: Copy = {
@@ -167,6 +175,10 @@ const EN: Copy = {
   requestBody: (code) => `Check code ${code}. Allow only if the phone shows the same code.`,
   requestAllow: "Allow",
   requestDeny: "Deny",
+  pushTitle: "Lock screen alerts",
+  pushGateway: "Push gateway",
+  pushOff: "No push gateway, so no lock screen alerts: once the system closes the app, the phone stays silent when an approval comes up. Enter your self-hosted relay's https address (with push turned on there), or the official one later.",
+  pushOn: (count) => `Phones registered for push: ${count}. They hear about approvals, finished turns and errors (each can be turned off on the phone), but not while the app is open. Contents are end-to-end encrypted; the gateway sees only fixed text.`,
 };
 
 export const TEXT: Record<Locale, Copy> = { "zh-CN": ZH, en: EN };

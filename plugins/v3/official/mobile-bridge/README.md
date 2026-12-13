@@ -44,10 +44,17 @@
 | 中继地址、接入码 | 空；接入码存在系统凭据里，不写进配置文件 |
 | 允许远程控制桌面 | 关 |
 | 手机连着时不让电脑休眠 | 关；手机都断开后自动放开 |
+| 推送网关 | 空（不发锁屏提醒）；填自托管中继的 `https://` 地址，或以后的官方地址 |
 
 ## 自建中继
 
 中继是开源、无状态的盲中继，只转发密文，不落盘。用 Docker Compose 一条命令部署，见仓库的 `packages/mobile-relay/README.md`。部署好后把 `wss://你的域名/ws` 填进「中继地址」，设了接入码的一并填上。
+
+## 锁屏提醒
+
+App 被系统关掉、或者在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，三类提醒可以在手机上分别关。手机开着 App 时不发；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
+
+提醒的标题和正文用配对时的密钥加密，网关、苹果和谷歌只看得到固定文案「电脑上有事等你处理」；会话名、命令、路径和电脑名都在密文里。电脑只存网关发的凭据，不存手机的推送令牌；取消配对时登记一起删掉，网关上的凭据也作废。协议见 `docs/architecture/plugins/mobile-push.md`。
 
 ## 安全
 
@@ -62,7 +69,8 @@
 - 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
 - 打开「让同一 Wi‑Fi 下的手机找到这台电脑」时，用 mDNS（UDP 5353 组播，只在本地网络）回答手机的查找，广播里有电脑名、设备编号和公钥，不含会话内容；关掉就不再广播。
 - 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务，不另外读文件。
-- 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里。
+- 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里；登记了推送的手机另存一张网关凭据和一个随机盐。
+- 填了推送网关时，手机登记推送和每条提醒各向网关发一次 HTTPS 请求，没有常驻连接和后台计时；发不出去最多再试两次。
 
 ---
 
@@ -110,10 +118,17 @@ Changes apply at once.
 | Relay address, access code | Empty; the access code is kept in the system credential store, not the config file |
 | Allow remote control of the desktop | Off |
 | Keep the computer awake while a phone is connected | Off; released once no phone is connected |
+| Push gateway | Empty (no lock screen alerts); enter your self-hosted relay's `https://` address, or the official one later |
 
 ## Your own relay
 
 The relay is open source and stateless: it forwards ciphertext only and writes nothing to disk. Deploy it with one Docker Compose command, see `packages/mobile-relay/README.md` in the repository, then enter `wss://your-domain/ws` (and the access code, if you set one).
+
+## Lock screen alerts
+
+When the app has been closed by the system or is in the background, approvals, finished turns and errors on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the three kinds can be turned off on the phone. Nothing is sent while the app is open; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
+
+Titles and bodies are encrypted with the pairing keys, so the gateway, Apple and Google only see the fixed text "Something on your computer needs you"; session names, commands, paths and the computer's name stay inside the ciphertext. The computer keeps the gateway's grant, not the phone's push token; unpairing deletes the registration and voids the grant at the gateway. The protocol is in `docs/architecture/plugins/mobile-push.md`.
 
 ## Security
 
@@ -128,4 +143,5 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 - While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
 - With **Let phones on the same Wi-Fi find this computer** on, it answers phones' lookups over mDNS (UDP 5353 multicast, local network only). The announcement carries the computer's name, device id and public key, never session content; turn it off to stop announcing.
 - It reads Fuyu's own agent session, history, approval, todo and island look services, no other files.
-- Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`).
+- Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`); a phone registered for push adds a gateway grant and a random salt.
+- With a push gateway set, registering a phone and each alert make one HTTPS request to the gateway; there is no standing connection or background timer, and a failed send is retried at most twice.

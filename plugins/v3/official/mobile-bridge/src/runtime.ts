@@ -3,6 +3,9 @@ import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } fro
 import { createAttendance } from "./attendance.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, type BridgeConfig } from "./model.ts";
+import { pushHandlers } from "./pushHandlers.ts";
+import { createPushNotifier } from "./pushNotifier.ts";
+import type { Schedule } from "./pushQueue.ts";
 import type { SurfaceHub } from "./surfaces.ts";
 
 export interface RuntimeOptions {
@@ -15,6 +18,8 @@ export interface RuntimeOptions {
   accessCode: string | null;
   services: BridgeServices;
   hub: SurfaceHub;
+  schedule: Schedule;
+  fetchImpl?: typeof fetch;
   host?: string;
   saveDevices(devices: PairedDevice[]): void;
   askToPair(request: PairRequest): Promise<boolean>;
@@ -33,6 +38,7 @@ export interface Runtime {
   discovering(): boolean;
   rename(): void;
   syncKeepAwake(): void;
+  pushRegistered(): number;
   stop(): Promise<void>;
 }
 
@@ -65,13 +71,27 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     });
   };
 
+  let current: DesktopGateway | null = null;
+  const notifier = createPushNotifier({
+    gateway: () => current,
+    identity: options.identity,
+    desktopId: options.desktopId,
+    room: options.room,
+    desktopName: options.desktopName,
+    config,
+    accessCode: () => options.accessCode,
+    sessions: () => services.agents.sessions(),
+    schedule: options.schedule,
+    fetchImpl: options.fetchImpl,
+  });
+
   const attendance = createAttendance((params) => services.approvals.attend(params), () => gateway.activeSessions().length);
 
   const gateway: DesktopGateway = new DesktopGateway({
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
-    handlers: createHandlers(services, fanout, config, options.desktopName, hub.handlers()),
+    handlers: createHandlers(services, fanout, config, options.desktopName, { ...hub.handlers(), ...pushHandlers(notifier) }),
     welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
@@ -84,6 +104,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       options.changed();
     },
   });
+
+  current = gateway;
 
   let server: ReturnType<typeof startDirectServer> | null = null;
   if (config().lan) {
@@ -122,7 +144,13 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       })
     : null;
 
-  const offs = [...forwardEvents(services, gateway, fanout), services.agents.on("changed", () => void attendance.repeat())];
+  const offs = [
+    ...forwardEvents(services, gateway, fanout),
+    services.agents.on("changed", () => void attendance.repeat()),
+    services.approvals.on("arrived", (data) => void notifier.approvalArrived(data)),
+    services.approvals.on("closed", (data) => void notifier.approvalClosed(data)),
+    services.agents.on("changed", () => void notifier.agentsChanged()),
+  ];
   hub.gateway = gateway;
 
   return {
@@ -144,12 +172,17 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       });
       return { code, expiresAt };
     },
-    revoke: (deviceId) => gateway.revoke(deviceId),
+    revoke: (deviceId) => {
+      void notifier.forget(gateway.listDevices().find((device) => device.id === deviceId));
+      return gateway.revoke(deviceId);
+    },
     discovering: () => announcer !== null,
     rename: () => announcer?.rename(options.desktopName()),
     syncKeepAwake,
+    pushRegistered: () => notifier.registered(),
     async stop() {
       gateway.cancelPairing();
+      notifier.stop();
       if (hub.gateway === gateway) hub.gateway = null;
       hub.keepOnly(new Set());
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));

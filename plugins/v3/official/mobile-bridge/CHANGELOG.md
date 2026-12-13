@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.15.0
+
+- 锁屏提醒：设置里填了「推送网关」后，App 被系统关掉或在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒（三类可以在手机上分别关，手机开着 App 时不发）。同一条审批只提醒一次，在电脑上处理掉后锁屏上那条换成「已处理」。内容用配对密钥加密，网关只看得到固定文案。新增手机方法 `push.register`、`push.unregister`、`push.status`、`push.presence`；老手机不调就和以前一样。需要新版手机 App 和打开了推送的中继。
+
+- Lock screen alerts: with a **Push gateway** set, approvals, finished turns and errors on the computer reach the phone's lock screen while the app is closed or in the background (each kind can be turned off on the phone; nothing is sent while the app is open). Each approval alerts once, and once handled on the computer the lock screen entry is replaced with "handled". Contents are encrypted with the pairing keys; the gateway sees only fixed text. New phone methods `push.register`, `push.unregister`, `push.status` and `push.presence`; older phones that never call them work as before. Needs the new phone app and a relay with push turned on.
+
 ## 0.14.0
 
 - 审批支持按会话放行（`"allowSession"`）：仅当电脑上的浮屿支持且你在插件详情里给「手机远控」打开了「允许按会话放行和拒绝」这一档时，手机桥才把电脑给出的窄范围说明 `sessionAllow` 发给手机；手机提交「本会话都允许」时必须带回看到的范围标识 `sessionAllowId`，待审项已变化或范围对不上时直接拒绝（`SCOPE_MISMATCH`）。连着老版浮屿或仍停留在原有授权档位时，不向手机下发该选项，原有单次允许与拒绝不变。
