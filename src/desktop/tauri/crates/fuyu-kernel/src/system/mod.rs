@@ -3,6 +3,7 @@ pub mod agent_notifications;
 pub mod app_usage;
 pub mod browsers;
 pub mod command_flags;
+pub mod commands;
 pub mod download_mirrors;
 pub mod foreground_app;
 pub mod fullscreen;

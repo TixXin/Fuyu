@@ -9,11 +9,13 @@ use crate::{
     events::EventSink,
     foundation::{register_commands as register_foundation_commands, FoundationService},
     outlet::OutletRunner,
+    plugin_kernel::commands::register as register_plugin_kernel_commands,
     reminders::ReminderSink,
     settings::{Settings, SettingsHub, SettingsReader},
     settings_file::SyncedChange,
     lyrics::commands::register as register_lyrics_commands,
     reset_feed::commands::register as register_reset_feed_commands,
+    system::commands::register as register_system_commands,
     translation::commands::register as register_translation_commands,
     todos::{
         commands::register as register_todo_commands,
@@ -153,14 +155,16 @@ pub struct Kernel {
 impl Kernel {
     pub fn new(config: TodoConfig, env: KernelEnv) -> Result<Self, String> {
         let home = config.dir.clone();
-        let foundation = Arc::new(FoundationService::new(config.dir.clone(), env.clone()));
+        let foundation = Arc::new(FoundationService::new(home.clone(), env.clone()));
         let todos = Arc::new(TodoService::new(config, env.clone()));
         let mut commands = CommandTable::new();
         register_foundation_commands(&mut commands, Arc::clone(&foundation), Some(Arc::clone(&todos)))?;
         register_todo_commands(&mut commands, Arc::clone(&todos))?;
         register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
         register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;
-        register_reset_feed_commands(&mut commands, home, Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
+        register_reset_feed_commands(&mut commands, home.clone(), Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
+        register_system_commands(&mut commands, home.clone())?;
+        register_plugin_kernel_commands(&mut commands, home, env.clone())?;
         Ok(Self {
             env,
             foundation,

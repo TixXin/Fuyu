@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod action_link;
 pub mod bisect;
 pub mod capture_service;
+pub mod commands;
 pub mod computer_control;
 pub mod containment;
 pub mod diagnostics;
