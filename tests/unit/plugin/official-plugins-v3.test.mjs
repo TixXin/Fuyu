@@ -206,6 +206,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
           canPrevious: false,
           updatedAt: Date.now(),
         }),
+        sessions: async () => ({ activeSessionId: null, sessions: [] }),
         playPause: async () => {},
         next: async () => {},
         previous: async () => {},

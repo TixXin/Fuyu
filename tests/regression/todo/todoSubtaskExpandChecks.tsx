@@ -97,12 +97,33 @@ export async function runTodoSubtaskExpandChecks({ check }: { check: (condition:
     const findExpandToggle = () =>
       [...document.querySelectorAll<HTMLElement>(".row-menu__item")].find((item) => item.textContent?.includes("默认展开子任务")) ?? null;
     const openViewToggle = async () => {
-      const viewPill = host.querySelector<HTMLElement>(".todo-island__view-pill");
-      if (viewPill?.getAttribute("aria-expanded") !== "true") {
-        await click(viewPill);
-        await settle(() => Boolean(findExpandToggle()));
+      let scrolls = 0;
+      const onScroll = () => { scrolls += 1; };
+      document.addEventListener("scroll", onScroll, true);
+      const quiet = async () => {
+        let seen = -1;
+        let stable = 0;
+        await settle(() => {
+          if (scrolls === seen) stable += 1;
+          else {
+            seen = scrolls;
+            stable = 0;
+          }
+          return stable >= 2;
+        });
+      };
+      try {
+        const viewPill = host.querySelector<HTMLElement>(".todo-island__view-pill");
+        for (let attempt = 0; attempt < 2 && !findExpandToggle(); attempt += 1) {
+          if (viewPill?.getAttribute("aria-expanded") === "true") await click(viewPill);
+          await quiet();
+          await click(viewPill);
+          await settle(() => Boolean(findExpandToggle()));
+        }
+        return findExpandToggle();
+      } finally {
+        document.removeEventListener("scroll", onScroll, true);
       }
-      return findExpandToggle();
     };
 
     check(!hasSubtaskPanel("sub-open"), "默认关闭「默认展开子任务」时，有子任务的待办保持折叠");

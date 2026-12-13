@@ -272,6 +272,32 @@
                 "uniqueItems": true,
                 "maxItems": 16,
                 "description": "More words the quick panel matches this command by"
+              },
+              "focusIsland": {
+                "type": "boolean",
+                "description": "Reveal and focus the island window when this command's global keybinding fires"
+              },
+              "captureSelection": {
+                "type": "boolean",
+                "description": "Capture the foreground app's selected text when this command's global keybinding fires; requires selection:read in fuyu.permissions"
+              },
+              "when": {
+                "type": "object",
+                "description": "Conditions under which this command's global keybinding fires",
+                "properties": {
+                  "app": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true,
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "description": "Foreground application or process names (case-insensitive) where this keybinding is active"
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
