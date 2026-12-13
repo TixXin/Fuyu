@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { compare, findSecretFields, isSecretName, isStringType } from "../../../scripts/check/check-secret-fields.mjs";
+import { compare, findSecretFields, isSecretName, isStringType, SCAN_ROOTS } from "../../../scripts/check/check-secret-fields.mjs";
 
 const names = (source) => findSecretFields(source).map(({ type, field }) => `${type}.${field}`);
 
@@ -86,4 +87,13 @@ test("the allowlist must cover every finding, carry a reason and drop stale entr
   assert.match(compare([finding], [])[0], /a\.rs:3 A\.token/);
   assert.match(compare([], [entry])[0], /删除/);
   assert.match(compare([finding], [{ ...entry, reason: " " }])[0], /reason/);
+});
+
+test("every crate the app is built from is scanned, so moving code cannot take it out of the check", () => {
+  const crates = new URL("../../../src/desktop/tauri/crates/", import.meta.url);
+  const separate = new Set(["fuyu-cli", "plugin-base-macros", "sherpa-runtime"]);
+  for (const entry of readdirSync(crates, { withFileTypes: true })) {
+    if (!entry.isDirectory() || separate.has(entry.name)) continue;
+    assert.ok(SCAN_ROOTS.includes(`src/desktop/tauri/crates/${entry.name}/src`), entry.name);
+  }
 });

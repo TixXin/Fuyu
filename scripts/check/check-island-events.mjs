@@ -3,6 +3,8 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SCAN_ROOT = "src/desktop/tauri/src";
+export const KERNEL_ROOT = "src/desktop/tauri/crates/fuyu-kernel/src";
+export const KERNEL_PREFIX = "fuyu-kernel/";
 export const ENTRY_FILE = "island/entry.rs";
 const ALLOWLIST = "island-event-allowlist.json";
 const LABEL = "WINDOW_LABEL";
@@ -61,7 +63,7 @@ export function compare(found, allowlist) {
   return errors;
 }
 
-export function scan(root) {
+export function scan(root, prefix = "") {
   const found = {};
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith(".rs")) continue;
@@ -69,14 +71,15 @@ export function scan(root) {
     const path = relative(root, full).split(sep).join("/");
     if (path === ENTRY_FILE) continue;
     const counts = findIslandSends(path, readFileSync(full, "utf8"));
-    if (counts.direct || counts.pushes) found[path] = counts;
+    if (counts.direct || counts.pushes) found[`${prefix}${path}`] = counts;
   }
   return found;
 }
 
 export function check(repo) {
   const allowlist = JSON.parse(readFileSync(join(repo, "scripts", "check", ALLOWLIST), "utf8"));
-  return compare(scan(join(repo, ...SCAN_ROOT.split("/"))), allowlist);
+  const found = { ...scan(join(repo, ...SCAN_ROOT.split("/"))), ...scan(join(repo, ...KERNEL_ROOT.split("/")), KERNEL_PREFIX) };
+  return compare(found, allowlist);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
