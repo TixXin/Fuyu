@@ -25,9 +25,9 @@ pub(crate) mod update_runtime;
 pub(crate) mod update_notifications;
 pub(crate) mod updater;
 
-pub(crate) use fuyu_kernel::system::{
-    downloads_dir, pictures_dir, startup_command, videos_dir, windows_home_dir, CommandExt, CREATE_NO_WINDOW,
-};
+pub(crate) use fuyu_kernel::system::{downloads_dir, pictures_dir, startup_command, videos_dir, windows_home_dir};
+#[cfg(windows)]
+pub(crate) use fuyu_kernel::system::{CommandExt, CREATE_NO_WINDOW};
 
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
