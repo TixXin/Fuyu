@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::output::Picture;
+use super::picture::Picture;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,7 +17,7 @@ impl PinTurn {
     }
 }
 
-pub(super) fn turn_picture(picture: &Picture, turn: PinTurn) -> Picture {
+pub fn turn_picture(picture: &Picture, turn: PinTurn) -> Picture {
     let (width, height) = (picture.width as usize, picture.height as usize);
     let (out_width, out_height) = if turn.swaps_sides() { (height, width) } else { (width, height) };
     let mut rgba = vec![0u8; out_width * out_height * 4];
@@ -39,7 +39,7 @@ pub(super) fn turn_picture(picture: &Picture, turn: PinTurn) -> Picture {
     Picture { width: out_width as u32, height: out_height as u32, rgba }
 }
 
-pub(super) fn turned_frame(position: (i32, i32), size: (u32, u32), turn: PinTurn) -> (i32, i32, u32, u32) {
+pub fn turned_frame(position: (i32, i32), size: (u32, u32), turn: PinTurn) -> (i32, i32, u32, u32) {
     if !turn.swaps_sides() {
         return (position.0, position.1, size.0, size.1);
     }
@@ -49,12 +49,12 @@ pub(super) fn turned_frame(position: (i32, i32), size: (u32, u32), turn: PinTurn
     ((center_x - f64::from(width) / 2.0).round() as i32, (center_y - f64::from(height) / 2.0).round() as i32, width, height)
 }
 
-pub(super) fn collapsed_frame(position: (i32, i32), size: (u32, u32), side: u32) -> (i32, i32, u32, u32) {
+pub fn collapsed_frame(position: (i32, i32), size: (u32, u32), side: u32) -> (i32, i32, u32, u32) {
     let side = side.min(size.0.max(1)).min(size.1.max(1)).max(1);
     (position.0, position.1, side, side)
 }
 
-pub(super) fn reserved_size(size: (u32, u32), extra: (u32, u32)) -> (u32, u32) {
+pub fn reserved_size(size: (u32, u32), extra: (u32, u32)) -> (u32, u32) {
     (size.0.max(extra.0), size.1 + extra.1)
 }
 

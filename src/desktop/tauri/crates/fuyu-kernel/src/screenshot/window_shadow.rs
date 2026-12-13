@@ -1,4 +1,4 @@
-use super::output::Picture;
+use super::picture::Picture;
 
 const CORNER_RADIUS_BASE: f32 = 10.0;
 const PAD_X_BASE: f32 = 28.0;
@@ -10,7 +10,7 @@ const AMBIENT_RADIUS_BASE: f32 = 4.0;
 const KEY_ALPHA: f32 = 0.34;
 const AMBIENT_ALPHA: f32 = 0.14;
 
-pub(super) fn add_shadow(picture: &Picture, scale: f64) -> Picture {
+pub fn add_shadow(picture: &Picture, scale: f64) -> Picture {
     if picture.width == 0 || picture.height == 0 || picture.rgba.len() < picture.width as usize * picture.height as usize * 4 {
         return Picture { width: picture.width, height: picture.height, rgba: picture.rgba.clone() };
     }
@@ -84,7 +84,7 @@ pub(super) fn add_shadow(picture: &Picture, scale: f64) -> Picture {
     Picture { width: out_w, height: out_h, rgba }
 }
 
-pub(super) fn rounded_mask(width: usize, height: usize, radius: f32) -> Vec<f32> {
+pub fn rounded_mask(width: usize, height: usize, radius: f32) -> Vec<f32> {
     let mut mask = vec![1.0f32; width * height];
     if radius <= 0.5 {
         return mask;
@@ -115,7 +115,7 @@ pub(super) fn rounded_mask(width: usize, height: usize, radius: f32) -> Vec<f32>
     mask
 }
 
-pub(super) fn box_blur_3(data: &mut [f32], width: usize, height: usize, radius: usize) {
+pub fn box_blur_3(data: &mut [f32], width: usize, height: usize, radius: usize) {
     if radius == 0 || width == 0 || height == 0 {
         return;
     }
@@ -159,8 +159,7 @@ fn box_blur_v(src: &[f32], dst: &mut [f32], width: usize, height: usize, radius:
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn unpremultiply_bgra_to_rgba(bytes: &[u8], width: usize, height: usize, row_bytes: usize) -> Option<Vec<u8>> {
+pub fn unpremultiply_bgra_to_rgba(bytes: &[u8], width: usize, height: usize, row_bytes: usize) -> Option<Vec<u8>> {
     if width == 0 || height == 0 || row_bytes < width * 4 || bytes.len() < row_bytes * height {
         return None;
     }

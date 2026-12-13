@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::output::Picture;
+use super::picture::Picture;
 use super::window_shadow::{box_blur_3, rounded_mask};
 
 const MAX_PADDING: u32 = 200;
@@ -12,7 +12,7 @@ const SHADOW_ALPHA: f32 = 0.35;
 
 #[derive(Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
-pub(crate) struct Style {
+pub struct Style {
     pub background: String,
     pub padding: u32,
     pub radius: u32,
@@ -48,7 +48,7 @@ fn ratio_of(name: &str) -> Option<(u64, u64)> {
     }
 }
 
-pub(crate) fn parse(text: &str) -> Option<Style> {
+pub fn parse(text: &str) -> Option<Style> {
     serde_json::from_str(text).ok()
 }
 
@@ -99,7 +99,7 @@ fn blend(dst: &mut [u8], src: [u8; 3], alpha: f32) {
     dst[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
 }
 
-pub(crate) fn apply(picture: &Picture, style: &Style, scale: f64) -> Picture {
+pub fn apply(picture: &Picture, style: &Style, scale: f64) -> Picture {
     let (width, height) = (picture.width as usize, picture.height as usize);
     if width == 0 || height == 0 || picture.rgba.len() < width * height * 4 {
         return Picture { width: picture.width, height: picture.height, rgba: picture.rgba.clone() };

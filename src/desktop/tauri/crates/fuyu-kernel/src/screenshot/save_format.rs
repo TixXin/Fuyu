@@ -5,12 +5,12 @@ use image::{
     ExtendedColorType, ImageEncoder,
 };
 
-use super::output::Picture;
+use super::picture::Picture;
 
 const JPEG_QUALITY: u8 = 90;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum SaveFormat {
+pub enum SaveFormat {
     #[default]
     Png,
     Jpeg,
@@ -18,7 +18,7 @@ pub(crate) enum SaveFormat {
 }
 
 impl SaveFormat {
-    pub(crate) fn parse(text: Option<&str>) -> Self {
+    pub fn parse(text: Option<&str>) -> Self {
         match text {
             Some("jpeg") => Self::Jpeg,
             Some("webp") => Self::Webp,
@@ -26,7 +26,7 @@ impl SaveFormat {
         }
     }
 
-    pub(super) fn extension(self) -> &'static str {
+    pub fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
             Self::Jpeg => "jpg",
@@ -34,7 +34,7 @@ impl SaveFormat {
         }
     }
 
-    pub(super) fn bytes<'a>(self, picture: &Picture, png: &'a [u8]) -> Result<Cow<'a, [u8]>, String> {
+    pub fn bytes<'a>(self, picture: &Picture, png: &'a [u8]) -> Result<Cow<'a, [u8]>, String> {
         match self {
             Self::Png => Ok(Cow::Borrowed(png)),
             Self::Jpeg => {
@@ -55,7 +55,7 @@ impl SaveFormat {
     }
 }
 
-pub(super) fn on_white(rgba: &[u8]) -> Vec<u8> {
+pub fn on_white(rgba: &[u8]) -> Vec<u8> {
     let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
     for &[red, green, blue, alpha] in rgba.as_chunks::<4>().0 {
         let alpha = u16::from(alpha);

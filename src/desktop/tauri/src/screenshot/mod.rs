@@ -1,7 +1,4 @@
 mod background;
-mod beautify;
-#[cfg(any(windows, test))]
-mod blank;
 #[cfg(any(windows, test))]
 pub(crate) mod hdr;
 #[cfg_attr(target_os = "macos", path = "capture_macos.rs")]
@@ -24,10 +21,8 @@ pub(crate) mod kept;
 mod long;
 pub(crate) mod ocr_layout;
 mod output;
-mod save_format;
 mod pin;
 pub(crate) mod pin_commands;
-mod pin_edit;
 #[cfg(target_os = "macos")]
 mod pin_focus;
 mod pin_store;
@@ -36,11 +31,9 @@ pub(crate) mod qr;
 mod session;
 mod shortcuts;
 mod source;
-mod stitch;
 #[cfg_attr(target_os = "macos", path = "targets_macos.rs")]
 mod targets;
 mod timing;
-pub(crate) mod window_shadow;
 #[cfg(test)]
 mod tests;
 
@@ -61,6 +54,10 @@ const HISTORY_EVENT: &str = "screenshot-history-changed";
 const PASTE_TEXT_LIMIT: usize = 4000;
 
 use output::Picture;
+#[cfg(any(windows, test))]
+use fuyu_kernel::screenshot::blank;
+use fuyu_kernel::screenshot::{beautify, pin_edit, save_format, stitch};
+pub(crate) use fuyu_kernel::screenshot::{picture::pixels_fit, window_shadow};
 use session::{OverlaySession, PixelRect};
 use targets::LocalTarget;
 
@@ -552,10 +549,6 @@ fn read_paragraphs(picture: &Picture) -> String {
 
 pub(crate) fn discard_parked_overlays(app: &AppHandle) {
     session::discard_parked(app);
-}
-
-pub(crate) fn pixels_fit(len: usize, width: u32, height: u32) -> bool {
-    width > 0 && height > 0 && (width as usize).checked_mul(height as usize).and_then(|pixels| pixels.checked_mul(4)) == Some(len)
 }
 
 pub(crate) fn percent_decode(text: &str) -> Option<String> {

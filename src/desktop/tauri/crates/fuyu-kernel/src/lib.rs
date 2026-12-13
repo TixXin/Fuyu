@@ -24,6 +24,7 @@ pub mod platform_support;
 pub mod reminders;
 pub mod reset_feed;
 pub mod runtime;
+pub mod screenshot;
 pub mod settings;
 pub mod settings_file;
 pub mod startup_trace;

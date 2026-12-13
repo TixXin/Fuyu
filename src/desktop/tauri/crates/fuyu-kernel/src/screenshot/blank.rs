@@ -1,8 +1,8 @@
-pub(super) fn is_blank(rgba: &[u8]) -> bool {
+pub fn is_blank(rgba: &[u8]) -> bool {
     rgba.as_chunks::<4>().0.iter().all(|pixel| pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0)
 }
 
-pub(super) fn pick<G, W>(exclusive_fullscreen: bool, gdi: G, wgc: W) -> Option<Vec<u8>>
+pub fn pick<G, W>(exclusive_fullscreen: bool, gdi: G, wgc: W) -> Option<Vec<u8>>
 where
     G: FnOnce() -> Option<Vec<u8>>,
     W: FnOnce() -> Option<Vec<u8>>,

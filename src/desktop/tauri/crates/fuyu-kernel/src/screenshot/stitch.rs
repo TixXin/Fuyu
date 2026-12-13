@@ -9,13 +9,13 @@ struct Row {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Step {
+pub enum Step {
     Added(u32),
     Unchanged,
     Lost,
 }
 
-pub(crate) struct Stitcher {
+pub struct Stitcher {
     width: u32,
     height: u32,
     fixed: Option<(u32, u32)>,
@@ -92,7 +92,7 @@ fn find_shift(before: &[Row], after: &[Row], top: u32, bottom: u32) -> Option<u3
     best.map(|(_, shift)| shift)
 }
 
-pub(crate) fn transpose(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+pub fn transpose(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let (width, height) = (width as usize, height as usize);
     let Some(expected) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
         return Vec::new();
@@ -112,11 +112,11 @@ pub(crate) fn transpose(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 }
 
 impl Stitcher {
-    pub(crate) fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
+    pub fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
         Self { width, height, fixed: None, rows: rows(&first, width, height), body: Vec::new(), last: first }
     }
 
-    pub(crate) fn height(&self) -> u32 {
+    pub fn height(&self) -> u32 {
         let Some(row_bytes) = (self.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
             return 0;
         };
@@ -125,8 +125,8 @@ impl Stitcher {
         if self.body.is_empty() { self.height } else { body + footer }
     }
 
-    pub(crate) fn push(&mut self, frame: Vec<u8>) -> Step {
-        if !super::pixels_fit(frame.len(), self.width, self.height) || frame.len() != self.last.len() {
+    pub fn push(&mut self, frame: Vec<u8>) -> Step {
+        if !super::picture::pixels_fit(frame.len(), self.width, self.height) || frame.len() != self.last.len() {
             return Step::Lost;
         }
         let next = rows(&frame, self.width, self.height);
@@ -157,7 +157,7 @@ impl Stitcher {
         Step::Added(shift)
     }
 
-    pub(crate) fn band(&self) -> u32 {
+    pub fn band(&self) -> u32 {
         let (top, bottom) = self.fixed.unwrap_or((0, 0));
         self.height.saturating_sub(top + bottom)
     }
@@ -177,7 +177,7 @@ impl Stitcher {
             .unwrap_or_default()
     }
 
-    pub(crate) fn tail_preview(&self, width: u32, max_height: u32) -> (u32, u32, Vec<u8>) {
+    pub fn tail_preview(&self, width: u32, max_height: u32) -> (u32, u32, Vec<u8>) {
         let total = self.height();
         if self.width == 0 || total == 0 {
             return (0, 0, Vec::new());
@@ -199,7 +199,7 @@ impl Stitcher {
         (width, height, out)
     }
 
-    pub(crate) fn finish(self) -> (u32, u32, Vec<u8>) {
+    pub fn finish(self) -> (u32, u32, Vec<u8>) {
         let Some(row_bytes) = (self.width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
             return (0, 0, Vec::new());
         };
