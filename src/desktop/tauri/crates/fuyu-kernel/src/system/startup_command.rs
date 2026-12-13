@@ -4,21 +4,21 @@ use std::{
     sync::OnceLock,
 };
 
-pub(crate) const AUTOSTART_ARG: &str = "--autostart";
+pub const AUTOSTART_ARG: &str = "--autostart";
 const MAX_COMMAND_LENGTH: usize = 260;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct RunCommand {
+pub struct RunCommand {
     pub exe: PathBuf,
     pub autostart: bool,
 }
 
-pub(crate) fn launched_at_startup() -> bool {
+pub fn launched_at_startup() -> bool {
     static AUTOSTART: OnceLock<bool> = OnceLock::new();
     *AUTOSTART.get_or_init(|| has_autostart_arg(std::env::args_os().skip(1)))
 }
 
-pub(crate) fn has_autostart_arg<I, S>(args: I) -> bool
+pub fn has_autostart_arg<I, S>(args: I) -> bool
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
@@ -26,12 +26,11 @@ where
     args.into_iter().any(|arg| arg.as_ref() == AUTOSTART_ARG)
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn command_for(exe: &Path) -> String {
+pub fn command_for(exe: &Path) -> String {
     format!("\"{}\" {AUTOSTART_ARG}", exe.display())
 }
 
-pub(crate) fn parse(value: &str) -> Option<RunCommand> {
+pub fn parse(value: &str) -> Option<RunCommand> {
     let value = value.trim();
     let (exe, rest) = if let Some(quoted) = value.strip_prefix('"') {
         let end = quoted.find('"')?;
@@ -50,13 +49,11 @@ pub(crate) fn parse(value: &str) -> Option<RunCommand> {
     Some(RunCommand { exe: PathBuf::from(exe), autostart: has_autostart_arg(rest.split_whitespace()) })
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn disabled_in_task_manager(approved: &[u8]) -> bool {
+pub fn disabled_in_task_manager(approved: &[u8]) -> bool {
     approved.first().is_some_and(|flag| flag & 1 == 1)
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn repaired(stored: &str, current_exe: &Path, exists: impl Fn(&Path) -> bool) -> Option<String> {
+pub fn repaired(stored: &str, current_exe: &Path, exists: impl Fn(&Path) -> bool) -> Option<String> {
     let command = parse(stored)?;
     let same_exe = command.exe.to_string_lossy().eq_ignore_ascii_case(&current_exe.to_string_lossy());
     let stale = !same_exe && !exists(&command.exe);

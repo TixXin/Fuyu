@@ -41,6 +41,7 @@ pub mod shell_integration;
 pub mod shortcut_capture;
 pub mod startup_trace;
 pub mod sync;
+pub mod system;
 pub mod system_levels;
 pub mod system_widgets;
 pub mod timer;

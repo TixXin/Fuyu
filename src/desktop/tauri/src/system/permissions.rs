@@ -1,28 +1,6 @@
-use serde::Serialize;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SystemPermission {
-    kind: &'static str,
-    granted: bool,
-}
-
+pub use fuyu_kernel::system::permissions::SystemPermission;
 #[cfg(target_os = "macos")]
-const PAGES: [(&str, &str); 3] = [
-    ("accessibility", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
-    ("screenRecording", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),
-    ("pasteboard", "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard"),
-];
-
-#[cfg(any(target_os = "macos", test))]
-fn pasteboard_access_name(behavior: isize) -> &'static str {
-    match behavior {
-        1 => "ask",
-        2 => "allow",
-        3 => "deny",
-        _ => "default",
-    }
-}
+use fuyu_kernel::system::permissions::{page_for, pasteboard_access_name};
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
@@ -54,7 +32,7 @@ pub fn get_system_permissions() -> Vec<SystemPermission> {
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub fn open_system_permission(kind: String) -> Result<(), String> {
-    let page = PAGES.iter().find(|(name, _)| *name == kind).map(|(_, page)| *page).ok_or_else(|| format!("Unknown permission {kind}."))?;
+    let page = page_for(&kind).ok_or_else(|| format!("Unknown permission {kind}."))?;
     tauri_plugin_opener::open_url(page, None::<&str>).map_err(|error| error.to_string())
 }
 
@@ -88,14 +66,4 @@ pub fn get_system_permissions() -> Vec<SystemPermission> {
 #[tauri::command]
 pub fn open_system_permission(kind: String) -> Result<(), String> {
     Err(format!("There is no {kind} permission to open on this system."))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::pasteboard_access_name;
-
-    #[test]
-    fn pasteboard_access_names_follow_the_appkit_values() {
-        assert_eq!([0, 1, 2, 3, 9].map(pasteboard_access_name), ["default", "ask", "allow", "deny", "default"]);
-    }
 }
