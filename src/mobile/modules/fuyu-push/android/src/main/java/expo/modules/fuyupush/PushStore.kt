@@ -36,14 +36,19 @@ internal class PushStore(context: Context) {
     PushCipher.bytes(desktop.getString("key")) to stored.getString("deviceId")
   }.getOrNull()
 
-  var seen: List<String>
-    get() = runCatching {
-      val list = JSONArray(preferences.getString("seen", "[]"))
-      (0 until list.length()).map { list.getString(it) }
-    }.getOrDefault(emptyList())
-    set(value) {
-      preferences.edit().putString("seen", JSONArray(value).toString()).commit()
+  fun seen(now: Long): List<PushSeen> = runCatching {
+    val list = JSONArray(preferences.getString("seen", "[]"))
+    (0 until list.length()).map {
+      val item = list.get(it)
+      if (item is JSONObject) PushSeen(item.getString("id"), item.getLong("at")) else PushSeen(item.toString(), now)
     }
+  }.getOrDefault(emptyList())
+
+  fun saveSeen(value: List<PushSeen>) {
+    val list = JSONArray()
+    for (item in value) list.put(JSONObject().put("id", item.id).put("at", item.at))
+    preferences.edit().putString("seen", list.toString()).commit()
+  }
 
   private fun read(): JSONObject? {
     val sealed = preferences.getString("keys", null) ?: return null

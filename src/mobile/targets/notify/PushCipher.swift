@@ -38,6 +38,11 @@ struct PushPayload: Codable {
   let badge: Int?
 }
 
+struct PushSeen: Codable, Equatable {
+  let id: String
+  let at: Double
+}
+
 enum PushVerdict {
   case fresh
   case stale
@@ -48,7 +53,7 @@ enum PushCipher {
   static let version = 1
   static let maxAgeMilliseconds = 24.0 * 60 * 60 * 1000
   static let maxSkewMilliseconds = 10.0 * 60 * 1000
-  static let seenLimit = 64
+  static let seenLimit = 512
 
   static func data(base64Url text: String) -> Data? {
     var value = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -80,12 +85,13 @@ enum PushCipher {
     return payload
   }
 
-  static func judge(_ payload: PushPayload, now: Double, seen: [String]) -> PushVerdict {
+  static func judge(_ payload: PushPayload, now: Double, seen: [PushSeen]) -> PushVerdict {
     if now - payload.ts > maxAgeMilliseconds || payload.ts - now > maxSkewMilliseconds { return .stale }
-    return seen.contains(payload.id) ? .replay : .fresh
+    return seen.contains { $0.id == payload.id && now - $0.at <= maxAgeMilliseconds } ? .replay : .fresh
   }
 
-  static func remember(_ seen: [String], _ id: String) -> [String] {
-    Array((seen.filter { $0 != id } + [id]).suffix(seenLimit))
+  static func remember(_ seen: [PushSeen], _ id: String, now: Double) -> [PushSeen] {
+    let kept = seen.filter { $0.id != id && now - $0.at <= maxAgeMilliseconds }
+    return Array((kept + [PushSeen(id: id, at: now)]).suffix(seenLimit))
   }
 }

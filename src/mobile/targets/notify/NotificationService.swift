@@ -26,9 +26,10 @@ final class NotificationService: UNNotificationServiceExtension {
       let payload = PushCipher.open(envelope, key: found.key, deviceId: found.deviceId),
       let content = original.mutableCopy() as? UNMutableNotificationContent
     else { return nil }
-    let seen = store.seen
-    guard PushCipher.judge(payload, now: Date().timeIntervalSince1970 * 1000, seen: seen) == .fresh else { return nil }
-    store.save(seen: PushCipher.remember(seen, payload.id))
+    let now = Date().timeIntervalSince1970 * 1000
+    let seen = store.seen(now: now)
+    guard PushCipher.judge(payload, now: now, seen: seen) == .fresh else { return nil }
+    store.save(seen: PushCipher.remember(seen, payload.id, now: now))
     content.title = payload.title
     content.body = payload.body
     content.threadIdentifier = payload.open?.sessionId ?? envelope.desktopId

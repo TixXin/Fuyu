@@ -39,14 +39,14 @@ struct PushStore {
     return (key, device.id)
   }
 
-  var seen: [String] {
-    guard let data = read(service: seenService, account: seenAccount),
-      let list = try? JSONDecoder().decode([String].self, from: data)
-    else { return [] }
-    return list
+  func seen(now: Double) -> [PushSeen] {
+    guard let data = read(service: seenService, account: seenAccount) else { return [] }
+    if let list = try? JSONDecoder().decode([PushSeen].self, from: data) { return list }
+    guard let legacy = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+    return legacy.map { PushSeen(id: $0, at: now) }
   }
 
-  func save(seen: [String]) {
+  func save(seen: [PushSeen]) {
     guard let data = try? JSONEncoder().encode(seen) else { return }
     let query = query(service: seenService, account: seenAccount)
     let status = SecItemUpdate(query as CFDictionary, [kSecValueData: data] as CFDictionary)
