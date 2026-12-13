@@ -1,7 +1,7 @@
 const REDACTED: &str = "[REDACTED]";
 const REDACTED_EMAIL: &str = "[REDACTED_EMAIL]";
 
-pub(crate) fn redact_sensitive(raw: &str) -> String {
+pub fn redact_sensitive(raw: &str) -> String {
     let step1 = redact_url_credentials(raw);
     let step2 = redact_auth_schemes(&step1);
     let step3 = redact_key_values(&step2);

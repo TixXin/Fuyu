@@ -1888,6 +1888,7 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "fontdb",
+ "fuyu-base",
  "getrandom 0.3.4",
  "gifski",
  "global-hotkey",
@@ -1953,6 +1954,16 @@ dependencies = [
  "windows-collections 0.3.2",
  "windows-future 0.3.2",
  "zip",
+]
+
+[[package]]
+name = "fuyu-base"
+version = "0.0.0"
+dependencies = [
+ "keyring",
+ "plugin-base",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

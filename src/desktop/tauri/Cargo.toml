@@ -57,6 +57,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 bzip2 = "0.6"
 tar = "0.4"
+fuyu-base = { path = "crates/fuyu-base", features = ["plugin-base"] }
 plugin-base = { path = "crates/plugin-base" }
 sherpa-runtime = { path = "crates/sherpa-runtime" }
 sha2 = "0.10"
@@ -132,5 +133,5 @@ ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 windows = { version = "0.62", features = ["ApplicationModel", "UI_Notifications_Management", "Win32_System_WinRT", "Win32_UI_Accessibility"] }
 
 [workspace]
-members = [".", "crates/fuyu-cli", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]
-default-members = [".", "crates/fuyu-cli", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]
+members = [".", "crates/fuyu-base", "crates/fuyu-cli", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]
+default-members = [".", "crates/fuyu-base", "crates/fuyu-cli", "crates/plugin-base", "crates/plugin-base-macros", "crates/sherpa-runtime"]

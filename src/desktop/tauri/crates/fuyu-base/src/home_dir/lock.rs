@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub(crate) const LOCK_FILE: &str = "fuyu.lock";
+pub const LOCK_FILE: &str = "fuyu.lock";
 const REFRESH: Duration = Duration::from_secs(60);
 const STALE_MS: u64 = 3 * 60 * 1000;
 
@@ -15,7 +15,7 @@ static HELD: OnceLock<PathBuf> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Lock {
+pub struct Lock {
     pub computer: String,
     pub pid: u32,
     pub at: u64,
@@ -26,12 +26,12 @@ fn now_ms() -> u64 {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn this_computer() -> String {
+pub fn this_computer() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_default()
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn this_computer() -> String {
+pub fn this_computer() -> String {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
         std::process::Command::new("scutil")
@@ -45,11 +45,11 @@ pub(crate) fn this_computer() -> String {
     .clone()
 }
 
-pub(crate) fn read(home: &Path) -> Option<Lock> {
+pub fn read(home: &Path) -> Option<Lock> {
     serde_json::from_str(&fs::read_to_string(home.join(LOCK_FILE)).ok()?).ok()
 }
 
-pub(crate) fn held_elsewhere(lock: Option<Lock>, computer: &str, now: u64) -> Option<Lock> {
+pub fn held_elsewhere(lock: Option<Lock>, computer: &str, now: u64) -> Option<Lock> {
     lock.filter(|lock| !lock.computer.eq_ignore_ascii_case(computer) && now.saturating_sub(lock.at) < STALE_MS)
 }
 
@@ -57,7 +57,7 @@ fn held_here(lock: Option<Lock>, computer: &str, now: u64) -> Option<u32> {
     lock.filter(|lock| lock.computer.eq_ignore_ascii_case(computer) && now.saturating_sub(lock.at) < STALE_MS).map(|lock| lock.pid)
 }
 
-pub(crate) fn holder_here(home: &Path) -> Option<u32> {
+pub fn holder_here(home: &Path) -> Option<u32> {
     held_here(read(home), &this_computer(), now_ms())
 }
 
@@ -68,11 +68,11 @@ fn write(path: &Path) {
     }
 }
 
-pub(crate) fn conflict(home: &Path) -> Option<Lock> {
+pub fn conflict(home: &Path) -> Option<Lock> {
     held_elsewhere(read(home), &this_computer(), now_ms())
 }
 
-pub(crate) fn take(home: &Path) {
+pub fn take(home: &Path) {
     let path = home.join(LOCK_FILE);
     write(&path);
     if HELD.set(path.clone()).is_err() {
@@ -84,7 +84,7 @@ pub(crate) fn take(home: &Path) {
     });
 }
 
-pub(crate) fn release() {
+pub fn release() {
     let Some(path) = HELD.get() else {
         return;
     };
@@ -95,7 +95,7 @@ pub(crate) fn release() {
     }
 }
 
-pub(crate) fn conflict_message(home: &Path, lock: &Lock) -> String {
+pub fn conflict_message(home: &Path, lock: &Lock) -> String {
     format!(
         "浮屿的家目录 {home} 正在被电脑「{computer}」上的浮屿使用。两台电脑同时用一个家目录会互相覆盖数据，所以这次不启动。\n请先在那台电脑上退出浮屿；那台电脑已经关机的话，等 3 分钟再启动。\n\nThe Fuyu home folder {home} is in use by Fuyu on \"{computer}\". Two computers using one home would overwrite each other's data, so Fuyu will not start. Quit Fuyu there first, or if that computer is off, start again in 3 minutes.",
         home = home.display(),
