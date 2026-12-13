@@ -1,31 +1,27 @@
-#![cfg_attr(not(any(windows, test)), allow(dead_code))]
-
 use std::collections::HashSet;
 
+use fuyu_base::user_error::UserError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-#[cfg(any(windows, test))]
 use crate::toast_notifications::{ToastApp, ToastItem};
-use crate::user_error::UserError;
 
-pub(crate) const APPS_KEY: &str = "apps";
-pub(crate) const MAX_SELECTED: usize = 50;
+pub const APPS_KEY: &str = "apps";
+pub const MAX_SELECTED: usize = 50;
 const MAX_ID_CHARS: usize = 256;
 const MAX_NAME_CHARS: usize = 80;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_BODY_CHARS: usize = 300;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct SelectedApp {
-    pub(crate) id: String,
+pub struct SelectedApp {
+    pub id: String,
     #[serde(default)]
-    pub(crate) name: String,
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub enum AppNoticesStatus {
     Disabled,
     Waiting,
@@ -73,14 +69,14 @@ pub struct AppNotice {
     pub icon: Option<String>,
 }
 
-pub(crate) fn valid_app_id(id: &str) -> bool {
+pub fn valid_app_id(id: &str) -> bool {
     let trimmed = id.trim();
     !trimmed.is_empty()
         && trimmed.chars().count() <= MAX_ID_CHARS
         && !trimmed.chars().any(|c| c.is_control() || c == '"')
 }
 
-pub(crate) fn selected_apps(config: &Map<String, Value>) -> Vec<SelectedApp> {
+pub fn selected_apps(config: &Map<String, Value>) -> Vec<SelectedApp> {
     let Some(Value::String(text)) = config.get(APPS_KEY) else {
         return Vec::new();
     };
@@ -106,22 +102,21 @@ pub(crate) fn selected_apps(config: &Map<String, Value>) -> Vec<SelectedApp> {
     apps
 }
 
-pub(crate) fn is_selected(selected: &[SelectedApp], id: &str) -> bool {
+pub fn is_selected(selected: &[SelectedApp], id: &str) -> bool {
     selected.iter().any(|app| app.id.eq_ignore_ascii_case(id))
 }
 
 #[derive(Default)]
-pub(crate) struct Arrivals {
+pub struct Arrivals {
     baseline: Option<HashSet<(u32, i64)>>,
 }
 
-#[cfg(any(windows, test))]
 impl Arrivals {
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.baseline = None;
     }
 
-    pub(crate) fn take_new(&mut self, items: Vec<ToastItem>) -> Vec<ToastItem> {
+    pub fn take_new(&mut self, items: Vec<ToastItem>) -> Vec<ToastItem> {
         let current: HashSet<(u32, i64)> = items.iter().map(|item| (item.id, item.ticks)).collect();
         let fresh = match &self.baseline {
             None => Vec::new(),
@@ -139,8 +134,7 @@ impl Arrivals {
     }
 }
 
-#[cfg(any(windows, test))]
-pub(crate) fn notice_from(item: &ToastItem, selected: &[SelectedApp], icon: Option<String>) -> AppNotice {
+pub fn notice_from(item: &ToastItem, selected: &[SelectedApp], icon: Option<String>) -> AppNotice {
     let app_name = [item.app.display_name.trim()]
         .into_iter()
         .chain(
@@ -166,8 +160,7 @@ pub(crate) fn notice_from(item: &ToastItem, selected: &[SelectedApp], icon: Opti
     }
 }
 
-#[cfg(any(windows, test))]
-pub(crate) fn notice_apps(recent: Vec<ToastApp>, covered_by: impl Fn(&ToastApp) -> Option<&'static str>) -> Vec<NoticeApp> {
+pub fn notice_apps(recent: Vec<ToastApp>, covered_by: impl Fn(&ToastApp) -> Option<&'static str>) -> Vec<NoticeApp> {
     recent
         .into_iter()
         .filter(|app| valid_app_id(&app.aumid))

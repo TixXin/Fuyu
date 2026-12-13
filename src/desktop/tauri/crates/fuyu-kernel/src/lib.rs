@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod app_notices;
 pub mod background;
 pub mod commands;
 pub mod computer_control;
