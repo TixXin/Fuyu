@@ -15,6 +15,7 @@ argon2 = "0.5"
 base64 = "0.22"
 chacha20poly1305 = "0.10"
 chrono = "0.4"
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
 fuyu-base = { path = "../fuyu-base" }
 fuyu-platform = { path = "../fuyu-platform" }
 getrandom = "0.3"

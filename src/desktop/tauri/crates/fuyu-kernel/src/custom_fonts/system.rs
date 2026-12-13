@@ -12,7 +12,7 @@ pub struct SystemFont {
     pub local_name: Option<String>,
 }
 
-pub(crate) fn usable_family(name: &str) -> bool {
+pub fn usable_family(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
         && name.chars().count() <= MAX_FAMILY_CHARS
@@ -32,7 +32,7 @@ fn is_chinese(language: Language) -> bool {
     )
 }
 
-pub(crate) fn system_font_families<'a>(faces: impl IntoIterator<Item = &'a [(String, Language)]>) -> Vec<SystemFont> {
+pub fn system_font_families<'a>(faces: impl IntoIterator<Item = &'a [(String, Language)]>) -> Vec<SystemFont> {
     let mut found: BTreeMap<String, SystemFont> = BTreeMap::new();
     for names in faces {
         let Some((family, _)) = names.first() else { continue };
@@ -56,7 +56,7 @@ pub(crate) fn system_font_families<'a>(faces: impl IntoIterator<Item = &'a [(Str
     found.into_values().collect()
 }
 
-pub(crate) fn installed_font_families() -> Vec<SystemFont> {
+pub fn installed_font_families() -> Vec<SystemFont> {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
     system_font_families(db.faces().map(|face| face.families.as_slice()))

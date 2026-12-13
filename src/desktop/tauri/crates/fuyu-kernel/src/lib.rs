@@ -5,6 +5,7 @@ pub mod background;
 pub mod builtins;
 pub mod commands;
 pub mod computer_control;
+pub mod custom_fonts;
 pub mod events;
 pub mod foundation;
 pub mod integration_health;
