@@ -9,6 +9,7 @@ pub mod integration_health;
 pub mod locale;
 pub mod mcp_client;
 pub mod notice_pause;
+pub mod notification_diagnostics;
 pub mod outlet;
 pub mod phone_push;
 pub mod reminders;
