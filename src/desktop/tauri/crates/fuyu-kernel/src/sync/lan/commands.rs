@@ -4,7 +4,7 @@ use std::{
     time::Instant,
 };
 
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
 use super::{
     client::{pair, PairError},
@@ -61,7 +61,7 @@ fn running() -> Result<Running, UserError> {
     runtime::running().ok_or_else(lan_off)
 }
 
-pub(crate) fn state() -> LanState {
+pub fn state() -> LanState {
     let Some(Running { host, port, announced }) = runtime::running() else {
         return LanState::default();
     };
@@ -83,24 +83,24 @@ pub(crate) fn state() -> LanState {
     }
 }
 
-pub(crate) fn parse_address(text: &str) -> Option<SocketAddr> {
+pub fn parse_address(text: &str) -> Option<SocketAddr> {
     let text = text.trim();
     text.parse::<SocketAddr>().ok().or_else(|| text.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>().ok().map(|ip| SocketAddr::new(ip, DEFAULT_PORT)))
 }
 
-pub(crate) fn start_pairing() -> Result<LanPairing, UserError> {
+pub fn start_pairing() -> Result<LanPairing, UserError> {
     let (code, seconds_left) = running()?.host.open_pairing(Instant::now()).map_err(UserError::from)?;
     Ok(LanPairing { code, seconds_left })
 }
 
-pub(crate) fn cancel_pairing() -> LanState {
+pub fn cancel_pairing() -> LanState {
     if let Some(host) = runtime::host() {
         host.close_pairing();
     }
     state()
 }
 
-pub(crate) fn join(address: &str, code: &str) -> Result<LanState, UserError> {
+pub fn join(address: &str, code: &str) -> Result<LanState, UserError> {
     let host = running()?.host;
     let addr = parse_address(address).ok_or_else(|| UserError::new("sync.lanBadAddress", "Enter an address like 192.168.1.20 or 192.168.1.20:47321.").arg("address", address.trim().to_string()))?;
     let code = code.trim();
@@ -119,7 +119,7 @@ pub(crate) fn join(address: &str, code: &str) -> Result<LanState, UserError> {
     }
 }
 
-pub(crate) fn remove_peer(home: &std::path::Path, fingerprint: &str) -> Result<LanState, UserError> {
+pub fn remove_peer(home: &std::path::Path, fingerprint: &str) -> Result<LanState, UserError> {
     let host = running()?.host;
     let device = host.peer(fingerprint).map(|peer| peer.device_id);
     host.remove_peer(fingerprint).map_err(UserError::from)?;
@@ -129,7 +129,7 @@ pub(crate) fn remove_peer(home: &std::path::Path, fingerprint: &str) -> Result<L
     Ok(state())
 }
 
-pub(crate) fn set_clip_push(enabled: bool) -> Result<LanState, UserError> {
+pub fn set_clip_push(enabled: bool) -> Result<LanState, UserError> {
     running()?.host.set_clip_push(enabled).map_err(UserError::from)?;
     Ok(state())
 }

@@ -2,13 +2,13 @@ use ring::hmac;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 use std::time::{Duration, Instant};
 
-pub(crate) const CODE_TTL: Duration = Duration::from_secs(120);
-pub(crate) const MAX_TRIES: u32 = 5;
+pub const CODE_TTL: Duration = Duration::from_secs(120);
+pub const MAX_TRIES: u32 = 5;
 const CODE_DIGITS: u32 = 6;
 const CONTEXT: &[u8] = b"fuyu-lan-pair-v1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Role {
+pub enum Role {
     Shower,
     Joiner,
 }
@@ -22,14 +22,14 @@ impl Role {
     }
 }
 
-pub(crate) struct Binding<'a> {
-    pub(crate) shower_fingerprint: &'a str,
-    pub(crate) joiner_fingerprint: &'a str,
-    pub(crate) shower_device: &'a str,
-    pub(crate) joiner_device: &'a str,
+pub struct Binding<'a> {
+    pub shower_fingerprint: &'a str,
+    pub joiner_fingerprint: &'a str,
+    pub shower_device: &'a str,
+    pub joiner_device: &'a str,
 }
 
-pub(crate) fn new_code() -> Result<String, String> {
+pub fn new_code() -> Result<String, String> {
     let limit = 10u32.pow(CODE_DIGITS);
     let zone = u32::MAX - u32::MAX % limit;
     loop {
@@ -42,21 +42,21 @@ pub(crate) fn new_code() -> Result<String, String> {
     }
 }
 
-pub(crate) fn is_code(text: &str) -> bool {
+pub fn is_code(text: &str) -> bool {
     text.len() == CODE_DIGITS as usize && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-pub(crate) struct Exchange(Spake2<Ed25519Group>);
+pub struct Exchange(Spake2<Ed25519Group>);
 
-pub(crate) fn start(code: &str) -> (Exchange, Vec<u8>) {
+pub fn start(code: &str) -> (Exchange, Vec<u8>) {
     let (state, outbound) = Spake2::<Ed25519Group>::start_symmetric(&Password::new(code.as_bytes()), &Identity::new(CONTEXT));
     (Exchange(state), outbound)
 }
 
-pub(crate) struct SessionKey(hmac::Key);
+pub struct SessionKey(hmac::Key);
 
 impl Exchange {
-    pub(crate) fn finish(self, inbound: &[u8]) -> Option<SessionKey> {
+    pub fn finish(self, inbound: &[u8]) -> Option<SessionKey> {
         let shared = self.0.finish(inbound).ok()?;
         Some(SessionKey(hmac::Key::new(hmac::HMAC_SHA256, &shared)))
     }
@@ -72,41 +72,41 @@ fn transcript(role: Role, binding: &Binding<'_>) -> Vec<u8> {
 }
 
 impl SessionKey {
-    pub(crate) fn confirm(&self, role: Role, binding: &Binding<'_>) -> Vec<u8> {
+    pub fn confirm(&self, role: Role, binding: &Binding<'_>) -> Vec<u8> {
         hmac::sign(&self.0, &transcript(role, binding)).as_ref().to_vec()
     }
 
-    pub(crate) fn verify(&self, role: Role, binding: &Binding<'_>, tag: &[u8]) -> bool {
+    pub fn verify(&self, role: Role, binding: &Binding<'_>, tag: &[u8]) -> bool {
         hmac::verify(&self.0, &transcript(role, binding), tag).is_ok()
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Refusal {
+pub enum Refusal {
     Expired,
     TooManyTries,
 }
 
-pub(crate) struct Window {
+pub struct Window {
     code: String,
     expires_at: Instant,
     tries_left: u32,
 }
 
 impl Window {
-    pub(crate) fn open(code: String, now: Instant) -> Self {
+    pub fn open(code: String, now: Instant) -> Self {
         Self { code, expires_at: now + CODE_TTL, tries_left: MAX_TRIES }
     }
 
-    pub(crate) fn code(&self) -> &str {
+    pub fn code(&self) -> &str {
         &self.code
     }
 
-    pub(crate) fn seconds_left(&self, now: Instant) -> u64 {
+    pub fn seconds_left(&self, now: Instant) -> u64 {
         self.expires_at.saturating_duration_since(now).as_secs()
     }
 
-    pub(crate) fn admit(&mut self, now: Instant) -> Result<String, Refusal> {
+    pub fn admit(&mut self, now: Instant) -> Result<String, Refusal> {
         if now >= self.expires_at {
             return Err(Refusal::Expired);
         }
@@ -117,7 +117,7 @@ impl Window {
         Ok(self.code.clone())
     }
 
-    pub(crate) fn spent(&self) -> bool {
+    pub fn spent(&self) -> bool {
         self.tries_left == 0
     }
 }

@@ -2,11 +2,11 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub(crate) const MAX_FRAME: usize = 16 * 1024 * 1024;
+pub const MAX_FRAME: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub(crate) enum Request {
+pub enum Request {
     PairStart { device_id: String, name: String, spake: String },
     PairConfirm { tag: String },
     List { dir: String },
@@ -17,15 +17,15 @@ pub(crate) enum Request {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Entry {
-    pub(crate) name: String,
+pub struct Entry {
+    pub name: String,
     #[serde(default)]
-    pub(crate) is_dir: bool,
+    pub is_dir: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub(crate) enum Reply {
+pub enum Reply {
     PairAnswer { device_id: String, name: String, spake: String, tag: String },
     PairDone,
     Entries { entries: Vec<Entry> },
@@ -34,25 +34,25 @@ pub(crate) enum Reply {
     Refused { reason: String },
 }
 
-pub(crate) mod reason {
-    pub(crate) const NOT_PAIRING: &str = "notPairing";
-    pub(crate) const EXPIRED: &str = "expired";
-    pub(crate) const TOO_MANY_TRIES: &str = "tooManyTries";
-    pub(crate) const WRONG_CODE: &str = "wrongCode";
-    pub(crate) const NOT_PAIRED: &str = "notPaired";
-    pub(crate) const BAD_REQUEST: &str = "badRequest";
-    pub(crate) const FAILED: &str = "failed";
+pub mod reason {
+    pub const NOT_PAIRING: &str = "notPairing";
+    pub const EXPIRED: &str = "expired";
+    pub const TOO_MANY_TRIES: &str = "tooManyTries";
+    pub const WRONG_CODE: &str = "wrongCode";
+    pub const NOT_PAIRED: &str = "notPaired";
+    pub const BAD_REQUEST: &str = "badRequest";
+    pub const FAILED: &str = "failed";
 }
 
-pub(crate) fn encode_bytes(bytes: &[u8]) -> String {
+pub fn encode_bytes(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
 }
 
-pub(crate) fn decode_bytes(text: &str) -> Option<Vec<u8>> {
+pub fn decode_bytes(text: &str) -> Option<Vec<u8>> {
     STANDARD.decode(text).ok()
 }
 
-pub(crate) fn write_frame<W: Write, T: Serialize>(writer: &mut W, value: &T) -> io::Result<()> {
+pub fn write_frame<W: Write, T: Serialize>(writer: &mut W, value: &T) -> io::Result<()> {
     let body = serde_json::to_vec(value).map_err(io::Error::other)?;
     if body.len() > MAX_FRAME {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "frame too large"));
@@ -63,7 +63,7 @@ pub(crate) fn write_frame<W: Write, T: Serialize>(writer: &mut W, value: &T) -> 
     writer.flush()
 }
 
-pub(crate) fn read_frame<R: Read, T: DeserializeOwned>(reader: &mut R) -> io::Result<T> {
+pub fn read_frame<R: Read, T: DeserializeOwned>(reader: &mut R) -> io::Result<T> {
     let mut head = [0u8; 4];
     reader.read_exact(&mut head)?;
     let len = u32::from_be_bytes(head) as usize;

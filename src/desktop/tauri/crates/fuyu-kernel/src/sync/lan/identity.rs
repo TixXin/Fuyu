@@ -3,16 +3,16 @@ use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use crate::user_error::{credential, UserError};
+use fuyu_base::user_error::{credential, UserError};
 
 const ACCOUNT: &str = "lan-identity";
 const SUBJECT: &str = "fuyu.local";
 
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Identity {
-    pub(crate) cert_der: Vec<u8>,
-    pub(crate) key_der: Vec<u8>,
-    pub(crate) fingerprint: String,
+pub struct Identity {
+    pub cert_der: Vec<u8>,
+    pub key_der: Vec<u8>,
+    pub fingerprint: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -26,19 +26,19 @@ fn cache() -> &'static Mutex<Option<Identity>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-fn entry() -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(super::super::webdav::secret::CREDENTIAL_SERVICE), ACCOUNT).map_err(credential::open)
+fn entry(service: &str) -> Result<Entry, UserError> {
+    Entry::new(service, ACCOUNT).map_err(credential::open)
 }
 
-pub(crate) fn fingerprint(cert_der: &[u8]) -> String {
+pub fn fingerprint(cert_der: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, cert_der).as_ref().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(crate) fn is_fingerprint(text: &str) -> bool {
+pub fn is_fingerprint(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-pub(crate) fn short(fingerprint: &str) -> String {
+pub fn short(fingerprint: &str) -> String {
     let head: String = fingerprint.chars().take(8).collect::<String>().to_ascii_uppercase();
     if head.len() == 8 && head.is_ascii() {
         format!("{}-{}", &head[..4], &head[4..])
@@ -47,7 +47,7 @@ pub(crate) fn short(fingerprint: &str) -> String {
     }
 }
 
-pub(crate) fn generate() -> Result<Identity, String> {
+pub fn generate() -> Result<Identity, String> {
     let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519).map_err(|error| format!("Could not make a device key: {error}"))?;
     let params = rcgen::CertificateParams::new(vec![SUBJECT.to_string()]).map_err(|error| format!("Could not describe the device certificate: {error}"))?;
     let cert = params.self_signed(&key).map_err(|error| format!("Could not sign the device certificate: {error}"))?;
@@ -67,12 +67,12 @@ fn encode(identity: &Identity) -> Result<String, UserError> {
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error.to_string()))
 }
 
-pub(crate) fn load_or_create() -> Result<Identity, UserError> {
+pub fn load_or_create_for(service: &str) -> Result<Identity, UserError> {
     let mut cached = cache().lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(identity) = cached.as_ref() {
         return Ok(identity.clone());
     }
-    let entry = entry()?;
+    let entry = entry(service)?;
     let identity = match entry.get_password() {
         Ok(text) => decode(&text),
         Err(KeyringError::NoEntry) => None,

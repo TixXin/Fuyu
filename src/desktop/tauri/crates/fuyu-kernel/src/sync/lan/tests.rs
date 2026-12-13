@@ -116,8 +116,9 @@ fn the_lan_backend_writes_only_its_own_files_and_reads_peers_from_the_cache() {
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
         counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     });
-    let a = Host::new(generate().unwrap(), "aaa1".into(), "A".into(), home_a.clone(), Arc::new(StoreServe::new(&home_a, "aaa1", wake.clone())));
-    let b = Host::new(generate().unwrap(), "bbb2".into(), "B".into(), home_b.clone(), Arc::new(StoreServe::new(&home_b, "bbb2", wake)));
+    let clip_noop = Arc::new(|_: &Peer, _: serde_json::Value| Ok(()));
+    let a = Host::new(generate().unwrap(), "aaa1".into(), "A".into(), home_a.clone(), Arc::new(StoreServe::new(&home_a, "aaa1", wake.clone(), clip_noop.clone())));
+    let b = Host::new(generate().unwrap(), "bbb2".into(), "B".into(), home_b.clone(), Arc::new(StoreServe::new(&home_b, "bbb2", wake, clip_noop.clone())));
     let listener = listen(a.clone(), 0).unwrap();
     let addr = SocketAddr::from(([127, 0, 0, 1], listener.port()));
     let (code, _) = a.open_pairing(Instant::now()).unwrap();
@@ -131,7 +132,7 @@ fn the_lan_backend_writes_only_its_own_files_and_reads_peers_from_the_cache() {
     assert!(backend_a.wrote());
     assert!(backend_a.write("fuyu-sync/devices/bbb2/todos.json", b"x").is_err());
     assert!(backend_a.delete("fuyu-sync/devices/bbb2/todos.json").is_err());
-    let serve_a = StoreServe::new(&home_a, "aaa1", Arc::new(|| {}));
+    let serve_a = StoreServe::new(&home_a, "aaa1", Arc::new(|| {}), clip_noop);
     assert!(serve_a.read("fuyu-sync/meta.json").is_err());
     assert!(serve_a.list("fuyu-sync/devices").is_err());
 

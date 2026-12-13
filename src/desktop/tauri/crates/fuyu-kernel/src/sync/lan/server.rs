@@ -18,25 +18,25 @@ use super::{
     wire::{decode_bytes, encode_bytes, read_frame, reason, write_frame, Reply, Request},
 };
 
-pub(crate) const DEFAULT_PORT: u16 = 47321;
-pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(20);
+pub const DEFAULT_PORT: u16 = 47321;
+pub const IO_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_CONNECTIONS: usize = 8;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(150);
 
 type Tls = StreamOwned<ServerConnection, TcpStream>;
 
-pub(crate) struct Listener {
+pub struct Listener {
     port: u16,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Listener {
-    pub(crate) fn port(&self) -> u16 {
+    pub fn port(&self) -> u16 {
         self.port
     }
 
-    pub(crate) fn stop(&mut self) {
+    pub fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -57,7 +57,7 @@ fn bind(port: u16) -> io::Result<TcpListener> {
     }
 }
 
-pub(crate) fn listen(host: Arc<Host>, port: u16) -> io::Result<Listener> {
+pub fn listen(host: Arc<Host>, port: u16) -> io::Result<Listener> {
     let socket = bind(port)?;
     socket.set_nonblocking(true)?;
     let port = socket.local_addr()?.port();
@@ -93,7 +93,7 @@ fn accept_loop(socket: &TcpListener, host: &Arc<Host>, config: &Arc<ServerConfig
     }
 }
 
-pub(crate) fn prepare(stream: &TcpStream) -> io::Result<()> {
+pub fn prepare(stream: &TcpStream) -> io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;

@@ -4,15 +4,15 @@ use std::{
     thread,
 };
 
-pub(crate) const SERVICE_TYPE: &str = "_fuyu._tcp.local.";
+pub const SERVICE_TYPE: &str = "_fuyu._tcp.local.";
 const PROTOCOL: &str = "1";
 
-pub(crate) enum Seen {
+pub enum Seen {
     Found { id: String, name: String, addr: SocketAddr },
     Lost { id: String },
 }
 
-pub(crate) struct Discovery {
+pub struct Discovery {
     daemon: ServiceDaemon,
     fullname: String,
 }
@@ -28,7 +28,7 @@ fn failed(error: mdns_sd::Error) -> String {
     format!("Could not announce this device on the local network: {error}")
 }
 
-pub(crate) fn start(device_id: &str, name: &str, port: u16, on_seen: impl Fn(Seen) + Send + 'static) -> Result<Discovery, String> {
+pub fn start(device_id: &str, name: &str, port: u16, on_seen: impl Fn(Seen) + Send + 'static) -> Result<Discovery, String> {
     let daemon = ServiceDaemon::new().map_err(failed)?;
     let host_name = format!("fuyu-{}.local.", device_id.chars().take(12).collect::<String>());
     let name: String = name.chars().filter(|ch| !ch.is_control()).take(64).collect();
@@ -84,7 +84,7 @@ fn rank(ip: &IpAddr) -> Option<u8> {
     }
 }
 
-pub(crate) fn pick_address(addrs: impl Iterator<Item = IpAddr>) -> Option<IpAddr> {
+pub fn pick_address(addrs: impl Iterator<Item = IpAddr>) -> Option<IpAddr> {
     addrs.filter_map(|ip| rank(&ip).map(|rank| (rank, ip))).min().map(|(_, ip)| ip)
 }
 
