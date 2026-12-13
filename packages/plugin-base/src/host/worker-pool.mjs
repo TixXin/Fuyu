@@ -225,7 +225,6 @@ export class WorkerPoolHub {
 
   handleWorkerNotify(slot, method, params) {
     if (method === "worker.state") {
-      if (typeof params?.load?.heapUsedBytes === "number") slot.heapUsedBytes = params.load.heapUsedBytes;
       if (typeof params?.load?.cpuRatio === "number") slot.cpuRatio = params.load.cpuRatio;
       for (const st of Array.isArray(params?.plugins) ? params.plugins : []) {
         if (!slot.assigned.has(st?.id)) continue;

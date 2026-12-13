@@ -1,5 +1,6 @@
 import { AsyncResource, createHook } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
+import { getHeapStatistics } from "node:v8";
 import { parentPort, workerData } from "node:worker_threads";
 import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
@@ -51,12 +52,15 @@ if (sharedSlot) {
   let lagStreak = 0;
   Atomics.store(sharedSlot, 0, 1);
   Atomics.store(sharedSlot, 2, 0);
+  const shareHeap = () => Atomics.store(sharedSlot, 3, Math.round(getHeapStatistics().used_heap_size / 1024));
+  shareHeap();
   setInterval(() => {
     const now = performance.now();
     const lag = Math.max(0, Math.round(now - lastBeatAt - beatIntervalMs));
     lastBeatAt = now;
     lagStreak = lag >= 150 ? lagStreak + 1 : 0;
     Atomics.add(sharedSlot, 0, 1);
+    shareHeap();
     Atomics.store(sharedSlot, 2, lagStreak >= 4 ? lag : 0);
   }, beatIntervalMs).unref();
 }
@@ -201,7 +205,7 @@ function sampleLoad() {
     lastCpuAt = now;
     lastCpuRatio = Math.min(2, (diff.user + diff.system) / 1000 / elapsedMs);
   }
-  return { heapUsedBytes: process.memoryUsage().heapUsed, cpuRatio: Math.round(lastCpuRatio * 1000) / 1000 };
+  return { cpuRatio: Math.round(lastCpuRatio * 1000) / 1000 };
 }
 
 function reportState() {

@@ -6,6 +6,11 @@ import { defineService } from "@fuyu/plugin-base/services";
 import { launch } from "./peer-harness.mjs";
 import { until, workspace } from "./workspace.mjs";
 
+const MB = 1024 * 1024;
+const HEAP_QUOTA_MB = 256;
+const SATURATED_RATIO = 0.25;
+const HELD_MB = 96;
+
 const cleanup = [];
 after(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
@@ -32,7 +37,7 @@ function manifest(name, app = {}) {
 }
 
 test("worker pool packs plugins into an existing healthy worker up to capacity or load saturation, scales out on demand, and recycles idle extra workers", async () => {
-  const p4V1 = defineService("ann.p4/v1", { methods: { info: true }, events: {} });
+  const p4V1 = defineService("ann.p4/v1", { methods: { info: true, holdHeap: true }, events: {} });
   const p5V1 = defineService("ann.p5/v1", { methods: { info: true }, events: {} });
   const coreMsgV1 = defineService("messages/v1", { methods: { notify: true }, events: {} });
 
@@ -77,9 +82,16 @@ test("worker pool packs plugins into an existing healthy worker up to capacity o
     "data/packages/@ann/p4/host.mjs": [
       'import { threadId } from "node:worker_threads";',
       'import { defineService } from "@fuyu/plugin-base/services";',
-      'const p4V1 = defineService("ann.p4/v1", { methods: { info: true }, events: {} });',
+      'const p4V1 = defineService("ann.p4/v1", { methods: { info: true, holdHeap: true }, events: {} });',
+      "const held = [];",
       "export function apply(ctx) {",
-      "  ctx.services.provide(p4V1, { info: () => ({ threadId }) });",
+      "  ctx.services.provide(p4V1, {",
+      "    info: () => ({ threadId }),",
+      "    holdHeap: ({ bytes }) => {",
+      "      while (process.memoryUsage().heapUsed < bytes) held.push(new Array(131072).fill(held.length + 0.5));",
+      "      return true;",
+      "    },",
+      "  });",
       "}",
     ].join("\n"),
     "data/packages/@ann/p5/package.json": manifest("@ann/p5", {
@@ -111,6 +123,8 @@ test("worker pool packs plugins into an existing healthy worker up to capacity o
     workerPoolOptions: {
       maxWorkers: 4,
       maxPluginsPerWorker: 3,
+      maxOldGenerationSizeMb: HEAP_QUOTA_MB,
+      maxSlotHeapRatio: SATURATED_RATIO,
     },
   });
   cleanup.push(() => host.stop());
@@ -139,7 +153,8 @@ test("worker pool packs plugins into an existing healthy worker up to capacity o
 
   const slot2 = [...host.workerPool.slots.values()].find((s) => s.assigned.has("@ann/p4"));
   assert.ok(slot2);
-  slot2.heapUsedBytes = 40 * 1024 * 1024;
+  await c4.holdHeap({ bytes: HELD_MB * MB });
+  assert.ok(await until(() => slot2.heapUsedBytes >= HEAP_QUOTA_MB * MB * SATURATED_RATIO), "slot #2 reports the heap @ann/p4 holds");
 
   const r5 = await c5.info({});
   assert.notEqual(r5.threadId, r4.threadId, "high heap load on slot #2 spills @ann/p5 onto a 3rd worker");
