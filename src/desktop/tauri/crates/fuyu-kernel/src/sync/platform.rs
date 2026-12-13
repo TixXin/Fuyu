@@ -99,7 +99,7 @@ pub trait SyncPlatform: Send + Sync {
             name,
             "com.tixxin.fuyu.sync",
             wake,
-            Arc::new(|_, _| {}),
+            Arc::new(|_, _| Ok(())),
         )
     }
 
