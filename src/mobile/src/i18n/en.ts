@@ -6,6 +6,7 @@ import { computersEn } from "./computersEn.ts";
 import { sessionEn } from "./sessionEn.ts";
 import { approvalEn } from "./approvalEn.ts";
 import { launchEn } from "./launchEn.ts";
+import { auditFixEn } from "./auditFixEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -213,7 +214,7 @@ export const en: Record<TextKey, string> = {
   modeSelfHostHint: "Go through a relay you run yourself",
   modeHosted: "Fuyu hosted",
   modeHostedHint: "Coming soon",
-  selfHostHelp: "Deploy Fuyu's open-source relay (mobile-relay, one Docker Compose command) and set the same server as the relay in Phone remote on your computer. Phone and computer are end-to-end encrypted; the server only forwards ciphertext.",
+  selfHostHelp: "Set up your own relay server using the guide in the Fuyu docs, then enter the same address here and in Phone remote on your computer. Everything stays end-to-end encrypted; the server never sees your content.",
   selfHostUrl: "Server address",
   selfHostCode: "Access code",
   selfHostCodePlaceholder: "Leave empty if the server has none",
@@ -349,4 +350,5 @@ export const en: Record<TextKey, string> = {
   ...computersEn,
   ...approvalEn,
   ...launchEn,
+  ...auditFixEn,
 };

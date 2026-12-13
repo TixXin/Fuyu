@@ -1,95 +1,140 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { connection } from "../../src/core/connection.ts";
+import { useState } from "react";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { linkKey, useConnection } from "../../src/core/useConnection.ts";
 import { useText } from "../../src/i18n/useText.ts";
 import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
-import { Screen } from "../../src/ui/Screen.tsx";
 import { Icon } from "../../src/ui/Icon.tsx";
+import { Screen } from "../../src/ui/Screen.tsx";
+import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../src/ui/settings/aboutLinks.ts";
+import { confirmUnpair } from "../../src/ui/settings/confirmUnpair.ts";
 import { JellyLookCard } from "../../src/ui/settings/JellyLookCard.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
+import { LicensesModal } from "../../src/ui/settings/LicensesModal.tsx";
 import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
 
 export default function SettingsScreen() {
   const palette = useTheme();
   const t = useText();
   const snap = useConnection();
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const paired = snap.paired;
-  const statusOf = (item: { state: string; link: string | null }) => (item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline"));
-  const forget = () =>
-    Alert.alert(t("settingsForget"), t("settingsForgetConfirm"), [
+  const statusOf = (item: { state: string; link: string | null }) =>
+    item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
+
+  const openLink = (url: string) => {
+    void Linking.openURL(url).catch(() => Alert.alert(t("settingsOpenFailed")));
+  };
+
+  const forget = () => {
+    if (!paired) return;
+    const current = snap.computers.find((item) => item.id === paired.desktop.id);
+    confirmUnpair(t, { id: paired.desktop.id, title: t("settingsForget"), online: current?.state === "online" });
+  };
+
+  const support = () => {
+    Alert.alert(t("settingsSupport"), t("settingsSupportBody"), [
+      { text: t("settingsSupportGithub"), onPress: () => openLink(GITHUB_ISSUES_URL) },
+      { text: t("settingsSupportWebsite"), onPress: () => openLink(OFFICIAL_WEBSITE_URL) },
       { text: t("cancel"), style: "cancel" },
-      { text: t("settingsForget"), style: "destructive", onPress: () => void connection.forget(paired?.desktop.id) },
     ]);
+  };
+
   const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
   return (
     <Screen title={t("tabSettings")} onBack={paired?.onboarded ? undefined : () => router.navigate("/")}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsComputer")}</Text>
-      <View style={card}>
-        {paired ? (
-          <>
-            {snap.computers.map((computer) => (
-              <View key={computer.id} style={styles.row}>
-                <Text style={[styles.label, { color: palette.text }]} numberOfLines={1}>
-                  {computer.paired.desktop.name || t("settingsComputer")}
-                </Text>
-                <Text style={{ color: palette.textMuted, fontSize: font.caption }}>{statusOf(computer)}</Text>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsComputer")}</Text>
+        <View style={card}>
+          {paired ? (
+            <>
+              {snap.computers.map((computer, index) => (
+                <View key={computer.id}>
+                  {index > 0 ? <View style={[styles.divider, { backgroundColor: palette.border }]} /> : null}
+                  <View style={styles.infoRow}>
+                    <Text style={[styles.label, { color: palette.text }]} numberOfLines={1}>
+                      {computer.paired.desktop.name || t("settingsComputer")}
+                    </Text>
+                    <Text style={[styles.meta, { color: palette.textMuted }]}>{statusOf(computer)}</Text>
+                  </View>
+                </View>
+              ))}
+              <View style={[styles.divider, { backgroundColor: palette.border }]} />
+              <View style={styles.infoRow}>
+                <Text style={[styles.label, { color: palette.text }]}>{t("settingsPhoneName")}</Text>
+                <Text style={[styles.value, { color: palette.textMuted }]}>{snap.deviceName ?? "-"}</Text>
               </View>
-            ))}
-            <View style={[styles.divider, { backgroundColor: palette.border }]} />
-            <View style={styles.row}>
-              <Text style={[styles.label, { color: palette.text }]}>{t("settingsPhoneName")}</Text>
-              <Text style={{ color: palette.textMuted, fontSize: font.body }}>{snap.deviceName ?? "-"}</Text>
+              <View style={[styles.divider, { backgroundColor: palette.border }]} />
+              <Pressable accessibilityRole="button" accessibilityLabel={t("computersManage")} onPress={() => router.push("/computers")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+                <Text style={[styles.label, { color: palette.text }]}>{t("computersManage")}</Text>
+                <Icon name="right" size={16} color={palette.subtle} />
+              </Pressable>
+              {snap.computers.length === 1 ? (
+                <>
+                  <View style={[styles.divider, { backgroundColor: palette.border }]} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={t("settingsForget")} onPress={forget} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+                    <Text style={[styles.label, { color: palette.danger }]}>{t("settingsForget")}</Text>
+                  </Pressable>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <View style={styles.infoRow}>
+              <Text style={[styles.label, { color: palette.textMuted }]}>{t("settingsNotPaired")}</Text>
             </View>
-            <View style={[styles.divider, { backgroundColor: palette.border }]} />
-            <Pressable accessibilityRole="button" onPress={() => router.push("/computers")} style={styles.row}>
-              <Text style={[styles.label, { color: palette.text }]}>{t("computersManage")}</Text>
-              <Icon name="right" size={16} color={palette.subtle} />
-            </Pressable>
-            {snap.computers.length === 1 ? (
-              <>
-                <View style={[styles.divider, { backgroundColor: palette.border }]} />
-                <Pressable accessibilityRole="button" onPress={forget} style={styles.row}>
-                  <Text style={[styles.label, { color: palette.danger }]}>{t("settingsForget")}</Text>
-                </Pressable>
-              </>
-            ) : null}
-          </>
-        ) : (
-          <Text style={{ color: palette.textMuted, fontSize: font.body }}>{t("settingsNotPaired")}</Text>
-        )}
-      </View>
-      <Text style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
-      <LinkModeCard />
-      <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
-      <JellyLookCard />
-      <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>
-      <LanguageCard />
-      <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>
-      <View style={card}>
-        <View style={styles.row}>
-          <Text style={[styles.label, { color: palette.text }]}>{t("settingsVersion")}</Text>
-          <Text style={{ color: palette.textMuted, fontSize: font.body }}>{Constants.expoConfig?.version ?? "-"}</Text>
+          )}
         </View>
-        <View style={[styles.divider, { backgroundColor: palette.border }]} />
-        <Pressable accessibilityRole="button" onPress={() => router.push("/diagnostics")} style={styles.row}>
-          <Text style={[styles.label, { color: palette.text }]}>{t("diagTitle")}</Text>
-          <Icon name="right" size={16} color={palette.subtle} />
-        </Pressable>
-      </View>
-    </ScrollView>
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
+        <LinkModeCard />
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
+        <JellyLookCard />
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>
+        <LanguageCard />
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>
+        <View style={card}>
+          <View style={styles.infoRow}>
+            <Text style={[styles.label, { color: palette.text }]}>{t("settingsVersion")}</Text>
+            <Text style={[styles.value, { color: palette.textMuted }]}>{Constants.expoConfig?.version ?? "-"}</Text>
+          </View>
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t("diagTitle")} onPress={() => router.push("/diagnostics")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+            <Text style={[styles.label, { color: palette.text }]}>{t("diagTitle")}</Text>
+            <Icon name="right" size={16} color={palette.subtle} />
+          </Pressable>
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+          <Pressable accessibilityRole="link" accessibilityLabel={t("settingsPrivacy")} onPress={() => openLink(PRIVACY_POLICY_URL)} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+            <Text style={[styles.label, { color: palette.text }]}>{t("settingsPrivacy")}</Text>
+            <Icon name="right" size={16} color={palette.subtle} />
+          </Pressable>
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t("settingsSupport")} onPress={support} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+            <Text style={[styles.label, { color: palette.text }]}>{t("settingsSupport")}</Text>
+            <Icon name="right" size={16} color={palette.subtle} />
+          </Pressable>
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t("settingsLicenses")} onPress={() => setLicensesOpen(true)} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+            <Text style={[styles.label, { color: palette.text }]}>{t("settingsLicenses")}</Text>
+            <Icon name="right" size={16} color={palette.subtle} />
+          </Pressable>
+        </View>
+        <Text style={[styles.foot, { color: palette.subtle }]}>{t("settingsFooterNote")}</Text>
+      </ScrollView>
+      <LicensesModal visible={licensesOpen} onClose={() => setLicensesOpen(false)} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.lg, paddingTop: space.sm, gap: space.md },
+  content: { padding: space.lg, paddingTop: space.sm, paddingBottom: 32, gap: space.md },
   section: { fontSize: font.caption, fontWeight: "600", textTransform: "uppercase" },
-  card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
+  card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  infoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.md },
+  actionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md, minHeight: 50, paddingHorizontal: space.lg, paddingVertical: space.md },
   label: { fontSize: font.body, flexShrink: 1 },
-  divider: { height: StyleSheet.hairlineWidth },
+  meta: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },
+  value: { fontSize: font.body, flexShrink: 1, textAlign: "right" },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: space.lg },
+  foot: { fontSize: font.caption, textAlign: "center", marginTop: space.xs },
 });

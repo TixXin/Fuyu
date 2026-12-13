@@ -7,7 +7,7 @@ import { useText } from "../src/i18n/useText.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { Screen } from "../src/ui/Screen.tsx";
-import { SelfCheckCard } from "../src/ui/SelfCheckCard.tsx";
+import { TechnicalCheckCard } from "../src/ui/settings/TechnicalCheckCard.tsx";
 
 const LIMIT_MS = 1500;
 
@@ -62,31 +62,32 @@ export default function DiagnosticsScreen() {
                   <Text style={[styles.mono, styles.ms, { color: sample.ms === null || sample.ms >= LIMIT_MS ? palette.danger : palette.text }]}>{sample.ms === null ? t("diagFailed") : `${sample.ms} ms`}</Text>
                 </View>
               ))}
-              <Pressable accessibilityRole="button" onPress={() => resumeLog.clear()} style={styles.clear}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("diagClear")} onPress={() => resumeLog.clear()} style={styles.clear}>
                 <Text style={{ color: palette.danger, fontSize: font.body }}>{t("diagClear")}</Text>
               </Pressable>
             </>
           ) : (
-            <Text style={[styles.value, { color: palette.textMuted }]}>{t("diagNone")}</Text>
+            <Text style={[styles.empty, { color: palette.textMuted }]}>{t("diagNone")}</Text>
           )}
         </View>
-        <SelfCheckCard />
+        <TechnicalCheckCard />
       </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.lg, paddingTop: space.sm, gap: space.md },
+  content: { padding: space.lg, paddingTop: space.sm, paddingBottom: 32, gap: space.md },
   section: { fontSize: font.caption, fontWeight: "600" },
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
   label: { fontSize: font.body, flexShrink: 1 },
   value: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },
   hint: { fontSize: font.caption, lineHeight: 18 },
+  empty: { fontSize: font.caption, lineHeight: 18, textAlign: "left" },
   sample: { flexDirection: "row", alignItems: "center", gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm },
   mono: { fontVariant: ["tabular-nums"], fontSize: font.caption },
   detail: { flex: 1, fontSize: font.caption },
   ms: { minWidth: 64, textAlign: "right" },
-  clear: { alignSelf: "flex-start", paddingTop: space.xs },
+  clear: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingRight: space.md },
 });

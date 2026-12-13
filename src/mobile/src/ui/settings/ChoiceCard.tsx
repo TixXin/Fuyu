@@ -17,6 +17,7 @@ export function ChoiceCard<K extends string>({ choices, value, onChoose }: { cho
             {index ? <View style={[styles.divider, { backgroundColor: palette.border }]} /> : null}
             <Pressable
               accessibilityRole="radio"
+              accessibilityLabel={choice.hint ? `${choice.title}, ${choice.hint}` : choice.title}
               accessibilityState={{ checked: chosen, disabled: choice.disabled }}
               disabled={choice.disabled}
               onPress={() => onChoose(choice.key)}
@@ -43,7 +44,7 @@ export function ChoiceCard<K extends string>({ choices, value, onChoose }: { cho
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, paddingVertical: space.xs },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48, paddingVertical: space.md },
   dim: { opacity: 0.45 },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   fill: { width: 10, height: 10, borderRadius: 5 },

@@ -57,9 +57,9 @@ const styles = StyleSheet.create({
   wrap: { gap: 10 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   label: { flex: 1, fontSize: 15, fontWeight: "600" },
-  round: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  round: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", gap: 8 },
-  button: { flex: 1, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  button: { flex: 1, minHeight: 46, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   buttonText: { fontSize: 16, fontWeight: "700" },
   dim: { opacity: 0.4 },
 });

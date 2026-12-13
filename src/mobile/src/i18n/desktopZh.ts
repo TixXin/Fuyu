@@ -1,7 +1,7 @@
 export const desktopZh = {
   dvTitle: "桌面视图",
   dvTileBody: "看电脑的窗口，点里面的按钮",
-  dvTierControl: "L2 亮屏操控",
+  dvTierControl: "可操控",
   dvTierControlBody: "点选要电脑亮屏、没锁屏；只在你看的时候才截图。",
   dvTierView: "仅查看",
   dvTierViewBody: "能看截图，不能点：在电脑上本插件的详情里允许「桌面操控」。",

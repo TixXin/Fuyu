@@ -138,7 +138,7 @@ export function useDesktopView(enabled: boolean) {
       setStatus((state) => (state ? { ...state, stoppedUntil: until } : { available: true, canAct: false, stoppedUntil: until }));
       setPicked(null);
       setLastError(null);
-      setNotice({ kind: "warn", key: "dvStoppedNotice" });
+      setNotice(until > Date.now() ? null : { kind: "warn", key: "dvStoppedNotice" });
     } catch (failure) {
       fail(failure);
     }

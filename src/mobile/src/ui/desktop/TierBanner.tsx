@@ -31,7 +31,7 @@ export function TierBanner({ tier, stoppedUntil, palette }: { tier: Tier; stoppe
   const strong = tier === "control" || tier === "stopped";
   const tone = strong ? palette.danger : palette.wait;
   return (
-    <View accessibilityRole="summary" style={[styles.wrap, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+    <View accessibilityRole="summary" accessibilityLiveRegion={tier === "stopped" ? "polite" : "none"} style={[styles.wrap, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <Text style={[styles.badge, { color: tone, borderColor: tone }]}>{t(badge)}</Text>
       <Text style={[styles.body, { color: palette.textMuted }]}>{t(body, { seconds })}</Text>
     </View>

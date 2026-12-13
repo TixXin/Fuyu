@@ -4,25 +4,26 @@ import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { readShelf, type ShelfFile } from "../src/core/computerData.ts";
 import { shelfLimit, sizeText, type Source } from "../src/core/fileTransfer.ts";
 import { canSaveToFolder, pickFiles, pickPhotos, previewFile, saveToFolder, shareFile } from "../src/core/phoneFiles.ts";
-import { BUILTINS, findSurface } from "../src/core/surfaces.ts";
+import { BUILTINS, findSurface, surfaceErrorKey } from "../src/core/surfaces.ts";
 import type { Job } from "../src/core/transferQueue.ts";
 import { useLang, useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { useSurfaceData } from "../src/ui/computer/useSurfaceData.ts";
 import { useSurfaces } from "../src/ui/computer/useSurfaces.ts";
-import { EmptyState } from "../src/ui/EmptyState.tsx";
 import { ShelfRow } from "../src/ui/files/ShelfRow.tsx";
 import { TransferRow } from "../src/ui/files/TransferRow.tsx";
 import { transfers, useTransfers } from "../src/ui/files/transfers.ts";
 import { Icon, type IconName } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
+import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
+import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
 type Shelf = { files: ShelfFile[]; maxBytes: number | null };
 const read = (value: unknown): Shelf => ({ files: readShelf(value), maxBytes: shelfLimit(value) });
 
 function PickButton({ icon, label, onPress, dim, palette }: { icon: IconName; label: string; onPress: () => void; dim: boolean; palette: ReturnType<typeof useTheme> }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.pick, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border, opacity: dim ? 0.5 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.pick, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border, opacity: dim ? 0.5 : 1 }]}>
       <Icon name={icon} size={20} color={palette.text} />
       <Text numberOfLines={1} style={[styles.pickText, { color: palette.text }]}>
         {label}
@@ -35,14 +36,39 @@ export default function FilesScreen() {
   const t = useText();
   const lang = useLang();
   const palette = useTheme();
-  const { surfaces, online } = useSurfaces();
+  const { surfaces, error: surfacesError, reload: reloadSurfaces, online } = useSurfaces();
+  const aboutMethods = useAboutMethods(online);
   const info = findSurface(surfaces, BUILTINS.files);
-  const { data, reload } = useSurfaceData<Shelf>(info, "list", read);
+  const { data, error: dataError, reload } = useSurfaceData<Shelf>(info, "list", read);
   const jobs = useTransfers();
   const [handled] = useState(() => new Set(jobs.filter((job) => job.state === "done").map((job) => job.id)));
+  const [refreshing, setRefreshing] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/computer"));
   const maxBytes = data?.maxBytes ?? null;
   const canWrite = Boolean(info?.allowed.write);
+
+  const surfacesTimedOut = useLoadTimeout(online && surfaces === null && !surfacesError, retryTick);
+  const shelfTimedOut = useLoadTimeout(online && Boolean(info?.allowed.read) && data === null && !dataError, retryTick);
+
+  const outerState = resolveScreenState({
+    online,
+    hasData: surfaces !== null,
+    error: surfacesError,
+    timedOut: surfacesTimedOut,
+    oldDesktop: surfaces !== null && !info,
+    allowed: surfaces !== null && Boolean(info) ? Boolean(info?.allowed.read) : undefined,
+    requiredMethod: "surfaces.list",
+    aboutMethods,
+  });
+
+  const shelfState = resolveScreenState({
+    online,
+    hasData: data !== null,
+    isEmpty: data !== null && data.files.length === 0,
+    error: dataError,
+    timedOut: shelfTimedOut,
+  });
 
   const share = (job: Job) => job.result && void shareFile(job.result.uri, job.result.name).catch(() => undefined);
   const preview = (job: Job) => job.result && void previewFile(job.result.uri).catch(() => share(job));
@@ -60,6 +86,21 @@ export default function FilesScreen() {
       else share(job);
     }
   }, [jobs, handled, reload]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    setRetryTick((n) => n + 1);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const retryOuter = () => {
+    setRetryTick((n) => n + 1);
+    void reloadSurfaces();
+  };
 
   const send = async (pick: () => Promise<Source[]>) => {
     if (!canWrite) {
@@ -87,14 +128,21 @@ export default function FilesScreen() {
 
   const finished = jobs.some((job) => job.state !== "queued" && job.state !== "running");
   const files = data?.files ?? [];
+
   return (
     <Screen title={t("filesTitle")} onBack={back}>
-      {!info ? (
-        <EmptyState message={online ? t("pcLoading") : t("pairedOfflineBody")} />
-      ) : !info.allowed.read ? (
-        <EmptyState message={t("filesNotGranted")} />
+      {outerState === "oldDesktop" ? (
+        <ScreenState kind="oldDesktop" message={t("filesOldBridge")} />
+      ) : outerState === "offline" ? (
+        <ScreenState kind="offline" message={t("pairedOfflineBody")} />
+      ) : outerState === "error" ? (
+        <ScreenState kind="error" message={surfacesTimedOut ? t("stateTimeout") : t("filesLoadFailed")} onAction={retryOuter} />
+      ) : outerState === "loading" ? (
+        <ScreenState kind="loading" message={t("pcLoading")} />
+      ) : outerState === "noPermission" ? (
+        <ScreenState kind="noPermission" message={t("filesNotGranted")} />
       ) : (
-        <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={palette.textMuted} />}>
+        <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={palette.textMuted} />}>
           {!online ? <Text style={[styles.banner, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.textMuted }]}>{t("pcOfflineBanner")}</Text> : null}
           <Text style={[styles.label, { color: palette.textMuted }]}>{t("filesFromPhone")}</Text>
           <View style={styles.picks} pointerEvents={online ? "auto" : "none"}>
@@ -107,14 +155,24 @@ export default function FilesScreen() {
                 <TransferRow key={job.id} job={job} palette={palette} onCancel={() => transfers.cancel(job.id)} onShare={() => share(job)} onPreview={() => preview(job)} onSave={canSaveToFolder ? () => save(job) : undefined} />
               ))}
               {finished ? (
-                <Pressable accessibilityRole="button" onPress={() => transfers.clearFinished()} style={styles.clear}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t("filesClear")} onPress={() => transfers.clearFinished()} style={styles.clear}>
                   <Text style={[styles.clearText, { color: palette.textMuted }]}>{t("filesClear")}</Text>
                 </Pressable>
               ) : null}
             </View>
           ) : null}
           <Text style={[styles.label, { color: palette.textMuted }]}>{t("filesOnShelf")}</Text>
-          {files.length ? (
+          {shelfState === "error" ? (
+            <ScreenState kind="error" message={shelfTimedOut ? t("stateTimeout") : dataError ? t(surfaceErrorKey(dataError)) : t("filesLoadFailed")} onAction={() => void onRefresh()} />
+          ) : shelfState === "loading" ? (
+            <ScreenState kind="loading" message={t("stateLoading")} />
+          ) : shelfState === "offline" ? (
+            <ScreenState kind="offline" message={t("pairedOfflineBody")} />
+          ) : shelfState === "oldDesktop" ? (
+            <ScreenState kind="oldDesktop" message={t("filesOldBridge")} />
+          ) : shelfState === "noPermission" ? (
+            <ScreenState kind="noPermission" message={t("filesNotGranted")} />
+          ) : files.length ? (
             <View style={styles.list} pointerEvents={online ? "auto" : "none"}>
               <Text style={[styles.hint, { color: palette.subtle }]}>{t("filesTapHint")}</Text>
               {files.map((file) => (
@@ -131,15 +189,15 @@ export default function FilesScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
+  body: { paddingHorizontal: 16, paddingBottom: 32, gap: 10, flexGrow: 1 },
   banner: { fontSize: 14, lineHeight: 20, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   label: { fontSize: 13, fontWeight: "700", marginTop: 6, marginLeft: 4 },
   picks: { flexDirection: "row", gap: 10 },
-  pick: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 56, paddingHorizontal: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  pick: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 56, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   pickText: { flexShrink: 1, fontSize: 15, fontWeight: "600" },
   list: { gap: 8 },
   hint: { fontSize: 13, marginLeft: 4 },
   empty: { fontSize: 14, lineHeight: 20, marginHorizontal: 4 },
-  clear: { alignSelf: "center", paddingVertical: 6, paddingHorizontal: 12 },
+  clear: { alignSelf: "center", minHeight: 44, paddingHorizontal: 14, justifyContent: "center" },
   clearText: { fontSize: 13, fontWeight: "600" },
 });

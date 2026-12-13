@@ -56,12 +56,12 @@ export default function SelfHostScreen() {
           <TextInput value={code} onChangeText={setCode} placeholder={t("selfHostCodePlaceholder")} placeholderTextColor={palette.subtle} autoCapitalize="none" autoCorrect={false} secureTextEntry style={field} />
           {noRoom ? <Text style={[styles.note, { color: palette.wait }]}>{t("selfHostNoRoom")}</Text> : null}
           {problem ? <Text style={[styles.note, { color: palette.danger }]}>{problem}</Text> : null}
-          <Pressable accessibilityRole="button" disabled={saving || !url.trim()} onPress={save} style={[styles.save, { backgroundColor: palette.ink, opacity: saving || !url.trim() ? 0.4 : 1 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("selfHostSave")} disabled={saving || !url.trim()} onPress={save} style={[styles.save, { backgroundColor: palette.ink, opacity: saving || !url.trim() ? 0.4 : 1 }]}>
             {saving ? <ActivityIndicator color={palette.onInk} /> : <Text style={[styles.saveText, { color: palette.onInk }]}>{t("selfHostSave")}</Text>}
           </Pressable>
           {snap.linkSettings.mode === "selfHost" ? (
             <View style={styles.center}>
-              <Pressable accessibilityRole="button" onPress={() => void connection.setLinkSettings({ ...snap.linkSettings, mode: "auto" }).then(() => router.back())}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("selfHostStop")} onPress={() => void connection.setLinkSettings({ ...snap.linkSettings, mode: "auto" }).then(() => router.back())} style={styles.stopButton}>
                 <Text style={{ color: palette.danger, fontSize: font.body }}>{t("selfHostStop")}</Text>
               </Pressable>
             </View>
@@ -79,7 +79,8 @@ const styles = StyleSheet.create({
   label: { fontSize: font.caption, fontWeight: "600", marginTop: space.sm },
   input: { height: 48, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: font.body },
   note: { fontSize: font.caption, lineHeight: 18 },
-  save: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", marginTop: space.lg },
+  save: { minHeight: 50, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 25, alignItems: "center", justifyContent: "center", marginTop: space.lg },
   saveText: { fontSize: font.body, fontWeight: "700" },
   center: { alignItems: "center", marginTop: space.md },
+  stopButton: { minHeight: 44, paddingHorizontal: space.md, alignItems: "center", justifyContent: "center" },
 });

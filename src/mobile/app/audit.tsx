@@ -9,8 +9,9 @@ import type { TextKey } from "../src/i18n/zh.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { auditName } from "../src/ui/computer/auditName.ts";
 import { gatewayCall } from "../src/ui/computer/useSurfaces.ts";
-import { EmptyState } from "../src/ui/EmptyState.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
+import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
+import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
 const OUTCOMES: Record<string, TextKey> = { succeeded: "auditDone", denied: "auditDenied", rateLimited: "auditLimited", failed: "auditFailed" };
 
@@ -23,11 +24,13 @@ export default function AuditScreen() {
   const t = useText();
   const palette = useTheme();
   const online = useConnection().state === "online";
+  const aboutMethods = useAboutMethods(online);
   const lang = useLang();
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const load = useCallback(async () => {
@@ -47,42 +50,65 @@ export default function AuditScreen() {
 
   const refresh = async () => {
     setRefreshing(true);
+    setRetryTick((n) => n + 1);
     await load();
     setRefreshing(false);
   };
 
+  const timedOut = useLoadTimeout(online && entries === null && !error, retryTick);
+  const state = resolveScreenState({
+    online,
+    hasData: entries !== null,
+    isEmpty: entries !== null && entries.length === 0,
+    error,
+    timedOut,
+    requiredMethod: "surfaces.audit",
+    aboutMethods,
+  });
+
   return (
     <Screen title={t("auditTitle")} onBack={back}>
-      <FlatList
-        data={entries ?? []}
-        keyExtractor={(item, index) => `${item.at}-${index}`}
-        contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.textMuted} />}
-        renderItem={({ item }) => {
-          const bad = item.outcome !== "succeeded";
-          return (
-            <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-              <View style={styles.main}>
-                <Text numberOfLines={1} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
-                  {auditName(item, t, names)} · {t(OUTCOMES[item.outcome] ?? "auditFailed")}
-                </Text>
-                <Text numberOfLines={1} style={[styles.who, { color: palette.textMuted }]}>
-                  {item.device}
-                </Text>
+      {state === "oldDesktop" ? (
+        <ScreenState kind="oldDesktop" message={t("auditOldBridge")} />
+      ) : state === "offline" ? (
+        <ScreenState kind="offline" message={t("pairedOfflineBody")} />
+      ) : state === "error" ? (
+        <ScreenState kind="error" message={timedOut ? t("stateTimeout") : error ? t(surfaceErrorKey(error)) : t("stateLoadFailed")} onAction={() => void refresh()} />
+      ) : state === "loading" ? (
+        <ScreenState kind="loading" message={t("auditLoading")} />
+      ) : (
+        <FlatList
+          data={entries ?? []}
+          keyExtractor={(item, index) => `${item.at}-${index}`}
+          contentContainerStyle={entries && entries.length ? styles.list : styles.grow}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={palette.textMuted} />}
+          renderItem={({ item }) => {
+            const bad = item.outcome !== "succeeded";
+            return (
+              <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <View style={styles.main}>
+                  <Text numberOfLines={1} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
+                    {auditName(item, t, names)} · {t(OUTCOMES[item.outcome] ?? "auditFailed")}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.who, { color: palette.textMuted }]}>
+                    {item.device}
+                  </Text>
+                </View>
+                <Text style={[styles.time, { color: palette.subtle }]}>{clock(item.at)}</Text>
               </View>
-              <Text style={[styles.time, { color: palette.subtle }]}>{clock(item.at)}</Text>
-            </View>
-          );
-        }}
-        ListEmptyComponent={entries ? <EmptyState message={t("auditEmpty")} /> : error ? <EmptyState message={t(surfaceErrorKey(error))} /> : undefined}
-        ListFooterComponent={<Text style={[styles.foot, { color: palette.subtle }]}>{t("auditFoot")}</Text>}
-      />
+            );
+          }}
+          ListEmptyComponent={<ScreenState kind="empty" message={t("auditEmpty")} />}
+          ListFooterComponent={<Text style={[styles.foot, { color: palette.subtle }]}>{t("auditFoot")}</Text>}
+        />
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: 32, gap: 8 },
+  grow: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 32 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   main: { flex: 1, minWidth: 0, gap: 2 },
   what: { fontSize: 15, fontWeight: "600" },

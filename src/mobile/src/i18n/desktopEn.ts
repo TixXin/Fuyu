@@ -3,7 +3,7 @@ import type { desktopZh } from "./desktopZh.ts";
 export const desktopEn: Record<keyof typeof desktopZh, string> = {
   dvTitle: "Desktop view",
   dvTileBody: "See the computer's windows and press their buttons",
-  dvTierControl: "L2 screen on",
+  dvTierControl: "Control on",
   dvTierControlBody: "Clicking needs the computer awake and unlocked. A window is captured only while you look.",
   dvTierView: "View only",
   dvTierViewBody: "Screenshots work, clicks don't: allow Desktop control in this plugin's details on the computer.",

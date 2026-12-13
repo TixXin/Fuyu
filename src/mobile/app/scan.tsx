@@ -1,16 +1,17 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PAIRING_PREFIX } from "../src/core/client.ts";
 import { connection } from "../src/core/connection.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
+import { useTheme } from "../src/theme/useTheme.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { PasteCodeButton } from "../src/ui/PasteCodeButton.tsx";
-import { useTheme } from "../src/theme/useTheme.ts";
 
 const FRAME = 248;
 
@@ -46,14 +47,18 @@ export default function ScanScreen() {
   const pairPasted = async (code: string) => {
     if (await connection.pair(code)) router.back();
   };
+  const openSettings = () => {
+    void Linking.openSettings().catch(() => Alert.alert(t("settingsOpenFailed")));
+  };
 
   return (
     <View style={styles.screen}>
+      <StatusBar style="light" />
       {permission?.granted ? (
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={onScanned} />
       ) : null}
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} hitSlop={10} onPress={() => router.back()} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} hitSlop={8} onPress={() => router.back()} style={styles.close}>
           <Text style={styles.closeText}>{t("cancel")}</Text>
         </Pressable>
         <Text accessibilityRole="header" style={styles.title}>
@@ -64,12 +69,16 @@ export default function ScanScreen() {
       <View style={styles.middle}>
         {permission && !permission.granted ? (
           <View style={styles.ask}>
-            <Text style={styles.askText}>{t("scanNoPermission")}</Text>
+            <Text style={styles.askText}>{permission.canAskAgain ? t("scanNoPermission") : t("scanDeniedHint")}</Text>
             {permission.canAskAgain ? (
-              <Pressable accessibilityRole="button" onPress={requestPermission} style={styles.allow}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("scanAllow")} onPress={requestPermission} style={styles.allow}>
                 <Text style={styles.allowText}>{t("scanAllow")}</Text>
               </Pressable>
-            ) : null}
+            ) : (
+              <Pressable accessibilityRole="button" accessibilityLabel={t("scanOpenSettings")} onPress={openSettings} style={styles.allow}>
+                <Text style={styles.allowText}>{t("scanOpenSettings")}</Text>
+              </Pressable>
+            )}
           </View>
         ) : (
           <View style={styles.frame}>
@@ -82,7 +91,7 @@ export default function ScanScreen() {
         <Text style={[styles.hint, wrong || (problem && !pasteOpen) ? styles.wrong : null]}>{busy ? t("homeConnecting") : wrong ? t("errNOT_PAIRING") : problem && !pasteOpen ? t(problem) : t("scanHint")}</Text>
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 24 }]}>
-        <Pressable accessibilityRole="button" onPress={pasteInstead} style={styles.paste}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("scanPasteInstead")} onPress={pasteInstead} style={styles.paste}>
           <Icon name="copy" size={16} color="#ffffff" />
           <Text style={styles.pasteText}>{t("scanPasteInstead")}</Text>
         </Pressable>
@@ -110,7 +119,7 @@ const corner = { position: "absolute" as const, width: 34, height: 34, borderCol
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000000" },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
-  close: { minWidth: 64 },
+  close: { minWidth: 64, minHeight: 44, justifyContent: "center" },
   closeText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
   title: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingHorizontal: 32 },
@@ -122,11 +131,11 @@ const styles = StyleSheet.create({
   br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 18 },
   hint: { color: "rgba(255,255,255,0.85)", fontSize: 14, textAlign: "center", lineHeight: 20 },
   wrong: { color: "#ffcd3c" },
-  ask: { alignItems: "center", gap: 14 },
-  askText: { color: "#ffffff", fontSize: 15 },
-  allow: { height: 44, paddingHorizontal: 22, borderRadius: 22, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" },
+  ask: { alignItems: "center", gap: 16 },
+  askText: { color: "#ffffff", fontSize: 15, textAlign: "center", lineHeight: 22 },
+  allow: { minHeight: 44, paddingHorizontal: 22, paddingVertical: 10, borderRadius: 22, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" },
   allowText: { color: "#111111", fontSize: 15, fontWeight: "600" },
   bottom: { alignItems: "center" },
-  paste: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.16)" },
+  paste: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.16)" },
   pasteText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
 });

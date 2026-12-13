@@ -9,7 +9,7 @@ type Props = { job: Job; palette: Palette; onCancel: () => void; onShare: () => 
 
 function Action({ label, palette, onPress }: { label: string; palette: Palette; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: pressed ? palette.fill : palette.group }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: pressed ? palette.fill : palette.group }]}>
       <Text numberOfLines={1} style={[styles.actionText, { color: palette.text }]}>
         {label}
       </Text>
@@ -75,6 +75,6 @@ const styles = StyleSheet.create({
   bar: { height: 4, borderRadius: 2 },
   status: { fontSize: 13 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  action: { height: 32, paddingHorizontal: 14, borderRadius: 16, alignItems: "center", justifyContent: "center", maxWidth: "100%" },
+  action: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, alignItems: "center", justifyContent: "center", maxWidth: "100%" },
   actionText: { fontSize: 13, fontWeight: "600" },
 });

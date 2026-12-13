@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useEffect } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection, type ComputerSnapshot } from "../src/core/connection.ts";
 import { linkKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
+import { confirmUnpair } from "../src/ui/settings/confirmUnpair.ts";
 import { useAgo } from "../src/ui/useAgo.ts";
 
 function ComputerRow({ computer }: { computer: ComputerSnapshot }) {
@@ -21,11 +22,7 @@ function ComputerRow({ computer }: { computer: ComputerSnapshot }) {
     connection.focus(computer.id);
     router.push("/computer");
   };
-  const forget = () =>
-    Alert.alert(t("computersForgetTitle", { name }), t("settingsForgetConfirm"), [
-      { text: t("cancel"), style: "cancel" },
-      { text: t("settingsForget"), style: "destructive", onPress: () => void connection.forget(computer.id) },
-    ]);
+  const forget = () => confirmUnpair(t, { id: computer.id, title: t("computersForgetTitle", { name }), online });
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}. ${t("computersOpen")}`} onPress={open} style={({ pressed }) => [styles.main, { opacity: pressed ? 0.7 : 1 }]}>
@@ -43,7 +40,7 @@ function ComputerRow({ computer }: { computer: ComputerSnapshot }) {
         </View>
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("settingsForget")} hitSlop={6} onPress={forget} style={[styles.forget, { borderLeftColor: palette.border }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("computersForgetLabel", { name })} hitSlop={6} onPress={forget} style={[styles.forget, { borderLeftColor: palette.border }]}>
         <Icon name="trash" size={18} color={palette.danger} />
       </Pressable>
     </View>
@@ -64,7 +61,7 @@ export default function ComputersScreen() {
         {computers.map((computer) => (
           <ComputerRow key={computer.id} computer={computer} />
         ))}
-        <Pressable accessibilityRole="button" onPress={() => router.push("/scan")} style={({ pressed }) => [styles.add, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("computersAdd")} onPress={() => router.push("/scan")} style={({ pressed }) => [styles.add, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}>
           <Icon name="plus" size={18} color={palette.text} />
           <Text style={[styles.addText, { color: palette.text }]}>{t("computersAdd")}</Text>
         </Pressable>
@@ -76,13 +73,13 @@ export default function ComputersScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
   card: { flexDirection: "row", alignItems: "stretch", borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 14, minWidth: 0 },
+  main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 14, minWidth: 0, minHeight: 56 },
   text: { flex: 1, minWidth: 0 },
   name: { fontSize: 16, fontWeight: "700" },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   status: { flexShrink: 1, fontSize: 12.5 },
-  forget: { width: 54, alignItems: "center", justifyContent: "center", borderLeftWidth: StyleSheet.hairlineWidth },
-  add: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 52, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
+  forget: { minWidth: 54, alignItems: "center", justifyContent: "center", borderLeftWidth: StyleSheet.hairlineWidth },
+  add: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
   addText: { fontSize: 15, fontWeight: "600" },
 });
