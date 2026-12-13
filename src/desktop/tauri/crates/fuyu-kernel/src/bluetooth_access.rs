@@ -40,3 +40,9 @@ pub fn access() -> BluetoothBatteryAccess {
 pub fn request() -> BluetoothBatteryAccess {
     BluetoothBatteryAccess::Unsupported
 }
+
+pub fn register(table: &mut crate::commands::CommandTable) -> Result<(), String> {
+    table.register_typed("get_bluetooth_battery_access", |_: serde_json::Value, _| Ok(access()))?;
+    table.register_typed("request_bluetooth_battery_access", |_: serde_json::Value, _| Ok(request()))?;
+    Ok(())
+}

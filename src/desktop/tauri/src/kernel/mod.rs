@@ -6,6 +6,7 @@ pub(crate) mod outlet;
 pub(crate) mod reminders;
 pub(crate) mod settings;
 pub(crate) mod shell;
+pub(crate) mod system_table;
 pub(crate) mod ui_language;
 
 use std::sync::Arc;

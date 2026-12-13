@@ -1,5 +1,6 @@
 #[cfg(any(windows, test))]
 pub mod native_osd_state;
+pub mod commands;
 pub mod outputs;
 #[cfg_attr(target_os = "macos", path = "readers_macos.rs")]
 pub mod readers;

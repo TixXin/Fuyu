@@ -99,8 +99,8 @@ pub(crate) fn set_default_audio_output_by_id(app: Option<&AppHandle>, id: &str) 
 }
 
 #[tauri::command]
-pub async fn get_system_levels() -> SystemLevels {
-    read_levels_snapshot()
+pub async fn get_system_levels() -> serde_json::Value {
+    crate::kernel::system_table::call("get_system_levels")
 }
 
 #[tauri::command]
@@ -122,8 +122,8 @@ pub async fn set_system_volume(level: f32) -> Result<(), UserError> {
 }
 
 #[tauri::command]
-pub async fn get_audio_outputs() -> Vec<AudioOutputDevice> {
-    list_audio_outputs()
+pub async fn get_audio_outputs() -> serde_json::Value {
+    crate::kernel::system_table::call("get_audio_outputs")
 }
 
 #[tauri::command]

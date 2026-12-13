@@ -6,8 +6,8 @@ pub use fuyu_kernel::system_widgets::{read_stats, SystemStats};
 use crate::user_error::UserError;
 
 #[tauri::command]
-pub async fn get_system_stats() -> SystemStats {
-    read_stats()
+pub async fn get_system_stats() -> serde_json::Value {
+    crate::kernel::system_table::call("get_system_stats")
 }
 
 pub(crate) fn launch_quick_target(target: &str) -> Result<(), String> {

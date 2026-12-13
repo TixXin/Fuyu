@@ -1,5 +1,6 @@
 pub mod apps;
 pub mod battery;
+pub mod commands;
 pub mod launch;
 pub mod memory_apps;
 mod stats;
