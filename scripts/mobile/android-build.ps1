@@ -1,4 +1,4 @@
-param([string]$Root = 'E:\fm', [string]$Task = 'assembleDebug', [string]$Cmake = '3.31.6', [switch]$Clean)
+param([string]$Root = 'E:\fm', [string]$Task = 'assembleDebug', [string]$Cmake = '3.31.6', [switch]$Clean, [string]$Overlay)
 $ErrorActionPreference = 'Continue'
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_HOME = $sdk
@@ -18,7 +18,9 @@ if (-not (Test-Path "$Root\.git")) {
   git -C $Root fetch --depth 1 origin main; Check 'fetch'
   git -C $Root reset --hard FETCH_HEAD; Check 'reset'
 }
+git -C $Root clean -fdq -- src packages; Check 'clean'
 git -C $Root log --oneline -1
+if ($Overlay) { tar -xf $Overlay -C $Root; Check 'overlay' }
 
 Set-Location "$Root\src\mobile"
 if ($Clean) { foreach ($d in 'node_modules', 'android') { if (Test-Path $d) { cmd /c rmdir /s /q $d } } }

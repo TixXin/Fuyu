@@ -1,7 +1,12 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { keychainStore } from "./keychain.ts";
+import { fuyuPush } from "./pushNative.ts";
 
 const web = Platform.OS === "web";
+const shared = fuyuPush?.keychainSharedGroup;
+const own = fuyuPush?.keychainOwnGroup;
+const store = keychainStore(SecureStore, SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, shared && own ? { shared, own } : null);
 
 function parse<T>(text: string | null): T | null {
   if (!text) return null;
@@ -13,12 +18,12 @@ function parse<T>(text: string | null): T | null {
 }
 
 export async function readJson<T>(key: string): Promise<T | null> {
-  return parse<T>(web ? globalThis.localStorage?.getItem(key) ?? null : await SecureStore.getItemAsync(key));
+  return parse<T>(web ? globalThis.localStorage?.getItem(key) ?? null : await store.read(key));
 }
 
 export function readJsonNow<T>(key: string): T | null {
   try {
-    return parse<T>(web ? globalThis.localStorage?.getItem(key) ?? null : SecureStore.getItem(key));
+    return parse<T>(web ? globalThis.localStorage?.getItem(key) ?? null : store.readNow(key));
   } catch {
     return null;
   }
@@ -27,10 +32,10 @@ export function readJsonNow<T>(key: string): T | null {
 export async function writeJson(key: string, value: unknown): Promise<void> {
   const text = JSON.stringify(value);
   if (web) globalThis.localStorage?.setItem(key, text);
-  else await SecureStore.setItemAsync(key, text, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
+  else await store.write(key, text);
 }
 
 export async function removeKey(key: string): Promise<void> {
   if (web) globalThis.localStorage?.removeItem(key);
-  else await SecureStore.deleteItemAsync(key);
+  else await store.remove(key);
 }

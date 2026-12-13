@@ -104,6 +104,21 @@ FCM v1 只发数据消息，不带 `notification` 块（带了系统会自己弹
 | iOS | 通知扩展 `com.tixxin.fuyu.mobile.notify`（CryptoKit） | 和主 App 共享的钥匙串访问组里读身份私钥和已配对列表，现场派生 |
 | 安卓 | `modules/fuyu-push` 的 FCM 服务（`javax.crypto`） | App 启动和配对列表变化时算好每台电脑的 `K`，交给原生模块用 AndroidKeyStore 加密存下 |
 
+## 手机端的原生底座
+
+这些已经装进原生工程，后面的任务只写 JS：
+
+| 内容 | 位置 |
+|---|---|
+| iOS 通知扩展 | `src/mobile/targets/notify/`，由 `@bacons/apple-targets` 在 `expo prebuild` 时生成 target |
+| 共享钥匙串组 | `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`，放身份密钥、设备 id 和已配对列表；旧数据在第一次读取时挪过去，写不进去就留在原处 |
+| 安卓 FCM 入口 | `src/mobile/modules/fuyu-push` 的 `FuyuMessagingService`，`data.fuyu` 之外的消息照旧交给 `expo-notifications` |
+| 安卓通知渠道 | `fuyu.approval`（高）、`fuyu.activity`（默认）、`fuyu.link`（低，常驻连接用） |
+| 安卓常驻连接 | 前台服务（`connectedDevice` 类型）。JS 先用 `AppRegistry.registerHeadlessTask("FuyuKeepAlive", …)` 注册一个不结束的任务，再调 `fuyuPush.startKeepAlive()`；`dataSync` 类型在 Android 15 上每天只能跑 6 小时，所以不用 |
+| 读钥匙串组名、写安卓密钥 | `src/mobile/src/core/pushNative.ts`、`pushKeys.ts` |
+
+本机测试：iOS 通知扩展的解密和 JS 端用同一组向量核对（`node scripts/mobile/push-swift-check.mjs`，要 Mac）；安卓调试包里有一个只有 `adb` 能调的广播接收器 `expo.modules.fuyupush.TestPushReceiver`，参数 `fuyu`（信封）和 `keys`（`{"deviceId":…,"desktops":[{"id":…,"key":…}]}`）都是 base64，走和 FCM 一样的解密与弹通知路径。
+
 ## 电脑端怎么发
 
 ```js

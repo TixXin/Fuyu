@@ -1,4 +1,5 @@
 import type { DesktopInfo, Endpoints, LastLink } from "./client.ts";
+import { syncPushKeys } from "./pushKeys.ts";
 import { readJson, removeKey, writeJson } from "./storage.ts";
 
 export const PAIRED_LIST_KEY = "fuyu.paired.v2";
@@ -30,9 +31,11 @@ export async function readPairedList(): Promise<PairedDesktop[]> {
     await writeJson(PAIRED_LIST_KEY, parsed);
     await removeKey(PAIRED_LEGACY_KEY);
   }
+  void syncPushKeys(parsed);
   return parsed;
 }
 
 export async function writePairedList(list: readonly PairedDesktop[]): Promise<void> {
   await writeJson(PAIRED_LIST_KEY, list);
+  void syncPushKeys(list);
 }

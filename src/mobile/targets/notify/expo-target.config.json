@@ -1,0 +1,11 @@
+{
+  "type": "notification-service",
+  "name": "FuyuNotify",
+  "displayName": "Fuyu",
+  "bundleIdentifier": ".notify",
+  "deploymentTarget": "16.4",
+  "frameworks": ["CryptoKit", "Security", "UserNotifications"],
+  "entitlements": {
+    "keychain-access-groups": ["$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared"]
+  }
+}
