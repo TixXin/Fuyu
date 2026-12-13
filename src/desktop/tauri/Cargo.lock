@@ -1999,6 +1999,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rrule",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",
@@ -2009,6 +2010,7 @@ dependencies = [
  "toml 0.8.2",
  "ts-rs",
  "url",
+ "zip",
 ]
 
 [[package]]
