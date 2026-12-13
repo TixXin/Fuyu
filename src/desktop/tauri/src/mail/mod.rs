@@ -11,8 +11,6 @@ use tauri::{AppHandle, Emitter};
 
 use crate::messages_plugin::MAIL;
 
-pub(crate) use fuyu_kernel::mail::{apply_saved_accounts, fetch_content_for_otp};
-
 
 const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.qq-mail";
 

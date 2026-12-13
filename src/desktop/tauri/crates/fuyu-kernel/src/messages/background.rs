@@ -1,12 +1,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 
 use super::{
     engine::{
@@ -16,31 +15,30 @@ use super::{
         IncomingMessage, LockScreenPreview, MessageEngine, MessageOpenTarget, MessageSourceKind,
         NativeAlert, HEALTH_REMINDER_SOURCE, MESSAGE_REMINDER_SOURCE,
     },
+    host::MessagesHost,
     otp::{extract_verification_code, has_verification_clue},
     source_on, MAIL, PLUGIN_ID, WECHAT,
 };
 use crate::{
+    builtins,
     integration_health::IntegrationHealth,
-    kernel::{
-        self, outlet,
-        reminders::ReminderAction,
-        settings::{
-            Settings, INTEGRATION_HEALTH_DISMISSED_KEY, MAIL_SETTINGS_KEY, WECHAT_EXPOSE_UI_KEY,
-            WECHAT_HIDE_TASKBAR_BUTTON_KEY, WECHAT_WATCH_ALLOW_MENTIONS_KEY,
-            WECHAT_WATCH_CONTACTS_KEY,
-        },
-        Locale,
+    locale::Locale,
+    outlet,
+    plugin_kernel::notifications::NotificationButton,
+    reminders::ReminderAction,
+    settings::{
+        Settings, INTEGRATION_HEALTH_DISMISSED_KEY, MAIL_SETTINGS_KEY, WECHAT_EXPOSE_UI_KEY,
+        WECHAT_HIDE_TASKBAR_BUTTON_KEY, WECHAT_WATCH_ALLOW_MENTIONS_KEY, WECHAT_WATCH_CONTACTS_KEY,
     },
-    plugin_kernel::{builtins, notifications::NotificationButton},
 };
 
-pub(crate) const STATE_FILE: &str = "messages-background.json";
+pub const STATE_FILE: &str = "messages-background.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PersistedState {
+pub struct PersistedState {
     #[serde(default)]
-    pub(crate) health_dismissed: BTreeMap<String, String>,
+    pub health_dismissed: BTreeMap<String, String>,
 }
 
 #[derive(Default)]
@@ -53,7 +51,15 @@ struct Hub {
 }
 
 static HUB: OnceLock<Mutex<Hub>> = OnceLock::new();
-static APP: OnceLock<AppHandle> = OnceLock::new();
+static HOST: OnceLock<Arc<dyn MessagesHost>> = OnceLock::new();
+
+fn host() -> &'static dyn MessagesHost {
+    static FALLBACK: super::host::NoMessagesHost = super::host::NoMessagesHost;
+    match HOST.get() {
+        Some(host) => host.as_ref(),
+        None => &FALLBACK,
+    }
+}
 
 fn hub() -> &'static Mutex<Hub> {
     HUB.get_or_init(|| Mutex::new(Hub::default()))
@@ -67,7 +73,7 @@ fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
 
-pub(crate) fn load_state(home: &Path, settings: &Settings) -> PersistedState {
+pub fn load_state(home: &Path, settings: &Settings) -> PersistedState {
     let mut state = std::fs::read_to_string(home.join(STATE_FILE))
         .ok()
         .and_then(|text| serde_json::from_str::<PersistedState>(&text).ok())
@@ -85,43 +91,26 @@ pub(crate) fn load_state(home: &Path, settings: &Settings) -> PersistedState {
     state
 }
 
-pub(crate) fn save_state(home: &Path, state: &PersistedState) -> Result<(), String> {
+pub fn save_state(home: &Path, state: &PersistedState) -> Result<(), String> {
     std::fs::create_dir_all(home).map_err(|error| error.to_string())?;
     let text = serde_json::to_string_pretty(state).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(&home.join(STATE_FILE), text.as_bytes())
+    fuyu_base::fs_write::replace_file(&home.join(STATE_FILE), text.as_bytes())
         .map_err(|error| error.to_string())
-}
-
-fn lock_screen_policy() -> (bool, LockScreenPreview) {
-    let locked = crate::platform::session::is_locked();
-    if !locked {
-        return (false, LockScreenPreview::ShowContent);
-    }
-    let app_id = APP
-        .get()
-        .map(|app| app.config().identifier.as_str())
-        .unwrap_or("");
-    let preview = if crate::platform::session::lock_screen_shows_notification_content(app_id) {
-        LockScreenPreview::ShowContent
-    } else {
-        LockScreenPreview::HideContent
-    };
-    (true, preview)
 }
 
 fn current_policy(source_enabled: bool) -> DeliveryPolicy {
     let config = builtins::config(PLUGIN_ID);
-    let (locked, lock_screen_preview) = lock_screen_policy();
+    let (locked, lock_screen_preview) = host().lock_screen_policy();
     DeliveryPolicy {
         plugin_enabled: builtins::is_enabled(PLUGIN_ID),
         source_enabled,
-        muted: kernel::plugin_notices_muted(PLUGIN_ID),
-        yielding: crate::coexist::yielding(),
-        island_open: kernel::shell::island_open(),
+        muted: host().plugin_notices_muted(PLUGIN_ID),
+        yielding: host().yielding(),
+        island_open: host().island_open(),
         otp_copy_enabled: otp_copy_enabled(&config),
         locked,
         lock_screen_preview,
-        locale: kernel::locale(),
+        locale: host().locale(),
     }
 }
 
@@ -169,7 +158,7 @@ fn im_flash_body(locale: Locale) -> String {
     }
 }
 
-fn flush_health(state: &mut Hub) -> (Vec<crate::kernel::reminders::Reminder>, Vec<String>, Option<(PathBuf, PersistedState)>) {
+fn flush_health(state: &mut Hub) -> (Vec<crate::reminders::Reminder>, Vec<String>, Option<(PathBuf, PersistedState)>) {
     if !builtins::is_enabled(PLUGIN_ID) {
         return (Vec::new(), Vec::new(), None);
     }
@@ -182,7 +171,7 @@ fn flush_health(state: &mut Hub) -> (Vec<crate::kernel::reminders::Reminder>, Ve
             to_save = Some((home, state.persisted.clone()));
         }
     }
-    let locale = kernel::locale();
+    let locale = host().locale();
     let push = eval
         .to_notify
         .iter()
@@ -212,7 +201,7 @@ fn update_health_entry(source_key: String, entry: Option<HealthNoticeInput>) {
     }
 }
 
-pub(crate) fn on_mail_arrival(
+pub fn on_mail_arrival(
     email: String,
     message_id: String,
     sender: String,
@@ -276,7 +265,7 @@ fn deliver_mail_notice(
     apply_output(output);
 }
 
-pub(crate) fn on_mail_health(email: &str, active: bool, health: IntegrationHealth) {
+pub fn on_mail_health(email: &str, active: bool, health: IntegrationHealth) {
     let source_key = format!("mail:{email}");
     let entry = (active && mail_source_on()).then(|| HealthNoticeInput {
         source_key: source_key.clone(),
@@ -287,7 +276,7 @@ pub(crate) fn on_mail_health(email: &str, active: bool, health: IntegrationHealt
     update_health_entry(source_key, entry);
 }
 
-pub(crate) fn on_mail_cleared(email: &str) {
+pub fn on_mail_cleared(email: &str) {
     let dismissed = lock()
         .engine
         .on_source_cleared(MessageSourceKind::Mail, Some(email));
@@ -297,17 +286,17 @@ pub(crate) fn on_mail_cleared(email: &str) {
     });
 }
 
-pub(crate) struct WeChatArrival {
-    pub(crate) native_alert: NativeAlert,
-    pub(crate) attention_at: u64,
-    pub(crate) chat: Option<String>,
-    pub(crate) contact: Option<String>,
-    pub(crate) preview: Option<String>,
-    pub(crate) account: Option<String>,
-    pub(crate) unread: Option<u32>,
+pub struct WeChatArrival {
+    pub native_alert: NativeAlert,
+    pub attention_at: u64,
+    pub chat: Option<String>,
+    pub contact: Option<String>,
+    pub preview: Option<String>,
+    pub account: Option<String>,
+    pub unread: Option<u32>,
 }
 
-pub(crate) fn on_wechat_state(enabled: bool, pending: bool, listening: bool, arrival: Option<WeChatArrival>) {
+pub fn on_wechat_state(enabled: bool, pending: bool, listening: bool, arrival: Option<WeChatArrival>) {
     if !enabled || !pending {
         let dismissed = {
             let mut state = lock();
@@ -384,7 +373,7 @@ pub(crate) fn on_wechat_state(enabled: bool, pending: bool, listening: bool, arr
     apply_output(output);
 }
 
-pub(crate) fn on_qq_cleared() {
+pub fn on_qq_cleared() {
     let dismissed = lock().engine.on_source_cleared(MessageSourceKind::Qq, None);
     apply_output(EngineOutput {
         push: Vec::new(),
@@ -392,7 +381,7 @@ pub(crate) fn on_qq_cleared() {
     });
 }
 
-pub(crate) fn on_im_state(
+pub fn on_im_state(
     source: &'static str,
     enabled: bool,
     health: IntegrationHealth,
@@ -400,7 +389,7 @@ pub(crate) fn on_im_state(
     replaced_flash: bool,
     empty: bool,
 ) {
-    let locale = kernel::locale();
+    let locale = host().locale();
     let label = im_source_label(source, locale);
     let health_key = format!("im:{source}");
     let health_entry = enabled.then(|| HealthNoticeInput {
@@ -442,7 +431,7 @@ pub(crate) fn on_im_state(
     }
 }
 
-pub(crate) fn reminder_buttons(id: &str, locale: Locale) -> Option<Vec<NotificationButton>> {
+pub fn reminder_buttons(id: &str, locale: Locale) -> Option<Vec<NotificationButton>> {
     lock()
         .engine
         .reminder_buttons(id, locale)
@@ -454,14 +443,12 @@ pub(crate) fn reminder_buttons(id: &str, locale: Locale) -> Option<Vec<Notificat
         })
 }
 
-pub(crate) fn handle_custom_toast_action(id: &str, action: &str) -> bool {
+pub fn handle_custom_toast_action(id: &str, action: &str) -> bool {
     let effect = lock().engine.on_custom_action(id, action);
     match effect {
         ActionEffect::CopyOtp(code) => {
-            if APP.get().is_some() {
-                tauri::async_runtime::spawn(async move {
-                    let _ = crate::mail::copy_message_text(code).await;
-                });
+            if HOST.get().is_some() {
+                host().copy_text(code);
             }
             true
         }
@@ -469,38 +456,36 @@ pub(crate) fn handle_custom_toast_action(id: &str, action: &str) -> bool {
     }
 }
 
-pub(crate) fn handle_reminder_action(app: Option<&AppHandle>, id: &str, action: ReminderAction) {
+pub fn handle_reminder_action(has_app: bool, id: &str, action: ReminderAction) {
     let effect = lock().engine.on_action(id, action);
     match effect {
         ActionEffect::None => {}
         ActionEffect::OpenSettings(section) => {
-            if let Some(app) = app {
-                if let Err(error) = crate::settings_window::open_section(app, section.settings_section()) {
+            if has_app {
+                if let Err(error) = host().open_settings_section(section.settings_section()) {
                     eprintln!("failed to open messages settings section: {error}");
                 }
             }
         }
         ActionEffect::Open(target) => {
-            if let Some(app) = app {
-                open_target(app, target);
+            if has_app {
+                open_target(target);
             }
         }
         ActionEffect::CopyOtp(code) => {
-            if app.is_some() {
-                tauri::async_runtime::spawn(async move {
-                    let _ = crate::mail::copy_message_text(code).await;
-                });
+            if has_app {
+                host().copy_text(code);
             }
         }
     }
 }
 
-#[cfg(test)]
-pub(crate) fn register_test_message_for_shell(
+#[doc(hidden)]
+pub fn register_test_message_for_shell(
     slot_key: &str,
     otp: Option<&str>,
     now_ms: i64,
-) -> Option<crate::kernel::reminders::Reminder> {
+) -> Option<crate::reminders::Reminder> {
     let policy = DeliveryPolicy {
         plugin_enabled: true,
         source_enabled: true,
@@ -529,36 +514,23 @@ pub(crate) fn register_test_message_for_shell(
     output.push.into_iter().next()
 }
 
-#[cfg(test)]
-pub(crate) fn has_active_target(id: &str) -> bool {
+#[doc(hidden)]
+pub fn has_active_target(id: &str) -> bool {
     lock().engine.has_target(id)
 }
 
-fn open_target(_app: &AppHandle, target: MessageOpenTarget) {
+fn open_target(target: MessageOpenTarget) {
     match target {
-        MessageOpenTarget::Mail { email } => {
-            let url = mail_web_url(&email);
-            tauri::async_runtime::spawn_blocking(move || {
-                if let Err(error) = tauri_plugin_opener::open_url(&url, None::<&str>) {
-                    eprintln!("failed to open mail web url: {error}");
-                }
-            });
-        }
-        MessageOpenTarget::WeChat { chat, account } => {
-            crate::wechat_reminders::open_from_reminder(chat, account);
-        }
-        MessageOpenTarget::Im { source } => {
-            crate::im_sources::open_from_reminder(source);
-        }
+        MessageOpenTarget::Mail { email } => host().open_url(&mail_web_url(&email)),
+        MessageOpenTarget::WeChat { chat, account } => host().open_wechat(chat, account),
+        MessageOpenTarget::Im { source } => host().open_im(source),
     }
 }
 
 fn sync_auto_clear_and_wechat(settings: &Settings) {
     let config = builtins::config(PLUGIN_ID);
     let auto_clear = merged_auto_clear(&config, None, None);
-    crate::qq_notifications::apply_auto_clear(auto_clear);
-    crate::wechat_reminders::apply_auto_clear(auto_clear);
-    crate::im_sources::apply_auto_clear_all(auto_clear);
+    host().apply_auto_clear(auto_clear);
 
     let expose_ui = settings.text(WECHAT_EXPOSE_UI_KEY) == Some("true");
     let hide_taskbar = settings.text(WECHAT_HIDE_TASKBAR_BUTTON_KEY) != Some("false");
@@ -567,7 +539,7 @@ fn sync_auto_clear_and_wechat(settings: &Settings) {
         .map(parse_wechat_watch_contacts)
         .unwrap_or_default();
     let watch_allow_mentions = settings.text(WECHAT_WATCH_ALLOW_MENTIONS_KEY) != Some("false");
-    crate::wechat_reminders::apply_settings(
+    host().apply_wechat_settings(
         expose_ui,
         hide_taskbar,
         watch_contacts,
@@ -576,7 +548,7 @@ fn sync_auto_clear_and_wechat(settings: &Settings) {
 }
 
 fn sync_mail_accounts(settings: &Settings) {
-    if APP.get().is_none() {
+    if HOST.get().is_none() {
         return;
     }
     let raw = settings.text(MAIL_SETTINGS_KEY).map(str::to_owned);
@@ -596,8 +568,8 @@ fn sync_mail_accounts(settings: &Settings) {
         });
 }
 
-pub(crate) fn on_plugin_config_changed() {
-    let settings = kernel::settings();
+pub fn on_plugin_config_changed() {
+    let settings = host().settings();
     sync_auto_clear_and_wechat(&settings);
     if !builtins::is_enabled(PLUGIN_ID) {
         let _ = lock().engine.clear_all();
@@ -608,8 +580,8 @@ pub(crate) fn on_plugin_config_changed() {
     sync_mail_accounts(&settings);
 }
 
-pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
-    let settings = kernel::settings();
+pub fn settings_changed(keys: &BTreeSet<&'static str>) {
+    let settings = host().settings();
     let wechat_changed = keys.contains(WECHAT_EXPOSE_UI_KEY)
         || keys.contains(WECHAT_HIDE_TASKBAR_BUTTON_KEY)
         || keys.contains(WECHAT_WATCH_CONTACTS_KEY)
@@ -622,10 +594,10 @@ pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
     }
 }
 
-pub(crate) fn init(app: &AppHandle) {
-    let _ = APP.set(app.clone());
-    let settings = kernel::settings();
-    if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
+pub fn init(host: Arc<dyn MessagesHost>) {
+    let _ = HOST.set(host);
+    let settings = self::host().settings();
+    if let Some(home) = self::host().home_dir() {
         let initial = load_state(&home, &settings);
         let mut state = lock();
         state.home = Some(home);
