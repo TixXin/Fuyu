@@ -9,7 +9,7 @@ import type { ToolBlock } from "./MessageView.tsx";
 import { DiffLines } from "./DiffLines.tsx";
 import { ToolOutputModal } from "./ToolOutputModal.tsx";
 import { blockDiff, toolCounts } from "./diffView.ts";
-import { prettyInput, toolLabel } from "./toolLabel.ts";
+import { prettyInput, toolLabel, toolVerbKey } from "./toolLabel.ts";
 import { canExpandOnWifi, INLINE_FULL_PREVIEW_CHARS, toolOutputErrorKey } from "./toolOutput.ts";
 import { useToolOutput } from "./useToolOutput.tsx";
 
@@ -62,7 +62,9 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const inlineLimit = loaded ? INLINE_FULL_PREVIEW_CHARS : OUTPUT_LIMIT;
   const shown = loaded ? output.slice(0, inlineLimit) : all ? output : output.slice(0, OUTPUT_LIMIT);
   const largeLoaded = Boolean(loaded && loaded.output.length > INLINE_FULL_PREVIEW_CHARS);
-  const title = label.verb ? t(label.verb) : label.name || t("sessionOutput");
+  const running = !block.result;
+  const verbKey = toolVerbKey(label.verb, running);
+  const title = verbKey ? t(verbKey) : running && label.name ? t("workingToolOther", { name: label.name }) : label.name || t("sessionOutput");
   const fullTitle = label.target ? `${title} · ${label.target}` : title;
   const failed = block.result?.isError === true;
 

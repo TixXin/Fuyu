@@ -89,7 +89,7 @@ export const sessionEn = {
   streamWriting: "Writing…",
   workingReplying: "Writing a reply",
   workingAfterTool: "After {tool}",
-  workingElapsed: "Elapsed {time}",
+  workingElapsed: "This turn: {time}",
   workingToolRun: "Running",
   workingToolRead: "Reading",
   workingToolEdit: "Editing",

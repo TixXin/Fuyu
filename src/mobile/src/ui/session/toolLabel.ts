@@ -41,6 +41,27 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
+const RUNNING_VERBS: Partial<Record<TextKey, TextKey>> = {
+  toolRan: "workingToolRun",
+  toolRead: "workingToolRead",
+  toolEdited: "workingToolEdit",
+  toolWrote: "workingToolWrite",
+  toolSearched: "workingToolSearch",
+  toolFetched: "workingToolFetch",
+  toolWebSearched: "workingToolWebSearch",
+  toolAgent: "workingToolAgent",
+  toolTodos: "workingToolTodos",
+  toolListed: "workingToolList",
+};
+
+export function runningToolVerb(verb: TextKey | null): TextKey | null {
+  return verb ? (RUNNING_VERBS[verb] ?? null) : null;
+}
+
+export function toolVerbKey(verb: TextKey | null, running: boolean): TextKey | null {
+  return running ? runningToolVerb(verb) : verb;
+}
+
 export type ToolLabel = { verb: TextKey | null; name: string; target: string | null };
 
 export function toolLabel(name: string, input: string | undefined): ToolLabel {

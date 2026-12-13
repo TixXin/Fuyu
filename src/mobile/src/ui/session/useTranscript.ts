@@ -88,8 +88,16 @@ export function useTranscript(desktopId: string | null, provider: string, sessio
       if (!isStreamEvent(data)) return;
       if (data.provider !== provider || data.sessionId !== sessionId) return;
       const next = applyStreamEvent(draftRef.current, data, lastSeq(seen.current));
-      draftRef.current = next;
-      setStreamDraft(next);
+      const reconciled = next && seen.current ? reconcileStreamDraft(next, seen.current) : { draft: next, replacedIds: [] };
+      draftRef.current = reconciled.draft;
+      setStreamDraft(reconciled.draft);
+      if (reconciled.replacedIds.length > 0) {
+        setStreamedIds((prev) => {
+          const updated = new Set(prev);
+          for (const id of reconciled.replacedIds) updated.add(id);
+          return updated;
+        });
+      }
     });
     void (async () => {
       try {

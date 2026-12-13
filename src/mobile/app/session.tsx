@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
@@ -16,6 +16,7 @@ import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
+import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
 import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
@@ -27,7 +28,6 @@ import { pairTools } from "../src/ui/session/pairTools.ts";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import {
   formatSessionSubtitle,
-  hasFreshTailMessage,
   isOutdatedMethodError,
   latestMessageSeq,
   resolveSessionBodyState,
@@ -38,6 +38,7 @@ import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
 import { buildTurns, type TurnRow } from "../src/ui/session/turns.ts";
 import { useSessionLive } from "../src/ui/session/useSessionLive.ts";
+import { useSessionScroll } from "../src/ui/session/useSessionScroll.ts";
 import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
 import { useTranscript, type Transcript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
@@ -115,32 +116,41 @@ export default function SessionScreen() {
   const fitted = fitChoice(choice, efforts, models, permissions);
   const live = useSessionLive(desktopId, provider, sessionId, light);
   const { approvals, deciding, decide } = useApprovals();
-  const pinned = approvals.filter((item) => item.desktopId === desktopId && item.sessionId === sessionId);
-  const rows = useMemo(() => (messages ? buildTurns(pairTools(messages), live.working).reverse() : []), [messages, live.working]);
+  const pinned = useMemo(
+    () => approvals.filter((item) => item.desktopId === desktopId && item.sessionId === sessionId),
+    [approvals, desktopId, sessionId],
+  );
+  const approvalKeys = useMemo(() => pinned.map((item) => item.key), [pinned]);
+  const hasVisibleStream = Boolean(streamDraft && (streamDraft.text.trim().length > 0 || streamDraft.thinking.trim().length > 0));
+  const streamKey =
+    hasVisibleStream && streamDraft
+      ? `${streamDraft.streamId}:${streamDraft.seq}:${streamDraft.text.length}:${streamDraft.thinking.length}:${streamDraft.phase}`
+      : null;
+  const rows = useMemo(
+    () => (messages ? buildTurns(pairTools(messages), live.working, streamDraft).reverse() : []),
+    [messages, live.working, streamDraft],
+  );
   const firstSeq = useRef<number | null>(null);
   const listRef = useRef<FlatList<TurnRow>>(null);
-  const [away, setAway] = useState(false);
-  const [fresh, setFresh] = useState(false);
   const latestSeq = useMemo(() => latestMessageSeq(messages), [messages]);
-  const seenLatestSeq = useRef<number | null>(null);
+  const reducedMotion = useReducedMotion();
+  const scroll = useSessionScroll({
+    listRef,
+    sessionKey,
+    latestSeq,
+    streamKey,
+    approvalKeys,
+    loadingEarlier,
+    reducedMotion,
+  });
 
   useEffect(() => {
     firstSeq.current = null;
-    seenLatestSeq.current = null;
-    setAway(false);
-    setFresh(false);
     setRetryNonce(0);
     setTranscript(EMPTY_TRANSCRIPT);
   }, [sessionKey]);
 
   if (firstSeq.current === null && messages !== null) firstSeq.current = latestSeq ?? 0;
-
-  useEffect(() => {
-    if (hasFreshTailMessage(seenLatestSeq.current, latestSeq, away)) setFresh(true);
-    if (latestSeq !== null && (seenLatestSeq.current === null || latestSeq > seenLatestSeq.current)) {
-      seenLatestSeq.current = latestSeq;
-    }
-  }, [latestSeq, away]);
 
   const reloadAbout = about.reload;
   const retryTranscript = useCallback(() => {
@@ -158,10 +168,6 @@ export default function SessionScreen() {
     hasLiveOverlay: Boolean(streamDraft || live.working || pinned.length),
     about: about.data,
   });
-  const streamId = streamDraft?.streamId ?? null;
-  useEffect(() => {
-    if (streamId && away) setFresh(true);
-  }, [streamId, away]);
   useEffect(() => {
     if (!streamDraft || live.working) return undefined;
     const now = Date.now();
@@ -173,15 +179,6 @@ export default function SessionScreen() {
     const timer = setTimeout(clearStreamDraft, waitMs);
     return () => clearTimeout(timer);
   }, [streamDraft, live.working, clearStreamDraft]);
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const far = event.nativeEvent.contentOffset.y > JUMP_AFTER;
-    if (far !== away) setAway(far);
-    if (!far) setFresh(false);
-  };
-  const jump = () => {
-    listRef.current?.scrollToOffset({ offset: 0, animated: true });
-    setFresh(false);
-  };
   const pick = (next: PromptChoice) => {
     setChoice(next);
     rememberChoice(provider, sessionId, next);
@@ -280,12 +277,14 @@ export default function SessionScreen() {
               inverted
               data={rows}
               keyExtractor={(item) => item.id}
-              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+              maintainVisibleContentPosition={scroll.maintainVisibleContentPosition}
               renderItem={({ item }) =>
                 item.kind === "work" ? (
                   <WorkGroupCard group={item} />
                 ) : item.kind === "changes" ? (
                   <ChangesCard files={item.files} />
+                ) : item.kind === "stream" ? (
+                  <StreamingBubble key={item.draft.streamId} draft={item.draft} />
                 ) : (
                   <MessageView
                     message={item.message}
@@ -294,16 +293,18 @@ export default function SessionScreen() {
                 )
               }
               contentContainerStyle={styles.list}
-              onScroll={onScroll}
-              scrollEventThrottle={100}
+              onScroll={scroll.onScroll}
+              onScrollBeginDrag={scroll.onScrollBeginDrag}
+              onScrollEndDrag={scroll.onScrollEndDrag}
+              onMomentumScrollEnd={scroll.onMomentumScrollEnd}
+              onContentSizeChange={scroll.onContentSizeChange}
+              scrollEventThrottle={16}
               ListHeaderComponent={
-                streamDraft || live.working || pinned.length ? (
-                  <View>
-                    {streamDraft ? (
-                      <StreamingBubble key={streamDraft.streamId} draft={streamDraft} />
-                    ) : (
+                (live.working && !hasVisibleStream) || pinned.length ? (
+                  <View onLayout={scroll.onHeaderLayout}>
+                    {live.working && !hasVisibleStream ? (
                       <WorkingStatusRow working={live.working} messages={messages ?? []} turnStartedAt={live.turnStartedAt} hasStreamDraft={false} />
-                    )}
+                    ) : null}
                     {pinned.length ? (
                       <View style={styles.pinned}>
                         {pinned.map((item) => (
@@ -325,33 +326,33 @@ export default function SessionScreen() {
               ListFooterComponent={
                 canLoadEarlier ? (
                   <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
-                    {loadingEarlier ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
+                    {loadingEarlier ? <ActivityIndicator size="small" color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
                   </Pressable>
                 ) : undefined
               }
             />
           </ToolOutputProvider>
         )}
-        {away && bodyState === "ready" ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
+        {scroll.showJump && bodyState === "ready" ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
         {bodyState === "ready" ? <ConnectionBanner state={link} desktopId={desktopId} /> : null}
       </View>
       <OutboxList entries={queued} online={online} />
-      <Composer
-        placeholder={t("sessionReplyTo", { agent })}
-        disabledText={disabledText}
-        hint={composerHint}
-        accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
-        working={live.working}
-        online={online}
-        sessionKey={sessionKey}
-        onStop={caps?.canInterrupt && !stopOutdated ? stop : undefined}
-        onSend={send}
-      />
+      <View onLayout={scroll.onComposerLayout}>
+        <Composer
+          placeholder={t("sessionReplyTo", { agent })}
+          disabledText={disabledText}
+          hint={composerHint}
+          accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
+          working={live.working}
+          online={online}
+          sessionKey={sessionKey}
+          onStop={caps?.canInterrupt && !stopOutdated ? stop : undefined}
+          onSend={send}
+        />
+      </View>
     </KeyboardAvoidingView>
   );
 }
-
-const JUMP_AFTER = 300;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -364,5 +365,5 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, marginTop: 1 },
   list: { paddingVertical: 12 },
   earlier: { alignItems: "center", justifyContent: "center", minHeight: 44, paddingVertical: 12 },
-  earlierText: { fontSize: 14, fontWeight: "600" },
+  earlierText: { fontSize: 14, lineHeight: 20, fontWeight: "600" },
 });

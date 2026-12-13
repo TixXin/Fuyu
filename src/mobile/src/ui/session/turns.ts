@@ -1,6 +1,7 @@
 import type { Block, Message, ToolBlock } from "./MessageView.tsx";
 import { toolCounts } from "./diffView.ts";
 import { toolLabel } from "./toolLabel.ts";
+import type { StreamDraft } from "./transcriptStream.ts";
 
 export type FileChange = { path: string; added: number; removed: number; edits: ToolBlock[] };
 
@@ -16,7 +17,11 @@ export type WorkGroup = {
   live: boolean;
 };
 
-export type TurnRow = { kind: "message"; id: string; message: Message } | WorkGroup | { kind: "changes"; id: string; files: FileChange[] };
+export type TurnRow =
+  | { kind: "message"; id: string; message: Message }
+  | WorkGroup
+  | { kind: "changes"; id: string; files: FileChange[] }
+  | { kind: "stream"; id: string; draft: StreamDraft };
 
 type Item = { block: Block; message: Message };
 
@@ -65,13 +70,26 @@ function messageRows(items: Item[], suffix: string): TurnRow[] {
   return rows;
 }
 
-function turnRows(lead: Message | null, items: Item[], last: boolean, working: boolean): TurnRow[] {
+function hasVisibleStream(draft: StreamDraft | null | undefined): draft is StreamDraft {
+  return Boolean(draft && (draft.text.trim().length > 0 || draft.thinking.trim().length > 0));
+}
+
+function streamRow(draft: StreamDraft, suffix: string): TurnRow {
+  const id = draft.messageId ? `${draft.messageId}${suffix}` : `stream:${draft.streamId}`;
+  return { kind: "stream", id, draft };
+}
+
+function turnRows(lead: Message | null, items: Item[], last: boolean, working: boolean, streamDraft: StreamDraft | null): TurnRow[] {
   const rows: TurnRow[] = lead ? [{ kind: "message", id: lead.id, message: lead }] : [];
   let lastWork = -1;
   items.forEach((item, index) => {
     if (WORK_KINDS.has(item.block.kind)) lastWork = index;
   });
-  if (lastWork < 0) return [...rows, ...messageRows(items, "")];
+  if (lastWork < 0) {
+    const base = [...rows, ...messageRows(items, "")];
+    if (last && streamDraft) base.push(streamRow(streamDraft, ""));
+    return base;
+  }
   const work = items.slice(0, lastWork + 1);
   const steps = work.map((item) => item.block).filter((block) => block.kind !== "text" || block.text.trim());
   const tools = steps.filter((block): block is ToolBlock => block.kind === "tool");
@@ -91,11 +109,16 @@ function turnRows(lead: Message | null, items: Item[], last: boolean, working: b
     live: last && (working || pending),
   };
   rows.push(group, ...messageRows(items.slice(lastWork + 1), ":answer"));
+  if (last && streamDraft) rows.push(streamRow(streamDraft, ":answer"));
   if (files.length > 0 && !group.live) rows.push({ kind: "changes", id: `changes:${group.id}`, files });
   return rows;
 }
 
-export function buildTurns(messages: Message[], working: boolean): TurnRow[] {
+export function buildTurns(messages: Message[], working: boolean, streamDraft: StreamDraft | null = null): TurnRow[] {
+  const activeDraft =
+    hasVisibleStream(streamDraft) && !(streamDraft.messageId && messages.some((message) => message.id === streamDraft.messageId))
+      ? streamDraft
+      : null;
   const turns: { lead: Message | null; items: Item[] }[] = [];
   for (const message of messages) {
     if (startsTurn(message)) {
@@ -106,7 +129,10 @@ export function buildTurns(messages: Message[], working: boolean): TurnRow[] {
     const turn = turns[turns.length - 1];
     for (const block of message.blocks) turn.items.push({ block, message });
   }
-  return turns.flatMap((turn, index) => turnRows(turn.lead, turn.items, index === turns.length - 1, working));
+  if (turns.length === 0) return activeDraft ? [streamRow(activeDraft, "")] : [];
+  return turns.flatMap((turn, index) =>
+    turnRows(turn.lead, turn.items, index === turns.length - 1, working, index === turns.length - 1 ? activeDraft : null),
+  );
 }
 
 export function durationParts(start: number | undefined, end: number | undefined): { minutes: number; seconds: number } | null {

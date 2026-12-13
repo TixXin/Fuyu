@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { en } from "../../../src/mobile/src/i18n/en.ts";
+import { zh } from "../../../src/mobile/src/i18n/zh.ts";
 import { pairTools } from "../../../src/mobile/src/ui/session/pairTools.ts";
-import { editDiff, toolLabel } from "../../../src/mobile/src/ui/session/toolLabel.ts";
+import { editDiff, runningToolVerb, toolLabel, toolVerbKey } from "../../../src/mobile/src/ui/session/toolLabel.ts";
 
 const use = (callId, name = "Bash", input = '{"command":"ls"}') => ({ kind: "toolUse", callId, name, input });
 const result = (callId, output = "ok", isError = false) => ({ kind: "toolResult", callId, output, isError, truncated: false });
@@ -82,4 +84,29 @@ test("an edit counts removed and added lines, and a new file counts only additio
   assert.deepEqual(editDiff('{"content":"one\\ntwo"}'), { removed: [], added: ["one", "two"] });
   assert.equal(editDiff('{"command":"ls"}'), null);
   assert.equal(editDiff('{"old_string":"a","new_str'), null);
+});
+
+test("L-44: in-flight tool calls use progressive verbs and completed tool calls use past-tense verbs", () => {
+  const bash = toolLabel("Bash", '{"command":"pnpm test:changed"}');
+  const runningKey = toolVerbKey(bash.verb, true);
+  const doneKey = toolVerbKey(bash.verb, false);
+  assert.equal(runningKey, "workingToolRun");
+  assert.equal(doneKey, "toolRan");
+  assert.equal(zh[runningKey], "正在运行");
+  assert.equal(zh[doneKey], "运行了");
+  assert.equal(en[runningKey], "Running");
+  assert.equal(en[doneKey], "Ran");
+
+  const verbs = ["toolRan", "toolRead", "toolEdited", "toolWrote", "toolSearched", "toolFetched", "toolWebSearched", "toolAgent", "toolTodos", "toolListed"];
+  for (const verb of verbs) {
+    const active = runningToolVerb(verb);
+    assert.ok(active, verb);
+    assert.equal(toolVerbKey(verb, true), active);
+    assert.equal(toolVerbKey(verb, false), verb);
+    assert.ok(zh[active], active);
+    assert.ok(en[active], active);
+    assert.notEqual(zh[active], zh[verb], verb);
+  }
+  assert.equal(toolVerbKey(null, true), null);
+  assert.equal(toolVerbKey(null, false), null);
 });

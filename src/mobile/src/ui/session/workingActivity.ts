@@ -1,21 +1,8 @@
 import type { TextKey } from "../../i18n/zh.ts";
 import type { Message, ToolBlock } from "./MessageView.tsx";
 import { pairTools } from "./pairTools.ts";
-import { toolLabel, type ToolLabel } from "./toolLabel.ts";
+import { runningToolVerb, toolLabel, type ToolLabel } from "./toolLabel.ts";
 import { durationParts } from "./turns.ts";
-
-const WORKING_VERB: Partial<Record<TextKey, TextKey>> = {
-  toolRan: "workingToolRun",
-  toolRead: "workingToolRead",
-  toolEdited: "workingToolEdit",
-  toolWrote: "workingToolWrite",
-  toolSearched: "workingToolSearch",
-  toolFetched: "workingToolFetch",
-  toolWebSearched: "workingToolWebSearch",
-  toolAgent: "workingToolAgent",
-  toolTodos: "workingToolTodos",
-  toolListed: "workingToolList",
-};
 
 export type WorkingActivityInput = {
   working: boolean;
@@ -43,7 +30,7 @@ function labelOf(block: ToolBlock): ToolLabel {
 }
 
 export function workingVerbKey(verb: TextKey | null): TextKey | null {
-  return verb ? (WORKING_VERB[verb] ?? null) : null;
+  return runningToolVerb(verb);
 }
 
 export function deriveWorkingActivity(input: WorkingActivityInput): WorkingActivity | null {
