@@ -68,3 +68,63 @@ export function formatSessionSubtitle(input: {
   const folder = folderName(input.cwd);
   return [input.agent, folder, input.remoteHost, input.showComputer ? input.computerName : null].filter(Boolean).join(" · ");
 }
+
+export function latestMessageSeq(messages: readonly { seq: number }[] | null | undefined): number | null {
+  if (!messages || messages.length === 0) return null;
+  let max = messages[0].seq;
+  for (let i = 1; i < messages.length; i += 1) {
+    if (messages[i].seq > max) max = messages[i].seq;
+  }
+  return max;
+}
+
+export function hasFreshTailMessage(
+  prevLatestSeq: number | null,
+  nextLatestSeq: number | null,
+  away: boolean,
+): boolean {
+  if (!away || prevLatestSeq === null || nextLatestSeq === null) return false;
+  return nextLatestSeq > prevLatestSeq;
+}
+
+export type SessionBodyState =
+  | "ready"
+  | "loading"
+  | "timeout"
+  | "offline"
+  | "connecting"
+  | "outdated"
+  | "no-permission"
+  | "error"
+  | "empty";
+
+export function resolveSessionBodyState(input: {
+  link: "online" | "connecting" | "offline" | "idle";
+  messages: readonly unknown[] | null;
+  problem: string | null;
+  loadingTimedOut: boolean;
+  hasLiveOverlay: boolean;
+  about: AboutInfo;
+}): SessionBodyState {
+  if (input.messages !== null && (input.messages.length > 0 || input.hasLiveOverlay)) return "ready";
+  if (
+    (input.about && Array.isArray(input.about.methods) && !input.about.methods.includes("transcript.tail")) ||
+    input.problem === "UNKNOWN_METHOD" ||
+    input.problem === "METHOD_NOT_FOUND" ||
+    input.problem === "NO_METHOD" ||
+    input.problem === "no-method"
+  ) {
+    return "outdated";
+  }
+  if (input.problem === "DENIED" || input.problem === "FORBIDDEN" || input.problem === "UNAUTHORIZED") {
+    return "no-permission";
+  }
+  const disconnected = input.link === "offline" || input.link === "idle";
+  if (input.problem) return disconnected ? "offline" : "error";
+  if (input.messages === null) {
+    if (disconnected) return "offline";
+    if (input.link === "connecting") return input.loadingTimedOut ? "timeout" : "connecting";
+    return input.loadingTimedOut ? "timeout" : "loading";
+  }
+  return "empty";
+}

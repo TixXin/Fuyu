@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
@@ -15,6 +15,7 @@ import { ApprovalCard } from "../src/ui/approvals/ApprovalCard.tsx";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
+import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
 import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
@@ -23,20 +24,69 @@ import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
-import { formatSessionSubtitle, isOutdatedMethodError, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
+import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
+import {
+  formatSessionSubtitle,
+  hasFreshTailMessage,
+  isOutdatedMethodError,
+  latestMessageSeq,
+  resolveSessionBodyState,
+  shouldHideStopForOldDesktop,
+} from "../src/ui/session/sessionControl.ts";
 import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
 import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
 import { buildTurns, type TurnRow } from "../src/ui/session/turns.ts";
 import { useSessionLive } from "../src/ui/session/useSessionLive.ts";
 import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
-import { useTranscript } from "../src/ui/session/useTranscript.ts";
+import { useTranscript, type Transcript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 
 type Params = { desktopId?: string; provider: string; sessionId: string; title?: string; light?: string; cwd?: string };
 type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
-type ControlAnswer = { accepted?: boolean; errorCode?: string; message?: string };
+
+const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
+const NOOP = () => undefined;
+
+const EMPTY_TRANSCRIPT: Transcript = {
+  messages: null,
+  problem: null,
+  canLoadEarlier: false,
+  loadingEarlier: false,
+  loadEarlier: NOOP,
+  streamDraft: null,
+  streamedIds: EMPTY_STREAMED_IDS,
+  clearStreamDraft: NOOP,
+};
+
+function TranscriptSlot({
+  desktopId,
+  provider,
+  sessionId,
+  online,
+  pagedHistory,
+  onSync,
+}: {
+  desktopId: string | null;
+  provider: string;
+  sessionId: string;
+  online: boolean;
+  pagedHistory: boolean;
+  onSync: (value: Transcript) => void;
+}) {
+  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(
+    desktopId,
+    provider,
+    sessionId,
+    online,
+    pagedHistory,
+  );
+  useEffect(() => {
+    onSync({ messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft });
+  }, [messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft, onSync]);
+  return null;
+}
 
 export default function SessionScreen() {
   const palette = useTheme();
@@ -50,9 +100,12 @@ export default function SessionScreen() {
   const link = computer?.state ?? "offline";
   const linkKind = computer?.link ?? null;
   const online = link === "online";
+  const sessionKey = `${desktopId ?? ""}:${provider}:${sessionId}`;
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [transcript, setTranscript] = useState<Transcript>(EMPTY_TRANSCRIPT);
   const about = useRpc<{ methods?: string[]; features?: string[] }>("desktop.about", undefined, [], online, desktopId);
   const canFetchFull = supportsToolOutputMethod(about.data);
-  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(desktopId, provider, sessionId, online, supportsEarlierPaging(about.data));
+  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
   const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const efforts = useMemo(() => effortChoices(caps), [caps]);
@@ -65,19 +118,46 @@ export default function SessionScreen() {
   const pinned = approvals.filter((item) => item.desktopId === desktopId && item.sessionId === sessionId);
   const rows = useMemo(() => (messages ? buildTurns(pairTools(messages), live.working).reverse() : []), [messages, live.working]);
   const firstSeq = useRef<number | null>(null);
-  useEffect(() => {
-    firstSeq.current = null;
-  }, [desktopId, provider, sessionId]);
-  if (firstSeq.current === null && messages !== null) firstSeq.current = messages.reduce((top, item) => Math.max(top, item.seq), 0);
   const listRef = useRef<FlatList<TurnRow>>(null);
   const [away, setAway] = useState(false);
   const [fresh, setFresh] = useState(false);
-  const count = messages?.length ?? 0;
-  const seenCount = useRef(count);
+  const latestSeq = useMemo(() => latestMessageSeq(messages), [messages]);
+  const seenLatestSeq = useRef<number | null>(null);
+
   useEffect(() => {
-    if (count > seenCount.current && away) setFresh(true);
-    seenCount.current = count;
-  }, [count, away]);
+    firstSeq.current = null;
+    seenLatestSeq.current = null;
+    setAway(false);
+    setFresh(false);
+    setRetryNonce(0);
+    setTranscript(EMPTY_TRANSCRIPT);
+  }, [sessionKey]);
+
+  if (firstSeq.current === null && messages !== null) firstSeq.current = latestSeq ?? 0;
+
+  useEffect(() => {
+    if (hasFreshTailMessage(seenLatestSeq.current, latestSeq, away)) setFresh(true);
+    if (latestSeq !== null && (seenLatestSeq.current === null || latestSeq > seenLatestSeq.current)) {
+      seenLatestSeq.current = latestSeq;
+    }
+  }, [latestSeq, away]);
+
+  const reloadAbout = about.reload;
+  const retryTranscript = useCallback(() => {
+    setTranscript(EMPTY_TRANSCRIPT);
+    setRetryNonce((value) => value + 1);
+    void reloadAbout();
+  }, [reloadAbout]);
+
+  const loadingTimedOut = useLoadingTimeout(link !== "offline" && link !== "idle" && messages === null && !problem, `${sessionKey}:${retryNonce}`);
+  const bodyState = resolveSessionBodyState({
+    link,
+    messages,
+    problem,
+    loadingTimedOut,
+    hasLiveOverlay: Boolean(streamDraft || live.working || pinned.length),
+    about: about.data,
+  });
   const streamId = streamDraft?.streamId ?? null;
   useEffect(() => {
     if (streamId && away) setFresh(true);
@@ -143,7 +223,6 @@ export default function SessionScreen() {
 
   const disabledText = caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
-  const sessionKey = `${desktopId ?? ""}:${provider}:${sessionId}`;
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
     agent,
@@ -156,6 +235,15 @@ export default function SessionScreen() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, { backgroundColor: palette.background }]}>
+      <TranscriptSlot
+        key={`${sessionKey}:${retryNonce}`}
+        desktopId={desktopId}
+        provider={provider}
+        sessionId={sessionId}
+        online={online}
+        pagedHistory={supportsEarlierPaging(about.data)}
+        onSync={setTranscript}
+      />
       <View style={[styles.head, { paddingTop: insets.top + 6, borderBottomColor: palette.border }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("sessionBack")} hitSlop={10} onPress={() => router.back()} style={styles.back}>
           <Icon name="left" size={24} color={palette.text} />
@@ -171,8 +259,13 @@ export default function SessionScreen() {
         </View>
       </View>
       <View style={styles.body}>
-        {messages === null ? (
-          <View style={styles.center}>{online ? <ActivityIndicator color={palette.textMuted} /> : <Text style={{ color: palette.textMuted }}>{t("pairedOffline")}</Text>}</View>
+        {bodyState !== "ready" ? (
+          <SessionBodyNotice
+            state={bodyState}
+            problem={problem}
+            onRetry={retryTranscript}
+            onReconnect={() => void connection.reconnect(desktopId ?? undefined)}
+          />
         ) : (
           <ToolOutputProvider
             desktopId={desktopId}
@@ -209,7 +302,7 @@ export default function SessionScreen() {
                     {streamDraft ? (
                       <StreamingBubble key={streamDraft.streamId} draft={streamDraft} />
                     ) : (
-                      <WorkingStatusRow working={live.working} messages={messages} turnStartedAt={live.turnStartedAt} hasStreamDraft={false} />
+                      <WorkingStatusRow working={live.working} messages={messages ?? []} turnStartedAt={live.turnStartedAt} hasStreamDraft={false} />
                     )}
                     {pinned.length ? (
                       <View style={styles.pinned}>
@@ -236,12 +329,11 @@ export default function SessionScreen() {
                   </Pressable>
                 ) : undefined
               }
-              ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
             />
           </ToolOutputProvider>
         )}
-        {away && messages !== null ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
-        {messages === null ? null : <ConnectionBanner state={link} desktopId={desktopId} />}
+        {away && bodyState === "ready" ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
+        {bodyState === "ready" ? <ConnectionBanner state={link} desktopId={desktopId} /> : null}
       </View>
       <OutboxList entries={queued} online={online} />
       <Composer
@@ -270,9 +362,7 @@ const styles = StyleSheet.create({
   headText: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, fontWeight: "700" },
   sub: { fontSize: 12, marginTop: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   list: { paddingVertical: 12 },
-  earlier: { alignItems: "center", paddingVertical: 14 },
+  earlier: { alignItems: "center", justifyContent: "center", minHeight: 44, paddingVertical: 12 },
   earlierText: { fontSize: 14, fontWeight: "600" },
-  empty: { fontSize: 14, textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
 });

@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   formatSessionSubtitle,
+  hasFreshTailMessage,
   isOutdatedMethodError,
+  latestMessageSeq,
   nextStopGuard,
+  resolveSessionBodyState,
   shouldHideStopForOldDesktop,
   STOP_GUARD_MS,
   stopButtonState,
@@ -116,4 +119,48 @@ test("L-38: session header subtitle includes project folder and optional remote 
     formatSessionSubtitle({ agent: "Cursor", cwd: null, computerName: "MacBook Air", showComputer: false }),
     "Cursor",
   );
+});
+
+test("L-21: loading earlier messages does not trigger fresh blue dot, only new tail messages do", () => {
+  const initial = [{ seq: 151 }, { seq: 152 }, { seq: 200 }];
+  const withEarlier = [{ seq: 1 }, { seq: 50 }, ...initial];
+  const withNewTail = [...withEarlier, { seq: 201 }];
+
+  const firstLatest = latestMessageSeq(initial);
+  const afterEarlier = latestMessageSeq(withEarlier);
+  const afterTail = latestMessageSeq(withNewTail);
+
+  assert.equal(firstLatest, 200);
+  assert.equal(afterEarlier, 200);
+  assert.equal(afterTail, 201);
+  assert.equal(latestMessageSeq([]), null);
+  assert.equal(latestMessageSeq(null), null);
+
+  assert.equal(hasFreshTailMessage(null, firstLatest, true), false);
+  assert.equal(hasFreshTailMessage(firstLatest, afterEarlier, true), false);
+  assert.equal(hasFreshTailMessage(afterEarlier, afterTail, true), true);
+  assert.equal(hasFreshTailMessage(afterEarlier, afterTail, false), false);
+});
+
+test("L-08: session body state distinguishes loading, timeout, offline, connecting, error, outdated, no-permission, empty, and ready", () => {
+  const base = {
+    link: "online",
+    messages: null,
+    problem: null,
+    loadingTimedOut: false,
+    hasLiveOverlay: false,
+    about: { methods: ["transcript.tail", "control.interrupt"] },
+  };
+  assert.equal(resolveSessionBodyState(base), "loading");
+  assert.equal(resolveSessionBodyState({ ...base, loadingTimedOut: true }), "timeout");
+  assert.equal(resolveSessionBodyState({ ...base, link: "offline" }), "offline");
+  assert.equal(resolveSessionBodyState({ ...base, link: "connecting" }), "connecting");
+  assert.equal(resolveSessionBodyState({ ...base, link: "connecting", loadingTimedOut: true }), "timeout");
+  assert.equal(resolveSessionBodyState({ ...base, messages: [], problem: "FAILED" }), "error");
+  assert.equal(resolveSessionBodyState({ ...base, messages: [], problem: "DENIED" }), "no-permission");
+  assert.equal(resolveSessionBodyState({ ...base, messages: [], problem: "UNKNOWN_METHOD" }), "outdated");
+  assert.equal(resolveSessionBodyState({ ...base, about: { methods: ["agents.sessions"] } }), "outdated");
+  assert.equal(resolveSessionBodyState({ ...base, messages: [] }), "empty");
+  assert.equal(resolveSessionBodyState({ ...base, messages: [], hasLiveOverlay: true }), "ready");
+  assert.equal(resolveSessionBodyState({ ...base, link: "offline", messages: [{ id: "1" }] }), "ready");
 });
