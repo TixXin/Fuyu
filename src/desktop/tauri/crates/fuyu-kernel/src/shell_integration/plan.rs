@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const PROG_ID: &str = "Fuyu.File.Open";
-pub(crate) const PROG_ID_KEY: &str = r"Software\Classes\Fuyu.File.Open";
-pub(crate) const MENU_KEY: &str = r"Software\Classes\*\shell\Fuyu";
-pub(crate) const MAX_EXTENSIONS: usize = 128;
+pub const PROG_ID: &str = "Fuyu.File.Open";
+pub const PROG_ID_KEY: &str = r"Software\Classes\Fuyu.File.Open";
+pub const MENU_KEY: &str = r"Software\Classes\*\shell\Fuyu";
+pub const MAX_EXTENSIONS: usize = 128;
 const MAX_EXTENSION_CHARS: usize = 16;
 const MAX_LABEL_CHARS: usize = 64;
 const DEFAULT_LABEL: &str = "Handle with Fuyu…";
@@ -14,7 +14,7 @@ const DANGEROUS: &[&str] = &[
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SyncRequest {
+pub struct SyncRequest {
     pub enabled: bool,
     #[serde(default)]
     pub extensions: Vec<String>,
@@ -23,31 +23,31 @@ pub(crate) struct SyncRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct ValueRef {
+pub struct ValueRef {
     pub key: String,
     pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Write {
+pub struct Write {
     pub key: String,
     pub name: String,
     pub data: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Desired {
+pub struct Desired {
     pub writes: Vec<Write>,
     pub trees: Vec<String>,
     pub values: Vec<ValueRef>,
     pub extensions: Vec<String>,
 }
 
-pub(crate) fn is_dangerous(extension: &str) -> bool {
+pub fn is_dangerous(extension: &str) -> bool {
     DANGEROUS.contains(&extension.trim_start_matches('.').to_ascii_lowercase().as_str())
 }
 
-pub(crate) fn normalize_extensions(raw: &[String]) -> Vec<String> {
+pub fn normalize_extensions(raw: &[String]) -> Vec<String> {
     let mut kept: Vec<String> = raw
         .iter()
         .map(|item| item.trim().trim_start_matches('.').to_ascii_lowercase())
@@ -65,7 +65,7 @@ pub(crate) fn normalize_extensions(raw: &[String]) -> Vec<String> {
     kept
 }
 
-pub(crate) fn menu_label(raw: &str) -> String {
+pub fn menu_label(raw: &str) -> String {
     let cleaned: String = raw.chars().filter(|ch| !ch.is_control() && *ch != '&').take(MAX_LABEL_CHARS).collect();
     let cleaned = cleaned.trim();
     if cleaned.is_empty() {
@@ -75,7 +75,7 @@ pub(crate) fn menu_label(raw: &str) -> String {
     }
 }
 
-pub(crate) fn applies_to(extensions: &[String]) -> String {
+pub fn applies_to(extensions: &[String]) -> String {
     extensions.iter().map(|extension| format!("System.FileExtension:=\".{extension}\"")).collect::<Vec<_>>().join(" OR ")
 }
 
@@ -83,7 +83,7 @@ fn write(key: &str, name: &str, data: &str) -> Write {
     Write { key: key.to_string(), name: name.to_string(), data: data.to_string() }
 }
 
-pub(crate) fn desired(exe: &str, request: &SyncRequest) -> Result<Desired, String> {
+pub fn desired(exe: &str, request: &SyncRequest) -> Result<Desired, String> {
     let extensions = if request.enabled { normalize_extensions(&request.extensions) } else { Vec::new() };
     if extensions.is_empty() {
         return Ok(Desired::default());

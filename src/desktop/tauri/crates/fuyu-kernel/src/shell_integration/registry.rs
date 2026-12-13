@@ -5,7 +5,7 @@ use super::{
     plan::{self, Desired, SyncRequest, ValueRef, MENU_KEY, PROG_ID, PROG_ID_KEY},
 };
 
-pub(crate) trait Registry {
+pub trait Registry {
     fn set_string(&mut self, key: &str, name: &str, data: &str) -> Result<(), String>;
     fn delete_value(&mut self, key: &str, name: &str) -> Result<(), String>;
     fn delete_tree(&mut self, key: &str) -> Result<(), String>;
@@ -13,7 +13,7 @@ pub(crate) trait Registry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Report {
+pub struct Report {
     pub extensions: Vec<String>,
     pub leftovers: usize,
 }
@@ -40,7 +40,7 @@ fn stale(old: &Ledger, desired: &Desired) -> (Vec<String>, Vec<ValueRef>) {
     )
 }
 
-pub(crate) fn reconcile(registry: &mut dyn Registry, ledger_path: &Path, exe: &str, request: &SyncRequest) -> Result<Report, String> {
+pub fn reconcile(registry: &mut dyn Registry, ledger_path: &Path, exe: &str, request: &SyncRequest) -> Result<Report, String> {
     let desired = plan::desired(exe, request)?;
     let old = ledger::load(ledger_path);
     let wanted = Ledger::of(&desired);
@@ -57,7 +57,7 @@ pub(crate) fn reconcile(registry: &mut dyn Registry, ledger_path: &Path, exe: &s
     Ok(Report { extensions: desired.extensions, leftovers })
 }
 
-pub(crate) fn remove_all(registry: &mut dyn Registry, ledger_path: &Path) -> usize {
+pub fn remove_all(registry: &mut dyn Registry, ledger_path: &Path) -> usize {
     let old = ledger::load(ledger_path);
     let mut trees = old.trees;
     for fixed in [PROG_ID_KEY, MENU_KEY] {
@@ -78,24 +78,3 @@ pub(crate) fn remove_all(registry: &mut dyn Registry, ledger_path: &Path) -> usi
     count
 }
 
-#[cfg(windows)]
-pub(crate) struct Hkcu;
-
-#[cfg(windows)]
-impl Registry for Hkcu {
-    fn set_string(&mut self, key: &str, name: &str, data: &str) -> Result<(), String> {
-        crate::win32::shell_registry::set_string(key, name, data)
-    }
-
-    fn delete_value(&mut self, key: &str, name: &str) -> Result<(), String> {
-        crate::win32::shell_registry::delete_value(key, name)
-    }
-
-    fn delete_tree(&mut self, key: &str) -> Result<(), String> {
-        crate::win32::shell_registry::delete_tree(key)
-    }
-
-    fn extension_keys(&mut self) -> Vec<String> {
-        crate::win32::shell_registry::extension_class_keys()
-    }
-}

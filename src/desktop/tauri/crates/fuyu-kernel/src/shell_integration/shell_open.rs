@@ -8,13 +8,13 @@ use serde::Serialize;
 
 use super::plan::is_dangerous;
 
-pub(crate) const FLAG: &str = "--shell-open";
+pub const FLAG: &str = "--shell-open";
 const CONTEXT_FLAG: &str = "--context-menu";
-pub(crate) const MAX_FILES: usize = 200;
+pub const MAX_FILES: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ShellOpenBatch {
+pub struct ShellOpenBatch {
     pub files: Vec<String>,
     pub directories: Vec<String>,
     pub source: &'static str,
@@ -23,7 +23,7 @@ pub(crate) struct ShellOpenBatch {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ClassifiedPaths {
+pub struct ClassifiedPaths {
     pub files: Vec<String>,
     pub directories: Vec<String>,
     pub rejected: usize,
@@ -31,11 +31,11 @@ pub(crate) struct ClassifiedPaths {
 
 static PENDING: Mutex<Vec<ShellOpenBatch>> = Mutex::new(Vec::new());
 
-pub(crate) fn store(batch: ShellOpenBatch) {
+pub fn store(batch: ShellOpenBatch) {
     PENDING.lock().unwrap_or_else(PoisonError::into_inner).push(batch);
 }
 
-pub(crate) fn take() -> Vec<ShellOpenBatch> {
+pub fn take() -> Vec<ShellOpenBatch> {
     merge(std::mem::take(&mut *PENDING.lock().unwrap_or_else(PoisonError::into_inner)))
 }
 
@@ -47,7 +47,7 @@ fn cap_batch(files: &mut Vec<String>, directories: &mut Vec<String>, rejected: &
     }
 }
 
-pub(crate) fn merge(batches: Vec<ShellOpenBatch>) -> Vec<ShellOpenBatch> {
+pub fn merge(batches: Vec<ShellOpenBatch>) -> Vec<ShellOpenBatch> {
     let mut merged: Vec<ShellOpenBatch> = Vec::new();
     for batch in batches {
         match merged.iter_mut().find(|item| item.source == batch.source) {
@@ -112,7 +112,7 @@ fn push_accepted(files: &mut Vec<String>, directories: &mut Vec<String>, path: P
     }
 }
 
-pub(crate) fn classify_dropped(paths: &[String]) -> ClassifiedPaths {
+pub fn classify_dropped(paths: &[String]) -> ClassifiedPaths {
     let mut files: Vec<String> = Vec::new();
     let mut directories: Vec<String> = Vec::new();
     let mut rejected = 0;
@@ -126,7 +126,7 @@ pub(crate) fn classify_dropped(paths: &[String]) -> ClassifiedPaths {
     ClassifiedPaths { files, directories, rejected }
 }
 
-pub(crate) fn parse<I, S>(args: I, cwd: Option<&Path>) -> Option<ShellOpenBatch>
+pub fn parse<I, S>(args: I, cwd: Option<&Path>) -> Option<ShellOpenBatch>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
@@ -161,8 +161,7 @@ where
     Some(ShellOpenBatch { files, directories, source, rejected })
 }
 
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn split_opened_urls(urls: &[tauri::Url]) -> (Option<ShellOpenBatch>, Vec<tauri::Url>) {
+pub fn split_opened_urls(urls: &[url::Url]) -> (Option<ShellOpenBatch>, Vec<url::Url>) {
     let mut files: Vec<String> = Vec::new();
     let mut directories: Vec<String> = Vec::new();
     let mut rejected = 0;

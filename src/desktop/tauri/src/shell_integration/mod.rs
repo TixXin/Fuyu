@@ -1,11 +1,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
-mod ledger;
-mod plan;
-mod registry;
-mod shell_open;
-#[cfg(test)]
-mod tests;
+#[cfg(windows)]
+mod hkcu;
 
 use std::{
     path::PathBuf,
@@ -21,9 +17,10 @@ use plugin_base::{host_service, ServeError};
 use serde::Serialize;
 use tauri::AppHandle;
 
-use crate::{kernel::Locale, user_error::UserError};
-use plan::SyncRequest;
-use shell_open::ShellOpenBatch;
+use crate::user_error::UserError;
+use fuyu_kernel::shell_integration::{ledger, menu_label_for, parse_enabled, plan::SyncRequest, shell_open, shell_open::ShellOpenBatch};
+#[cfg(windows)]
+use fuyu_kernel::shell_integration::registry;
 
 pub(crate) const SHELL_INTEGRATION_KEY: &str = "fuyu-shell-integration";
 pub(crate) const SHELL_FILES_EVENT: &str = "shell-files-open";
@@ -107,7 +104,7 @@ fn apply(request: &SyncRequest) -> Result<ShellIntegrationStatus, UserError> {
         return Ok(status_of(Some(&path)));
     }
     let exe = std::env::current_exe().map_err(|error| UserError::new("shellIntegration.apply", "Could not update the system menus.").detail(error))?;
-    let report = registry::reconcile(&mut registry::Hkcu, &path, &exe.to_string_lossy(), request)
+    let report = registry::reconcile(&mut hkcu::Hkcu, &path, &exe.to_string_lossy(), request)
         .map_err(|error| UserError::new("shellIntegration.apply", "Could not update the system menus.").detail(error))?;
     Ok(ShellIntegrationStatus { supported: true, active: !report.extensions.is_empty(), extensions: report.extensions })
 }
@@ -120,24 +117,11 @@ fn apply(_request: &SyncRequest) -> Result<ShellIntegrationStatus, UserError> {
 pub(crate) fn cleanup_for_uninstall(fuyu_home: &std::path::Path) {
     #[cfg(windows)]
     {
-        let _ = registry::remove_all(&mut registry::Hkcu, &ledger::path_in(fuyu_home));
+        let _ = registry::remove_all(&mut hkcu::Hkcu, &ledger::path_in(fuyu_home));
     }
     #[cfg(not(windows))]
     {
         let _ = fuyu_home;
-    }
-}
-
-pub(crate) fn parse_enabled(raw: Option<&str>) -> bool {
-    raw.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
-        .and_then(|value| value.get("enabled").and_then(serde_json::Value::as_bool))
-        == Some(true)
-}
-
-pub(crate) fn menu_label_for(locale: Locale) -> &'static str {
-    match locale {
-        Locale::Chinese => "用浮屿处理…",
-        Locale::English => "Handle with Fuyu…",
     }
 }
 

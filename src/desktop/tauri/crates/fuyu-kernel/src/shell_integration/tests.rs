@@ -252,9 +252,9 @@ fn files_opened_by_the_finder_become_one_batch_and_other_links_pass_through() {
     let dir = temp_dir("opened");
     let made = files(&dir, &["a.png", "run.exe"]);
     let urls = vec![
-        tauri::Url::from_file_path(&made[0]).unwrap(),
-        tauri::Url::from_file_path(&made[1]).unwrap(),
-        tauri::Url::parse("fuyu://market/install/a/b").unwrap(),
+        url::Url::from_file_path(&made[0]).unwrap(),
+        url::Url::from_file_path(&made[1]).unwrap(),
+        url::Url::parse("fuyu://market/install/a/b").unwrap(),
     ];
     let (batch, rest) = shell_open::split_opened_urls(&urls);
     let batch = batch.unwrap();
@@ -334,8 +334,8 @@ fn opened_finder_urls_preserve_directories_and_reject_app_bundles() {
     fs::create_dir_all(&folder).unwrap();
     fs::create_dir_all(&bundle).unwrap();
     let urls = vec![
-        tauri::Url::from_file_path(&folder).unwrap(),
-        tauri::Url::from_file_path(&bundle).unwrap(),
+        url::Url::from_file_path(&folder).unwrap(),
+        url::Url::from_file_path(&bundle).unwrap(),
     ];
     let (batch, rest) = shell_open::split_opened_urls(&urls);
     let batch = batch.unwrap();
@@ -353,6 +353,6 @@ fn parses_shell_integration_toggle_and_localized_menu_label() {
     assert!(!super::parse_enabled(Some("{}")));
     assert!(!super::parse_enabled(Some(r#"{"enabled":false}"#)));
     assert!(super::parse_enabled(Some(r#"{"enabled":true}"#)));
-    assert_eq!(super::menu_label_for(crate::kernel::Locale::Chinese), "用浮屿处理…");
-    assert_eq!(super::menu_label_for(crate::kernel::Locale::English), "Handle with Fuyu…");
+    assert_eq!(super::menu_label_for(crate::locale::Locale::Chinese), "用浮屿处理…");
+    assert_eq!(super::menu_label_for(crate::locale::Locale::English), "Handle with Fuyu…");
 }

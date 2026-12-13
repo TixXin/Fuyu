@@ -4,11 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use super::plan::{Desired, ValueRef};
 
-pub(crate) const FILE_NAME: &str = "shell-integration.json";
+pub const FILE_NAME: &str = "shell-integration.json";
 const VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Ledger {
+pub struct Ledger {
     #[serde(default)]
     pub version: u32,
     #[serde(default)]
@@ -20,15 +20,15 @@ pub(crate) struct Ledger {
 }
 
 impl Ledger {
-    pub(crate) fn of(desired: &Desired) -> Self {
+    pub fn of(desired: &Desired) -> Self {
         Self { version: VERSION, trees: desired.trees.clone(), values: desired.values.clone(), extensions: desired.extensions.clone() }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.trees.is_empty() && self.values.is_empty()
     }
 
-    pub(crate) fn union(&self, other: &Self) -> Self {
+    pub fn union(&self, other: &Self) -> Self {
         let mut merged = self.clone();
         merged.version = VERSION;
         for tree in &other.trees {
@@ -46,18 +46,18 @@ impl Ledger {
     }
 }
 
-pub(crate) fn path_in(home: &Path) -> PathBuf {
+pub fn path_in(home: &Path) -> PathBuf {
     home.join(FILE_NAME)
 }
 
-pub(crate) fn load(path: &Path) -> Ledger {
+pub fn load(path: &Path) -> Ledger {
     fs::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str::<Ledger>(text.trim_start_matches('\u{feff}')).ok())
         .unwrap_or_default()
 }
 
-pub(crate) fn save(path: &Path, ledger: &Ledger) -> Result<(), String> {
+pub fn save(path: &Path, ledger: &Ledger) -> Result<(), String> {
     if ledger.is_empty() {
         return match fs::remove_file(path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
@@ -65,5 +65,5 @@ pub(crate) fn save(path: &Path, ledger: &Ledger) -> Result<(), String> {
         };
     }
     let bytes = serde_json::to_vec_pretty(ledger).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(path, &bytes).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(path, &bytes).map_err(|error| error.to_string())
 }
