@@ -1,9 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import dc from "node:diagnostics_channel";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, sep } from "node:path";
+import { pruneStaleTempsSync, writeFileAtomicSync } from "./atomic-write.mjs";
 
 const scope = new AsyncLocalStorage();
 let active = null;
@@ -203,6 +204,9 @@ export class AccessRecord {
 
   load() {
     if (!this.store) return this;
+    outsidePlugins(() => {
+      pruneStaleTempsSync(this.store, { now: this.now });
+    });
     let data;
     try {
       data = JSON.parse(readFileSync(this.store, "utf8"));
@@ -307,10 +311,7 @@ export class AccessRecord {
     this.timer = null;
     const data = { format: FORMAT, plugins: Object.fromEntries([...this.plugins].map(([plugin, books]) => [plugin, books.map((book) => book.toJSON())])) };
     outsidePlugins(() => {
-      mkdirSync(dirname(this.store), { recursive: true });
-      const temp = `${this.store}.${process.pid}.tmp`;
-      writeFileSync(temp, JSON.stringify(data));
-      renameSync(temp, this.store);
+      writeFileAtomicSync(this.store, JSON.stringify(data));
     });
     this.dirty = false;
   }

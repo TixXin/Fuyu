@@ -1,9 +1,48 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ACTION_SUFFIX, checkActionText } from "../../../../../../packages/plugin-market/src/actions/index.mjs";
 
 export const ACTIONS_DIR = "actions";
 export const STATE_FILE = "state.json";
+export const STALE_TEMP_MAX_AGE_MS = 60 * 60 * 1000;
+
+let writeSeq = 0;
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function tempPatternFor(baseName) {
+  return new RegExp(`^${escapeRegExp(baseName)}\\.\\d+(?:\\.\\d+)?\\.tmp$`);
+}
+
+function suffixTempPatternFor(suffix) {
+  return new RegExp(`^.+${escapeRegExp(suffix)}\\.\\d+(?:\\.\\d+)?\\.tmp$`);
+}
+
+export async function pruneStaleTempFiles(dir, pattern, { maxAgeMs = STALE_TEMP_MAX_AGE_MS, now = Date.now } = {}) {
+  let names;
+  try {
+    names = await readdir(dir);
+  } catch {
+    return 0;
+  }
+  const cutoff = now() - maxAgeMs;
+  let removed = 0;
+  for (const name of names) {
+    if (!pattern.test(name)) continue;
+    const candidate = join(dir, name);
+    try {
+      const stat = await lstat(candidate);
+      if (!stat.isFile() || stat.mtimeMs >= cutoff) continue;
+      await rm(candidate, { force: true });
+      removed += 1;
+    } catch {
+      continue;
+    }
+  }
+  return removed;
+}
 
 export function actionError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data ? { data } : {}) });
@@ -17,10 +56,15 @@ export function idOfFile(file) {
   return file.endsWith(ACTION_SUFFIX) ? file.slice(0, -ACTION_SUFFIX.length).replace(/~/g, "/") : null;
 }
 
-async function writeAtomic(file, text) {
-  const temp = `${file}.${process.pid}.tmp`;
-  await writeFile(temp, text);
-  await rename(temp, file);
+export async function writeAtomic(file, text) {
+  const temp = `${file}.${process.pid}.${++writeSeq}.tmp`;
+  try {
+    await writeFile(temp, text);
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export function serialize(doc) {
@@ -105,5 +149,11 @@ export function createActionStore(dataDir) {
     await writeAtomic(stateFile, serialize(state));
   };
 
-  return { dir, readAll, save, remove, readState, writeState };
+  const pruneTemps = async (options) => {
+    const a = await pruneStaleTempFiles(dataDir, tempPatternFor(STATE_FILE), options);
+    const b = await pruneStaleTempFiles(dir, suffixTempPatternFor(ACTION_SUFFIX), options);
+    return a + b;
+  };
+
+  return { dir, readAll, save, remove, readState, writeState, pruneTemps };
 }

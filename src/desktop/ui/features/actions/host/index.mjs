@@ -169,6 +169,7 @@ export function apply(ctx) {
 
   let unreadable = null;
   const loaded = (async () => {
+    await store.pruneTemps().catch(() => undefined);
     const read = await store.readAll().catch((error) => {
       logger.warn(`could not read ${store.dir}: ${error?.message ?? error}`);
       unreadable = error;

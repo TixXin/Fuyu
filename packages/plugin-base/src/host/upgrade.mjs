@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { runAs } from "./access.mjs";
+import { pruneStaleTempsSync, writeFileAtomicSync } from "./atomic-write.mjs";
 import { isPlainObject } from "./config-schema.mjs";
 import { fiberEntry } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
@@ -10,7 +11,6 @@ import { INTERNAL } from "./status.mjs";
 export const PLUGIN_META_FILE = "plugin-versions.json";
 export const UPGRADE_TIMEOUT_MS = 15_000;
 const META_VERSION = 1;
-let writeSeq = 0;
 
 function extractHook(rawExports, component) {
   if (typeof rawExports?.onUpgrade === "function") return rawExports.onUpgrade;
@@ -81,10 +81,7 @@ export class PluginUpgrade {
     try {
       const plugins = this.readAll();
       plugins[id] = { lastRunVersion: version, updatedAt: Date.now() };
-      mkdirSync(dirname(this.file), { recursive: true });
-      const temp = `${this.file}.${process.pid}.${++writeSeq}.tmp`;
-      writeFileSync(temp, `${JSON.stringify({ version: META_VERSION, plugins }, null, 2)}\n`);
-      renameSync(temp, this.file);
+      writeFileAtomicSync(this.file, `${JSON.stringify({ version: META_VERSION, plugins }, null, 2)}\n`);
     } catch (error) {
       if (error?.code === "ERR_ACCESS_DENIED" || error?.code === "EACCES" || error?.code === "EPERM" || error?.code === "EROFS") {
         this.ctx?.logger("upgrade").warn(`could not persist ${PLUGIN_META_FILE}: ${error.message}`);
@@ -96,6 +93,7 @@ export class PluginUpgrade {
 
   install(ctx) {
     this.ctx = ctx;
+    if (this.persist) pruneStaleTempsSync(this.file);
     const upgrade = this;
     const loader = ctx.loader;
     const originalUnwrap = loader?.unwrapExports;

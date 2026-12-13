@@ -1,19 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { latestDueBefore, nextOccurrences, validateScheduleInput } from "../schedule.ts";
-import { actionError, serialize } from "./store.mjs";
+import { actionError, pruneStaleTempFiles, serialize, tempPatternFor, writeAtomic } from "./store.mjs";
 
 export const SCHEDULES_FILE = "schedules.json";
 const MAX_SCHEDULES = 100;
 const HEARTBEAT_MS = 60_000;
 const GRACE_MS = 60_000;
-
-async function writeAtomic(file, text) {
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(temp, text);
-  await rename(temp, file);
-}
 
 function normalizeLastRun(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -234,6 +228,7 @@ export function createActionScheduler({
   };
 
   const start = async () => {
+    await pruneStaleTempFiles(dataDir, tempPatternFor(SCHEDULES_FILE), { now }).catch(() => undefined);
     const saved = await store.read();
     schedules.clear();
     for (const item of saved.schedules) schedules.set(item.id, item);
