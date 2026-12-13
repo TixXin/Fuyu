@@ -4,7 +4,7 @@
 
 ## 结论
 
-**现在不能上线。**两条 P0 已在走查期间修掉并复核通过；还剩 15 条 P1、24 条 P2，另外换网络、锁屏提醒、性能、稳定性、iPad、真机这几项还没有任何证据。
+**现在不能上线。**两条 P0 已在走查期间修掉并复核通过；还剩 16 条 P1、27 条 P2，另外换网络、锁屏提醒、性能、稳定性、iPad、真机这几项还没有任何证据。
 
 最该先修的五条：
 
@@ -14,11 +14,14 @@
 4. **L-06 / L-07 / L-08** 电脑端方法报错或版本旧时，首页和电脑页一直转圈，会话页没有重试。
 5. **L-12 / L-13** 系统字号调大后布局坏掉；未配对首页不能滚动，「连接」按钮会被挤出屏幕。
 
+会话页的两个新功能是后补看的，其中 **L-42**（停在底部时页面不跟新内容，边写边显示的回复写在屏幕外）和上面五条一样要紧。
+
 ## 怎么测的
 
 - iOS：模拟器 iPhone 17（iOS 27.0），开发包 + Metro，连本机假电脑 `scripts/mobile/fake-desktop.mjs`。没连过任何真电脑。
 - **代码版本**：主体走查用的是 12:03 启动 Metro 时的代码（约等于 `21283b726`；Metro 带 `CI=1`，之后的改动没进包）。P0 和审批相关在 `b7d126a60` 上复核过。走查期间另外合进来的回复边写边显示、取完整输出、「本会话都允许」、推送原生底座**没走查**。
 - 下面的行号按 `b7d126a60`，路径相对 `src/mobile/`。
+- 看完整输出、边写边显示、「正在做什么」（L-42 到 L-45）另在 `b385cd89c` 上补看，用固定快照的 Metro。这时 E113.19.6 的改动已合入，看到 L-20 已改，它改的其他条目没复核。
 - 截图在本机 `~/.fuyu-dispatch/agy-mobile/shots/`，不进仓库。
 - 「看代码」的条目是读代码得出的，没在模拟器里复现。
 
@@ -136,6 +139,12 @@
 - 原因：手机点一次就记成「已展开」（`src/ui/session/useTranscript.ts:120-134`），一页 200 条（`src/core/transcriptSync.ts:7`）；手机桥和电脑端的一页上限也是 200，而且 `cursor` 只能往后取。
 - 应该：能一直往前翻。`transcript.tail` 加「取某条之前」的参数（`plugins/v3/official/mobile-bridge/src/handlers.ts:116`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/transcript/`），手机按页往前取；老版电脑没有这个参数时写明只能看最近 200 条。
 
+**L-42 · P1 · 会话页 · 归 .10（甲组）**
+- 复现：进运行中的会话停在底部，`ctl stream s-run done`。
+- 现在：页面不跟着往下走，整段回复写在屏幕外，只冒出「↓」蓝点；点「↓」到底后内容又继续长到屏幕外，有时连「↓」都没有。停在底部时来一条普通回复（`ctl append`），底部的状态行也被挤出去一半。有审批卡时（`ctl stream s-need`），临时气泡插在审批卡上面，「批准」一路被推出屏幕。
+- 应该：在底部就一直贴底，审批卡留在眼前；往上翻着读时保持不动（这一点现在是对的，改的时候别弄坏）。
+- 改：`app/session.tsx:174-218`。倒置列表开了 `maintainVisibleContentPosition` 又没有贴底阈值，临时气泡放在 `ListHeaderComponent` 里长高时列表保持原位。截图 `session-stream-not-following`、`session-stream-over-approval`。
+
 ### P2
 
 **L-17 · P2 · 会话页 · 归 .10（甲组）**点停止成功后没有任何反馈。应该显示「已发停止」直到状态变化。改 `app/session.tsx:129-137`、`src/ui/session/Composer.tsx`。
@@ -186,13 +195,19 @@
 
 **L-40 · P2 · 添加第二台电脑 · 归 .10（丙组）· 看代码**已经配过一台时 `cancelPairing` 直接返回，配对中取消不掉。改 `src/core/connection.ts:181-182`。
 
+**L-43 · P2 · 会话页 · 归 .10（甲组）**本轮有改动时，临时气泡在「改了 N 个文件」卡下面，写完后正式消息落到卡上面，文字跳一下。气泡和正式消息放在同一个位置。改 `app/session.tsx:193-218`。
+
+**L-44 · P2 · 会话页工具卡 · 归 .10（甲组）**还在跑的命令写「运行了」。没有结果的调用用进行时（「正在运行」）。复现 `ctl tool s-run 45`。改 `src/ui/session/ToolCard.tsx:65`、`toolLabel.ts`。截图 `session-working-status`。
+
+**L-45 · P2 · 会话页「正在做什么」 · 归 .10（甲组）**「正在运行 pnpm test:changed · 已用 6 分 03 秒」里的时间是整轮的，这条命令刚开始几秒。写成「这一轮已用」。改 `src/i18n/sessionZh.ts:92` 和英文。截图 `session-working-status`。
+
 ## 怎么分给 .10、.6、.11
 
 E113.19.10 走查期间已经开工（`cadcad703`）；统筹另外并给它两条（批完一条后下一条原地顶上的连点误批、零宽和双向控制符藏命令），这里不重复列。.10 的条目按文件分三组，组与组不碰同一个文件：
 
 | 组 | 条目 | 独占文件 |
 |---|---|---|
-| 甲 会话页 | L-17 L-18 L-19 L-21 L-38 L-41 | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts,useTranscript.ts}`、`src/core/transcriptSync.ts` |
+| 甲 会话页 | L-17 L-18 L-19 L-21 L-38 L-41 到 L-45 | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts,useTranscript.ts,ToolCard.tsx,toolLabel.ts}`、`src/core/transcriptSync.ts`、`src/i18n/session{Zh,En}.ts` |
 | 乙 首页和电脑页 | L-12 L-14 L-20 L-22 L-30 L-39，L-26 的首页部分 | `src/ui/home/{EmptyHome,PairedHome,SessionRow,SessionList}.tsx`、`sessionMeta.ts`、`src/ui/computer/{Tile,TimersTile}.tsx` |
 | 丙 配对、设置和其余页 | L-04 L-16 L-27 L-31 L-32 L-33 L-37 L-40，L-26 的其余部分 | `src/core/connection.ts`、`app/(tabs)/{settings,todos}.tsx`、`app/{scan,desktop,diagnostics}.tsx`、`src/ui/settings/LinkModeCard.tsx`、`src/ui/desktop/TierBanner.tsx` |
 
@@ -235,6 +250,8 @@ E113.19.10 走查期间已经开工（`cadcad703`）；统筹另外并给它两�
 - **性能**：2000 条消息的会话只能载入最近 200 条（L-41），这些手动滑没看出卡顿，2000 条的滚动没法测；没量帧率；冷启动、切回前台耗时、耗电没测。
 - **换网络、锁屏提醒、稳定性、安全**：不在这次范围，没测。
 
-- **后合进来、还没看的**：看完整输出（`5bf2f8432`）、边写边显示和「正在做什么」（`84f781cc7`）、本会话都允许（`f5c18be32`）。假电脑已能模拟前三项（`ctl output` / `stream` / `tool`），等模拟器空出来补看。
+- **看完整输出**（`5bf2f8432`）：250 KB 打开不到 1 秒，快速滑动正常（没量帧率）；「复制全部」拿到完整的 256032 字节，有打勾提示；电脑报错和超过 15 秒没回应时各有红字和「重试」。找不到、被截到上限、离线三种没在界面上看。
+- **边写边显示、正在做什么**（`84f781cc7`）：中途停掉气泡收掉；断线时气泡清掉、出现横幅和排队提示，重连后带着累计全文接上；往上翻着读时整段推流不挪位置。问题见 L-42 到 L-45。
+- **本会话都允许**（`f5c18be32`）：没测，假电脑还没有这类样例。
 
 做得好、改的时候别弄坏的：批准和发送都有进行中状态、连点只提交一次；加载更早的消息不跳位置；删待办和取消配对有确认；离线发的消息排队、有提示。
