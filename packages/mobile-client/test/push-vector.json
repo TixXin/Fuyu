@@ -1,0 +1,52 @@
+{
+  "desktop": {
+    "id": "desk-vector-0001",
+    "publicKey": "BABIavTy_0diJj6qzGNTkB5NxnI1q1LYLgXKFZrIx8MM1tMV-VTgHWH9BwvSGZ_bxyuvsZ8iXiUhKo-H82f3rDY",
+    "privateJwk": {
+      "key_ops": [
+        "deriveBits"
+      ],
+      "ext": true,
+      "kty": "EC",
+      "x": "AEhq9PL_R2ImPqrMY1OQHk3GcjWrUtguBcoVmsjHwww",
+      "y": "1tMV-VTgHWH9BwvSGZ_bxyuvsZ8iXiUhKo-H82f3rDY",
+      "crv": "P-256",
+      "d": "nZ7bIN9s9fc-XvK09W-dQIPQkY0y5MiATJHvLnwZq1k"
+    }
+  },
+  "phone": {
+    "id": "m-vector-phone-0001",
+    "publicKey": "BIbVBCLHxKwnPk9UavDgZBAhB9p6afjat6D33CH3PXzF9V-EyXcSV9hQRW05WkKBj9nvBcwqYqlYHRxxl-VKKC4",
+    "privateJwk": {
+      "key_ops": [
+        "deriveBits"
+      ],
+      "ext": true,
+      "kty": "EC",
+      "x": "htUEIsfErCc-T1Rq8OBkECEH2npp-Nq3oPfcIfc9fMU",
+      "y": "9V-EyXcSV9hQRW05WkKBj9nvBcwqYqlYHRxxl-VKKC4",
+      "crv": "P-256",
+      "d": "4M71XcQ7dStYjT3SDK3XJg89WfY-mxWGHMFx2ol_vfY"
+    }
+  },
+  "key": "Ctjed3FTw07N_w9OLiAbJCPaer2ygMh9-9opI7AkfO8",
+  "payload": {
+    "id": "note-vector-0001",
+    "ts": 1797000000000,
+    "kind": "approval",
+    "title": "Claude 等你批准",
+    "body": "在 ~/demo 里运行 npm test",
+    "open": {
+      "screen": "approval",
+      "approvalId": "ap-1",
+      "sessionId": "s-1",
+      "provider": "claude"
+    }
+  },
+  "envelope": {
+    "v": 1,
+    "d": "desk-vector-0001",
+    "n": "AAECAwQFBgcICQoL",
+    "c": "LJPa2GMrWzzloJ2At-dRgGtOqGyGiX0X1sHEamD5CChV5pBRJAwZOtnbwIZUEoVHBAwx-r9uiETwN8O0JDqVxSYWc9gn1wtNiyz-pZWzwQEyjRgCS-h6-qz8BQNr1p6Au1AEhKQwECGSWiwSuT-eV4_Xnv_Hr6r6JqJmveS0u86-bbHyT8OmbmSEW8GbvxwubZYT65v3J8Sl0zhRrBVegxNU8xgp4QcqCKK9HviI3Oaf_0tcSkTBxFa0tL0dmufefsFY38JKJYWmX7OYy6Fx9VdG1kTNqhE369Nlx2tdsGbCnErDxAOBKNoE"
+  }
+}

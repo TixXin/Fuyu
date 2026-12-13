@@ -151,6 +151,43 @@ export interface LastLink {
 }
 export declare function orderCandidates(candidates: Candidate[], options?: { network?: NetworkType; last?: LastLink | null }): Candidate[];
 
+export interface PushOpen {
+  screen: "approval" | "session" | "home";
+  provider?: string;
+  sessionId?: string;
+  approvalId?: string;
+}
+export interface PushPayload {
+  id: string;
+  ts: number;
+  kind: string;
+  title: string;
+  body: string;
+  open?: PushOpen;
+  badge?: number;
+}
+export interface PushEnvelope {
+  v: number;
+  d: string;
+  n: string;
+  c: string;
+}
+export declare const PUSH_VERSION: number;
+export declare const PUSH_MAX_PLAINTEXT_BYTES: number;
+export declare const PUSH_MAX_AGE_MS: number;
+export declare const PUSH_MAX_SKEW_MS: number;
+export declare const PUSH_SEEN_LIMIT: number;
+export declare const PUSH_TITLE_LIMIT: number;
+export declare const PUSH_BODY_LIMIT: number;
+export declare class PushError extends Error {
+  code: "VERSION" | "BAD_TARGET" | "BAD_FRAME" | "BAD_PAYLOAD" | "TOO_LARGE" | "DECRYPT";
+}
+export declare function derivePushKey(privateKey: CryptoKey, peerPublicKey: string): Promise<Uint8Array>;
+export declare function sealPush(options: { key: Uint8Array; desktopId: string; deviceId: string; payload: PushPayload; nonce?: Uint8Array }): Promise<PushEnvelope>;
+export declare function openPush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<PushPayload>;
+export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly string[] }): "fresh" | "stale" | "replay";
+export declare function rememberPush(seen: readonly string[], id: string): string[];
+
 export declare const DIRECT_TIMEOUT_MS: number;
 export declare const OVERALL_TIMEOUT_MS: number;
 export declare class RaceError extends Error {
