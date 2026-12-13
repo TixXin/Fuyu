@@ -6,7 +6,8 @@ use serde_json::{Map, Value};
 use super::background::BackgroundSettings;
 
 pub(crate) const LOCALE_KEY: &str = "fuyu-locale";
-const KEPT: [&str; 2] = [LOCALE_KEY, BackgroundSettings::KEY];
+pub(crate) const NOTICE_MUTES_KEY: &str = "fuyu-plugin-notice-mutes";
+const KEPT: [&str; 3] = [LOCALE_KEY, BackgroundSettings::KEY, NOTICE_MUTES_KEY];
 
 pub(crate) trait Stored: Default + Serialize + DeserializeOwned {
     const KEY: &'static str;
@@ -41,6 +42,11 @@ impl Settings {
 
     pub(crate) fn read<T: Stored>(&self) -> T {
         self.text(T::KEY).map(over_defaults).unwrap_or_default()
+    }
+
+    pub(crate) fn list(&self, key: &str) -> Vec<String> {
+        let items = self.text(key).and_then(|raw| serde_json::from_str::<Vec<Value>>(raw).ok()).unwrap_or_default();
+        items.iter().filter_map(Value::as_str).map(|item| item.trim().to_owned()).filter(|item| !item.is_empty()).collect()
     }
 
     pub(super) fn changed_from(&self, before: &Self) -> BTreeSet<&'static str> {

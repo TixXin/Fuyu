@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { ISLAND_REQUEST_EVENT, startHost } from "@fuyu/plugin-base/host";
+import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const SERVICES = import.meta.resolve("@fuyu/plugin-services");
@@ -17,18 +20,30 @@ export function apply(ctx) {
 }
 `;
 
+function fakeRust(push) {
+  const toHost = new PassThrough();
+  const fromHost = new PassThrough();
+  createInterface({ input: fromHost }).on("line", (line) => {
+    const { id, method, params } = JSON.parse(line);
+    if (id === undefined) return;
+    const answer = method === "reminders.push" ? push(params) : { error: { code: "no-method", message: method } };
+    toHost.write(`${JSON.stringify({ jsonrpc: "2.0", id, ...answer })}\n`);
+  });
+  return connect({ input: toHost, write: (text) => fromHost.write(text) });
+}
+
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();
 });
 
-async function openHost() {
+async function openHost(rpc) {
   const dir = mkdtempSync(join(tmpdir(), "reminders-host-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "caller.mjs"), CALLER);
   writeFileSync(join(dir, "plugins.yml"), "- id: reminder-caller\n  name: ./caller.mjs\n");
   globalThis.reminderCaller = null;
-  const host = await startHost({ dir, builtins: BUILTINS });
+  const host = await startHost({ dir, builtins: BUILTINS, ...(rpc ? { rpc } : {}) });
   cleanup.push(() => host.stop());
   await host.settle();
   return host;
@@ -76,4 +91,26 @@ test("the timer builtin provides reminders/v1 on the host and forwards reminders
     body: "Stretch for a minute",
     actions: ["snooze"],
   });
+});
+
+test("with the island closed the kernel shows the reminder and the island is not asked", async () => {
+  const asked = [];
+  let answer = { result: { route: "system", shown: true } };
+  const host = await openHost(fakeRust((params) => {
+    asked.push(params);
+    return answer;
+  }));
+  const published = [];
+  host.islandControl.attachWindows({ connected: () => ["island"], publish: (...event) => published.push(event) });
+  const reminder = { id: "r1", source: "demo.break", icon: "stand", title: "Stand up", snoozable: true };
+
+  assert.deepEqual(await globalThis.reminderCaller.push(reminder), { shown: true });
+  assert.deepEqual(asked, [{ pluginId: "reminder-caller", reminder }]);
+
+  answer = { result: { route: "system", shown: false } };
+  assert.deepEqual(await globalThis.reminderCaller.push(reminder), { shown: false });
+
+  answer = { error: { code: "rate-limited", message: "too many" } };
+  await assert.rejects(globalThis.reminderCaller.push(reminder), { code: "rate-limited" });
+  assert.deepEqual(published, []);
 });

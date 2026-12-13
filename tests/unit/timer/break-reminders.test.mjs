@@ -12,7 +12,7 @@ import {
   snoozedProgress,
   SNOOZE_MS,
 } from "../../../src/desktop/ui/features/timer/breakReminders.ts";
-import { withoutReminder, withReminder, withSource } from "../../../src/desktop/ui/features/timer/reminderQueue.ts";
+import { createReminderHandlers, queuedReminder } from "../../../src/desktop/ui/features/timer/reminderQueue.ts";
 
 const here = { idleSeconds: 3, locked: false };
 const on = { ...DEFAULT_BREAK_REMINDERS, enabled: true };
@@ -96,18 +96,30 @@ test("icons cycle through the whole set", () => {
   assert.equal(nextBreakIcon("bell"), "stand");
 });
 
-test("the reminder queue keeps order, replaces by id and syncs by source", () => {
-  const a = { id: "a", source: "break", icon: "eye", title: "A" };
-  const b = { id: "b", source: "todo", icon: "flag", title: "B" };
-  let queue = withReminder(withReminder([], a), b);
-  assert.deepEqual(queue.map((entry) => entry.id), ["a", "b"]);
-  assert.equal(withReminder(queue, { ...a }), queue);
-  queue = withReminder(queue, { ...a, title: "A2" });
-  assert.deepEqual(queue.map((entry) => entry.title), ["A2", "B"]);
-  assert.equal(withoutReminder(queue, "zzz"), queue);
-  assert.deepEqual(withoutReminder(queue, "a").map((entry) => entry.id), ["b"]);
-  assert.deepEqual(withSource(queue, "break", []).map((entry) => entry.id), ["b"]);
-  const c = { id: "c", source: "break", icon: "stand", title: "C" };
-  assert.deepEqual(withSource(queue, "break", [queue[0], c]).map((entry) => entry.id), ["a", "b", "c"]);
-  assert.equal(withSource(queue, "break", [queue[0]]), queue);
+test("the kernel learns what a reminder offers, never the functions behind it", () => {
+  const offered = queuedReminder({ id: "a", source: "break", icon: "eye", title: "A", onSnooze: () => undefined, onDismiss: () => undefined });
+  assert.deepEqual(offered, { id: "a", source: "break", icon: "eye", title: "A", completable: false, ownerSnoozes: true });
+  assert.equal(queuedReminder({ id: "b", source: "todos", icon: "flag", title: "B", onComplete: () => undefined }).completable, true);
+});
+
+test("an action runs its owner once, and a kept snooze can still be completed later", () => {
+  const ran = [];
+  const handlers = createReminderHandlers();
+  handlers.keep({ id: "a", source: "todos", icon: "bell", title: "A", onComplete: () => ran.push("complete") });
+  handlers.run("a", "snooze");
+  assert.equal(handlers.completes("a"), true);
+  handlers.run("a", "complete");
+  handlers.run("a", "complete");
+  assert.deepEqual(ran, ["complete"]);
+  assert.equal(handlers.completes("a"), false);
+});
+
+test("replacing a source forgets only its own dropped reminders", () => {
+  const ran = [];
+  const handlers = createReminderHandlers();
+  const entry = (id, source) => ({ id, source, icon: "bell", title: id, onDismiss: () => ran.push(id) });
+  for (const reminder of [entry("a", "break"), entry("b", "break"), entry("c", "todos")]) handlers.keep(reminder);
+  handlers.dropSource("break", [entry("b", "break")]);
+  for (const id of ["a", "b", "c"]) handlers.run(id, "dismiss");
+  assert.deepEqual(ran, ["b", "c"]);
 });

@@ -76,6 +76,17 @@ last_reviewed: 2026-12-13
 | 界面语言 | `kernel::locale()`，不另存一份 |
 | 发事件 | `kernel::send(Target::…, 名字, 数据)`，纯逻辑收 `&dyn EventSink`，测试里用 `RecordedEvents` |
 
+### 提醒出口怎么用（`E113.11.3` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| Rust 里发提醒 | `kernel::outlet::push(Reminder { … })`；一个来源的提醒整批换用 `replace_source`。岛在不在、暂停、全屏、游戏勿扰都不用自己判断 |
+| 内置插件在宿主里发提醒 | 照旧用 `reminders/v1` 的 `push` |
+| 放提示音 | 宿主里 `ctx.rust.call("sounds.play", { name })`，Rust 里 `platform::sound::play`。暂停提醒时 `sounds.play` 不响 |
+| 用户点了完成、稍后、跳过 | 现在由岛页面按提醒的 `id` 执行（事件 `island-reminder-action`）。把触发搬进内核的任务（`.4`–`.6`）同时在 `shell.rs` 的 `act` 里接上自己的处理，岛关着时「完成」才会真的勾掉待办 |
+
+待办现在会同时发岛上提醒和系统通知（`todo_notify`）；`E113.11.5` 搬的时候，岛关着只能留一条。
+
 功能开关（待办、日历等开没开）不在 `BackgroundSettings` 里，以插件开关为准。岛窗口的后台插槽有名单 `scripts/check/island-runner-allowlist.json`，搬走一个就删一条，新增会报错。
 
 ## 任务

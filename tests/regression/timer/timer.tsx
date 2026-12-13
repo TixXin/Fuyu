@@ -1,6 +1,5 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { createServiceProxy } from "@fuyu/plugin-base/client";
 import { timersV1 } from "@fuyu/plugin-services";
@@ -24,13 +23,15 @@ import { SCHEDULED_TODOS_STORAGE_KEY, TODO_DATE_STORAGE_KEY, TODO_PREFS_STORAGE_
 import type { ScheduledTodo, TodoItem } from "../../../src/desktop/ui/features/todos/types";
 import { useTodos } from "../../../src/desktop/ui/features/todos/useTodos";
 import { getLocalDateString } from "../../../src/desktop/ui/utils/date";
+import { mockReminders } from "../shared/mockReminders";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 localStorage.removeItem(BREAK_REMINDERS_KEY);
 localStorage.removeItem(TIMERS_KEY);
 localStorage.removeItem(TIMERS_MIGRATED_KEY);
 localStorage.removeItem(TIMER_RECENTS_KEY);
-mockIPC((command) => (command === "get_foreground_fullscreen" ? { active: false, onIslandMonitor: false } : null), { shouldMockEvents: true });
+const reminders = mockReminders();
+mockIPC((command, payload) => reminders.answer(command, payload), { shouldMockEvents: true });
 mockWindows("main");
 
 const hostState: { timers: readonly Timer[]; counter: number; alarm: number } = { timers: [], counter: 0, alarm: 0 };
@@ -246,16 +247,16 @@ async function checkBreakReminders() {
 
   const settled: string[] = [];
   await act(async () => {
-    pushIslandReminder({ id: "eyes", source: "test", icon: "eye", title: "护眼", detail: "看看远处", onSnooze: () => settled.push("snooze"), onDismiss: () => settled.push("skip") });
-    pushIslandReminder({ id: "todo", source: "test", icon: "flag", title: "交周报", snoozable: false });
+    await pushIslandReminder({ id: "eyes", source: "test", icon: "eye", title: "护眼", detail: "看看远处", onSnooze: () => settled.push("snooze"), onDismiss: () => settled.push("skip") });
+    await pushIslandReminder({ id: "todo", source: "test", icon: "flag", title: "交周报", snoozable: false });
   });
   const reminderBar = document.querySelector<HTMLElement>(".reminder-bar")!;
   check(text(".reminder-notice") === "护眼 · 看看远处 · 还有 1 条", `A due reminder shows on the island with the rest counted (${text(".reminder-notice")})`);
   check(!button("完成", reminderBar), "A break reminder does not offer complete");
-  await act(async () => { await emit("foreground-fullscreen-changed", { active: true, onIslandMonitor: true }); });
-  check(!document.querySelector(".reminder-notice"), "In full screen the reminder waits");
-  await act(async () => { await emit("foreground-fullscreen-changed", { active: false, onIslandMonitor: false }); });
-  check(text(".reminder-notice").startsWith("护眼"), "…and shows again after leaving full screen");
+  await act(async () => { await reminders.hold(true); });
+  check(!document.querySelector(".reminder-notice"), "While the kernel holds reminders back, for full screen or a pause, none shows");
+  await act(async () => { await reminders.hold(false); });
+  check(text(".reminder-notice").startsWith("护眼"), "…and it shows again once released");
   await click(button("5 分钟后再提醒", reminderBar));
   check(settled.join() === "snooze" && text(".reminder-notice") === "交周报", "Snooze hands the reminder back to its owner and shows the next one");
   check(!button("5 分钟后再提醒", reminderBar) && button("跳过", reminderBar), "A reminder that can't be snoozed only offers skip");

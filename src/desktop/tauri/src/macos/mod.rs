@@ -60,6 +60,7 @@ pub(crate) mod quit_event;
 pub(crate) mod screen_capture;
 pub(crate) mod screen_stream;
 pub(crate) mod session;
+pub(crate) mod sound;
 pub(crate) mod share;
 pub(crate) mod sibling_island;
 pub(crate) mod spaces;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { reportNoticePause } from "./api.ts";
 import { startPause, type NoticePause, type NoticePauseChoice } from "./noticePause.ts";
 import { loadNoticePause, NOTICE_PAUSE_KEY, saveNoticePause } from "./storage.ts";
 
@@ -24,6 +25,8 @@ export function useNoticePause() {
       window.removeEventListener("storage", follow);
     };
   }, []);
+
+  useEffect(() => reportNoticePause(pause), [pause]);
 
   const until = pause?.until ?? null;
   useEffect(() => {

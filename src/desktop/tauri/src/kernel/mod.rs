@@ -1,8 +1,11 @@
 mod background;
 pub(crate) mod events;
 mod locale;
+pub(crate) mod notice_pause;
+pub(crate) mod outlet;
+pub(crate) mod reminders;
 mod settings;
-mod shell;
+pub(crate) mod shell;
 
 use std::{
     collections::BTreeSet,
@@ -13,7 +16,7 @@ use serde_json::{json, Value};
 
 use events::{EventSink, Target};
 pub(crate) use locale::Locale;
-use settings::{Settings, LOCALE_KEY};
+use settings::{Settings, LOCALE_KEY, NOTICE_MUTES_KEY};
 pub(crate) use shell::init;
 
 pub(crate) const SETTINGS_CHANGED_EVENT: &str = "settings.changed";
@@ -51,6 +54,7 @@ impl Kernel {
                 kernel.set_locale(Locale::parse(locale));
             }
         });
+        kernel.on_settings(|_, _| outlet::refresh());
         kernel
     }
 
@@ -117,6 +121,10 @@ pub(crate) fn set_locale(value: &str) {
     }
 }
 
+pub(crate) fn plugin_notices_muted(plugin_id: &str) -> bool {
+    settings().list(NOTICE_MUTES_KEY).iter().any(|muted| muted == plugin_id)
+}
+
 pub(crate) fn settings_saved(text: &str) -> Option<Change> {
     KERNEL.get()?.replace_settings(Settings::parse(text))
 }
@@ -132,6 +140,19 @@ pub(crate) fn send(target: Target, name: &str, payload: Value) {
         kernel.sink.send(target, name, payload);
     }
 }
+
+macro_rules! tauri_commands {
+    ($next:ident [$($done:tt)*] $($rest:tt)*) => {
+        $next!([$($done)*
+            crate::kernel::shell::get_island_reminders,
+            crate::kernel::shell::push_island_reminder,
+            crate::kernel::shell::replace_island_reminders,
+            crate::kernel::shell::act_on_island_reminder,
+            crate::kernel::shell::set_notice_pause,
+        ] $($rest)*)
+    };
+}
+pub(crate) use tauri_commands;
 
 #[cfg(test)]
 mod tests;

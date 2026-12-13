@@ -1,11 +1,23 @@
-use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
+use std::sync::OnceLock;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use super::{
+    background::BackgroundSettings,
     events::{EventSink, Target},
+    notice_pause::{self, NoticePause},
+    outlet::{self, Desk, IslandReminders, World},
+    reminders::{Reminder, ReminderAction},
     settings::Settings,
-    Kernel, KERNEL,
+    Kernel, Locale, KERNEL,
 };
+use crate::{island::WINDOW_LABEL as ISLAND, plugin_kernel::notifications::{self, NotificationButton}};
+
+const REMINDERS_EVENT: &str = "island-reminders-changed";
+const REMINDER_ACTION_EVENT: &str = "island-reminder-action";
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
 
 struct AppEvents(AppHandle);
 
@@ -20,9 +32,106 @@ impl EventSink for AppEvents {
     }
 }
 
+pub(crate) fn island_open() -> bool {
+    APP.get().is_some_and(|app| app.get_webview_window(ISLAND).is_some())
+}
+
+fn world() -> World {
+    let covered = crate::system::fullscreen::get_foreground_fullscreen().active();
+    let front = crate::system::foreground_app::front_process();
+    let quiet = super::settings().read::<BackgroundSettings>().quiets(covered, front.as_deref());
+    World { island_open: island_open(), covered, quiet }
+}
+
+fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
+    let [complete, snooze, skip] = match locale {
+        Locale::Chinese => ["完成", "5 分钟后再提醒", "跳过"],
+        Locale::English => ["Complete", "Remind me in 5 minutes", "Skip"],
+    };
+    [("complete", complete, reminder.completable), ("snooze", snooze, reminder.snoozable), ("dismiss", skip, true)]
+        .into_iter()
+        .filter(|(_, _, offered)| *offered)
+        .map(|(id, title, _)| NotificationButton { id: id.to_owned(), title: title.to_owned() })
+        .collect()
+}
+
+struct Desktop;
+
+impl Desk for Desktop {
+    fn world(&self) -> World {
+        world()
+    }
+
+    fn publish(&self, view: &IslandReminders) {
+        super::send(Target::Window(ISLAND), REMINDERS_EVENT, json!(view));
+    }
+
+    fn show_toast(&self, reminder: &Reminder) {
+        let shown = notifications::show_reminder(&reminder.id, &reminder.title, reminder.detail.as_deref().unwrap_or_default(), buttons(reminder, super::locale()));
+        if let Err(error) = shown {
+            eprintln!("could not show a reminder as a system notification: {error}");
+        }
+    }
+
+    fn close_toast(&self, id: &str) {
+        notifications::close_reminder(id);
+    }
+}
+
+fn act(id: &str, action: ReminderAction) -> bool {
+    let acted = outlet::act(id, action);
+    if acted {
+        super::send(Target::Window(ISLAND), REMINDER_ACTION_EVENT, json!({ "id": id, "action": action }));
+    }
+    acted
+}
+
+pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
+    act(id, match action {
+        Some("complete") => ReminderAction::Complete,
+        Some("snooze") => ReminderAction::Snooze,
+        _ => ReminderAction::Dismiss,
+    });
+}
+
+#[tauri::command]
+pub async fn get_island_reminders(window: WebviewWindow) -> IslandReminders {
+    if window.label() == ISLAND {
+        outlet::view(world())
+    } else {
+        IslandReminders::default()
+    }
+}
+
+#[tauri::command]
+pub async fn push_island_reminder(reminder: Reminder) {
+    outlet::push(reminder);
+}
+
+#[tauri::command]
+pub async fn replace_island_reminders(source: String, reminders: Vec<Reminder>) {
+    outlet::replace_source(&source, reminders);
+}
+
+#[tauri::command]
+pub async fn act_on_island_reminder(id: String, action: ReminderAction) -> bool {
+    act(&id, action)
+}
+
+#[tauri::command]
+pub async fn set_notice_pause(app: AppHandle, pause: Option<NoticePause>) -> Result<(), String> {
+    if !outlet::set_pause(pause.clone()) {
+        return Ok(());
+    }
+    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+    notice_pause::save(&home, pause.as_ref())
+}
+
 pub(crate) fn init(app: &AppHandle) {
-    let settings = crate::home_dir::fuyu_home(app.path())
-        .ok()
+    let _ = APP.set(app.clone());
+    let home = crate::home_dir::fuyu_home(app.path()).ok();
+    let settings = home
+        .as_ref()
         .and_then(|home| std::fs::read_to_string(home.join(crate::settings_file::FILE_NAME)).ok())
         .map(|text| Settings::parse(&text))
         .unwrap_or_default();
@@ -41,4 +150,5 @@ pub(crate) fn init(app: &AppHandle) {
         }
     });
     let _ = KERNEL.set(kernel);
+    outlet::start(home.as_deref().and_then(notice_pause::load), Desktop);
 }

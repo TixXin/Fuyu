@@ -17,8 +17,12 @@ pub struct ForegroundFullscreen {
     on_island_monitor: bool,
 }
 
-#[cfg(windows)]
 impl ForegroundFullscreen {
+    pub(crate) fn active(&self) -> bool {
+        self.active
+    }
+
+    #[cfg(windows)]
     pub(crate) fn covers_island(&self) -> bool {
         self.active && self.on_island_monitor
     }
@@ -99,6 +103,7 @@ pub(crate) fn start(app: &AppHandle) {
             };
             if changed {
                 let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+                crate::kernel::outlet::refresh();
             }
             super::foreground_app::poll(&app);
             #[cfg(windows)]

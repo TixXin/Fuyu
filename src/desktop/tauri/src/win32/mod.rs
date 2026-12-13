@@ -53,6 +53,7 @@ pub(crate) mod registry;
 pub(crate) mod shell_registry;
 pub(crate) mod screen_capture;
 pub(crate) mod session;
+pub(crate) mod sound;
 pub(crate) mod session_end;
 pub(crate) mod share;
 pub(crate) mod shell_hook;

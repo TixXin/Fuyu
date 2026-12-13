@@ -66,6 +66,19 @@ pub(crate) struct BackgroundSettings {
     peripheral_low_battery_threshold: u32,
 }
 
+fn process_key(process: &str) -> String {
+    let lower = process.trim().to_lowercase();
+    lower.strip_suffix(".exe").map(str::to_owned).unwrap_or(lower)
+}
+
+impl BackgroundSettings {
+    pub(crate) fn quiets(&self, full_screen: bool, process: Option<&str>) -> bool {
+        let front = process.map(process_key).filter(|key| !key.is_empty());
+        let listed = front.and_then(|front| self.game_mode_apps.iter().find(|app| process_key(&app.process) == front));
+        (full_screen && self.game_do_not_disturb) || listed.is_some_and(|app| app.action != GameModeAction::Tuck)
+    }
+}
+
 impl Stored for BackgroundSettings {
     const KEY: &'static str = "fuyu-settings";
 }

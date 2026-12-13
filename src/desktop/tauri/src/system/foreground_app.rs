@@ -163,6 +163,7 @@ pub(crate) fn poll(app: &AppHandle) {
             };
             if changed {
                 let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
+                crate::kernel::outlet::refresh();
             }
             return;
         }
@@ -204,7 +205,12 @@ pub(crate) fn poll(app: &AppHandle) {
     };
     if changed {
         let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, current);
+        crate::kernel::outlet::refresh();
     }
+}
+
+pub(crate) fn front_process() -> Option<String> {
+    TRACKER.lock().unwrap_or_else(|poison| poison.into_inner()).current.as_ref().map(|app| app.process.clone())
 }
 
 #[tauri::command]

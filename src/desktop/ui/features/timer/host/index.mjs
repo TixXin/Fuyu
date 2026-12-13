@@ -118,10 +118,15 @@ export function apply(ctx) {
     push: async (params, caller) => {
       const reminder = readReminder(params);
       if (!reminder) throw timersError("bad-params", "reminders/v1 push needs an id, a source, a known icon and a title");
-      const island = islandOf(ctx);
-      if (!island) return { shown: false };
       const source = reminder.source.trim();
       const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : source || name;
+      const pushed = await ctx.rust.call("reminders.push", { pluginId, reminder }).catch((error) => {
+        if (error?.code === "rate-limited") throw timersError("rate-limited", error.message);
+        return null;
+      });
+      if (pushed?.route === "system") return { shown: pushed.shown };
+      const island = islandOf(ctx);
+      if (!island) return { shown: false };
       const shown = await island.notify({
         source: source || pluginId,
         pluginId,

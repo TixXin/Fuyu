@@ -6,10 +6,10 @@ import { OWNER } from "./owner.ts";
 
 if (new URLSearchParams(window.location.search).get("window") === null) {
   windowServices.provide(remindersV1, {
-    push: (params) => {
+    push: async (params) => {
       const reminder = readIslandReminder(params);
       if (!reminder) throw Object.assign(new Error("a reminder needs an id, a source, a known icon and a title"), { code: "bad-params" });
-      pushIslandReminder(reminder);
+      await pushIslandReminder(reminder);
       return { shown: true };
     },
   }, { owner: OWNER });

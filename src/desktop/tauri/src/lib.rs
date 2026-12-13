@@ -433,6 +433,7 @@ pub fn run() {
             shell_integration;
             plugin_try_window;
             settings_file;
+            kernel;
             profile;
             side_dock;
             sync;
@@ -461,6 +462,7 @@ pub fn run() {
         .build(context)
         .map(|app| {
             app.run(|_app, event| match event {
+                tauri::RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == island::WINDOW_LABEL => kernel::outlet::refresh(),
                 tauri::RunEvent::Exit => {
                     startup_trace::shutdown();
                     plugin_kernel::shutdown();

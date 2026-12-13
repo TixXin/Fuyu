@@ -98,3 +98,32 @@ fn a_builtin_plugin_reads_the_same_settings_through_the_host_service() {
     let serve = plugin_base::Serve::registered().unwrap();
     assert!(serve.names().contains(&"settings.background"));
 }
+
+#[test]
+fn games_on_the_list_and_full_screen_with_do_not_disturb_are_quiet() {
+    let settings = |dnd: bool| -> BackgroundSettings {
+        let stored = json!({
+            "gameDoNotDisturb": dnd,
+            "gameModeApps": [
+                { "process": "Game.exe", "name": "Game", "action": "quiet" },
+                { "process": "player", "name": "Player", "action": "tuck" },
+            ],
+        });
+        file(json!({ "fuyu-settings": stored.to_string() })).read()
+    };
+    assert!(settings(true).quiets(true, None));
+    assert!(!settings(false).quiets(true, None));
+    assert!(!settings(true).quiets(false, None));
+    assert!(settings(false).quiets(false, Some("game")));
+    assert!(settings(false).quiets(false, Some(" GAME.EXE ")));
+    assert!(!settings(false).quiets(false, Some("player.exe")));
+    assert!(!settings(false).quiets(false, Some("")));
+}
+
+#[test]
+fn muted_plugins_are_read_from_the_settings_file() {
+    let muted = |raw: &str| file(json!({ "fuyu-plugin-notice-mutes": raw })).list(super::NOTICE_MUTES_KEY);
+    assert_eq!(muted(r#"["one"," two ",3,""]"#), ["one", "two"]);
+    assert!(muted("not json").is_empty());
+    assert!(file(json!({})).list(super::NOTICE_MUTES_KEY).is_empty());
+}
