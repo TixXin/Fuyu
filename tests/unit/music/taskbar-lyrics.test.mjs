@@ -79,11 +79,11 @@ test("clicking taskbar lyrics opens the music page and requests island click foc
       if (spec === "../useAudioLevel") return { useAudioLevel: noop };
       if (spec === "../useCoverColor") return { useCoverColor: () => null, coverAccentVariables: () => ({}) };
       if (spec === "../usePublishTrackArt") return { usePublishTrackArt: noop };
-      if (spec === "../taskbar/useTaskbarLyricsFeed") {
+      if (spec === "../taskbar/useTaskbarLyricsLink") {
         return {
-          taskbarLyricsWanted: () => true,
-          useTaskbarLyricsFeed: ({ openMusic }) => {
+          useTaskbarLyricsLink: (_settings, openMusic, alignPosition) => {
             openMusicHandler = openMusic;
+            return alignPosition;
           },
         };
       }

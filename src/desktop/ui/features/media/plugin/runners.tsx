@@ -11,7 +11,7 @@ import { coverAccentVariables, useCoverColor } from "../useCoverColor";
 import { useIslandLyrics } from "../useIslandLyrics";
 import { useMediaState } from "../useMediaState";
 import { usePublishTrackArt } from "../usePublishTrackArt";
-import { taskbarLyricsWanted, useTaskbarLyricsFeed } from "../taskbar/useTaskbarLyricsFeed";
+import { useTaskbarLyricsLink } from "../taskbar/useTaskbarLyricsLink";
 import { demoMediaState } from "./demo";
 import { mediaIsland, useLyricWidgetsShown, type LyricsViewPatch } from "./islandState";
 import { lyricLineContribution } from "./lyricLine";
@@ -43,7 +43,7 @@ function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, 
   const media = useMemo(() => (demoState && live.mediaState.playbackStatus !== "playing" ? { ...live, mediaState: demoState } : live), [demoState, live]);
   const { mediaState, runMediaCommand } = media;
   const lyricWidgets = useLyricWidgetsShown();
-  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets || taskbarLyricsWanted(settings) });
+  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets });
   const waveformVisible = !isTucked && (barMode === "collapsed" || (page === "music" && !lyrics.lines));
   useAudioLevel(
     live.applyAudioLevel,
@@ -58,11 +58,11 @@ function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, 
   const sideLyric = settings.sideHeightMode !== "content" && Boolean(lyricLine?.text);
   const centerLyric = settings.lyricsIslandCenter;
   usePublishTrackArt(live.mediaState, settings.musicEnabled);
-  useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic: () => (openExternalPage ?? openIslandPage)("music") });
+  const alignPosition = useTaskbarLyricsLink(settings, () => (openExternalPage ?? openIslandPage)("music"), media.alignPosition);
   const onLyricsViewChange = useCallback((patch: LyricsViewPatch) => {
     setSettings?.((current) => ({ ...current, ...patch }));
   }, [setSettings]);
-  mediaIsland.useProvide(useMemo(() => ({ media, lyrics, lyricLine, centerLyric, sideCover, sideLyric, onLyricsViewChange }), [media, lyrics, lyricLine, centerLyric, sideCover, sideLyric, onLyricsViewChange]));
+  mediaIsland.useProvide(useMemo(() => ({ media: { ...media, alignPosition }, lyrics, lyricLine, centerLyric, sideCover, sideLyric, onLyricsViewChange }), [media, alignPosition, lyrics, lyricLine, centerLyric, sideCover, sideLyric, onLyricsViewChange]));
   useIslandAction("media.previous", () => void runMediaCommand("media_previous"));
   useIslandAction("media.play-pause", () => void runMediaCommand("media_play_pause"));
   useIslandAction("media.next", () => void runMediaCommand("media_next"));

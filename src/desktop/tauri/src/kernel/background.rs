@@ -65,6 +65,8 @@ pub(crate) struct BackgroundSettings {
     game_mode_apps: Vec<GameModeApp>,
     peripheral_low_battery_alert: bool,
     peripheral_low_battery_threshold: u32,
+    music_enabled: bool,
+    lyrics_taskbar: bool,
 }
 
 fn process_key(process: &str) -> String {
@@ -73,6 +75,10 @@ fn process_key(process: &str) -> String {
 }
 
 impl BackgroundSettings {
+    pub(crate) fn wants_taskbar_lyrics(&self) -> bool {
+        self.music_enabled && self.lyrics_taskbar
+    }
+
     pub(crate) fn quiets(&self, full_screen: bool, process: Option<&str>) -> bool {
         let front = process.map(process_key).filter(|key| !key.is_empty());
         let listed = front.and_then(|front| self.game_mode_apps.iter().find(|app| process_key(&app.process) == front));
@@ -110,6 +116,8 @@ impl Default for BackgroundSettings {
             game_mode_apps: Vec::new(),
             peripheral_low_battery_alert: true,
             peripheral_low_battery_threshold: 20,
+            music_enabled: true,
+            lyrics_taskbar: false,
         }
     }
 }

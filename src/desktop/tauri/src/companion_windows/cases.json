@@ -1,0 +1,99 @@
+{
+  "sideDocks": [
+    {
+      "name": "nothing saved keeps both docks closed",
+      "raw": null,
+      "islandSide": null,
+      "expect": {
+        "left": { "enabled": false, "width": 23, "height": 108, "along": 0.5 },
+        "right": { "enabled": false, "width": 23, "height": 108, "along": 0.5 },
+        "hideInFullscreen": true
+      }
+    },
+    {
+      "name": "a saved file without the version is ignored",
+      "raw": { "left": { "enabled": true }, "right": { "enabled": true } },
+      "islandSide": null,
+      "expect": {
+        "left": { "enabled": false, "width": 23, "height": 108, "along": 0.5 },
+        "right": { "enabled": false, "width": 23, "height": 108, "along": 0.5 },
+        "hideInFullscreen": true
+      }
+    },
+    {
+      "name": "a pinned dock opens at the drawer size with the quick strip",
+      "raw": { "version": 1, "left": { "enabled": true, "pinned": true, "along": 0.3 }, "right": { "enabled": true } },
+      "islandSide": null,
+      "expect": {
+        "left": { "enabled": true, "width": 470, "height": 560, "along": 0.3 },
+        "right": { "enabled": true, "width": 23, "height": 108, "along": 0.5 },
+        "hideInFullscreen": true
+      }
+    },
+    {
+      "name": "the side the island is docked to stays closed",
+      "raw": { "version": 1, "left": { "enabled": true }, "right": { "enabled": true }, "hideInFullscreen": false },
+      "islandSide": "left",
+      "expect": {
+        "left": { "enabled": false, "width": 23, "height": 108, "along": 0.5 },
+        "right": { "enabled": true, "width": 23, "height": 108, "along": 0.5 },
+        "hideInFullscreen": false
+      }
+    },
+    {
+      "name": "compact icon strip, two stages and out of range numbers",
+      "raw": {
+        "version": 1,
+        "stages": 2,
+        "density": "compact",
+        "stripStyle": "icon",
+        "drawerWidth": 999,
+        "drawerHeight": 10,
+        "handleWidth": 6.6,
+        "handleHeight": "tall",
+        "gap": 40,
+        "left": { "enabled": true, "pinned": true, "along": 9 },
+        "right": { "enabled": "yes", "along": -1 }
+      },
+      "islandSide": null,
+      "expect": {
+        "left": { "enabled": true, "width": 538, "height": 420, "along": 0.86 },
+        "right": { "enabled": false, "width": 21, "height": 108, "along": 0.14 },
+        "hideInFullscreen": true
+      }
+    },
+    {
+      "name": "three stages with a compact icon strip add its width and the gap",
+      "raw": { "version": 1, "density": "compact", "stripStyle": "icon", "gap": 0, "left": { "enabled": true, "pinned": true } },
+      "islandSide": "right",
+      "expect": {
+        "left": { "enabled": true, "width": 444, "height": 560, "along": 0.5 },
+        "right": { "enabled": false, "width": 23, "height": 108, "along": 0.5 },
+        "hideInFullscreen": true
+      }
+    }
+  ],
+  "desktopWidgets": [
+    { "name": "nothing saved stays closed", "raw": null, "expect": { "open": false, "monitorKey": null, "monitorKeys": [""] } },
+    { "name": "switched on without a widget list opens the starter widgets", "raw": { "enabled": true }, "expect": { "open": true, "monitorKey": null, "monitorKeys": [""] } },
+    { "name": "switched on with an empty list stays closed", "raw": { "enabled": true, "monitorKey": " A ", "widgets": [] }, "expect": { "open": false, "monitorKey": "A", "monitorKeys": ["A"] } },
+    {
+      "name": "each display asked for by a widget is listed once",
+      "raw": {
+        "enabled": true,
+        "monitorKey": "main",
+        "widgets": [
+          { "id": "todos" },
+          { "id": "clock", "monitorKey": "left" },
+          { "id": "weather", "monitorKey": "left" },
+          { "id": "todos", "monitorKey": "ignored" },
+          { "id": "  " },
+          { "monitorKey": "nameless" },
+          7
+        ]
+      },
+      "expect": { "open": true, "monitorKey": "main", "monitorKeys": ["main", "left"] }
+    },
+    { "name": "switched off keeps the list but stays closed", "raw": { "enabled": false, "widgets": [{ "id": "todos" }] }, "expect": { "open": false, "monitorKey": null, "monitorKeys": [""] } }
+  ]
+}

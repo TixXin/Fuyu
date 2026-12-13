@@ -9,6 +9,7 @@ mod caps_lock;
 mod cc_connect;
 mod claude_usage;
 mod clipboard_history;
+mod companion_windows;
 mod custom_fonts;
 #[cfg_attr(not(windows), path = "coexist/unsupported.rs")]
 mod coexist;
@@ -471,6 +472,7 @@ pub fn run() {
             app.run(|_app, event| match event {
                 tauri::RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == island::WINDOW_LABEL => {
                     kernel::outlet::refresh();
+                    companion_windows::refresh();
                     system_levels::sync_native_osd();
                 }
                 tauri::RunEvent::Exit => {
@@ -566,6 +568,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         agent_status::init();
         agent_status::start_background(app);
         device_events::init(app);
+        companion_windows::init(app);
         system::update_background::init(app);
     });
 }

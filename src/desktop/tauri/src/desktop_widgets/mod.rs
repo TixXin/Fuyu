@@ -52,6 +52,15 @@ pub async fn set_desktop_widgets_enabled(
     imp::set_enabled(app, enabled, monitor_key, monitor_keys)
 }
 
+pub(crate) fn set_enabled(
+    app: AppHandle,
+    enabled: bool,
+    monitor_key: Option<String>,
+    monitor_keys: Option<Vec<String>>,
+) -> Result<(), UserError> {
+    imp::set_enabled(app, enabled, monitor_key, monitor_keys).map(drop)
+}
+
 #[tauri::command]
 pub async fn get_desktop_widgets_status(app: AppHandle) -> DesktopWidgetsStatus {
     imp::status(&app)

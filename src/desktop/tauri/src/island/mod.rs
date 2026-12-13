@@ -635,6 +635,15 @@ pub fn get_island_edge() -> Option<state::Edge> {
     edge::attached()
 }
 
+pub(crate) fn docked_side() -> Option<crate::side_dock::geometry::SideDockEdge> {
+    use crate::side_dock::geometry::SideDockEdge;
+    match edge::attached()? {
+        state::Edge::Left => Some(SideDockEdge::Left),
+        state::Edge::Right => Some(SideDockEdge::Right),
+        state::Edge::Top | state::Edge::Bottom => None,
+    }
+}
+
 #[tauri::command]
 pub fn get_island_taskbar() -> taskbar::IslandTaskbar {
     taskbar::reported()

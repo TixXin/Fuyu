@@ -52,7 +52,6 @@ import { useIslandLayerNotice } from "./useIslandLayerNotice";
 import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
 import { useIslandSide } from "./useIslandSide";
-import { useSideDocksSync } from "../side-dock/useSideDocksSync";
 import { sideColumnTarget } from "./sideColumn";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
@@ -148,7 +147,6 @@ export function IslandApp() {
   const notchWingNeed = useNotchWingNeed();
   const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, Math.max(settings.notchWingMax, notchWingNeed ?? 0)), barStays && mode === "expanded");
   useIslandTucking({ settings, navigation });
-  useSideDocksSync(side, game.quiet);
 
   const { features, openEnabledPage } = useIslandFeatures({
     settings,

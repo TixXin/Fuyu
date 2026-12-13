@@ -208,6 +208,7 @@ pub(crate) fn init(app: &AppHandle) {
             eprintln!("failed to show the new language: {error}");
         }
     });
+    kernel.on_settings(|_, _| crate::companion_windows::refresh());
     let _ = KERNEL.set(kernel);
     outlet::start(home.as_deref().and_then(notice_pause::load), Desktop);
 }

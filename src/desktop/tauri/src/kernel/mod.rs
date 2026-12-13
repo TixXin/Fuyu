@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 use events::{EventSink, Target};
 pub(crate) use locale::Locale;
+pub(crate) use settings::{DESKTOP_WIDGETS_KEY, SIDE_DOCKS_KEY};
 use settings::{Settings, LOCALE_KEY, NOTICE_MUTES_KEY};
 pub(crate) use shell::init;
 
@@ -132,6 +133,10 @@ pub(crate) fn set_locale(value: &str) {
     if let Some(kernel) = KERNEL.get() {
         kernel.set_locale(Locale::parse(value));
     }
+}
+
+pub(crate) fn taskbar_lyrics_on() -> bool {
+    settings().read::<background::BackgroundSettings>().wants_taskbar_lyrics()
 }
 
 pub(crate) fn plugin_notices_muted(plugin_id: &str) -> bool {

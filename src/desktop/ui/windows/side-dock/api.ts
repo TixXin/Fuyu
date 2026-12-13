@@ -31,17 +31,6 @@ export type SideDockGeometryShape = {
   gap: number;
 };
 
-export async function syncSideDock(
-  edge: SideDockEdge,
-  enabled: boolean,
-  width: number,
-  height: number,
-  along: number,
-): Promise<void> {
-  if (!isTauri()) return;
-  await invoke("sync_side_dock", { edge, enabled, width, height, along });
-}
-
 export async function setSideDockGeometry(
   edge: SideDockEdge,
   width: number,
@@ -64,11 +53,6 @@ export async function setSideDockGeometry(
         }
       : {}),
   });
-}
-
-export async function setSideDockVisible(edge: SideDockEdge, visible: boolean): Promise<void> {
-  if (!isTauri()) return;
-  await invoke("set_side_dock_visible", { edge, visible });
 }
 
 export async function requestSideDockPage(edge: SideDockEdge, page: string): Promise<void> {

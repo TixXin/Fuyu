@@ -6,6 +6,8 @@ use serde_json::{Map, Value};
 use super::background::BackgroundSettings;
 
 pub(crate) const LOCALE_KEY: &str = "fuyu-locale";
+pub(crate) const SIDE_DOCKS_KEY: &str = "fuyu-side-docks";
+pub(crate) const DESKTOP_WIDGETS_KEY: &str = "fuyu-desktop-widgets";
 pub(crate) const NOTICE_MUTES_KEY: &str = "fuyu-plugin-notice-mutes";
 pub(crate) const CALENDAR_PREFS_KEY: &str = "fuyu-calendar-prefs";
 pub(crate) const CALENDAR_EVE_KEY: &str = "fuyu-calendar-eve-reminded";
@@ -32,6 +34,8 @@ const KEPT: &[&str] = &[
     AGENT_SOUNDS_KEY,
     AGENT_PUSH_KEY,
     OFFICIAL_RESET_FEED_KEY,
+    SIDE_DOCKS_KEY,
+    DESKTOP_WIDGETS_KEY,
     crate::timer::BREAK_REMINDERS_KEY,
     crate::system::update_background::UPDATE_PREFERENCES_KEY,
     crate::system::update_background::UPDATE_CHANNEL_KEY,

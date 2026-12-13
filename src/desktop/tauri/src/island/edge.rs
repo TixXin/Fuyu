@@ -21,6 +21,7 @@ pub(crate) fn set_attached(window: &WebviewWindow, edge: Option<Edge>) {
         return;
     }
     super::glass::refresh_glass(window);
+    crate::companion_windows::refresh();
     let _ = window.emit(EDGE_CHANGED_EVENT, edge);
     let is_top = edge == Some(Edge::Top);
     if (previous == Some(Edge::Top)) != is_top {

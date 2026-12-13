@@ -1,6 +1,6 @@
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
-use crate::{taskbar_host, user_error::UserError, win32::{taskbar_shell, window}};
+use crate::{taskbar_host, win32::{taskbar_shell, window}};
 
 pub(crate) const WINDOW_LABEL: &str = "taskbar-lyrics";
 
@@ -24,10 +24,9 @@ fn create(app: &AppHandle) -> Result<WebviewWindow, String> {
         .map_err(|error| format!("Could not create the taskbar lyrics window: {error}"))
 }
 
-#[tauri::command]
-pub async fn set_taskbar_lyrics(app: AppHandle, open: bool) -> Result<(), UserError> {
+pub(crate) fn set_open(app: &AppHandle, open: bool) -> Result<(), String> {
     if open && taskbar_host::supported() {
-        create(&app)?;
+        create(app)?;
     } else if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         taskbar_host::undock(&window);
         let _ = window.destroy();
@@ -53,7 +52,6 @@ pub async fn show_taskbar_lyrics(window: WebviewWindow, shown: bool) {
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
-            crate::taskbar_lyrics::set_taskbar_lyrics,
             crate::taskbar_lyrics::show_taskbar_lyrics,
         ] $($rest)*)
     };

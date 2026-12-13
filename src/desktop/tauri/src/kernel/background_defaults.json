@@ -20,5 +20,7 @@
   "messageNotice": "banner",
   "gameModeApps": [],
   "peripheralLowBatteryAlert": true,
-  "peripheralLowBatteryThreshold": 20
+  "peripheralLowBatteryThreshold": 20,
+  "musicEnabled": true,
+  "lyricsTaskbar": false
 }
