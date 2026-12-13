@@ -119,6 +119,8 @@ FCM v1 只发数据消息，不带 `notification` 块（带了系统会自己弹
 
 本机测试：iOS 通知扩展的解密和 JS 端用同一组向量核对（`node scripts/mobile/push-swift-check.mjs`，要 Mac）；安卓调试包里有一个只有 `adb` 能调的广播接收器 `expo.modules.fuyupush.TestPushReceiver`，参数 `fuyu`（信封）和 `keys`（`{"deviceId":…,"desktops":[{"id":…,"key":…}]}`）都是 base64，走和 FCM 一样的解密与弹通知路径。
 
+`xcrun simctl push` 在模拟器上**不会调起通知扩展**，只能看到固定文案，别拿它判断解密好坏。要在模拟器上验扩展本身，把 `targets/notify/` 的三个 `.swift` 和一个调 `didReceive` 的 `main.swift` 编成模拟器命令行程序，用 `-sectcreate __TEXT` 带上 `__info_plist`（`FuyuKeychainGroup`）和 `__entitlements`（共享钥匙串组），`xcrun simctl spawn` 运行，它读到的就是 App 写进共享组的配对数据。锁屏上看到解密内容要走真的 APNs。另外 App 在前台时通知交给 JS 处理，没设 `setNotificationHandler` 就不显示。
+
 ## 电脑端怎么发
 
 ```js
