@@ -14,7 +14,7 @@ import {
   type PushKind,
   type PushRegistration,
 } from "../../../../../packages/mobile-client/src/index.mjs";
-import { relayActive, type BridgeConfig } from "./model.ts";
+import { pushGatewayOf, relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { activeRegistration, type RegisterParams } from "./pushRecord.ts";
 import { createPushQueue, type Schedule } from "./pushQueue.ts";
 import { approvalNotice, closedNotice, sessionNotice, type Notice } from "./pushText.ts";
@@ -52,7 +52,7 @@ function failure(code: string, message: string): Error {
 function sameHost(gatewayUrl: string, config: BridgeConfig): boolean {
   if (!relayActive(config)) return false;
   try {
-    return new URL(gatewayUrl).host === new URL(config.relayUrl).host;
+    return new URL(gatewayUrl).host === new URL(relayUrlOf(config)).host;
   } catch {
     return false;
   }
@@ -81,7 +81,7 @@ export function createPushNotifier(options: NotifierOptions) {
   let backfillAgain = false;
 
   const newId = () => toBase64Url(randomBytes(12));
-  const url = () => options.config().pushGatewayUrl;
+  const url = () => pushGatewayOf(options.config());
   const devices = () => options.gateway()?.listDevices() ?? [];
 
   const queue = createPushQueue({
@@ -92,7 +92,7 @@ export function createPushNotifier(options: NotifierOptions) {
 
   function clientFor(gatewayUrl: string) {
     const config = options.config();
-    return createPushGatewayClient({ url: gatewayUrl, accessCode: sameHost(gatewayUrl, config) ? options.accessCode() : null, fetchImpl: options.fetchImpl, now });
+    return createPushGatewayClient({ url: gatewayUrl, accessCode: config.relayMode !== "hosted" && sameHost(gatewayUrl, config) ? options.accessCode() : null, fetchImpl: options.fetchImpl, now });
   }
 
   function cached(key: string, make: () => Promise<Uint8Array>): Promise<Uint8Array> {

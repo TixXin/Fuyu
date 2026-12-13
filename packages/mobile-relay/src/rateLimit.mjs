@@ -60,6 +60,9 @@ export class RateLimiter {
     this.peerBytes = new SlidingWindowStore(config.rateLimitWindowMs);
     this.roomBytes = new SlidingWindowStore(config.rateLimitWindowMs);
     this.ipConnections = new Map();
+    this.deviceConnections = new Map();
+    this.deviceFrames = new SlidingWindowStore(config.rateLimitWindowMs);
+    this.deviceBytes = new SlidingWindowStore(config.rateLimitWindowMs);
 
     this._sweepTimer = setInterval(() => this.sweep(), Math.min(config.rateLimitWindowMs, 60_000));
     this._sweepTimer.unref();
@@ -91,19 +94,46 @@ export class RateLimiter {
     }
   }
 
-  consumeFrame(peerKey, roomKey, byteLength, overrides = {}) {
+  acquireDevice(deviceId) {
+    const cap = this.config.maxConnectionsPerDevice;
+    const count = this.deviceConnections.get(deviceId) ?? 0;
+    if (cap > 0 && count >= cap) {
+      return false;
+    }
+    this.deviceConnections.set(deviceId, count + 1);
+    return true;
+  }
+
+  releaseDevice(deviceId) {
+    const count = this.deviceConnections.get(deviceId) ?? 0;
+    if (count <= 1) {
+      this.deviceConnections.delete(deviceId);
+    } else {
+      this.deviceConnections.set(deviceId, count - 1);
+    }
+  }
+
+  consumeFrame(peerKey, roomKey, byteLength, overrides = {}, deviceKey = null) {
     const maxFrames = overrides.maxFramesPerWindow ?? this.config.maxFramesPerWindow;
     const maxBytes = overrides.maxBytesPerWindow ?? this.config.maxBytesPerWindow;
     const now = Date.now();
 
     if (!this.peerFrames.consume(peerKey, 1, maxFrames, now)) {
-      return { allowed: false, reason: 'frame rate limit exceeded' };
+      return { allowed: false, reason: 'frame rate limit exceeded', metric: 'frame_rate' };
     }
     if (!this.peerBytes.consume(peerKey, byteLength, maxBytes, now)) {
-      return { allowed: false, reason: 'bandwidth limit exceeded' };
+      return { allowed: false, reason: 'bandwidth limit exceeded', metric: 'bandwidth' };
+    }
+    if (deviceKey && this.config.official) {
+      if (!this.deviceFrames.consume(deviceKey, 1, maxFrames * 2, now)) {
+        return { allowed: false, reason: 'frame rate limit exceeded', metric: 'frame_rate' };
+      }
+      if (!this.deviceBytes.consume(deviceKey, byteLength, maxBytes * 2, now)) {
+        return { allowed: false, reason: 'bandwidth limit exceeded', metric: 'bandwidth' };
+      }
     }
     if (!this.roomBytes.consume(roomKey, byteLength, maxBytes * 2, now)) {
-      return { allowed: false, reason: 'room bandwidth limit exceeded' };
+      return { allowed: false, reason: 'room bandwidth limit exceeded', metric: 'room_bandwidth' };
     }
     return { allowed: true };
   }
@@ -124,6 +154,8 @@ export class RateLimiter {
     this.peerFrames.sweep(now);
     this.peerBytes.sweep(now);
     this.roomBytes.sweep(now);
+    this.deviceFrames.sweep(now);
+    this.deviceBytes.sweep(now);
   }
 
   destroy() {
@@ -134,5 +166,8 @@ export class RateLimiter {
     this.peerBytes.clear();
     this.roomBytes.clear();
     this.ipConnections.clear();
+    this.deviceConnections.clear();
+    this.deviceFrames.clear();
+    this.deviceBytes.clear();
   }
 }

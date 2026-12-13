@@ -18,7 +18,6 @@ export function LinkModeCard({ showHosted = SHOW_HOSTED_RELAY_OPTION }: { showHo
   const settings = useConnection().linkSettings;
 
   const choose = (mode: LinkModeOption) => {
-    if (mode === "hosted") return;
     if (mode === "selfHost") {
       router.push("/self-host");
       return;
@@ -30,7 +29,6 @@ export function LinkModeCard({ showHosted = SHOW_HOSTED_RELAY_OPTION }: { showHo
     key: mode,
     title: t(META[mode].title),
     hint: mode === "selfHost" && settings.relayUrl ? settings.relayUrl : t(META[mode].hint),
-    disabled: mode === "hosted",
     more: mode === "selfHost",
   }));
   return <ChoiceCard<LinkModeOption> choices={choices} value={settings.mode} onChoose={choose} />;

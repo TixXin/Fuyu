@@ -195,6 +195,7 @@ export declare function judgePush(payload: PushPayload, options?: { now?: number
 export declare function rememberPush(seen: readonly (PushSeen | string)[], id: string, now?: number): PushSeen[];
 
 export * from "./pushWake.mjs";
+export * from "./hostedRelay.mjs";
 
 export declare const DIRECT_TIMEOUT_MS: number;
 export declare const OVERALL_TIMEOUT_MS: number;

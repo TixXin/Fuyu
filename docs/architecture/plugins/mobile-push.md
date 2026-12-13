@@ -219,3 +219,11 @@ const envelope = await sealPush({ key, desktopId: identity.id, deviceId: device.
 ### 对上文格式的审查
 
 格式本身没有发现随机数重用或密钥没按用途派生的问题：每条推送新取 12 字节随机数，`K` 有独立的 `info`，AAD 绑了电脑 id 和手机 id。有一处防重放的缺口，已在手机端 E113.19.7 修掉：原来「见过」只记最近 64 个编号，一条推送被截下后，等它后面又来了 64 条再发一遍就会被当成新的。现在手机把编号连同收到的时间记满整个 24 小时窗口，按时间清理，上限 512 条（`packages/mobile-client/src/push.mjs`、iOS 扩展 `PushStore.swift`、安卓 `PushStore.kt` 三处一致）。网关这边本来就挡住了重复的唤醒请求（随机数 + 5 分钟），所以这条缺口只对攻破网关或苹果、谷歌链路的人有用。
+
+## 官方托管的补充（E113.19.9）
+
+官方网关和自托管是同一份代码，`FUYU_RELAY_MODE=official` 只换默认限额，细节、依据和压测数字见 [packages/mobile-relay/OFFICIAL.md](../../../packages/mobile-relay/OFFICIAL.md)。和威胁模型有关的三处变化：
+
+- 作废名单可以落盘（`FUYU_PUSH_REVOKED_FILE`），只存凭据随机编号和过期时间，不含令牌、房间或内容，所以重启后「已取消配对 / 令牌失效」的凭据仍然无效。防重放的随机数表仍只在内存里，重启后 5 分钟内重放旧唤醒最多让手机多收一条固定文案提醒。
+- `FUYU_PUSH_GRANT_SECRET` 可以带上一把或两把旧口令（`FUYU_PUSH_GRANT_SECRET_PREVIOUS`），新登记用新口令封，旧凭据继续能开，直到过期，轮换时手机不会同时掉登记。
+- 官方模式多一道「每台手机每天」的推送上限（默认 300），防止拿到一张凭据的人刷屏。

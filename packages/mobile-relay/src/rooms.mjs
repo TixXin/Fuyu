@@ -5,6 +5,7 @@ export class RoomRegistry {
     this.config = config;
     this.rateLimiter = rateLimiter;
     this.rooms = new Map();
+    this.activity = new Map();
   }
 
   get size() {
@@ -78,6 +79,7 @@ export class RoomRegistry {
     peer.joined = true;
     peer.joining = false;
     room.set(join.deviceId, peer);
+    this.activity.set(join.roomId, Date.now());
 
     return { ok: true, existingPeers };
   }
@@ -104,6 +106,7 @@ export class RoomRegistry {
 
     if (room.size === 0) {
       this.rooms.delete(peer.roomId);
+      this.activity.delete(peer.roomId);
       this.rateLimiter.clearRoom(peer.roomId);
     }
   }
@@ -114,6 +117,7 @@ export class RoomRegistry {
       return;
     }
 
+    this.activity.set(peer.roomId, Date.now());
     const outbound = JSON.stringify({
       ...envelope,
       from: peer.deviceId,
@@ -148,6 +152,7 @@ export class RoomRegistry {
     if (!room) {
       return;
     }
+    this.activity.set(peer.roomId, Date.now());
     for (const member of room.values()) {
       if (member !== peer) {
         member.ws.sendBinary(payload);
@@ -155,7 +160,18 @@ export class RoomRegistry {
     }
   }
 
+  idlePeers(idleMs, now = Date.now()) {
+    const peers = [];
+    for (const [roomId, room] of this.rooms) {
+      if (now - (this.activity.get(roomId) ?? now) >= idleMs) {
+        peers.push(...room.values());
+      }
+    }
+    return peers;
+  }
+
   clear() {
     this.rooms.clear();
+    this.activity.clear();
   }
 }

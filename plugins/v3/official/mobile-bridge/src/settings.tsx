@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
+import { hostedAvailable } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
 import { DEFAULT_CONFIG, METHODS, TOPICS, type BridgeConfig, type BridgeState, type DeviceView } from "./model.ts";
 import { encodeQr, qrPath } from "./qr.ts";
 import { TEXT, type Copy } from "./text.ts";
@@ -247,13 +248,19 @@ export default function apply(ctx: Context) {
           <div className="fuyu-mobile-bridge__row">
             <span className="fuyu-mobile-bridge__label">{copy.relayMode}</span>
             <div className="fuyu-mobile-bridge__seg" role="radiogroup" aria-label={copy.relayMode}>
-              {([["off", copy.relayOff], ["custom", copy.relayCustom]] as const).map(([mode, caption]) => (
+              {(hostedAvailable() ? ([["off", copy.relayOff], ["hosted", copy.relayHosted], ["custom", copy.relayCustom]] as const) : ([["off", copy.relayOff], ["custom", copy.relayCustom]] as const)).map(([mode, caption]) => (
                 <button key={mode} type="button" role="radio" aria-checked={config.relayMode === mode} className={config.relayMode === mode ? "fuyu-mobile-bridge__seg-item is-on" : "fuyu-mobile-bridge__seg-item"} onClick={() => patch({ relayMode: mode })}>
                   {caption}
                 </button>
               ))}
             </div>
           </div>
+          {config.relayMode === "hosted" && hostedAvailable() && (
+            <>
+              <p className="fuyu-mobile-bridge__hint">{copy.relayHostedHint}</p>
+              {state.relay && <p className={state.relay.state === "error" ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{copy.relayState[state.relay.state]}</p>}
+            </>
+          )}
           {config.relayMode === "custom" && (
             <>
               <Field label={copy.relayUrl} value={config.relayUrl} placeholder="wss://relay.example.com/ws" onCommit={(relayUrl) => patch({ relayUrl })} />
@@ -278,7 +285,20 @@ export default function apply(ctx: Context) {
         </Group>
 
         <Group title={copy.pushTitle}>
-          <Field label={copy.pushGateway} value={config.pushGatewayUrl} placeholder="https://relay.example.com" onCommit={(pushGatewayUrl) => patch({ pushGatewayUrl })} />
+          {hostedAvailable() && (
+            <div className="fuyu-mobile-bridge__row">
+              <span className="fuyu-mobile-bridge__label">{copy.pushMode}</span>
+              <div className="fuyu-mobile-bridge__seg" role="radiogroup" aria-label={copy.pushMode}>
+                {([["off", copy.pushModeOff], ["hosted", copy.pushModeHosted], ["custom", copy.pushModeCustom]] as const).map(([mode, caption]) => (
+                  <button key={mode} type="button" role="radio" aria-checked={config.pushMode === mode} className={config.pushMode === mode ? "fuyu-mobile-bridge__seg-item is-on" : "fuyu-mobile-bridge__seg-item"} onClick={() => patch({ pushMode: mode })}>
+                    {caption}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {config.pushMode === "hosted" && hostedAvailable() && <p className="fuyu-mobile-bridge__hint">{copy.pushHostedHint}</p>}
+          {(config.pushMode === "custom" || !hostedAvailable()) && <Field label={copy.pushGateway} value={config.pushGatewayUrl} placeholder="https://relay.example.com" onCommit={(pushGatewayUrl) => patch({ pushGatewayUrl })} />}
           <p className="fuyu-mobile-bridge__hint">{state.push.gateway ? copy.pushOn(state.push.registered) : copy.pushOff}</p>
         </Group>
 

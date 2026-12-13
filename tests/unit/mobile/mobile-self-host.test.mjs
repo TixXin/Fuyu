@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLinkSettings, normalizeRelayUrl, reachableFrom, readLinkSettings } from "../../../src/mobile/src/core/selfHost.ts";
+import { applyLinkSettings, normalizeRelayUrl, reachableFrom, readLinkSettings, relayErrorKey } from "../../../src/mobile/src/core/selfHost.ts";
 
 const endpoints = { lan: ["ws://192.168.1.5:47899/ws"], tailscale: ["ws://100.64.0.2:47899/ws"], relay: { url: "wss://relay.fuyu.app/ws", room: "room-abcdefgh12345678", accessCode: "desk" } };
 
@@ -52,4 +52,29 @@ test("a page served over https only keeps the links the browser lets it open", (
   assert.equal(reachableFrom({ ...endpoints, relay: { url: "ws://relay.local/ws", room: "r1" } }, "https:").relay, null);
   assert.deepEqual(reachableFrom(endpoints, "http:"), endpoints);
   assert.deepEqual(reachableFrom(endpoints, undefined), endpoints);
+});
+
+const HOSTED = "https://relay.official.test";
+
+test("the hosted choice does not exist while the official address is empty", () => {
+  assert.equal(readLinkSettings({ mode: "hosted" }).mode, "auto");
+  assert.equal(readLinkSettings({ mode: "hosted" }, "").mode, "auto");
+  assert.deepEqual(applyLinkSettings(endpoints, { mode: "hosted", relayUrl: "", accessCode: "" }).relay, null);
+});
+
+test("the hosted choice swaps in the official relay, keeps the room and never sends a self-hosted access code", () => {
+  assert.equal(readLinkSettings({ mode: "hosted", relayUrl: "", accessCode: "x" }, HOSTED).mode, "hosted");
+  const out = applyLinkSettings(endpoints, { mode: "hosted", relayUrl: "wss://mine.example/ws", accessCode: "secret" }, HOSTED);
+  assert.deepEqual(out.relay, { url: "wss://relay.official.test/ws", room: "room-abcdefgh12345678" });
+  assert.deepEqual(out.lan, endpoints.lan);
+  assert.deepEqual(out.tailscale, endpoints.tailscale);
+  assert.equal(applyLinkSettings({ ...endpoints, relay: null }, { mode: "hosted", relayUrl: "", accessCode: "" }, HOSTED).relay, null);
+});
+
+test("relay refusals map to plain messages and unknown codes stay unmapped", () => {
+  assert.equal(relayErrorKey("RELAY_BUSY"), "relayErrBusy");
+  assert.equal(relayErrorKey("IP_LIMIT"), "relayErrLimit");
+  assert.equal(relayErrorKey("ROOM_IDLE"), "relayErrIdle");
+  assert.equal(relayErrorKey("AUTH_FAILED"), null);
+  assert.equal(relayErrorKey(null), null);
 });

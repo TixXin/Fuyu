@@ -144,6 +144,12 @@ Keys and key paths are read only from environment variables; the gateway never p
 | `FUYU_PUSH_MAX_PER_DEVICE`、`FUYU_PUSH_MAX_PER_ROOM` | 每个窗口内每台手机、每台电脑最多发几条，默认 30、120 / pushes per window per phone and per computer, default 30 and 120 |
 | `FUYU_PUSH_MAX_GRANTS_PER_WINDOW`、`FUYU_RELAY_MAX_WAKE_PER_WINDOW` | 每个 IP 每个窗口最多登记、唤醒几次，默认 30、30 / grants and wakes per IP per window, default 30 and 30 |
 
+## 官方托管 / Official hosting
+
+官方托管中继的运行方式、默认限额、监控、部署和压测数字见 [OFFICIAL.md](OFFICIAL.md)。自托管不受影响。
+
+How the official hosted relay is run (limits, monitoring, deployment, load-test numbers) is in [OFFICIAL.md](OFFICIAL.md). Self-hosting is unaffected.
+
 ## 测试 / Running Tests
 
 ```bash

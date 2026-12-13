@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.19.0
+
+- 为官方托管中继和官方推送网关做好准备：设置里的「中继」和「推送网关」多了「官方托管」一档，选了以后手机和电脑经浮屿官方服务器转发，内容仍用你和手机之间的密钥加密，服务器看不到内容；随时可以改成自建或不用。官方地址还没开放，开放之前设置界面和以前完全一样，已有的设置不变。连不上官方中继时，局域网和 Tailscale 直连不受影响。新增配置项 `pushMode`（`off` / `hosted` / `custom`），`relayMode` 多了 `hosted`；老配置里填了推送网关的自动算「自建」，没填的算「不用」。
+
+- Groundwork for the official hosted relay and push gateway: **Relay** and **Push gateway** in settings gain a "Fuyu hosted" choice. With it the phone and computer talk through Fuyu's servers, with the content still encrypted by keys only the two of them hold, so the servers cannot read it; you can switch to your own or turn it off at any time. The official address is not open yet, so until it is the settings look exactly as before and existing settings are unchanged. If the official relay cannot be reached, direct LAN and Tailscale links are unaffected. New setting `pushMode` (`off` / `hosted` / `custom`) and `relayMode` gains `hosted`; an older config with a push gateway entered counts as "custom", one without counts as "off".
+
 ## 0.18.0
 
 - 手机上能看到回复边写边显示，也能把很长的会话一直往前翻到头。从手机发消息给 Claude Code 时，回复会逐段出现在手机上（只推手机正打开的那个会话，每秒最多约 10 次，密钥已打码），写完后由正式消息接管；会话很长时，「加载更早」可以一页一页往前翻，不再只能点一次。`desktop.about` 多了 `features`（`transcript.before`、`transcript.stream`）；`transcript.tail` 多了可选参数 `before`；新增手机事件 `transcript.stream`。老手机不认识这些就照旧，新手机连老版浮屿时也退回原来的样子。需要新版浮屿和新版手机 App。

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createIdentity, loadIdentity, randomBytes, toBase64Url, type Identity, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
+import { hostedAvailable } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
 import { DEFAULT_CONFIG, normalizeConfig, type BridgeConfig } from "./model.ts";
 import { readRegistration } from "./pushRecord.ts";
 
@@ -39,7 +40,12 @@ function writeJson(dir: string, file: string, value: unknown): void {
 }
 
 export function readConfig(dir: string): BridgeConfig {
-  return normalizeConfig(readJson(dir, CONFIG_FILE), DEFAULT_CONFIG);
+  const stored = readJson(dir, CONFIG_FILE);
+  if (stored && typeof stored === "object" && !Array.isArray(stored) && !("pushMode" in stored)) {
+    const url = (stored as { pushGatewayUrl?: unknown }).pushGatewayUrl;
+    return normalizeConfig({ ...stored, pushMode: typeof url === "string" && url.trim() !== "" ? "custom" : hostedAvailable() ? "off" : "custom" }, DEFAULT_CONFIG);
+  }
+  return normalizeConfig(stored, DEFAULT_CONFIG);
 }
 
 export function writeConfig(dir: string, config: BridgeConfig): void {

@@ -1,3 +1,5 @@
+import { hostedAvailable } from "../../core/client.ts";
+
 export const LOAD_TIMEOUT_MS = 8000;
 
 export type ScreenStateKind = "loading" | "empty" | "error" | "offline" | "noPermission" | "oldDesktop" | "ready";
@@ -55,7 +57,7 @@ export function resolveScreenState(input: ScreenStateInput): ScreenStateKind {
   return "ready";
 }
 
-export const SHOW_HOSTED_RELAY_OPTION = false;
+export const SHOW_HOSTED_RELAY_OPTION = hostedAvailable();
 export type LinkModeOption = "auto" | "direct" | "selfHost" | "hosted";
 
 export function visibleLinkModes(showHosted = SHOW_HOSTED_RELAY_OPTION): LinkModeOption[] {
