@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
+import { useStopGuard } from "./useStopGuard.ts";
 
 type Props = {
   placeholder: string;
@@ -12,29 +13,53 @@ type Props = {
   hint?: string | null;
   accessory?: ReactNode;
   working?: boolean;
+  online?: boolean;
+  sessionKey?: string;
   onStop?: () => Promise<string | null>;
   onSend: (text: string) => Promise<string | null>;
 };
 
-export function Composer({ placeholder, disabledText, hint = null, accessory, working = false, onStop, onSend }: Props) {
+export function Composer({ placeholder, disabledText, hint = null, accessory, working = false, online = true, sessionKey = "", onStop, onSend }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [stopSent, setStopSent] = useState(false);
   const hasText = value.trim().length > 0;
   const action = primaryAction({ hasText, working, canStop: Boolean(onStop), canVoice: false, locked: Boolean(disabledText) });
+  const stopGuarded = useStopGuard(action, sessionKey);
+
+  useEffect(() => {
+    setProblem(null);
+    setStopSent(false);
+  }, [sessionKey]);
+
+  useEffect(() => {
+    if (!working || !online) setStopSent(false);
+  }, [working, online]);
+
   const press = async (next: PrimaryAction) => {
     if (busy) return;
+    if (next === "stop" && (!online || stopGuarded)) return;
     setBusy(true);
     setProblem(null);
+    if (next !== "stop") setStopSent(false);
     const failure = next === "stop" ? await onStop?.() : next === "send" || next === "queue" ? await onSend(value.trim()) : null;
     setBusy(false);
-    if (failure) setProblem(failure);
-    else if (next !== "stop") setValue("");
+    if (failure) {
+      setProblem(failure);
+    } else if (next === "stop") {
+      setStopSent(true);
+      AccessibilityInfo.announceForAccessibility(t("composerStopSent"));
+    } else {
+      setValue("");
+    }
   };
-  const note = problem ?? disabledText ?? (action === "queue" ? t("composerQueueHint") : hint);
+
+  const stopNotice = stopSent && working && online ? t("composerStopSent") : null;
+  const note = problem ?? disabledText ?? stopNotice ?? (action === "queue" ? t("composerQueueHint") : hint);
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: palette.background, borderTopColor: palette.border }]}>
       {note ? <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{note}</Text> : null}
@@ -49,7 +74,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
           placeholderTextColor={palette.subtle}
           style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }]}
         />
-        <PrimaryButton action={action} busy={busy} onPress={(next) => void press(next)} />
+        <PrimaryButton action={action} busy={busy} online={online} guarded={stopGuarded} onPress={(next) => void press(next)} />
       </View>
     </View>
   );

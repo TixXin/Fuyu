@@ -4,6 +4,7 @@ import type { TextKey } from "../../i18n/zh.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 import type { PrimaryAction } from "./primaryAction.ts";
+import { stopButtonState } from "./sessionControl.ts";
 
 const LOOK: Record<PrimaryAction, { icon: IconName; label: TextKey }> = {
   send: { icon: "send", label: "sessionSend" },
@@ -13,23 +14,28 @@ const LOOK: Record<PrimaryAction, { icon: IconName; label: TextKey }> = {
   idle: { icon: "send", label: "sessionSend" },
 };
 
-type Props = { action: PrimaryAction; busy: boolean; onPress: (action: PrimaryAction) => void };
+type Props = { action: PrimaryAction; busy: boolean; online?: boolean; guarded?: boolean; onPress: (action: PrimaryAction) => void };
 
-export function PrimaryButton({ action, busy, onPress }: Props) {
+export function PrimaryButton({ action, busy, online = true, guarded = false, onPress }: Props) {
   const palette = useTheme();
   const t = useText();
   const look = LOOK[action];
   const stop = action === "stop";
-  const enabled = action !== "idle" && !busy;
+  const state = stopButtonState({ action, online, guarded, busy });
+  const label = stop && !online ? t("composerStopOffline") : stop && guarded ? t("composerStopCooling") : t(look.label);
+  const backgroundColor = stop ? (state.muted ? palette.fill : palette.danger) : palette.ink;
+  const iconColor = stop && state.muted ? palette.subtle : palette.onInk;
+  const opacity = stop && state.muted ? 1 : stop && guarded ? 0.45 : state.disabled && !busy ? 0.35 : 1;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t(look.label)}
-      disabled={!enabled}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: state.disabled, busy }}
+      disabled={state.disabled}
       onPress={() => onPress(action)}
-      style={[styles.button, { backgroundColor: stop ? palette.danger : palette.ink, opacity: enabled || busy ? 1 : 0.35 }]}
+      style={[styles.button, { backgroundColor, opacity }]}
     >
-      {busy ? <ActivityIndicator color={palette.onInk} /> : <Icon name={look.icon} size={18} color={stop ? "#ffffff" : palette.onInk} />}
+      {busy ? <ActivityIndicator color={palette.onInk} /> : <Icon name={look.icon} size={18} color={iconColor} />}
     </Pressable>
   );
 }

@@ -22,6 +22,7 @@ import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
+import { formatSessionSubtitle, isOutdatedMethodError, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
 import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
 import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
@@ -32,7 +33,7 @@ import { useTranscript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 
-type Params = { desktopId?: string; provider: string; sessionId: string; title?: string; light?: string };
+type Params = { desktopId?: string; provider: string; sessionId: string; title?: string; light?: string; cwd?: string };
 type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
 type ControlAnswer = { accepted?: boolean; errorCode?: string; message?: string };
 
@@ -128,11 +129,12 @@ export default function SessionScreen() {
 
   const stop = async (): Promise<string | null> => {
     const client = connection.rpcFor(desktopId);
-    if (!client) return t("pairedOffline");
+    if (!online || !client) return t("pairedOffline");
     try {
       const answer = await client.request<{ stopped?: boolean; message?: string }>("control.interrupt", { provider, sessionId });
       return answer?.stopped ? null : answer?.message || t("composerStopFailed");
     } catch (failure) {
+      if (isOutdatedMethodError(failure)) return t("composerStopOldDesktop");
       const key = errorKey(errorCode(failure));
       return key ? t(key) : t("composerStopFailed");
     }
@@ -140,6 +142,16 @@ export default function SessionScreen() {
 
   const disabledText = caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
+  const sessionKey = `${desktopId ?? ""}:${provider}:${sessionId}`;
+  const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
+  const subtitle = formatSessionSubtitle({
+    agent,
+    cwd: live.cwd ?? params.cwd,
+    remoteHost: live.remoteHost,
+    computerName: computer?.paired.desktop.name || t("settingsComputer"),
+    showComputer: snap.computers.length > 1 && Boolean(computer),
+  });
+  const composerHint = !online ? t("outboxOfflineHint") : stopOutdated ? t("composerStopOldDesktop") : null;
 
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, { backgroundColor: palette.background }]}>
@@ -153,7 +165,7 @@ export default function SessionScreen() {
             {title || t("sessionsUntitled")}
           </Text>
           <Text numberOfLines={1} style={[styles.sub, { color: palette.textMuted }]}>
-            {snap.computers.length > 1 && computer ? `${agent} · ${computer.paired.desktop.name || t("settingsComputer")}` : agent}
+            {subtitle}
           </Text>
         </View>
       </View>
@@ -234,10 +246,12 @@ export default function SessionScreen() {
       <Composer
         placeholder={t("sessionReplyTo", { agent })}
         disabledText={disabledText}
-        hint={online ? null : t("outboxOfflineHint")}
+        hint={composerHint}
         accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
         working={live.working}
-        onStop={caps?.canInterrupt ? stop : undefined}
+        online={online}
+        sessionKey={sessionKey}
+        onStop={caps?.canInterrupt && !stopOutdated ? stop : undefined}
         onSend={send}
       />
     </KeyboardAvoidingView>

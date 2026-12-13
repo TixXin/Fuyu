@@ -7,6 +7,7 @@ import { sessionZh } from "./sessionZh.ts";
 import { approvalZh } from "./approvalZh.ts";
 import { launchZh } from "./launchZh.ts";
 import { auditFixZh } from "./auditFixZh.ts";
+import { sessionPolishZh } from "./sessionPolishZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -350,6 +351,7 @@ export const zh = {
   ...approvalZh,
   ...launchZh,
   ...auditFixZh,
+  ...sessionPolishZh,
 };
 
 export type TextKey = keyof typeof zh;

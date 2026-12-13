@@ -3,7 +3,7 @@ import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useRpc } from "../../core/useRpc.ts";
 import type { SessionEntry } from "../home/SessionRow.tsx";
 
-export type SessionLive = { light: string | null; working: boolean; turnStartedAt?: number };
+export type SessionLive = { light: string | null; working: boolean; turnStartedAt?: number; cwd: string | null; remoteHost: string | null };
 
 export function useSessionLive(desktopId: string | null, provider: string, sessionId: string, fallbackLight: string | undefined): SessionLive {
   const list = useRpc<{ sessions?: SessionEntry[] }>("agents.sessions", undefined, ["agents.changed"], true, desktopId);
@@ -13,6 +13,12 @@ export function useSessionLive(desktopId: string | null, provider: string, sessi
   return useMemo(() => {
     const entry = list.data?.sessions?.find((item) => item.provider === provider && item.sessionId === sessionId);
     const light = entry?.light ?? fallbackLight ?? null;
-    return { light, working: light === "working", ...(typeof entry?.turnStartedAt === "number" ? { turnStartedAt: entry.turnStartedAt } : {}) };
+    return {
+      light,
+      working: light === "working",
+      cwd: entry?.cwd ?? null,
+      remoteHost: entry?.remoteHost ?? null,
+      ...(typeof entry?.turnStartedAt === "number" ? { turnStartedAt: entry.turnStartedAt } : {}),
+    };
   }, [list.data, provider, sessionId, fallbackLight]);
 }
