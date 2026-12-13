@@ -6,6 +6,7 @@
   "agentAlertStarted": "off",
   "agentAlertSeconds": 8,
   "agentRemindSeconds": 0,
+  "agentSessionHours": 24,
   "agentQuotaAlertPercent": 80,
   "agentCostBudgetDaily": 0,
   "agentCostBudgetWeekly": 0,

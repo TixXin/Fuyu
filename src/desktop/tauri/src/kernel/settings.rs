@@ -16,6 +16,8 @@ pub(crate) const TODO_PREFS_KEY: &str = "fuyu-todo-prefs";
 pub(crate) const TODO_SAVE_DIRECTORY_KEY: &str = "fuyu-save-directory";
 pub(crate) const AGENT_SOUNDS_KEY: &str = "fuyu-agent-sounds";
 pub(crate) const AGENT_PUSH_KEY: &str = "fuyu-agent-push";
+pub(crate) const AGENT_APPROVAL_KEY: &str = "fuyu-agent-approval";
+pub(crate) const AGENT_SESSION_FILTERS_KEY: &str = "fuyu-agent-session-filters";
 pub(crate) const OFFICIAL_RESET_FEED_KEY: &str = "fuyu-official-reset-feed";
 pub(crate) const MAIL_SETTINGS_KEY: &str = "fuyu-qq-mail-settings";
 pub(crate) const WECHAT_EXPOSE_UI_KEY: &str = "fuyu-wechat-expose-ui";
@@ -33,6 +35,8 @@ const KEPT: &[&str] = &[
     TODO_SAVE_DIRECTORY_KEY,
     AGENT_SOUNDS_KEY,
     AGENT_PUSH_KEY,
+    AGENT_APPROVAL_KEY,
+    AGENT_SESSION_FILTERS_KEY,
     OFFICIAL_RESET_FEED_KEY,
     SIDE_DOCKS_KEY,
     DESKTOP_WIDGETS_KEY,

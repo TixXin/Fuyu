@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use std::{
     sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError},
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use super::{
     ask_store::{self, Outcome, Store},
@@ -10,6 +10,8 @@ use super::{
 
 pub(super) const METHOD: &str = "ask";
 pub(super) const EVENT: &str = "local-api-asks";
+
+const ISLAND_CHECK: Duration = Duration::from_millis(500);
 
 static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::default()));
 static CHANGED: Condvar = Condvar::new();
@@ -34,29 +36,38 @@ pub(super) fn reply(outcome: Outcome, name: &str) -> Result<Value, ApiError> {
 }
 
 pub(super) fn handle(params: &Value) -> Result<Value, ApiError> {
+    ask_unless(params, island_gone)
+}
+
+pub(super) fn ask_unless(params: &Value, nobody_can_answer: impl Fn() -> bool) -> Result<Value, ApiError> {
     let question = ask_store::parse(params)?;
     let name = question.name.clone();
     let ask = store().push(question, Instant::now(), now_ms())?;
     changed();
-    let outcome = wait(ask.id);
+    let outcome = wait(ask.id, nobody_can_answer);
     reply(outcome, &name)
 }
 
-fn wait(id: u64) -> Outcome {
-    let mut store = store();
+fn island_gone() -> bool {
+    super::service().is_ok_and(|service| !crate::island::entry::is_open(&service.app))
+}
+
+fn wait(id: u64, nobody_can_answer: impl Fn() -> bool) -> Outcome {
     loop {
+        let gone = nobody_can_answer();
+        let mut store = store();
         if let Some(outcome) = store.take(id) {
             return outcome;
         }
         let Some(deadline) = store.deadline(id) else { return Outcome::Unanswered };
         let now = Instant::now();
-        if now >= deadline {
+        if gone || now >= deadline {
             store.cancel(id);
             drop(store);
             publish();
             return Outcome::Unanswered;
         }
-        store = CHANGED.wait_timeout(store, deadline - now).unwrap_or_else(PoisonError::into_inner).0;
+        drop(CHANGED.wait_timeout(store, ISLAND_CHECK.min(deadline - now)).unwrap_or_else(PoisonError::into_inner));
     }
 }
 

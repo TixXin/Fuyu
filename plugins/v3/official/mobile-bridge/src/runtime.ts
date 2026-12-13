@@ -1,5 +1,6 @@
 import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
 import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { createAttendance } from "./attendance.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, type BridgeConfig } from "./model.ts";
 import type { SurfaceHub } from "./surfaces.ts";
@@ -64,6 +65,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     });
   };
 
+  const attendance = createAttendance((params) => services.approvals.attend(params), () => gateway.activeSessions().length);
+
   const gateway: DesktopGateway = new DesktopGateway({
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
@@ -74,6 +77,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
       syncKeepAwake();
+      void attendance.sync();
       const active = new Set(gateway.activeSessions().map((session) => session.deviceId));
       void fanout.keepOnly(active);
       hub.keepOnly(active);
@@ -118,7 +122,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       })
     : null;
 
-  const offs = forwardEvents(services, gateway, fanout);
+  const offs = [...forwardEvents(services, gateway, fanout), services.agents.on("changed", () => void attendance.repeat())];
   hub.gateway = gateway;
 
   return {
@@ -152,6 +156,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       relay?.close();
       await announcer?.close().catch(() => undefined);
       await server?.close();
+      await attendance.stop();
       await fanout.clear();
       if (awake) {
         awake = false;

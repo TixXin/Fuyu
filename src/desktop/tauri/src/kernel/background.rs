@@ -42,13 +42,14 @@ pub(crate) struct GameModeApp {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BackgroundSettings {
-    agent_alert_completed: bool,
-    agent_alert_failed: bool,
-    agent_alert_approval: bool,
-    agent_alert_question: bool,
-    agent_alert_started: AgentStartedAlert,
+    pub(crate) agent_alert_completed: bool,
+    pub(crate) agent_alert_failed: bool,
+    pub(crate) agent_alert_approval: bool,
+    pub(crate) agent_alert_question: bool,
+    pub(crate) agent_alert_started: AgentStartedAlert,
     agent_alert_seconds: u32,
-    agent_remind_seconds: u32,
+    pub(crate) agent_remind_seconds: u32,
+    pub(crate) agent_session_hours: u32,
     pub(crate) agent_quota_alert_percent: u32,
     pub(crate) agent_cost_budget_daily: f64,
     pub(crate) agent_cost_budget_weekly: f64,
@@ -100,6 +101,7 @@ impl Default for BackgroundSettings {
             agent_alert_started: AgentStartedAlert::Off,
             agent_alert_seconds: 8,
             agent_remind_seconds: 0,
+            agent_session_hours: 24,
             agent_quota_alert_percent: 80,
             agent_cost_budget_daily: 0.0,
             agent_cost_budget_weekly: 0.0,

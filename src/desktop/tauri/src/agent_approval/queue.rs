@@ -177,6 +177,11 @@ impl Queue {
         self.entries.iter().any(|entry| entry.request.id == id && entry.elsewhere)
     }
 
+    pub fn hand_back(&mut self, id: u64) -> Option<Outcome> {
+        let entry = self.entries.iter_mut().find(|entry| entry.request.id == id && !entry.elsewhere)?;
+        Some(entry.outcome.get_or_insert_with(|| Outcome::user(Decision::Terminal, None, None)).clone())
+    }
+
     pub fn decide(&mut self, id: u64, outcome: Outcome) -> Result<(), DecideError> {
         let shown = self.shown_ids();
         let entry = self

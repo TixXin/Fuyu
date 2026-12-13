@@ -60,10 +60,24 @@ export type ApprovalPermissionStatus = {
   decideGrant: "none" | ApprovalGrantLevel;
 };
 
+export type ApprovalAttendParams = {
+  attending: boolean;
+};
+
+export type ApprovalAttendResult = {
+  attending: boolean;
+};
+
 export type ApprovalsMethods = {
   list(): ApprovalList;
   decide(params: ApprovalDecideParams): ApprovalDecideResult;
   permission(): ApprovalPermissionStatus;
+  /**
+   * @since 0.3.18-beta.1 Says whether someone can answer approvals through this plugin right now, for example while a paired phone is connected.
+   * With the island closed, approvals only wait for an answer while a plugin with the "allow and deny" grant says so; otherwise they go back to the terminal at once.
+   * Say `false` as soon as nobody can answer. Stopping the plugin counts as `false`.
+   */
+  attend(params: ApprovalAttendParams): ApprovalAttendResult;
   /** @since 0.3.17-beta.4 */
   submit(params: ApprovalSubmitParams): ApprovalSubmitResult;
 };

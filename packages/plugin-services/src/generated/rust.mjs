@@ -14,6 +14,7 @@ export const RUST_METHODS = Object.freeze([
   "app.platformSupport",
   "app.version",
   "appearance.current",
+  "approvals.attend",
   "approvals.clearGrant",
   "approvals.decide",
   "approvals.grantStatus",
