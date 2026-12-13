@@ -245,3 +245,42 @@ pub fn read_font_bytes_in(dir: &Path, id: &str) -> Result<Vec<u8>, UserError> {
     }
     Ok(bytes)
 }
+
+#[derive(Deserialize)]
+struct ImportFontRequest {
+    font: CustomFontImport,
+}
+
+#[derive(Deserialize)]
+struct RemoveFontRequest {
+    id: String,
+}
+
+pub fn register(
+    table: &mut crate::commands::CommandTable,
+    fonts_dir: PathBuf,
+    events: std::sync::Arc<dyn crate::events::EventSink>,
+) -> Result<(), String> {
+    let list_dir = fonts_dir.clone();
+    table.register_typed("list_custom_fonts", move |_: serde_json::Value, _| {
+        Ok(list_fonts_in(&list_dir))
+    })?;
+    let import_dir = fonts_dir.clone();
+    let import_events = std::sync::Arc::clone(&events);
+    table.register_typed("import_custom_font", move |req: ImportFontRequest, _| {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or_default();
+        let imported = import_font_in(&import_dir, req.font, now_ms)?;
+        import_events.send(crate::events::Target::Everywhere, CUSTOM_FONTS_CHANGED, serde_json::Value::Null);
+        Ok(imported)
+    })?;
+    table.register_typed("remove_custom_font", move |req: RemoveFontRequest, _| {
+        remove_font_in(&fonts_dir, &req.id)?;
+        events.send(crate::events::Target::Everywhere, CUSTOM_FONTS_CHANGED, serde_json::Value::Null);
+        Ok(())
+    })?;
+    table.register_typed("list_system_fonts", |_: serde_json::Value, _| Ok(installed_font_families()))?;
+    Ok(())
+}

@@ -1,4 +1,8 @@
+use std::sync::OnceLock;
+
+use fuyu_kernel::commands::CommandTable;
 pub(crate) use fuyu_kernel::ocr_language::*;
+use serde_json::Value;
 
 #[cfg(windows)]
 fn read_recognizers() -> Recognizers {
@@ -10,9 +14,26 @@ fn read_recognizers() -> Recognizers {
     Recognizers::default()
 }
 
+fn table() -> &'static CommandTable {
+    static TABLE: OnceLock<CommandTable> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = CommandTable::new();
+        if let Err(error) = fuyu_kernel::ocr_language::register(&mut table, read_recognizers) {
+            eprintln!("[kernel] {error}");
+        }
+        table
+    })
+}
+
 #[tauri::command]
-pub async fn ocr_language_status() -> OcrLanguageStatus {
-    tauri::async_runtime::spawn_blocking(|| status(read_recognizers())).await.unwrap_or_default()
+pub async fn ocr_language_status() -> Value {
+    tauri::async_runtime::spawn_blocking(|| {
+        table()
+            .call("ocr_language_status", Value::Null)
+            .unwrap_or_else(|_| serde_json::to_value(OcrLanguageStatus::default()).unwrap_or(Value::Null))
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::to_value(OcrLanguageStatus::default()).unwrap_or(Value::Null))
 }
 
 #[cfg(windows)]

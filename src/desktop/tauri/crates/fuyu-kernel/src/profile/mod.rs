@@ -37,3 +37,22 @@ pub fn write_unique(dir: &Path, stem: &str, content: &str) -> Result<PathBuf, Us
     }
     Err(UserError::new("settingsBackup.tooManyNames", format!("Too many files named {stem} in {}.", dir.display())).arg("name", stem).arg("dir", dir.display().to_string()))
 }
+
+#[derive(serde::Deserialize)]
+struct ParseProfileRequest {
+    text: String,
+}
+
+pub fn register(
+    table: &mut crate::commands::CommandTable,
+    home: PathBuf,
+    app_version: String,
+) -> Result<(), String> {
+    table.register_typed("parse_profile", |req: ParseProfileRequest, _| {
+        format::parse(&req.text).map_err(crate::commands::CommandError::from)
+    })?;
+    table.register_typed("export_profile_json", move |_: serde_json::Value, _| {
+        export::build(&home, &app_version, &export::now()).map_err(crate::commands::CommandError::from)
+    })?;
+    Ok(())
+}

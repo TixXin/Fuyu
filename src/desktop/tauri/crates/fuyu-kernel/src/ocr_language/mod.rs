@@ -57,5 +57,15 @@ pub fn status(recognizers: Recognizers) -> OcrLanguageStatus {
     OcrLanguageStatus { latin_missing: cjk && latin.is_none(), latin, installed: recognizers.installed }
 }
 
+pub fn register(
+    table: &mut crate::commands::CommandTable,
+    read_recognizers: impl Fn() -> Recognizers + Send + Sync + 'static,
+) -> Result<(), String> {
+    table.register_typed("ocr_language_status", move |_: serde_json::Value, _| {
+        Ok(status(read_recognizers()))
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

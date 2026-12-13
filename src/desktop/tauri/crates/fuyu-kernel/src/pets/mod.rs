@@ -84,6 +84,57 @@ pub struct Pet {
     mime: &'static str,
 }
 
+pub fn list_all_in(roots: &[(PetSource, PathBuf)], plugins_root: Option<&Path>) -> Vec<PetInfo> {
+    let mut pets = list_pets_in(roots);
+    if let Some(plugins_root) = plugins_root {
+        let disabled = crate::builtins::read_disabled(&plugins_root.join(PLUGINS_YML));
+        for pet in scan_plugin_pets_in(plugins_root, &disabled) {
+            if pets.iter().all(|known| !known.id.eq_ignore_ascii_case(&pet.info.id)) {
+                pets.push(pet.info);
+            }
+        }
+    }
+    pets
+}
+
+pub fn read_spritesheet_all_in(
+    roots: &[(PetSource, PathBuf)],
+    plugins_root: Option<&Path>,
+    id: &str,
+) -> Result<String, String> {
+    let plugins = match plugins_root {
+        Some(plugins_root) => {
+            let disabled = crate::builtins::read_disabled(&plugins_root.join(PLUGINS_YML));
+            scan_plugin_pets_in(plugins_root, &disabled)
+        }
+        None => Vec::new(),
+    };
+    read_spritesheet_with_plugins(roots, &plugins, id)
+}
+
+#[derive(Deserialize)]
+struct PetSpritesheetRequest {
+    id: String,
+}
+
+pub fn register(
+    table: &mut crate::commands::CommandTable,
+    paths: impl Fn() -> (Vec<(PetSource, PathBuf)>, Option<PathBuf>) + Send + Sync + 'static,
+) -> Result<(), String> {
+    let paths = std::sync::Arc::new(paths);
+    let list_paths = std::sync::Arc::clone(&paths);
+    table.register_typed("list_pets", move |_: Value, _| {
+        let (roots, plugins_root) = list_paths();
+        Ok(list_all_in(&roots, plugins_root.as_deref()))
+    })?;
+    table.register_typed("get_pet_spritesheet", move |req: PetSpritesheetRequest, _| {
+        let (roots, plugins_root) = paths();
+        read_spritesheet_all_in(&roots, plugins_root.as_deref(), &req.id)
+            .map_err(crate::commands::CommandError::failed)
+    })?;
+    Ok(())
+}
+
 pub fn list_pets_in(roots: &[(PetSource, PathBuf)]) -> Vec<PetInfo> {
     let mut pets: Vec<PetInfo> = Vec::new();
     for (source, root) in roots {

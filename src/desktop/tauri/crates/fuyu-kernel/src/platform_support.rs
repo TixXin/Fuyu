@@ -26,6 +26,16 @@ pub fn for_current_os(dev_build: bool, store_package: bool) -> PlatformSupport {
     PlatformSupport { dev_build, store_package, ..SUPPORT }
 }
 
+pub fn register(
+    table: &mut crate::commands::CommandTable,
+    store_package: impl Fn() -> bool + Send + Sync + 'static,
+) -> Result<(), String> {
+    table.register_typed("get_platform_support", move |_: serde_json::Value, _| {
+        Ok(for_current_os(crate::dev_lane::lane().is_some(), store_package()))
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::for_current_os;

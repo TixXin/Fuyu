@@ -1,7 +1,11 @@
+use std::sync::OnceLock;
+
+use fuyu_kernel::commands::CommandTable;
 #[cfg(debug_assertions)]
 pub(crate) use fuyu_kernel::device_use::set_dev_override;
 pub use fuyu_kernel::device_use::DeviceUse;
 use fuyu_kernel::device_use::{app_label, in_use, sorted, windows_privacy_page};
+use serde_json::Value;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 use crate::win32::registry::{read_u64, subkey_names};
@@ -34,13 +38,22 @@ fn read_device_use() -> DeviceUse {
     DeviceUse { camera: apps_using("webcam"), microphone: apps_using("microphone") }
 }
 
+fn table() -> &'static CommandTable {
+    static TABLE: OnceLock<CommandTable> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = CommandTable::new();
+        if let Err(error) = fuyu_kernel::device_use::register(&mut table, read_device_use) {
+            eprintln!("[kernel] {error}");
+        }
+        table
+    })
+}
+
 #[tauri::command]
-pub async fn get_device_use() -> DeviceUse {
-    #[cfg(debug_assertions)]
-    if let Some((camera, microphone)) = fuyu_kernel::device_use::get_dev_override() {
-        return DeviceUse { camera, microphone };
-    }
-    read_device_use()
+pub async fn get_device_use() -> Value {
+    table()
+        .call("get_device_use", Value::Null)
+        .unwrap_or_else(|_| serde_json::to_value(DeviceUse::default()).unwrap_or(Value::Null))
 }
 
 #[tauri::command]

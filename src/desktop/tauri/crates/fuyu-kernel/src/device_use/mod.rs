@@ -65,6 +65,20 @@ pub fn macos_privacy_page(device: &str) -> Option<&'static str> {
     }
 }
 
+pub fn register(
+    table: &mut crate::commands::CommandTable,
+    read_device_use: impl Fn() -> DeviceUse + Send + Sync + 'static,
+) -> Result<(), String> {
+    table.register_typed("get_device_use", move |_: serde_json::Value, _| {
+        #[cfg(debug_assertions)]
+        if let Some((camera, microphone)) = get_dev_override() {
+            return Ok(DeviceUse { camera, microphone });
+        }
+        Ok(read_device_use())
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
