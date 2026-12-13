@@ -3,7 +3,7 @@
 > **状态**：已立项待执行（2026-12-12）。  
 > **父任务**：[E122](/docs/tasks/E/E122.md)（GitHub [#2014](https://github.com/TixXin/fuyu/issues/2014)）  
 > **审查依据**：[万物皆插件代码级穿透审查报告](/docs/research/plugin/everything-plugin-parity-audit.md)（基于 `HEAD` `5c76c3db0`）  
-> **关联路线**：衔接 [E119 新电脑必装路线](/docs/tasks/0-archive/E/E119.md)、[E113.11 后台搬出岛窗口](/docs/tasks/E/E113.11.md) 与 [GPUI 版方案](/docs/architecture/gpui-shell-plan.md)（[E121](/docs/tasks/E/E121.md)）。
+> **关联路线**：衔接 [E119 新电脑必装路线](/docs/tasks/0-archive/E/E119.md)、[E113.11 后台搬出岛窗口](/docs/tasks/E/E113.11.md) 与 [GPUI 版方案](/docs/architecture/gpui-shell-plan.md)（[E121](/docs/tasks/0-archive/E/E121.md)）。
 
 ---
 
