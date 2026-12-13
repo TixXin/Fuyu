@@ -30,7 +30,14 @@ export default function PushScreen() {
     done.current = true;
     const text = latest.current.t;
     if (plan.route === "home") router.replace("/");
-    else if (plan.route === "session") router.replace({ pathname: "/session", params: plan.params });
+    else if (plan.route === "session") {
+      const session = { pathname: "/session", params: plan.params } as const;
+      if (router.canGoBack()) router.replace(session);
+      else {
+        router.replace("/");
+        router.push(session);
+      }
+    }
     else {
       router.replace("/approvals");
       if (plan.notice === "handled") Alert.alert(text("pushHandledTitle"), text("pushHandledBody"));
