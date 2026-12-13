@@ -353,8 +353,9 @@ try {
   const grantModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
   check(
     Boolean(grantModal.querySelector<HTMLInputElement>("input[value='deny-only']:checked"))
+      && Boolean(grantModal.querySelector("[data-grant-option='allow-session-and-deny']")?.textContent?.includes("手机上能一次放行整个会话里的同类操作"))
       && Boolean(grantModal.querySelector("[data-approval-risk-warning]")?.textContent?.includes("等于你本人同意")),
-    "The authorization modal defaults to deny-only and warns that plugin allow equals user allow",
+    "The authorization modal defaults to deny-only, shows the third session-allow tier, and warns that plugin allow equals user allow",
   );
   await click(grantModal.querySelector("[data-action='confirm-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "deny-only", "the deny-only status");
@@ -366,6 +367,13 @@ try {
   await click(upgradeModal.querySelector("[data-action='confirm-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "allow-and-deny", "the allow-and-deny status");
   check(approvalGrants.get("@ann/approval-guard")?.level === "allow-and-deny", "Switching to allow-and-deny upgrades the grant level");
+  await click(dialog.querySelector("[data-action='open-approval-grant']"));
+  await until(() => Boolean(document.querySelector("[data-approval-grant-modal='@ann/approval-guard']")), "the session grant modal");
+  const sessionModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
+  await click(sessionModal.querySelector("input[value='allow-session-and-deny']"));
+  await click(sessionModal.querySelector("[data-action='confirm-approval-grant']"));
+  await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "allow-session-and-deny", "the allow-session-and-deny status");
+  check(approvalGrants.get("@ann/approval-guard")?.level === "allow-session-and-deny", "Switching to allow-session-and-deny saves the third tier");
   await click(dialog.querySelector("[data-action='revoke-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "none", "the revoked status");
   check(!approvalGrants.has("@ann/approval-guard"), "Revoking removes the approval grant immediately");

@@ -21,11 +21,18 @@ const GRANTS_VERSION: u32 = 1;
 pub enum ApprovalGrantLevel {
     DenyOnly,
     AllowAndDeny,
+    AllowSessionAndDeny,
 }
 
 impl ApprovalGrantLevel {
     pub fn allows(self, decision: Decision) -> bool {
-        matches!((self, decision), (Self::DenyOnly, Decision::Deny) | (Self::AllowAndDeny, Decision::Allow | Decision::Deny))
+        match self {
+            Self::DenyOnly => matches!(decision, Decision::Deny),
+            Self::AllowAndDeny => matches!(decision, Decision::Allow | Decision::Deny),
+            Self::AllowSessionAndDeny => {
+                matches!(decision, Decision::Allow | Decision::AllowSession | Decision::Deny)
+            }
+        }
     }
 }
 
@@ -57,6 +64,8 @@ pub struct PluginApprovalAuditEntry {
     pub tool_name: String,
     pub decision: Decision,
     pub outcome: PluginApprovalAuditOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +94,16 @@ pub struct GrantStore {
     grants: BTreeMap<String, StoredGrant>,
     calls: BTreeMap<String, VecDeque<i64>>,
     audit: VecDeque<PluginApprovalAuditEntry>,
+}
+
+pub(crate) struct DecideCheck<'a> {
+    pub(crate) plugin_id: &'a str,
+    pub(crate) decision: Decision,
+    pub(crate) approval_id: u64,
+    pub(crate) agent: &'a str,
+    pub(crate) tool_name: &'a str,
+    pub(crate) scope: Option<String>,
+    pub(crate) now_ms: i64,
 }
 
 impl GrantStore {
@@ -141,15 +160,8 @@ impl GrantStore {
         Ok(true)
     }
 
-    pub(crate) fn check_decide(
-        &mut self,
-        plugin_id: &str,
-        decision: Decision,
-        approval_id: u64,
-        agent: &str,
-        tool_name: &str,
-        now_ms: i64,
-    ) -> Result<ApprovalGrantLevel, DecideCheckError> {
+    pub(crate) fn check_decide(&mut self, check: DecideCheck<'_>) -> Result<ApprovalGrantLevel, DecideCheckError> {
+        let DecideCheck { plugin_id, decision, approval_id, agent, tool_name, scope, now_ms } = check;
         let Some(level) = self.grants.get(plugin_id).map(|grant| grant.level) else {
             return Err(DecideCheckError::PermissionDenied);
         };
@@ -162,6 +174,7 @@ impl GrantStore {
                 tool_name: tool_name.to_string(),
                 decision,
                 outcome: PluginApprovalAuditOutcome::NotPermitted,
+                scope,
             });
             return Err(DecideCheckError::NotPermitted);
         }
@@ -179,6 +192,7 @@ impl GrantStore {
                 tool_name: tool_name.to_string(),
                 decision,
                 outcome: PluginApprovalAuditOutcome::RateLimited,
+                scope,
             });
             return Err(DecideCheckError::RateLimited);
         }
@@ -249,12 +263,35 @@ fn valid_plugin_id(id: &str) -> bool {
         })
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RawStoredFile {
+    grants: BTreeMap<String, serde_json::Value>,
+}
+
+fn parse_stored_grant(raw: &serde_json::Value) -> Option<StoredGrant> {
+    let obj = raw.as_object()?;
+    let granted_at = obj.get("grantedAt").and_then(serde_json::Value::as_i64).unwrap_or(0);
+    let level = match obj.get("level").and_then(serde_json::Value::as_str)? {
+        "deny-only" => ApprovalGrantLevel::DenyOnly,
+        "allow-and-deny" => ApprovalGrantLevel::AllowAndDeny,
+        "allow-session-and-deny" => ApprovalGrantLevel::AllowSessionAndDeny,
+        _ => return None,
+    };
+    Some(StoredGrant { level, granted_at })
+}
+
 fn read_file(path: &PathBuf) -> BTreeMap<String, StoredGrant> {
     let Ok(text) = fs::read_to_string(path) else {
         return BTreeMap::new();
     };
-    let Ok(parsed) = serde_json::from_str::<StoredFile>(&text) else {
+    let Ok(parsed) = serde_json::from_str::<RawStoredFile>(&text) else {
         return BTreeMap::new();
     };
-    parsed.grants.into_iter().filter(|(id, _)| valid_plugin_id(id)).collect()
+    parsed
+        .grants
+        .into_iter()
+        .filter(|(id, _)| valid_plugin_id(id))
+        .filter_map(|(id, raw)| Some((id, parse_stored_grant(&raw)?)))
+        .collect()
 }

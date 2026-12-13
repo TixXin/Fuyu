@@ -1,7 +1,10 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::decision::{Activity, Agent, Answers, Decision, HookInput, Kind, Settled};
+use super::{
+    decision::{Activity, Agent, Answers, Decision, HookInput, Kind, Settled},
+    session_allow::{extract_session_allow, SessionAllow},
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +24,8 @@ pub struct ApprovalRequest {
     pub remote_host: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submitted_by: Option<SubmittedBy>,
+    #[serde(skip)]
+    pub(super) session_allow: Option<SessionAllow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,15 +63,32 @@ pub struct Outcome {
     pub message: Option<String>,
     pub answers: Option<Answers>,
     pub decided_by: DecidedBy,
+    pub(super) session_allow_id: Option<String>,
 }
 
 impl Outcome {
     pub fn user(decision: Decision, message: Option<String>, answers: Option<Answers>) -> Self {
-        Self { decision, message, answers, decided_by: DecidedBy::User }
+        Self { decision, message, answers, decided_by: DecidedBy::User, session_allow_id: None }
     }
 
     pub fn plugin(decision: Decision, message: Option<String>, plugin_id: String, display_name: String) -> Self {
-        Self { decision, message, answers: None, decided_by: DecidedBy::Plugin { plugin_id, display_name } }
+        Self::plugin_scoped(decision, message, plugin_id, display_name, None)
+    }
+
+    pub fn plugin_scoped(
+        decision: Decision,
+        message: Option<String>,
+        plugin_id: String,
+        display_name: String,
+        session_allow_id: Option<String>,
+    ) -> Self {
+        Self {
+            decision,
+            message,
+            answers: None,
+            decided_by: DecidedBy::Plugin { plugin_id, display_name },
+            session_allow_id,
+        }
     }
 }
 
@@ -77,6 +99,7 @@ pub(super) enum DecideError {
     AlreadyDecided,
     UnsupportedKind(Kind, Decision),
     MissingAnswers,
+    ScopeMismatch,
 }
 
 impl std::fmt::Display for DecideError {
@@ -87,6 +110,7 @@ impl std::fmt::Display for DecideError {
             Self::AlreadyDecided => write!(f, "This approval request has already been decided."),
             Self::UnsupportedKind(kind, decision) => write!(f, "A {kind:?} request cannot take {decision:?}."),
             Self::MissingAnswers => write!(f, "Answering needs at least one answer."),
+            Self::ScopeMismatch => write!(f, "The approval scope does not match the active request."),
         }
     }
 }
@@ -118,6 +142,13 @@ impl Queue {
         submitted_by: Option<SubmittedBy>,
     ) -> (ApprovalRequest, bool) {
         self.last_id += 1;
+        let session_allow = extract_session_allow(
+            agent,
+            kind,
+            &input.tool_name,
+            input.permission_suggestions.as_ref(),
+        )
+        .map(|resolved| resolved.meta);
         let request = ApprovalRequest {
             id: self.last_id,
             agent,
@@ -131,6 +162,7 @@ impl Queue {
             agent_id: input.agent_id,
             remote_host: input.remote_host,
             submitted_by,
+            session_allow,
         };
         let shown = !self.entries.iter().any(|entry| same_session(&entry.request, &request));
         self.entries.push(Entry { request: request.clone(), outcome: None, elsewhere: false });
@@ -200,6 +232,13 @@ impl Queue {
         }
         if outcome.decision == Decision::Answer && outcome.answers.as_ref().is_none_or(Answers::is_empty) {
             return Err(DecideError::MissingAnswers);
+        }
+        if outcome.decision == Decision::AllowSession {
+            let active_scope = entry.request.session_allow.as_ref().map(|allow| allow.id.as_str());
+            let expected_scope = outcome.session_allow_id.as_deref();
+            if active_scope.is_none() || active_scope != expected_scope {
+                return Err(DecideError::ScopeMismatch);
+            }
         }
         entry.outcome = Some(outcome);
         Ok(())

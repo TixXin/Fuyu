@@ -3,8 +3,8 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    decision::Kind,
-    grants::{ApprovalGrantLevel, GrantStore},
+    decision::{Decision, Kind},
+    grants::GrantStore,
 };
 
 pub trait Audience: Send + Sync {
@@ -41,7 +41,11 @@ impl Attendants {
     }
 
     pub(super) fn can_answer(&self, kind: Kind, grants: &GrantStore) -> bool {
-        kind == Kind::Permission && self.plugins.iter().any(|plugin| grants.level_of(plugin) == Some(ApprovalGrantLevel::AllowAndDeny))
+        kind == Kind::Permission
+            && self
+                .plugins
+                .iter()
+                .any(|plugin| grants.level_of(plugin).is_some_and(|level| level.allows(Decision::Allow)))
     }
 }
 

@@ -238,7 +238,10 @@ fn only_a_plugin_that_says_so_and_may_allow_counts_as_someone_who_can_answer() {
     assert!(!attendants.can_answer(Kind::Permission, &grants));
     grants.set(phone, None, 3).unwrap();
     assert!(!attendants.can_answer(Kind::Permission, &grants));
-    grants.set(phone, Some(ApprovalGrantLevel::AllowAndDeny), 4).unwrap();
+    grants.set(phone, Some(ApprovalGrantLevel::AllowSessionAndDeny), 4).unwrap();
+    assert!(attendants.can_answer(Kind::Permission, &grants));
+    assert!(!attendants.can_answer(Kind::Question, &grants));
+    grants.set(phone, Some(ApprovalGrantLevel::AllowAndDeny), 5).unwrap();
 
     assert!(!attendants.report(7, 3, Vec::new()));
     attendants.report(7, 2, vec![phone.into()]);

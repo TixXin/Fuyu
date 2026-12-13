@@ -48,7 +48,13 @@ export function AgentApprovalGrants() {
           searchable={false}
           className="agent-approval-grant"
           title={grant.pluginId}
-          description={grant.level === "allow-and-deny" ? text.allowAndDeny : text.denyOnly}
+          description={
+            grant.level === "allow-session-and-deny"
+              ? text.allowSessionAndDeny
+              : grant.level === "allow-and-deny"
+                ? text.allowAndDeny
+                : text.denyOnly
+          }
           control={
             <button
               className="settings-button"

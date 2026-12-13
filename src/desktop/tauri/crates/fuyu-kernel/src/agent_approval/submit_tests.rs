@@ -5,7 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::agent_approval::{
     decision::Kind,
-    queue::{DecidedBy, Queue},
+    queue::Queue,
     server::new_shared,
 };
 
@@ -67,9 +67,10 @@ fn limiter_caps_open_approvals_and_bursts_per_plugin() {
 
 #[test]
 fn verdict_maps_every_close_to_allow_deny_or_ask() {
-    let user = |decision| Outcome { decision, message: Some("no".into()), answers: None, decided_by: DecidedBy::User };
+    let user = |decision| Outcome::user(decision, Some("no".into()), None);
     assert_eq!(verdict(Some(&user(Decision::Allow)), CloseReason::Decided), ("allow", None));
     assert_eq!(verdict(Some(&user(Decision::AllowAlways)), CloseReason::Decided), ("allow", None));
+    assert_eq!(verdict(Some(&user(Decision::AllowSession)), CloseReason::Decided), ("ask", None));
     assert_eq!(verdict(Some(&user(Decision::Deny)), CloseReason::Decided), ("deny", Some("no".into())));
     assert_eq!(verdict(Some(&user(Decision::Terminal)), CloseReason::Decided), ("ask", None));
     assert_eq!(verdict(None, CloseReason::Timeout), ("ask", None));

@@ -243,6 +243,7 @@ export type AgentText = {
     submittedBy: (name: string) => string;
     pluginReceipt: {
       allowed: (name: string) => string;
+      allowedSession: (name: string) => string;
       denied: (name: string) => string;
       revoke: string;
       dismiss: string;
@@ -567,6 +568,7 @@ export const zhCN: AgentText = {
     submittedBy: (name) => `经插件「${name}」`,
     pluginReceipt: {
       allowed: (name) => `由插件「${name}」已允许`,
+      allowedSession: (name) => `由插件「${name}」已允许（本会话）`,
       denied: (name) => `由插件「${name}」已拒绝`,
       revoke: "撤销授权",
       dismiss: "知道了",
@@ -895,6 +897,7 @@ export const en: AgentText = {
     submittedBy: (name) => `Via plugin "${name}"`,
     pluginReceipt: {
       allowed: (name) => `Allowed by plugin "${name}"`,
+      allowedSession: (name) => `Allowed for this session by plugin "${name}"`,
       denied: (name) => `Denied by plugin "${name}"`,
       revoke: "Revoke access",
       dismiss: "Dismiss",

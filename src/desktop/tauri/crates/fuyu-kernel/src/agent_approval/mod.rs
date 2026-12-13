@@ -13,6 +13,7 @@ pub mod lane_file;
 pub mod opencode;
 pub mod queue;
 pub mod server;
+pub mod session_allow;
 pub mod submit;
 #[cfg(test)]
 mod tests;

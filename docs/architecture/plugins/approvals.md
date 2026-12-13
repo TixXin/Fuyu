@@ -327,10 +327,18 @@ Antigravity 这类代理只有在自己权限判断之前触发的 `PreToolUse`�
 |---|---|
 | 用户开着「在岛上处理审批」，没有暂停提醒，没在游戏勿扰，`agents` 插件开着 | `fuyu-agent-approval` 的 `onIsland`（没存过按关处理）和提醒出口 |
 | 插件说了「现在有人能处理」 | `attend({ attending: true })`，只限声明了 `approvals:decide` 的插件的宿主代码 |
-| 用户给这个插件的授权是「允许和拒绝」 | `approval-plugin-grants.json`；`deny-only` 不算 |
+| 用户给这个插件的授权是「允许和拒绝」或「允许、本会话允许和拒绝」 | `approval-plugin-grants.json`；`deny-only` 不算 |
 | 插件还在运行 | 插件停掉、宿主断开都自动当作没人 |
 | 请求是权限审批 | 提问（`question`）插件答不了，一律交回 |
 
 - 只订阅 `arrived` 不算有人：「手机远控」的桥一开就会订阅，手机不一定连着。它在有手机连上时报 `true`，全断开时报 `false`（插件 0.12.0 起，更早的版本不会报，按没人处理）。
 - 排队中的请求每 250 毫秒按同一张表核对一次。关岛、手机断开、撤销授权、停掉插件，都会让等着的请求（包括排在同一会话后面、还没显示的）马上以 `handedBack` 关闭；已经点过的结果不会被改，交回之后才到的「允许」会被拒绝。
 - 宿主把正在报到的插件整份发给 Rust（`approvals.attend`，带递增的 `seq`），晚到的旧消息不生效。
+
+---
+
+## 十、按会话放行：`sessionAllow` 与第三档授权（E113.19.5 / issue #2058，2026-12-13）
+
+- **仅限支持原生单会话内存规则的代理与窄范围建议**：`crates/fuyu-kernel/src/agent_approval/session_allow.rs` 仅对 `claudeCode`、`qoder`、`qwen` 的单条窄 `addRules`（命令前缀、精确命令、指定路径、带域名的 `WebFetch`、具体单个非宽泛 MCP 工具）或 `setMode: "acceptEdits"` 生成 `ApprovalItem.sessionAllow`，回包时强制重写 `"destination": "session"`（会话结束自动失效，不写用户设置文件）；任意命令、裸包装器、全盘路径、全局跳过询问模式、多条混合建议及其余 14 家代理一律不生成。
+- **独立第三档授权 `"allow-session-and-deny"`**：`approval-plugin-grants.json` 存量 `"deny-only"` 与 `"allow-and-deny"` 含义不变、升级不自动升档，读到未知档位按未授权处理；仅用户在插件详情授权弹窗显式选定第三档后才允许调用 `decide({ id, decision: "allowSession", sessionAllowId })`。
+- **同一把队列锁原子核验与审计**：`Queue::decide` 在同一把 `Mutex<Queue>` 锁内同时核对 `id` 处于队头未决态且 `session_allow.id == sessionAllowId`，不匹配返回 `scope-mismatch` 且保持原审批继续等待；审计 `PluginApprovalAuditEntry` 记录 `scope`，岛上弹出 4 秒「已允许（本会话）」覆盖回执卡片。详见 [mobile-agent-protocol.md](mobile-agent-protocol.md)「审批选『本会话都允许』」。

@@ -68,10 +68,13 @@ export function AgentPlanCard({
     else if (action === "allow") approvals.decide("allow");
   };
   const keyOf = (action: AgentApprovalDecision) => (options.showKeys ? APPROVAL_HOTKEYS.find((hotkey) => hotkey.action === action)?.shortcut : undefined);
+  const receiptAllowed = receipt ? receipt.decision === "allow" || receipt.decision === "allowSession" : false;
   const receiptLabel = receipt
-    ? receipt.decision === "allow"
-      ? labels.pluginReceipt.allowed(receipt.decidedBy.displayName)
-      : labels.pluginReceipt.denied(receipt.decidedBy.displayName)
+    ? receipt.decision === "allowSession"
+      ? labels.pluginReceipt.allowedSession(receipt.decidedBy.displayName)
+      : receipt.decision === "allow"
+        ? labels.pluginReceipt.allowed(receipt.decidedBy.displayName)
+        : labels.pluginReceipt.denied(receipt.decidedBy.displayName)
     : null;
   const actions: NoticeAction[] = receipt
     ? [
@@ -95,7 +98,7 @@ export function AgentPlanCard({
       key={receipt ? `receipt-${request.id}` : request.id}
       className={`agent-approval agent-plan${expanded ? " agent-plan--expanded" : ""}`}
       noticeStyle={options.style}
-      tone={receipt ? (receipt.decision === "allow" ? "done" : "failed") : "needs"}
+      tone={receipt ? (receiptAllowed ? "done" : "failed") : "needs"}
       provider={request.agent}
       headline={statusInBand ? "" : copy.headline}
       state={receiptLabel ?? t.agentNotice.state.plan}
@@ -108,7 +111,7 @@ export function AgentPlanCard({
       cardRef={cardRef}
       meta={receipt && receiptLabel ? (
         <p
-          className={`agent-approval__receipt agent-approval__receipt--${receipt.decision}`}
+          className={`agent-approval__receipt agent-approval__receipt--${receiptAllowed ? "allow" : "deny"}`}
           data-plugin-receipt={receipt.decidedBy.pluginId}
           data-plugin-decision={receipt.decision}
           title={receipt.decidedBy.pluginId}

@@ -285,6 +285,7 @@ export type SettingsAgentText = {
     hint: string;
     denyOnly: string;
     allowAndDeny: string;
+    allowSessionAndDeny: string;
     revoke: string;
   };
   filters: {
@@ -687,6 +688,7 @@ export const zhCN: SettingsAgentText = {
     hint: "这些插件被允许通过 approvals/v1 代为裁决 Agent 审批请求。撤销后立即生效，插件将无法继续允许或拒绝命令。",
     denyOnly: "只允许拒绝",
     allowAndDeny: "允许和拒绝",
+    allowSessionAndDeny: "允许、本会话允许和拒绝",
     revoke: "撤销",
   },
   filters: {
@@ -1089,6 +1091,7 @@ export const en: SettingsAgentText = {
     hint: "These plugins can decide agent approval requests through approvals/v1. Revoking takes effect immediately and stops the plugin from allowing or denying commands.",
     denyOnly: "Deny only",
     allowAndDeny: "Allow and deny",
+    allowSessionAndDeny: "Allow, allow for session and deny",
     revoke: "Revoke",
   },
   filters: {

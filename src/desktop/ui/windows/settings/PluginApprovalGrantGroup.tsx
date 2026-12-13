@@ -50,13 +50,19 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
   if (!declaresRead && !declaresDecide && !grant) return null;
 
   const statusText = grant
-    ? grant.level === "allow-and-deny"
-      ? copy.allowAndDeny
-      : copy.denyOnly
+    ? grant.level === "allow-session-and-deny"
+      ? copy.allowSessionAndDeny
+      : grant.level === "allow-and-deny"
+        ? copy.allowAndDeny
+        : copy.denyOnly
     : copy.none;
 
   const openModal = () => {
-    setChoice(grant?.level ?? "deny-only");
+    const knownLevel =
+      grant?.level === "allow-session-and-deny" || grant?.level === "allow-and-deny" || grant?.level === "deny-only"
+        ? grant.level
+        : "deny-only";
+    setChoice(knownLevel);
     setError(null);
     setOpen(true);
   };
@@ -168,6 +174,21 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
                         <b>{copy.allowAndDenyTitle}</b>
                         <br />
                         <span>{copy.allowAndDenyDesc}</span>
+                      </span>
+                    </label>
+                    <label className="plugin-check" data-grant-option="allow-session-and-deny">
+                      <input
+                        type="radio"
+                        name={groupName}
+                        value="allow-session-and-deny"
+                        checked={choice === "allow-session-and-deny"}
+                        disabled={busy}
+                        onChange={() => setChoice("allow-session-and-deny")}
+                      />
+                      <span>
+                        <b>{copy.allowSessionAndDenyTitle}</b>
+                        <br />
+                        <span>{copy.allowSessionAndDenyDesc}</span>
                       </span>
                     </label>
                   </div>
