@@ -116,7 +116,7 @@ scripts/        # 顶层不放文件：检查（check/）、构建（build/）�
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 
-细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src/desktop/tauri/src/agent_status/hooks/`、`src/desktop/tauri/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
+细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/`、`src/desktop/tauri/crates/fuyu-kernel/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
 
 ## 文档
 

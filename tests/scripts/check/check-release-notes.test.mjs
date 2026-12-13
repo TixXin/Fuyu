@@ -13,6 +13,11 @@ import {
 test("isUserFacingFile includes app/plugin production code and excludes tests, docs, tasks, and CI", () => {
   assert.equal(isUserFacingFile("src/desktop/ui/windows/settings/SettingsWindow.tsx"), true);
   assert.equal(isUserFacingFile("src/desktop/tauri/src/home_dir/diagnostics.rs"), true);
+  assert.equal(isUserFacingFile("src/desktop/tauri/crates/fuyu-kernel/src/todos/store.rs"), true);
+  assert.equal(isUserFacingFile("src/desktop/tauri/crates/fuyu-platform/src/macos/shortcuts.rs"), true);
+  assert.equal(isUserFacingFile("src/desktop/tauri/crates/fuyu-kernel/src/outlet_tests.rs"), false);
+  assert.equal(isUserFacingFile("src/desktop/tauri/crates/fuyu-kernel/tests/headless_todos.rs"), false);
+  assert.equal(isUserFacingFile("src/desktop/tauri/crates/fuyu-kernel/Cargo.toml"), false);
   assert.equal(isUserFacingFile("plugins/v3/official/weather/src/styles.css"), true);
 
   assert.equal(isTestOnlySourceFile("src/desktop/tauri/src/home_dir/tests.rs"), true);

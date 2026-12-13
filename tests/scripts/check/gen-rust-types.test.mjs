@@ -57,3 +57,17 @@ test("matching files pass, and missing ones say how to make them", () => {
     rmSync(empty, { recursive: true, force: true });
   }
 });
+
+test("a #[host_service] that lives in a workspace crate is read too, except in the plugin base crates whose tests register their own", () => {
+  const root = space({ rust: { "a.rs": '#[host_service("app.version")]\n' }, declarations: "export type RustMethods = {};\n", list: LIST });
+  try {
+    writeFileSync(join(root, "src/desktop/tauri/Cargo.toml"), '[workspace]\nmembers = [".", "crates/fuyu-kernel", "crates/plugin-base"]\n');
+    mkdirSync(join(root, "src/desktop/tauri/crates/fuyu-kernel/src"), { recursive: true });
+    mkdirSync(join(root, "src/desktop/tauri/crates/plugin-base/src"), { recursive: true });
+    writeFileSync(join(root, "src/desktop/tauri/crates/fuyu-kernel/src/echo.rs"), '#[host_service("app.echo")]\n');
+    writeFileSync(join(root, "src/desktop/tauri/crates/plugin-base/src/lib.rs"), '#[host_service("only.in.base")]\n');
+    assert.deepEqual(problems(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

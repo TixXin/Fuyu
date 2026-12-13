@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
+import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -103,6 +103,53 @@ test("Rust changes run the tests of the touched modules, anything else runs the 
   assert.deepEqual(rustFilters(["src/desktop/tauri/Cargo.toml"]), []);
 });
 
+test("a module moved into a crate runs the same module name across the whole workspace, test files included", () => {
+  const kernel = "src/desktop/tauri/crates/fuyu-kernel";
+  assert.deepEqual(rustFilters([`${kernel}/src/todos/store.rs`, `${kernel}/src/outlet_tests.rs`]), ["outlet::", "todos::"]);
+  assert.deepEqual(rustFilters([`${kernel}/src/agent_status/cost/prices.rs`, "src/desktop/tauri/src/tray.rs"]), ["agent_status::", "tray::"]);
+  assert.deepEqual(rustFilters([`${kernel}/src/lib.rs`]), []);
+  assert.deepEqual(rustFilters([`${kernel}/Cargo.toml`]), []);
+  assert.deepEqual(rustFilters([`${kernel}/src/agent_status/hooks/fuyu-agent-status.sh`]), []);
+  assert.deepEqual(rustFilters([`${kernel}/tests/headless_todos.rs`]), []);
+});
+
+test("crate integration tests run when they changed, when their crate's lib or manifest changed, or when they name the changed module", (t) => {
+  const kernel = "src/desktop/tauri/crates/fuyu-kernel";
+  const root = fixture({
+    "src/desktop/tauri/Cargo.toml": '[workspace]\nmembers = [".", "crates/fuyu-kernel", "crates/fuyu-base"]\n',
+    [`${kernel}/tests/headless_todos.rs`]: "use fuyu_kernel::todos::TodoService;",
+    [`${kernel}/tests/headless_sync.rs`]: "use fuyu_kernel::sync::Clock;",
+    [`${kernel}/tests/fixtures/a.json`]: "{}",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = (changed) => rustIntegrationTests(changed, rustFilters(changed), root);
+  assert.deepEqual(run([`${kernel}/src/todos/store.rs`]), ["headless_todos"]);
+  assert.deepEqual(run([`${kernel}/src/todos/store.rs`, `${kernel}/src/sync/clock.rs`]), ["headless_sync", "headless_todos"]);
+  assert.deepEqual(run([`${kernel}/tests/headless_sync.rs`]), ["headless_sync"]);
+  assert.deepEqual(run([`${kernel}/src/lib.rs`]), ["headless_sync", "headless_todos"]);
+  assert.deepEqual(run([`${kernel}/Cargo.toml`]), ["headless_sync", "headless_todos"]);
+  assert.deepEqual(run([`${kernel}/tests/fixtures/a.json`]), ["headless_sync", "headless_todos"]);
+  assert.deepEqual(run(["src/desktop/tauri/src/tray.rs"]), []);
+  assert.deepEqual(run(["src/desktop/ui/a.tsx"]), []);
+});
+
+test("a file a crate include_str!s from outside src/desktop/tauri runs that crate's module tests", (t) => {
+  const kernel = "src/desktop/tauri/crates/fuyu-kernel";
+  const root = fixture({
+    "src/desktop/tauri/Cargo.toml": '[workspace]\nmembers = [".", "crates/fuyu-kernel"]\n',
+    "src/desktop/ui/features/builtins.json": "[]",
+    "packages/plugin-base/src/client/shims/react.js": "",
+    [`${kernel}/src/builtins/mod.rs`]: 'const CATALOG: &str = include_str!("../../../../../ui/features/builtins.json");',
+    [`${kernel}/src/plugin_kernel/protocol.rs`]: 'include_str!("../../../../../../../packages/plugin-base/src/client/shims/react.js")',
+    [`${kernel}/src/plugin_kernel/restricted_tests.rs`]: 'PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../..")',
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const readers = rustReaders(root);
+  assert.deepEqual(rustFilters(["src/desktop/ui/features/builtins.json"], readers), ["builtins::"]);
+  assert.deepEqual(rustFilters(["packages/plugin-base/src/client/shims/react.js"], readers), ["plugin_kernel::"]);
+  assert.deepEqual(rustFilters([`${kernel}/src/todos/store.rs`], readers), ["todos::"], "a test that climbs to the repo root does not make every file belong to its module");
+});
+
 test("a data file outside src/desktop/tauri runs the tests of the Rust modules that read it", (t) => {
   const root = fixture({
     "src/desktop/ui/features/builtins.json": "[]",
@@ -125,7 +172,9 @@ test("a data file outside src/desktop/tauri runs the tests of the Rust modules t
 });
 
 test("in this repo, changing builtins.json runs the plugin_kernel tests (0.3.12 slipped past test:changed)", () => {
-  assert.deepEqual(rustFilters(["src/desktop/ui/features/builtins.json"], rustReaders(REPO)), ["plugin_kernel::"]);
+  assert.deepEqual(rustFilters(["src/desktop/ui/features/builtins.json"], rustReaders(REPO)), ["builtins::", "plugin_kernel::"]);
+  assert.deepEqual(rustFilters(["packages/vscode-extension/package.json"], rustReaders(REPO)), ["agent_status::"]);
+  assert.ok(rustFilters(["packages/plugin-base/src/client/shims/ui.js"], rustReaders(REPO)).includes("plugin_kernel::"));
 });
 
 test("ESLint gets the changed scripts that still exist, not Rust, styles or deleted files", () => {
@@ -169,8 +218,9 @@ test("a changed .ts or .tsx type-checks its project, and the tests project when 
 
 test("the plan adds the line-limit check, tsc and clippy, and none of them alone leaves it empty", () => {
   const plan = (changed, rust = null, importPages = []) => buildPlan({ changed, linted: [], tests: [], pages: [], rust, importPages });
-  assert.deepEqual(plan(["docs/a.md"]), { size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false });
+  assert.deepEqual(plan(["docs/a.md"]), { rustTests: [], size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false });
   assert.equal(planIsEmpty(plan(["docs/a.md"])), true);
+  assert.equal(planIsEmpty({ ...plan(["docs/a.md"]), rustTests: ["headless_todos"] }), false);
   const ui = plan(["src/desktop/ui/components/IslandHeader.tsx"], null, ["island.html"]);
   assert.deepEqual(ui.size, ["src/desktop/ui/components/IslandHeader.tsx"]);
   assert.deepEqual(ui.tsc, ["src/desktop/ui", "tests/tsconfig.json"]);

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const USER_FACING_PREFIXES = ["src/desktop/ui/", "src/desktop/tauri/src/", "plugins/v3/official/"];
+const CRATE_SOURCE = /^src\/desktop\/tauri\/crates\/[^/]+\/src\//;
 const INTERNAL_SCOPES = new Set(["tooling", "release", "tasks", "docs", "ci", "tests", "test", "dev", "mq", "scripts", "island-lab"]);
 const SUBJECT_RE = /^(feat|fix|perf)(?:\(([^)]+)\))?!?:\s*/;
 const NOTE_LINE = /^Release note( \(en\))?:\s*(.+)$/;
@@ -21,7 +22,7 @@ export function isTestOnlySourceFile(file) {
 
 export function isUserFacingFile(file) {
   const norm = String(file ?? "").replace(/\\/g, "/").trim();
-  return USER_FACING_PREFIXES.some((prefix) => norm.startsWith(prefix)) && !isTestOnlySourceFile(norm);
+  return (USER_FACING_PREFIXES.some((prefix) => norm.startsWith(prefix)) || CRATE_SOURCE.test(norm)) && !isTestOnlySourceFile(norm);
 }
 
 export function needsReleaseNote(commit) {
