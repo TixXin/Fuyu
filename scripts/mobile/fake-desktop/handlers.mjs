@@ -3,7 +3,8 @@ import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { toolOutput } from "./live.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 
-const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke"];
+const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
+const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -151,6 +152,12 @@ export function createHandlers(state, events) {
       afterReply(() => gateway.revokeSelf(session));
       return { unpaired: true };
     },
+    "push.register": ({ platform, environment, language, kinds }) => {
+      console.log(`[push] register ${platform} ${environment} ${language} ${kinds?.join(",")}`);
+      return state.failing.get("push.register") === "NO_GATEWAY" ? { registered: false, reason: "NO_GATEWAY" } : { registered: true, expiresAt: Date.now() + PUSH_TTL_MS };
+    },
+    "push.unregister": () => ({ registered: false }),
+    "push.presence": () => ({ ok: true }),
     "surfaces.list": () => surfaces.list(),
     "surfaces.call": (params) => surfaces.call(params),
     "surfaces.subscribe": () => ({ ok: true }),
@@ -166,7 +173,7 @@ export function createHandlers(state, events) {
       if (state.slowMs) await wait(state.slowMs);
       if (state.scenario === "old" && OLD_MISSING.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
       const code = state.failing.get(method) ?? (state.scenario === "errors" && method !== "desktop.about" ? "FAILED" : null);
-      if (code) throw fail(code, `fake failure of ${method}`);
+      if (code && !(method === "push.register" && code === "NO_GATEWAY")) throw fail(code, `fake failure of ${method}`);
       return handlers[method](params, context);
     };
   }
