@@ -4,7 +4,7 @@ use chrono::{Local, TimeZone};
 use serde::{Deserialize, Serialize};
 
 use super::ics::CalendarEvent;
-use crate::kernel::settings::{Stored, CALENDAR_PREFS_KEY};
+use crate::settings::{Stored, CALENDAR_PREFS_KEY};
 
 const MAX_LIST_ENTRIES: usize = 100;
 const TIMED_TODO_UID: &str = "todo:";
@@ -13,7 +13,7 @@ const DEFAULT_TODO_LENGTH_MS: i64 = 30 * 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum CountdownScope {
+pub enum CountdownScope {
     #[default]
     All,
     MeetingsOnly,
@@ -21,20 +21,20 @@ pub(crate) enum CountdownScope {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CalendarPrefs {
-    pub(crate) countdown_scope: CountdownScope,
-    pub(crate) hold_minutes: i32,
-    pub(crate) banner_enabled: bool,
-    pub(crate) banner_minutes: u32,
-    pub(crate) holiday_eve_reminder: bool,
-    pub(crate) pause_media_on_join: bool,
-    pub(crate) hide_declined: bool,
-    pub(crate) ignore_free_in_countdown: bool,
-    pub(crate) merge_duplicate_events: bool,
-    pub(crate) include_timed_todos: bool,
-    pub(crate) custom_meeting_domain: String,
-    pub(crate) hidden_calendars: Vec<String>,
-    pub(crate) no_countdown_calendars: Vec<String>,
+pub struct CalendarPrefs {
+    pub countdown_scope: CountdownScope,
+    pub hold_minutes: i32,
+    pub banner_enabled: bool,
+    pub banner_minutes: u32,
+    pub holiday_eve_reminder: bool,
+    pub pause_media_on_join: bool,
+    pub hide_declined: bool,
+    pub ignore_free_in_countdown: bool,
+    pub merge_duplicate_events: bool,
+    pub include_timed_todos: bool,
+    pub custom_meeting_domain: String,
+    pub hidden_calendars: Vec<String>,
+    pub no_countdown_calendars: Vec<String>,
 }
 
 impl Default for CalendarPrefs {
@@ -62,7 +62,7 @@ impl Stored for CalendarPrefs {
 }
 
 impl CalendarPrefs {
-    pub(crate) fn normalized(mut self) -> Self {
+    pub fn normalized(mut self) -> Self {
         if !matches!(self.hold_minutes, 0 | 5 | 15 | -1) {
             self.hold_minutes = 5;
         }
@@ -82,7 +82,7 @@ impl CalendarPrefs {
     }
 }
 
-pub(crate) fn normalize_remind_minutes(minutes: u32) -> u32 {
+pub fn normalize_remind_minutes(minutes: u32) -> u32 {
     if matches!(minutes, 0 | 5 | 10 | 15 | 30 | 60) {
         minutes
     } else {
@@ -139,7 +139,7 @@ fn valid_domain_host(candidate: &str) -> bool {
     })
 }
 
-pub(crate) fn parse_meeting_domain(value: &str) -> Option<String> {
+pub fn parse_meeting_domain(value: &str) -> Option<String> {
     let mut candidate = value.trim().to_ascii_lowercase();
     if candidate.is_empty() || candidate.chars().any(char::is_whitespace) {
         return None;
@@ -165,7 +165,7 @@ fn trim_trailing_punct(raw: &str) -> &str {
     raw.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '\'', '"', ']', '}'])
 }
 
-pub(crate) fn extract_custom_meeting_link(text: &str, custom_domain: &str) -> Option<String> {
+pub fn extract_custom_meeting_link(text: &str, custom_domain: &str) -> Option<String> {
     let domain = parse_meeting_domain(custom_domain)?;
     if text.is_empty() {
         return None;
@@ -201,18 +201,18 @@ pub(crate) fn extract_custom_meeting_link(text: &str, custom_domain: &str) -> Op
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PreparedEvent {
-    pub(crate) event: CalendarEvent,
-    pub(crate) calendars: Vec<String>,
+pub struct PreparedEvent {
+    pub event: CalendarEvent,
+    pub calendars: Vec<String>,
 }
 
 impl PreparedEvent {
-    pub(crate) fn from_event(event: CalendarEvent) -> Self {
+    pub fn from_event(event: CalendarEvent) -> Self {
         let calendars = collect_calendars(std::iter::once(event.calendar.as_str()));
         Self { event, calendars }
     }
 
-    pub(crate) fn with_custom_domain(mut self, custom_domain: &str) -> Self {
+    pub fn with_custom_domain(mut self, custom_domain: &str) -> Self {
         if self.event.meeting_link.is_none() && !custom_domain.is_empty() {
             if let Some(location) = self.event.location.as_deref() {
                 if let Some(link) = extract_custom_meeting_link(location, custom_domain) {
@@ -223,7 +223,7 @@ impl PreparedEvent {
         self
     }
 
-    pub(crate) fn sources(&self) -> Vec<String> {
+    pub fn sources(&self) -> Vec<String> {
         if !self.calendars.is_empty() {
             collect_calendars(self.calendars.iter().map(String::as_str))
         } else {
@@ -305,7 +305,7 @@ fn combine_events(existing: &PreparedEvent, incoming: PreparedEvent) -> Prepared
     PreparedEvent { event: merged, calendars: sources }
 }
 
-pub(crate) fn merge_duplicate_events(events: Vec<PreparedEvent>) -> Vec<PreparedEvent> {
+pub fn merge_duplicate_events(events: Vec<PreparedEvent>) -> Vec<PreparedEvent> {
     let mut out: Vec<PreparedEvent> = Vec::new();
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
     for item in events {
@@ -329,10 +329,10 @@ pub(crate) fn merge_duplicate_events(events: Vec<PreparedEvent>) -> Vec<Prepared
     out
 }
 
-pub(crate) struct TodoInput<'a> {
-    pub(crate) id: &'a str,
-    pub(crate) title: &'a str,
-    pub(crate) completed: bool,
+pub struct TodoInput<'a> {
+    pub id: &'a str,
+    pub title: &'a str,
+    pub completed: bool,
 }
 
 fn parse_clock_hm(input: &str) -> Option<(u32, u32, &str)> {
@@ -436,7 +436,7 @@ fn timed_todo_event(uid: String, text: &str, day_ms: i64, calendar_name: &str) -
     })
 }
 
-pub(crate) fn todo_events(todos: &[TodoInput<'_>], now_ms: i64, calendar_name: &str) -> Vec<CalendarEvent> {
+pub fn todo_events(todos: &[TodoInput<'_>], now_ms: i64, calendar_name: &str) -> Vec<CalendarEvent> {
     todos
         .iter()
         .filter(|todo| !todo.completed)

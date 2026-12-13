@@ -17,7 +17,8 @@ use super::{
 };
 use crate::{
     integration_health::{IntegrationHealth, IntegrationHealthStatus},
-    kernel::{reminders::ReminderIcon, Locale},
+    locale::Locale,
+    reminders::ReminderIcon,
 };
 
 const MIN: i64 = 60_000;

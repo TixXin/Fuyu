@@ -8,76 +8,74 @@ use super::{
 };
 use crate::{
     integration_health::{IntegrationHealth, IntegrationHealthStatus},
-    kernel::{
-        reminders::{Reminder, ReminderIcon},
-        Locale,
-    },
+    locale::Locale,
+    reminders::{Reminder, ReminderIcon},
 };
 
-pub(crate) const STARTED_HOLD_MS: i64 = 5 * 60_000;
-pub(crate) const EVE_HOUR: u32 = 20;
-pub(crate) const FAILURE_COUNT_THRESHOLD: u32 = 3;
-pub(crate) const FAILURE_DURATION_MS: i64 = 30 * 60_000;
-pub(crate) const HEALTH_REMINDER_PREFIX: &str = "calendar.health.";
-pub(crate) const MEETING_REMINDER_PREFIX: &str = "calendar-meeting:";
+pub const STARTED_HOLD_MS: i64 = 5 * 60_000;
+pub const EVE_HOUR: u32 = 20;
+pub const FAILURE_COUNT_THRESHOLD: u32 = 3;
+pub const FAILURE_DURATION_MS: i64 = 30 * 60_000;
+pub const HEALTH_REMINDER_PREFIX: &str = "calendar.health.";
+pub const MEETING_REMINDER_PREFIX: &str = "calendar-meeting:";
 const MAX_BREAK_DAYS: i64 = 31;
 const DAY_MS: f64 = 86_400_000.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct UpcomingMeeting {
-    pub(crate) event: CalendarEvent,
-    pub(crate) calendars: Vec<String>,
-    pub(crate) minutes: i64,
-    pub(crate) remaining_end_minutes: Option<i64>,
+pub struct UpcomingMeeting {
+    pub event: CalendarEvent,
+    pub calendars: Vec<String>,
+    pub minutes: i64,
+    pub remaining_end_minutes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct JoinTarget {
-    pub(crate) link: String,
-    pub(crate) pause_media: bool,
+pub struct JoinTarget {
+    pub link: String,
+    pub pause_media: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DueMeetingBanner {
-    pub(crate) id: String,
-    pub(crate) event: CalendarEvent,
-    pub(crate) minutes: i64,
+pub struct DueMeetingBanner {
+    pub id: String,
+    pub event: CalendarEvent,
+    pub minutes: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HolidayMark {
+pub enum HolidayMark {
     Off,
     Work,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum HolidayEve {
+pub enum HolidayEve {
     Work { date: String },
     Off { date: String, name: Option<String>, length: i64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HealthNoticeInput {
-    pub(crate) source_id: String,
-    pub(crate) label: String,
-    pub(crate) health: IntegrationHealth,
+pub struct HealthNoticeInput {
+    pub source_id: String,
+    pub label: String,
+    pub health: IntegrationHealth,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HealthNoticeCandidate {
-    pub(crate) source_id: String,
-    pub(crate) label: String,
-    pub(crate) health: IntegrationHealth,
+pub struct HealthNoticeCandidate {
+    pub source_id: String,
+    pub label: String,
+    pub health: IntegrationHealth,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HealthNoticeEvaluation {
-    pub(crate) to_notify: Vec<HealthNoticeCandidate>,
-    pub(crate) next_dismissed: BTreeMap<String, String>,
-    pub(crate) changed: bool,
+pub struct HealthNoticeEvaluation {
+    pub to_notify: Vec<HealthNoticeCandidate>,
+    pub next_dismissed: BTreeMap<String, String>,
+    pub changed: bool,
 }
 
-pub(crate) fn hold_end_ms(start_ms: i64, end_ms: i64, hold_minutes: i32) -> i64 {
+pub fn hold_end_ms(start_ms: i64, end_ms: i64, hold_minutes: i32) -> i64 {
     if hold_minutes == 0 {
         return start_ms;
     }
@@ -105,7 +103,7 @@ fn is_calendar_excluded(
     })
 }
 
-pub(super) fn resolve_candidates(events: &[CalendarEvent], prefs: &CalendarPrefs) -> Vec<PreparedEvent> {
+pub fn resolve_candidates(events: &[CalendarEvent], prefs: &CalendarPrefs) -> Vec<PreparedEvent> {
     let hidden_set: HashSet<&str> = prefs
         .hidden_calendars
         .iter()
@@ -161,7 +159,7 @@ fn ceil_minutes(diff_ms: i64) -> i64 {
     }
 }
 
-pub(crate) fn upcoming_meeting(
+pub fn upcoming_meeting(
     events: &[CalendarEvent],
     now_ms: i64,
     remind_minutes: u32,
@@ -202,7 +200,7 @@ pub(crate) fn upcoming_meeting(
     })
 }
 
-pub(crate) fn resolve_join_target(
+pub fn resolve_join_target(
     enabled: bool,
     events: &[CalendarEvent],
     now_ms: i64,
@@ -220,11 +218,11 @@ pub(crate) fn resolve_join_target(
     Some(JoinTarget { link: link.to_owned(), pause_media: prefs.pause_media_on_join })
 }
 
-pub(crate) fn meeting_banner_id(uid: &str, start_ms: i64) -> String {
+pub fn meeting_banner_id(uid: &str, start_ms: i64) -> String {
     format!("{MEETING_REMINDER_PREFIX}{uid}:{start_ms}")
 }
 
-pub(crate) fn due_meeting_banner(
+pub fn due_meeting_banner(
     events: &[CalendarEvent],
     now_ms: i64,
     prefs: &CalendarPrefs,
@@ -251,7 +249,7 @@ pub(crate) fn due_meeting_banner(
     Some(DueMeetingBanner { id: meeting_banner_id(&first.uid, first.start_ms), event: first, minutes })
 }
 
-pub(crate) fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
+pub fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
     if id.starts_with(MEETING_REMINDER_PREFIX) {
         return Some(match locale {
             Locale::Chinese => "立即加入",
@@ -267,11 +265,11 @@ pub(crate) fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static
     None
 }
 
-pub(crate) fn opens_on_body_click(id: &str) -> bool {
+pub fn opens_on_body_click(id: &str) -> bool {
     id.starts_with(HEALTH_REMINDER_PREFIX)
 }
 
-pub(crate) fn format_meeting_reminder(due: &DueMeetingBanner, show_title: bool, locale: Locale) -> Reminder {
+pub fn format_meeting_reminder(due: &DueMeetingBanner, show_title: bool, locale: Locale) -> Reminder {
     let title = if show_title && !due.event.title.is_empty() {
         due.event.title.clone()
     } else {
@@ -318,7 +316,7 @@ fn strip_holiday_mark_suffix(title: &str, marker: char) -> Option<&str> {
     without_mark.strip_suffix('（').or_else(|| without_mark.strip_suffix('('))
 }
 
-pub(crate) fn parse_holiday_title_mark(title: &str) -> Option<HolidayMark> {
+pub fn parse_holiday_title_mark(title: &str) -> Option<HolidayMark> {
     if strip_holiday_mark_suffix(title, '班').is_some() {
         return Some(HolidayMark::Work);
     }
@@ -328,7 +326,7 @@ pub(crate) fn parse_holiday_title_mark(title: &str) -> Option<HolidayMark> {
     None
 }
 
-pub(crate) fn holiday_title_name(title: &str) -> String {
+pub fn holiday_title_name(title: &str) -> String {
     let mut current = title.trim();
     if let Some(rest) = strip_holiday_mark_suffix(current, '休') {
         current = rest;
@@ -339,7 +337,7 @@ pub(crate) fn holiday_title_name(title: &str) -> String {
     current.trim().to_owned()
 }
 
-pub(crate) fn build_holiday_mark_map(events: &[CalendarEvent]) -> HashMap<NaiveDate, HolidayMark> {
+pub fn build_holiday_mark_map(events: &[CalendarEvent]) -> HashMap<NaiveDate, HolidayMark> {
     let mut map = HashMap::new();
     for event in events {
         if !event.all_day {
@@ -359,7 +357,7 @@ pub(crate) fn build_holiday_mark_map(events: &[CalendarEvent]) -> HashMap<NaiveD
     map
 }
 
-pub(crate) fn is_statutory_workday(date: NaiveDate, marks: &HashMap<NaiveDate, HolidayMark>) -> bool {
+pub fn is_statutory_workday(date: NaiveDate, marks: &HashMap<NaiveDate, HolidayMark>) -> bool {
     match marks.get(&date) {
         Some(HolidayMark::Work) => true,
         Some(HolidayMark::Off) => false,
@@ -402,7 +400,7 @@ fn format_ymd(date: NaiveDate) -> String {
     format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day())
 }
 
-pub(crate) fn holiday_eve(events: &[CalendarEvent], local_now: DateTime<Local>, hour: u32) -> Option<HolidayEve> {
+pub fn holiday_eve(events: &[CalendarEvent], local_now: DateTime<Local>, hour: u32) -> Option<HolidayEve> {
     if local_now.hour() < hour {
         return None;
     }
@@ -469,7 +467,7 @@ fn format_day_title(date: NaiveDate, locale: Locale) -> String {
     }
 }
 
-pub(crate) fn format_holiday_eve_reminder(eve: &HolidayEve, locale: Locale) -> Reminder {
+pub fn format_holiday_eve_reminder(eve: &HolidayEve, locale: Locale) -> Reminder {
     match eve {
         HolidayEve::Work { date } => {
             let title = match locale {
@@ -540,7 +538,7 @@ fn health_status_label(status: IntegrationHealthStatus, locale: Locale) -> &'sta
     }
 }
 
-pub(crate) fn exceeds_failure_threshold(health: &IntegrationHealth, now_ms: i64) -> bool {
+pub fn exceeds_failure_threshold(health: &IntegrationHealth, now_ms: i64) -> bool {
     if health.status == IntegrationHealthStatus::Ok {
         return false;
     }
@@ -550,7 +548,7 @@ pub(crate) fn exceeds_failure_threshold(health: &IntegrationHealth, now_ms: i64)
     health.first_failure_at.is_some_and(|at| now_ms - at >= FAILURE_DURATION_MS)
 }
 
-pub(crate) fn failure_notice_signature(source_key: &str, health: &IntegrationHealth) -> String {
+pub fn failure_notice_signature(source_key: &str, health: &IntegrationHealth) -> String {
     format!(
         "{source_key}|{}|{}|{}",
         health_status_key(health.status),
@@ -559,7 +557,7 @@ pub(crate) fn failure_notice_signature(source_key: &str, health: &IntegrationHea
     )
 }
 
-pub(crate) fn evaluate_health_notices(
+pub fn evaluate_health_notices(
     entries: &[HealthNoticeInput],
     now_ms: i64,
     dismissed: &BTreeMap<String, String>,
@@ -593,7 +591,7 @@ pub(crate) fn evaluate_health_notices(
     HealthNoticeEvaluation { to_notify, next_dismissed, changed }
 }
 
-pub(crate) fn format_health_reminder(candidate: &HealthNoticeCandidate, locale: Locale) -> Reminder {
+pub fn format_health_reminder(candidate: &HealthNoticeCandidate, locale: Locale) -> Reminder {
     let status_label = health_status_label(candidate.health.status, locale);
     let failures = candidate.health.consecutive_failures.max(1);
     let (title, detail) = match locale {
@@ -618,7 +616,7 @@ pub(crate) fn format_health_reminder(candidate: &HealthNoticeCandidate, locale: 
     }
 }
 
-pub(crate) fn next_wakeup_ms(
+pub fn next_wakeup_ms(
     events: &[CalendarEvent],
     now_ms: i64,
     prefs: &CalendarPrefs,

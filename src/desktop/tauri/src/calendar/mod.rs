@@ -1,6 +1,4 @@
-mod alerts;
-#[cfg(test)]
-mod alerts_tests;
+pub(crate) use fuyu_kernel::calendar::alerts;
 pub(crate) mod background;
 mod caldav;
 mod graph;
@@ -9,7 +7,7 @@ mod graph_auth;
 mod hotkey;
 pub(crate) use fuyu_kernel::calendar::ics;
 pub(crate) use fuyu_kernel::calendar::meeting_link;
-mod prefs;
+pub(crate) use fuyu_kernel::calendar::prefs;
 mod shortcut;
 mod sources;
 mod sync;
