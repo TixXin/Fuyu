@@ -1,5 +1,5 @@
 import { useCallback, useRef, type WheelEvent } from "react";
-import { Bell, Bot } from "lucide-react";
+import { Bell, Bot, Languages } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { externalSlotProps, safeExternalCheck } from "../../features/plugin-kernel/externalSlotProps";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
@@ -96,15 +96,18 @@ export function IslandHeader({
   const shortcutOrder = pageShortcutOrder(features);
   const agentsShown = isPageShown("agents", features);
   const messagesShown = isPageShown("qq", features) && headerEntries.some((item) => item.id === "messages");
+  const translationAsTab = Boolean(onOpenTranslator) && features.translation && isPageShown("translation", features) && headerEntries.some((item) => item.id === "translator");
   type HeaderTabEntry =
     | { kind: "dot"; id: IslandPage; item: (typeof dots)[number] }
     | { kind: "agents"; id: IslandPage }
-    | { kind: "messages"; id: IslandPage };
+    | { kind: "messages"; id: IslandPage }
+    | { kind: "translation"; id: IslandPage };
   const tabs: HeaderTabEntry[] = shortcutOrder.flatMap<HeaderTabEntry>((id) => {
     const dot = dotById.get(id);
     if (dot) return [{ kind: "dot", id: dot.id, item: dot }];
     if (id === "agents" && agentsShown) return [{ kind: "agents", id: "agents" }];
     if (id === "qq" && messagesShown) return [{ kind: "messages", id: "qq" }];
+    if (id === "translation" && translationAsTab) return [{ kind: "translation", id: "translation" }];
     return [];
   });
   const agentsTabIndex = agentsShown ? tabs.findIndex((entry) => entry.kind === "agents") : -1;
@@ -128,7 +131,7 @@ export function IslandHeader({
   const iconKey = tabs.map((entry) => `${entry.id}:${iconName(entry.id) ?? ""}`).join(",");
   const pillIconKey = dots.map((item) => `${item.id}:${iconName(item.id) ?? ""}`).join(",");
   const tabMetrics = tabs.map((entry) => {
-    if (entry.kind === "agents" || entry.kind === "messages") return { id: entry.id, textIcon: false };
+    if (entry.kind !== "dot") return { id: entry.id, textIcon: false };
     const chosen = iconName(entry.id);
     const Custom = chosen === FUYU_TEXT_ICON || chosen === JELLYFISH_ICON ? null : pageIconComponent(chosen, entry.item.external ? undefined : entry.item.icon ?? undefined);
     const textIcon = chosen === FUYU_TEXT_ICON || (!Custom && !entry.item.external && entry.item.icon === FuyuTextIcon);
@@ -207,16 +210,16 @@ export function IslandHeader({
     <SlotView
       slot={headerSlot}
       props={buttons}
-      select={(items) => items.filter((item) => item.id !== "messages" && !TRAILING_HEADER_IDS.has(item.id) && isHeaderItemEnabled(item))}
+      select={(items) => items.filter((item) => item.id !== "messages" && !(translationAsTab && item.id === "translator") && !TRAILING_HEADER_IDS.has(item.id) && isHeaderItemEnabled(item))}
     />
   );
 
-  const renderMessagesButton = () => (
+  const renderHeaderSlotButton = (key: string, slotId: "messages" | "translator") => (
     <SlotView
-      key="qq"
+      key={key}
       slot={headerSlot}
       props={buttons}
-      select={(items) => items.filter((item) => item.id === "messages" && isHeaderItemEnabled(item))}
+      select={(items) => items.filter((item) => item.id === slotId && isHeaderItemEnabled(item))}
     />
   );
 
@@ -243,30 +246,28 @@ export function IslandHeader({
   );
 
   const renderTab = (entry: (typeof tabs)[number]) =>
-    entry.kind === "agents" ? renderAgentsButton() : entry.kind === "messages" ? renderMessagesButton() : renderDot(entry.item);
+    entry.kind === "agents"
+      ? renderAgentsButton()
+      : entry.kind === "messages"
+        ? renderHeaderSlotButton("qq", "messages")
+        : entry.kind === "translation"
+          ? renderHeaderSlotButton("translation", "translator")
+          : renderDot(entry.item);
 
   const agentsPage = pages.find((item) => item.id === "agents");
   const messagesPage = pages.find((item) => item.id === "qq");
+  const translationPage = pages.find((item) => item.id === "translation");
   const hiddenMoreItems: NotchHeaderMoreItem[] = hiddenTabs.map((entry) => {
     const shortcut = pageShortcutLabel(features, entry.id, pageDigitModifiers);
     const formattedShortcut = shortcut ? shortcutLabel(shortcut) : null;
     if (entry.kind === "agents") {
-      return {
-        id: "agents",
-        label: agentsPage ? pageLabel(agentsPage) : "AI Agent",
-        shortcut: formattedShortcut,
-        icon: <AgentsIcon className={agentStatusIconClassName} size={15} strokeWidth={1.8} absoluteStrokeWidth />,
-        active: page === "agents",
-      };
+      return { id: "agents", label: agentsPage ? pageLabel(agentsPage) : "AI Agent", shortcut: formattedShortcut, icon: <AgentsIcon className={agentStatusIconClassName} size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "agents" };
     }
     if (entry.kind === "messages") {
-      return {
-        id: "qq",
-        label: messagesPage ? pageLabel(messagesPage) : t.messages.title,
-        shortcut: formattedShortcut,
-        icon: <Bell size={15} strokeWidth={1.8} absoluteStrokeWidth />,
-        active: page === "qq",
-      };
+      return { id: "qq", label: messagesPage ? pageLabel(messagesPage) : t.messages.title, shortcut: formattedShortcut, icon: <Bell size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "qq" };
+    }
+    if (entry.kind === "translation") {
+      return { id: "translation", label: translationPage ? pageLabel(translationPage) : t.translator.title, shortcut: formattedShortcut, icon: <Languages size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "translation" };
     }
     return {
       id: entry.item.id,

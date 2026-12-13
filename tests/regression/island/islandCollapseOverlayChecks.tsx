@@ -203,8 +203,8 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
 
     const headerFeatures: IslandFeatures = { ...features, agents: true, qq: true, translation: true };
     await mount(<ArrangeProviderFixture />, headerFeatures);
-    const leadButton = () => find<HTMLElement>(".island__header .window-actions--lead .icon-button");
-    check(await until(() => Boolean(leadButton())), "FB-79：页头前置操作区含消息/翻译按钮");
+    const leadButton = () => find<HTMLElement>(".island__header .island-translate-button");
+    check(await until(() => Boolean(leadButton())), "FB-79：页头含消息/翻译按钮");
     const leadLeftBefore = leadButton()!.getBoundingClientRect().left;
     await act(async () => { setShellPage?.("agents"); });
     check(await until(() => Boolean(find("#island-panel .agent-arrange button"))), "FB-79：切到 Agent 页后内容区显示布局切换胶囊");

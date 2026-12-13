@@ -126,13 +126,13 @@ export function pageShortcutOrder(features: IslandFeatures): IslandPage[] {
 export function headerPageOrder(features: IslandFeatures, hasTranslator = true): IslandPage[] {
   const dots = new Set<IslandPage>(headerDotPages(switchable(), features).map((item) => item.id as IslandPage));
   const shortcutOrder = pageShortcutOrder(features);
-  const ordered = shortcutOrder.filter(
-    (id) => dots.has(id) || (id === "agents" && isPageShown("agents", features)) || (id === "qq" && isPageShown("qq", features)),
+  return shortcutOrder.filter(
+    (id) =>
+      dots.has(id)
+      || (id === "agents" && isPageShown("agents", features))
+      || (id === "qq" && isPageShown("qq", features))
+      || (id === "translation" && hasTranslator && isPageShown("translation", features)),
   );
-  return [
-    ...ordered,
-    ...(hasTranslator && isPageShown("translation", features) ? (["translation"] as const) : []),
-  ];
 }
 
 export function pageForAltDigit(features: IslandFeatures, digit: number): IslandPage | null {

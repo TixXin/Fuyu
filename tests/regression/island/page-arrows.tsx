@@ -228,6 +228,34 @@ async function runChecks() {
     check(shownPage() === firstPage, "展开页按住 Alt + 反向滚轮切回上一页");
     await act(async () => { for (const animation of document.getAnimations()) animation.finish(); await settle(); });
 
+    const reordered: IslandFeatures = {
+      ...ALL,
+      pageLayout: { order: ["music", "qq", "clipboard", "shelf", "translation", "agents", "todo", "calendar", "screenshots"], hidden: [] },
+    };
+    await render(reordered);
+    await act(async () => { jumpTo?.("music"); await settle(); });
+    const orderedButtons = [...document.querySelectorAll<HTMLElement>(".island__header-start button")];
+    const messageButton = document.querySelector<HTMLElement>(".island__title .island-message-button");
+    const translateIndex = orderedButtons.findIndex((btn) => btn.classList.contains("island-translate-button"));
+    const agentIndex = orderedButtons.findIndex((btn) => btn.classList.contains("island__agent-button"));
+    check(translateIndex >= 0 && agentIndex > translateIndex, "翻译页纳入顶部标签排序后，AI Agent 可排在翻译页后面（D209）");
+    const msgRect = messageButton?.getBoundingClientRect();
+    const msgBg = messageButton ? getComputedStyle(messageButton).backgroundColor : "";
+    check(Boolean(messageButton) && msgBg === "rgba(0, 0, 0, 0)" && Math.abs((msgRect?.width ?? 0) - 34) < 1 && Math.abs((msgRect?.height ?? 0) - 26) < 1,
+      `消息页落在 .island__title 内未选中时背景透明且为 34×26 胶囊尺寸（${msgBg}, ${msgRect?.width.toFixed(0)}×${msgRect?.height.toFixed(0)}，D209）`);
+    await act(async () => { jumpTo?.("qq"); await settle(); });
+    const pill = document.querySelector<HTMLElement>(".island__page-pill");
+    const deadline = Date.now() + 1000;
+    while (Date.now() < deadline) {
+      const rect = pill?.getBoundingClientRect();
+      if (pill?.dataset.shown === "true" && Math.abs((rect?.width ?? 0) - 34) < 1 && Math.abs((rect?.height ?? 0) - 26) < 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    const pillRect = pill?.getBoundingClientRect();
+    const activeMsgBg = messageButton ? getComputedStyle(messageButton).backgroundColor : "";
+    check(pill?.dataset.shown === "true" && Math.abs((pillRect?.width ?? 0) - 34) < 1 && Math.abs((pillRect?.height ?? 0) - 26) < 1 && activeMsgBg === "rgba(0, 0, 0, 0)",
+      `选中消息页时使用 34×26 椭圆高亮胶囊且不叠加圆底（${pillRect?.width.toFixed(0)}×${pillRect?.height.toFixed(0)}，D209）`);
+
     await render(ONLY_TODO);
     check(!arrow("previous") && !arrow("next"), "只有一个页面时不显示箭头");
     await render(ALL, true);

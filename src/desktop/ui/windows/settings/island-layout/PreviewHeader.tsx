@@ -40,11 +40,12 @@ export function PreviewHeader({ rows, current, notch, showTitle, screenshot, onP
       <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
     </button>
   );
+  const isOrderedTab = (row: IslandPageRow) => row.headerDot || row.id === "agents" || row.id === "qq" || row.id === "translation";
   const tabs = shown
-    .filter((row) => row.headerDot || row.id === "agents" || row.id === "qq")
+    .filter(isOrderedTab)
     .map((row) => tab(row, HEADER_BUTTON_ICONS[row.id] ?? row.icon, "page"));
   const lead: ReactNode[] = [
-    ...shown.filter((row) => !row.headerDot && row.id !== "agents" && row.id !== "qq").map((row) => tab(row, HEADER_BUTTON_ICONS[row.id] ?? row.icon, "button")),
+    ...shown.filter((row) => !isOrderedTab(row)).map((row) => tab(row, HEADER_BUTTON_ICONS[row.id] ?? row.icon, "button")),
     screenshot ? <Decor key="screenshot" icon={Scissors} kind="screenshot" /> : null,
   ];
   const trailing = [
