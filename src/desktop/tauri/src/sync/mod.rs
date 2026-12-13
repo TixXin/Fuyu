@@ -16,14 +16,11 @@ mod two_devices;
 pub(crate) use clock::{Clock, Hlc};
 pub(crate) use engine::notify_local_change;
 pub(crate) use record::Tombstone;
-pub(crate) use categories::{plugin_roster::syncable as roster_item, settings::scrub as scrub_secrets};
 
 pub(crate) type SyncRecords = (Vec<serde_json::Value>, Vec<Tombstone>);
 
 pub use config::SyncCategory;
 pub use status::SyncStatus;
-
-pub(crate) use fuyu_kernel::sync::LOCAL_FILES;
 
 pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
