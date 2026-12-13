@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-pub(super) fn claude_permission_mode(raw: &str) -> &'static str {
+pub fn claude_permission_mode(raw: &str) -> &'static str {
     match raw {
         "bypassPermissions" => "bypass",
         "auto" => "auto",
@@ -10,7 +10,7 @@ pub(super) fn claude_permission_mode(raw: &str) -> &'static str {
     }
 }
 
-pub(super) fn codex_permission_mode(payload: &Value) -> Option<&'static str> {
+pub fn codex_permission_mode(payload: &Value) -> Option<&'static str> {
     let approval = payload["approval_policy"].as_str()?;
     let full_access = payload["sandbox_policy"]["type"] == "danger-full-access";
     let reviews_itself = approval == "never" || payload["approvals_reviewer"] == "auto_review";
@@ -21,11 +21,11 @@ pub(super) fn codex_permission_mode(payload: &Value) -> Option<&'static str> {
     })
 }
 
-pub(super) fn hands_approvals_back(permission_mode: Option<&str>) -> bool {
+pub fn hands_approvals_back(permission_mode: Option<&str>) -> bool {
     matches!(permission_mode, Some("auto" | "bypass"))
 }
 
-pub(super) fn claude_subagent_calls(content: &Value) -> impl Iterator<Item = &str> {
+pub fn claude_subagent_calls(content: &Value) -> impl Iterator<Item = &str> {
     content
         .as_array()
         .into_iter()
@@ -34,7 +34,7 @@ pub(super) fn claude_subagent_calls(content: &Value) -> impl Iterator<Item = &st
         .filter_map(|block| block["id"].as_str())
 }
 
-pub(super) fn claude_tool_results(content: &Value) -> impl Iterator<Item = &str> {
+pub fn claude_tool_results(content: &Value) -> impl Iterator<Item = &str> {
     content
         .as_array()
         .into_iter()

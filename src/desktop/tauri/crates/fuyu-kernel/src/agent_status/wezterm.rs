@@ -1,4 +1,4 @@
-use crate::system::CommandExt;
+use super::command_flags::{CommandExt, CREATE_NO_WINDOW};
 use std::env;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -7,8 +7,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 
 use super::title::only_tab_titled;
-use crate::system::CREATE_NO_WINDOW;
-use crate::platform;
+use fuyu_platform::platform;
 
 #[cfg(windows)]
 const GUI_EXE: &str = "wezterm-gui.exe";
@@ -19,11 +18,11 @@ const CLI_EXE: &str = "wezterm.exe";
 #[cfg(not(windows))]
 const CLI_EXE: &str = "wezterm";
 
-pub(super) fn is_app(app: &str) -> bool {
+pub fn is_app(app: &str) -> bool {
     matches!(app, "wezterm" | "wezterm-gui")
 }
 
-pub(super) fn prefer_apps() -> Vec<String> {
+pub fn prefer_apps() -> Vec<String> {
     if cfg!(target_os = "macos") {
         vec!["wezterm".to_string(), "wezterm-gui".to_string()]
     } else {
@@ -66,12 +65,12 @@ fn select_pane_id(list: &[u8], tty: Option<&str>, title: Option<&str>) -> Option
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct WeztermTarget {
+pub struct WeztermTarget {
     cli: PathBuf,
-    pub(super) pane_id: u64,
+    pub pane_id: u64,
 }
 
-pub(super) fn parse_pane_id_env(value: &str) -> Option<u64> {
+pub fn parse_pane_id_env(value: &str) -> Option<u64> {
     let trimmed = value.trim();
     (!trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()))
         .then(|| trimmed.parse::<u64>().ok())
@@ -111,7 +110,7 @@ fn run_with_stdin(cli: &Path, args: &[&str], bytes: &[u8]) -> bool {
     child.wait().is_ok_and(|status| status.success())
 }
 
-pub(super) fn select_pane_id_with_env(list: &[u8], pane_id_env: Option<&str>, tty: Option<&str>, title: Option<&str>) -> Option<u64> {
+pub fn select_pane_id_with_env(list: &[u8], pane_id_env: Option<&str>, tty: Option<&str>, title: Option<&str>) -> Option<u64> {
     let panes: Vec<Pane> = serde_json::from_slice(list).ok()?;
     if let Some(wanted) = pane_id_env.and_then(parse_pane_id_env) {
         if panes.iter().any(|pane| pane.pane_id == wanted) {
@@ -128,7 +127,7 @@ pub(super) fn select_pane_id_with_env(list: &[u8], pane_id_env: Option<&str>, tt
     only_tab_titled(&titles, title).map(|index| panes[index].pane_id)
 }
 
-pub(super) fn resolve_pane(
+pub fn resolve_pane(
     gui_exe: Option<&Path>,
     pane_id_env: Option<&str>,
     tty: Option<&str>,
@@ -143,7 +142,7 @@ pub(super) fn resolve_pane(
     Some(WeztermTarget { cli, pane_id })
 }
 
-pub(super) fn send_text(target: &WeztermTarget, text: &str) -> bool {
+pub fn send_text(target: &WeztermTarget, text: &str) -> bool {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let trimmed = normalized.trim_end_matches('\n');
     if trimmed.is_empty() {
@@ -154,12 +153,12 @@ pub(super) fn send_text(target: &WeztermTarget, text: &str) -> bool {
         && run_with_stdin(&target.cli, &["cli", "send-text", "--pane-id", &id, "--no-paste"], b"\r")
 }
 
-pub(super) fn send_escape(target: &WeztermTarget) -> bool {
+pub fn send_escape(target: &WeztermTarget) -> bool {
     let id = target.pane_id.to_string();
     run_with_stdin(&target.cli, &["cli", "send-text", "--pane-id", &id, "--no-paste"], b"\x1b")
 }
 
-pub(super) fn activate_pane(gui_exe: Option<&Path>, tty: Option<&str>, title: Option<&str>) -> bool {
+pub fn activate_pane(gui_exe: Option<&Path>, tty: Option<&str>, title: Option<&str>) -> bool {
     if tty.is_none_or(str::is_empty) && title.is_none_or(str::is_empty) {
         return false;
     }

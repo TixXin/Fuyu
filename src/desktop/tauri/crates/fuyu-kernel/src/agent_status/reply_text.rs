@@ -1,15 +1,15 @@
-use super::sessions::LAST_MESSAGE_MAX_CHARS;
+use super::LAST_MESSAGE_MAX_CHARS;
 use super::title::shorten;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ReplyMarker {
+pub enum ReplyMarker {
     YourTurn,
     Background,
     Done,
 }
 
 impl ReplyMarker {
-    pub(super) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::YourTurn => "yourTurn",
             Self::Background => "background",
@@ -27,7 +27,7 @@ impl ReplyMarker {
     }
 }
 
-pub(super) fn split_reply(text: &str) -> (Option<ReplyMarker>, &str) {
+pub fn split_reply(text: &str) -> (Option<ReplyMarker>, &str) {
     let trimmed = text.trim_end();
     let (rest, last) = match trimmed.rfind('\n') {
         Some(index) => (&trimmed[..index], &trimmed[index + 1..]),
@@ -40,13 +40,13 @@ pub(super) fn split_reply(text: &str) -> (Option<ReplyMarker>, &str) {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct ReplyEnding {
-    pub(super) marker: Option<&'static str>,
-    pub(super) asks: bool,
-    pub(super) message: Option<String>,
+pub struct ReplyEnding {
+    pub marker: Option<&'static str>,
+    pub asks: bool,
+    pub message: Option<String>,
 }
 
-pub(super) fn reply_ending(text: &str) -> ReplyEnding {
+pub fn reply_ending(text: &str) -> ReplyEnding {
     let (marker, reply) = split_reply(text);
     let plain = plain_reply(reply);
     ReplyEnding {
@@ -56,7 +56,7 @@ pub(super) fn reply_ending(text: &str) -> ReplyEnding {
     }
 }
 
-pub(super) fn plain_reply(markdown: &str) -> String {
+pub fn plain_reply(markdown: &str) -> String {
     markdown
         .lines()
         .filter_map(plain_line)
@@ -64,7 +64,7 @@ pub(super) fn plain_reply(markdown: &str) -> String {
         .join("\n")
 }
 
-pub(super) fn asks_user(plain: &str) -> bool {
+pub fn asks_user(plain: &str) -> bool {
     let paragraph = plain
         .split("\n\n")
         .map(str::trim)

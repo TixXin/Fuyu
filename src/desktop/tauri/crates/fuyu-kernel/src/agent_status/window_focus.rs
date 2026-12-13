@@ -6,7 +6,7 @@ use std::path::Path;
 use windows::Win32::Foundation::HWND;
 
 #[cfg(windows)]
-use crate::win32;
+use fuyu_platform::win32;
 
 const EDITORS: &[&str] = &[
     "visual studio code",
@@ -54,25 +54,25 @@ const TERMINALS: &[&str] = &[
     "cmd",
 ];
 const CODEX_APPS: &[&str] = &["codex"];
-pub(super) const WINDOWS_TERMINAL: &str = "windowsterminal";
+pub const WINDOWS_TERMINAL: &str = "windowsterminal";
 
 const WINDOW_TITLE_UNITS: usize = 512;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct WindowCandidate {
-    pub(super) title: String,
-    pub(super) app: String,
+pub struct WindowCandidate {
+    pub title: String,
+    pub app: String,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct SessionHints<'a> {
-    pub(super) folder: Option<&'a str>,
-    pub(super) ancestors: &'a [String],
-    pub(super) title: Option<&'a str>,
-    pub(super) is_codex: bool,
+pub struct SessionHints<'a> {
+    pub folder: Option<&'a str>,
+    pub ancestors: &'a [String],
+    pub title: Option<&'a str>,
+    pub is_codex: bool,
 }
 
-pub(super) fn best_window(candidates: &[WindowCandidate], hints: &SessionHints) -> Option<usize> {
+pub fn best_window(candidates: &[WindowCandidate], hints: &SessionHints) -> Option<usize> {
     let folder = hints
         .folder
         .map(str::to_lowercase)
@@ -120,7 +120,7 @@ pub(super) fn best_window(candidates: &[WindowCandidate], hints: &SessionHints) 
     best.map(|(index, _)| index)
 }
 
-pub(super) fn preferred_window(candidates: &[WindowCandidate], hints: &SessionHints, prefer_apps: &[String]) -> Option<usize> {
+pub fn preferred_window(candidates: &[WindowCandidate], hints: &SessionHints, prefer_apps: &[String]) -> Option<usize> {
     prefer_apps.iter().find_map(|app| {
         let preferred: Vec<usize> = (0..candidates.len()).filter(|&i| candidates[i].app == *app).collect();
         let subset: Vec<WindowCandidate> = preferred.iter().map(|&i| candidates[i].clone()).collect();
@@ -128,7 +128,7 @@ pub(super) fn preferred_window(candidates: &[WindowCandidate], hints: &SessionHi
     })
 }
 
-pub(super) fn is_ambiguous_terminal(candidates: &[WindowCandidate], owners: &[u32], index: usize, hints: &SessionHints) -> bool {
+pub fn is_ambiguous_terminal(candidates: &[WindowCandidate], owners: &[u32], index: usize, hints: &SessionHints) -> bool {
     let Some(chosen) = candidates.get(index).filter(|chosen| chosen.app == WINDOWS_TERMINAL) else {
         return false;
     };
@@ -138,7 +138,7 @@ pub(super) fn is_ambiguous_terminal(candidates: &[WindowCandidate], owners: &[u3
     siblings > 1 && best_window(std::slice::from_ref(chosen), hints).is_none()
 }
 
-pub(super) fn bare_segment(segment: &str) -> &str {
+pub fn bare_segment(segment: &str) -> &str {
     let mut text = segment.trim().trim_start_matches(['●', '•', '*']).trim();
     let remote = text.rsplit_once(" [").filter(|(_, label)| label.ends_with(']') && label.contains(": "));
     if let Some((name, _)) = remote {
@@ -165,24 +165,24 @@ fn path_names_folder(window_title: &str, folder: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn app_name(image_path: &str) -> String {
-    match crate::macos::apps::outer_app_name(image_path) {
+pub fn app_name(image_path: &str) -> String {
+    match fuyu_platform::macos::apps::outer_app_name(image_path) {
         Some(bundle) => bundle.to_lowercase(),
         None => Path::new(image_path).file_stem().map(|stem| stem.to_string_lossy().to_lowercase()).unwrap_or_default(),
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn app_name(image_path: &str) -> String {
+pub fn app_name(image_path: &str) -> String {
     Path::new(image_path)
         .file_stem()
         .map(|stem| stem.to_string_lossy().to_lowercase())
         .unwrap_or_default()
 }
 
-pub(super) const NOT_SESSION_HOSTS: &[&str] = &["explorer", "sihost", "svchost", "services", "winlogon", "launchd", "finder", "dock", "loginwindow"];
+pub const NOT_SESSION_HOSTS: &[&str] = &["explorer", "sihost", "svchost", "services", "winlogon", "launchd", "finder", "dock", "loginwindow"];
 
-pub(super) fn window_of_process_chain(
+pub fn window_of_process_chain(
     candidates: &[WindowCandidate],
     owners: &[u32],
     chain: &[u32],
@@ -199,7 +199,7 @@ pub(super) fn window_of_process_chain(
     })
 }
 
-pub(super) fn fallback_target_window(
+pub fn fallback_target_window(
     candidates: &[WindowCandidate],
     owners: &[u32],
     visible: &[bool],
@@ -243,7 +243,7 @@ pub(super) fn fallback_target_window(
     })
 }
 
-pub(super) fn candidate_summary(candidates: &[WindowCandidate]) -> String {
+pub fn candidate_summary(candidates: &[WindowCandidate]) -> String {
     let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for candidate in candidates {
         if !candidate.app.is_empty() {
@@ -259,9 +259,9 @@ pub(super) fn candidate_summary(candidates: &[WindowCandidate]) -> String {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn visible_candidate_summary() -> String {
+pub fn visible_candidate_summary() -> String {
     let own_pid = std::process::id();
-    let candidates: Vec<WindowCandidate> = crate::macos::apps::regular_apps()
+    let candidates: Vec<WindowCandidate> = fuyu_platform::macos::apps::regular_apps()
         .into_iter()
         .filter(|(pid, path)| *pid != own_pid && !NOT_SESSION_HOSTS.contains(&app_name(path).as_str()))
         .map(|(_, path)| WindowCandidate { title: String::new(), app: app_name(&path) })
@@ -270,7 +270,7 @@ pub(super) fn visible_candidate_summary() -> String {
 }
 
 #[cfg(windows)]
-pub(super) fn visible_candidate_summary() -> String {
+pub fn visible_candidate_summary() -> String {
     let mut candidates = Vec::new();
     let _ = win32::window::for_each_top_level_window(|window| {
         if !win32::window::is_visible(window) || win32::window::has_owner(window) {
@@ -288,12 +288,11 @@ pub(super) fn visible_candidate_summary() -> String {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn open_app_exe(app: &str) -> Option<String> {
-    crate::macos::apps::regular_apps().into_iter().map(|(_, path)| path).find(|path| app_name(path) == app)
+pub fn open_app_exe(app: &str) -> Option<String> {
+    fuyu_platform::macos::apps::regular_apps().into_iter().map(|(_, path)| path).find(|path| app_name(path) == app)
 }
 
-#[cfg(any(target_os = "macos", test))]
-pub(super) fn should_query_ax_windows(
+pub fn should_query_ax_windows(
     app: &str,
     pid: u32,
     chain_hits: bool,
@@ -315,20 +314,20 @@ pub(super) fn should_query_ax_windows(
 
 #[cfg(target_os = "macos")]
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct FocusedWindow {
-    pub(super) process_id: u32,
-    pub(super) app: String,
-    pub(super) in_front: bool,
-    pub(super) window_raised: bool,
+pub struct FocusedWindow {
+    pub process_id: u32,
+    pub app: String,
+    pub in_front: bool,
+    pub window_raised: bool,
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn focus_session_window(
+pub fn focus_session_window(
     hints: &SessionHints,
     chain: &[u32],
     prefer_apps: &[String],
 ) -> Option<FocusedWindow> {
-    use crate::macos::{accessibility, apps};
+    use fuyu_platform::macos::{accessibility, apps};
     let own_pid = std::process::id();
     let apps_running: Vec<(u32, String)> = apps::regular_apps()
         .into_iter()
@@ -388,29 +387,29 @@ pub(super) fn focus_session_window(
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn session_tty(chain: &[u32], override_tty: Option<&str>) -> Option<String> {
+pub fn session_tty(chain: &[u32], override_tty: Option<&str>) -> Option<String> {
     override_tty
         .map(str::to_string)
-        .or_else(|| chain.iter().find_map(|pid| crate::macos::proc_info::tty_path(*pid)))
+        .or_else(|| chain.iter().find_map(|pid| fuyu_platform::macos::proc_info::tty_path(*pid)))
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn select_mac_terminal_tab(
+pub fn select_mac_terminal_tab(
     focused: &FocusedWindow,
     chain: &[u32],
     override_tty: Option<&str>,
 ) -> Option<bool> {
-    if !crate::macos::terminal_tabs::supports(&focused.app) {
+    if !fuyu_platform::macos::terminal_tabs::supports(&focused.app) {
         return None;
     }
     let Some(tty) = session_tty(chain, override_tty) else {
         return Some(false);
     };
-    Some(crate::macos::terminal_tabs::select(&focused.app, &tty))
+    Some(fuyu_platform::macos::terminal_tabs::select(&focused.app, &tty))
 }
 
 #[cfg(windows)]
-pub(super) fn open_app_exe(app: &str) -> Option<String> {
+pub fn open_app_exe(app: &str) -> Option<String> {
     let mut found = None;
     let _ = win32::window::for_each_top_level_window(|window| {
         if found.is_some() || !win32::window::is_visible(window) || win32::window::has_owner(window) {
@@ -426,16 +425,16 @@ pub(super) fn open_app_exe(app: &str) -> Option<String> {
 
 #[cfg(windows)]
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct FocusedWindow {
-    pub(super) window: HWND,
-    pub(super) process_id: u32,
-    pub(super) app: String,
-    pub(super) in_front: bool,
-    pub(super) console_host: bool,
+pub struct FocusedWindow {
+    pub window: HWND,
+    pub process_id: u32,
+    pub app: String,
+    pub in_front: bool,
+    pub console_host: bool,
 }
 
 #[cfg(windows)]
-pub(super) fn focus_window(window: HWND, process_id: u32, app: String, console_host: bool) -> FocusedWindow {
+pub fn focus_window(window: HWND, process_id: u32, app: String, console_host: bool) -> FocusedWindow {
     if !win32::window::is_visible(window) {
         win32::window::show_window(window);
     }
@@ -448,7 +447,7 @@ pub(super) fn focus_window(window: HWND, process_id: u32, app: String, console_h
 }
 
 #[cfg(windows)]
-pub(super) fn focus_session_window(
+pub fn focus_session_window(
     hints: &SessionHints,
     chain: &[u32],
     prefer_apps: &[String],

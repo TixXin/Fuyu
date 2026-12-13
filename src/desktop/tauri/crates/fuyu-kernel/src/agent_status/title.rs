@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::path::Path;
 
-pub(super) const TITLE_MAX_CHARS: usize = 40;
+pub const TITLE_MAX_CHARS: usize = 40;
 
 const INJECTED_TAGS: [&str; 3] = ["system-reminder", "side-sessions-event", "ci-monitor-event"];
 
@@ -10,7 +10,7 @@ const BRIEF_HEADERS: [&str; 2] = [
     "Task (from the session that started this one):",
 ];
 
-pub(super) fn user_prompt_in_record(line: &str) -> Option<String> {
+pub fn user_prompt_in_record(line: &str) -> Option<String> {
     if !line.contains("\"user\"") {
         return None;
     }
@@ -89,14 +89,14 @@ fn without_brief_headers(text: &str) -> String {
     rest.to_string()
 }
 
-pub(super) fn tag_content<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+pub fn tag_content<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let open = format!("<{tag}>");
     let start = text.find(&open)? + open.len();
     let end = text[start..].find(&format!("</{tag}>"))?;
     Some(&text[start..start + end])
 }
 
-pub(super) fn prompt_title(prompt: &str) -> Option<String> {
+pub fn prompt_title(prompt: &str) -> Option<String> {
     let text = strip_image_placeholders(&strip_tags(prompt));
     display_title(text.trim_start().trim_start_matches('#'))
 }
@@ -151,7 +151,7 @@ fn strip_image_placeholders(text: &str) -> String {
     result
 }
 
-pub(super) fn codex_thread_name(index: &str, session_id: &str) -> Option<String> {
+pub fn codex_thread_name(index: &str, session_id: &str) -> Option<String> {
     index
         .lines()
         .rev()
@@ -161,16 +161,16 @@ pub(super) fn codex_thread_name(index: &str, session_id: &str) -> Option<String>
         .find_map(|record| record["thread_name"].as_str().and_then(display_title))
 }
 
-pub(super) fn folder_title(cwd: &str) -> Option<String> {
+pub fn folder_title(cwd: &str) -> Option<String> {
     let folder = Path::new(cwd.trim_end_matches(['\\', '/'])).file_name()?;
     display_title(&folder.to_string_lossy())
 }
 
-pub(super) fn display_title(text: &str) -> Option<String> {
+pub fn display_title(text: &str) -> Option<String> {
     shorten(text, TITLE_MAX_CHARS)
 }
 
-pub(super) fn shorten(text: &str, max_chars: usize) -> Option<String> {
+pub fn shorten(text: &str, max_chars: usize) -> Option<String> {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return None;
@@ -197,7 +197,7 @@ fn bare_title(title: &str) -> String {
         .to_lowercase()
 }
 
-pub(super) fn tab_shows_title(tab: &str, title: &str) -> bool {
+pub fn tab_shows_title(tab: &str, title: &str) -> bool {
     let wanted = bare_title(title);
     if wanted.chars().count() < 2 {
         return false;
@@ -206,7 +206,7 @@ pub(super) fn tab_shows_title(tab: &str, title: &str) -> bool {
     tab == wanted || (title.trim_end().ends_with('…') && tab.starts_with(&wanted))
 }
 
-pub(super) fn only_tab_titled(tabs: &[String], title: &str) -> Option<usize> {
+pub fn only_tab_titled(tabs: &[String], title: &str) -> Option<usize> {
     let mut matches = tabs.iter().enumerate().filter(|(_, tab)| tab_shows_title(tab, title));
     let (index, _) = matches.next()?;
     matches.next().is_none().then_some(index)

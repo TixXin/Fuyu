@@ -7,17 +7,17 @@ use super::window_focus::FocusedWindow;
 const SAVED_DIR: &str = "agent-antigravity";
 const IDE_APPS: [&str; 2] = ["antigravity ide", "antigravity-ide"];
 const DESKTOP_APP: &str = "antigravity";
-pub(super) const APPS: [&str; 3] = [IDE_APPS[0], IDE_APPS[1], DESKTOP_APP];
+pub const APPS: [&str; 3] = [IDE_APPS[0], IDE_APPS[1], DESKTOP_APP];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Product {
+pub enum Product {
     Ide,
     Desktop,
     Cli,
 }
 
 impl Product {
-    pub(super) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Product::Ide => "ide",
             Product::Desktop => "desktop",
@@ -26,11 +26,11 @@ impl Product {
     }
 }
 
-pub(super) fn is_desktop_app(app: &str) -> bool {
+pub fn is_desktop_app(app: &str) -> bool {
     app == DESKTOP_APP
 }
 
-pub(super) fn conversation_url_matches(url_or_path: &str, session_id: &str) -> bool {
+pub fn conversation_url_matches(url_or_path: &str, session_id: &str) -> bool {
     if session_id.is_empty() || session_id.contains(['/', '?', '#']) {
         return false;
     }
@@ -47,7 +47,7 @@ pub(super) fn conversation_url_matches(url_or_path: &str, session_id: &str) -> b
     }
 }
 
-pub(super) fn product_of_transcript(path: &str) -> Option<Product> {
+pub fn product_of_transcript(path: &str) -> Option<Product> {
     let parts: Vec<String> = path.split(['\\', '/']).map(str::to_ascii_lowercase).collect();
     parts.windows(2).find_map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
         (".gemini", "antigravity-ide") => Some(Product::Ide),
@@ -57,7 +57,7 @@ pub(super) fn product_of_transcript(path: &str) -> Option<Product> {
     })
 }
 
-pub(super) fn apps_for(product: Option<Product>) -> Vec<String> {
+pub fn apps_for(product: Option<Product>) -> Vec<String> {
     let order: &[&str] = match product {
         Some(Product::Cli) => &[],
         Some(Product::Desktop) => &[DESKTOP_APP, IDE_APPS[0], IDE_APPS[1]],
@@ -66,11 +66,11 @@ pub(super) fn apps_for(product: Option<Product>) -> Vec<String> {
     order.iter().map(|app| app.to_string()).collect()
 }
 
-pub(super) fn transcript_of(input: &Value, session_id: &str) -> Option<Option<String>> {
+pub fn transcript_of(input: &Value, session_id: &str) -> Option<Option<String>> {
     (input["conversationId"].as_str() == Some(session_id)).then(|| input["transcriptPath"].as_str().map(str::to_string))
 }
 
-pub(super) fn session_product(app_dir: &Path, session_id: &str) -> Option<Product> {
+pub fn session_product(app_dir: &Path, session_id: &str) -> Option<Product> {
     let mut newest: Option<(std::time::SystemTime, Option<String>)> = None;
     for entry in fs::read_dir(app_dir.join(SAVED_DIR)).into_iter().flatten().flatten() {
         let Some(modified) = entry.metadata().ok().and_then(|meta| meta.modified().ok()) else {
@@ -90,9 +90,9 @@ pub(super) fn session_product(app_dir: &Path, session_id: &str) -> Option<Produc
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn select_session(focused: &FocusedWindow, session_id: &str, folder: Option<&str>) -> bool {
+pub fn select_session(focused: &FocusedWindow, session_id: &str, folder: Option<&str>) -> bool {
     use std::time::Duration;
-    use crate::macos::{accessibility::{self, Element}, apps};
+    use fuyu_platform::macos::{accessibility::{self, Element}, apps};
 
     const AX_TIMEOUT_SECONDS: f32 = 0.25;
     const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -309,8 +309,8 @@ pub(super) fn select_session(focused: &FocusedWindow, session_id: &str, folder: 
 }
 
 #[cfg(windows)]
-pub(super) fn select_session(focused: &FocusedWindow, session_id: &str, folder: Option<&str>) -> bool {
-    use crate::win32;
+pub fn select_session(focused: &FocusedWindow, session_id: &str, folder: Option<&str>) -> bool {
+    use fuyu_platform::win32;
 
     let matches = |url: &str| conversation_url_matches(url, session_id);
     if win32::uia_links::document_matches(focused.window, matches) {
@@ -340,7 +340,7 @@ pub(super) fn select_session(focused: &FocusedWindow, session_id: &str, folder: 
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-pub(super) fn select_session(_focused: &FocusedWindow, _session_id: &str, _folder: Option<&str>) -> bool {
+pub fn select_session(_focused: &FocusedWindow, _session_id: &str, _folder: Option<&str>) -> bool {
     false
 }
 

@@ -1,24 +1,26 @@
 #[cfg_attr(target_os = "macos", path = "approval_hotkeys_macos.rs")]
 pub(crate) mod approval_hotkeys;
 mod background;
-mod background_tasks;
+pub(crate) use fuyu_kernel::agent_status::{
+    antigravity_focus, background_tasks, context_window, cursor_focus, editor_extension,
+    editor_terminal, host_icon, orca, orca_focus, push_detail, remote_hosts, reply_text,
+    session_mode, title, todo_list, tool_call, wezterm, window_focus,
+};
+#[cfg(windows)]
+pub(crate) use fuyu_kernel::agent_status::wt_focus;
 mod claude_code;
 mod claude_desktop;
 mod claude_hooks;
 mod claude_statusline;
-mod context_window;
 mod control;
 mod codex;
 mod codex_hooks;
 mod codex_threads;
 pub(crate) mod config_dirs;
-mod editor_extension;
-mod editor_terminal;
 mod external;
 mod harness;
 mod hooks_state;
 mod host;
-pub(crate) mod host_icon;
 mod codex_oauth_usage;
 mod codex_usage;
 mod cost;
@@ -28,12 +30,8 @@ mod markers;
 pub(crate) mod mcp_config;
 pub(crate) mod notices;
 mod notifications;
-mod orca;
-mod orca_focus;
 pub(crate) mod reply_marker;
-mod reply_text;
 pub(crate) mod remote_fetch;
-pub(crate) mod remote_hosts;
 mod remote_sessions;
 mod remote_setup;
 mod focus;
@@ -42,7 +40,6 @@ pub(crate) mod git_state;
 mod session_host;
 mod session_memory;
 mod session_files;
-mod session_mode;
 mod session_process;
 mod session_records;
 mod subagents;
@@ -57,23 +54,13 @@ mod session_scan;
 mod sessions;
 pub(crate) use sessions::parse_timestamp_ms;
 pub(crate) use claude_desktop::app_dir as claude_desktop_dir;
-mod title;
 mod tmux;
-mod todo_list;
-mod tool_call;
 mod transcript;
 pub(crate) mod usage;
-mod push_detail;
-mod wezterm;
-mod window_focus;
-#[cfg(windows)]
-mod wt_focus;
 mod workbuddy;
 mod antigravity;
-mod antigravity_focus;
 mod antigravity_plugin;
 mod antigravity_statusline;
-mod cursor_focus;
 mod claude_desktop_focus;
 mod workbuddy_focus;
 mod antigravity_remote;

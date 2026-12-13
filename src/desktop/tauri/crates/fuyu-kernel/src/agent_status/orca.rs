@@ -1,4 +1,4 @@
-use crate::system::CommandExt;
+use super::command_flags::{CommandExt, CREATE_NO_WINDOW};
 use std::{
     collections::HashMap,
     fs,
@@ -14,11 +14,9 @@ use serde_json::Value;
 
 use super::title::tab_shows_title;
 
-use crate::system::CREATE_NO_WINDOW;
-
-pub(super) const AGENT_TERMINALS_DIR_NAME: &str = "agent-terminals";
-pub(super) const CHATS_DIR_NAME: &str = "agent-orca-chats";
-pub(super) const ORCA_APP: &str = "orca";
+pub const AGENT_TERMINALS_DIR_NAME: &str = "agent-terminals";
+pub const CHATS_DIR_NAME: &str = "agent-orca-chats";
+pub const ORCA_APP: &str = "orca";
 const TERMINAL_HANDLE_VARIABLE: &str = "ORCA_TERMINAL_HANDLE";
 const CHAT_VARIABLE: &str = "ORCA_AGENT_SESSION_ID";
 const WORKTREE_OPTION_PREFIX: &str = "worktree-list-option-";
@@ -36,24 +34,24 @@ static CHAT_PLACE_CACHE: Mutex<Option<HashMap<String, (Instant, ChatPlace)>>> = 
 static SESSION_REPLY_CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ChatPlace {
-    pub(super) session_id: String,
-    pub(super) worktree_id: String,
-    pub(super) title: String,
-    pub(super) repo: Option<String>,
+pub struct ChatPlace {
+    pub session_id: String,
+    pub worktree_id: String,
+    pub title: String,
+    pub repo: Option<String>,
 }
 
-pub(super) fn is_terminal_handle(handle: &str) -> bool {
+pub fn is_terminal_handle(handle: &str) -> bool {
     handle
         .strip_prefix("term_")
         .is_some_and(|id| (1..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
 }
 
-pub(super) fn is_chat_id(id: &str) -> bool {
+pub fn is_chat_id(id: &str) -> bool {
     (1..=128).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-pub(super) fn record_session_id(record: &str) -> Option<String> {
+pub fn record_session_id(record: &str) -> Option<String> {
     let input: Value = serde_json::from_str(record.trim_start_matches('\u{feff}')).ok()?;
     SESSION_ID_FIELDS
         .iter()
@@ -61,15 +59,15 @@ pub(super) fn record_session_id(record: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-pub(super) fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<String> {
+pub fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<String> {
     newest_record_for(&app_dir.join(AGENT_TERMINALS_DIR_NAME), session_id, is_terminal_handle)
 }
 
-pub(super) fn chat_for(app_dir: &Path, session_id: &str) -> Option<String> {
+pub fn chat_for(app_dir: &Path, session_id: &str) -> Option<String> {
     newest_record_for(&app_dir.join(CHATS_DIR_NAME), session_id, is_chat_id)
 }
 
-pub(super) fn chat_records_map(app_dir: &Path) -> HashMap<String, String> {
+pub fn chat_records_map(app_dir: &Path) -> HashMap<String, String> {
     let dir = app_dir.join(CHATS_DIR_NAME);
     let Ok(entries) = fs::read_dir(&dir) else {
         return HashMap::new();
@@ -135,16 +133,16 @@ fn newest_record_for(dir: &Path, session_id: &str, accepts: fn(&str) -> bool) ->
     best.map(|(_, handle)| handle)
 }
 
-pub(super) fn terminal_handle_of_process(process_id: u32) -> Option<String> {
-    crate::platform::process_env::environment_variable(process_id, TERMINAL_HANDLE_VARIABLE)
+pub fn terminal_handle_of_process(process_id: u32) -> Option<String> {
+    fuyu_platform::platform::process_env::environment_variable(process_id, TERMINAL_HANDLE_VARIABLE)
         .filter(|handle| is_terminal_handle(handle))
 }
 
-pub(super) fn chat_of_process(process_id: u32) -> Option<String> {
-    crate::platform::process_env::environment_variable(process_id, CHAT_VARIABLE).filter(|id| is_chat_id(id))
+pub fn chat_of_process(process_id: u32) -> Option<String> {
+    fuyu_platform::platform::process_env::environment_variable(process_id, CHAT_VARIABLE).filter(|id| is_chat_id(id))
 }
 
-pub(super) fn bot_of_folder(cwd: &str) -> Option<String> {
+pub fn bot_of_folder(cwd: &str) -> Option<String> {
     let parts: Vec<&str> = cwd.trim_end_matches(['/', '\\']).split(['/', '\\']).collect();
     match parts.as_slice() {
         [.., orca, bots, name] if *orca == ".orca" && *bots == "bots" && is_chat_id(name) => Some(name.to_string()),
@@ -157,7 +155,7 @@ fn same_folder(a: &str, b: &str) -> bool {
     !a.is_empty() && normalize(a) == normalize(b)
 }
 
-pub(super) fn only_agent_terminal(list_json: &str, agent: &str, cwd: &str) -> Option<String> {
+pub fn only_agent_terminal(list_json: &str, agent: &str, cwd: &str) -> Option<String> {
     let list: Value = serde_json::from_str(list_json).ok()?;
     let mut matches = list["result"]["terminals"]
         .as_array()?
@@ -169,7 +167,7 @@ pub(super) fn only_agent_terminal(list_json: &str, agent: &str, cwd: &str) -> Op
     matches.next().is_none().then(|| first.to_string())
 }
 
-pub(super) fn agent_terminal_titled(list_json: &str, agent: &str, title: &str) -> Option<String> {
+pub fn agent_terminal_titled(list_json: &str, agent: &str, title: &str) -> Option<String> {
     let list: Value = serde_json::from_str(list_json).ok()?;
     let mut matches = list["result"]["terminals"]
         .as_array()?
@@ -183,7 +181,7 @@ pub(super) fn agent_terminal_titled(list_json: &str, agent: &str, title: &str) -
     matches.next().is_none().then(|| first.to_string())
 }
 
-pub(super) fn agent_names_for_provider(provider: &str) -> &'static [&'static str] {
+pub fn agent_names_for_provider(provider: &str) -> &'static [&'static str] {
     match provider {
         "claudeCode" => &["claude", "claude-agent-teams"],
         "codex" => &["codex"],
@@ -203,14 +201,14 @@ pub(super) fn agent_names_for_provider(provider: &str) -> &'static [&'static str
     }
 }
 
-pub(super) fn is_sidebar_toggle_label(label: &str) -> bool {
+pub fn is_sidebar_toggle_label(label: &str) -> bool {
     let trimmed = label.trim();
     SIDEBAR_TOGGLE_LABELS
         .iter()
         .any(|known| trimmed.eq_ignore_ascii_case(known))
 }
 
-pub(super) fn cached_chat_place(chat_id: &str) -> Option<ChatPlace> {
+pub fn cached_chat_place(chat_id: &str) -> Option<ChatPlace> {
     let mut guard = CHAT_PLACE_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = guard.get_or_insert_with(HashMap::new);
     let (saved_at, place) = cache.get(chat_id)?;
@@ -222,7 +220,7 @@ pub(super) fn cached_chat_place(chat_id: &str) -> Option<ChatPlace> {
     }
 }
 
-pub(super) fn remember_chat_place(chat_id: &str, place: &ChatPlace) {
+pub fn remember_chat_place(chat_id: &str, place: &ChatPlace) {
     if !is_chat_id(chat_id) {
         return;
     }
@@ -235,14 +233,14 @@ pub(super) fn remember_chat_place(chat_id: &str, place: &ChatPlace) {
     cache.insert(chat_id.to_string(), (Instant::now(), place.clone()));
 }
 
-pub(super) fn forget_chat_place(chat_id: &str) {
+pub fn forget_chat_place(chat_id: &str) {
     let mut guard = CHAT_PLACE_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(cache) = guard.as_mut() {
         cache.remove(chat_id);
     }
 }
 
-pub(super) fn remember_session_replies<'a>(items: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) {
+pub fn remember_session_replies<'a>(items: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) {
     let mut guard = SESSION_REPLY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = guard.get_or_insert_with(HashMap::new);
     for (session_id, reply) in items {
@@ -255,7 +253,7 @@ pub(super) fn remember_session_replies<'a>(items: impl IntoIterator<Item = (&'a 
     }
 }
 
-pub(super) fn session_reply(session_id: &str) -> Option<String> {
+pub fn session_reply(session_id: &str) -> Option<String> {
     let guard = SESSION_REPLY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     guard.as_ref()?.get(session_id).cloned()
 }
@@ -268,7 +266,7 @@ fn reply_fingerprint(text: &str) -> String {
         .collect()
 }
 
-pub(super) fn reply_snippet_matches(orca_reply: &str, session_reply: &str) -> bool {
+pub fn reply_snippet_matches(orca_reply: &str, session_reply: &str) -> bool {
     let a = reply_fingerprint(orca_reply);
     let b = reply_fingerprint(session_reply);
     let min_len = a.chars().count().min(b.chars().count());
@@ -281,7 +279,7 @@ pub(super) fn reply_snippet_matches(orca_reply: &str, session_reply: &str) -> bo
     a_prefix == b_prefix || a.contains(&b_prefix) || b.contains(&a_prefix)
 }
 
-pub(super) fn is_activatable_worktree_id(worktree_id: &str) -> bool {
+pub fn is_activatable_worktree_id(worktree_id: &str) -> bool {
     !worktree_id.is_empty()
         && !worktree_id.starts_with("folder:")
         && !worktree_id.chars().any(|c| c.is_control())
@@ -296,7 +294,7 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-pub(super) fn percent_decode(input: &str) -> String {
+pub fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -314,7 +312,7 @@ pub(super) fn percent_decode(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(super) fn worktree_dom_id_matches(dom_id: &str, worktree_id: &str) -> bool {
+pub fn worktree_dom_id_matches(dom_id: &str, worktree_id: &str) -> bool {
     if worktree_id.is_empty() || !dom_id.starts_with(WORKTREE_OPTION_PREFIX) {
         return false;
     }
@@ -331,7 +329,7 @@ pub(super) fn worktree_dom_id_matches(dom_id: &str, worktree_id: &str) -> bool {
     }
 }
 
-pub(super) fn project_dom_id_matches(dom_id: &str, title: &str, repo: &str) -> bool {
+pub fn project_dom_id_matches(dom_id: &str, title: &str, repo: &str) -> bool {
     if repo.is_empty() || !dom_id.starts_with(PROJECT_OPTION_PREFIX) {
         return false;
     }
@@ -350,12 +348,12 @@ pub(super) fn project_dom_id_matches(dom_id: &str, title: &str, repo: &str) -> b
         && trimmed[repo.len()..].chars().next().is_none_or(char::is_whitespace)
 }
 
-pub(super) fn tab_title_matches_exact(texts: &[String], target: &str) -> bool {
+pub fn tab_title_matches_exact(texts: &[String], target: &str) -> bool {
     let target = target.trim();
     !target.is_empty() && texts.iter().any(|text| text.trim() == target)
 }
 
-pub(super) fn tab_title_matches_fuzzy(texts: &[String], target: &str) -> bool {
+pub fn tab_title_matches_fuzzy(texts: &[String], target: &str) -> bool {
     !target.trim().is_empty() && texts.iter().any(|text| tab_shows_title(text, target))
 }
 
@@ -391,7 +389,7 @@ fn chat_place_from_value(value: &Value, fallback_session_id: Option<&str>) -> Op
     })
 }
 
-pub(super) fn parse_chat_place(show_json: &str) -> Option<ChatPlace> {
+pub fn parse_chat_place(show_json: &str) -> Option<ChatPlace> {
     let payload: Value = serde_json::from_str(show_json).ok()?;
     if payload["ok"] != true {
         return None;
@@ -408,7 +406,7 @@ fn only_match(mut iter: impl Iterator<Item = ChatPlace>) -> Option<ChatPlace> {
     iter.next().is_none().then_some(first)
 }
 
-pub(super) fn find_chat_in_list(
+pub fn find_chat_in_list(
     list_json: &str,
     agents: &[&str],
     cwd: Option<&str>,
@@ -496,15 +494,15 @@ pub(super) fn find_chat_in_list(
     None
 }
 
-pub(super) fn list_terminals(orca_exe: &Path) -> Option<String> {
+pub fn list_terminals(orca_exe: &Path) -> Option<String> {
     run_cli_output(orca_exe, &["terminal", "list", "--json"])
 }
 
-pub(super) fn list_agents(orca_exe: &Path) -> Option<String> {
+pub fn list_agents(orca_exe: &Path) -> Option<String> {
     run_cli_output(orca_exe, &["agent", "list", "--json"])
 }
 
-pub(super) fn chat_place(orca_exe: &Path, chat_id: &str) -> Option<ChatPlace> {
+pub fn chat_place(orca_exe: &Path, chat_id: &str) -> Option<ChatPlace> {
     if !is_chat_id(chat_id) {
         return None;
     }
@@ -513,7 +511,7 @@ pub(super) fn chat_place(orca_exe: &Path, chat_id: &str) -> Option<ChatPlace> {
     parse_chat_place(&json)
 }
 
-pub(super) fn activate_worktree(orca_exe: &Path, worktree_id: &str) -> bool {
+pub fn activate_worktree(orca_exe: &Path, worktree_id: &str) -> bool {
     if !is_activatable_worktree_id(worktree_id) {
         return false;
     }
@@ -560,7 +558,7 @@ fn run_cli_output(orca_exe: &Path, args: &[&str]) -> Option<String> {
     reader.join().ok()
 }
 
-pub(super) fn cli_path(orca_exe: &Path) -> PathBuf {
+pub fn cli_path(orca_exe: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
         mac_cli_path(orca_exe)
     } else {
@@ -568,7 +566,7 @@ pub(super) fn cli_path(orca_exe: &Path) -> PathBuf {
     }
 }
 
-pub(super) fn windows_cli_path(orca_exe: &Path) -> PathBuf {
+pub fn windows_cli_path(orca_exe: &Path) -> PathBuf {
     orca_exe
         .parent()
         .unwrap_or(Path::new(""))
@@ -577,7 +575,7 @@ pub(super) fn windows_cli_path(orca_exe: &Path) -> PathBuf {
         .join("orca.exe")
 }
 
-pub(super) fn mac_cli_path(orca_exe: &Path) -> PathBuf {
+pub fn mac_cli_path(orca_exe: &Path) -> PathBuf {
     orca_exe
         .ancestors()
         .filter(|dir| dir.extension().is_some_and(|extension| extension == "app"))
@@ -586,11 +584,11 @@ pub(super) fn mac_cli_path(orca_exe: &Path) -> PathBuf {
         .unwrap_or_default()
 }
 
-pub(super) fn switch_terminal(orca_exe: &Path, handle: &str) -> bool {
+pub fn switch_terminal(orca_exe: &Path, handle: &str) -> bool {
     is_terminal_handle(handle) && run_cli(orca_exe, &["terminal", "switch", "--terminal", handle])
 }
 
-pub(super) fn open_bot_chat(orca_exe: &Path, bot: &str, chat: &str) -> bool {
+pub fn open_bot_chat(orca_exe: &Path, bot: &str, chat: &str) -> bool {
     is_chat_id(bot) && is_chat_id(chat) && run_cli(orca_exe, &["bot", "chats", "open", chat, "--bot", bot, "--focus"])
 }
 

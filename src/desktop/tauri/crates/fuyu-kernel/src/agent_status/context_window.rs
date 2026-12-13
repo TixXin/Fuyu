@@ -4,7 +4,7 @@ const ANTIGRAVITY_GEMINI_WINDOW: u64 = 1_048_576;
 const CODEX_BASELINE_TOKENS: u64 = 12_000;
 const EFFORT_TAGS: [&str; 7] = ["minimal", "low", "medium", "high", "xhigh", "max", "thinking"];
 
-pub(super) fn claude_window(model: &str) -> Option<u64> {
+pub fn claude_window(model: &str) -> Option<u64> {
     let name = model.rsplit('/').next().unwrap_or(model);
     if name.ends_with("[1m]") {
         return Some(LONG_WINDOW);
@@ -22,20 +22,20 @@ pub(super) fn claude_window(model: &str) -> Option<u64> {
     Some(if long { LONG_WINDOW } else { STANDARD_WINDOW })
 }
 
-pub(super) fn claude_percent(tokens: u64, window: u64) -> Option<u8> {
+pub fn claude_percent(tokens: u64, window: u64) -> Option<u8> {
     if window == 0 || tokens > window {
         return None;
     }
     Some(rounded_percent(tokens, window))
 }
 
-pub(super) fn codex_percent(tokens: u64, window: u64) -> Option<u8> {
+pub fn codex_percent(tokens: u64, window: u64) -> Option<u8> {
     let effective = window.checked_sub(CODEX_BASELINE_TOKENS).filter(|effective| *effective > 0)?;
     let used = tokens.saturating_sub(CODEX_BASELINE_TOKENS).min(effective);
     Some(100 - rounded_percent(effective - used, effective))
 }
 
-pub(super) fn antigravity_window(model: &str) -> Option<u64> {
+pub fn antigravity_window(model: &str) -> Option<u64> {
     let normalized = normalize_antigravity_model(model);
     if normalized.contains("claude-") {
         return claude_window(&normalized);
@@ -49,7 +49,7 @@ pub(super) fn antigravity_window(model: &str) -> Option<u64> {
     (version >= (2, 5)).then_some(ANTIGRAVITY_GEMINI_WINDOW)
 }
 
-pub(super) fn antigravity_percent(tokens: u64, window: u64) -> Option<u8> {
+pub fn antigravity_percent(tokens: u64, window: u64) -> Option<u8> {
     claude_percent(tokens, window)
 }
 

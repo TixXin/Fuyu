@@ -1,14 +1,14 @@
 const AGENT_LINK: &str = "cursor://anysphere.cursor-deeplink/agent?id=";
 const MAX_ID_CHARS: usize = 128;
 
-pub(super) fn session_link(session_id: &str) -> Option<String> {
+pub fn session_link(session_id: &str) -> Option<String> {
     let valid = !session_id.is_empty()
         && session_id.len() <= MAX_ID_CHARS
         && session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     valid.then(|| format!("{AGENT_LINK}{session_id}"))
 }
 
-pub(super) fn link_for(has_terminal: bool, session_id: Option<&str>) -> Option<String> {
+pub fn link_for(has_terminal: bool, session_id: Option<&str>) -> Option<String> {
     if has_terminal {
         return None;
     }

@@ -2,9 +2,9 @@ use std::{fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-pub(super) const FILE_NAME: &str = "agent-remote-hosts.json";
+pub const FILE_NAME: &str = "agent-remote-hosts.json";
 const MAX_HOSTS: usize = 8;
 const MAX_CUSTOM: usize = 16;
 
@@ -27,12 +27,12 @@ struct RemoteHostsFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SshTarget {
-    pub(crate) destination: String,
-    pub(crate) port: Option<u16>,
+pub struct SshTarget {
+    pub destination: String,
+    pub port: Option<u16>,
 }
 
-pub(crate) fn is_valid_alias(alias: &str) -> bool {
+pub fn is_valid_alias(alias: &str) -> bool {
     (1..=64).contains(&alias.len())
         && !alias.starts_with('-')
         && alias.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@'))
@@ -70,24 +70,24 @@ fn save(app_dir: &Path, file: &RemoteHostsFile) -> Result<(), UserError> {
             .arg("path", app_dir.display().to_string())
             .detail(error)
     })?;
-    crate::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes())
+    fuyu_base::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes())
         .map_err(|error| UserError::new("remoteHosts.save", "Could not save the remote computers.").detail(error))
 }
 
-pub(super) fn read(app_dir: &Path) -> Vec<String> {
+pub fn read(app_dir: &Path) -> Vec<String> {
     read_file(app_dir).hosts
 }
 
-pub(crate) fn custom(app_dir: &Path) -> Vec<CustomHost> {
+pub fn custom(app_dir: &Path) -> Vec<CustomHost> {
     read_file(app_dir).custom
 }
 
-pub(super) fn chosen_targets(app_dir: &Path) -> Vec<(String, SshTarget)> {
+pub fn chosen_targets(app_dir: &Path) -> Vec<(String, SshTarget)> {
     let file = read_file(app_dir);
     file.hosts.iter().map(|name| (name.clone(), target_in(&file.custom, name))).collect()
 }
 
-pub(crate) fn target(app_dir: &Path, name: &str) -> SshTarget {
+pub fn target(app_dir: &Path, name: &str) -> SshTarget {
     target_in(&read_file(app_dir).custom, name)
 }
 
@@ -104,7 +104,7 @@ fn target_in(custom: &[CustomHost], name: &str) -> SshTarget {
     }
 }
 
-pub(super) fn write(app_dir: &Path, hosts: &[String]) -> Result<Vec<String>, UserError> {
+pub fn write(app_dir: &Path, hosts: &[String]) -> Result<Vec<String>, UserError> {
     let mut chosen: Vec<String> = Vec::new();
     for host in hosts.iter().map(|host| host.trim()) {
         if !is_valid_alias(host) {
@@ -148,7 +148,7 @@ fn check(custom: &CustomHost) -> Result<CustomHost, UserError> {
     Ok(CustomHost { name, user: user.map(str::to_string), host, port: custom.port })
 }
 
-pub(super) fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<CustomHost>, UserError> {
+pub fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<CustomHost>, UserError> {
     let custom = check(custom)?;
     let mut file = read_file(app_dir);
     match file.custom.iter().position(|known| known.name == custom.name) {
@@ -165,7 +165,7 @@ pub(super) fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<Cust
     Ok(file.custom)
 }
 
-pub(super) fn remove_custom(app_dir: &Path, name: &str) -> Result<Vec<CustomHost>, UserError> {
+pub fn remove_custom(app_dir: &Path, name: &str) -> Result<Vec<CustomHost>, UserError> {
     let mut file = read_file(app_dir);
     file.custom.retain(|custom| custom.name != name);
     file.hosts.retain(|host| host != name);
@@ -173,7 +173,7 @@ pub(super) fn remove_custom(app_dir: &Path, name: &str) -> Result<Vec<CustomHost
     Ok(file.custom)
 }
 
-pub(crate) fn ssh_config_hosts(config: &str) -> Vec<String> {
+pub fn ssh_config_hosts(config: &str) -> Vec<String> {
     let mut hosts: Vec<String> = Vec::new();
     for line in config.lines() {
         let line = line.trim();

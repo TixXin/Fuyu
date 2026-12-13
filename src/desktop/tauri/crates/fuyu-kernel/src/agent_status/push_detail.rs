@@ -19,7 +19,7 @@ pub struct WaitText {
     pub text: String,
 }
 
-pub(super) fn claude_transcript(home_dir: &Path, session_id: &str) -> Option<PathBuf> {
+pub fn claude_transcript(home_dir: &Path, session_id: &str) -> Option<PathBuf> {
     if session_id.is_empty() || !session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return None;
     }
@@ -31,7 +31,7 @@ pub(super) fn claude_transcript(home_dir: &Path, session_id: &str) -> Option<Pat
         .find(|path| path.is_file())
 }
 
-pub(super) fn claude_push_detail(tail: &str) -> PushDetail {
+pub fn claude_push_detail(tail: &str) -> PushDetail {
     let records = || tail.lines().rev().filter_map(|line| serde_json::from_str::<Value>(line).ok());
     PushDetail {
         entrypoint: records().find_map(|record| record["entrypoint"].as_str().map(str::to_string)),

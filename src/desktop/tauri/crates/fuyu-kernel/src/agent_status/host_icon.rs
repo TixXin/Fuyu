@@ -8,13 +8,13 @@ use std::{
 use base64::{engine::general_purpose, Engine as _};
 use image::{ImageFormat, RgbaImage};
 
-use crate::platform;
+use fuyu_platform::platform;
 
 static ICONS: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
 const MAX_CACHED: usize = 64;
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn is_icon_source(path: &str) -> bool {
+pub fn is_icon_source(path: &str) -> bool {
     let path = Path::new(path);
     path.is_absolute()
         && path
@@ -24,7 +24,7 @@ pub(super) fn is_icon_source(path: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn is_icon_source(path: &str) -> bool {
+pub fn is_icon_source(path: &str) -> bool {
     let path = Path::new(path);
     path.is_absolute()
         && path
@@ -33,7 +33,7 @@ pub(super) fn is_icon_source(path: &str) -> bool {
         && path.is_dir()
 }
 
-pub(crate) fn icon_data_url(path: &str) -> Option<String> {
+pub fn icon_data_url(path: &str) -> Option<String> {
     if !is_icon_source(path) {
         return None;
     }

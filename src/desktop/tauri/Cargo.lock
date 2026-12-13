@@ -2011,6 +2011,7 @@ dependencies = [
  "toml 0.8.2",
  "ts-rs",
  "url",
+ "windows 0.62.2",
  "zip",
 ]
 

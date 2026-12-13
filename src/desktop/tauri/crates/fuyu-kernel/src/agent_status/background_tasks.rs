@@ -9,7 +9,7 @@ fn leading_id(text: &str) -> Option<&str> {
     (end > 0).then(|| &text[..end])
 }
 
-pub(super) fn started_tasks(content: &Value) -> Vec<String> {
+pub fn started_tasks(content: &Value) -> Vec<String> {
     let mut ids = Vec::new();
     for block in content.as_array().into_iter().flatten().filter(|block| block["type"] == "tool_result") {
         let texts: Vec<&str> = match &block["content"] {
@@ -33,7 +33,7 @@ pub(super) fn started_tasks(content: &Value) -> Vec<String> {
     ids
 }
 
-pub(super) fn ended_tasks(line: &str) -> Vec<&str> {
+pub fn ended_tasks(line: &str) -> Vec<&str> {
     let mut ids = Vec::new();
     for (marker, needs) in [("<task-id>", "<status>"), ("stopped task: ", "")] {
         if !line.contains(needs) {

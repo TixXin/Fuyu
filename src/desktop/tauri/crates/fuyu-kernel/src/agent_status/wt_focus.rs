@@ -3,19 +3,19 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::title::only_tab_titled;
 use super::window_focus::{app_name, focus_window, FocusedWindow, WINDOWS_TERMINAL};
-use crate::win32;
+use fuyu_platform::win32;
 
 const MARKER_WAIT: Duration = Duration::from_millis(900);
 const MARKER_POLL: Duration = Duration::from_millis(40);
 
-pub(super) fn focus_host(chain: &[u32]) -> Option<FocusedWindow> {
+pub fn focus_host(chain: &[u32]) -> Option<FocusedWindow> {
     let window = win32::console_host::host_window(chain)?;
     let process_id = win32::process::window_process_id(window);
     let app = app_name(&win32::process::image_path(process_id)?);
     (app == WINDOWS_TERMINAL).then(|| focus_window(window, process_id, app, true))
 }
 
-pub(super) fn select_tab(focused: &FocusedWindow, title: Option<&str>, chain: &[u32]) -> bool {
+pub fn select_tab(focused: &FocusedWindow, title: Option<&str>, chain: &[u32]) -> bool {
     if focused.console_host {
         return select_marked_tab(focused, chain)
             || title.is_some_and(|title| win32::uia_tabs::select_tab(focused.window, |tabs| only_tab_titled(tabs, title)));

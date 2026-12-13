@@ -1,4 +1,4 @@
-use crate::system::CommandExt;
+use super::command_flags::{CommandExt, CREATE_NO_WINDOW};
 use std::{
     env, fs,
     io::{Cursor, Write},
@@ -10,26 +10,26 @@ use serde_json::Value;
 use zip::write::SimpleFileOptions;
 
 use super::editor_terminal::{editor_of_app, installed_extension};
+use super::env::windows_home_dir;
 use super::window_focus;
-use crate::system::{windows_home_dir, CREATE_NO_WINDOW};
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-const PACKAGE_JSON: &str = include_str!("../../../../../packages/vscode-extension/package.json");
+const PACKAGE_JSON: &str = include_str!("../../../../../../../packages/vscode-extension/package.json");
 
 const FILES: &[(&str, &[u8])] = &[
     ("extension/package.json", PACKAGE_JSON.as_bytes()),
-    ("extension/extension.js", include_bytes!("../../../../../packages/vscode-extension/extension.js")),
-    ("extension/bridge.js", include_bytes!("../../../../../packages/vscode-extension/bridge.js")),
-    ("extension/match.js", include_bytes!("../../../../../packages/vscode-extension/match.js")),
-    ("extension/author.js", include_bytes!("../../../../../packages/vscode-extension/author.js")),
-    ("extension/author-core.js", include_bytes!("../../../../../packages/vscode-extension/author-core.js")),
-    ("extension/schemas/package.schema.json", include_bytes!("../../../../../packages/vscode-extension/schemas/package.schema.json")),
-    ("extension/snippets/host.json", include_bytes!("../../../../../packages/vscode-extension/snippets/host.json")),
-    ("extension/snippets/window.json", include_bytes!("../../../../../packages/vscode-extension/snippets/window.json")),
-    ("extension/README.md", include_bytes!("../../../../../packages/vscode-extension/README.md")),
-    ("extension/CHANGELOG.md", include_bytes!("../../../../../packages/vscode-extension/CHANGELOG.md")),
-    ("extension/LICENSE.txt", include_bytes!("../../../../../packages/vscode-extension/LICENSE")),
-    ("extension/icon.png", include_bytes!("../../../../../packages/vscode-extension/icon.png")),
+    ("extension/extension.js", include_bytes!("../../../../../../../packages/vscode-extension/extension.js")),
+    ("extension/bridge.js", include_bytes!("../../../../../../../packages/vscode-extension/bridge.js")),
+    ("extension/match.js", include_bytes!("../../../../../../../packages/vscode-extension/match.js")),
+    ("extension/author.js", include_bytes!("../../../../../../../packages/vscode-extension/author.js")),
+    ("extension/author-core.js", include_bytes!("../../../../../../../packages/vscode-extension/author-core.js")),
+    ("extension/schemas/package.schema.json", include_bytes!("../../../../../../../packages/vscode-extension/schemas/package.schema.json")),
+    ("extension/snippets/host.json", include_bytes!("../../../../../../../packages/vscode-extension/snippets/host.json")),
+    ("extension/snippets/window.json", include_bytes!("../../../../../../../packages/vscode-extension/snippets/window.json")),
+    ("extension/README.md", include_bytes!("../../../../../../../packages/vscode-extension/README.md")),
+    ("extension/CHANGELOG.md", include_bytes!("../../../../../../../packages/vscode-extension/CHANGELOG.md")),
+    ("extension/LICENSE.txt", include_bytes!("../../../../../../../packages/vscode-extension/LICENSE")),
+    ("extension/icon.png", include_bytes!("../../../../../../../packages/vscode-extension/icon.png")),
 ];
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -57,7 +57,7 @@ const EDITORS: &[(&str, &str, &str, &str)] = &[
     ("kiro", "Kiro", "kiro.cmd", "Kiro"),
 ];
 
-pub(super) struct Package {
+pub struct Package {
     name: String,
     publisher: String,
     version: String,
@@ -66,7 +66,7 @@ pub(super) struct Package {
 }
 
 impl Package {
-    pub(super) fn read() -> Self {
+    pub fn read() -> Self {
         let manifest = serde_json::from_str::<Value>(PACKAGE_JSON).unwrap_or(Value::Null);
         let field = |key: &str| xml_escape(manifest[key].as_str().unwrap_or_default());
         Self {
@@ -78,7 +78,7 @@ impl Package {
         }
     }
 
-    pub(super) fn id(&self) -> String {
+    pub fn id(&self) -> String {
         format!("{}.{}", self.publisher, self.name).to_lowercase()
     }
 }
@@ -110,7 +110,7 @@ fn manifest(package: &Package) -> String {
     )
 }
 
-pub(super) fn build_vsix() -> Result<Vec<u8>, String> {
+pub fn build_vsix() -> Result<Vec<u8>, String> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default();
     let manifest = manifest(&Package::read());
@@ -123,7 +123,7 @@ pub(super) fn build_vsix() -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn find_cli(app: &str, exe: Option<&Path>, path_dirs: &[PathBuf], install_roots: &[PathBuf]) -> Option<PathBuf> {
+pub fn find_cli(app: &str, exe: Option<&Path>, path_dirs: &[PathBuf], install_roots: &[PathBuf]) -> Option<PathBuf> {
     let &(_, _, script, folder) = EDITORS.iter().find(|(name, ..)| *name == app)?;
     let bins = |root: &Path| [root.join("bin"), root.join("resources").join("app").join("bin")];
     let install_dirs = exe.and_then(Path::parent).map(Path::to_path_buf).into_iter();
@@ -149,7 +149,7 @@ fn only_script(dir: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn find_mac_cli(app: &str, exe: Option<&Path>, path_dirs: &[PathBuf], applications: &[PathBuf]) -> Option<PathBuf> {
+pub fn find_mac_cli(app: &str, exe: Option<&Path>, path_dirs: &[PathBuf], applications: &[PathBuf]) -> Option<PathBuf> {
     let &(_, _, script, bundle) = EDITORS.iter().find(|(name, ..)| *name == app)?;
     let running = exe.and_then(|exe| exe.ancestors().find(|dir| dir.extension().is_some_and(|ext| ext == "app"))).map(Path::to_path_buf);
     let installed = applications.iter().map(|dir| dir.join(format!("{bundle}.app")));
@@ -191,7 +191,7 @@ pub struct EditorExtensionState {
     can_install: bool,
 }
 
-pub(super) fn states() -> Vec<EditorExtensionState> {
+pub fn states() -> Vec<EditorExtensionState> {
     let Ok(home) = windows_home_dir() else {
         return Vec::new();
     };
@@ -211,11 +211,11 @@ pub(super) fn states() -> Vec<EditorExtensionState> {
         .collect()
 }
 
-pub(super) fn editor_name(app: &str) -> Option<&'static str> {
+pub fn editor_name(app: &str) -> Option<&'static str> {
     EDITORS.iter().find(|(name, ..)| *name == app).map(|&(_, label, ..)| label)
 }
 
-pub(super) fn install(app: &str) -> Result<(), UserError> {
+pub fn install(app: &str) -> Result<(), UserError> {
     let (_, folder) = editor_of_app(app).ok_or_else(|| UserError::new("editorExtension.unknown", "That editor is not supported."))?;
     let cli = cli_of(app).ok_or_else(|| {
         let editor = editor_name(app).unwrap_or(app);

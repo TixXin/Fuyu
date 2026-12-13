@@ -12,8 +12,6 @@ use super::title::{display_title, prompt_title, user_prompt_in_record};
 use super::todo_list::{claude_todo_list, codex_plan, unfinished, TodoProgress};
 use super::tool_call::{claude_tool_call, codex_tool_call, ToolCall};
 
-pub(super) const LAST_MESSAGE_MAX_CHARS: usize = 200;
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionSummary {

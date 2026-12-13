@@ -4,14 +4,14 @@ use super::orca::{self, ChatPlace};
 use super::window_focus::FocusedWindow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ChatFocusOutcome {
+pub enum ChatFocusOutcome {
     Selected,
     WorktreeActivatedOnly,
     NotFound,
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn select_chat(
+pub fn select_chat(
     focused: &FocusedWindow,
     orca_exe: Option<&Path>,
     place: &ChatPlace,
@@ -19,7 +19,7 @@ pub(super) fn select_chat(
     use std::collections::VecDeque;
     use std::time::Duration;
 
-    use crate::macos::{
+    use fuyu_platform::macos::{
         accessibility::{self, Element},
         apps,
     };
@@ -351,12 +351,12 @@ pub(super) fn select_chat(
 }
 
 #[cfg(windows)]
-pub(super) fn select_chat(
+pub fn select_chat(
     focused: &FocusedWindow,
     orca_exe: Option<&Path>,
     place: &ChatPlace,
 ) -> ChatFocusOutcome {
-    use crate::win32;
+    use fuyu_platform::win32;
 
     let mut worktree_switched = win32::uia_orca::select_worktree(
         focused.window,
@@ -399,7 +399,7 @@ pub(super) fn select_chat(
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-pub(super) fn select_chat(
+pub fn select_chat(
     _focused: &FocusedWindow,
     _orca_exe: Option<&Path>,
     _place: &ChatPlace,

@@ -16,14 +16,14 @@ const EDITORS: &[(&str, &str, &str)] = &[
     ("visual studio code - insiders", "vscode-insiders", ".vscode-insiders"),
 ];
 
-pub(super) fn editor_of_app(app: &str) -> Option<(&'static str, &'static str)> {
+pub fn editor_of_app(app: &str) -> Option<(&'static str, &'static str)> {
     EDITORS
         .iter()
         .find(|(name, _, _)| *name == app)
         .map(|&(_, scheme, folder)| (scheme, folder))
 }
 
-pub(super) fn installed_extension(extensions_dir: &Path) -> Option<&'static str> {
+pub fn installed_extension(extensions_dir: &Path) -> Option<&'static str> {
     EXTENSION_IDS.into_iter().find(|id| extension_installed(extensions_dir, id))
 }
 
@@ -46,7 +46,7 @@ fn extension_installed(extensions_dir: &Path, id: &str) -> bool {
     })
 }
 
-pub(super) fn focus_link(scheme: &str, extension: &str, chain: &[u32], title: Option<&str>) -> String {
+pub fn focus_link(scheme: &str, extension: &str, chain: &[u32], title: Option<&str>) -> String {
     let pids = chain.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
     let mut link = format!("{scheme}://{extension}/focus?pids={pids}");
     if let Some(title) = title.filter(|title| !title.is_empty()) {
@@ -66,13 +66,13 @@ fn percent_encode(text: &str) -> String {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum EditorTerminal {
+pub enum EditorTerminal {
     Sent,
     NoExtension,
     Failed,
 }
 
-pub(super) fn show_session_terminal(
+pub fn show_session_terminal(
     home_dir: &Path,
     app: &str,
     chain: &[u32],
@@ -85,6 +85,6 @@ pub(super) fn show_session_terminal(
     if chain.is_empty() && title.is_none_or(str::is_empty) {
         return Some(EditorTerminal::Failed);
     }
-    let opened = tauri_plugin_opener::open_url(focus_link(scheme, extension, chain, title), None::<&str>);
-    Some(if opened.is_ok() { EditorTerminal::Sent } else { EditorTerminal::Failed })
+    let opened = super::env::open_url(&focus_link(scheme, extension, chain, title));
+    Some(if opened { EditorTerminal::Sent } else { EditorTerminal::Failed })
 }

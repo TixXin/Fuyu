@@ -8,11 +8,11 @@ const DETAIL_MAX_CHARS: usize = 80;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolCall {
-    pub(super) name: String,
-    pub(super) detail: Option<String>,
+    pub name: String,
+    pub detail: Option<String>,
 }
 
-pub(super) fn claude_tool_call(content: &Value) -> Option<ToolCall> {
+pub fn claude_tool_call(content: &Value) -> Option<ToolCall> {
     let block = content
         .as_array()?
         .iter()
@@ -56,7 +56,7 @@ fn plan_headline(plan: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-pub(super) fn codex_tool_call(payload: &Value) -> Option<ToolCall> {
+pub fn codex_tool_call(payload: &Value) -> Option<ToolCall> {
     let (name, detail) = match payload["type"].as_str()? {
         "function_call" => {
             let arguments = payload["arguments"]
@@ -76,7 +76,7 @@ pub(super) fn codex_tool_call(payload: &Value) -> Option<ToolCall> {
     Some(ToolCall { name, detail: detail.and_then(|text| shorten(&text, DETAIL_MAX_CHARS)) })
 }
 
-pub(super) fn antigravity_tool_call(call: &Value) -> Option<ToolCall> {
+pub fn antigravity_tool_call(call: &Value) -> Option<ToolCall> {
     let name = tool_name(call["name"].as_str()?)?;
     let args = &call["args"];
     let path = ["AbsolutePath", "Path", "TargetFile"].iter().find_map(|key| args[*key].as_str()).map(file_name);
@@ -89,7 +89,7 @@ pub(super) fn antigravity_tool_call(call: &Value) -> Option<ToolCall> {
     Some(ToolCall { name, detail: detail.and_then(|text| shorten(&text, DETAIL_MAX_CHARS)) })
 }
 
-pub(super) fn opencode_tool_call(tool: &Value) -> Option<ToolCall> {
+pub fn opencode_tool_call(tool: &Value) -> Option<ToolCall> {
     let name = tool_name(tool["name"].as_str().or_else(|| tool["tool"].as_str())?)?;
     let input = &tool["state"]["input"];
     let text = |key: &str| input[key].as_str().map(str::to_string);

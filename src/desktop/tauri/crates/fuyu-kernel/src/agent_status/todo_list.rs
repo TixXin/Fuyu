@@ -8,9 +8,9 @@ const STEP_MAX_CHARS: usize = 60;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TodoProgress {
-    pub(super) done: u32,
-    pub(super) total: u32,
-    pub(super) current: Option<String>,
+    pub done: u32,
+    pub total: u32,
+    pub current: Option<String>,
 }
 
 fn progress<'a>(steps: impl Iterator<Item = (&'a str, Option<&'a str>, &'a str)>) -> Option<TodoProgress> {
@@ -28,7 +28,7 @@ fn progress<'a>(steps: impl Iterator<Item = (&'a str, Option<&'a str>, &'a str)>
     (result.total > 0).then_some(result)
 }
 
-pub(super) fn claude_todo_list(content: &Value) -> Option<TodoProgress> {
+pub fn claude_todo_list(content: &Value) -> Option<TodoProgress> {
     let call = content
         .as_array()?
         .iter()
@@ -40,7 +40,7 @@ pub(super) fn claude_todo_list(content: &Value) -> Option<TodoProgress> {
     }))
 }
 
-pub(super) fn codex_plan(payload: &Value) -> Option<TodoProgress> {
+pub fn codex_plan(payload: &Value) -> Option<TodoProgress> {
     if payload["type"] != "function_call" || payload["name"] != "update_plan" {
         return None;
     }
@@ -49,20 +49,20 @@ pub(super) fn codex_plan(payload: &Value) -> Option<TodoProgress> {
     progress(plan.iter().filter_map(|step| Some((step["step"].as_str()?, None, step["status"].as_str().unwrap_or_default()))))
 }
 
-pub(super) fn todo_items(todos: &Value) -> Option<TodoProgress> {
+pub fn todo_items(todos: &Value) -> Option<TodoProgress> {
     progress(todos.as_array()?.iter().filter_map(|todo| {
         Some((todo["content"].as_str()?, todo["activeForm"].as_str(), todo["status"].as_str().unwrap_or_default()))
     }))
 }
 
-pub(super) fn todo_write_call(record: &Value) -> Option<TodoProgress> {
+pub fn todo_write_call(record: &Value) -> Option<TodoProgress> {
     if record["type"] != "function_call" || record["name"] != "TodoWrite" {
         return None;
     }
     todo_items(&serde_json::from_str::<Value>(record["arguments"].as_str()?).ok()?["todos"])
 }
 
-pub(super) fn unfinished(list: Option<TodoProgress>) -> Option<TodoProgress> {
+pub fn unfinished(list: Option<TodoProgress>) -> Option<TodoProgress> {
     list.filter(|list| list.done < list.total)
 }
 
