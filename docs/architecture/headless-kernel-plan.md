@@ -210,6 +210,15 @@ last_reviewed: 2026-12-13
 
 **消息线留在外壳的部分（`E123.4`）**：`wechat_reminders/` 整个留外壳——Windows 下靠 `HWND` 和 UI Automation（`win32::uia_list`）读微信窗口、会话列表和任务栏按钮，Mac 下靠辅助功能和 Dock 角标，没有窗口就没有数据来源。`qq_notifications/` 只搬了通知快照类型、历史缓冲、自动清除状态、通知转换、诊断 toast 过滤和 7 条单测（`fuyu_kernel::qq_notifications`）；`UserNotificationListener` 监听、QQ 窗口激活（`launcher.rs`）、注册修复脚本和 Tauri 命令留外壳。`im_sources/` 只搬了八个来源的规格表和状态机（`fuyu_kernel::im_sources`，含 8 条单测）；服务本体（读岛窗口可见性、`coexist`、向设置窗口和岛发事件、Windows 的 Shell 订阅、Mac 的 Dock 角标）和命令留外壳。`messages_plugin` 搬了引擎、验证码提取和 HTML 清洗（`fuyu_kernel::messages`）；`background.rs` 依赖 `plugin_kernel`、`mail`、`wechat_reminders`、`im_sources` 和设置窗口的动作分发，待上面几块接上 `KernelEnv` 后再搬。`mail/` 依赖 `system::proxy` 的原始 TCP 代理连接、`keyring` 钥匙串和 `dev_lane`，还要给内核加 imap、lettre、mailparse 依赖，尚未搬。
 
+**剪贴板怎么拆（`E123.4`）**：数据都在 `fuyu_kernel::clipboard_history`，`HistoryCore` 管历史，`LinkStore` 管书签，都从 `KernelEnv` 发事件、从 `KernelHooks::notify_sync_change` 通知同步。改这里要守住四条：
+
+- **一个库只能有一个写入方**：`clipboard-history.db` 的写入按内存里的上一份算差异，同一目录建第二个 `HistoryCore` 会用旧列表盖掉新列表。所以 24 条命令用 `clipboard_history::commands::register(table, history, links, downloads)` 单独登记，传进已有的那个实例，不放进 `Kernel::new`。
+- **入库顺序**：认出密钥 → 打码或跳过 → 入库 → 交给写盘线程 → 发 `clipboard.captured`、`clipboard-history-changed`、`clipboard.changed` → 外壳才把文字推给别的设备（密钥、应用标了私密的、别的设备来的都不推）。「跳过」时原文不进库、事件和日志；「打码」时预览、事件和同步里没有原文，但库里仍存原文，因为之后还要能粘贴。
+- **锁**：`last_edit` → `state` → 写盘线程的 `worker` → `queue`，`sink` 单独拿；同步时钟和暂停状态是在 `state` 里拿的末端锁。发事件和通知同步之前要放掉全部锁。取 `state` 会先载入磁盘上的历史，没载入时不会有写入。
+- **落盘**：防抖 200 毫秒，连续改动最多拖到 5 倍；监听停下时外壳调 `flush`，退出时调 `shutdown`，升级备份前调 `checkpoint`。写失败留在 `last_error`，下一次 `flush` 报出来，下一次改动连同上次没写进去的一起写。
+
+留在外壳的：读写系统剪贴板、监听与轮询、粘贴和目标窗口、快捷键、弹窗与预览窗口、复制后的卡片、识字（依赖截图的排版）、图片协议、拖出、`#[host_service]`、局域网推送的触发。没进命令表的命令都要用到上面这些：改设置（要跟着切插件开关、预热窗口、换快捷键）、复制和粘贴、`add_clipboard_history_text`（要弹卡片）、暂停记录、图片编辑（原始请求体和识字）、链接预览。
+
 **`E123.4.5`（`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
 - `computer_control/probe_tests.rs`：依赖本机 UIA/AXUIElement 实窗探针，保留忽略测试在壳层。
 - `system/` 留壳：`updater.rs` / `update_*.rs` / `update_backup/`（Tauri 更新器与安装包绑定，不在搬迁范围内）；`msix.rs` / `startup.rs` / `startup_macos.rs`（依赖商店打包身份与登录项系统调用）；`network_cost*.rs`（平台网络计费查询）；`proxy` 中 WinRT 网络变更监听线程及各模块 `#[tauri::command]` / `AppHandle` 事件发射薄包装。
