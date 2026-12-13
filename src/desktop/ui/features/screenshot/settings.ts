@@ -151,10 +151,6 @@ export function normalizeScreenshotSettings(value: unknown): ScreenshotSettings 
   };
 }
 
-export function shortcutConfig(settings: ScreenshotSettings) {
-  return SHORTCUT_ACTIONS.map((action) => ({ action, shortcut: settings.shortcuts[action] }));
-}
-
 export function autoAfterSelect(mode: string | undefined, settings: ScreenshotSettings): Exclude<AfterSelect, "toolbar"> | null {
   return (mode === "region" || mode === "last") && settings.afterSelect !== "toolbar" ? settings.afterSelect : null;
 }

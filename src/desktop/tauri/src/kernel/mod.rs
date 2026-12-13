@@ -63,6 +63,9 @@ impl Kernel {
         kernel.on_settings(|_, change| crate::system::update_background::settings_changed(&change.keys));
         kernel.on_settings(|_, change| crate::messages_plugin::settings_changed(&change.keys));
         kernel.on_settings(|_, change| crate::translation::settings_changed(&change.keys));
+        kernel.on_settings(|_, change| crate::island::shortcuts::settings_changed(&change.keys));
+        kernel.on_settings(|_, change| crate::screenshot::settings_changed(&change.keys));
+        kernel.on_settings(|_, change| crate::voice_input::settings_changed(&change.keys));
         kernel.on_settings(|_, change| {
             if change.keys.contains(crate::shell_integration::SHELL_INTEGRATION_KEY) {
                 crate::shell_integration::sync_from_settings();

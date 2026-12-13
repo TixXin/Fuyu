@@ -24,6 +24,8 @@ pub(crate) const WECHAT_EXPOSE_UI_KEY: &str = "fuyu-wechat-expose-ui";
 pub(crate) const WECHAT_HIDE_TASKBAR_BUTTON_KEY: &str = "fuyu-wechat-hide-taskbar-button";
 pub(crate) const WECHAT_WATCH_CONTACTS_KEY: &str = "fuyu-wechat-watch-contacts";
 pub(crate) const WECHAT_WATCH_ALLOW_MENTIONS_KEY: &str = "fuyu-wechat-watch-allow-mentions";
+pub(crate) const SCREENSHOT_SETTINGS_KEY: &str = "fuyu-screenshot-settings";
+pub(crate) const VOICE_INPUT_KEY: &str = "fuyu-voice-input";
 const KEPT: &[&str] = &[
     LOCALE_KEY,
     BackgroundSettings::KEY,
@@ -53,6 +55,8 @@ const KEPT: &[&str] = &[
     WECHAT_HIDE_TASKBAR_BUTTON_KEY,
     WECHAT_WATCH_CONTACTS_KEY,
     WECHAT_WATCH_ALLOW_MENTIONS_KEY,
+    SCREENSHOT_SETTINGS_KEY,
+    VOICE_INPUT_KEY,
 ];
 
 pub(crate) trait Stored: Default + Serialize + DeserializeOwned {

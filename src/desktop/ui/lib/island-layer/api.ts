@@ -6,10 +6,6 @@ export const ISLAND_LAYER_SHORTCUT_STATUS_EVENT = "island-layer-shortcut-status"
 
 export type IslandLayerShortcutProblem = "invalid" | "taken";
 
-export function setIslandLayerShortcut(shortcut: string | null) {
-  return invoke<void>("set_island_layer_shortcut", { shortcut });
-}
-
 export function getIslandLayerShortcutProblem() {
   return invoke<IslandLayerShortcutProblem | null>("get_island_layer_shortcut_problem");
 }

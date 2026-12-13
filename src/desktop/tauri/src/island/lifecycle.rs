@@ -53,6 +53,7 @@ fn starts_without_island(value: Option<&str>) -> bool {
 }
 
 pub(crate) fn open_at_startup(app: &AppHandle) {
+    super::shortcuts::sync(app);
     if starts_without_island(std::env::var(NO_ISLAND_ENV).ok().as_deref()) {
         KEPT.store(false, Ordering::SeqCst);
         crate::startup_trace::release_first_frame_gate();

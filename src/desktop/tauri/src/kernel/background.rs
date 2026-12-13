@@ -68,6 +68,9 @@ pub(crate) struct BackgroundSettings {
     peripheral_low_battery_threshold: u32,
     music_enabled: bool,
     lyrics_taskbar: bool,
+    pub(crate) island_expand_shortcut: String,
+    pub(crate) island_layer_shortcut: String,
+    pub(crate) island_layer_shortcut_chosen: bool,
 }
 
 fn process_key(process: &str) -> String {
@@ -120,6 +123,9 @@ impl Default for BackgroundSettings {
             peripheral_low_battery_threshold: 20,
             music_enabled: true,
             lyrics_taskbar: false,
+            island_expand_shortcut: String::new(),
+            island_layer_shortcut: String::new(),
+            island_layer_shortcut_chosen: false,
         }
     }
 }

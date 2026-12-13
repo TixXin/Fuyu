@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { switchBuiltinPlugin } from "../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
-import { configureVoiceInput } from "./api";
 import { OWNER } from "./plugin/owner.ts";
 import { withVoicePluginSwitch, type VoiceInputSettings } from "./settings";
 import { VOICE_INPUT_SETTINGS_KEY, loadVoiceInputSettings, saveVoiceInputSettings } from "./storage";
@@ -33,11 +32,6 @@ export function useVoiceInputSettings() {
     const before = latest.current.settings;
     saveVoiceInputSettings(next);
     window.dispatchEvent(new Event(VOICE_INPUT_CHANGED_EVENT));
-    if (next.shortcut !== before.shortcut) {
-      void configureVoiceInput(next.enabled, next.shortcut).catch((error: unknown) => {
-        console.error("Failed to update the voice input shortcut", error);
-      });
-    }
     if (next.enabled !== before.enabled && latest.current.pluginOn !== undefined) {
       void switchBuiltinPlugin(OWNER, next.enabled).catch((error: unknown) => {
         console.error("Failed to switch the voice-input plugin", error);

@@ -7,10 +7,6 @@ export const ISLAND_EXPAND_SHORTCUT_STATUS_EVENT = "island-expand-shortcut-statu
 
 export type IslandExpandShortcutProblem = "invalid" | "taken";
 
-export function setIslandExpandShortcut(shortcut: string | null) {
-  return invoke<void>("set_island_expand_shortcut", { shortcut });
-}
-
 export function getIslandExpandShortcutProblem() {
   return invoke<IslandExpandShortcutProblem | null>("get_island_expand_shortcut_problem");
 }

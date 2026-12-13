@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use tauri::AppHandle;
 
-use crate::user_error::UserError;
+use crate::{kernel::settings::VOICE_INPUT_KEY, user_error::UserError};
 
 pub use model::VoiceModelStatus;
 pub use session::{Published, Purpose};
@@ -38,6 +38,31 @@ pub(crate) fn coexist_refresh() {
     hotkey::refresh_later();
 }
 
+const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+Space";
+const MAX_SHORTCUT_CHARS: usize = 64;
+
+fn wanted_shortcut(raw: Option<&str>) -> Option<String> {
+    let saved = raw.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok());
+    let shortcut = saved
+        .as_ref()
+        .and_then(|value| value.get("shortcut"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|shortcut| shortcut.encode_utf16().count() <= MAX_SHORTCUT_CHARS)
+        .unwrap_or(DEFAULT_SHORTCUT)
+        .trim();
+    (!shortcut.is_empty()).then(|| shortcut.to_owned())
+}
+
+fn sync_shortcut() {
+    hotkey::configure(wanted_shortcut(crate::kernel::settings().text(VOICE_INPUT_KEY)));
+}
+
+pub(crate) fn settings_changed(keys: &std::collections::BTreeSet<&'static str>) {
+    if keys.contains(VOICE_INPUT_KEY) {
+        sync_shortcut();
+    }
+}
+
 fn on_hotkey() {
     if !is_enabled() {
         return;
@@ -51,21 +76,6 @@ fn on_hotkey() {
 #[tauri::command]
 pub fn voice_input_state() -> Published {
     session::current()
-}
-
-#[tauri::command]
-pub async fn voice_input_configure(app: AppHandle, enabled: bool, shortcut: String) {
-    let shortcut = shortcut.trim().to_string();
-    let wanted = if is_enabled() {
-        (enabled && !shortcut.is_empty()).then_some(shortcut)
-    } else {
-        (!shortcut.is_empty()).then_some(shortcut)
-    };
-    hotkey::configure(wanted);
-    if !enabled {
-        let _ = session::stop(&app, false);
-        engine::unload();
-    }
 }
 
 #[tauri::command]
@@ -117,7 +127,6 @@ macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
             crate::voice_input::voice_input_state,
-            crate::voice_input::voice_input_configure,
             crate::voice_input::voice_input_shortcut_problem,
             crate::voice_input::voice_input_toggle,
             crate::voice_input::voice_input_cancel,

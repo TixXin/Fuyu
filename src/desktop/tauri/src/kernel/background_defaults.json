@@ -23,5 +23,8 @@
   "peripheralLowBatteryAlert": true,
   "peripheralLowBatteryThreshold": 20,
   "musicEnabled": true,
-  "lyricsTaskbar": false
+  "lyricsTaskbar": false,
+  "islandExpandShortcut": "",
+  "islandLayerShortcut": "",
+  "islandLayerShortcutChosen": false
 }

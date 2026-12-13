@@ -173,6 +173,16 @@ fn shortcuts_is_the_background_listed_for_voice_input() {
 }
 
 #[test]
+fn the_shortcut_comes_from_the_saved_settings_and_an_emptied_one_stays_off() {
+    let wanted = super::wanted_shortcut;
+    assert_eq!(wanted(None).as_deref(), Some("Ctrl+Shift+Space"));
+    assert_eq!(wanted(Some("not json")).as_deref(), Some("Ctrl+Shift+Space"));
+    assert_eq!(wanted(Some(r#"{"enabled":true}"#)).as_deref(), Some("Ctrl+Shift+Space"));
+    assert_eq!(wanted(Some(r#"{"shortcut":" Alt+V "}"#)).as_deref(), Some("Alt+V"));
+    assert_eq!(wanted(Some(r#"{"shortcut":""}"#)), None);
+}
+
+#[test]
 #[ignore = "records the real microphone for FUYU_VOICE_SECONDS (default 6) and recognizes it with the packs installed under FUYU_VOICE_ROOT"]
 fn records_the_microphone_and_recognizes_it() {
     use std::sync::{Arc, Mutex};

@@ -1,6 +1,6 @@
 use tauri::{AppHandle, WebviewWindow};
 
-use super::{beautify, output::Picture, pin, pin_edit::PinTurn, pin_store};
+use super::{beautify, output::Picture, pin, pin_edit::PinTurn};
 
 #[tauri::command]
 pub async fn screenshot_pin_turn(app: AppHandle, window: WebviewWindow, turn: PinTurn) -> Result<(), String> {
@@ -57,9 +57,4 @@ pub async fn screenshot_pin_beautify(app: AppHandle, window: WebviewWindow, styl
     let scale = window.scale_factor().unwrap_or(1.0);
     let made = tauri::async_runtime::spawn_blocking(move || beautify::apply(&picture, &style, scale)).await.map_err(|error| format!("Failed to add the background: {error}"))?;
     pin::grow(&app, &window, made)
-}
-
-#[tauri::command]
-pub fn screenshot_pins_remember(app: AppHandle, enabled: bool) {
-    pin_store::set_enabled(&app, enabled);
 }

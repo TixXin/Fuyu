@@ -160,7 +160,7 @@ export function IslandApp() {
   const openPopup = [...popups.values()].find((entry) => entry.open === true);
   const hasOpenPopup = openPopup !== undefined;
   useRememberLastPage(mode, page, hasOpenPopup);
-  useIslandExpandToggle({ shortcut: settings.islandExpandShortcut, mode, homePage, openEnabledPage, collapseIsland });
+  useIslandExpandToggle({ mode, homePage, openEnabledPage, collapseIsland });
   const panelEditing = usePanelEditing() !== null && !hasOpenPopup;
   const fuyuPage = page === FUYU_PAGE_ID && !hasOpenPopup;
   const pageSize = islandPageSize(settings, page);

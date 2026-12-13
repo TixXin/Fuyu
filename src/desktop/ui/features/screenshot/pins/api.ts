@@ -86,7 +86,3 @@ export function readPinWords() {
 export function beautifyPin(style: BeautifyStyle) {
   return invoke<void>("screenshot_pin_beautify", { style: beautifyRequest(style) });
 }
-
-export function rememberPins(enabled: boolean) {
-  return invoke<void>("screenshot_pins_remember", { enabled });
-}

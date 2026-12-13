@@ -5,7 +5,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { OcrWord } from "./redact";
 import type { PixelRect } from "./selection";
-import { shortcutConfig, type RecordSettings, type SaveFormat, type ScreenshotSettings, type ShortcutAction } from "./settings";
+import type { RecordSettings, SaveFormat, ShortcutAction } from "./settings";
 import type { Target } from "./targets";
 import type { ScreenshotSource } from "./agentMessage";
 import type { HistoryLines } from "./historySearch";
@@ -32,10 +32,6 @@ export type ScreenshotSession = {
 export const SCREENSHOT_SHORTCUT_STATUS_EVENT = "screenshot-shortcut-status";
 
 export type ShortcutStatus = { action: ShortcutAction; problem: "invalid" | "duplicate" | "taken" };
-
-export function configureScreenshot(enabled: boolean, settings: ScreenshotSettings) {
-  return invoke<void>("screenshot_configure", { enabled, shortcuts: shortcutConfig(settings), printScreen: settings.printScreen, historyDays: settings.historyDays, historyText: settings.historyText, delaySeconds: settings.delaySeconds });
-}
 
 export function getScreenshotShortcutStatus() {
   return invoke<ShortcutStatus[]>("screenshot_shortcut_status");

@@ -6,7 +6,6 @@ import {
   normalizeScreenshotSettings,
   saveFolderOf,
   saveTargetOf,
-  shortcutConfig,
 } from "../../../src/desktop/ui/features/screenshot/settings.ts";
 
 test("missing or broken screenshot settings fall back to Ctrl+Shift+digits, no PrintScreen and a 3 s card", () => {
@@ -49,8 +48,7 @@ test("a cleared shortcut stays off, odd values are replaced, and the folder is t
   assert.equal(normalizeScreenshotSettings({ cardSeconds: 8 }).cardSeconds, 3, "the 8 s default saved before version 2 moves to 3 s");
 });
 
-test("the native side gets every action in order, and an empty folder means the default", () => {
-  assert.deepEqual(shortcutConfig(DEFAULT_SCREENSHOT_SETTINGS).map(({ action }) => action), ["region", "copy", "text", "translate", "long", "record", "fullscreen", "last", "delayed", "pins"]);
+test("an empty folder means the default", () => {
   assert.equal(saveFolderOf(DEFAULT_SCREENSHOT_SETTINGS), undefined);
   assert.equal(saveFolderOf({ ...DEFAULT_SCREENSHOT_SETTINGS, saveFolder: "D:\\Shots" }), "D:\\Shots");
 });

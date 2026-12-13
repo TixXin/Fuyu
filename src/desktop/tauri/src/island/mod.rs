@@ -31,6 +31,7 @@ pub(crate) mod layer;
 mod layer_hotkey;
 pub(crate) mod notch;
 pub(crate) mod side;
+pub(crate) mod shortcuts;
 #[cfg_attr(target_os = "macos", path = "glass_macos.rs")]
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "glass_unsupported.rs")]
 pub(crate) mod glass;
@@ -759,11 +760,9 @@ macro_rules! tauri_commands {
             crate::island::banner_hit::set_island_overflow_rect,
             crate::island::outside_click::set_island_outside_click_watch,
             crate::island::drag_grid_window::get_drag_grid_state,
-            crate::island::layer::set_island_layer_shortcut,
             crate::island::layer::get_island_layer_shortcut_problem,
             crate::island::layer::get_island_layer,
             crate::island::layer::toggle_island_layer,
-            crate::island::expand_shortcut::set_island_expand_shortcut,
             crate::island::expand_shortcut::get_island_expand_shortcut_problem,
         ] $($rest)*)
     };
