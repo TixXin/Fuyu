@@ -20,6 +20,10 @@ description: ALWAYS invoke BEFORE running, installing, screenshotting or clickin
 | 怎么操作 | Claude 应用自带的 iOS 模拟器面板（`mcp__Claude_Code_iOS_Simulator__control`） | adb，在 winrel 上跑，或从 Mac 经 ssh 隧道 |
 | 给用户看 | 面板 `attach` | 带窗口启动，用户用 RustDesk 看 winrel 桌面 |
 
+**连假电脑，不连用户的真电脑**：在仓库根后台跑 `node scripts/mobile/fake-desktop.mjs`，另开命令 `node scripts/mobile/fake-desktop.mjs ctl <命令>` 配对、换场景（空数据、200 个会话、报错、老版本电脑、没权限）、来审批、断线，命令表看 `--help`。局域网发现里只点名字是「假电脑」的那台：别的是用户正在用的电脑，点了会在上面弹配对请求。
+
+**Metro 不带 `CI=1`**：带了不监听文件，App 一直跑启动那一刻的代码，改完看到的还是旧的。
+
 ## iOS
 
 1. 用户要看，就先 `attach`，再编。在 `src/mobile` 里跑 `pnpm ios`（`expo run:ios`）编原生工程，产物是 `src/mobile/ios/build/Build/Products/Debug-iphonesimulator/Fuyu.app`，已有就直接装，什么时候重编见上面。
