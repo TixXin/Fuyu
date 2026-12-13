@@ -143,8 +143,8 @@ test("after the host restarts, the time left carries on by the wall clock", asyn
   const { timers, at } = await win2.call("list");
   const byId = Object.fromEntries(timers.map((timer) => [timer.id, timer]));
   const leftOnLong = remainingOf(byId[long.id], at);
-  assert.ok(Math.abs(leftOnLong - 6 * MINUTE) < 2000, `the long countdown has ${leftOnLong} ms left, not about 6 minutes`);
-  assert.ok(Math.abs(elapsedOf(byId[watch.id], at) - 4 * MINUTE) < 2000);
+  assert.equal(leftOnLong, 6 * MINUTE - (at - long.runningSince), "the long countdown lost or gained time across the restart");
+  assert.equal(elapsedOf(byId[watch.id], at), 4 * MINUTE + (at - watch.runningSince));
   assert.deepEqual(byId[held.id], pausedHeld);
   assert.equal(byId[short.id].alerted, true);
   assert.equal(byId[short.id].elapsedMs, 2 * MINUTE);

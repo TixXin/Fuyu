@@ -138,7 +138,7 @@ fn classic_device(device: &AnyObject) -> Option<ClassicBattery> {
     Some(ClassicBattery { key, name, kind: classic_kind(class_of_device), battery })
 }
 
-#[cfg(test)]
+#[doc(hidden)]
 pub fn classic_batteries() -> Vec<ClassicBattery> {
     if !allowed() {
         return Vec::new();
