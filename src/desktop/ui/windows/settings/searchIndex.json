@@ -86,7 +86,7 @@
         "title": "Island",
         "description": "Turning it off really closes the island window and frees its memory. Reminders, timers, sync and AI session tracking keep running in the background. This applies to this computer only and isn't synced."
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "general",
@@ -98,7 +98,7 @@
         "group": "What's on your desktop",
         "title": "Desktop widgets"
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "general",
@@ -112,7 +112,7 @@
         "title": "Side docks",
         "description": "Drawer panels at the left and right edges of the screen. Pick their pages, or turn on one side only, on the Side docks page."
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "generalNetwork",
@@ -2114,7 +2114,7 @@
         "group": "Collapsed bar gestures",
         "title": "Double-click bar"
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "behavior",
@@ -2126,7 +2126,7 @@
         "group": "Collapsed bar gestures",
         "title": "Middle-click bar"
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "behavior",
@@ -2138,7 +2138,7 @@
         "group": "Collapsed bar gestures",
         "title": "Scroll wheel up"
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "behavior",
@@ -2150,7 +2150,7 @@
         "group": "Collapsed bar gestures",
         "title": "Scroll wheel down"
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "behaviorMotion",
@@ -2713,7 +2713,7 @@
           "Always"
         ]
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "agentNoticeLook",
@@ -4179,7 +4179,7 @@
         "title": "Expand subtasks by default",
         "description": "Open tasks with subtasks start expanded in the list; you can still collapse any task manually."
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "todos",
@@ -6754,7 +6754,7 @@
         "title": "Let plugins handle files from the system",
         "description": "When on, Fuyu adds the file types plugins declare to the system Open with list and puts one \"Handle with Fuyu…\" entry in the right-click menu; you then pick the plugin. It only writes the current user's registry and never changes the default program of a file type. Turning it off, removing a plugin or uninstalling Fuyu clears every entry."
       },
-      "since": "next"
+      "since": "0.3.18-beta.1"
     },
     {
       "page": "about",
