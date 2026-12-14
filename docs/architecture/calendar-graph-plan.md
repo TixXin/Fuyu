@@ -1,3 +1,9 @@
+---
+status: active
+task: C5b
+last_reviewed: 2026-12-14
+---
+
 # 日历接入 Microsoft Graph 方案（C5b）
 
 > **实现状态（2026-12-11）**：代码已按下面的推荐做完（第 8 节五个问题都取了推荐项：PKCE 为主、内置 Client ID 且运行时环境变量可覆盖、保留 ICS 入口、首次自动同步全部子日历、删除只清本机凭据）。文件是 `src/desktop/tauri/crates/fuyu-kernel/src/calendar/graph_auth.rs`、`graph.rs`，用本机假服务器和假令牌端点测过授权码交换、刷新、轮换、失效、分页和映射。**还没做、等用户**：第 7 节的 Entra 应用注册和拿到公共 Client ID（构建时设 `FUYU_MS_GRAPH_CLIENT_ID`），以及用真实账号登录一次的实测；设备码兜底和「设置里让企业用户填自己的 Client ID」没做（原计划按反馈再补）。

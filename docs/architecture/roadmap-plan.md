@@ -149,7 +149,7 @@ last_reviewed: 2026-12-08
 
 | 零件 | 位置 | 用于 |
 |---|---|---|
-| 模型后端 | `src/desktop/ui/features/translation/providers.ts`：内置 6 家（DeepSeek、火山、通义、月之暗面、硅基流动、OpenAI）+ 自定义；密钥在凭据库 | 3.1–3.3 |
+| 模型后端 | `src/desktop/ui/lib/ai-services/providers.ts`：内置 6 家（DeepSeek、火山、通义、月之暗面、硅基流动、OpenAI）+ 自定义；密钥在凭据库 | 3.1–3.3 |
 | 本机模型 | 自定义地址为本机回环时免密钥（C110），Ollama / LM Studio 走这条 | 3.6 |
 | 划词 | `useQuickTranslation.ts` 监听选中文字 | 3.2 |
 | 剪贴板 AI 改写与动作接缝 | `ClipboardAiList.tsx`、`clipboard/host/actions.mjs`（`clipboard.actions`） | 3.2 |

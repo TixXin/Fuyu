@@ -1,11 +1,11 @@
 ---
-status: active
+status: implemented
 last_reviewed: 2026-12-10
 ---
 
 # `src/` 分桌面端、手机端、官网的目录调整计划
 
-> 状态：计划中（2026-12-10 起草，用户定目录）。手机远控 App（E113.6，[#1844](https://github.com/TixXin/Fuyu/issues/1844)）要有自己的源码目录，借这个机会把仓库里的几个「应用」都收进 `src/`。每一步是一个**纯搬迁**提交（`refactor(layout): move ... into src/...`），搬迁和改写分开，不改标识、不改行为。
+> 状态：**已完成**（2026-12-10 起草并做完；正文里的旧路径是搬迁前的，用户定目录）。手机远控 App（E113.6，[#1844](https://github.com/TixXin/Fuyu/issues/1844)）要有自己的源码目录，借这个机会把仓库里的几个「应用」都收进 `src/`。每一步是一个**纯搬迁**提交（`refactor(layout): move ... into src/...`），搬迁和改写分开，不改标识、不改行为。
 
 ## 目标结构
 

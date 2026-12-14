@@ -1,11 +1,11 @@
 ---
-status: active
+status: implemented
 last_reviewed: 2026-12-08
 ---
 
 # 桌面组件（Desktop Widgets）架构方案
 
-> 状态：**方案已定（2026-12-07，总管代用户拍板：6 项全选 A）**，任务 C233（原 C232 因与 Mac 端撞号改号），对应 issue #1609。现已进入 Windows 桌面层原型与 MVP 实施阶段。
+> 状态：**方案已定（2026-12-07，总管代用户拍板：6 项全选 A）**，任务 C233（原 C232 因与 Mac 端撞号改号），对应 issue #1609。已完成并归档；现行的尺寸和位置规则见 [desktop-widget-container.md](../plugins/desktop-widget-container.md)。
 
 ## 1. 目标与边界
 
