@@ -23,9 +23,9 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 test("all 4 official plugins pass strict official market checks with their read-only service declarations", async () => {
   const cases = [
     ["pomodoro", "1.6.1", "fuyu.pomodoro/v1"],
-    ["countdown", "1.4.0", "fuyu.countdown/v1"],
-    ["world-clock", "1.3.0", "fuyu.world-clock/v1"],
-    ["stock", "1.6.0", "fuyu.stock/v1"],
+    ["countdown", "1.4.1", "fuyu.countdown/v1"],
+    ["world-clock", "1.3.1", "fuyu.world-clock/v1"],
+    ["stock", "1.6.1", "fuyu.stock/v1"],
   ];
   for (const [folder, version, service] of cases) {
     const dir = join(OFFICIAL_DIR, folder);

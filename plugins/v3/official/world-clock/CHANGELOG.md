@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.1
+
+- 保存城市列表与显示设置时改为经临时文件原子替换写入 `world-clock.json`；写入失败时不再静默吞掉错误或改动当前状态，并将原因返回给界面展示。
+
+- Write `world-clock.json` atomically via a temporary file and surface write failures to the UI without mutating active state instead of silently swallowing errors.
+
 ## 1.3.0
 
 - 新增桌面组件「世界时钟」（`desktop.widget/v1`）：在「设置 → 外观 → 桌面组件」里添加，桌面上列出你的城市时间，组件越高列的城市越多，桌面被挡住时停止走秒。

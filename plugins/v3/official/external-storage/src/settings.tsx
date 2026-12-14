@@ -33,7 +33,7 @@ export default function apply(ctx: Context) {
 
   function ExternalStorageSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, saveConfig } = useStorage(ctx);
+    const { state, error, saveConfig } = useStorage(ctx);
     const { config } = state;
     const copy = textFor();
     const patch = (next: Partial<ExternalStorageConfig>) => saveConfig(next);
@@ -90,6 +90,7 @@ export default function apply(ctx: Context) {
             onChange={(showOnBar) => patch({ showOnBar })}
           />
         </Group>
+        {error && <p role="alert" className="fuyu-ext-set__hint is-error">{error}</p>}
       </section>
     );
   }

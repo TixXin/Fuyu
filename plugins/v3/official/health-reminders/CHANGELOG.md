@@ -3,8 +3,10 @@
 ## 1.0.2
 
 - 优化后台常驻调度与倒计时刷新：宿主改为按最近一次提醒、贪睡、护眼休息结束或空闲重置时刻分段定时（平时最长每分钟对表一次），不再每秒轮询与推送快照；界面倒计时仅在有可见窗口展示时按秒更新。
+- 保存提醒设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给设置页展示。
 
 - Replaced 1-second background host polling and snapshot broadcasts with segmented deadline scheduling (waking at most once per minute), and switched live countdown updates to run per-second only while a visible window is showing them.
+- Write `config.json` atomically via a temporary file and surface write failures to the settings UI without mutating active settings instead of silently swallowing errors.
 
 ## 1.0.1
 

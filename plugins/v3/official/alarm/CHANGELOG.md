@@ -3,8 +3,10 @@
 ## 1.2.3
 
 - 优化后台常驻调度：改为按最近一次响铃、贪睡或响铃结束时刻分段定时（无启用闹钟时零唤醒，平时最长每分钟对表一次），显著降低插件宿主闲置 CPU 占用，同时完整兼容修改系统时间、睡眠唤醒补响与夏令时切换。
+- 保存闹钟与设置时改为先创建数据目录并经临时文件原子替换；写入失败时回滚内存变更并把错误返回给界面展示，不再静默吞掉错误。
 
 - Replaced 1-second background polling with segmented deadline scheduling (zero wakeups when all alarms are off, waking at most once per minute to re-sync), cutting idle plugin-host CPU usage while preserving system clock jump, sleep/wake missed-alarm catch-up, and DST transition handling.
+- Write `alarms.json` atomically via a temporary file after ensuring `ctx.dataDir` exists, and roll back in-memory mutations while surfacing errors to the UI instead of silently swallowing write failures.
 
 ## 1.2.2
 

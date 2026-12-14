@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.3
+
+- 保存存储设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误，会回滚输入框并在设置页显示具体原因。
+
+- Write `config.json` atomically via a temporary file and surface write failures in the settings UI with field rollback instead of silently swallowing errors.
+
 ## 1.0.2
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:screenshot.actions/v1"]`、`idleUnload: "15m"`）：仅在截图动作或打开设置页时唤醒，闲置后释放宿主内存。

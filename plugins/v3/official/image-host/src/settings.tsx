@@ -66,7 +66,7 @@ function Field({
         autoComplete="off"
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
-          if (draft.trim() !== value) void onCommit(draft.trim()).then(setDraft, () => {});
+          if (draft.trim() !== value) void onCommit(draft.trim()).then(setDraft, () => setDraft(value));
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
@@ -129,6 +129,7 @@ export default function apply(ctx: Context) {
   function ImageHostSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const [state, setState] = useState<HostState>(EMPTY_STATE);
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     const take = useCallback((next: HostState) => setState((prev) => (next.at >= prev.at ? next : prev)), []);
     const call = useCallback(
@@ -149,7 +150,16 @@ export default function apply(ctx: Context) {
     }, [take]);
 
     const { config, keys } = state;
-    const patch: Patch = (next) => call(METHODS.setConfig, next).then((saved) => saved.config);
+    const patch: Patch = (next) => {
+      setSaveError(null);
+      return call(METHODS.setConfig, next).then(
+        (saved) => saved.config,
+        (reason: unknown) => {
+          setSaveError(reason instanceof Error ? reason.message : String(reason));
+          throw reason;
+        },
+      );
+    };
     const endpointWarn = config.endpoint && !parseEndpoint(config.endpoint) ? text.endpointBad : null;
     const bucketWarn = config.bucket && !bucketValid(config.bucket) ? text.bucketBad : null;
     const publicWarn = publicBaseValid(config.publicBase) ? null : text.publicBaseBad;
@@ -158,6 +168,7 @@ export default function apply(ctx: Context) {
     return (
       <section className="fuyu-image-host">
         <Status state={state} />
+        {saveError && <p role="alert" className="fuyu-image-host__note is-warn">{saveError}</p>}
 
         <Group title={text.storageTitle} hint={text.storageHint}>
           <Field key={`endpoint:${config.endpoint}`} label={text.endpoint} value={config.endpoint} placeholder="https://…" hint={text.endpointHint} warn={endpointWarn} onCommit={(endpoint) => patch({ endpoint }).then((saved) => saved.endpoint)} />

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { islandApi } from "./island-api.ts";
@@ -59,12 +59,31 @@ export function apply(ctx: Context) {
   const stored = readStored(ctx.dataDir);
   let scannedApps: AppEntry[] = [];
   let scannedAt = 0;
+  let writeSeq = 0;
 
-  function save(): void {
+  function saveStrict(data: Stored = stored): void {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const file = join(ctx.dataDir, STATE_FILE);
+    const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(join(ctx.dataDir, STATE_FILE), `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-    } catch {}
+      writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+      renameSync(temp, file);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
+  }
+
+  function saveQuietly(): void {
+    try {
+      saveStrict();
+    } catch {
+      void 0;
+    }
   }
 
   let searchSources: SearchSourcesApi | null = null;
@@ -144,7 +163,7 @@ export function apply(ctx: Context) {
     if (stored.settings.recordRecent) {
       const knownPaths = new Set(scannedApps.map((entry) => entry.path));
       stored.usage = recordAppLaunch(stored.usage, target.path, Date.now(), knownPaths, stored.settings.historyLimit);
-      save();
+      saveQuietly();
     }
     return publish();
   }
@@ -152,16 +171,18 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.launch, launch);
 
   ctx.clients.handle(METHODS.clearRecent, async () => {
+    saveStrict({ usage: {}, settings: stored.settings });
     stored.usage = {};
-    save();
     return publish();
   });
 
   ctx.clients.handle(METHODS.setSettings, async (params?: Partial<LauncherSettings>) => {
     const prev = stored.settings;
-    stored.settings = normalizeSettings({ ...prev, ...(params ?? {}) }, prev);
-    stored.usage = trimUsage(stored.usage, stored.settings.historyLimit);
-    save();
+    const nextSettings = normalizeSettings({ ...prev, ...(params ?? {}) }, prev);
+    const nextUsage = trimUsage(stored.usage, nextSettings.historyLimit);
+    saveStrict({ usage: nextUsage, settings: nextSettings });
+    stored.settings = nextSettings;
+    stored.usage = nextUsage;
     if (prev.extraDirs.join("\n") !== stored.settings.extraDirs.join("\n")) scan();
     else if (prev.excluded.join("\n") !== stored.settings.excluded.join("\n")) searchSources?.changed(SEARCH_SOURCE_ID);
     return publish();
@@ -171,8 +192,9 @@ export function apply(ctx: Context) {
     const dir = typeof params?.dir === "string" ? params.dir.trim() : "";
     if (!dir || !isDirectory(expandHome(dir))) throw new Error("missing-dir");
     if (!stored.settings.extraDirs.includes(dir) && stored.settings.extraDirs.length < MAX_EXTRA_DIRS) {
-      stored.settings = { ...stored.settings, extraDirs: [...stored.settings.extraDirs, dir] };
-      save();
+      const nextSettings = { ...stored.settings, extraDirs: [...stored.settings.extraDirs, dir] };
+      saveStrict({ usage: stored.usage, settings: nextSettings });
+      stored.settings = nextSettings;
       scan();
     }
     return publish();

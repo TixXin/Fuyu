@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { normalizeAlarms, normalizeSnoozed, sampleAlarms, type AlarmItem, type SnoozedAlarm } from "./model.ts";
 import { settingsFromStored, type AlarmSettings } from "./settingsModel.ts";
 
@@ -39,9 +39,20 @@ export function readStored(file: string, zh: boolean): StoredAlarms {
   };
 }
 
+let writeSeq = 0;
+
 export function writeStored(dir: string, file: string, stored: StoredAlarms) {
+  mkdirSync(dir, { recursive: true });
+  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-  } catch {}
+    writeFileSync(temp, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
+  }
 }

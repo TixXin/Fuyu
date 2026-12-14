@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
@@ -56,12 +56,30 @@ export function apply(ctx: Context) {
   const messages = ctx.services.get(messagesV1);
   const stateFile = join(ctx.dataDir, "countdown.json");
   let stored = readStored(stateFile);
+  let writeSeq = 0;
 
-  function save() {
+  function saveStrict() {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const temp = `${stateFile}.${Date.now()}.${++writeSeq}.tmp`;
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-    } catch {}
+      writeFileSync(temp, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
+      renameSync(temp, stateFile);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
+  }
+
+  function saveQuietly() {
+    try {
+      saveStrict();
+    } catch {
+      void 0;
+    }
   }
 
   function settings(): CountdownSettings {
@@ -81,8 +99,15 @@ export function apply(ctx: Context) {
 
   const countdownService = registerCountdownService(ctx, snapshot);
 
-  function commit(): CountdownSnapshot {
-    save();
+  function mutate(change: () => void): CountdownSnapshot {
+    const before = JSON.parse(JSON.stringify(stored)) as typeof stored;
+    change();
+    try {
+      saveStrict();
+    } catch (error) {
+      stored = before;
+      throw error;
+    }
     reportSetup();
     const next = snapshot();
     ctx.clients.publish(TOPICS.snapshot, next);
@@ -106,7 +131,7 @@ export function apply(ctx: Context) {
           .then(() => true, () => false);
         if (!sent) break;
         stored.reminded = markReminded(stored.reminded, [entry.item.id], at);
-        save();
+        saveQuietly();
       }
     } finally {
       reminding = false;
@@ -126,61 +151,67 @@ export function apply(ctx: Context) {
     if (!title || !resolved) throw new Error("Invalid title or date");
     if (stored.items.length >= MAX_ITEMS) throw new Error(`At most ${MAX_ITEMS} dates`);
     const id = randomUUID();
-    stored.items = [
-      ...stored.items,
-      {
-        id,
-        title,
-        date: resolved.date,
-        ...(resolved.calendar === "lunar" && resolved.lunar ? { calendar: "lunar" as const, lunar: resolved.lunar } : {}),
-        pinned: stored.items.length === 0,
-        kind: cleanKind(params?.kind),
-        repeat: params?.repeat === true,
-        bgRev: null,
-        backgroundDataUrl: null,
-      },
-    ];
-    delete stored.sample;
-    quiet(id);
-    return commit();
+    return mutate(() => {
+      stored.items = [
+        ...stored.items,
+        {
+          id,
+          title,
+          date: resolved.date,
+          ...(resolved.calendar === "lunar" && resolved.lunar ? { calendar: "lunar" as const, lunar: resolved.lunar } : {}),
+          pinned: stored.items.length === 0,
+          kind: cleanKind(params?.kind),
+          repeat: params?.repeat === true,
+          bgRev: null,
+          backgroundDataUrl: null,
+        },
+      ];
+      delete stored.sample;
+      quiet(id);
+    });
   });
 
   ctx.clients.handle(METHODS.update, (params?: ItemDraft & { id?: string }) => {
     const id = idOf(params);
-    stored.items = stored.items.map((item) => (item.id === id ? applyDraft(item, params ?? {}) : item));
-    delete stored.sample;
-    quiet(id);
-    return commit();
+    return mutate(() => {
+      stored.items = stored.items.map((item) => (item.id === id ? applyDraft(item, params ?? {}) : item));
+      delete stored.sample;
+      quiet(id);
+    });
   });
 
   ctx.clients.handle(METHODS.remove, (params?: { id?: string }) => {
     const id = idOf(params);
-    stored.items = stored.items.filter((item) => item.id !== id);
-    delete stored.sample;
-    return commit();
+    return mutate(() => {
+      stored.items = stored.items.filter((item) => item.id !== id);
+      delete stored.sample;
+    });
   });
 
-  ctx.clients.handle(METHODS.pin, (params?: { id?: string }) => {
-    stored.items = togglePin(stored.items, idOf(params));
-    delete stored.sample;
-    return commit();
-  });
+  ctx.clients.handle(METHODS.pin, (params?: { id?: string }) =>
+    mutate(() => {
+      stored.items = togglePin(stored.items, idOf(params));
+      delete stored.sample;
+    }),
+  );
 
-  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) => {
-    stored.items = moveItem(stored.items, idOf(params), Number(params?.to));
-    delete stored.sample;
-    return commit();
-  });
+  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) =>
+    mutate(() => {
+      stored.items = moveItem(stored.items, idOf(params), Number(params?.to));
+      delete stored.sample;
+    }),
+  );
 
   ctx.clients.handle(METHODS.setBackground, (params?: { id?: string; backgroundDataUrl?: string | null }) => {
     const id = idOf(params);
     const bg = sanitizeBackground(params?.backgroundDataUrl);
     if (params?.backgroundDataUrl && !bg) throw new Error("Background image is too large or not an image");
-    stored.items = stored.items.map((item) =>
-      item.id === id ? { ...item, backgroundDataUrl: bg, bgRev: bg ? Date.now() : null } : item,
-    );
-    delete stored.sample;
-    return commit();
+    return mutate(() => {
+      stored.items = stored.items.map((item) =>
+        item.id === id ? { ...item, backgroundDataUrl: bg, bgRev: bg ? Date.now() : null } : item,
+      );
+      delete stored.sample;
+    });
   });
 
   ctx.clients.handle(METHODS.background, (params?: { id?: string }) => {
@@ -188,21 +219,23 @@ export function apply(ctx: Context) {
     return { dataUrl: stored.items.find((item) => item.id === id)?.backgroundDataUrl ?? null };
   });
 
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<CountdownSettings>) => {
-    stored = {
-      ...normalizeSettings(params, settings()),
-      items: stored.items,
-      reminded: stored.reminded,
-      ...(stored.sample ? { sample: true } : {}),
-    };
-    return commit();
-  });
+  ctx.clients.handle(METHODS.setSettings, (params?: Partial<CountdownSettings>) =>
+    mutate(() => {
+      stored = {
+        ...normalizeSettings(params, settings()),
+        items: stored.items,
+        reminded: stored.reminded,
+        ...(stored.sample ? { sample: true } : {}),
+      };
+    }),
+  );
 
-  ctx.clients.handle(METHODS.restoreSample, () => {
-    stored.items = sampleItems(currentLocale() === "zh-CN");
-    stored.sample = true;
-    return commit();
-  });
+  ctx.clients.handle(METHODS.restoreSample, () =>
+    mutate(() => {
+      stored.items = sampleItems(currentLocale() === "zh-CN");
+      stored.sample = true;
+    }),
+  );
 
   reportSetup();
   ctx.setTimeout(() => void remind(), 5_000);

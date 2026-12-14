@@ -3,8 +3,10 @@
 ## 1.6.1
 
 - 优化倒计时与跨日对表开销：计时运行中宿主不再每秒向窗口广播快照，跨日检查改为每分钟分段对表，界面读秒仅在收起条开启或展开页可见时运行。
+- 保存番茄钟设置时改为经临时文件原子替换写入 `pomodoro.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给设置页展示。
 
 - Stopped redundant per-second host snapshot broadcasts while ticking, segmented midnight rollover checks to 1-minute intervals, and paused UI per-second ticks when the window is hidden or the collapsed bar item is disabled.
+- Write `pomodoro.json` atomically via a temporary file and surface settings write failures to the UI without mutating active settings instead of silently swallowing errors.
 
 ## 1.6.0
 

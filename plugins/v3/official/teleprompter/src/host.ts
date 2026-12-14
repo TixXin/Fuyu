@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { bindLocale, currentLocale } from "./locale.ts";
@@ -64,12 +64,22 @@ function readInitial(dir: string): StoredTeleprompter {
   return { ...normalized, settings };
 }
 
+let writeSeq = 0;
+
 function writeJson(dir: string, file: string, data: unknown): void {
+  mkdirSync(dir, { recursive: true });
+  const target = join(dir, file);
+  const temp = `${target}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, file), `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  } catch {
-    return;
+    writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    renameSync(temp, target);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
   }
 }
 
@@ -84,10 +94,6 @@ export function apply(ctx: Context) {
   };
   let seq = 0;
   const popOut = createPopOut(ctx, () => emit());
-
-  function saveConfig() {
-    writeJson(ctx.dataDir, CONFIG_FILE, stored.settings);
-  }
 
   function saveScripts() {
     writeJson(ctx.dataDir, SCRIPTS_FILE, {
@@ -132,14 +138,23 @@ export function apply(ctx: Context) {
     return next;
   }
 
-  function commitScripts(): TeleprompterSnapshot {
-    saveScripts();
+  function mutateScripts(change: () => void): TeleprompterSnapshot {
+    const beforeScripts = stored.scripts.map((item) => ({ ...item }));
+    const beforeActiveId = stored.activeId;
+    const beforeSample = stored.sample;
+    const beforePlayback = { ...playback };
+    change();
+    try {
+      saveScripts();
+    } catch (error) {
+      stored.scripts = beforeScripts;
+      stored.activeId = beforeActiveId;
+      if (beforeSample) stored.sample = true;
+      else delete stored.sample;
+      playback = beforePlayback;
+      throw error;
+    }
     reportSetup();
-    return emit();
-  }
-
-  function commitSettings(): TeleprompterSnapshot {
-    saveConfig();
     return emit();
   }
 
@@ -171,11 +186,12 @@ export function apply(ctx: Context) {
       body,
       updatedAt: Date.now(),
     };
-    stored.scripts = [...stored.scripts, entry];
-    stored.activeId = id;
-    delete stored.sample;
-    playback = { activeId: id, playing: false, progress: 0, revision: playback.revision + 1 };
-    return commitScripts();
+    return mutateScripts(() => {
+      stored.scripts = [...stored.scripts, entry];
+      stored.activeId = id;
+      delete stored.sample;
+      playback = { activeId: id, playing: false, progress: 0, revision: playback.revision + 1 };
+    });
   });
 
   ctx.clients.handle(METHODS.update, (params?: ScriptDraft & { id?: string }) => {
@@ -185,49 +201,55 @@ export function apply(ctx: Context) {
     const nextTitle = params?.title !== undefined ? cleanTitle(params.title) : current.title;
     const nextBody = params?.body !== undefined ? cleanBody(params.body) : current.body;
     if (!nextTitle && !nextBody.trim()) throw new Error("Title or body is required");
-    stored.scripts = stored.scripts.map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            title: nextTitle || item.title,
-            body: nextBody,
-            updatedAt: Date.now(),
-          }
-        : item,
-    );
-    delete stored.sample;
-    return commitScripts();
+    return mutateScripts(() => {
+      stored.scripts = stored.scripts.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              title: nextTitle || item.title,
+              body: nextBody,
+              updatedAt: Date.now(),
+            }
+          : item,
+      );
+      delete stored.sample;
+    });
   });
 
   ctx.clients.handle(METHODS.remove, (params?: { id?: string }) => {
     const id = idOf(params);
-    stored.scripts = stored.scripts.filter((item) => item.id !== id);
-    delete stored.sample;
-    if (stored.activeId === id) {
-      const fallback = stored.scripts[0]?.id ?? null;
-      stored.activeId = fallback;
-      playback = { activeId: fallback, playing: false, progress: 0, revision: playback.revision + 1 };
-    }
-    return commitScripts();
+    return mutateScripts(() => {
+      stored.scripts = stored.scripts.filter((item) => item.id !== id);
+      delete stored.sample;
+      if (stored.activeId === id) {
+        const fallback = stored.scripts[0]?.id ?? null;
+        stored.activeId = fallback;
+        playback = { activeId: fallback, playing: false, progress: 0, revision: playback.revision + 1 };
+      }
+    });
   });
 
   ctx.clients.handle(METHODS.select, (params?: { id?: string }) => {
     const id = idOf(params);
     if (!stored.scripts.some((item) => item.id === id)) return snapshot();
-    stored.activeId = id;
-    playback = { activeId: id, playing: false, progress: 0, revision: playback.revision + 1 };
-    return commitScripts();
+    return mutateScripts(() => {
+      stored.activeId = id;
+      playback = { activeId: id, playing: false, progress: 0, revision: playback.revision + 1 };
+    });
   });
 
-  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) => {
-    stored.scripts = moveScript(stored.scripts, idOf(params), Number(params?.to));
-    delete stored.sample;
-    return commitScripts();
-  });
+  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) =>
+    mutateScripts(() => {
+      stored.scripts = moveScript(stored.scripts, idOf(params), Number(params?.to));
+      delete stored.sample;
+    }),
+  );
 
   ctx.clients.handle(METHODS.setSettings, (params?: Partial<PrompterSettings>) => {
-    stored.settings = normalizeSettings(params, stored.settings);
-    return commitSettings();
+    const nextSettings = normalizeSettings(params, stored.settings);
+    writeJson(ctx.dataDir, CONFIG_FILE, nextSettings);
+    stored.settings = nextSettings;
+    return emit();
   });
 
   ctx.clients.handle(METHODS.setPlaying, (params?: { playing?: boolean; progress?: number }) => {
@@ -264,14 +286,15 @@ export function apply(ctx: Context) {
     return emit();
   });
 
-  ctx.clients.handle(METHODS.restoreSample, () => {
-    const samples = sampleScripts(currentLocale() === "zh-CN");
-    stored.scripts = samples;
-    stored.activeId = samples[0]?.id ?? null;
-    stored.sample = true;
-    playback = { activeId: stored.activeId, playing: false, progress: 0, revision: playback.revision + 1 };
-    return commitScripts();
-  });
+  ctx.clients.handle(METHODS.restoreSample, () =>
+    mutateScripts(() => {
+      const samples = sampleScripts(currentLocale() === "zh-CN");
+      stored.scripts = samples;
+      stored.activeId = samples[0]?.id ?? null;
+      stored.sample = true;
+      playback = { activeId: stored.activeId, playing: false, progress: 0, revision: playback.revision + 1 };
+    }),
+  );
 
   const island = (ctx as unknown as { island?: IslandHandle }).island;
   if (typeof island?.open === "function") {

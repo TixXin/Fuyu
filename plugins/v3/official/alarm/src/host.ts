@@ -46,8 +46,16 @@ export function apply(ctx: Context) {
   let cancelTimer: (() => Promise<void>) | null = null;
   let watchingClock = false;
 
-  function save() {
+  function saveStrict() {
     writeStored(ctx.dataDir, stateFile, stored);
+  }
+
+  function save() {
+    try {
+      saveStrict();
+    } catch {
+      void 0;
+    }
   }
 
   function snapshot(at = Date.now()): AlarmSnapshot {
@@ -280,10 +288,21 @@ export function apply(ctx: Context) {
   function mutate(change: () => void) {
     const at = Date.now();
     syncClock(at);
+    const before = JSON.parse(JSON.stringify(stored)) as typeof stored;
     change();
     stored.lastSeenAt = hasScheduledWork() ? at : null;
+    try {
+      saveStrict();
+    } catch (error) {
+      stored.alarms = before.alarms;
+      stored.settings = before.settings;
+      stored.snoozed = before.snoozed;
+      stored.lastSeenAt = before.lastSeenAt;
+      if (before.sample) stored.sample = true;
+      else delete stored.sample;
+      throw error;
+    }
     if (stored.lastSeenAt !== null) lastSeenSavedAt = at;
-    save();
     publish(at);
     schedule(at);
     return snapshot(at);

@@ -271,8 +271,9 @@ export function apply(ctx: Context) {
 
   function onSetSettings(patch?: HealthSettingsPatch): HealthSnapshot {
     const now = Date.now();
-    settings = applySettingsPatch(settings, patch);
-    writeSettings(configFile, settings);
+    const next = applySettingsPatch(settings, patch);
+    writeSettings(configFile, next);
+    settings = next;
     step(now, true, true);
     schedule(now);
     return snapshot(now);

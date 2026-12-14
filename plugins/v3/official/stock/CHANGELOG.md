@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.1
+
+- 保存自选股与显示设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给界面展示。
+
+- Write `config.json` atomically via a temporary file and surface watchlist/settings write failures to the UI without mutating active settings instead of silently swallowing errors.
+
 ## 1.6.0
 
 - 对外开放只读自选股数据服务 `fuyu.stock/v1`（`watchlist`、`quotes` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.stock/v1"]` 直接复用你在岛上配置好的自选列表、涨跌配色与最新行情，避免重复配置和重复请求行情接口。

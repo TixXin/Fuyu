@@ -3,8 +3,10 @@
 ## 0.2.1
 
 - 优化倒计时刷新：收起条与下班气泡关闭时不再启动后台定时器，窗口隐藏时自动暂停按秒刷新。
+- 保存设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给设置页展示。
 
 - Stopped starting timers for disabled collapsed bar or clock-out bubble slots, and paused per-second countdown updates while the window is hidden.
+- Write `config.json` atomically via a temporary file and surface write failures to the settings UI without mutating active settings instead of silently swallowing errors.
 
 ## 0.2.0
 

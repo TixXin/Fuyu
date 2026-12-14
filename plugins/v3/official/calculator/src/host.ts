@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { fetchLatestRates } from "./currency.ts";
@@ -38,12 +38,30 @@ export function apply(ctx: Context) {
   let prefs: Prefs = storedPrefs ? normalizePrefs(storedPrefs) : defaultPrefs();
   let rates = readRates(ratesFile);
   let fetching: Promise<RatesSnapshot> | null = null;
+  let writeSeq = 0;
+
+  function writeStrict(file: string, data: unknown) {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
+    try {
+      writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+      renameSync(temp, file);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
+  }
 
   function write(file: string, data: unknown) {
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-    } catch {}
+      writeStrict(file, data);
+    } catch {
+      void 0;
+    }
   }
 
   function publishRates() {
@@ -76,14 +94,16 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.prefs, () => ({ ...prefs, tab: openingTab(prefs) }));
   ctx.clients.handle(METHODS.setSettings, (patch: unknown) => {
-    prefs = mergePrefs(prefs, { settings: patch });
-    write(prefsFile, prefs);
+    const next = mergePrefs(prefs, { settings: patch });
+    writeStrict(prefsFile, next);
+    prefs = next;
     ctx.clients.publish(TOPICS.settings, prefs.settings);
     return prefs;
   });
   ctx.clients.handle(METHODS.setPrefs, (patch: unknown) => {
-    prefs = mergePrefs(prefs, patch);
-    write(prefsFile, prefs);
+    const next = mergePrefs(prefs, patch);
+    writeStrict(prefsFile, next);
+    prefs = next;
     return prefs;
   });
   ctx.clients.handle(METHODS.rates, () => {

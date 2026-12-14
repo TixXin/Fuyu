@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.5
+
+- 保存偏好与设置时改为经临时文件原子替换写入 `prefs.json`；写入失败时不再静默吞掉错误，会回滚界面改动并在设置页显示具体原因。
+
+- Write `prefs.json` atomically via a temporary file and surface write failures in the settings UI with optimistic state rollback instead of silently swallowing errors.
+
 ## 1.3.4
 
 - 岛上子组件改传 `ctx.host` 而非 Cordis `ctx` Proxy，避免 React 检查组件 props 时触发 `without inject` 报错。

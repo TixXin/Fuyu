@@ -10,7 +10,7 @@ import {
 import { bindLocale } from "./locale.ts";
 import { registerPomodoroService } from "./pomodoroService.ts";
 import { createPomodoroSurface } from "./surface.ts";
-import { readStored, writeStored } from "./storage.ts";
+import { readStored, writeStored, writeStoredStrict } from "./storage.ts";
 import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
 export const name = "@fuyu/pomodoro";
@@ -389,8 +389,10 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.resume, () => setPaused(false));
   ctx.clients.handle(METHODS.stop, () => stop());
   ctx.clients.handle(METHODS.setSettings, (params?: Partial<PomodoroSettings>) => {
-    stored = applySettings(stored, params);
-    save();
+    rollDay();
+    const next = applySettings(stored, params);
+    writeStoredStrict(stateFile, next);
+    stored = next;
     return publish();
   });
 }
