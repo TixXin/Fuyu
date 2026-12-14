@@ -21,6 +21,7 @@ export const pushController = createPushController({
     subscribe: connection.subscribe,
     computers: () => (connection.snapshot().demo ? [] : connection.snapshot().computers).map((item) => ({ id: item.id, state: item.state, epoch: item.epoch, name: item.paired.desktop.name ?? "" })),
     rpcFor: (id) => (connection.snapshot().demo ? null : connection.rpcFor(id)),
+    isDemo: () => connection.snapshot().demo,
   },
   system: nativeSystem,
   prefs: prefsStore,

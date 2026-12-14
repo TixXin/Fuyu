@@ -10,6 +10,7 @@ export type ConnectionLike = {
   subscribe(listener: () => void): () => void;
   computers(): ComputerLike[];
   rpcFor(id: string): RpcLike | null;
+  isDemo?: () => boolean;
 };
 export type KeepAliveNative = { start(): void; stop(): void; running(): boolean };
 export type AppLike = { state(): string; subscribe(listener: (state: string) => void): () => void };
@@ -56,6 +57,7 @@ export function createPushController(deps: ControllerDeps) {
   let snap: PushState;
 
   const online = (id: string) => connection.computers().some((item) => item.id === id && item.state === "online");
+  const isDemo = () => connection.isDemo?.() === true;
   const onlineIds = () => connection.computers().filter((item) => item.state === "online").map((item) => item.id);
   const rpc = (id: string, method: string, params: Record<string, unknown> = {}) => {
     const client = connection.rpcFor(id);
@@ -104,6 +106,7 @@ export function createPushController(deps: ControllerDeps) {
   }
 
   async function refreshPending(id: string) {
+    if (isDemo()) return;
     const current = prefs.get();
     if (!current.enabled && current.sawApproval && !current.keepAlive) return;
     const result = await watch.refresh(id);
@@ -262,7 +265,7 @@ export function createPushController(deps: ControllerDeps) {
     },
     refreshStatuses: () => syncOnline(true),
     async enable(): Promise<EnableResult> {
-      if (!system) return "unavailable";
+      if (isDemo() || !system) return "unavailable";
       let result = await system.permission();
       if (result === "undetermined") result = await system.request();
       permission = result;
@@ -275,6 +278,7 @@ export function createPushController(deps: ControllerDeps) {
       return token ? "ok" : "unavailable";
     },
     async disable(): Promise<void> {
+      if (isDemo()) return;
       await Promise.race([registrar.unregisterAll(onlineIds()), wait(UNREGISTER_WAIT_MS)]);
       registrar.configure(null);
       const offline = connection.computers().filter((item) => item.state !== "online").map((item) => item.id);
@@ -283,11 +287,12 @@ export function createPushController(deps: ControllerDeps) {
       emit();
     },
     async setKind(desktopId: string, kind: PushKindName, on: boolean): Promise<void> {
+      if (isDemo()) return;
       await prefs.update((current) => ({ kinds: { ...current.kinds, [desktopId]: { ...(current.kinds[desktopId] ?? ({ approval: true, done: true, error: true } satisfies KindSwitches)), [kind]: on } } }));
       if (registrar.isConfigured()) await registrar.sync(desktopId, true);
     },
     async setKeepAlive(on: boolean): Promise<EnableResult> {
-      if (!deps.keepAlive) return "unavailable";
+      if (isDemo() || !deps.keepAlive) return "unavailable";
       if (on && system) {
         let result = await system.permission();
         if (result === "undetermined") result = await system.request();
@@ -298,8 +303,8 @@ export function createPushController(deps: ControllerDeps) {
       if (on) for (const id of onlineIds()) void refreshPending(id);
       return "ok";
     },
-    retry: (id: string) => registrar.sync(id, true),
-    dismissPrompt: () => prefs.update({ promptDismissed: true }),
+    retry: (id: string) => (isDemo() ? Promise.resolve() : registrar.sync(id, true)),
+    dismissPrompt: () => (isDemo() ? Promise.resolve(prefs.get()) : prefs.update({ promptDismissed: true })),
     openSettings: () => system?.openSettings() ?? Promise.resolve(),
     async fetchPending(id: string): Promise<number[] | null> {
       const items = await watch.list(id);

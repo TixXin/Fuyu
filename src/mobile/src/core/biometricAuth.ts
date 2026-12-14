@@ -1,8 +1,15 @@
 import { requireOptionalNativeModule } from "expo";
 import type { LocalAuthenticationOptions, LocalAuthenticationResult } from "expo-local-authentication";
+import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
-import { createBiometricGrace, type BiometricAvailability } from "../ui/approvals/biometricGate.ts";
-import { storedChoice } from "./storedChoice.ts";
+import {
+  createBiometricGrace,
+  createBiometricSettingStore,
+  type BiometricAvailability,
+  type BiometricSettingSnapshot,
+} from "../ui/approvals/biometricGate.ts";
+import { isDemoMode, onDemoModeChange } from "./demoGuard.ts";
+import { readJsonNowResult, writeJson } from "./storage.ts";
 
 type NativeLocalAuth = {
   hasHardwareAsync: () => Promise<boolean>;
@@ -12,7 +19,12 @@ type NativeLocalAuth = {
 
 const STORAGE_KEY = "fuyu.biometricApproval.v1";
 
-const enabledChoice = storedChoice<"on" | "off">(STORAGE_KEY, (value) => (value === "on" ? "on" : "off"));
+const settingStore = createBiometricSettingStore({
+  read: () => readJsonNowResult<unknown>(STORAGE_KEY),
+  write: (value) => writeJson(STORAGE_KEY, value),
+  isDemo: isDemoMode,
+  onDemoChange: onDemoModeChange,
+});
 const grace = createBiometricGrace();
 
 let cachedNative: NativeLocalAuth | null | undefined;
@@ -41,13 +53,25 @@ export const biometricApproval = {
     return getNativeModule() !== null;
   },
   isEnabled(): boolean {
-    return enabledChoice.get() === "on";
+    return settingStore.isEnabled();
+  },
+  hasReadError(): boolean {
+    return settingStore.hasReadError();
+  },
+  useSetting(): BiometricSettingSnapshot {
+    return useSyncExternalStore(settingStore.subscribe, settingStore.getSnapshot, settingStore.getSnapshot);
   },
   useEnabled(): boolean {
-    return enabledChoice.useValue() === "on";
+    return useSyncExternalStore(settingStore.subscribe, settingStore.getSnapshot, settingStore.getSnapshot).enabled;
+  },
+  refresh(): void {
+    settingStore.refresh();
+  },
+  setDemoEnabled(on: boolean): void {
+    settingStore.setDemoEnabled(on);
   },
   async setEnabled(on: boolean): Promise<void> {
-    await enabledChoice.set(on ? "on" : "off");
+    await settingStore.setEnabled(on);
   },
   isGraceValid(): boolean {
     return grace.isValid();

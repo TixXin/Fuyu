@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import * as Haptics from "expo-haptics";
 import type { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { Platform } from "react-native";
+import { isDemoMode, onDemoModeChange } from "../../core/demoGuard.ts";
 import { readJson, writeJson } from "../../core/storage.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { pickRecognitionMode, type VoiceErrorKind, type VoiceLocale } from "./voiceText.ts";
@@ -12,6 +13,11 @@ type SpeechModule = typeof ExpoSpeechRecognitionModule;
 
 let cachedModule: SpeechModule | null | undefined;
 let consentMemory: boolean | null = null;
+let demoConsentMemory = false;
+
+onDemoModeChange(() => {
+  demoConsentMemory = false;
+});
 
 export type SpeechAccessResult =
   | { status: "ready"; onDevice: boolean }
@@ -47,6 +53,7 @@ export function triggerVoiceHaptic(kind: "start" | "stop" | "cancel" | "error"):
 }
 
 export async function hasCloudSpeechConsent(): Promise<boolean> {
+  if (isDemoMode()) return demoConsentMemory;
   if (consentMemory === true) return true;
   try {
     const stored = await readJson<boolean>(CLOUD_CONSENT_KEY);
@@ -61,6 +68,10 @@ export async function hasCloudSpeechConsent(): Promise<boolean> {
 }
 
 export async function grantCloudSpeechConsent(): Promise<void> {
+  if (isDemoMode()) {
+    demoConsentMemory = true;
+    return;
+  }
   consentMemory = true;
   try {
     await writeJson(CLOUD_CONSENT_KEY, true);

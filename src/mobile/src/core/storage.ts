@@ -8,6 +8,8 @@ const shared = fuyuPush?.keychainSharedGroup;
 const own = fuyuPush?.keychainOwnGroup;
 const store = keychainStore(SecureStore, SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, shared && own ? { shared, own } : null);
 
+export type SyncReadResult<T> = { ok: true; value: T | null } | { ok: false; error: unknown };
+
 function parse<T>(text: string | null): T | null {
   if (!text) return null;
   try {
@@ -21,12 +23,19 @@ export async function readJson<T>(key: string): Promise<T | null> {
   return parse<T>(web ? globalThis.localStorage?.getItem(key) ?? null : await store.read(key));
 }
 
-export function readJsonNow<T>(key: string): T | null {
+export function readJsonNowResult<T>(key: string): SyncReadResult<T> {
   try {
-    return parse<T>(web ? globalThis.localStorage?.getItem(key) ?? null : store.readNow(key));
-  } catch {
-    return null;
+    const raw = web ? globalThis.localStorage?.getItem(key) ?? null : store.readNow(key);
+    if (raw === null || raw === "") return { ok: true, value: null };
+    return { ok: true, value: JSON.parse(raw) as T };
+  } catch (error) {
+    return { ok: false, error };
   }
+}
+
+export function readJsonNow<T>(key: string): T | null {
+  const result = readJsonNowResult<T>(key);
+  return result.ok ? result.value : null;
 }
 
 export async function writeJson(key: string, value: unknown): Promise<void> {
