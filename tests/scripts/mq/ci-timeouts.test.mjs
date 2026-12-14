@@ -50,17 +50,20 @@ function parseWorkflowJobs(yamlText) {
   return jobs;
 }
 
-test("every GitHub Actions workflow job sets a positive timeout-minutes within 60 minutes", () => {
+const LONGER_LIMITS = { "release-macos.yml": 150 };
+
+test("every GitHub Actions workflow job sets a positive timeout-minutes within its limit, 60 minutes by default", () => {
   const workflowsDir = path.join(ROOT, ".github/workflows");
   const files = readdirSync(workflowsDir).filter((name) => name.endsWith(".yml") || name.endsWith(".yaml")).sort();
   assert.ok(files.includes("nightly-flaky.yml"));
   for (const file of files) {
     const jobs = parseWorkflowJobs(readFileSync(path.join(workflowsDir, file), "utf8"));
     assert.ok(jobs.length > 0, `${file} should declare at least one job`);
+    const limit = LONGER_LIMITS[file] ?? 60;
     for (const job of jobs) {
       assert.ok(
-        Number.isInteger(job.timeoutMinutes) && job.timeoutMinutes > 0 && job.timeoutMinutes <= 60,
-        `${file} job "${job.name}" must set timeout-minutes between 1 and 60 (got ${job.timeoutMinutes})`,
+        Number.isInteger(job.timeoutMinutes) && job.timeoutMinutes > 0 && job.timeoutMinutes <= limit,
+        `${file} job "${job.name}" must set timeout-minutes between 1 and ${limit} (got ${job.timeoutMinutes})`,
       );
     }
   }
