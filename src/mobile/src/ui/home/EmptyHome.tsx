@@ -11,6 +11,7 @@ import type { JellyMood } from "../jelly/jellyShape.ts";
 import { CONTENT_MAX_WIDTH, useLayoutMetrics } from "../layout.ts";
 import { useFocusTarget } from "../useModalFocus.ts";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
+import type { SingleOfflineNotice } from "./homeState.ts";
 import { DoneArt, PairStage, SearchArt, StageCaption } from "./PairStage.tsx";
 import { PairStepsSheet } from "./PairStepsSheet.tsx";
 
@@ -21,6 +22,7 @@ type Props = {
   phase: PairPhase;
   computer?: FoundComputer;
   linkLabel?: string;
+  lost?: Exclude<SingleOfflineNotice["kind"], "none">;
   discovering?: boolean;
   busy?: boolean;
   checkCode?: string | null;
@@ -34,6 +36,12 @@ type Props = {
   onSettings: () => void;
   onTryDemo?: () => void;
 };
+
+const LOST = {
+  connecting: { pill: "homeConnecting", title: "homePairedTitle", body: "homePairedBody", tone: "muted" },
+  offline: { pill: "pairedOffline", title: "homePairedTitle", body: "homePairedBody", tone: "warn" },
+  revoked: { pill: "homeRevokedTitle", title: "homeRevokedTitle", body: "errNOT_PAIRED", tone: "warn" },
+} as const;
 
 const LEGEND: [JellyMood, "moodRunning" | "moodWaiting" | "moodDone" | "moodFailed"][] = [
   ["running", "moodRunning"],
@@ -100,7 +108,7 @@ function FootButtons({
   );
 }
 
-export function EmptyHome({ phase, computer, linkLabel, discovering = false, busy = false, checkCode, notice, onScan, onPaste, onConnect, onCancel, onStart, onNamePhone, onSettings, onTryDemo }: Props) {
+export function EmptyHome({ phase, computer, linkLabel, lost, discovering = false, busy = false, checkCode, notice, onScan, onPaste, onConnect, onCancel, onStart, onNamePhone, onSettings, onTryDemo }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -109,9 +117,10 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
   const stepsTriggerRef = useFocusTarget();
   const name = computer?.name ?? "";
   const linked = phase === "connected";
-  const pill = linked ? t("homeLinkedVia", { link: linkLabel ?? t("linkLan") }) : phase === "found" ? t("homeFoundCount") : t("homeStandby");
-  const title = linked ? t("homeDoneTitle") : phase === "found" ? t("homeFoundTitle") : t("homeWaitTitle");
-  const body = linked ? t("homeDoneBody", { name }) : phase === "found" ? t("homeFoundBody") : discovering ? t("pairWaitBody") : t("pairWaitBodyScan");
+  const down = linked && lost ? LOST[lost] : null;
+  const pill = down ? t(down.pill) : linked ? t("homeLinkedVia", { link: linkLabel ?? t("linkLan") }) : phase === "found" ? t("homeFoundCount") : t("homeStandby");
+  const title = down ? t(down.title) : linked ? t("homeDoneTitle") : phase === "found" ? t("homeFoundTitle") : t("homeWaitTitle");
+  const body = down ? t(down.body, { name }) : linked ? t("homeDoneBody", { name }) : phase === "found" ? t("homeFoundBody") : discovering ? t("pairWaitBody") : t("pairWaitBodyScan");
 
   const found = computer ? (
     <View style={[styles.device, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -143,8 +152,8 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
           <StatusRow
             palette={palette}
             label={pill}
-            tone={linked ? "ok" : "muted"}
-            meta={linked && computer?.latencyMs != null ? `${computer.latencyMs} ms` : t("homeEncryptedDirect")}
+            tone={down ? down.tone : linked ? "ok" : "muted"}
+            meta={linked && !down && computer?.latencyMs != null ? `${computer.latencyMs} ms` : t("homeEncryptedDirect")}
           />
           <View style={[styles.hero, layout.narrow ? styles.heroNarrow : null]}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.heroTitle, layout.narrow ? styles.heroTitleNarrow : null, { color: palette.text }]}>
@@ -153,7 +162,7 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
             <Text style={[styles.heroBody, { color: palette.textMuted }]}>{body}</Text>
           </View>
           <PairStage palette={palette} footer={phase === "found" ? found : undefined}>
-            {linked ? <DoneArt palette={palette} /> : <SearchArt mood={phase === "found" ? "waiting" : "sleep"} palette={palette} waves={phase === "waiting" && (discovering || busy)} />}
+            {linked && !down ? <DoneArt palette={palette} /> : <SearchArt mood={phase === "found" ? "waiting" : "sleep"} palette={palette} waves={lost === "connecting" || (phase === "waiting" && (discovering || busy))} />}
             {phase === "waiting" ? (
               notice ? <StageCaption palette={palette} text={notice} dot={palette.danger} /> : <StageCaption palette={palette} text={busy ? t("homeConnecting") : discovering ? t("homeSearching") : t("homeWaitingScan")} dot={palette.run} />
             ) : phase === "found" && checkCode ? (

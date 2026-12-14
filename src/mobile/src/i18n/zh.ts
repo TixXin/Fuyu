@@ -67,6 +67,8 @@ export const zh = {
   homeAsking: "等电脑上点允许…",
   homeDoneTitle: "连上了，\n随时叫我",
   homeDoneBody: "{name} 上的会话、审批和剪贴板，现在都在手机上。",
+  homePairedTitle: "配对好了，\n暂时没连上",
+  homePairedBody: "浮屿会自己重连，连上后就能在手机上看 {name} 的会话和审批。",
   homeHowTitle: "配对码在电脑哪里？",
   homeHowPath: "设置 › 手机远控 › 生成配对二维码",
   homeHowGo: "看步骤",

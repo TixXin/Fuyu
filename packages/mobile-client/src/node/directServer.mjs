@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { guardSocket, upgrade } from "./wsServer.mjs";
+import { guardSocket, parseRequestUrl, upgrade } from "./wsServer.mjs";
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const JOIN_TIMEOUT_MS = 10_000;
@@ -49,10 +49,11 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
 
   server.on("upgrade", (req, socket, head) => {
     guardSocket(socket);
-    const url = new URL(req.url ?? "/", "http://local");
-    if (url.pathname !== "/ws" || url.search || sockets.size >= MAX_CONNECTIONS) {
+    const url = parseRequestUrl(req.url);
+    if (!url || url.pathname !== "/ws" || url.search || sockets.size >= MAX_CONNECTIONS) {
       if (!socket.destroyed && socket.writable) {
-        socket.end(`HTTP/1.1 ${sockets.size >= MAX_CONNECTIONS ? "503 Service Unavailable" : "404 Not Found"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        const status = !url ? "400 Bad Request" : sockets.size >= MAX_CONNECTIONS ? "503 Service Unavailable" : "404 Not Found";
+        socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       }
       return;
     }

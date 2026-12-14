@@ -73,6 +73,20 @@ export function resolveClientIp(req, trustProxy, options = {}) {
   return canonical || fallback;
 }
 
+export function parseRequestUrl(target) {
+  try {
+    return new URL(target, 'http://request.local');
+  } catch {
+    return null;
+  }
+}
+
+export function rejectBadTarget(res) {
+  if (res.destroyed || res.writableEnded) return;
+  res.setHeader('connection', 'close');
+  sendJson(res, 400, { ok: false, code: 'BAD_REQUEST_TARGET' });
+}
+
 export function sendJson(res, statusCode, body) {
   if (res.destroyed || res.writableEnded) {
     return;

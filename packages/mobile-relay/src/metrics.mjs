@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { sendJson } from './http.mjs';
+import { parseRequestUrl, rejectBadTarget, sendJson } from './http.mjs';
 import { guardSocket } from './ws.mjs';
 
 const REASONS = new Set([
@@ -79,7 +79,11 @@ export function renderPrometheus(metrics, gauges) {
 
 export function createMetricsServer(read, renderText) {
   const srv = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://metrics.local');
+    const url = parseRequestUrl(req.url);
+    if (!url) {
+      rejectBadTarget(res);
+      return;
+    }
     if (req.method !== 'GET') {
       sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
       return;
