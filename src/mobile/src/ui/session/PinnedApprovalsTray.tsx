@@ -70,7 +70,9 @@ export function PinnedApprovalsTray({
   const editing = keyboardOpen && noteKey !== null;
   const reveal = useCallback(() => {
     const box = editing && noteKey ? cardBoxes.current.get(noteKey) : undefined;
-    if (box && viewportHeight.current > 0) scrollRef.current?.scrollTo({ y: revealOffset(box, viewportHeight.current), animated: !reducedMotion });
+    if (!box || viewportHeight.current <= 0) return;
+    const y = revealOffset(box, viewportHeight.current);
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: !reducedMotion }));
   }, [editing, noteKey, reducedMotion]);
   useEffect(reveal, [reveal]);
 

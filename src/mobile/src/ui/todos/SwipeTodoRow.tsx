@@ -89,7 +89,7 @@ export function SwipeTodoRow({ title, meta, completed, planned, active, canToggl
           </Pressable>
         </View>
       ) : null}
-      <Animated.View style={{ transform: [{ translateX }] }} {...(canDelete ? responder.panHandlers : {})}>
+      <Animated.View style={[styles.slide, { backgroundColor: palette.background, transform: [{ translateX }] }]} {...(canDelete ? responder.panHandlers : {})}>
         <Pressable
           accessibilityRole={canToggle ? "checkbox" : "text"}
           accessibilityLabel={meta ? `${title}, ${meta}` : title}
@@ -127,6 +127,7 @@ const styles = StyleSheet.create({
   behind: { position: "absolute", top: 0, bottom: 0, right: 0, width: ACTION_WIDTH + 16, alignItems: "flex-end", justifyContent: "center" },
   deleteButton: { width: ACTION_WIDTH, height: "100%", minHeight: 48, alignItems: "center", justifyContent: "center", gap: 2 },
   deleteText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
+  slide: { borderRadius: 18 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 14, paddingVertical: 14, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
   box: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   main: { flex: 1, minWidth: 0 },
