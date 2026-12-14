@@ -11,6 +11,7 @@ import {
   JUMP_SHOW_THRESHOLD,
   markFreshContent,
   nextFrozenViewport,
+  keepReadingPosition,
   onJumpTimeout,
   onJumpToLatest,
   onScrollPosition,
@@ -21,7 +22,7 @@ import {
   selectStreamDraftForViewport,
   selectWorkingForViewport,
   shouldAutoFollow,
-  shouldMaintainVisiblePosition,
+  shouldFreezeViewport,
   shouldShowJumpButton,
 } from "../../../src/mobile/src/ui/session/sessionScroll.ts";
 import { applyStreamEvent, reconcileStreamDraft } from "../../../src/mobile/src/ui/session/transcriptStream.ts";
@@ -38,7 +39,7 @@ test("L-42: pinned at bottom follows new messages, stream growth, header resize,
   assert.equal(isPinnedToBottom(-12), true);
 
   const pinned = INITIAL_SCROLL_STATE;
-  assert.equal(shouldMaintainVisiblePosition(pinned), false);
+  assert.equal(shouldFreezeViewport(pinned), false);
   assert.equal(shouldShowJumpButton(pinned), false);
   assert.equal(shouldAutoFollow(pinned, "tail-message"), true);
   assert.equal(shouldAutoFollow(pinned, "stream-update"), true);
@@ -53,12 +54,12 @@ test("L-42: scrolling up locks visible content position, never drags user back, 
   state = onUserDragBegin(state, 0);
   assert.equal(shouldAutoFollow(state, "stream-update"), false);
   assert.equal(shouldAutoFollow(state, "header-resize"), false);
-  assert.equal(shouldMaintainVisiblePosition(state), true);
+  assert.equal(shouldFreezeViewport(state), true);
 
   state = onScrollPosition(state, 96);
   state = onUserDragEnd(state, 96);
   assert.equal(state.pinned, false);
-  assert.equal(shouldMaintainVisiblePosition(state), true);
+  assert.equal(shouldFreezeViewport(state), true);
   assert.equal(shouldAutoFollow(state, "tail-message"), false);
   assert.equal(shouldAutoFollow(state, "stream-update"), false);
   assert.equal(shouldAutoFollow(state, "viewport-resize"), false);
@@ -72,7 +73,7 @@ test("L-42: scrolling up locks visible content position, never drags user back, 
   assert.equal(scrolledFar.pinned, false);
   assert.equal(scrolledFar.fresh, false);
   assert.equal(shouldShowJumpButton(scrolledFar), true);
-  assert.equal(shouldMaintainVisiblePosition(scrolledFar), true);
+  assert.equal(shouldFreezeViewport(scrolledFar), true);
 });
 
 test("L-42: flicking up from near bottom immediately unpins using targetContentOffset", () => {
@@ -81,7 +82,7 @@ test("L-42: flicking up from near bottom immediately unpins using targetContentO
   state = onUserDragEnd(state, 24, 320);
   assert.equal(state.pinned, false);
   assert.equal(shouldAutoFollow(state, "stream-update"), false);
-  assert.equal(shouldMaintainVisiblePosition(state), true);
+  assert.equal(shouldFreezeViewport(state), true);
 });
 
 test("L-42: tapping jump-to-latest stays pinned during scroll animation, cancels if user grabs mid-flight, and handles timeout", () => {
@@ -93,7 +94,7 @@ test("L-42: tapping jump-to-latest stays pinned during scroll animation, cancels
   assert.equal(jumping.jumping, true);
   assert.equal(jumping.fresh, false);
   assert.equal(shouldShowJumpButton(jumping), false);
-  assert.equal(shouldMaintainVisiblePosition(jumping), false);
+  assert.equal(shouldFreezeViewport(jumping), false);
 
   jumping = onScrollPosition(jumping, 260);
   assert.equal(jumping.pinned, true);
@@ -152,7 +153,7 @@ test("L-42 + L-21: continuous load-earlier paging never jumps scroll position or
   let messages = all.slice(total - 80);
   let seenLatest = latestMessageSeq(messages);
   let scrollState = onScrollPosition(INITIAL_SCROLL_STATE, 1800);
-  assert.equal(shouldMaintainVisiblePosition(scrollState), true);
+  assert.equal(shouldFreezeViewport(scrollState), true);
 
   for (let pageIndex = 0; pageIndex < 3; pageIndex += 1) {
     const page = await fetchEarlier(request, { provider: "claudeCode", sessionId: "s-long" }, messages, 150);
@@ -162,7 +163,7 @@ test("L-42 + L-21: continuous load-earlier paging never jumps scroll position or
     assert.equal(nextLatest, seenLatest);
     assert.equal(hasFreshTailMessage(seenLatest, nextLatest, !scrollState.pinned), false);
     assert.equal(shouldAutoFollow(scrollState, "load-earlier"), false);
-    assert.equal(shouldMaintainVisiblePosition(scrollState), true);
+    assert.equal(shouldFreezeViewport(scrollState), true);
     assert.equal(scrollState.fresh, false);
   }
   assert.equal(messages[0].seq, 1);
@@ -311,4 +312,16 @@ test("L-59: scrolling up while streaming or near ChangesCard freezes live growth
   );
   assert.equal(rowsBackAtBottom.some((row) => row.kind === "message" && row.message.id === "m5"), true);
   assert.equal(rowsBackAtBottom.some((row) => row.kind === "stream"), false);
+});
+
+test("L-75: growth below the reading point moves the offset by the same amount, also when it arrives in two layouts", () => {
+  const reading = onUserDragEnd(onScrollPosition(onUserDragBegin(INITIAL_SCROLL_STATE, 0), 300), 300);
+  const first = keepReadingPosition(reading, 311);
+  assert.equal(first.offsetY, 611);
+  assert.equal(keepReadingPosition(first, 11).offsetY, 622);
+  assert.equal(keepReadingPosition(reading, -120).offsetY, 180);
+  assert.equal(keepReadingPosition(reading, -900).offsetY, 0);
+  assert.equal(keepReadingPosition(reading, 0), null);
+  assert.equal(keepReadingPosition(reading, Number.NaN), null);
+  assert.equal(keepReadingPosition(INITIAL_SCROLL_STATE, 243), null);
 });

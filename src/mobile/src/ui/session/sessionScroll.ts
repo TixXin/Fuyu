@@ -131,8 +131,14 @@ export function shouldAutoFollow(state: SessionScrollState, reason: AutoFollowRe
   return state.pinned && !state.dragging;
 }
 
-export function shouldMaintainVisiblePosition(state: SessionScrollState): boolean {
+export function shouldFreezeViewport(state: SessionScrollState): boolean {
   return !state.pinned || state.dragging;
+}
+
+export function keepReadingPosition(state: SessionScrollState, grownBelow: number): SessionScrollState | null {
+  if (!shouldFreezeViewport(state)) return null;
+  if (!Number.isFinite(grownBelow) || Math.abs(grownBelow) <= 0.5) return null;
+  return { ...state, offsetY: Math.max(0, state.offsetY + grownBelow) };
 }
 
 export function shouldShowJumpButton(state: SessionScrollState): boolean {

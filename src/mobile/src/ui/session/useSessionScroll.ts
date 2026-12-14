@@ -6,6 +6,7 @@ import {
   INITIAL_SCROLL_STATE,
   markFreshContent,
   nextFrozenViewport,
+  keepReadingPosition,
   onJumpTimeout,
   onJumpToLatest,
   onScrollPosition,
@@ -13,7 +14,7 @@ import {
   onUserDragBegin,
   onUserDragEnd,
   shouldAutoFollow,
-  shouldMaintainVisiblePosition,
+  shouldFreezeViewport,
   shouldShowJumpButton,
   type AutoFollowReason,
   type FrozenViewport,
@@ -22,13 +23,11 @@ import {
 import type { StreamDraft } from "./transcriptStream.ts";
 import type { TurnRow } from "./turns.ts";
 
-const MAINTAIN_POSITION = { minIndexForVisible: 0 } as const;
 const JUMP_TIMEOUT_MS = 650;
 
 type UiState = {
   showJump: boolean;
   fresh: boolean;
-  maintainPosition: boolean;
   frozen: FrozenViewport | null;
 };
 
@@ -36,7 +35,6 @@ function toUi(state: SessionScrollState, frozen: FrozenViewport | null): UiState
   return {
     showJump: shouldShowJumpButton(state),
     fresh: state.fresh,
-    maintainPosition: shouldMaintainVisiblePosition(state),
     frozen,
   };
 }
@@ -73,6 +71,7 @@ export function useSessionScroll({
   const seenStreamKey = useRef<string | null>(null);
   const seenApprovals = useRef<Set<string>>(new Set());
   const headerHeightRef = useRef(0);
+  const trayHeightRef = useRef(0);
   const composerHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
   const loadingEarlierRef = useRef(loadingEarlier);
@@ -81,13 +80,12 @@ export function useSessionScroll({
 
   const commit = useCallback((next: SessionScrollState) => {
     stateRef.current = next;
-    const nextFrozen = nextFrozenViewport(frozenRef.current, shouldMaintainVisiblePosition(next), liveRef.current);
+    const nextFrozen = nextFrozenViewport(frozenRef.current, shouldFreezeViewport(next), liveRef.current);
     frozenRef.current = nextFrozen;
     const nextUi = toUi(next, nextFrozen);
     setUi((prev) =>
       prev.showJump === nextUi.showJump &&
       prev.fresh === nextUi.fresh &&
-      prev.maintainPosition === nextUi.maintainPosition &&
       prev.frozen === nextUi.frozen
         ? prev
         : nextUi,
@@ -118,6 +116,7 @@ export function useSessionScroll({
     seenStreamKey.current = null;
     seenApprovals.current = new Set();
     headerHeightRef.current = 0;
+    trayHeightRef.current = 0;
     composerHeightRef.current = 0;
     contentHeightRef.current = 0;
     commit(INITIAL_SCROLL_STATE);
@@ -205,14 +204,29 @@ export function useSessionScroll({
     [clearJumpTimer, commit],
   );
 
-  const onHeaderLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      const nextHeight = event.nativeEvent.layout.height;
-      const prevHeight = headerHeightRef.current;
-      headerHeightRef.current = nextHeight;
-      if (Math.abs(nextHeight - prevHeight) > 0.5) followIfPinned("header-resize");
+  const onResizeBelow = useCallback(
+    (heightRef: { current: number }, nextHeight: number, reason: AutoFollowReason) => {
+      const grown = nextHeight - heightRef.current;
+      heightRef.current = nextHeight;
+      const kept = keepReadingPosition(stateRef.current, grown);
+      if (kept) {
+        commit(kept);
+        listRef.current?.scrollToOffset({ offset: kept.offsetY, animated: false });
+      } else if (Math.abs(grown) > 0.5) {
+        followIfPinned(reason);
+      }
     },
-    [followIfPinned],
+    [commit, followIfPinned, listRef],
+  );
+
+  const onHeaderLayout = useCallback(
+    (event: LayoutChangeEvent) => onResizeBelow(headerHeightRef, event.nativeEvent.layout.height, "header-resize"),
+    [onResizeBelow],
+  );
+
+  const onTrayLayout = useCallback(
+    (event: LayoutChangeEvent) => onResizeBelow(trayHeightRef, event.nativeEvent.layout.height, "viewport-resize"),
+    [onResizeBelow],
   );
 
   const onComposerLayout = useCallback(
@@ -253,12 +267,12 @@ export function useSessionScroll({
     showJump: ui.showJump,
     fresh: ui.fresh,
     frozen: ui.frozen,
-    maintainVisibleContentPosition: ui.maintainPosition ? MAINTAIN_POSITION : undefined,
     onScroll,
     onScrollBeginDrag,
     onScrollEndDrag,
     onMomentumScrollEnd,
     onHeaderLayout,
+    onTrayLayout,
     onComposerLayout,
     onContentSizeChange,
     jumpToLatest,
