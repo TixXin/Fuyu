@@ -14,6 +14,14 @@ export function guardSocket(socket) {
   }
 }
 
+export function parseRequestUrl(target) {
+  try {
+    return new URL(target, "http://request.local");
+  } catch {
+    return null;
+  }
+}
+
 export function acceptKey(key) {
   return createHash("sha1").update(key + GUID).digest("base64");
 }

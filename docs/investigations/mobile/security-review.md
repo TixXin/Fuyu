@@ -10,7 +10,7 @@
 
 **当前状态不能直接带官方中继上线。**
 
-本次复审共发现 **13 个安全问题**：
+本次复审共发现 **13 个安全问题**（之后真岛补测又发现高危 **S-14**，见第二节末尾）：
 
 | 等级 | 数量 | 编号与一句话摘要 |
 |---|---:|---|
@@ -76,7 +76,7 @@ flowchart LR
 
 ---
 
-## 二、发现的安全问题（S-01 ~ S-13）
+## 二、发现的安全问题（S-01 ~ S-14）
 
 ### S-01 · 高危 · 未认证单连接 `RST` 可远程打崩整台盲中继进程
 
@@ -462,6 +462,15 @@ flowchart LR
   2. 在 [keychain.ts](../../../src/mobile/src/core/keychain.ts) `remove(key)` 中对 `shares(key)` 同步删除 `shared` 与 `own` 两个 `accessGroup`。
 
 已修：fix(mobile): harden Android backup, cleartext policy, and shared keychain deletion，测试：tests/unit/mobile/mobile-android-hardening.test.mjs、tests/unit/mobile/mobile-keychain.test.mjs、tests/unit/mobile/mobile-self-host.test.mjs
+
+### S-14 · 高危 · 一个写坏的请求地址就能停掉电脑端手机远控，或让中继退出（复审漏掉，真岛补测发现）
+
+- **谁能做到**：和电脑在同一网络的任何人；能访问中继地址的任何人。都不用配对或登录。
+- **后果**：请求地址写成 `//` 时，`new URL()` 抛错没人接。电脑端 1 分钟内 5 次，手机远控插件被自动停用，要重启浮屿；中继收到 1 次就退出，所有经它的连接一起断。
+- **在哪**：`packages/mobile-client/src/node/directServer.mjs` 的升级请求、`packages/mobile-relay/src/relay.mjs` 的普通和升级请求、`metrics.mjs` 的监控口。
+- **怎么修**：解析请求地址统一走不会抛错的 `parseRequestUrl`（中继独立部署，两个包各有一份），解析不了就回 400 并断开。
+
+已修：fix(mobile-relay,mobile-bridge): refuse unusable request targets instead of crashing，测试：tests/unit/mobile/mobile-bad-urls.test.mjs（12 种坏地址各 300 次；另有坏消息和坏请求体，没有再发现会退出的情况）
 
 ---
 

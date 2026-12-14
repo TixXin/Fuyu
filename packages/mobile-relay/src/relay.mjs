@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createAuthenticator } from './auth.mjs';
 import { loadConfig } from './config.mjs';
-import { resolveClientIp, sendJson } from './http.mjs';
+import { parseRequestUrl, rejectBadTarget, resolveClientIp, sendJson } from './http.mjs';
 import { CLOSE_CODE, PROTOCOL_VERSION, parseJsonMessage, validateCipherEnvelope, validateJoinMessage } from './protocol.mjs';
 import { createPushGateway } from './pushGateway.mjs';
 import { createMetrics, createMetricsServer, renderPrometheus } from './metrics.mjs';
@@ -143,7 +143,11 @@ export function createRelayServer(options = {}) {
   }
 
   const server = createServer((req, res) => {
-    const parsedUrl = new URL(req.url ?? '/', 'http://relay.local');
+    const parsedUrl = parseRequestUrl(req.url);
+    if (!parsedUrl) {
+      rejectBadTarget(res);
+      return;
+    }
     if (req.method === 'GET' && parsedUrl.pathname === '/healthz') {
       sendJson(res, 200, getStats());
       return;
@@ -163,7 +167,11 @@ export function createRelayServer(options = {}) {
 
   server.on('upgrade', (req, socket, head) => {
     guardSocket(socket);
-    const parsedUrl = new URL(req.url ?? '/', 'http://relay.local');
+    const parsedUrl = parseRequestUrl(req.url);
+    if (!parsedUrl) {
+      rejectUpgrade(socket, 400, 'Bad Request', 'invalid request target');
+      return;
+    }
     if (parsedUrl.pathname !== config.wsPath) {
       rejectUpgrade(socket, 404, 'Not Found', 'unknown websocket path');
       return;

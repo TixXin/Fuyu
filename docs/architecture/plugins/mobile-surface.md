@@ -171,7 +171,7 @@
 
 ### 8. 中继房间保护：房主证明、一次性配对房与解配平滑换房
 
-盲中继不存账号和设备表，房间准入与生命周期由以下四条规则保证（`mobile-bridge` 0.20.0 起）：
+盲中继不存账号和设备表，房间准入与生命周期由以下四条规则保证（`mobile-bridge` 0.20.1 起）：
 
 1. **`mobile` 永远不能顶掉 `desktop`**：
    - 中继（`packages/mobile-relay/src/rooms.mjs`）在同名 `deviceId` 重连替换前先核对角色：若房内已有连接是 `role: "desktop"`，任何 `role: "mobile"` 的入房请求（即使冒用电脑的 `deviceId`）一律以 `ROLE_CONFLICT`（关闭码 `4409`）拒绝，绝不关闭或覆盖在位 `desktop`。
