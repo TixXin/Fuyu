@@ -1,6 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { normalizeStored, type StoredPomodoro } from "./model.ts";
+
+let writeSeq = 0;
 
 export function readStored(file: string): StoredPomodoro {
   try {
@@ -10,9 +12,26 @@ export function readStored(file: string): StoredPomodoro {
   }
 }
 
+export function writeStoredStrict(file: string, stored: StoredPomodoro) {
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
+  try {
+    writeFileSync(temp, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
+  }
+}
+
 export function writeStored(file: string, stored: StoredPomodoro) {
   try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-  } catch {}
+    writeStoredStrict(file, stored);
+  } catch {
+    void 0;
+  }
 }

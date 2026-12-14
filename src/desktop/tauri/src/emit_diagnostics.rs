@@ -59,6 +59,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "island-resize",
     "island-reveal-requested",
     "island-space-switched",
+    "island-stage-align-changed",
     "island-top-attachment-changed",
     "island-top-tuck-clipped-changed",
     "local-api-request",

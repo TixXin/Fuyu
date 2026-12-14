@@ -118,6 +118,10 @@ pub fn any_input_running() -> bool {
     })
 }
 
+pub fn is_output_running(device: AudioObjectID) -> bool {
+    global_u32(device, kAudioDevicePropertyDeviceIsRunningSomewhere).is_none_or(|running| running != 0)
+}
+
 fn has_streams(device: AudioObjectID, scope: u32) -> bool {
     data_size(device, kAudioDevicePropertyStreams, scope).is_some_and(|size| size > 0)
 }

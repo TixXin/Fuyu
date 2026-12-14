@@ -6,6 +6,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    locale::Locale,
     notice_pause::NoticePause,
     reminders::{Reminder, ReminderAction, ReminderQueue, ReminderSink, ToastChange},
 };
@@ -41,6 +42,9 @@ pub enum Passing {
 
 pub trait Desk: Send + 'static {
     fn world(&self) -> World;
+    fn locale(&self) -> Locale {
+        Locale::Chinese
+    }
     fn publish(&self, view: &IslandReminders);
     fn show_toast(&self, reminder: &Reminder);
     fn close_toast(&self, id: &str);
@@ -79,6 +83,10 @@ impl Outlet {
     }
 
     pub fn step(&mut self, world: World, now: i64) -> Step {
+        self.step_in(world, now, Locale::Chinese)
+    }
+
+    pub fn step_in(&mut self, world: World, now: i64, locale: Locale) -> Step {
         self.queue.bring_back(now);
         let (publish, toasts) = if world.island_open {
             let view = self.view(world, now);
@@ -88,7 +96,7 @@ impl Outlet {
         } else {
             self.published = None;
             let held = world.quiet || self.paused(now);
-            (None, self.queue.toasts(held))
+            (None, self.queue.toasts_in(held, locale))
         };
         let pause_ends = self.pause.as_ref().and_then(NoticePause::ends_at).filter(|at| *at > now && !self.queue.shown().is_empty());
         let wait = self.queue.next_snooze().into_iter().chain(pause_ends).min().map(|at| Duration::from_millis((at - now).clamp(0, LONGEST_WAIT_MS).unsigned_abs()));
@@ -134,7 +142,8 @@ impl OutletRunner {
         loop {
             self.lock().rung = false;
             let world = desk.world();
-            let step = self.lock().step(world, now());
+            let locale = desk.locale();
+            let step = self.lock().step_in(world, now(), locale);
             if let Some(view) = &step.publish {
                 desk.publish(view);
             }
@@ -171,6 +180,10 @@ impl OutletRunner {
             self.ring(outlet);
         }
         acted
+    }
+
+    pub fn forget_toast(&self, id: &str) -> bool {
+        self.lock().queue.forget_toast(id)
     }
 
     pub fn view(&self, world: World) -> IslandReminders {
@@ -239,6 +252,10 @@ pub fn replace_source(source: &str, reminders: Vec<Reminder>) {
 
 pub fn act(id: &str, action: ReminderAction) -> bool {
     global().act(id, action)
+}
+
+pub fn forget_toast(id: &str) -> bool {
+    global().forget_toast(id)
 }
 
 pub fn view(world: World) -> IslandReminders {

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.1
+
+- 保存倒数日与设置时改为经临时文件原子替换写入 `countdown.json`；写入失败时回滚内存变更并将错误返回给界面展示，不再静默吞掉错误。
+
+- Write `countdown.json` atomically via a temporary file, rolling back in-memory mutations and surfacing errors to the UI instead of silently swallowing write failures.
+
 ## 1.4.0
 
 - 对外开放只读倒数日数据服务 `fuyu.countdown/v1`（`list`、`primary` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.countdown/v1"]` 直接复用你配置好的纪念日、倒数日与公历/农历剩余天数，无需重复维护日期。

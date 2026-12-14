@@ -282,6 +282,31 @@ function checkPluginDirectory(root, dir, { label, manifest = null, hasClientUi =
   return problems;
 }
 
+export function checkOfficialPluginHygiene(dir, { label, manifest = null } = {}) {
+  const problems = [];
+  for (const folder of ["build", "dist"]) {
+    if (existsSync(join(dir, folder))) {
+      problems.push(`${label}: source directory must not keep ${folder}/`);
+    }
+  }
+  const gitignorePath = join(dir, ".gitignore");
+  if (existsSync(gitignorePath) && /^\s*\/?build\/?\s*$/m.test(readFileSync(gitignorePath, "utf8"))) {
+    problems.push(`${label}: .gitignore must not ignore build/ inside plugins/v3/official`);
+  }
+  const scripts = manifest?.scripts;
+  if (scripts && typeof scripts === "object") {
+    for (const key of ["build", "package"]) {
+      if (typeof scripts[key] === "string" && !/--out\s+\S*node_modules\/\.cache\//.test(scripts[key])) {
+        problems.push(`${label}: package.json scripts.${key} must direct --out into node_modules/.cache/`);
+      }
+    }
+    if (typeof scripts.dev === "string" && !/dev-official\.mjs|--out\s+\S*node_modules\/\.cache\//.test(scripts.dev)) {
+      problems.push(`${label}: package.json scripts.dev must use dev-official.mjs or --out into node_modules/.cache/`);
+    }
+  }
+  return problems;
+}
+
 export function checkAllPlugins(root) {
   const problems = [];
   problems.push(...checkTokenContracts(root));
@@ -310,8 +335,10 @@ export function checkAllPlugins(root) {
     const manifest = JSON.parse(readFileSync(pkgPath, "utf8"));
     const client = manifest?.fuyu?.client;
     const hasClientUi = Boolean(client && typeof client === "object" && Object.values(client).some((v) => typeof v === "string" && v.trim() !== ""));
+    const label = manifest.name || `plugins/v3/official/${entry.name}`;
+    problems.push(...checkOfficialPluginHygiene(dir, { label, manifest }));
     problems.push(...checkPluginDirectory(root, dir, {
-      label: manifest.name || `plugins/v3/official/${entry.name}`,
+      label,
       manifest,
       hasClientUi,
       requireThemeToken: hasClientUi,

@@ -25,7 +25,8 @@ const goodName = (value) => typeof value === "string" && value !== "";
 const ownedByApp = (caller) => kindOf(entryOf(caller)?.options) !== "third-party";
 
 export class IslandControl {
-  constructor({ timeoutMs = ISLAND_TIMEOUT_MS, noticeTimeoutMs = ISLAND_NOTICE_TIMEOUT_MS, summonTimeoutMs = ISLAND_SUMMON_TIMEOUT_MS } = {}) {
+  constructor({ services = null, timeoutMs = ISLAND_TIMEOUT_MS, noticeTimeoutMs = ISLAND_NOTICE_TIMEOUT_MS, summonTimeoutMs = ISLAND_SUMMON_TIMEOUT_MS } = {}) {
+    this.services = services;
     this.windows = null;
     this.ctx = null;
     this.rpc = null;
@@ -54,6 +55,7 @@ export class IslandControl {
       return Object.freeze({
         open,
         openBuiltin,
+        isListening: (service, event) => control.hasListener(service, event),
         notify: (notice) => control.notify(notice),
         offer: (notice) => control.offer(notice),
         onNoticeAction: (listener) => {
@@ -82,12 +84,14 @@ export class IslandControl {
       if (typeof page !== "string" || !BUILTIN_PAGE_SET.has(page)) {
         return Promise.reject(serviceError("bad-params", `target must be one of ${BUILTIN_ISLAND_PAGES.join(", ")}`));
       }
-      const now = Date.now();
-      const prev = this.builtinOpenAt.get(plugin) ?? 0;
-      if (now - prev < BUILTIN_OPEN_COOLDOWN_MS) {
-        return Promise.reject(serviceError("rate-limited", "openBuiltin can be called at most once per second"));
+      if (!this.isAppPlugin(plugin)) {
+        const now = Date.now();
+        const prev = this.builtinOpenAt.get(plugin) ?? 0;
+        if (now - prev < BUILTIN_OPEN_COOLDOWN_MS) {
+          return Promise.reject(serviceError("rate-limited", "openBuiltin can be called at most once per second"));
+        }
+        this.builtinOpenAt.set(plugin, now);
       }
-      this.builtinOpenAt.set(plugin, now);
       return this.send({ action, plugin, page }, this.timeoutMs);
     }
     if (!goodPage(page)) return Promise.reject(serviceError("bad-params", "page must be the id of one of this plugin's island pages"));
@@ -130,15 +134,32 @@ export class IslandControl {
   summon(payload) {
     const { action, plugin } = payload;
     if (action === "open" && !this.hasIslandClient(plugin)) return Promise.reject(serviceError("no-page", `${plugin} has no island page right now`));
-    const now = Date.now();
-    const recent = (this.summonedAt.get(plugin) ?? []).filter((at) => now - at < ISLAND_SUMMON_WINDOW_MS);
-    if (recent.length >= ISLAND_SUMMON_LIMIT) {
-      return Promise.reject(serviceError("rate-limited", `the island is closed, and ${plugin} already asked for it ${ISLAND_SUMMON_LIMIT} times in the last minute`));
+    if (!this.isAppPlugin(plugin)) {
+      const now = Date.now();
+      const recent = (this.summonedAt.get(plugin) ?? []).filter((at) => now - at < ISLAND_SUMMON_WINDOW_MS);
+      if (recent.length >= ISLAND_SUMMON_LIMIT) {
+        return Promise.reject(serviceError("rate-limited", `the island is closed, and ${plugin} already asked for it ${ISLAND_SUMMON_LIMIT} times in the last minute`));
+      }
+      this.summonedAt.set(plugin, [...recent, now]);
     }
-    this.summonedAt.set(plugin, [...recent, now]);
     return this.ask(payload, this.summonTimeoutMs, (request) => {
       this.rpc.call(ISLAND_SUMMON_METHOD, request).catch((error) => this.finish(request.id, null, serviceError("not-ready", `the island could not be opened: ${error?.message ?? error}`)));
     });
+  }
+
+  isAppPlugin(plugin) {
+    const entries = this.ctx?.loader?.entries?.();
+    if (!entries) return false;
+    for (const entry of entries) {
+      if (entry?.options?.id === plugin) return kindOf(entry.options) !== "third-party";
+    }
+    return false;
+  }
+
+  hasListener(service, event) {
+    if (!this.windows?.connected().includes(ISLAND_WINDOW)) return false;
+    const wanted = this.services?.interest?.get(`service:${service}:${event}`);
+    return Boolean(wanted?.has(ISLAND_WINDOW));
   }
 
   hasIslandClient(plugin) {

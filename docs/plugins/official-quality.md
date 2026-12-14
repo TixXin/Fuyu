@@ -90,6 +90,6 @@
 ## 7. 发版
 
 - 每次改动 `version` 加一档（新功能加次版本号，只修问题加修订号），写 `CHANGELOG.md`。
-- 跑插件自己的 `typecheck`、`lint`（有的话）、`check`、`build`，以及仓库的 `pnpm run check:plugins` 和 `pnpm test`（含官方插件套件 `tests/unit/plugin/official-plugins-v3.test.mjs`）。
-- `fuyu-plugin preview` 看一眼市场卡片和详情页：说明有没有被截掉、封面和截图的裁切、README 排出来的样子（用法见[命令行](cli.md#preview)）。
+- 跑插件自己的 `typecheck`、`lint`（有的话）、`check`、`build`（官方插件 `package.json` 的 `build` / `package` / `dev` 已统一指向 `node_modules/.cache/`，不在源码目录生成 `build/`），以及仓库的 `pnpm run check:plugins` 和 `pnpm test`（含官方插件套件 `tests/unit/plugin/official-plugins-v3.test.mjs`）。
+- `fuyu-plugin preview --out ../../../../node_modules/.cache/fuyu-plugin-build/<插件名>/preview.html` 看一眼市场卡片和详情页：说明有没有被截掉、封面和截图的裁切、README 排出来的样子（用法见[命令行](cli.md#preview)）。
 - 打包装进开发版，在真岛上看过深色、浅色、窄面板，再交给插件开发总控上架（流程见[发布](publish.md)）。

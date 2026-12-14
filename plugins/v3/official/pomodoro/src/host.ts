@@ -10,7 +10,7 @@ import {
 import { bindLocale } from "./locale.ts";
 import { registerPomodoroService } from "./pomodoroService.ts";
 import { createPomodoroSurface } from "./surface.ts";
-import { readStored, writeStored } from "./storage.ts";
+import { readStored, writeStored, writeStoredStrict } from "./storage.ts";
 import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
 export const name = "@fuyu/pomodoro";
@@ -78,8 +78,13 @@ export function apply(ctx: Context) {
       stopTick = ctx.setInterval(() => {
         const now = Date.now();
         if (activeTimer) heart.beat(now, remainingMs(activeTimer, now));
+        const dayChanged = stored.date !== todayKey();
         const next = snapshot(now);
-        ctx.clients.publish(TOPICS.snapshot, next);
+        if (dayChanged) {
+          writeStored(stateFile, stored);
+          ctx.clients.publish(TOPICS.snapshot, next);
+          pomodoroService.notifyChanged(next);
+        }
         surface.sync(next);
       }, 1000);
     } else if (!ticking && stopTick) {
@@ -337,11 +342,14 @@ export function apply(ctx: Context) {
   }
 
   function scheduleDayRoll() {
-    ctx.setTimeout(() => {
-      save();
-      void refreshTodos();
+    const stop = ctx.setTimeout(() => {
+      if (stored.date !== todayKey()) {
+        save();
+        void refreshTodos();
+      }
       scheduleDayRoll();
-    }, msUntilNextDay());
+    }, Math.max(1_000, Math.min(60_000, msUntilNextDay())));
+    (stop as { unref?: () => void }).unref?.();
   }
 
   timers.on("changed", handleTimers);
@@ -381,8 +389,10 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.resume, () => setPaused(false));
   ctx.clients.handle(METHODS.stop, () => stop());
   ctx.clients.handle(METHODS.setSettings, (params?: Partial<PomodoroSettings>) => {
-    stored = applySettings(stored, params);
-    save();
+    rollDay();
+    const next = applySettings(stored, params);
+    writeStoredStrict(stateFile, next);
+    stored = next;
     return publish();
   });
 }

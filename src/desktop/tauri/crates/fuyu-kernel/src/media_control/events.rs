@@ -19,14 +19,14 @@ use serde::Serialize;
 use crate::events::{EventSink, Target};
 
 use super::{
-    audio::{read_system_audio_peak, AUDIO_ACTIVE_THRESHOLD},
+    audio::read_system_audio_peak,
     audio_fallback::discover_fallback_sessions_with_devices,
     cache::{merge_burst, BurstSignal, TimelineGate, TimelineSample, COALESCE_MS},
     reconnect::{
         is_rpc_disconnect_error, run_reconnect_loop, WatchOutcome, EVENT_WATCHER_POLICY,
     },
     session::{list_sessions, request_manager},
-    state::current_unix_millis,
+    state::{current_unix_millis, is_audio_peak_active},
     MEDIA_CHANGED_HOST_EVENT, MEDIA_SESSION_CHANGED_EVENT,
 };
 
@@ -365,7 +365,7 @@ fn check_fallback_changes(
         *last_fallback = None;
         return;
     }
-    let audible = read_system_audio_peak(audio).is_ok_and(|peak| peak > AUDIO_ACTIVE_THRESHOLD);
+    let audible = read_system_audio_peak(audio).is_ok_and(is_audio_peak_active);
     if !audible && last_fallback.as_ref().is_none_or(|(_, playing, _, _)| !*playing) {
         return;
     }
@@ -453,7 +453,7 @@ fn sound_onset(audio: &mut Option<CachedRenderAudio>, changed_at: i64) -> i64 {
     let started = Instant::now();
     let mut quiet = false;
     while started.elapsed() < SOUND_WAIT {
-        let loud = read_system_audio_peak(audio).map_or(true, |peak| peak > AUDIO_ACTIVE_THRESHOLD);
+        let loud = read_system_audio_peak(audio).map_or(true, is_audio_peak_active);
         if !loud {
             quiet = true;
         } else if quiet {

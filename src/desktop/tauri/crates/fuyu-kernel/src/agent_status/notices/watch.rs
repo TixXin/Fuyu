@@ -9,7 +9,7 @@ use super::super::{
     sessions::AgentSessionSummary,
 };
 use super::{
-    attention::Attention,
+    attention::{turn_of, Attention},
     detect::{detect, remembered_phase, session_key, waiting_allowed, waits_on_user, Alert, AlertKind, AlertKinds, Looks, WaitingReminders},
     push::{Push, PushQueue},
     sounds::{self, IdleSessions, SoundEvent},
@@ -68,6 +68,7 @@ pub struct Watch {
     idle: IdleSessions,
     pushes: PushQueue,
     shown: HashMap<String, Shown>,
+    toasted_waiting: HashMap<String, i64>,
     unseen_before: HashSet<String>,
     front_checked_at: i64,
     island_was_open: bool,
@@ -100,10 +101,21 @@ impl Watch {
             unseen = attention.unseen_keys(sessions);
         }
         self.unseen_before.clone_from(&unseen);
+        self.toasted_waiting.retain(|key, &mut turn| {
+            sessions
+                .iter()
+                .any(|session| session_key(session) == *key && waits_on_user(session) && turn_of(session) == turn)
+        });
 
         let mut alerts = detect(self.looks.as_ref(), sessions, &prefs.kinds, now);
         if self.looks.is_none() || (self.island_was_open && !scene.island_open) {
-            for session in sessions.iter().filter(|session| waits_on_user(session) && unseen.contains(&session_key(session)) && waiting_allowed(session, &prefs.kinds)) {
+            for session in sessions.iter().filter(|session| {
+                let key = session_key(session);
+                waits_on_user(session)
+                    && unseen.contains(&key)
+                    && waiting_allowed(session, &prefs.kinds)
+                    && self.toasted_waiting.get(&key) != Some(&turn_of(session))
+            }) {
                 if !alerts.iter().any(|alert| session_key(alert.session) == session_key(session)) {
                     alerts.push(Alert { kind: AlertKind::Waiting, session });
                 }
@@ -112,6 +124,14 @@ impl Watch {
         self.island_was_open = scene.island_open;
         self.withdraw(scene, &unseen, &mut step);
         self.announce(scene, alerts, false, &in_front, &mut step);
+        if !scene.island_open && !scene.paused && !scene.game_quiet {
+            for session in sessions {
+                let key = session_key(session);
+                if waits_on_user(session) && self.shown.contains_key(&key) {
+                    self.toasted_waiting.insert(key, turn_of(session));
+                }
+            }
+        }
 
         if prefs.remind_after_ms > 0 && (prefs.kinds.approval || prefs.kinds.question) {
             let looked = |session: &AgentSessionSummary| !unseen.contains(&session_key(session));

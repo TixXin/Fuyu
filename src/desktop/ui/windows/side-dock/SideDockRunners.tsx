@@ -90,6 +90,7 @@ export const SideDockRunners = memo(function SideDockRunners({
   const runnerProps = useMemo<IslandRunnerProps>(
     () => ({
       mode: expanded ? "expanded" : "collapsed",
+      barMode: "expanded",
       isTucked: false,
       quiet: true,
       barText: false,

@@ -27,6 +27,10 @@
   color: var(--fuyu-plugin-text-muted);
 }
 
+.fuyu-calc-set__hint.is-error {
+  color: var(--fuyu-plugin-danger);
+}
+
 .fuyu-calc-set__row {
   display: flex;
   flex-wrap: wrap;

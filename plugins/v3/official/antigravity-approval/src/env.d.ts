@@ -3,6 +3,7 @@ declare module "node:fs" {
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
   export function readFileSync(path: string, encoding: "utf8"): string;
+  export function renameSync(oldPath: string, newPath: string): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function writeFileSync(path: string, data: string, encoding?: "utf8"): void;
 }
@@ -43,7 +44,7 @@ declare module "node:http" {
   export function createServer(handler: (req: IncomingMessage, res: ServerResponse) => void): Server;
 }
 
-declare const process: { execPath: string; platform: string };
+declare const process: { execPath: string; platform: string; pid: number };
 
 declare class Buffer extends Uint8Array {
   static from(text: string): Buffer;

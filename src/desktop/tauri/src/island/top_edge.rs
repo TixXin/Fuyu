@@ -6,7 +6,7 @@ use super::geometry::{
 };
 use super::side::{full_rect, Rect};
 use super::screen;
-use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition, IslandWindowState, MonitorFollow};
+use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition, MonitorFollow};
 
 pub(crate) const TOP_ATTACHMENT_CHANGED_EVENT: &str = "island-top-attachment-changed";
 pub(crate) const TOP_TUCK_CLIPPED_CHANGED_EVENT: &str = "island-top-tuck-clipped-changed";
@@ -129,13 +129,6 @@ pub(super) fn tuck_y(
     if top_is_outer { raw } else { raw.max(edge_y) }
 }
 
-pub(crate) fn sync_from_stage(window: &WebviewWindow, state: IslandWindowState, top: i32) {
-    set_attached(
-        window,
-        is_top_attached(state.custom_position, state.margin_y, top),
-    );
-}
-
 pub(crate) fn snap_to_top(window: &WebviewWindow, position: IslandPosition) -> IslandPosition {
     let Some(monitor) = monitor_for_drop(window, position) else {
         set_attached(window, false);
@@ -193,7 +186,7 @@ pub(crate) fn set_attached(window: &WebviewWindow, attached: bool) {
     edge::set_attached(window, attached.then_some(Edge::Top));
 }
 
-fn is_top_attached(custom_position: Option<IslandPosition>, margin_y: f64, top: i32) -> bool {
+pub(super) fn is_top_attached(custom_position: Option<IslandPosition>, margin_y: f64, top: i32) -> bool {
     match custom_position {
         Some(position) => position.y == top,
         None => margin_y <= 0.0,

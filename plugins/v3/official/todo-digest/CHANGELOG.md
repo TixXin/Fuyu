@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.2
+
+- 保存摘要设置时改为经临时文件原子替换写入 `todo-digest.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给设置页展示。
+
+- Write `todo-digest.json` atomically via a temporary file and surface settings write failures to the settings UI without mutating active settings instead of silently swallowing errors.
+
 ## 1.1.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

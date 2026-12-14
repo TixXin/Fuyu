@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/off-work-countdown",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Counts down to lunch, clock-out, payday and holidays with big/small week schedules and optional daily earnings.",
   "keywords": [
@@ -30,10 +30,10 @@
     "fuyu": ">=0.3.16-beta.2"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs off-work-countdown",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/off-work-countdown/package",
     "check": "fuyu-plugin check --official --market",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/off-work-countdown/off-work-countdown.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

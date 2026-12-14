@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/image-host",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "Uploads a screenshot to your own S3-compatible storage (R2, S3, OSS, COS or MinIO) and copies the link.",
   "keywords": [
@@ -24,10 +24,10 @@
     "fuyu": ">=0.3.18-beta.1"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev",
-    "build": "fuyu-plugin build",
-    "check": "fuyu-plugin check --market",
-    "package": "fuyu-plugin pack",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs image-host",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/image-host/package",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/image-host/image-host.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

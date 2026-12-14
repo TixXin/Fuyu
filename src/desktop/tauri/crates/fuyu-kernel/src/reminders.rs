@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, PoisonError,
@@ -8,7 +8,12 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::locale::Locale;
+
 pub const SNOOZE_MS: i64 = 5 * 60_000;
+pub const MAX_BATCH_TOASTS: usize = 3;
+pub const SUMMARY_TOAST_ID: &str = "reminders:more";
+const SUMMARY_SOURCE: &str = "@summary";
 
 pub trait ReminderSink: Send + Sync {
     fn push(&self, reminder: Reminder);
@@ -133,12 +138,43 @@ pub enum ToastChange {
 pub struct ReminderQueue {
     shown: Vec<Reminder>,
     snoozed: Vec<(i64, Reminder)>,
-    toasted: BTreeMap<String, Reminder>,
+    toasted: BTreeSet<String>,
+    delivered: BTreeMap<String, Reminder>,
+    folded: BTreeSet<String>,
+}
+
+fn summary_reminder(folded: &[Reminder], locale: Locale) -> Reminder {
+    let count = folded.len();
+    let title = match locale {
+        Locale::Chinese => format!("还有 {count} 条未处理的提醒"),
+        Locale::English => format!("{count} more unhandled reminders"),
+    };
+    let detail = folded
+        .iter()
+        .map(|item| item.title.as_str())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Reminder {
+        id: SUMMARY_TOAST_ID.to_owned(),
+        source: SUMMARY_SOURCE.to_owned(),
+        icon: ReminderIcon::Bell,
+        title,
+        detail: (!detail.is_empty()).then_some(detail),
+        snoozable: false,
+        completable: true,
+        owner_snoozes: false,
+    }
 }
 
 impl ReminderQueue {
     pub const fn new() -> Self {
-        Self { shown: Vec::new(), snoozed: Vec::new(), toasted: BTreeMap::new() }
+        Self {
+            shown: Vec::new(),
+            snoozed: Vec::new(),
+            toasted: BTreeSet::new(),
+            delivered: BTreeMap::new(),
+            folded: BTreeSet::new(),
+        }
     }
 
     pub fn shown(&self) -> &[Reminder] {
@@ -155,7 +191,14 @@ impl ReminderQueue {
     }
 
     pub fn replace_source(&mut self, source: &str, reminders: Vec<Reminder>) {
-        self.shown.retain(|entry| entry.source != source || reminders.iter().any(|wanted| wanted.id == entry.id));
+        self.shown.retain(|entry| {
+            let keep = entry.source != source || reminders.iter().any(|wanted| wanted.id == entry.id);
+            if !keep {
+                self.delivered.remove(&entry.id);
+                self.folded.remove(&entry.id);
+            }
+            keep
+        });
         for reminder in reminders {
             self.place(Reminder { source: source.to_owned(), ..reminder });
         }
@@ -172,11 +215,20 @@ impl ReminderQueue {
             return false;
         }
         let reminder = self.shown.remove(at);
+        self.delivered.remove(id);
+        self.folded.remove(id);
         self.forget_snooze(id);
         if action == ReminderAction::Snooze && !reminder.owner_snoozes {
             self.snoozed.push((now + SNOOZE_MS, reminder));
         }
         true
+    }
+
+    pub fn forget_toast(&mut self, id: &str) -> bool {
+        if id == SUMMARY_TOAST_ID {
+            self.folded.clear();
+        }
+        self.toasted.remove(id)
     }
 
     pub fn bring_back(&mut self, now: i64) {
@@ -192,12 +244,28 @@ impl ReminderQueue {
     }
 
     pub fn take_back_toasts(&mut self) -> Vec<ToastChange> {
-        std::mem::take(&mut self.toasted).into_keys().map(ToastChange::Close).collect()
+        self.folded.clear();
+        std::mem::take(&mut self.toasted).into_iter().map(ToastChange::Close).collect()
     }
 
     pub fn toasts(&mut self, held: bool) -> Vec<ToastChange> {
-        let shown = &self.shown;
-        let gone: Vec<String> = self.toasted.keys().filter(|id| !shown.iter().any(|entry| &entry.id == *id)).cloned().collect();
+        self.toasts_in(held, Locale::Chinese)
+    }
+
+    pub fn toasts_in(&mut self, held: bool, locale: Locale) -> Vec<ToastChange> {
+        self.folded.retain(|id| self.shown.iter().any(|entry| &entry.id == id));
+        let gone: Vec<String> = self
+            .toasted
+            .iter()
+            .filter(|id| {
+                if *id == SUMMARY_TOAST_ID {
+                    self.folded.is_empty()
+                } else {
+                    !self.shown.iter().any(|entry| &entry.id == *id)
+                }
+            })
+            .cloned()
+            .collect();
         let mut changes: Vec<ToastChange> = Vec::new();
         for id in gone {
             self.toasted.remove(&id);
@@ -206,11 +274,42 @@ impl ReminderQueue {
         if held {
             return changes;
         }
-        for reminder in &self.shown {
-            if self.toasted.get(&reminder.id) != Some(reminder) {
-                self.toasted.insert(reminder.id.clone(), reminder.clone());
+        let pending: Vec<Reminder> = self
+            .shown
+            .iter()
+            .filter(|reminder| self.delivered.get(&reminder.id) != Some(*reminder))
+            .cloned()
+            .collect();
+        if pending.is_empty() {
+            return changes;
+        }
+        for reminder in &pending {
+            self.delivered.insert(reminder.id.clone(), reminder.clone());
+        }
+        if pending.len() <= MAX_BATCH_TOASTS {
+            for reminder in pending {
+                self.toasted.insert(reminder.id.clone());
+                changes.push(ToastChange::Show(reminder));
+            }
+        } else {
+            let direct_count = MAX_BATCH_TOASTS - 1;
+            let (folded, direct) = pending.split_at(pending.len() - direct_count);
+            for reminder in direct {
+                self.toasted.insert(reminder.id.clone());
                 changes.push(ToastChange::Show(reminder.clone()));
             }
+            for reminder in folded {
+                self.folded.insert(reminder.id.clone());
+            }
+            let all_folded: Vec<Reminder> = self
+                .shown
+                .iter()
+                .filter(|entry| self.folded.contains(&entry.id))
+                .cloned()
+                .collect();
+            let summary = summary_reminder(&all_folded, locale);
+            self.toasted.insert(summary.id.clone());
+            changes.push(ToastChange::Show(summary));
         }
         changes
     }
@@ -218,7 +317,10 @@ impl ReminderQueue {
     fn place(&mut self, reminder: Reminder) {
         match self.shown.iter_mut().find(|entry| entry.id == reminder.id) {
             Some(entry) => *entry = reminder,
-            None => self.shown.push(reminder),
+            None => {
+                self.delivered.remove(&reminder.id);
+                self.shown.push(reminder);
+            }
         }
     }
 

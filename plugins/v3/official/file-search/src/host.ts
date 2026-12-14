@@ -1,6 +1,6 @@
 // eslint-disable-next-line fuyu/review-sensitive -- opens a result with the system file manager and starts Everything
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
@@ -56,12 +56,22 @@ function readSettings(file: string): FileSearchSettings {
   }
 }
 
+let writeSeq = 0;
+
 function saveSettings(dir: string, settings: FileSearchSettings): void {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, CONFIG_FILE);
+  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, CONFIG_FILE), `${JSON.stringify(settings, null, 2)}\n`, "utf8");
-  } catch {
-    return;
+    writeFileSync(temp, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
   }
 }
 
@@ -176,9 +186,10 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.recent, async () => loadRecent());
 
   ctx.clients.handle(METHODS.setSettings, async (params?: unknown) => {
-    settings = normalizeSettings(params, settings);
+    const next = normalizeSettings(params, settings);
+    saveSettings(ctx.dataDir, next);
+    settings = next;
     if (!settings.rememberQuery) lastQuery = "";
-    saveSettings(ctx.dataDir, settings);
     publish();
     return snapshot();
   });

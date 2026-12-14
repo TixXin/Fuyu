@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, HttpFetch } from "@fuyu/plugin-base";
 import {
@@ -45,11 +45,30 @@ function readJsonFile(file: string): unknown {
   }
 }
 
-function writeJsonFile(dir: string, file: string, data: unknown): void {
+let writeSeq = 0;
+
+function writeJsonFileStrict(dir: string, file: string, data: unknown): void {
+  mkdirSync(dir, { recursive: true });
+  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  } catch {}
+    writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
+  }
+}
+
+function writeJsonFileQuietly(dir: string, file: string, data: unknown): void {
+  try {
+    writeJsonFileStrict(dir, file, data);
+  } catch {
+    void 0;
+  }
 }
 
 export function apply(ctx: Context) {
@@ -132,7 +151,7 @@ export function apply(ctx: Context) {
         }
       }
       if (updated) {
-        writeJsonFile(ctx.dataDir, cacheFile, holidayCache);
+        writeJsonFileQuietly(ctx.dataDir, cacheFile, holidayCache);
       }
       const years = Object.keys(holidayCache).map(Number).sort((a, b) => a - b);
       if (errors.length === 0) {
@@ -174,8 +193,9 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.setSettings, (params?: Partial<OffWorkSettings>) => {
     const prevHolidays = settings.useHolidays;
-    settings = normalizeSettings(params, settings);
-    writeJsonFile(ctx.dataDir, configFile, settings);
+    const nextSettings = normalizeSettings(params, settings);
+    writeJsonFileStrict(ctx.dataDir, configFile, nextSettings);
+    settings = nextSettings;
     const next = publish();
     if (!prevHolidays && settings.useHolidays) {
       retryIndex = 0;

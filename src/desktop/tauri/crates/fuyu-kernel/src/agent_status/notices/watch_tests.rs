@@ -120,6 +120,25 @@ fn closing_the_island_tells_about_the_sessions_that_still_wait() {
     let step = stage.look(&sessions);
     assert_eq!(toasts(&step), ["agent-session:claudeCode:a"]);
     assert!(step.sounds.is_empty());
+
+    stage.island_open = true;
+    assert_eq!(stage.look(&sessions).withdrawn, ["agent-session:claudeCode:a"]);
+    stage.island_open = false;
+    assert!(stage.look(&sessions).toasts.is_empty());
+
+    stage.island_open = true;
+    stage.look(&[session("a", "running"), at("b", "completed", 10)]);
+    stage.look(&[at("a", "waiting", 30), at("b", "completed", 10)]);
+    stage.island_open = false;
+    assert_eq!(toasts(&stage.look(&[at("a", "waiting", 30), at("b", "completed", 10)])), ["agent-session:claudeCode:a"]);
+
+    let mut closed_first = Stage::new(false);
+    let waiting = [at("a", "waiting", 10)];
+    assert_eq!(toasts(&closed_first.look(&waiting)), ["agent-session:claudeCode:a"]);
+    closed_first.island_open = true;
+    assert_eq!(closed_first.look(&waiting).withdrawn, ["agent-session:claudeCode:a"]);
+    closed_first.island_open = false;
+    assert!(closed_first.look(&waiting).toasts.is_empty());
 }
 
 #[test]

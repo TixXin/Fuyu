@@ -44,7 +44,7 @@ function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, 
   const { mediaState, runMediaCommand } = media;
   const lyricWidgets = useLyricWidgetsShown();
   const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets });
-  const waveformVisible = !isTucked && (barMode === "collapsed" || (page === "music" && !lyrics.lines));
+  const waveformVisible = !isTucked && (barMode === "collapsed" || (mode === "expanded" && page === "music" && !lyrics.lines));
   useAudioLevel(
     live.applyAudioLevel,
     settings.musicEnabled && waveformVisible && (live.mediaState.playbackStatus === "playing" || live.mediaState.audioActive),

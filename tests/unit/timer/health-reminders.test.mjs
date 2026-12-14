@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { SLOT_THEME } from "../../../packages/plugin-base/src/protocol.mjs";
+import { FakeClock } from "../../../packages/plugin-base/src/testing/clock.mjs";
 import { OFFICIAL_ICONS, check, findGlyph, installPackage, pack, renderIcon } from "../../../packages/plugin-cli/src/index.mjs";
 import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { messagesV1 } from "../../../packages/plugin-services/src/index.mjs";
@@ -305,6 +306,88 @@ test("@fuyu/health-reminders passes strict check, icon, CSS theme, pack, review,
     assert.equal(afterConfig.settings.showInBar, true);
     assert.equal(afterConfig.settings.water.dailyGoalCups, 6);
   } finally {
+    if (provider) await provider.dispose();
+    if (host) await host.stop();
+  }
+});
+
+test("@fuyu/health-reminders uses segmented deadline timeouts without 1s host polling and projects live UI countdown", async () => {
+  const settings = applySettingsPatch(DEFAULT_SETTINGS, {
+    sedentary: { enabled: true, intervalMinutes: 30 },
+    water: { enabled: false },
+    eyeCare: { enabled: true, intervalMinutes: 20, restSeconds: 20 },
+  });
+  const initial = createInitialState(T0);
+  assert.equal(remainingForKind(initial, settings, "sedentary", T0 + 17_000), 30 * MIN - 17_000);
+  const paused = setManualPaused(initial, true, T0);
+  assert.equal(remainingForKind(paused, settings, "sedentary", T0 + 17_000), 30 * MIN);
+
+  const packed = await pack(PLUGIN_DIR, {
+    official: true,
+    outDir: join(scratch, "built-sched"),
+    packDir: join(scratch, "packed-sched"),
+  });
+  const hostDir = join(scratch, "host-sched");
+  mkdirSync(hostDir, { recursive: true });
+  installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
+
+  const baseClock = new FakeClock(T0);
+  let wakeups = 0;
+  const realDateNow = Date.now;
+  const clock = {
+    now: () => baseClock.now(),
+    setTimeout: (fn, ms, ...args) =>
+      baseClock.setTimeout((...inner) => {
+        wakeups += 1;
+        fn(...inner);
+      }, ms, ...args),
+    setInterval: (fn, ms, ...args) =>
+      baseClock.setInterval((...inner) => {
+        wakeups += 1;
+        fn(...inner);
+      }, ms, ...args),
+    clearTimeout: (handle) => baseClock.clearTimeout(handle),
+    clearInterval: (handle) => baseClock.clearInterval(handle),
+  };
+
+  Date.now = () => baseClock.now();
+  let host = null;
+  let provider = null;
+  try {
+    const notices = [];
+    host = await startHost({ dir: hostDir, appVersion: "0.4.0", clock, enableWorkerPool: false, memorySampling: false });
+    provider = host.ctx.services.provide(messagesV1, {
+      sources: async () => ({ sources: [] }),
+      notify: async (notice) => {
+        notices.push(notice);
+        return { shown: true, receivedAt: Date.now() };
+      },
+      clear: async () => ({ ok: true }),
+    });
+    await host.settle();
+    const call = (method, params) => host.ctx.clients.call("@fuyu/health-reminders", method, params);
+
+    wakeups = 0;
+    await baseClock.advance(10 * MIN);
+    assert.ok(wakeups <= 12, `expected <= 12 wakeups in 10m, got ${wakeups}`);
+    assert.equal(notices.length, 0);
+
+    await baseClock.advance(45_000);
+    const afterWater = await call("logWater", { delta: 1 });
+    assert.equal(afterWater.state.sedentary.elapsedMs, 10 * MIN + 45_000);
+
+    await baseClock.advance(9 * MIN + 15_000);
+    assert.equal(notices.length, 1);
+    assert.match(notices[0].source, /:eyeCare$/);
+
+    const resting = await call("startEyeRest");
+    assert.equal(resting.state.eyeCare.restingUntil, baseClock.now() + 20_000);
+    await baseClock.advance(20_000);
+    const rested = await call("snapshot");
+    assert.equal(rested.state.eyeCare.restingUntil, null);
+    assert.equal(rested.state.eyeRestsToday, 1);
+  } finally {
+    Date.now = realDateNow;
     if (provider) await provider.dispose();
     if (host) await host.stop();
   }

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/launcher",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "type": "module",
   "description": "Type a few letters on the island to open any app on your computer; the ones you use most come first.",
   "keywords": [
@@ -23,10 +23,10 @@
     "fuyu": ">=0.3.18-beta.1"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs launcher",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/launcher/package",
     "check": "fuyu-plugin check --official --market",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/launcher/launcher.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

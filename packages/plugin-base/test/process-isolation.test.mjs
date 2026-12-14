@@ -132,3 +132,138 @@ test("isolation: process starts on demand, runs in its own OS process, unloads o
   const hostAfter = await winCall("host");
   assert.equal(hostAfter.pid, mainPid, "main host stayed alive without restarting");
 });
+
+test("restricted and isolation: process plugins can inject messages/v1, while restricted-forbidden or main-only dependencies stay waiting with a clear diagnosis", async () => {
+  const builtinDir = "builtins";
+  const builtinsJson = JSON.stringify({
+    format: 1,
+    plugins: [
+      { id: "messages", kind: "essential", root: "messages", host: "host.mjs", provides: ["messages/v1"] },
+      { id: "agents", kind: "essential", root: "agents", host: "host.mjs", provides: ["approvals/v1"] },
+    ],
+  });
+  const messagesHost = [
+    'import { defineService } from "@fuyu/plugin-base/services";',
+    'const messagesV1 = defineService("messages/v1", { methods: { notify: true }, events: { changed: true } });',
+    "export function apply(ctx) {",
+    "  const sent = [];",
+    "  const handle = ctx.services.provide(messagesV1, {",
+    "    notify: (notice, caller) => {",
+    "      sent.push({ plugin: caller.plugin ?? null, title: notice?.title ?? '' });",
+    "      handle.emit('changed', { count: sent.length });",
+    "      return { shown: true, count: sent.length };",
+    "    },",
+    "  });",
+    "}",
+  ].join("\n");
+  const agentsHost = [
+    'import { defineService } from "@fuyu/plugin-base/services";',
+    'const approvalsV1 = defineService("approvals/v1", { methods: { list: true }, events: {} });',
+    "export function apply(ctx) {",
+    "  ctx.provide('search.sources', { register: () => () => {} });",
+    "  ctx.services.provide(approvalsV1, { list: () => [] });",
+    "}",
+  ].join("\n");
+  const weatherLike = [
+    'import { defineService } from "@fuyu/plugin-base/services";',
+    'const messagesV1 = defineService("messages/v1", { methods: { notify: true }, events: { changed: true } });',
+    'export const inject = { clients: null, "messages/v1": null };',
+    "export function apply(ctx) {",
+    "  const messages = ctx.services.get(messagesV1);",
+    "  let events = 0;",
+    "  messages.on('changed', (e) => { events = e?.count ?? 0; });",
+    "  ctx.clients.handle('pingMessages', async () => ({ res: await messages.notify({ title: 'rain' }), events }));",
+    "}",
+  ].join("\n");
+  const space = workspace({
+    [`${builtinDir}/builtins.json`]: builtinsJson,
+    [`${builtinDir}/messages/host.mjs`]: messagesHost,
+    [`${builtinDir}/agents/host.mjs`]: agentsHost,
+    "packages/@ann/hand-weather/package.json": JSON.stringify(
+      manifestObj("@ann/hand-weather", { host: "host.mjs", client: { settings: "host.mjs" }, inject: { required: ["messages/v1"] } }),
+    ),
+    "packages/@ann/hand-weather/host.mjs": weatherLike,
+    "packages/@ann/hand-approvals/package.json": JSON.stringify(
+      manifestObj("@ann/hand-approvals", { host: "host.mjs", inject: { required: ["approvals/v1"] } }),
+    ),
+    "packages/@ann/hand-approvals/host.mjs": 'export const inject = ["approvals/v1"];\nexport function apply() {}\n',
+    "packages/@ann/proc-weather/package.json": JSON.stringify(
+      manifestObj("@ann/proc-weather", { host: "host.mjs", isolation: "process", client: { settings: "host.mjs" }, inject: { required: ["messages/v1"] } }),
+    ),
+    "packages/@ann/proc-weather/host.mjs": weatherLike,
+    "packages/@ann/proc-seam/package.json": JSON.stringify(
+      manifestObj("@ann/proc-seam", { host: "host.mjs", isolation: "process", inject: { required: ["search.sources"] } }),
+    ),
+    "packages/@ann/proc-seam/host.mjs": 'export const inject = ["search.sources"];\nexport function apply() {}\n',
+    "plugins.yml": config([
+      { id: '"@ann/hand-weather"', name: "./hand-weather.mjs", extra: "  source: manual\n" },
+      { id: '"@ann/hand-approvals"', name: "./hand-approvals.mjs", extra: "  source: manual\n" },
+      { id: '"@ann/proc-weather"', name: "./proc-weather.mjs", extra: "  source: market\n" },
+      { id: '"@ann/proc-seam"', name: "./proc-seam.mjs", extra: "  source: market\n" },
+    ]),
+  });
+  cleanup.push(space.remove);
+
+  const main = launch(space.dir, ["--tier", "main", "--builtins", `${space.dir}/${builtinDir}`]);
+  const ready = await main.next((m) => m.method === "ready");
+  const winCall = await openWindow(ready.params.windows.port, ready.params.windows.token);
+
+  for (const id of ["@ann/hand-weather", "@ann/hand-approvals"]) {
+    const peer = await main.call("peer.issue", { plugin: id });
+    const sub = launch(space.dir, ["--tier", "restricted", "--plugin", id, "--peer-rpc", "--peer-token", peer.token]);
+    sub.onRequest(async (method, params) => {
+      if (method === "peer.call") return main.call("peer.rpc", { token: peer.token, method: params?.method, params: params?.params });
+      if (method === "peer.net") return main.call("peer.net", { token: peer.token, ...params });
+      throw new Error(`unexpected ${method}`);
+    });
+    main.onNotify((method, params) => {
+      if (method === "peer.push" && params?.plugin === id) sub.notify(params.name, params.data, "peer.push");
+    });
+    await sub.next((m) => m.method === "ready");
+  }
+
+  for (const id of ["@ann/proc-weather", "@ann/proc-seam"]) {
+    const issued = await main.call("isolated.issue", { plugin: id });
+    const sub = launch(space.dir, ["--tier", "process", "--plugin", id, "--peer-rpc", "--peer-token", issued.token]);
+    sub.onRequest(async (method, params) => {
+      if (method === "isolated.call") return main.call("isolated.rpc", { token: issued.token, method: params?.method, params: params?.params });
+      if (method === "isolated.net") return main.call("isolated.net", { token: issued.token, ...params });
+      throw new Error(`unexpected ${method}`);
+    });
+    main.onNotify((method, params) => {
+      if (method === "isolated.push" && params?.plugin === id) sub.notify(params.name, params.data, "isolated.push");
+    });
+    await sub.next((m) => m.method === "ready");
+  }
+
+  await eventually(
+    async () => {
+      const list = await winCall("status");
+      return (
+        list.find((p) => p.id === "@ann/hand-weather")?.state === "running" &&
+        list.find((p) => p.id === "@ann/proc-weather")?.state === "running" &&
+        list.find((p) => p.id === "@ann/hand-approvals")?.state === "waiting" &&
+        list.find((p) => p.id === "@ann/proc-seam")?.state === "waiting"
+      );
+    },
+    "restricted and isolated weather plugins to reach running while forbidden/unreachable dependencies stay waiting",
+  );
+
+  const handPing = await winCall("plugin.call", { plugin: "@ann/hand-weather", method: "pingMessages" });
+  assert.equal(handPing.res.shown, true);
+  const procPing = await winCall("plugin.call", { plugin: "@ann/proc-weather", method: "pingMessages" });
+  assert.equal(procPing.res.shown, true);
+
+  assert.deepEqual((await winCall("diag", { plugin: "@ann/hand-weather" })).problems, []);
+  assert.deepEqual((await winCall("diag", { plugin: "@ann/proc-weather" })).problems, []);
+
+  const approvalsDiag = await winCall("diag", { plugin: "@ann/hand-approvals" });
+  assert.equal(approvalsDiag.state, "waiting");
+  assert.equal(approvalsDiag.problems[0]?.code, "service-restricted");
+  assert.equal(approvalsDiag.problems[0]?.service, "approvals/v1");
+
+  const seamDiag = await winCall("diag", { plugin: "@ann/proc-seam" });
+  assert.equal(seamDiag.state, "waiting");
+  assert.equal(seamDiag.problems[0]?.code, "service-out-of-reach");
+  assert.equal(seamDiag.problems[0]?.service, "search.sources");
+});

@@ -1,6 +1,6 @@
 // eslint-disable-next-line fuyu/review-sensitive -- opens selected files in the OS file manager or default app
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { fileShelfV1, messagesV1 } from "@fuyu/plugin-services";
@@ -58,12 +58,22 @@ function readConfig(file: string): ExternalStorageConfig {
   }
 }
 
+let writeSeq = 0;
+
 function saveConfig(dir: string, config: ExternalStorageConfig): void {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, CONFIG_FILE);
+  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, CONFIG_FILE), `${JSON.stringify(config, null, 2)}\n`, "utf8");
-  } catch {
-    return;
+    writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
   }
 }
 
@@ -320,8 +330,8 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     hasShelf: shelf !== null,
     getConfig: () => config,
     setConfig: (next) => {
+      saveConfig(dataDir, next);
       config = next;
-      saveConfig(dataDir, config);
       syncMonitor();
     },
     getDrives: () => drives,

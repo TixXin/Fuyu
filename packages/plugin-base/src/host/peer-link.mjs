@@ -4,7 +4,8 @@ import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
 import { createHttpProxySender, withUnrestrictedNet } from "./net-guard.mjs";
 import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { serviceError } from "./services.mjs";
-import { unavailableError } from "./tiers.mjs";
+import { SOURCE } from "./sources-key.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, unavailableError } from "./tiers.mjs";
 
 export { unavailableError };
 export const PEER_TIMEOUT_MS = 30_000;
@@ -24,13 +25,79 @@ export class PeerLink {
     this.listening = new Map();
     this.extensionHandlers = new Map();
     this.pendingProvides = new Set();
+    this.ctx = null;
+    this.remoteServices = [];
+    this.remoteServiceTokens = new Map();
+    this.localServices = new Set();
   }
 
   install(ctx) {
-    return installRemoteExtensions(ctx, this, {
+    this.ctx = ctx;
+    const stopRemote = installRemoteExtensions(ctx, this, {
       allowDefine: this.mode !== "restricted",
       unavailableError,
     });
+    const sync = () => this.syncRemoteServices();
+    const offInit = ctx.on("loader/entry-init", sync);
+    const offDispose = ctx.on("loader/partial-dispose", sync);
+    this.syncRemoteServices();
+    return () => {
+      offInit();
+      offDispose();
+      for (const name of [...this.remoteServiceTokens.keys()]) this.dropRemoteServiceToken(name);
+      stopRemote?.();
+    };
+  }
+
+  setRemoteServices(list) {
+    if (!Array.isArray(list)) return;
+    this.remoteServices = list.filter((item) => typeof item === "string" && item);
+    this.syncRemoteServices();
+  }
+
+  dropRemoteServiceToken(name) {
+    const unprovide = this.remoteServiceTokens.get(name);
+    if (!unprovide) return;
+    this.remoteServiceTokens.delete(name);
+    try {
+      unprovide();
+    } catch {}
+  }
+
+  declaredLocalServices() {
+    const owned = new Set(this.localServices);
+    for (const entry of this.ctx?.loader?.entries?.() ?? []) {
+      if (entry.options?.disabled === true) continue;
+      const meta = entry.options?.[SOURCE];
+      const declared = [
+        ...(meta?.declared?.provides ?? []),
+        ...(meta?.provides ?? []),
+        ...(meta?.declared?.replaces ?? []),
+        ...(entry.options?.replaces ?? []),
+      ];
+      for (const svc of declared) {
+        if (typeof svc === "string" && svc) owned.add(svc);
+      }
+    }
+    return owned;
+  }
+
+  syncRemoteServices() {
+    if (!this.ctx) return;
+    const owned = this.declaredLocalServices();
+    const providers = this.host?.serviceHub?.providers;
+    const wanted = new Set(
+      this.remoteServices.filter(
+        (name) => !owned.has(name) && !(this.mode === "restricted" && RESTRICTED_BLOCKED_SERVICE_SET.has(name)),
+      ),
+    );
+    for (const name of [...this.remoteServiceTokens.keys()]) {
+      if (!wanted.has(name) || providers?.has(name)) this.dropRemoteServiceToken(name);
+    }
+    for (const name of wanted) {
+      if (this.remoteServiceTokens.has(name) || providers?.has(name)) continue;
+      this.remoteServiceTokens.set(name, this.ctx.provide(name, Object.freeze({ service: name, remote: true })));
+    }
   }
 
   trackInit(promise) {
@@ -151,7 +218,17 @@ export class PeerLink {
     };
   }
 
+  beforeLocalProvide(name) {
+    if (typeof name !== "string" || !name) return;
+    this.localServices.add(name);
+    this.dropRemoteServiceToken(name);
+  }
+
   onLocalProvide(provider) {
+    if (provider?.definition?.name && provider.plugin !== "host") {
+      this.localServices.add(provider.definition.name);
+      this.dropRemoteServiceToken(provider.definition.name);
+    }
     if (this.mode !== "process" || !provider || provider.plugin === "host") return;
     const task = this.call("isolated.provide", {
       plugin: provider.plugin,
@@ -164,6 +241,10 @@ export class PeerLink {
   }
 
   onLocalLeave(provider) {
+    if (provider?.definition?.name && provider.plugin !== "host") {
+      this.localServices.delete(provider.definition.name);
+      this.syncRemoteServices();
+    }
     if (this.mode !== "process" || !provider || provider.plugin === "host") return;
     void this.call("isolated.unprovide", { plugin: provider.plugin, service: provider.definition.name }).catch(() => null);
   }
@@ -174,6 +255,7 @@ export class PeerLink {
   }
 
   event(name, data) {
+    if (name === "peer.services" || name === "isolated.services") return (this.setRemoteServices(data?.services), true);
     if (name === "service") return this.host?.serviceHub?.deliver?.(data?.service, data?.event, data?.data, data?.plugin) ?? false;
     if (name === "isolated.interest") return this.host?.serviceHub?.setRemoteInterest?.(data?.service, data?.events) ?? false;
     if (name === "peer.request" || name === "isolated.request") void this.answer(data);

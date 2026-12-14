@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { todosV1 } from "@fuyu/plugin-services";
@@ -29,6 +29,7 @@ export function apply(ctx: Context) {
   let error: RingSnapshot["error"] = null;
   let loadedAt = 0;
   let todayIds = new Set<string>();
+  let writeSeq = 0;
 
   function readSettings(): RingSettings {
     try {
@@ -38,11 +39,20 @@ export function apply(ctx: Context) {
     }
   }
 
-  function saveSettings() {
+  function saveSettings(nextSettings: RingSettings) {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const temp = `${stateFile}.${Date.now()}.${++writeSeq}.tmp`;
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify({ settings }, null, 2)}\n`, "utf8");
-    } catch {}
+      writeFileSync(temp, `${JSON.stringify({ settings: nextSettings }, null, 2)}\n`, "utf8");
+      renameSync(temp, stateFile);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
   }
 
   function snapshot(): RingSnapshot {
@@ -111,8 +121,9 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.setSettings, async (params?: Partial<RingSettings>) => {
     const scopeBefore = settings.scope;
-    settings = normalizeSettings(params, settings);
-    saveSettings();
+    const next = normalizeSettings(params, settings);
+    saveSettings(next);
+    settings = next;
     return settings.scope === scopeBefore ? publish() : refresh();
   });
 }

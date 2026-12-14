@@ -11,7 +11,7 @@ import { FALLBACK_LOCALE, getLoadedI18n, loadLocale } from "../../i18n";
 import { islandNoticesV1 } from "../../lib/island-notices/service";
 import { getPluginHostConnection } from "./api";
 import { createDormantPlaceholderSync } from "./DormantSlotHost";
-import { registerClientWaker, updateDormantSlots } from "./dormantSlots.ts";
+import { registerClientWaker, subscribeDormantSlots, updateDormantSlots, wakePluginClient } from "./dormantSlots.ts";
 import { clientsSettled, islandClientsChanged, trackIslandClients } from "./islandClients.ts";
 import { answerIslandRequest, attachIslandHost, islandControlFor } from "./islandControl.ts";
 import { PLUGIN_BASE } from "./pluginBase.ts";
@@ -107,7 +107,8 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
   let clients: ClientEntry[] = [];
   let dormant: DormantSlotEntry[] = [];
   let clientFilter: ClientFilter | null = options?.filter ?? null;
-  const dormantPlaceholders = window === "island" ? createDormantPlaceholderSync(registry, wake) : null;
+  const dormantPlaceholders = window === "island" ? createDormantPlaceholderSync(registry, (plugin) => wakePluginClient(plugin, window)) : null;
+  if (dormantPlaceholders) subscribeDormantSlots(() => dormantPlaceholders.resync());
   const loader = createLoader({
     registry,
     base: PLUGIN_BASE,

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/todo-digest",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "type": "module",
   "description": "Writes your unfinished to-dos into today's note in one click or at a set time, a quick wrap-up before you stop for the day.",
   "keywords": [
@@ -24,10 +24,10 @@
     "fuyu": ">=0.3.10"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev",
-    "build": "fuyu-plugin build",
-    "check": "fuyu-plugin check --market",
-    "package": "fuyu-plugin pack",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs todo-digest",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/todo-digest/package",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/todo-digest/todo-digest.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

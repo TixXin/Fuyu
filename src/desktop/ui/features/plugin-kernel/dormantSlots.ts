@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { DormantSlotEntry } from "@fuyu/plugin-base/client";
+import type { ClientEntry, ClientStatus, DormantSlotEntry } from "@fuyu/plugin-base/client";
+import { clientsSettled } from "./islandClients.ts";
 
 export type ClientWaker = (plugin: string) => Promise<boolean>;
 
@@ -91,6 +92,32 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function subscribeDormantSlots(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
+export function shouldRemoveDormantPlaceholder({
+  wanted,
+  hasRealItem,
+  waking: pluginWaking,
+  activeClients,
+  loaderStatus,
+  plugin,
+}: {
+  wanted: boolean;
+  hasRealItem: boolean;
+  waking: boolean;
+  activeClients: readonly ClientEntry[];
+  loaderStatus: ReadonlyMap<string, ClientStatus>;
+  plugin: string;
+}): boolean {
+  if (wanted) return false;
+  if (hasRealItem) return true;
+  if (pluginWaking) return false;
+  const hasIslandClient = activeClients.some((entry) => entry.plugin === plugin && entry.window === "island");
+  return !hasIslandClient || clientsSettled(plugin, activeClients, loaderStatus);
 }
 
 export function useDormantSlots(): readonly DormantSlotEntry[] {

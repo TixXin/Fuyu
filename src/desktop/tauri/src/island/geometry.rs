@@ -10,7 +10,7 @@ use tauri::{LogicalSize, Monitor, PhysicalPosition, Size, WebviewWindow};
 
 use super::screen;
 use super::state::{
-    mutate_window_state, read_window_state, CornerShape, Edge, IslandMode, IslandPosition, IslandWindowState, MonitorFollow,
+    mutate_window_state, read_window_state, CornerShape, Edge, IslandMode, IslandPosition, IslandWindowState,
     TuckStyle,
 };
 
@@ -88,7 +88,9 @@ pub(super) fn stage_width_for(state: IslandWindowState) -> f64 {
     let need = |width: f64, scale: f64| ((width + 2.0 * MAX_TOP_FILLET_RADIUS) * scale + 4.0).ceil();
     let mut needed = need(width, state.active_scale());
     if state.side().is_none() {
-        needed = needed.max(need(state.expanded_width.max(state.resize_reach.0).max(state.widest_width), state.expanded_scale));
+        needed = needed
+            .max(need(state.collapsed_width, state.collapsed_scale))
+            .max(need(state.expanded_width.max(state.resize_reach.0).max(state.widest_width), state.expanded_scale));
     }
     if needed.is_finite() {
         STAGE_WINDOW_WIDTH.max(needed)
@@ -125,6 +127,10 @@ pub(super) fn nominal_position(window: &WebviewWindow, position: IslandPosition)
 fn commit_stage_width(window: &WebviewWindow, width: f64) -> i32 {
     let previous = stage_width();
     STAGE_WIDTH_BITS.store(width.to_bits(), Ordering::SeqCst);
+    mutate_window_state(|state| {
+        state.stage_logical_width = width;
+        *state
+    });
     if previous.to_bits() == width.to_bits() {
         return 0;
     }
@@ -305,6 +311,12 @@ pub(super) fn stage_geometry_inputs_changed(
         || previous.fit_notch != next.fit_notch
         || previous.auto_form != next.auto_form
         || (super::taskbar::wanted(*next) && taskbar_inputs(previous) != taskbar_inputs(next))
+        || ((previous.custom_position.is_some() || next.custom_position.is_some() || previous.margin_y > 0.0 || next.margin_y > 0.0)
+            && custom_envelope_inputs(previous) != custom_envelope_inputs(next))
+}
+
+fn custom_envelope_inputs(state: &IslandWindowState) -> (u64, u64) {
+    ((state.expanded_width.max(state.widest_width) * state.expanded_scale).to_bits(), (state.expanded_height * state.expanded_scale).to_bits())
 }
 
 fn taskbar_inputs(state: &IslandWindowState) -> (u64, u64) {
@@ -346,78 +358,8 @@ fn apply_stage_position(
     stage_height: f64,
     animate_position: bool,
 ) -> Result<(), String> {
-
-    let current_monitor = window
-        .current_monitor()
-        .map_err(|error| error.to_string())?;
-    let primary_monitor = window
-        .primary_monitor()
-        .map_err(|error| error.to_string())?;
-    let custom_monitor = state
-        .custom_position
-        .and_then(|position| monitor_for_island_position(window, position).ok().flatten());
-    let has_custom_monitor = custom_monitor.is_some();
-    let followed_monitor = match state.monitor_follow {
-        MonitorFollow::Primary => None,
-        _ => state.followed_monitor.and_then(|point| monitor_at(window, point).ok().flatten()),
-    };
-    let monitor = custom_monitor
-        .or(followed_monitor)
-        .or_else(|| primary_monitor.or(current_monitor))
-        .ok_or_else(|| "No monitor is available for island positioning.".to_string())?;
-
-    let state = super::notch::resolve(window, &monitor, state);
-    let scale = screen::monitor_scale(&monitor);
-    let monitor_position = screen::monitor_origin(&monitor);
-    let monitor_size = screen::monitor_size(&monitor);
-    let physical_width = (stage_width() * scale).round() as i32;
-    let physical_top_offset = (state.margin_y * scale).round() as i32;
-    let tucked_top_offset = tucked_top_offset(state.collapsed_scale, scale, state.tuck_style, state.tuck_lip_height);
-    let top_inset = super::top_edge::top_edge(&monitor, super::notch::under_menu_bar(window, &monitor, state)).y - monitor_position.y;
-    let centered_x = crate::dev_lane::stage_x(
-        (monitor_position.x, monitor_position.y + top_inset, monitor_size.width as i32),
-        (physical_width, (stage_height * scale).round() as i32),
-        scale,
-    );
-    let normal_y = monitor_position.y + top_inset + physical_top_offset;
-    let notch = super::notch::settle(window, &monitor, state);
-    let top_is_outer = super::top_edge::is_outer_monitor(window, &monitor);
-    super::top_edge::set_tuck_clipped(window, !top_is_outer);
-    let bottom_is_outer = super::bottom_edge::is_outer_monitor(window, &monitor);
-    let tucked_y = super::top_edge::tuck_y(monitor_position.y, top_inset, normal_y, tucked_top_offset, notch, scale, top_is_outer);
-    let mut positioned_state = state;
-    positioned_state.notch = notch;
-    positioned_state.top_tuck_clipped = !top_is_outer;
-    if !has_custom_monitor {
-        positioned_state.custom_position = None;
-    }
-    let side = positioned_state.custom_position.and_then(super::side::stored_side);
-    let bottom = positioned_state.custom_position.filter(|position| super::bottom_edge::is_bottom(*position));
-    let stage_size = (physical_width, (stage_height * scale).round() as i32);
-    let on_taskbar = super::taskbar::stage_position(window, &monitor, positioned_state, stage_size);
-    let bottom_tuck_clipped = bottom.is_some() && on_taskbar.is_none() && !bottom_is_outer;
-    super::bottom_edge::set_tuck_clipped(window, bottom_tuck_clipped);
-    positioned_state.bottom_tuck_clipped = bottom_tuck_clipped;
-    let (x, y) = match (side, bottom) {
-        (Some((edge, along)), _) => {
-            let mut sided = positioned_state;
-            sided.attached_edge = Some(edge);
-            super::edge::set_attached(window, Some(edge));
-            let work = screen::monitor_work_rect(&monitor);
-            super::side::stage_position(edge, along, work, physical_width, super::side::island_height(sided, scale))
-        }
-        (_, Some(position)) => {
-            super::edge::set_attached(window, Some(Edge::Bottom));
-            let tuck_depth = super::bottom_edge::tuck_depth(state.is_tucked, tucked_top_offset, bottom_is_outer);
-            let work = screen::monitor_work_rect(&monitor);
-            on_taskbar.unwrap_or((position.x, super::bottom_edge::stage_y(work, stage_size.1, tuck_depth)))
-        }
-        _ => {
-            positioned_state.custom_position = shown_custom_position(positioned_state, normal_y);
-            super::top_edge::sync_from_stage(window, positioned_state, monitor_position.y + top_inset);
-            resolve_stage_position(positioned_state, centered_x, normal_y, tucked_y)
-        }
-    };
+    let placement = super::stage_fit::place_window_stage(window, state, stage_height)?;
+    let (x, y) = placement.position;
 
     let running = *RUNNING_SLIDE.lock().unwrap_or_else(PoisonError::into_inner);
     if continues_slide(running, POSITION_ANIMATION_GENERATION.load(Ordering::SeqCst), (x, y), animate_position) {
@@ -674,7 +616,7 @@ pub(super) fn island_rect(
     window_height: f64,
     state: IslandWindowState,
 ) -> IslandOnScreen {
-    let physical_scale = window_width / stage_width();
+    let physical_scale = window_width / state.effective_stage_width();
     let (base_width, base_height) = state.base_size();
     let width = base_width * state.active_scale() * physical_scale;
     let height = state
@@ -682,8 +624,8 @@ pub(super) fn island_rect(
         .or_else(|| state.bottom_tuck_clipped_height())
         .map_or(base_height * state.active_scale() * physical_scale, |clipped| clipped * physical_scale);
     IslandOnScreen {
-        left: window_left + island_left_in_stage(state.side(), window_width, width),
-        top: window_top + island_top_in_stage(state.attached_edge, window_height, height),
+        left: window_left + super::stage_fit::shell_left_in_stage(state, window_width, width, physical_scale),
+        top: window_top + super::stage_fit::shell_top_in_stage(state, window_height, height, physical_scale),
         width,
         height,
         expanded: matches!(state.mode, IslandMode::Expanded),
@@ -732,7 +674,7 @@ pub(super) fn cursor_near_island(
         return cursor_on_island(window_left, window_top, window_width, window_height, cursor_x, cursor_y, state);
     }
     let rect = island_rect(window_left, window_top, window_width, window_height, state);
-    let physical_scale = window_width / stage_width();
+    let physical_scale = window_width / state.effective_stage_width();
     let margin = DIM_WAKE_MARGIN * physical_scale;
     cursor_x >= rect.left - margin
         && cursor_x <= rect.left + rect.width + margin
@@ -749,15 +691,15 @@ pub(super) fn cursor_on_island(
     cursor_y: f64,
     state: IslandWindowState,
 ) -> bool {
-    let physical_scale = window_width / stage_width();
+    let physical_scale = window_width / state.effective_stage_width();
     let local_x = cursor_x - window_left;
     let local_y = cursor_y - window_top;
 
     let (base_width, base_height) = state.base_size();
     let island_width = base_width * state.active_scale() * physical_scale;
     let island_height = base_height * state.active_scale() * physical_scale;
-    let island_left = island_left_in_stage(state.side(), window_width, island_width);
-    let island_top = island_top_in_stage(state.attached_edge, window_height, island_height);
+    let island_left = super::stage_fit::shell_left_in_stage(state, window_width, island_width, physical_scale);
+    let island_top = super::stage_fit::shell_top_in_stage(state, window_height, island_height, physical_scale);
     let radius = state.bottom_corner_radius() * state.active_scale() * physical_scale;
     let top_radius = state.top_corner_radius() * state.active_scale() * physical_scale;
 

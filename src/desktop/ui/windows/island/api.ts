@@ -6,6 +6,8 @@ import type { IslandPosition } from "./storage";
 import type { IslandMode, NativeGlassState } from "./types";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type GlassFallbackReason, type IslandGlassStatus } from "./glassStatus";
 import { listenIslandEntry } from "../../lib/island-entry/api.ts";
+import type { IslandStageAlign } from "./stageAlign.ts";
+export type { IslandStageAlign } from "./stageAlign.ts";
 
 export const TOP_ATTACHMENT_CHANGED_EVENT = "island-top-attachment-changed";
 export const getIslandTopAttachment = (): Promise<boolean> => invoke<boolean>("get_island_top_attachment");
@@ -21,6 +23,11 @@ export const BOTTOM_TUCK_CLIPPED_CHANGED_EVENT = "island-bottom-tuck-clipped-cha
 export const getIslandBottomTuckClipped = (): Promise<boolean> => invoke<boolean>("get_island_bottom_tuck_clipped");
 export const listenIslandBottomTuckClipped = (handler: (clipped: boolean) => void): Promise<UnlistenFn> =>
   listen<boolean>(BOTTOM_TUCK_CLIPPED_CHANGED_EVENT, ({ payload }) => handler(payload));
+
+export const STAGE_ALIGN_CHANGED_EVENT = "island-stage-align-changed";
+export const getIslandStageAlign = (): Promise<IslandStageAlign> => invoke<IslandStageAlign>("get_island_stage_align");
+export const listenIslandStageAlign = (handler: (align: IslandStageAlign) => void): Promise<UnlistenFn> =>
+  listen<IslandStageAlign>(STAGE_ALIGN_CHANGED_EVENT, ({ payload }) => handler(payload));
 
 export type IslandNotch = { width: number; height: number; simulated?: boolean };
 
@@ -116,7 +123,6 @@ export function startIslandResize(widthSign: -1 | 0 | 1, height: boolean, reach?
 export function listenIslandResize(handler: (delta: IslandResizeDelta) => void): Promise<UnlistenFn> {
   return listen<IslandResizeDelta>(ISLAND_RESIZE_EVENT, ({ payload }) => handler(payload));
 }
-
 
 export const ISLAND_POSITION_CHANGED_EVENT = "island-position-changed";
 

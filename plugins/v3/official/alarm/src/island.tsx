@@ -147,7 +147,7 @@ export default function apply(ctx: Context) {
     const [optionsOpen, setOptionsOpen] = useState(false);
     const [editing, setEditing] = useState<string | null>(null);
     const current = toneTouched ? draft : { ...draft, tone: state.settings.defaultTone };
-    const next = nextScheduledAlarm(state.alarms, state.at || Date.now());
+    const next = nextScheduledAlarm(state.alarms, Date.now() || state.at);
     const patch = (nextDraft: Partial<AlarmDraft>) => {
       if (nextDraft.tone) setToneTouched(true);
       setDraft({ ...current, ...nextDraft });
@@ -284,7 +284,7 @@ export default function apply(ctx: Context) {
       );
     }
     if (state.settings.barMode !== "always") return null;
-    const next = nextScheduledAlarm(state.alarms, state.at || Date.now());
+    const next = nextScheduledAlarm(state.alarms, Date.now() || state.at);
     if (!next) return null;
     return (
       <span className="fuyu-alarm-chip" title={next.alarm.label || text.title}>

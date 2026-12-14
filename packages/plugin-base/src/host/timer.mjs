@@ -101,6 +101,7 @@ export class Timers {
     }
     if (entry.alive && entry.intervalMs === next) {
       entry.handle = this.clock.setInterval(entry.invoke, next);
+      entry.handle?.unref?.();
     }
   }
 
@@ -117,22 +118,35 @@ export class Timers {
   setTimeout(ctx, callback, ms = 0, ...args) {
     const id = owner(ctx);
     const run = this.timed(id, callback, "ctx.setTimeout()");
+    let timerHandle = null;
     const dispose = ctx.effect(() => {
       let done = false;
       const handle = this.clock.setTimeout(() => {
         done = true;
+        timerHandle = null;
         this.track(id, -1);
         void dispose();
         run(...args);
       }, ms);
+      handle?.unref?.();
+      timerHandle = handle;
       this.track(id, 1);
       return () => {
         if (done) return;
         done = true;
+        timerHandle = null;
         this.clock.clearTimeout(handle);
         this.track(id, -1);
       };
     }, "ctx.setTimeout()");
+    dispose.unref = () => {
+      timerHandle?.unref?.();
+      return dispose;
+    };
+    dispose.ref = () => {
+      timerHandle?.ref?.();
+      return dispose;
+    };
     return dispose;
   }
 
@@ -172,11 +186,12 @@ export class Timers {
         settled = true;
         reject(Object.assign(new Error("the plugin stopped while it was sleeping"), { code: "inactive" }));
       }, "ctx.sleep()");
-      this.setTimeout(ctx, () => {
+      const timer = this.setTimeout(ctx, () => {
         settled = true;
         void stop();
         resolve();
       }, ms);
+      timer.ref?.();
     });
   }
 

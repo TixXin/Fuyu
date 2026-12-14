@@ -1,6 +1,7 @@
 use fuyu_platform::win32::audio::CachedRenderAudio;
 
-pub(super) const AUDIO_ACTIVE_THRESHOLD: f32 = 0.000015;
+use super::state::effective_output_peak;
+pub(super) use super::state::AUDIO_ACTIVE_THRESHOLD;
 
 fn ensure_audio(slot: &mut Option<CachedRenderAudio>) -> Result<&mut CachedRenderAudio, String> {
     if slot.is_none() {
@@ -30,7 +31,10 @@ pub(super) fn read_system_audio_peak(
     slot: &mut Option<CachedRenderAudio>,
 ) -> Result<f32, String> {
     let audio = ensure_audio(slot)?;
-    audio
+    let raw = audio
         .peak()
-        .map_err(|error| format!("No default Windows audio output was available: {error}"))
+        .map_err(|error| format!("No default Windows audio output was available: {error}"))?;
+    let muted = audio.master_muted().unwrap_or(false);
+    let volume = audio.master_volume().ok();
+    Ok(effective_output_peak(raw, muted, volume, true))
 }

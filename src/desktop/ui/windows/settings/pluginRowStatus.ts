@@ -20,7 +20,7 @@ export type RowNote =
   | { kind: "grant"; count: number }
   | { kind: "update"; version: string; fresh: boolean };
 
-export type ProviderState = "off" | "down" | "starting";
+export type ProviderState = "off" | "down" | "starting" | "unreachable";
 
 export type NamedRequirement = RequiredPlugin & { title?: string; listed?: boolean };
 
@@ -65,7 +65,13 @@ function waitingNote(plugin: PluginStatus, context: RowContext): RowNote | null 
   const hosted = provider ? context.hosted?.find((item) => item.id === provider) : undefined;
   const state = hosted ? stateOf(hosted) : null;
   const providerState: ProviderState =
-    provider !== null && (state === "disabled" || context.builtins?.find((item) => item.id === provider)?.enabled === false) ? "off" : state && DOWN_STATES.has(state) ? "down" : "starting";
+    provider !== null && (state === "disabled" || context.builtins?.find((item) => item.id === provider)?.enabled === false)
+      ? "off"
+      : state && DOWN_STATES.has(state)
+        ? "down"
+        : state === "running" && Boolean(plugin.tier)
+          ? "unreachable"
+          : "starting";
   return { kind: "waiting", service, provider, providerState };
 }
 

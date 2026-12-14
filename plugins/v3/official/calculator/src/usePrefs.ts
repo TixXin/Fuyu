@@ -4,14 +4,18 @@ import { EMPTY_RATES, METHODS, TOPICS, defaultPrefs, mergePrefs, type Calculator
 
 export interface PrefsApi {
   prefs: Prefs;
+  error: string | null;
   update: (patch: Partial<Prefs>) => void;
   field: (key: string, fallback?: string) => string;
   setField: (key: string, value: string) => void;
   setSettings: (patch: Partial<CalculatorSettings>) => void;
 }
 
+const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+
 export function usePrefs(ctx: Context): PrefsApi {
   const [prefs, setPrefs] = useState<Prefs>(defaultPrefs);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -30,10 +34,18 @@ export function usePrefs(ctx: Context): PrefsApi {
 
   const update = useCallback(
     (patch: Partial<Prefs>) => {
+      const before = prefs;
+      setError(null);
       setPrefs((current) => mergePrefs(current, patch));
-      ctx.host.call(METHODS.setPrefs, patch).catch(() => {});
+      ctx.host.call<Prefs>(METHODS.setPrefs, patch).then(
+        (saved) => setPrefs(saved),
+        (reason: unknown) => {
+          setPrefs(before);
+          setError(errorText(reason));
+        },
+      );
     },
-    [ctx],
+    [ctx, prefs],
   );
 
   const field = useCallback((key: string, fallback = "") => prefs.fields[key] ?? fallback, [prefs]);
@@ -41,13 +53,21 @@ export function usePrefs(ctx: Context): PrefsApi {
 
   const setSettings = useCallback(
     (patch: Partial<CalculatorSettings>) => {
+      const before = prefs;
+      setError(null);
       setPrefs((current) => mergePrefs(current, { settings: patch }));
-      ctx.host.call(METHODS.setSettings, patch).catch(() => {});
+      ctx.host.call<Prefs>(METHODS.setSettings, patch).then(
+        (saved) => setPrefs(saved),
+        (reason: unknown) => {
+          setPrefs(before);
+          setError(errorText(reason));
+        },
+      );
     },
-    [ctx],
+    [ctx, prefs],
   );
 
-  return { prefs, update, field, setField, setSettings };
+  return { prefs, error, update, field, setField, setSettings };
 }
 
 export function useRates(host: Context["host"], enabled = true) {

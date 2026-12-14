@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1, todosV1 } from "@fuyu/plugin-services";
@@ -40,6 +40,7 @@ export function apply(ctx: Context) {
   let latest: DigestState = { ...EMPTY_STATE, settings: stored.settings };
   let loadedDay = "";
   let queue: Promise<unknown> = Promise.resolve();
+  let writeSeq = 0;
 
   function readStored(): StoredDigest {
     try {
@@ -49,11 +50,28 @@ export function apply(ctx: Context) {
     }
   }
 
+  function saveStrict(nextStored: StoredDigest = stored) {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const temp = `${stateFile}.${Date.now()}.${++writeSeq}.tmp`;
+    try {
+      writeFileSync(temp, `${JSON.stringify(nextStored, null, 2)}\n`, "utf8");
+      renameSync(temp, stateFile);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
+  }
+
   function save() {
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-    } catch {}
+      saveStrict();
+    } catch {
+      void 0;
+    }
   }
 
   function publish(patch: Partial<DigestState> = {}): DigestState {
@@ -155,8 +173,9 @@ export function apply(ctx: Context) {
     const scheduleChanged = settings.autoWrite !== before.autoWrite || settings.autoTime !== before.autoTime;
     const at = Date.now();
     const lastAutoDate = scheduleChanged ? (clockOf(at) >= settings.autoTime ? dateKey(at) : null) : stored.lastAutoDate;
-    stored = { ...stored, settings, lastAutoDate };
-    save();
+    const nextStored = { ...stored, settings, lastAutoDate };
+    saveStrict(nextStored);
+    stored = nextStored;
     return publish();
   });
 

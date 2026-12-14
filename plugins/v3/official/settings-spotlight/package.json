@@ -22,10 +22,10 @@
     "fuyu": ">=0.3.17-beta.3"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev",
-    "build": "fuyu-plugin build",
-    "check": "fuyu-plugin check",
-    "package": "fuyu-plugin pack",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs settings-spotlight",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/settings-spotlight/package",
+    "check": "fuyu-plugin check --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/settings-spotlight/settings-spotlight.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

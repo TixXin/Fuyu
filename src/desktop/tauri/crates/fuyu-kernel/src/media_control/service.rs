@@ -3,7 +3,7 @@ use std::{thread, time::Duration};
 use fuyu_platform::win32::media_session::{send_media_key, MediaKey};
 
 use super::{
-    audio::{read_system_audio_peak, set_master_volume, AUDIO_ACTIVE_THRESHOLD},
+    audio::{read_system_audio_peak, set_master_volume},
     audio_fallback::{
         discover_fallback_sessions_with_devices, list_candidates as fallback_candidates,
     },
@@ -33,11 +33,7 @@ pub fn get_state(target: Option<String>) -> Result<MediaState, String> {
 pub fn get_audio_level() -> Result<AudioLevel, String> {
     on_media_thread(|state| {
         let peak = read_system_audio_peak(&mut state.audio)?;
-        Ok(AudioLevel {
-            active: peak > AUDIO_ACTIVE_THRESHOLD,
-            peak,
-            updated_at: current_unix_millis(),
-        })
+        Ok(state.silence_gate.sample(peak, current_unix_millis()))
     })
 }
 

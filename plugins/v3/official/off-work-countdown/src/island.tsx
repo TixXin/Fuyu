@@ -140,7 +140,7 @@ export default function apply(ctx: Context) {
     const locale = useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useOffWork(ctx);
     const { settings, holidays } = state;
-    const at = useNow(settings.showSeconds);
+    const at = useNow(settings.showSeconds, settings.showInBar);
     if (!settings.showInBar) return null;
     const view = evaluateOffWork(at, settings, holidays);
     const clock = formatBarClock(view.remainingMs, settings.showSeconds, locale);
@@ -158,7 +158,7 @@ export default function apply(ctx: Context) {
   function OffWorkBubble() {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useOffWork(ctx);
-    const at = useNow(false);
+    const at = useNow(false, state.settings.offWorkBubble);
     const [dismissed, setDismissed] = useState<string | null>(null);
     const view = evaluateOffWork(at, state.settings, state.holidays);
     if (dismissed === view.todayKey || !bubbleDue(view, state.settings, at)) return null;

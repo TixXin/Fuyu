@@ -11,9 +11,17 @@ export function useAlarm(ctx: Context) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const take = (next: AlarmSnapshot) => setState((prev) => (next.at >= prev.at ? next : prev));
-    const off = ctx.host.on(TOPICS.snapshot, take);
-    ctx.host.call<AlarmSnapshot>(METHODS.snapshot).then(take, (reason: unknown) => setError(errorText(reason)));
+    let pushed = false;
+    const off = ctx.host.on(TOPICS.snapshot, (next: AlarmSnapshot) => {
+      pushed = true;
+      setState(next);
+    });
+    ctx.host.call<AlarmSnapshot>(METHODS.snapshot).then(
+      (next) => {
+        if (!pushed) setState(next);
+      },
+      (reason: unknown) => setError(errorText(reason)),
+    );
     return () => {
       void off();
     };
