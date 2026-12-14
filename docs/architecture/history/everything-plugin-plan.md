@@ -1,7 +1,7 @@
 # 万物皆插件（Everything is a Plugin）三阶段演进计划与 Todo 总表（E122）
 
 > **状态**：Stage 1（8/8，已合入 PR #2033）与 Stage 2（5/5）及 Stage 3 全部任务（`E122.14`–`E122.18`）均已完成（总进度 **18/18**，2026-12-14 核对提交）。  
-> **父任务**：[E122](/docs/tasks/E/E122.md)（GitHub [#2014](https://github.com/TixXin/fuyu/issues/2014)）  
+> **父任务**：[E122](/docs/tasks/0-archive/E/E122.md)（GitHub [#2014](https://github.com/TixXin/fuyu/issues/2014)）  
 > **审查依据**：[万物皆插件代码级穿透审查报告](/docs/research/plugin/everything-plugin-parity-audit.md)（基于 `HEAD` `5c76c3db0`）  
 > **关联路线**：衔接 [E119 新电脑必装路线](/docs/tasks/0-archive/E/E119.md)、[E113.11 后台搬出岛窗口](/docs/tasks/E/E113.11.md) 与 [GPUI 版方案](/docs/architecture/gpui-shell-plan.md)（[E121](/docs/tasks/0-archive/E/E121.md)）。
 
