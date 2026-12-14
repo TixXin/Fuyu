@@ -9,6 +9,7 @@ import { METHODS, TOPICS, normalizeConfig, pushGatewayOf, type BridgeConfig, typ
 import { provideFuyuMobile } from "./mobileService.ts";
 import { bindLocale } from "./locale.ts";
 import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
+import { ensureRoomController, type RoomController } from "./roomState.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
@@ -73,7 +74,18 @@ export function apply(ctx: Context) {
     port: runtime?.port ?? null,
     endpoints: runtime?.endpoints() ?? { lan: [], tailscale: [] },
     relay: runtime?.relay() ?? null,
-    devices: (runtime?.devices() ?? book.devices.map((device) => ({ ...device, link: null }))).map(({ id, name: label, pairedAt, lastSeenAt, link }) => ({ id, name: label, pairedAt, lastSeenAt, link })),
+    devices: (runtime?.devices() ?? book.devices.map((device) => ({ ...device, link: null }))).map(
+      ({ id, name: label, pairedAt, lastSeenAt, link, pairedName, previousName, renamedAt }) => ({
+        id,
+        name: label,
+        pairedAt,
+        lastSeenAt,
+        link,
+        ...(pairedName ? { pairedName } : {}),
+        ...(previousName ? { previousName } : {}),
+        ...(typeof renamedAt === "number" ? { renamedAt } : {}),
+      }),
+    ),
     pairing: pairing && pairing.expiresAt > Date.now() ? pairing : null,
     pairRequest: prompt.view(),
     discovering: runtime?.discovering() ?? false,
@@ -91,10 +103,20 @@ export function apply(ctx: Context) {
     writeBook(ctx.dataDir, book);
   };
 
+  const loadRooms = (): Promise<RoomController> =>
+    ensureRoomController({
+      secrets,
+      book,
+      saveBook: () => writeBook(ctx.dataDir, book),
+      wait: (ms) => ctx.sleep(ms),
+      warn: (message) => console.warn(`[mobile-bridge] ${message}`),
+    });
+
   const clearPairing = () => {
     pairing = null;
     if (stopPairingTimer) void stopPairingTimer();
     stopPairingTimer = null;
+    runtime?.cancelPairing();
   };
 
   async function stop() {
@@ -108,14 +130,14 @@ export function apply(ctx: Context) {
   }
 
   async function start() {
-    const identity = await ensureIdentity(secrets);
+    const [identity, rooms] = await Promise.all([ensureIdentity(secrets), loadRooms()]);
     print = await fingerprint(identity.publicKey);
     const accessCode = (await secrets.get({ name: SECRET_ACCESS_CODE }).catch(() => ({ value: null }))).value;
     hasAccessCode = Boolean(accessCode);
     runtime = await startRuntime({
       identity,
       desktopId: book.desktopId,
-      room: book.room,
+      rooms,
       devices: book.devices,
       config: () => config,
       desktopName,
@@ -183,10 +205,11 @@ export function apply(ctx: Context) {
     await chain;
     if (!runtime) throw Object.assign(new Error("turn the bridge on first"), { code: "NOT_RUNNING" });
     clearPairing();
-    pairing = runtime.pairingCode();
+    pairing = await runtime.pairingCode();
     stopPairingTimer = ctx.setTimeout(() => {
       pairing = null;
       stopPairingTimer = null;
+      runtime?.cancelPairing();
       publish();
     }, PAIRING_TTL_MS);
     publish();
@@ -195,7 +218,6 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.cancelPairing, () => {
     clearPairing();
-    runtime?.gateway.cancelPairing();
     publish();
     return snapshot();
   });
@@ -205,10 +227,18 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.revoke, (params: { id?: unknown }) => {
+  ctx.clients.handle(METHODS.revoke, async (params: { id?: unknown }) => {
+    await chain;
     const id = typeof params?.id === "string" ? params.id : "";
-    if (runtime) runtime.revoke(id);
-    else saveDevices(book.devices.filter((device) => device.id !== id));
+    if (runtime) await runtime.revoke(id);
+    else {
+      const before = book.devices.length;
+      saveDevices(book.devices.filter((device) => device.id !== id));
+      if (book.devices.length !== before) {
+        const rooms = await loadRooms();
+        await rooms.rotate(book.devices.map((device) => device.id));
+      }
+    }
     publish();
     return snapshot();
   });

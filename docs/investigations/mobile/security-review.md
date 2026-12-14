@@ -127,6 +127,7 @@ flowchart LR
 - **建议怎么改**：
   1. 在 [relay.mjs](../../../packages/mobile-relay/src/relay.mjs) `server.on('upgrade', (req, socket, head) => ...)` 第一行以及 `rejectUpgrade`、`upgradeWebSocket` 入口立即挂载幂等兜底监听 `socket.on('error', () => { socket.destroy(); })`。
   2. 在 [ws.mjs](../../../packages/mobile-relay/src/ws.mjs) `_finalize` 中**不要**在 `socket` 彻底 `'close'` 前摘除全部 `'error'` 监听器（保留空回调或等到 `socket` `'close'` 事件后再清理），并补一条单元回归测试覆盖以上三种 `RST` 时序。
+- 已修：fix(mobile-relay,mobile-client): harden socket error lifecycles, scope device cap per room, and proxy push routes，测试：packages/mobile-relay/test/resetAndIsolation.test.mjs
 
 ---
 
@@ -150,6 +151,7 @@ flowchart LR
   ```
 - **建议怎么改**：
   在 [directServer.mjs](../../../packages/mobile-client/src/node/directServer.mjs) `server.on("upgrade", (req, socket, head) => ...)` 顶部与 [wsServer.mjs](../../../packages/mobile-client/src/node/wsServer.mjs) `upgrade` 顶部第一时间绑定 `socket.on("error", () => socket.destroy())`；并将非空 `head` 喂给 `ServerSocket`。
+- 已修：fix(mobile-relay,mobile-client): harden socket error lifecycles, scope device cap per room, and proxy push routes，测试：packages/mobile-client/test/direct-reset.test.mjs
 
 ---
 
@@ -252,6 +254,7 @@ flowchart LR
   ```
 - **建议怎么改**：
   盲中继无法验证跨房间 `deviceId` 的归属，不应让 A 房间的未认证声明消耗 B 房间的配额。应将 `deviceConnections` 键改为 `${join.roomId}\0${join.deviceId}`（房间内原本已有 `maxPeersPerRoom = 4` 与按客户端源 IP 限流 `maxConnectionsPerIp = 24` 兜底）。
+- 已修：fix(mobile-relay,mobile-client): harden socket error lifecycles, scope device cap per room, and proxy push routes，测试：packages/mobile-relay/test/resetAndIsolation.test.mjs、packages/mobile-relay/test/official.test.mjs
 
 ---
 
@@ -284,6 +287,7 @@ flowchart LR
 - **建议怎么改**：
   1. **房间所有权加密绑定（无状态可验）**：让桌面端持有随机 `roomSecret`，`roomId = "room-" + base64url(SHA-256(roomSecret))`；`role: "desktop"` 入房时附带 `roomProof`（如 `HMAC(roomSecret, ts || nonce)` 或公钥签名），中继只需算一次哈希即可确认谁是真房主，任何不持有 `roomSecret` 的手机/旁观者都无法伪造 `role: "desktop"` 或用同 `deviceId` 踢掉真电脑；同时禁止 `role: "mobile"` 替换 `role: "desktop"`。
   2. **解配轮换房间**：当用户移除已配对手机时轮换 `book.room`（先向仍在线的其余合法手机推送新房间或下次直连同步，再切新房）。
+- 已修：fix(mobile-relay,mobile-bridge): add stateless room proofs, ephemeral QR rooms, and parallel room rotation，测试：packages/mobile-relay/test/roomProof.test.mjs、tests/unit/mobile/mobile-room-rotation.test.mjs
 
 ---
 
@@ -318,6 +322,7 @@ flowchart LR
   1. 在 `directServer.mjs` 为每条连接增加 `join` 后 10 秒内必须建立 `verified` 会话的握手截止定时器，超时断开（`4408 handshake timeout`）。
   2. 在 `DesktopGateway.authorize` 中先校验 `known` 公钥匹配或有效 `token` / 允许进入 `askToPair`，通过后再写入 `seenNonces`，并为 `seenNonces` 增加上限（如 `4096` 条超出淘汰最旧项）。
   3. 对局域网免扫码配对请求（`req: 1`）增加按源 IP 的冷却与连续拒绝退避（如被拒 2 次后冷却 5 分钟），且永不因外部未认证请求自动调用 `openSettingsWindow()` 抢焦点。
+- 已修：fix(mobile-client,mobile-bridge): add LAN handshake timeout, auth-first nonce cap, and pair request backoff，测试：packages/mobile-client/test/direct-hardening.test.mjs、packages/mobile-client/test/pair-request.test.mjs、tests/unit/mobile/mobile-pair-hardening.test.mjs
 
 ---
 
@@ -345,6 +350,7 @@ flowchart LR
   ```
 - **建议怎么改**：
   向 `mobile-grants/v1` 同时传递不可变 `deviceId`（或将限流键改为 `deviceId\0plugin_id` 并定期清理过期滑窗桶）；审计日志与岛通知同时记录显示名与设备短指纹（或固定配对时在桌面确认过的备注名，不随每次静默握手无提示覆盖审计身份）。
+- 已修（TypeScript 侧；Rust / `mobileGrantsHost` 侧由 B 组处理）：fix(mobile-bridge,mobile-client): pass deviceId to grants, preserve rename history, mask push previews, and bind session link，测试：tests/unit/mobile/mobile-bridge-hardening.test.mjs
 
 已修（Rust 部分）：fix(plugins): key mobile surface rate limits and audit entries by optional deviceId，测试：src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/mobile_surface_tests.rs、src/desktop/tauri/src/plugin_kernel/tests.rs
 
@@ -365,6 +371,7 @@ flowchart LR
 - **建议怎么改**：
   1. 在 [pushText.ts](../../../plugins/v3/official/mobile-bridge/src/pushText.ts) 中对推送摘要 `body` 增加常见 Token / Bearer / `sk-*` / URL 凭据段的掩码脱敏（App 解锁后在 `ApprovalCard` 内仍看完整原文，不影响「看全才能批」）。
   2. 在 Android [Notices.kt](../../../src/mobile/modules/fuyu-push/android/src/main/java/expo/modules/fuyupush/Notices.kt) 中设置 `.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)` 并附带通用 `publicVersion`（如「浮屿有一条新进展，解锁查看」）。
+- 已修（TypeScript 推送摘要脱敏侧；Android `VISIBILITY_PRIVATE` 侧由 B 组处理）：fix(mobile-bridge,mobile-client): pass deviceId to grants, preserve rename history, mask push previews, and bind session link，测试：tests/unit/mobile/mobile-bridge-hardening.test.mjs
 
 已修（安卓锁屏保护与 iOS 说明）：fix(mobile): hide decrypted Android push content on lock screen and document iOS preview setting，测试：tests/unit/mobile/mobile-android-hardening.test.mjs、tests/unit/mobile/mobile-i18n.test.mjs
 
@@ -383,6 +390,7 @@ flowchart LR
   推断：直接对比 [Caddyfile](../../../packages/mobile-relay/Caddyfile) 第 11 行与 [Caddyfile.official](../../../packages/mobile-relay/Caddyfile.official) 第 32–40 行即可确认路由缺失。
 - **建议怎么改**：
   在 [Caddyfile](../../../packages/mobile-relay/Caddyfile) 与 [README.md](../../../packages/mobile-relay/README.md) 中同步补齐 `/v1/push/grant`、`/v1/push/revoke` 及 `max_size 16KB`。
+- 已修：fix(mobile-relay,mobile-client): harden socket error lifecycles, scope device cap per room, and proxy push routes，测试：packages/mobile-relay/test/resetAndIsolation.test.mjs
 
 ---
 
@@ -405,6 +413,7 @@ flowchart LR
   ```
 - **建议怎么改**：
   在 [surfaces.ts](../../../plugins/v3/official/mobile-bridge/src/surfaces.ts) 第 309 行改为 `(params, { deviceId, session }) => this.call(params, deviceId, session?.link?.kind ?? null)`，直接以当前 RPC 会话的实际承载链路为准。
+- 已修：fix(mobile-bridge,mobile-client): pass deviceId to grants, preserve rename history, mask push previews, and bind session link，测试：tests/unit/mobile/mobile-bridge-hardening.test.mjs
 
 ---
 

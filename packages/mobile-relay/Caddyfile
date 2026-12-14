@@ -8,8 +8,18 @@
 		-Server
 	}
 
-	@relay path /ws /healthz /v1/wake
-	handle @relay {
+	@ws path /ws
+	handle @ws {
+		reverse_proxy relay:8787 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	@api path /healthz /v1/wake /v1/push/grant /v1/push/revoke
+	handle @api {
+		request_body {
+			max_size 16KB
+		}
 		reverse_proxy relay:8787 {
 			header_up X-Forwarded-For {remote_host}
 		}

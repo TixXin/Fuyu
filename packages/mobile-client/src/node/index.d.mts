@@ -3,7 +3,7 @@ import type { DesktopGateway, LinkKind } from "../index.mjs";
 export declare function isTailscaleAddress(address: string): boolean;
 export declare function linkKind(remote: string | undefined): LinkKind;
 export declare function localEndpoints(port: number, interfaces?: Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>): { lan: string[]; tailscale: string[] };
-export declare function startDirectServer(options: { gateway: DesktopGateway; desktopId: string; host?: string; port?: number; maxFrameBytes?: number }): {
+export declare function startDirectServer(options: { gateway: DesktopGateway; desktopId: string; host?: string; port?: number; maxFrameBytes?: number; joinTimeoutMs?: number; handshakeTimeoutMs?: number }): {
   ready: Promise<number>;
   connections(): number;
   close(): Promise<void>;
@@ -14,7 +14,8 @@ export declare class ServerSocket {
   sendText(text: string): boolean;
   close(code?: number, reason?: string): void;
 }
-export declare function upgrade(req: unknown, socket: unknown, options?: { maxFrameBytes?: number }): ServerSocket | null;
+export declare function guardSocket(socket: unknown): void;
+export declare function upgrade(req: unknown, socket: unknown, headOrOptions?: Uint8Array | { maxFrameBytes?: number }, options?: { maxFrameBytes?: number }): ServerSocket | null;
 
 type Interfaces = Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>;
 export declare function lanAddresses(interfaces?: Interfaces): string[];

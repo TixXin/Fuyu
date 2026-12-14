@@ -53,6 +53,9 @@ export interface DeviceView {
   pairedAt: number;
   lastSeenAt: number;
   link: LinkKind | null;
+  pairedName?: string;
+  previousName?: string;
+  renamedAt?: number;
 }
 
 export interface RelayView {

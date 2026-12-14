@@ -8,7 +8,7 @@ import { ViewSurfaces, type CommandsClient, type ViewSlot } from "./viewSurface.
 
 type Params = Record<string, unknown>;
 type Title = { "zh-CN"?: string; en?: string } | null;
-type CallSite = { plugin: string; device: string; level: MobileSurfaceLevel; method: string };
+type CallSite = { plugin: string; device: string; deviceId?: string; level: MobileSurfaceLevel; method: string };
 
 export interface GrantsClient {
   surfaces(): Promise<{ plugins: MobileDeclaredPlugin[] }>;
@@ -176,8 +176,15 @@ export class SurfaceHub {
     return { surfaces: [...builtins, ...externals, ...views] };
   }
 
-  private deviceName(deviceId: string): string {
-    return this.gateway?.listDevices().find((device) => device.id === deviceId)?.name ?? deviceId;
+  private deviceIdentity(deviceId: string): { name: string; grantDevice: string } {
+    const found = this.gateway?.listDevices().find((device) => device.id === deviceId);
+    const name = found?.name ?? deviceId;
+    const former = found?.pairedName && found.pairedName !== name
+      ? found.pairedName
+      : found?.previousName && found.previousName !== name
+        ? found.previousName
+        : null;
+    return { name, grantDevice: former ? `${name} (${former})` : name };
   }
 
   private linkOf(deviceId: string): string | null {
@@ -217,7 +224,7 @@ export class SurfaceHub {
     return { level: offered.level, bucket: "discrete", run: (params) => this.views.run(slot, method, params) };
   }
 
-  async call(params: Params, deviceId: string): Promise<unknown> {
+  async call(params: Params, deviceId: string, link?: string | null): Promise<unknown> {
     const { plugin, surface } = this.target(params);
     const method = text(params, "method", 32) as string;
     if (!NAME.test(method)) throw surfaceError("BAD_PARAMS", "method must be a name like getQuotes");
@@ -228,10 +235,11 @@ export class SurfaceHub {
     const entry = view ? this.viewEntry(view, method) : builtin && Object.hasOwn(builtin.methods, method) ? builtin.methods[method] : null;
     if (builtin || view ? !entry : !external?.declared.methods.includes(method)) throw surfaceError("NOT_DECLARED", `${plugin} does not offer ${method} on ${surface}`);
     const level = entry?.level ?? (external as External).declared.level;
-    const site: CallSite = { plugin, device: this.deviceName(deviceId), level, method };
+    const { name, grantDevice } = this.deviceIdentity(deviceId);
+    const site: CallSite = { plugin, device: grantDevice, deviceId, level, method };
     const inner = params.params ?? {};
     const own = inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Params) : {};
-    const caller: SurfaceCaller = { deviceId, link: this.linkOf(deviceId), name: site.device };
+    const caller: SurfaceCaller = { deviceId, link: link === undefined ? this.linkOf(deviceId) : link, name };
     if (entry?.stream) {
       if (!this.allowed(plugin)[level]) throw surfaceError("NOT_GRANTED", `${plugin} has no ${level} grant`);
       return await entry.run(own, caller);
@@ -241,7 +249,7 @@ export class SurfaceHub {
     try {
       if (entry) return await entry.run(own, caller);
       if (!this.dispatch) throw surfaceError("UNAVAILABLE", "plugins cannot answer the phone yet");
-      return await this.dispatch(plugin, { surface, method, level, params: inner, device: site.device });
+      return await this.dispatch(plugin, { surface, method, level, params: inner, device: name });
     } catch (error) {
       outcome = "failed";
       throw error;
@@ -253,7 +261,7 @@ export class SurfaceHub {
   async subscribe(params: Params, deviceId: string): Promise<{ watching: boolean }> {
     const { plugin, surface } = this.target(params);
     if (!this.builtins.has(keyOf(plugin, surface)) && !this.externals.has(keyOf(plugin, surface))) throw surfaceError("UNKNOWN_SURFACE", `no surface ${surface} from ${plugin}`);
-    await this.authorize({ plugin, device: this.deviceName(deviceId), level: "read", method: "subscribe" });
+    await this.authorize({ plugin, device: this.deviceIdentity(deviceId).grantDevice, deviceId, level: "read", method: "subscribe" });
     const key = keyOf(plugin, surface);
     const devices = this.watching.get(key) ?? new Set<string>();
     devices.add(deviceId);
@@ -290,7 +298,13 @@ export class SurfaceHub {
   async audit(): Promise<{ entries: unknown[] }> {
     if (!this.grants) throw surfaceError("UNAVAILABLE", "the grant table is not available");
     const { entries } = await this.grants.audit();
-    return { entries: entries.map(({ at, device, pluginId, level, method, outcome }) => ({ at, device, plugin: pluginId, level, method, outcome })) };
+    return {
+      entries: entries.map((entry) => {
+        const { at, device, pluginId, level, method, outcome } = entry;
+        const deviceId = (entry as { deviceId?: unknown }).deviceId;
+        return { at, device, ...(typeof deviceId === "string" && deviceId ? { deviceId } : {}), plugin: pluginId, level, method, outcome };
+      }),
+    };
   }
 
   async revoke(params: Params): Promise<{ allowed: Record<MobileSurfaceLevel, boolean> }> {
@@ -306,7 +320,7 @@ export class SurfaceHub {
   handlers(): Record<string, Handler> {
     return {
       "surfaces.list": () => this.list(),
-      "surfaces.call": (params, { deviceId }) => this.call(params, deviceId),
+      "surfaces.call": (params, { deviceId, session }) => this.call(params, deviceId, session?.link?.kind ?? null),
       "surfaces.subscribe": (params, { deviceId }) => this.subscribe(params, deviceId),
       "surfaces.unsubscribe": (params, { deviceId }) => this.unsubscribe(params, deviceId),
       "surfaces.audit": () => this.audit(),

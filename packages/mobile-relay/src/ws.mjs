@@ -3,6 +3,16 @@ import { EventEmitter } from 'node:events';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_CONTROL_PAYLOAD = 125;
+const SOCKET_GUARDED = Symbol('fuyu.socket.guarded');
+
+export function guardSocket(socket) {
+  if (socket && !socket[SOCKET_GUARDED]) {
+    socket[SOCKET_GUARDED] = true;
+    socket.on('error', () => {
+      if (!socket.destroyed) socket.destroy();
+    });
+  }
+}
 
 export const OPCODE = Object.freeze({
   CONTINUATION: 0x0,
@@ -80,6 +90,7 @@ export function buildClosePayload(code = 1000, reason = '') {
 }
 
 export function rejectUpgrade(socket, statusCode, statusText, body = '') {
+  guardSocket(socket);
   const payload = body ? `${body}\n` : `${statusText}\n`;
   const response = [
     `HTTP/1.1 ${statusCode} ${statusText}`,
@@ -89,14 +100,13 @@ export function rejectUpgrade(socket, statusCode, statusText, body = '') {
     '',
     payload,
   ].join('\r\n');
-  if (!socket.destroyed) {
-    socket.end(response);
-  }
+  if (!socket.destroyed && socket.writable) socket.end(response);
 }
 
 export class WsConnection extends EventEmitter {
   constructor(socket, options = {}) {
     super();
+    guardSocket(socket);
     this.socket = socket;
     this.maxFrameBytes = options.maxFrameBytes ?? 262_144;
     this.requireMasked = options.requireMasked !== false;
@@ -169,16 +179,12 @@ export class WsConnection extends EventEmitter {
   }
 
   _sendFrame(opcode, payload) {
-    if (this.readyState !== 'OPEN' || this.socket.destroyed || !this.socket.writable) {
-      return false;
-    }
+    if (this.readyState !== 'OPEN' || this.socket.destroyed || !this.socket.writable) return false;
     return this.socket.write(encodeFrame(opcode, payload));
   }
 
   _handleData(chunk) {
-    if (this.closed) {
-      return;
-    }
+    if (this.closed) return;
     this._buffer = this._buffer.length === 0 ? chunk : Buffer.concat([this._buffer, chunk]);
     while (this._buffer.length >= 2 && !this.closed && this.readyState === 'OPEN') {
       const first = this._buffer[0];
@@ -200,15 +206,11 @@ export class WsConnection extends EventEmitter {
       }
 
       if (payloadLen === 126) {
-        if (this._buffer.length < 4) {
-          return;
-        }
+        if (this._buffer.length < 4) return;
         payloadLen = this._buffer.readUInt16BE(2);
         offset = 4;
       } else if (payloadLen === 127) {
-        if (this._buffer.length < 10) {
-          return;
-        }
+        if (this._buffer.length < 10) return;
         const bigLen = this._buffer.readBigUInt64BE(2);
         if (bigLen > BigInt(this.maxFrameBytes)) {
           this._fail(1009, 'frame exceeds limit');
@@ -230,9 +232,7 @@ export class WsConnection extends EventEmitter {
 
       const headerSize = offset + (masked ? 4 : 0);
       const totalSize = headerSize + payloadLen;
-      if (this._buffer.length < totalSize) {
-        return;
-      }
+      if (this._buffer.length < totalSize) return;
 
       let payload;
       if (masked) {
@@ -344,9 +344,7 @@ export class WsConnection extends EventEmitter {
   }
 
   _finalize(code, reason) {
-    if (this.closed) {
-      return;
-    }
+    if (this.closed) return;
     this.closed = true;
     this.readyState = 'CLOSED';
     this._buffer = Buffer.alloc(0);
@@ -360,6 +358,7 @@ export class WsConnection extends EventEmitter {
 }
 
 export function upgradeWebSocket(req, socket, head, options = {}) {
+  guardSocket(socket);
   const upgradeHeader = String(req.headers.upgrade ?? '').toLowerCase();
   const connectionHeader = String(req.headers.connection ?? '').toLowerCase();
   const version = String(req.headers['sec-websocket-version'] ?? '');
@@ -387,9 +386,14 @@ export function upgradeWebSocket(req, socket, head, options = {}) {
     '',
   ].join('\r\n');
 
-  socket.setNoDelay(true);
-  socket.write(response);
+  if (!socket.destroyed && socket.writable) {
+    socket.setNoDelay(true);
+    socket.write(response);
+  }
   const ws = new WsConnection(socket, options);
-  ws.feed(head);
+  if (head && head.length > 0) {
+    const queued = Buffer.from(head);
+    queueMicrotask(() => ws.feed(queued));
+  }
   return ws;
 }

@@ -34,7 +34,7 @@ export interface NotifierOptions {
   gateway(): DesktopGateway | null;
   identity: Identity;
   desktopId: string;
-  room: string;
+  room: string | (() => string);
   desktopName(): string;
   config(): BridgeConfig;
   accessCode(): string | null;
@@ -258,7 +258,8 @@ export function createPushNotifier(options: NotifierOptions) {
     if (!gateway || !device) throw failure("NOT_PAIRED", "this phone is not paired");
     const salt = randomBytes(16);
     const key = await deriveWakeKey(options.identity.keys.privateKey, device.publicKey, salt);
-    const result = await clientFor(gatewayUrl).grant({ platform: params.platform, token: params.token, environment: params.environment, language: params.language, wakeKey: key, room: await pushRoomTag(options.room) });
+    const activeRoom = typeof options.room === "function" ? options.room() : options.room;
+    const result = await clientFor(gatewayUrl).grant({ platform: params.platform, token: params.token, environment: params.environment, language: params.language, wakeKey: key, room: await pushRoomTag(activeRoom) });
     if (!result.ok || !result.grant || !result.expiresAt) {
       throw failure(result.retryable ? "GATEWAY_UNAVAILABLE" : "GATEWAY_REJECTED", `push gateway answered ${result.status}${result.code ? ` ${result.code}` : ""}`);
     }

@@ -4,6 +4,7 @@ import { loadConfig, OFFICIAL_DEFAULTS } from '../src/config.mjs';
 import { canonicalIp, resolveClientIp } from '../src/http.mjs';
 import { CLOSE_CODE } from '../src/protocol.mjs';
 import { createRelayServer } from '../src/relay.mjs';
+import { createNodeRoomCredentials } from '../src/roomProof.mjs';
 import { connectRelayClient } from './wsClient.mjs';
 
 const OFFICIAL_ENV = { FUYU_RELAY_MODE: 'official' };
@@ -14,12 +15,26 @@ async function start(config = {}, env = OFFICIAL_ENV) {
   return { relay, port };
 }
 
-async function join(port, roomId, deviceId, role = 'mobile', headers = {}) {
+const ROOMS = new Map();
+
+function provedRoom(key) {
+  let creds = ROOMS.get(key);
+  if (!creds) {
+    creds = createNodeRoomCredentials();
+    ROOMS.set(key, creds);
+  }
+  return creds;
+}
+
+async function join(port, roomKey, deviceId, role = 'mobile', headers = {}, extra = {}) {
   const client = await connectRelayClient(port, '/ws', headers);
   if (client.statusCode !== 101) {
     return client;
   }
-  client.sendJson({ type: 'join', roomId, deviceId, role });
+  const creds = roomKey.startsWith('r2-') ? null : provedRoom(roomKey);
+  const roomId = creds ? creds.roomId : roomKey;
+  const roomProof = role === 'desktop' && creds && !('roomProof' in extra) ? creds.signProof(deviceId) : undefined;
+  client.sendJson({ type: 'join', roomId, deviceId, role, ...(roomProof ? { roomProof } : {}), ...extra });
   client.first = await client.nextMessage();
   return client;
 }
@@ -141,24 +156,49 @@ test('a self-hosted relay with a connection cap still answers with a plain HTTP 
   }
 });
 
-test('one device cannot hold more connections than its cap, and gets them back when it leaves', async () => {
-  const { relay, port } = await start({ maxConnectionsPerDevice: 2 });
+test('one device cannot hold more connections than its cap in a room, cross-room claims stay isolated, and slots return on leave', async () => {
+  let unblockAuth;
+  const authGate = new Promise((resolve) => {
+    unblockAuth = resolve;
+  });
+  const relay = createRelayServer({
+    env: OFFICIAL_ENV,
+    config: { port: 0, host: '127.0.0.1', metricsPort: 0, maxConnectionsPerDevice: 2 },
+    verifyAuth: async () => {
+      await authGate;
+      return { allowed: true, tier: 'official', limits: {} };
+    },
+  });
+  const { port } = await relay.listen();
   const clients = [];
   try {
-    const a = await join(port, 'room_dev_cap_0001', 'dev_phone_cap_01');
-    const b = await join(port, 'room_dev_cap_0002', 'dev_phone_cap_01');
-    const c = await join(port, 'room_dev_cap_0003', 'dev_phone_cap_01');
-    clients.push(a, b, c);
-    assert.equal(a.first.body.type, 'joined');
-    assert.equal(b.first.body.type, 'joined');
-    assert.equal(c.first.body.code, 'DEVICE_LIMIT');
-    assert.equal(relay.getStats().rooms, 2);
+    const a = await connectRelayClient(port);
+    const b = await connectRelayClient(port);
+    const otherRoom = await connectRelayClient(port);
+    const c = await connectRelayClient(port);
+    clients.push(a, b, otherRoom, c);
+
+    a.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    b.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    otherRoom.sendJson({ type: 'join', roomId: 'room_dev_cap_0002', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    c.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    const rejected = await c.nextMessage();
+    assert.equal(rejected.body.code, 'DEVICE_LIMIT');
+
+    unblockAuth();
+    assert.equal((await otherRoom.nextMessage()).body.type, 'joined');
+    b.destroy();
     a.destroy();
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const d = await join(port, 'room_dev_cap_0003', 'dev_phone_cap_01');
+
+    const d = await connectRelayClient(port);
     clients.push(d);
-    assert.equal(d.first.body.type, 'joined');
+    d.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    assert.equal((await d.nextMessage()).body.type, 'joined');
   } finally {
+    unblockAuth?.();
     clients.forEach((client) => client.destroy?.());
     await relay.close();
   }
@@ -167,14 +207,17 @@ test('one device cannot hold more connections than its cap, and gets them back w
 test('an official room holds a computer and three phones and turns the fifth device away', async () => {
   const { relay, port } = await start();
   const clients = [];
+  const fullRoom = createNodeRoomCredentials();
   try {
-    clients.push(await join(port, 'room_full_0001', 'dev_full_desk_1', 'desktop'));
+    const desk = await join(port, fullRoom.roomId, 'dev_full_desk_1', 'desktop', {}, { roomProof: fullRoom.signProof('dev_full_desk_1') });
+    clients.push(desk);
+    assert.equal(desk.first.body.type, 'joined');
     for (let index = 1; index <= 3; index += 1) {
-      const phone = await join(port, 'room_full_0001', `dev_full_phone_${index}`);
+      const phone = await join(port, fullRoom.roomId, `dev_full_phone_${index}`);
       clients.push(phone);
       assert.equal(phone.first.body.type, 'joined');
     }
-    const fifth = await join(port, 'room_full_0001', 'dev_full_phone_9');
+    const fifth = await join(port, fullRoom.roomId, 'dev_full_phone_9');
     clients.push(fifth);
     assert.equal(fifth.first.body.code, 'ROOM_FULL');
   } finally {
@@ -236,7 +279,7 @@ test('the metrics endpoint answers on its own port and carries no room, device, 
       assert.ok(text.includes(name), name);
     }
     const json = await (await fetch(`http://127.0.0.1:${metricsAddr.port}/metrics.json`)).text();
-    for (const secret of ['room_secret_name_01', 'dev_secret_name_01', '203.0.113.77', '127.0.0.1']) {
+    for (const secret of [provedRoom('room_secret_name_01').roomId, 'room_secret_name_01', 'dev_secret_name_01', '203.0.113.77', '127.0.0.1']) {
       assert.equal(text.includes(secret) || json.includes(secret), false, secret);
     }
     assert.equal((await fetch(`http://127.0.0.1:${metricsAddr.port}/ws`)).status, 404);

@@ -1,8 +1,9 @@
 import { createServer } from "node:http";
-import { upgrade } from "./wsServer.mjs";
+import { guardSocket, upgrade } from "./wsServer.mjs";
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const JOIN_TIMEOUT_MS = 10_000;
+const HANDSHAKE_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 const MAX_CONNECTIONS = 16;
 
@@ -13,6 +14,10 @@ function parse(text) {
   } catch {
     return null;
   }
+}
+
+function canonicalSource(address) {
+  return String(address ?? "").trim().replace(/^::ffff:/i, "").split("%")[0].toLowerCase();
 }
 
 export function linkKind(remote) {
@@ -27,32 +32,55 @@ export function isTailscaleAddress(address) {
   return /^fd7a:115c:a1e0:/i.test(String(address));
 }
 
-export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port = 0, maxFrameBytes = 262_144, schedule = setInterval, cancel = clearInterval }) {
+export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port = 0, maxFrameBytes = 262_144, joinTimeoutMs = JOIN_TIMEOUT_MS, handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS, schedule = setInterval, cancel = clearInterval }) {
   const sockets = new Set();
   let nextId = 1;
   const server = createServer((req, res) => {
+    if (res.destroyed || res.writableEnded) return;
     res.writeHead(req.url === "/healthz" ? 200 : 404, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(req.url === "/healthz" ? JSON.stringify({ ok: true, service: "fuyu-mobile-bridge" }) : "{}");
   });
 
-  server.on("upgrade", (req, socket) => {
+  server.on("connection", guardSocket);
+  server.on("clientError", (_err, socket) => {
+    guardSocket(socket);
+    if (!socket.destroyed) socket.destroy();
+  });
+
+  server.on("upgrade", (req, socket, head) => {
+    guardSocket(socket);
     const url = new URL(req.url ?? "/", "http://local");
     if (url.pathname !== "/ws" || url.search || sockets.size >= MAX_CONNECTIONS) {
-      socket.end(`HTTP/1.1 ${sockets.size >= MAX_CONNECTIONS ? "503 Service Unavailable" : "404 Not Found"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      if (!socket.destroyed && socket.writable) {
+        socket.end(`HTTP/1.1 ${sockets.size >= MAX_CONNECTIONS ? "503 Service Unavailable" : "404 Not Found"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      }
       return;
     }
-    const ws = upgrade(req, socket, { maxFrameBytes });
+    const ws = upgrade(req, socket, head, { maxFrameBytes });
     if (!ws) return;
     sockets.add(ws);
     const link = {
       id: `direct-${nextId++}`,
       kind: linkKind(req.socket.remoteAddress),
+      source: canonicalSource(req.socket.remoteAddress),
       shared: false,
       send: (envelope) => ws.sendText(JSON.stringify(envelope)),
       close: (code, reason) => ws.close(code, reason),
     };
     let attached = null;
-    const joinTimer = setTimeout(() => ws.close(4408, "join timeout"), JOIN_TIMEOUT_MS);
+    let handshakeTimer = null;
+    const armHandshakeTimer = () => {
+      clearTimeout(handshakeTimer);
+      handshakeTimer = setTimeout(() => {
+        if (typeof gateway.isLinkVerified === "function" ? gateway.isLinkVerified(link) : true) return;
+        if (gateway.isAwaitingPair?.(link)) {
+          armHandshakeTimer();
+          return;
+        }
+        ws.close(4408, "handshake timeout");
+      }, handshakeTimeoutMs);
+    };
+    const joinTimer = setTimeout(() => ws.close(4408, "join timeout"), joinTimeoutMs);
     ws.on("text", (text) => {
       const message = parse(text);
       if (!message) return ws.close(4400, "bad json");
@@ -62,6 +90,7 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
         }
         clearTimeout(joinTimer);
         attached = gateway.attach(link);
+        armHandshakeTimer();
         ws.sendText(JSON.stringify({ type: "joined", deviceId: message.deviceId, role: "mobile", peers: [{ deviceId: desktopId, role: "desktop" }] }));
         return undefined;
       }
@@ -71,6 +100,7 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
     });
     ws.on("close", () => {
       clearTimeout(joinTimer);
+      clearTimeout(handshakeTimer);
       sockets.delete(ws);
       try {
         attached?.detach();

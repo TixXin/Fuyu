@@ -11,7 +11,7 @@
 1. 在「设置 → 插件 → 手机远控」打开「开启手机远控」。
 2. 点「生成配对二维码」，用浮屿手机 App 扫。二维码 5 分钟内有效，只能用一次，用过或过期就作废。
    同一 Wi‑Fi 下也可以不扫码：手机打开浮屿会自己找到这台电脑，点「连接」后岛上弹出确认，两边的 6 位核对码一样就点「允许」。
-3. 配好的手机列在「已配对的设备」里，能看到它现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开；在手机上点「取消配对」也会同步从这里移除并作废推送登记。
+3. 配好的手机列在「已配对的设备」里，能看到固定短编号、配对原名（改名后仍保留）以及现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开，电脑也会平滑切换到新的中继通道并自动同步给其余已配对手机；在手机上点「取消配对」也会同步从这里移除并作废推送登记。
 
 手机会按 **局域网 → Tailscale → 中继** 的顺序同时去连：局域网和 Tailscale 各等 1.5 秒，连不上就用中继，谁先通用谁。
 
@@ -54,7 +54,7 @@
 
 App 被系统关掉、或者在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，三类提醒可以在手机上分别关。手机开着 App 时不发；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
 
-提醒的标题和正文用配对时的密钥加密，网关、苹果和谷歌只看得到固定文案「电脑上有事等你处理」；会话名、命令、路径和电脑名都在密文里。电脑只存网关发的凭据，不存手机的推送令牌；取消配对时登记一起删掉，网关上的凭据也作废。协议见 `docs/architecture/plugins/mobile-push.md`。
+提醒的标题和正文用配对时的密钥加密，且摘要里的常见密钥、令牌、`Authorization` 头和网址凭据会先打码成 `[REDACTED]`（打开手机 App 看全文不受影响）；网关、苹果和谷歌只看得到固定文案「电脑上有事等你处理」；会话名、命令、路径和电脑名都在密文里。电脑只存网关发的凭据，不存手机的推送令牌；取消配对时登记一起删掉，网关上的凭据也作废。协议见 `docs/architecture/plugins/mobile-push.md`。
 
 ## 安全
 
@@ -85,7 +85,7 @@ Pair a phone with a QR code to read and answer the AI sessions on this computer,
 1. Turn on **Turn on phone remote** in Settings → Plugins → Phone remote.
 2. Click **Show pairing code** and scan it with the Fuyu phone app. The code works once, for 5 minutes.
    On the same Wi-Fi you can skip the code: the phone app finds this computer by itself; tap **Connect**, then on the island click **Allow** if both sides show the same 6-digit check code.
-3. Paired phones are listed under **Paired devices** with the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once; unpairing from the phone also removes it here and revokes its push registration.
+3. Paired phones are listed under **Paired devices** with their fixed short ID, original paired name when renamed, and the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once and smoothly rotates the relay channel while syncing remaining paired phones; unpairing from the phone also removes it here and revokes its push registration.
 
 The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.5 s for each direct link, and falls back to the relay.
 
@@ -128,7 +128,7 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 
 When the app has been closed by the system or is in the background, approvals, finished turns and errors on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the three kinds can be turned off on the phone. Nothing is sent while the app is open; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
 
-Titles and bodies are encrypted with the pairing keys, so the gateway, Apple and Google only see the fixed text "Something on your computer needs you"; session names, commands, paths and the computer's name stay inside the ciphertext. The computer keeps the gateway's grant, not the phone's push token; unpairing deletes the registration and voids the grant at the gateway. The protocol is in `docs/architecture/plugins/mobile-push.md`.
+Titles and bodies are encrypted with the pairing keys, with common API keys, tokens, `Authorization` headers and URL credentials in the preview masked as `[REDACTED]` (full text inside the app is unaffected); the gateway, Apple and Google only see the fixed text "Something on your computer needs you", while session names, commands, paths and the computer's name stay inside the ciphertext. The computer keeps the gateway's grant, not the phone's push token; unpairing deletes the registration and voids the grant at the gateway. The protocol is in `docs/architecture/plugins/mobile-push.md`.
 
 ## Security
 

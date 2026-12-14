@@ -1,5 +1,5 @@
 import type { Locale } from "./locale.ts";
-import type { LinkKind } from "./model.ts";
+import type { LinkKind, RelayView } from "./model.ts";
 
 export interface Copy {
   bridgeTitle: string;
@@ -24,6 +24,7 @@ export interface Copy {
   accessCodeSave: string;
   accessCodeClear: string;
   relayState: Record<string, string>;
+  relayClock: string;
   addresses: string;
   noAddresses: string;
   pairTitle: string;
@@ -40,6 +41,7 @@ export interface Copy {
   revoke: string;
   links: Record<LinkKind | "offline", string>;
   lastSeen: (when: string) => string;
+  deviceRenamed: (former: string, previous?: string) => string;
   safetyTitle: string;
   allowControl: string;
   allowControlHint: string;
@@ -93,6 +95,7 @@ const ZH: Copy = {
   accessCodeSave: "保存",
   accessCodeClear: "清除",
   relayState: { connecting: "正在连接中继…", online: "中继已连上", offline: "中继断开，正在重连", error: "中继拒绝连接", stopped: "中继已停止" },
+  relayClock: "电脑时间不准：和中继服务器差了 5 分钟以上，所以连不上。请在系统设置里打开自动校准时间。",
   addresses: "手机会按顺序尝试",
   noAddresses: "暂时没找到局域网地址",
   pairTitle: "配对手机",
@@ -109,6 +112,7 @@ const ZH: Copy = {
   revoke: "吊销",
   links: { lan: "局域网", tailscale: "Tailscale", relay: "中继", offline: "离线" },
   lastSeen: (when) => `最近活跃 ${when}`,
+  deviceRenamed: (former, previous) => (previous && previous !== former ? `配对时叫「${former}」，曾改名「${previous}」` : `配对时叫「${former}」`),
   safetyTitle: "权限",
   allowControl: "允许远程控制桌面",
   allowControlHint: "默认关。打开后手机才能在需要时把窗口切到前台代为输入；不打开时只能静默发送到终端。",
@@ -162,6 +166,7 @@ const EN: Copy = {
   accessCodeSave: "Save",
   accessCodeClear: "Clear",
   relayState: { connecting: "Connecting to the relay…", online: "Relay connected", offline: "Relay lost, reconnecting", error: "The relay refused the connection", stopped: "Relay stopped" },
+  relayClock: "This computer's clock is more than 5 minutes off from the relay, so it was refused. Turn on automatic time in system settings.",
   addresses: "The phone tries, in order",
   noAddresses: "No LAN address found yet",
   pairTitle: "Pair a phone",
@@ -178,6 +183,7 @@ const EN: Copy = {
   revoke: "Revoke",
   links: { lan: "LAN", tailscale: "Tailscale", relay: "Relay", offline: "Offline" },
   lastSeen: (when) => `Last seen ${when}`,
+  deviceRenamed: (former, previous) => (previous && previous !== former ? `Paired as "${former}", was "${previous}"` : `Paired as "${former}"`),
   safetyTitle: "Permissions",
   allowControl: "Allow remote control of the desktop",
   allowControlHint: "Off by default. When on, the phone may bring a window to the front to type for you; when off it can only send silently to terminals.",
@@ -203,3 +209,13 @@ const EN: Copy = {
 };
 
 export const TEXT: Record<Locale, Copy> = { "zh-CN": ZH, en: EN };
+
+const clockRefused = (relay: RelayView) => relay.error === "ROOM_PROOF_CLOCK" && relay.state !== "online" && relay.state !== "stopped";
+
+export function relayNeedsAttention(relay: RelayView): boolean {
+  return relay.state === "error" || clockRefused(relay);
+}
+
+export function relayLine(copy: Copy, relay: RelayView): string {
+  return clockRefused(relay) ? copy.relayClock : copy.relayState[relay.state];
+}

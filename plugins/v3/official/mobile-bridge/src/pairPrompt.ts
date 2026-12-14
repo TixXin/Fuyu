@@ -90,7 +90,7 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
         ],
       });
     } catch {
-      quietly(() => ctx.settings.open());
+      return;
     }
   };
 

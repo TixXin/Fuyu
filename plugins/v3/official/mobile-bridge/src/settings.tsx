@@ -4,7 +4,7 @@ import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { hostedAvailable } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
 import { DEFAULT_CONFIG, METHODS, TOPICS, type BridgeConfig, type BridgeState, type DeviceView } from "./model.ts";
 import { encodeQr, qrPath } from "./qr.ts";
-import { TEXT, type Copy } from "./text.ts";
+import { relayLine, relayNeedsAttention, TEXT, type Copy } from "./text.ts";
 import "./styles.css";
 
 const INITIAL: BridgeState = {
@@ -107,12 +107,26 @@ function when(ms: number, locale: string): string {
   }
 }
 
+function shortDeviceTag(id: string): string {
+  const clean = id.replace(/[^A-Za-z0-9]/g, "");
+  return (clean.slice(-6) || id.slice(-6)).toUpperCase();
+}
+
 function DeviceRow({ device, copy, locale, onRevoke }: { device: DeviceView; copy: Copy; locale: string; onRevoke: () => void }) {
   const link = device.link ?? "offline";
+  const former = device.pairedName && device.pairedName !== device.name
+    ? device.pairedName
+    : device.previousName && device.previousName !== device.name
+      ? device.previousName
+      : null;
+  const previous = device.previousName && device.previousName !== device.name ? device.previousName : undefined;
   return (
     <li className="fuyu-mobile-bridge__device">
       <div className="fuyu-mobile-bridge__device-main">
-        <span className="fuyu-mobile-bridge__device-name" title={device.name}>{device.name}</span>
+        <span className="fuyu-mobile-bridge__device-name" title={`${device.name} (#${shortDeviceTag(device.id)})`}>
+          {device.name} <code className="fuyu-mobile-bridge__code">#{shortDeviceTag(device.id)}</code>
+        </span>
+        {former && <span className="fuyu-mobile-bridge__hint">{copy.deviceRenamed(former, previous)}</span>}
         <span className="fuyu-mobile-bridge__hint">{copy.lastSeen(when(device.lastSeenAt, locale))}</span>
       </div>
       <span className={device.link ? "fuyu-mobile-bridge__badge is-live" : "fuyu-mobile-bridge__badge"}>{copy.links[link]}</span>
@@ -258,7 +272,7 @@ export default function apply(ctx: Context) {
           {config.relayMode === "hosted" && hostedAvailable() && (
             <>
               <p className="fuyu-mobile-bridge__hint">{copy.relayHostedHint}</p>
-              {state.relay && <p className={state.relay.state === "error" ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{copy.relayState[state.relay.state]}</p>}
+              {state.relay && <p className={relayNeedsAttention(state.relay) ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{relayLine(copy, state.relay)}</p>}
             </>
           )}
           {config.relayMode === "custom" && (
@@ -279,7 +293,7 @@ export default function apply(ctx: Context) {
                   )}
                 </div>
               </div>
-              {state.relay && <p className={state.relay.state === "error" ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{copy.relayState[state.relay.state]}</p>}
+              {state.relay && <p className={relayNeedsAttention(state.relay) ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{relayLine(copy, state.relay)}</p>}
             </>
           )}
         </Group>

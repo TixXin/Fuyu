@@ -2,18 +2,12 @@ import { createServer } from 'node:http';
 import { createAuthenticator } from './auth.mjs';
 import { loadConfig } from './config.mjs';
 import { resolveClientIp, sendJson } from './http.mjs';
-import {
-  CLOSE_CODE,
-  PROTOCOL_VERSION,
-  parseJsonMessage,
-  validateCipherEnvelope,
-  validateJoinMessage,
-} from './protocol.mjs';
+import { CLOSE_CODE, PROTOCOL_VERSION, parseJsonMessage, validateCipherEnvelope, validateJoinMessage } from './protocol.mjs';
 import { createPushGateway } from './pushGateway.mjs';
 import { createMetrics, createMetricsServer, renderPrometheus } from './metrics.mjs';
 import { RateLimiter } from './rateLimit.mjs';
 import { RoomRegistry } from './rooms.mjs';
-import { OPCODE, rejectUpgrade, upgradeWebSocket } from './ws.mjs';
+import { OPCODE, guardSocket, rejectUpgrade, upgradeWebSocket } from './ws.mjs';
 
 const SERVICE_VERSION = '0.1.0';
 const MAX_SOFT_REJECTS = 64;
@@ -25,7 +19,7 @@ export function createRelayServer(options = {}) {
   const rateLimiter = new RateLimiter(config);
   const metrics = createMetrics();
   const push = createPushGateway({ config, env: options.env ?? process.env, authenticator, rateLimiter, metrics, origins: options.pushOrigins, fetchImpl: options.fetch ?? fetch, now: options.now });
-  const rooms = new RoomRegistry(config, rateLimiter);
+  const rooms = new RoomRegistry(config, rateLimiter, options.now);
 
   const startedAt = Date.now();
   const connections = new Set();
@@ -99,28 +93,26 @@ export function createRelayServer(options = {}) {
     }
 
     const join = validated.value;
-    peer.joining = true;
-    const authResult = await authenticator.verify({
-      role: join.role,
-      scope: 'ws',
-      accessCode: join.accessCode,
-      authToken: join.authToken,
-    });
-
-    if (peer.closed || peer.ws.readyState !== 'OPEN') {
-      return;
-    }
-    if (!authResult.allowed) {
-      metrics.reject('auth');
-      sendErrorAndClose(peer.ws, 'AUTH_FAILED', authResult.closeCode, authResult.reason);
-      return;
-    }
-    if (!rateLimiter.acquireDevice(join.deviceId)) {
+    const deviceKey = `${join.roomId}\0${join.deviceId}`;
+    if (!rateLimiter.acquireDevice(deviceKey)) {
       metrics.reject('device_limit');
       sendErrorAndClose(peer.ws, 'DEVICE_LIMIT', CLOSE_CODE.CAPACITY_EXCEEDED, 'too many connections for this device');
       return;
     }
-    peer.deviceSlot = join.deviceId;
+    peer.deviceSlot = deviceKey;
+    peer.joining = true;
+    const authResult = await authenticator.verify({ role: join.role, scope: 'ws', accessCode: join.accessCode, authToken: join.authToken });
+
+    if (peer.closed || peer.ws.readyState !== 'OPEN') {
+      releaseDevice(peer);
+      return;
+    }
+    if (!authResult.allowed) {
+      releaseDevice(peer);
+      metrics.reject('auth');
+      sendErrorAndClose(peer.ws, 'AUTH_FAILED', authResult.closeCode, authResult.reason);
+      return;
+    }
 
     const joined = rooms.join(peer, join, authResult);
     if (!joined.ok) {
@@ -135,21 +127,19 @@ export function createRelayServer(options = {}) {
       peer.helloTimer = null;
     }
 
-    peer.ws.sendText(
-      JSON.stringify({
-        type: 'joined',
-        protocolVersion: PROTOCOL_VERSION,
-        deviceId: join.deviceId,
-        role: join.role,
-        tier: peer.tier,
-        peers: joined.existingPeers,
-        limits: {
-          maxFrameBytes: config.maxFrameBytes,
-          maxFramesPerWindow: peer.limits.maxFramesPerWindow ?? config.maxFramesPerWindow,
-          maxBytesPerWindow: peer.limits.maxBytesPerWindow ?? config.maxBytesPerWindow,
-        },
-      }),
-    );
+    peer.ws.sendText(JSON.stringify({
+      type: 'joined',
+      protocolVersion: PROTOCOL_VERSION,
+      deviceId: join.deviceId,
+      role: join.role,
+      tier: peer.tier,
+      peers: joined.existingPeers,
+      limits: {
+        maxFrameBytes: config.maxFrameBytes,
+        maxFramesPerWindow: peer.limits.maxFramesPerWindow ?? config.maxFramesPerWindow,
+        maxBytesPerWindow: peer.limits.maxBytesPerWindow ?? config.maxBytesPerWindow,
+      },
+    }));
   }
 
   const server = createServer((req, res) => {
@@ -165,7 +155,14 @@ export function createRelayServer(options = {}) {
     sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
   });
 
+  server.on('connection', guardSocket);
+  server.on('clientError', (_err, socket) => {
+    guardSocket(socket);
+    if (!socket.destroyed) socket.destroy();
+  });
+
   server.on('upgrade', (req, socket, head) => {
+    guardSocket(socket);
     const parsedUrl = new URL(req.url ?? '/', 'http://relay.local');
     if (parsedUrl.pathname !== config.wsPath) {
       rejectUpgrade(socket, 404, 'Not Found', 'unknown websocket path');

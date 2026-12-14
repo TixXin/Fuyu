@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createNodeRoomCredentials } from '../src/roomProof.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, '').split('=')).map(([key, value]) => [key, value ?? 'true']));
 const pairs = Number(args.pairs ?? 200);
@@ -54,11 +55,11 @@ process.on('uncaughtException', (error) => {
 const stats = { opened: 0, failed: 0, dropped: 0, sent: 0, received: 0, rtts: [], errors: {} };
 const sockets = [];
 
-function client(roomId, deviceId, role, onCipher) {
+function client(roomId, deviceId, role, onCipher, roomProof = undefined) {
   return new Promise((resolve) => {
     const ws = new WebSocket(url);
     const done = (ok) => resolve(ok ? ws : null);
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, deviceId, role }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, deviceId, role, ...(roomProof ? { roomProof } : {}) }));
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.type === 'joined') {
@@ -89,12 +90,14 @@ const idle = await sample();
 const payload = b64(bytes);
 const pending = [];
 for (let index = 0; index < pairs; index += 1) {
-  const room = `load_room_${index}_${randomBytes(6).toString('hex')}`;
+  const creds = official ? createNodeRoomCredentials() : null;
+  const room = creds ? creds.roomId : `load_room_${index}_${randomBytes(6).toString('hex')}`;
   pending.push(
     (async () => {
-      const desktop = await client(room, `load_desk_${index}_${randomBytes(4).toString('hex')}`, 'desktop', (msg) => {
+      const deskId = `load_desk_${index}_${randomBytes(4).toString('hex')}`;
+      const desktop = await client(room, deskId, 'desktop', (msg) => {
         desktop.send(JSON.stringify({ type: 'cipher', to: msg.from, iv: msg.iv, data: msg.data, seq: msg.seq }));
-      });
+      }, creds ? creds.signProof(deskId) : undefined);
       const phone = await client(room, `load_phone_${index}_${randomBytes(4).toString('hex')}`, 'mobile', (msg) => {
         stats.received += 1;
         stats.rtts.push(Date.now() - Number(msg.seq));

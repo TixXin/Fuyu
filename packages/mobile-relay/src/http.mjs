@@ -74,6 +74,9 @@ export function resolveClientIp(req, trustProxy, options = {}) {
 }
 
 export function sendJson(res, statusCode, body) {
+  if (res.destroyed || res.writableEnded) {
+    return;
+  }
   const payload = JSON.stringify(body);
   if (statusCode === 413) {
     res.setHeader('connection', 'close');

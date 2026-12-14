@@ -1,4 +1,5 @@
 import type { PushOpen } from "../../../../../packages/mobile-client/src/index.mjs";
+import { redactPushText } from "./pushRedact.ts";
 
 export type NoticeKind = "approval" | "attention" | "done" | "error" | "closed";
 
@@ -53,7 +54,7 @@ export function approvalNotice(approval: ApprovalLike, desktop: string, language
   const agent = agentName(approval.agent);
   const question = approval.kind === "question";
   const what = language === "zh" ? `${agent}${question ? " 有问题问你" : " 等你批准"}` : `${agent} ${question ? "has a question" : "needs your approval"}`;
-  const detail = detailOf(approval.toolInput);
+  const detail = redactPushText(detailOf(approval.toolInput));
   const body = detail ? `${approval.toolName}: ${detail}` : approval.toolName || (language === "zh" ? "点开处理" : "Tap to answer");
   return {
     kind: "approval",
@@ -64,14 +65,16 @@ export function approvalNotice(approval: ApprovalLike, desktop: string, language
 }
 
 export function sessionNotice(kind: "attention" | "done" | "error", session: SessionLike, desktop: string, language: "zh" | "en"): Notice {
-  const name = cut(session.title || agentName(session.provider), 40);
+  const safeTitle = session.title ? redactPushText(session.title) : "";
+  const name = cut(safeTitle || agentName(session.provider), 40);
   const zh = { attention: "等你回话", done: "这一轮做完了", error: "出错了" }[kind];
   const en = { attention: "is waiting for you", done: "finished this turn", error: "ran into an error" }[kind];
   const fallback = language === "zh" ? "点开看看" : "Tap to see";
+  const reply = session.lastReply ? redactPushText(session.lastReply) : "";
   return {
     kind,
     title: heading(desktop, language === "zh" ? `${name} ${zh}` : `${name} ${en}`),
-    body: cut(session.lastReply || fallback, 240) || fallback,
+    body: cut(reply || fallback, 240) || fallback,
     open: { screen: "session", provider: session.provider, sessionId: session.sessionId },
   };
 }

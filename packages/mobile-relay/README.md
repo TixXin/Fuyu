@@ -50,7 +50,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-默认仅监听 `127.0.0.1:8787`，将已有反代的 `/ws`、`/healthz`（及可选 `/v1/wake`）反代至 `http://127.0.0.1:8787` 即可。
+默认仅监听 `127.0.0.1:8787`，将已有反代的 `/ws`、`/healthz`（及开启推送时的 `/v1/wake`、`/v1/push/grant`、`/v1/push/revoke`，建议限制请求体 `16KB`）反代至 `http://127.0.0.1:8787` 即可。
 
 ### 方式三：裸机 Node.js 启动
 

@@ -53,6 +53,9 @@ export interface PairedDevice {
   publicKey: string;
   pairedAt: number;
   lastSeenAt: number;
+  pairedName?: string;
+  previousName?: string;
+  renamedAt?: number;
   push?: PushRegistration;
 }
 
@@ -63,6 +66,7 @@ export interface DeviceStatus extends PairedDevice {
 export interface GatewayLink {
   id: string;
   kind: LinkKind;
+  source?: string;
   shared: boolean;
   send(envelope: CipherEnvelope): void;
   close(code?: number, reason?: string): void;
@@ -72,6 +76,7 @@ export interface GatewaySession {
   deviceId: string;
   link: GatewayLink;
   verified: boolean;
+  seq?: number;
   closing?: boolean;
   data: Map<string, unknown>;
 }
@@ -233,6 +238,8 @@ export interface PairRequest {
   signal: AbortSignal;
 }
 
+export declare const MAX_SEEN_NONCES: number;
+export declare const DEFAULT_PAIR_BACKOFF_MS: readonly number[];
 export declare class DesktopGateway {
   constructor(options: {
     identity: Identity;
@@ -244,17 +251,23 @@ export declare class DesktopGateway {
     onDevicesChanged?: (devices: DeviceStatus[]) => void;
     onSessionsChanged?: (devices: DeviceStatus[]) => void;
     onPairRequest?: ((request: PairRequest) => boolean | Promise<boolean>) | null;
+    maxSeenNonces?: number;
+    pairBackoffMs?: readonly number[];
   });
   stats: { replayed: number; rejected: number };
+  sessionSeq: number;
   handlers: Record<string, Handler>;
   createPairingToken(ttlMs?: number): { token: string; expiresAt: number };
   cancelPairing(): void;
+  hasPendingPairingTokens(): boolean;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
   revokeSelf(session: GatewaySession): boolean;
   patchDevice(deviceId: string, patch: Partial<PairedDevice>): PairedDevice | null;
   attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
   dropPeer(link: GatewayLink, deviceId: string): void;
+  isLinkVerified(link: GatewayLink): boolean;
+  isAwaitingPair(link: GatewayLink): boolean;
   emit(event: string, data: unknown, filter?: (session: GatewaySession) => boolean): Promise<number>;
   activeSessions(): GatewaySession[];
 }
@@ -280,6 +293,19 @@ export declare class MobileClient {
   close(): void;
 }
 
+export interface RoomProof {
+  v: 2;
+  pk: string;
+  ts: number;
+  nonce: string;
+  sig: string;
+}
+export declare const ROOM_V2_PREFIX: string;
+export declare function isProvedRoomId(roomId: string): boolean;
+export declare function createRoomSecret(): Promise<string>;
+export declare function deriveRoomId(roomSecret: string): Promise<string>;
+export declare function createRoomProof(options: { roomSecret: string; roomId: string; deviceId: string; now?: number; nonce?: string }): Promise<RoomProof>;
+
 export interface RelayStatus {
   state: "connecting" | "online" | "offline" | "error" | "stopped";
   error: string | null;
@@ -288,9 +314,12 @@ export declare function connectDesktopRelay(options: {
   gateway: DesktopGateway;
   url: string;
   room: string;
+  roomSecret?: string;
+  linkId?: string;
   desktopId: string;
   accessCode?: string;
   authToken?: string;
+  now?: () => number;
   WebSocketImpl?: unknown;
   onStatus?: (status: RelayStatus) => void;
 }): { status(): RelayStatus; close(): void };

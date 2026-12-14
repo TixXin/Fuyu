@@ -1,9 +1,12 @@
 import { CLOSE_CODE } from './protocol.mjs';
+import { isProvedRoomId, RoomProofReplayGuard, verifyRoomProof } from './roomProof.mjs';
 
 export class RoomRegistry {
-  constructor(config, rateLimiter) {
+  constructor(config, rateLimiter, now = Date.now) {
     this.config = config;
     this.rateLimiter = rateLimiter;
+    this.now = now;
+    this.proofGuard = new RoomProofReplayGuard({ now });
     this.rooms = new Map();
     this.activity = new Map();
   }
@@ -13,6 +16,40 @@ export class RoomRegistry {
   }
 
   join(peer, join, authResult) {
+    let desktopProved = false;
+    if (join.role === 'desktop') {
+      const provedRoom = isProvedRoomId(join.roomId);
+      if (this.config.official && (!provedRoom || !join.roomProof)) {
+        return {
+          ok: false,
+          code: 'ROOM_PROOF_REQUIRED',
+          closeCode: CLOSE_CODE.UNAUTHORIZED,
+          message: 'room ownership proof required',
+        };
+      }
+      if (provedRoom || join.roomProof) {
+        if (!join.roomProof) {
+          return {
+            ok: false,
+            code: 'ROOM_PROOF_REQUIRED',
+            closeCode: CLOSE_CODE.UNAUTHORIZED,
+            message: 'room ownership proof required',
+          };
+        }
+        const verified = verifyRoomProof({
+          roomId: join.roomId,
+          deviceId: join.deviceId,
+          proof: join.roomProof,
+          replayGuard: this.proofGuard,
+          now: this.now(),
+        });
+        if (!verified.ok) {
+          return verified;
+        }
+        desktopProved = true;
+      }
+    }
+
     let room = this.rooms.get(join.roomId);
     if (!room) {
       if (this.rooms.size >= this.config.maxRooms) {
@@ -29,20 +66,41 @@ export class RoomRegistry {
 
     const existingSameDevice = room.get(join.deviceId);
     if (existingSameDevice) {
+      if (existingSameDevice.role === 'desktop' && join.role !== 'desktop') {
+        return {
+          ok: false,
+          code: 'ROLE_CONFLICT',
+          closeCode: CLOSE_CODE.CONFLICT,
+          message: 'mobile peer cannot replace desktop',
+        };
+      }
+      if (existingSameDevice.role !== join.role && !desktopProved) {
+        return {
+          ok: false,
+          code: 'ROLE_CONFLICT',
+          closeCode: CLOSE_CODE.CONFLICT,
+          message: 'role conflict for deviceId',
+        };
+      }
       room.delete(join.deviceId);
       existingSameDevice.replaced = true;
       existingSameDevice.ws.close(CLOSE_CODE.CONFLICT, 'replaced by newer connection');
     }
 
     if (join.role === 'desktop') {
-      for (const member of room.values()) {
+      for (const member of [...room.values()]) {
         if (member.role === 'desktop') {
-          return {
-            ok: false,
-            code: 'DESKTOP_CONFLICT',
-            closeCode: CLOSE_CODE.CONFLICT,
-            message: 'desktop already active in room',
-          };
+          if (!desktopProved) {
+            return {
+              ok: false,
+              code: 'DESKTOP_CONFLICT',
+              closeCode: CLOSE_CODE.CONFLICT,
+              message: 'desktop already active in room',
+            };
+          }
+          room.delete(member.deviceId);
+          member.replaced = true;
+          member.ws.close(CLOSE_CODE.CONFLICT, 'replaced by newer connection');
         }
       }
     }
@@ -173,5 +231,6 @@ export class RoomRegistry {
   clear() {
     this.rooms.clear();
     this.activity.clear();
+    this.proofGuard.clear();
   }
 }

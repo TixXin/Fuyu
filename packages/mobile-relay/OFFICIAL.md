@@ -45,6 +45,7 @@
 | `RATE_LIMITED` | 4429 | 上线太频繁或流量超额 | 同上 |
 | `DEVICE_LIMIT` | 4453 | 这个设备号连得太多 | 同上 |
 | `ROOM_FULL` | 4453 | 房间设备数到上限 | 同上 |
+| `ROOM_PROOF_CLOCK` | 4401 | 电脑时间和中继差了 5 分钟以上（只发给电脑） | 手机收不到；电脑设置页写明「电脑时间不准」 |
 | `ROOM_IDLE` | 4410 | 空闲回收 | 连接因长时间没动静被收起，打开 App 自动重连 |
 
 手机端对应的文案键在 `src/mobile/src/i18n/{zh,en}.ts` 的 `relayErr*`，映射函数是 `src/mobile/src/core/selfHost.ts` 的 `relayErrorKey`。
