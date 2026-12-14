@@ -1,4 +1,4 @@
-use fuyu_kernel::device_events::peripherals::PeripheralKind;
+use super::HidDeviceKind;
 
 pub(super) const SHORT_REPORT: u8 = 0x10;
 pub(super) const LONG_REPORT: u8 = 0x11;
@@ -91,11 +91,11 @@ pub(super) fn battery_status(params: &Params) -> Option<u8> {
     (1..=100).contains(&percent).then_some(percent)
 }
 
-pub(super) fn kind_from_type(device_type: u8) -> Option<PeripheralKind> {
+pub(super) fn kind_from_type(device_type: u8) -> Option<HidDeviceKind> {
     match device_type {
-        0 | 2 => Some(PeripheralKind::Keyboard),
-        3 | 5 => Some(PeripheralKind::Mouse),
-        4 => Some(PeripheralKind::Trackpad),
+        0 | 2 => Some(HidDeviceKind::Keyboard),
+        3 | 5 => Some(HidDeviceKind::Mouse),
+        4 => Some(HidDeviceKind::Trackpad),
         _ => None,
     }
 }
@@ -151,9 +151,9 @@ mod tests {
 
     #[test]
     fn maps_device_types_and_trims_names() {
-        assert_eq!(kind_from_type(0), Some(PeripheralKind::Keyboard));
-        assert_eq!(kind_from_type(3), Some(PeripheralKind::Mouse));
-        assert_eq!(kind_from_type(4), Some(PeripheralKind::Trackpad));
+        assert_eq!(kind_from_type(0), Some(HidDeviceKind::Keyboard));
+        assert_eq!(kind_from_type(3), Some(HidDeviceKind::Mouse));
+        assert_eq!(kind_from_type(4), Some(HidDeviceKind::Trackpad));
         assert_eq!(kind_from_type(6), None);
         let name = params(b"MX Master 3S");
         assert_eq!(name_chunk(&name, 40), b"MX Master 3S");

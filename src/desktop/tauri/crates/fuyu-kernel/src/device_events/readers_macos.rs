@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::macos::{
+use fuyu_platform::macos::{
     audio_devices::{self, AudioOutput, Transport},
     ble_battery::{self, BleBattery},
     bluetooth::{self, ConnectedDevice},
@@ -9,7 +9,7 @@ use crate::macos::{
     power,
 };
 
-use fuyu_kernel::device_events::{
+use super::{
     peripherals::{kind_from_minor_type, Peripheral, PeripheralKind},
     tracker::{AudioKind, Output},
 };
@@ -160,7 +160,7 @@ pub(super) fn read_peripherals() -> Vec<Peripheral> {
         readings.extend(extra);
     }
     let mut found = merge_peripherals(bluetooth::connected_devices(), readings);
-    found.extend(super::logitech::read_peripherals());
+    found.extend(super::logitech_peripherals());
     found
 }
 

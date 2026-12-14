@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::{
     builtins::BuiltinRegistry,
     commands::{CommandContext, CommandError, CommandTable},
+    device_events::register as register_device_events_commands,
     events::EventSink,
     home_dir::commands::register as register_home_dir_commands,
     foundation::{register_commands as register_foundation_commands, FoundationService},
@@ -193,6 +194,7 @@ impl Kernel {
         let todos = Arc::new(TodoService::new(config, env.clone()));
         let mut commands = CommandTable::new();
         register_foundation_commands(&mut commands, Arc::clone(&foundation), Some(Arc::clone(&todos)))?;
+        register_device_events_commands(&mut commands)?;
         register_todo_commands(&mut commands, Arc::clone(&todos))?;
         register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
         register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;

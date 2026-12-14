@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use windows::core::GUID;
 
-use crate::win32::{
+use fuyu_platform::win32::{
     audio::{AudioDevices, EndpointEpochs, EndpointNotificationSubscription},
     audio_outputs,
     ble_battery::{self, BleDevice},
@@ -11,7 +11,7 @@ use crate::win32::{
     power,
 };
 
-use fuyu_kernel::device_events::{
+use super::{
     batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
     peripherals::{kind_from_appearance, Peripheral, PeripheralKind},
     tracker::Output,
@@ -86,10 +86,6 @@ pub(super) fn read_batteries() -> HashMap<String, u8> {
     found
 }
 
-const KEYBOARD_CLASS: GUID = GUID::from_u128(0x4d36e96b_e325_11ce_bfc1_08002be10318);
-const MOUSE_CLASS: GUID = GUID::from_u128(0x4d36e96f_e325_11ce_bfc1_08002be10318);
-const NO_CONTAINER: GUID = GUID::from_u128(0x00000000_0000_0000_ffff_ffffffffffff);
-
 struct Survey {
     nodes: Vec<BluetoothNode>,
     hid: Vec<(GUID, GUID)>,
@@ -101,11 +97,8 @@ impl Survey {
     }
 
     fn hid_kind(&self, container: GUID, name: &str) -> Option<PeripheralKind> {
-        if container == NO_CONTAINER || container == GUID::zeroed() {
-            return None;
-        }
-        let has = |class: GUID| self.hid.iter().any(|&(owner, found)| owner == container && found == class);
-        kind_from_hid(name, has(KEYBOARD_CLASS), has(MOUSE_CLASS))
+        let (keyboard, mouse) = devnode::container_hid_flags(&self.hid, container)?;
+        kind_from_hid(name, keyboard, mouse)
     }
 
     fn address(&self, container: GUID) -> Option<String> {
@@ -157,7 +150,7 @@ pub(super) fn read_peripherals() -> Vec<Peripheral> {
     let gatt = ble_battery::connected_devices();
     let survey = Survey::take();
     let mut found = merge_peripherals(survey.system_peripherals(), survey.gatt_peripherals(gatt));
-    found.extend(super::logitech::read_peripherals());
+    found.extend(super::logitech_peripherals());
     found
 }
 
@@ -203,7 +196,7 @@ mod tests {
         }
         let peripherals = merge_peripherals(survey.system_peripherals(), survey.gatt_peripherals(gatt));
         println!("== peripherals: {peripherals:?}");
-        println!("== list: {:?}", fuyu_kernel::device_events::batteries::collect(&outputs, &read_batteries(), &peripherals));
+        println!("== list: {:?}", crate::device_events::batteries::collect(&outputs, &read_batteries(), &peripherals));
         println!("== power: {:?}", power::power_source());
     }
 }

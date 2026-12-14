@@ -1,5 +1,7 @@
 pub use fuyu_base;
 
+#[cfg(any(windows, target_os = "macos"))]
+pub mod logitech;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod platform;

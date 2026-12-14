@@ -137,7 +137,7 @@ flowchart TD
 ### P1-3. 精简常驻 OS 线程（从 ~35 个降至 ~15 个）与高频音频 COM 重建
 - **位置**：
   - `src/desktop/tauri/src/plugin_host/mod.rs#L135-L141`（第 2 版插件宿主，已于 E36.6.5 删除）
-  - [system_levels/mod.rs](/src/desktop/tauri/src/system_levels/mod.rs#L67-L93) · [device_events/readers.rs](/src/desktop/tauri/src/device_events/readers.rs#L14-L25)
+  - [system_levels/mod.rs](/src/desktop/tauri/src/system_levels/mod.rs#L67-L93) · [device_events/readers.rs](/src/desktop/tauri/crates/fuyu-kernel/src/device_events/readers.rs#L20-L44)
   - Windows 各模块 `hotkey.rs`（8 个独立 `GetMessageW` 线程）
 - **问题量化**：
   1. 已冻结的 v2 `plugin_host` 在 `allow_third_party == false` 且无 v2 插件时，仍无条件常驻启动 **5 个 OS 线程**（`system-events`、`system-idle`、`plugin-hotkeys`、`plugin-lifecycle`、`plugin-updates`），且每次业务事件发布都在 `plugin_host/events.rs:84` 新 `spawn` 一个睡眠 200ms 的线程。

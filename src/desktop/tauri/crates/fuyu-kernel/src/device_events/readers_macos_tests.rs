@@ -4,7 +4,7 @@ use super::{
     access_readings, add_access_batteries, bluetooth::ConnectedDevice, classify, hid_reading, merge_peripherals,
     AudioKind, AudioOutput, BleBattery, ClassicBattery, ClassicKind, DeviceThread, HidBattery, Reading, Transport,
 };
-use fuyu_kernel::device_events::peripherals::{Peripheral, PeripheralKind};
+use crate::device_events::peripherals::{Peripheral, PeripheralKind};
 
 fn output(uid: &str, transport: Transport, has_input: bool) -> AudioOutput {
     AudioOutput {
@@ -140,19 +140,19 @@ fn readings_without_an_address_match_by_name_and_earlier_readings_win() {
 #[test]
 #[ignore = "reads the real devices of the computer it runs on"]
 fn probe_this_computer() {
-    for output in crate::macos::audio_devices::outputs() {
+    for output in fuyu_platform::macos::audio_devices::outputs() {
         println!("{output:?}");
     }
     let mut thread = DeviceThread;
     println!("announced: {:?}", super::read_outputs(&mut thread));
     println!("batteries: {:?}", super::read_batteries());
-    println!("system_profiler: {:?}", crate::macos::bluetooth::connected_devices());
-    println!("iokit hid: {:?}", crate::macos::hid_battery::connected_batteries());
-    println!("bluetooth access: {:?}", crate::macos::bluetooth_access::access());
-    println!("iobluetooth: {:?}", crate::macos::bluetooth_access::classic_batteries());
-    println!("corebluetooth: {:?}", crate::macos::ble_battery::ble_batteries());
+    println!("system_profiler: {:?}", fuyu_platform::macos::bluetooth::connected_devices());
+    println!("iokit hid: {:?}", fuyu_platform::macos::hid_battery::connected_batteries());
+    println!("bluetooth access: {:?}", fuyu_platform::macos::bluetooth_access::access());
+    println!("iobluetooth: {:?}", fuyu_platform::macos::bluetooth_access::classic_batteries());
+    println!("corebluetooth: {:?}", fuyu_platform::macos::ble_battery::ble_batteries());
     std::thread::sleep(std::time::Duration::from_secs(8));
-    println!("corebluetooth after 8 s: {:?}", crate::macos::ble_battery::ble_batteries());
+    println!("corebluetooth after 8 s: {:?}", fuyu_platform::macos::ble_battery::ble_batteries());
     println!("peripherals: {:?}", super::read_peripherals());
     println!("power: {:?}", super::power_source());
 }

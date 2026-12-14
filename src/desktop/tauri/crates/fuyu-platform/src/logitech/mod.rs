@@ -9,7 +9,6 @@ use std::{
 
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 
-use fuyu_kernel::device_events::peripherals::{Peripheral, PeripheralKind};
 use hidpp::{Params, Reply};
 
 const LOGITECH: u16 = 0x046D;
@@ -21,12 +20,27 @@ const REPLY_WAIT: Duration = Duration::from_millis(250);
 const RETRY_MISSING: Duration = Duration::from_secs(120);
 const MAX_NAME: usize = 48;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HidDeviceKind {
+    Mouse,
+    Keyboard,
+    Trackpad,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HidPeripheral {
+    pub device: String,
+    pub name: String,
+    pub kind: HidDeviceKind,
+    pub battery: u8,
+}
+
 #[derive(Clone)]
 struct Known {
     battery: u8,
     unified: bool,
     name: String,
-    kind: PeripheralKind,
+    kind: HidDeviceKind,
 }
 
 enum Slot {
@@ -125,7 +139,7 @@ fn probe(device: &HidDevice, slot: u8) -> Option<Known> {
         .and_then(|index| call(device, slot, index, hidpp::NAME_TYPE, &[]))
         .and_then(|reply| hidpp::kind_from_type(reply[0]));
     let name = naming.and_then(|index| read_name(device, slot, index));
-    let kind = kind.unwrap_or(PeripheralKind::Mouse);
+    let kind = kind.unwrap_or(HidDeviceKind::Mouse);
     let name = name.unwrap_or_else(|| "Logitech".to_string());
     Some(Known { battery, unified, name, kind })
 }
@@ -138,7 +152,7 @@ fn level(device: &HidDevice, slot: u8, known: &Known) -> Option<u8> {
     }
 }
 
-fn read_slot(device: &HidDevice, receiver: &str, slot: u8, cache: &mut HashMap<(String, u8), Slot>) -> Option<Peripheral> {
+fn read_slot(device: &HidDevice, receiver: &str, slot: u8, cache: &mut HashMap<(String, u8), Slot>) -> Option<HidPeripheral> {
     let id = (receiver.to_string(), slot);
     let now = Instant::now();
     let known = match cache.get(&id) {
@@ -151,11 +165,11 @@ fn read_slot(device: &HidDevice, receiver: &str, slot: u8, cache: &mut HashMap<(
         .and_then(|known| level(device, slot, &known).map(|battery| (known, battery)));
     match reading {
         Some((known, battery)) => {
-            let peripheral = Peripheral {
+            let peripheral = HidPeripheral {
                 device: format!("{receiver}-{slot}"),
                 name: known.name.clone(),
                 kind: known.kind,
-                battery: Some(battery),
+                battery,
             };
             cache.insert(id, Slot::Known(known));
             Some(peripheral)
@@ -171,25 +185,17 @@ fn read_slot(device: &HidDevice, receiver: &str, slot: u8, cache: &mut HashMap<(
 static HID_ON_MAIN_THREAD: OnceLock<bool> = OnceLock::new();
 
 #[cfg(target_os = "macos")]
-const MAIN_THREAD_WAIT: Duration = Duration::from_secs(5);
+pub const MAIN_THREAD_WAIT: Duration = Duration::from_secs(5);
 
 #[cfg(target_os = "macos")]
-pub(super) fn prepare(app: &tauri::AppHandle) {
-    if HID_ON_MAIN_THREAD.get().is_some() {
-        return;
-    }
-    let (done, finished) = std::sync::mpsc::channel();
-    let queued = app.run_on_main_thread(move || {
-        let _ = HID_ON_MAIN_THREAD.set(HidApi::new().is_ok());
-        let _ = done.send(());
-    });
-    if queued.is_ok() {
-        let _ = finished.recv_timeout(MAIN_THREAD_WAIT);
-    }
+pub fn needs_main_thread_warm() -> bool {
+    HID_ON_MAIN_THREAD.get().is_none()
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(super) fn prepare(_app: &tauri::AppHandle) {}
+#[cfg(target_os = "macos")]
+pub fn warm_on_main_thread() {
+    let _ = HID_ON_MAIN_THREAD.set(HidApi::new().is_ok());
+}
 
 #[cfg(target_os = "macos")]
 fn hid_ready() -> bool {
@@ -201,7 +207,7 @@ fn hid_ready() -> bool {
     true
 }
 
-pub(super) fn read_peripherals() -> Vec<Peripheral> {
+pub fn read_peripherals() -> Vec<HidPeripheral> {
     if !hid_ready() {
         return Vec::new();
     }
