@@ -47,13 +47,14 @@ export default function PushScreen() {
 
   useEffect(() => {
     if (done.current || !snap.loaded) return;
+    if (snap.demo) return finish({ route: "home" });
     const { target: current, paired } = latest.current;
     if (!current || !paired || current.screen !== "approval") return finish(planOpen(current, { paired, online: false, waiting: null }));
     if (!online) return;
     void pushController.fetchPending(current.desktopId).then((waiting) => {
       if (waiting) finish(planOpen(current, { paired, online: true, waiting }));
     });
-  }, [snap.loaded, online, epoch, targetKey, finish]);
+  }, [snap.loaded, snap.demo, online, epoch, targetKey, finish]);
 
   useEffect(() => {
     if (!snap.loaded || waited.current || latest.current.target?.screen !== "approval") return;

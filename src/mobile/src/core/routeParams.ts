@@ -1,0 +1,48 @@
+export const DEMO_BLOCKED_ROUTES = ["/notifications", "/self-host", "/computers", "/scan"] as const;
+
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g;
+
+export function firstParam(value: unknown, maxLen = 200): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.replace(CONTROL_CHARS, "").trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
+}
+
+export type SessionRouteParams = {
+  desktopId?: string;
+  provider: string;
+  sessionId: string;
+  title?: string;
+  light?: string;
+  cwd?: string;
+};
+
+export function normalizeSessionParams(raw: Record<string, unknown> | null | undefined): SessionRouteParams {
+  return {
+    desktopId: firstParam(raw?.desktopId, 128),
+    provider: firstParam(raw?.provider, 40) ?? "",
+    sessionId: firstParam(raw?.sessionId, 200) ?? "",
+    title: firstParam(raw?.title, 200),
+    light: firstParam(raw?.light, 32),
+    cwd: firstParam(raw?.cwd, 512),
+  };
+}
+
+export type PluginCardRouteParams = {
+  plugin?: string;
+  surface?: string;
+};
+
+export function normalizePluginCardParams(raw: Record<string, unknown> | null | undefined): PluginCardRouteParams {
+  return {
+    plugin: firstParam(raw?.plugin, 80),
+    surface: firstParam(raw?.surface, 80),
+  };
+}
+
+export function isDemoBlockedRoute(pathname: string): boolean {
+  const normalized = pathname.split("?")[0]?.replace(/\/+$/, "") || "/";
+  return (DEMO_BLOCKED_ROUTES as readonly string[]).includes(normalized);
+}

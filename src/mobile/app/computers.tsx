@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection, type ComputerSnapshot } from "../src/core/connection.ts";
@@ -50,11 +50,12 @@ function ComputerRow({ computer, removing }: { computer: ComputerSnapshot; remov
 export default function ComputersScreen() {
   const t = useText();
   const palette = useTheme();
-  const { computers, forgettingIds } = useConnection();
+  const { computers, demo, forgettingIds } = useConnection();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
   useEffect(() => {
-    if (!computers.length) router.replace("/");
-  }, [computers.length]);
+    if (!demo && !computers.length) router.replace("/");
+  }, [demo, computers.length]);
+  if (demo) return <Redirect href="/" />;
   return (
     <Screen title={t("computersTitle")} onBack={back}>
       <ScrollView contentContainerStyle={styles.body}>

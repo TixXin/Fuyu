@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { connection } from "../src/core/connection.ts";
@@ -36,6 +36,7 @@ export default function SelfHostScreen() {
   const openGuide = () => {
     void Linking.openURL(SELF_HOST_GUIDE_URL).catch(() => Alert.alert(t("selfHostGuideFailed", { url: SELF_HOST_GUIDE_URL })));
   };
+  if (snap.demo) return <Redirect href="/" />;
   return (
     <Screen title={t("modeSelfHost")} onBack={() => router.back()}>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>

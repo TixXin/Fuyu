@@ -1,3 +1,4 @@
+import { firstParam } from "../core/routeParams.ts";
 import type { TextKey } from "../i18n/zh.ts";
 import type { JellyMood } from "./jelly/jellyShape.ts";
 
@@ -30,6 +31,7 @@ export function lightMood(light: string): JellyMood {
   return MOOD[light] ?? "idle";
 }
 
-export function folderName(cwd: string | null | undefined): string | null {
-  return cwd?.split(/[\\/]/).filter(Boolean).at(-1) ?? null;
+export function folderName(cwd: unknown): string | null {
+  const safe = firstParam(cwd, 512);
+  return safe?.split(/[\\/]/).filter(Boolean).at(-1) ?? null;
 }

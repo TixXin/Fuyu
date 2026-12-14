@@ -1,3 +1,4 @@
+import { firstParam } from "../../core/routeParams.ts";
 import { folderName } from "../agents.ts";
 import type { PrimaryAction } from "./primaryAction.ts";
 
@@ -59,19 +60,19 @@ export function stopButtonState(input: {
 }
 
 export function resolveSessionTitle(
-  paramTitle: string | undefined,
+  paramTitle: unknown,
   liveTitle: string | null | undefined,
   fallback: string,
 ): string {
-  const live = liveTitle?.trim();
+  const live = typeof liveTitle === "string" ? liveTitle.trim() : "";
   if (live) return live;
-  const param = paramTitle?.trim();
+  const param = firstParam(paramTitle, 200);
   return param || fallback;
 }
 
 export function formatSessionSubtitle(input: {
   agent: string;
-  cwd?: string | null;
+  cwd?: unknown;
   remoteHost?: string | null;
   computerName?: string | null;
   showComputer: boolean;

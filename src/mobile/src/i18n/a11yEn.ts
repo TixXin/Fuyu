@@ -33,4 +33,7 @@ export const a11yEn: Record<keyof typeof a11yZh, string> = {
   a11yDisconnected: "Disconnected from {name}",
   a11ySendFailed: "Failed to send: {reason}",
   a11ySendFailedPlain: "Message failed to send. You can retry.",
+  errorBoundaryTitle: "This page could not open",
+  errorBoundaryBody: "The page parameters were invalid or something went wrong. Go back home to continue.",
+  errorBoundaryHome: "Back to home",
 };

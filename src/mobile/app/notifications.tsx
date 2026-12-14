@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useEffect } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useConnection } from "../src/core/useConnection.ts";
@@ -22,6 +22,7 @@ export default function NotificationsScreen() {
   const denied = state.permission === "denied";
 
   useEffect(() => {
+    if (snap.demo) return undefined;
     void pushController.refreshPermission();
     void pushController.refreshStatuses();
     const subscription = AppState.addEventListener("change", (next) => {
@@ -31,7 +32,9 @@ export default function NotificationsScreen() {
       }
     });
     return () => subscription.remove();
-  }, []);
+  }, [snap.demo]);
+
+  if (snap.demo) return <Redirect href="/" />;
 
   const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
   const note = (text: string) => <Text style={{ color: palette.textMuted, fontSize: font.caption, lineHeight: 17 }}>{text}</Text>;

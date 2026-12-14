@@ -31,4 +31,7 @@ export const a11yZh = {
   a11yDisconnected: "已断开与 {name} 的连接",
   a11ySendFailed: "发送失败：{reason}",
   a11ySendFailedPlain: "消息发送失败，可点重试",
+  errorBoundaryTitle: "这个页面打不开",
+  errorBoundaryBody: "页面参数异常或临时出错，回到首页后可继续使用。",
+  errorBoundaryHome: "回到首页",
 };
