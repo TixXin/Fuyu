@@ -56,7 +56,7 @@ export function HiddenRow({ count, palette }: { count: number; palette: Palette 
   return (
     <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <Icon name="lock" size={18} color={palette.subtle} />
-      <Text style={[styles.hidden, { color: palette.subtle }]}>{t("clipHidden", { n: count })}</Text>
+      <Text style={[styles.hidden, { color: palette.subtle }]}>{count === 1 ? t("clipHiddenOne") : t("clipHidden", { n: count })}</Text>
     </View>
   );
 }

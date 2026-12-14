@@ -173,13 +173,26 @@ export function createPushController(deps: ControllerDeps) {
     syncKeepAlive();
   }
 
+  const STALE_RETRY = new Set(["no-gateway", "failed"]);
+  async function syncOnline(retryRejected: boolean): Promise<void> {
+    if (!registrar.isConfigured()) return;
+    const map = registrar.statuses();
+    await Promise.all(
+      onlineIds().map((id) => {
+        const state = map.get(id)?.state;
+        const force = state !== undefined && (STALE_RETRY.has(state) || (retryRejected && state === "rejected"));
+        return registrar.sync(id, force);
+      }),
+    );
+  }
+
   function onApp(state: string) {
     if (state === "active") {
       for (const id of onlineIds()) {
         presence(id, true);
         void refreshPending(id);
       }
-      if (registrar.isConfigured()) void registrar.syncAll(onlineIds());
+      void syncOnline(false);
       syncKeepAlive();
     } else if (state === "background") {
       for (const id of onlineIds()) presence(id, false);
@@ -247,6 +260,7 @@ export function createPushController(deps: ControllerDeps) {
       permission = await system.permission().catch(() => "unknown" as const);
       emit();
     },
+    refreshStatuses: () => syncOnline(true),
     async enable(): Promise<EnableResult> {
       if (!system) return "unavailable";
       let result = await system.permission();

@@ -144,3 +144,26 @@ test("cancelling at the very moment the computer records the phone still removes
   assertStillOnlyFirst(phone);
   assert.equal(first.gateway.listDevices().length, 1);
 });
+
+test("cancelling a stalled pairing ends pairing state immediately and allows pairing another computer right away", async (t) => {
+  secureStore.clear();
+  resumeLog.clear();
+  const phone = new Connection();
+  await phone.load();
+  t.after(() => phone.forget());
+  const stalled = await desk(t, "desk-stalled", "Stalled", () => new Promise(() => {}));
+  const fast = await desk(t, "desk-fast", "Fast");
+
+  const firstAttempt = phone.pairFound(stalled.found);
+  await waitFor(() => phone.snapshot().pairing && phone.snapshot().checkCode);
+  phone.cancelPairing();
+
+  assert.equal(phone.snapshot().pairing, false);
+  assert.equal(phone.snapshot().checkCode, null);
+  assert.equal(phone.snapshot().state, "idle");
+
+  assert.equal(await phone.pair(fast.code()), true);
+  assert.equal(await firstAttempt, false);
+  assert.deepEqual(phone.snapshot().computers.map((item) => item.id), ["desk-fast"]);
+  assert.equal(phone.snapshot().pairing, false);
+});

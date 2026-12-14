@@ -34,7 +34,7 @@ export default function SessionsScreen() {
   const scan = () => {
     if (snap.demo) {
       Alert.alert(t("demoModeTitle"), t("demoNotAvailable"), [
-        { text: t("stepsDone"), style: "cancel" },
+        { text: t("demoGotIt"), style: "cancel" },
         {
           text: t("demoExit"),
           onPress: () => {

@@ -1,3 +1,4 @@
+import { utf8Bytes } from "./image.ts";
 import { localDay, type DemoFixtures, type DemoMessage } from "./types.ts";
 
 const MINUTE = 60_000;
@@ -26,7 +27,7 @@ const RICH_MARKDOWN = [
   "",
   "```ts",
   "export function clampPanelHeight(screenHeight: number, requested: number): number {",
-  "  const safeMax = Math.max(240, Math.floor(screenHeight * 0.82)); // 留出顶部状态栏与底部边距，避免窄屏越界",
+  "  const safeMax = Math.max(240, Math.floor(screenHeight * 0.82));",
   "  return Math.min(safeMax, Math.max(180, requested));",
   "}",
   "```",
@@ -51,31 +52,71 @@ const EDIT_PATCH = [
   " }",
 ].join("\n");
 
-function earlierMessages(now: number, count: number): DemoMessage[] {
-  return Array.from({ length: count }, (_, index) => {
-    const seq = index + 1;
-    const isUser = index % 2 === 0;
-    const step = Math.floor(index / 2) + 1;
-    return {
-      id: `demo-zh-old-${seq}`,
-      seq,
-      role: isUser ? "user" : "assistant",
-      blocks: [
-        {
-          kind: "text",
-          text: isUser
-            ? `更早记录 #${step}：检查第 ${step} 组界面布局边界。`
-            : `已完成第 ${step} 组布局核对，内边距与断行表现正常。`,
-        },
-      ],
-      model: isUser ? undefined : "claude-sonnet",
-      timestamp: now - (count - index + 20) * MINUTE,
-    };
+const SEARCH_PATCH = [
+  "--- a/src/components/SearchBar.tsx",
+  "+++ b/src/components/SearchBar.tsx",
+  "@@ -34,6 +34,8 @@",
+  "   const onKeyDown = (event: KeyboardEvent) => {",
+  "-    if (event.key === 'Escape') onClear();",
+  "+    if (event.key === 'Escape') {",
+  "+      query ? onClear() : onClose();",
+  "+    }",
+  "   };",
+].join("\n");
+
+const EARLIER_TURNS: readonly [string, string][] = [
+  [
+    "外接了一块竖屏显示器之后，笔记本这边正常的侧边栏拖过去底部按钮就看不见了，能先帮我定位下窗口高度是怎么算的吗？",
+    "我先看了一遍窗口初始化逻辑，发现侧边栏高度直接读取了 `primaryDisplay.size.height`，没有区分窗口当前所在的屏幕，也没扣除菜单栏和底部边距。",
+  ],
+  [
+    "副屏本身分辨率是 1440×2560，缩放到 2x 之后可用高度应该挺充裕的，为什么还是会裁掉？",
+    "因为打开侧边栏时沿用了上次在横屏保存的 `requested = 880`，再加上外层容器把面板头部和底栏都塞进了固定高度盒子里，系统任务栏和边距一占空间就把底栏顶下去了。",
+  ],
+  [
+    "那先别动外层滚动结构，我们先看高度封顶改成按当前工作区高度算够不够。",
+    "我看过 `sidebar.ts` 和 `panel.ts`，内容区本身已经是 `overflow-y: auto`，只是外层高度超出了可视区。按当前屏幕工作区高度的 82% 封顶就能保证底栏常驻可见。",
+  ],
+  [
+    "如果用户把窗口拉得很矮，比如 520px 左右，82% 会不会压得太扁？",
+    "加一个下限保护就行：上限取 `Math.max(240, Math.floor(screenHeight * 0.82))`，最终结果再夹在 `180` 到上限之间，这样矮窗口也能完整看到头部、至少两行列表和底栏。",
+  ],
+  [
+    "切屏的时候高度会不会还停在旧屏幕的值上？",
+    "`display-metrics-changed` 和窗口移动事件里本来就会重新调用 `clampPanelHeight`，目前唯一写死的是主屏高度参数。顺手在 `sidebar.ts` 里把参数换成当前屏幕的 `workArea.height` 即可。",
+  ],
+  [
+    "思路很清楚，那就按这个方案改，顺便把竖屏和外接横屏的边界单测也补上。",
+    "明白，我现在去读 `src/layout/panel.ts` 确认调用点并开始修改。",
+  ],
+];
+
+function earlierMessages(now: number): DemoMessage[] {
+  const rows: DemoMessage[] = [];
+  EARLIER_TURNS.forEach(([userText, assistantText], turnIndex) => {
+    const baseSeq = turnIndex * 2 + 1;
+    const ageMin = (EARLIER_TURNS.length - turnIndex) * 9 + 12;
+    rows.push({
+      id: `demo-zh-old-${baseSeq}`,
+      seq: baseSeq,
+      role: "user",
+      blocks: [{ kind: "text", text: userText }],
+      timestamp: now - ageMin * MINUTE,
+    });
+    rows.push({
+      id: `demo-zh-old-${baseSeq + 1}`,
+      seq: baseSeq + 1,
+      role: "assistant",
+      model: "claude-sonnet",
+      blocks: [{ kind: "text", text: assistantText }],
+      timestamp: now - (ageMin - 1) * MINUTE,
+    });
   });
+  return rows;
 }
 
-function richTranscript(now: number, withEarlier: boolean): DemoMessage[] {
-  const prefix = withEarlier ? earlierMessages(now, 84) : [];
+function panelTranscript(now: number): DemoMessage[] {
+  const prefix = earlierMessages(now);
   const baseSeq = prefix.length;
   const shortLog = Array.from({ length: 18 }, (_, i) => `PASS layout/panel.spec.ts :: case ${i + 1} (12 ms)`).join("\n");
   const recent: Omit<DemoMessage, "id" | "seq" | "timestamp">[] = [
@@ -136,8 +177,52 @@ function richTranscript(now: number, withEarlier: boolean): DemoMessage[] {
   ];
 }
 
-export function buildZhFixtures(now: number, clipBytes: number): DemoFixtures {
+function searchTranscript(now: number): DemoMessage[] {
+  const shortSearchLog = Array.from({ length: 12 }, (_, i) => `PASS components/SearchBar.spec.tsx :: shortcut case ${i + 1} (9 ms)`).join("\n");
+  const rows: Omit<DemoMessage, "id" | "seq" | "timestamp">[] = [
+    { role: "user", blocks: [{ kind: "text", text: "重构一下搜索框的键盘行为：有内容时按 Esc 先清空，空着再按 Esc 收起，同时在输入框右侧显示快捷键提示。" }] },
+    {
+      role: "assistant",
+      model: "cursor-fast",
+      blocks: [
+        { kind: "thinking", summary: "先查看 SearchBar 的焦点管理和快捷键提示样式，确保清空后焦点留在输入框。" },
+        { kind: "text", text: "收到，我先读一下 `SearchBar.tsx` 和它的样式文件。" },
+        { kind: "toolUse", callId: "demo-search-read", name: "Read", input: JSON.stringify({ file_path: "/workspace/pocket-studio/src/components/SearchBar.tsx" }) },
+      ],
+    },
+    {
+      role: "user",
+      blocks: [{ kind: "toolResult", callId: "demo-search-read", name: "Read", output: "const onKeyDown = (event: KeyboardEvent) => {\n  if (event.key === 'Escape') onClear();\n};", isError: false, truncated: false }],
+    },
+    {
+      role: "assistant",
+      model: "cursor-fast",
+      blocks: [
+        { kind: "toolUse", callId: "demo-search-edit", name: "Edit", input: JSON.stringify({ file_path: "/workspace/pocket-studio/src/components/SearchBar.tsx" }), edit: { path: "src/components/SearchBar.tsx", patch: SEARCH_PATCH } },
+        { kind: "toolUse", callId: "demo-search-test", name: "Bash", input: JSON.stringify({ command: "pnpm test:unit components/SearchBar.spec.tsx" }) },
+      ],
+    },
+    {
+      role: "user",
+      blocks: [
+        { kind: "toolResult", callId: "demo-search-edit", name: "Edit", output: "已更新 src/components/SearchBar.tsx", isError: false, truncated: false, added: 3, removed: 1 },
+        { kind: "toolResult", callId: "demo-search-test", name: "Bash", output: shortSearchLog, isError: false, truncated: true, exitCode: 0, durationMs: 6_400 },
+      ],
+    },
+    { role: "assistant", model: "cursor-fast", blocks: [{ kind: "text", text: "搜索框的二次 Esc 逻辑和快捷键胶囊已经改好，正在继续核对中文输入法组合态下的键盘焦点切换。" }] },
+  ];
+  return rows.map((row, index) => ({
+    ...row,
+    id: `demo-zh-s-${index + 1}`,
+    seq: index + 1,
+    timestamp: now - (rows.length - index) * 35_000,
+  }));
+}
+
+export function buildZhFixtures(now: number, clip: { width: number; height: number; bytes: Uint8Array }): DemoFixtures {
   const fullOutput = Array.from({ length: 120 }, (_, i) => `${String(i + 1).padStart(3, "0")} PASS layout/panel.spec.ts :: 屏幕边界检查 #${i + 1} (${8 + (i % 9)} ms)`).join("\n");
+  const searchOutput = Array.from({ length: 48 }, (_, i) => `${String(i + 1).padStart(2, "0")} PASS components/SearchBar.spec.tsx :: 快捷键与焦点测试 #${i + 1} (${6 + (i % 7)} ms)`).join("\n");
+  const draftContent = "# 秋季版本更新日志（示例）\n\n- 优化窄屏与竖屏副屏布局\n- 支持在手机上查看完整工具输出\n- 补齐多电脑离线提示\n";
   return {
     desktopName: "示例电脑",
     phoneName: "演示手机",
@@ -201,8 +286,8 @@ export function buildZhFixtures(now: number, clipBytes: number): DemoFixtures {
       },
     ],
     transcripts: {
-      "demo-need": richTranscript(now, true),
-      "demo-run": richTranscript(now, false),
+      "demo-need": panelTranscript(now),
+      "demo-run": searchTranscript(now),
       "demo-ask": [
         { id: "demo-zh-a1", seq: 1, role: "user", blocks: [{ kind: "text", text: "帮我把最近两周的改动整理成一份简洁的版本说明。" }], timestamp: now - 7 * MINUTE },
         { id: "demo-zh-a2", seq: 2, role: "assistant", model: "codex-preview", blocks: [{ kind: "text", text: "草稿已经归类好了，你更希望按哪种方式排版？\n\n- **A. 按功能分类**：新功能、体验优化、问题修复\n- **B. 按发布日期倒序**：方便对照每次提交" }], timestamp: now - 5 * MINUTE },
@@ -216,7 +301,7 @@ export function buildZhFixtures(now: number, clipBytes: number): DemoFixtures {
         { id: "demo-zh-f2", seq: 2, role: "assistant", model: "gemini-pro", blocks: [{ kind: "error", message: "索引生成失败：schemaVersion 字段缺失，请先补充源文件头部信息后重试。" }], timestamp: now - 22 * MINUTE },
       ],
     },
-    fullToolOutput: fullOutput,
+    toolOutputs: { "demo-test-run": fullOutput, "demo-search-test": searchOutput },
     todosToday: [
       { id: "demo-t1", title: "确认秋季版本更新日志排版", completed: false, createdAt: now - 2 * 60 * MINUTE, project: "Lantern", deadline: localDay(now + 2 * DAY) },
       { id: "demo-t2", title: "在演示模式里体验一次审批与待办编辑", completed: false, createdAt: now - 90 * MINUTE, project: "示例" },
@@ -232,12 +317,12 @@ export function buildZhFixtures(now: number, clipBytes: number): DemoFixtures {
     clips: [
       { id: "demo-c1", text: "https://example.com/aurora-notes/changelog", truncated: false, copiedAt: now - 2 * MINUTE, favorite: false, kind: "text" },
       { id: "demo-c2", text: "竖屏副屏打开侧边栏时按当前屏幕工作区高度 82% 封顶，避免底部操作按钮被裁切。这段示例文字稍长，用来展示列表预览与一键复制。".repeat(2), truncated: true, copiedAt: now - 6 * MINUTE, favorite: false, kind: "text" },
-      { id: "demo-c3", text: "", truncated: false, copiedAt: now - 12 * MINUTE, favorite: true, kind: "image", image: { width: 160, height: 90, bytes: clipBytes } },
+      { id: "demo-c3", text: "", truncated: false, copiedAt: now - 12 * MINUTE, favorite: true, kind: "image", image: { width: clip.width, height: clip.height, bytes: clip.bytes.length } },
       { id: "demo-c4", text: "const safeMax = Math.max(240, Math.floor(screenHeight * 0.82));", truncated: false, copiedAt: now - 25 * MINUTE, favorite: false, kind: "text" },
     ],
     files: [
-      { id: "demo-f1", name: "更新日志草稿.md", isDir: false, size: 420, missing: false, content: "# 秋季版本更新日志（示例）\n\n- 优化窄屏与竖屏副屏布局\n- 支持在手机上查看完整工具输出\n- 补齐多电脑离线提示\n" },
-      { id: "demo-f2", name: "界面布局草图.png", isDir: false, size: clipBytes, missing: false },
+      { id: "demo-f1", name: "更新日志草稿.md", isDir: false, size: utf8Bytes(draftContent).length, missing: false, content: draftContent },
+      { id: "demo-f2", name: "界面布局草图.png", isDir: false, size: clip.bytes.length, missing: false },
       { id: "demo-f3", name: "设计素材", isDir: true, size: 0, missing: false },
       { id: "demo-f4", name: "旧版归档.zip", isDir: false, size: 1_048_576, missing: true },
     ],
@@ -251,17 +336,23 @@ export function buildZhFixtures(now: number, clipBytes: number): DemoFixtures {
       { id: "demo-a2", title: { "zh-CN": "清理临时构建缓存", en: "Clean build cache" }, risk: "high", output: "需要在电脑上确认" },
     ],
     windows: [
-      { windowId: 101, app: "计算器", title: "计算器", focused: true, minimized: false, restricted: false, width: 320, height: 200 },
-      { windowId: 102, app: "终端", title: "aurora-notes — shell", focused: false, minimized: false, restricted: false, width: 900, height: 600 },
+      { windowId: 101, app: "计算器", title: "计算器", focused: true, minimized: false, restricted: false, width: 240, height: 310 },
+      { windowId: 102, app: "终端", title: "aurora-notes — shell", focused: false, minimized: false, restricted: false, width: 300, height: 190 },
       { windowId: 103, app: "浏览器", title: "示例文档中心", focused: false, minimized: true, restricted: false, width: 1200, height: 800 },
       { windowId: 104, app: "密码保险箱", title: "密码保险箱", focused: false, minimized: false, restricted: true, width: 720, height: 540 },
     ],
-    windowNodes: [
-      { ref: "n1", role: "text field", name: "显示结果", value: "42", box: { x: 0.05, y: 0.2, w: 0.9, h: 0.18 }, actions: ["focus", "setValue"], enabled: true },
-      { ref: "n2", role: "button", name: "7", box: { x: 0.06, y: 0.46, w: 0.2, h: 0.18 }, actions: ["press"], enabled: true },
-      { ref: "n3", role: "button", name: "8", box: { x: 0.28, y: 0.46, w: 0.2, h: 0.18 }, actions: ["press"], enabled: true },
-      { ref: "n4", role: "button", name: "等号", box: { x: 0.72, y: 0.46, w: 0.2, h: 0.18 }, actions: ["press"], enabled: true },
-    ],
+    windowNodes: {
+      101: [
+        { ref: "n1", role: "text field", name: "显示结果", value: "42", box: { x: 0.05, y: 0.11, w: 0.9, h: 0.22 }, actions: ["focus", "setValue"], enabled: true },
+        { ref: "n2", role: "button", name: "7", box: { x: 0.05, y: 0.49, w: 0.2, h: 0.103 }, actions: ["press"], enabled: true },
+        { ref: "n3", role: "button", name: "8", box: { x: 0.283, y: 0.49, w: 0.2, h: 0.103 }, actions: ["press"], enabled: true },
+        { ref: "n4", role: "button", name: "等号", box: { x: 0.75, y: 0.877, w: 0.2, h: 0.103 }, actions: ["press"], enabled: true },
+      ],
+      102: [
+        { ref: "t1", role: "text area", name: "终端输出", value: "18 passed (1.4s)", box: { x: 0.04, y: 0.18, w: 0.92, h: 0.62 }, actions: ["focus"], enabled: true },
+        { ref: "t2", role: "text field", name: "命令行输入", value: "$ ", box: { x: 0.04, y: 0.81, w: 0.92, h: 0.12 }, actions: ["focus", "setValue"], enabled: true },
+      ],
+    },
     weatherTitle: "晴湾市",
     weatherItems: [
       { id: "w-now", title: "21° 多云转晴", caption: "微风，适合出门散步" },

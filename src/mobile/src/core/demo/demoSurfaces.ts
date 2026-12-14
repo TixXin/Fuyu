@@ -227,7 +227,10 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
       },
     },
     "builtin:file-shelf": {
-      list: () => ({ items: fixtures.files.map(({ content: _content, ...item }) => item), maxBytes: 50 * 1024 * 1024 }),
+      list: () => ({
+        items: fixtures.files.map(({ content, ...item }) => ({ ...item, size: content !== undefined ? utf8Bytes(content).length : item.size })),
+        maxBytes: 50 * 1024 * 1024,
+      }),
       fetch: (params) => {
         const id = typeof params.id === "string" ? params.id : "";
         const file = fixtures.files.find((item) => item.id === id);
@@ -256,14 +259,14 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
       windows: () => ({ windows: fixtures.windows }),
       snapshot: (params) => {
         const windowId = typeof params.windowId === "number" ? params.windowId : fixtures.windows[0]?.windowId ?? 101;
-        return { generationId: "demo-g1", windowId, takenAt: now(), truncated: false, nodes: fixtures.windowNodes };
+        return { generationId: "demo-g1", windowId, takenAt: now(), truncated: false, nodes: fixtures.windowNodes[windowId] ?? [] };
       },
       capture: (params) => {
         const windowId = typeof params.windowId === "number" ? params.windowId : fixtures.windows[0]?.windowId ?? 101;
         const win = fixtures.windows.find((item) => item.windowId === windowId);
         if (win?.restricted) throw demoError("RESTRICTED_APP");
         if (win?.minimized) throw demoError("UNSUPPORTED");
-        const pic = demoWindowPng();
+        const pic = demoWindowPng(windowId);
         return { windowId, mime: "image/png", data: pic.base64, width: pic.width, height: pic.height, bytes: pic.bytes.length, at: now() };
       },
       act: () => {

@@ -64,8 +64,8 @@ export class DemoClient implements RpcEndpoint {
   private todos: DemoTodosController;
 
   private loadFixtures(lang: DemoLang) {
-    const clipBytes = demoClipPng().bytes.length;
-    this.fixtures = lang === "zh" ? buildZhFixtures(this.now(), clipBytes) : buildEnFixtures(this.now(), clipBytes);
+    const clip = demoClipPng();
+    this.fixtures = lang === "zh" ? buildZhFixtures(this.now(), clip) : buildEnFixtures(this.now(), clip);
     this.sessions = this.fixtures.sessions.map((item) => ({ ...item }));
     this.approvals = this.fixtures.approvals.map((item) => ({ ...item }));
     this.transcripts = new Map(Object.entries(this.fixtures.transcripts).map(([id, rows]) => [id, rows.map((row) => ({ ...row }))]));
@@ -75,7 +75,7 @@ export class DemoClient implements RpcEndpoint {
     this.lang = options.lang ?? "zh";
     this.now = options.now ?? Date.now;
     this.streamStepMs = options.streamStepMs ?? 90;
-    this.fixtures = buildZhFixtures(this.now(), demoClipPng().bytes.length);
+    this.fixtures = buildZhFixtures(this.now(), demoClipPng());
     this.sessions = [];
     this.approvals = [];
     this.transcripts = new Map();
@@ -241,6 +241,15 @@ export class DemoClient implements RpcEndpoint {
     this.emit("agents.changed", {});
   }
 
+  private idlePatch(sessionId: string, lastReply: string): Partial<AgentSessionEntry> {
+    const remaining = this.approvals.filter((entry) => entry.sessionId === sessionId);
+    if (remaining.length > 0) {
+      const light = remaining.every((entry) => entry.kind === "question") ? "yourTurn" : "needs";
+      return { light, phase: "waiting", pendingApprovals: remaining.length, turnStartedAt: undefined, lastReply };
+    }
+    return { light: "done", phase: "idle", pendingApprovals: 0, turnStartedAt: undefined, lastReply };
+  }
+
   private handleTail(params: Record<string, unknown>) {
     const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
     const limit = Math.min(200, Math.max(1, typeof params.limit === "number" ? params.limit : 80));
@@ -257,14 +266,15 @@ export class DemoClient implements RpcEndpoint {
       const messages = after.slice(0, limit);
       return { messages, nextCursor: messages.length ? String(messages.at(-1)!.seq) : String(params.cursor), hasMore: after.length > messages.length };
     }
-    const messages = list.slice(-limit);
+    const initialLimit = list.length > 10 ? Math.min(limit, 8) : limit;
+    const messages = list.slice(-initialLimit);
     return { messages, nextCursor: messages.length ? String(messages.at(-1)!.seq) : null, hasMore: list.length > messages.length };
   }
 
   private handleToolOutput(params: Record<string, unknown>) {
     const callId = typeof params.callId === "string" ? params.callId : "";
-    if (callId !== "demo-test-run") return { ...params, found: false };
-    const output = this.fixtures.fullToolOutput;
+    const output = this.fixtures.toolOutputs[callId];
+    if (!output) return { ...params, found: false };
     return { ...params, found: true, output, totalBytes: utf8Bytes(output).length, truncated: false };
   }
 
@@ -307,7 +317,7 @@ export class DemoClient implements RpcEndpoint {
         if (this.activeStreams.get(sessionId) !== active) return;
         this.activeStreams.delete(sessionId);
         this.append(provider, sessionId, "assistant", [{ kind: "text", text: full }], messageId);
-        this.patchSession(sessionId, { light: "done", phase: "idle", turnStartedAt: undefined, lastReply: full.split("\n")[0] });
+        this.patchSession(sessionId, this.idlePatch(sessionId, full.split("\n")[0]));
       }, this.streamStepMs);
       active.timers.push(commitTimer);
     }, (chunks.length + 1) * this.streamStepMs);
@@ -339,7 +349,7 @@ export class DemoClient implements RpcEndpoint {
     const session = this.sessions.find((item) => item.sessionId === sessionId);
     if (session?.light === "working" || hadStream) {
       this.append(provider, sessionId, "assistant", [{ kind: "approval", text: this.fixtures.stopNote }]);
-      this.patchSession(sessionId, { light: "done", phase: "idle", turnStartedAt: undefined, lastReply: this.fixtures.stopNote });
+      this.patchSession(sessionId, this.idlePatch(sessionId, this.fixtures.stopNote));
     }
     return { stopped: true, mode: "soft" };
   }

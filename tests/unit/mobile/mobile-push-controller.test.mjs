@@ -15,7 +15,7 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
   const later = [];
   const listeners = new Set();
   const appListeners = new Set();
-  const state = { app: "active", permission, token, pending: { "desk-aaaaaa": [], "desk-bbbbbb": [] }, presented: [], tokenListener: null, failRegister: new Set(), running: false };
+  const state = { app: "active", permission, token, pending: { "desk-aaaaaa": [], "desk-bbbbbb": [] }, presented: [], tokenListener: null, failRegister: new Set(), noGateway: new Set(), running: false };
   const computers = [
     { id: "desk-aaaaaa", state: "online", epoch: 1, name: "Studio" },
     { id: "desk-bbbbbb", state: "online", epoch: 1, name: "Laptop" },
@@ -28,6 +28,7 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
       request: async (method, params = {}) => {
         log.push({ id, method, params });
         if (method === "push.register") {
+          if (state.noGateway.has(id)) return { registered: false, reason: "NO_GATEWAY" };
           if (state.failRegister.has(id)) throw Object.assign(new Error("x"), { code: "GATEWAY_REJECTED" });
           return { registered: true, expiresAt: Date.now() + 86_400_000 * 30 };
         }
@@ -291,6 +292,26 @@ test("keep connected is not offered without the native service", async () => {
   await controller.start();
   assert.equal(controller.getState().keepAliveAvailable, false);
   assert.equal(await controller.setKeepAlive(true), "unavailable");
+});
+
+test("no-gateway computers retry when returning to foreground or refreshing notification statuses", async () => {
+  const { controller, state, setApp } = rig({ stored: enabledPrefs });
+  state.noGateway.add("desk-aaaaaa");
+  state.noGateway.add("desk-bbbbbb");
+  await controller.start();
+  await settle();
+  assert.equal(controller.getState().statuses["desk-aaaaaa"].state, "no-gateway");
+  assert.equal(controller.getState().statuses["desk-bbbbbb"].state, "no-gateway");
+
+  state.noGateway.delete("desk-aaaaaa");
+  await setApp("active");
+  assert.equal(controller.getState().statuses["desk-aaaaaa"].state, "registered");
+  assert.equal(controller.getState().statuses["desk-bbbbbb"].state, "no-gateway");
+
+  state.noGateway.delete("desk-bbbbbb");
+  await controller.refreshStatuses();
+  await settle();
+  assert.equal(controller.getState().statuses["desk-bbbbbb"].state, "registered");
 });
 
 test("stored alert settings survive damage and default to everything on for a new computer", async () => {

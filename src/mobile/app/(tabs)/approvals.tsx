@@ -8,6 +8,7 @@ import { useTheme } from "../../src/theme/useTheme.ts";
 import { ApprovalCard } from "../../src/ui/approvals/ApprovalCard.tsx";
 import { resolveApprovalsState } from "../../src/ui/approvals/approvalsState.ts";
 import type { TaggedApproval } from "../../src/ui/approvals/taggedApprovals.ts";
+import { useApprovalKeyboard } from "../../src/ui/approvals/useApprovalKeyboard.ts";
 import { useApprovals } from "../../src/ui/approvals/useApprovals.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { StateNotice } from "../../src/ui/StateNotice.tsx";
@@ -19,6 +20,7 @@ export default function ApprovalsScreen() {
   const palette = useTheme();
   const snap = useConnection();
   const { list, approvals, deciding, decide } = useApprovals();
+  const keyboard = useApprovalKeyboard<TaggedApproval>(approvals.length);
   const sessions = useFleetRpc<{ sessions?: SessionTitleItem[] }>("agents.sessions", ["agents.changed"]);
   const computerName = (id: string) => (snap.computers.length > 1 ? computerOf(snap, id)?.paired.desktop.name || t("settingsComputer") : undefined);
   const computerLabel = (id: string) => computerOf(snap, id)?.paired.desktop.name || t("settingsComputer");
@@ -136,31 +138,49 @@ export default function ApprovalsScreen() {
           {renderNotice()}
         </ScrollView>
       ) : (
-        <FlatList
-          data={approvals}
-          keyExtractor={(item) => item.key}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={banner}
-          refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
-          renderItem={({ item }) => (
-            <ApprovalCard
-              item={item}
-              computer={computerName(item.desktopId)}
-              computerLabel={computerLabel(item.desktopId)}
-              sessionTitle={sessionTitleOf(item)}
-              busy={deciding.has(item.key)}
-              disabled={computerOf(snap, item.desktopId)?.state !== "online"}
-              onDecide={(decision, options) => void decide(item, decision, options)}
-            />
-          )}
-        />
+        <View
+          ref={keyboard.containerRef}
+          onLayout={keyboard.onContainerLayout}
+          style={[styles.listWrap, { paddingBottom: keyboard.inset }]}
+        >
+          <FlatList
+            ref={keyboard.listRef}
+            data={approvals}
+            keyExtractor={(item) => item.key}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            automaticallyAdjustKeyboardInsets={false}
+            onScrollToIndexFailed={keyboard.onScrollToIndexFailed}
+            contentContainerStyle={[styles.list, keyboard.inset > 0 && styles.listWithKeyboard]}
+            ListHeaderComponent={banner}
+            refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
+            renderItem={({ item, index }) => (
+              <View
+                onTouchStart={() => keyboard.markActive(index)}
+                onLayout={(event) => keyboard.onCardLayout(item.key, index, event.nativeEvent.layout.height)}
+              >
+                <ApprovalCard
+                  item={item}
+                  computer={computerName(item.desktopId)}
+                  computerLabel={computerLabel(item.desktopId)}
+                  sessionTitle={sessionTitleOf(item)}
+                  busy={deciding.has(item.key)}
+                  disabled={computerOf(snap, item.desktopId)?.state !== "online"}
+                  onDecide={(decision, options) => void decide(item, decision, options)}
+                />
+              </View>
+            )}
+          />
+        </View>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  listWrap: { flex: 1 },
   list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 12 },
+  listWithKeyboard: { paddingBottom: 20 },
   banner: { marginBottom: 4 },
   fill: { flexGrow: 1 },
 });

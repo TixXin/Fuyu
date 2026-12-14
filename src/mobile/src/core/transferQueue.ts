@@ -19,10 +19,12 @@ export class TransferQueue {
   private running = false;
   private readonly call: () => ShelfCall;
   private readonly open: (name: string, bytes: number) => Promise<Sink>;
+  private readonly nextId: () => number;
 
-  constructor(call: () => ShelfCall, open: (name: string, bytes: number) => Promise<Sink>) {
+  constructor(call: () => ShelfCall, open: (name: string, bytes: number) => Promise<Sink>, nextId?: () => number) {
     this.call = call;
     this.open = open;
+    this.nextId = nextId ?? (() => this.next++);
   }
 
   subscribe = (listener: () => void) => {
@@ -38,7 +40,7 @@ export class TransferQueue {
   }
 
   private add(kind: Job["kind"], name: string, total: number, task: Task): number {
-    const id = this.next++;
+    const id = this.nextId();
     this.tasks.set(id, task);
     this.aborts.set(id, { aborted: false });
     this.jobs = [...this.jobs, { id, kind, name, done: 0, total, state: "queued", error: null, result: null }];
@@ -67,6 +69,14 @@ export class TransferQueue {
 
   clearFinished(): void {
     this.jobs = this.jobs.filter((job) => job.state === "queued" || job.state === "running");
+    for (const listener of this.listeners) listener();
+  }
+
+  cancelAll(): void {
+    for (const abort of this.aborts.values()) abort.aborted = true;
+    this.aborts.clear();
+    this.tasks.clear();
+    this.jobs = [];
     for (const listener of this.listeners) listener();
   }
 

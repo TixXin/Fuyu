@@ -1,3 +1,4 @@
+import { utf8Bytes } from "./image.ts";
 import { localDay, type DemoFixtures, type DemoMessage } from "./types.ts";
 
 const MINUTE = 60_000;
@@ -26,7 +27,7 @@ const RICH_MARKDOWN = [
   "",
   "```ts",
   "export function clampPanelHeight(screenHeight: number, requested: number): number {",
-  "  const safeMax = Math.max(240, Math.floor(screenHeight * 0.82)); // keep top bar and footer padding visible across portrait displays",
+  "  const safeMax = Math.max(240, Math.floor(screenHeight * 0.82));",
   "  return Math.min(safeMax, Math.max(180, requested));",
   "}",
   "```",
@@ -51,31 +52,71 @@ const EDIT_PATCH = [
   " }",
 ].join("\n");
 
-function earlierMessages(now: number, count: number): DemoMessage[] {
-  return Array.from({ length: count }, (_, index) => {
-    const seq = index + 1;
-    const isUser = index % 2 === 0;
-    const step = Math.floor(index / 2) + 1;
-    return {
-      id: `demo-en-old-${seq}`,
-      seq,
-      role: isUser ? "user" : "assistant",
-      blocks: [
-        {
-          kind: "text",
-          text: isUser
-            ? `Earlier turn #${step}: check layout bounds for section ${step}.`
-            : `Checked layout bounds for section ${step}; spacing and wrapping look clean.`,
-        },
-      ],
-      model: isUser ? undefined : "claude-sonnet",
-      timestamp: now - (count - index + 20) * MINUTE,
-    };
+const SEARCH_PATCH = [
+  "--- a/src/components/SearchBar.tsx",
+  "+++ b/src/components/SearchBar.tsx",
+  "@@ -34,6 +34,8 @@",
+  "   const onKeyDown = (event: KeyboardEvent) => {",
+  "-    if (event.key === 'Escape') onClear();",
+  "+    if (event.key === 'Escape') {",
+  "+      query ? onClear() : onClose();",
+  "+    }",
+  "   };",
+].join("\n");
+
+const EARLIER_TURNS: readonly [string, string][] = [
+  [
+    "After plugging in a vertical side monitor, dragging the sidebar over clips the bottom buttons. Can you trace where the height comes from?",
+    "I checked the window bootstrap code: the sidebar reads `primaryDisplay.size.height` directly instead of the monitor holding the window, and ignores the menu bar and dock insets.",
+  ],
+  [
+    "The side monitor is 1440×2560 at 2x scaling, so there should be plenty of vertical room—why does it still overflow?",
+    "When the drawer reopens it restores `requested = 880` from the landscape screen. Combined with the fixed header and footer bars, the outer box exceeds the visible work area and pushes the footer down.",
+  ],
+  [
+    "Let's avoid rewriting the scroll container if we can. Would capping the height to the active work area be enough?",
+    "Yes. Both `sidebar.ts` and `panel.ts` already set `overflow-y: auto` on the inner list; only the outer frame was too tall. Capping at 82% of the active work area keeps the footer anchored on screen.",
+  ],
+  [
+    "What if someone resizes the window down to around 520px tall—will 82% feel cramped?",
+    "We can add a floor: compute `safeMax = Math.max(240, Math.floor(screenHeight * 0.82))` and clamp the final height between `180` and `safeMax`, so compact windows still show the header, rows, and footer.",
+  ],
+  [
+    "Will dragging between monitors recalculate the cap automatically?",
+    "The `display-metrics-changed` and window move handlers already call `clampPanelHeight`. Passing the current display's `workArea.height` from `sidebar.ts` fixes the stale primary-screen value.",
+  ],
+  [
+    "Sounds clean—go ahead and make that change, and add unit tests covering portrait and external monitors.",
+    "On it. I will read `src/layout/panel.ts` to verify callers and apply the update.",
+  ],
+];
+
+function earlierMessages(now: number): DemoMessage[] {
+  const rows: DemoMessage[] = [];
+  EARLIER_TURNS.forEach(([userText, assistantText], turnIndex) => {
+    const baseSeq = turnIndex * 2 + 1;
+    const ageMin = (EARLIER_TURNS.length - turnIndex) * 9 + 12;
+    rows.push({
+      id: `demo-en-old-${baseSeq}`,
+      seq: baseSeq,
+      role: "user",
+      blocks: [{ kind: "text", text: userText }],
+      timestamp: now - ageMin * MINUTE,
+    });
+    rows.push({
+      id: `demo-en-old-${baseSeq + 1}`,
+      seq: baseSeq + 1,
+      role: "assistant",
+      model: "claude-sonnet",
+      blocks: [{ kind: "text", text: assistantText }],
+      timestamp: now - (ageMin - 1) * MINUTE,
+    });
   });
+  return rows;
 }
 
-function richTranscript(now: number, withEarlier: boolean): DemoMessage[] {
-  const prefix = withEarlier ? earlierMessages(now, 84) : [];
+function panelTranscript(now: number): DemoMessage[] {
+  const prefix = earlierMessages(now);
   const baseSeq = prefix.length;
   const shortLog = Array.from({ length: 18 }, (_, i) => `PASS layout/panel.spec.ts :: case ${i + 1} (12 ms)`).join("\n");
   const recent: Omit<DemoMessage, "id" | "seq" | "timestamp">[] = [
@@ -136,8 +177,52 @@ function richTranscript(now: number, withEarlier: boolean): DemoMessage[] {
   ];
 }
 
-export function buildEnFixtures(now: number, clipBytes: number): DemoFixtures {
+function searchTranscript(now: number): DemoMessage[] {
+  const shortSearchLog = Array.from({ length: 12 }, (_, i) => `PASS components/SearchBar.spec.tsx :: shortcut case ${i + 1} (9 ms)`).join("\n");
+  const rows: Omit<DemoMessage, "id" | "seq" | "timestamp">[] = [
+    { role: "user", blocks: [{ kind: "text", text: "Refactor the search bar keyboard flow: pressing Esc clears a non-empty query first, pressing Esc again dismisses it, and show a shortcut badge on the right." }] },
+    {
+      role: "assistant",
+      model: "cursor-fast",
+      blocks: [
+        { kind: "thinking", summary: "Inspect SearchBar focus handling and shortcut pill styling so clearing keeps focus in the input." },
+        { kind: "text", text: "Got it—I'll read `SearchBar.tsx` and check how keyboard focus is wired." },
+        { kind: "toolUse", callId: "demo-search-read", name: "Read", input: JSON.stringify({ file_path: "/workspace/pocket-studio/src/components/SearchBar.tsx" }) },
+      ],
+    },
+    {
+      role: "user",
+      blocks: [{ kind: "toolResult", callId: "demo-search-read", name: "Read", output: "const onKeyDown = (event: KeyboardEvent) => {\n  if (event.key === 'Escape') onClear();\n};", isError: false, truncated: false }],
+    },
+    {
+      role: "assistant",
+      model: "cursor-fast",
+      blocks: [
+        { kind: "toolUse", callId: "demo-search-edit", name: "Edit", input: JSON.stringify({ file_path: "/workspace/pocket-studio/src/components/SearchBar.tsx" }), edit: { path: "src/components/SearchBar.tsx", patch: SEARCH_PATCH } },
+        { kind: "toolUse", callId: "demo-search-test", name: "Bash", input: JSON.stringify({ command: "pnpm test:unit components/SearchBar.spec.tsx" }) },
+      ],
+    },
+    {
+      role: "user",
+      blocks: [
+        { kind: "toolResult", callId: "demo-search-edit", name: "Edit", output: "Updated src/components/SearchBar.tsx", isError: false, truncated: false, added: 3, removed: 1 },
+        { kind: "toolResult", callId: "demo-search-test", name: "Bash", output: shortSearchLog, isError: false, truncated: true, exitCode: 0, durationMs: 6_400 },
+      ],
+    },
+    { role: "assistant", model: "cursor-fast", blocks: [{ kind: "text", text: "Updated the two-step Esc behavior and shortcut pill. Next I am verifying IME composition focus transitions." }] },
+  ];
+  return rows.map((row, index) => ({
+    ...row,
+    id: `demo-en-s-${index + 1}`,
+    seq: index + 1,
+    timestamp: now - (rows.length - index) * 35_000,
+  }));
+}
+
+export function buildEnFixtures(now: number, clip: { width: number; height: number; bytes: Uint8Array }): DemoFixtures {
   const fullOutput = Array.from({ length: 120 }, (_, i) => `${String(i + 1).padStart(3, "0")} PASS layout/panel.spec.ts :: display bounds check #${i + 1} (${8 + (i % 9)} ms)`).join("\n");
+  const searchOutput = Array.from({ length: 48 }, (_, i) => `${String(i + 1).padStart(2, "0")} PASS components/SearchBar.spec.tsx :: keyboard focus check #${i + 1} (${6 + (i % 7)} ms)`).join("\n");
+  const draftContent = "# Autumn Release Notes (Sample)\n\n- Improved narrow and portrait display layouts\n- Added full tool output viewer on mobile\n- Clearer multi-computer offline notices\n";
   return {
     desktopName: "Sample Mac",
     phoneName: "Demo Phone",
@@ -201,8 +286,8 @@ export function buildEnFixtures(now: number, clipBytes: number): DemoFixtures {
       },
     ],
     transcripts: {
-      "demo-need": richTranscript(now, true),
-      "demo-run": richTranscript(now, false),
+      "demo-need": panelTranscript(now),
+      "demo-run": searchTranscript(now),
       "demo-ask": [
         { id: "demo-en-a1", seq: 1, role: "user", blocks: [{ kind: "text", text: "Summarize the last two weeks of changes into crisp release notes." }], timestamp: now - 7 * MINUTE },
         { id: "demo-en-a2", seq: 2, role: "assistant", model: "codex-preview", blocks: [{ kind: "text", text: "The draft is grouped and ready. Which layout works better?\n\n- **A. By category**: New features, improvements, bug fixes\n- **B. Chronological**: Easiest to trace release by release" }], timestamp: now - 5 * MINUTE },
@@ -216,7 +301,7 @@ export function buildEnFixtures(now: number, clipBytes: number): DemoFixtures {
         { id: "demo-en-f2", seq: 2, role: "assistant", model: "gemini-pro", blocks: [{ kind: "error", message: "Index build failed: missing schemaVersion header. Add it to the source manifest and retry." }], timestamp: now - 22 * MINUTE },
       ],
     },
-    fullToolOutput: fullOutput,
+    toolOutputs: { "demo-test-run": fullOutput, "demo-search-test": searchOutput },
     todosToday: [
       { id: "demo-t1", title: "Pick autumn release notes layout", completed: false, createdAt: now - 2 * 60 * MINUTE, project: "Lantern", deadline: localDay(now + 2 * DAY) },
       { id: "demo-t2", title: "Try approving a request and editing a todo in demo mode", completed: false, createdAt: now - 90 * MINUTE, project: "Sample" },
@@ -232,12 +317,12 @@ export function buildEnFixtures(now: number, clipBytes: number): DemoFixtures {
     clips: [
       { id: "demo-c1", text: "https://example.com/aurora-notes/changelog", truncated: false, copiedAt: now - 2 * MINUTE, favorite: false, kind: "text" },
       { id: "demo-c2", text: "Clamp portrait sidebar height to 82% of the active display work area so footer buttons never clip. This longer sample shows line truncation and one-tap copy. ".repeat(2).trim(), truncated: true, copiedAt: now - 6 * MINUTE, favorite: false, kind: "text" },
-      { id: "demo-c3", text: "", truncated: false, copiedAt: now - 12 * MINUTE, favorite: true, kind: "image", image: { width: 160, height: 90, bytes: clipBytes } },
+      { id: "demo-c3", text: "", truncated: false, copiedAt: now - 12 * MINUTE, favorite: true, kind: "image", image: { width: clip.width, height: clip.height, bytes: clip.bytes.length } },
       { id: "demo-c4", text: "const safeMax = Math.max(240, Math.floor(screenHeight * 0.82));", truncated: false, copiedAt: now - 25 * MINUTE, favorite: false, kind: "text" },
     ],
     files: [
-      { id: "demo-f1", name: "release-notes-draft.md", isDir: false, size: 390, missing: false, content: "# Autumn Release Notes (Sample)\n\n- Improved narrow and portrait display layouts\n- Added full tool output viewer on mobile\n- Clearer multi-computer offline notices\n" },
-      { id: "demo-f2", name: "layout-sketch.png", isDir: false, size: clipBytes, missing: false },
+      { id: "demo-f1", name: "release-notes-draft.md", isDir: false, size: utf8Bytes(draftContent).length, missing: false, content: draftContent },
+      { id: "demo-f2", name: "layout-sketch.png", isDir: false, size: clip.bytes.length, missing: false },
       { id: "demo-f3", name: "Design Assets", isDir: true, size: 0, missing: false },
       { id: "demo-f4", name: "old-archive.zip", isDir: false, size: 1_048_576, missing: true },
     ],
@@ -251,17 +336,23 @@ export function buildEnFixtures(now: number, clipBytes: number): DemoFixtures {
       { id: "demo-a2", title: { "zh-CN": "清理临时构建缓存", en: "Clean build cache" }, risk: "high", output: "Needs confirmation on computer" },
     ],
     windows: [
-      { windowId: 101, app: "Calculator", title: "Calculator", focused: true, minimized: false, restricted: false, width: 320, height: 200 },
-      { windowId: 102, app: "Terminal", title: "aurora-notes — shell", focused: false, minimized: false, restricted: false, width: 900, height: 600 },
+      { windowId: 101, app: "Calculator", title: "Calculator", focused: true, minimized: false, restricted: false, width: 240, height: 310 },
+      { windowId: 102, app: "Terminal", title: "aurora-notes — shell", focused: false, minimized: false, restricted: false, width: 300, height: 190 },
       { windowId: 103, app: "Browser", title: "Sample Docs", focused: false, minimized: true, restricted: false, width: 1200, height: 800 },
       { windowId: 104, app: "Vault", title: "Password Vault", focused: false, minimized: false, restricted: true, width: 720, height: 540 },
     ],
-    windowNodes: [
-      { ref: "n1", role: "text field", name: "Result", value: "42", box: { x: 0.05, y: 0.2, w: 0.9, h: 0.18 }, actions: ["focus", "setValue"], enabled: true },
-      { ref: "n2", role: "button", name: "7", box: { x: 0.06, y: 0.46, w: 0.2, h: 0.18 }, actions: ["press"], enabled: true },
-      { ref: "n3", role: "button", name: "8", box: { x: 0.28, y: 0.46, w: 0.2, h: 0.18 }, actions: ["press"], enabled: true },
-      { ref: "n4", role: "button", name: "Equals", box: { x: 0.72, y: 0.46, w: 0.2, h: 0.18 }, actions: ["press"], enabled: true },
-    ],
+    windowNodes: {
+      101: [
+        { ref: "n1", role: "text field", name: "Result", value: "42", box: { x: 0.05, y: 0.11, w: 0.9, h: 0.22 }, actions: ["focus", "setValue"], enabled: true },
+        { ref: "n2", role: "button", name: "7", box: { x: 0.05, y: 0.49, w: 0.2, h: 0.103 }, actions: ["press"], enabled: true },
+        { ref: "n3", role: "button", name: "8", box: { x: 0.283, y: 0.49, w: 0.2, h: 0.103 }, actions: ["press"], enabled: true },
+        { ref: "n4", role: "button", name: "Equals", box: { x: 0.75, y: 0.877, w: 0.2, h: 0.103 }, actions: ["press"], enabled: true },
+      ],
+      102: [
+        { ref: "t1", role: "text area", name: "Terminal output", value: "18 passed (1.4s)", box: { x: 0.04, y: 0.18, w: 0.92, h: 0.62 }, actions: ["focus"], enabled: true },
+        { ref: "t2", role: "text field", name: "Command prompt", value: "$ ", box: { x: 0.04, y: 0.81, w: 0.92, h: 0.12 }, actions: ["focus", "setValue"], enabled: true },
+      ],
+    },
     weatherTitle: "Clearbay",
     weatherItems: [
       { id: "w-now", title: "21° Partly cloudy", caption: "Light breeze, pleasant afternoon" },

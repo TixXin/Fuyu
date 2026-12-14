@@ -98,7 +98,7 @@ export type DemoFixtures = {
   sessions: AgentSessionEntry[];
   approvals: MobileApprovalItem[];
   transcripts: Record<string, DemoMessage[]>;
-  fullToolOutput: string;
+  toolOutputs: Record<string, string>;
   todosToday: DemoTodo[];
   todosTomorrow: DemoTodo[];
   todosYesterday: DemoTodo[];
@@ -107,7 +107,7 @@ export type DemoFixtures = {
   tracks: DemoTrack[];
   actions: DemoActionItem[];
   windows: DemoWindowItem[];
-  windowNodes: DemoDesktopNode[];
+  windowNodes: Record<number, DemoDesktopNode[]>;
   weatherTitle: string;
   weatherItems: { id: string; title: string; caption?: string; action?: { method: string; label: string } }[];
   auditDevices: [string, string];

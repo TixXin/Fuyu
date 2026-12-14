@@ -83,10 +83,30 @@ test("demo client responses satisfy every page parser in both zh and en", async 
     const tailReq = (params) => client.request("transcript.tail", params);
     const firstPage = await catchUp(tailReq, { provider: "claudeCode", sessionId: "demo-need" }, null);
     assert.equal(firstPage.hasMore, true);
-    assert.equal(firstPage.messages.length, 80);
+    assert.equal(firstPage.messages.length, 8);
     const earlier = await fetchEarlier(tailReq, { provider: "claudeCode", sessionId: "demo-need" }, firstPage.messages);
-    assert.ok(earlier.messages.length > 0);
+    assert.equal(earlier.messages.length, 12);
     assert.equal(earlier.hasMore, false);
+    for (const msg of [...earlier.messages, ...firstPage.messages]) {
+      for (const block of msg.blocks) {
+        if (block.kind === "text") {
+          assert.equal(/更早记录 #|Earlier turn #/.test(block.text), false, `${lang} earlier transcript has numbered placeholder`);
+        }
+      }
+    }
+
+    const runPage = await catchUp(tailReq, { provider: "cursor", sessionId: "demo-run" }, null);
+    assert.ok(runPage.messages.length >= 5);
+    const runText = runPage.messages.map((m) => m.blocks.map((b) => (b.kind === "text" ? b.text : "")).join(" ")).join(" ");
+    const needText = firstPage.messages.map((m) => m.blocks.map((b) => (b.kind === "text" ? b.text : "")).join(" ")).join(" ");
+    assert.notEqual(runText, needText);
+    assert.equal(runText.includes("SearchBar") || runText.includes("搜索框"), true);
+    const searchOut = interpretToolOutputAnswer(
+      await client.request("transcript.toolOutput", { provider: "cursor", sessionId: "demo-run", callId: "demo-search-test" }),
+      "cursor",
+      "lan",
+    );
+    assert.equal(searchOut.ok, true);
 
     const fullOutRaw = await client.request("transcript.toolOutput", { provider: "claudeCode", sessionId: "demo-need", callId: "demo-test-run" });
     const fullOut = interpretToolOutputAnswer(fullOutRaw, "claudeCode", "lan");
@@ -163,17 +183,22 @@ test("demo client responses satisfy every page parser in both zh and en", async 
 
     const shelf = readShelf(await client.request("surfaces.call", { ...BUILTINS.files, method: "list" }));
     assert.ok(shelf.length >= 3);
-    const chunks = [];
-    const fetched = await fetchFile(
-      (method, params) => client.request("surfaces.call", { ...BUILTINS.files, method, params }),
-      "demo-f1",
-      async (name) => ({
-        write: async (bytes) => void chunks.push(bytes),
-        finish: async () => `demo://${name}`,
-        abort: () => undefined,
-      }),
-    );
-    assert.ok(fetched.bytes > 0 && chunks.length > 0);
+    for (const fileId of ["demo-f1", "demo-f2"]) {
+      const listedFile = shelf.find((item) => item.id === fileId);
+      assert.ok(listedFile);
+      const chunks = [];
+      const fetched = await fetchFile(
+        (method, params) => client.request("surfaces.call", { ...BUILTINS.files, method, params }),
+        fileId,
+        async (name) => ({
+          write: async (bytes) => void chunks.push(bytes),
+          finish: async () => `demo://${name}`,
+          abort: () => undefined,
+        }),
+      );
+      assert.equal(fetched.bytes, listedFile.size, `${lang} ${fileId} listed size must match fetched bytes`);
+      assert.ok(chunks.length > 0);
+    }
 
     const actions = readActions(await client.request("surfaces.call", { ...BUILTINS.actions, method: "list" }));
     assert.ok(actions.length >= 2);
@@ -186,8 +211,16 @@ test("demo client responses satisfy every page parser in both zh and en", async 
     assert.ok(dvWindows.length >= 3);
     const dvSnap = readSnapshot(await client.request("surfaces.call", { ...BUILTINS.desktop, method: "snapshot", params: { windowId: 101 } }));
     assert.ok(dvSnap && dvSnap.nodes.length >= 3);
+    for (const node of dvSnap.nodes) {
+      assert.ok(node.box.x >= 0 && node.box.y >= 0 && node.box.x + node.box.w <= 1.01 && node.box.y + node.box.h <= 1.01);
+    }
     const dvShot = readShot(await client.request("surfaces.call", { ...BUILTINS.desktop, method: "capture", params: { windowId: 101 } }));
-    assert.ok(dvShot && dvShot.uri.startsWith("data:image/png;base64,"));
+    assert.ok(dvShot && dvShot.uri.startsWith("data:image/png;base64,") && dvShot.width === 240 && dvShot.height === 310);
+    const termSnap = readSnapshot(await client.request("surfaces.call", { ...BUILTINS.desktop, method: "snapshot", params: { windowId: 102 } }));
+    assert.ok(termSnap && termSnap.nodes.length >= 2);
+    const termShot = readShot(await client.request("surfaces.call", { ...BUILTINS.desktop, method: "capture", params: { windowId: 102 } }));
+    assert.ok(termShot && termShot.uri.startsWith("data:image/png;base64,") && termShot.width === 300 && termShot.height === 190);
+    assert.notEqual(dvShot.uri, termShot.uri);
     const stoppedUntil = readStop(await client.request("surfaces.call", { ...BUILTINS.desktop, method: "stop" }), fixedNow);
     assert.ok(stoppedUntil > fixedNow);
 

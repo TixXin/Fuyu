@@ -23,8 +23,12 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     void pushController.refreshPermission();
+    void pushController.refreshStatuses();
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") void pushController.refreshPermission();
+      if (next === "active") {
+        void pushController.refreshPermission();
+        void pushController.refreshStatuses();
+      }
     });
     return () => subscription.remove();
   }, []);

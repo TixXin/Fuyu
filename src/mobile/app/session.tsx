@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
@@ -11,7 +11,6 @@ import { useRpc } from "../src/core/useRpc.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { lightMood, providerName } from "../src/ui/agents.ts";
-import { ApprovalCard } from "../src/ui/approvals/ApprovalCard.tsx";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
 import { Icon } from "../src/ui/Icon.tsx";
@@ -27,6 +26,7 @@ import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
+import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import {
   formatSessionSubtitle,
@@ -34,6 +34,7 @@ import {
   latestMessageSeq,
   resolveEarlierFooterState,
   resolveSessionBodyState,
+  resolveSessionTitle,
   shouldHideStopForOldDesktop,
 } from "../src/ui/session/sessionControl.ts";
 import {
@@ -131,6 +132,7 @@ export default function SessionScreen() {
     [approvals, desktopId, sessionId],
   );
   const approvalKeys = useMemo(() => pinned.map((item) => item.key), [pinned]);
+  const [bodyHeight, setBodyHeight] = useState(0);
   const hasVisibleStream = Boolean(streamDraft && (streamDraft.text.trim().length > 0 || streamDraft.thinking.trim().length > 0));
   const streamKey =
     hasVisibleStream && streamDraft
@@ -217,6 +219,7 @@ export default function SessionScreen() {
   const send = async (text: string): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
     await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted));
+    if (pinned.length > 0) Keyboard.dismiss();
     scroll.jumpToLatest();
     return null;
   };
@@ -234,6 +237,7 @@ export default function SessionScreen() {
     }
   };
 
+  const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
   const disabledText = caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
@@ -265,7 +269,7 @@ export default function SessionScreen() {
           <Jellyfish mood={lightMood(live.light ?? "")} height={24} light={palette.scheme === "light"} still />
           <View style={styles.headText}>
             <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
-              {title || t("sessionsUntitled")}
+              {sessionTitle}
             </Text>
             <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.sub, { color: palette.textMuted }]}>
               {subtitle}
@@ -273,7 +277,7 @@ export default function SessionScreen() {
           </View>
         </View>
       </View>
-      <View style={styles.body}>
+      <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
           <SessionBodyNotice
             state={bodyState}
@@ -282,85 +286,82 @@ export default function SessionScreen() {
             onReconnect={() => void connection.reconnect(desktopId ?? undefined)}
           />
         ) : (
-          <ToolOutputProvider
-            desktopId={desktopId}
-            provider={provider}
-            sessionId={sessionId}
-            online={online}
-            link={linkKind}
-            canFetchFull={canFetchFull}
-          >
-            <FlatList
-              ref={listRef}
-              inverted
-              data={rows}
-              keyExtractor={(item) => item.id}
-              maintainVisibleContentPosition={scroll.maintainVisibleContentPosition}
-              renderItem={({ item }) =>
-                item.kind === "work" ? (
-                  <WorkGroupCard group={item} />
-                ) : item.kind === "changes" ? (
-                  <ChangesCard files={item.files} />
-                ) : item.kind === "stream" ? (
-                  <StreamingBubble key={item.draft.streamId} draft={item.draft} paused={Boolean(scroll.frozen)} />
-                ) : (
-                  <MessageView
-                    message={item.message}
-                    fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
-                  />
-                )
-              }
-              contentContainerStyle={styles.list}
-              onScroll={scroll.onScroll}
-              onScrollBeginDrag={scroll.onScrollBeginDrag}
-              onScrollEndDrag={scroll.onScrollEndDrag}
-              onMomentumScrollEnd={scroll.onMomentumScrollEnd}
-              onContentSizeChange={scroll.onContentSizeChange}
-              scrollEventThrottle={16}
-              ListHeaderComponent={
-                (live.working && !hasVisibleStream) || pinned.length ? (
-                  <View onLayout={scroll.onHeaderLayout}>
-                    {live.working && !hasVisibleStream ? (
-                      <WorkingStatusRow working={live.working} messages={messages ?? []} turnStartedAt={live.turnStartedAt} hasStreamDraft={false} />
-                    ) : null}
-                    {pinned.length ? (
-                      <View style={styles.pinned}>
-                        {pinned.map((item) => (
-                          <ApprovalCard
-                            key={item.key}
-                            item={item}
-                            computerLabel={computer?.paired.desktop.name || t("settingsComputer")}
-                            sessionTitle={title || t("sessionsUntitled")}
-                            busy={deciding.has(item.key)}
-                            disabled={!online}
-                            onDecide={(decision, options) => void decide(item, decision, options)}
-                          />
-                        ))}
-                      </View>
-                    ) : null}
-                  </View>
-                ) : undefined
-              }
-              ListFooterComponent={
-                earlierFooter === "loading" || earlierFooter === "button" ? (
-                  <Pressable accessibilityRole="button" disabled={earlierFooter === "loading"} onPress={loadEarlier} style={styles.earlier}>
-                    {earlierFooter === "loading" ? (
-                      <ActivityIndicator size="small" color={palette.textMuted} />
+          <>
+            <View style={styles.listPane}>
+              <ToolOutputProvider
+                desktopId={desktopId}
+                provider={provider}
+                sessionId={sessionId}
+                online={online}
+                link={linkKind}
+                canFetchFull={canFetchFull}
+              >
+                <FlatList
+                  ref={listRef}
+                  inverted
+                  data={rows}
+                  keyExtractor={(item) => item.id}
+                  maintainVisibleContentPosition={scroll.maintainVisibleContentPosition}
+                  renderItem={({ item }) =>
+                    item.kind === "work" ? (
+                      <WorkGroupCard group={item} />
+                    ) : item.kind === "changes" ? (
+                      <ChangesCard files={item.files} />
+                    ) : item.kind === "stream" ? (
+                      <StreamingBubble key={item.draft.streamId} draft={item.draft} paused={Boolean(scroll.frozen)} />
                     ) : (
-                      <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>
-                    )}
-                  </Pressable>
-                ) : earlierFooter === "old-desktop" ? (
-                  <View style={styles.earlierNotice}>
-                    <Text style={[styles.earlierNoticeText, { color: palette.textMuted }]}>{t("sessionEarlierOldDesktop")}</Text>
-                  </View>
-                ) : undefined
-              }
+                      <MessageView
+                        message={item.message}
+                        fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
+                      />
+                    )
+                  }
+                  contentContainerStyle={styles.list}
+                  onScroll={scroll.onScroll}
+                  onScrollBeginDrag={scroll.onScrollBeginDrag}
+                  onScrollEndDrag={scroll.onScrollEndDrag}
+                  onMomentumScrollEnd={scroll.onMomentumScrollEnd}
+                  onContentSizeChange={scroll.onContentSizeChange}
+                  scrollEventThrottle={16}
+                  ListHeaderComponent={
+                    live.working && !hasVisibleStream ? (
+                      <View onLayout={scroll.onHeaderLayout}>
+                        <WorkingStatusRow working={live.working} messages={messages ?? []} turnStartedAt={live.turnStartedAt} hasStreamDraft={false} />
+                      </View>
+                    ) : undefined
+                  }
+                  ListFooterComponent={
+                    earlierFooter === "loading" || earlierFooter === "button" ? (
+                      <Pressable accessibilityRole="button" disabled={earlierFooter === "loading"} onPress={loadEarlier} style={styles.earlier}>
+                        {earlierFooter === "loading" ? (
+                          <ActivityIndicator size="small" color={palette.textMuted} />
+                        ) : (
+                          <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>
+                        )}
+                      </Pressable>
+                    ) : earlierFooter === "old-desktop" ? (
+                      <View style={styles.earlierNotice}>
+                        <Text style={[styles.earlierNoticeText, { color: palette.textMuted }]}>{t("sessionEarlierOldDesktop")}</Text>
+                      </View>
+                    ) : undefined
+                  }
+                />
+              </ToolOutputProvider>
+              {scroll.showJump ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
+              <ConnectionBanner state={link} desktopId={desktopId} />
+            </View>
+            <PinnedApprovalsTray
+              sessionKey={sessionKey}
+              items={pinned}
+              computerLabel={computer?.paired.desktop.name || t("settingsComputer")}
+              sessionTitle={sessionTitle}
+              deciding={deciding}
+              online={online}
+              bodyHeight={bodyHeight}
+              onDecide={(item, decision, options) => void decide(item, decision, options)}
             />
-          </ToolOutputProvider>
+          </>
         )}
-        {scroll.showJump && bodyState === "ready" ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
-        {bodyState === "ready" ? <ConnectionBanner state={link} desktopId={desktopId} /> : null}
       </View>
       <View style={styles.column}><OutboxList entries={queued} online={online} /></View>
       <View onLayout={scroll.onComposerLayout} style={styles.column}>
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   body: { flex: 1, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
-  pinned: { paddingHorizontal: 14, paddingTop: 8, gap: 10 },
+  listPane: { flex: 1, minHeight: 120 },
   headWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },

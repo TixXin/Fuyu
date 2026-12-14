@@ -58,6 +58,17 @@ export function stopButtonState(input: {
   return { disabled: idle || input.busy, muted: idle };
 }
 
+export function resolveSessionTitle(
+  paramTitle: string | undefined,
+  liveTitle: string | null | undefined,
+  fallback: string,
+): string {
+  const live = liveTitle?.trim();
+  if (live) return live;
+  const param = paramTitle?.trim();
+  return param || fallback;
+}
+
 export function formatSessionSubtitle(input: {
   agent: string;
   cwd?: string | null;
