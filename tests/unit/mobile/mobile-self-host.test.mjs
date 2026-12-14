@@ -13,7 +13,7 @@ test("relay addresses are completed to a websocket url ending in /ws", () => {
 });
 
 test("relay addresses the server would refuse are rejected", () => {
-  for (const bad of ["", "   ", "ftp://relay.example.com", "wss://relay.example.com/ws?room=1", "wss://relay.example.com/#x", "wss://user:pw@relay.example.com", "relay example.com", "wss://"]) {
+  for (const bad of ["", "   ", "ftp://relay.example.com", "http://relay.example.com", "ws://relay.example.com/ws", "ws://203.0.113.10:8787/ws", "wss://relay.example.com/ws?room=1", "wss://relay.example.com/#x", "wss://user:pw@relay.example.com", "relay example.com", "wss://"]) {
     assert.equal(normalizeRelayUrl(bad), null, bad);
   }
 });

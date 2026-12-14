@@ -63,8 +63,12 @@ export function keychainStore(api: KeychainApi, accessible: number, groups: Keyc
       }
       await quiet(() => api.deleteItemAsync(key, { accessGroup: shared.groups.own }));
     },
-    remove(key: string): Promise<void> {
-      return api.deleteItemAsync(key);
+    async remove(key: string): Promise<void> {
+      const shared = shares(key);
+      if (!shared) return api.deleteItemAsync(key);
+      await quiet(() => api.deleteItemAsync(key, { accessGroup: shared.groups.shared }));
+      await quiet(() => api.deleteItemAsync(key, { accessGroup: shared.groups.own }));
+      await quiet(() => api.deleteItemAsync(key));
     },
   };
 }
