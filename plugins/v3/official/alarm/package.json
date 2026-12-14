@@ -22,10 +22,10 @@
     "fuyu": ">=0.3.10"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev",
-    "build": "fuyu-plugin build",
-    "check": "fuyu-plugin check --market",
-    "package": "fuyu-plugin pack",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs alarm",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/alarm/package",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/alarm/alarm.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

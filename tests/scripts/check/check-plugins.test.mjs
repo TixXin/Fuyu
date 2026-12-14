@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkAllPlugins, checkPluginCss, checkPluginLocaleSources } from "../../../scripts/check/check-plugins.mjs";
+import { checkAllPlugins, checkOfficialPluginHygiene, checkPluginCss, checkPluginLocaleSources } from "../../../scripts/check/check-plugins.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -129,4 +131,45 @@ test("checkAllPlugins passes across the repository's official plugins, template,
   const { problems, checkedCount } = checkAllPlugins(REPO_ROOT);
   assert.ok(checkedCount >= 17, `expected at least 17 official plugins, checked ${checkedCount}`);
   assert.deepEqual(problems, []);
+});
+
+test("official plugins never ignore build/ in source or point package.json build/package/dev scripts into source build/", () => {
+  const officialRoot = join(REPO_ROOT, "plugins", "v3", "official");
+  for (const entry of readdirSync(officialRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(officialRoot, entry.name);
+    const pkgPath = join(dir, "package.json");
+    if (!existsSync(pkgPath)) continue;
+    const gitignorePath = join(dir, ".gitignore");
+    if (existsSync(gitignorePath)) {
+      assert.doesNotMatch(
+        readFileSync(gitignorePath, "utf8"),
+        /^\s*\/?build\/?\s*$/m,
+        `${entry.name}/.gitignore must not hide build/ from git clean`,
+      );
+    }
+    const scripts = JSON.parse(readFileSync(pkgPath, "utf8")).scripts ?? {};
+    assert.match(scripts.build ?? "", /--out\s+\S*node_modules\/\.cache\//, `${entry.name} scripts.build must write outside source`);
+    assert.match(scripts.package ?? "", /--out\s+\S*node_modules\/\.cache\//, `${entry.name} scripts.package must write outside source`);
+    assert.match(scripts.dev ?? "", /dev-official\.mjs|--out\s+\S*node_modules\/\.cache\//, `${entry.name} scripts.dev must write outside source`);
+  }
+
+  const scratch = mkdtempSync(join(tmpdir(), "check-plugins-hygiene-"));
+  try {
+    mkdirSync(join(scratch, "build"), { recursive: true });
+    writeFileSync(join(scratch, ".gitignore"), "node_modules/\nbuild/\n", "utf8");
+    const badProblems = checkOfficialPluginHygiene(scratch, {
+      label: "@fuyu/demo",
+      manifest: {
+        scripts: {
+          dev: "fuyu-plugin dev --official",
+          build: "fuyu-plugin build --official",
+          package: "fuyu-plugin pack --official",
+        },
+      },
+    });
+    assert.equal(badProblems.length, 5, JSON.stringify(badProblems));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });

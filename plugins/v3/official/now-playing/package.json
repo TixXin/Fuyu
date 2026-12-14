@@ -23,10 +23,10 @@
     "fuyu": ">=0.3.10"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs now-playing",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/now-playing/package",
     "check": "fuyu-plugin check --official --market",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/now-playing/now-playing.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

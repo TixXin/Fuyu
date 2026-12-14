@@ -22,10 +22,10 @@
     "fuyu": ">=0.3.17-beta.3"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev",
-    "build": "fuyu-plugin build",
-    "check": "fuyu-plugin check --market",
-    "package": "fuyu-plugin pack",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs world-clock",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/world-clock/package",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/world-clock/world-clock.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

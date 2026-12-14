@@ -23,10 +23,10 @@
     "fuyu": ">=0.3.17-beta.3"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs antigravity-approval",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/antigravity-approval/package",
     "check": "fuyu-plugin check --official --market",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/antigravity-approval/antigravity-approval.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

@@ -23,10 +23,10 @@
     "fuyu": ">=0.3.17-beta.4"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs window-snap",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/window-snap/package",
     "check": "fuyu-plugin check --official",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/window-snap/window-snap.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },
