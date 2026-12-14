@@ -20,6 +20,7 @@ export function resetScenario(state, scenario) {
   state.outputMode = "short";
   state.slowMs = scenario === "slow" ? 4000 : 0;
   state.failing.clear();
+  state.history = true;
   state.revoked.clear();
   state.transcripts.clear();
   state.todos = scenario === "empty" ? [] : baseTodos(now);
@@ -99,7 +100,7 @@ export function createHandlers(state, events) {
   const todos = (date) => ({ date: date ?? day(), todos: !date || date === day() ? state.todos : [], activeTodoId: null });
 
   const handlers = {
-    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(), features: state.scenario === "old" ? [] : ["transcript.before", "transcript.stream"] }),
+    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(), features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream"] }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
