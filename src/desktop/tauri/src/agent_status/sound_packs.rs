@@ -5,9 +5,7 @@ use tauri::{ipc::Response, AppHandle, Manager};
 use crate::user_error::UserError;
 
 pub use fuyu_kernel::agent_status::sound_packs::{SoundPack, SoundPackImport};
-pub(crate) use fuyu_kernel::agent_status::sound_packs::{
-    list_local_packs_in, resolve_pack_in, PACKS_DIR, PLUGINS_V3_DIR, PLUGINS_YML,
-};
+pub(crate) use fuyu_kernel::agent_status::sound_packs::{PLUGINS_V3_DIR, PLUGINS_YML};
 
 fn fuyu_home_dir(app: &AppHandle) -> Result<PathBuf, UserError> {
     crate::home_dir::fuyu_home(app.path())

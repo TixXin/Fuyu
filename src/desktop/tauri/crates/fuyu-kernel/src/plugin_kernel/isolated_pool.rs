@@ -1,16 +1,16 @@
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
-use fuyu_kernel::plugin_kernel::isolated as core;
 use plugin_base::{Event, HostSpec, HostState, RpcError, Serve, ServeError, Supervisor, Timing};
 use serde_json::{json, Value};
 
 use super::{
-    containment,
-    restricted::{ids_in, to_kernel_launch, Launch},
+    containment, isolated as core,
+    main_host::{self, PoolLaunch},
+    restricted::ids_in,
 };
 
 const ISOLATED_TIMEOUT: Duration = Duration::from_secs(30);
@@ -25,12 +25,7 @@ struct RunningIsolated {
     supervisor: Arc<Supervisor>,
 }
 
-static LAUNCH: OnceLock<Launch> = OnceLock::new();
 static RUNNING: Mutex<BTreeMap<String, RunningIsolated>> = Mutex::new(BTreeMap::new());
-
-pub(super) fn configure(launch: Launch) {
-    let _ = LAUNCH.set(launch);
-}
 
 fn running() -> std::sync::MutexGuard<'static, BTreeMap<String, RunningIsolated>> {
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
@@ -75,7 +70,7 @@ fn call_main_outside_serve(generation: u32, method: &str, params: Value, timeout
     std::thread::scope(|scope| {
         scope
             .spawn(|| {
-                let Some(main) = super::supervisor().filter(|m| super::ready_generation(m) == Some(generation)) else {
+                let Some(main) = main_host::supervisor().filter(|m| main_host::ready_generation(m) == Some(generation)) else {
                     return Err(ServeError::new("peer-gone", "the main plugin host is not running"));
                 };
                 main.call(method, params, timeout).map_err(map_rpc_err)
@@ -129,7 +124,7 @@ fn handle_down(generation: u32, plugin: String, reason: String, detail: String) 
         if let Some(entry) = stale {
             entry.supervisor.stop();
         }
-        let Some(main) = super::supervisor().filter(|m| super::ready_generation(m) == Some(generation)) else {
+        let Some(main) = main_host::supervisor().filter(|m| main_host::ready_generation(m) == Some(generation)) else {
             return;
         };
         if let Err(error) = main.call(
@@ -147,19 +142,19 @@ fn handle_down(generation: u32, plugin: String, reason: String, detail: String) 
 
 fn start_again_later(generation: u32, plugin: &str) {
     std::thread::sleep(OVERLOADED_RETRY);
-    let Some(main) = super::supervisor().filter(|main| super::ready_generation(main) == Some(generation)) else { return };
-    let Some(launch) = LAUNCH.get() else { return };
+    let Some(main) = main_host::supervisor().filter(|main| main_host::ready_generation(main) == Some(generation)) else { return };
+    let Some(pool) = main_host::pool_launch() else { return };
     if running().contains_key(plugin) {
         return;
     }
-    let Some(started) = start_one(&main, generation, launch, plugin, &super::current_locale()) else { return };
+    let Some(started) = start_one(&main, generation, pool, plugin, &main_host::current_locale()) else { return };
     let replaced = running().insert(plugin.to_owned(), started);
     if let Some(old) = replaced {
         old.supervisor.stop();
     }
 }
 
-fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, locale: &str) -> Option<RunningIsolated> {
+fn start_one(main: &Supervisor, generation: u32, pool: &PoolLaunch, id: &str, locale: &str) -> Option<RunningIsolated> {
     let issued = match main.call("isolated.issue", json!({ "plugin": id }), Duration::from_secs(5)) {
         Ok(val) => val,
         Err(error) => {
@@ -171,7 +166,7 @@ fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, loca
         eprintln!("[plugins-v3] the main plugin host answered isolated.issue for {id} without a token");
         return None;
     };
-    let cli_args = match core::args_for_isolated(&to_kernel_launch(launch), id, locale, env!("CARGO_PKG_VERSION")) {
+    let cli_args = match core::args_for_isolated(&pool.launch, id, locale, pool.app_version) {
         Ok(list) => list,
         Err(error) => {
             handle_down(generation, id.to_owned(), error, String::new());
@@ -185,9 +180,9 @@ fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, loca
             return None;
         }
     };
-    let mut env = launch.env.clone();
+    let mut env = pool.launch.env.clone();
     env.push((TOKEN_VARIABLE.into(), token.into()));
-    let spec = HostSpec { program: launch.node.clone(), args: cli_args, env, current_dir: None };
+    let spec = HostSpec { program: pool.launch.node.clone(), args: cli_args, env, current_dir: None };
     let lines = Arc::new(Mutex::new(Vec::<String>::new()));
     let owned_id = id.to_owned();
     let label_id = id.to_owned();
@@ -235,7 +230,7 @@ fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, loca
     }
 }
 
-pub(super) fn observe(event: &Event) {
+pub fn observe(event: &Event) {
     match event {
         Event::State(HostState::Ready { ready, .. }) => {
             let ids = ids_in(ready, "isolated");
@@ -264,8 +259,8 @@ pub(super) fn observe(event: &Event) {
 }
 
 fn apply(ids: Vec<String>) {
-    let Some(main) = super::wait_for_supervisor() else { return };
-    let Some(generation) = super::ready_generation(&main) else { return };
+    let Some(main) = main_host::wait_for_supervisor() else { return };
+    let Some(generation) = main_host::ready_generation(&main) else { return };
     let stale: Vec<RunningIsolated> = {
         let mut map = running();
         let keys: Vec<String> = map
@@ -278,19 +273,19 @@ fn apply(ids: Vec<String>) {
     for old in stale {
         old.supervisor.stop();
     }
-    let Some(launch) = LAUNCH.get().filter(|_| !ids.is_empty()) else { return };
-    let locale = super::current_locale();
+    let Some(pool) = main_host::pool_launch().filter(|_| !ids.is_empty()) else { return };
+    let locale = main_host::current_locale();
     for id in ids {
         if running().contains_key(&id) {
             continue;
         }
-        if let Some(started) = start_one(&main, generation, launch, &id, &locale) {
+        if let Some(started) = start_one(&main, generation, pool, &id, &locale) {
             running().insert(id, started);
         }
     }
 }
 
-pub(super) fn notify_power(payload: Value) {
+pub fn notify_power(payload: Value) {
     let supervisors: Vec<Arc<Supervisor>> = running().values().map(|e| Arc::clone(&e.supervisor)).collect();
     for sup in supervisors {
         if matches!(sup.state(), HostState::Ready { .. }) {
@@ -299,7 +294,7 @@ pub(super) fn notify_power(payload: Value) {
     }
 }
 
-pub(super) fn stop() {
+pub fn stop() {
     let old: Vec<RunningIsolated> = {
         let mut guard = running();
         std::mem::take(&mut *guard).into_values().collect()
