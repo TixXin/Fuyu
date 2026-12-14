@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useSyncExternalStore } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { resumeLog, type ResumeSample } from "../src/core/resumeLog.ts";
 import { linkKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
+import { isLargeFontScale } from "../src/ui/fontScale.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { TechnicalCheckCard } from "../src/ui/settings/TechnicalCheckCard.tsx";
 
@@ -20,6 +21,8 @@ export default function DiagnosticsScreen() {
   const palette = useTheme();
   const t = useText();
   const snap = useConnection();
+  const large = isLargeFontScale(useWindowDimensions().fontScale);
+  const row = [styles.row, large && styles.stacked];
   const samples = useSyncExternalStore(resumeLog.subscribe, resumeLog.snapshot);
   const times = samples.map((sample) => sample.ms);
   const max = times.some((ms) => ms === null) ? null : Math.max(0, ...(times as number[]));
@@ -33,14 +36,14 @@ export default function DiagnosticsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("diagCurrent")}</Text>
         <View style={card}>
-          <View style={styles.row}>
+          <View style={row}>
             <Text style={[styles.label, { color: palette.text }]}>{snap.paired?.desktop.name || t("settingsNotPaired")}</Text>
-            <Text style={[styles.value, { color: palette.textMuted }]}>{state}</Text>
+            <Text style={[styles.value, large && styles.leading, { color: palette.textMuted }]}>{state}</Text>
           </View>
           {snap.latencyMs !== null ? (
-            <View style={styles.row}>
+            <View style={row}>
               <Text style={[styles.label, { color: palette.text }]}>{t("diagLatency")}</Text>
-              <Text style={[styles.value, { color: palette.textMuted }]}>{snap.latencyMs} ms</Text>
+              <Text style={[styles.value, large && styles.leading, { color: palette.textMuted }]}>{snap.latencyMs} ms</Text>
             </View>
           ) : null}
         </View>
@@ -49,9 +52,9 @@ export default function DiagnosticsScreen() {
           <Text style={[styles.hint, { color: palette.textMuted }]}>{t("diagResumeHint")}</Text>
           {samples.length ? (
             <>
-              <View style={styles.row}>
+              <View style={row}>
                 <Text style={[styles.label, { color: palette.text }]}>{max === null ? t("diagSummaryFailed", { n: samples.length }) : t("diagSummary", { n: samples.length, max })}</Text>
-                <Text style={[styles.value, { color: slow ? palette.danger : palette.success, fontWeight: "700" }]}>{slow ? t("diagSlow", { n: slow }) : t("diagAllFast")}</Text>
+                <Text style={[styles.value, large && styles.leading, { color: slow ? palette.danger : palette.success, fontWeight: "700" }]}>{slow ? t("diagSlow", { n: slow }) : t("diagAllFast")}</Text>
               </View>
               {[...samples].reverse().map((sample) => (
                 <View key={sample.at} style={[styles.sample, { borderTopColor: palette.border }]}>
@@ -81,8 +84,10 @@ const styles = StyleSheet.create({
   section: { fontSize: font.caption, fontWeight: "600" },
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
+  stacked: { flexDirection: "column", alignItems: "flex-start" },
   label: { fontSize: font.body, flexShrink: 1 },
   value: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },
+  leading: { textAlign: "left" },
   hint: { fontSize: font.caption, lineHeight: 18 },
   empty: { fontSize: font.caption, lineHeight: 18, textAlign: "left" },
   sample: { flexDirection: "row", alignItems: "center", gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm },

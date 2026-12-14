@@ -1,10 +1,10 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { folderName, lightKey, lightMood, providerName } from "../agents.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
-import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
+import { FONT_SCALE_CAPSULE, isLargeFontScale } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useAgo } from "../useAgo.ts";
@@ -37,6 +37,7 @@ function stateColor(light: string, palette: Palette): string {
 export function SessionRow({ palette, desktopId, item, online, attention, now, beforeOffline, approval }: Props) {
   const t = useText();
   const ago = useAgo();
+  const large = isLargeFontScale(useWindowDimensions().fontScale);
   const place = [providerName(item.provider), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const title = item.title?.trim() || t("sessionsUntitled");
   const light = online && attention.mode === "question" ? "yourTurn" : attention.total > 0 ? "needs" : item.light;
@@ -71,31 +72,33 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
   const open = () => router.push({ pathname: "/session", params: { desktopId, provider: item.provider, sessionId: item.sessionId, title, light } });
   const ask = approval.ask;
   const a11yLabel = [title, stateText, badgeText, place].filter(Boolean).join("，");
+  const tail = badgeText ? (
+    <View style={[styles.badge, large && styles.stacked, { backgroundColor: palette.wait }]}>
+      <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.badgeText, { color: palette.onInk }]}>{badgeText}</Text>
+    </View>
+  ) : (
+    <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, large && styles.stacked, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
+  );
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, opacity: online ? 1 : 0.55 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel} onPress={open} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}>
         <Jellyfish mood={lightMood(light)} height={26} light={palette.scheme === "light"} still />
         <View style={styles.main}>
-          <Text numberOfLines={2} style={[styles.title, { color: palette.text }]}>
+          <Text numberOfLines={large ? 4 : 2} style={[styles.title, { color: palette.text }]}>
             {title}
           </Text>
-          <Text numberOfLines={2} style={[styles.meta, { color: palette.textMuted }]}>
+          <Text numberOfLines={large ? 5 : 2} style={[styles.meta, { color: palette.textMuted }]}>
             {stateText ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{stateText} · </Text> : null}
             {place}
           </Text>
           {reply ? (
-            <Text numberOfLines={1} style={[styles.reply, { color: palette.textMuted }]}>
+            <Text numberOfLines={large ? 2 : 1} style={[styles.reply, { color: palette.textMuted }]}>
               {reply}
             </Text>
           ) : null}
+          {large ? tail : null}
         </View>
-        {badgeText ? (
-          <View style={[styles.badge, { backgroundColor: palette.wait }]}>
-            <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.badgeText, { color: palette.onInk }]}>{badgeText}</Text>
-          </View>
-        ) : (
-          <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
-        )}
+        {large ? null : tail}
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>
       {ask ? <RowApproval item={ask.item} more={ask.more} busy={approval.deciding.has(ask.item.key)} disabled={!online} onDecide={(decision) => approval.onDecide(ask.item, decision)} onOpen={open} /> : null}
@@ -114,4 +117,5 @@ const styles = StyleSheet.create({
   time: { fontSize: 12 },
   badge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, maxWidth: 120 },
   badgeText: { fontSize: 11.5, fontWeight: "700" },
+  stacked: { alignSelf: "flex-start", marginTop: 6 },
 });

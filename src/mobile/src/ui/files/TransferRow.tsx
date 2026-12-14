@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { sizeText, transferErrorKey } from "../../core/fileTransfer.ts";
 import type { Job } from "../../core/transferQueue.ts";
 import { useLang, useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { isLargeFontScale } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 
 type Props = { job: Job; palette: Palette; onCancel: () => void; onShare: () => void; onPreview: () => void; onSave?: () => void };
@@ -20,6 +21,7 @@ function Action({ label, a11yLabel, palette, onPress }: { label: string; a11yLab
 export function TransferRow({ job, palette, onCancel, onShare, onPreview, onSave }: Props) {
   const t = useText();
   const lang = useLang();
+  const large = isLargeFontScale(useWindowDimensions().fontScale);
   const percent = job.total ? Math.floor((job.done / job.total) * 100) : 0;
   const live = job.state === "queued" || job.state === "running";
   const status =
@@ -37,7 +39,7 @@ export function TransferRow({ job, palette, onCancel, onShare, onPreview, onSave
     <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.head}>
         <Icon name={job.kind === "send" ? "send" : "folder"} size={16} color={palette.textMuted} />
-        <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+        <Text numberOfLines={large ? 3 : 1} style={[styles.name, { color: palette.text }]}>
           {job.name}
         </Text>
         <Text style={[styles.size, { color: palette.subtle }]}>{sizeText(job.total, lang)}</Text>

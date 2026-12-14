@@ -1,9 +1,10 @@
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { canCall, type ListItem, type SurfaceInfo } from "../../core/surfaces.ts";
 import { iconFor } from "../../core/surfaceIcons.ts";
 import { actionMethodOf, iconNameOf, isSafeHttpUrl, resolveViewText, type ViewAction, type ViewListItem } from "../../core/viewProtocol.ts";
 import { useLang } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { isLargeFontScale } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { Chip } from "./Tile.tsx";
 import type { useSurfaceAction } from "./useSurfaceAction.ts";
@@ -30,6 +31,7 @@ function itemAction(item: AnyItem): { label: string; method: string | null; open
 
 export function PluginCardList({ items, info, palette, act }: Props) {
   const lang = useLang();
+  const lines = isLargeFontScale(useWindowDimensions().fontScale) ? 3 : 1;
   return (
     <>
       {items.map((item) => {
@@ -44,8 +46,8 @@ export function PluginCardList({ items, info, palette, act }: Props) {
           <View key={item.id} style={styles.item}>
             <Icon name={iconFor(iconName, "right")} size={iconName ? 16 : 12} color={palette.subtle} />
             <View style={styles.text}>
-              <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>{title}</Text>
-              {caption ? <Text numberOfLines={1} style={[styles.small, { color: palette.textMuted }]}>{caption}</Text> : null}
+              <Text numberOfLines={lines} style={[styles.label, { color: palette.text }]}>{title}</Text>
+              {caption ? <Text numberOfLines={lines} style={[styles.small, { color: palette.textMuted }]}>{caption}</Text> : null}
             </View>
             {action ? (
               <Chip

@@ -73,7 +73,7 @@ export default function SettingsScreen() {
                 <View key={computer.id}>
                   {index > 0 ? <View style={[styles.divider, { backgroundColor: palette.border }]} /> : null}
                   <View style={styles.infoRow}>
-                    <Text style={[styles.label, { color: palette.text }]} numberOfLines={1}>
+                    <Text style={[styles.label, { color: palette.text }]} numberOfLines={3}>
                       {computer.paired.desktop.name || t("settingsComputer")}
                     </Text>
                     <Text style={[styles.meta, { color: palette.textMuted }]}>{statusOf(computer)}</Text>
@@ -96,7 +96,7 @@ export default function SettingsScreen() {
                   <Pressable accessibilityRole="button" accessibilityLabel={t("pushTitle")} onPress={() => (snap.demo ? demoBlocked() : router.push("/notifications"))} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
                     <View style={styles.entryMain}>
                       <Text style={[styles.label, { color: palette.text }]}>{t("pushTitle")}</Text>
-                      <Text numberOfLines={2} style={{ color: palette.textMuted, fontSize: font.caption }}>
+                      <Text style={{ color: palette.textMuted, fontSize: font.caption }}>
                         {snap.demo ? t("demoNotAvailable") : t("pushEntryHint")}
                       </Text>
                     </View>
@@ -129,7 +129,7 @@ export default function SettingsScreen() {
           >
             <View style={styles.entryMain}>
               <Text style={[styles.label, { color: snap.demo ? palette.danger : palette.text }]}>{snap.demo ? t("demoModeExit") : t("demoModeEnter")}</Text>
-              <Text numberOfLines={2} style={{ color: palette.textMuted, fontSize: font.caption }}>
+              <Text style={{ color: palette.textMuted, fontSize: font.caption }}>
                 {snap.demo ? t("demoModeActiveHint") : t("demoModeEnterHint")}
               </Text>
             </View>

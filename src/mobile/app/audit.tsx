@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { errorCode } from "../src/core/connection.ts";
 import { readAudit, readSurfaces, surfaceErrorKey, titleText, type AuditEntry } from "../src/core/surfaces.ts";
 import { useConnection } from "../src/core/useConnection.ts";
@@ -9,6 +9,7 @@ import type { TextKey } from "../src/i18n/zh.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { auditName } from "../src/ui/computer/auditName.ts";
 import { gatewayCall } from "../src/ui/computer/useSurfaces.ts";
+import { isLargeFontScale } from "../src/ui/fontScale.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
@@ -26,6 +27,7 @@ export default function AuditScreen() {
   const online = useConnection().state === "online";
   const aboutMethods = useAboutMethods(online);
   const lang = useLang();
+  const large = isLargeFontScale(useWindowDimensions().fontScale);
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -85,9 +87,9 @@ export default function AuditScreen() {
           renderItem={({ item }) => {
             const bad = item.outcome !== "succeeded";
             return (
-              <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <View style={styles.main}>
-                  <Text numberOfLines={3} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
+              <View style={[styles.row, large && styles.stacked, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <View style={large ? styles.wide : styles.main}>
+                  <Text numberOfLines={large ? 6 : 3} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
                     {auditName(item, t, names)} · {t(OUTCOMES[item.outcome] ?? "auditFailed")}
                   </Text>
                   <Text numberOfLines={1} style={[styles.who, { color: palette.textMuted }]}>
@@ -110,7 +112,9 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: 32, gap: 8 },
   grow: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 32 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  stacked: { flexDirection: "column", alignItems: "flex-start" },
   main: { flex: 1, minWidth: 0, gap: 2 },
+  wide: { alignSelf: "stretch", gap: 2 },
   what: { fontSize: 15, fontWeight: "600" },
   who: { fontSize: 13 },
   time: { fontSize: 12, fontVariant: ["tabular-nums"] },

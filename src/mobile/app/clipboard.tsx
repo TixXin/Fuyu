@@ -16,6 +16,7 @@ import { useClipboard } from "../src/ui/clipboard/useClipboard.ts";
 import { originalBase64, useOriginal } from "../src/ui/clipboard/useOriginal.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
+import { FONT_SCALE_CONTROL } from "../src/ui/fontScale.ts";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
@@ -135,7 +136,7 @@ export default function ClipboardScreen() {
                     onPress={() => setFilter(item.id)}
                     style={[styles.chip, { backgroundColor: on ? palette.ink : palette.surface, borderColor: on ? palette.ink : palette.border }]}
                   >
-                    <Text style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>{t(item.key)}</Text>
+                    <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>{t(item.key)}</Text>
                   </Pressable>
                 );
               })}

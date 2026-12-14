@@ -28,7 +28,7 @@ export function ChoiceCard<K extends string>({ choices, value, onChoose }: { cho
               <View style={styles.main}>
                 <Text style={[styles.title, { color: palette.text }]}>{choice.title}</Text>
                 {choice.hint ? (
-                  <Text numberOfLines={2} style={[styles.hint, { color: palette.textMuted }]}>
+                  <Text style={[styles.hint, { color: palette.textMuted }]}>
                     {choice.hint}
                   </Text>
                 ) : null}

@@ -63,7 +63,7 @@ function ChangesSheet({ files, onClose, returnFocusRef }: { files: FileChange[];
             {files.map((file) => (
               <View key={file.path} style={[styles.file, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                 <View style={styles.fileHead}>
-                  <Text selectable numberOfLines={2} style={[styles.path, { color: palette.text }]}>
+                  <Text selectable style={[styles.path, { color: palette.text }]}>
                     {file.path}
                   </Text>
                   <Nums added={file.added} removed={file.removed} />

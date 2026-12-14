@@ -28,12 +28,12 @@ function ComputerRow({ computer, removing }: { computer: ComputerSnapshot; remov
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}. ${t("computersOpen")}`} onPress={open} style={({ pressed }) => [styles.main, { opacity: pressed ? 0.7 : 1 }]}>
         <Icon name="laptop" size={22} color={palette.textMuted} />
         <View style={styles.text}>
-          <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+          <Text numberOfLines={3} style={[styles.name, { color: palette.text }]}>
             {name}
           </Text>
           <View style={styles.statusRow}>
             <View style={[styles.dot, { backgroundColor: online ? palette.success : connecting ? palette.wait : palette.danger }]} />
-            <Text numberOfLines={1} style={[styles.status, { color: palette.textMuted }]}>
+            <Text numberOfLines={3} style={[styles.status, { color: palette.textMuted }]}>
               {status}
             </Text>
           </View>
