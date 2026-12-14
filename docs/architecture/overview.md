@@ -25,6 +25,9 @@ last_reviewed: 2026-12-08
              │ invoke（命令，请求/响应）        ▲ emit / emit_to（事件，后端主动推送）
              ▼                                │
 ┌──────────────────────────────── Rust（Tauri 2）──────────────────────────────────────┐
+│  共享内核 crates/fuyu-kernel（不依赖 Tauri）：命令表、设置、提醒出口、同步和各领域   │
+│  的后台逻辑；系统调用在 crates/fuyu-platform。下面的模块在外壳里多半只剩命令薄层。   │
+│  岛窗口可以关掉（设置 → 通用 → 桌面上显示什么），这些后台照常运行。                  │
 │  lib.rs 组装：插件 / setup / 托盘 / collect_commands!（汇总各模块 tauri_commands!）  │
 │  plugin_kernel：第 3 版插件宿主的看护（找 Node、拉起宿主、内置插件开关、后台起停）   │
 │  领域模块：island · side_dock · desktop_widgets · todos · calendar · timer           │

@@ -1,6 +1,6 @@
 # 插件内核这条线（E88.3）：分步计划
 
-> 2026-12-03 起草。父任务 E88.3（#1387），方向和分工见 [路线图](roadmap.md)「E88.3 内核」。原来五项拆成 E88.3.1–E88.3.5，用户后来加的三项是 E88.3.6–E88.3.8（先后见「新加的三项插件接口」）；前一项的公共定义提交之后再做下一项；每一步做完勾在各子任务的「验收」里，这份只在定下做法或做法变了时改。
+> 状态：**已完成**（E88.3 已归档），留着当各项做法的说明。2026-12-03 起草。父任务 E88.3（#1387），方向和分工见 [路线图](roadmap.md)「E88.3 内核」。原来五项拆成 E88.3.1–E88.3.5，用户后来加的三项是 E88.3.6–E88.3.8（先后见「新加的三项插件接口」）；前一项的公共定义提交之后再做下一项；每一步做完勾在各子任务的「验收」里，这份只在定下做法或做法变了时改。
 
 ## 核实过的现状
 
@@ -241,7 +241,7 @@
 
 1. **清单公共定义**：
    - `@fuyu/plugin-manifest` 与 `package.schema.json` 新增可选字段 `fuyu.isolation?: "worker" | "process"`（默认 `"worker"`；取值不在枚举内或无 `fuyu.host` 却声明 `"process"` 时清单校验报错）。
-2. **按需独立进程看管（`src/desktop/tauri/src/plugin_kernel/isolated.rs`）**：
+2. **按需独立进程看管（`src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/isolated.rs`）**：
    - 主宿主对非受限且声明 `isolation: "process"` 的第三方插件，仅在其处于需运行态（非 `disabled`、非 `dormant`、非 `auto-disabled`、非 `safe-mode`/`bisect`）时将其列入 `isolated` 名单（随 `ready.isolated` 与 `isolated` 通知报给 Rust）；休眠插件在 `Activation` 唤醒时才加入名单触发 Rust 拉起进程，经 `IdleUnload` 休眠或停用后移出名单由 Rust 立即关停子进程，平时零常驻进程开销。
    - Rust 为名单内每个插件拉起独立 `Supervisor`（`--tier process --plugin <id> --peer-port <port>`，环境变量传单插件绑定令牌，挂载 `containment::shared()` 作业对象确保随浮屿退出，老生代上限 192 MB）。
    - 独立进程复用主宿主多对等 `DomainHub` / `PeerHub` 全能力桥接（因属于主宿主信任域，保留主宿主第三方插件应有的服务提供、`replaces`、`ctx.process`、`ctx.windows` 等能力，但令牌严格锁死只能代表该插件自身 ID）。

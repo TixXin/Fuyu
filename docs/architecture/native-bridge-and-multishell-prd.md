@@ -171,7 +171,7 @@ sequenceDiagram
 
 #### M2.1 Rust 原生无障碍与窗口截屏服务 `computer-control/v1`
 
-- **架构归属**：`src/desktop/tauri/src/win32/ui_automation.rs`（Win32 `IUIAutomation` + `SendMessageW`）、`src/desktop/tauri/src/macos/accessibility.rs`（`AXUIElement` + `AXManualAccessibility`），通过 `src/desktop/tauri/src/platform.rs` 暴露统一签名，业务与授权收口在 `src/desktop/tauri/src/plugin_kernel/computer_control.rs`。
+- **架构归属**：`src/desktop/tauri/src/win32/ui_automation.rs`（Win32 `IUIAutomation` + `SendMessageW`）、`src/desktop/tauri/crates/fuyu-platform/src/macos/accessibility.rs`（`AXUIElement` + `AXManualAccessibility`），通过 `src/desktop/tauri/src/platform.rs` 暴露统一签名，业务与授权收口在 `src/desktop/tauri/src/plugin_kernel/computer_control.rs`。
 - **核心接口（遵循 `Observe → Act → Verify`）**：
   - `listWindows()` → `[{ windowId, pid, appName, bundleOrExe, title, bounds, isFocused, isMinimized, restricted }]`（需 `computer:read`）
   - `snapshot({ windowId, maxDepth?, interactiveOnly? })` → `{ generationId, windowId, takenAt, nodes: [{ ref, role, name, value?, bounds, actions[], enabled, focused }] }`（Electron 窗口自动置 `AXManualAccessibility=true` / UIA 首次重试；单次扫描目标 P95 < 300ms）

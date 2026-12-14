@@ -5,7 +5,7 @@ last_reviewed: 2026-12-08
 
 # 大目录按职责分子文件夹的分步计划
 
-> 状态：计划中（2026-12-08 起草）。`tests/` 和 `docs/` 已经按领域分完，这份计划管源码目录。每一步是一个**纯搬迁**提交（`refactor(<范围>): group ... into subfolders`），搬迁和改写分开，不改标识、不改行为。
+> 状态：计划中（2026-12-08 起草，2026-12-14 重新数过文件；Rust 的代理模块在 E123.4 搬进了 `fuyu-kernel`）。`tests/` 和 `docs/` 已经按领域分完，这份计划管源码目录。每一步是一个**纯搬迁**提交（`refactor(<范围>): group ... into subfolders`），搬迁和改写分开，不改标识、不改行为。
 
 ## 为什么分
 
@@ -15,11 +15,11 @@ last_reviewed: 2026-12-08
 
 | 目录 | 文件数 | 备注 |
 |---|---|---|
-| `src/desktop/ui/windows/island/` | 183 | 岛外壳、折叠条、面板、悬停 |
-| `src/desktop/ui/windows/settings/` | 174 | 页面、插件页、市场、快捷键、`use*` 钩子；`searchIndex.json` 被发布脚本和调度读 |
-| `src/desktop/ui/features/agent-status/` | 159 | 已有 `views/`、`git/`、`sounds/`、`approvals/` 等子目录，还有一批平铺 |
-| `src/desktop/tauri/src/agent_status/` | 126 | 钩子、会话、用量、远程 |
-| `src/desktop/ui/features/todos/` | 91 | |
+| `src/desktop/ui/windows/island/` | 192 | 岛外壳、折叠条、面板、悬停 |
+| `src/desktop/ui/windows/settings/` | 229 | 页面、插件页、市场、快捷键、`use*` 钩子；`searchIndex.json` 被发布脚本和调度读 |
+| `src/desktop/ui/features/agent-status/` | 163 | 已有 `views/`、`git/`、`sounds/`、`approvals/` 等子目录，还有一批平铺 |
+| `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/` | 139 | 钩子、会话、用量、远程 |
+| `src/desktop/ui/features/todos/` | 92 | |
 | `src/desktop/ui/features/clipboard/` | 102 | |
 
 ## 做法
@@ -36,7 +36,7 @@ last_reviewed: 2026-12-08
 
 ## 顺序
 
-1. `src/desktop/ui/features/agent-status/` 和 `src/desktop/tauri/src/agent_status/`：两边要对着分，等代理相关的会话收尾后做。
+1. `src/desktop/ui/features/agent-status/` 和 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/`：两边要对着分，等代理相关的会话收尾后做。
 2. `src/desktop/ui/windows/settings/`：先处理上面第 4 条的外部读者，再搬。
 3. `src/desktop/ui/windows/island/`。
 4. `src/desktop/ui/features/todos/`、`clipboard/`。

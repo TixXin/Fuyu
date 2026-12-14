@@ -1,6 +1,6 @@
 # 桌面组件容器开放、附带悬浮窗与 L2 全局鼠标权限（设计方案）
 
-> 状态：**方案已定**（2026-12-10 起草，同日维护者确认全部按推荐推进；对应 issue [#1882](https://github.com/TixXin/fuyu/issues/1882) / 群反馈 `FB-105`，父任务 `E116`，拆为 `E116.1` [#1893](https://github.com/TixXin/fuyu/issues/1893)、`E116.2` [#1894](https://github.com/TixXin/fuyu/issues/1894)、`E116.3` [#1895](https://github.com/TixXin/fuyu/issues/1895)）。
+> 状态：**已实现**（E116 已归档；2026-12-10 起草，同日维护者确认全部按推荐推进；对应 issue [#1882](https://github.com/TixXin/fuyu/issues/1882) / 群反馈 `FB-105`，父任务 `E116`，拆为 `E116.1` [#1893](https://github.com/TixXin/fuyu/issues/1893)、`E116.2` [#1894](https://github.com/TixXin/fuyu/issues/1894)、`E116.3` [#1895](https://github.com/TixXin/fuyu/issues/1895)）。
 >
 > 相关基线：[桌面组件架构方案](../desktop-widgets-plan.md)（`C233` / `#1609`，含阶段 3 防重叠与参考线 `FB-106`）、[系统控制服务与分级授权](system-control.md)（`#1783`）、[桌面组件 SDK 调研](../../research/plugin/desktop-widget-sdk-and-market.md)（`E109` / `#1791`）。
 

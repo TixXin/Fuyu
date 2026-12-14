@@ -106,16 +106,18 @@ Agent hook（UserPromptSubmit）
 
 ## 7. 代码位置
 
+这是当时的设计，已实施；最后两类文件后来有改名和拆分，以代码为准。
+
 | 位置 | 内容 |
 |---|---|
-| `src/desktop/tauri/src/agent_status/hooks/fuyu-agent-running.cmd` | `capture` 参数：把 stdin 写入 hook-input 文件 |
-| `src/desktop/tauri/src/agent_status/claude_hooks.rs`、`codex_hooks.rs` | `UserPromptSubmit` 命令加 `capture` 参数 |
-| `src/desktop/tauri/src/agent_status/title.rs`（新增） | 纯逻辑：解析 hook 输入、读记录尾部 / 开头、查 Codex 索引、后备与截断、路径校验 |
-| `src/desktop/tauri/src/agent_status/title_cache.rs`（如需要） | 缓存与 Codex 首句提问的内存记录；全局状态封装在模块内部 |
-| `src/desktop/tauri/src/agent_status/snapshot.rs`、`mod.rs` | `AgentTaskStatus.title`，在 `read_agent_status` 中填充；清除状态时删除 hook-input |
+| `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-agent-running.cmd` | `capture` 参数：把 stdin 写入 hook-input 文件 |
+| `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/claude_hooks.rs`、`codex_hooks.rs` | `UserPromptSubmit` 命令加 `capture` 参数 |
+| `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/title.rs`（新增） | 纯逻辑：解析 hook 输入、读记录尾部 / 开头、查 Codex 索引、后备与截断、路径校验 |
+| `title_cache.rs`（后来没有单独建） | 缓存与 Codex 首句提问的内存记录；全局状态封装在模块内部 |
+| `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/snapshot.rs`、`mod.rs` | `AgentTaskStatus.title`，在 `read_agent_status` 中填充；清除状态时删除 hook-input |
 | `src/desktop/ui/features/agent-status/api.ts`、`status.ts` | `title` 类型；选出当前要显示的 Agent 与标题，含完成后 3 秒保留 |
-| `src/desktop/ui/windows/island/IslandCollapsedBar.tsx/.css` | 图标 + 标题行，优先级在消息预览之后、待办之前 |
-| `src/desktop/ui/features/agent-status/AgentHooksSettingsSection.tsx` 或 `AgentSettingsPage.tsx` | 显示标题开关 |
+| `IslandCollapsedBar.tsx`、`IslandCollapsedBar.css`（后来拆进收起条的插槽） | 图标 + 标题行，优先级在消息预览之后、待办之前 |
+| `AgentSettingsPage.tsx` | 显示标题开关 |
 | `src/desktop/ui/lib/settings/settings.ts`、`types.ts` | `agentTitleEnabled` 默认值与 normalize |
 | `src/desktop/ui/i18n/types.ts`、`zh-CN.ts`、`en.ts` | 开关文案 |
 | `src/desktop/ui/assets/brands/` | Claude Code、Codex 图标 |

@@ -118,7 +118,7 @@ GPUI 外壳同时承载多个表面，必须严格遵守 `packages/plugin-view/s
 
 | 验证维度 | 覆盖链路 | 测试位置 |
 |---|---|---|
-| Rust 协议解析与裁剪 | `fuyu-view/v1` 7 原语解析、`default`→`neutral`、未知块前向兼容、安全 URL、深度上限、托盘白名单 | `src/desktop/tauri/src/plugin_kernel/view_ir_tests.rs`、`tray_menu/cards_tests.rs`、`tray_menu/mod.rs` |
+| Rust 协议解析与裁剪 | `fuyu-view/v1` 7 原语解析、`default`→`neutral`、未知块前向兼容、安全 URL、深度上限、托盘白名单 | `src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/view_ir_tests.rs`、`tray_menu/cards_tests.rs`、`tray_menu/mod.rs` |
 | Rust 直调宿主通道 | `host_service_call::parse_tray_commands`、宿主 `rpc.handle("service.call")` 零 WebView 调用 `commands/v1` | `src/desktop/tauri/src/plugin_kernel/host_service_call.rs`、`tests/unit/plugin/fuyu-view-convergence-e2e.test.mjs` |
 | 托盘卡片全链路 | `PluginTrayCards` (`tray.mjs`) → `trayCardView` (`pluginCards.ts`) + 旧 `TrayCard` 兼容 | `packages/plugin-base/test/tray-card.test.mjs`、`tests/unit/island/tray-menu.test.mjs` |
 | 快速面板全链路 | `command-view-check.mjs` → `viewV1.ts` 7 原语 & 5 动作分发 + 旧 `CommandView` 兼容 | `packages/plugin-base/test/command-views.test.mjs`、`tests/unit/tools/search-command-view.test.mjs` |

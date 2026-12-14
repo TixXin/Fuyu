@@ -1,6 +1,6 @@
 # 插件上手机：剪贴板、遥控器与第三方插件（E113.12–E113.14）
 
-> 状态：方案已定（2026-12-10 起草，同日用户确认末尾三个问题按推荐做）。来源：群反馈 FB-107（群友想在手机上读电脑的剪贴板历史，维护者回复「这个好」）。上级：[下一代架构 PRD](../native-bridge-and-multishell-prd.md) 模块 M3；手机 App 本体是 `E113.6`，设计预览见 [docs/design/mobile-app/preview.html](../../design/mobile-app/preview.html) 第 12–14 屏。
+> 状态：**已实现**（E113.12、E113.14 已归档；2026-12-10 起草，同日用户确认末尾三个问题按推荐做）。来源：群反馈 FB-107（群友想在手机上读电脑的剪贴板历史，维护者回复「这个好」）。上级：[下一代架构 PRD](../native-bridge-and-multishell-prd.md) 模块 M3；手机 App 本体是 `E113.6`，设计预览见 [docs/design/mobile-app/preview.html](../../design/mobile-app/preview.html) 第 12–14 屏。
 
 ## 一句话
 
