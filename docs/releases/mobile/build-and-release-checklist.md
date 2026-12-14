@@ -12,12 +12,12 @@
 
 ### 阶段 A：首次上架前的一次性账号与标识符配置
 
-1. **【需用户本人操作】确认付费 Apple Developer Program 会员已生效**，且已在 Mac 上打开 Xcode → Settings → Accounts 登录该 Apple 账户，能看到对应 10 位 Team ID。
-2. **【需用户本人操作】在 Apple Developer 后台注册两个 App ID**（Certificates, Identifiers & Profiles → Identifiers）：
-   - 主 App：`com.tixxin.fuyu.mobile` — 勾选 **Push Notifications**、**Keychain Sharing**（共享组 `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`）。
-   - 通知服务扩展：`com.tixxin.fuyu.mobile.notify` — 勾选 **Keychain Sharing**（同一共享组 `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`）。
-3. **【需用户本人操作】准备发布证书与密钥**：
-   - 在 Xcode → Accounts → Manage Certificates 确保存在 **Apple Distribution** 证书（或由 Xcode Automatic Signing 自动管理）。
+1. **（已完成，2026-12-11）付费 Apple Developer Program 会员已生效**，Xcode 已登录该账户，真机包能自动签名。
+2. **App ID 由 Xcode 自动登记，不用手动建**（出包脚本带 `-allowProvisioningUpdates`）：
+   - 主 App：`com.tixxin.fuyu.mobile` — **已登记**，推送能力已开（共享钥匙串组 `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`）。
+   - 通知服务扩展：`com.tixxin.fuyu.mobile.notify` — 真机包现在用团队通配描述文件签名；第一次出商店包时由 Xcode 登记，**还没实际跑过**（同一共享钥匙串组 `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`）。
+3. **【需用户本人操作】准备密钥**（发布证书由 Xcode 自动管理）：
+   - **Apple Distribution** 证书：脚本用 Automatic Signing，归档导出时自动处理；报证书错误时再到 Xcode → Accounts → Manage Certificates 查看。
    - 若启用远程锁屏推送：在 Apple Developer → Keys 创建 APNs 密钥（`.p8`，勾选 Apple Push Notifications service），记下 Key ID 与 Team ID，将 `.p8` 部署到推送网关环境变量（仅可下载一次）。
    - 若希望命令行自动上传 TestFlight：在 App Store Connect → Users and Access → Integrations → App Store Connect API 创建一把 API Key（`.p8`，角色 App Manager），记下 Issuer ID 与 Key ID 存在本机安全目录。
 4. **【需用户本人操作】在 App Store Connect 创建 App 记录**：
@@ -31,7 +31,7 @@
 6. **核对送审阻塞项**：
    - 确认 `https://fuyu.ing/privacy` 在公网可正常打开（中英文均可切换）。
    - 确认 `src/mobile/app.config.ts` 中的 `ios.supportsTablet` 保持 `false` 且 `orientation: "portrait"`（首版仅面向 iPhone，iPad 上以 iPhone 兼容方式运行，无需 iPad 截图；出包脚本会自动核对 `UIDeviceFamily` 不含 iPad）。
-   - 确认 `NSFaceIDUsageDescription` / `expo-local-authentication`：当前源码未调用生物识别界面，提交审核前要么接通审批前 Face ID 确认，要么移除该插件与权限描述，避免审核以「声明了未使用的权限」退回。
+   - `NSFaceIDUsageDescription` / `expo-local-authentication`：已接通（设置里可选打开「批准前用面容 ID / 指纹确认」，代码在 `src/mobile/src/core/biometricAuth.ts`），权限说明和实际用途一致；真机面容 ID 还没测。
    - 确认 `src/mobile/src/ui/settings/licenses.generated.ts` 已随最新依赖重新生成（`node scripts/mobile/gen-licenses.mjs`）。
    - 确认通过 `pnpm heavy -- pnpm --dir src/mobile typecheck` 与移动端单测。
 

@@ -7,6 +7,22 @@
 
 ---
 
+## 现在到哪一步了（2026-12-13 核对）
+
+| 步骤 | 状态 | 要你做什么 |
+|---|---|---|
+| 1. 苹果开发者账号与 App ID | **已完成** | 不用做 |
+| 2. 苹果推送密钥 `.p8` | **下一步**：Mac 上约定的位置还没有这个文件 | 照第 2 步建一把，约 5 分钟 |
+| 3. Firebase 安卓推送 | 可选，没做 | 先跳过 |
+| 4. 隐私政策页 | 页面写好了，**没部署**（线上打开是 404，有时 522） | 点头后安排部署 |
+| 5–7. App Store Connect、隐私问卷、TestFlight | 没有开始的记录 | 等真机验收过了再做 |
+| 8. 安卓正式签名库 | 没有建过的记录 | 要发安卓正式包时再做 |
+| 9. Google Play | 可选，没做 | 先跳过 |
+
+第 1、2、4 步按这台 Mac 上的签名文件、约定目录和线上网址核对；苹果后台要你本人登录，没有进去看，所以如果你已经建过推送密钥或 App 记录，以后台为准。
+
+---
+
 ## ⚠️ 绝不能发进聊天或提交进仓库的敏感内容
 
 下面这些文件和数值**只保存在你的密码管理器、离线加密备份或服务器受限密钥目录中**，绝对不要发进任何 AI 对话、微信/QQ 群、GitHub Issue，也不要 `git add` 进仓库：
@@ -19,23 +35,22 @@
 
 ---
 
-## 第 1 步：准备苹果开发者账号与两个 App ID（仅首次）
+## 第 1 步：苹果开发者账号与 App ID（已完成，不用再做）
 
-1. **去哪里**：打开 [Apple Developer Portal](https://developer.apple.com/account/) 并登录已缴费的个人开发者账号（年费 ¥688，实名注册方式见 [mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)）。
-2. **记下 Team ID**：进入左侧 **Membership details**，记下 10 位大写字母数字组成的 **Team ID**（例如 `ABCDE12345`）。
-3. **注册主 App ID**（先在 Identifiers 列表里找一下：在 Mac 上用 Xcode 自动签名编过真机包的，这两个 App ID 多半已经自动建好，只要核对勾选项，不用重建）：
-   - 进入 **Certificates, Identifiers & Profiles → Identifiers → 点「+」→ App IDs → App → Continue**。
-   - Description 填 `Fuyu Mobile`；Bundle ID 选 Explicit，填 **`com.tixxin.fuyu.mobile`**。
-   - 在 Capabilities 中勾选 **Push Notifications** 与 **Keychain Sharing** → 点击 **Continue → Register**。
-4. **注册通知扩展 App ID**：
-   - 再次点「+」→ **App IDs → App → Continue**。
-   - Description 填 `Fuyu Mobile Notify Extension`；Bundle ID 选 Explicit，填 **`com.tixxin.fuyu.mobile.notify`**。
-   - 勾选 **Keychain Sharing** → **Continue → Register**。
-5. **在 Mac 上登录 Xcode**：打开 Xcode → **Settings → Accounts → 点「+」→ Apple ID** 登录同一个账号；点 **Manage Certificates → 点「+」** 确认存在 **Apple Distribution** 证书（或保持 Automatic Signing 自动托管）。
+账号在 2026-12-11 已经付费生效，这一步没有要你动手的：
+
+- **个人开发者账号**：已生效。Mac 版的 Developer ID 证书和公证用的就是它（任务 G1.12）。
+- **Xcode 登录**：已登录，真机包能自动签名，签出来的有效期是一年（免费账号只有 7 天）。
+- **主 App ID `com.tixxin.fuyu.mobile`**：已登记，推送能力已开（签名描述文件里有推送权限）。
+- **通知扩展 `com.tixxin.fuyu.mobile.notify`**：现在用团队的通配描述文件签名，装到自己手机上没问题。出商店包时脚本会让 Xcode 自动登记它和发布证书；这一段还没实际跑过，跑的时候报错再处理。
+
+钥匙串共享不用在后台勾选，描述文件默认就带本团队的钥匙串权限。Team ID 在 [Membership details](https://developer.apple.com/account/#/membership) 能看到，出包脚本会自己从 Xcode 读。
 
 ---
 
 ## 第 2 步：创建苹果推送密钥 `.p8`（开启 iOS 锁屏提醒必需）
+
+> **和公证用的那把不是同一把。** 12-11 给 Mac 版公证建过一把 `.p8`，那是 App Store Connect API 密钥，不能发推送。这里要在开发者后台的 **Keys** 页另建一把勾了 APNs 的。
 
 1. **去哪里**：[Apple Developer Portal → Certificates, Identifiers & Profiles → Keys](https://developer.apple.com/account/resources/authkeys/list)。
 2. **点哪里 / 填什么**：
