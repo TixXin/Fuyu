@@ -178,3 +178,100 @@ test("host main process ready notification reports configError and includes buil
   assert.ok(ready.plugins.some((entry) => entry.id === "core" && entry.state === "running"));
   child.kill();
 });
+
+const includeOf = (host) => [...host.ctx.loader.entries()].find((entry) => entry.subtree?.filename?.endsWith("plugins.yml"))?.subtree;
+
+test("rereading a corrupt plugins.yml keeps configError and write protection until read finishes, then clears on partial or full recovery", async () => {
+  const broken = "foo: [unclosed\nbar: :\n";
+  const made = space(broken);
+  const host = await open(made);
+  const include = includeOf(host);
+  const filePath = join(made.data, "plugins.yml");
+
+  const fs = host.ctx.std.fs;
+  const origFile = fs.file.bind(fs);
+  let releaseRead = null;
+  let enteredRead = null;
+  const readEntered = new Promise((resolve) => {
+    enteredRead = resolve;
+  });
+  fs.file = (url, ...rest) => {
+    const handle = origFile(url, ...rest);
+    if (String(url) !== include.url.href) return handle;
+    return {
+      ...handle,
+      text: async () => {
+        enteredRead();
+        await new Promise((resolve) => {
+          releaseRead = resolve;
+        });
+        return handle.text();
+      },
+    };
+  };
+
+  const refreshing = include.refresh();
+  await readEntered;
+  assert.equal(host.info().configError?.kind, "corrupt");
+  await include.update("keeper", { disabled: true });
+  assert.equal(readFileSync(filePath, "utf8"), broken);
+  fs.file = origFile;
+  releaseRead();
+  await refreshing;
+
+  assert.equal(host.info().configError?.kind, "corrupt");
+  const backupsAfterReread = readdirSync(made.data).filter((name) => name.startsWith("plugins.yml.broken-"));
+  assert.equal(backupsAfterReread.length, 1);
+
+  await include.update("keeper", { disabled: false });
+  await include.flush();
+  assert.equal(readFileSync(filePath, "utf8"), broken);
+
+  const partialYml = ["- id: mine", "  name: ./mine.mjs", "- id: broken", "  config: [unclosed", ""].join("\n");
+  made.write({ "data/plugins.yml": partialYml });
+  await include.refresh();
+  await host.settle();
+  assert.equal(host.info().configError?.kind, "partial");
+  assert.equal(byId(host, "mine")?.state, "running");
+
+  await include.update("keeper", { disabled: true });
+  await include.flush();
+  assert.equal(readFileSync(filePath, "utf8"), partialYml);
+
+  const validYml = ["- id: mine", "  name: ./mine.mjs", ""].join("\n");
+  made.write({ "data/plugins.yml": validYml });
+  await include.refresh();
+  await host.settle();
+  assert.equal(host.info().configError, null);
+  assert.equal(byId(host, "mine")?.state, "running");
+
+  await include.update("mine", { disabled: true });
+  await include.flush();
+  assert.match(readFileSync(filePath, "utf8"), /id:\s*mine[\s\S]*disabled:\s*true/);
+});
+
+test("rereading an unchanged partial plugins.yml preserves write protection until the user fixes the file", async () => {
+  const partialYml = ["- id: mine", "  name: ./mine.mjs", "- id: 99", "  bogus: true", ""].join("\n");
+  const made = space(partialYml);
+  const host = await open(made);
+  const include = includeOf(host);
+  const filePath = join(made.data, "plugins.yml");
+
+  assert.equal(host.info().configError?.kind, "partial");
+  await include.refresh();
+  assert.equal(host.info().configError?.kind, "partial");
+
+  await include.update("keeper", { disabled: true });
+  await include.flush();
+  assert.equal(readFileSync(filePath, "utf8"), partialYml);
+
+  const validYml = ["- id: mine", "  name: ./mine.mjs", ""].join("\n");
+  made.write({ "data/plugins.yml": validYml });
+  await include.refresh();
+  await host.settle();
+  assert.equal(host.info().configError, null);
+
+  await include.update("mine", { disabled: true });
+  await include.flush();
+  assert.match(readFileSync(filePath, "utf8"), /id:\s*mine[\s\S]*disabled:\s*true/);
+});

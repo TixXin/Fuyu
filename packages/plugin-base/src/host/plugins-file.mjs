@@ -118,6 +118,11 @@ export default class PluginsFile extends Include {
     super(ctx, config);
     this.configError = null;
     this._configUnwritable = false;
+    this._corrupt = false;
+    this._watchingFreshRead = false;
+    this._prevReadCache = undefined;
+    this._pendingRecovery = null;
+    this._readQueue = Promise.resolve();
     this._blockSkip = null;
     this._brokenRaw = null;
     this._brokenBackup = null;
@@ -134,7 +139,7 @@ export default class PluginsFile extends Include {
       const sanitized = Array.isArray(entries)
         ? entries.map((entry) => sanitizeEntry(entry, builtinIds, this.filename, warn, fieldSkipped)).filter(Boolean)
         : [];
-      if (this.configError?.kind !== "corrupt") {
+      if (!this._corrupt) {
         const blockCount = this._blockSkip?.skipped ?? 0;
         const messages = [...(this._blockSkip?.messages ?? []), ...fieldSkipped];
         const total = blockCount + fieldSkipped.length;
@@ -148,6 +153,9 @@ export default class PluginsFile extends Include {
             skipped: total,
           });
         } else {
+          this._configUnwritable = false;
+          this._brokenRaw = null;
+          this._brokenBackup = null;
           this._setConfigError(null);
         }
       }
@@ -155,6 +163,22 @@ export default class PluginsFile extends Include {
       if (tier === "main") return apply(withTier(withSources(base, context), tier, onlyPlugin, tierOpts));
       return apply(withSources(withTier(base, tier, onlyPlugin, tierOpts), context));
     };
+  }
+
+  _scheduleApply() {
+    if (this._pendingRecovery) {
+      this._blockSkip = this._pendingRecovery;
+      this._pendingRecovery = null;
+      this._corrupt = false;
+      this._configUnwritable = true;
+      this._brokenRaw = null;
+      this._brokenBackup = null;
+    } else if (this._watchingFreshRead && this.cache !== this._prevReadCache) {
+      this._watchingFreshRead = false;
+      this._corrupt = false;
+      this._blockSkip = null;
+    }
+    return super._scheduleApply();
   }
 
   _setConfigError(next) {
@@ -169,12 +193,13 @@ export default class PluginsFile extends Include {
     return tier === "all" || tier === "main";
   }
 
-  async _readThroughSuper(filteredText, rawContent) {
+  async _readThroughSuper(filteredText, rawContent, nextBlockSkip) {
     const fs = this.ctx.std.fs;
     const targetHref = this.url.href;
     const originalFile = fs.file.bind(fs);
     const prevCache = this.cache;
     this.cache = undefined;
+    this._pendingRecovery = nextBlockSkip;
     fs.file = (url, ...rest) => {
       if (String(url) === targetHref) {
         return { text: async () => filteredText };
@@ -188,6 +213,7 @@ export default class PluginsFile extends Include {
       this.cache = prevCache;
       throw error;
     } finally {
+      this._pendingRecovery = null;
       fs.file = originalFile;
     }
   }
@@ -240,13 +266,11 @@ export default class PluginsFile extends Include {
     if (messages.length === 0) return null;
     if (kept.length === 0 && sawParseError) return null;
     const filtered = kept.length > 0 ? [...preamble, ...kept.flatMap((block) => block.lines)].join("\n") : "[]\n";
-    this._blockSkip = { skipped: messages.length, messages };
-    this._configUnwritable = true;
+    const nextBlockSkip = { skipped: messages.length, messages };
     try {
-      await this._readThroughSuper(filtered, rawContent);
-      return this._blockSkip;
+      await this._readThroughSuper(filtered, rawContent, nextBlockSkip);
+      return nextBlockSkip;
     } catch {
-      this._blockSkip = null;
       return null;
     }
   }
@@ -272,13 +296,11 @@ export default class PluginsFile extends Include {
       }
     }
     if (messages.length === 0) return null;
-    this._blockSkip = { skipped: messages.length, messages };
-    this._configUnwritable = true;
+    const nextBlockSkip = { skipped: messages.length, messages };
     try {
-      await this._readThroughSuper(JSON.stringify(valid), rawContent);
-      return this._blockSkip;
+      await this._readThroughSuper(JSON.stringify(valid), rawContent, nextBlockSkip);
+      return nextBlockSkip;
     } catch {
-      this._blockSkip = null;
       return null;
     }
   }
@@ -297,6 +319,7 @@ export default class PluginsFile extends Include {
     const detail = String(error?.message ?? error);
     const backupNote = backup ? `; original saved to ${backup}` : "";
     this.ctx.logger.error("could not parse %s, loading built-in plugins with defaults%s: %s", this.filename, backupNote, detail);
+    this._corrupt = true;
     this._blockSkip = null;
     this._configUnwritable = true;
     this._setConfigError({
@@ -310,14 +333,21 @@ export default class PluginsFile extends Include {
     this._scheduleApply();
   }
 
-  async _read() {
-    this._blockSkip = null;
+  _read() {
+    const run = () => this._doRead();
+    const next = this._readQueue.then(run, run);
+    this._readQueue = next.catch(() => {});
+    return next;
+  }
+
+  async _doRead() {
+    this._prevReadCache = this.cache;
+    this._watchingFreshRead = true;
     try {
-      this._configUnwritable = false;
-      if (this.configError?.kind === "corrupt") this.configError = null;
       await super._read();
       return;
     } catch (error) {
+      this._watchingFreshRead = false;
       if (error instanceof ConfigFileError && error.stage === "read" && error.cause?.code === "NotFound") {
         throw error;
       }
@@ -336,10 +366,14 @@ export default class PluginsFile extends Include {
         if (recovered) return;
       }
       this._fallbackCorrupt(error, rawContent);
+    } finally {
+      this._watchingFreshRead = false;
+      this._prevReadCache = undefined;
     }
   }
 
   async _write() {
+    if (this._applyTask) await this._applyTask;
     if (this._configUnwritable) {
       this.warn("refusing to overwrite %s while it has parse or entry errors", this.filename);
       return;
