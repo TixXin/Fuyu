@@ -15,15 +15,15 @@ const DOWNLOADS ="https://github.com/TixXin/fuyu/releases/download";
 const MIRROR = "https://ghfast.top/";
 const MS_STORE = "https://apps.microsoft.com/detail/9NBVDB94KX37";
 
-export function downloadLinks(version) {
+export function downloadLinks(version, { mac: withMac = true } = {}) {
   const base = `${DOWNLOADS}/v${version}`;
   const windows = `${base}/Fuyu_${version}_x64-setup.exe`;
   const portable = `${base}/Fuyu_${version}_x64-portable.zip`;
   const mac = `${base}/Fuyu_${version}_aarch64.dmg`;
   const store = isPrerelease(version) ? "" : ` · [Microsoft Store](${MS_STORE})`;
   return {
-    zh: `**下载**：[Windows](${windows})${store} · [Windows 便携版](${portable}) · [Mac（Apple 芯片）](${mac})　国内镜像：[Windows](${MIRROR}${windows}) · [便携版](${MIRROR}${portable}) · [Mac](${MIRROR}${mac})`,
-    en: `**Download**: [Windows](${windows})${store} · [Windows portable](${portable}) · [Mac (Apple silicon)](${mac})`,
+    zh: `**下载**：[Windows](${windows})${store} · [Windows 便携版](${portable})${withMac ? ` · [Mac（Apple 芯片）](${mac})` : ""}　国内镜像：[Windows](${MIRROR}${windows}) · [便携版](${MIRROR}${portable})${withMac ? ` · [Mac](${MIRROR}${mac})` : ""}`,
+    en: `**Download**: [Windows](${windows})${store} · [Windows portable](${portable})${withMac ? ` · [Mac (Apple silicon)](${mac})` : ""}`,
   };
 }
 
