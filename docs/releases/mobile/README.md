@@ -17,7 +17,7 @@
 
 ## 关联页面与脚本
 
-- **隐私政策页源码**：`src/website/privacy/index.html`、`src/website/src/components/PrivacyPage.tsx`、`src/website/src/data/privacyZh.ts`、`src/website/src/data/privacyEn.ts`（构建输出 `src/website/dist/privacy/index.html`，对应线上地址 `https://fuyu.ing/privacy`，解决走查 L-46）。
+- **隐私政策页源码**：`src/website/privacy/index.html`、`src/website/src/components/PrivacyPage.tsx`、`src/website/src/data/privacyZh.ts`、`src/website/src/data/privacyEn.ts`（试验站里的底稿）。**线上那一页在 `fuyu-desktop` 仓库**（`classic/src/components/site/PrivacyPage.astro` 和 `classic/src/data/privacy*.ts`），改正文两边一起改，部署见 [owner-steps.md](owner-steps.md) 第 4 步。
 - **App 内引用与隐私清单**：`src/mobile/src/ui/settings/aboutLinks.ts`、`src/mobile/app.config.ts`（单一版本源 `release` + `NSPrivacyCollectedDataTypes`）。
 - **出包脚本与测试**：`scripts/mobile/release-lib.mjs`、`scripts/mobile/ios-release.mjs`、`scripts/mobile/android-release.mjs`、`scripts/mobile/android-release.ps1`、`tests/unit/mobile/mobile-release-scripts.test.mjs`。
 
@@ -25,7 +25,7 @@
 
 苹果开发者账号已在 2026-12-11 付费生效，各步骤现在做到哪里看 [owner-steps.md](owner-steps.md) 开头的表。
 
-1. 线上部署 `src/website/dist/` 使 `https://fuyu.ing/privacy` 公开可访问（HTTP 200）。
+1. 隐私政策页已在 2026-12-13 上线，但 `fuyu.ing` 经常报 522；送审前修好线路，或改用 `https://fuyu.tix.xin/privacy`。
 2. 真机 / 模拟器正式商店截图（中英文、iPhone 6.9" / 6.7" / 6.5"；首版 `supportsTablet: false`，iPad 以 iPhone 兼容方式运行，无需 iPad 截图）。
 3. 真机上验一遍批准前的面容 ID（代码已接通，真机硬件没测）。
 4. 待 E113.19.7 与真机定稿后，由维护者按 [owner-steps.md](owner-steps.md) 完成真实 TestFlight IPA 与正式签名 Android APK/AAB 出包与提审。
