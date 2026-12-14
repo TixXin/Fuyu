@@ -1,6 +1,7 @@
 # 手机 App 更新方案（E113.19.12）
 
-> 本文只定方案，**本次不写应用内更新代码**；等首个正式版上线后再按本文接入。
+> 状态：**已实现**（2026-12-13）。
+> 实现代码：`src/mobile/src/core/androidUpdate.ts`、`src/mobile/src/ui/settings/UpdateCheckRow.tsx`、`src/mobile/app/(tabs)/settings.tsx`、`src/mobile/src/i18n/update{Zh,En}.ts`；单测：`tests/unit/mobile/mobile-android-update.test.mjs`。
 
 ## 一、总原则
 
@@ -16,11 +17,11 @@
 
 1. **避免 `REQUEST_INSTALL_PACKAGES` 高危权限**：Android 若要在 App 内下载 APK 并拉起安装器，必须在清单中声明 `REQUEST_INSTALL_PACKAGES`。Google Play 对该权限执行严格审核，工具类 App 极易被直接拒审，必须拆成 Play 渠道包与 GitHub 渠道包两套构建，维护成本高。
 2. **避免额外攻击面与校验风险**：由系统浏览器从官方 HTTPS 仓库页（`https://github.com/TixXin/fuyu/releases`）下载并交给系统安装器校验与确认，且系统会强制验证新 APK 的发布签名证书与已安装版本一致（签名不匹配会被 Android 拒绝覆盖安装）。
-3. **坚持隐私优先**：不在 App 启动时自动轮询 GitHub API，只在用户主动点「检查更新」时发起一次只读 HTTPS GET 请求，不携带任何设备 ID 或用户信息，不新增隐私收集项。
+3. **坚持隐私优先**：不在 App 启动时自动轮询 GitHub API，只在用户主动点「检查更新」时发起一次只读 HTTPS GET 请求，不携带任何设备 ID 或用户信息（GitHub 可按常规看到请求方 IP，已在隐私政策页注明）。
 
 ---
 
-## 三、Android 手动检查更新流程设计（后续实现参考）
+## 三、Android 手动检查更新实现细节
 
 ### 1. 发布标签与产物命名约定
 
@@ -33,21 +34,23 @@
 
 ### 2. 手机端交互（仅 Android 展示）
 
-1. **入口位置**：`设置 › 关于 › 检查更新`（`src/mobile/app/(tabs)/settings.tsx`，仅 `Platform.OS === "android"` 显示，演示模式下禁用提示连网后可用）。
-2. **请求地址**（仅用户点击后触发，超时 8 秒）：
-   - 读取 `https://api.github.com/repos/TixXin/fuyu/releases?per_page=10`（或官网同步镜像 `https://fuyu.ing/data/mobile-latest.json` 作为国内可达兜底，均不含任何用户参数）。
-   - 筛选第一个 `draft === false && prerelease === false` 且 `tag_name` 以 `mobile-v` 开头的发布。
+1. **入口位置与可见性**：`设置 › 关于 › 检查更新`（`src/mobile/app/(tabs)/settings.tsx` 引入 `UpdateCheckRow.tsx`）。仅当 `Platform.OS === "android"` 且安装来源不是 Google Play（`com.android.vending`）时显示；拿不到安装来源时默认显示。iOS 与 Web 端完全不渲染。演示模式下展示「演示里不能用」且不发起任何网络请求。
+2. **请求地址**（仅用户点击后触发，超时 8 秒，只带 `Accept: application/vnd.github+json` 头，不带任何用户信息）：
+   - 读取 `https://api.github.com/repos/TixXin/fuyu/releases?per_page=20`。
+   - 筛选 `draft === false && prerelease === false`、标签严格匹配正式版 `mobile-v<major>.<minor>.<patch>`（排除预发布后缀与桌面端 `v*` 标签）且 `html_url` 通过白名单校验的最高版本发布。
 3. **版本比较**：
-   - 将发布标签去掉 `mobile-v` 后，与本地 `Constants.expoConfig.version`（即 `src/mobile/app.config.ts` 中的 `release.version`）做标准三段 SemVer 比较。
+   - 全部逻辑抽为纯函数（`src/mobile/src/core/androidUpdate.ts`），与本地 `Constants.expoConfig.version`（即 `src/mobile/app.config.ts` 中的 `release.version`）按 SemVer 2.0.0 规则比较。
 4. **界面反馈（中英文双语）**：
    - **已是最新**：提示「当前已是最新版本 v0.1.0」/ `"You're on the latest version (v0.1.0)"`。
-   - **发现新版本**：展示新版本号、简要更新说明，并提供「前往 GitHub 下载」按钮（调用 `Linking.openURL` 在系统浏览器打开该 Release 的 `html_url`；**必须校验 URL 主机严格为 `github.com` 且路径以 `/TixXin/fuyu/releases/` 开头**，防止意外跳转）。
-   - **网络失败 / 限流**：给出明确错误说明，并提供「手动打开下载页」（直接跳 `https://github.com/TixXin/fuyu/releases`）与「重试」。
+   - **发现新版本**：展示新版本号、简要更新说明，并提供「前往 GitHub 下载」按钮（调用 `Linking.openURL` 在系统浏览器打开该 Release 的 `html_url`；**严格校验 URL 协议为 `https:`、主机为 `github.com`、无端口/认证信息、无路径穿越且路径严格为 `/TixXin/fuyu/releases` 或其子路径**）。
+   - **网络失败 / 限流（HTTP 403 / 429）**：给出明确错误说明，并提供「打开下载页」（直接跳 `https://github.com/TixXin/fuyu/releases`）。
 
-### 3. 安全与合规核对清单（未来接入代码时逐条验）
+### 3. 安全与合规核对清单（已逐条验收）
 
-- [ ] iOS 端完全不显示「检查更新」入口，也不引入任何自动更新检查代码。
-- [ ] Android 清单**不新增** `REQUEST_INSTALL_PACKAGES` 权限。
-- [ ] 绝不在启动时自动请求 GitHub API，只在用户点击时发起请求。
-- [ ] 只允许打开 `https://github.com/TixXin/fuyu/releases/...` 白名单链接。
-- [ ] 更新说明直接复用 [store-listing.md](store-listing.md) 里的简明中英文变更摘要。
+- [x] iOS 端完全不显示「检查更新」入口，也不引入任何自动更新检查代码。
+- [x] Android 仅在非 Google Play 安装（或拿不到安装来源）时显示；Google Play 安装不显示。
+- [x] Android 清单**未新增** `REQUEST_INSTALL_PACKAGES` 权限，也未新增任何 npm / Expo 依赖。
+- [x] 绝不在启动时自动请求 GitHub API，只在用户点击时发起一次不带用户信息的只读请求；演示模式下禁用且不联网。
+- [x] 只允许打开 `https://github.com/TixXin/fuyu/releases/...` 白名单链接。
+- [x] 已在双语隐私政策（`https://fuyu.ing/privacy`）中注明点击「检查更新」时会向 GitHub 发一次请求、GitHub 能看到 IP。
+- [x] 纯函数单测覆盖预发布、乱七八糟标签、网络失败、超时、HTTP 403/429 限流与链接白名单校验（`tests/unit/mobile/mobile-android-update.test.mjs`）。

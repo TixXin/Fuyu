@@ -48,7 +48,7 @@ const config: ExpoConfig = {
     bundleIdentifier,
     buildNumber: process.env.FUYU_IOS_BUILD_NUMBER ?? String(release.iosBuildNumber),
     appleTeamId: process.env.FUYU_APPLE_TEAM_ID,
-    supportsTablet: true,
+    supportsTablet: false,
     infoPlist: {
       ...usage.en,
       NSBonjourServices: ["_fuyu-remote._tcp"],

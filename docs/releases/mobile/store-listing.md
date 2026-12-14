@@ -126,6 +126,7 @@ Initial release of the Fuyu mobile companion:
 | 不含外部付费引导文案 | 零收费、零外链付费引导，符合 App Store 审核指南 3.1.1 |
 | 无占位符或「即将推出」文案 | 已核实无「Coming soon / 即将推出」表述（与走查 L-31 对齐） |
 | 支持与隐私链接均不暴露个人邮箱/姓名 | 统一使用 `https://fuyu.ing/privacy`、`https://fuyu.ing`、`https://github.com/TixXin/fuyu/issues` |
+| 首版设备支持与商店截图 | 首版 iOS 仅支持 iPhone（`src/mobile/app.config.ts` 中 `ios.supportsTablet: false`，竖屏，iPad 上以 iPhone 兼容方式运行），只需准备 iPhone 商店截图，**无需准备或上传 iPad 截图** |
 
 ---
 

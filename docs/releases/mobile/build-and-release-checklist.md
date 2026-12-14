@@ -30,7 +30,7 @@
    - `src/mobile/app.config.ts` 中 `version` 为展示版本号（如 `0.1.0`）；**每次上传 TestFlight 必须递增 iOS `buildNumber`（`CFBundleVersion`）**，且主 App 与扩展 `FuyuNotify.appex` 的 `CFBundleShortVersionString` 和 `CFBundleVersion` **必须完全一致**，否则苹果校验会直接拒收。
 6. **核对送审阻塞项**：
    - 确认 `https://fuyu.ing/privacy` 在公网可正常打开（中英文均可切换）。
-   - 确认 `src/mobile/app.config.ts` 中的 `supportsTablet: true`：若不提供 iPad 截图与 iPad 适配验收，提交前改为 `false`。
+   - 确认 `src/mobile/app.config.ts` 中的 `ios.supportsTablet` 保持 `false` 且 `orientation: "portrait"`（首版仅面向 iPhone，iPad 上以 iPhone 兼容方式运行，无需 iPad 截图；出包脚本会自动核对 `UIDeviceFamily` 不含 iPad）。
    - 确认 `NSFaceIDUsageDescription` / `expo-local-authentication`：当前源码未调用生物识别界面，提交审核前要么接通审批前 Face ID 确认，要么移除该插件与权限描述，避免审核以「声明了未使用的权限」退回。
    - 确认 `src/mobile/src/ui/settings/licenses.generated.ts` 已随最新依赖重新生成（`node scripts/mobile/gen-licenses.mjs`）。
    - 确认通过 `pnpm heavy -- pnpm --dir src/mobile typecheck` 与移动端单测。
@@ -47,7 +47,7 @@
    ```
    - 脚本从单一版本源 `src/mobile/app.config.ts` 读取 `version` 与 `iosBuildNumber`（默认自动 `+1`，可用 `--no-bump` 或 `--build-number <整数>` 控制）。
    - 自动完成 `expo prebuild --platform ios --clean` → `xcodebuild archive`（同步主 App 与 `FuyuNotify.appex` 的 `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`）→ 临时 `ExportOptions.plist`（`method=app-store-connect`）导出 `.ipa`。
-   - 自动校验导出产物：Apple Distribution 发布证书、共享钥匙串访问组、`main.jsbundle`、`FuyuNotify.appex` 版本一致、`PrivacyInfo.xcprivacy`（含 `NSPrivacyTracking=false` 与 `NSPrivacyCollectedDataTypeDeviceID`）、全部权限说明、无开发菜单（`EXDevLauncher` 等）、无 `.p8`/密钥文件、无本地或内网地址。
+   - 自动校验导出产物：Apple Distribution 发布证书、共享钥匙串访问组、设备族（`UIDeviceFamily` 仅 iPhone，与 `supportsTablet: false` 一致）、`main.jsbundle`、`FuyuNotify.appex` 版本一致、`PrivacyInfo.xcprivacy`（含 `NSPrivacyTracking=false` 与 `NSPrivacyCollectedDataTypeDeviceID`）、全部权限说明、无开发菜单（`EXDevLauncher` 等）、无 `.p8`/密钥文件、无本地或内网地址。
 9. **【需用户本人操作】上传 IPA 至 App Store Connect**：
    - 脚本**默认不上传**，也不读取或保存任何口令。
    - 手动打开 Xcode → Window → Organizer 选中 Archive 点 **Distribute App → App Store Connect → Upload**，或用官方 **Apple Transporter** 上传 `.ipa`（也可显式传 `--upload` 让脚本调用 Transporter 打开导出包，由用户本机 Apple ID 登录态点击交付）。
@@ -60,7 +60,7 @@
     - 加入内部测试组（无需苹果复审，立即可在真机 TestFlight 安装验锁屏 APNs 生产环境推送）或外部测试组（首次需通过 TestFlight Beta Review）。
 13. **【需用户本人操作】提交 App Store 正式审核**：
     - 填写 App Privacy 隐私问卷（见 [privacy-and-compliance.md](privacy-and-compliance.md) 第二节）。
-    - 上传各尺寸商店截图、确认价格为免费、确认上架地区（按已定路线，App 备案下来前先勾选除中国大陆以外的地区）。
+    - 上传 iPhone 各尺寸商店截图（首版 `supportsTablet: false`，无需 iPad 截图）、确认价格为免费、确认上架地区（按已定路线，App 备案下来前先勾选除中国大陆以外的地区）。
     - 取消勾选「Sign-in required」，将 [store-listing.md](store-listing.md) 第五节的英文审核备注粘贴进 App Review Information → Notes，点击 **Submit for Review**。
 
 ---
@@ -148,5 +148,5 @@
 
 | 优先级 | 事项 | 说明 |
 |---|---|---|
-| **P1** | **上架前联网自检脚本（`release-preflight.mjs`）** | 可选补一条命令自动检查 `https://fuyu.ing/privacy` 返回 200、`licenses.generated.ts` 无差异、`NSFaceIDUsageDescription` 与 `supportsTablet` 决议状态。 |
+| **P1** | **上架前联网自检脚本（`release-preflight.mjs`）** | 可选补一条命令自动检查 `https://fuyu.ing/privacy` 返回 200、`licenses.generated.ts` 无差异、`NSFaceIDUsageDescription` 与 `supportsTablet === false` 状态。 |
 | **P2** | **EAS 配置（`src/mobile/eas.json`）** | 仅当未来改用 Expo 云构建替代本机 Xcode / winrel Gradle 时再补。 |

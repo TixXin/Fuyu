@@ -124,7 +124,7 @@ function readSigningDetails(appPath) {
   return { signingAuthority: authority, entitlements };
 }
 
-function verifyAppStoreProduct(appPath, ipaPath, version, buildNumber) {
+function verifyAppStoreProduct(appPath, ipaPath, version, buildNumber, expectedSupportsTablet) {
   const appPlist = readPlistJson(join(appPath, "Info.plist"));
   const extPath = join(appPath, "PlugIns/FuyuNotify.appex");
   const extPlist = existsSync(join(extPath, "Info.plist")) ? readPlistJson(join(extPath, "Info.plist")) : {};
@@ -150,6 +150,7 @@ function verifyAppStoreProduct(appPath, ipaPath, version, buildNumber) {
   const check = validateIosArchiveContents({
     expectedVersion: version,
     expectedBuild: buildNumber,
+    expectedSupportsTablet,
     appPlist,
     extPlist,
     hasMainBundle,
@@ -182,6 +183,7 @@ function runAppStoreFlow() {
     console.log(`  Bundle ID: ${current.bundleId}（扩展 ${current.bundleId}.notify）`);
     console.log(`  版本 / 构建号: ${current.version} / ${current.iosBuildNumber} -> ${nextBuild}${shouldBump ? "（执行时自动递增）" : "（--no-bump 保持不变）"}`);
     console.log(`  签名团队: ${team}`);
+    console.log(`  设备支持: ${current.supportsTablet ? "iPhone + iPad（需提供 iPad 截图）" : "仅 iPhone（supportsTablet=false，iPad 兼容模式，无需 iPad 截图）"}，方向: ${current.orientation ?? "未知"}`);
     console.log(`  隐私清单配置: NSPrivacyCollectedDataTypes=${current.hasCollectedDataTypes} NSPrivacyTracking=false:${current.hasTrackingFalse}`);
     console.log(`  输出归档: ${archivePath}`);
     console.log(`  导出目录: ${exportDir}`);
@@ -191,7 +193,7 @@ function runAppStoreFlow() {
     console.log("    3. 运行 npx expo prebuild --platform ios --clean（注入 FUYU_IOS_BUILD_NUMBER 与 FUYU_APPLE_TEAM_ID）");
     console.log("    4. 运行 xcodebuild archive（Release / generic/platform=iOS / 同步主 App 与 FuyuNotify 扩展版本与构建号）");
     console.log("    5. 生成临时 ExportOptions.plist（method=app-store-connect）并运行 xcodebuild -exportArchive 输出 .ipa");
-    console.log("    6. 扫描产物：签名证书、共享钥匙串组、PrivacyInfo.xcprivacy、权限说明、无开发菜单、无 .p8/密钥文件、无内网或本地地址");
+    console.log("    6. 扫描产物：签名证书、共享钥匙串组、设备族（仅 iPhone）、PrivacyInfo.xcprivacy、权限说明、无开发菜单、无 .p8/密钥文件、无内网或本地地址");
     console.log(`    7. 上传步骤：${values.upload ? "已指定 --upload，将调用本机 Xcode / Transporter 登录态上传（不读取也不保存口令）" : "默认不上传；校验通过后请用 Xcode Organizer 或 Apple Transporter 上传，或显式传 --upload"}`);
     process.exit(0);
   }
@@ -259,7 +261,7 @@ function runAppStoreFlow() {
   if (!ipaFile) fail(`导出目录里找不到 .ipa: ${exportDir}`);
   const ipaPath = join(exportDir, ipaFile);
   const archivedApp = join(archivePath, "Products/Applications/Fuyu.app");
-  verifyAppStoreProduct(archivedApp, ipaPath, current.version, nextBuild);
+  verifyAppStoreProduct(archivedApp, ipaPath, current.version, nextBuild, current.supportsTablet === true);
   console.log(`校验通过，App Store IPA: ${ipaPath}`);
 
   if (!values.upload) {

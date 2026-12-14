@@ -55,6 +55,8 @@ export function readMobileReleaseConfig(appConfigText) {
   const iosMatch = appConfigText.match(/iosBuildNumber:\s*(\d+)/);
   const androidMatch = appConfigText.match(/androidVersionCode:\s*(\d+)/);
   const bundleMatch = appConfigText.match(/const\s+bundleIdentifier\s*=\s*"([^"]+)"/);
+  const tabletMatch = appConfigText.match(/supportsTablet:\s*(true|false)/);
+  const orientationMatch = appConfigText.match(/orientation:\s*"([^"]+)"/);
   if (!versionMatch || !iosMatch || !androidMatch) {
     throw new Error("无法从 src/mobile/app.config.ts 读取 release 版本号与构建号（需要 version / iosBuildNumber / androidVersionCode）");
   }
@@ -63,6 +65,8 @@ export function readMobileReleaseConfig(appConfigText) {
     iosBuildNumber: Number.parseInt(iosMatch[1], 10),
     androidVersionCode: Number.parseInt(androidMatch[1], 10),
     bundleId: bundleMatch ? bundleMatch[1] : BUNDLE_ID,
+    supportsTablet: tabletMatch ? tabletMatch[1] === "true" : null,
+    orientation: orientationMatch ? orientationMatch[1] : null,
     hasCollectedDataTypes: appConfigText.includes("NSPrivacyCollectedDataTypes"),
     hasTrackingFalse: /NSPrivacyTracking:\s*false/.test(appConfigText),
   };
@@ -165,6 +169,7 @@ export function validateIosArchiveContents(input) {
   const {
     expectedVersion,
     expectedBuild,
+    expectedSupportsTablet = false,
     appPlist = {},
     extPlist = {},
     hasMainBundle = false,
@@ -208,6 +213,12 @@ export function validateIosArchiveContents(input) {
   for (const key of REQUIRED_IOS_USAGE_KEYS) {
     if (typeof appPlist[key] !== "string" || appPlist[key].trim().length === 0) {
       errors.push(`Info.plist 缺少权限说明 ${key}`);
+    }
+  }
+  if (expectedSupportsTablet === false && Array.isArray(appPlist.UIDeviceFamily)) {
+    const families = appPlist.UIDeviceFamily.map((item) => Number(item));
+    if (families.includes(2)) {
+      errors.push(`Info.plist 的 UIDeviceFamily 包含 iPad（2），与 supportsTablet=false 不一致: [${families.join(", ")}]`);
     }
   }
   if (!/(Apple Distribution|iPhone Distribution)/i.test(signingAuthority)) {

@@ -17,6 +17,7 @@ import { JellyLookCard } from "../../src/ui/settings/JellyLookCard.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
 import { LicensesModal } from "../../src/ui/settings/LicensesModal.tsx";
 import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
+import { UpdateCheckRow } from "../../src/ui/settings/UpdateCheckRow.tsx";
 
 export default function SettingsScreen() {
   const palette = useTheme();
@@ -156,6 +157,7 @@ export default function SettingsScreen() {
             <Text style={[styles.label, { color: palette.text }]}>{t("settingsVersion")}</Text>
             <Text style={[styles.value, { color: palette.textMuted }]}>{Constants.expoConfig?.version ?? "-"}</Text>
           </View>
+          <UpdateCheckRow demo={snap.demo} currentVersion={Constants.expoConfig?.version ?? ""} onOpenUrl={openLink} />
           <View style={[styles.divider, { backgroundColor: palette.border }]} />
           <Pressable accessibilityRole="button" accessibilityLabel={t("diagTitle")} onPress={() => router.push("/diagnostics")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
             <Text style={[styles.label, { color: palette.text }]}>{t("diagTitle")}</Text>

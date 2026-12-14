@@ -12,6 +12,7 @@ import { sessionPolishZh } from "./sessionPolishZh.ts";
 import { voiceZh } from "./voiceZh.ts";
 import { demoZh } from "./demoZh.ts";
 import { a11yZh } from "./a11yZh.ts";
+import { updateZh } from "./updateZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -363,6 +364,7 @@ export const zh = {
   ...pushZh,
   ...demoZh,
   ...a11yZh,
+  ...updateZh,
 };
 
 export type TextKey = keyof typeof zh;

@@ -93,7 +93,7 @@
    - 左侧 **App Information**：主分类选 **Productivity（效率）**，副分类选 **Developer Tools（开发者工具）**；确认 **License Agreement** 保持默认 **Apple's Standard EULA**（无需自定义协议）。
    - 左侧 **Pricing and Availability**：价格选 **Free（免费）**；**Availability（上架地区）**按已定路线，在工信部 App 备案拿到前**取消勾选 China mainland（中国大陆）**，保留其余目标地区。
    - 左侧 **iOS App 0.1.0**：分别切到 **简体中文** 与 **English (U.S.)**，从 [store-listing.md](store-listing.md) 逐项复制名称、副标题、宣传文本、关键词、完整描述、支持网址（`https://github.com/TixXin/fuyu/issues`）与营销网址（`https://fuyu.ing`）。
-   - 上传各尺寸商店截图（iPhone 6.9" / 6.7" / 6.5"；若 `app.config.ts` 保留 `supportsTablet: true` 需补 iPad 截图，否则提交前改为 `false`）。
+   - 上传 iPhone 商店截图（iPhone 6.9" / 6.7" / 6.5"；首版已在 `src/mobile/app.config.ts` 设置 `ios.supportsTablet: false`，iPad 上以 iPhone 兼容方式运行，**无需上传 iPad 截图**）。
    - 在 **App Review Information** 中**取消勾选 Sign-in required**，将 [store-listing.md](store-listing.md) 第五节的英文审核备注粘贴进 **Notes**。
 
 ---

@@ -29,6 +29,7 @@ function baseIosInput(overrides = {}) {
     CFBundleIdentifier: BUNDLE_ID,
     CFBundleShortVersionString: "0.1.0",
     CFBundleVersion: "2",
+    UIDeviceFamily: [1],
     ...Object.fromEntries(REQUIRED_IOS_USAGE_KEYS.map((key) => [key, "Usage explanation"])),
   };
   return {
@@ -84,6 +85,8 @@ test("readMobileReleaseConfig reads real app.config.ts single source of truth an
   assert.match(cfg.version, /^\d+\.\d+\.\d+/);
   assert.ok(Number.isInteger(cfg.iosBuildNumber) && cfg.iosBuildNumber >= 1);
   assert.ok(Number.isInteger(cfg.androidVersionCode) && cfg.androidVersionCode >= 1);
+  assert.equal(cfg.supportsTablet, false);
+  assert.equal(cfg.orientation, "portrait");
   assert.equal(cfg.hasCollectedDataTypes, true);
   assert.equal(cfg.hasTrackingFalse, true);
 });
@@ -128,6 +131,10 @@ test("validateIosArchiveContents passes clean archive and catches mismatched ext
 
   const bad = validateIosArchiveContents(
     baseIosInput({
+      appPlist: {
+        ...baseIosInput().appPlist,
+        UIDeviceFamily: [1, 2],
+      },
       extPlist: { CFBundleIdentifier: NOTIFY_BUNDLE_ID, CFBundleShortVersionString: "0.1.0", CFBundleVersion: "1" },
       privacyManifest: { NSPrivacyTracking: true, NSPrivacyCollectedDataTypes: [] },
       signingAuthority: "Authority=Apple Development: Dev (ABCDE12345)",
@@ -136,6 +143,7 @@ test("validateIosArchiveContents passes clean archive and catches mismatched ext
     }),
   );
   assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some((e) => e.includes("UIDeviceFamily")));
   assert.ok(bad.errors.some((e) => e.includes("不一致")));
   assert.ok(bad.errors.some((e) => e.includes("NSPrivacyTracking")));
   assert.ok(bad.errors.some((e) => e.includes("NSPrivacyCollectedDataTypeDeviceID")));
@@ -199,6 +207,7 @@ test("ios-release.mjs --app-store --dry-run and android-release.mjs --dry-run ex
     env: { ...process.env, FUYU_APPLE_TEAM_ID: "ABCDE12345" },
   });
   assert.match(iosOut, /\[dry-run\] iOS App Store \/ TestFlight/);
+  assert.match(iosOut, /supportsTablet=false/);
   assert.match(iosOut, /默认不上传/);
 
   const androidOut = execFileSync(process.execPath, [resolve(root, "scripts/mobile/android-release.mjs"), "--dry-run"], {

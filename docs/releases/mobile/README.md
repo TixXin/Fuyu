@@ -13,7 +13,7 @@
 | [privacy-and-compliance.md](privacy-and-compliance.md) | App Store 隐私问卷（与 `app.config.ts` `NSPrivacyCollectedDataTypes` 对齐）、Google Play 数据安全表（逐条附代码依据）、加密出口合规事实与两种选项 |
 | [build-and-release-checklist.md](build-and-release-checklist.md) | TestFlight 与 Android 正式签名出包命令（`scripts/mobile/ios-release.mjs --app-store`、`android-release.mjs`）及产物自动校验清单 |
 | [hosted-relay-checklist.md](hosted-relay-checklist.md) | 官方托管中继与推送网关的服务器、域名、密钥、部署、监控与正式开放清单 |
-| [in-app-update-plan.md](in-app-update-plan.md) | 手机端更新方案（iOS 仅走商店；Android GitHub 安装包通过设置页手动检查并跳转下载，不静默安装） |
+| [in-app-update-plan.md](in-app-update-plan.md) | 手机端更新方案与实现说明（已实现：iOS 仅走商店；Android 非 Google Play 安装在设置 › 关于提供手动「检查更新」并跳转 GitHub 下载页） |
 
 ## 关联页面与脚本
 
@@ -24,6 +24,6 @@
 ## 待后续补齐（未在本批完成）
 
 1. 线上部署 `src/website/dist/` 使 `https://fuyu.ing/privacy` 公开可访问（HTTP 200）。
-2. 真机 / 模拟器正式商店截图（中英文、iPhone 6.9" / 6.7" / 6.5"；以及 iPad 截图或确认移除 `supportsTablet: true`）。
+2. 真机 / 模拟器正式商店截图（中英文、iPhone 6.9" / 6.7" / 6.5"；首版 `supportsTablet: false`，iPad 以 iPhone 兼容方式运行，无需 iPad 截图）。
 3. 决议 `NSFaceIDUsageDescription` 与 `expo-local-authentication`：接通审批前 Face ID 验证，或在提交审核前从 `app.config.ts` 移除未调用的声明。
 4. 待 E113.19.7 与真机定稿后，由维护者按 [owner-steps.md](owner-steps.md) 完成真实 TestFlight IPA 与正式签名 Android APK/AAB 出包与提审。
