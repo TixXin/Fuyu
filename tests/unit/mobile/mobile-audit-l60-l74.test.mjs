@@ -11,7 +11,7 @@ const { zh } = await import("../../../src/mobile/src/i18n/zh.ts");
 const { computeKeyboardInset, shouldScrollForCardGrowth } = await import("../../../src/mobile/src/ui/approvals/approvalKeyboard.ts");
 const { auditName } = await import("../../../src/mobile/src/ui/computer/auditName.ts");
 const { resolvePromptMaxHeight, resolvePromptMode, shouldStackPromptActions } = await import("../../../src/mobile/src/ui/notifications/permissionPromptState.ts");
-const { computePinnedTrayMaxHeight, hasArrivedApproval } = await import("../../../src/mobile/src/ui/session/pinnedApprovals.ts");
+const { computePinnedTrayMaxHeight, hasArrivedApproval, revealOffset } = await import("../../../src/mobile/src/ui/session/pinnedApprovals.ts");
 const { resolveSessionTitle } = await import("../../../src/mobile/src/ui/session/sessionControl.ts");
 
 async function waitFor(check, timeoutMs = 4000) {
@@ -169,4 +169,11 @@ test("L-72, L-73 & L-74: TransferHub and ResumeLog isolate demo state and singul
   assert.equal(en.clipHiddenOne, "1 sensitive item not synced");
   assert.equal(zh.demoGotIt, "知道了");
   assert.equal(en.demoGotIt, "Got it");
+});
+
+test("writing a note in the tray takes the whole body and shows the bottom of that card", () => {
+  assert.equal(computePinnedTrayMaxHeight({ bodyHeight: 260, keyboardOpen: true, expanded: true, editing: true }), 216);
+  assert.ok(computePinnedTrayMaxHeight({ bodyHeight: 260, keyboardOpen: true, expanded: true }) < 216);
+  assert.equal(revealOffset({ y: 340, height: 420 }, 216), 544);
+  assert.equal(revealOffset({ y: 8, height: 150 }, 216), 0);
 });

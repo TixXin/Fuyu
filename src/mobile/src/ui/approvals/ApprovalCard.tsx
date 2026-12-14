@@ -58,9 +58,10 @@ type Props = {
   busy: boolean;
   disabled: boolean;
   onDecide: (decision: ApprovalDecisionChoice, options?: DecideOptions) => void;
+  onNoteFocus?: () => void;
 };
 
-export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy, disabled, onDecide }: Props) {
+export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy, disabled, onDecide, onNoteFocus }: Props) {
   const palette = useTheme();
   const t = useText();
   const lang = useLang();
@@ -189,6 +190,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
             maxLength={2000}
             value={reason}
             onChangeText={setReason}
+            onFocus={onNoteFocus}
             placeholder={t("approvalReasonPlaceholder")}
             placeholderTextColor={palette.subtle}
             style={[styles.reasonInput, { backgroundColor: palette.group, color: palette.text }]}

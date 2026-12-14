@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -9,7 +9,7 @@ import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useReducedMotion } from "../useReducedMotion.ts";
-import { computePinnedTrayMaxHeight, hasArrivedApproval, PINNED_BAR_HEIGHT } from "./pinnedApprovals.ts";
+import { computePinnedTrayMaxHeight, hasArrivedApproval, PINNED_BAR_HEIGHT, revealOffset } from "./pinnedApprovals.ts";
 
 type Props = {
   sessionKey: string;
@@ -36,7 +36,9 @@ export function PinnedApprovalsTray({
   const t = useText();
   const reducedMotion = useReducedMotion();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const lastContentHeight = useRef(0);
+  const viewportHeight = useRef(0);
+  const cardBoxes = useRef(new Map<string, { y: number; height: number }>());
+  const [noteKey, setNoteKey] = useState<string | null>(null);
   const prevKeys = useRef<readonly string[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -55,16 +57,26 @@ export function PinnedApprovalsTray({
 
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKeyboardOpen(true));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardOpen(false));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => {
+      setKeyboardOpen(false);
+      setNoteKey(null);
+    });
     return () => {
       show.remove();
       hide.remove();
     };
   }, []);
 
+  const editing = keyboardOpen && noteKey !== null;
+  const reveal = useCallback(() => {
+    const box = editing && noteKey ? cardBoxes.current.get(noteKey) : undefined;
+    if (box && viewportHeight.current > 0) scrollRef.current?.scrollTo({ y: revealOffset(box, viewportHeight.current), animated: !reducedMotion });
+  }, [editing, noteKey, reducedMotion]);
+  useEffect(reveal, [reveal]);
+
   if (items.length === 0) return null;
 
-  const maxHeight = computePinnedTrayMaxHeight({ bodyHeight, keyboardOpen, expanded });
+  const maxHeight = computePinnedTrayMaxHeight({ bodyHeight, keyboardOpen, expanded, editing });
   const toggleLabel = expanded ? t("sessionApprovalsCollapse") : t("sessionApprovalsExpand");
   const pendingLabel = t("sessionsPending", { count: items.length });
 
@@ -104,23 +116,31 @@ export function PinnedApprovalsTray({
           contentContainerStyle={styles.cards}
           keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
-          onContentSizeChange={(_w, h) => {
-            if (keyboardOpen && h > lastContentHeight.current + 12) {
-              scrollRef.current?.scrollToEnd({ animated: !reducedMotion });
-            }
-            lastContentHeight.current = h;
+          onLayout={(event) => {
+            viewportHeight.current = event.nativeEvent.layout.height;
+            reveal();
           }}
+          onContentSizeChange={reveal}
         >
           {items.map((item) => (
-            <ApprovalCard
+            <View
               key={item.key}
-              item={item}
-              computerLabel={computerLabel}
-              sessionTitle={sessionTitle}
-              busy={deciding.has(item.key)}
-              disabled={!online}
-              onDecide={(decision, options) => onDecide(item, decision, options)}
-            />
+              onLayout={(event) => {
+                const { y, height } = event.nativeEvent.layout;
+                cardBoxes.current.set(item.key, { y, height });
+                reveal();
+              }}
+            >
+              <ApprovalCard
+                item={item}
+                computerLabel={computerLabel}
+                sessionTitle={sessionTitle}
+                busy={deciding.has(item.key)}
+                disabled={!online}
+                onDecide={(decision, options) => onDecide(item, decision, options)}
+                onNoteFocus={() => setNoteKey(item.key)}
+              />
+            </View>
           ))}
         </ScrollView>
       ) : null}

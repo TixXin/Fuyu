@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   body: { flex: 1, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
-  listPane: { flex: 1, minHeight: 120 },
+  listPane: { flex: 1, minHeight: 0 },
   headWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
