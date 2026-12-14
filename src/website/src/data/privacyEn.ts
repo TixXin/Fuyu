@@ -1,0 +1,218 @@
+import type { PrivacyContent } from "./privacyTypes";
+
+export const PRIVACY_EN: PrivacyContent = {
+  pageTitle: "Privacy Policy · Fuyu",
+  metaDescription: "Privacy Policy for the Fuyu mobile app and remote relay/push gateway: end-to-end encryption, official hosted vs self-hosted metadata and retention, permissions, zero tracking, and data deletion.",
+  eyebrow: "PRIVACY POLICY",
+  title: "Your sessions and files stay between your own devices.",
+  subtitle: "This policy explains how the Fuyu mobile app (iOS / Android, bundle ID com.tixxin.fuyu.mobile) and its optional remote relay and push gateway handle data. Every statement below matches the open-source code.",
+  updatedLabel: "Effective & Last Updated",
+  updatedDate: "December 13, 2026",
+  appliesLabel: "Applies To",
+  appliesValue: "Fuyu Mobile App & Companion Relay / Push Gateway",
+  navHome: "Back to Home",
+  navGithub: "Source on GitHub",
+  switchLangLabel: "中文",
+  highlights: [
+    { label: "End-to-End Encrypted", value: "Official servers never store or decrypt your content" },
+    { label: "No Account Required", value: "No sign-up, name, email, or phone number collected" },
+    { label: "Zero Tracking & Ads", value: "No ad networks, no third-party analytics SDKs" },
+    { label: "Open Source", value: "Mobile app, desktop bridge, and relay code are public" },
+  ],
+  tocTitle: "On This Page",
+  sections: {
+    e2ee: {
+      id: "e2ee",
+      title: "1. End-to-End Encryption & Data Flow",
+      intro: "The Fuyu mobile app connects to the Fuyu desktop app running on your own computer. When pairing, your phone and computer each generate a local ECDH P-256 identity key pair. Every connection derives separate bidirectional session keys via triple-ECDH and HKDF-SHA256, and encrypts all payloads with AES-256-GCM.",
+      bullets: [
+        "AI agent sessions, tool outputs, approval requests and decisions (including optionally allowing part of a session's actions when enabled on your computer), todos, clipboard text and images, file transfers (encrypted 64 KB chunks), desktop view captures and UI element trees, media and system controls, timers, and plugin cards are all end-to-end encrypted between your phone and your computer. Official servers never store any of this content.",
+        "Over same Wi-Fi (LAN) or Tailscale direct links, traffic stays strictly on your own network and never touches any official Fuyu server.",
+        "When using a self-hosted relay (packages/mobile-relay), encrypted traffic passes only through the server you operate.",
+        "Clipboard entries marked as sensitive on your computer (such as passwords or verification codes) are never sent to the phone. The phone can only revoke plugin permissions, never grant new ones.",
+        "Built-in Demo Mode runs 100% offline in memory with bundled sample data. It makes no network requests, never accesses real paired computers, and never requests notification or camera permissions.",
+        "On Android (non-Google Play installs), tapping “Check for updates” under Settings › About sends one read-only request to GitHub to look up public release versions without any user or device data; GitHub can see your IP address.",
+      ],
+    },
+    server: {
+      id: "server",
+      title: "2. What Relay & Push Servers Can See and Retention",
+      intro: "When you connect across networks via a relay or enable lock-screen push notifications, encrypted packets pass through a relay or push gateway (either an official hosted node or your self-hosted instance). Neither mode stores user content or writes room IDs, device IDs, push tokens, or IP addresses to runtime logs.",
+      neverSeesTitle: "Never Visible to Any Server",
+      neverSeesBody: "Session messages and replies, approval commands and diffs, todos, clipboard contents, transferred files, desktop screenshots, decrypted notification titles or bodies, the push content key K, and your computer's local file paths or username.",
+      headers: ["Metadata Visible", "Purpose", "Storage & Retention"],
+      relayHeading: "A. WebSocket Blind Relay (Cross-Network Cipher Forwarding)",
+      relayRows: [
+        {
+          item: "Random room ID, random device IDs (computer / phone), and role",
+          scope: "Routes opaque encrypted frames between peers in the same room and enforces per-device and per-room quotas; forbidden in URL query strings (rejected with HTTP 400)",
+          retention: "In memory only while connected. Removed immediately upon disconnect or heartbeat timeout; in official mode, rooms idle for 60 minutes with no forwarding are automatically closed, and per-device anti-reconnect rate buckets expire after ~2 minutes of inactivity (2 × 60 s window).",
+        },
+        {
+          item: "Frame timestamps and byte sizes",
+          scope: "Forwards opaque cipher frames and enforces sliding-window frame and bandwidth limits per connection, device, and room",
+          retention: "Frame payloads are never stored. Rate-limit counters live in memory only: per-connection buckets clear on disconnect, per-device buckets expire after ~2 minutes, and room buckets clear when the room empties.",
+        },
+        {
+          item: "Client IP address (grouped by /64 prefix for IPv6 in official mode)",
+          scope: "Enforces per-IP concurrent connection and handshake rate limits against abuse; official mode reads only the trusted proxy hop and groups IPv6 addresses by /64",
+          retention: "In memory only. Active connection count decrements immediately on disconnect; sliding-window handshake buckets expire after ~2 minutes of inactivity (2 × 60 s window).",
+        },
+      ],
+      pushHeading: "B. Push Gateway (Encrypted Lock-Screen Wake Alerts)",
+      pushRows: [
+        {
+          item: "16-byte SHA-256 hash tag of the room ID",
+          scope: "Enforces per-computer push rate limits without revealing the raw room ID",
+          retention: "Never written to disk. Sealed into the grant returned to your computer; rate-limit buckets expire from memory after ~2 minutes of inactivity.",
+        },
+        {
+          item: "Push token (APNs / FCM), platform, environment, and language (zh / en)",
+          scope: "Sealed into an encrypted grant held by your computer; briefly opened in memory on wake to deliver the encrypted envelope to Apple APNs or Google FCM. Language selects only the generic fallback text (“Something on your computer needs you”).",
+          retention: "Raw push tokens are never written to disk or a database and exist in memory only for a single HTTP request. Per-minute token-hash buckets expire in ~2 minutes; in official mode, the per-phone daily push counter (300/day) is also keyed solely by SHA-256(platform + token) in memory and swept after up to 48 hours of inactivity (2 × 24 h window) or on restart. Grants stored on your computer expire after 30 days by default.",
+        },
+        {
+          item: "Computer ID (envelope field d), alert kind (alert / update), random collapse ID, timestamp, and ciphertext size",
+          scope: "Verifies wake HMAC signatures and replay protection, then forwards the generic fallback text plus encrypted envelope to Apple APNs or Google FCM for on-device decryption",
+          retention: "Replay nonces (grantId:nonce) live in memory only and expire after 5 minutes. Upstream delivery is governed by Apple APNs / Google FCM policies (approval TTL up to 1 hour).",
+        },
+        {
+          item: "Revoked grant random ID and expiry timestamp",
+          scope: "Tracks unpaired, unregistered, or invalidated grants so they cannot keep triggering pushes after a server restart",
+          retention: "Contains ONLY a 12-byte random grant ID and its expiry timestamp—no push token, IP address, room ID, or content. In official mode this is stored in a 0600 file until each grant's original expiry (up to 30 days) and compacted on startup and periodic sweeps; in self-hosted mode it stays in memory only by default.",
+        },
+        {
+          item: "Requesting IP address (grouped by /64 for IPv6 in official mode)",
+          scope: "Applies per-IP sliding-window rate limits on /v1/push/grant and /v1/wake",
+          retention: "In memory only; swept automatically after ~2 minutes of inactivity.",
+        },
+      ],
+      modesHeading: "C. Official Hosted Mode vs. Self-Hosted Mode",
+      modesHeaders: ["Aspect", "Official Hosted Mode (FUYU_RELAY_MODE=official)", "Self-Hosted Mode (Default)"],
+      modesRows: [
+        {
+          item: "Revoked grant list",
+          scope: "Persisted to a 0600 file in a dedicated container volume (random grant ID + expiry only; no tokens, IPs, rooms, or content) so revocations survive restarts and expire automatically",
+          retention: "In memory only by default (cleared on restart unless the operator opts into FUYU_PUSH_REVOKED_FILE)",
+        },
+        {
+          item: "Daily per-phone push cap",
+          scope: "Enabled (300 pushes/day per phone), counted in memory by SHA-256 hash of the push token for up to a 48-hour sliding window, never written to disk",
+          retention: "Off by default (no daily cap or daily counter bucket)",
+        },
+        {
+          item: "IP grouping & idle rooms",
+          scope: "IPv6 addresses normalized to /64; per-device 2-minute rate buckets survive reconnects; idle rooms with no traffic for 60 minutes are closed",
+          retention: "Counts by peer IP; per-connection buckets clear on disconnect; idle rooms are not reaped by default",
+        },
+        {
+          item: "Reverse proxy & runtime logs",
+          scope: "Relay logs only one summary JSON line at startup and shutdown; official Caddy configuration strips client IP, port, request path, and headers from access logs; internal metrics count aggregate numbers only on an unexposed port",
+          retention: "Relay never logs rooms, device IDs, tokens, or IPs; reverse-proxy logging is configured by the self-hoster",
+        },
+      ],
+      proxyNote: "Protocol safeguard: in both official and self-hosted modes, room IDs, access codes, and auth tokens are forbidden in URL query strings (requests carrying them are rejected with HTTP 400).",
+    },
+    permissions: {
+      id: "permissions",
+      title: "3. Device Permissions",
+      intro: "Fuyu requests permissions only when you use a feature that needs them. Denying an optional permission never blocks unrelated features.",
+      items: [
+        {
+          name: "Camera",
+          platform: "iOS / Android",
+          usage: "Used only when you tap “Scan pairing code” to scan the QR code displayed on your computer.",
+          note: "No photos or videos are recorded, saved, or uploaded. You can paste the pairing code instead without camera access.",
+        },
+        {
+          name: "Photo Library",
+          platform: "iOS / Android",
+          usage: "Used only when you pick photos or videos in File Shelf to send to your own computer, or save a downloaded file via the system share sheet.",
+          note: "Fuyu never scans your library and sends selected items only over the end-to-end encrypted link to your computer.",
+        },
+        {
+          name: "Microphone",
+          platform: "iOS / Android",
+          usage: "Used only while you actively use voice input in a session to turn speech into editable text before sending.",
+          note: "No background recording. Fuyu never saves audio files or uploads recordings to Fuyu servers.",
+        },
+        {
+          name: "Speech Recognition",
+          platform: "iOS / Android",
+          usage: "Works with the microphone to transcribe speech using your operating system's speech recognition engine.",
+          note: "Prefers on-device offline recognition when supported. If the chosen language requires cloud transcription, Fuyu shows an explicit consent prompt first: continuing sends that audio clip to Apple's servers (iOS) or Google's / your device's speech service (Android) under their respective privacy policies. Fuyu never retains audio.",
+        },
+        {
+          name: "Local Network",
+          platform: "iOS (Bonjour _fuyu-remote._tcp)",
+          usage: "Discovers your computer running Fuyu on the same Wi-Fi network for direct end-to-end encrypted connections.",
+          note: "Used solely for local discovery and direct transport; local network device lists are never uploaded.",
+        },
+        {
+          name: "Notifications",
+          platform: "iOS / Android",
+          usage: "Optional. Alerts you on the lock screen when your computer has a pending approval or session update while the app is closed or in the background.",
+          note: "Alerts are decrypted locally on your device (iOS Notification Service Extension FuyuNotify / Android FuyuMessagingService). On Android, an optional foreground service notification keeps the encrypted link active when opted in.",
+        },
+        {
+          name: "Face ID / Biometrics",
+          platform: "iOS",
+          usage: "Optional local biometric check before approving actions on your computer.",
+          note: "Biometric data stays strictly inside the operating system's secure enclave; Fuyu never accesses, stores, or transmits biometric data and receives only a local pass/fail result (when not enabled in the UI, the API is not invoked).",
+        },
+      ],
+    },
+    tracking: {
+      id: "tracking",
+      title: "4. No Tracking, No Ads, No Third-Party Analytics",
+      intro: "Fuyu is open-source software built without surveillance or advertising.",
+      bullets: [
+        "No advertisements, ad networks, or ad attribution SDKs.",
+        "No third-party analytics, behavioral telemetry, or remote crash-reporting SDKs (no Firebase Analytics, Crashlytics, Sentry, or similar trackers).",
+        "No advertising identifiers (IDFA / AAID) and no cross-app or cross-site tracking (iOS privacy manifest declares NSPrivacyTracking = false).",
+        "The complete dependency list is open for inspection in src/mobile/package.json. On Android, Google Firebase Cloud Messaging is used solely for encrypted push delivery when enabled, without analytics.",
+      ],
+    },
+    storageAndDeletion: {
+      id: "deletion",
+      title: "5. Local Storage & Deleting Your Data",
+      localTitle: "Data Stored Locally on Your Phone",
+      localBody: "Your phone stores only: its randomly generated ECDH P-256 identity key pair, random device ID and custom phone name, paired computers' public keys and connection endpoints, app preferences (language, look, link mode), queued offline messages, and recent push deduplication IDs (up to 512 entries from the last 24 hours). Keys and pairing records live in system secure storage (iOS shared Keychain with AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY; Android Keystore) and are never synced to any official cloud.",
+      deleteTitle: "How to Delete Your Data",
+      steps: [
+        {
+          title: "Unpair a computer",
+          detail: "Go to Settings › Unpair or Manage computers in the mobile app. When the computer is online, it immediately deletes this phone and revokes its push grant; if offline, removal completes automatically on next connection (or remove the phone anytime in Fuyu on your computer under Settings › Plugins › Phone remote).",
+        },
+        {
+          title: "Disable push alerts",
+          detail: "Turn off Lock-screen alerts in Settings › Lock-screen alerts to unregister with online computers and revoke the push gateway grant, or disable notifications in system settings.",
+        },
+        {
+          title: "Erase all mobile app data",
+          detail: "Unpair any paired computers inside the app and uninstall Fuyu (on Android you can also tap Clear storage in system App info). This removes all local keys, preferences, and pairing data.",
+        },
+        {
+          title: "Remove desktop pairing records",
+          detail: "In Fuyu on your computer, open Settings › Plugins › Phone remote to remove paired devices or uninstall the Phone remote plugin.",
+        },
+      ],
+    },
+    licenseAndContact: {
+      id: "contact",
+      title: "6. Terms, Updates & Contact",
+      termsTitle: "Terms of Use & Open-Source License",
+      termsBody: "The iOS app distributed via the Apple App Store is governed by Apple's Standard Licensed Application End User License Agreement (Standard EULA). The Fuyu source code is publicly licensed under AGPL-3.0 on GitHub.",
+      appleEulaLabel: "Read Apple's Standard EULA",
+      changesTitle: "Policy Updates",
+      changesBody: "If Fuyu introduces new permissions or changes how relay or push metadata is handled, we will update this page, revise the effective date above, and publish the corresponding change in our open-source repository.",
+      contactTitle: "Contact Us",
+      contactBody: "For privacy questions, security reports, or verification of any data-handling detail, please reach the maintainers via GitHub Issues:",
+      issueButton: "Open a GitHub Issue",
+      repoButton: "View Source Repository",
+    },
+  },
+  footerBrand: "Fuyu · End-to-End Encrypted Open-Source Utility",
+  footerBackHome: "Back to Home",
+  footerLineage: "Fuyu · Open Source (AGPL-3.0) · Privacy Policy Maintained Alongside Source Code",
+};

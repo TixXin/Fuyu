@@ -1,5 +1,5 @@
 #[allow(unused_imports)]
-pub(crate) use fuyu_kernel::phone_push::{normalize_key, push_body, push_url};
+pub(crate) use fuyu_kernel::phone_push::push_body;
 use fuyu_kernel::phone_push::{
     delete_bark_key_in, has_bark_key_in, read_bark_key, send_bark_push_with_key, session_locked, user_idle_seconds,
     validate_bark_key, CREDENTIAL_SERVICE,

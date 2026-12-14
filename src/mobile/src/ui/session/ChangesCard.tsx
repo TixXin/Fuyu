@@ -3,7 +3,11 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
+import { SHEET_MAX_WIDTH } from "../layout.ts";
+import { useFocusTarget, useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
+import { useReducedMotion } from "../useReducedMotion.ts";
 import { DiffLines } from "./DiffLines.tsx";
 import { blockDiff, diffBlocks } from "./diffView.ts";
 import type { FileChange } from "./turns.ts";
@@ -37,42 +41,46 @@ function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : parts.join("/") || path;
 }
 
-function ChangesSheet({ files, onClose }: { files: FileChange[]; onClose: () => void }) {
+function ChangesSheet({ files, onClose, returnFocusRef }: { files: FileChange[]; onClose: () => void; returnFocusRef?: FocusTargetRef }) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const titleRef = useModalFocus(true, returnFocusRef);
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom }]}>
-        <View style={[styles.sheetHead, { borderBottomColor: palette.border }]}>
-          <Text accessibilityRole="header" style={[styles.sheetTitle, { color: palette.text }]}>
-            {t("changesTitle", { n: files.length })}
-          </Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("sessionRunDone")} hitSlop={10} onPress={onClose}>
-            <Icon name="close" size={22} color={palette.text} />
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={styles.sheetBody}>
-          {files.map((file) => (
-            <View key={file.path} style={[styles.file, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-              <View style={styles.fileHead}>
-                <Text selectable numberOfLines={2} style={[styles.path, { color: palette.text }]}>
-                  {file.path}
-                </Text>
-                <Nums added={file.added} removed={file.removed} />
+    <Modal visible animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom }]}>
+        <View style={styles.sheetColumn}>
+          <View style={[styles.sheetHead, { borderBottomColor: palette.border }]}>
+            <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.sheetTitle, { color: palette.text }]}>
+              {t("changesTitle", { n: files.length })}
+            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("sessionRunDone")} onPress={onClose} style={styles.closeBtn}>
+              <Icon name="close" size={22} color={palette.text} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            {files.map((file) => (
+              <View key={file.path} style={[styles.file, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <View style={styles.fileHead}>
+                  <Text selectable numberOfLines={2} style={[styles.path, { color: palette.text }]}>
+                    {file.path}
+                  </Text>
+                  <Nums added={file.added} removed={file.removed} />
+                </View>
+                {file.edits.map((edit, index) => {
+                  const lines = blockDiff(edit);
+                  return lines && lines.length ? (
+                    <ScrollView key={index} horizontal nestedScrollEnabled style={[styles.diff, { backgroundColor: palette.group }]} contentContainerStyle={styles.diffInner}>
+                      <DiffLines lines={lines} limit={SHEET_LIMIT} />
+                    </ScrollView>
+                  ) : null;
+                })}
               </View>
-              {file.edits.map((edit, index) => {
-                const lines = blockDiff(edit);
-                return lines && lines.length ? (
-                  <ScrollView key={index} horizontal nestedScrollEnabled style={[styles.diff, { backgroundColor: palette.group }]} contentContainerStyle={styles.diffInner}>
-                    <DiffLines lines={lines} limit={SHEET_LIMIT} />
-                  </ScrollView>
-                ) : null;
-              })}
-            </View>
-          ))}
-          <Text style={[styles.foot, { color: palette.subtle }]}>{t("changesNote")}</Text>
-        </ScrollView>
+            ))}
+            <Text style={[styles.foot, { color: palette.subtle }]}>{t("changesNote")}</Text>
+          </ScrollView>
+        </View>
       </View>
     </Modal>
   );
@@ -82,6 +90,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
   const palette = useTheme();
   const t = useText();
   const [open, setOpen] = useState(false);
+  const triggerRef = useFocusTarget();
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
   return (
@@ -101,11 +110,17 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
             <Bar added={file.added} removed={file.removed} />
           </View>
         ))}
-        <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={[styles.all, { backgroundColor: palette.fill }]}>
+        <Pressable
+          ref={triggerRef}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("changesTitle", { n: files.length })}，${t("changesSeeAll")}`}
+          onPress={() => setOpen(true)}
+          style={[styles.all, { backgroundColor: palette.fill }]}
+        >
           <Text style={[styles.allText, { color: palette.text }]}>{t("changesSeeAll")}</Text>
         </Pressable>
       </View>
-      {open ? <ChangesSheet files={files} onClose={() => setOpen(false)} /> : null}
+      {open ? <ChangesSheet files={files} onClose={() => setOpen(false)} returnFocusRef={triggerRef} /> : null}
     </View>
   );
 }
@@ -120,11 +135,13 @@ const styles = StyleSheet.create({
   linePath: { flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 12 },
   bar: { flexDirection: "row", gap: 2 },
   slot: { width: 7, height: 7, borderRadius: 1.5 },
-  all: { height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", marginTop: 2 },
-  allText: { fontSize: 14, fontWeight: "600" },
+  all: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 22, alignItems: "center", justifyContent: "center", marginTop: 2 },
+  allText: { fontSize: 14, fontWeight: "600", textAlign: "center" },
   sheet: { flex: 1 },
-  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  sheetTitle: { fontSize: 18, fontWeight: "800" },
+  sheetColumn: { flex: 1, width: "100%", maxWidth: SHEET_MAX_WIDTH, alignSelf: "center" },
+  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  sheetTitle: { flex: 1, fontSize: 18, fontWeight: "800" },
+  closeBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   sheetBody: { padding: 14, gap: 12 },
   file: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
   fileHead: { flexDirection: "row", alignItems: "flex-start", gap: 10 },

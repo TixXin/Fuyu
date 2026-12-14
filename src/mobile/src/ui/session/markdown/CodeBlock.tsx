@@ -35,7 +35,7 @@ export function CodeBlock({ lang, file, text }: Props) {
         <Text numberOfLines={1} style={[styles.file, { color: palette.textMuted }]}>
           {file}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("mdCopyCode")} hitSlop={8} onPress={() => void copy()} style={styles.copy}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("mdCopyCode")} onPress={() => void copy()} style={styles.copy}>
           <Icon name={copied ? "check" : "copy"} size={13} color={palette.textMuted} />
           <Text style={[styles.copyText, { color: palette.textMuted }]}>{copied ? t("mdCopied") : t("mdCopy")}</Text>
         </Pressable>
@@ -57,13 +57,13 @@ export function CodeBlock({ lang, file, text }: Props) {
 
 const styles = StyleSheet.create({
   box: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: 32, borderBottomWidth: StyleSheet.hairlineWidth },
+  bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingRight: 4, minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth },
   lang: { fontFamily: MONO, fontSize: 11.5, fontWeight: "700" },
   file: { flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 11.5 },
-  copy: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 28 },
+  copy: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 8 },
   copyText: { fontSize: 12, fontWeight: "600" },
   scrollInner: { paddingHorizontal: 12, paddingVertical: 10 },
   code: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
-  more: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 34, borderTopWidth: StyleSheet.hairlineWidth },
+  more: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
   moreText: { fontSize: 12.5, fontWeight: "600" },
 });

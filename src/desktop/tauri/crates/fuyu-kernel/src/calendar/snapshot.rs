@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use chrono::{DateTime, Datelike, Local, Months, NaiveDate, TimeZone, Utc};
 use fuyu_base::user_error::UserError;
@@ -9,6 +9,8 @@ use super::{
     sources::{CalendarSource, SourceKind},
 };
 use crate::integration_health::IntegrationHealth;
+
+pub const REFRESH_AFTER: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

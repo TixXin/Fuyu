@@ -5,9 +5,22 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 const HARNESS_DIR: &str = "src/agent_status/harnesses";
+const APP_MANIFEST: &str = "../../Cargo.toml";
 
 fn main() {
+    use_the_app_version();
     generate_compat_harnesses();
+}
+
+fn use_the_app_version() {
+    println!("cargo:rerun-if-changed={APP_MANIFEST}");
+    let manifest = fs::read_to_string(APP_MANIFEST).unwrap_or_else(|error| panic!("{APP_MANIFEST}: {error}"));
+    let version = manifest
+        .lines()
+        .take_while(|line| !line.starts_with("[dependencies"))
+        .find_map(|line| line.strip_prefix("version = \"")?.strip_suffix('"'))
+        .unwrap_or_else(|| panic!("{APP_MANIFEST}: no package version"));
+    println!("cargo:rustc-env=CARGO_PKG_VERSION={version}");
 }
 
 fn generate_compat_harnesses() {

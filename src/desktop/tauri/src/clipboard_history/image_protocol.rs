@@ -74,9 +74,7 @@ fn content_type(path: &str) -> Option<&'static str> {
 }
 
 fn resolve_source(id: &str, asset: Asset) -> Option<(String, &'static str)> {
-    let service = super::service().ok()?;
-    let state = service.state.lock().ok()?;
-    state.items.iter().find(|item| item.id == id).and_then(|item| item_source(item, asset))
+    super::history().ok()?.read(|state| state.items.iter().find(|item| item.id == id).and_then(|item| item_source(item, asset))).ok()?
 }
 
 fn status(code: StatusCode) -> Response<Vec<u8>> {

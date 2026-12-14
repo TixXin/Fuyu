@@ -4,7 +4,7 @@ use tauri::AppHandle;
 use super::clipboard_io::ClipboardCapture;
 use super::secrets::looks_like_secret;
 use super::store::{hash_bytes, preview_text};
-use super::{capture_pause, current_unix_millis, link_preview, popup, service, ClipboardHistorySnapshot, SecretHandling};
+use super::{capture_pause, current_unix_millis, history, link_preview, popup, service, ClipboardHistorySnapshot, SecretHandling};
 
 static PAUSE_TIMER_GEN: AtomicU64 = AtomicU64::new(0);
 
@@ -25,7 +25,7 @@ pub fn add_clipboard_history_text(text: String) -> Result<ClipboardHistorySnapsh
         return Err("Nothing to save.".into());
     }
     let service = service()?;
-    let masked = looks_like_secret(&text) && service.snapshot()?.settings.secrets == SecretHandling::Mask;
+    let masked = looks_like_secret(&text) && service.core.snapshot()?.settings.secrets == SecretHandling::Mask;
     let capture = ClipboardCapture::Text {
         hash: hash_bytes([b"text:", text.as_bytes()].concat().as_slice()),
         preview: preview_text(&text),
@@ -33,12 +33,12 @@ pub fn add_clipboard_history_text(text: String) -> Result<ClipboardHistorySnapsh
         html: None,
     };
     service.insert_capture(capture, None, masked)?;
-    service.snapshot()
+    service.core.snapshot()
 }
 
 pub(crate) fn add_from_device(text: String, device: &str) -> Result<(), String> {
     let service = service()?;
-    if !service.snapshot()?.settings.enabled || looks_like_secret(&text) {
+    if !service.core.snapshot()?.settings.enabled || looks_like_secret(&text) {
         return Ok(());
     }
     let capture = ClipboardCapture::Text {
@@ -90,9 +90,9 @@ pub(crate) fn toggle_capture_pause() {
 }
 
 fn changed() -> Result<ClipboardHistorySnapshot, String> {
-    let service = service()?;
-    service.emit_changed();
-    service.snapshot()
+    let core = history()?;
+    core.emit_changed();
+    core.snapshot()
 }
 
 #[tauri::command]
@@ -107,7 +107,7 @@ pub fn convert_chinese_text(text: String, to: String) -> Result<String, String> 
 
 #[tauri::command]
 pub async fn read_clipboard_image_qr(id: String) -> Result<Option<String>, String> {
-    let path = service()?.image_path_for(&id)?;
+    let path = history()?.image_path_for(&id)?;
     tauri::async_runtime::spawn_blocking(move || read_qr(&path))
         .await
         .map_err(|error| format!("Failed to join the QR task: {error}"))?
@@ -115,28 +115,28 @@ pub async fn read_clipboard_image_qr(id: String) -> Result<Option<String>, Strin
 
 #[tauri::command]
 pub async fn read_clipboard_image_ocr(id: String) -> Result<String, String> {
-    let path = service()?.image_path_for(&id)?;
+    let path = history()?.image_path_for(&id)?;
     let text = tauri::async_runtime::spawn_blocking(move || {
         Ok::<String, String>(super::service::read_image_text(&path).unwrap_or_default())
     })
     .await
     .map_err(|error| format!("Failed to join the OCR task: {error}"))??;
     if !text.trim().is_empty() {
-        service()?.set_ocr_text(&id, text.clone());
+        history()?.set_ocr_text(&id, text.clone());
     }
     Ok(text)
 }
 
 #[tauri::command]
 pub async fn read_clipboard_image_words(id: String) -> Result<Vec<Vec<crate::platform::ocr::OcrWord>>, String> {
-    let path = service()?.image_path_for(&id)?;
+    let path = history()?.image_path_for(&id)?;
     let lines = tauri::async_runtime::spawn_blocking(move || super::service::read_image_words(&path))
         .await
         .map_err(|error| format!("Failed to join the OCR task: {error}"))??;
     let laid = crate::screenshot::ocr_layout::lay_out(&lines);
     if !laid.trim().is_empty() {
-        if let Ok(svc) = service() {
-            svc.set_ocr_text(&id, laid);
+        if let Ok(core) = history() {
+            core.set_ocr_text(&id, laid);
         }
     }
     Ok(lines)
@@ -159,7 +159,7 @@ fn read_qr(path: &str) -> Result<Option<String>, String> {
 
 #[tauri::command]
 pub async fn get_clipboard_link_preview(url: String) -> Result<link_preview::LinkPreview, String> {
-    if !service()?.snapshot()?.settings.link_preview {
+    if !history()?.snapshot()?.settings.link_preview {
         return Err("Link previews are off.".into());
     }
     link_preview::fetch(&url).await

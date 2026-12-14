@@ -9,6 +9,7 @@ import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-statu
 import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
 import { until } from "../shared/pollUntil";
 import "../../../src/desktop/ui/styles/tokens.css";
+import { checkAlwaysAllow } from "./alwaysAllowChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const copied: string[] = [];
@@ -127,8 +128,13 @@ try {
   check(decisions.join() === "p1:allow" && current() === null, "点「允许」把决定发回 Agent");
   check(island.mode === "collapsed", "最后一个请求处理完，由它打开的岛屿收起");
 
+  await checkAlwaysAllow({
+    current, button, click, until, check, decided: () => last(decisions),
+    send: (name, permissionSuggestions) => send(request(name, "s1", { permissionSuggestions })),
+  });
+
   await send(request("q1", "s1"));
-  await send(request("q2", "s2", { agent: "codex", toolInput: { command: ["git", "push"] } }));
+  await send(request("q2", "s2", { agent: "codex", permissionSuggestions: SUGGESTIONS, toolInput: { command: ["git", "push"] } }));
   await until(() => current() === "q1" && Boolean(document.querySelector("#fixture .agent-notice__count")?.textContent?.includes("还有 1 个")));
   check(current() === "q1" && document.querySelector("#fixture .agent-notice__count")?.textContent?.includes("还有 1 个"), "多个请求排队，卡片上显示还有几个");
   check(!button("始终允许"), "没有建议规则时不显示「始终允许」");
@@ -137,6 +143,7 @@ try {
   await until(() => last(decisions) === "q1:deny" && current() === "q2");
   check(last(decisions) === "q1:deny" && current() === "q2", "拒绝后显示下一个");
   check(document.querySelector("#fixture .agent-approval__preview")?.textContent === "git push", "Codex 的参数列表拼成一行命令");
+  check(!button("始终允许"), "Claude Code 以外的代理不显示「始终允许」");
   check(button("允许")?.disabled, "换成下一个请求时按钮重新等 0.5 秒");
   await close("q2", "disconnected");
   await until(() => current() === null && island.mode === "collapsed");
@@ -369,6 +376,19 @@ try {
   await click(button("知道了"));
   await until(() => current() === null && island.mode === "collapsed");
   check(current() === null && island.mode === "collapsed", "回执卡点「知道了」立即关闭并收起岛屿");
+
+  const sessionReq = request("p-session", "s1", { toolInput: { command: "npm test" } });
+  await act(async () => {
+    await emit("agent-approval-closed", {
+      id: sessionReq.id, reason: "decided", decision: "allowSession",
+      decidedBy: { kind: "plugin", pluginId: "@fuyu/mobile-bridge", displayName: "手机远控" }, request: sessionReq,
+    });
+  });
+  await until(() => Boolean(document.querySelector("#fixture [data-plugin-receipt='@fuyu/mobile-bridge']")));
+  const sessionBadge = document.querySelector<HTMLElement>("#fixture [data-plugin-receipt='@fuyu/mobile-bridge']");
+  check(sessionBadge?.dataset.pluginDecision === "allowSession" && sessionBadge.textContent?.includes("已允许（本会话）"), "按会话放行的插件裁决显示本会话回执标签");
+  await click(button("知道了"));
+  await until(() => current() === null && island.mode === "collapsed");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

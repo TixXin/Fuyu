@@ -21,7 +21,12 @@ const shell = (command) => ({ tool_name: "Bash", tool_input: { command } });
 
 test("edits to the per-agent lists and new agent modules count as wiring; other files do not", () => {
   assert.equal(touchesWiring(edit(join(ROOT, "src", "desktop", "ui", "features", "agent-status", "status.ts")), ROOT), "src/desktop/ui/features/agent-status/status.ts");
-  assert.equal(touchesWiring(edit("src/desktop/tauri/src/agent_status/hooks/fuyu-agent-running.cmd"), ROOT), "src/desktop/tauri/src/agent_status/hooks/fuyu-agent-running.cmd");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-agent-running.cmd"), ROOT), "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-agent-running.cmd");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs"), ROOT), "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs"), ROOT), "src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/crates/fuyu-kernel/src/agent_status/kimi.rs", "Write"), ROOT, () => false), "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/kimi.rs");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/crates/fuyu-kernel/src/agent_status/title.rs", "Write"), ROOT, () => true), null);
+  assert.equal(touchesWiring(edit("src/desktop/tauri/crates/fuyu-kernel/src/todos/store.rs"), ROOT), null);
   assert.equal(touchesWiring(edit("src/desktop/tauri/src/agent_status/kimi.rs", "Write"), ROOT, () => false), "src/desktop/tauri/src/agent_status/kimi.rs");
   assert.equal(touchesWiring(edit("src/desktop/tauri/src/agent_status/title.rs", "Write"), ROOT, () => true), null);
   assert.equal(touchesWiring(edit("src/desktop/ui/features/todo/TodoList.tsx"), ROOT), null);
@@ -29,8 +34,8 @@ test("edits to the per-agent lists and new agent modules count as wiring; other 
 });
 
 test("shell commands count only when they write to a wiring file", () => {
-  assert.equal(touchesWiring(shell("sed -i 's/a/b/' src/desktop/tauri/src/agent_status/session_scan.rs"), ROOT), "src/desktop/tauri/src/agent_status/session_scan.rs");
-  assert.equal(touchesWiring(shell("grep -n codex src/desktop/tauri/src/agent_status/session_scan.rs"), ROOT), null);
+  assert.equal(touchesWiring(shell("sed -i 's/a/b/' src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs"), ROOT), "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs");
+  assert.equal(touchesWiring(shell("grep -n codex src/desktop/tauri/crates/fuyu-kernel/src/agent_status/session_scan.rs"), ROOT), null);
   assert.equal(touchesWiring({ tool_name: "Read", tool_input: { file_path: "src/desktop/ui/features/agent-status/status.ts" } }, ROOT), null);
 });
 
@@ -100,7 +105,7 @@ test("writes under src/ and src/desktop/tauri/ hit their rows; build output and 
 test("the harness row sees inline writes to a wiring file and ignores commands that only name one", () => {
   const python = "python3 - <<'EOF'\np = \"src/desktop/tauri/src/agent_status/mod.rs\"\ns = open(p).read()\nopen(p, \"w\").write(s)\nEOF";
   assert.equal(touchesWiring(shell(python), ROOT), "src/desktop/tauri/src/agent_status/mod.rs");
-  assert.equal(touchesWiring(shell("cat > src/desktop/tauri/src/agent_status/hooks/fuyu-agent-status.sh <<'EOF'\nx\nEOF"), ROOT), "src/desktop/tauri/src/agent_status/hooks/fuyu-agent-status.sh");
+  assert.equal(touchesWiring(shell("cat > src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-agent-status.sh <<'EOF'\nx\nEOF"), ROOT), "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-agent-status.sh");
   assert.equal(touchesWiring(shell("pnpm task:claim B46 --as x --scope src/desktop/tauri/src/agent_status/session_scan.rs 2>&1 | tail -5"), ROOT), null);
   assert.equal(touchesWiring(shell("ls src/desktop/ui/features/agent-status/status.ts 2>&1; git log --oneline -3 -- src/desktop/ui/features/agent-status/status.ts > /tmp/log.txt"), ROOT), null);
   assert.equal(touchesWiring(shell("cp src/desktop/ui/features/agent-status/status.ts /tmp/status.ts"), ROOT), null);

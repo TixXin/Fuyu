@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 
 use super::popup_place::{popup_size, WINDOW_LABEL};
-use super::service;
+use super::history;
 
 const EXPANDED_SIZE: (f64, f64) = (960.0, 680.0);
 const SCREEN_MARGIN: f64 = 24.0;
@@ -29,7 +29,7 @@ pub async fn set_clipboard_popup_expanded(app: AppHandle, expanded: bool) -> Res
     let ((x, y), (width, height)) = if expanded {
         expanded_frame(area, scale)
     } else {
-        let (width, height) = popup_size(service()?.snapshot()?.settings.popup_layout);
+        let (width, height) = popup_size(history()?.snapshot()?.settings.popup_layout);
         let size = ((width * scale).round() as i32, (height * scale).round() as i32);
         let start = remembered.or(current).unwrap_or((area.0, area.1));
         (kept_inside(area, start, size), size)

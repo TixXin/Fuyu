@@ -1,0 +1,15 @@
+export const updateZh = {
+  updateCheckTitle: "检查更新",
+  updateChecking: "正在检查…",
+  updateUpToDate: "当前已是最新版本 v{version}",
+  updateAvailableTitle: "发现新版本 v{version}",
+  updateAvailableHint: "有新版本 v{version}",
+  updateAvailableBody: "当前版本 v{current}，可前往 GitHub 下载 v{latest}。",
+  updateAvailableBodyWithNotes: "当前版本 v{current}，可前往 GitHub 下载 v{latest}。\n\n{notes}",
+  updateDownloadAction: "前往 GitHub 下载",
+  updateOpenDownloadsAction: "打开下载页",
+  updateRateLimitedTitle: "暂时无法检查更新",
+  updateRateLimitedBody: "GitHub 访问次数达到上限，请稍后再试，或直接打开下载页查看最新版本。",
+  updateFailedTitle: "检查更新失败",
+  updateFailedBody: "无法连接到 GitHub，请检查网络后再试，或直接打开下载页查看最新版本。",
+};

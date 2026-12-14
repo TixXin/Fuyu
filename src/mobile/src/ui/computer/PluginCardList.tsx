@@ -50,6 +50,7 @@ export function PluginCardList({ items, info, palette, act }: Props) {
             {action ? (
               <Chip
                 label={actionLabel}
+                a11yLabel={title ? `${title}，${actionLabel}` : actionLabel}
                 palette={palette}
                 dim={dim}
                 onPress={() => {

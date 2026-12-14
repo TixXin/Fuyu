@@ -18,7 +18,7 @@ export function ClipboardTile({ palette }: { palette: Palette }) {
       accessibilityRole="button"
       accessibilityLabel={t("clipTitle")}
       onPress={() => router.push("/clipboard")}
-      style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border, opacity: clip.allowed?.read ? 1 : 0.6 }]}
+      style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border, opacity: clip.allowed?.read ? 1 : 0.72 }]}
     >
       <View style={styles.head}>
         <Icon name="clip" size={16} color={palette.textMuted} />
@@ -26,7 +26,7 @@ export function ClipboardTile({ palette }: { palette: Palette }) {
         <Icon name="right" size={16} color={palette.subtle} />
       </View>
       {!clip.allowed.read ? (
-        <Text style={[styles.off, { color: palette.subtle }]}>{t("clipTurnOnAtComputer")}</Text>
+        <Text style={[styles.off, { color: palette.textMuted }]}>{t("clipLockedBody")}</Text>
       ) : lines.length === 0 ? (
         <Text style={[styles.off, { color: palette.subtle }]}>{t("clipEmpty")}</Text>
       ) : (
@@ -41,10 +41,10 @@ export function ClipboardTile({ palette }: { palette: Palette }) {
 }
 
 const styles = StyleSheet.create({
-  tile: { marginHorizontal: 16, marginTop: 14, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
+  tile: { marginTop: 12, minHeight: 48, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 11, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { flex: 1, fontSize: 13, fontWeight: "700" },
   line: { fontSize: 13.5, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
   mono: { fontFamily: MONO },
-  off: { fontSize: 13, paddingTop: 2 },
+  off: { fontSize: 13, lineHeight: 18, paddingTop: 2 },
 });

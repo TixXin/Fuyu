@@ -10,7 +10,7 @@ export const AGENT_APPROVAL_REQUESTED_EVENT = "agent-approval-requested";
 export const AGENT_APPROVAL_CLOSED_EVENT = "agent-approval-closed";
 export const PLUGIN_APPROVAL_GRANTS_CHANGED_EVENT = "agent-approval-plugin-grants-changed";
 
-export type ApprovalGrantLevel = "deny-only" | "allow-and-deny";
+export type ApprovalGrantLevel = "deny-only" | "allow-and-deny" | "allow-session-and-deny";
 
 export type PluginApprovalGrant = {
   pluginId: string;
@@ -28,6 +28,7 @@ export type PluginApprovalAuditEntry = {
   toolName: string;
   decision: AgentApprovalDecision;
   outcome: PluginApprovalAuditOutcome;
+  scope?: string;
 };
 
 export type AgentApprovalDecidedBy = {
@@ -61,12 +62,12 @@ export type AgentApprovalCloseReason = "decided" | "timeout" | "disconnected" | 
 export type AgentApprovalClosed = {
   id: number;
   reason: AgentApprovalCloseReason;
-  decision?: "allow" | "deny";
+  decision?: "allow" | "allowSession" | "deny";
   decidedBy?: AgentApprovalDecidedBy;
   request?: AgentApprovalRequest;
 };
 
-export type AgentApprovalDecision = "allow" | "deny" | "allowAlways" | "acceptEdits" | "terminal" | "answer";
+export type AgentApprovalDecision = "allow" | "allowSession" | "deny" | "allowAlways" | "acceptEdits" | "terminal" | "answer";
 
 export type AgentQuestionAnswers = Record<string, string>;
 

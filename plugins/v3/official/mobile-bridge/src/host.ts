@@ -5,7 +5,7 @@ import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../p
 import { clipboardOriginals, clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
-import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
+import { METHODS, TOPICS, normalizeConfig, pushGatewayOf, type BridgeConfig, type BridgeState } from "./model.ts";
 import { provideFuyuMobile } from "./mobileService.ts";
 import { bindLocale } from "./locale.ts";
 import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
@@ -79,7 +79,7 @@ export function apply(ctx: Context) {
     discovering: runtime?.discovering() ?? false,
     fingerprint: print,
     hasAccessCode,
-    push: { gateway: Boolean(config.pushGatewayUrl), registered: runtime?.pushRegistered() ?? 0 },
+    push: { gateway: Boolean(pushGatewayOf(config)), registered: runtime?.pushRegistered() ?? 0 },
     updatedAt: Date.now(),
   });
 

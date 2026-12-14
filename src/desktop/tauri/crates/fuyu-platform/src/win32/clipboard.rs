@@ -77,3 +77,10 @@ fn read_dword(format: u32) -> Option<u32> {
         value
     }
 }
+
+pub fn write_files(paths: &[String]) -> std::result::Result<(), String> {
+    let _clipboard = clipboard_win::Clipboard::new_attempts(10)
+        .map_err(|error| format!("Failed to open the clipboard: {error}"))?;
+    clipboard_win::raw::set_file_list_with(paths, clipboard_win::options::DoClear)
+        .map_err(|error| format!("Failed to copy the file to the clipboard: {error}"))
+}

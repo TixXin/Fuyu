@@ -22,7 +22,7 @@ use fuyu_kernel::shell_integration::{ledger, menu_label_for, parse_enabled, plan
 #[cfg(windows)]
 use fuyu_kernel::shell_integration::registry;
 
-pub(crate) const SHELL_INTEGRATION_KEY: &str = "fuyu-shell-integration";
+pub(crate) use fuyu_kernel::settings::SHELL_INTEGRATION_KEY;
 pub(crate) const SHELL_FILES_EVENT: &str = "shell-files-open";
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
 const COALESCE_WINDOW: Duration = Duration::from_millis(450);

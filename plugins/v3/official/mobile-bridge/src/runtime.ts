@@ -2,11 +2,12 @@ import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, 
 import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createAttendance } from "./attendance.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
-import { relayActive, type BridgeConfig } from "./model.ts";
+import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { pushHandlers } from "./pushHandlers.ts";
 import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
 import type { SurfaceHub } from "./surfaces.ts";
+import { unpairHandlers } from "./unpairHandler.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
@@ -60,7 +61,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
   const start = config();
-  const relayEndpoint = () => (relayActive(start) ? { url: start.relayUrl, room: options.room, ...(options.accessCode ? { accessCode: options.accessCode } : {}) } : null);
+  const relayEndpoint = () => (relayActive(start) ? { url: relayUrlOf(start), room: options.room, ...(options.accessCode && start.relayMode !== "hosted" ? { accessCode: options.accessCode } : {}) } : null);
 
   const syncKeepAwake = () => {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
@@ -81,6 +82,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     config,
     accessCode: () => options.accessCode,
     sessions: () => services.agents.sessions(),
+    pending: async () => ((await services.approvals.list())?.approvals ?? []).map((item) => item.id),
     schedule: options.schedule,
     fetchImpl: options.fetchImpl,
   });
@@ -91,11 +93,12 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
-    handlers: createHandlers(services, fanout, config, options.desktopName, { ...hub.handlers(), ...pushHandlers(notifier) }),
+    handlers: createHandlers(services, fanout, config, options.desktopName, { ...hub.handlers(), ...pushHandlers(notifier), ...unpairHandlers(notifier) }),
     welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
+      void notifier.backfill();
       syncKeepAwake();
       void attendance.sync();
       const active = new Set(gateway.activeSessions().map((session) => session.deviceId));
@@ -133,10 +136,10 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   const relay = relayActive(start)
     ? connectDesktopRelay({
         gateway,
-        url: start.relayUrl,
+        url: relayUrlOf(start),
         room: options.room,
         desktopId: options.desktopId,
-        accessCode: options.accessCode ?? undefined,
+        accessCode: start.relayMode === "hosted" ? undefined : (options.accessCode ?? undefined),
         onStatus: (status) => {
           relayStatus = status;
           options.changed();

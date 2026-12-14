@@ -51,14 +51,13 @@ export function WorkingStatusRow({ working, messages, turnStartedAt, hasStreamDr
     detail = activity.tool.target;
   }
 
-  const subParts: string[] = [];
+  let afterTool: string | null = null;
   if (activity.tool && !activity.toolRunning) {
     const doneVerb = activity.tool.verb ? t(activity.tool.verb) : activity.tool.name;
     const summary = activity.tool.target ? `${doneVerb} ${activity.tool.target}` : doneVerb;
-    if (summary) subParts.push(t("workingAfterTool", { tool: summary }));
+    if (summary) afterTool = t("workingAfterTool", { tool: summary });
   }
-  if (timeText) subParts.push(t("workingElapsed", { time: timeText }));
-  const sub = subParts.join(" · ");
+  const elapsedText = timeText ? t("workingElapsed", { time: timeText }) : null;
 
   return (
     <View style={styles.row} accessibilityLiveRegion="polite">
@@ -73,9 +72,14 @@ export function WorkingStatusRow({ working, messages, turnStartedAt, hasStreamDr
             <Text style={styles.titleMain}>{title}</Text>
             {detail ? <Text style={[styles.detail, { color: palette.textMuted }]}>{`  ${detail}`}</Text> : null}
           </Text>
-          {sub ? (
+          {afterTool ? (
             <Text numberOfLines={1} style={[styles.sub, { color: palette.textMuted }]}>
-              {sub}
+              {afterTool}
+            </Text>
+          ) : null}
+          {elapsedText ? (
+            <Text numberOfLines={1} style={[styles.elapsed, { color: palette.subtle }]}>
+              {elapsedText}
             </Text>
           ) : null}
         </View>
@@ -92,5 +96,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 13.5 },
   titleMain: { fontWeight: "700" },
   detail: { fontFamily: MONO, fontSize: 12 },
-  sub: { fontSize: 12, marginTop: 2, fontVariant: ["tabular-nums"] },
+  sub: { fontSize: 12, marginTop: 2 },
+  elapsed: { fontSize: 11.5, marginTop: 2, fontVariant: ["tabular-nums"] },
 });

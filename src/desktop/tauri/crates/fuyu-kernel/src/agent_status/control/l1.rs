@@ -130,7 +130,10 @@ pub(super) fn build_claude_resume_args(
     if prompt.trim().is_empty() {
         return Err("EMPTY_PROMPT");
     }
-    let mut args = vec!["--resume".to_string(), session_id.to_string(), "-p".to_string()];
+    let mut args: Vec<String> = ["--resume", session_id, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+        .iter()
+        .map(|item| (*item).to_string())
+        .collect();
     if let Some(mode) = permission_mode.map(str::trim).filter(|m| !m.is_empty()) {
         if !CLAUDE_PERMISSION_MODES.contains(&mode) {
             return Err("INVALID_PERMISSION_MODE");
@@ -464,13 +467,13 @@ pub fn probe_in(
     }
 }
 
-fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<Child, String> {
+fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String], capture_stdout: bool) -> Result<Child, String> {
     let mut child = Command::new(cli)
         .args(args)
         .current_dir(cwd)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(if capture_stdout { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::null())
         .spawn()
         .map_err(|error| error.to_string())?;
@@ -481,6 +484,12 @@ fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<Child, S
         }
     }
     Ok(child)
+}
+
+fn relay_claude_stream(provider: &str, session_id: &str, child: &mut Child) {
+    if let Some(stdout) = child.stdout.take() {
+        transcript::start_relay(provider, session_id, stdout);
+    }
 }
 
 pub struct ControlDirs<'a> {
@@ -529,8 +538,9 @@ pub fn send_l1_in(
         }
         L1Channel::ClaudeCli { cli, cwd, session_id } => {
             match build_claude_resume_args(&session_id, text, effort, model, permission_mode) {
-                Ok(args) => match spawn_cli_command(&cli, &cwd, &args) {
-                    Ok(child) => {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, true) {
+                    Ok(mut child) => {
+                        relay_claude_stream(provider, &session_id, &mut child);
                         interrupt::track(provider, &session_id, child);
                         ControlSendResult::accepted_l1(mode)
                     }
@@ -541,7 +551,7 @@ pub fn send_l1_in(
         }
         L1Channel::CodexCli { cli, cwd, session_id } => {
             match build_codex_resume_args(&session_id, text, effort, model) {
-                Ok(args) => match spawn_cli_command(&cli, &cwd, &args) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, false) {
                     Ok(child) => {
                         interrupt::track(provider, &session_id, child);
                         ControlSendResult::accepted_l1(mode)

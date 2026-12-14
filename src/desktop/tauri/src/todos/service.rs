@@ -19,7 +19,7 @@ use fuyu_kernel::{
     reminders::ReminderSink,
     runtime::{Kernel, KernelEnv, KernelHooks},
     settings_file::SyncedChange,
-    todos::{calls::CallError, model::TodosData, service::TodoConfig},
+    todos::{model::TodosData, service::TodoConfig},
 };
 
 use crate::{
@@ -216,14 +216,10 @@ pub(crate) fn wait_until_decided(timeout: Duration) -> bool {
         .is_some_and(|instance| instance.todos().wait_until_decided(timeout))
 }
 
-pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallError>> {
-    KERNEL.get()?.todos().call(method, params)
-}
-
 pub(crate) fn for_sync() -> Option<(u64, TodosData)> {
     KERNEL.get()?.todos().for_sync()
 }
 
-pub(crate) fn replace_from_sync(revision: u64, data: TodosData) -> Result<(), String> {
-    kernel_instance()?.todos().replace_from_sync(revision, data)
+pub(crate) fn service_for_sync() -> Result<Arc<fuyu_kernel::todos::service::TodoService>, String> {
+    kernel_instance().map(|instance| Arc::clone(instance.todos()))
 }

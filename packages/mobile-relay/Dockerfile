@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY package.json ./
 COPY src ./src
+COPY tools ./tools
 
 ENV NODE_ENV=production \
     FUYU_RELAY_HOST=0.0.0.0 \

@@ -37,8 +37,12 @@ let ts = payload!.ts
 check(PushCipher.judge(payload!, now: ts, seen: []) == .fresh, "accepts a fresh push")
 check(PushCipher.judge(payload!, now: ts + PushCipher.maxAgeMilliseconds + 1, seen: []) == .stale, "rejects an old push")
 check(PushCipher.judge(payload!, now: ts - PushCipher.maxSkewMilliseconds - 1, seen: []) == .stale, "rejects a push from the future")
-check(PushCipher.judge(payload!, now: ts, seen: [payload!.id]) == .replay, "rejects a replay")
-check(PushCipher.remember((0..<70).map { "n\\($0)" }, "n0").count == PushCipher.seenLimit, "keeps a bounded list")
+check(PushCipher.judge(payload!, now: ts, seen: [PushSeen(id: payload!.id, at: ts)]) == .replay, "rejects a replay")
+check(PushCipher.judge(payload!, now: ts, seen: [PushSeen(id: payload!.id, at: ts - PushCipher.maxAgeMilliseconds - 1)]) == .fresh, "forgets an id after the window")
+let crowded = (0..<600).map { PushSeen(id: "n\\($0)", at: ts + Double($0)) }
+let kept = PushCipher.remember(crowded, "n0", now: ts + 700)
+check(kept.count == PushCipher.seenLimit && kept.last?.id == "n0", "keeps a bounded list")
+check(PushCipher.remember(crowded, "x", now: ts + PushCipher.maxAgeMilliseconds + 5000).map { $0.id } == ["x"], "drops entries older than the window")
 `;
 
 const folder = mkdtempSync(join(tmpdir(), "fuyu-push-swift-"));

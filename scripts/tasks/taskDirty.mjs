@@ -15,6 +15,8 @@ export const HOT_FILES = [
   "src/desktop/tauri/Cargo.toml",
   "src/desktop/tauri/Cargo.lock",
   "src/desktop/tauri/src/lib.rs",
+  "src/desktop/tauri/crates/fuyu-kernel/Cargo.toml",
+  "src/desktop/tauri/crates/fuyu-kernel/src/lib.rs",
   "src/desktop/tauri/capabilities/",
   "src/desktop/ui/windows/settings/searchIndex.json",
   "src/desktop/ui/i18n/types.ts",

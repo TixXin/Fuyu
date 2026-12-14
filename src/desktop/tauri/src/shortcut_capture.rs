@@ -51,17 +51,3 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
-
-#[cfg(test)]
-mod tests {
-    use crate::clipboard_history::shortcut::{binding_label, MOD_ALT, MOD_SHIFT};
-    use fuyu_kernel::shortcut_capture::KEY_SPACE;
-
-    #[test]
-    fn the_captured_system_shortcuts_are_labelled_by_the_shell() {
-        assert_eq!(fuyu_kernel::shortcut_capture::MOD_ALT, MOD_ALT);
-        assert_eq!(fuyu_kernel::shortcut_capture::MOD_SHIFT, MOD_SHIFT);
-        assert_eq!(binding_label(MOD_ALT, KEY_SPACE).as_deref(), Some("Alt+Space"));
-        assert_eq!(binding_label(MOD_ALT | MOD_SHIFT, KEY_SPACE).as_deref(), Some("Alt+Shift+Space"));
-    }
-}

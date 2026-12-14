@@ -30,7 +30,7 @@ export type ApprovalItem = {
   receivedAt: number;
   remoteHost?: string;
   canDecide: boolean;
-  /** @since 0.3.18-beta.1 Present only when the agent hook natively supports scoped session-only allow rules and the suggested rule is not overly broad. */
+  /** @since 0.3.18-beta.1 Present only for Claude Code and Qoder CLI requests whose suggested rule is on Fuyu's list of narrow commands, project paths and read-only tools. */
   sessionAllow?: ApprovalSessionAllow;
 };
 

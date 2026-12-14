@@ -1,3 +1,4 @@
+mod always_allow;
 pub mod audience;
 pub mod commands;
 pub mod compat;
@@ -12,7 +13,12 @@ mod http;
 pub mod lane_file;
 pub mod opencode;
 pub mod queue;
+mod rule_text;
 pub mod server;
+pub mod session_allow;
+mod session_commands;
+mod session_paths;
+mod session_tools;
 pub mod submit;
 #[cfg(test)]
 mod tests;
@@ -112,6 +118,9 @@ static SERVICE: OnceLock<Service> = OnceLock::new();
 static WANTED: AtomicBool = AtomicBool::new(false);
 
 pub fn init_service(env: ServiceEnv) -> Result<(), String> {
+    if let Some(home) = (env.real_home)() {
+        lane_file::prune_dead(&home);
+    }
     let path = env.config_path;
     let (mut saved, mut changed) = config::load_config(&path)?;
     let own_port = (env.resolve_port)(saved.port, config::PREFERRED_PORT);
@@ -373,11 +382,11 @@ pub fn set_plugin_grant(
     grants::authorize_grant_window(window_label, level.is_some())?;
     let svc = service()?;
     let mut store = svc.grants.lock().unwrap_or_else(PoisonError::into_inner);
-    let updated = store.set(plugin_id, level, grants::unix_millis())?;
+    let updated = store.set(plugin_id, level, grants::unix_millis());
     let all = store.list();
     drop(store);
     (svc.emit_grants)(all);
-    Ok(updated)
+    updated
 }
 
 pub fn list_plugin_audit(window_label: &str) -> Result<Vec<PluginApprovalAuditEntry>, String> {

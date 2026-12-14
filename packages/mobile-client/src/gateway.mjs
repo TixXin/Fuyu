@@ -19,6 +19,7 @@ export class DesktopGateway {
     this.onSessionsChanged = onSessionsChanged;
     this.onPairRequest = onPairRequest;
     this.pairRequest = null;
+    this.askedDevices = new Set();
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
@@ -75,6 +76,13 @@ export class DesktopGateway {
     return existed;
   }
 
+  revokeSelf(session) {
+    if (!session || typeof session.deviceId !== "string") return false;
+    const live = this.sessions.get(`${session.link?.id}:${session.deviceId}`);
+    if (!live || live !== session) return false;
+    return this.revoke(session.deviceId);
+  }
+
   attach(link) {
     this.links.set(link.id, link);
     return {
@@ -102,6 +110,7 @@ export class DesktopGateway {
 
   async askToPair(hello, link) {
     if (!this.onPairRequest || !link || link.shared) return { ok: false, reason: "not-paired" };
+    if (!this.links.has(link.id)) return { ok: false, reason: "rejected" };
     if (this.pairRequest) return { ok: false, reason: "busy" };
     if (this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
     const controller = new AbortController();
@@ -110,6 +119,7 @@ export class DesktopGateway {
     const withdrawn = new Promise((resolve) => controller.signal.addEventListener("abort", () => resolve(false), { once: true }));
     try {
       const code = await pairCheckCode(this.identity.publicKey, hello.publicKey);
+      if (controller.signal.aborted) return { ok: false, reason: "rejected" };
       const asked = Promise.resolve(this.onPairRequest({ deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, code, link: link.kind, signal: controller.signal }));
       approved = (await Promise.race([asked, withdrawn])) === true;
     } catch {
@@ -119,6 +129,7 @@ export class DesktopGateway {
     }
     if (!approved || controller.signal.aborted) return { ok: false, reason: "rejected" };
     if (this.devices.has(hello.deviceId) || this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+    this.askedDevices.add(hello.deviceId);
     return { ok: true, device: this.addDevice(hello) };
   }
 
@@ -188,6 +199,7 @@ export class DesktopGateway {
       session.verified = true;
       this.onSessionsChanged(this.listDevices());
     }
+    if (session.closing) return;
     if (isRequest(message)) await this.handleRequest(session, message);
   }
 
@@ -211,6 +223,11 @@ export class DesktopGateway {
       if (!link.shared && error instanceof HandshakeError) link.close(4401, error.code);
       return;
     }
+    const asked = result.ok && this.askedDevices.delete(result.deviceId);
+    if (asked && !this.links.has(link.id)) {
+      this.revoke(result.deviceId);
+      return;
+    }
     link.send(result.reply);
     if (!result.ok) {
       if (!link.shared) link.close(4403, result.reason);
@@ -221,19 +238,29 @@ export class DesktopGateway {
   }
 
   async handleRequest(session, request) {
+    if (session.closing) return;
     const handler = Object.hasOwn(this.handlers, request.m) ? this.handlers[request.m] : null;
     let reply;
+    const after = [];
     if (!handler) {
       reply = { t: "res", id: request.id, ok: false, e: createRpcError("UNKNOWN_METHOD", `unknown method ${request.m}`) };
     } else {
       try {
-        const result = await handler(request.p ?? {}, { deviceId: session.deviceId, session, gateway: this });
+        const result = await handler(request.p ?? {}, {
+          deviceId: session.deviceId,
+          session,
+          gateway: this,
+          afterReply: (fn) => {
+            if (typeof fn === "function") after.push(fn);
+          },
+        });
         reply = { t: "res", id: request.id, ok: true, r: result ?? null };
       } catch (error) {
         reply = { t: "res", id: request.id, ok: false, e: createRpcError(error?.code ?? "FAILED", error?.message ?? String(error)) };
       }
     }
     await this.sendTo(session, reply);
+    for (const fn of after) await fn();
   }
 
   async sendTo(session, message) {

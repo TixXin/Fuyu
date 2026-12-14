@@ -3,7 +3,7 @@ use crate::sync::{config::SyncCategory, layout::Doc, settings_meta, Hlc};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::sync::categories::settings::{
-    apply, drop_closed, pinned, scrub, scrubbed, to_doc, Local, Part,
+    apply, drop_closed, pinned, to_doc, Local, Part,
 };
 
 pub(crate) struct Settings {

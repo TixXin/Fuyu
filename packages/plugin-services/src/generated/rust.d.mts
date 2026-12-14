@@ -124,7 +124,7 @@ export type HostApprovalGrantClear = { cleared: boolean, };
 
 export type HostApprovalGrantStatus = { grant: string, };
 
-export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, };
+export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, sessionAllow?: SessionAllow, };
 
 export type HostApprovalList = { approvals: Array<HostApprovalItem>, at: number, };
 
@@ -308,6 +308,12 @@ export type RingingTimer = { id: string, durationMs: number, };
 
 export type SelectionSource = "accessibility" | "clipboard";
 
+export type SessionAllow = { id: string, kind: SessionAllowKind, summary: SessionAllowSummary, rule?: string, };
+
+export type SessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
+
+export type SessionAllowSummary = { "zh-CN": string, en: string, };
+
 export type ShellIntegrationStatus = { supported: boolean, active: boolean, extensions: Array<string>, };
 
 export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
@@ -347,7 +353,7 @@ export type RustMethods = {
   "agents.focus": { params: { provider: string; sessionId?: string | null; cwd?: string | null; title?: string | null }; result: AgentFocus };
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };
-  "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null }; result: TranscriptTail };
+  "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null; before?: string | null }; result: TranscriptTail };
   "agents.transcript.toolOutput": { params: { provider: string; sessionId: string; callId: string; maxBytes?: number | null }; result: ToolOutput };
   "agents.transcript.watch": { params: { subscriptions: Array<TranscriptWatchEntry> }; result: TranscriptWatch };
   "agents.usage": { params: Record<string, never> | null; result: AgentUsages };
@@ -358,7 +364,7 @@ export type RustMethods = {
   "appearance.current": { params: Record<string, never> | null; result: HostAppearance };
   "approvals.attend": { params: { plugins: Array<string>; seq: number }; result: HostApprovalAttendance };
   "approvals.clearGrant": { params: { pluginId: string }; result: HostApprovalGrantClear };
-  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null }; result: HostApprovalDecideResult };
+  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null; sessionAllowId?: string | null }; result: HostApprovalDecideResult };
   "approvals.grantStatus": { params: { pluginId: string }; result: HostApprovalGrantStatus };
   "approvals.list": { params: Record<string, never> | null; result: HostApprovalList };
   "approvals.submit": { params: { pluginId: string; displayName: string; agent: string; sessionId: string; cwd?: string | null; toolName: string; toolInput: JsonValue }; result: HostApprovalSubmitted };

@@ -51,6 +51,7 @@ struct Shared {
     gone: Mutex<Option<String>>,
     on_close: Mutex<Vec<CloseHook>>,
     next: AtomicU64,
+    heard: AtomicU64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,6 +101,7 @@ impl Rpc {
             gone: Mutex::new(None),
             on_close: Mutex::new(Vec::new()),
             next: AtomicU64::new(0),
+            heard: AtomicU64::new(0),
         });
         let rpc = Self { shared: shared.clone() };
         if let Err(error) = thread::Builder::new().name("plugin-host-rpc-writer".into()).spawn(move || write_lines(writer, lines)) {
@@ -162,6 +164,10 @@ impl Rpc {
         self.shared.id
     }
 
+    pub fn heard(&self) -> u64 {
+        self.shared.heard.load(Ordering::Relaxed)
+    }
+
     pub fn gone(&self) -> Option<String> {
         lock(&self.shared.gone).clone()
     }
@@ -202,6 +208,7 @@ fn read(reader: impl Read, rpc: &Rpc, session: Option<&Session>, on_notification
             Err(error) => return format!("reading its output failed: {error}"),
         };
         let Ok(mut message) = serde_json::from_str::<Value>(&line) else { continue };
+        shared.heard.fetch_add(1, Ordering::Relaxed);
         if let Some(method) = message.get("method").and_then(Value::as_str).map(str::to_owned) {
             let params = message.get_mut("params").map(Value::take).unwrap_or(Value::Null);
             match (request_id(&message), session) {

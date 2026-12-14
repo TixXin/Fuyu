@@ -8,6 +8,7 @@ export type TranscriptTailParams = {
   sessionId: string;
   limit?: number;
   cursor?: string;
+  before?: string;
 };
 
 export type TranscriptSubscribeParams = {
@@ -35,6 +36,19 @@ export type TranscriptAppendedEvent = {
   nextCursor: string | null;
 };
 
+export type TranscriptStreamEvent = {
+  provider: string;
+  sessionId: string;
+  streamId: string;
+  phase: "delta" | "done" | "abort";
+  seq: number;
+  messageId?: string;
+  role?: "assistant";
+  text?: string;
+  thinking?: string;
+  mode?: "append" | "replace";
+};
+
 export type AgentsTranscriptMethods = {
   tail(params: TranscriptTailParams): TranscriptTail;
   subscribe(params: TranscriptSubscribeParams): TranscriptWatch;
@@ -44,6 +58,7 @@ export type AgentsTranscriptMethods = {
 
 export type AgentsTranscriptEvents = {
   appended: TranscriptAppendedEvent;
+  stream: TranscriptStreamEvent;
 };
 
 /** @since 0.3.17-beta.2 */

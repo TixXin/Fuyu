@@ -5,9 +5,10 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-pub(super) use fuyu_kernel::clipboard_history::privacy::{cap_text, lan_device_source, other_device_source, secret_expired, should_forget};
+use fuyu_kernel::clipboard_history::history::HistoryCore;
+pub(super) use fuyu_kernel::clipboard_history::privacy::{lan_device_source, other_device_source};
 use super::workers::Ticker;
-use super::{current_unix_millis, popup, preview_window, ClipboardHistoryService};
+use super::{current_unix_millis, popup, preview_window};
 
 const CLEARED_CONFIRM_DELAY: Duration = Duration::from_millis(500);
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
@@ -15,8 +16,8 @@ const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 static SWEEPER: Mutex<Option<Ticker>> = Mutex::new(None);
 
 fn sweep() {
-    if let Ok(service) = super::service() {
-        service.expire_secrets(current_unix_millis());
+    if let Ok(core) = super::history() {
+        core.expire_secrets(current_unix_millis());
     }
 }
 
@@ -41,53 +42,10 @@ pub(super) fn sweeper_running() -> bool {
     SWEEPER.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(Ticker::alive)
 }
 
-impl ClipboardHistoryService {
-    pub(super) fn forget_if_cleared(&self) {
-        thread::sleep(CLEARED_CONFIRM_DELAY);
-        if !super::system::is_empty() {
-            return;
-        }
-        let now = current_unix_millis();
-        let Ok(mut state) = self.state.lock() else {
-            return;
-        };
-        let forget = state
-            .items
-            .first()
-            .is_some_and(|item| should_forget(item, state.last_capture_hash.as_deref(), now));
-        if !forget {
-            return;
-        }
-        let item = state.items.remove(0);
-        state.last_capture_hash = None;
-        self.remove_item_files(&item);
-        if let Err(error) = self.persist_locked(&state) {
-            eprintln!("failed to forget the cleared clipboard entry: {error}");
-        }
-        drop(state);
-        self.emit_changed();
-    }
-
-    pub(super) fn expire_secrets(&self, now: i64) {
-        let Ok(mut state) = self.state.lock() else {
-            return;
-        };
-        let minutes = state.settings.privacy.secret_expiry_minutes;
-        if minutes == 0 || !state.items.iter().any(|item| secret_expired(item, minutes, now)) {
-            return;
-        }
-        let (expired, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items)
-            .into_iter()
-            .partition(|item| secret_expired(item, minutes, now));
-        state.items = kept;
-        for item in &expired {
-            self.remove_item_files(item);
-        }
-        if let Err(error) = self.persist_locked(&state) {
-            eprintln!("failed to remove expired secret clipboard entries: {error}");
-        }
-        drop(state);
-        self.emit_changed();
+pub(super) fn forget_if_cleared(core: &HistoryCore) {
+    thread::sleep(CLEARED_CONFIRM_DELAY);
+    if super::system::is_empty() {
+        core.forget_cleared(current_unix_millis());
     }
 }
 
@@ -105,7 +63,7 @@ pub(crate) fn is_clipboard_window(label: &str) -> bool {
 }
 
 pub(crate) fn restore_capture_protection(app: &AppHandle) {
-    let hidden = super::service().and_then(|service| service.snapshot()).map(|snapshot| snapshot.settings.hide_from_capture).unwrap_or(false);
+    let hidden = super::history().and_then(HistoryCore::snapshot).map(|snapshot| snapshot.settings.hide_from_capture).unwrap_or(false);
     let protected = wanted_capture_protection(hidden);
     for label in [popup::WINDOW_LABEL, preview_window::WINDOW_LABEL] {
         if let Some(window) = app.get_webview_window(label) {

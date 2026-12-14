@@ -68,6 +68,16 @@ export function sealGrant(key, request, ttlMs, now = Date.now()) {
   return { grant: `${GRANT_PREFIX}${Buffer.concat([iv, body]).toString('base64url')}`, claims };
 }
 
+export function openGrantWithAny(keys, grant) {
+  for (let index = 0; index < keys.length; index += 1) {
+    const claims = openGrant(keys[index], grant);
+    if (claims) {
+      return { claims, previous: index > 0 };
+    }
+  }
+  return null;
+}
+
 export function openGrant(key, grant) {
   if (typeof grant !== 'string' || !grant.startsWith(GRANT_PREFIX) || grant.length > 2048) {
     return null;

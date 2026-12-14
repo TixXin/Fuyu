@@ -37,7 +37,7 @@ use hotkey::{change_hotkey, change_selection_hotkey};
 
 pub(crate) const WINDOW_LABEL: &str = "translation";
 pub(crate) const PLUGIN_ID: &str = "translation";
-pub(crate) const TRANSLATION_SETTINGS_KEY: &str = "fuyu-translation-settings";
+pub(crate) use fuyu_kernel::settings::TRANSLATION_SETTINGS_KEY;
 const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F";
 const DEFAULT_SELECTION_SHORTCUT: &str = "Ctrl+Alt+T";
 const TRANSLATION_WINDOW_OPENED_EVENT: &str = "translation-window-opened";

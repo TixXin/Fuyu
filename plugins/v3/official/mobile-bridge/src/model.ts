@@ -1,3 +1,4 @@
+import { OFFICIAL_RELAY_URL, hostedAvailable, hostedPushGateway, hostedRelayUrl } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
 import { pushGatewayBase } from "../../../../../packages/mobile-client/src/pushWake.mjs";
 
 export const METHODS = {
@@ -14,7 +15,8 @@ export const TOPICS = { state: "state" } as const;
 
 export const DEFAULT_PORT = 47821;
 
-export type RelayMode = "off" | "custom";
+export type RelayMode = "off" | "custom" | "hosted";
+export type PushMode = "off" | "custom" | "hosted";
 export type LinkKind = "lan" | "tailscale" | "relay";
 
 export interface BridgeConfig {
@@ -28,6 +30,7 @@ export interface BridgeConfig {
   keepAwake: boolean;
   desktopName: string;
   pushGatewayUrl: string;
+  pushMode: PushMode;
 }
 
 export const DEFAULT_CONFIG: BridgeConfig = {
@@ -35,12 +38,13 @@ export const DEFAULT_CONFIG: BridgeConfig = {
   port: DEFAULT_PORT,
   lan: true,
   discoverable: true,
-  relayMode: "off",
+  relayMode: hostedAvailable() ? "hosted" : "off",
   relayUrl: "",
   allowDesktopControl: false,
   keepAwake: false,
   desktopName: "",
   pushGatewayUrl: "",
+  pushMode: hostedAvailable() ? "hosted" : "custom",
 };
 
 export interface DeviceView {
@@ -98,17 +102,29 @@ export function normalizeConfig(patch: unknown, base: BridgeConfig = DEFAULT_CON
     port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.port,
     lan: flag(input.lan, base.lan),
     discoverable: flag(input.discoverable, base.discoverable),
-    relayMode: input.relayMode === "off" || input.relayMode === "custom" ? input.relayMode : base.relayMode,
+    relayMode: input.relayMode === "off" || input.relayMode === "custom" || input.relayMode === "hosted" ? input.relayMode : base.relayMode,
     relayUrl: relayUrl === "" || isRelayUrl(relayUrl) ? relayUrl : base.relayUrl,
     allowDesktopControl: flag(input.allowDesktopControl, base.allowDesktopControl),
     keepAwake: flag(input.keepAwake, base.keepAwake),
     desktopName: typeof input.desktopName === "string" ? input.desktopName.trim().slice(0, 64) : base.desktopName,
     pushGatewayUrl,
+    pushMode: input.pushMode === "off" || input.pushMode === "custom" || input.pushMode === "hosted" ? input.pushMode : base.pushMode,
   };
 }
 
-export function relayActive(config: BridgeConfig): boolean {
-  return config.relayMode === "custom" && isRelayUrl(config.relayUrl);
+export function relayUrlOf(config: BridgeConfig, hosted: string = OFFICIAL_RELAY_URL): string {
+  if (config.relayMode === "hosted") return hostedRelayUrl(hosted);
+  return config.relayMode === "custom" && isRelayUrl(config.relayUrl) ? config.relayUrl : "";
+}
+
+export function relayActive(config: BridgeConfig, hosted: string = OFFICIAL_RELAY_URL): boolean {
+  return relayUrlOf(config, hosted) !== "";
+}
+
+export function pushGatewayOf(config: BridgeConfig, hosted: string = OFFICIAL_RELAY_URL): string {
+  if (!hostedAvailable(hosted)) return config.pushGatewayUrl;
+  if (config.pushMode === "hosted") return hostedPushGateway(hosted);
+  return config.pushMode === "custom" ? config.pushGatewayUrl : "";
 }
 
 export class ParamError extends Error {

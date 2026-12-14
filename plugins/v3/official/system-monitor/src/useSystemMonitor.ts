@@ -23,7 +23,10 @@ function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-export function useSystemMonitor(host: Context["host"], watchPage = false) {
+export type WatchMode = "page" | "bar" | "once";
+
+export function useSystemMonitor(host: Context["host"], watch: boolean | WatchMode = false) {
+  const mode: WatchMode = watch === true ? "page" : watch === false ? "once" : watch;
   const locale = useSyncExternalStore(onLocaleChange, currentLocale);
   const viewerId = useId();
   const [state, setState] = useState<MonitorState>(initialState);
@@ -34,9 +37,10 @@ export function useSystemMonitor(host: Context["host"], watchPage = false) {
       setState((prev) => (next.updatedAt >= prev.updatedAt ? next : prev));
     };
     const off = host.on(TOPICS.state, take);
-    if (watchPage) {
+    if (mode === "page" || mode === "bar") {
+      const method = mode === "page" ? METHODS.watchPage : METHODS.watchBar;
       host
-        .call<MonitorState>(METHODS.watchPage, { viewerId, active: true, locale: currentLocale() })
+        .call<MonitorState>(method, { viewerId, active: true, locale: currentLocale() })
         .then(take, (reason: unknown) => setError(errorText(reason)));
     } else {
       host
@@ -45,11 +49,12 @@ export function useSystemMonitor(host: Context["host"], watchPage = false) {
     }
     return () => {
       void off();
-      if (watchPage) {
-        void host.call(METHODS.watchPage, { viewerId, active: false }).catch(() => {});
+      if (mode === "page" || mode === "bar") {
+        const method = mode === "page" ? METHODS.watchPage : METHODS.watchBar;
+        void host.call(method, { viewerId, active: false }).catch(() => {});
       }
     };
-  }, [host, viewerId, watchPage]);
+  }, [host, viewerId, mode]);
 
   const updateConfig = useCallback(
     (patch: Partial<MonitorConfig>) => {

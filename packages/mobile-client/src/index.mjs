@@ -7,6 +7,7 @@ export { DesktopGateway } from "./gateway.mjs";
 export { HELLO_ALG, HandshakeError, MAX_CLOCK_SKEW_MS, acceptHello, createHello, finishHello, handshakeKind } from "./handshake.mjs";
 export { LINK_KINDS, PAIRING_PREFIX, PAIRING_TTL_MS, PairingError, candidatesFor, decodePairing, encodePairing, orderCandidates } from "./pairing.mjs";
 export { PUSH_BODY_LIMIT, PUSH_MAX_AGE_MS, PUSH_MAX_PLAINTEXT_BYTES, PUSH_MAX_SKEW_MS, PUSH_SEEN_LIMIT, PUSH_TITLE_LIMIT, PUSH_VERSION, PushError, derivePushKey, judgePush, openPush, rememberPush, sealPush } from "./push.mjs";
+export { OFFICIAL_RELAY_URL, hostedAvailable, hostedPushGateway, hostedRelayUrl } from "./hostedRelay.mjs";
 export { PUSH_GATEWAY_TIMEOUT_MS, createPushGatewayClient, deriveWakeKey, pushGatewayBase, pushRoomTag, revokeMessage, wakeMessage } from "./pushWake.mjs";
 export { DIRECT_TIMEOUT_MS, OVERALL_TIMEOUT_MS, RaceError, raceLinks } from "./race.mjs";
 export { connectDesktopRelay } from "./relayLink.mjs";

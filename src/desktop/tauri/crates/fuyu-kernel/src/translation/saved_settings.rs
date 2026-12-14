@@ -7,7 +7,6 @@ use std::sync::{Mutex, PoisonError};
 use super::provider::{find_provider, DEFAULT_PROVIDER_ID};
 use super::request::normalize_reasoning_effort;
 
-pub const SETTINGS_FILE_NAME: &str = "settings.json";
 const STORAGE_KEY: &str = "fuyu-translation-settings";
 const MAX_SETTINGS_BYTES: usize = 4 * 1024 * 1024;
 const MAX_OVERRIDE_PROVIDER: usize = 100;
@@ -190,7 +189,7 @@ impl SavedSettings {
     }
 
     pub fn read_from_home(home: &Path) -> Self {
-        let path = home.join(SETTINGS_FILE_NAME);
+        let path = home.join(crate::settings_file::FILE_NAME);
         let Ok(text) = std::fs::read_to_string(path) else {
             return Self::default();
         };

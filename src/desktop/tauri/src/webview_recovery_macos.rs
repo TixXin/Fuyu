@@ -11,7 +11,7 @@ use crate::{
     macos::webview_crash,
 };
 
-pub(crate) const FILE_NAME: &str = "webview-crashes.log";
+pub(crate) const FILE_NAME: &str = fuyu_kernel::home_dir::WEBVIEW_CRASH_LOG;
 const LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const MAX_RELOADS: usize = 3;
 

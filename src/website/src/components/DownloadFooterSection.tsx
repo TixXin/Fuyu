@@ -326,6 +326,7 @@ export function DownloadFooterSection({
               <a href={getSiteUrl(lang, "/releases/")} target="_blank" rel="noreferrer">{zh ? "版本历史" : "Releases"}</a>
               <a href={getSiteUrl(lang, "/docs/")} target="_blank" rel="noreferrer">{zh ? "开发文档" : "Docs"}</a>
               <a href={getSiteUrl(lang, "/community/")} target="_blank" rel="noreferrer">{zh ? "社区" : "Community"}</a>
+              <a href={`./privacy/?lang=${lang}`}>{zh ? "隐私政策" : "Privacy"}</a>
               <a href={getSiteUrl(lang, "/logo/")} target="_blank" rel="noreferrer">{zh ? "Logo 征集" : "Logo Call"}</a>
               <a href={RELEASE_URLS.github} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={12} /></a>
               <a href={RELEASE_URLS.cordis} target="_blank" rel="noreferrer">tauri-cordis</a>

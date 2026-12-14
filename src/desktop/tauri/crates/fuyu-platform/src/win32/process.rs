@@ -2,15 +2,16 @@ use std::{collections::HashMap, mem::size_of};
 use windows::{
     core::PWSTR,
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HWND},
+        Foundation::{CloseHandle, E_ACCESSDENIED, HANDLE, HWND, STILL_ACTIVE, WAIT_TIMEOUT},
         Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
         System::Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
             TH32CS_SNAPPROCESS,
         },
         System::Threading::{
-            OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-            PROCESS_QUERY_LIMITED_INFORMATION,
+            GetExitCodeProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+            WaitForSingleObject, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+            PROCESS_SYNCHRONIZE,
         },
         UI::WindowsAndMessaging::GetWindowThreadProcessId,
     },
@@ -36,6 +37,31 @@ pub fn window_process_id(window: HWND) -> u32 {
     let mut process_id = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process_id)) };
     process_id
+}
+
+pub fn is_alive(process_id: u32) -> bool {
+    if process_id == 0 {
+        return false;
+    }
+    match unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, process_id) } {
+        Ok(raw) => {
+            let handle = ProcessHandle(raw);
+            unsafe { WaitForSingleObject(handle.0, 0) == WAIT_TIMEOUT }
+        }
+        Err(error) => {
+            if error.code() != E_ACCESSDENIED {
+                return false;
+            }
+            match open_for_limited_query(process_id) {
+                Some(handle) => {
+                    let mut code = 0u32;
+                    unsafe { GetExitCodeProcess(handle.0, &mut code) }.is_ok()
+                        && code == STILL_ACTIVE.0 as u32
+                }
+                None => true,
+            }
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -187,6 +213,9 @@ mod tests {
     fn invalid_windows_and_missing_processes_have_no_owner() {
         assert_eq!(window_process_id(HWND::default()), 0);
         assert_eq!(image_path(u32::MAX), None);
+        assert!(is_alive(std::process::id()));
+        assert!(!is_alive(0));
+        assert!(!is_alive(u32::MAX));
     }
 
     #[test]

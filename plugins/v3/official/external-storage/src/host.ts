@@ -5,10 +5,12 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { fileShelfV1, messagesV1 } from "@fuyu/plugin-services";
 import { normalizeConfig, type ExternalStorageConfig } from "./config.ts";
+import { DriveMonitor } from "./driveMonitor.ts";
 import { defaultCommandRunner, ejectExternalDrive, listExternalDrives, type EjectResult } from "./drives.ts";
 import { registerClientHandlers } from "./hostHandlers.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { findOwningDrive, isInsideRoot, listDirectory, openSpec } from "./ops.ts";
+import { watchStoragePresence } from "./presence.ts";
 import { DrivePromptTracker } from "./prompts.ts";
 import { textFor } from "./text.ts";
 import {
@@ -34,7 +36,6 @@ export const inject = {
 
 const PAGE_ID = "@fuyu/external-storage";
 const CONFIG_FILE = "config.json";
-const POLL_FALLBACK_MS = 5000;
 const PROMPT_DURATION_MS = 15_000;
 
 type IslandApi = { island?: { open?: (page?: string) => Promise<void> | void } };
@@ -43,7 +44,8 @@ export interface HostDeps {
   platform?: string;
   listDrives?: () => Promise<ExternalDrive[]>;
   ejectDrive?: (drive: ExternalDrive) => Promise<EjectResult>;
-  watchDrives?: (onChange: () => void) => () => void;
+  watchDrives?: (onChange: () => void, onLost?: () => void) => () => void;
+  readVolumeNames?: () => string[];
   openPath?: (targetPath: string, reveal: boolean) => void;
   now?: () => number;
 }
@@ -87,9 +89,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
 
   const schedule = (fn: () => void, ms: number) => {
     const cancel = ctx.setTimeout(fn, ms);
-    return () => {
-      cancel();
-    };
+    return () => void cancel();
   };
   const activeChildren = new Set<ChildProcess>();
   const runCmd = (cmd: string, args: readonly string[], timeoutMs: number) =>
@@ -119,6 +119,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   let initialized = false;
   let disposed = false;
   let scanning = false;
+  let connected = false;
 
   const tracker = new DrivePromptTracker();
   const snoozeTimers = new Map<string, () => void>();
@@ -275,14 +276,27 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     else if (act === copy.promptSnooze || act === zhCopy.promptSnooze || act === enCopy.promptSnooze) void respondPrompt(pending.driveId, "snooze");
   });
 
-  const stopWatcher = deps.watchDrives ? deps.watchDrives(() => void scanDrives()) : startDriveWatcher(platform, () => void scanDrives(), schedule);
-  const stopPoll = ctx.setInterval(() => void scanDrives(), POLL_FALLBACK_MS);
+  const monitor = new DriveMonitor({
+    platform,
+    schedule,
+    every: (fn, ms) => ctx.setInterval(fn, ms),
+    startWatch: (onChange, onLost) =>
+      deps.watchDrives ? deps.watchDrives(onChange, onLost) : startDriveWatcher(platform, onChange, schedule, onLost),
+    scan: () => void scanDrives(),
+    ...(deps.readVolumeNames ? { readVolumeNames: deps.readVolumeNames } : {}),
+  });
+
+  const syncMonitor = () => monitor.sync(config.promptOnInsert || connected);
+
+  watchStoragePresence(ctx, (next) => {
+    connected = next;
+    syncMonitor();
+  });
 
   const cleanup = () => {
     if (disposed) return;
     disposed = true;
-    stopWatcher();
-    void stopPoll();
+    monitor.dispose();
     offAction();
     for (const id of [...snoozeTimers.keys()]) cancelSnooze(id);
     for (const child of [...activeChildren]) {
@@ -308,6 +322,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     setConfig: (next) => {
       config = next;
       saveConfig(dataDir, config);
+      syncMonitor();
     },
     getDrives: () => drives,
     getActiveDrive: activeDrive,
@@ -318,22 +333,12 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     },
     getCanGoUp: () => canGoUp,
     getClipboard: () => clipboard,
-    setClipboard: (item) => {
-      clipboard = item;
-    },
-    setNotice: (text) => {
-      notice = text;
-    },
-    ensureInitialized: async () => {
-      if (!initialized) await scanDrives();
-    },
+    setClipboard: (item) => { clipboard = item; },
+    setNotice: (text) => { notice = text; },
+    ensureInitialized: async () => { if (!initialized) await scanDrives(); },
     scanDrives,
     snapshot,
-    reloadAndPublish: () => {
-      loadCurrentEntries();
-      publish();
-      return snapshot();
-    },
+    reloadAndPublish: () => { loadCurrentEntries(); publish(); return snapshot(); },
     wrapOp: async (fn) => {
       busy = true;
       notice = null;
@@ -351,9 +356,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     },
     openLocal,
     dragPaths: (paths) => shelf!.drag({ paths }),
-    addShelfPaths: async (paths) => {
-      await shelf!.add({ paths });
-    },
+    addShelfPaths: async (paths) => { await shelf!.add({ paths }); },
     ejectDrive: async (id) => {
       const target = drives.find((d) => d.id === (id || activeDriveId));
       if (!target || ejectingDriveId) return snapshot();
@@ -379,5 +382,5 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   });
 
   ctx.commands.register("open", () => openIslandPage(), { title: { "zh-CN": "打开外部存储", en: "Open External storage" } });
-  void scanDrives();
+  syncMonitor();
 }

@@ -1,32 +1,53 @@
 mod background;
-#[cfg_attr(target_os = "macos", path = "capture_macos.rs")]
-mod capture;
-mod download;
-mod engine;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
-mod model;
-mod session;
 
-use std::sync::OnceLock;
+use std::{
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
-use fuyu_kernel::voice_input::packs;
-use tauri::AppHandle;
+use fuyu_kernel::{
+    events::{EventSink, Target},
+    voice_input::{
+        commands, download, model, session, wanted_shortcut, PLUGIN_ID, SHORTCUT_EVENT,
+    },
+};
+pub use fuyu_kernel::voice_input::{
+    model::VoiceModelStatus,
+    session::{Published, Purpose},
+};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{kernel::settings::VOICE_INPUT_KEY, user_error::UserError};
+use crate::{home_dir::fuyu_home, kernel::settings::VOICE_INPUT_KEY, user_error::UserError};
 
-pub use model::VoiceModelStatus;
-pub use session::{Published, Purpose};
-
-pub(crate) const PLUGIN_ID: &str = "voice-input";
-pub(crate) const SHORTCUT_EVENT: &str = "voice-input-shortcut-status";
+const USER_AGENT: &str = concat!("Fuyu/", env!("CARGO_PKG_VERSION"), " (https://github.com/TixXin/fuyu)");
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
+
+struct AppEventSink(AppHandle);
+
+impl EventSink for AppEventSink {
+    fn send(&self, _target: Target, name: &str, payload: Value) {
+        let _ = self.0.emit(name, payload);
+    }
+}
+
+fn events(app: &AppHandle) -> Arc<dyn EventSink> {
+    Arc::new(AppEventSink(app.clone()))
+}
+
+fn root_dir(app: &AppHandle) -> Result<PathBuf, UserError> {
+    fuyu_home(app.path())
+        .map(|home| model::root_dir_in(&home))
+        .map_err(|error| UserError::new("voiceInput.noDataDir", "Could not find the island's data folder.").detail(error))
+}
 
 pub(crate) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
     hotkey::init(app);
-    background::register(app);
+    background::register();
 }
 
 pub(crate) fn is_enabled() -> bool {
@@ -36,21 +57,6 @@ pub(crate) fn is_enabled() -> bool {
 #[cfg(windows)]
 pub(crate) fn coexist_refresh() {
     hotkey::refresh_later();
-}
-
-const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+Space";
-const MAX_SHORTCUT_CHARS: usize = 64;
-
-fn wanted_shortcut(raw: Option<&str>) -> Option<String> {
-    let saved = raw.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok());
-    let shortcut = saved
-        .as_ref()
-        .and_then(|value| value.get("shortcut"))
-        .and_then(serde_json::Value::as_str)
-        .filter(|shortcut| shortcut.encode_utf16().count() <= MAX_SHORTCUT_CHARS)
-        .unwrap_or(DEFAULT_SHORTCUT)
-        .trim();
-    (!shortcut.is_empty()).then(|| shortcut.to_owned())
 }
 
 fn sync_shortcut() {
@@ -69,7 +75,7 @@ fn on_hotkey() {
     }
     let Some(app) = APP.get().cloned() else { return };
     std::thread::spawn(move || {
-        let _ = session::toggle(&app, None);
+        let _ = session::toggle(root_dir(&app), events(&app), None);
     });
 }
 
@@ -85,25 +91,26 @@ pub fn voice_input_shortcut_problem() -> Option<&'static str> {
 
 #[tauri::command]
 pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
-    tauri::async_runtime::spawn_blocking(move || session::toggle(&app, purpose))
+    tauri::async_runtime::spawn_blocking(move || session::toggle(root_dir(&app), events(&app), purpose))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
-pub async fn voice_input_cancel(app: AppHandle) -> Result<(), UserError> {
-    session::stop(&app, false)
+pub async fn voice_input_cancel() -> Result<(), UserError> {
+    session::stop(false)
 }
 
 #[tauri::command]
 pub async fn voice_input_model_status(app: AppHandle) -> Result<VoiceModelStatus, UserError> {
-    Ok(model::status(&model::root_dir(&app)?, download::is_downloading()))
+    Ok(model::status(&root_dir(&app)?, download::is_downloading()))
 }
 
 #[tauri::command]
 pub async fn voice_input_download_model(app: AppHandle) -> Result<VoiceModelStatus, UserError> {
-    download::download(app.clone()).await?;
-    Ok(model::status(&model::root_dir(&app)?, false))
+    let root = root_dir(&app)?;
+    download::download(root.clone(), USER_AGENT, events(&app)).await?;
+    Ok(model::status(&root, false))
 }
 
 #[tauri::command]
@@ -116,11 +123,7 @@ pub async fn voice_input_delete_model(app: AppHandle) -> Result<VoiceModelStatus
     if download::is_downloading() {
         return Err(UserError::new("voiceInput.downloadBusy", "The speech model is already downloading."));
     }
-    let _ = session::stop(&app, false);
-    engine::unload();
-    let root = model::root_dir(&app)?;
-    model::remove(&root)?;
-    Ok(model::status(&root, false))
+    commands::delete_model(&root_dir(&app)?)
 }
 
 macro_rules! tauri_commands {
@@ -138,6 +141,3 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
-
-#[cfg(test)]
-mod tests;

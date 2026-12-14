@@ -1,5 +1,5 @@
-mod background;
-pub(crate) use fuyu_kernel::messages::{engine, otp};
+mod host;
+pub(crate) use fuyu_kernel::messages::engine;
 
 #[cfg(test)]
 mod background_tests;
@@ -12,11 +12,19 @@ use crate::plugin_kernel::{
     worker::Worker,
 };
 
-pub(crate) use background::{
-    handle_custom_toast_action, handle_reminder_action, init, on_im_state, on_mail_arrival,
-    on_mail_cleared, on_mail_health, on_plugin_config_changed, on_qq_cleared, on_wechat_state,
-    reminder_buttons, settings_changed, WeChatArrival,
+pub(crate) use fuyu_kernel::messages::background::{
+    handle_custom_toast_action, init as init_hub, on_im_state, on_mail_arrival, on_mail_cleared, on_mail_health,
+    on_plugin_config_changed, on_qq_cleared, on_wechat_state, reminder_buttons, settings_changed, WeChatArrival,
 };
+pub(crate) use fuyu_kernel::messages::source_on;
+
+pub(crate) fn init(app: &AppHandle) {
+    init_hub(std::sync::Arc::new(host::MessagesShell::new(app.clone())));
+}
+
+pub(crate) fn handle_reminder_action(app: Option<&AppHandle>, id: &str, action: fuyu_kernel::reminders::ReminderAction) {
+    fuyu_kernel::messages::background::handle_reminder_action(app.is_some(), id, action);
+}
 pub(crate) use engine::{opens_on_body_click, reminder_action_label, NativeAlert};
 
 #[allow(unused_imports)]
@@ -27,10 +35,6 @@ pub(crate) fn island_banner_visible(app: &AppHandle) -> bool {
         app.get_webview_window(crate::island::WINDOW_LABEL)
             .is_some_and(|window| window.is_visible().unwrap_or(false)),
     )
-}
-
-pub(crate) fn source_on(config: &Map<String, Value>, source: &str) -> bool {
-    matches!(config.get(source), Some(Value::Bool(true)))
 }
 
 type Apply = Box<dyn Fn(bool) + Send + Sync>;

@@ -1,25 +1,23 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use fuyu_base::user_error::UserError;
 
-use crate::runtime::{DefaultHooks, KernelHooks};
-
-static HOOKS: OnceLock<Arc<dyn KernelHooks>> = OnceLock::new();
+use crate::runtime::KernelHooks;
 
 pub fn install(hooks: Arc<dyn KernelHooks>) {
-    let _ = HOOKS.set(hooks);
+    crate::shell_hooks::install(hooks);
 }
 
 fn current() -> &'static dyn KernelHooks {
-    static FALLBACK: DefaultHooks = DefaultHooks;
-    match HOOKS.get() {
-        Some(hooks) => hooks.as_ref(),
-        None => &FALLBACK,
-    }
+    crate::shell_hooks::current()
 }
 
 pub(super) fn apply_proxy(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, UserError> {
-    current().apply_proxy(builder)
+    crate::system::proxy::apply_reqwest(builder)
+}
+
+pub(super) fn snapshot_updated(snapshot: &super::snapshot::CalendarSnapshot, sources: &[super::sources::CalendarSource]) {
+    current().calendar_snapshot_updated(snapshot, sources);
 }
 
 pub(super) fn read_secret(id: &str) -> Result<Option<String>, UserError> {

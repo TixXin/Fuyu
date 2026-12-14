@@ -1,17 +1,14 @@
 pub(crate) use fuyu_kernel::calendar::alerts;
 pub(crate) mod background;
-pub(crate) use fuyu_kernel::calendar::caldav;
-mod graph;
-mod graph_auth;
+pub(crate) use fuyu_kernel::calendar::graph_auth;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
 pub(crate) use fuyu_kernel::calendar::ics;
-pub(crate) use fuyu_kernel::calendar::meeting_link;
 pub(crate) use fuyu_kernel::calendar::prefs;
 mod shortcut;
-mod secrets;
+pub(crate) mod secrets;
 pub(crate) use fuyu_kernel::calendar::sources;
-mod sync;
+pub(crate) use fuyu_kernel::calendar::sync;
 
 pub(crate) use alerts::{opens_on_body_click, reminder_action_label};
 pub(crate) use background::handle_reminder_action;
@@ -29,23 +26,18 @@ pub(crate) fn get_calendar_shortcut_problem() -> Option<&'static str> {
     shortcut::problem()
 }
 
-use crate::integration_health::sanitize_user_error;
 use crate::user_error::UserError;
 use plugin_base::host_service;
-use std::time::Duration;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{Local, Utc};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_opener::OpenerExt;
 
-pub(crate) use fuyu_kernel::calendar::fetch::http_error;
 use fuyu_kernel::calendar::{
-    fetch::{discovered_sub_calendars, events_from_feeds, fetch_ics},
-    snapshot::{window, window_for, CalendarEvents, CalendarSnapshot, CalendarSources, SourceProblem},
+    fetch::read_source,
+    snapshot::{window, CalendarEvents, CalendarSnapshot, CalendarSources},
 };
-use ics::CalendarEvent;
-use sources::{CalendarSource, SourceKind, SubCalendar, MAX_SOURCES};
-
-const REFRESH_AFTER: Duration = Duration::from_secs(15 * 60);
+use sources::{CalendarSource, SourceKind, MAX_SOURCES};
 
 fn app_dir(app: &AppHandle) -> Result<std::path::PathBuf, UserError> {
     secrets::install();
@@ -57,34 +49,6 @@ fn home_for_host() -> Result<std::path::PathBuf, UserError> {
     crate::home_dir::current()
         .map(std::path::Path::to_path_buf)
         .ok_or_else(|| UserError::new("internal", "Something went wrong inside the island.").detail("the data folder is not set up yet"))
-}
-
-async fn read_source(
-    source: &CalendarSource,
-    secret: &str,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
-) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
-    let feeds = match source.kind {
-        SourceKind::MicrosoftGraph => {
-            return graph::read(source, secret, from, to)
-                .await
-                .map_err(|error| sanitize_user_error(error, &[secret, &source.username]));
-        }
-        SourceKind::Ics => vec![caldav::CalendarFeed {
-            displayname: None,
-            color: None,
-            texts: vec![fetch_ics(secret).await.map_err(|error| sanitize_user_error(error, &[secret]))?],
-        }],
-        SourceKind::Caldav => {
-            let account = caldav::Account { url: &source.url, username: &source.username, password: secret };
-            caldav::fetch(&account, from, to)
-                .await
-                .map_err(|error| sanitize_user_error(error, &[secret, &source.username, &source.url]))?
-        }
-    };
-    let calendars = discovered_sub_calendars(source, &feeds);
-    Ok((events_from_feeds(source, &feeds, from, to), calendars))
 }
 
 #[tauri::command]
@@ -185,7 +149,14 @@ pub async fn remove_calendar_source(app: AppHandle, id: String) -> Result<(), Us
 
 #[tauri::command]
 pub async fn start_graph_calendar_auth(app: AppHandle, name: Option<String>, source_id: Option<String>) -> Result<CalendarSource, UserError> {
-    let source = graph_auth::sign_in(&app, &app_dir(&app)?, name, source_id).await?;
+    let opener = app.clone();
+    let open = move |url: String| {
+        opener
+            .opener()
+            .open_url(url, None::<&str>)
+            .map_err(|error| UserError::new("calendar.graphAuthFailed", "The Microsoft sign-in did not work.").detail(error))
+    };
+    let source = graph_auth::sign_in(open, &app_dir(&app)?, name, source_id).await?;
     background::notify_sources_changed();
     Ok(source)
 }

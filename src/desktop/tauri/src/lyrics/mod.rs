@@ -12,52 +12,17 @@ use crate::user_error::UserError;
 
 const APPLE_TOKEN_EVENT: &str = "apple-music-token-changed";
 
-struct DesktopPlatform;
-
-impl fuyu_kernel::lyrics::platform::LyricsPlatform for DesktopPlatform {
-    fn reqwest_proxy(&self) -> Result<Option<reqwest::Proxy>, UserError> {
-        crate::system::updater::reqwest_proxy()
-    }
-
-    fn updater_proxy(&self) -> Option<String> {
-        crate::system::updater::get_updater_proxy()
-    }
-
-    fn to_simplified(&self, text: &str) -> Option<String> {
-        simplified(text)
-    }
-
-    fn encode_query_component(&self, value: &str) -> String {
-        crate::plugin_kernel::plugin_windows::encode_query_component(value)
-    }
-}
-
-#[cfg(windows)]
-fn simplified(text: &str) -> Option<String> {
-    crate::win32::chinese::to_simplified(text)
-}
-
-#[cfg(not(windows))]
-fn simplified(_text: &str) -> Option<String> {
-    None
-}
-
 pub(crate) fn read_apple_music_token() -> Result<Option<String>, UserError> {
     apple_token::read()
 }
 
-pub(crate) fn install_platform() {
-    fuyu_kernel::lyrics::platform::install(std::sync::Arc::new(DesktopPlatform));
-}
-
-pub(crate) async fn find_with_platform(query: LyricsQuery, home: Result<std::path::PathBuf, String>) -> Result<Option<Lyrics>, String> {
-    install_platform();
+pub(crate) async fn find_lyrics_here(query: LyricsQuery, home: Result<std::path::PathBuf, String>) -> Result<Option<Lyrics>, String> {
     fuyu_kernel::lyrics::find_lyrics(query, home, apple_token::read).await
 }
 
 #[tauri::command]
 pub async fn get_lyrics(app: AppHandle, query: LyricsQuery) -> Result<Option<Lyrics>, String> {
-    find_with_platform(query, crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())).await
+    find_lyrics_here(query, crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())).await
 }
 
 #[tauri::command]
@@ -130,7 +95,6 @@ mod tests {
     #[test]
     fn traditional_lyrics_are_shown_simplified_for_a_track_named_in_simplified() {
         let lrc = "[00:31.50] 劃一根火柴 將慵倦的夜點亮";
-        install_platform();
         let shown = for_display("lrclib", found(lrc, Some("[00:31.50] 劃一根火柴 將慵倦的夜點亮")), "余香", "张小九");
         assert_eq!(shown.lrc, "[00:31.50] 划一根火柴 将慵倦的夜点亮");
         assert_eq!(shown.translation.as_deref(), Some("[00:31.50] 划一根火柴 将慵倦的夜点亮"));

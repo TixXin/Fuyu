@@ -25,14 +25,14 @@ export function PasteCodeButton({ palette, onText }: { palette: Palette; onText:
     if (text) onText(text);
   };
   return (
-    <Pressable accessibilityRole="button" onPress={read} hitSlop={8} style={styles.link}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t("pasteFromClipboard")} onPress={read} style={styles.link}>
       <Text style={[styles.linkText, { color: palette.text }]}>{t("pasteFromClipboard")}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  native: { width: 110, height: 38, alignSelf: "flex-start" },
-  link: { alignSelf: "flex-start", paddingVertical: 2 },
+  native: { minWidth: 120, height: 44, alignSelf: "flex-start" },
+  link: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
   linkText: { fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
 });

@@ -18,7 +18,8 @@ use crate::{
 use super::{
     clear_agent_status_in, codex_oauth_usage, config_dirs, cost, editor_extension, env, external,
     focus, git_state, harness, host, host_icon, install_agent_status_hooks_in, may_auto_change_hooks,
-    may_change_hook_files, mcp_config, per_agent_hooks, push_detail, read_agent_hooks_state_in,
+    may_change_hook_files, mcp_config, merged_usage, per_agent_hooks, push_detail,
+    quota::{alerts::QuotaWindowSub, runner as quota_runner}, read_agent_hooks_state_in,
     read_agent_status_in, remote_hosts, remote_sessions, reply_marker, session_scan, snapshot,
     sound_packs, subagents, third_party, tide, uninstall,
 };
@@ -145,6 +146,12 @@ struct ReadSoundPackFileParams {
 #[serde(rename_all = "camelCase")]
 struct McpClientParams {
     client: mcp_config::McpClient,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetQuotaResetSubsParams {
+    subs: Vec<QuotaWindowSub>,
 }
 
 #[derive(Deserialize)]
@@ -519,6 +526,24 @@ pub fn register(table: &mut CommandTable, env: AgentStatusCommandEnv) -> Result<
             ctx.caller.as_deref().unwrap_or_default(),
             &fuyu_home,
         )?)
+    })?;
+
+    let home_dir = Arc::clone(&env.home_dir);
+    let agent_home = env.agent_home.clone();
+    table.register_typed("get_agent_usage", move |_: EmptyParams, _| {
+        let home_dir = home_dir().map_err(CommandError::failed)?;
+        run_async("get_agent_usage", merged_usage::claude_usage(&home_dir, Some(&agent_home)))
+    })?;
+
+    let fuyu_home = env.fuyu_home.clone();
+    table.register_typed("get_quota_reset_subs", move |_: EmptyParams, _| Ok(quota_runner::window_subs(&fuyu_home)))?;
+
+    let fuyu_home = env.fuyu_home.clone();
+    let events = Arc::clone(&env.events);
+    table.register_typed("set_quota_reset_subs", move |params: SetQuotaResetSubsParams, _| {
+        let normalized = quota_runner::set_window_subs(&fuyu_home, params.subs).map_err(CommandError::failed)?;
+        events.send(Target::Everywhere, quota_runner::QUOTA_RESET_SUBS_UPDATED_EVENT, json!(normalized));
+        Ok(normalized)
     })?;
 
     Ok(())

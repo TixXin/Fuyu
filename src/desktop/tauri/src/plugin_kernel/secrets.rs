@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use plugin_base::{host_service, ServeError};
 
 pub(crate) use fuyu_kernel::plugin_kernel::secrets::{
-    clear_in, get_in, list_in, names_by_plugin, remove_in, service_of, set_in, PluginSecretNames,
-    PluginSecretValue, SystemVault, Vault,
+    clear_in, get_in, list_in, remove_in, set_in, PluginSecretNames,
+    PluginSecretValue, SystemVault,
 };
 
 pub(super) fn ensure_service_mapper() {

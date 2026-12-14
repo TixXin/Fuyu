@@ -5,6 +5,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { isSecretName } from "../check/check-secret-fields.mjs";
+import { rustSourceRoots } from "../check/rust-roots.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const GENERATED = "packages/plugin-services/src/generated";
@@ -13,6 +14,7 @@ const MARK = /#\[\s*(?:plugin_base::)?host_service\s*\(\s*"([^"]+)"/g;
 const TEST = "plugin_kernel::tests::the_generated_typescript_for_rust_methods_is_up_to_date";
 
 function rustFiles(dir) {
+  if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return rustFiles(path);
@@ -42,7 +44,7 @@ export function problems(root = ROOT) {
   const listPath = join(dir, "rust.mjs");
   if (!existsSync(declarationsPath) || !existsSync(listPath)) return [`${GENERATED}/rust.d.mts and rust.mjs are missing; run pnpm gen:rust-types`];
   const found = [];
-  const marked = markedMethods(rustFiles(join(root, SOURCES)).map((path) => readFileSync(path, "utf8")));
+  const marked = markedMethods(rustSourceRoots(root, { fuyuOnly: true }).flatMap((dir) => rustFiles(join(root, dir))).map((path) => readFileSync(path, "utf8")));
   const listed = listedMethods(readFileSync(listPath, "utf8"));
   const missing = marked.filter((name) => !listed.includes(name));
   const stale = listed.filter((name) => !marked.includes(name));

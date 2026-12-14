@@ -1,0 +1,519 @@
+use crate::integration_health::{sanitize_user_error, HealthTracker};
+use fuyu_base::user_error::UserError;
+use serde::Serialize;
+use std::{
+    net::TcpStream,
+    sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use super::accounts::next_revision;
+use super::content::fetch_content;
+use super::credentials::read_secret;
+use super::host::{host, save_secret};
+use super::session::{
+    interrupt_idle, mark_all_seen, mark_seen, open_session, wait_for_mail, Cursor, Inbox, MailFailure, MailWake,
+    SyncConnection,
+};
+use super::{MailContent, MailSnapshot, MailStatus, EVENT};
+
+const SYNC_INTERVAL: Duration = Duration::from_secs(5);
+
+pub(crate) const PUSH_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MailEvent {
+    snapshot: MailSnapshot,
+    newest_id: Option<String>,
+    window_visible: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct MailState {
+    pub(crate) snapshot: MailSnapshot,
+    pub(crate) generation: u64,
+    pub(crate) cursor: Option<Cursor>,
+    pub(crate) failures: u32,
+    pub(crate) next_check: Option<Instant>,
+    pub(crate) health: HealthTracker,
+}
+
+impl MailState {
+    pub(crate) fn invalidate(&mut self) {
+        self.generation += 1;
+        self.cursor = None;
+        self.failures = 0;
+        self.next_check = None;
+        self.snapshot.syncing = false;
+        self.health.reset_failures();
+        self.snapshot.health = self.health.snapshot();
+    }
+
+    pub(crate) fn changed(&mut self) -> MailSnapshot {
+        self.snapshot.revision = next_revision();
+        self.snapshot.clone()
+    }
+
+    pub(crate) fn accept(
+        &mut self,
+        generation: u64,
+        inbox: Inbox,
+    ) -> Option<(MailSnapshot, Option<String>)> {
+        if generation != self.generation || !self.snapshot.enabled {
+            return None;
+        }
+        let newest_id = self.cursor.and_then(|previous| {
+            (previous.validity == inbox.cursor.validity)
+                .then(|| {
+                    inbox
+                        .items
+                        .iter()
+                        .filter(|item| item.uid > previous.high_water && item.unread)
+                        .max_by_key(|item| item.uid)
+                        .map(|item| item.id.clone())
+                })
+                .flatten()
+        });
+        self.cursor = Some(Cursor {
+            validity: inbox.cursor.validity,
+            high_water: self
+                .cursor
+                .filter(|old| old.validity == inbox.cursor.validity)
+                .map_or(inbox.cursor.high_water, |old| {
+                    old.high_water.max(inbox.cursor.high_water)
+                }),
+        });
+        self.snapshot.configured = true;
+        self.snapshot.syncing = false;
+        self.snapshot.status = MailStatus::Connected;
+        self.snapshot.error = None;
+        self.snapshot.items = inbox.items;
+        self.snapshot.unread_count = Some(inbox.unread_count);
+        let synced_at = now_ms();
+        self.snapshot.last_synced_at = Some(synced_at);
+        self.health.record_success(synced_at);
+        self.snapshot.health = self.health.snapshot();
+        self.failures = 0;
+        self.next_check = Some(Instant::now() + SYNC_INTERVAL);
+        Some((self.changed(), newest_id))
+    }
+
+    pub(crate) fn fail(&mut self, generation: u64, failure: &MailFailure) -> Option<MailSnapshot> {
+        if generation != self.generation {
+            return None;
+        }
+        let email = self.snapshot.email.as_deref().unwrap_or("");
+        let sanitized = sanitize_user_error(failure.error.clone(), &[email]);
+        self.snapshot.syncing = false;
+        self.snapshot.status = if failure.authentication {
+            MailStatus::AuthRequired
+        } else {
+            MailStatus::Error
+        };
+        self.health.record_user_error(now_ms(), &sanitized);
+        self.snapshot.health = self.health.snapshot();
+        self.snapshot.error = Some(sanitized);
+        self.failures = self.failures.saturating_add(1);
+        self.next_check =
+            if failure.authentication || !self.snapshot.configured || !self.snapshot.enabled {
+                None
+            } else {
+                Some(Instant::now() + retry_delay(self.failures))
+            };
+        Some(self.changed())
+    }
+}
+
+type Reply = mpsc::Sender<Result<MailSnapshot, UserError>>;
+
+pub(crate) enum Work {
+    Connect {
+        generation: u64,
+        email: String,
+        secret: String,
+        reply: Reply,
+    },
+    Refresh {
+        generation: u64,
+        reply: Reply,
+    },
+    Wake,
+    Stop,
+}
+
+pub struct MailService {
+    pub(crate) email: String,
+    pub(crate) host: Mutex<String>,
+    pub(crate) state: Mutex<MailState>,
+    pub(crate) sender: mpsc::Sender<Work>,
+    pub(crate) idle_socket: Mutex<Option<TcpStream>>,
+}
+
+impl MailService {
+    pub(crate) fn host(&self) -> String {
+        self.host.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn set_host(&self, host: &str) {
+        *self.host.lock().unwrap_or_else(PoisonError::into_inner) = host.to_string();
+    }
+
+    pub(crate) fn send(&self, work: Work) -> Result<(), UserError> {
+        self.sender
+            .send(work)
+            .map_err(|_| UserError::new("mail.serviceDown", "The mail service is not available."))?;
+        interrupt_idle(&self.idle_socket);
+        Ok(())
+    }
+
+    pub(crate) fn is_alive(&self) -> bool {
+        self.sender.send(Work::Wake).is_ok()
+    }
+
+    pub(crate) fn recover_after_crash(&self, restarting: bool) {
+        self.state.clear_poison();
+        self.idle_socket.clear_poison();
+        let Ok(mut state) = self.lock() else { return };
+        state.invalidate();
+        state.failures = state.failures.saturating_add(1);
+        state.snapshot.status = MailStatus::Error;
+        let crash_error = if restarting {
+            UserError::new("mail.crashedRetrying", "The mail connection broke off; connecting again.")
+        } else {
+            UserError::new("mail.crashedStopped", "The mail connection broke off several times and stopped retrying. Authorize again in Settings, pause and resume receiving, or restart the island.")
+        };
+        state.health.record_user_error(now_ms(), &crash_error);
+        state.snapshot.health = state.health.snapshot();
+        state.snapshot.error = Some(crash_error);
+        state.next_check = (restarting && state.snapshot.enabled && state.snapshot.configured)
+            .then(|| Instant::now() + retry_delay(state.failures));
+        let snapshot = state.changed();
+        drop(state);
+        self.publish(snapshot, None);
+    }
+
+    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, MailState>, UserError> {
+        self.state.lock().map_err(|_| UserError::new("internal", "Something went wrong inside the island."))
+    }
+
+    pub(crate) fn publish(&self, snapshot: MailSnapshot, newest_id: Option<String>) {
+        let newest_id = newest_id.filter(|_| host().banner_allowed());
+        let window_visible = host().island_banner_visible();
+        if let Some(email) = snapshot.email.as_deref() {
+            host().on_health(
+                email,
+                snapshot.configured && snapshot.enabled,
+                snapshot.health.clone(),
+            );
+            if let Some(id) = newest_id.as_deref() {
+                if snapshot.enabled && snapshot.status == MailStatus::Connected {
+                    if let Some(item) = snapshot.items.iter().find(|item| item.id == id && item.unread) {
+                        host().on_arrival(
+                            email.to_owned(),
+                            item.id.clone(),
+                            item.sender.clone(),
+                            item.subject.clone(),
+                        );
+                    }
+                }
+            } else if !snapshot.enabled
+                || snapshot.status != MailStatus::Connected
+                || snapshot.unread_count == Some(0)
+            {
+                host().on_cleared(email);
+            }
+        }
+        let event = MailEvent {
+            snapshot,
+            newest_id,
+            window_visible,
+        };
+        if let Ok(payload) = serde_json::to_value(event) {
+            host().emit(EVENT, payload);
+        }
+    }
+
+    pub(crate) fn begin_sync(&self) -> Option<(u64, String)> {
+        let mut state = self.lock().ok()?;
+        if !state.snapshot.enabled
+            || !state.snapshot.configured
+            || state.snapshot.syncing
+            || state.snapshot.status == MailStatus::AuthRequired
+        {
+            return None;
+        }
+        let email = state.snapshot.email.clone()?;
+        state.snapshot.syncing = true;
+        state.next_check = None;
+        if state.snapshot.last_synced_at.is_none() {
+            state.snapshot.status = MailStatus::Connecting;
+        }
+        let generation = state.generation;
+        let snapshot = state.changed();
+        drop(state);
+        self.publish(snapshot, None);
+        Some((generation, email))
+    }
+
+    fn sync(
+        &self,
+        generation: u64,
+        email: &str,
+        secret: Option<&str>,
+        connection: &mut SyncConnection,
+    ) -> Result<MailSnapshot, UserError> {
+        {
+            let state = self.lock()?;
+            if generation != state.generation || !state.snapshot.enabled {
+                return Err(UserError::new("mail.cancelled", "The mail connection was cancelled."));
+            }
+        }
+        connection.reset(generation);
+        let result = connection.fetch(&self.host(), email, secret);
+        let mut state = self.lock()?;
+        if generation != state.generation || !state.snapshot.enabled {
+            return Err(UserError::new("mail.cancelled", "The mail connection was cancelled."));
+        }
+        let result = result.and_then(|inbox| {
+            if let Some(secret) = secret {
+                save_secret(email, secret).map_err(|_| MailFailure {
+                    authentication: false,
+                    error: UserError::new("mail.saveCode", "Could not save to Windows Credential Manager; connect again."),
+                })?;
+            }
+            Ok(inbox)
+        });
+        match result {
+            Ok(inbox) => {
+                let needs_refresh = inbox.needs_refresh;
+                let (snapshot, newest_id) = state
+                    .accept(generation, inbox)
+                    .ok_or_else(|| UserError::new("mail.cancelled", "The mail connection was cancelled."))?;
+                if needs_refresh {
+                    state.next_check = Some(Instant::now());
+                } else if connection.idle_supported {
+                    state.next_check = Some(Instant::now() + PUSH_REFRESH_INTERVAL);
+                }
+                drop(state);
+                self.publish(snapshot.clone(), newest_id);
+                Ok(snapshot)
+            }
+            Err(failure) => {
+                let snapshot = state.fail(generation, &failure);
+                drop(state);
+                if let Some(snapshot) = snapshot {
+                    self.publish(snapshot, None);
+                }
+                Err(failure.error)
+            }
+        }
+    }
+
+    pub(crate) fn read(
+        &self,
+        generation: u64,
+        email: &str,
+        message_id: &str,
+    ) -> Result<MailContent, UserError> {
+        let current = || -> Result<(), UserError> {
+            let state = self.lock()?;
+            if state.generation != generation
+                || !state.snapshot.configured
+                || state.snapshot.email.as_deref() != Some(email)
+            {
+                return Err(UserError::new("mail.changedOpen", "The mail connection changed; open the mail again."));
+            }
+            Ok(())
+        };
+        current()?;
+        let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
+        let mut session =
+            open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
+        let result = fetch_content(&mut session, message_id);
+        let _ = session.logout();
+        current()?;
+        result
+    }
+
+    pub(crate) fn reply_draft(&self, email: &str, message_id: &str) -> Result<super::send::ReplyDraft, UserError> {
+        let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
+        let mut session =
+            open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
+        let source = super::send::reply_source(&mut session, message_id);
+        let _ = session.logout();
+        source.map(|(draft, _)| draft)
+    }
+
+    pub(crate) fn send_mail(&self, email: &str, mail: &super::send::OutgoingMail, reply_to: Option<&str>) -> Result<(), UserError> {
+        let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
+        let thread = match reply_to {
+            Some(message_id) => {
+                let mut session =
+                    open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
+                let source = super::send::reply_source(&mut session, message_id);
+                let _ = session.logout();
+                source?.1
+            }
+            None => super::send::Thread::default(),
+        };
+        let message = super::send::build(email, mail, &thread)?;
+        super::send::deliver(&super::send::smtp_server(email, &self.host()), email, &secret, &message)
+    }
+
+    pub(crate) fn save_attachment(&self, email: &str, message_id: &str, part: &str) -> Result<std::path::PathBuf, UserError> {
+        let dir = crate::system::downloads_dir().ok_or_else(|| UserError::new("mail.noDownloads", "The Downloads folder was not found."))?;
+        let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
+        let mut session =
+            open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
+        let fetched = super::attachments::fetch_attachment(&mut session, message_id, part);
+        let _ = session.logout();
+        let (info, bytes) = fetched?;
+        super::attachments::write_unused(&dir, &super::attachments::safe_file_name(&info.name), &bytes)
+    }
+
+    pub(crate) fn mark_read(&self, generation: u64, email: &str, message_id: &str) -> Result<MailSnapshot, UserError> {
+        let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
+        let mut session =
+            open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
+        let result = mark_seen(&mut session, message_id);
+        let _ = session.logout();
+        result?;
+        let mut state = self.lock()?;
+        if state.generation != generation {
+            return Err(UserError::new("mail.changedRefresh", "The mail connection changed; refresh the inbox."));
+        }
+        let Some(item) = state.snapshot.items.iter_mut().find(|item| item.id == message_id) else {
+            return Ok(state.snapshot.clone());
+        };
+        if !item.unread {
+            return Ok(state.snapshot.clone());
+        }
+        item.unread = false;
+        state.snapshot.unread_count = state.snapshot.unread_count.map(|count| count.saturating_sub(1));
+        let snapshot = state.changed();
+        drop(state);
+        self.publish(snapshot.clone(), None);
+        Ok(snapshot)
+    }
+
+    pub(crate) fn mark_all_read(&self, generation: u64, email: &str) -> Result<MailSnapshot, UserError> {
+        let secret = read_secret(email)?.ok_or_else(|| UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))?;
+        let mut session =
+            open_session(&self.host(), email, &secret).map_err(|failure| failure.error)?;
+        let result = mark_all_seen(&mut session);
+        let _ = session.logout();
+        let (validity, uids) = result?;
+        let mut state = self.lock()?;
+        if state.generation != generation {
+            return Err(UserError::new("mail.changedRefresh", "The mail connection changed; refresh the inbox."));
+        }
+        if uids.is_empty() {
+            return Ok(state.snapshot.clone());
+        }
+        for item in &mut state.snapshot.items {
+            if super::content::parse_message_id(&item.id).is_ok_and(|(v, uid)| v == validity && uids.binary_search(&uid).is_ok()) {
+                item.unread = false;
+            }
+        }
+        state.snapshot.unread_count = state.snapshot.unread_count.map(|count| count.saturating_sub(uids.len()));
+        let snapshot = state.changed();
+        drop(state);
+        self.publish(snapshot.clone(), None);
+        Ok(snapshot)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum WorkerExit {
+    Stopped,
+    Failed,
+}
+
+pub(crate) fn worker(service: Arc<MailService>, receiver: &mpsc::Receiver<Work>) -> WorkerExit {
+    let mut connection = SyncConnection::default();
+    loop {
+        let (wait, can_idle) = match service.lock() {
+            Ok(state) => {
+                connection.reset(state.generation);
+                (
+                    state
+                        .next_check
+                        .map(|deadline| deadline.saturating_duration_since(Instant::now()))
+                        .unwrap_or(Duration::from_secs(3_600)),
+                    state.snapshot.enabled
+                        && !state.snapshot.syncing
+                        && state.snapshot.status == MailStatus::Connected,
+                )
+            }
+            Err(_) => return WorkerExit::Failed,
+        };
+        let wake = if can_idle && connection.idle_supported && !wait.is_zero() {
+            match (&mut connection.session, &connection.socket) {
+                (Some(session), Some(socket)) => {
+                    wait_for_mail(session, socket, &service.idle_socket, receiver, wait)
+                }
+                _ => MailWake::TimedOut,
+            }
+        } else {
+            match receiver.recv_timeout(wait) {
+                Ok(work) => MailWake::Work(work),
+                Err(mpsc::RecvTimeoutError::Timeout) => MailWake::TimedOut,
+                Err(mpsc::RecvTimeoutError::Disconnected) => MailWake::Closed,
+            }
+        };
+        match wake {
+            MailWake::Work(Work::Connect {
+                generation,
+                email,
+                secret,
+                reply,
+            }) => {
+                let _ =
+                    reply.send(service.sync(generation, &email, Some(&secret), &mut connection));
+            }
+            MailWake::Work(Work::Refresh { generation, reply }) => {
+                let email = service
+                    .lock()
+                    .ok()
+                    .and_then(|state| state.snapshot.email.clone());
+                let result = email
+                    .ok_or_else(|| UserError::new("mail.connect", "Connect a mailbox first."))
+                    .and_then(|email| service.sync(generation, &email, None, &mut connection));
+                let _ = reply.send(result);
+            }
+            MailWake::Work(Work::Wake) => {}
+            MailWake::Work(Work::Stop) | MailWake::Closed => return WorkerExit::Stopped,
+            change => {
+                if let MailWake::Failed(error) = change {
+                    if matches!(error, imap::Error::No(_) | imap::Error::Bad(_)) {
+                        connection.idle_rejected = true;
+                    }
+                    connection.session = None;
+                    connection.socket = None;
+                }
+                if let Some((generation, email)) = service.begin_sync() {
+                    let _ = service.sync(generation, &email, None, &mut connection);
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn retry_delay(failures: u32) -> Duration {
+    Duration::from_secs(match failures {
+        0 | 1 => 5,
+        2 => 15,
+        3 => 30,
+        4 => 60,
+        5 => 120,
+        _ => 300,
+    })
+}
+
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}

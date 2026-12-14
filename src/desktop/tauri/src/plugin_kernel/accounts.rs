@@ -5,7 +5,7 @@ use fuyu_kernel::plugin_kernel::accounts::{
     save, send_signed_request, status_of, stored_from, wait_for_code, SignInProvider,
     SignInStatus, SignedResponse, Waiting, CALLBACK_PATH, SIGN_IN_WAIT,
 };
-pub(crate) use fuyu_kernel::plugin_kernel::accounts::{challenge, form, verifier};
+pub(crate) use fuyu_kernel::plugin_kernel::accounts::{form, verifier};
 use plugin_base::{host_service, ServeError};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;

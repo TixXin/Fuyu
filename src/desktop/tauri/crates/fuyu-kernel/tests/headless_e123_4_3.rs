@@ -392,7 +392,14 @@ fn headless_agent_status_commands_dispatch_without_tauri() {
 
     let mut table = CommandTable::new();
     status_commands::register(&mut table, env).expect("register agent_status commands");
-    assert_eq!(table.names().len(), 38);
+    assert_eq!(table.names().len(), 41);
+
+    let resets_at = chrono::Utc::now().timestamp_millis() + 60_000;
+    let subs = json!([{ "agent": "codex", "window": "sevenDay", "resetsAt": resets_at, "createdAt": 1 }]);
+    let saved = table.call("set_quota_reset_subs", json!({ "subs": subs })).expect("set_quota_reset_subs");
+    assert_eq!(saved, subs);
+    assert_eq!(table.call("get_quota_reset_subs", json!({})).expect("get_quota_reset_subs"), subs);
+    assert!(events.take().iter().any(|(_, name, payload)| name == "quota-reset-subs-changed" && payload == &subs));
 
     let status = table.call("get_agent_status", json!({})).expect("get_agent_status");
     assert!(status["statusPath"].as_str().is_some());

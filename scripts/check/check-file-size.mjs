@@ -21,6 +21,7 @@ const EXEMPT_PATTERNS = [
   /^src\/desktop\/ui\/i18n\/sections\/.+\.ts$/,
   /^src\/desktop\/ui\/i18n\/types\.ts$/,
   /(^|\/)tests\.rs$/,
+  /\.generated\.ts$/,
 ];
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "target", "gen", "dist"]);
 

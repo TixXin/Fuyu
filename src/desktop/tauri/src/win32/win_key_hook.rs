@@ -23,11 +23,12 @@ use windows::Win32::{
     },
 };
 
+use fuyu_kernel::shortcut_capture::KEY_SPACE;
+
 use super::input::{send_key_down, send_key_up};
 
 const MASK_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 const KEY_V: u32 = b'V' as u32;
-const KEY_SPACE: u32 = 0x20;
 
 const SYNC_MESSAGE: u32 = WM_APP + 0x70;
 const CAPTURE_MESSAGE: u32 = WM_APP + 0x71;

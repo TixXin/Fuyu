@@ -9,8 +9,9 @@ pub const FILE: &str = "safe-mode.json";
 pub const MODES: [&str; 2] = ["third-party", "minimal"];
 pub const HEALTHY_AFTER: Duration = Duration::from_secs(60);
 const CLOCK_GAP: Duration = Duration::from_secs(5);
-const ASKED_TO_RESTART: &str = "asked to restart";
+pub(super) const ASKED_TO_RESTART: &str = "asked to restart";
 const HEARTBEAT: &str = "heartbeat";
+const NEVER_READY: &str = "the plugin host was not ready in";
 const THIRD_PARTY_AFTER: u32 = 2;
 const MINIMAL_AFTER: u32 = 4;
 
@@ -84,7 +85,8 @@ impl Tracker {
     pub fn went_down(&mut self, generation: u32, reason: &str) {
         let ran = self.started.filter(|(started, ..)| *started == generation).map(|(_, at, wall)| (at.elapsed(), wall.elapsed().unwrap_or_default()));
         let ran = match ran {
-            Some((ran, wall)) if counts_as_failure(reason, ran, wall) => Some(ran.max(wall)),
+            Some((ran, wall)) if counts_as_failure(reason, ran, wall) => Some(Duration::ZERO),
+            _ if plugin_base::overloaded(reason) => None,
             Some((ran, wall)) if ran.max(wall) >= HEALTHY_AFTER => Some(ran.max(wall)),
             _ => None,
         };
@@ -137,8 +139,11 @@ impl Tracker {
 }
 
 pub fn counts_as_failure(reason: &str, ran: Duration, wall: Duration) -> bool {
-    if reason == ASKED_TO_RESTART {
+    if reason == ASKED_TO_RESTART || plugin_base::overloaded(reason) {
         return false;
+    }
+    if reason.starts_with(NEVER_READY) {
+        return true;
     }
     if reason.contains(HEARTBEAT) && wall.saturating_sub(ran) > CLOCK_GAP {
         return false;

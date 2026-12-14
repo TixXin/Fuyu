@@ -6,6 +6,7 @@ const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0
 if (mode === "exit-at-once") process.exit(3);
 
 let hanging = false;
+let lateMs = 0;
 let dropPings = 0;
 let droppedPings = 0;
 let answeredPings = 0;
@@ -37,12 +38,16 @@ createInterface({ input: process.stdin })
         droppedPings += 1;
       } else {
         answeredPings += 1;
-        send({ id: message.id, result: { at: Date.now() } });
+        setTimeout(() => send({ id: message.id, result: { at: Date.now() } }), lateMs);
       }
     }
     if (message.method === "drop-pings") {
       dropPings = Number(message.params?.count ?? 1);
       send({ id: message.id, result: { dropPings } });
+    }
+    if (message.method === "answer-late") {
+      lateMs = Number(message.params?.ms ?? 0);
+      send({ id: message.id, result: { lateMs } });
     }
     if (message.method === "who") send({ id: message.id, result: { pid: process.pid, droppedPings, answeredPings } });
     if (message.method === "stop") {
@@ -66,6 +71,6 @@ createInterface({ input: process.stdin })
   .on("close", () => process.exit(0));
 
 process.stderr.write("fake host started\n");
-const delay = mode === "slow-ready" ? 60000 : 0;
+const delay = mode === "slow-ready" ? 60000 : mode === "late-ready" ? 1500 : 0;
 setTimeout(() => send({ method: "ready", params: { protocol: Number(process.env.FAKE_HOST_PROTOCOL ?? 2), pid: process.pid, mode } }), delay);
 setInterval(() => {}, 1000);

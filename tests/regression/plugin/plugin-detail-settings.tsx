@@ -15,6 +15,7 @@ import type { PluginDetailTab } from "../../../src/desktop/ui/windows/settings/p
 import type { DiagnosisLinks } from "../../../src/desktop/ui/windows/settings/PluginDiagnosisTab";
 import type { PluginDiagnosis } from "../../../src/desktop/ui/windows/settings/pluginDiagnosis";
 import type { PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
+import { approvalGrants, approvalRevoke, setApprovalGrant } from "./approvalGrantMocks";
 
 const locale = "zh-CN";
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -25,22 +26,12 @@ window.addEventListener("beforeunload", () => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 const invoked: { command: string; payload: unknown }[] = [];
-const approvalGrants = new Map<string, { pluginId: string; level: string; grantedAt: number }>();
 const systemGrants = new Map<string, { pluginId: string; scopes: string[]; updatedAt: number }>();
 mockIPC((command, payload) => {
   invoked.push({ command, payload });
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
   if (command === "get_plugin_approval_grants") return [...approvalGrants.values()];
-  if (command === "set_plugin_approval_grant") {
-    const { pluginId, level } = payload as { pluginId: string; level: string | null };
-    if (level) {
-      const next = { pluginId, level, grantedAt: 1000 };
-      approvalGrants.set(pluginId, next);
-      return next;
-    }
-    approvalGrants.delete(pluginId);
-    return null;
-  }
+  if (command === "set_plugin_approval_grant") return setApprovalGrant(payload);
   if (command === "get_plugin_system_grants") return [...systemGrants.values()];
   if (command === "get_plugin_system_audit") return [];
   if (command === "set_plugin_system_grant") {
@@ -353,8 +344,9 @@ try {
   const grantModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
   check(
     Boolean(grantModal.querySelector<HTMLInputElement>("input[value='deny-only']:checked"))
+      && Boolean(grantModal.querySelector("[data-grant-option='allow-session-and-deny']")?.textContent?.includes("手机上能让 Claude Code 和 Qoder CLI 在整个会话里不再问同一件事"))
       && Boolean(grantModal.querySelector("[data-approval-risk-warning]")?.textContent?.includes("等于你本人同意")),
-    "The authorization modal defaults to deny-only and warns that plugin allow equals user allow",
+    "The authorization modal defaults to deny-only, shows the third session-allow tier, and warns that plugin allow equals user allow",
   );
   await click(grantModal.querySelector("[data-action='confirm-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "deny-only", "the deny-only status");
@@ -366,6 +358,18 @@ try {
   await click(upgradeModal.querySelector("[data-action='confirm-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "allow-and-deny", "the allow-and-deny status");
   check(approvalGrants.get("@ann/approval-guard")?.level === "allow-and-deny", "Switching to allow-and-deny upgrades the grant level");
+  await click(dialog.querySelector("[data-action='open-approval-grant']"));
+  await until(() => Boolean(document.querySelector("[data-approval-grant-modal='@ann/approval-guard']")), "the session grant modal");
+  const sessionModal = document.querySelector<HTMLElement>("[data-approval-grant-modal='@ann/approval-guard']")!;
+  await click(sessionModal.querySelector("input[value='allow-session-and-deny']"));
+  await click(sessionModal.querySelector("[data-action='confirm-approval-grant']"));
+  await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "allow-session-and-deny", "the allow-session-and-deny status");
+  check(approvalGrants.get("@ann/approval-guard")?.level === "allow-session-and-deny", "Switching to allow-session-and-deny saves the third tier");
+  approvalRevoke.fails = true;
+  await click(dialog.querySelector("[data-action='revoke-approval-grant']"));
+  await until(() => Boolean(dialog.querySelector("[data-plugin-approval-grant] .plugin-panel__error-banner")?.textContent?.includes("没能保存")), "the unsaved revoke warning");
+  check(Boolean(dialog.querySelector("[data-action='revoke-approval-grant']")), "A revoke that could not be saved says so and can be tried again");
+  approvalRevoke.fails = false;
   await click(dialog.querySelector("[data-action='revoke-approval-grant']"));
   await until(() => dialog.querySelector("[data-approval-grant-status]")?.getAttribute("data-approval-grant-status") === "none", "the revoked status");
   check(!approvalGrants.has("@ann/approval-guard"), "Revoking removes the approval grant immediately");

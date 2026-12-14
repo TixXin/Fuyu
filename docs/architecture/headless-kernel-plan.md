@@ -208,14 +208,58 @@ last_reviewed: 2026-12-13
 
 **留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），`kernel/shell.rs`（`AppEvents` 调 `AppHandle::emit*`、`Desktop` 查 Tauri `main` 窗口/前台全屏并弹系统通知按钮、`toast_clicked` 与依赖 `&AppHandle` 的跨模块提醒动作分发），`settings_file.rs` 薄壳（`#[tauri::command]`、`#[host_service]` 宏登记与唤醒挂起 WebView 推送 `settings-sync-applied` 的 `tell_a_window`），`plugin_kernel/{v2_builtins.rs, v2_migration.rs}`（旧版 v2 一次性迁移）与 `plugin_kernel/builtins.rs` 薄壳，以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
 
+**留壳原因补充清单（逐模块核对，不含已在搬迁中的六块）**：
+
+| 模块 | 留壳具体原因 |
+|---|---|
+| `app_identity/` | 主线程系统界面接口与窗口菜单：构建 macOS 菜单栏、在主线程更新 Dock 名称/图标，并管双击 `Cmd+Q` 退出确认 |
+| `companion_windows/` | 窗口编排：随设置与全屏状态统一调度侧边翼、桌面小组件与任务栏歌词等伴随窗口的显隐 |
+| `desktop_forms.rs` | 窗口与托盘联动：读写 `desktop-forms.json`，控制主岛窗口开关生命周期及关闭主岛时的托盘图标防失联 |
+| `dev_lane.rs` | 窗口、WebView 与打包通道隔离：隔离开发通道 WebView 存储目录，调 `island::refit` 避让已安装正式版主岛，并在启动前拷贝正式版种子数据与凭据 |
+| `rename_migration/` | 打包安装迁移：目录迁移纯逻辑已进内核，外壳保留旧版 `FocuSD`/`fly-island` 进程终止、静默卸载器调用及跨模块凭据/自启/钩子重装编排 |
+| `coexist/` | 窗口热键礼让与双实例协调：纯状态机已进内核，外壳保留开发版/正式版命名互斥体抢占轮询、刷新 11 处窗口与全局热键及 Tauri 命令包装 |
+| `app_notices/` | 主线程系统界面接口与外部应用激活：状态机已进内核，外壳保留 Windows Toast 订阅桥接、UWP 应用图标读取、外部应用启动与 Tauri 命令包装 |
+| `device_use/` | 系统接口采集与 Tauri 命令包装：外壳按平台读取 Windows `ConsentStore` 注册表与 macOS CoreMediaIO/CoreAudio 摄像头/麦克风占用并经命令表转发 |
+| `messenger_activation.rs` | 外部窗口系统接口辅助：通过 Win32 `HWND` 检查外部 IM 窗口是否可交互并置顶激活，供 `im_sources` 与 `qq_notifications` 共用 |
+| `toast_notifications/` | 主线程系统界面接口与通知订阅桥接：`access.rs` 的 WinRT `RequestAccessAsync` 需主线程调用，`poller.rs` 与 `ToastHub` 运行在后台 MTA 线程，暂随 `im_sources`/`qq_notifications` 留壳 |
+| `tray_menu/` | 托盘与 WebView 窗口：除自定义托盘菜单 WebView 窗口管理与动作执行外，当前与托盘窗口耦合的卡片 View IR 清洗与注册表（`card_view.rs`、`cards.rs`）一并暂留外壳 |
+| `sync/`（剩余外壳部分） | `engine.rs`（`SyncPlatform` 的外壳实现：把已打开的 `TodoService`、`HistoryCore`、`LinkStore` 和 `SystemVault` 递给内核的各个分类，库没打开时这一轮跳过，不当成空数据）、`categories/settings.rs`（`store_from_sync` 写完 `settings.json` 后要从岛、设置、翻译、首次引导四个窗口里挑一个开着的发 `settings-sync-applied`，还要切插件开关）、`crypto/keychain.rs` 与 `webdav/secret.rs`（系统钥匙串、剪贴板、下载目录）、`lan/`（收到剪贴板后写系统剪贴板）和 Tauri 命令 |
+| `screenshot/`、`translation/`（半拆余项） | 窗口、全局热键与平台接口耦合：除选区/贴图/翻译独立窗口与全局热键外，`screenshot` 的 `hdr`/`ocr_layout`/`qr`/`kept` 与 `translation/selection.rs` 因依赖壳层平台抓屏、OCR 或划词接口暂留外壳 |
+| `fs_write.rs`、`integration_health/`、`platform.rs` | 搬迁兼容纯转发门面：分别重导出 `fuyu_base::fs_write`、`fuyu_kernel::integration_health` 与 `fuyu_platform::platform` 加壳层 4 个平台子模块，零业务逻辑 |
+| `win32/` 下 10 个无 Tauri 文件（`desktop_ax`、`desktop_duplication`、`display_config`、`graphics_capture`、`input`、`managed_windows`、`ocr`、`ocr_worker`、`video_writer`、`win_key_hook`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`desktop_layer`、`window_frame`、`webview_shared_buffer` 属窗口/WebView 留壳） |
+| `macos/` 下 5 个无 Tauri 文件（`desktop_ax`、`dock_badges`、`input`、`managed_windows`、`screen_capture`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`island_panel`、`island_glass`、`notch`、`quick_look`、`share`、`tray_panel`、`webview_frame_rate` 等属窗口/WebView/主线程系统界面接口留壳） |
+
+**`home_dir` 留在外壳的部分（`E123.4`）**：迁移、换目录、崩溃日志、前端错误日志和脱敏诊断都在 `fuyu_kernel::home_dir`。外壳留 `home_dir.rs` 的 `init`（便携版要先看商店打包身份，家目录被别的电脑占用时弹原生提示框并退出进程）和 `home_dir/commands.rs`（五条 Tauri 命令：`AppHandle` 取目录、`tauri::webview_version()`、系统剪贴板、窗口 label）；`CommandTable` 只登记 `get_data_home`，`set_data_home` 要 Tauri 的应用数据目录来写指针文件，不登记。
+
 **消息线留在外壳的部分（`E123.4`）**：`wechat_reminders/` 整个留外壳——Windows 下靠 `HWND` 和 UI Automation（`win32::uia_list`）读微信窗口、会话列表和任务栏按钮，Mac 下靠辅助功能和 Dock 角标，没有窗口就没有数据来源。`qq_notifications/` 只搬了通知快照类型、历史缓冲、自动清除状态、通知转换、诊断 toast 过滤和 7 条单测（`fuyu_kernel::qq_notifications`）；`UserNotificationListener` 监听、QQ 窗口激活（`launcher.rs`）、注册修复脚本和 Tauri 命令留外壳。`im_sources/` 只搬了八个来源的规格表和状态机（`fuyu_kernel::im_sources`，含 8 条单测）；服务本体（读岛窗口可见性、`coexist`、向设置窗口和岛发事件、Windows 的 Shell 订阅、Mac 的 Dock 角标）和命令留外壳。`messages_plugin` 搬了引擎、验证码提取和 HTML 清洗（`fuyu_kernel::messages`）；`background.rs` 依赖 `plugin_kernel`、`mail`、`wechat_reminders`、`im_sources` 和设置窗口的动作分发，待上面几块接上 `KernelEnv` 后再搬。`mail/` 依赖 `system::proxy` 的原始 TCP 代理连接、`keyring` 钥匙串和 `dev_lane`，还要给内核加 imap、lettre、mailparse 依赖，尚未搬。
 
-**`E123.4.5`（`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
-- `computer_control/probe_tests.rs`：依赖本机 UIA/AXUIElement 实窗探针，保留忽略测试在壳层。
-- `system/` 留壳：`updater.rs` / `update_*.rs` / `update_backup/`（Tauri 更新器与安装包绑定，不在搬迁范围内）；`msix.rs` / `startup.rs` / `startup_macos.rs`（依赖商店打包身份与登录项系统调用）；`network_cost*.rs`（平台网络计费查询）；`proxy` 中 WinRT 网络变更监听线程及各模块 `#[tauri::command]` / `AppHandle` 事件发射薄包装。
-- `plugin_kernel/` 留壳：`mod.rs`（主宿主 `Supervisor` 启动、`AppHandle` 事件路由、`tauri::Builder` 协议挂载）；`builtins*`（归 `E123.4.1`）；`plugin_windows_driver.rs`（直接创建/置层 Tauri `WebviewWindow`）；`tray_cards.rs`（直接写 `tray_menu::cards`）；`activities.rs`、`methods.rs`、`host_log.rs`（宿主路由表、事件桥接与调试日志窗口发射）；`sound_service.rs`、`notice_services.rs`（直接调 `platform::sound`、`agent_status::sound_packs`、`kernel::outlet` 与岛页面音频通道）；以及各子模块保留的 `#[tauri::command]`、`#[host_service]`、`Supervisor` 子进程看护（`restricted` / `isolated`）与 Tauri `http::Response` 协议适配器（`protocol`）。
+**剪贴板怎么拆（`E123.4`）**：数据都在 `fuyu_kernel::clipboard_history`，`HistoryCore` 管历史，`LinkStore` 管书签，都从 `KernelEnv` 发事件、从 `KernelHooks::notify_sync_change` 通知同步。改这里要守住四条：
 
-- **`E123.4.3`（`phone_push`、`mcp_client`、`agent_approval`、`agent_status`）内核边界与留壳原因**：四个模块的核心逻辑、存储、凭据接口、127.0.0.1 审批端点与授权审计、21 家 AI 代理钩子安装与会话扫描、SSH 远程镜像、花费估算（`cost/`）、会话历史转录与增量订阅（`transcript/`）、L1 会话控制与 VS Code 桥接（`control/`）、会话提醒纯状态机（`notices/{attention, detect, filters, sounds, toast, watch, push}`）、潮汐采样（`tide`）、钩子自动安装判定（`auto_hooks`）及 57 条 `CommandTable` 命令（`phone_push` 6、`mcp_client` 7、`agent_approval` 6、`agent_status` 38）均已迁入 `crates/fuyu-kernel/`。留在 `src/desktop/tauri/src/` 外壳的仅四类薄胶水：① `#[host_service]` 宏登记（`mcp_client/host.rs`、`agent_approval/{host, submit}.rs`、`agent_status/{host, transcript, control}.rs`，`pnpm gen:rust-types` 只扫主包）；② 窗口提示、系统打开器与全局热键（`focus_agent_window` 调 `island::entry::tell`、`open_sound_pack_folder` 调 `tauri_plugin_opener`、`approval_hotkeys*.rs` 调全局快捷键插件与 `macos::hotkeys`）；③ 依赖 `AppHandle`、岛窗口开关或音效服务的后台线程（`agent_approval/audience.rs` 查 `island::entry::is_open`、`agent_status/status_watch.rs`、`agent_status/notices/{mod, push}.rs` 及 `adopt_agent_seen_turns` / `mark_agent_session_seen` / `report_agent_hidden_sessions`）；④ 依赖其他并行批次模块（`claude_usage`、`reset_feed`、`cc_connect`、`settings_window`）的 `agent_status/usage.rs` 与 `agent_status/quota/{alerts, format, prefs, runner*}`（含 `get_agent_usage` / `get_quota_reset_subs` / `set_quota_reset_subs`）。
+- **一个库只能有一个写入方**：`clipboard-history.db` 的写入按内存里的上一份算差异，同一目录建第二个 `HistoryCore` 会用旧列表盖掉新列表。所以 24 条命令用 `clipboard_history::commands::register(table, history, links, downloads)` 单独登记，传进已有的那个实例，不放进 `Kernel::new`。
+- **入库顺序**：认出密钥 → 打码或跳过 → 入库 → 交给写盘线程 → 发 `clipboard.captured`、`clipboard-history-changed`、`clipboard.changed` → 外壳才把文字推给别的设备（密钥、应用标了私密的、别的设备来的都不推）。「跳过」时原文不进库、事件和日志；「打码」时预览、事件和同步里没有原文，但库里仍存原文，因为之后还要能粘贴。
+- **锁**：`last_edit` → `state` → 写盘线程的 `worker` → `queue`，`sink` 单独拿；同步时钟和暂停状态是在 `state` 里拿的末端锁。发事件和通知同步之前要放掉全部锁。取 `state` 会先载入磁盘上的历史，没载入时不会有写入。
+- **落盘**：防抖 200 毫秒，连续改动最多拖到 5 倍；监听停下时外壳调 `flush`，退出时调 `shutdown`，升级备份前调 `checkpoint`。写失败留在 `last_error`，下一次 `flush` 报出来，下一次改动连同上次没写进去的一起写。
+
+留在外壳的：读写系统剪贴板、监听与轮询、粘贴和目标窗口、快捷键、弹窗与预览窗口、复制后的卡片、识字（依赖截图的排版）、图片协议、拖出、`#[host_service]`、局域网推送的触发。没进命令表的命令都要用到上面这些：改设置（要跟着切插件开关、预热窗口、换快捷键）、复制和粘贴、`add_clipboard_history_text`（要弹卡片）、暂停记录、图片编辑（原始请求体和识字）、链接预览。
+
+**本机接口怎么搬（`E123.4`）**：HTTP 服务、鉴权、路由、限频、活动、提问、插件工具都在 `fuyu_kernel::local_api`，外壳经 `LocalApiHost` 给它四样东西：岛开没开和往岛发请求、命令表所在的 `Kernel`、剪贴板历史和写系统剪贴板、跑着的插件宿主。改这里要守住三条：
+
+- **路由是唯一的入口**：只有 `routes.rs` 写死的路径能变成方法名，`bridge.rs` 的 `TABLE_COMMANDS` 再列一遍能走 `CommandTable` 的 8 条待办和笔记命令。表里不少命令在 `caller` 为空时不查窗口（例如 `set_plugin_system_grant`），HTTP 请求的 `caller` 就是空的，所以不能按名字把请求直接转给表。`tests/headless_local_api.rs` 拿表里的每个名字去请求，要求和不存在的路径一样回 404。
+- **错误文字**：表里的待办命令出错时带 `todos.add: ` 这样的前缀，给 HTTP 的要去掉；`unavailable` 表示待办还在岛页面手里，转给岛。
+- **令牌**：只进 `local-api.json` 和系统剪贴板（`token_to_copy`，由外壳写），不进事件、命令返回值和日志。
+
+留在外壳的：`host.rs`（查岛窗口、唤醒 WebView 并发事件、写系统剪贴板）、`settings.rs` 的 `copy_local_api_token`（系统剪贴板的「不进历史」标记）、Tauri 命令薄壳，以及只在开发版编译的 `lab.rs`、`dev_island.rs`（改岛窗口、刘海、假媒体）。
+
+**`E123.4.5`（`media_control`、`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
+- `media_control/` 留壳：`mod.rs` 负责从 `AppHandle` 取 `fuyu_home` 与 macOS 打包 `resource_dir` 注入内核、桥接 `ShellEvents`（含开发版 `dev_override::emit_change`）及 15 个 `#[tauri::command]` 异步薄转发，`host.rs` 保留 6 个 `#[host_service("media.*")]` 宏登记薄壳（`pnpm gen:rust-types` 只扫主包）。
+- `computer_control/probe_tests.rs`：依赖本机 UIA/AXUIElement 实窗探针，保留忽略测试在壳层。
+- `system/` 留壳：`updater.rs`、`update_runtime.rs`（`Runtime<tauri_plugin_updater::Update>` 全局实例和 `updater-state-changed` 事件）、`update_background.rs`（后台循环，要调 Tauri 更新器检查、下载、安装，并读岛窗口开合状态）、`update_channel.rs` / `update_rollback.rs`（`updater_builder()` 和安装后重启）、`update_notifications.rs`（系统通知点开设置窗口）；判断、状态机、通道和回退规则、备份与恢复都在 `fuyu_kernel::system::{update, update_backup}`。`update_backup.rs` 只留命令和「备份前让剪贴板落盘」。`network_cost*.rs` 是平台网络计费查询，只有更新器用。开机自启、商店身份、浏览器识别、防休眠到期线程已进内核，外壳留同名命令；其余是 `proxy` 中 WinRT 网络变更监听线程及各模块 `#[tauri::command]` / `AppHandle` 事件发射薄包装。
+- `plugin_kernel/` 留壳：`mod.rs`（主宿主的启动：要把只在主包登记的 `#[host_service]` 表和 `AppHandle` 交给宿主、按安装包资源目录找宿主脚本，并把宿主事件分发给托盘、窗口和快捷键；`tauri::Builder` 协议挂载）；`builtins*`（归 `E123.4.1`）；`plugin_windows_driver.rs`（直接创建/置层 Tauri `WebviewWindow`）；`tray_cards.rs`（直接写 `tray_menu::cards` 并刷新托盘窗口）；`methods.rs`（`Serve::registered()` 只收得到主包里的 `#[host_service]`，还要管理 `AppHandle`）；`notice_services.rs`、`sound_service.rs`（查岛窗口在不在、前台是不是全屏游戏）；`system_control.rs`（授权窗口校验、`AppHandle` 广播、防休眠和显示器列表）；以及各子模块保留的 `#[tauri::command]`、`#[host_service]` 与 Tauri `http::Response` 协议适配器（`protocol`）。
+- `recording/` 留壳：`mod.rs`（9 个 `#[tauri::command]` 薄包装与预览二进制 `ipc::Response` 返回）、`control.rs` 与 `exclusion*.rs`（录制前后遍历浮屿自身 `WebviewWindow` 设置防捕获保护、联动剪贴板窗口防录屏，以及向岛窗口推送倒计时/录制状态 `recording-state` 与 `recording-finished`）。
+- `device_events/` 留壳：`mod.rs` 仅留 `get_peripheral_batteries` Tauri 命令薄包装、macOS `AppHandle::run_on_main_thread` 首次 HID 预热回调与向岛窗口推送 `device-alert` / `peripheral-batteries` 的 `DeviceEventsHost` 薄桥接。
+- `voice_input/` 留壳：`mod.rs`、`background.rs` 与 `hotkey*.rs` 保留 8 个 Tauri 命令薄包装、内置插件 `shortcuts` 全局热键注册（Windows 隐藏消息窗口 `WM_HOTKEY` 与 `coexist` 礼让、macOS 主线程 `global-hotkey`）及 `voice-input-shortcut-status` 事件推送。
+
+- **`E123.4.3`（`phone_push`、`mcp_client`、`agent_approval`、`agent_status`）内核边界与留壳原因**：四个模块的核心逻辑、存储、凭据接口、127.0.0.1 审批端点与授权审计、21 家 AI 代理钩子安装与会话扫描、SSH 远程镜像、花费估算（`cost/`）、会话历史转录与增量订阅（`transcript/`）、L1 会话控制与 VS Code 桥接（`control/`）、会话提醒纯状态机（`notices/{attention, detect, filters, sounds, toast, watch, push}`）、潮汐采样（`tide`）、钩子自动安装判定（`auto_hooks`）及 60 条 `CommandTable` 命令（`phone_push` 6、`mcp_client` 7、`agent_approval` 6、`agent_status` 41）均已迁入 `crates/fuyu-kernel/`。留在 `src/desktop/tauri/src/` 外壳的仅四类薄胶水：① `#[host_service]` 宏登记（`mcp_client/host.rs`、`agent_approval/{host, submit}.rs`、`agent_status/{host, transcript, control}.rs`，`pnpm gen:rust-types` 只扫主包）；② 窗口提示、系统打开器与全局热键（`focus_agent_window` 调 `island::entry::tell`、`open_sound_pack_folder` 调 `tauri_plugin_opener`、`approval_hotkeys*.rs` 调全局快捷键插件与 `macos::hotkeys`）；③ 依赖 `AppHandle`、岛窗口开关或音效服务的后台线程（`agent_approval/audience.rs` 查 `island::entry::is_open`、`agent_status/notices/{mod, push}.rs` 及 `adopt_agent_seen_turns` / `mark_agent_session_seen` / `report_agent_hidden_sessions`）；④ `agent_status/quota.rs`：`get_quota_reset_subs` / `set_quota_reset_subs` / `get_agent_tide` 命令、点提醒后打开岛、设置窗口或网页，以及经外壳凭据服务名和应用版本发 Bark（`AgentStatusShellEnv::send_bark`）；额度提醒、潮汐与防休眠的后台线程、状态轮询线程和多来源用量合并都已进内核（`quota/`、`status_watch`、`merged_usage`）。
 
 ### 岛窗口怎么开关（`E113.11.13` 已做）
 

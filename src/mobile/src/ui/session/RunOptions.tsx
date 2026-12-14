@@ -4,6 +4,10 @@ import type { TextKey } from "../../i18n/zh.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { confirmAction } from "../confirm.ts";
+import { FONT_SCALE_TITLE } from "../fontScale.ts";
+import { MODAL_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
+import { useReducedMotion } from "../useReducedMotion.ts";
 
 const EFFORT_KEYS: Record<string, TextKey> = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" };
 
@@ -36,22 +40,24 @@ export function effortLabel(t: (key: TextKey) => string, item: string): string {
   return EFFORT_KEYS[item] ? t(EFFORT_KEYS[item]) : item;
 }
 
-type SheetProps = { open: boolean; onClose: () => void; efforts: string[]; models: string[]; permissions: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void };
+type SheetProps = { open: boolean; onClose: () => void; efforts: string[]; models: string[]; permissions: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void; returnFocusRef?: FocusTargetRef };
 
-export function RunSheet({ open, onClose, efforts, models, permissions, choice, onChange }: SheetProps) {
+export function RunSheet({ open, onClose, efforts, models, permissions, choice, onChange, returnFocusRef }: SheetProps) {
   const palette = useTheme();
   const t = useText();
+  const reduced = useReducedMotion();
+  const titleRef = useModalFocus(open, returnFocusRef);
   const pickPermission = (permission?: string) => {
     if (permission === choice.permission) return;
     const name = permission ? t(PERMISSION_KEYS[permission] ?? "permDefault") : t("sessionRunFollow");
     confirmAction(t("permConfirmTitle", { mode: name }), t("permConfirmBody"), { ok: t("permConfirmOk"), cancel: t("cancel") }, () => onChange({ ...choice, permission }));
   };
   return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+        <View accessibilityViewIsModal style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
             {t("sessionRunTitle")}
           </Text>
           <Text style={[styles.hint, { color: palette.textMuted }]}>{t("sessionRunHint")}</Text>
@@ -86,8 +92,8 @@ export function RunSheet({ open, onClose, efforts, models, permissions, choice, 
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: "flex-end", padding: 12, backgroundColor: "rgba(0,0,0,0.35)" },
-  card: { borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 8, maxHeight: "80%" },
+  backdrop: { flex: 1, justifyContent: "flex-end", alignItems: "center", padding: 12, backgroundColor: "rgba(0,0,0,0.35)" },
+  card: { width: "100%", maxWidth: MODAL_MAX_WIDTH, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 8, maxHeight: "80%" },
   title: { fontSize: 19, fontWeight: "800" },
   hint: { fontSize: 13.5, lineHeight: 19 },
   body: { flexGrow: 0 },
@@ -96,8 +102,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 12.5, fontWeight: "700" },
   foot: { fontSize: 12, lineHeight: 17 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  chipText: { fontSize: 14, fontWeight: "600" },
-  done: { height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", marginTop: 4 },
-  doneText: { fontSize: 16, fontWeight: "600" },
+  chip: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  chipText: { fontSize: 14, fontWeight: "600", textAlign: "center" },
+  done: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 24, alignItems: "center", justifyContent: "center", marginTop: 4 },
+  doneText: { fontSize: 16, fontWeight: "600", textAlign: "center" },
 });

@@ -51,10 +51,23 @@ test("old, future and repeated pushes are told apart from fresh ones", () => {
   assert.equal(judgePush(vector.payload, { now: ts }), "fresh");
   assert.equal(judgePush(vector.payload, { now: ts + PUSH_MAX_AGE_MS + 1 }), "stale");
   assert.equal(judgePush(vector.payload, { now: ts - PUSH_MAX_SKEW_MS - 1 }), "stale");
+  assert.equal(judgePush(vector.payload, { now: ts, seen: [{ id, at: ts }] }), "replay");
   assert.equal(judgePush(vector.payload, { now: ts, seen: [id] }), "replay");
+  assert.equal(judgePush(vector.payload, { now: ts + 60_000, seen: [{ id, at: ts - PUSH_MAX_AGE_MS - 1 }] }), "fresh");
+});
+
+test("seen ids are kept for the whole window, capped at 512 and dropped by age", () => {
+  assert.equal(PUSH_SEEN_LIMIT, 512);
+  const start = 1_000_000;
   let seen = [];
-  for (let index = 0; index < PUSH_SEEN_LIMIT + 5; index += 1) seen = rememberPush(seen, `notice-${index}`);
+  for (let index = 0; index < 200; index += 1) seen = rememberPush(seen, `notice-${index}`, start + index);
+  assert.equal(seen.length, 200);
+  assert.equal(seen[0].id, "notice-0");
+  for (let index = 200; index < PUSH_SEEN_LIMIT + 5; index += 1) seen = rememberPush(seen, `notice-${index}`, start + index);
   assert.equal(seen.length, PUSH_SEEN_LIMIT);
-  assert.equal(seen[0], "notice-5");
-  assert.deepEqual(rememberPush(["a", "b"], "a"), ["b", "a"]);
+  assert.equal(seen[0].id, "notice-5");
+  assert.deepEqual(rememberPush([{ id: "a", at: start }, { id: "b", at: start + 1 }], "a", start + 2), [{ id: "b", at: start + 1 }, { id: "a", at: start + 2 }]);
+  const later = start + PUSH_MAX_AGE_MS + 1000;
+  assert.deepEqual(rememberPush(seen, "fresh-one", later).map((entry) => entry.id), ["fresh-one"]);
+  assert.deepEqual(rememberPush(["old"], "new", start), [{ id: "old", at: start }, { id: "new", at: start }]);
 });

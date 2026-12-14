@@ -1,4 +1,4 @@
-pub(crate) use fuyu_kernel::rename_migration::{data_dirs, NEW_IDENTIFIER};
+pub(crate) use fuyu_kernel::rename_migration::NEW_IDENTIFIER;
 
 pub(crate) fn before_start() {}
 

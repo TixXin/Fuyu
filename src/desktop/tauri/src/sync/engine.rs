@@ -15,7 +15,7 @@ use fuyu_kernel::{
     },
 };
 
-use crate::user_error::UserError;
+use crate::{plugin_kernel::secrets::SystemVault, user_error::UserError};
 
 use super::{
     categories::{
@@ -52,10 +52,11 @@ impl SyncPlatform for ShellSyncPlatform {
     ) -> Vec<Box<dyn Category>> {
         let state_dir = home.join(super::base::DIR_NAME);
         let groups = &config.optional_groups;
+        let app = self.app.clone();
         vec![
-            Box::new(Todos::new(device_id)),
-            Box::new(Snippets::new(device_id)),
-            Box::new(Links::new(self.app.clone(), device_id)),
+            Box::new(Todos::new(Box::new(crate::todos::service_for_sync), device_id)),
+            Box::new(Snippets::new(Box::new(crate::clipboard_history::history_for_sync), device_id)),
+            Box::new(Links::new(Box::new(move || crate::clipboard_history::links_for_sync(&app)), device_id)),
             Box::new(settings::Settings::new(
                 self.app.clone(),
                 settings::Part::Settings,
@@ -68,8 +69,8 @@ impl SyncPlatform for ShellSyncPlatform {
                 device_id,
                 groups,
             )),
-            Box::new(ClipFavorites::new(device_id)),
-            Box::new(PluginSecrets::new(data_home, &state_dir)),
+            Box::new(ClipFavorites::new(Box::new(crate::clipboard_history::history_for_sync), device_id)),
+            Box::new(PluginSecrets::new(data_home, &state_dir, Box::new(SystemVault))),
         ]
     }
 

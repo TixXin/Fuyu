@@ -147,3 +147,10 @@ test("every mapped working verb key exists in both zh and en locales", () => {
   }
   assert.equal(workingVerbKey(null), null);
 });
+
+test("L-45: working elapsed copy clearly refers to the current turn in both zh and en", () => {
+  assert.match(zh.workingElapsed, /这一轮/);
+  assert.match(zh.workingElapsed, /\{time\}/);
+  assert.match(en.workingElapsed, /this turn/i);
+  assert.match(en.workingElapsed, /\{time\}/);
+});

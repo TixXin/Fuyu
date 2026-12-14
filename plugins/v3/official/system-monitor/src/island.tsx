@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useSyncExternalStore } from "react";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
+import { bindMonitorPresence } from "./presence.ts";
 import { PAGE_TITLE } from "./text.ts";
 import { CollapsedBar } from "./ui/CollapsedBar.tsx";
 import { MonitorPage } from "./ui/MonitorPage.tsx";
@@ -29,6 +30,7 @@ function MonitorIcon({ size = 16, strokeWidth = 2 }: { size?: number | string; s
 
 export default function apply(ctx: Context) {
   bindLocale(ctx);
+  bindMonitorPresence(ctx);
 
   function Page() {
     useSyncExternalStore(onLocaleChange, currentLocale);

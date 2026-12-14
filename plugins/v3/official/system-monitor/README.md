@@ -48,10 +48,11 @@ CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28�
 
 ## 开销
 
-- 监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上运行 `vm_stat`、`netstat`、`ioreg` 各一次。
+- 岛或侧边翼开着、监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上运行 `vm_stat`、`netstat`、`ioreg` 各一次。
+- 岛、侧边翼等窗口全关时停止采样，15 秒后退掉 Windows 上的 PowerShell 助手（Mac 上什么都不再运行）；勾了后台记录网速和 GPU 时照旧记录。重新打开时立刻出 CPU 和内存。
 - 只在收起条看 CPU 和内存：Windows 上不运行任何程序，Mac 上每次只运行一次 `vm_stat`。
 - 监控页开着时每秒读一次；程序列表 3 秒、GPU 2 秒、电池 10 秒。
-- Windows 上监控页开着、收起条勾了 CPU 温度或网速、勾了显存但不是 NVIDIA 显卡、或开了后台记录曲线时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，停用插件时立刻结束。
+- Windows 上监控页开着、收起条显示着 CPU 温度或网速、显存但不是 NVIDIA 显卡、或开了后台记录曲线时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，窗口全关时 15 秒后退出，停用插件时立刻结束。
 
 ## 用到的系统程序
 
@@ -122,10 +123,11 @@ CPU temperature: on many desktops the motherboard thermal zone is a fixed placeh
 
 ### Cost
 
-- With the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `vm_stat`, `netstat` and `ioreg` each time.
+- With the island or a side wing open, the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `vm_stat`, `netstat` and `ioreg` each time.
+- With every window closed, sampling stops and the Windows PowerShell helper exits 15 seconds later (on Mac, nothing runs); recording continues if network and GPU background recording is on. Reopening shows CPU and memory right away.
 - CPU and memory on the collapsed bar only: no programs run on Windows; on Mac, one `vm_stat` per refresh.
 - With the page open: every second; programs every 3 seconds, GPU every 2, battery every 10.
-- On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature or network speed is on the collapsed bar, VRAM is on the bar without an NVIDIA card, or background charts are on; it exits 60 seconds after none of them needs it, and right away when the plugin is turned off.
+- On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature or network speed is shown on the collapsed bar, VRAM is shown without an NVIDIA card, or background charts are on; it exits 60 seconds after none of them needs it, 15 seconds after every window closes, and right away when the plugin is turned off.
 
 ### System programs it runs
 

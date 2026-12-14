@@ -14,7 +14,7 @@ import { addApproval, appendBlocks, appendMessage, createHandlers, createState, 
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
-启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>]
+启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
 场景  ${SCENARIOS.join(" | ")}
 命令  node scripts/mobile/fake-desktop.mjs ctl <命令> [参数]
   status                    看场景、连接和待批数
@@ -28,6 +28,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
+  history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
   slow <毫秒>                每个请求都拖这么久，0 关掉
   fail <方法> [错误码] | off   指定方法报错
   drop | down | up           断开后立刻恢复 / 停掉 / 恢复直连口
@@ -43,6 +44,7 @@ const { values, positionals } = parseArgs({
     announce: { type: "boolean", default: false },
     state: { type: "string", default: join(homedir(), ".fuyu-dispatch", "fake-desktop", "state.json") },
     sim: { type: "string" },
+    name: { type: "string", default: "假电脑 Fake Mac" },
     help: { type: "boolean", default: false },
   },
 });
@@ -78,7 +80,7 @@ function readStored() {
 
 const stored = readStored();
 const identity = stored.identity ? await loadIdentity(stored.identity) : await createIdentity();
-const desktop = { id: stored.desktopId ?? `fake-${toBase64Url(randomBytes(9))}`, name: "假电脑 Fake Mac" };
+const desktop = { id: stored.desktopId ?? `fake-${toBase64Url(randomBytes(9))}`, name: values.name };
 const room = stored.room ?? `room-${toBase64Url(randomBytes(12))}`;
 let devices = stored.devices ?? [];
 
@@ -204,6 +206,10 @@ const commands = {
   append: (sessionId, ...words) => {
     events.appended(sessionId, appendMessage(state, sessionId, words.join(" ")));
     return "ok";
+  },
+  history: (mode = "on") => {
+    state.history = mode !== "off";
+    return state.history ? "能翻更早的" : "只给最近 200 条（断开重连后生效）";
   },
   slow: (ms) => {
     state.slowMs = Number(ms) || 0;

@@ -15,13 +15,15 @@ internal data class PushEnvelope(val version: Int, val desktopId: String, val no
   }
 }
 
+internal data class PushSeen(val id: String, val at: Long)
+
 internal enum class PushVerdict { FRESH, STALE, REPLAY }
 
 internal object PushCipher {
   private const val VERSION = 1
   private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
   private const val MAX_SKEW_MS = 10L * 60 * 1000
-  private const val SEEN_LIMIT = 64
+  private const val SEEN_LIMIT = 512
 
   fun bytes(base64Url: String): ByteArray = Base64.decode(base64Url, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
@@ -37,11 +39,13 @@ internal object PushCipher {
     payload
   }.getOrNull()
 
-  fun judge(payload: JSONObject, now: Long, seen: List<String>): PushVerdict {
+  fun judge(payload: JSONObject, now: Long, seen: List<PushSeen>): PushVerdict {
     val ts = payload.getLong("ts")
     if (now - ts > MAX_AGE_MS || ts - now > MAX_SKEW_MS) return PushVerdict.STALE
-    return if (seen.contains(payload.getString("id"))) PushVerdict.REPLAY else PushVerdict.FRESH
+    val id = payload.getString("id")
+    return if (seen.any { it.id == id && now - it.at <= MAX_AGE_MS }) PushVerdict.REPLAY else PushVerdict.FRESH
   }
 
-  fun remember(seen: List<String>, id: String): List<String> = (seen.filter { it != id } + id).takeLast(SEEN_LIMIT)
+  fun remember(seen: List<PushSeen>, id: String, now: Long): List<PushSeen> =
+    (seen.filter { it.id != id && now - it.at <= MAX_AGE_MS } + PushSeen(id, now)).takeLast(SEEN_LIMIT)
 }

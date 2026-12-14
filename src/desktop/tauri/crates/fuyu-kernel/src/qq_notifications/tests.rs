@@ -1,4 +1,8 @@
-use super::{history::{NotificationBuffer, MAX_ITEMS}, is_diagnostic, notification_diagnostics, MonitorState, NotificationSnapshot, QQNotification};
+use super::{
+    history::{NotificationBuffer, MAX_ITEMS},
+    is_diagnostic, notification_diagnostics, MonitorState, NotificationSnapshot, NotificationStatus,
+    QQNotification,
+};
 
 fn notice(id: u32, body: &str) -> QQNotification {
     QQNotification {
@@ -6,6 +10,7 @@ fn notice(id: u32, body: &str) -> QQNotification {
         title: "QQ".into(),
         body: body.into(),
         created_at: id as i64,
+        unread: None,
     }
 }
 
@@ -17,6 +22,7 @@ fn diagnostic_reports_never_include_chat_content() {
             title: "private-sender".into(),
             body: "private-message".into(),
             created_at: 123,
+            unread: None,
         }],
         ..Default::default()
     };
@@ -27,12 +33,46 @@ fn diagnostic_reports_never_include_chat_content() {
 }
 
 #[test]
+fn notification_serialization_and_diagnostic_keys_stay_aligned_across_platforms() {
+    let toast = notice(1, "hello");
+    let toast_json = serde_json::to_value(&toast).unwrap();
+    assert!(toast_json.get("unread").is_none());
+
+    let badge = QQNotification {
+        id: "qq-badge-5".into(),
+        title: "QQ".into(),
+        body: String::new(),
+        created_at: 5,
+        unread: Some(3),
+    };
+    let badge_json = serde_json::to_value(&badge).unwrap();
+    assert_eq!(badge_json["unread"], 3);
+
+    let snapshot = NotificationSnapshot {
+        revision: 1,
+        enabled: true,
+        status: NotificationStatus::Listening,
+        items: vec![badge],
+        error: None,
+    };
+    let report = notification_diagnostics(&snapshot);
+    let keys = report.as_object().unwrap();
+    assert_eq!(keys.len(), 4);
+    assert_eq!(report["enabled"], true);
+    assert_eq!(report["status"], "listening");
+    assert!(report["error"].is_null());
+    assert_eq!(report["itemCount"], 1);
+    assert!(report.get("items").is_none());
+}
+
+#[test]
 fn bringing_qq_forward_forgets_only_what_arrived_before_it() {
     let item = |id: &str, created_at| QQNotification {
         id: id.into(),
         title: "QQ".into(),
         body: String::new(),
         created_at,
+        unread: None,
     };
     let mut state = MonitorState::default();
     state.snapshot.enabled = true;

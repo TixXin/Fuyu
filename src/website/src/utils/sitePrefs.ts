@@ -10,6 +10,10 @@ export function detectInitialLang(): Lang {
   const queryLang = params.get("lang");
   if (queryLang === "en" || queryLang === "zh") return queryLang;
 
+  const pathname = window.location.pathname.toLowerCase();
+  if (pathname === "/en/privacy" || pathname.startsWith("/en/privacy/")) return "en";
+  if (pathname === "/zh/privacy" || pathname.startsWith("/zh/privacy/")) return "zh";
+
   try {
     const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === "zh" || saved === "en") return saved;
@@ -24,6 +28,19 @@ export function detectInitialLang(): Lang {
   if (zhIdx !== -1 && (enIdx === -1 || zhIdx <= enIdx)) return "zh";
   if (enIdx !== -1) return "en";
   return "zh";
+}
+
+export function isPrivacyPath(): boolean {
+  if (typeof window === "undefined") return false;
+  return /^\/(?:(?:zh|en)\/)?privacy\/?$/i.test(window.location.pathname);
+}
+
+export function syncPrivacyMeta(lang: Lang, title: string, description: string): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.title = title;
+  const metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc) metaDesc.setAttribute("content", description);
 }
 
 export function persistLang(lang: Lang): void {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { sizeTargets } from "../check/check-file-size.mjs";
+import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } from "../check/rust-roots.mjs";
 import { HEAVY_ENV } from "../heavy/queue.mjs";
 import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
@@ -107,15 +108,17 @@ function rustSources(dir) {
   });
 }
 
-export function rustReaders(root, files = rustSources(path.join(root, "src", "desktop", "tauri", "src")), read = (file) => readFileSync(file, "utf8"), stat = (file) => (existsSync(file) ? statSync(file) : null)) {
+export function rustReaders(root, files = rustSourceRoots(root).flatMap((dir) => rustSources(path.join(root, dir))), read = (file) => readFileSync(file, "utf8"), stat = (file) => (existsSync(file) ? statSync(file) : null)) {
   const readers = [];
   for (const file of files) {
     const source = rel(root, file);
-    const module = source.slice("src/desktop/tauri/src/".length).split("/")[0].replace(/\.rs$/, "");
+    const owner = sourceOwner(source);
+    if (!owner) continue;
+    const module = moduleOf(owner.inside);
     for (const [, literal] of read(file).matchAll(RUST_PATH)) {
-      for (const candidate of [path.resolve(path.dirname(file), literal), path.resolve(root, "src", "desktop", "tauri", literal)]) {
+      for (const candidate of [path.resolve(path.dirname(file), literal), path.resolve(root, owner.crate === "." ? TAURI_DIR : `${TAURI_DIR}/${owner.crate}`, literal)]) {
         const target = rel(root, candidate);
-        if (target.startsWith("..") || target.startsWith("src/desktop/tauri/")) continue;
+        if (target.startsWith("..") || target.startsWith(`${TAURI_DIR}/`) || `${TAURI_DIR}/`.startsWith(`${target}/`)) continue;
         const info = stat(candidate);
         if (!info) continue;
         const dir = info.isDirectory();
@@ -126,6 +129,8 @@ export function rustReaders(root, files = rustSources(path.join(root, "src", "de
   return readers;
 }
 
+const INTEGRATION_FILE = /^src\/desktop\/tauri\/crates\/[^/]+\/tests\/[^/]+\.rs$/;
+
 export function rustFilters(changed, readers = []) {
   const modules = new Set();
   for (const file of changed) {
@@ -135,16 +140,39 @@ export function rustFilters(changed, readers = []) {
       modules.add(`${reader.module}::`);
     }
   }
-  const rust = changed.filter((file) => file.startsWith("src/desktop/tauri/"));
+  const rust = changed.filter((file) => file.startsWith(`${TAURI_DIR}/`));
   if (!rust.length) return modules.size ? [...modules].sort() : null;
-  if (rust.some((file) => !/^src\/desktop\/tauri\/src\/.+\.rs$/.test(file))) return [];
   for (const file of rust) {
-    const [first] = file.slice("src/desktop/tauri/src/".length).split("/");
-    const name = first.replace(/\.rs$/, "");
+    const owner = sourceOwner(file);
+    if (INTEGRATION_FILE.test(file) || !owner || !file.endsWith(".rs")) return [];
+    const name = moduleOf(owner.inside);
     if (name === "lib" || name === "main") return [];
     modules.add(`${name}::`);
   }
   return [...modules].sort();
+}
+
+export function rustIntegrationTests(changed, filters, root, read = (file) => readFileSync(file, "utf8"), list = (dir) => (existsSync(dir) ? readdirSync(dir) : [])) {
+  if (filters === null) return [];
+  const picked = new Set();
+  for (const member of workspaceMembers(root)) {
+    const dir = `${TAURI_DIR}/${member}`;
+    const names = list(path.join(root, dir, "tests")).filter((name) => name.endsWith(".rs"));
+    if (!names.length) continue;
+    const mine = changed.filter((file) => file.startsWith(`${dir}/`) && !file.startsWith(`${dir}/tests/`));
+    const nested = changed.some((file) => file.startsWith(`${dir}/tests/`) && file.slice(dir.length + 7).includes("/"));
+    const wholeCrate = nested || mine.some((file) => {
+      const owner = sourceOwner(file);
+      return !owner || !file.endsWith(".rs") || ["lib", "main"].includes(moduleOf(owner.inside));
+    });
+    const modules = mine.flatMap((file) => (sourceOwner(file) ? [moduleOf(sourceOwner(file).inside)] : []));
+    for (const name of names) {
+      const file = `${dir}/tests/${name}`;
+      const mentions = () => modules.some((module) => new RegExp(`\\b${module}\\b`).test(read(path.join(root, file))));
+      if (changed.includes(file) || wholeCrate || mentions()) picked.add(name.replace(/\.rs$/, ""));
+    }
+  }
+  return [...picked].sort();
 }
 
 export function select({ changed, pages, unitTests, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, readers = [], workspace = workspacePackages(root, read, exists) }) {
@@ -236,19 +264,19 @@ export function tscProjects(changed, regressionReached = false) {
   return projects;
 }
 
-export function buildPlan({ changed, linted, tests, pages, rust, importPages = [] }) {
-  return { size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null };
+export function buildPlan({ changed, linted, tests, pages, rust, importPages = [], rustTests = [] }) {
+  return { rustTests, size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null };
 }
 
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
 export const encodePlan = (plan) => deflateRawSync(JSON.stringify(plan)).toString("base64url");
 export const decodePlan = (text) => JSON.parse(inflateRawSync(Buffer.from(text, "base64url")).toString("utf8"));
-export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.size?.length && !plan.tsc?.length && !plan.clippy;
+export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.tsc?.length && !plan.clippy;
 
 export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
 
-function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false }) {
+function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [] }) {
   let code = 0;
   if (size.length) code ||= spawnSync(process.execPath, ["scripts/check/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   for (const [dir, files] of lint) {
@@ -264,6 +292,7 @@ function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false
   if (tests.length) code ||= spawnSync(process.execPath, ["--test", "--test-timeout=120000", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  if (rustTests.length) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", ...rustTests.flatMap((name) => ["--test", name])], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   if (clippy) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", ...CLIPPY_ARGS], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   return code;
 }
@@ -305,7 +334,9 @@ function main(args, env = process.env) {
   for (const test of tests) console.log(`  测  ${test}`);
   const linted = lintable(changed);
   if (linted.length) console.log(`[test:changed] ESLint 查改动的 ${linted.length} 个脚本文件`);
-  const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages });
+  const rustTests = rustIntegrationTests(changed, rust, ROOT);
+  if (rustTests.length) console.log(`[test:changed] Rust 集成测试 ${rustTests.join(" ")}`);
+  const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages, rustTests });
   if (plan.size.length) console.log(`[test:changed] 行数上限查改动的 ${plan.size.length} 个文件`);
   for (const project of plan.tsc) console.log(`[test:changed] 类型检查 tsc -p ${project}`);
   if (plan.clippy) console.log(`[test:changed] Rust 另跑 ${CLIPPY_ARGS.join(" ")}`);

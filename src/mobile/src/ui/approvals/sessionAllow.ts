@@ -1,5 +1,6 @@
 import type { Lang } from "../../i18n/format.ts";
 import type { TextKey } from "../../i18n/zh.ts";
+import { visible } from "./visibleText.ts";
 
 export type ApprovalDecisionChoice = "allow" | "deny" | "allowSession";
 
@@ -51,17 +52,19 @@ export function readSessionAllow(raw: unknown): SessionAllow | null {
 }
 
 export function sessionAllowScope(allow: SessionAllow, lang: Lang): string {
-  return lang === "zh" ? allow.summary["zh-CN"] : allow.summary.en;
+  return visible(lang === "zh" ? allow.summary["zh-CN"] : allow.summary.en).text;
 }
 
 export function buildSessionAllowConfirm(
-  params: { allow: SessionAllow; lang: Lang; sessionTitle: string; computerName: string },
+  params: { allow: SessionAllow; lang: Lang; sessionTitle: string; computerName: string; remoteHost?: string },
   t: (key: TextKey, values?: Record<string, string | number>) => string,
 ): { title: string; body: string; ok: string; cancel: string } {
   const scope = sessionAllowScope(params.allow, params.lang);
   const session = params.sessionTitle.trim() || t("sessionsUntitled");
-  const computer = params.computerName.trim() || t("settingsComputer");
-  const rule = params.allow.rule;
+  const desktop = params.computerName.trim() || t("settingsComputer");
+  const host = visible(params.remoteHost?.trim() ?? "").text;
+  const computer = host ? t("approvalSessionRemote", { host, computer: desktop }) : desktop;
+  const rule = params.allow.rule ? visible(params.allow.rule).text : undefined;
   const body =
     rule && !scope.includes(rule)
       ? t("approvalSessionAskBodyWithRule", { scope, rule, session, computer })

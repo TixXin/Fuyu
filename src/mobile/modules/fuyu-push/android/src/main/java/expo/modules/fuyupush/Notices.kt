@@ -36,14 +36,15 @@ internal object Notices {
     val store = PushStore(context)
     val found = envelope?.let { store.keyFor(it.desktopId) }
     val payload = if (envelope != null && found != null) PushCipher.open(envelope, found.first, found.second) else null
-    val seen = store.seen
-    val verdict = payload?.let { PushCipher.judge(it, System.currentTimeMillis(), seen) }
+    val now = System.currentTimeMillis()
+    val seen = store.seen(now)
+    val verdict = payload?.let { PushCipher.judge(it, now, seen) }
     if (verdict == PushVerdict.REPLAY) return
     val manager = NotificationManagerCompat.from(context)
     if (payload != null && payload.getString("kind") == "closed") {
       val closes = payload.optString("closes")
       if (closes.isNotEmpty()) manager.cancel(closes, 0)
-      store.seen = PushCipher.remember(seen, payload.getString("id"))
+      store.saveSeen(PushCipher.remember(seen, payload.getString("id"), now))
       return
     }
     if (!manager.areNotificationsEnabled()) return
@@ -52,7 +53,7 @@ internal object Notices {
       manager.notify("fuyu.sealed", 0, fallback.setContentIntent(open(context, null, null)).build())
       return
     }
-    store.seen = PushCipher.remember(seen, payload.getString("id"))
+    store.saveSeen(PushCipher.remember(seen, payload.getString("id"), now))
     val channel = if (payload.getString("kind") == "done") ACTIVITY else APPROVAL
     val notice = builder(context, channel, payload.getString("title"), payload.getString("body"))
       .setContentIntent(open(context, envelope.desktopId, payload.optJSONObject("open")))

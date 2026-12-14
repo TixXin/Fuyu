@@ -170,9 +170,10 @@ impl SessionCache {
     }
 
     fn prune(&mut self, saved_dir: &Path, seen_hooks: &HashSet<PathBuf>, now: i64) {
-        prune_map(&mut self.hooks, now, |path| path.parent() != Some(saved_dir) || seen_hooks.contains(path));
-        prune_map(&mut self.annotations, now, |_| true);
-        prune_map(&mut self.transcripts, now, |_| true);
+        let hook_limit = MAX_CACHED_FILES + seen_hooks.len();
+        prune_map(&mut self.hooks, now, hook_limit, |path| path.parent() != Some(saved_dir) || seen_hooks.contains(path));
+        prune_map(&mut self.annotations, now, MAX_CACHED_FILES, |_| true);
+        prune_map(&mut self.transcripts, now, MAX_CACHED_FILES, |_| true);
     }
 }
 
@@ -193,7 +194,7 @@ fn load_cached<T: Clone>(
     Some(value)
 }
 
-fn prune_map<T>(map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>, now: i64, keep: impl Fn(&Path) -> bool) {
+fn prune_map<T>(map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>, now: i64, limit: usize, keep: impl Fn(&Path) -> bool) {
     let Some(entries) = map else {
         return;
     };
@@ -203,10 +204,10 @@ fn prune_map<T>(map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>, now: i64, ke
         }
     }
     entries.retain(|path, cached| keep(path) && now.saturating_sub(cached.last_seen_ms) <= SESSION_CACHE_TTL_MS);
-    if entries.len() > MAX_CACHED_FILES {
+    if entries.len() > limit {
         let mut order: Vec<(PathBuf, i64)> = entries.iter().map(|(path, cached)| (path.clone(), cached.last_seen_ms)).collect();
         order.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
-        for (path, _) in order.into_iter().take(entries.len() - MAX_CACHED_FILES) {
+        for (path, _) in order.into_iter().take(entries.len() - limit) {
             entries.remove(&path);
         }
     }

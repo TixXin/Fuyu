@@ -1,10 +1,11 @@
 use std::{
     path::PathBuf,
+    process::{Child, Command},
     sync::{mpsc, Arc, Mutex},
     time::{Duration, Instant},
 };
 
-use plugin_base::{find_node, supervisor::NoContainment, Event, HostSpec, HostState, NodeSearch, NodeVersion, Serve, Supervisor, Timing};
+use plugin_base::{find_node, overloaded, Containment, Event, HostSpec, HostState, NodeSearch, NodeVersion, Serve, Supervisor, Timing};
 use serde_json::{json, Value};
 
 fn node() -> PathBuf {
@@ -33,6 +34,42 @@ fn fast() -> Timing {
         max_backoff: Duration::from_millis(400),
         healthy_after: Duration::from_secs(60),
         stop_grace: Duration::from_secs(2),
+        busy_patience: Duration::from_secs(20),
+        stall_backoff: Duration::from_millis(100),
+        max_stall_backoff: Duration::from_millis(400),
+        stalls_forgotten_after: Duration::from_secs(600),
+    }
+}
+
+struct Machine {
+    slowdown: f64,
+    cpu_per_second: Option<f64>,
+    since: Instant,
+}
+
+impl Machine {
+    fn calm() -> Self {
+        Self { slowdown: 1.0, cpu_per_second: Some(0.0), since: Instant::now() }
+    }
+
+    fn busy(cpu_per_second: f64) -> Self {
+        Self { slowdown: 10_000.0, cpu_per_second: Some(cpu_per_second), since: Instant::now() }
+    }
+}
+
+impl Containment for Machine {
+    fn prepare(&self, _command: &mut Command) {}
+
+    fn adopt(&self, _child: &Child) -> Result<Box<dyn Send>, String> {
+        Ok(Box::new(()))
+    }
+
+    fn cpu_time(&self, _process_id: u32) -> Option<Duration> {
+        self.cpu_per_second.map(|rate| self.since.elapsed().mul_f64(rate))
+    }
+
+    fn slowdown(&self) -> f64 {
+        self.slowdown
     }
 }
 
@@ -47,11 +84,15 @@ fn start(mode: &str, timing: Timing) -> Watched {
 }
 
 fn start_serving(spec: HostSpec, timing: Timing, serve: Option<Serve>) -> Watched {
+    start_on(Machine::calm(), spec, timing, serve)
+}
+
+fn start_on(machine: Machine, spec: HostSpec, timing: Timing, serve: Option<Serve>) -> Watched {
     let (tx, states) = mpsc::channel();
     let stderr = Arc::new(Mutex::new(Vec::new()));
     let lines = stderr.clone();
     let tx = Mutex::new(tx);
-    let supervisor = Supervisor::start_serving(move |_| spec.clone(), Arc::new(NoContainment), timing, serve.map(Arc::new), move |event| match event {
+    let supervisor = Supervisor::start_serving(move |_| spec.clone(), Arc::new(machine), timing, serve.map(Arc::new), move |event| match event {
         Event::State(state) => {
             let _ = tx.lock().unwrap().send(state);
         }
@@ -129,6 +170,74 @@ fn a_host_that_stops_answering_heartbeats_is_replaced() {
     assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("heartbeat")), "{down:?}");
     let second = ready_pid(&wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20)));
     assert_ne!(first, second);
+    watched.supervisor.stop();
+}
+
+fn downs(states: &mpsc::Receiver<HostState>, within: Duration) -> Vec<String> {
+    let deadline = Instant::now() + within;
+    let mut reasons = Vec::new();
+    while let Ok(state) = states.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        if let HostState::Down { reason, .. } = state {
+            reasons.push(reason);
+        }
+    }
+    reasons
+}
+
+#[test]
+fn a_host_that_answers_late_is_slow_not_stuck() {
+    let watched = start("ok", Timing { ping_timeout: Duration::from_millis(200), ping_misses: 10, ..fast() });
+    wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20));
+    watched.supervisor.call("answer-late", json!({ "ms": 450 }), Duration::from_secs(5)).unwrap();
+    assert_eq!(downs(&watched.states, Duration::from_secs(5)), Vec::<String>::new());
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_silent_host_on_a_busy_machine_gets_more_time_and_the_reason_says_so() {
+    let timing = Timing { ping_timeout: Duration::from_millis(200), busy_patience: Duration::from_secs(4), ..fast() };
+    let watched = start_on(Machine::busy(0.01), spec("ok"), timing, None);
+    wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20));
+    let silent = Instant::now();
+    let _ = watched.supervisor.call("hang", Value::Null, Duration::from_millis(200));
+    let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(20));
+    assert!(silent.elapsed() >= Duration::from_secs(3), "given up on after {:?}", silent.elapsed());
+    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("heartbeat") && overloaded(reason)), "{down:?}");
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_host_that_spins_on_a_busy_machine_is_caught_by_the_cpu_it_used() {
+    let timing = Timing { ping_timeout: Duration::from_millis(200), ..fast() };
+    let watched = start_on(Machine::busy(0.5), spec("ok"), timing, None);
+    wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20));
+    let _ = watched.supervisor.call("hang", Value::Null, Duration::from_millis(200));
+    let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(40));
+    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("heartbeat") && !overloaded(reason)), "{down:?}");
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_slow_start_on_a_busy_machine_is_waited_for() {
+    let watched = start_on(Machine::busy(0.01), spec("late-ready"), Timing { ready_within: Duration::from_millis(500), ..fast() }, None);
+    let first = wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. } | HostState::Down { .. }), Duration::from_secs(20));
+    assert!(matches!(first, HostState::Ready { generation: 1, .. }), "{first:?}");
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_host_that_stalls_again_and_again_waits_longer_even_after_healthy_runs() {
+    let timing = Timing { ping_timeout: Duration::from_millis(100), healthy_after: Duration::ZERO, ..fast() };
+    let watched = start("ok", timing);
+    let mut waits = Vec::new();
+    for _ in 0..4 {
+        wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20));
+        let _ = watched.supervisor.call("hang", Value::Null, Duration::from_millis(100));
+        if let HostState::Down { retry_in, .. } = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(20)) {
+            waits.push(retry_in.as_millis());
+        }
+    }
+    assert_eq!(waits, [0, 100, 200, 400]);
     watched.supervisor.stop();
 }
 
@@ -220,7 +329,7 @@ fn each_start_asks_for_its_own_spec_so_a_failing_host_can_come_back_differently(
             seen.lock().unwrap().push(generation);
             spec(if generation < 3 { "exit-at-once" } else { "ok" })
         },
-        Arc::new(NoContainment),
+        Arc::new(Machine::calm()),
         fast(),
         move |event| {
             if let Event::State(state) = event {
@@ -309,7 +418,7 @@ fn stderr_written_right_before_exit_is_delivered_before_down_state() {
     let spec = spec("ok");
     let supervisor = Supervisor::start_serving(
         move |_| spec.clone(),
-        Arc::new(NoContainment),
+        Arc::new(Machine::calm()),
         fast(),
         None,
         move |event| match event {

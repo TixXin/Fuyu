@@ -7,9 +7,9 @@ import { Icon } from "../Icon.tsx";
 
 type Props = { job: Job; palette: Palette; onCancel: () => void; onShare: () => void; onPreview: () => void; onSave?: () => void };
 
-function Action({ label, palette, onPress }: { label: string; palette: Palette; onPress: () => void }) {
+function Action({ label, a11yLabel, palette, onPress }: { label: string; a11yLabel: string; palette: Palette; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: pressed ? palette.fill : palette.group }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: pressed ? palette.fill : palette.group }]}>
       <Text numberOfLines={1} style={[styles.actionText, { color: palette.text }]}>
         {label}
       </Text>
@@ -42,7 +42,7 @@ export function TransferRow({ job, palette, onCancel, onShare, onPreview, onSave
         </Text>
         <Text style={[styles.size, { color: palette.subtle }]}>{sizeText(job.total, lang)}</Text>
         {live ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t("filesCancel")} hitSlop={8} onPress={onCancel}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${t("filesCancel")} ${job.name}`} onPress={onCancel} style={styles.cancelBtn}>
             <Icon name="close" size={18} color={palette.textMuted} />
           </Pressable>
         ) : null}
@@ -57,9 +57,9 @@ export function TransferRow({ job, palette, onCancel, onShare, onPreview, onSave
       </Text>
       {job.kind === "fetch" && job.state === "done" && job.result ? (
         <View style={styles.actions}>
-          <Action label={t("filesShare")} palette={palette} onPress={onShare} />
-          <Action label={t("filesPreview")} palette={palette} onPress={onPreview} />
-          {onSave ? <Action label={t("filesSaveTo")} palette={palette} onPress={onSave} /> : null}
+          <Action label={t("filesShare")} a11yLabel={`${t("filesShare")} ${job.name}`} palette={palette} onPress={onShare} />
+          <Action label={t("filesPreview")} a11yLabel={`${t("filesPreview")} ${job.name}`} palette={palette} onPress={onPreview} />
+          {onSave ? <Action label={t("filesSaveTo")} a11yLabel={`${t("filesSaveTo")} ${job.name}`} palette={palette} onPress={onSave} /> : null}
         </View>
       ) : null}
     </View>
@@ -75,6 +75,7 @@ const styles = StyleSheet.create({
   bar: { height: 4, borderRadius: 2 },
   status: { fontSize: 13 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  action: { height: 32, paddingHorizontal: 14, borderRadius: 16, alignItems: "center", justifyContent: "center", maxWidth: "100%" },
+  action: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, alignItems: "center", justifyContent: "center", maxWidth: "100%" },
   actionText: { fontSize: 13, fontWeight: "600" },
+  cancelBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 },
 });

@@ -3,6 +3,7 @@ import { SegmentedControl, Select, Switch } from "fuyu-plugin/ui";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { SNOOZE_CHOICES, SORT_CHOICES, type ExternalStorageConfig, type SortBy } from "./config.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
+import { bindStoragePresence } from "./presence.ts";
 import { textFor } from "./text.ts";
 import { useStorage } from "./useStorage.ts";
 import "./settings.css";
@@ -28,6 +29,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 export default function apply(ctx: Context) {
   bindLocale(ctx);
+  bindStoragePresence(ctx);
 
   function ExternalStorageSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);

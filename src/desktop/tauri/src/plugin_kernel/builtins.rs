@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter};
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::builtins::{
     catalog, config, configure, is_enabled, list, parse_catalog, read_config, read_disabled, register, rewrite,
-    run_all, switch, write_config, write_switch, Action, Background, BackgroundStatus, Builtin, BuiltinPlugin, Kind,
-    Reconfigure, Step, Table, CHANGED_EVENT, DIR, FILE,
+    switch, write_config, write_switch, Action, Background, Builtin, BuiltinPlugin, Kind, Step, CHANGED_EVENT, DIR,
+    FILE,
 };
 
 use crate::user_error::UserError;

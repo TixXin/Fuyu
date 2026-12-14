@@ -24,8 +24,9 @@ fn decide_for_host(
     id: u64,
     decision: String,
     message: Option<String>,
+    session_allow_id: Option<String>,
 ) -> Result<HostApprovalDecideResult, ServeError> {
-    host_decide(&plugin_id, &display_name, id, &decision, message).map_err(to_serve_error)
+    host_decide(&plugin_id, &display_name, id, &decision, message, session_allow_id).map_err(to_serve_error)
 }
 
 #[host_service("approvals.watch")]

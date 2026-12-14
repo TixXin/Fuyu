@@ -1,6 +1,6 @@
 pub(crate) mod accounts;
 pub(crate) mod action_link;
-pub(crate) mod activities;
+mod activities;
 mod bisect;
 mod capture_service;
 mod computer_control;
@@ -12,11 +12,9 @@ mod builtins_file;
 mod containment;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
-pub(crate) mod host_log;
 pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
-pub(crate) mod mcp_tools;
 mod methods;
 pub(crate) mod mobile_surface;
 pub(crate) mod mobile_surface_grants;
@@ -34,7 +32,6 @@ mod plugin_windows_driver;
 pub(crate) mod pointer_grants;
 pub(crate) mod pointer_monitor;
 pub(crate) mod protocol;
-pub(crate) mod isolated;
 pub(crate) mod restricted;
 mod safe_mode;
 pub(crate) mod secrets;
@@ -48,7 +45,6 @@ mod system_context;
 mod tray_cards;
 mod v2_builtins;
 pub(crate) mod v2_migration;
-mod v2_third_party;
 pub(crate) mod view_ir;
 mod windows_manage;
 pub(crate) mod windows_manage_layout;
@@ -56,35 +52,28 @@ pub(crate) mod worker;
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Condvar, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
+use fuyu_kernel::plugin_kernel::{
+    host_log, isolated_pool,
+    main_host::{self, PoolLaunch},
+    restricted::{HostFiles, Launch, CONFIG},
+    restricted_pool,
+};
+pub(crate) use fuyu_kernel::plugin_kernel::main_host::ready_host;
+use main_host::{current_locale, describe, ready_generation, supervisor, wait_for_supervisor};
 use plugin_base::{node_for_host, official_download, ChosenNode, Event, HostSpec, HostState, NodeSearch, NodeSource, Progress, Supervisor, Timing, MINIMUM_NODE};
 use serde::Serialize;
 use tauri::AppHandle;
 
 const SWITCH: &str = "FUYU_PLUGINS_V3";
-const CONFIG: &str = "plugins.yml";
 const RELEASE_ORIGINS: [&str; 3] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
-static SUPERVISOR: OnceLock<(Mutex<Option<Arc<Supervisor>>>, Condvar)> = OnceLock::new();
 static PLUGINS_DIR: OnceLock<PathBuf> = OnceLock::new();
 static TRACKER: OnceLock<Mutex<safe_mode::Tracker>> = OnceLock::new();
-static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn current_locale() -> String {
-    crate::kernel::locale().code().to_owned()
-}
-
-fn supervisor_gate() -> &'static (Mutex<Option<Arc<Supervisor>>>, Condvar) {
-    SUPERVISOR.get_or_init(|| (Mutex::new(None), Condvar::new()))
-}
-
-fn supervisor_slot() -> Option<&'static Mutex<Option<Arc<Supervisor>>>> {
-    SUPERVISOR.get().map(|(mutex, _)| mutex)
-}
 
 fn on_by_default(_development: bool, _version: &str) -> bool {
     true
@@ -112,13 +101,6 @@ fn builtins_dir() -> PathBuf {
 
 const BUNDLED_HOST: &str = "plugins-v3/host/main.mjs";
 const BUNDLED_BUILTINS: &str = "plugins-v3/builtins";
-
-#[derive(Debug, Clone, PartialEq)]
-struct HostFiles {
-    script: PathBuf,
-    builtins: PathBuf,
-    bundled: bool,
-}
 
 fn host_files(resources: Option<&std::path::Path>, development: bool) -> HostFiles {
     match resources.filter(|_| !development) {
@@ -255,15 +237,6 @@ fn plugins_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn describe(state: &HostState) -> String {
-    match state {
-        HostState::Starting { generation } => format!("starting (#{generation})"),
-        HostState::Ready { generation, pid, .. } => format!("ready (#{generation}, pid {pid})"),
-        HostState::Down { generation, reason, retry_in } => format!("down (#{generation}): {reason}; retrying in {} ms", retry_in.as_millis()),
-        HostState::Stopped => "stopped".into(),
-    }
-}
-
 fn report(event: Event) {
     match event {
         Event::State(state) => eprintln!("[plugins-v3] host {}", describe(&state)),
@@ -361,11 +334,6 @@ fn track(event: &Event) {
 const BISECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HOTKEY_TIMEOUT: Duration = Duration::from_secs(5);
 const WINDOW_EVENT_TIMEOUT: Duration = Duration::from_secs(3);
-const SLOT_WAIT: Duration = Duration::from_secs(5);
-
-fn supervisor() -> Option<Arc<Supervisor>> {
-    supervisor_slot()?.lock().ok()?.clone()
-}
 
 pub(crate) fn notify_hotkey(plugin_id: &str, command: &str, args: Option<serde_json::Value>) {
     let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) else {
@@ -398,7 +366,7 @@ pub(crate) fn emit_to_host(name: &str, data: serde_json::Value) {
 
 fn cleanup_host_resources() {
     keybindings::clear();
-    crate::local_api::activities::clear_plugin(None);
+    fuyu_kernel::local_api::activities::clear_plugin(None);
     tray_cards::clear_all();
     system_control::on_host_disconnected();
     pointer_monitor::on_host_disconnected();
@@ -407,25 +375,6 @@ fn cleanup_host_resources() {
         plugin_windows::close_all(app);
     } else {
         plugin_windows::clear();
-    }
-}
-
-fn wait_for_supervisor() -> Option<Arc<Supervisor>> {
-    let (mutex, condvar) = supervisor_gate();
-    let guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
-    let (guard, _) = condvar.wait_timeout_while(guard, SLOT_WAIT, |slot| {
-        slot.is_none() && !STOPPING.load(std::sync::atomic::Ordering::SeqCst)
-    }).unwrap_or_else(PoisonError::into_inner);
-    if STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
-        return None;
-    }
-    guard.clone()
-}
-
-fn ready_generation(supervisor: &Supervisor) -> Option<u32> {
-    match supervisor.state() {
-        HostState::Ready { generation, .. } => Some(generation),
-        _ => None,
     }
 }
 
@@ -505,8 +454,8 @@ pub(crate) fn notify_power_changed() {
                 eprintln!("[plugins-v3] could not update power policy in the plugin host: {error}");
             }
         }
-        restricted::notify_power(payload.clone());
-        isolated::notify_power(payload);
+        restricted_pool::notify_power(payload.clone());
+        isolated_pool::notify_power(payload);
     });
 }
 
@@ -542,32 +491,22 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             }
         }
     };
-    let launch = restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) };
-    restricted::configure(launch.clone());
-    isolated::configure(launch);
+    let launch = Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) };
+    main_host::configure_pools(PoolLaunch { launch, app_version: env!("CARGO_PKG_VERSION"), dev_root: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..") });
     let log_home = home.clone();
     let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), move |event| {
         protocol::observe(&event);
-        restricted::observe(&event);
-        isolated::observe(&event);
+        restricted_pool::observe(&event);
+        isolated_pool::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
             system_context::stop();
         }
-        host_log::observe(&log_home, &event);
+        host_log::observe(&log_home, env!("CARGO_PKG_VERSION"), &event);
         track(&event);
         report(event);
     })?;
-    let (mutex, condvar) = supervisor_gate();
-    let mut slot = mutex.lock().map_err(|_| "the plugin host lock is poisoned".to_string())?;
-    if STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
-        drop(slot);
-        supervisor.stop();
-        return Ok(());
-    }
-    *slot = Some(Arc::new(supervisor));
-    condvar.notify_all();
-    Ok(())
+    main_host::install(supervisor)
 }
 
 pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
@@ -593,7 +532,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     let home = crate::home_dir::fuyu_home(tauri::Manager::path(app)).map_err(|error| error.to_string())?;
     let dir = plugins_dir(app)?;
     let _ = PLUGINS_DIR.set(dir.clone());
-    let _ = supervisor_gate();
+    let _ = main_host::gate();
     let dev_url = app.config().build.dev_url.as_ref().map(ToString::to_string);
     let origins = host_origins(cfg!(debug_assertions), dev_url.as_deref());
     let files = host_files(tauri::Manager::path(app).resource_dir().ok().as_deref(), cfg!(debug_assertions));
@@ -650,7 +589,7 @@ fn connection_now(switched_on: bool, slot: Option<&Mutex<Option<Arc<Supervisor>>
 
 #[tauri::command]
 pub(crate) fn get_plugin_host_connection() -> HostConnection {
-    let connection = connection_now(switched_on(), supervisor_slot());
+    let connection = connection_now(switched_on(), main_host::slot());
     HostConnection { safe_mode: tracker().and_then(|tracker| tracker.current()), node: node_status::current(), ..connection }
 }
 
@@ -694,7 +633,7 @@ fn memory_of(pid: Option<u32>, read: impl Fn(u32) -> Option<u64>) -> Option<Host
 
 #[tauri::command]
 pub(crate) fn get_plugin_host_memory() -> Option<HostMemory> {
-    memory_of(host_pid(supervisor_slot()), crate::platform::private_memory::private_bytes)
+    memory_of(host_pid(main_host::slot()), crate::platform::private_memory::private_bytes)
 }
 
 #[tauri::command]
@@ -761,22 +700,20 @@ pub(crate) use tauri_commands;
 
 #[cfg(windows)]
 fn stop_for_session_end() {
-    if STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
+    if main_host::stopping() {
         return;
     }
-    STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
+    main_host::mark_stopping();
     let _ = std::thread::Builder::new().name("plugin-host-session-end".into()).spawn(shutdown);
 }
 
 pub(crate) fn shutdown() {
-    STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
+    main_host::mark_stopping();
     node_status::gate().stop();
-    if let Some((_, condvar)) = SUPERVISOR.get() {
-        condvar.notify_all();
-    }
-    restricted::stop();
-    isolated::stop();
-    let supervisor = supervisor_slot().and_then(|slot| slot.lock().ok()?.take());
+    main_host::wake_waiting();
+    restricted_pool::stop();
+    isolated_pool::stop();
+    let supervisor = main_host::take();
     if let Some(supervisor) = supervisor {
         supervisor.stop();
     }

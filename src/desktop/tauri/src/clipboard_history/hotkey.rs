@@ -2,7 +2,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Emitter;
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::WM_APP};
 
-use super::{default_shortcut_binding, parse_shortcut_binding, service};
+use super::{default_shortcut_binding, history, parse_shortcut_binding, service};
 use crate::win32;
 
 pub(super) const HOTKEY_EVENT: &str = "clipboard-history-shortcut";
@@ -60,7 +60,7 @@ pub(super) fn refresh_registered_hotkey(hwnd: HWND) {
         return;
     }
 
-    let snapshot = service().ok().and_then(|service| service.snapshot().ok());
+    let snapshot = history().ok().and_then(|core| core.snapshot().ok());
 
     let win_v = snapshot
         .as_ref()

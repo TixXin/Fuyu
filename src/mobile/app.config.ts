@@ -30,18 +30,25 @@ const sharedKeychain = `${ownKeychain}.shared`;
 
 const reasons = (type: string, ...codes: string[]) => ({ NSPrivacyAccessedAPIType: `NSPrivacyAccessedAPICategory${type}`, NSPrivacyAccessedAPITypeReasons: codes });
 
+const release = {
+  version: "0.1.0",
+  iosBuildNumber: 1,
+  androidVersionCode: 1,
+};
+
 const config: ExpoConfig = {
   name: "Fuyu",
   slug: "fuyu-mobile",
   scheme: "fuyu",
-  version: "0.1.0",
+  version: process.env.FUYU_MOBILE_VERSION ?? release.version,
   orientation: "portrait",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
   ios: {
     bundleIdentifier,
+    buildNumber: process.env.FUYU_IOS_BUILD_NUMBER ?? String(release.iosBuildNumber),
     appleTeamId: process.env.FUYU_APPLE_TEAM_ID,
-    supportsTablet: true,
+    supportsTablet: false,
     infoPlist: {
       ...usage.en,
       NSBonjourServices: ["_fuyu-remote._tcp"],
@@ -59,11 +66,20 @@ const config: ExpoConfig = {
         reasons("SystemBootTime", "35F9.1"),
         reasons("DiskSpace", "E174.1", "85F4.1"),
       ],
+      NSPrivacyCollectedDataTypes: [
+        {
+          NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeDeviceID",
+          NSPrivacyCollectedDataTypeLinked: false,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        },
+      ],
       NSPrivacyTracking: false,
     },
   },
   android: {
     package: bundleIdentifier,
+    versionCode: Number(process.env.FUYU_ANDROID_VERSION_CODE ?? release.androidVersionCode),
     googleServicesFile: process.env.FUYU_GOOGLE_SERVICES_FILE,
     adaptiveIcon: {
       backgroundColor: "#03101F",

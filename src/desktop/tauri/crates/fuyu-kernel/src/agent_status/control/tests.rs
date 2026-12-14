@@ -41,7 +41,21 @@ fn builds_safe_claude_and_codex_resume_args_and_rejects_bad_flags() {
     let claude = l1::build_claude_resume_args("sess-42", "fix tests\r\n", Some("HIGH"), Some("claude-opus-4-6"), None).unwrap();
     assert_eq!(
         claude,
-        vec!["--resume", "sess-42", "-p", "--model", "claude-opus-4-6", "--effort", "high", "--", "fix tests"]
+        vec![
+            "--resume",
+            "sess-42",
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "--model",
+            "claude-opus-4-6",
+            "--effort",
+            "high",
+            "--",
+            "fix tests"
+        ]
     );
     assert_eq!(l1::build_claude_resume_args("local_abc", "hi", None, None, None), Err("INVALID_SESSION"));
     assert_eq!(l1::build_claude_resume_args("sess-42", "hi", Some("ultra"), None, None), Err("INVALID_EFFORT"));
@@ -239,7 +253,19 @@ fn probe_reports_honest_l3_capabilities_for_gui_and_transcript_sessions() {
 #[test]
 fn passes_only_the_three_phone_permission_modes_to_claude() {
     let plan = l1::build_claude_resume_args("sess-42", "look first", None, None, Some("plan")).unwrap();
-    assert_eq!(plan, vec!["--resume", "sess-42", "-p", "--permission-mode", "plan", "--", "look first"]);
+    assert_eq!(plan, vec![
+            "--resume",
+            "sess-42",
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "--permission-mode",
+            "plan",
+            "--",
+            "look first"
+        ]);
     assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, None, Some("bypassPermissions")), Err("INVALID_PERMISSION_MODE"));
     assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, None, Some("--dangerously-skip-permissions")), Err("INVALID_PERMISSION_MODE"));
     assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", None, None, Some("acceptEdits")).is_ok());

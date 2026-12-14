@@ -10,7 +10,7 @@ use super::open_trace::Trace;
 use super::popup_place::{is_remote_process, is_terminal_process, place_by_pointer, popup_size, typed_text, Keys, PasteOutcome, OPENED_EVENT, POINTER_GAP, REMOTE_SETTLE_MS};
 pub(crate) use super::popup_place::WINDOW_LABEL;
 pub(super) use super::popup_place::PasteOptions;
-use super::{command_text, service, ClipboardHistoryItemKind, ClipboardHistorySettings, CopyAs, PopupPosition};
+use super::{command_text, history, service, ClipboardHistoryItemKind, ClipboardHistorySettings, CopyAs, PopupPosition};
 use crate::win32;
 
 
@@ -245,7 +245,7 @@ fn take_target() -> Option<HWND> {
 
 pub(super) fn paste(app: &AppHandle, id: &str, options: PasteOptions) -> Result<bool, String> {
     let service = service()?;
-    let snapshot = service.snapshot()?;
+    let snapshot = service.core.snapshot()?;
     let settings = &snapshot.settings;
     let item = snapshot.items.iter().find(|item| item.id == id);
     let is_image = item.is_some_and(|item| matches!(item.kind, ClipboardHistoryItemKind::Image | ClipboardHistoryItemKind::Files));
@@ -291,7 +291,7 @@ pub(super) fn paste_text(app: &AppHandle, text: &str, enter: bool) -> Result<(),
 }
 
 pub(super) fn paste_text_sent(app: &AppHandle, text: &str, enter: bool) -> Result<bool, String> {
-    let settings = service()?.snapshot()?.settings;
+    let settings = history()?.snapshot()?.settings;
     super::suspend_clipboard_capture(Duration::from_millis(800));
     super::clipboard_io::write_clipboard_text(text)?;
     if !settings.popup_pinned {

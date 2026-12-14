@@ -6,7 +6,9 @@ use serde_json::Value;
 use crate::{
     builtins::BuiltinRegistry,
     commands::{CommandContext, CommandError, CommandTable},
+    device_events::register as register_device_events_commands,
     events::EventSink,
+    home_dir::commands::register as register_home_dir_commands,
     foundation::{register_commands as register_foundation_commands, FoundationService},
     outlet::OutletRunner,
     plugin_kernel::commands::register as register_plugin_kernel_commands,
@@ -14,9 +16,12 @@ use crate::{
     settings::{Settings, SettingsHub, SettingsReader},
     settings_file::SyncedChange,
     lyrics::commands::register as register_lyrics_commands,
+    recording::commands::register as register_recording_commands,
+    media_control::commands::register as register_media_control_commands,
     reset_feed::commands::register as register_reset_feed_commands,
     system::commands::register as register_system_commands,
     translation::commands::register as register_translation_commands,
+    voice_input::commands::register as register_voice_input_commands,
     todos::{
         commands::register as register_todo_commands,
         service::{TodoConfig, TodoService},
@@ -35,6 +40,8 @@ pub trait KernelHooks: Send + Sync {
 
     fn play_completion_sound(&self) {}
 
+    fn keep_awake_changed(&self) {}
+
     fn shortcut_problem(&self) -> Option<&'static str> {
         None
     }
@@ -51,6 +58,8 @@ pub trait KernelHooks: Send + Sync {
         Ok(false)
     }
 
+    fn calendar_snapshot_updated(&self, _snapshot: &crate::calendar::snapshot::CalendarSnapshot, _sources: &[crate::calendar::sources::CalendarSource]) {}
+
     fn read_calendar_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
         Ok(None)
     }
@@ -60,6 +69,34 @@ pub trait KernelHooks: Send + Sync {
     }
 
     fn delete_calendar_secret(&self, _id: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn read_usage_secret(&self, _kind: crate::claude_usage::UsageSecret, _account: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_usage_secret(&self, _kind: crate::claude_usage::UsageSecret, _account: &str, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_usage_secret(&self, _kind: crate::claude_usage::UsageSecret, _account: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn find_command(&self, _name: &str) -> Option<PathBuf> {
+        None
+    }
+
+    fn read_mail_secret(&self, _email: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_mail_secret(&self, _email: &str, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_mail_secret(&self, _email: &str) -> Result<(), UserError> {
         Ok(())
     }
 
@@ -159,11 +196,16 @@ impl Kernel {
         let todos = Arc::new(TodoService::new(config, env.clone()));
         let mut commands = CommandTable::new();
         register_foundation_commands(&mut commands, Arc::clone(&foundation), Some(Arc::clone(&todos)))?;
+        register_device_events_commands(&mut commands)?;
         register_todo_commands(&mut commands, Arc::clone(&todos))?;
         register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
         register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;
+        register_recording_commands(&mut commands)?;
+        register_media_control_commands(&mut commands, home.clone(), Arc::clone(&env.builtins))?;
         register_reset_feed_commands(&mut commands, home.clone(), Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
         register_system_commands(&mut commands, home.clone())?;
+        register_home_dir_commands(&mut commands, home.clone())?;
+        register_voice_input_commands(&mut commands, home.clone(), Arc::clone(&env.events))?;
         register_plugin_kernel_commands(&mut commands, home, env.clone())?;
         Ok(Self {
             env,

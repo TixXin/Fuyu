@@ -66,7 +66,7 @@ fn wait_until(timeout: Duration, mut check: impl FnMut() -> bool) -> bool {
 
 #[test]
 fn usage_labels_are_the_names_the_window_already_reads() {
-    assert_eq!(label(&usage::UsageSource::Codex), "codex");
+    assert_eq!(label(&fuyu_kernel::agent_status::usage::UsageSource::Codex), "codex");
     assert_eq!(label(&crate::claude_usage::UsageErrorKind::TokenExpired), "tokenExpired");
 }
 

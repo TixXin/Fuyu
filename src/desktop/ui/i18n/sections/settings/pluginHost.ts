@@ -123,6 +123,7 @@ export type SettingsPluginHostText = {
     none: string;
     denyOnly: string;
     allowAndDeny: string;
+    allowSessionAndDeny: string;
     grant: string;
     change: string;
     revoke: string;
@@ -132,6 +133,9 @@ export type SettingsPluginHostText = {
     denyOnlyDesc: string;
     allowAndDenyTitle: string;
     allowAndDenyDesc: string;
+    allowSessionAndDenyTitle: string;
+    revokeUnsaved: string;
+    allowSessionAndDenyDesc: string;
     confirm: string;
     cancel: string;
   };
@@ -350,15 +354,19 @@ export const zhCN: SettingsPluginHostText = {
     none: "未允许",
     denyOnly: "只允许拒绝",
     allowAndDeny: "允许和拒绝",
+    allowSessionAndDeny: "允许、本会话允许和拒绝",
     grant: "允许",
     change: "改范围",
     revoke: "收回",
     modalTitle: (name) => `允许「${name}」处理 Agent 审批`,
-    riskWarning: "它替你允许，就等于你本人同意 Agent 运行命令、改文件。只在完全信任它时选「允许和拒绝」。",
+    riskWarning: "它替你允许，就等于你本人同意 Agent 运行命令、改文件。只在完全信任它时开启允许或本会话放行。",
     denyOnlyTitle: "只允许拒绝（推荐）",
     denyOnlyDesc: "它只能替你拒绝危险的请求，不能替你允许。",
     allowAndDenyTitle: "允许和拒绝",
-    allowAndDenyDesc: "它能替你允许或拒绝 Agent 的请求。",
+    allowAndDenyDesc: "它能替你单次允许或拒绝 Agent 的请求。",
+    allowSessionAndDenyTitle: "允许、本会话允许和拒绝",
+    revokeUnsaved: "已经收回，但没能保存，重启浮屿后可能恢复。请检查磁盘空间和权限后再收回一次。",
+    allowSessionAndDenyDesc: "手机上能让 Claude Code 和 Qoder CLI 在整个会话里不再问同一件事。只限少数范围明确的命令、项目文件和只读工具，会话结束后失效。",
     confirm: "确认允许",
     cancel: "取消",
   },
@@ -610,15 +618,19 @@ export const en: SettingsPluginHostText = {
     none: "Not allowed",
     denyOnly: "Deny only",
     allowAndDeny: "Allow and deny",
+    allowSessionAndDeny: "Allow, session allow and deny",
     grant: "Allow",
     change: "Change level",
     revoke: "Take back",
     modalTitle: (name) => `Allow "${name}" to handle agent approvals`,
-    riskWarning: "Risk warning: letting a plugin allow a request has the same effect as you approving the agent's commands and file changes yourself. Only choose \"Allow and deny\" for plugins you fully trust.",
+    riskWarning: "Risk warning: letting a plugin allow a request has the same effect as you approving the agent's commands and file changes yourself. Only enable single or session-wide allow for plugins you fully trust.",
     denyOnlyTitle: "Deny only (recommended)",
     denyOnlyDesc: "Only lets this plugin block or deny risky requests; attempts to allow are rejected.",
     allowAndDenyTitle: "Allow and deny",
-    allowAndDenyDesc: "Lets this plugin approve or deny agent tool and command requests on your behalf (up to 5 per 10 seconds).",
+    allowAndDenyDesc: "Lets this plugin approve or deny agent tool and command requests one at a time (up to 5 per 10 seconds).",
+    allowSessionAndDenyTitle: "Allow, allow for session and deny",
+    revokeUnsaved: "Taken back, but it could not be saved and may return after Fuyu restarts. Check disk space and permissions, then take it back again.",
+    allowSessionAndDenyDesc: "Lets your phone stop Claude Code and Qoder CLI asking about the same thing for the rest of the session. Limited to a short list of commands, project files and read-only tools; ends with the session.",
     confirm: "Allow",
     cancel: "Cancel",
   },

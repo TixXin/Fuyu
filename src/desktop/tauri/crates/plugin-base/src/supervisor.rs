@@ -11,6 +11,7 @@ use std::{
 use serde_json::{json, Value};
 
 use crate::{
+    patience::{slowdown, Patience, Verdict, OVERLOADED},
     rpc::{Rpc, RpcError, PROTOCOL},
     serve::Serve,
 };
@@ -32,6 +33,10 @@ pub struct Timing {
     pub first_backoff: Duration,
     pub max_backoff: Duration,
     pub healthy_after: Duration,
+    pub busy_patience: Duration,
+    pub stall_backoff: Duration,
+    pub max_stall_backoff: Duration,
+    pub stalls_forgotten_after: Duration,
     pub stop_grace: Duration,
 }
 
@@ -45,24 +50,41 @@ impl Default for Timing {
             first_backoff: Duration::from_millis(250),
             max_backoff: Duration::from_secs(30),
             healthy_after: Duration::from_secs(60),
+            busy_patience: Duration::from_secs(300),
+            stall_backoff: Duration::from_secs(5),
+            max_stall_backoff: Duration::from_secs(60),
+            stalls_forgotten_after: Duration::from_secs(600),
             stop_grace: Duration::from_secs(2),
         }
     }
 }
 
+fn doubled(first: Duration, times: u32, most: Duration) -> Duration {
+    if times == 0 {
+        return Duration::ZERO;
+    }
+    first.saturating_mul(1u32.checked_shl(times - 1).unwrap_or(u32::MAX)).min(most)
+}
+
 impl Timing {
     pub fn backoff(&self, failures: u32) -> Duration {
-        if failures == 0 {
-            return Duration::ZERO;
-        }
-        let factor = 1u32.checked_shl(failures - 1).unwrap_or(u32::MAX);
-        self.first_backoff.saturating_mul(factor).min(self.max_backoff)
+        doubled(self.first_backoff, failures, self.max_backoff)
+    }
+
+    pub fn stall_backoff(&self, stalls: u32) -> Duration {
+        doubled(self.stall_backoff, stalls, self.max_stall_backoff)
     }
 }
 
 pub trait Containment: Send + Sync {
     fn prepare(&self, command: &mut Command);
     fn adopt(&self, child: &Child) -> Result<Box<dyn Send>, String>;
+    fn cpu_time(&self, _process_id: u32) -> Option<Duration> {
+        None
+    }
+    fn slowdown(&self) -> f64 {
+        slowdown()
+    }
 }
 
 pub struct NoContainment;
@@ -333,22 +355,56 @@ fn check_protocol(ready: Value) -> Result<Value, String> {
     }
 }
 
-fn wait_ready(inner: &Inner, running: &mut Running, timing: &Timing) -> Result<Value, String> {
-    let deadline = Instant::now() + timing.ready_within;
+struct Down {
+    reason: String,
+    stalled: bool,
+}
+
+impl From<String> for Down {
+    fn from(reason: String) -> Self {
+        Self { reason, stalled: false }
+    }
+}
+
+impl From<&str> for Down {
+    fn from(reason: &str) -> Self {
+        reason.to_owned().into()
+    }
+}
+
+fn stalled(what: String, verdict: Verdict, patience: &Patience) -> Down {
+    let why = if verdict == Verdict::Overloaded { format!("; {OVERLOADED}") } else { String::new() };
+    Down { reason: format!("{what}{why} [{}]", patience.evidence()), stalled: true }
+}
+
+const READY_CHECKS: u32 = 10;
+
+fn wait_ready(inner: &Inner, running: &mut Running, containment: &dyn Containment, timing: &Timing) -> Result<Value, Down> {
+    let pid = running.child.id();
+    let mut patience = Patience::new(timing.ready_within, timing.busy_patience.max(timing.ready_within), containment.cpu_time(pid));
+    let tick = timing.ready_within / READY_CHECKS;
+    let mut checked = Instant::now();
     loop {
         match running.ready.recv_timeout(Duration::from_millis(50)) {
-            Ok(ready) => return check_protocol(ready),
+            Ok(ready) => return check_protocol(ready).map_err(Down::from),
             Err(mpsc::RecvTimeoutError::Disconnected) => return Err("the plugin host closed its output before it was ready".into()),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         if let Some(reason) = exited(&mut running.child) {
-            return Err(format!("{reason} before it was ready"));
+            return Err(format!("{reason} before it was ready").into());
         }
         if inner.stopping() {
             return Err("stopping".into());
         }
-        if Instant::now() > deadline {
-            return Err(format!("the plugin host was not ready in {} s", timing.ready_within.as_secs()));
+        if checked.elapsed() < tick {
+            continue;
+        }
+        let slowdown = containment.slowdown();
+        let elapsed = checked.elapsed().min(tick * 2);
+        checked = Instant::now();
+        let verdict = patience.note(elapsed, elapsed, slowdown, containment.cpu_time(pid));
+        if verdict != Verdict::Wait {
+            return Err(stalled(format!("the plugin host was not ready in {} s", patience.wall().as_secs()), verdict, &patience));
         }
     }
 }
@@ -368,9 +424,13 @@ fn heartbeat_timeout_reason(misses: u32, timeout: Duration) -> String {
     }
 }
 
-fn watch(inner: &Inner, running: &mut Running, timing: &Timing) -> Option<String> {
-    let limit = timing.ping_misses.max(1);
+fn watch(inner: &Inner, running: &mut Running, containment: &dyn Containment, timing: &Timing) -> Option<Down> {
+    let pid = running.child.id();
+    let allowance = timing.ping_timeout * timing.ping_misses.max(1);
     let mut missed = 0u32;
+    let mut silence: Option<Patience> = None;
+    let mut quiet_since = Instant::now();
+    let mut heard = running.rpc.heard();
     let mut wake_grace = false;
     loop {
         let pause_mono = Instant::now();
@@ -382,11 +442,13 @@ fn watch(inner: &Inner, running: &mut Running, timing: &Timing) -> Option<String
             return Some("asked to restart".into());
         }
         if let Some(reason) = exited(&mut running.child) {
-            return Some(reason);
+            return Some(reason.into());
         }
         let pause_wall_elapsed = pause_wall.elapsed().unwrap_or_default();
         if crossed_sleep(timing.ping_every, pause_mono.elapsed(), pause_wall_elapsed) {
             missed = 0;
+            silence = None;
+            quiet_since = Instant::now();
             wake_grace = true;
         }
         let ping_mono = Instant::now();
@@ -394,7 +456,10 @@ fn watch(inner: &Inner, running: &mut Running, timing: &Timing) -> Option<String
         match running.rpc.call("ping", Value::Null, timing.ping_timeout) {
             Ok(_) => {
                 missed = 0;
+                silence = None;
                 wake_grace = false;
+                heard = running.rpc.heard();
+                quiet_since = Instant::now();
             }
             Err(RpcError::Timeout { .. }) => {
                 if inner.stopping() {
@@ -404,23 +469,37 @@ fn watch(inner: &Inner, running: &mut Running, timing: &Timing) -> Option<String
                     return Some("asked to restart".into());
                 }
                 if let Some(reason) = exited(&mut running.child) {
-                    return Some(reason);
+                    return Some(reason.into());
                 }
                 let ping_wall_elapsed = ping_wall.elapsed().unwrap_or_default();
                 if crossed_sleep(timing.ping_timeout, ping_mono.elapsed(), ping_wall_elapsed) {
                     missed = 0;
+                    silence = None;
+                    quiet_since = Instant::now();
                     wake_grace = true;
                     continue;
                 }
                 if std::mem::take(&mut wake_grace) {
                     continue;
                 }
+                let heard_now = running.rpc.heard();
+                if std::mem::replace(&mut heard, heard_now) != heard_now {
+                    missed = 0;
+                    silence = None;
+                    quiet_since = Instant::now();
+                    continue;
+                }
                 missed += 1;
-                if missed >= limit {
-                    return Some(heartbeat_timeout_reason(missed, timing.ping_timeout));
+                let patience = silence.get_or_insert_with(|| Patience::new(allowance, timing.busy_patience.max(allowance), containment.cpu_time(pid)));
+                let slowdown = containment.slowdown();
+                let elapsed = quiet_since.elapsed();
+                quiet_since = Instant::now();
+                let verdict = patience.note(timing.ping_timeout, elapsed, slowdown, containment.cpu_time(pid));
+                if verdict != Verdict::Wait {
+                    return Some(stalled(heartbeat_timeout_reason(missed, timing.ping_timeout), verdict, patience));
                 }
             }
-            Err(error) => return Some(exit_reason(&mut running.child, EXIT_GRACE).unwrap_or_else(|| error.to_string())),
+            Err(error) => return Some(exit_reason(&mut running.child, EXIT_GRACE).unwrap_or_else(|| error.to_string()).into()),
         }
     }
 }
@@ -457,48 +536,56 @@ fn finish(mut running: Running, grace: Duration, polite: bool) {
 
 fn supervise(inner: &Arc<Inner>, mut spec_for: impl FnMut(u32) -> HostSpec, containment: &dyn Containment, timing: Timing) {
     let mut failures = 0u32;
+    let mut stalls = 0u32;
     let mut generation = 0u32;
     while !inner.stopping() {
         generation += 1;
         inner.take_restart();
         let spec = spec_for(generation);
         inner.set(HostState::Starting { generation });
-        let outcome = launch(inner, &spec, containment).and_then(|mut running| match wait_ready(inner, &mut running, &timing) {
+        let outcome = launch(inner, &spec, containment).map_err(Down::from).and_then(|mut running| match wait_ready(inner, &mut running, containment, &timing) {
             Ok(ready) => Ok((running, ready)),
             Err(reason) => {
                 finish(running, Duration::from_millis(200), false);
                 Err(reason)
             }
         });
-        let reason = match outcome {
+        let down = match outcome {
             Ok((mut running, ready)) => {
                 *lock(&inner.rpc) = Some(running.rpc.clone());
                 inner.set(HostState::Ready { generation, pid: running.child.id(), ready });
                 let started = Instant::now();
-                let reason = watch(inner, &mut running, &timing);
+                let down = watch(inner, &mut running, containment, &timing);
                 lock(&inner.rpc).take();
                 if started.elapsed() >= timing.healthy_after {
                     failures = 0;
                 }
-                match reason {
+                if started.elapsed() >= timing.stalls_forgotten_after {
+                    stalls = 0;
+                }
+                match down {
                     None => {
                         finish(running, timing.stop_grace, true);
                         break;
                     }
-                    Some(reason) => {
+                    Some(down) => {
                         finish(running, Duration::from_millis(200), false);
-                        reason
+                        down
                     }
                 }
             }
-            Err(reason) => reason,
+            Err(down) => down,
         };
         if inner.stopping() {
             break;
         }
         failures += 1;
-        let retry_in = timing.backoff(failures - 1);
-        inner.set(HostState::Down { generation, reason, retry_in });
+        let mut retry_in = timing.backoff(failures - 1);
+        if down.stalled {
+            retry_in = retry_in.max(timing.stall_backoff(stalls));
+            stalls = stalls.saturating_add(1);
+        }
+        inner.set(HostState::Down { generation, reason: down.reason, retry_in });
         if inner.pause(retry_in, false) {
             break;
         }

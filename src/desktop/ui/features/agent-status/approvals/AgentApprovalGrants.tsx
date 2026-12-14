@@ -12,6 +12,7 @@ import {
 export function AgentApprovalGrants() {
   const text = useTranslation().settings.agent.approvalGrants;
   const [grants, setGrants] = useState<PluginApprovalGrant[]>([]);
+  const [unsaved, setUnsaved] = useState<PluginApprovalGrant[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -32,23 +33,36 @@ export function AgentApprovalGrants() {
     };
   }, []);
 
-  if (grants.length === 0) return null;
+  const rows = [...grants.filter((grant) => !unsaved.some((item) => item.pluginId === grant.pluginId)), ...unsaved];
+  if (rows.length === 0) return null;
 
-  const revoke = (pluginId: string) => {
-    void setPluginApprovalGrant(pluginId, null)
-      .then(() => setGrants((items) => items.filter((item) => item.pluginId !== pluginId)))
-      .catch(() => undefined);
+  const revoke = (grant: PluginApprovalGrant) => {
+    const without = (items: PluginApprovalGrant[]) => items.filter((item) => item.pluginId !== grant.pluginId);
+    void setPluginApprovalGrant(grant.pluginId, null)
+      .then(() => {
+        setGrants(without);
+        setUnsaved(without);
+      })
+      .catch(() => setUnsaved((items) => [...without(items), grant]));
   };
 
   return (
     <SettingsGroup title={text.title} hint={text.hint}>
-      {grants.map((grant) => (
+      {rows.map((grant) => (
         <SettingsRow
           key={grant.pluginId}
           searchable={false}
           className="agent-approval-grant"
           title={grant.pluginId}
-          description={grant.level === "allow-and-deny" ? text.allowAndDeny : text.denyOnly}
+          description={
+            unsaved.includes(grant)
+              ? text.revokeUnsaved
+              : grant.level === "allow-session-and-deny"
+                ? text.allowSessionAndDeny
+                : grant.level === "allow-and-deny"
+                  ? text.allowAndDeny
+                  : text.denyOnly
+          }
           control={
             <button
               className="settings-button"
@@ -56,7 +70,7 @@ export function AgentApprovalGrants() {
               data-action="revoke-approval-grant"
               data-plugin-id={grant.pluginId}
               aria-label={`${text.revoke} · ${grant.pluginId}`}
-              onClick={() => revoke(grant.pluginId)}
+              onClick={() => revoke(grant)}
             >
               {text.revoke}
             </button>

@@ -22,6 +22,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
   const [choice, setChoice] = useState<ApprovalGrantLevel>("deny-only");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
 
   const permissions = plugin.permissions ?? [];
   const declaresRead = permissions.includes("approvals:read");
@@ -47,16 +48,22 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
     };
   }, [plugin.id]);
 
-  if (!declaresRead && !declaresDecide && !grant) return null;
+  if (!declaresRead && !declaresDecide && !grant && !unsaved) return null;
 
   const statusText = grant
-    ? grant.level === "allow-and-deny"
-      ? copy.allowAndDeny
-      : copy.denyOnly
+    ? grant.level === "allow-session-and-deny"
+      ? copy.allowSessionAndDeny
+      : grant.level === "allow-and-deny"
+        ? copy.allowAndDeny
+        : copy.denyOnly
     : copy.none;
 
   const openModal = () => {
-    setChoice(grant?.level ?? "deny-only");
+    const knownLevel =
+      grant?.level === "allow-session-and-deny" || grant?.level === "allow-and-deny" || grant?.level === "deny-only"
+        ? grant.level
+        : "deny-only";
+    setChoice(knownLevel);
     setError(null);
     setOpen(true);
   };
@@ -67,9 +74,13 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
     void setPluginApprovalGrant(plugin.id, level)
       .then((updated) => {
         setGrant(updated ?? null);
+        setUnsaved(false);
         setOpen(false);
       })
-      .catch((failure: unknown) => setError(errorText(failure)))
+      .catch((failure: unknown) => {
+        setError(level === null ? copy.revokeUnsaved : errorText(failure));
+        if (level === null) setUnsaved(true);
+      })
       .finally(() => setBusy(false));
   };
 
@@ -84,7 +95,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
 
       {declaresRead && !declaresDecide && !grant ? <p className="plugin-callout">{copy.readOnly}</p> : null}
 
-      {declaresDecide || grant ? (
+      {declaresDecide || grant || unsaved ? (
         <div className="plugin-panel__schema-list">
           <div className="plugin-panel__schema-row">
             <div className="plugin-panel__schema-copy">
@@ -103,7 +114,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
                   {grant ? copy.change : copy.grant}
                 </button>
               ) : null}
-              {grant ? (
+              {grant || unsaved ? (
                 <button
                   className="plugin-btn plugin-btn--sm plugin-btn--danger"
                   type="button"
@@ -168,6 +179,21 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
                         <b>{copy.allowAndDenyTitle}</b>
                         <br />
                         <span>{copy.allowAndDenyDesc}</span>
+                      </span>
+                    </label>
+                    <label className="plugin-check" data-grant-option="allow-session-and-deny">
+                      <input
+                        type="radio"
+                        name={groupName}
+                        value="allow-session-and-deny"
+                        checked={choice === "allow-session-and-deny"}
+                        disabled={busy}
+                        onChange={() => setChoice("allow-session-and-deny")}
+                      />
+                      <span>
+                        <b>{copy.allowSessionAndDenyTitle}</b>
+                        <br />
+                        <span>{copy.allowSessionAndDenyDesc}</span>
                       </span>
                     </label>
                   </div>

@@ -10,26 +10,32 @@ import {
   validateJoinMessage,
 } from './protocol.mjs';
 import { createPushGateway } from './pushGateway.mjs';
+import { createMetrics, createMetricsServer, renderPrometheus } from './metrics.mjs';
 import { RateLimiter } from './rateLimit.mjs';
 import { RoomRegistry } from './rooms.mjs';
 import { OPCODE, rejectUpgrade, upgradeWebSocket } from './ws.mjs';
 
 const SERVICE_VERSION = '0.1.0';
+const MAX_SOFT_REJECTS = 64;
 const FORBIDDEN_QUERY_PARAMS = ['roomId', 'room', 'token', 'authToken', 'accessCode', 'secret'];
 
 export function createRelayServer(options = {}) {
   const config = loadConfig(options.env ?? process.env, options.config ?? {});
   const authenticator = createAuthenticator(config, options.verifyAuth ?? null);
   const rateLimiter = new RateLimiter(config);
-  const push = createPushGateway({ config, env: options.env ?? process.env, authenticator, rateLimiter, origins: options.pushOrigins, fetchImpl: options.fetch ?? fetch, now: options.now });
+  const metrics = createMetrics();
+  const push = createPushGateway({ config, env: options.env ?? process.env, authenticator, rateLimiter, metrics, origins: options.pushOrigins, fetchImpl: options.fetch ?? fetch, now: options.now });
   const rooms = new RoomRegistry(config, rateLimiter);
 
   const startedAt = Date.now();
   const connections = new Set();
   let nextPeerSeq = 0;
+  let softRejects = 0;
+  const ipOptions = { official: config.official, proxyHops: config.proxyHops, trustedProxies: config.trustedProxies };
 
   function getStats() {
     return {
+      ...(config.official ? { mode: 'official' } : {}),
       ok: true,
       service: 'fuyu-mobile-relay',
       version: SERVICE_VERSION,
@@ -46,6 +52,43 @@ export function createRelayServer(options = {}) {
   function sendErrorAndClose(ws, code, closeCode, message) {
     ws.sendText(JSON.stringify({ type: 'error', code, message }));
     ws.close(closeCode, code);
+  }
+
+  function refuseUpgrade(req, socket, head, reason, status, code, closeCode, message) {
+    metrics.reject(reason);
+    if (config.official && softRejects < MAX_SOFT_REJECTS) {
+      const ws = upgradeWebSocket(req, socket, head, { maxFrameBytes: 1024 });
+      if (ws) {
+        softRejects += 1;
+        ws.on('close', () => {
+          softRejects -= 1;
+        });
+        sendErrorAndClose(ws, code, closeCode, message);
+      }
+      return;
+    }
+    rejectUpgrade(socket, status, 'Too Many Requests', message);
+  }
+
+  function releaseDevice(peer) {
+    if (peer.deviceSlot) {
+      rateLimiter.releaseDevice(peer.deviceSlot);
+      peer.deviceSlot = null;
+    }
+  }
+
+  function gauges() {
+    const mem = process.memoryUsage();
+    return {
+      rooms: rooms.size,
+      connections: connections.size,
+      maxConnections: config.maxConnections,
+      maxRooms: config.maxRooms,
+      uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+      rssBytes: mem.rss,
+      heapUsedBytes: mem.heapUsed,
+      cpuSeconds: Math.round(((process.cpuUsage().user + process.cpuUsage().system) / 1e6) * 100) / 100,
+    };
   }
 
   async function handleJoin(peer, msg) {
@@ -68,12 +111,21 @@ export function createRelayServer(options = {}) {
       return;
     }
     if (!authResult.allowed) {
+      metrics.reject('auth');
       sendErrorAndClose(peer.ws, 'AUTH_FAILED', authResult.closeCode, authResult.reason);
       return;
     }
+    if (!rateLimiter.acquireDevice(join.deviceId)) {
+      metrics.reject('device_limit');
+      sendErrorAndClose(peer.ws, 'DEVICE_LIMIT', CLOSE_CODE.CAPACITY_EXCEEDED, 'too many connections for this device');
+      return;
+    }
+    peer.deviceSlot = join.deviceId;
 
     const joined = rooms.join(peer, join, authResult);
     if (!joined.ok) {
+      releaseDevice(peer);
+      metrics.reject(joined.code === 'ROOM_FULL' ? 'room_full' : joined.code === 'ROOM_CAPACITY' ? 'room_capacity' : 'bad_join');
       sendErrorAndClose(peer.ws, joined.code, joined.closeCode, joined.message);
       return;
     }
@@ -126,13 +178,17 @@ export function createRelayServer(options = {}) {
       }
     }
 
-    const ip = resolveClientIp(req, config.trustProxy);
+    const ip = resolveClientIp(req, config.trustProxy, ipOptions);
+    if (config.maxConnections > 0 && connections.size >= config.maxConnections) {
+      refuseUpgrade(req, socket, head, 'busy', 503, 'RELAY_BUSY', CLOSE_CODE.CAPACITY_EXCEEDED, 'relay is full, try again later');
+      return;
+    }
     if (!rateLimiter.allowUpgrade(ip)) {
-      rejectUpgrade(socket, 429, 'Too Many Requests', 'upgrade rate limit exceeded');
+      refuseUpgrade(req, socket, head, 'ip_upgrades', 429, 'RATE_LIMITED', CLOSE_CODE.RATE_LIMITED, 'upgrade rate limit exceeded');
       return;
     }
     if (!rateLimiter.acquireConnection(ip)) {
-      rejectUpgrade(socket, 429, 'Too Many Requests', 'ip connection limit reached');
+      refuseUpgrade(req, socket, head, 'ip_connections', 429, 'IP_LIMIT', CLOSE_CODE.CAPACITY_EXCEEDED, 'ip connection limit reached');
       return;
     }
 
@@ -193,8 +249,9 @@ export function createRelayServer(options = {}) {
         return;
       }
 
-      const rate = rateLimiter.consumeFrame(peer.peerKey, peer.roomId, byteLength, peer.limits);
+      const rate = rateLimiter.consumeFrame(peer.peerKey, peer.roomId, byteLength, peer.limits, `${peer.roomId}|${peer.deviceId}`);
       if (!rate.allowed) {
+        metrics.reject(rate.metric);
         sendErrorAndClose(ws, 'RATE_LIMITED', CLOSE_CODE.RATE_LIMITED, rate.reason);
         return;
       }
@@ -241,6 +298,7 @@ export function createRelayServer(options = {}) {
       }
       connections.delete(peer);
       rateLimiter.releaseConnection(ip);
+      releaseDevice(peer);
       if (!peer.replaced) {
         rooms.remove(peer);
       } else {
@@ -261,6 +319,32 @@ export function createRelayServer(options = {}) {
   }, config.heartbeatIntervalMs);
   heartbeatTimer.unref();
 
+  const reapTimer =
+    config.roomIdleMs > 0
+      ? setInterval(() => {
+          for (const peer of rooms.idlePeers(config.roomIdleMs)) {
+            metrics.reject('idle');
+            sendErrorAndClose(peer.ws, 'ROOM_IDLE', CLOSE_CODE.IDLE, 'room idle, reconnect when needed');
+          }
+        }, Math.min(60_000, config.roomIdleMs))
+      : null;
+  reapTimer?.unref();
+
+  const metricsServer = createMetricsServer(
+    () => ({ ...gauges(), ...metrics.snapshot() }),
+    () => renderPrometheus(metrics, gauges()),
+  );
+
+  function listenMetrics(port = config.metricsPort, host = config.metricsHost) {
+    return new Promise((resolve, reject) => {
+      metricsServer.once('error', reject);
+      metricsServer.listen(port, host, () => {
+        metricsServer.off('error', reject);
+        resolve(metricsServer.address());
+      });
+    });
+  }
+
   function listen(port = config.port, host = config.host) {
     return new Promise((resolve, reject) => {
       server.once('error', reject);
@@ -273,6 +357,11 @@ export function createRelayServer(options = {}) {
 
   function close() {
     clearInterval(heartbeatTimer);
+    if (reapTimer) {
+      clearInterval(reapTimer);
+    }
+    metricsServer.close();
+    metricsServer.closeAllConnections?.();
     rateLimiter.destroy();
     push.close();
     for (const peer of connections) {
@@ -290,5 +379,5 @@ export function createRelayServer(options = {}) {
     });
   }
 
-  return Object.freeze({ server, config, listen, close, getStats });
+  return Object.freeze({ server, config, listen, listenMetrics, close, getStats, metrics, renderMetrics: () => renderPrometheus(metrics, gauges()) });
 }

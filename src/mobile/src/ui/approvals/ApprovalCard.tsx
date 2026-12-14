@@ -4,8 +4,10 @@ import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { folderName, providerName } from "../agents.ts";
 import { confirmAction } from "../confirm.ts";
+import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
+import { useLayoutMetrics } from "../layout.ts";
 import { useAgo } from "../useAgo.ts";
 import { CARD_LINES } from "./approvalGate.ts";
 import { ApprovalBody, CARD_FONT, CARD_INSET } from "./ApprovalBody.tsx";
@@ -63,6 +65,10 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
   const t = useText();
   const lang = useLang();
   const ago = useAgo();
+  const { singleColumn } = useLayoutMetrics();
+  const rowStyle = [styles.row, singleColumn ? styles.rowStack : null];
+  const buttonStyle = [styles.button, singleColumn ? styles.buttonStack : null];
+  const tool = item.toolName;
   const place = [computer, providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const question = item.kind === "question";
   const locked = busy || disabled || !item.canDecide;
@@ -86,6 +92,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         allow: sessionAllow,
         lang,
         sessionTitle: sessionTitle?.trim() || fallbackSession || t("sessionsUntitled"),
+        remoteHost: item.remoteHost,
         computerName: computerLabel?.trim() || computer?.trim() || t("settingsComputer"),
       },
       t,
@@ -100,14 +107,14 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
       <View style={styles.top}>
         <Jellyfish mood="waiting" height={26} light={palette.scheme === "light"} still />
         <View style={styles.main}>
-          <Text numberOfLines={1} style={[styles.tool, { color: palette.text }]}>
+          <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.tool, { color: palette.text }]}>
             {question ? t("approvalQuestion") : item.toolName}
           </Text>
           <Text numberOfLines={1} style={[styles.meta, { color: palette.textMuted }]}>
             {place}
           </Text>
         </View>
-        <Text style={[styles.time, { color: palette.subtle }]}>{ago(item.receivedAt)}</Text>
+        <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, { color: palette.subtle }]}>{ago(item.receivedAt)}</Text>
       </View>
       {question ? (
         <View style={[styles.code, { backgroundColor: palette.group }]}>
@@ -115,7 +122,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
             {body}
           </Text>
           {long ? (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setWhole(!whole)} style={styles.more}>
+            <Pressable accessibilityRole="button" accessibilityLabel={whole ? t("sessionShowLess") : t("approvalShowAll")} hitSlop={8} onPress={() => setWhole(!whole)} style={styles.more}>
               <Text style={[styles.moreText, { color: palette.textMuted }]}>{whole ? t("sessionShowLess") : t("approvalShowAll")}</Text>
             </Pressable>
           ) : null}
@@ -123,23 +130,34 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
       ) : (
         <ApprovalBody view={view} />
       )}
-      {question || !item.canDecide ? (
-        <Text style={[styles.note, { color: palette.textMuted }]}>{question ? t("approvalAnswerOnComputer") : t("approvalReadOnly")}</Text>
+      {question ? (
+        <View style={[styles.noticeBox, { backgroundColor: palette.group, borderColor: palette.border }]}>
+          <Icon name="chat" size={16} color={palette.textMuted} />
+          <Text style={[styles.noticeBody, { color: palette.textMuted }]}>{t("approvalQuestionBody")}</Text>
+        </View>
+      ) : !item.canDecide ? (
+        <View style={[styles.noticeBox, { backgroundColor: palette.group, borderColor: palette.border }]}>
+          <Icon name="lock" size={16} color={palette.wait} />
+          <View style={styles.noticeCopy}>
+            <Text style={[styles.noticeTitle, { color: palette.text }]}>{t("approvalReadOnlyTitle")}</Text>
+            <Text style={[styles.noticeBody, { color: palette.textMuted }]}>{t("approvalReadOnlyBody")}</Text>
+          </View>
+        </View>
       ) : (
-        <View style={styles.row}>
-          <Pressable accessibilityRole="button" disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, { backgroundColor: palette.fill, opacity: held ? 0.5 : 1 }]}>
+        <View style={rowStyle}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("a11yDenyTool", { tool })} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[buttonStyle, { backgroundColor: palette.fill, opacity: held ? 0.5 : 1 }]}>
             <Icon name="close" size={17} color={palette.danger} />
-            <Text style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
           </Pressable>
           {view.gate === "computer" ? null : view.gate === "expand" ? (
-            <Pressable accessibilityRole="button" disabled={locked} onPress={view.expand} style={[styles.button, { backgroundColor: palette.ink, opacity: locked ? 0.5 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("approvalExpandToAllow")} disabled={locked} onPress={view.expand} style={[buttonStyle, { backgroundColor: palette.ink, opacity: locked ? 0.5 : 1 }]}>
               <Icon name="down" size={17} color={palette.onInk} />
-              <Text numberOfLines={1} style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalExpandToAllow")}</Text>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalExpandToAllow")}</Text>
             </Pressable>
           ) : (
-            <Pressable accessibilityRole="button" disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={sessionAllow ? `${allowLabel} ${tool}` : t("a11yAllowTool", { tool })} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[buttonStyle, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
               {busy ? <ActivityIndicator color={palette.onInk} /> : <Icon name="check" size={17} color={palette.onInk} />}
-              <Text style={[styles.buttonText, { color: palette.onInk }]}>{allowLabel}</Text>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.onInk }]}>{allowLabel}</Text>
             </Pressable>
           )}
         </View>
@@ -149,18 +167,18 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
           <Text style={[styles.sessionScope, { color: palette.textMuted }]}>{scope}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${t("approvalAllowSession")} · ${scope}`}
+            accessibilityLabel={`${t("approvalAllowSession")} ${tool} · ${scope}`}
             disabled={held}
             onPress={askSessionAllow}
             style={[styles.sessionButton, { backgroundColor: palette.surface, borderColor: palette.border, opacity: held ? 0.5 : 1 }]}
           >
             <Icon name="shield" size={15} color={palette.text} />
-            <Text style={[styles.sessionButtonText, { color: palette.text }]}>{t("approvalAllowSession")}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.sessionButtonText, { color: palette.text }]}>{t("approvalAllowSession")}</Text>
           </Pressable>
         </View>
       ) : null}
       {question || !item.canDecide ? null : reason === null ? (
-        <Pressable accessibilityRole="button" disabled={locked} hitSlop={8} onPress={() => setReason("")} style={styles.reasonLink}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("approvalDenyWithReason")} disabled={locked} hitSlop={6} onPress={() => setReason("")} style={styles.reasonLink}>
           <Text style={[styles.reasonLinkText, { color: palette.textMuted }]}>{t("approvalDenyWithReason")}</Text>
         </Pressable>
       ) : (
@@ -175,17 +193,18 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
             placeholderTextColor={palette.subtle}
             style={[styles.reasonInput, { backgroundColor: palette.group, color: palette.text }]}
           />
-          <View style={styles.row}>
-            <Pressable accessibilityRole="button" onPress={() => setReason(null)} style={[styles.button, { backgroundColor: palette.fill }]}>
-              <Text style={[styles.buttonText, { color: palette.text }]}>{t("cancel")}</Text>
+          <View style={rowStyle}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} onPress={() => setReason(null)} style={[buttonStyle, { backgroundColor: palette.fill }]}>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.text }]}>{t("cancel")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t("approvalDenySend")}
               disabled={locked || !trimmed}
               onPress={() => onDecide("deny", { message: trimmed })}
-              style={[styles.button, { backgroundColor: palette.danger, opacity: locked || !trimmed ? 0.5 : 1 }]}
+              style={[buttonStyle, { backgroundColor: palette.danger, opacity: locked || !trimmed ? 0.5 : 1 }]}
             >
-              <Text style={[styles.buttonText, { color: "#ffffff" }]}>{t("approvalDenySend")}</Text>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalDenySend")}</Text>
             </Pressable>
           </View>
         </View>
@@ -205,15 +224,20 @@ const styles = StyleSheet.create({
   more: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   moreText: { fontSize: 12.5, fontWeight: "700" },
   questionText: { fontSize: 15, lineHeight: 21 },
-  note: { fontSize: 13, lineHeight: 18 },
+  noticeBox: { flexDirection: "row", alignItems: "flex-start", gap: 10, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10 },
+  noticeCopy: { flex: 1, minWidth: 0, gap: 3 },
+  noticeTitle: { fontSize: 13.5, lineHeight: 19, fontWeight: "700" },
+  noticeBody: { flex: 1, fontSize: 13, lineHeight: 18 },
   row: { flexDirection: "row", gap: 10 },
-  button: { flex: 1, height: 46, borderRadius: 23, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
-  buttonText: { fontSize: 15, fontWeight: "700", flexShrink: 1 },
+  rowStack: { flexDirection: "column", alignItems: "stretch" },
+  buttonStack: { flex: 0, width: "100%" },
+  button: { flex: 1, minHeight: 46, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 23, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  buttonText: { fontSize: 15, fontWeight: "700", flexShrink: 1, textAlign: "center" },
   sessionBox: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10 },
   sessionScope: { flex: 1, minWidth: 160, fontSize: 12.5, lineHeight: 18 },
   sessionButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   sessionButtonText: { fontSize: 13.5, fontWeight: "700" },
-  reasonLink: { alignSelf: "center", paddingVertical: 2 },
+  reasonLink: { alignSelf: "center", minHeight: 44, paddingHorizontal: 12, justifyContent: "center" },
   reasonLinkText: { fontSize: 13, fontWeight: "600" },
   reasonBox: { gap: 10 },
   reasonInput: { minHeight: 64, maxHeight: 140, borderRadius: 14, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10, fontSize: 15, textAlignVertical: "top" },

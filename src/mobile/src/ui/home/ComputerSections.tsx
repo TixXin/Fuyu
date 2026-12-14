@@ -1,45 +1,89 @@
 import type { ReactElement } from "react";
-import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { connection } from "../../core/connection.ts";
+import { relayErrorNotice } from "../../core/selfHost.ts";
 import { linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { Icon } from "../Icon.tsx";
+import { StateNotice } from "../StateNotice.tsx";
 import { useAgo } from "../useAgo.ts";
 import type { ComputerGroup } from "./computerGroups.ts";
+import { isRevokedError, resolveComputerFooterState } from "./homeState.ts";
 import type { SessionEntry } from "./SessionRow.tsx";
 
 type Props = {
   palette: Palette;
   groups: ComputerGroup<SessionEntry>[];
+  header?: ReactElement;
+  emptyComponent?: ReactElement;
+  failed: Record<string, string>;
+  timedOut: Record<string, boolean>;
   refreshing: boolean;
   onRefresh: () => void;
+  hidePerSectionRevoked?: boolean;
+  hidePerSectionRelay?: boolean;
+  onRepair?: () => void;
   renderRow: (item: SessionEntry, group: ComputerGroup<SessionEntry>) => ReactElement;
 };
 
-function ComputerHeader({ palette, group }: { palette: Palette; group: ComputerGroup<SessionEntry> }) {
+function ComputerHeader({ palette, group, showRevokedCard, showRelayCard, onRepair }: { palette: Palette; group: ComputerGroup<SessionEntry>; showRevokedCard: boolean; showRelayCard: boolean; onRepair?: () => void }) {
   const t = useText();
   const ago = useAgo();
   const { computer } = group;
   const connecting = computer.state === "connecting";
+  const revoked = !group.live && !connecting && isRevokedError(computer.error);
+  const relayNotice = !group.live && !connecting && !revoked ? relayErrorNotice(computer.error) : null;
   const dot = group.live ? palette.success : connecting ? palette.wait : palette.danger;
-  const status = group.live ? t(linkKey(computer.link)) : connecting ? t("homeConnecting") : computer.lastSeenAt ? t("computersLastSeen", { when: ago(computer.lastSeenAt) }) : t("computersNeverSeen");
+  const status = group.live
+    ? t(linkKey(computer.link))
+    : connecting
+      ? t("homeConnecting")
+      : revoked
+        ? t("homeRevokedTitle")
+        : computer.lastSeenAt
+          ? t("computersLastSeen", { when: ago(computer.lastSeenAt) })
+          : t("computersNeverSeen");
   return (
-    <View style={[styles.header, !group.live && !connecting && styles.dim]}>
-      <Icon name="laptop" size={16} color={palette.textMuted} />
-      <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
-        {computer.paired.desktop.name || t("settingsComputer")}
-      </Text>
-      <View style={styles.status}>
-        <View style={[styles.dot, { backgroundColor: dot }]} />
-        <Text numberOfLines={1} style={[styles.statusText, { color: palette.textMuted }]}>
-          {status}
+    <View>
+      <View style={[styles.header, !group.live && !connecting && styles.dim]}>
+        <Icon name="laptop" size={16} color={palette.textMuted} />
+        <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+          {computer.paired.desktop.name || t("settingsComputer")}
         </Text>
+        <View style={styles.status}>
+          <View style={[styles.dot, { backgroundColor: dot }]} />
+          <Text numberOfLines={1} style={[styles.statusText, { color: palette.textMuted }]}>
+            {status}
+          </Text>
+        </View>
       </View>
+      {revoked && showRevokedCard ? (
+        <View style={styles.noticeFooter}>
+          <StateNotice
+            compact
+            kind="no-permission"
+            title={t("homeRevokedTitle")}
+            body={t("errNOT_PAIRED")}
+            action={onRepair ? { label: t("homeRepairAction"), onPress: onRepair } : undefined}
+          />
+        </View>
+      ) : relayNotice && showRelayCard ? (
+        <View style={styles.noticeFooter}>
+          <StateNotice
+            compact
+            kind="offline"
+            title={t(relayNotice.titleKey)}
+            body={t(relayNotice.bodyKey)}
+            action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect(computer.id) }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-export function ComputerSections({ palette, groups, refreshing, onRefresh, renderRow }: Props) {
+export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, hidePerSectionRelay = false, onRepair, renderRow }: Props) {
   const t = useText();
   const sections = groups.map((group) => ({ key: group.computer.id, group, data: group.sessions }));
   return (
@@ -48,14 +92,60 @@ export function ComputerSections({ palette, groups, refreshing, onRefresh, rende
       keyExtractor={(item, index) => `${item.key}:${index}`}
       contentContainerStyle={styles.list}
       stickySectionHeadersEnabled={false}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={header}
+      ListEmptyComponent={emptyComponent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.textMuted} />}
-      renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} />}
+      renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} showRevokedCard={!hidePerSectionRevoked} showRelayCard={!hidePerSectionRelay} onRepair={onRepair} />}
       renderSectionFooter={({ section }) => {
         const { group } = section;
-        if (group.sessions.length) return <View style={styles.footer} />;
+        const revoked = !group.live && group.computer.state !== "connecting" && isRevokedError(group.computer.error);
+        const footerState = resolveComputerFooterState({
+          live: group.live,
+          known: group.known,
+          sessionCount: group.sessions.length,
+          error: failed[group.computer.id] ?? null,
+          timedOut: Boolean(timedOut[group.computer.id]),
+          revoked,
+        });
+        if (footerState === "none") return <View style={styles.footer} />;
+        if (footerState === "loading") {
+          return (
+            <View style={styles.noticeFooter}>
+              <StateNotice compact kind="loading" title={t("sessionsLoadingTitle")} />
+            </View>
+          );
+        }
+        if (footerState === "error" || footerState === "timeout") {
+          return (
+            <View style={styles.noticeFooter}>
+              <StateNotice
+                compact
+                kind="error"
+                title={footerState === "timeout" ? t("multiComputerTimeout") : t("multiComputerError")}
+                action={{ label: t("stateRetry"), onPress: onRefresh, busy: refreshing }}
+              />
+            </View>
+          );
+        }
+        if (footerState === "outdated") {
+          return (
+            <View style={styles.noticeFooter}>
+              <StateNotice
+                compact
+                kind="outdated"
+                title={t("sessionsOutdatedTitle")}
+                body={t("sessionsOutdatedBody")}
+                action={{ label: t("stateCheckAgain"), onPress: onRefresh, busy: refreshing }}
+              />
+            </View>
+          );
+        }
         return (
           <View style={styles.footer}>
-            {group.live && !group.known ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.empty, { color: palette.textMuted }]}>{group.known || group.live ? t("computersNoSessions") : t("computersWaiting")}</Text>}
+            <Text style={[styles.empty, { color: palette.textMuted }]}>
+              {footerState === "offline" ? t("multiComputerOffline") : t("multiComputerEmpty")}
+            </Text>
           </View>
         );
       }}
@@ -66,7 +156,7 @@ export function ComputerSections({ palette, groups, refreshing, onRefresh, rende
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 16, paddingBottom: 32 },
+  list: { paddingHorizontal: 16, paddingBottom: 32, flexGrow: 1 },
   header: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14, marginBottom: 8, marginHorizontal: 6 },
   dim: { opacity: 0.6 },
   name: { flexShrink: 1, fontSize: 14, fontWeight: "700" },
@@ -75,5 +165,6 @@ const styles = StyleSheet.create({
   statusText: { flexShrink: 1, fontSize: 12, fontWeight: "600" },
   gap: { height: 8 },
   footer: { minHeight: 4, alignItems: "center", justifyContent: "center" },
-  empty: { fontSize: 13, paddingVertical: 8 },
+  noticeFooter: { marginTop: 4, marginBottom: 6 },
+  empty: { fontSize: 13, lineHeight: 18, paddingVertical: 8, textAlign: "center" },
 });

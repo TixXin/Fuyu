@@ -34,7 +34,7 @@ async function waitFor(check, what) {
   assert.fail(`timed out waiting for ${what}`);
 }
 
-async function setup({ gatewayUrl = relay.base, sessions = [] } = {}) {
+async function setup({ gatewayUrl = relay.base, sessions = [], pending } = {}) {
   const desktop = await createIdentity();
   const phone = await createIdentity();
   const saved = [];
@@ -49,7 +49,7 @@ async function setup({ gatewayUrl = relay.base, sessions = [] } = {}) {
     sent.push({ url: String(url), body: String(init.body) });
     return fetch(url, init);
   };
-  const state = { sessions };
+  const state = { sessions, pending };
   const config = { ...DEFAULT_CONFIG, enabled: true, pushGatewayUrl: gatewayUrl };
   const notifier = createPushNotifier({
     gateway: () => gateway,
@@ -60,6 +60,7 @@ async function setup({ gatewayUrl = relay.base, sessions = [] } = {}) {
     config: () => config,
     accessCode: () => null,
     sessions: async () => ({ sessions: state.sessions }),
+    ...(pending ? { pending: async () => (state.pending instanceof Error ? Promise.reject(state.pending) : state.pending) } : {}),
     schedule: () => () => undefined,
     fetchImpl,
   });
@@ -134,8 +135,9 @@ test("a phone with the app open hears nothing; one that went to the background o
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert.equal(apns.received.length, start);
   await call("push.presence", { foreground: false }, session);
+  await waitFor(() => apns.received.length === start + 2, "the pushes held back while the app was open");
   await notifier.approvalArrived(approval(13));
-  await waitFor(() => apns.received.length === start + 1, "the background push");
+  await waitFor(() => apns.received.length === start + 3, "the background push");
   await assert.rejects(Promise.resolve().then(() => call("push.presence", {}, session)), /foreground/);
 });
 
@@ -192,8 +194,8 @@ test("closing an approval that was never pushed sends nothing, and unregister re
   const session = connect();
   await call("push.presence", { foreground: true }, session);
   await notifier.approvalArrived(approval(41));
-  await call("push.presence", { foreground: false }, session);
   await notifier.approvalClosed({ id: 41, reason: "decided", decision: "deny", at: 2 });
+  await call("push.presence", { foreground: false }, session);
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert.equal(apns.received.length, start);
 
@@ -204,4 +206,55 @@ test("closing an approval that was never pushed sends nothing, and unregister re
     const check = await relay.post("/v1/wake", { grant, ts: Date.now(), nonce: `u${Math.random().toString(36).slice(2)}`.padEnd(16, "0"), kind: "alert", envelope: { v: 1, d: DESKTOP_ID, n: "i".repeat(16), c: "c".repeat(32) }, ttlSeconds: 60, mac: "m".repeat(43) });
     return check.status === 410;
   }, "unregister to revoke grant");
+});
+
+test("approvals that arrived while the app was open are sent once when it goes to the background or the link drops, and only if still waiting", async () => {
+  const { gateway, notifier, call, connect, state, open } = await setup({ pending: [51, 52, 53] });
+  await call("push.register", { platform: "apns", token: "18".repeat(32), kinds: ["approval"] });
+  const session = connect();
+  await call("push.presence", { foreground: true }, session);
+  const start = apns.received.length;
+  for (const id of [51, 52, 53]) await notifier.approvalArrived(approval(id));
+  await notifier.backfill();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(apns.received.length, start);
+
+  state.pending = [51, 53];
+  await call("push.presence", { foreground: false }, session);
+  await waitFor(() => apns.received.length === start + 2, "the held back pushes");
+  const ids = [];
+  for (const received of apns.received.slice(start)) ids.push((await open(received)).open.approvalId);
+  assert.deepEqual(ids.sort(), ["51", "53"]);
+
+  await notifier.backfill();
+  await call("push.presence", { foreground: false }, session);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(apns.received.length, start + 2);
+
+  await call("push.presence", { foreground: true }, session);
+  await notifier.approvalArrived(approval(54));
+  state.pending = [54];
+  gateway.sessions.clear();
+  await notifier.backfill();
+  await waitFor(() => apns.received.length === start + 3, "the push after the link dropped");
+  assert.equal((await open(apns.received[start + 2])).open.approvalId, "54");
+});
+
+test("held back approvals stay quiet when the list of waiting ones cannot be read, and closing one that went out replaces it", async () => {
+  const { notifier, call, connect, state, open } = await setup({ pending: [61] });
+  await call("push.register", { platform: "apns", token: "29".repeat(32), kinds: ["approval"] });
+  const session = connect();
+  await call("push.presence", { foreground: true }, session);
+  const start = apns.received.length;
+  await notifier.approvalArrived(approval(61));
+  state.pending = new Error("desktop is busy");
+  await call("push.presence", { foreground: false }, session);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(apns.received.length, start);
+  state.pending = [61];
+  await notifier.backfill();
+  await waitFor(() => apns.received.length === start + 1, "the push once the list could be read");
+  await notifier.approvalClosed({ id: 61, reason: "decided", decision: "allow", at: 3 });
+  await waitFor(() => apns.received.length === start + 2, "the closing push");
+  assert.equal((await open(apns.received[start + 1])).kind, "closed");
 });

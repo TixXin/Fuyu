@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use super::compat::{compat_input, compat_reply, Reply};
 
@@ -258,6 +258,7 @@ impl Activity {
 pub enum Decision {
     Allow,
     Deny,
+    AllowSession,
     AllowAlways,
     AcceptEdits,
     Terminal,
@@ -279,9 +280,9 @@ const DEFAULT_DENY_MESSAGE: &str = "Denied in Fuyu";
 
 pub(super) fn hook_response(decision: Option<Decision>, message: Option<&str>, suggestions: Option<&Value>) -> String {
     let decision = match decision {
-        None | Some(Decision::Terminal | Decision::Answer) => return "{}".to_string(),
+        None | Some(Decision::Terminal | Decision::Answer | Decision::AllowSession) => return "{}".to_string(),
         Some(Decision::Allow) => json!({ "behavior": "allow" }),
-        Some(Decision::AllowAlways) => match suggestions.and_then(session_only) {
+        Some(Decision::AllowAlways) => match suggestions.and_then(super::always_allow::applied_rules) {
             Some(rules) => json!({ "behavior": "allow", "updatedPermissions": rules }),
             None => json!({ "behavior": "allow" }),
         },
@@ -392,7 +393,7 @@ fn cursor_permission(decision: Option<Decision>, reason: &str) -> String {
     match decision {
         Some(Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits) => json!({ "permission": "allow" }).to_string(),
         Some(Decision::Deny) => json!({ "permission": "deny", "user_message": reason, "agent_message": reason }).to_string(),
-        None | Some(Decision::Terminal | Decision::Answer) => json!({ "permission": "ask" }).to_string(),
+        None | Some(Decision::Terminal | Decision::Answer | Decision::AllowSession) => json!({ "permission": "ask" }).to_string(),
     }
 }
 
@@ -401,7 +402,7 @@ pub(super) fn pre_tool_use_response(decision: Option<Decision>, reason: &str) ->
         Some(Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits) => ("allow", None),
         Some(Decision::Deny) => ("deny", Some(reason)),
         Some(Decision::Terminal) => ("ask", None),
-        None | Some(Decision::Answer) => return "{}".to_string(),
+        None | Some(Decision::Answer | Decision::AllowSession) => return "{}".to_string(),
     };
     let mut output = json!({ "hookEventName": "PreToolUse", "permissionDecision": decision });
     if let Some(reason) = reason {
@@ -414,7 +415,7 @@ pub(super) fn behavior_response(decision: Option<Decision>, reason: &str) -> Str
     match decision {
         Some(Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits) => json!({ "behavior": "allow" }).to_string(),
         Some(Decision::Deny) => json!({ "behavior": "deny", "message": reason, "interrupt": false }).to_string(),
-        None | Some(Decision::Terminal | Decision::Answer) => "{}".to_string(),
+        None | Some(Decision::Terminal | Decision::Answer | Decision::AllowSession) => "{}".to_string(),
     }
 }
 
@@ -439,18 +440,4 @@ pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -
         }
     })
     .to_string()
-}
-
-fn session_only(suggestions: &Value) -> Option<Value> {
-    let rules: Vec<Value> = suggestions
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_object)
-        .map(|rule| {
-            let mut rule: Map<String, Value> = rule.clone();
-            rule.insert("destination".into(), Value::from("session"));
-            Value::Object(rule)
-        })
-        .collect();
-    (!rules.is_empty()).then_some(Value::Array(rules))
 }

@@ -22,7 +22,7 @@ export const PLUGIN_RECEIPT_MS = 4000;
 
 export type PluginApprovalReceipt = {
   request: AgentApprovalRequest;
-  decision: "allow" | "deny";
+  decision: "allow" | "allowSession" | "deny";
   decidedBy: AgentApprovalDecidedBy;
 };
 
@@ -140,7 +140,10 @@ export function useAgentApprovals({ enabled, whenInFront = false, autoExpandAppr
     void listenAgentApprovalClosed((closed) => {
       const existing = queueRef.current.find((item) => item.id === closed.id);
       drop(closed.id);
-      if (closed.decidedBy?.kind === "plugin" && (closed.decision === "allow" || closed.decision === "deny")) {
+      if (
+        closed.decidedBy?.kind === "plugin"
+        && (closed.decision === "allow" || closed.decision === "allowSession" || closed.decision === "deny")
+      ) {
         const target = existing ?? closed.request;
         if (target) showReceipt({ request: target, decision: closed.decision, decidedBy: closed.decidedBy });
       }

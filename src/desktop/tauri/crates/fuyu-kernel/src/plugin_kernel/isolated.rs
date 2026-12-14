@@ -37,7 +37,12 @@ pub fn args_for_isolated(launch: &Launch, id: &str, locale: &str, app_version: &
     Ok(args)
 }
 
+pub const OVERLOADED_KIND: &str = "overloaded";
+
 pub fn classify_down_kind(reason: &str, detail: &str) -> &'static str {
+    if plugin_base::overloaded(reason) {
+        return OVERLOADED_KIND;
+    }
     let combined = format!("{reason}\n{detail}").to_lowercase();
     if combined.contains("did not answer") && combined.contains("heartbeat") {
         "hang"

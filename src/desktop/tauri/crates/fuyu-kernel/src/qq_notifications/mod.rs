@@ -16,6 +16,8 @@ pub struct QQNotification {
     pub title: String,
     pub body: String,
     pub created_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -134,5 +136,6 @@ pub fn from_toast_item(item: ToastItem) -> Option<QQNotification> {
         title: title.chars().take(120).collect(),
         body: body.chars().take(4000).collect(),
         created_at: item.created_at,
+        unread: None,
     })
 }

@@ -8,12 +8,10 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_approval::{
-    activity_hook_url, can_approve_provider, config, decide_user, endpoint, grants, has_pending,
-    hook_endpoint_unknown, hook_token, hook_url, init_service, list_plugin_audit, list_plugin_grants, opencode,
-    opencode_service_state, pending_requests, question_hook_url, remote_hook_token, serving, set_enabled,
-    set_plugin_grant, start_serving, stop_serving, Agent, Answers, ApprovalGrantLevel, ApprovalNotification,
-    ApprovalRequest, Decision, OpencodeService, PluginApprovalAuditEntry, PluginApprovalGrant, ServiceEnv,
-    CLOSED_EVENT, REQUESTED_EVENT,
+    config, decide_user, endpoint, grants, has_pending, init_service, list_plugin_audit, list_plugin_grants, opencode,
+    pending_requests, serving, set_enabled, set_plugin_grant, start_serving, stop_serving, Agent, Answers,
+    ApprovalGrantLevel, ApprovalNotification, ApprovalRequest, Decision, PluginApprovalAuditEntry, PluginApprovalGrant,
+    ServiceEnv, CLOSED_EVENT, REQUESTED_EVENT,
 };
 pub use fuyu_kernel::agent_approval::shutdown;
 

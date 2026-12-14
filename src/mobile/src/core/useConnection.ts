@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { TextKey } from "../i18n/zh.ts";
 import { connection, type ConnectionSnapshot } from "./connection.ts";
+import { relayErrorKey } from "./selfHost.ts";
 
 const KNOWN = new Set(["NOT_PAIRING", "BAD_PAYLOAD", "EXPIRED", "NO_ENDPOINT", "NO_LINK", "NOT_PAIRED", "TOO_MANY", "TIMEOUT", "REJECTED", "BUSY"]);
 
@@ -10,6 +11,8 @@ export function useConnection(): ConnectionSnapshot {
 
 export function errorKey(code: string | null): TextKey | null {
   if (!code) return null;
+  const relay = relayErrorKey(code);
+  if (relay) return relay;
   return (KNOWN.has(code) ? `err${code}` : "errFAILED") as TextKey;
 }
 

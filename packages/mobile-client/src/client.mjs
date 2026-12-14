@@ -134,6 +134,10 @@ export class MobileClient {
       };
       ws.onmessage = (event) => {
         const message = parse(event.data);
+        if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string" && message.code !== "PEER_NOT_FOUND") {
+          done(new HandshakeError(message.code, message.code));
+          return;
+        }
         if (hello && link.kind === "relay" && message?.type === "peer-joined" && message.deviceId === this.desktop.id) {
           ws.send(hello);
           return;
@@ -160,6 +164,7 @@ export class MobileClient {
     this.link = link;
     this.channel = channel;
     this.welcome = welcome;
+    let opening = Promise.resolve();
     link.ws.onmessage = (event) => {
       const message = parse(event.data);
       if (link.kind === "relay" && desktopGone(message, this.desktop.id)) {
@@ -168,10 +173,20 @@ export class MobileClient {
         link.ws.close();
         return;
       }
+      if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string" && message.code !== "PEER_NOT_FOUND") {
+        link.ws.onclose = null;
+        this.dropLink(new RpcError(message.code, message.code));
+        link.ws.close();
+        return;
+      }
       if (message?.type !== "cipher" || (message.from && message.from !== this.desktop.id)) return;
-      channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined);
+      opening = opening.then(() => channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined));
     };
-    link.ws.onclose = () => this.dropLink(new RpcError("DISCONNECTED", "link closed"));
+    link.ws.onclose = () => {
+      void opening.then(() => {
+        if (this.link === link) this.dropLink(new RpcError("DISCONNECTED", "link closed"));
+      });
+    };
     this.sendSecure({ t: "ready" }).catch(() => undefined);
   }
 

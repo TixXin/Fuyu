@@ -2,11 +2,10 @@ use plugin_base::{host_service, ServeError};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::agent_status::transcript::{
-    ResultDetail, ToolEdit, ToolOutput, TranscriptBlock, TranscriptMessage, TranscriptTail, TranscriptWatch,
-    TranscriptWatchEntry,
+    ToolOutput, TranscriptTail, TranscriptWatch, TranscriptWatchEntry,
 };
 use fuyu_kernel::agent_status::transcript::{
-    on_connection_gone, set_subscriptions, tail_in, tool_output_in,
+    on_connection_gone, set_subscriptions, tail_before_in, tail_in, tool_output_in,
 };
 
 use super::host::{dirs, switched_on, to_serve_error};
@@ -18,20 +17,19 @@ fn tail_for_host(
     session_id: String,
     limit: Option<u32>,
     cursor: Option<String>,
+    before: Option<String>,
 ) -> Result<TranscriptTail, ServeError> {
     switched_on()?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    tail_in(
-        &home_dir,
-        &app_dir,
-        &agent_dir,
-        &provider,
-        &session_id,
-        limit.map(|value| value as usize),
-        cursor.as_deref(),
-    )
-    .map_err(to_serve_error)
+    let limit = limit.map(|value| value as usize);
+    let cursor = cursor.filter(|value| !value.is_empty());
+    let before = before.filter(|value| !value.is_empty());
+    match (before.as_deref(), cursor.as_deref()) {
+        (Some(_), Some(_)) => Err(ServeError::new("bad-params", "cursor and before cannot be used together")),
+        (Some(before), None) => tail_before_in(&home_dir, &app_dir, &agent_dir, &provider, &session_id, limit, before).map_err(to_serve_error),
+        (None, cursor) => tail_in(&home_dir, &app_dir, &agent_dir, &provider, &session_id, limit, cursor).map_err(to_serve_error),
+    }
 }
 
 #[host_service("agents.transcript.toolOutput")]

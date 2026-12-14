@@ -4,7 +4,7 @@ use tauri::Emitter;
 
 use crate::macos::hotkeys::{self, HotkeyError};
 
-use super::{default_shortcut_binding, mac_label, parse_shortcut_binding, service, to_hotkey};
+use super::{default_shortcut_binding, history, mac_label, parse_shortcut_binding, service, to_hotkey};
 
 pub(super) const HOTKEY_EVENT: &str = "clipboard-history-shortcut";
 const HOTKEY_STATUS_EVENT: &str = "clipboard-history-shortcut-status";
@@ -43,7 +43,7 @@ fn refresh() {
         hotkeys::unregister(hotkey);
     }
 
-    let snapshot = service().ok().and_then(|service| service.snapshot().ok());
+    let snapshot = history().ok().and_then(|core| core.snapshot().ok());
     if !super::switched_on() || snapshot.as_ref().is_some_and(|snapshot| !snapshot.settings.enabled || !snapshot.settings.shortcut_enabled) {
         report_hotkey_error(None);
         return;

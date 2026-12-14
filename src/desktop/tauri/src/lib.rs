@@ -26,7 +26,6 @@ mod file_shelf;
 mod fs_write;
 mod home_dir;
 mod im_sources;
-mod integration_health;
 mod island;
 mod kernel;
 mod local_api;
@@ -53,6 +52,7 @@ mod reset_feed;
 mod rename_migration;
 mod screenshot;
 mod settings_file;
+mod shell_hooks;
 mod settings_window;
 mod shell_integration;
 mod side_dock;
@@ -268,7 +268,7 @@ pub fn run() {
             });
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
-                system::keep_awake::init(app.handle());
+                system::keep_awake::init();
                 system::download_mirrors::init(app.handle());
                 system::proxy::init(app.handle());
             });
@@ -521,7 +521,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         });
     }
     startup_trace::measure("rust.deferred", "notifications.init", || {
-        mail::init();
+        mail::init(app);
         if let Err(error) = qq_notifications::init(app) {
             eprintln!("failed to initialize QQ notifications: {error}");
         }

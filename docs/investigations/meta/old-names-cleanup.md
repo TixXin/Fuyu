@@ -68,7 +68,7 @@
 |---|---|---|
 | 旧数据目录 `com.focusd.island`、旧安装项、旧 exe、旧凭据 | `src/desktop/tauri/src/rename_migration/`（已经是一个模块） | 老用户升级后数据、凭据全空 |
 | localStorage `focusd-island-*` → `fuyu-*` | `src/desktop/ui/lib/renamedKeys.ts`（已经是一个文件） | 同上 |
-| 开机自启旧值 `FocuSD Island` | `system/startup.rs` | 旧值留在注册表，开机启动两次或指向不存在的 exe |
+| 开机自启旧值 `FocuSD Island` | `crates/fuyu-kernel/src/system/startup.rs` | 旧值留在注册表，开机启动两次或指向不存在的 exe |
 | Agent hook 旧签名 `focusd-agent-`、旧标记块、旧请求头 `x-focusd-remote` | `agent_status/{mod,claude_hooks,codex_hooks}.rs`、`agent_approval/http.rs` | 用户机器上的旧 hook 不再被识别成「需要修复」，旧块永远留在配置里 |
 | 回复标记旧文件 `rules/focusd-island-reply-marker.md` | `agent_status/reply_marker.rs` | 旧规则文件不再被清掉，提示词里出现两份标记说明 |
 | SSH 远端旧目录 `~/.focusd-island/` | `agent_status/{remote_setup,remote_fetch}.rs` | 没修复 hook 的远端主机的通知读不到 |
@@ -76,7 +76,7 @@
 | 链接协议 `focusd://` | 已删除（E36.6.5，2026-11-18：`fuyu://` 一起删了，第 3 版待接手见 E56，#893） | 第三方插件注册过的 OAuth 回调失效（也属 C 类，随 E36.6 一起定） |
 | 旧设置备份和主题文件 `"app": "fly-island"` | `system/settings_backup.rs`、`src/desktop/ui/lib/settings-backup/backup.ts`、`src/desktop/ui/lib/theme/theme.ts` | 改名前导出的备份导不回来 |
 | 待办迁移命令的旧 key 名 | `todos/migration.rs`、`src/desktop/ui/features/todos/{api,normalize,storage}.ts` | `migrate_todos` 的参数就是这几个名字；E36.3.38 正在改待办，等它合入后再看能不能顺手收进新的服务里 |
-| 待办旧默认目录 `Documents\FocuSD` | `home_dir/migration.rs`、`system/todo_export.rs` | 老用户的 Markdown 待办迁不进家目录 |
+| 待办旧默认目录 `Documents\FocuSD` | `crates/fuyu-kernel/src/home_dir/migration.rs`、`system/todo_export.rs` | 老用户的 Markdown 待办迁不进家目录 |
 | 旧版 QQ 诊断通知的标题 `FocuSD QQ 通知诊断` / `FocuSD QQ notification diagnostic` | `qq_notifications/listener.rs`、`examples/probes/qq_notification.rs` | 这里是认出诊断通知好过滤掉，不是显示；发出的通知（`repair-qq-notification-registration.ps1`）早就叫 Fuyu。删了旧版留下的诊断通知会被当成 QQ 消息（D81.1 原计划放在 A 类，改错后在 a39da7fa 恢复） |
 | 开发版找旧快捷方式 | `scripts/build/build-exe.mjs` | 只在开发机上用，影响很小，也可以现在删 |
 | 插件审核器认旧数据目录 | `packages/plugin-review/src/scan.mjs` | 检查插件有没有偷读本应用数据时漏掉旧目录；建议一直留 |

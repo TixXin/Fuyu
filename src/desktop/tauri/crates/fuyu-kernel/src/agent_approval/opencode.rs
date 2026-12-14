@@ -303,7 +303,7 @@ pub(super) fn plugin_response(decision: Option<Decision>, message: Option<&str>)
             "message": message.map(str::trim).filter(|text| !text.is_empty()).unwrap_or(DEFAULT_DENY_MESSAGE),
         })
         .to_string(),
-        None | Some(Decision::Terminal | Decision::Answer) => "{}".to_string(),
+        None | Some(Decision::Terminal | Decision::Answer | Decision::AllowSession) => "{}".to_string(),
     }
 }
 
@@ -314,7 +314,7 @@ pub(crate) fn reply(endpoint: &Endpoint, session_id: &str, request_id: &str, dec
             "decision": "reject",
             "message": message.map(str::trim).filter(|text| !text.is_empty()).unwrap_or(DEFAULT_DENY_MESSAGE),
         }),
-        Decision::Terminal | Decision::Answer => return Ok(()),
+        Decision::Terminal | Decision::Answer | Decision::AllowSession => return Ok(()),
     };
     let path = format!("/api/session/{}/permission/{}/reply", segment(session_id), segment(request_id));
     let (status, _) = request(endpoint, "POST", &path, Some(&body.to_string()))?;

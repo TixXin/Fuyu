@@ -33,6 +33,14 @@
 
 Codex 的命令、改文件事件和调用之间没有共用的编号，只在同一时间只有一个调用在跑时才配上；几个调用并行时宁可不给。其他代理（Antigravity、DeepSeek、WorkBuddy、Cursor）的记录里没有这些信息，不给。
 
+## 往前翻历史：`transcript.tail` 的 `before`（E113.19.4）
+
+`transcript.tail` 多一个可选参数 `before`（只含数字的字符串，和 `cursor` 二选一，同时给报 `BAD_PARAMS`）：取 `seq` 比它小的最后 `limit` 条（升序），`hasMore` 表示再往前还有。`before: "1"` 或没有更早的就返回空页、`hasMore: false`。每条消息的 `seq` 是它在整份记录里的序号（从 1 起），翻页、新消息到来、文件变长都不会变，手机按 `id` 去重、按 `seq` 排序即可合并。
+
+- **能力判断**：`desktop.about` 多了 `features`（字符串数组）：有 `transcript.before` 才用 `before`，有 `transcript.stream` 才会收到 `transcript.stream`。老电脑没有 `features`，手机保持原来「加载更早」只能点一次的行为。手机桥连着老版浮屿时，`before` 被拒（`bad-params`）会退回不带 `before` 的最后一页，手机发现这一页里没有更早的消息就停下，不会循环。
+- **大文件**：超过 1 MB 的会话文件不再整份读进内存。电脑端把文件按约 256 KB 一块（以整行为界）建一份行数索引（每块有多少条消息，缓存在内存里，最多 6 个文件，文件变长只补新增部分），翻一页只读和解析要的那一两块。首次对一个大文件取记录要扫一遍建索引（最多 4 个短命线程并行数每块的条数，不留线程），之后每页只读几块。分块解析时，跨块的 Claude 工具耗时和 Codex 的模型、推理档标记可能缺（只影响显示的小标签）。
+- **回退**：没有 `uuid` 的消息 `id` 是 `claude-<seq>` 这种按整份记录序号编的，跨块也不重复。
+
 ## 取完整输出：`transcript.toolOutput`
 
 参数 `{ provider, sessionId, callId, maxBytes? }`，只读。返回 `{ provider, sessionId, callId, found, output, totalBytes, truncated }`。`toolResult.truncated` 为真时手机可以调它把整段取回来。手机桥按链路封顶：局域网 / Tailscale 最多 256 KB，中继最多 32 KB，手机要得再多也按这个给。电脑端从会话文件里按 `callId` 找最后一条结果，目前支持 Claude 和 Codex，找不到时 `found: false`。老版浮屿没有这个方法，调了会报错。
@@ -86,12 +94,13 @@ interface TranscriptStreamEvent {
 - **断线重连**：手机断线立即丢弃内存中的临时气泡（电脑端不持久化流缓冲）；重连后照常先 `transcript.tail` 追齐正式消息再 `transcript.subscribe`，若电脑端仍在流式生成，下一次推送用 `mode: "replace"` 带上当前累计脱敏文本即可恢复显示。
 - **无增量代理兜底**：未收到 `transcript.stream` 且会话 `light === "working"` 时，手机端用已有 `working` 状态、`turnStartedAt`（回退到本轮首条消息时间戳）和本轮最近一个工具调用计算并显示「正在做什么」（当前工具名与已用时间），不编造正文或耗时。
 
-### 电脑端待补改动清单（待 `agent_status` 迁入 `fuyu-kernel` 后实施）
+### 电脑端实现（E113.19.4）
 
-1. `agent_status/transcript/mod.rs`（迁入 `fuyu-kernel` 后对应路径）：新增 `TranscriptStream` 结构、`HOST_STREAM_EVENT = "agents.transcript.stream"`，以及带累计原文 `redact_secrets`、100 ms 节流和订阅过滤的推送入口。
-2. `agent_status/control/l1.rs`：`build_claude_resume_args` 增加 `--output-format stream-json --verbose --include-partial-messages`；`spawn_cli_command` 对 `ClaudeCli`（及后续确认可用的 `CodexCli --json`）改为 `Stdio::piped()`，起读取线程解析 `content_block_delta`（`text_delta` / `thinking_delta`）与结束事件，并在 `control/interrupt.rs` 中止子进程时发 `phase: "abort"`。
-3. `packages/plugin-services/src/services/agentsTranscript.d.mts` 与桌面 `agents` 宿主转发：在 `AgentsTranscriptEvents` 补 `stream` 事件并透传 `agents.transcript.stream`。
-4. `plugins/v3/official/mobile-bridge/src/handlers.ts`（`forwardEvents`）：监听 `services.transcript.on("stream", ...)`，按 `fanout.devicesFor` 过滤后发出 `transcript.stream`。
+- **哪条通道有增量**：只有手机经 `claude-cli` 通道发消息（`claude --resume <id> -p --output-format stream-json --verbose --include-partial-messages …`）才有；`codex-cli` 本机没查到逐字增量，这次不做，终端直连、GUI 会话同样退回「正在做什么」。命令行参数在本机 `claude 2.1.341` 的 `--help` 里核对过，和原来的 `--resume`、`-p`、`--permission-mode`、`--model`、`--effort` 同时使用没有冲突。
+- **读流**：子进程的 stdout 改成管道，由一条读线程（`fuyu-claude-stream`）按行读到进程结束，不留线程和句柄；没人订阅也照样读完丢掉，免得管道写满卡住子进程；单行超过 4 MB 的丢弃。stderr 仍然丢弃，成败仍按 120 ms 内的退出码判断，和以前一样。
+- **解析**：只认顶层（`parent_tool_use_id` 为空）的 `stream_event`：`message_start` 记 `messageId` 并清空缓冲，`content_block_delta` 的 `text_delta` / `thinking_delta` 追加，其余增量类型（`input_json_delta`、`signature_delta`）忽略；`result`（`is_error: false`）发 `done`，出错的 `result`、进程被杀（`control.interrupt`）或异常退出（流没有 `result` 就断了）发 `abort`。样本格式取自 Anthropic 流式响应事件（`message_start`、`content_block_delta`、`message_stop`）加上 Claude Agent SDK 文档里 `--include-partial-messages` 的 `stream_event` 外壳；没有为验证去真的调用模型，单测用手写的同形样本。
+- **推送**：只给订阅了这个 `(provider, sessionId)` 的手机推（订阅表在 `transcript/watch.rs`，订阅集合一变就换一个版本号，流发现版本变了就用 `mode: "replace"` 重发整段，晚订阅或重连的手机能追上）；每 100 ms 最多一次，遇到块结束、消息结束、`result` 立刻补发；累计原文脱敏后再发（完整的行脱敏一次后不再重算，只重算最后一行），前文被打码时发 `replace`；每包正文不超过 4 KB，按字符边界切；流缓冲每个字段最多 512 KB。
+- **接线**：Rust 事件 `agents.transcript.stream` → 桌面宿主 `agents.transcript/v1` 的 `stream` 事件 → 手机桥按 `fanout.devicesFor` 过滤后发 `transcript.stream`。类型见 `packages/plugin-services/src/services/agentsTranscript.d.mts`。
 
 ## 发消息：`control.sendPrompt` 和离线排队
 
@@ -129,19 +138,43 @@ interface TranscriptStreamEvent {
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id` | string | 电脑对规范化后的会话放行规则算出的确定性标识（最长 256 个字符，例如 `rule:Bash(npm test:*)`、`mode:acceptEdits`） |
-| `kind` | `"commandPrefix"` \| `"commandExact"` \| `"path"` \| `"tool"` \| `"acceptEdits"` | 放行范围类别：命令前缀、完全相同的一条命令、指定路径读写/编辑、具体非宽泛工具、或本会话自动接受文件编辑 |
-| `summary` | `{ "zh-CN": string; en: string }` | 电脑生成的「选了以后到底放开什么」的可读说明（如 `{ "zh-CN": "本会话里所有 npm test 开头的命令", en: "Commands starting with npm test in this session" }`）；手机按当前界面语言原样写在按钮旁和确认框里，不自己拼猜 |
-| `rule?` | string | 代理原始规则表达式（如 `Bash(npm test:*)`），供确认框与电脑端审计记录展示 |
+| `id` | string | 电脑对规范化后的会话放行规则算出的确定性标识（最长 256 个字符，例如 `rule:Bash(git add *)`、`mode:acceptEdits`） |
+| `kind` | `"commandPrefix"` \| `"commandExact"` \| `"path"` \| `"tool"` \| `"acceptEdits"` | 放行范围类别：命令前缀、完全相同的一条命令、指定路径读写/编辑、具体非宽泛工具、或改文件、删除和移动项目内的文件都不再问 |
+| `summary` | `{ "zh-CN": string; en: string }` | 电脑生成的「选了以后到底放开什么」的可读说明（如 `{ "zh-CN": "本会话里所有 git add 开头的命令", en: "Commands starting with git add in this session" }`）；手机按当前界面语言原样写在按钮旁和确认框里，不自己拼猜 |
+| `rule?` | string | 代理原始规则表达式（如 `Bash(git add *)`），供确认框与电脑端审计记录展示 |
 
-### 过宽范围不给（只能一次一次批）
+### 只放行名单里的（其余只能一次一次批）
 
-即使代理钩子输入带了建议规则，遇到以下任一情况电脑端也不生成 `sessionAllow`：
+认不出就不给。电脑端只在下面几种情况生成 `sessionAllow`，展示的说明和回给代理的规则出自同一次解析。共同前提：建议只有一条、只含一条规则、`behavior` 写明 `allow`，没有认不出的字段；规则和当前请求是同一个工具（`Edit` 规则也认 `Write`、`MultiEdit`、`NotebookEdit` 的请求）；文字里没有控制字符、方向字符、零宽字符、行分隔、非普通空格，也没有连续 8 个以上空格。
 
-1. **切到跳过询问的全局模式**：`setMode` 的 `mode` 为 `bypassPermissions`、`dontAsk` 或 `auto`（仅允许 `acceptEdits`，即只放开本会话的文件编辑）。
-2. **匹配任意命令**：命令执行工具（`Bash`、`Monitor`、`run_shell_command` 等）缺少 `ruleContent`，或 `ruleContent` 为 `*`、`:*`、空白，或前缀不含具体可执行命令名。
-3. **改写存量规则或扩大目录边界**：`replaceRules`、`removeRules`、`addDirectories`、`removeDirectories`，或含未知 `type` 的更新项。
-4. **多条混合建议中含任一过宽项**：整条待审项不给 `sessionAllow`。
+**命令**（`session_commands.rs`）。「任意参数」只给 Claude Code 的 `Bash`，`PowerShell` 和 Qoder 只给不带 `*` 的精确命令。精确命令里只能出现表里的选项，加上由字母、数字和 `. _ - / ~` 组成的普通参数；引号、变量、重定向、管道、`..`、绝对路径、环境变量前缀、带路径的程序名都不给。
+
+| 命令 | 能不能带任意参数 | 可用选项（精确命令） | 为什么 |
+|---|---|---|---|
+| `git status` | 能 | `--short -s --branch -b -sb --porcelain` | 只读；参数不能指定要执行的程序，也不能写文件 |
+| `git add` | 能 | `--all -A --update -u --verbose -v` | 只改暂存区；参数不能指定要执行的程序。命令替换 `git add $(…)` 实测 Claude Code 2.1.341 仍会询问 |
+| `git diff` | 不能 | `--stat --shortstat --numstat --name-only --name-status --cached --staged --check --` | 任意参数里有 `--output`（写文件）和 `--ext-diff`（执行程序） |
+| `git log` | 不能 | `--oneline --stat --graph --all --decorate --name-only --name-status -p -n -<数字> --` | 同上，还有 `--show-signature` 会调外部程序 |
+| `git show` | 不能 | `--stat --name-only --name-status --oneline` | 同 `git diff` |
+| `git commit` | 不能 | `--all -a --no-edit -m -am` | 会跑仓库钩子；`-F` 能读任意文件，`--amend`、`--no-verify` 不给 |
+| `cargo check` / `test` / `build` | 不能 | `--workspace --all-targets --all-features --no-default-features --release --lib --locked --offline --quiet -q -p` | `--config`、`--manifest-path` 能换掉执行的程序或项目 |
+| `cargo clippy` | 不能 | 同上，加 `-- -D` | 同上 |
+| `cargo fmt` | 不能 | `--all --check` | 同上 |
+| `go test` | 不能 | `-v -race -short -count=1` | `-exec`、`-toolexec` 能执行任意程序 |
+| `go build` / `go vet` | 不能 | `-v`（`build` 另有 `-race`） | `-toolexec`、`-vettool` 能执行任意程序 |
+| `npm test`、`pnpm test`、`yarn test` | 不能 | 无 | 多出来的参数会传进脚本，`--script-shell`、`--prefix` 还能换掉外壳或项目 |
+| `npm run <脚本名>`、`pnpm run <脚本名>` | 不能 | 无，只能有一个脚本名 | 同上；`yarn run` 会回落到执行依赖里的程序，不给 |
+| `pytest` | 不能 | `-q -v -x` | `-p`、`--rootdir` 能加载别处的代码 |
+
+`git commit` 往下的命令会执行项目里的代码，说明里写明「会执行项目里的代码」。解释器、包管理器的其他子命令、`npx` 一类执行器、`make`、容器、`ssh`、`curl`、`find`、`rm`，以及 `cat`、`ls`、`grep`（能读到项目外的密钥）都不在名单里。
+
+**文件**（`session_paths.rs`，只认 `Edit`、`Read`）：必须知道请求的 `cwd`，且它是用户目录下面的具体项目目录，不是用户目录本身或根目录。`//` 绝对路径必须在 `cwd` 里面，`~` 不给。前面至少有一个具体的文件夹，通配只能是末尾的 `*`、`**`、`*.<扩展名>` 或 `**/*.<扩展名>`。任何一段是 `..`、以 `.` 开头（`.git`、`.ssh`、`.claude`、`.cursor`、`.vscode`、`.env`、`.zshrc`、`.github` 等），或名叫 `package.json`、`Makefile`、`justfile`、`node_modules`、`LaunchAgents`、`Startup` 等，都不给。
+
+**抓网页**（只给 Claude Code）：`domain:` 加一个完整的公网域名，不带 `*`。IP、本机、内网后缀、`nip.io` 一类解析回内网的域名、公共后缀、`xn--` 都不给。
+
+**MCP 工具**：一个写全的 `mcp__<server>__<tool>`，工具名以 `get`、`list`、`read`、`search`、`find`、`describe` 开头，且没有 `run`、`exec`、`script`、`sql`、`command`、`create`、`delete`、`write`、`send`、`secret`、`token` 这类词。
+
+**改文件模式**（只给 Claude Code，且当前请求本身是改文件）：`setMode: "acceptEdits"`。官方文档写明这个模式除了改文件，还自动放行工作目录内的 `mkdir`、`touch`、`rm`、`rmdir`、`mv`、`cp`、`sed`（PowerShell 另有 `Remove-Item`、`Set-Content` 等），所以说明写「改文件、删除和移动项目内的文件都不再问」。其他模式一律不给。
 
 ### 裁决与防并发串批：`approvals.decide`
 
@@ -158,38 +191,38 @@ interface TranscriptStreamEvent {
   - `"allow-and-deny"`：只允许 `"allow"` 与 `"deny"`，调用 `"allowSession"` 回 `not-permitted`（手机桥映射为 `NOT_PERMITTED`）并记入审计；**存量已授过权的用户停留在原档位，不会自动多出按会话放行能力**；
   - `"allow-session-and-deny"`：由用户在电脑「插件详情 › 概览」明确切换到这一档后，才允许调用 `"allowSession"`。
 - 手机桥在 `approvals.list` 返回与 `approvals.arrived` 推送前读取 `approvals.permission()`：当 `decideGrant !== "allow-session-and-deny"`（包括连着没有该能力的老版浮屿，或用户尚未打开第三档）时，手机桥剥离 `sessionAllow`，手机界面不显示该选项。
-- 电脑端审计记录（`PluginApprovalAuditEntry`）写明 `decision: "allowSession"` 与放行范围（`scope`）。
+- 电脑端审计记录（`PluginApprovalAuditEntry`）写明 `decision: "allowSession"` 与放行范围（`scope`；精确命令和手机传来但对不上的范围超过 32 个字时，只留开头加一段哈希，不把整条命令记下来）。
 
 ### 手机界面的确认约定
 
 - 首页会话行内只给「批准一次」「拒绝」和「看全文」，不放「本会话都允许」：这一项放开的范围大，要在看得到全部内容的地方点。
 - 「本会话都允许」和「批准」守同一道门：要批的内容没完整显示过、或者电脑端给的内容不全时，两个都不出现。
 - 审批页、会话页置顶审批卡统一：没有 `sessionAllow` 时界面与现有单次批准一模一样；有 `sessionAllow` 时，默认实心主按钮为「允许一次」，并在旁边原样写出电脑给的范围说明与次级按钮「本会话都允许」。
-- 点「本会话都允许」不直接发出请求，必须弹出二次确认框，写清**放开范围**、**所属会话**、**所在电脑**及「会话结束后自动失效」，用户点确认后才携带 `sessionAllowId` 提交。
+- 点「本会话都允许」不直接发出请求，必须弹出二次确认框，写清**放开范围**、**所属会话**、**所在电脑**（SSH 会话写远程主机，并注明经哪台电脑连接）及「会话结束后自动失效」，用户点确认后才携带 `sessionAllowId` 提交。
 
 ### 各家代理支持情况与依据
 
-下表覆盖浮屿审批与状态模块涉及的全部代理（代码位置见 `src/desktop/tauri/src/agent_approval/decision.rs`、`opencode.rs`、`submit.rs` 及 `src/desktop/tauri/src/agent_status/`）：
+下表覆盖浮屿审批与状态模块涉及的全部代理（代码位置见 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow,opencode,submit}.rs` 及 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/`；Claude Code `permission_suggestions` 真实结构已对照官方文档 <https://code.claude.com/docs/en/hooks> 第 2288–2384 行输入样本 `{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"rm -rf node_modules"}],"behavior":"allow","destination":"localSettings"}`、<https://code.claude.com/docs/en/permissions> 的 `Bash(npm test *)` / `Bash(ls:*)` / `PowerShell(...)` / `Edit(/src/**)` / `WebFetch(domain:...)` / 无 `ruleContent` 的 `mcp__<server>__<tool>` 语法，以及本仓 `docs/investigations/agent/agent-island-interaction-notes.md` 与 `tests/regression/agent/agent-approvals.tsx` 样本逐项核实）：
 
 | 代理（`agent` id） | 支不支持按会话放行 | 依据字段 | 回什么内容 | 会话结束后失不失效 | 依据（官方文档或本机代码位置） |
 |---|---|---|---|---|---|
-| **Claude Code**（`claudeCode`） | **支持**（经窄范围过滤） | `PermissionRequest` 输入的 `permission_suggestions[]`（`addRules` / `setMode: "acceptEdits"`） | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[...每项强制 "destination":"session"]}}}`（`ExitPlanMode` 同时带 `updatedInput`） | **失效**（`destination: "session"` 仅留内存，会话结束即丢弃） | 官方文档 <https://code.claude.com/docs/en/hooks>（`PermissionRequest` 与 `Permission update entries`）；本机 `src/desktop/tauri/src/agent_approval/decision.rs`（`HookInput::from_value`、`hook_response`、`session_only`） |
-| **Qoder CLI**（`qoder`） | **支持**（仅 CLI 的 `PermissionRequest`，经窄范围过滤） | `PermissionRequest` 输入的 `permission_suggestions[]` | 同 Claude Code：`hookSpecificOutput.decision` 带 `"behavior": "allow"` 与强制 `"destination": "session"` 的 `updatedPermissions` | **失效**（文档写明 `destination: "session"` 仅影响当前会话） | 官方文档 <https://docs.qoder.com/cli/hooks.md>（`#event-permissionrequest`）；本机 `src/desktop/tauri/src/agent_status/harnesses/qoder.json`、`src/desktop/tauri/src/agent_approval/decision.rs` |
-| **Qwen Code**（`qwen`） | **支持**（经窄范围过滤） | `PermissionRequest` 输入的 `permission_suggestions[]` | 同 Claude Code：`hookSpecificOutput.decision` 带 `"behavior": "allow"` 与强制 `"destination": "session"` 的 `updatedPermissions` | **失效**（文档写明 `"session"` keeps the rules in memory for this session） | 官方文档 <https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md>（`PermissionRequest`）；本机 `src/desktop/tauri/src/agent_status/harnesses/qwen.json`、`src/desktop/tauri/src/agent_approval/decision.rs` |
-| **Codex**（`codex`） | **不支持，不给** | 输入无 `permission_suggestions` | 只支持单次 `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`；带 `updatedPermissions` 会被 Codex 按拒绝（fail closed）处理 | 不适用 | 官方文档 <https://learn.chatgpt.com/docs/hooks>；本仓 `docs/research/agent/island-agent-approvals.md`、`src/desktop/tauri/src/agent_approval/decision.rs` |
-| **WorkBuddy**（`workbuddy`） | **没查到，不给** | 没查到公开的 `permission_suggestions` / `updatedPermissions` 会话级契约 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到，不给 | 官方文档 <https://cloud.tencent.com/document/product/1831/134517>；本机 `src/desktop/tauri/src/agent_status/workbuddy.rs`、`docs/research/agent/china-coding-agents.md` |
-| **CodeBuddy Code**（`codebuddy`） | **没查到，不给** | 没查到公开的 `permission_suggestions` / `updatedPermissions` 会话级契约 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到，不给 | 官方文档 <https://www.codebuddy.ai/docs/cli/plugins-reference>；本机 `src/desktop/tauri/src/agent_status/harnesses/codebuddy.json`、`docs/research/agent/china-coding-agents.md` |
-| **ZCode**（`zcode`） | **不支持，不给** | `PermissionRequest` 钩子输入不含 `permission_suggestions`（仅有 `toolName`、`toolInput`、`riskLevel`、`sideEffectScope` 等），无代理建议规则可依 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到会话结束失效契约，不给 | 上游源码 <https://github.com/zai-org/ZCode>（`apps/zcode-cli/packages/core/src/tool/executor/hook-flow.ts` `runPermissionRequestHooks`）；本机 `src/desktop/tauri/src/agent_status/zcode.rs` |
-| **OpenCode**（`opencode`） | **不支持单会话隔离放行，不给** | 1.x 事件有 `always`、2.x 请求有 `save` | 1.x 回复 `{"reply":"always"}` 写入项目实例 `InstanceState.approved`（同项目跨会话共享）；2.x 回复 `"always"` 经 `PermissionSaved` 写入 SQLite 持久化表；本机 2.x HTTP 已固定回 `"once"` | **不失效**（2.x 跨会话持久生效，1.x 跨同项目会话生效），因此不给 | 上游源码 <https://github.com/anomalyco/opencode>（1.x `packages/opencode/src/permission/index.ts`、2.x `packages/core/src/permission.ts`）；本机 `src/desktop/tauri/src/agent_approval/opencode.rs`、`src/desktop/tauri/src/agent_status/hooks/fuyu-opencode-plugin.js` |
-| **MiMo Code**（`mimo`） | **没查到，不给** | 复用 OpenCode 1.x 插件桥接，上游未公开独立单会话权限契约 | 只回单次 `{"reply":"once"}` / `"reject"` | 没查到（同源 OpenCode `"always"` 非单会话隔离），不给 | 本机 `src/desktop/tauri/src/agent_status/mimo.rs`、`src/desktop/tauri/src/agent_approval/opencode.rs` |
-| **DeepSeek Harness**（`dsh`） | **不支持，不给** | Cordis `approval/request` 事件仅含单次调用信息，无建议规则字段 | 返回值枚举仅支持 `'allowed-once'` \| `'rejected'` \| `'cancelled'` \| `'unavailable'` | 不适用 | 上游源码 <https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/interaction/user-approval/src/types.ts>；本机 `src/desktop/tauri/src/agent_status/hooks/fuyu-dsh-plugin.js`、`src/desktop/tauri/src/agent_approval/decision.rs` |
-| **GitHub Copilot CLI**（`copilot`） | **不支持，不给** | `permissionRequest` 输入无 `permission_suggestions` | 只支持 `{"behavior":"allow"}` 或 `{"behavior":"deny","message":...,"interrupt":false}` | 不适用 | 官方文档 <https://docs.github.com/en/copilot/reference/hooks-configuration>；本机 `src/desktop/tauri/src/agent_status/copilot.rs`、`src/desktop/tauri/src/agent_approval/decision.rs`（`behavior_response`） |
-| **Factory Droid**（`droid`） | **不支持，不给** | 无 `PermissionRequest` 事件，仅挂 `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny"\|"ask"}}`，仅对当次调用生效 | 不适用 | 官方文档 <https://docs.factory.com/cli/configuration/hooks-guide>、<https://docs.factory.com/reference/hooks-reference>；本机 `src/desktop/tauri/src/agent_status/droid.rs` |
-| **TRAE / TRAE CN**（`trae`、`traeCn`） | **不支持，不给** | 无 `PermissionRequest` 事件，仅挂 `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny"\|"ask"}}`，仅对当次调用生效 | 不适用 | 官方文档 <https://docs.trae.ai/ide/hook-configuration-reference>、<https://docs.trae.cn/ide_hook-configuration-reference.md>；本机 `src/desktop/tauri/src/agent_status/trae.rs` |
-| **pi**（`pi`） | **不支持，不给** | 扩展 `pi.on("tool_call")` 仅收当次 `toolName` 与 `input`，无原生会话级放行表 | 放行回空、拒绝回 `{ block: true, reason }` | 不适用（不替代理自己记状态放行） | 官方文档 <https://pi.dev/docs/extensions>；本机 `src/desktop/tauri/src/agent_status/hooks/fuyu-pi-extension.js` |
-| **Cursor**（`cursor`） | **不支持，不给** | 无 `PermissionRequest`，`canDecide` 恒为 `false` | 钩子放行后仍需在 Cursor 窗口确认，不支持手机远程批准 | 不适用 | 官方文档 <https://cursor.com/docs/hooks>；本机 `src/desktop/tauri/src/agent_approval/decision.rs`（`can_approve_provider`）、`host.rs` |
-| **Antigravity**（`antigravity`） | **不支持，不给** | 原生仅 `PreToolUse`；由 `@fuyu/antigravity-approval` 经 `approvals/v1` `submit` 逐条提交单次请求 | `submit` 仅返回单次 `"allow"` \| `"deny"` \| `"ask"`，原生钩子无会话级规则回包 | 不适用（不替代理自己记状态放行） | 官方文档 <https://antigravity.google/docs/hooks/>；本机 `src/desktop/tauri/src/agent_approval/submit.rs`、`plugins/v3/official/antigravity-approval/src/host.ts` |
-| **Kimi Code / Grok CLI / 其他仅状态代理**（`kimiCode`、`grok` 等） | **不支持，不给** | 未接入审批队列（`PermissionRequest` 为只读通知或无此事件，`PreToolUse` 不能代批） | 不进入 `approvals/v1` | 不适用 | 本仓 `docs/research/agent/agent-harnesses.md`、`src/desktop/tauri/src/agent_approval/decision.rs` |
+| **Claude Code**（`claudeCode`） | **支持**（只限上面的名单） | `PermissionRequest` 输入的 `permission_suggestions[]`（单条 `addRules` 或 `setMode: "acceptEdits"`） | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[...每项强制 "destination":"session"]}}}` | **失效**（`destination: "session"` 仅留内存，会话结束即丢弃） | 官方文档 <https://code.claude.com/docs/en/hooks>（`PermissionRequest` 与 `Permission update entries`）、<https://code.claude.com/docs/en/permissions>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
+| **Qoder CLI**（`qoder`） | **支持**（仅 CLI 的 `PermissionRequest`；只给精确命令、项目内文件和只读 MCP 工具） | `PermissionRequest` 输入的 `permission_suggestions[]` | 同 Claude Code：`hookSpecificOutput.decision` 带 `"behavior": "allow"` 与强制 `"destination": "session"` 的 `updatedPermissions` | **失效**（文档写明 `destination: "session"` 仅影响当前会话） | 官方文档 <https://docs.qoder.com/cli/hooks.md>（`#event-permissionrequest`）；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/harnesses/qoder.json`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
+| **Qwen Code**（`qwen`） | **不给** | 上游 2026-12-14 的源码（`04c6615`）调 `PermissionRequest` 钩子时没有传 `permission_suggestions` | 只回单次 `behavior: "allow"` / `"deny"` | 不适用 | 规则语义也对不上：不带 `*` 的 `Bash(git commit)` 按前缀匹配、会去掉任意环境变量前缀、域名规则含全部子域名。上游源码 <https://github.com/QwenLM/qwen-code>（`packages/core/src/permissions/rule-parser.ts` `matchesCommandPattern`、`packages/core/src/core/coreToolScheduler.ts`） |
+| **Codex**（`codex`） | **不支持，不给** | 输入无 `permission_suggestions` | 只支持单次 `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`；带 `updatedPermissions` 会被 Codex 按拒绝（fail closed）处理 | 不适用 | 官方文档 <https://learn.chatgpt.com/docs/hooks>；本仓 `docs/research/agent/island-agent-approvals.md`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
+| **WorkBuddy**（`workbuddy`） | **没查到，不给** | 没查到公开的 `permission_suggestions` / `updatedPermissions` 会话级契约 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到，不给 | 官方文档 <https://cloud.tencent.com/document/product/1831/134517>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/workbuddy.rs`、`docs/research/agent/china-coding-agents.md` |
+| **CodeBuddy Code**（`codebuddy`） | **没查到，不给** | 没查到公开的 `permission_suggestions` / `updatedPermissions` 会话级契约 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到，不给 | 官方文档 <https://www.codebuddy.ai/docs/cli/plugins-reference>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/harnesses/codebuddy.json`、`docs/research/agent/china-coding-agents.md` |
+| **ZCode**（`zcode`） | **不支持，不给** | `PermissionRequest` 钩子输入不含 `permission_suggestions`（仅有 `toolName`、`toolInput`、`riskLevel`、`sideEffectScope` 等），无代理建议规则可依 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到会话结束失效契约，不给 | 上游源码 <https://github.com/zai-org/ZCode>（`apps/zcode-cli/packages/core/src/tool/executor/hook-flow.ts` `runPermissionRequestHooks`）；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/zcode.rs` |
+| **OpenCode**（`opencode`） | **不支持单会话隔离放行，不给** | 1.x 事件有 `always`、2.x 请求有 `save` | 1.x 回复 `{"reply":"always"}` 写入项目实例 `InstanceState.approved`（同项目跨会话共享）；2.x 回复 `"always"` 经 `PermissionSaved` 写入 SQLite 持久化表；本机 2.x HTTP 已固定回 `"once"` | **不失效**（2.x 跨会话持久生效，1.x 跨同项目会话生效），因此不给 | 上游源码 <https://github.com/anomalyco/opencode>（1.x `packages/opencode/src/permission/index.ts`、2.x `packages/core/src/permission.ts`）；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/opencode.rs`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-opencode-plugin.js` |
+| **MiMo Code**（`mimo`） | **没查到，不给** | 复用 OpenCode 1.x 插件桥接，上游未公开独立单会话权限契约 | 只回单次 `{"reply":"once"}` / `"reject"` | 没查到（同源 OpenCode `"always"` 非单会话隔离），不给 | 本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/mimo.rs`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/opencode.rs` |
+| **DeepSeek Harness**（`dsh`） | **不支持，不给** | Cordis `approval/request` 事件仅含单次调用信息，无建议规则字段 | 返回值枚举仅支持 `'allowed-once'` \| `'rejected'` \| `'cancelled'` \| `'unavailable'` | 不适用 | 上游源码 <https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/interaction/user-approval/src/types.ts>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-dsh-plugin.js`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
+| **GitHub Copilot CLI**（`copilot`） | **不支持，不给** | `permissionRequest` 输入无 `permission_suggestions` | 只支持 `{"behavior":"allow"}` 或 `{"behavior":"deny","message":...,"interrupt":false}` | 不适用 | 官方文档 <https://docs.github.com/en/copilot/reference/hooks-configuration>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/copilot.rs`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs`（`behavior_response`） |
+| **Factory Droid**（`droid`） | **不支持，不给** | 无 `PermissionRequest` 事件，仅挂 `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny"\|"ask"}}`，仅对当次调用生效 | 不适用 | 官方文档 <https://docs.factory.com/cli/configuration/hooks-guide>、<https://docs.factory.com/reference/hooks-reference>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/droid.rs` |
+| **TRAE / TRAE CN**（`trae`、`traeCn`） | **不支持，不给** | 无 `PermissionRequest` 事件，仅挂 `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny"\|"ask"}}`，仅对当次调用生效 | 不适用 | 官方文档 <https://docs.trae.ai/ide/hook-configuration-reference>、<https://docs.trae.cn/ide_hook-configuration-reference.md>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/trae.rs` |
+| **pi**（`pi`） | **不支持，不给** | 扩展 `pi.on("tool_call")` 仅收当次 `toolName` 与 `input`，无原生会话级放行表 | 放行回空、拒绝回 `{ block: true, reason }` | 不适用（不替代理自己记状态放行） | 官方文档 <https://pi.dev/docs/extensions>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-pi-extension.js` |
+| **Cursor**（`cursor`） | **不支持，不给** | 无 `PermissionRequest`，`canDecide` 恒为 `false` | 钩子放行后仍需在 Cursor 窗口确认，不支持手机远程批准 | 不适用 | 官方文档 <https://cursor.com/docs/hooks>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs`（`can_approve_provider`）、`host.rs` |
+| **Antigravity**（`antigravity`） | **不支持，不给** | 原生仅 `PreToolUse`；由 `@fuyu/antigravity-approval` 经 `approvals/v1` `submit` 逐条提交单次请求 | `submit` 仅返回单次 `"allow"` \| `"deny"` \| `"ask"`，原生钩子无会话级规则回包 | 不适用（不替代理自己记状态放行） | 官方文档 <https://antigravity.google/docs/hooks/>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/submit.rs`、`plugins/v3/official/antigravity-approval/src/host.ts` |
+| **Kimi Code / Grok CLI / 其他仅状态代理**（`kimiCode`、`grok` 等） | **不支持，不给** | 未接入审批队列（`PermissionRequest` 为只读通知或无此事件，`PreToolUse` 不能代批） | 不进入 `approvals/v1` | 不适用 | 本仓 `docs/research/agent/agent-harnesses.md`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
 
 ## 类型
 

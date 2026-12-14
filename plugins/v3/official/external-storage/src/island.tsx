@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { EntryRow } from "./EntryRow.tsx";
 import { DriveIcon, EjectIcon, PasteIcon, RefreshIcon, SettingsIcon, UpIcon } from "./icons.tsx";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
+import { bindStoragePresence } from "./presence.ts";
 import { PAGE_TITLE, textFor } from "./text.ts";
 import { formatBytes } from "./types.ts";
 import { useStorage } from "./useStorage.ts";
@@ -21,6 +22,7 @@ function settingsOpener(ctx: Context): (() => void) | null {
 
 export default function apply(ctx: Context) {
   bindLocale(ctx);
+  bindStoragePresence(ctx);
   const openSettings = settingsOpener(ctx);
 
   function ExternalStoragePage() {

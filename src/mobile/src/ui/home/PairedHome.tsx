@@ -1,13 +1,18 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connection, type ConnectionSnapshot } from "../../core/connection.ts";
+import { relayErrorNotice } from "../../core/selfHost.ts";
 import { errorKey, linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_TITLE } from "../fontScale.ts";
+import { CONTENT_MAX_WIDTH } from "../layout.ts";
+import { StateNotice, useLoadingTimeout } from "../StateNotice.tsx";
 import { ClipboardTile } from "./ClipboardTile.tsx";
-import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { onlineSummary } from "./computerGroups.ts";
+import { isRevokedError, resolveSingleOfflineNotice } from "./homeState.ts";
+import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { SessionList } from "./SessionList.tsx";
 
 type Props = { snap: ConnectionSnapshot; onScan: () => void; onSettings: () => void };
@@ -20,42 +25,69 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
   const summary = onlineSummary(snap.computers);
   const online = snap.state === "online";
   const connecting = snap.state === "connecting";
-  const single = online ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : connecting ? t("homeConnecting") : t("pairedOffline");
+  const revoked = !online && !connecting && isRevokedError(snap.error);
+  const connectingSlow = useLoadingTimeout(connecting && !multi, snap.focusId ?? "");
+  const singleNotice = resolveSingleOfflineNotice({ state: snap.state, error: snap.error, connectingSlow });
+  const single = online ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : connecting ? t("homeConnecting") : revoked ? t("homeRevokedTitle") : t("pairedOffline");
   const label = multi ? t("computersOnline", summary) : single;
   const tone = multi ? (summary.online > 0 ? "ok" : snap.computers.some((item) => item.state === "connecting") ? "muted" : "warn") : online ? "ok" : connecting ? "muted" : "warn";
-  const meta = !multi && online && snap.latencyMs != null ? `${snap.latencyMs} ms` : "E2EE";
+  const meta = !multi && online && snap.latencyMs != null ? `${snap.latencyMs} ms` : t("homeEncrypted");
   const problem = errorKey(snap.error);
-  return (
-    <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
-      <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
-      <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
-      <View style={styles.hero}>
-        <Text numberOfLines={1} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-          {multi ? t("tabSessions") : snap.paired?.desktop.name || t("settingsComputer")}
-        </Text>
-      </View>
-      {online || multi ? null : (
-        <View style={[styles.offline, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text style={[styles.offlineText, { color: palette.textMuted }]}>{problem && snap.error !== "NO_LINK" ? t(problem) : t("pairedOfflineBody")}</Text>
-          {connecting ? null : (
-            <Pressable accessibilityRole="button" onPress={() => void connection.reconnect()} style={[styles.retry, { backgroundColor: palette.ink }]}>
-              <Text style={[styles.retryText, { color: palette.onInk }]}>{t("pairedRetry")}</Text>
-            </Pressable>
+  const relayNotice = relayErrorNotice(snap.error);
+
+  const header = (
+    <View style={styles.header}>
+      <Text numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_TITLE} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+        {multi ? t("tabSessions") : snap.paired?.desktop.name || t("settingsComputer")}
+      </Text>
+      {singleNotice.kind !== "none" && !multi ? (
+        <View style={styles.noticeWrap}>
+          {singleNotice.kind === "connecting" ? (
+            <StateNotice
+              compact
+              kind={singleNotice.slow ? "error" : "loading"}
+              title={t("homeConnectingTitle")}
+              body={singleNotice.slow ? t("homeConnectingSlowBody") : t("homeConnectingBody")}
+              action={singleNotice.slow ? { label: t("stateRetry"), onPress: () => void connection.reconnect() } : undefined}
+            />
+          ) : singleNotice.kind === "revoked" ? (
+            <StateNotice
+              compact
+              kind="no-permission"
+              title={t("homeRevokedTitle")}
+              body={t("errNOT_PAIRED")}
+              action={{ label: t("homeRepairAction"), onPress: onScan }}
+            />
+          ) : (
+            <StateNotice
+              compact
+              kind="offline"
+              title={relayNotice ? t(relayNotice.titleKey) : t("homeOfflineTitle")}
+              body={relayNotice ? t(relayNotice.bodyKey) : problem && snap.error !== "NO_LINK" ? t(problem) : t("pairedOfflineBody")}
+              action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
+            />
           )}
         </View>
-      )}
+      ) : null}
       {online && !multi ? <ClipboardTile palette={palette} /> : null}
-      <SessionList palette={palette} />
+    </View>
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
+      <View style={styles.column}>
+        <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
+        <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
+        <SessionList palette={palette} header={header} onScan={onScan} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  hero: { paddingHorizontal: 24, paddingTop: 14 },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: "800", letterSpacing: -0.8 },
-  offline: { marginHorizontal: 16, marginTop: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 12 },
-  offlineText: { fontSize: 14, lineHeight: 20 },
-  retry: { alignSelf: "flex-start", height: 38, paddingHorizontal: 16, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-  retryText: { fontSize: 14, fontWeight: "600" },
+  column: { flex: 1, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
+  header: { paddingTop: 10 },
+  title: { paddingHorizontal: 8, fontSize: 32, lineHeight: 38, fontWeight: "800", letterSpacing: -0.8 },
+  noticeWrap: { marginTop: 12 },
 });

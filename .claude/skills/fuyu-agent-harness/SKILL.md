@@ -46,7 +46,7 @@ description: >
 | cc-connect | `cc_connect/config_file.rs`、`src/desktop/ui/features/cc-connect/` |
 | 其他 | 推送（`push/pushText.ts`、`push_detail.rs`）、`plugin_host/effort_labels.rs`、`builtin.rs` 里的说明文字、实验台 `scripts/island-lab/`、引导和外观预览 |
 
-找漏网的地方：`rg -il "<已有的一家，例如 workbuddy>" src src/desktop/tauri/src scripts packages/vscode-extension`，再和 `rg -il claudeCode` 的结果对比，Claude Code 有、这家没有的每个文件都要过一遍。
+找漏网的地方：`rg -il "<已有的一家，例如 workbuddy>" src src/desktop/tauri/src src/desktop/tauri/crates scripts packages/vscode-extension`，再和 `rg -il claudeCode` 的结果对比，Claude Code 有、这家没有的每个文件都要过一遍。
 
 ## 4. 验证和文档
 

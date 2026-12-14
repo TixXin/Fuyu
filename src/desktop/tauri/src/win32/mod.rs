@@ -4,11 +4,9 @@ pub(crate) mod desktop_layer;
 pub(crate) mod display_config;
 pub(crate) mod graphics_capture;
 pub(crate) mod input;
-pub(crate) mod keep_awake;
 pub(crate) mod managed_windows;
 pub(crate) mod ocr;
 pub(crate) mod ocr_worker;
-pub(crate) mod video_writer;
 pub(crate) mod webview_shared_buffer;
 pub(crate) mod win_key_hook;
 pub(crate) mod window_frame;
@@ -26,21 +24,16 @@ pub(crate) use fuyu_platform::win32::{
     chinese,
     clipboard,
     com,
-    console_host,
     credentials,
     desktop,
     devnode,
-    dpapi,
     dwm,
     file_version,
     hotkey,
     icon,
     job,
-    known_folder,
-    memory_trim,
     message_box,
     message_window,
-    monitor_ddc,
     named_mutex,
     native_osd,
     network_status,
@@ -71,11 +64,8 @@ pub(crate) use fuyu_platform::win32::{
     taskbar_slot,
     taskbar_uia,
     tree_watch,
-    uia_links,
     uia_list,
-    uia_orca,
     uia_selection,
-    uia_tabs,
     url_protocol,
     video_trim,
     wallpaper,
@@ -87,6 +77,5 @@ pub(crate) use fuyu_platform::win32::{
     webview_visibility,
     window,
     window_position_guard,
-    winhttp_proxy,
     z_order,
 };

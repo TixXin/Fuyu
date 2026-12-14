@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { connection } from "../../core/connection.ts";
+import { pickRelayError, relayErrorNotice } from "../../core/selfHost.ts";
 import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useConnection } from "../../core/useConnection.ts";
 import { useFleetRpc } from "../../core/useFleetRpc.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useApprovals } from "../approvals/useApprovals.ts";
+import { Icon } from "../Icon.tsx";
+import { StateNotice } from "../StateNotice.tsx";
 import { buildComputerGroups } from "./computerGroups.ts";
 import { ComputerSections } from "./ComputerSections.tsx";
+import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resolveSingleHomeState, shouldShowSessionSearch } from "./homeState.ts";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
-import { pendingFromSessions } from "./sessionMeta.ts";
+import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
 
 const CLOCK_MS = 30_000;
@@ -23,12 +29,38 @@ function useClock(): number {
   return now;
 }
 
-export function SessionList({ palette }: { palette: Palette }) {
+function SessionSearchBar({ palette, value, onChange }: { palette: Palette; value: string; onChange: (next: string) => void }) {
+  const t = useText();
+  return (
+    <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <Icon name="search" size={16} color={palette.subtle} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={t("sessionsSearchPlaceholder")}
+        placeholderTextColor={palette.subtle}
+        accessibilityLabel={t("sessionsSearchPlaceholder")}
+        returnKeyType="search"
+        autoCorrect={false}
+        style={[styles.searchInput, { color: palette.text }]}
+      />
+      {value.length > 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t("sessionsSearchClear")} onPress={() => onChange("")} style={styles.clearBtn}>
+          <Icon name="close" size={15} color={palette.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function SessionList({ palette, header, onScan }: { palette: Palette; header?: ReactElement; onScan?: () => void }) {
   const t = useText();
   const { computers } = useConnection();
   const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"]);
   const { list: approvalList, approvals, deciding, decide } = useApprovals();
+  const [query, setQuery] = useState("");
   const now = useClock();
+
   useEffect(() => {
     for (const [id, answer] of Object.entries(fleet.byDesktop)) if (answer?.sessions) markSessionsBusy(id, answer.sessions);
   }, [fleet.byDesktop]);
@@ -38,57 +70,269 @@ export function SessionList({ palette }: { palette: Palette }) {
     for (const item of approvals) byDesktop.set(item.desktopId, [...(byDesktop.get(item.desktopId) ?? []), item]);
     return (id: string) => byDesktop.get(id) ?? [];
   }, [approvals]);
+
   const approvalsKnown = approvalList.data !== null;
   const pendingOf = (id: string, sessions: SessionEntry[] | undefined) => (approvalsKnown ? pendingBySession(approvalsOf(id)) : pendingFromSessions(sessions ?? []));
+  const attentionMapOf = (id: string) => attentionBySession(approvalsOf(id));
   const rowApproval = (id: string, sessionId: string): RowApprovalProps => ({
     ask: inlineApprovals(approvalsOf(id)).get(sessionId),
     deciding,
     onDecide: (item, decision) => void decide(item, decision),
   });
-  const renderRow = (id: string, online: boolean, beforeOffline: boolean, pending: Map<string, number>, item: SessionEntry) => (
-    <SessionRow palette={palette} desktopId={id} item={item} online={online} waiting={pending.get(item.sessionId) ?? 0} now={now} beforeOffline={beforeOffline} approval={rowApproval(id, item.sessionId)} />
+
+  const renderRow = (id: string, online: boolean, beforeOffline: boolean, fallbackCounts: Map<string, number>, attentions: Map<string, ReturnType<typeof resolveSessionAttention>>, item: SessionEntry) => (
+    <SessionRow
+      palette={palette}
+      desktopId={id}
+      item={item}
+      online={online}
+      attention={resolveSessionAttention(item.sessionId, approvalsKnown, attentions, fallbackCounts.get(item.sessionId) ?? 0)}
+      now={now}
+      beforeOffline={beforeOffline}
+      approval={rowApproval(id, item.sessionId)}
+    />
   );
 
+  const reload = () => void fleet.reload();
+  const clearSearch = () => setQuery("");
+
+  const openPair = () => (onScan ? onScan() : router.push("/scan"));
+
   if (computers.length > 1) {
-    const groups = buildComputerGroups(computers, (id) => fleet.byDesktop[id]?.sessions ?? (fleet.byDesktop[id] ? [] : undefined), (id) => pendingOf(id, fleet.byDesktop[id]?.sessions));
+    const totalLoaded = computers.reduce((sum, item) => sum + (fleet.byDesktop[item.id]?.sessions?.length ?? 0), 0);
+    const multiState = resolveMultiHomeState({ computers, hasAnySessions: totalLoaded > 0 });
+    const multiBanner = resolveMultiOfflineBanner(computers);
+    const multiRelay = multiBanner.kind === "offline" && multiBanner.revokedCount === 0 ? relayErrorNotice(pickRelayError(computers)) : null;
+    if (multiState.kind === "all-offline") {
+      return (
+        <ScrollView
+          contentContainerStyle={styles.scrollFill}
+          refreshControl={<RefreshControl refreshing={fleet.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
+        >
+          {header}
+          {multiBanner.kind === "connecting" ? (
+            <StateNotice
+              kind="loading"
+              title={t("multiConnectingTitle")}
+              body={t("multiConnectingBody", { total: computers.length })}
+              action={{ label: t("stateManageComputers"), onPress: () => router.push("/computers"), tone: "secondary" }}
+            />
+          ) : multiBanner.kind === "all-revoked" ? (
+            <StateNotice
+              kind="no-permission"
+              title={t("homeRevokedTitle")}
+              body={t("errNOT_PAIRED")}
+              action={{ label: t("homeRepairAction"), onPress: openPair }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
+          ) : (
+            <StateNotice
+              kind="offline"
+              title={multiRelay ? t(multiRelay.titleKey) : t("multiAllOfflineTitle")}
+              body={multiRelay ? t(multiRelay.bodyKey) : multiBanner.kind === "offline" && multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineBody")}
+              action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
+          )}
+        </ScrollView>
+      );
+    }
+
+    const showSearch = shouldShowSessionSearch(totalLoaded, query);
+    const groups = buildComputerGroups(
+      computers,
+      (id) => {
+        const list = fleet.byDesktop[id]?.sessions;
+        if (!list) return fleet.byDesktop[id] ? [] : undefined;
+        return showSearch ? filterSessions(list, query) : list;
+      },
+      (id) => pendingOf(id, fleet.byDesktop[id]?.sessions),
+    );
+    const filteredTotal = groups.reduce((sum, group) => sum + group.sessions.length, 0);
+    const searchingEmpty = query.trim().length > 0 && filteredTotal === 0;
+    const multiHeader = (
+      <View>
+        {header}
+        {multiBanner.kind === "connecting" ? (
+          <View style={styles.refreshNotice}>
+            <StateNotice
+              compact
+              kind="loading"
+              title={t("multiConnectingTitle")}
+              body={t("multiConnectingBody", { total: computers.length })}
+              action={{ label: t("stateManageComputers"), onPress: () => router.push("/computers"), tone: "secondary" }}
+            />
+          </View>
+        ) : multiBanner.kind === "all-revoked" ? (
+          <View style={styles.refreshNotice}>
+            <StateNotice
+              compact
+              kind="no-permission"
+              title={t("homeRevokedTitle")}
+              body={t("errNOT_PAIRED")}
+              action={{ label: t("homeRepairAction"), onPress: openPair }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
+          </View>
+        ) : multiBanner.kind === "offline" ? (
+          <View style={styles.refreshNotice}>
+            <StateNotice
+              compact
+              kind="offline"
+              title={multiRelay ? t(multiRelay.titleKey) : t("multiAllOfflineTitle")}
+              body={multiRelay ? t(multiRelay.bodyKey) : multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineCachedBody")}
+              action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
+              secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
+            />
+          </View>
+        ) : null}
+        {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
+      </View>
+    );
+
     return (
       <ComputerSections
         palette={palette}
-        groups={groups}
+        groups={searchingEmpty ? [] : groups}
+        header={multiHeader}
+        hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
+        hidePerSectionRelay={Boolean(multiRelay)}
+        onRepair={openPair}
+        emptyComponent={
+          searchingEmpty ? (
+            <StateNotice
+              kind="empty"
+              icon="search"
+              title={t("sessionsSearchEmptyTitle")}
+              body={t("sessionsSearchEmptyBody")}
+              action={{ label: t("stateClearSearch"), onPress: clearSearch }}
+            />
+          ) : undefined
+        }
+        failed={fleet.failed}
+        timedOut={fleet.timedOut}
         refreshing={fleet.refreshing}
-        onRefresh={() => void fleet.reload()}
-        renderRow={(item, group) => renderRow(group.computer.id, group.live, true, pendingOf(group.computer.id, fleet.byDesktop[group.computer.id]?.sessions), item)}
+        onRefresh={reload}
+        renderRow={(item, group) =>
+          renderRow(
+            group.computer.id,
+            group.live,
+            true,
+            pendingFromSessions(fleet.byDesktop[group.computer.id]?.sessions ?? []),
+            attentionMapOf(group.computer.id),
+            item,
+          )
+        }
       />
     );
   }
 
   const only = computers[0];
   const answer = only ? fleet.byDesktop[only.id] : undefined;
+  const allSessions = answer?.sessions ?? [];
   const online = only?.state === "online";
-  const pending = only ? pendingOf(only.id, answer?.sessions) : new Map<string, number>();
-  const sections = answer && only ? groupSessions(answer.sessions ?? [], pending) : null;
-  if (sections === null || !only) {
-    return <View style={styles.center}>{online ? <ActivityIndicator color={palette.textMuted} /> : null}</View>;
+  const singleState = only
+    ? resolveSingleHomeState({
+        online,
+        hasAnswer: answer !== undefined,
+        sessionCount: allSessions.length,
+        error: fleet.failed[only.id] ?? null,
+        timedOut: Boolean(fleet.timedOut[only.id]),
+      })
+    : { kind: "offline" as const };
+
+  if (!only || singleState.kind !== "ready") {
+    return (
+      <ScrollView
+        contentContainerStyle={styles.scrollFill}
+        refreshControl={<RefreshControl refreshing={fleet.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
+      >
+        {header}
+        {singleState.kind === "loading" ? (
+          <StateNotice kind="loading" title={t("sessionsLoadingTitle")} body={t("sessionsLoadingBody")} />
+        ) : singleState.kind === "outdated" ? (
+          <StateNotice
+            kind="outdated"
+            title={t("sessionsOutdatedTitle")}
+            body={t("sessionsOutdatedBody")}
+            action={{ label: t("stateCheckAgain"), onPress: reload, busy: fleet.refreshing }}
+          />
+        ) : singleState.kind === "error" ? (
+          <StateNotice
+            kind="error"
+            title={t("sessionsErrorTitle")}
+            body={singleState.timedOut ? t("sessionsTimeoutBody") : t("sessionsErrorBody")}
+            action={{ label: t("stateRetry"), onPress: reload, busy: fleet.refreshing }}
+          />
+        ) : singleState.kind === "empty" ? (
+          <StateNotice
+            kind="empty"
+            icon="chat"
+            title={t("sessionsEmptyTitle")}
+            body={t("sessionsEmptyBody")}
+            action={{ label: t("stateRefresh"), onPress: reload, tone: "secondary", busy: fleet.refreshing }}
+          />
+        ) : null}
+      </ScrollView>
+    );
   }
+
+  const showSearch = shouldShowSessionSearch(allSessions.length, query);
+  const visibleSessions = showSearch ? filterSessions(allSessions, query) : allSessions;
+  const pending = pendingOf(only.id, allSessions);
+  const fallbackCounts = pendingFromSessions(allSessions);
+  const attentions = attentionMapOf(only.id);
+  const sections = groupSessions(visibleSessions, pending);
+  const listHeader = (
+    <View>
+      {header}
+      {singleState.refreshError ? (
+        <View style={styles.refreshNotice}>
+          <StateNotice
+            compact
+            kind="error"
+            title={t("sessionsErrorTitle")}
+            body={singleState.refreshError === "timeout" ? t("sessionsTimeoutBody") : t("sessionsErrorBody")}
+            action={{ label: t("stateRetry"), onPress: reload, busy: fleet.refreshing }}
+          />
+        </View>
+      ) : null}
+      {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
+    </View>
+  );
+
   return (
     <SectionList
       sections={sections}
       keyExtractor={(item) => item.key}
       contentContainerStyle={styles.list}
       stickySectionHeadersEnabled={false}
-      refreshControl={<RefreshControl refreshing={fleet.refreshing} onRefresh={() => void fleet.reload()} tintColor={palette.textMuted} />}
-      renderSectionHeader={({ section }) => <Text style={[styles.section, { color: palette.textMuted }]}>{t(section.title)}</Text>}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={listHeader}
+      refreshControl={<RefreshControl refreshing={fleet.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
+      renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t(section.title)}</Text>}
       ItemSeparatorComponent={() => <View style={styles.gap} />}
-      ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{t("sessionsNone")}</Text>}
-      renderItem={({ item }) => renderRow(only.id, online, false, pending, item)}
+      ListEmptyComponent={
+        <StateNotice
+          kind="empty"
+          icon="search"
+          title={t("sessionsSearchEmptyTitle")}
+          body={t("sessionsSearchEmptyBody")}
+          action={{ label: t("stateClearSearch"), onPress: clearSearch }}
+        />
+      }
+      renderItem={({ item }) => renderRow(only.id, online, false, fallbackCounts, attentions, item)}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { paddingHorizontal: 16, paddingBottom: 32 },
+  scrollFill: { paddingHorizontal: 16, paddingBottom: 32, flexGrow: 1 },
+  list: { paddingHorizontal: 16, paddingBottom: 32, flexGrow: 1 },
   section: { fontSize: 12, fontWeight: "700", letterSpacing: 0.4, marginTop: 14, marginBottom: 8, marginHorizontal: 6 },
   gap: { height: 8 },
-  empty: { fontSize: 14, textAlign: "center", marginTop: 40 },
+  refreshNotice: { marginTop: 12 },
+  searchBox: { marginTop: 12, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 4, flexDirection: "row", alignItems: "center", gap: 8 },
+  searchInput: { flex: 1, minHeight: 42, fontSize: 15, paddingVertical: 8 },
+  clearBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

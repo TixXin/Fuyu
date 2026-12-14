@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="浮屿（Fuyu）手机 App 与远控服务的隐私政策 / Privacy Policy for Fuyu Mobile App: end-to-end encryption, zero tracking, zero ads, and minimal in-memory relay & push metadata."
+    />
+    <link rel="canonical" href="https://fuyu.ing/privacy" />
+    <link rel="alternate" hreflang="zh-CN" href="https://fuyu.ing/privacy?lang=zh" />
+    <link rel="alternate" hreflang="en" href="https://fuyu.ing/privacy?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://fuyu.ing/privacy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="浮屿 Fuyu" />
+    <meta property="og:title" content="隐私政策 · 浮屿 Fuyu / Privacy Policy · Fuyu" />
+    <meta
+      property="og:description"
+      content="端到端加密、不保存业务内容、无广告无第三方统计。End-to-end encrypted, zero content stored on servers, no ads, no third-party analytics."
+    />
+    <meta property="og:url" content="https://fuyu.ing/privacy" />
+    <title>隐私政策 · 浮屿 Fuyu / Privacy Policy · Fuyu</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;900&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <main style="max-width:800px;margin:48px auto;padding:0 20px;font-family:sans-serif;color:#f5f5f7;background:#000;line-height:1.7">
+        <h1>隐私政策 · 浮屿 Fuyu / Privacy Policy · Fuyu</h1>
+        <p>生效日期 / Effective: 2026-12-13</p>
+        <p>浮屿手机 App 与你自己的电脑之间的会话、审批、待办、剪贴板、文件与桌面画面全部采用端到端加密（ECDH P-256 + AES-256-GCM），官方服务器不保存任何内容。中继与推送网关仅在内存中处理限流与投递所需的元数据（随机房间号或房间哈希、电脑 id、推送令牌及令牌哈希、时间、大小与 IP，官方模式 IPv6 按 /64 归并且反代访问日志去除 IP 与路径），官方模式仅将已作废凭据的随机编号和到期时间写入 0600 文件直至过期（不含令牌、IP、房间号或任何内容）。无广告、无第三方统计、不跟踪。联系与反馈请前往 https://github.com/TixXin/fuyu/issues 。</p>
+        <p>All sessions, approvals, todos, clipboard items, files, and desktop views are end-to-end encrypted (ECDH P-256 + AES-256-GCM) between your phone and your own computer; official servers never store content. Relay and push gateways handle routing and rate-limit metadata in memory (random room ID or room hash, computer ID, push token and token hash, timestamp, size, and IP—with IPv6 grouped by /64 and official proxy access logs stripping IPs and paths); official mode persists only revoked grant random IDs and expiry timestamps in a 0600 file until expiration (no tokens, IPs, rooms, or content). No ads, no third-party analytics, no tracking. Contact: https://github.com/TixXin/fuyu/issues.</p>
+      </main>
+    </noscript>
+    <script type="module" src="/src/privacyMain.tsx"></script>
+  </body>
+</html>

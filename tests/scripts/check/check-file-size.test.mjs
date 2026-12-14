@@ -18,6 +18,7 @@ test("physical lines ignore a final newline and accept CRLF", () => {
 test("limits follow the file type and exempt dictionaries and extracted Rust tests", () => {
   assert.equal(lineLimitFor("src/App.tsx"), 400);
   assert.equal(lineLimitFor("src/desktop/ui/utils/text.ts"), 400);
+  assert.equal(lineLimitFor("src/mobile/src/ui/settings/licenses.generated.ts"), null);
   assert.equal(lineLimitFor("tests/i18n.test.mjs"), 400);
   assert.equal(lineLimitFor("src/App.css"), 500);
   assert.equal(lineLimitFor("src/desktop/tauri/src/lib.rs"), 800);

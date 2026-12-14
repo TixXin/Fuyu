@@ -8,6 +8,7 @@ import { createSendOnce } from "./sendOnce.ts";
 import { toolOutputLimit } from "./toolOutput.ts";
 
 export const BRIDGE_VERSION = 1;
+export const BRIDGE_FEATURES = ["transcript.before", "transcript.stream"] as const;
 
 export function bridgeServices(ctx: Context) {
   return {
@@ -105,6 +106,7 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       controlAllowed: config().allowDesktopControl,
       keepAwake: config().keepAwake,
       methods: Object.keys(handlers).sort(),
+      features: [...BRIDGE_FEATURES],
     }),
     "agents.sessions": async () => {
       const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
@@ -115,7 +117,15 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       const ref = sessionRef(params);
       const limit = integer(params, "limit", 1, 200, true);
       const cursor = text(params, "cursor", 512, true);
-      return services.transcript.tail({ ...ref, ...(limit === undefined ? {} : { limit }), ...(cursor === undefined ? {} : { cursor }) });
+      const before = text(params, "before", 32, true);
+      const page = { ...ref, ...(limit === undefined ? {} : { limit }) };
+      if (before === undefined) return services.transcript.tail({ ...page, ...(cursor === undefined ? {} : { cursor }) });
+      if (cursor !== undefined) throw Object.assign(new Error("cursor and before cannot be used together"), { code: "BAD_PARAMS" });
+      if (!/^\d+$/.test(before)) throw Object.assign(new Error("before must be a non-negative integer string"), { code: "BAD_PARAMS" });
+      return services.transcript.tail({ ...page, before }).catch((failure: unknown) => {
+        if ((failure as { code?: string } | null)?.code !== "bad-params") throw failure;
+        return services.transcript.tail(page);
+      });
     },
     "transcript.toolOutput": (params: Params, { session }) => {
       const callId = text(params, "callId", 200) as string;
@@ -174,5 +184,17 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
       const watchers = fanout.devicesFor({ provider: data.provider, sessionId: data.sessionId });
       if (watchers.size) void gateway.emit("transcript.appended", data, (session) => watchers.has(session.deviceId));
     }),
+    onStream(services, gateway, fanout),
   ];
+}
+
+function onStream(services: BridgeServices, gateway: DesktopGateway, fanout: TranscriptFanout): () => unknown {
+  try {
+    return services.transcript.on("stream", (data) => {
+      const watchers = fanout.devicesFor({ provider: data.provider, sessionId: data.sessionId });
+      if (watchers.size) void gateway.emit("transcript.stream", data, (session) => watchers.has(session.deviceId));
+    });
+  } catch {
+    return () => undefined;
+  }
 }

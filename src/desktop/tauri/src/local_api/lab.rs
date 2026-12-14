@@ -3,10 +3,12 @@ use std::{io::Read, path::Path, thread};
 use tauri::AppHandle;
 use tiny_http::{Header, Request, Response, Server};
 
-use super::{
-    bridge, config, dev_island,
+use fuyu_kernel::local_api::{
+    bridge, config,
     routes::{self, ApiCall, ApiError, RequestHeaders, MAX_BODY_BYTES},
 };
+
+use super::dev_island;
 
 pub(super) const LAB_FILE_NAME: &str = "island-lab.json";
 const LAB_OWNER: &str = "island-lab";
@@ -88,6 +90,9 @@ fn answer(app: &AppHandle, request: &mut Request, token: &str, port: u16) -> Res
         return answer;
     }
     let call = lab_call(request.method().as_str(), request.url(), &body)?;
+    if let Some(answer) = dev_island::call(app, &call) {
+        return answer;
+    }
     let to_api_error = |(status, message): (u16, String)| ApiError::new(status, message);
     match call.method {
         "health" => Ok(json!({ "lab": true })),
@@ -96,12 +101,7 @@ fn answer(app: &AppHandle, request: &mut Request, token: &str, port: u16) -> Res
             crate::agent_status::report_external_status(LAB_OWNER, &name, &call.params).map_err(to_api_error)
         }
         "agentStatus.clear" => crate::agent_status::clear_external_status(LAB_OWNER, &call.params).map_err(to_api_error),
-        dev_island::NOTCH => dev_island::set_notch(app, &call.params),
-        dev_island::WINDOW => dev_island::set_window(app, &call.params),
-        dev_island::EDGE => dev_island::set_edge(app, &call.params),
-        dev_island::MEDIA => dev_island::set_media(app, &call.params),
-        dev_island::DEVICE_USE => dev_island::set_device_use(&call.params),
-        _ => bridge::dispatch(app, call),
+        _ => bridge::dispatch(call),
     }
 }
 

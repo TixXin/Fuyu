@@ -1,0 +1,54 @@
+pub mod store;
+
+use std::path::Path;
+
+use fuyu_base::user_error::UserError;
+
+pub use store::{BackupList, BackupSummary};
+
+pub fn create(
+    home: &Path,
+    from_version: &str,
+    to_version: &str,
+    snapshot: &str,
+    settle_clipboard: impl FnOnce(),
+) -> Result<BackupSummary, UserError> {
+    settle_clipboard();
+    let now = chrono::Local::now();
+    let stamp = now.format("%Y%m%d-%H%M%S").to_string();
+    store::create(
+        home,
+        &store::Request { from_version, to_version, snapshot, now_millis: now.timestamp_millis(), stamp: &stamp },
+    )
+}
+
+pub fn create_from_settings_file(
+    home: &Path,
+    from_version: &str,
+    to_version: &str,
+    settle_clipboard: impl FnOnce(),
+) -> Result<BackupSummary, UserError> {
+    let keys = std::fs::read_to_string(home.join(crate::settings_file::FILE_NAME))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|file| file.get("keys").cloned())
+        .unwrap_or_else(|| serde_json::json!({}));
+    create(home, from_version, to_version, &keys.to_string(), settle_clipboard)
+}
+
+pub fn create_before_sync(home: &Path, app_version: &str, settle_clipboard: impl FnOnce()) -> Result<(), String> {
+    create_from_settings_file(home, app_version, "sync", settle_clipboard)
+        .map(|_| ())
+        .map_err(|error| format!("Could not back up before the first sync: {error}"))
+}
+
+pub fn apply_pending_restore(home: &Path) {
+    match store::apply_pending(home) {
+        Ok(Some(id)) => eprintln!("restored the files of backup {id}"),
+        Ok(None) => {}
+        Err(error) => eprintln!("could not restore the backup: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

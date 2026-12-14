@@ -5,11 +5,12 @@ import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
+import { useFocusTarget } from "../useModalFocus.ts";
 import type { ToolBlock } from "./MessageView.tsx";
 import { DiffLines } from "./DiffLines.tsx";
 import { ToolOutputModal } from "./ToolOutputModal.tsx";
 import { blockDiff, toolCounts } from "./diffView.ts";
-import { prettyInput, toolLabel } from "./toolLabel.ts";
+import { prettyInput, toolLabel, toolVerbKey } from "./toolLabel.ts";
 import { canExpandOnWifi, INLINE_FULL_PREVIEW_CHARS, toolOutputErrorKey } from "./toolOutput.ts";
 import { useToolOutput } from "./useToolOutput.tsx";
 
@@ -43,6 +44,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const toolOutput = useToolOutput();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
+  const sheetTriggerRef = useFocusTarget();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [refetching, setRefetching] = useState(false);
@@ -62,7 +64,9 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const inlineLimit = loaded ? INLINE_FULL_PREVIEW_CHARS : OUTPUT_LIMIT;
   const shown = loaded ? output.slice(0, inlineLimit) : all ? output : output.slice(0, OUTPUT_LIMIT);
   const largeLoaded = Boolean(loaded && loaded.output.length > INLINE_FULL_PREVIEW_CHARS);
-  const title = label.verb ? t(label.verb) : label.name || t("sessionOutput");
+  const running = !block.result;
+  const verbKey = toolVerbKey(label.verb, running);
+  const title = verbKey ? t(verbKey) : running && label.name ? t("workingToolOther", { name: label.name }) : label.name || t("sessionOutput");
   const fullTitle = label.target ? `${title} · ${label.target}` : title;
   const failed = block.result?.isError === true;
 
@@ -136,8 +140,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
                 output.trim() ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t("toolOutputCopyAll")}
-                    hitSlop={8}
+                    accessibilityLabel={`${fullTitle}，${t("toolOutputCopyAll")}`}
                     onPress={() => void copyOutput()}
                     style={styles.copyInline}
                   >
@@ -153,13 +156,15 @@ export function ToolCard({ block }: { block: ToolBlock }) {
             </Section>
           ) : null}
           {!loaded && output.length > OUTPUT_LIMIT && !all ? (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setAll(true)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("sessionShowAll", { count: output.length })} onPress={() => setAll(true)} style={styles.showAllBtn}>
               <Text style={[styles.link, { color: palette.textMuted }]}>{t("sessionShowAll", { count: output.length })}</Text>
             </Pressable>
           ) : null}
           {loaded && largeLoaded ? (
             <Pressable
+              ref={sheetTriggerRef}
               accessibilityRole="button"
+              accessibilityLabel={`${fullTitle}，${t("toolOutputOpenSheet", { kb: loaded.shownKb })}`}
               onPress={() => setSheetOpen(true)}
               style={[styles.actionBtn, { backgroundColor: palette.fill }]}
             >
@@ -233,6 +238,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
           refetching={refetching}
           onRefetch={showWifiRefetch ? () => void refetchFull() : undefined}
           onClose={() => setSheetOpen(false)}
+          returnFocusRef={sheetTriggerRef}
         />
       ) : null}
     </View>
@@ -241,7 +247,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
 
 const styles = StyleSheet.create({
   card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: 36 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: 44 },
   dot: { width: 7, height: 7, borderRadius: 4, marginHorizontal: 3.5 },
   headText: { flex: 1, minWidth: 0, fontSize: 13 },
   verb: { fontWeight: "700" },
@@ -251,18 +257,19 @@ const styles = StyleSheet.create({
   section: { gap: 4 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   sectionTitle: { fontSize: 11.5, fontWeight: "700" },
-  copyInline: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 24 },
+  copyInline: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 8 },
   copyInlineText: { fontSize: 11.5, fontWeight: "600" },
   scroll: { maxHeight: 240, borderRadius: 8 },
   scrollInner: { padding: 8 },
   mono: { fontFamily: MONO, fontSize: 12, lineHeight: 17 },
+  showAllBtn: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   link: { fontSize: 12.5, fontWeight: "700" },
   note: { fontSize: 12, lineHeight: 17 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },
   noticeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   noticeText: { flex: 1, minWidth: 0 },
-  actionBtn: { minHeight: 38, borderRadius: 10, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  actionBtn: { minHeight: 44, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   actionText: { fontSize: 13, fontWeight: "600" },
-  retryBtn: { minHeight: 34, borderRadius: 10, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  retryBtn: { minHeight: 44, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   retryText: { fontSize: 12.5, fontWeight: "700" },
 });

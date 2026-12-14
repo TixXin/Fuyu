@@ -5,7 +5,7 @@ export const PUSH_VERSION = 1;
 export const PUSH_MAX_PLAINTEXT_BYTES = 2400;
 export const PUSH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const PUSH_MAX_SKEW_MS = 10 * 60 * 1000;
-export const PUSH_SEEN_LIMIT = 64;
+export const PUSH_SEEN_LIMIT = 512;
 export const PUSH_TITLE_LIMIT = 80;
 export const PUSH_BODY_LIMIT = 240;
 
@@ -71,11 +71,21 @@ export async function openPush({ key, deviceId, envelope }) {
   return readPayload(payload);
 }
 
-export function judgePush(payload, { now = Date.now(), seen = [] } = {}) {
-  if (now - payload.ts > PUSH_MAX_AGE_MS || payload.ts - now > PUSH_MAX_SKEW_MS) return "stale";
-  return seen.includes(payload.id) ? "replay" : "fresh";
+function seenAt(entry, fallback) {
+  return typeof entry === "string" ? { id: entry, at: fallback } : entry;
 }
 
-export function rememberPush(seen, id) {
-  return [...seen.filter((item) => item !== id), id].slice(-PUSH_SEEN_LIMIT);
+export function judgePush(payload, { now = Date.now(), seen = [] } = {}) {
+  if (now - payload.ts > PUSH_MAX_AGE_MS || payload.ts - now > PUSH_MAX_SKEW_MS) return "stale";
+  return seen.some((entry) => {
+    const { id, at } = seenAt(entry, now);
+    return id === payload.id && now - at <= PUSH_MAX_AGE_MS;
+  })
+    ? "replay"
+    : "fresh";
+}
+
+export function rememberPush(seen, id, now = Date.now()) {
+  const kept = seen.map((entry) => seenAt(entry, now)).filter((entry) => entry.id !== id && now - entry.at <= PUSH_MAX_AGE_MS);
+  return [...kept, { id, at: now }].slice(-PUSH_SEEN_LIMIT);
 }

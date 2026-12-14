@@ -15,6 +15,8 @@ export interface Copy {
   relayMode: string;
   relayOff: string;
   relayCustom: string;
+  relayHosted: string;
+  relayHostedHint: string;
   relayUrl: string;
   relayUrlHint: string;
   accessCode: string;
@@ -54,6 +56,11 @@ export interface Copy {
   pushTitle: string;
   pushGateway: string;
   pushOff: string;
+  pushMode: string;
+  pushModeOff: string;
+  pushModeHosted: string;
+  pushModeCustom: string;
+  pushHostedHint: string;
   pushOn: (count: number) => string;
 }
 
@@ -77,6 +84,8 @@ const ZH: Copy = {
   relayMode: "中继",
   relayOff: "不用",
   relayCustom: "自建中继",
+  relayHosted: "官方托管",
+  relayHostedHint: "经过浮屿官方服务器转发。内容用你和手机之间的密钥加密，服务器只看得到加密后的数据，看不到内容。随时可以改成自建中继或不用。",
   relayUrl: "中继地址",
   relayUrlHint: "填自建盲中继的 WebSocket 地址，例如 wss://relay.example.com/ws（部署包见 packages/mobile-relay）。",
   accessCode: "接入码",
@@ -115,7 +124,12 @@ const ZH: Copy = {
   requestDeny: "拒绝",
   pushTitle: "锁屏提醒",
   pushGateway: "推送网关",
-  pushOff: "没填推送网关，所以不发锁屏提醒：App 被系统关掉后，电脑上来了审批手机也不会响。填自托管中继的 https 地址（中继要打开推送），或以后的官方地址。",
+  pushOff: "没填推送网关，所以不发锁屏提醒：App 被系统关掉后，电脑上来了审批手机也不会响。填自托管中继的 https 地址（中继要打开推送），或选「官方托管」。",
+  pushMode: "推送网关",
+  pushModeOff: "不用",
+  pushModeHosted: "官方托管",
+  pushModeCustom: "自建",
+  pushHostedHint: "经过浮屿官方推送服务器：它只知道要给哪台手机发一条固定文案的提醒，看不到任何会话或审批内容。",
   pushOn: (count) => `已登记推送的手机：${count} 台。审批到达、会话做完或出错时提醒（手机上可以分别关）；手机开着 App 时不发。内容端到端加密，网关只看得到固定文案。`,
 };
 
@@ -139,6 +153,8 @@ const EN: Copy = {
   relayMode: "Relay",
   relayOff: "None",
   relayCustom: "My own relay",
+  relayHosted: "Fuyu hosted",
+  relayHostedHint: "Goes through Fuyu's servers. The content is encrypted with keys only your computer and phone hold, so the servers see scrambled data and cannot read it. Switch to your own relay or turn it off any time.",
   relayUrl: "Relay address",
   relayUrlHint: "The WebSocket address of your blind relay, such as wss://relay.example.com/ws (see packages/mobile-relay to deploy one).",
   accessCode: "Access code",
@@ -177,7 +193,12 @@ const EN: Copy = {
   requestDeny: "Deny",
   pushTitle: "Lock screen alerts",
   pushGateway: "Push gateway",
-  pushOff: "No push gateway, so no lock screen alerts: once the system closes the app, the phone stays silent when an approval comes up. Enter your self-hosted relay's https address (with push turned on there), or the official one later.",
+  pushOff: "No push gateway, so no lock screen alerts: once the system closes the app, the phone stays silent when an approval comes up. Enter your self-hosted relay's https address (with push turned on there), or choose Fuyu hosted.",
+  pushMode: "Push gateway",
+  pushModeOff: "Off",
+  pushModeHosted: "Fuyu hosted",
+  pushModeCustom: "My own",
+  pushHostedHint: "Goes through Fuyu's push server. It only learns which phone to send a fixed-text reminder to and never sees any session or approval content.",
   pushOn: (count) => `Phones registered for push: ${count}. They hear about approvals, finished turns and errors (each can be turned off on the phone), but not while the app is open. Contents are end-to-end encrypted; the gateway sees only fixed text.`,
 };
 

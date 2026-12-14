@@ -12,6 +12,12 @@ const PLUGINS: Record<string, TextKey> = {
 };
 
 const METHODS: Record<string, TextKey> = {
+  copyText: "auditCopyText",
+  pasteText: "auditPasteText",
+  put: "auditFilePut",
+  putChunk: "auditFilePut",
+  putDone: "auditFilePutDone",
+  putCancel: "auditFilePutCancel",
   playPause: "auditPlayPause",
   next: "auditNext",
   previous: "auditPrevious",
@@ -36,5 +42,5 @@ const METHODS: Record<string, TextKey> = {
 export function auditName(entry: AuditEntry, t: (key: TextKey) => string, names: ReadonlyMap<string, string> = new Map()): string {
   const owner = PLUGINS[entry.plugin];
   const method = owner ? METHODS[entry.method] : undefined;
-  return `${owner ? t(owner) : names.get(entry.plugin) ?? entry.plugin} · ${method ? t(method) : entry.method}`;
+  return `${owner ? t(owner) : names.get(entry.plugin) ?? entry.plugin} · ${t(method ?? "auditOther")}`;
 }

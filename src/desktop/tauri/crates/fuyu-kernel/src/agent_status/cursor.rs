@@ -27,6 +27,7 @@ const HOOKS_FILE: &str = "hooks.json";
 const HOME_DIR: &str = ".cursor";
 const STATUS_TIMEOUT: i64 = 10;
 const HEAD_BYTES: usize = 64 * 1024;
+const LEGACY_APPROVAL_EVENTS: [&str; 2] = ["beforeShellExecution", "beforeMCPExecution"];
 
 type Stamp = Vec<(PathBuf, Option<(SystemTime, u64)>)>;
 
@@ -107,6 +108,64 @@ pub fn uninstall_from(dir: &Path) -> Result<(), String> {
     install_into(dir, &[])
 }
 
+pub fn remove_legacy_approval_hooks(home_dir: &Path) -> Result<bool, String> {
+    remove_legacy_approval_hooks_if(home_dir, super::may_auto_change_hooks())
+}
+
+pub fn remove_legacy_approval_hooks_if(home_dir: &Path, allow_auto: bool) -> Result<bool, String> {
+    if !allow_auto {
+        return Ok(false);
+    }
+    let path = home(home_dir).join(HOOKS_FILE);
+    let Ok(content) = fs::read_to_string(&path) else {
+        return Ok(false);
+    };
+    let trimmed = content.trim_start_matches('\u{feff}').trim();
+    if trimmed.is_empty() {
+        return Ok(false);
+    }
+    let Ok(mut config) = serde_json::from_str::<Value>(trimmed) else {
+        return Ok(false);
+    };
+    let mut changed = false;
+    let remove_hooks = {
+        let Some(root) = config.as_object_mut() else {
+            return Ok(false);
+        };
+        let Some(hooks) = root.get_mut("hooks").and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        for event in LEGACY_APPROVAL_EVENTS {
+            let Some(original) = hooks.get(event).and_then(Value::as_array).map(Vec::len) else {
+                continue;
+            };
+            let kept = unmanaged(hooks.get(event));
+            if kept.len() == original {
+                continue;
+            }
+            changed = true;
+            if kept.is_empty() {
+                hooks.remove(event);
+            } else {
+                hooks.insert(event.to_string(), Value::Array(kept));
+            }
+        }
+        hooks.is_empty()
+    };
+    if !changed {
+        return Ok(false);
+    }
+    if remove_hooks {
+        if let Some(root) = config.as_object_mut() {
+            root.remove("hooks");
+        }
+    }
+    let serialized = serde_json::to_string_pretty(&config)
+        .map_err(|error| format!("Failed to serialize Cursor hooks.json: {error}"))?;
+    write_text_file(&path, &format!("{serialized}\n"))?;
+    Ok(true)
+}
+
 pub fn state_in(dir: &Path, entries: &[(&'static str, Value)]) -> HookInstallState {
     let Ok(content) = fs::read_to_string(dir.join(HOOKS_FILE)) else {
         return HookInstallState::NotInstalled;
@@ -181,13 +240,20 @@ fn merge_hooks(config: &mut Value, entries: &[(&'static str, Value)]) -> Result<
     Ok(())
 }
 
+fn is_managed_entry(entry: &Value) -> bool {
+    entry
+        .get("command")
+        .and_then(Value::as_str)
+        .is_some_and(is_island_hook_text)
+}
+
 fn unmanaged(value: Option<&Value>) -> Vec<Value> {
     value
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default()
         .into_iter()
-        .filter(|entry| entry.get("command").and_then(Value::as_str).is_none_or(|command| !is_island_hook_text(command)))
+        .filter(|entry| !is_managed_entry(entry))
         .collect()
 }
 
@@ -195,6 +261,14 @@ fn hook_state(config: &Value, entries: &[(&'static str, Value)]) -> HookInstallS
     let hooks = &config["hooks"];
     if !is_island_hook_text(&hooks.to_string()) {
         return HookInstallState::NotInstalled;
+    }
+    let has_legacy_approval = LEGACY_APPROVAL_EVENTS.iter().any(|event| {
+        hooks[*event]
+            .as_array()
+            .is_some_and(|list| list.iter().any(is_managed_entry))
+    });
+    if has_legacy_approval {
+        return HookInstallState::Outdated;
     }
     let current = entries.iter().all(|(event, entry)| {
         hooks[*event].as_array().is_some_and(|list| list.iter().any(|item| item == entry))

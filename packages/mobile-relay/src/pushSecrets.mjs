@@ -7,7 +7,7 @@ function value(env, name) {
   return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : '';
 }
 
-function secretText(env, inlineName, pathName, unescape = false) {
+function secretText(env, inlineName, pathName, unescape = false, optional = false) {
   const inline = value(env, inlineName);
   if (inline) {
     return unescape && !inline.includes('\n') ? inline.replace(/\\n/g, '\n') : inline;
@@ -18,16 +18,26 @@ function secretText(env, inlineName, pathName, unescape = false) {
   }
   try {
     return readFileSync(path, 'utf8');
-  } catch {
+  } catch (error) {
+    if (optional && error?.code === 'ENOENT') {
+      return '';
+    }
     throw new Error(`${pathName} could not be read`);
   }
 }
 
 export function loadPushSecrets(env = process.env) {
-  const grantSecret = value(env, 'FUYU_PUSH_GRANT_SECRET');
+  const grantSecret = secretText(env, 'FUYU_PUSH_GRANT_SECRET', 'FUYU_PUSH_GRANT_SECRET_PATH').trim();
   if (!grantSecret) {
     throw new Error('FUYU_PUSH_ENABLED is on but FUYU_PUSH_GRANT_SECRET is not set');
   }
+  const previousGrantSecrets = [
+    ...new Set(
+      secretText(env, 'FUYU_PUSH_GRANT_SECRET_PREVIOUS', 'FUYU_PUSH_GRANT_SECRET_PREVIOUS_PATH', false, true)
+        .split(/[\s,]+/)
+        .filter((item) => item && item !== grantSecret),
+    ),
+  ].slice(0, 2);
 
   let apns = null;
   const apnsPem = secretText(env, 'FUYU_APNS_KEY', 'FUYU_APNS_KEY_PATH', true);
@@ -52,5 +62,5 @@ export function loadPushSecrets(env = process.env) {
     fcm = { account, projectId };
   }
 
-  return { grantSecret, apns, fcm };
+  return { grantSecret, previousGrantSecrets, apns, fcm };
 }

@@ -1,11 +1,10 @@
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Mutex, OnceLock, PoisonError,
-};
+use std::sync::OnceLock;
 
+use fuyu_kernel::plugin_kernel::system_control as core;
+pub(crate) use core::notify_change;
+pub(super) use core::{check_write_permission, record_outcome, require_plugin_id, with_grants};
 use plugin_base::{host_service, ServeError};
 use serde::Serialize;
-use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use crate::{
@@ -19,12 +18,10 @@ use crate::{
 };
 
 use super::system_control_grants::{
-    self as grants, GrantStore, PluginSystemGrant, RateBucket, SystemControlAuditEntry,
-    SystemControlAuditOutcome, SystemControlScope, WriteCheckError,
+    self as grants, PluginSystemGrant, RateBucket, SystemControlAuditEntry,
+    SystemControlAuditOutcome, SystemControlScope,
 };
 
-const HOST_CHANGED_EVENT: &str = "systemControl.changed";
-const MAX_WATCH_CONNECTIONS: usize = 8;
 const DEFAULT_TOP_LIMIT: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -91,141 +88,33 @@ pub(crate) struct HostLaunchAppResult {
     pub(super) launched: bool,
 }
 
-#[derive(Default)]
-struct WatchSlot {
-    owner_connection: Option<u64>,
-    last_seq: Vec<(u64, u64)>,
-}
-
 static APP: OnceLock<AppHandle> = OnceLock::new();
-static GRANTS: OnceLock<Mutex<GrantStore>> = OnceLock::new();
-static WATCHING: AtomicBool = AtomicBool::new(false);
-static WATCH_SLOT: Mutex<WatchSlot> = Mutex::new(WatchSlot {
-    owner_connection: None,
-    last_seq: Vec::new(),
-});
 
 pub(super) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
     let path = crate::home_dir::fuyu_home(app.path())
         .map(|home| home.join(grants::GRANTS_FILE_NAME))
         .unwrap_or_else(|_| std::env::temp_dir().join(grants::GRANTS_FILE_NAME));
-    let _ = GRANTS.set(Mutex::new(GrantStore::load(path)));
-}
-
-fn grants_store() -> &'static Mutex<GrantStore> {
-    GRANTS.get_or_init(|| {
-        let path = APP
-            .get()
-            .and_then(|app| crate::home_dir::fuyu_home(app.path()).ok())
-            .map(|home| home.join(grants::GRANTS_FILE_NAME))
-            .unwrap_or_else(|| std::env::temp_dir().join(grants::GRANTS_FILE_NAME));
-        Mutex::new(GrantStore::load(path))
-    })
+    core::init(path);
 }
 
 fn emit_grants_changed(app: &AppHandle, list: &[PluginSystemGrant]) {
     let _ = app.emit(grants::GRANTS_CHANGED_EVENT, list);
 }
 
-pub(crate) fn notify_change(kind: &'static str) {
-    if !WATCHING.load(Ordering::Relaxed) {
-        return;
-    }
-    let payload = json!({
-        "kind": kind,
-        "at": grants::unix_millis(),
-    });
-    super::emit_to_host(HOST_CHANGED_EVENT, payload);
-}
-
 pub(super) fn on_host_disconnected() {
-    WATCHING.store(false, Ordering::SeqCst);
-    let mut slot = WATCH_SLOT.lock().unwrap_or_else(PoisonError::into_inner);
-    slot.owner_connection = None;
-    drop(slot);
+    core::stop_watching();
     keep_awake::release_all_plugin_holds();
-}
-
-fn is_stale(slot: &mut WatchSlot, connection_id: Option<u64>, seq: Option<u64>) -> bool {
-    let (Some(connection), Some(seq)) = (connection_id, seq) else {
-        return false;
-    };
-    match slot.last_seq.iter_mut().find(|(known, _)| *known == connection) {
-        Some((_, last)) if seq <= *last => return true,
-        Some((_, last)) => *last = seq,
-        None => {
-            if slot.last_seq.len() >= MAX_WATCH_CONNECTIONS {
-                slot.last_seq.remove(0);
-            }
-            slot.last_seq.push((connection, seq));
-        }
-    }
-    false
-}
-
-pub(super) fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
-    let trimmed = plugin_id.trim();
-    if grants::valid_plugin_id(trimmed) {
-        Ok(trimmed)
-    } else {
-        Err(ServeError::new("forbidden", "A valid plugin id is required."))
-    }
 }
 
 pub(super) fn app() -> Option<&'static AppHandle> {
     APP.get()
 }
 
-pub(super) fn with_grants<T>(read: impl FnOnce(&mut GrantStore) -> T) -> T {
-    let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    read(&mut store)
-}
-
-pub(super) fn check_write_permission(
-    plugin_id: &str,
-    scope: SystemControlScope,
-    action: &str,
-    bucket: RateBucket,
-) -> Result<(), ServeError> {
-    let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    let now_ms = grants::unix_millis();
-    store
-        .check_write(plugin_id, scope, action, bucket, now_ms)
-        .map_err(|error| match error {
-            WriteCheckError::PermissionDenied => ServeError::new(
-                "permission-denied",
-                "User has not granted this system control permission in plugin details.",
-            ),
-            WriteCheckError::RateLimited => ServeError::new(
-                "rate-limited",
-                "Too many system control requests from this plugin in a short period.",
-            ),
-        })
-}
-
-pub(super) fn record_outcome(
-    plugin_id: &str,
-    scope: SystemControlScope,
-    action: &str,
-    outcome: SystemControlAuditOutcome,
-) {
-    let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    store.record_audit(SystemControlAuditEntry {
-        at: grants::unix_millis(),
-        plugin_id: plugin_id.to_owned(),
-        scope,
-        action: action.to_owned(),
-        outcome,
-        target: None,
-    });
-}
-
 #[tauri::command]
 pub fn get_plugin_system_grants(window: WebviewWindow) -> Result<Vec<PluginSystemGrant>, String> {
     grants::authorize_read_window(window.label(), false)?;
-    let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    Ok(store.list())
+    Ok(with_grants(|store| store.list()))
 }
 
 #[tauri::command]
@@ -237,11 +126,7 @@ pub fn set_plugin_system_grant(
     granted: bool,
 ) -> Result<Option<PluginSystemGrant>, String> {
     grants::authorize_grant_window(window.label(), granted)?;
-    let (updated, all) = {
-        let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-        let updated = store.set_scope(&plugin_id, scope, granted, grants::unix_millis())?;
-        (updated, store.list())
-    };
+    let (updated, all) = core::set_grant(&plugin_id, scope, granted)?;
     if !granted && scope == SystemControlScope::Power {
         keep_awake::release_plugin_hold(plugin_id.trim());
     }
@@ -259,11 +144,7 @@ pub fn revoke_plugin_system_grants(
     plugin_id: String,
 ) -> Result<bool, String> {
     grants::authorize_grant_window(window.label(), false)?;
-    let (cleared, all) = {
-        let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-        let cleared = store.clear(&plugin_id)?;
-        (cleared, store.list())
-    };
+    let (cleared, all) = core::clear_grants(&plugin_id)?;
     keep_awake::release_plugin_hold(plugin_id.trim());
     super::computer_control::forget_plugin(plugin_id.trim());
     if cleared {
@@ -277,15 +158,13 @@ pub fn get_plugin_system_audit(
     window: WebviewWindow,
 ) -> Result<Vec<SystemControlAuditEntry>, String> {
     grants::authorize_read_window(window.label(), true)?;
-    let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    Ok(store.audit())
+    Ok(with_grants(|store| store.audit()))
 }
 
 #[host_service("systemControl.grantStatus")]
 fn host_grant_status(plugin_id: String) -> Result<HostSystemGrantStatus, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
-    let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    let [audio, display, power, apps, computer, radio, input] = store.scopes_of(plugin_id);
+    let [audio, display, power, apps, computer, radio, input] = with_grants(|store| store.scopes_of(plugin_id));
     Ok(HostSystemGrantStatus { audio, display, power, apps, computer, radio, input })
 }
 
@@ -295,13 +174,7 @@ fn host_clear_grant(plugin_id: String) -> Result<HostSystemGrantClear, ServeErro
     if trimmed.is_empty() {
         return Ok(HostSystemGrantClear { cleared: false });
     }
-    let (cleared, all) = {
-        let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-        let cleared = store
-            .clear(trimmed)
-            .map_err(|error| ServeError::new("failed", error))?;
-        (cleared, store.list())
-    };
+    let (cleared, all) = core::clear_grants(trimmed).map_err(|error| ServeError::new("failed", error))?;
     keep_awake::release_plugin_hold(trimmed);
     super::computer_control::forget_plugin(trimmed);
     if cleared {
@@ -323,15 +196,7 @@ fn host_release_plugin(plugin_id: String) -> Result<HostSystemGrantClear, ServeE
 
 #[host_service("systemControl.watch")]
 fn host_watch(watching: bool, seq: Option<u64>) -> Result<HostSystemWatch, ServeError> {
-    let mut slot = WATCH_SLOT.lock().unwrap_or_else(PoisonError::into_inner);
-    if is_stale(&mut slot, Some(1), seq) {
-        return Ok(HostSystemWatch {
-            watching: WATCHING.load(Ordering::Relaxed),
-        });
-    }
-    WATCHING.store(watching, Ordering::SeqCst);
-    slot.owner_connection = if watching { Some(1) } else { None };
-    Ok(HostSystemWatch { watching })
+    Ok(HostSystemWatch { watching: core::watch(watching, seq) })
 }
 
 #[host_service("systemControl.levels")]

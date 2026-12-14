@@ -1,12 +1,10 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
 pub(crate) mod app_usage;
-pub(crate) mod browsers;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
 pub(crate) mod keep_awake;
-pub(crate) mod msix;
 #[cfg_attr(target_os = "macos", path = "network_cost_macos.rs")]
 pub(crate) mod network_cost;
 pub(crate) mod keychain_access;
@@ -26,8 +24,10 @@ pub(crate) mod update_notifications;
 pub(crate) mod updater;
 
 pub(crate) use fuyu_kernel::system::{
-    downloads_dir, pictures_dir, startup_command, videos_dir, windows_home_dir, CommandExt, CREATE_NO_WINDOW,
+    browsers, downloads_dir, msix, pictures_dir, videos_dir, windows_home_dir,
 };
+#[cfg(windows)]
+pub(crate) use fuyu_kernel::system::{CommandExt, CREATE_NO_WINDOW};
 
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {

@@ -285,6 +285,8 @@ export type SettingsAgentText = {
     hint: string;
     denyOnly: string;
     allowAndDeny: string;
+    allowSessionAndDeny: string;
+    revokeUnsaved: string;
     revoke: string;
   };
   filters: {
@@ -687,6 +689,8 @@ export const zhCN: SettingsAgentText = {
     hint: "这些插件被允许通过 approvals/v1 代为裁决 Agent 审批请求。撤销后立即生效，插件将无法继续允许或拒绝命令。",
     denyOnly: "只允许拒绝",
     allowAndDeny: "允许和拒绝",
+    allowSessionAndDeny: "允许、本会话允许和拒绝",
+    revokeUnsaved: "已经收回，但没能保存，重启浮屿后可能恢复。请检查磁盘空间和权限后再收回一次。",
     revoke: "撤销",
   },
   filters: {
@@ -1089,6 +1093,8 @@ export const en: SettingsAgentText = {
     hint: "These plugins can decide agent approval requests through approvals/v1. Revoking takes effect immediately and stops the plugin from allowing or denying commands.",
     denyOnly: "Deny only",
     allowAndDeny: "Allow and deny",
+    allowSessionAndDeny: "Allow, allow for session and deny",
+    revokeUnsaved: "Taken back, but it could not be saved and may return after Fuyu restarts. Check disk space and permissions, then take it back again.",
     revoke: "Revoke",
   },
   filters: {

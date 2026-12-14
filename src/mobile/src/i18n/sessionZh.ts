@@ -89,7 +89,7 @@ export const sessionZh = {
   streamWriting: "正在回复…",
   workingReplying: "正在生成回复",
   workingAfterTool: "刚完成 {tool}",
-  workingElapsed: "已用 {time}",
+  workingElapsed: "这一轮已用 {time}",
   workingToolRun: "正在运行",
   workingToolRead: "正在读取",
   workingToolEdit: "正在编辑",

@@ -1,4 +1,3 @@
-use serde::Serialize;
 use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
@@ -11,54 +10,16 @@ use crate::macos::{
 };
 use crate::messages_plugin::{self, SourceSwitch};
 use crate::user_error::UserError;
+use fuyu_kernel::qq_notifications::{
+    history::MAX_ITEMS, notification_diagnostics, NotificationEvent, NotificationSnapshot,
+    NotificationStatus, QQNotification,
+};
 
 const EVENT_NAME: &str = "qq-notifications-changed";
 const BUNDLE_ID: &str = "com.tencent.qq";
 const BUNDLE_IDS: &[&str] = &[BUNDLE_ID];
-const MAX_ITEMS: usize = 20;
 
 static SERVICE: OnceLock<Arc<NotificationService>> = OnceLock::new();
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QQNotification {
-    id: String,
-    title: String,
-    body: String,
-    created_at: i64,
-    unread: Option<u32>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum NotificationStatus {
-    Disabled,
-    Waiting,
-    Listening,
-    PermissionRequired,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotificationSnapshot {
-    revision: u64,
-    enabled: bool,
-    status: NotificationStatus,
-    items: Vec<QQNotification>,
-    error: Option<UserError>,
-}
-
-impl Default for NotificationSnapshot {
-    fn default() -> Self {
-        Self {
-            revision: 0,
-            enabled: false,
-            status: NotificationStatus::Disabled,
-            items: Vec::new(),
-            error: None,
-        }
-    }
-}
 
 #[derive(Default)]
 struct NotificationState {
@@ -82,14 +43,6 @@ impl NotificationState {
 struct NotificationService {
     app: AppHandle,
     state: Mutex<NotificationState>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct NotificationEvent {
-    snapshot: NotificationSnapshot,
-    newest_id: Option<String>,
-    window_visible: bool,
 }
 
 fn now_ms() -> i64 {
@@ -267,7 +220,7 @@ pub fn get_qq_notification_state() -> Result<NotificationSnapshot, UserError> {
 
 pub(crate) fn diagnostic_state() -> Result<serde_json::Value, String> {
     let snapshot = snapshot().map_err(|error| error.to_string())?;
-    Ok(serde_json::json!({ "enabled": snapshot.enabled, "status": snapshot.status, "items": snapshot.items.len() }))
+    Ok(notification_diagnostics(&snapshot))
 }
 
 fn update(
@@ -360,7 +313,7 @@ pub(crate) use tauri_commands;
 
 #[cfg(test)]
 mod tests {
-    use super::{apply, NotificationState, NotificationStatus};
+    use super::{apply, notification_diagnostics, NotificationState, NotificationStatus};
     use crate::macos::dock_badges::Badge;
 
     #[test]
@@ -372,6 +325,11 @@ mod tests {
             Some(Some("qq-badge-5".into()))
         );
         assert_eq!(state.snapshot.items[0].unread, Some(3));
+        let diag = notification_diagnostics(&state.snapshot);
+        assert_eq!(diag["itemCount"], 1);
+        assert!(diag["error"].is_null());
+        assert!(diag.get("items").is_none());
+        assert_eq!(serde_json::to_value(&state.snapshot.items[0]).unwrap()["unread"], 3);
         assert_eq!(apply(&mut state, Badge::Label(Some("3".into())), 6), None);
         assert_eq!(
             apply(&mut state, Badge::Label(None), 7),

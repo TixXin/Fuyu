@@ -1,11 +1,15 @@
 use std::{
     process::{Child, Command},
     sync::Arc,
+    time::Duration,
 };
 
 use plugin_base::Containment;
 
-use fuyu_platform::platform::job::{self, Job};
+use fuyu_platform::platform::{
+    job::{self, Job},
+    process_times,
+};
 
 use crate::system::command_flags::{CommandExt, CREATE_NO_WINDOW};
 
@@ -23,6 +27,10 @@ impl Containment for JobContainment {
         job.assign(child)?;
         job::resume(child.id())?;
         Ok(Box::new(job))
+    }
+
+    fn cpu_time(&self, process_id: u32) -> Option<Duration> {
+        process_times::cpu_time_ms(process_id).map(Duration::from_millis)
     }
 }
 

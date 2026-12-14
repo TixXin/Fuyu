@@ -1,7 +1,7 @@
 export type SyncMessage = { id: string; seq: number };
 export type SyncTail<M extends SyncMessage> = { messages: M[]; nextCursor: string | null; hasMore: boolean };
 export type SyncRef = { provider: string; sessionId: string };
-export type TailRequest<M extends SyncMessage> = (params: SyncRef & { limit: number; cursor?: string }) => Promise<SyncTail<M>>;
+export type TailRequest<M extends SyncMessage> = (params: SyncRef & { limit: number; cursor?: string; before?: string }) => Promise<SyncTail<M>>;
 
 export const FIRST_PAGE = 80;
 export const PAGE_LIMIT = 200;
@@ -34,4 +34,23 @@ export async function catchUp<M extends SyncMessage>(request: TailRequest<M>, re
     if (!tail.hasMore) return { messages: collected, cursor, hasMore: false, complete: true };
   }
   return { messages: collected, cursor, hasMore: false, complete: false };
+}
+
+export function oldestSeq(messages: SyncMessage[] | null): number | null {
+  if (!messages || messages.length === 0) return null;
+  return messages.reduce((min, message) => Math.min(min, message.seq), messages[0].seq);
+}
+
+export function supportsEarlierPaging(about: { features?: unknown } | null | undefined): boolean {
+  return Array.isArray(about?.features) && about.features.includes("transcript.before");
+}
+
+export type EarlierPage<M extends SyncMessage> = { messages: M[]; hasMore: boolean };
+
+export async function fetchEarlier<M extends SyncMessage>(request: TailRequest<M>, ref: SyncRef, current: SyncMessage[] | null, limit = PAGE_LIMIT): Promise<EarlierPage<M>> {
+  const oldest = oldestSeq(current);
+  if (oldest === null || oldest <= 1) return { messages: [], hasMore: false };
+  const tail = await request({ ...ref, limit, before: String(oldest) });
+  const older = tail.messages.filter((message) => message.seq < oldest);
+  return { messages: older, hasMore: older.length > 0 && tail.hasMore };
 }

@@ -11,15 +11,15 @@ import { useSurfaceData } from "./useSurfaceData.ts";
 
 const read = (value: unknown, current: SystemState | null) => mergeSystem(current, value);
 
-function Stepper({ icon, value, label, palette, dim, onStep }: { icon: IconName; value: number | null; label: string; palette: Palette; dim: boolean; onStep: (by: number) => void }) {
+function Stepper({ icon, value, label, decLabel, incLabel, palette, dim, onStep }: { icon: IconName; value: number | null; label: string; decLabel: string; incLabel: string; palette: Palette; dim: boolean; onStep: (by: number) => void }) {
   return (
     <View style={styles.stepper}>
       <Icon name={icon} size={16} color={palette.textMuted} />
       <Text accessibilityLabel={label} style={[styles.value, { color: palette.text }]}>
         {value === null ? "–" : `${value}%`}
       </Text>
-      <RoundButton icon="minus" label={`${label} −`} palette={palette} dim={dim} onPress={() => onStep(-10)} />
-      <RoundButton icon="plus" label={`${label} +`} palette={palette} dim={dim} onPress={() => onStep(10)} />
+      <RoundButton icon="minus" label={decLabel} palette={palette} dim={dim} onPress={() => onStep(-10)} />
+      <RoundButton icon="plus" label={incLabel} palette={palette} dim={dim} onPress={() => onStep(10)} />
     </View>
   );
 }
@@ -31,10 +31,12 @@ export function SystemTile({ info, palette }: { info: SurfaceInfo; palette: Pale
   const act = useSurfaceAction(info, title);
   const dim = !canCall(info, "setVolume");
   const run = (method: string, params: Record<string, unknown>) => void act(method, () => call(method, params));
+  const volLabel = t("pcVolume");
+  const brightLabel = t("pcBrightness");
   return (
     <Tile icon="volume" title={title} palette={palette} off={!info.allowed.read}>
-      <Stepper icon="volume" value={data?.muted ? 0 : data?.volume ?? null} label={t("pcVolume")} palette={palette} dim={dim} onStep={(by) => run("setVolume", { level: stepLevel(data?.volume ?? null, by) })} />
-      {data?.brightnessSettable ? <Stepper icon="sun" value={data.brightness} label={t("pcBrightness")} palette={palette} dim={dim} onStep={(by) => run("setBrightness", { level: stepLevel(data.brightness, by) })} /> : null}
+      <Stepper icon="volume" value={data?.muted ? 0 : data?.volume ?? null} label={volLabel} decLabel={t("a11yDecrease", { name: volLabel })} incLabel={t("a11yIncrease", { name: volLabel })} palette={palette} dim={dim} onStep={(by) => run("setVolume", { level: stepLevel(data?.volume ?? null, by) })} />
+      {data?.brightnessSettable ? <Stepper icon="sun" value={data.brightness} label={brightLabel} decLabel={t("a11yDecrease", { name: brightLabel })} incLabel={t("a11yIncrease", { name: brightLabel })} palette={palette} dim={dim} onStep={(by) => run("setBrightness", { level: stepLevel(data.brightness, by) })} /> : null}
       <View style={styles.chips}>
         <Chip label={t("pcMute")} palette={palette} on={data?.muted === true} dim={dim} onPress={() => run("setMuted", { muted: !data?.muted })} />
         <Chip label={t("pcKeepAwake")} palette={palette} on={data?.keepAwake === true} dim={dim} onPress={() => run("setKeepAwake", { active: !data?.keepAwake })} />
@@ -44,7 +46,7 @@ export function SystemTile({ info, palette }: { info: SurfaceInfo; palette: Pale
 }
 
 const styles = StyleSheet.create({
-  stepper: { flexDirection: "row", alignItems: "center", gap: 6 },
-  value: { flex: 1, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  stepper: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  value: { flex: 1, minWidth: 44, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
 });

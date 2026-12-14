@@ -126,7 +126,7 @@ export function StageCaption({ palette, text, dot }: { palette: Palette; text: s
   return (
     <View style={[styles.caption, { backgroundColor: palette.group, borderColor: palette.border }]}>
       <View style={[styles.dot, { backgroundColor: dot }]} />
-      <Text style={[styles.captionText, { color: palette.textMuted }]}>{text}</Text>
+      <Text maxFontSizeMultiplier={1.3} style={[styles.captionText, { color: palette.textMuted }]}>{text}</Text>
     </View>
   );
 }
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   shadow: { bottom: 44 },
   zWrap: { position: "absolute", right: -4, top: -16, width: 30, height: 40 },
   z: { position: "absolute", fontWeight: "800" },
-  caption: { flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 11, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  caption: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingVertical: 4, paddingHorizontal: 11, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
   dot: { width: 6, height: 6, borderRadius: 3 },
   captionText: { fontSize: 11.5, fontWeight: "600" },
 });

@@ -2,7 +2,7 @@ import { candidatesFor, MobileClient, orderCandidates, type Endpoints, type Last
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import type { PairedDesktop } from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
-import { applyLinkSettings, reachableFrom, type LinkSettings } from "./selfHost.ts";
+import { applyLinkSettings, reachableFrom, relayErrorKey, type LinkSettings } from "./selfHost.ts";
 
 const RETRY_MS = [0, 1000, 3000, 8000, 15000, 30000];
 const PROBE_MS = 600;
@@ -20,6 +20,20 @@ export type LinkHost = {
   nextEpoch: () => number;
 };
 
+function relayFailureCode(error: unknown): string | null {
+  const failures = (error as { failures?: unknown })?.failures;
+  if (!Array.isArray(failures)) return null;
+  let fallback: string | null = null;
+  for (const item of failures) {
+    const entry = item as { kind?: unknown; reason?: unknown };
+    if (typeof entry?.reason !== "string") continue;
+    if (!relayErrorKey(entry.reason)) continue;
+    if (entry.kind === "relay") return entry.reason;
+    fallback ??= entry.reason;
+  }
+  return fallback;
+}
+
 export function errorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (/not-paired|revoked/.test(message)) return "NOT_PAIRED";
@@ -28,6 +42,10 @@ export function errorCode(error: unknown): string {
   if (/^rejected$/.test(message)) return "REJECTED";
   if (/^busy$/.test(message)) return "BUSY";
   const code = (error as { code?: unknown })?.code;
+  if (typeof code === "string" && relayErrorKey(code)) return code;
+  const relayFailure = relayFailureCode(error);
+  if (relayFailure) return relayFailure;
+  if (relayErrorKey(message)) return message;
   return typeof code === "string" && code ? code : "FAILED";
 }
 
@@ -106,11 +124,12 @@ export class DesktopLink {
     this.paired = { ...paired, lastSeenAt: Date.now() };
     this.host.persist();
     this.patch({ state: "online", kind, error: null });
-    client.onClose(() => {
+    client.onClose((err) => {
       if (this.client !== client) return;
       this.client = null;
       this.markSeen();
-      this.patch({ state: "offline", kind: null });
+      const closedCode = errorCode(err);
+      this.patch({ state: "offline", kind: null, ...(relayErrorKey(closedCode) ? { error: closedCode } : {}) });
       this.scheduleRetry();
     });
     void this.measure(client);

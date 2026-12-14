@@ -1,3 +1,5 @@
+import { defineService } from "@fuyu/plugin-base/services";
+
 export type Locale = "zh-CN" | "en";
 
 export type Platform = "windows" | "macos" | "other";
@@ -129,6 +131,7 @@ export const LAYOUT_OPTIONS = ["auto", "single", "double"] as const;
 
 export const PAGE_INTERVAL_MS = 1000;
 export const BACKGROUND_INTERVAL_MS = 5000;
+export const IDLE_STOP_MS = 15_000;
 export const GPU_INTERVAL_MS = 2000;
 export const PROGRAMS_INTERVAL_MS = 3000;
 export const BATTERY_INTERVAL_MS = 10000;
@@ -155,10 +158,16 @@ export const METHODS = {
   setConfig: "setConfig",
   refresh: "refresh",
   watchPage: "watchPage",
+  watchBar: "watchBar",
   getHistory: "getHistory",
   getProgramIcons: "getProgramIcons",
   openTaskManager: "openTaskManager",
 } as const;
+
+export const MONITOR_SERVICE = defineService<Record<string, never>, { connected: null }>("fuyu.system-monitor/v1", {
+  methods: {},
+  events: { connected: true },
+});
 
 export const TOPICS = {
   state: "state",

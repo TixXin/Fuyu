@@ -154,6 +154,11 @@ export function createWindowsSource({ exec, helper, now, cores, zoneStore }: Win
     resetPrograms() {
       processes = null;
     },
+    idle() {
+      network.reset();
+      processes = null;
+      helper.stop();
+    },
     dispose() {
       helper.dispose();
     },

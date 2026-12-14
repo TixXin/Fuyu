@@ -1,4 +1,4 @@
-use std::{future::Future, sync::Arc};
+use std::{future::Future, sync::Arc, thread};
 
 use serde::Deserialize;
 
@@ -36,12 +36,22 @@ struct ProviderParams {
 #[serde(rename_all = "camelCase")]
 struct EmptyParams {}
 
-fn wait<T>(future: impl Future<Output = T>) -> Result<T, CommandError> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map(|runtime| runtime.block_on(future))
-        .map_err(|error| CommandError::failed(format!("could not start the translation runtime: {error}")))
+fn wait<T: Send>(future: impl Future<Output = T> + Send) -> Result<T, CommandError> {
+    thread::scope(|scope| {
+        let joined = scope
+            .spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map(|runtime| runtime.block_on(future))
+                    .map_err(|error| CommandError::failed(format!("could not start the translation runtime: {error}")))
+            })
+            .join();
+        match joined {
+            Ok(result) => result,
+            Err(_) => Err(CommandError::failed("translation runtime worker thread panicked")),
+        }
+    })
 }
 
 pub fn register(table: &mut CommandTable, hooks: Arc<dyn KernelHooks>) -> Result<(), String> {
@@ -126,5 +136,35 @@ mod tests {
         let table = table();
         assert_eq!(table.call("ai_status", json!({ "provider": "deepseek" })).unwrap()["ready"], json!(true));
         assert_eq!(table.call("ai_status", json!({ "provider": "openai", "model": "m" })).unwrap()["ready"], json!(false));
+    }
+
+    #[test]
+    fn commands_can_be_called_inside_tokio_runtimes_without_panicking() {
+        let single = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        single.block_on(async {
+            let table = table();
+            assert_eq!(table.call("ai_status", json!({ "provider": "deepseek" })).unwrap()["ready"], json!(true));
+            let err = table.call("translate_text", json!({ "text": "  ", "direction": "auto" })).unwrap_err();
+            assert_eq!(err.code, "translation.empty");
+        });
+
+        let multi = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        multi.block_on(async {
+            tokio::spawn(async {
+                let table = table();
+                assert_eq!(table.call("ai_status", json!({ "provider": "openai", "model": "m" })).unwrap()["ready"], json!(false));
+                let err = table.call("translate_text", json!({ "text": "hi", "direction": "bad" })).unwrap_err();
+                assert_eq!(err.code, "translation.direction");
+            })
+            .await
+            .unwrap();
+        });
     }
 }

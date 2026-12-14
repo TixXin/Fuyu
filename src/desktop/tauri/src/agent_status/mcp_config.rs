@@ -1,7 +1,6 @@
 use tauri::AppHandle;
 
-#[allow(unused_imports)]
-pub use fuyu_kernel::agent_status::mcp_config::{McpClient, McpClientState, McpSetup, McpState};
+pub use fuyu_kernel::agent_status::mcp_config::{McpClient, McpSetup};
 
 #[tauri::command]
 pub async fn get_mcp_setup(app: AppHandle) -> Result<McpSetup, String> {

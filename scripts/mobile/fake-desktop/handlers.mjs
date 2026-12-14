@@ -3,7 +3,8 @@ import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { toolOutput } from "./live.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 
-const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke"];
+const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
+const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -19,6 +20,7 @@ export function resetScenario(state, scenario) {
   state.outputMode = "short";
   state.slowMs = scenario === "slow" ? 4000 : 0;
   state.failing.clear();
+  state.history = true;
   state.revoked.clear();
   state.transcripts.clear();
   state.todos = scenario === "empty" ? [] : baseTodos(now);
@@ -73,9 +75,14 @@ export function appendBlocks(state, sessionId, role, blocks, id) {
   return message;
 }
 
-function tail(state, { sessionId, limit: asked = 50, cursor }) {
+function tail(state, { sessionId, limit: asked = 50, cursor, before }) {
   const list = transcriptOf(state, sessionId);
   const limit = Math.min(200, Math.max(1, asked));
+  if (before !== undefined) {
+    const older = list.filter((message) => message.seq < Number(before));
+    const messages = older.slice(-limit);
+    return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : null, hasMore: older.length > messages.length };
+  }
   if (cursor === undefined) {
     const messages = list.slice(-limit);
     return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : null, hasMore: list.length > messages.length };
@@ -93,7 +100,7 @@ export function createHandlers(state, events) {
   const todos = (date) => ({ date: date ?? day(), todos: !date || date === day() ? state.todos : [], activeTodoId: null });
 
   const handlers = {
-    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort() }),
+    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(), features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream"] }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
@@ -141,6 +148,17 @@ export function createHandlers(state, events) {
       events.todos();
       return { ok: true };
     },
+    "device.unpair": (_params, { session, gateway, afterReply }) => {
+      session.closing = true;
+      afterReply(() => gateway.revokeSelf(session));
+      return { unpaired: true };
+    },
+    "push.register": ({ platform, environment, language, kinds }) => {
+      console.log(`[push] register ${platform} ${environment} ${language} ${kinds?.join(",")}`);
+      return state.failing.get("push.register") === "NO_GATEWAY" ? { registered: false, reason: "NO_GATEWAY" } : { registered: true, expiresAt: Date.now() + PUSH_TTL_MS };
+    },
+    "push.unregister": () => ({ registered: false }),
+    "push.presence": () => ({ ok: true }),
     "surfaces.list": () => surfaces.list(),
     "surfaces.call": (params) => surfaces.call(params),
     "surfaces.subscribe": () => ({ ok: true }),
@@ -156,7 +174,7 @@ export function createHandlers(state, events) {
       if (state.slowMs) await wait(state.slowMs);
       if (state.scenario === "old" && OLD_MISSING.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
       const code = state.failing.get(method) ?? (state.scenario === "errors" && method !== "desktop.about" ? "FAILED" : null);
-      if (code) throw fail(code, `fake failure of ${method}`);
+      if (code && !(method === "push.register" && code === "NO_GATEWAY")) throw fail(code, `fake failure of ${method}`);
       return handlers[method](params, context);
     };
   }

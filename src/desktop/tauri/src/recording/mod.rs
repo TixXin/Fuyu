@@ -1,32 +1,21 @@
-#[cfg(windows)]
-mod audio;
 mod control;
-mod delivery;
 #[cfg_attr(target_os = "macos", path = "exclusion_macos.rs")]
 mod exclusion;
-mod gif;
-#[cfg_attr(target_os = "macos", path = "session_macos.rs")]
-mod session;
-#[cfg(test)]
-mod tests;
-#[cfg_attr(target_os = "macos", path = "trim_macos.rs")]
-mod trim;
 
 use std::path::PathBuf;
 
+use fuyu_kernel::recording::{
+    delivery::{self, ExportRequest, ExportResult},
+    failed,
+    session::Summary,
+    state::State,
+};
 use tauri::{ipc::Response, AppHandle};
 
 use crate::user_error::UserError;
-pub(crate) use control::{apply_to_window, begin, hides_own_windows, is_busy, records_own_windows, stop_in_background, Request};
-use fuyu_kernel::recording::{format, mixer, state};
-#[cfg(any(windows, test))]
-use fuyu_kernel::recording::pacing;
-#[cfg(target_os = "macos")]
-use fuyu_kernel::recording::{stereo, timeline};
-
-use delivery::{ExportRequest, ExportResult};
-use session::Summary;
-use state::State;
+pub(crate) use control::{
+    apply_to_window, begin, hides_own_windows, is_busy, records_own_windows, stop_in_background, Request,
+};
 
 #[tauri::command]
 pub async fn screen_recording_start(app: AppHandle, request: Request) -> Result<String, UserError> {
@@ -52,14 +41,14 @@ pub fn screen_recording_status() -> State {
 pub async fn screen_recording_copy_file(path: String) -> Result<(), UserError> {
     tauri::async_runtime::spawn_blocking(move || delivery::copy_file_to_clipboard(PathBuf::from(path).as_path()))
         .await
-        .map_err(|error| control::failed(error.to_string()))?
+        .map_err(|error| failed(error.to_string()))?
 }
 
 #[tauri::command]
 pub async fn screen_recording_read_preview(path: String) -> Result<Response, UserError> {
     let bytes = tauri::async_runtime::spawn_blocking(move || delivery::read_preview_bytes(PathBuf::from(path).as_path()))
         .await
-        .map_err(|error| control::failed(error.to_string()))??;
+        .map_err(|error| failed(error.to_string()))??;
     Ok(Response::new(bytes))
 }
 
@@ -72,7 +61,7 @@ pub async fn screen_recording_export_mp4(request: ExportRequest) -> Result<Expor
         delivery::export_mp4(&source, range, destination.as_deref())
     })
     .await
-    .map_err(|error| control::failed(error.to_string()))?
+    .map_err(|error| failed(error.to_string()))?
 }
 
 #[tauri::command]
@@ -84,14 +73,14 @@ pub async fn screen_recording_export_gif(request: ExportRequest) -> Result<Expor
         delivery::export_gif(&source, range, destination.as_deref())
     })
     .await
-    .map_err(|error| control::failed(error.to_string()))?
+    .map_err(|error| failed(error.to_string()))?
 }
 
 #[tauri::command]
 pub async fn screen_recording_discard(path: String) -> Result<usize, UserError> {
     tauri::async_runtime::spawn_blocking(move || delivery::discard_recording(PathBuf::from(path).as_path(), &delivery::cache_dir()))
         .await
-        .map_err(|error| control::failed(error.to_string()))?
+        .map_err(|error| failed(error.to_string()))?
 }
 
 macro_rules! tauri_commands {

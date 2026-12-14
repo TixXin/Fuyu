@@ -25,6 +25,7 @@ export interface Source {
   openTaskManager(): Promise<void>;
   resetNetwork(): void;
   resetPrograms(): void;
+  idle(): void;
   dispose(): void;
 }
 
@@ -56,6 +57,7 @@ export function unsupportedSource(platform: Platform): Source {
     },
     resetNetwork: () => {},
     resetPrograms: () => {},
+    idle: () => {},
     dispose: () => {},
   };
 }

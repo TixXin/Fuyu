@@ -16,16 +16,23 @@ pub(crate) const RATE_LIMIT_WINDOW_MS: i64 = 10_000;
 pub(crate) const AUDIT_LIMIT: usize = 50;
 const GRANTS_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ApprovalGrantLevel {
     DenyOnly,
     AllowAndDeny,
+    AllowSessionAndDeny,
 }
 
 impl ApprovalGrantLevel {
     pub fn allows(self, decision: Decision) -> bool {
-        matches!((self, decision), (Self::DenyOnly, Decision::Deny) | (Self::AllowAndDeny, Decision::Allow | Decision::Deny))
+        match self {
+            Self::DenyOnly => matches!(decision, Decision::Deny),
+            Self::AllowAndDeny => matches!(decision, Decision::Allow | Decision::Deny),
+            Self::AllowSessionAndDeny => {
+                matches!(decision, Decision::Allow | Decision::AllowSession | Decision::Deny)
+            }
+        }
     }
 }
 
@@ -57,6 +64,8 @@ pub struct PluginApprovalAuditEntry {
     pub tool_name: String,
     pub decision: Decision,
     pub outcome: PluginApprovalAuditOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +94,16 @@ pub struct GrantStore {
     grants: BTreeMap<String, StoredGrant>,
     calls: BTreeMap<String, VecDeque<i64>>,
     audit: VecDeque<PluginApprovalAuditEntry>,
+}
+
+pub(crate) struct DecideCheck<'a> {
+    pub(crate) plugin_id: &'a str,
+    pub(crate) decision: Decision,
+    pub(crate) approval_id: u64,
+    pub(crate) agent: &'a str,
+    pub(crate) tool_name: &'a str,
+    pub(crate) scope: Option<String>,
+    pub(crate) now_ms: i64,
 }
 
 impl GrantStore {
@@ -118,38 +137,29 @@ impl GrantStore {
         if !valid_plugin_id(trimmed) {
             return Err("Invalid plugin id.".to_string());
         }
-        let next = match level {
-            Some(level) => {
-                let stored = StoredGrant { level, granted_at: now_ms };
-                self.grants.insert(trimmed.to_string(), stored);
-                Some(PluginApprovalGrant { plugin_id: trimmed.to_string(), level, granted_at: now_ms })
-            }
-            None => {
-                self.grants.remove(trimmed);
-                None
-            }
+        let mut next = self.grants.clone();
+        match level {
+            Some(level) => next.insert(trimmed.to_string(), StoredGrant { level, granted_at: now_ms }),
+            None => next.remove(trimmed),
         };
-        self.save()?;
-        Ok(next)
+        let saved = self.save(&next);
+        if saved.is_ok() || level.is_none_or(|level| self.level_of(trimmed).is_some_and(|held| level < held)) {
+            self.grants = next;
+        }
+        saved?;
+        Ok(level.map(|level| PluginApprovalGrant { plugin_id: trimmed.to_string(), level, granted_at: now_ms }))
     }
 
     pub(crate) fn clear(&mut self, plugin_id: &str) -> Result<bool, String> {
-        if self.grants.remove(plugin_id.trim()).is_none() {
+        if self.level_of(plugin_id.trim()).is_none() {
             return Ok(false);
         }
-        self.save()?;
+        self.set(plugin_id, None, 0)?;
         Ok(true)
     }
 
-    pub(crate) fn check_decide(
-        &mut self,
-        plugin_id: &str,
-        decision: Decision,
-        approval_id: u64,
-        agent: &str,
-        tool_name: &str,
-        now_ms: i64,
-    ) -> Result<ApprovalGrantLevel, DecideCheckError> {
+    pub(crate) fn check_decide(&mut self, check: DecideCheck<'_>) -> Result<ApprovalGrantLevel, DecideCheckError> {
+        let DecideCheck { plugin_id, decision, approval_id, agent, tool_name, scope, now_ms } = check;
         let Some(level) = self.grants.get(plugin_id).map(|grant| grant.level) else {
             return Err(DecideCheckError::PermissionDenied);
         };
@@ -162,6 +172,7 @@ impl GrantStore {
                 tool_name: tool_name.to_string(),
                 decision,
                 outcome: PluginApprovalAuditOutcome::NotPermitted,
+                scope,
             });
             return Err(DecideCheckError::NotPermitted);
         }
@@ -179,6 +190,7 @@ impl GrantStore {
                 tool_name: tool_name.to_string(),
                 decision,
                 outcome: PluginApprovalAuditOutcome::RateLimited,
+                scope,
             });
             return Err(DecideCheckError::RateLimited);
         }
@@ -197,11 +209,11 @@ impl GrantStore {
         self.audit.iter().cloned().collect()
     }
 
-    fn save(&self) -> Result<(), String> {
+    fn save(&self, grants: &BTreeMap<String, StoredGrant>) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("Could not create grants directory: {error}"))?;
         }
-        let file = StoredFile { version: GRANTS_VERSION, grants: self.grants.clone() };
+        let file = StoredFile { version: GRANTS_VERSION, grants: grants.clone() };
         let body = serde_json::to_vec_pretty(&file).map_err(|error| format!("Could not encode approval grants: {error}"))?;
         fuyu_base::fs_write::replace_file(&self.path, &body).map_err(|error| format!("Could not write approval grants: {error}"))
     }
@@ -249,12 +261,35 @@ fn valid_plugin_id(id: &str) -> bool {
         })
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RawStoredFile {
+    grants: BTreeMap<String, serde_json::Value>,
+}
+
+fn parse_stored_grant(raw: &serde_json::Value) -> Option<StoredGrant> {
+    let obj = raw.as_object()?;
+    let granted_at = obj.get("grantedAt").and_then(serde_json::Value::as_i64).unwrap_or(0);
+    let level = match obj.get("level").and_then(serde_json::Value::as_str)? {
+        "deny-only" => ApprovalGrantLevel::DenyOnly,
+        "allow-and-deny" => ApprovalGrantLevel::AllowAndDeny,
+        "allow-session-and-deny" => ApprovalGrantLevel::AllowSessionAndDeny,
+        _ => return None,
+    };
+    Some(StoredGrant { level, granted_at })
+}
+
 fn read_file(path: &PathBuf) -> BTreeMap<String, StoredGrant> {
     let Ok(text) = fs::read_to_string(path) else {
         return BTreeMap::new();
     };
-    let Ok(parsed) = serde_json::from_str::<StoredFile>(&text) else {
+    let Ok(parsed) = serde_json::from_str::<RawStoredFile>(&text) else {
         return BTreeMap::new();
     };
-    parsed.grants.into_iter().filter(|(id, _)| valid_plugin_id(id)).collect()
+    parsed
+        .grants
+        .into_iter()
+        .filter(|(id, _)| valid_plugin_id(id))
+        .filter_map(|(id, raw)| Some((id, parse_stored_grant(&raw)?)))
+        .collect()
 }

@@ -15,16 +15,14 @@ mod service;
 mod shortcut;
 mod worker;
 
-#[allow(unused_imports)]
-pub use migration::{LocalTodoKeys, TodosSnapshot};
+pub use migration::LocalTodoKeys;
 pub use model::TodosData;
 pub use recurrence::HolidayMark;
-#[allow(unused_imports)]
-pub use rollover::{RolloverTodosRequest, RolloverTodosResult};
+pub use rollover::RolloverTodosRequest;
 #[allow(unused_imports)]
 pub use service::{AppliedTodosChange, TodosChange};
 pub(crate) use service::{
-    call, call_command, complete_from_reminder, for_sync, hears_todo_changes, replace_from_sync, shell_env, try_kernel,
+    call_command, complete_from_reminder, for_sync, hears_todo_changes, service_for_sync, shell_env, try_kernel,
     wait_until_decided,
 };
 #[cfg(windows)]

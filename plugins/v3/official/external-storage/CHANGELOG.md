@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.2
+
+- 消除重复后台扫描：Windows 的 `WM_DEVICECHANGE` 监听正常运行时不再每 5 秒额外启动一次 PowerShell 全盘扫描（仅在监听异常退出时切回轮询兜底）；macOS 改用轻量的 `/Volumes` 目录项比对，盘符未变时不再每 5 秒调用 `diskutil`。关闭「插入询问」且无窗口连接时，15 秒后自动停止盘符监听并退掉 Windows 监听进程。
+
+- Eliminated redundant background polling: on Windows, no longer spawns an extra PowerShell scan every 5 seconds while the `WM_DEVICECHANGE` watcher is healthy (falling back to polling only if the watcher exits); on macOS, compares `/Volumes` directory names first so `diskutil` is not invoked every 5 seconds while idle. When "Prompt on insert" is off and no windows are connected, stops the watcher (and exits the Windows watcher process) after a 15-second grace period.
+
 ## 1.0.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

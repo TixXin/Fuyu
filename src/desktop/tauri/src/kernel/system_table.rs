@@ -10,7 +10,8 @@ fn table() -> &'static CommandTable {
         let mut table = CommandTable::new();
         let registered = fuyu_kernel::system_widgets::commands::register(&mut table)
             .and_then(|()| fuyu_kernel::system_levels::commands::register(&mut table))
-            .and_then(|()| fuyu_kernel::bluetooth_access::register(&mut table));
+            .and_then(|()| fuyu_kernel::bluetooth_access::register(&mut table))
+            .and_then(|()| fuyu_kernel::device_events::register(&mut table));
         if let Err(error) = registered {
             eprintln!("[kernel] {error}");
         }

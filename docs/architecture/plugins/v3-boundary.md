@@ -36,7 +36,7 @@
 
 | 方法 | 参数 | 回答 |
 |---|---|---|
-| `ping` | 任意 | `{ at, echo }`。Rust 每秒发一次，2 秒没回答就当宿主卡死 |
+| `ping` | 任意 | `{ at, echo }`。Rust 定时发，什么时候算卡死见下面「宿主的生命周期」 |
 | `status` | 无 | 每个插件的状态，格式见下面「插件状态」 |
 | `stop` | 无 | `true`，然后停掉所有插件（每个清理都执行）再退出 |
 | `bisect` | `{ off: [插件 id…] }` | `{ off, unknown }`：整份换掉二分排查的停用名单（见下面「二分排查」），`unknown` 是名单里现在没有对应插件的 id。名单里有不是第三方的插件时报 `not-third-party`（`data` 是 `{ refused: [{ id, kind }] }`，`kind` 是 `essential`、`builtin` 或 `internal`），什么都不改；`off` 不是非空字符串的数组时报 `bad-params`；宿主还没加载完插件时报 `not-ready`。2026-11-15 起，E36.3.10 |
@@ -45,7 +45,7 @@
 | `peer.down` | `{ plugin?: string, reason: string }` | `true`：Rust 向主宿主报告某个受限进程（或整组受限宿主）启动/运行失败原因，主宿主在下次重连就绪前仅将对应受限插件标为 `failed` |
 | `isolated.issue` | `{ plugin: string }` | `{ port, proxyPort, token, plugin }`：给声明了 `fuyu.isolation: "process"` 的第三方插件签发单插件绑定令牌（2026-12-13 起，E122.16）。主宿主在 `ready` 里多报 `isolated`，运行中按需唤醒或卸载变化时发通知 `isolated`：`{ plugins: [插件 id…] }`，Rust 的 `plugin_kernel/isolated.rs` 据此按需启停 `--tier process --plugin <id> --peer-rpc --max-old-space-size=192` 独立子进程 |
 | `isolated.rpc` / `isolated.net` | `{ token, ... }` | Rust 代 `isolation: "process"` 独立子进程向主宿主转发服务/状态/命令调用（`isolated.hello`、`isolated.state`、`isolated.result`、`isolated.provide`、`service.call`、`rpc.call` 等）与经 `ControlledNetGateway` 校验 `fuyu.network` 的出站网络请求 |
-| `isolated.down` | `{ plugin: string, kind: "hang" \| "oom" \| "crash", reason: string }` | `true`：Rust 监测到某个 `isolation: "process"` 子进程心跳卡死、堆超限或异常退出后通知主宿主，主宿主仅将该插件标为 `auto-disabled`（`paused-hang` / `paused-oom`）并向用户推送一次隔离停用提示，不重启主宿主 |
+| `isolated.down` | `{ plugin: string, kind: "hang" \| "oom" \| "crash" \| "overloaded", reason: string }` | `true`：Rust 监测到某个 `isolation: "process"` 子进程心跳卡死、堆超限或异常退出后通知主宿主，主宿主仅将该插件标为 `auto-disabled`（`paused-hang` / `paused-oom`）并向用户推送一次隔离停用提示，不重启主宿主 |
 
 宿主回答的错误码：JSON-RPC 自己的是数字（`-32601` 没有这个方法，`-32000` 其余），宿主自己抛的 `RpcError` 原样带字符串码（上面的 `not-third-party` 这些）。
 
@@ -143,6 +143,7 @@ Rust 怎么跑：
 主宿主（`--tier main`）按三域隔离执行插件宿主代码（2026-12-13 起，E122.16）：内置与核心模块跑在主宿主核心域；常规市场/已信任第三方插件跑在惰性有界 `worker_threads` 故障池（`WorkerPoolHub`，默认上限 4 个线程、单线程 V8 老生代 `48 MB` / 新生代 `4 MB` 配额、`SharedArrayBuffer` 活跃插件索引归因与事件循环心跳看门狗；纯界面或休眠插件占 `0` 个线程）；声明 `fuyu.isolation: "process"` 的重型第三方插件按需跑在独立子进程；手动安装且未信任的插件跑在按插件独立 `--permission`（仅开放本插件包只读与本插件 `data/<id>` 读写，零 `--allow-net`）的受限子进程。
 
 - **同步死循环与堆内存超限隔离**：第三方插件在 Worker 故障池或 `isolation: "process"` 子进程中阻塞事件循环超时（`blocked.by: "hang"`，诊断码 `paused-hang`）或超出 V8 堆配额（`blocked.by: "oom"`，诊断码 `paused-oom`）时，仅终止该故障线程/子进程并将归因插件标为 `auto-disabled`，自动归还其通过 `fuyu.replaces` 接管的内置服务，将同线程无辜插件自动迁移到新 Worker 恢复运行，并经 `reminders.push` / 岛通知向用户提示一次（同一运行周期去重），主宿主与内置功能全程不断联、不重启。
+- **卡住时先分清是谁的问题**（`worker-stall.mjs`）：Worker 连续 4.5 秒没有心跳，并且这段时间它的线程用掉了 2.7 秒以上 CPU，才算死循环，当场停用。没用 CPU 的（在等同步调用，或者机器忙、没排上）等到 18 秒，只重启 Worker、把那个插件放进单独的 Worker，不停用也不提示；10 分钟内第 3 次才按 `hang` 停用。看门狗自己没按时跑的时间不算进去。`isolation: "process"` 的插件因为机器太忙被重启时（`isolated.down` 的 `kind: "overloaded"`）不停用，30 秒后再拉起。
 - **反复异常停用**：同一个插件 **60 秒内出错 5 次**（`src/host/gate.mjs` 的 `FAULT_LIMIT`），宿主就停用它：撤掉它的全部副作用，状态变成 `auto-disabled`，`reason` 写明次数和最后一个错误。
 
 - **只在这次运行里有效**：不写回 `plugins.yml`（用的是加载器条目上的内存里的拦截，不是条目的 `disabled`），配置文件被改了重读也不会把它放出来；宿主重启（包括 Rust 因崩溃重启它）后照常加载。
@@ -167,7 +168,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 | 插件内核启动时按着 Shift | `third-party` | 只管这一次运行；或点插件页的「退出安全模式」 |
 | 连续 2 次启动失败 | `third-party` | 宿主在安全模式下连续跑满 60 秒，计数清零，下一次启动照常；或点「退出安全模式」（清零并按正常模式重启宿主） |
 
-- **启动失败**：宿主一次启动没能连续跑满 60 秒（退出、心跳卡死、60 秒内没发 `ready` 都算）。不算的：浮屿退出时停掉宿主、浮屿进程自己被杀或崩溃（开发时 `tauri dev` 重编会直接杀进程，插件也不在 Rust 进程里跑）、要求的重启（例如插件页的「退出安全模式」）、找 Node 和下载 Node 的时间（那时还没拉起宿主）；心跳超时时墙上时间比单调时钟多走了 5 秒以上（电脑睡过），也不算。
+- **启动失败**：宿主一次启动没能连续跑满 60 秒（退出、心跳卡死、60 秒内没发 `ready` 都算）。不算的：浮屿退出时停掉宿主、浮屿进程自己被杀或崩溃（开发时 `tauri dev` 重编会直接杀进程，插件也不在 Rust 进程里跑）、要求的重启（例如插件页的「退出安全模式」）、找 Node 和下载 Node 的时间（那时还没拉起宿主）；心跳超时时墙上时间比单调时钟多走了 5 秒以上（电脑睡过），也不算；机器太忙、宿主没拿到 CPU（原因里有 `the machine was too busy`）也不算，和插件无关。
 - **计数**存在数据目录的 `plugins-v3/safe-mode.json`（`{ failures, updatedAt }`，`updatedAt` 是 Unix 毫秒），下次开岛接着用；跑满 60 秒写回 0。按 Shift 不写文件。
 - 环境变量的值不认识时当作没设，宿主照常加载全部插件。
 - 窗口用 Tauri 命令 `get_plugin_host_connection` 的 `safeMode`（`{ mode, cause, failures }`，`cause` 是 `variable`、`shift` 或 `failures`；不在安全模式时是 `null`）知道是怎么进入的，`exit_plugin_safe_mode` 退出（返回 `false` 表示是环境变量打开的，没有退出）。
@@ -190,9 +191,9 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 | 情况 | 怎么处理 |
 |---|---|
-| 启动 | Rust 找到 Node（决定 16），带 `--disallow-code-generation-from-strings` 拉起宿主（宿主自己的参数里有安全模式的 `--safe` 和二分排查的 `--bisect=<id>`，每次拉起都重新决定），放进作业对象（Windows）或自己的进程组（macOS）。等 `ready` 最多 60 秒（新下载的 Node 第一次运行可能要几十秒，第 0 阶段实测） |
-| 心跳 | 就绪后每 2 秒一次 `ping`，单次 3 秒没回答记一次超时，连续 3 次才当卡死（中间答上就清零）；等待或 `ping` 期间单调时钟或墙上时间比预期多走 5 秒以上（电脑睡过）不计数，并再宽限一次（D198） |
-| 退出或卡死 | 杀掉整个进程组，按退避重启：第一次立刻，之后 0.25、0.5、1 秒……最长 30 秒；连续正常运行满 60 秒后重新从「立刻」算 |
+| 启动 | Rust 找到 Node（决定 16），带 `--disallow-code-generation-from-strings` 拉起宿主（宿主自己的参数里有安全模式的 `--safe` 和二分排查的 `--bisect=<id>`，每次拉起都重新决定），放进作业对象（Windows）或自己的进程组（macOS）。等 `ready` 最多 60 秒（新下载的 Node 第一次运行可能要几十秒，第 0 阶段实测）；机器忙时按拿到的 CPU 折算，最长 5 分钟 |
+| 心跳 | 就绪后每 2 秒一次 `ping`，单次 3 秒没回答记一次超时，连续 3 次当卡死；中间收到宿主的任何消息（包括迟到的回答）就清零，它只是慢。每次超时量一下同优先级的线程被抢走多少 CPU（`patience.rs` 的 `slowdown`），机器忙时这次只按比例记；宿主没回答期间自己用掉 9 秒 CPU 也当卡死（真死循环），一直没拿到 CPU 的最多等 5 分钟，原因写明 `the machine was too busy`。等待或 `ping` 期间单调时钟或墙上时间比预期多走 5 秒以上（电脑睡过）不计数，并再宽限一次（D198） |
+| 退出或卡死 | 杀掉整个进程组，按退避重启：第一次立刻，之后 0.25、0.5、1 秒……最长 30 秒；连续正常运行满 60 秒后重新从「立刻」算。没就绪和心跳超时另记一份：第一次立刻，之后 5、10、20、40 秒，最长 60 秒，连续运行满 10 分钟才重新算，免得重新加载插件把忙的机器压得更忙 |
 | 浮屿退出 | Rust 发 `stop`，最多等 2 秒再杀。宿主读到标准输入关闭时也会自己停掉插件退出，作业对象 / 进程组兜底宿主卡死的情况 |
 
 ## 宿主和窗口之间（协议 1）

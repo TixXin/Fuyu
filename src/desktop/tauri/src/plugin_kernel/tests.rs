@@ -553,6 +553,9 @@ fn restarts_that_were_asked_for_and_heartbeats_missed_across_sleep_are_not_failu
     assert!(!safe_mode::counts_as_failure("asked to restart", second, second), "restarting from the plugin page is not a failure");
     assert!(!safe_mode::counts_as_failure("the plugin host did not answer a heartbeat in 2000 ms", 10 * second, 40 * second), "the wall clock ran ahead of the monotonic one: the computer slept, so the missed heartbeat does not count");
     assert!(!safe_mode::counts_as_failure("the plugin host did not answer a heartbeat in 2000 ms", 70 * second, 70 * second), "a host that ran a full minute is healthy however it went down");
+    assert!(safe_mode::counts_as_failure("the plugin host was not ready in 60 s [host CPU 0 ms in 60.0 s, slowdown up to 1.0x]", 61 * second, 61 * second), "a host that was never ready did not run healthily for that minute");
+    let overloaded = format!("the plugin host was not ready in 300 s; {} [host CPU 31 ms in 300.0 s, slowdown up to 20.0x]", plugin_base::patience::OVERLOADED);
+    assert!(!safe_mode::counts_as_failure(&overloaded, 10 * second, 10 * second), "a machine too busy to run the host says nothing about the plugins");
 
     let mut tracker = Tracker::new(None, None, false);
     for generation in 1..=3 {

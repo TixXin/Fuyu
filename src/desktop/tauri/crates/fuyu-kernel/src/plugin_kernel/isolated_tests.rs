@@ -76,4 +76,9 @@ fn classify_down_kind_distinguishes_hang_oom_and_crash() {
         classify_down_kind("the plugin host exited (exit code: 1)", "Error: boom"),
         "crash"
     );
+    assert_eq!(
+        classify_down_kind("the plugin host did not answer 24 heartbeats in a row (3000 ms each); the machine was too busy to run it [host CPU 60 ms in 120.0 s, slowdown up to 20.0x]", ""),
+        "overloaded",
+        "a plugin that never got the CPU is not a plugin that hangs"
+    );
 }

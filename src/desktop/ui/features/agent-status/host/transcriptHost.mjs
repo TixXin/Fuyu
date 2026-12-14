@@ -1,6 +1,6 @@
 import { agentsTranscriptV1 } from "@fuyu/plugin-services";
 
-const TAIL_FIELDS = new Set(["provider", "sessionId", "limit", "cursor"]);
+const TAIL_FIELDS = new Set(["provider", "sessionId", "limit", "cursor", "before"]);
 const SUB_FIELDS = new Set(["provider", "sessionId", "cursor"]);
 const UNSUB_FIELDS = new Set(["provider", "sessionId"]);
 const OUTPUT_FIELDS = new Set(["provider", "sessionId", "callId", "maxBytes"]);
@@ -29,7 +29,7 @@ function validSessionId(id) {
 
 export function normalizeTailParams(params) {
   if (!isObject(params) || !Object.keys(params).every((key) => TAIL_FIELDS.has(key))) {
-    throw transcriptError("bad-params", "agents.transcript/v1 tail takes { provider, sessionId, limit?, cursor? }");
+    throw transcriptError("bad-params", "agents.transcript/v1 tail takes { provider, sessionId, limit?, cursor?, before? }");
   }
   const provider = nonEmpty(params.provider);
   const sessionId = nonEmpty(params.sessionId);
@@ -50,7 +50,17 @@ export function normalizeTailParams(params) {
     }
     cursor = params.cursor.length > 0 ? params.cursor : null;
   }
-  return { provider, sessionId, limit, cursor };
+  let before = null;
+  if (params.before !== undefined && params.before !== null) {
+    if (typeof params.before !== "string" || (params.before.length > 0 && !/^\d+$/.test(params.before))) {
+      throw transcriptError("bad-params", "agents.transcript/v1 tail before must be a non-negative integer string");
+    }
+    before = params.before.length > 0 ? params.before : null;
+  }
+  if (before && cursor) {
+    throw transcriptError("bad-params", "agents.transcript/v1 tail takes either cursor or before, not both");
+  }
+  return { provider, sessionId, limit, cursor, ...(before ? { before } : {}) };
 }
 
 export function normalizeSubscribeParams(params) {
@@ -168,7 +178,7 @@ export function provideTranscriptService(ctx) {
   });
 
   provider.onInterest?.((events) => {
-    const next = events.includes("appended");
+    const next = events.includes("appended") || events.includes("stream");
     if (next === hasInterest) return;
     hasInterest = next;
     if (!hasInterest && byCaller.size === 0) return;
@@ -178,6 +188,11 @@ export function provideTranscriptService(ctx) {
   ctx.rust.on("agents.transcript.appended", (payload) => {
     if (!isObject(payload)) return;
     provider.emit("appended", payload);
+  });
+
+  ctx.rust.on("agents.transcript.stream", (payload) => {
+    if (!isObject(payload)) return;
+    provider.emit("stream", payload);
   });
 
   ctx.effect(

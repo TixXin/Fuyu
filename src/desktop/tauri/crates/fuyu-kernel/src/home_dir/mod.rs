@@ -1,0 +1,10 @@
+pub mod commands;
+pub mod data_home;
+pub mod diagnostics;
+pub mod frontend_log;
+pub mod migration;
+pub mod panic_log;
+
+pub const WEBVIEW_CRASH_LOG: &str = "webview-crashes.log";
+pub const PLUGIN_HOST_LOG: &str = "plugin-host-errors.log";
+pub const WEBVIEW_GPU_FILE: &str = "webview-gpu.json";

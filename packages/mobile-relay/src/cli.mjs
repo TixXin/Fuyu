@@ -6,6 +6,7 @@ let relay = null;
 async function main() {
   relay = createRelayServer();
   const addr = await relay.listen();
+  const metricsAddr = relay.config.metricsPort > 0 ? await relay.listenMetrics() : null;
   const host = typeof addr === 'string' ? addr : addr?.address ?? relay.config.host;
   const port = typeof addr === 'string' ? '' : addr?.port ?? relay.config.port;
   process.stdout.write(
@@ -14,6 +15,8 @@ async function main() {
       host,
       port,
       wsPath: relay.config.wsPath,
+      metricsPort: metricsAddr?.port ?? null,
+      official: relay.config.official,
       authMode: relay.getStats().authMode,
       pushEnabled: relay.getStats().pushEnabled,
       push: relay.getStats().push,

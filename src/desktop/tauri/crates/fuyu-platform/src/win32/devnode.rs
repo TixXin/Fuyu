@@ -124,3 +124,15 @@ pub fn hid_classes() -> Vec<(GUID, GUID)> {
         })
         .collect()
 }
+
+const KEYBOARD_CLASS: GUID = GUID::from_u128(0x4d36e96b_e325_11ce_bfc1_08002be10318);
+const MOUSE_CLASS: GUID = GUID::from_u128(0x4d36e96f_e325_11ce_bfc1_08002be10318);
+const NO_CONTAINER: GUID = GUID::from_u128(0x00000000_0000_0000_ffff_ffffffffffff);
+
+pub fn container_hid_flags(hid: &[(GUID, GUID)], container: GUID) -> Option<(bool, bool)> {
+    if container == NO_CONTAINER || container == GUID::zeroed() {
+        return None;
+    }
+    let has = |class: GUID| hid.iter().any(|&(owner, found)| owner == container && found == class);
+    Some((has(KEYBOARD_CLASS), has(MOUSE_CLASS)))
+}

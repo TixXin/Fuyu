@@ -53,8 +53,12 @@ test("audit entries, errors and pushed changes read safely", () => {
   const t = (key) => zh[key];
   const entry = (plugin, method) => ({ at: 1, device: "iPhone", plugin, level: "control", method, outcome: "succeeded" });
   assert.equal(auditName(entry("builtin:system", "setVolume"), t), "声音与屏幕 · 调音量");
-  assert.equal(auditName(entry("@ann/home", "dim"), t, new Map([["@ann/home", "家"]])), "家 · dim", "a third-party entry shows the plugin's name and its own method");
-  assert.equal(auditName(entry("@ann/home", "run"), t), "@ann/home · run", "built-in labels never dress up a third-party method");
+  assert.equal(auditName(entry("builtin:clipboard", "copyText"), t), "剪贴板 · 复制到电脑");
+  assert.equal(auditName(entry("builtin:clipboard", "pasteText"), t), "剪贴板 · 粘到光标处");
+  assert.equal(auditName(entry("builtin:file-shelf", "put"), t), "文件中转 · 发文件到电脑");
+  assert.equal(auditName(entry("builtin:system", "futureAction"), t), "声音与屏幕 · 其他操作");
+  assert.equal(auditName(entry("@ann/home", "dim"), t, new Map([["@ann/home", "家"]])), "家 · 其他操作", "a third-party entry hides raw method names");
+  assert.equal(auditName(entry("@ann/home", "run"), t), "@ann/home · 其他操作", "built-in labels never dress up a third-party method");
 });
 
 test("built-in data turns into what the tiles show", () => {

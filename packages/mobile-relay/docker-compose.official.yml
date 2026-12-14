@@ -1,0 +1,58 @@
+services:
+  relay:
+    image: fuyu-mobile-relay:current
+    build:
+      context: .
+      dockerfile: Dockerfile
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.5
+    pids_limit: 256
+    ulimits:
+      nofile:
+        soft: 20000
+        hard: 20000
+    tmpfs:
+      - /tmp:size=16m
+    stop_grace_period: 20s
+    environment:
+      FUYU_RELAY_MODE: official
+      FUYU_RELAY_TRUST_PROXY: "true"
+      FUYU_RELAY_TRUSTED_PROXIES: "${FUYU_RELAY_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1}"
+      FUYU_RELAY_METRICS_HOST: "0.0.0.0"
+      FUYU_PUSH_ENABLED: "${FUYU_PUSH_ENABLED:-true}"
+      FUYU_PUSH_REVOKED_FILE: /data/revoked.jsonl
+      FUYU_PUSH_GRANT_SECRET_PATH: /run/secrets/grant_secret
+      FUYU_PUSH_GRANT_SECRET_PREVIOUS_PATH: /run/secrets/grant_secret_previous
+      FUYU_APNS_KEY_PATH: /run/secrets/apns.p8
+      FUYU_FCM_SERVICE_ACCOUNT_PATH: /run/secrets/fcm.json
+      NODE_OPTIONS: --max-old-space-size=384
+    volumes:
+      - relay_state:/data
+      - ${FUYU_SECRETS_DIR:?set FUYU_SECRETS_DIR to the folder that holds the secret files}:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  caddy:
+    mem_limit: 128m
+    cpus: 1.0
+    pids_limit: 128
+    volumes:
+      - ./Caddyfile.official:/etc/caddy/Caddyfile:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+volumes:
+  relay_state:

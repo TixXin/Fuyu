@@ -11,7 +11,7 @@
 1. 在「设置 → 插件 → 手机远控」打开「开启手机远控」。
 2. 点「生成配对二维码」，用浮屿手机 App 扫。二维码 5 分钟内有效，只能用一次，用过或过期就作废。
    同一 Wi‑Fi 下也可以不扫码：手机打开浮屿会自己找到这台电脑，点「连接」后岛上弹出确认，两边的 6 位核对码一样就点「允许」。
-3. 配好的手机列在「已配对的设备」里，能看到它现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开。
+3. 配好的手机列在「已配对的设备」里，能看到它现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开；在手机上点「取消配对」也会同步从这里移除并作废推送登记。
 
 手机会按 **局域网 → Tailscale → 中继** 的顺序同时去连：局域网和 Tailscale 各等 1.5 秒，连不上就用中继，谁先通用谁。
 
@@ -85,7 +85,7 @@ Pair a phone with a QR code to read and answer the AI sessions on this computer,
 1. Turn on **Turn on phone remote** in Settings → Plugins → Phone remote.
 2. Click **Show pairing code** and scan it with the Fuyu phone app. The code works once, for 5 minutes.
    On the same Wi-Fi you can skip the code: the phone app finds this computer by itself; tap **Connect**, then on the island click **Allow** if both sides show the same 6-digit check code.
-3. Paired phones are listed under **Paired devices** with the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once.
+3. Paired phones are listed under **Paired devices** with the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once; unpairing from the phone also removes it here and revokes its push registration.
 
 The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.5 s for each direct link, and falls back to the relay.
 

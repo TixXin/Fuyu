@@ -8,15 +8,20 @@ use serde_json::{json, Value};
 
 use super::{
     decision::{Agent, Decision, Kind},
-    grants::{self, ApprovalGrantLevel, DecideCheckError, GrantStore, PluginApprovalAuditEntry, PluginApprovalAuditOutcome},
+    grants::{
+        self, ApprovalGrantLevel, DecideCheck, DecideCheckError, GrantStore, PluginApprovalAuditEntry,
+        PluginApprovalAuditOutcome,
+    },
     queue::{ApprovalRequest, CloseReason, DecideError, Outcome},
     server::{ApprovalEvent, Shared},
+    session_allow::{shortened, SessionAllow},
     ApprovalServeError,
 };
 
 const HOST_ARRIVED_EVENT: &str = "approvals.arrived";
 const HOST_CLOSED_EVENT: &str = "approvals.closed";
 const MAX_MESSAGE_CHARS: usize = 500;
+const MAX_SCOPE_ID_CHARS: usize = 256;
 const MAX_WATCH_CONNECTIONS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -38,10 +43,14 @@ pub struct HostApprovalItem {
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub(super) remote_host: Option<String>,
     pub(super) can_decide: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub(super) session_allow: Option<SessionAllow>,
 }
 
 impl HostApprovalItem {
     pub(super) fn from_request(request: &ApprovalRequest) -> Self {
+        let can_decide = request.kind == Kind::Permission && request.agent != Agent::Cursor;
         Self {
             id: request.id,
             kind: match request.kind {
@@ -55,7 +64,8 @@ impl HostApprovalItem {
             tool_input: request.tool_input.clone(),
             received_at: request.received_at,
             remote_host: request.remote_host.clone(),
-            can_decide: request.kind == Kind::Permission && request.agent != Agent::Cursor,
+            can_decide,
+            session_allow: can_decide.then(|| request.session_allow.clone()).flatten(),
         }
     }
 }
@@ -117,6 +127,7 @@ static WATCH_SLOT: Mutex<WatchSlot> = Mutex::new(WatchSlot {
 fn decision_str(decision: Decision) -> Option<&'static str> {
     match decision {
         Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits => Some("allow"),
+        Decision::AllowSession => Some("allowSession"),
         Decision::Deny => Some("deny"),
         Decision::Terminal | Decision::Answer => None,
     }
@@ -138,6 +149,7 @@ fn grant_label(level: Option<ApprovalGrantLevel>) -> &'static str {
         None => "none",
         Some(ApprovalGrantLevel::DenyOnly) => "deny-only",
         Some(ApprovalGrantLevel::AllowAndDeny) => "allow-and-deny",
+        Some(ApprovalGrantLevel::AllowSessionAndDeny) => "allow-session-and-deny",
     }
 }
 
@@ -244,8 +256,44 @@ fn parse_decision(raw: &str) -> Result<Decision, ApprovalServeError> {
     match raw {
         "allow" => Ok(Decision::Allow),
         "deny" => Ok(Decision::Deny),
-        _ => Err(ApprovalServeError::new("bad-params", "approvals/v1 decide only accepts \"allow\" or \"deny\".")),
+        "allowSession" => Ok(Decision::AllowSession),
+        _ => Err(ApprovalServeError::new(
+            "bad-params",
+            "approvals/v1 decide only accepts \"allow\", \"deny\", or \"allowSession\".",
+        )),
     }
+}
+
+fn sanitize_scope_id(decision: Decision, raw: Option<String>) -> Result<Option<String>, ApprovalServeError> {
+    if decision == Decision::AllowSession {
+        let Some(text) = raw else {
+            return Err(ApprovalServeError::new(
+                "bad-params",
+                "approvals/v1 decide with allowSession requires a sessionAllowId.",
+            ));
+        };
+        if text.chars().any(char::is_control) {
+            return Err(ApprovalServeError::new(
+                "bad-params",
+                "approvals/v1 decide sessionAllowId cannot contain control characters.",
+            ));
+        }
+        let trimmed = text.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > MAX_SCOPE_ID_CHARS {
+            return Err(ApprovalServeError::new(
+                "bad-params",
+                "approvals/v1 decide sessionAllowId must be 1 to 256 characters.",
+            ));
+        }
+        return Ok(Some(trimmed.to_owned()));
+    }
+    if raw.is_some() {
+        return Err(ApprovalServeError::new(
+            "bad-params",
+            "approvals/v1 decide sessionAllowId is only accepted when decision is allowSession.",
+        ));
+    }
+    Ok(None)
 }
 
 pub(super) struct DecideInput<'a> {
@@ -254,6 +302,7 @@ pub(super) struct DecideInput<'a> {
     pub(super) id: u64,
     pub(super) decision: &'a str,
     pub(super) message: Option<String>,
+    pub(super) session_allow_id: Option<String>,
     pub(super) now_ms: i64,
 }
 
@@ -262,7 +311,7 @@ pub(super) fn decide_in(
     grants: &mut GrantStore,
     input: DecideInput<'_>,
 ) -> Result<HostApprovalDecideResult, ApprovalServeError> {
-    let DecideInput { plugin_id, display_name, id, decision, message, now_ms } = input;
+    let DecideInput { plugin_id, display_name, id, decision, message, session_allow_id, now_ms } = input;
     let plugin = plugin_id.trim();
     if plugin.is_empty() {
         return Err(ApprovalServeError::new("forbidden", "approvals/v1 decide requires a caller plugin identity."));
@@ -272,18 +321,41 @@ pub(super) fn decide_in(
     }
     let parsed_decision = parse_decision(decision)?;
     let clean_message = sanitize_message(message)?;
+    let clean_scope_id = sanitize_scope_id(parsed_decision, session_allow_id)?;
 
     let Some(level) = grants.level_of(plugin) else {
         return Err(ApprovalServeError::new("permission-denied", "This plugin is not authorized to decide agent approvals."));
     };
     let shown = shared.find_shown(id);
     if !level.allows(parsed_decision) {
-        let (agent, tool) = shown
+        let (agent, tool, active_scope) = shown
             .as_ref()
-            .map(|(req, _)| (req.agent.id(), req.tool_name.as_str()))
-            .unwrap_or(("", ""));
-        let _ = grants.check_decide(plugin, parsed_decision, id, agent, tool, now_ms);
-        return Err(ApprovalServeError::new("not-permitted", "This plugin is only authorized to deny agent approvals."));
+            .map(|(req, _)| {
+                (
+                    req.agent.id(),
+                    req.tool_name.as_str(),
+                    req.session_allow.as_ref().map(|item| item.audit_scope()),
+                )
+            })
+            .unwrap_or(("", "", None));
+        let audit_scope = (parsed_decision == Decision::AllowSession)
+            .then(|| active_scope.or_else(|| clean_scope_id.as_deref().map(shortened)))
+            .flatten();
+        let _ = grants.check_decide(DecideCheck {
+            plugin_id: plugin,
+            decision: parsed_decision,
+            approval_id: id,
+            agent,
+            tool_name: tool,
+            scope: audit_scope,
+            now_ms,
+        });
+        let msg = if parsed_decision == Decision::AllowSession {
+            "This plugin is not authorized to approve actions for the whole session."
+        } else {
+            "This plugin is only authorized to deny agent approvals."
+        };
+        return Err(ApprovalServeError::new("not-permitted", msg));
     }
     let Some((request, already_decided)) = shown else {
         return Err(ApprovalServeError::new("not-found", "This approval request was not found or is not active."));
@@ -295,7 +367,25 @@ pub(super) fn decide_in(
         return Err(ApprovalServeError::new("unsupported-kind", "This approval request cannot be decided by a plugin."));
     }
 
-    match grants.check_decide(plugin, parsed_decision, id, request.agent.id(), &request.tool_name, now_ms) {
+    let request_scope = (parsed_decision == Decision::AllowSession)
+        .then(|| {
+            request
+                .session_allow
+                .as_ref()
+                .map(|item| item.audit_scope())
+                .or_else(|| clean_scope_id.as_deref().map(shortened))
+        })
+        .flatten();
+
+    match grants.check_decide(DecideCheck {
+        plugin_id: plugin,
+        decision: parsed_decision,
+        approval_id: id,
+        agent: request.agent.id(),
+        tool_name: &request.tool_name,
+        scope: request_scope.clone(),
+        now_ms,
+    }) {
         Ok(_) => {}
         Err(DecideCheckError::PermissionDenied) => {
             return Err(ApprovalServeError::new("permission-denied", "This plugin is not authorized to decide agent approvals."));
@@ -310,7 +400,13 @@ pub(super) fn decide_in(
 
     let label = display_name.trim();
     let label = if label.is_empty() { plugin } else { label };
-    let outcome = Outcome::plugin(parsed_decision, clean_message, plugin.to_owned(), label.to_owned());
+    let outcome = Outcome::plugin_scoped(
+        parsed_decision,
+        clean_message,
+        plugin.to_owned(),
+        label.to_owned(),
+        clean_scope_id.clone(),
+    );
     match shared.decide_typed(id, outcome) {
         Ok(()) => {
             grants.record_audit(PluginApprovalAuditEntry {
@@ -321,13 +417,18 @@ pub(super) fn decide_in(
                 tool_name: request.tool_name,
                 decision: parsed_decision,
                 outcome: match parsed_decision {
-                    Decision::Allow => PluginApprovalAuditOutcome::Allowed,
+                    Decision::Allow | Decision::AllowSession => PluginApprovalAuditOutcome::Allowed,
                     _ => PluginApprovalAuditOutcome::Denied,
                 },
+                scope: request_scope,
             });
             Ok(HostApprovalDecideResult { accepted: true, id, decision: decision.to_owned() })
         }
         Err(error) => {
+            let rejected_scope = match &error {
+                DecideError::ScopeMismatch => clean_scope_id.as_deref().map(shortened),
+                _ => request_scope,
+            };
             grants.record_audit(PluginApprovalAuditEntry {
                 at: now_ms,
                 plugin_id: plugin.to_owned(),
@@ -336,11 +437,13 @@ pub(super) fn decide_in(
                 tool_name: request.tool_name,
                 decision: parsed_decision,
                 outcome: PluginApprovalAuditOutcome::Rejected,
+                scope: rejected_scope,
             });
             let code = match error {
                 DecideError::AlreadyDecided => "already-decided",
                 DecideError::NotFound | DecideError::Queued => "not-found",
                 DecideError::UnsupportedKind(_, _) | DecideError::MissingAnswers => "unsupported-kind",
+                DecideError::ScopeMismatch => "scope-mismatch",
             };
             Err(ApprovalServeError::new(code, error.to_string()))
         }
@@ -370,6 +473,7 @@ pub fn host_decide(
     id: u64,
     decision: &str,
     message: Option<String>,
+    session_allow_id: Option<String>,
 ) -> Result<HostApprovalDecideResult, ApprovalServeError> {
     let service = require_ready()?;
     let mut grants = service.grants.lock().unwrap_or_else(PoisonError::into_inner);
@@ -382,6 +486,7 @@ pub fn host_decide(
             id,
             decision,
             message,
+            session_allow_id,
             now_ms: grants::unix_millis(),
         },
     )
@@ -413,12 +518,13 @@ pub fn host_clear_grant(plugin_id: &str) -> Result<HostApprovalGrantClear, Appro
         return Ok(HostApprovalGrantClear { cleared: false });
     };
     let mut grants = service.grants.lock().unwrap_or_else(PoisonError::into_inner);
-    let cleared = grants.clear(plugin_id).map_err(|error| ApprovalServeError::new("failed", error))?;
-    if cleared {
+    let cleared = grants.clear(plugin_id);
+    if cleared != Ok(false) {
         let all = grants.list();
         drop(grants);
         (service.emit_grants)(all);
     }
+    let cleared = cleared.map_err(|error| ApprovalServeError::new("failed", error))?;
     Ok(HostApprovalGrantClear { cleared })
 }
 

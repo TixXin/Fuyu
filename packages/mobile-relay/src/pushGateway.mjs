@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { APNS_ORIGINS, createApnsSender } from './apns.mjs';
 import { createFcmSender, FCM_ORIGIN } from './fcm.mjs';
 import { extractBearerToken, readJsonBody, resolveClientIp, sendJson } from './http.mjs';
-import { deriveGrantKey, isB64Url, macMatches, openGrant, ReplayGuard, revokeMessage, RevokedGrants, sealGrant, validateGrantRequest, wakeMessage } from './pushGrant.mjs';
+import { deriveGrantKey, isB64Url, macMatches, openGrantWithAny, ReplayGuard, revokeMessage, RevokedGrants, sealGrant, validateGrantRequest, wakeMessage } from './pushGrant.mjs';
 import { createWebhookSender } from './pushHook.mjs';
 import { loadPushSecrets } from './pushSecrets.mjs';
+import { PersistentRevokedGrants } from './revokedStore.mjs';
 import { SlidingWindowStore } from './rateLimit.mjs';
 
 export const ALERT_TEXT = Object.freeze({ zh: '电脑上有事等你处理', en: 'Something on your computer needs you' });
@@ -55,13 +56,14 @@ function deviceKey(claims) {
   return createHash('sha256').update(`${claims.p}\u0000${claims.t}`, 'utf8').digest('base64url');
 }
 
-export function createPushGateway({ config, env = process.env, authenticator, rateLimiter, origins = {}, fetchImpl = fetch, now = () => Date.now() }) {
+export function createPushGateway({ config, env = process.env, authenticator, rateLimiter, metrics = null, origins = {}, fetchImpl = fetch, now = () => Date.now() }) {
   if (!config.pushEnabled) {
     return Object.freeze({ enabled: false, status: () => ({ enabled: false }), handles: (path) => ROUTES.has(path), handle: (req, res) => sendJson(res, 404, { ok: false, code: 'PUSH_DISABLED' }), close() {} });
   }
 
   const secrets = loadPushSecrets(env);
   const grantKey = deriveGrantKey(secrets.grantSecret);
+  const openKeys = [grantKey, ...secrets.previousGrantSecrets.map(deriveGrantKey)];
   const webhook = config.pushWebhookUrl ? createWebhookSender({ url: config.pushWebhookUrl, secret: config.pushWebhookSecret, timeoutMs: config.pushTimeoutMs, fetchImpl }) : null;
   const apns = secrets.apns ? createApnsSender({ ...secrets.apns, origins: { ...APNS_ORIGINS, ...(origins.apns ?? {}) }, now }) : null;
   const fcm = secrets.fcm ? createFcmSender({ ...secrets.fcm, origin: origins.fcm ?? FCM_ORIGIN, tokenUri: origins.fcmToken ?? secrets.fcm.account.tokenUri, now, fetchImpl }) : null;
@@ -70,9 +72,10 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
   }
 
   const replay = new ReplayGuard();
-  const revoked = new RevokedGrants();
+  const revoked = config.pushRevokedFile ? new PersistentRevokedGrants(config.pushRevokedFile, { now, onError: () => metrics?.inc('revoked_store_error') }) : new RevokedGrants();
   const ipGrants = new SlidingWindowStore(config.rateLimitWindowMs);
   const devices = new SlidingWindowStore(config.rateLimitWindowMs);
+  const devicesDaily = new SlidingWindowStore(86_400_000);
   const rooms = new SlidingWindowStore(config.rateLimitWindowMs);
   const sweepTimer = setInterval(() => {
     const at = now();
@@ -80,6 +83,7 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
     revoked.sweep(at);
     ipGrants.sweep(at);
     devices.sweep(at);
+    devicesDaily.sweep(at);
     rooms.sweep(at);
   }, Math.min(config.rateLimitWindowMs, 60_000));
   sweepTimer.unref();
@@ -93,9 +97,13 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
   }
 
   function openClaims(grant, at) {
-    const claims = openGrant(grantKey, grant);
-    if (!claims) {
+    const opened = openGrantWithAny(openKeys, grant);
+    if (!opened) {
       return { error: 'GRANT_INVALID' };
+    }
+    const { claims } = opened;
+    if (opened.previous) {
+      metrics?.inc('grant_previous_key');
     }
     if (claims.exp <= at) {
       return { error: 'GRANT_EXPIRED' };
@@ -141,7 +149,16 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
       sendJson(res, replayed === 'BUSY' ? 503 : replayed === 'REPLAY' ? 409 : 401, { ok: false, code: replayed });
       return;
     }
-    if (!devices.consume(deviceKey(claims), 1, config.maxPushPerDevicePerWindow, at) || !rooms.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)) {
+    const device = deviceKey(claims);
+    const limited = !devices.consume(device, 1, config.maxPushPerDevicePerWindow, at)
+      ? 'push_device_rate'
+      : !rooms.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)
+        ? 'push_room_rate'
+        : config.maxPushPerDevicePerDay > 0 && !devicesDaily.consume(device, 1, config.maxPushPerDevicePerDay, at)
+          ? 'push_device_daily'
+          : null;
+    if (limited) {
+      metrics?.reject(limited);
       res.setHeader('retry-after', String(retryAfter));
       sendJson(res, 429, { ok: false, code: 'RATE_LIMITED', retryAfter });
       return;
@@ -153,6 +170,7 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
     }
     const message = { platform: claims.p, token: claims.t, environment: claims.e, kind: wake.kind, envelope: wake.envelope, collapseId: wake.collapseId, ttlSeconds: wake.ttlSeconds };
     const result = await sender.send(message, ALERT_TEXT[claims.l] ?? ALERT_TEXT.en);
+    metrics?.pushResult(claims.p, result.ok ? 'sent' : result.gone ? 'gone' : 'failed');
     if (result.ok) {
       sendJson(res, 202, { ok: true });
     } else if (result.gone) {
@@ -189,9 +207,10 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
   }
 
   async function handle(req, res, pathname) {
-    const ip = resolveClientIp(req, config.trustProxy);
+    const ip = resolveClientIp(req, config.trustProxy, { official: config.official, proxyHops: config.proxyHops, trustedProxies: config.trustedProxies });
     const allowed = pathname === '/v1/push/grant' ? ipGrants.consume(ip, 1, config.maxPushGrantsPerWindow, now()) : rateLimiter.allowWake(ip);
     if (!allowed) {
+      metrics?.reject('push_ip_rate');
       res.setHeader('retry-after', String(retryAfter));
       sendJson(res, 429, { ok: false, code: 'RATE_LIMITED', retryAfter });
       return;
@@ -223,6 +242,6 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
     fcm?.close();
   }
 
-  const status = () => ({ enabled: true, apns: Boolean(apns), fcm: Boolean(fcm), webhook: Boolean(webhook) });
+  const status = () => ({ enabled: true, apns: Boolean(apns), fcm: Boolean(fcm), webhook: Boolean(webhook), ...(config.pushRevokedFile ? { revokedPersisted: revoked.healthy } : {}), ...(secrets.previousGrantSecrets.length > 0 ? { rotating: true } : {}) });
   return Object.freeze({ enabled: true, status, handles: (path) => ROUTES.has(path), handle, close });
 }

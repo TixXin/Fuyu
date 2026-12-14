@@ -6,9 +6,28 @@ use std::{
 
 use super::decision::Decision;
 use super::grants::{
-    authorize_grant_window, authorize_read_window, ApprovalGrantLevel, DecideCheckError, GrantStore,
+    authorize_grant_window, authorize_read_window, ApprovalGrantLevel, DecideCheck, DecideCheckError, GrantStore,
     PluginApprovalAuditEntry, PluginApprovalAuditOutcome, AUDIT_LIMIT, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS,
 };
+
+fn check(
+    store: &mut GrantStore,
+    plugin_id: &str,
+    decision: Decision,
+    approval_id: u64,
+    scope: Option<String>,
+    now_ms: i64,
+) -> Result<ApprovalGrantLevel, DecideCheckError> {
+    store.check_decide(DecideCheck {
+        plugin_id,
+        decision,
+        approval_id,
+        agent: "claudeCode",
+        tool_name: "Bash",
+        scope,
+        now_ms,
+    })
+}
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
 
@@ -52,17 +71,17 @@ fn deny_only_blocks_allow_with_not_permitted_and_records_audit() {
     let mut store = GrantStore::load(path.clone());
 
     assert_eq!(
-        store.check_decide("@ann/guard", Decision::Deny, 1, "claudeCode", "Bash", 1_000),
+        check(&mut store, "@ann/guard", Decision::Deny, 1, None, 1_000),
         Err(DecideCheckError::PermissionDenied)
     );
 
     store.set("@ann/guard", Some(ApprovalGrantLevel::DenyOnly), 1_000).unwrap();
     assert_eq!(
-        store.check_decide("@ann/guard", Decision::Deny, 1, "claudeCode", "Bash", 1_100),
+        check(&mut store, "@ann/guard", Decision::Deny, 1, None, 1_100),
         Ok(ApprovalGrantLevel::DenyOnly)
     );
     assert_eq!(
-        store.check_decide("@ann/guard", Decision::Allow, 2, "claudeCode", "Bash", 1_200),
+        check(&mut store, "@ann/guard", Decision::Allow, 2, None, 1_200),
         Err(DecideCheckError::NotPermitted)
     );
 
@@ -86,17 +105,17 @@ fn rate_limit_blocks_after_five_calls_in_ten_seconds_and_recovers_after_window()
     for i in 0..RATE_LIMIT_MAX {
         let at = 10_000 + (i as i64) * 500;
         assert_eq!(
-            store.check_decide("@ann/auto", Decision::Allow, i as u64 + 1, "claudeCode", "Bash", at),
+            check(&mut store, "@ann/auto", Decision::Allow, i as u64 + 1, None, at),
             Ok(ApprovalGrantLevel::AllowAndDeny)
         );
     }
 
     assert_eq!(
-        store.check_decide("@ann/auto", Decision::Allow, 99, "claudeCode", "Bash", 15_000),
+        check(&mut store, "@ann/auto", Decision::Allow, 99, None, 15_000),
         Err(DecideCheckError::RateLimited)
     );
     assert_eq!(
-        store.check_decide("@bob/other", Decision::Allow, 100, "claudeCode", "Bash", 15_000),
+        check(&mut store, "@bob/other", Decision::Allow, 100, None, 15_000),
         Ok(ApprovalGrantLevel::AllowAndDeny)
     );
 
@@ -107,7 +126,7 @@ fn rate_limit_blocks_after_five_calls_in_ten_seconds_and_recovers_after_window()
     assert_eq!(audit[0].outcome, PluginApprovalAuditOutcome::RateLimited);
 
     assert_eq!(
-        store.check_decide("@ann/auto", Decision::Deny, 101, "claudeCode", "Bash", 10_000 + RATE_LIMIT_WINDOW_MS + 1),
+        check(&mut store, "@ann/auto", Decision::Deny, 101, None, 10_000 + RATE_LIMIT_WINDOW_MS + 1),
         Ok(ApprovalGrantLevel::AllowAndDeny)
     );
 
@@ -132,6 +151,7 @@ fn audit_log_caps_at_limit_and_keeps_newest_first() {
             tool_name: "Bash".into(),
             decision: Decision::Deny,
             outcome,
+            scope: None,
         });
     }
     let audit = store.audit();
@@ -178,12 +198,7 @@ fn plugin_decision_is_rejected_on_duplicate_and_emits_attribution_on_close() {
     let request = shared.offer(Agent::ClaudeCode, input).unwrap();
     assert_eq!(request.kind, Kind::Permission);
 
-    let plugin_outcome = Outcome {
-        decision: Decision::Allow,
-        message: None,
-        answers: None,
-        decided_by: DecidedBy::Plugin { plugin_id: "@ann/auto".into(), display_name: "Auto Guard".into() },
-    };
+    let plugin_outcome = Outcome::plugin(Decision::Allow, None, "@ann/auto".into(), "Auto Guard".into());
     shared.decide(request.id, plugin_outcome.clone()).unwrap();
     let second = shared.decide(request.id, Outcome::user(Decision::Deny, None, None));
     assert!(second.is_err());
@@ -199,4 +214,85 @@ fn plugin_decision_is_rejected_on_duplicate_and_emits_attribution_on_close() {
     assert_eq!(closed.2, Some(Decision::Allow));
     assert_eq!(closed.3, Some(DecidedBy::Plugin { plugin_id: "@ann/auto".into(), display_name: "Auto Guard".into() }));
     assert_eq!(closed.4.unwrap().tool_name, "Bash");
+}
+
+#[test]
+fn reading_legacy_grants_file_preserves_two_tiers_never_auto_upgrades_and_drops_unknown_levels_strictly() {
+    let path = temp_grants_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        r#"{
+            "version": 1,
+            "grants": {
+                "@ann/blocker": { "level": "deny-only", "grantedAt": 100 },
+                "@fuyu/mobile-bridge": { "level": "allow-and-deny", "grantedAt": 200 },
+                "@future/super": { "level": "allow-project-and-deny", "grantedAt": 300 },
+                "@broken/num": { "level": 99, "grantedAt": 400 }
+            }
+        }"#,
+    )
+    .unwrap();
+
+    let mut store = GrantStore::load(path.clone());
+    assert_eq!(store.level_of("@ann/blocker"), Some(ApprovalGrantLevel::DenyOnly));
+    assert_eq!(store.level_of("@fuyu/mobile-bridge"), Some(ApprovalGrantLevel::AllowAndDeny));
+    assert_eq!(store.level_of("@future/super"), None);
+    assert_eq!(store.level_of("@broken/num"), None);
+
+    assert_eq!(
+        check(
+            &mut store,
+            "@fuyu/mobile-bridge",
+            Decision::AllowSession,
+            7,
+            Some("Bash(npm test:*)".into()),
+            500,
+        ),
+        Err(DecideCheckError::NotPermitted)
+    );
+    assert_eq!(store.audit()[0].outcome, PluginApprovalAuditOutcome::NotPermitted);
+    assert_eq!(store.audit()[0].scope.as_deref(), Some("Bash(npm test:*)"));
+    assert_eq!(
+        check(&mut store, "@future/super", Decision::Deny, 8, None, 600),
+        Err(DecideCheckError::PermissionDenied)
+    );
+
+    store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowSessionAndDeny), 700).unwrap();
+    let reloaded = GrantStore::load(path.clone());
+    assert_eq!(reloaded.level_of("@fuyu/mobile-bridge"), Some(ApprovalGrantLevel::AllowSessionAndDeny));
+    assert_eq!(reloaded.level_of("@ann/blocker"), Some(ApprovalGrantLevel::DenyOnly));
+
+    let _ = fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_failed_write_never_raises_a_level_and_never_keeps_a_revoked_one() {
+    let path = temp_grants_path();
+    let block = || {
+        fs::remove_file(&path).unwrap();
+        fs::create_dir_all(path.join("block")).unwrap();
+    };
+    let mut store = GrantStore::load(path.clone());
+    store.set("a", Some(ApprovalGrantLevel::DenyOnly), 1).unwrap();
+    block();
+    assert!(store.set("a", Some(ApprovalGrantLevel::AllowSessionAndDeny), 2).is_err());
+    assert_eq!(store.level_of("a"), Some(ApprovalGrantLevel::DenyOnly));
+    assert!(store.set("new", Some(ApprovalGrantLevel::DenyOnly), 2).is_err());
+    assert_eq!(store.level_of("new"), None);
+
+    fs::remove_dir_all(&path).unwrap();
+    store.set("a", Some(ApprovalGrantLevel::AllowSessionAndDeny), 3).unwrap();
+    block();
+    assert!(store.set("a", Some(ApprovalGrantLevel::DenyOnly), 4).is_err());
+    assert_eq!(store.level_of("a"), Some(ApprovalGrantLevel::DenyOnly));
+    assert!(store.set("a", None, 5).is_err());
+    assert_eq!(store.level_of("a"), None);
+
+    fs::remove_dir_all(&path).unwrap();
+    store.set("a", Some(ApprovalGrantLevel::AllowAndDeny), 6).unwrap();
+    block();
+    assert!(store.clear("a").is_err());
+    assert_eq!(store.level_of("a"), None);
+    let _ = fs::remove_dir_all(path.parent().unwrap());
 }

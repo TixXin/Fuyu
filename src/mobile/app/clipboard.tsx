@@ -14,9 +14,10 @@ import { OriginalBar } from "../src/ui/clipboard/OriginalBar.tsx";
 import { SendBar } from "../src/ui/clipboard/SendBar.tsx";
 import { useClipboard } from "../src/ui/clipboard/useClipboard.ts";
 import { originalBase64, useOriginal } from "../src/ui/clipboard/useOriginal.ts";
-import { EmptyState } from "../src/ui/EmptyState.tsx";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
+import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
+import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
 const FILTERS: { id: ClipFilter; key: "clipAll" | "clipText" | "clipLinks" | "clipImages" }[] = [
   { id: "all", key: "clipAll" },
@@ -30,18 +31,38 @@ export default function ClipboardScreen() {
   const palette = useTheme();
   const insets = useSafeAreaInsets();
   const online = useConnection().state === "online";
+  const aboutMethods = useAboutMethods(online);
   const clip = useClipboard(true);
   const original = useOriginal();
   const [filter, setFilter] = useState<ClipFilter>("all");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const shown = useMemo(() => shownEntries(clip.items ?? [], filter, query), [clip.items, filter, query]);
+  const timedOut = useLoadTimeout(online && !clip.checked && clip.items === null && !clip.error, retryTick);
+
+  const state = resolveScreenState({
+    online,
+    hasData: clip.items !== null,
+    isEmpty: clip.items !== null && shown.length === 0,
+    error: clip.error,
+    timedOut,
+    oldDesktop: clip.checked && clip.allowed === null,
+    allowed: clip.checked && clip.allowed !== null ? clip.allowed.read : undefined,
+    requiredMethod: "surfaces.list",
+    aboutMethods,
+  });
 
   useEffect(() => {
     if (!notice) return undefined;
     const timer = setTimeout(() => setNotice(null), 2200);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  const retry = () => {
+    setRetryTick((n) => n + 1);
+    void clip.reload();
+  };
 
   const failed = (failure: unknown) => {
     const code = errorCode(failure);
@@ -82,19 +103,20 @@ export default function ClipboardScreen() {
   };
 
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
-  const off = !clip.checked ? null : clip.allowed === null ? t("clipOld") : !clip.allowed.read ? t("clipOffBody") : null;
 
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Screen title={t("clipTitle")} onBack={back}>
-        {!online && clip.items === null ? (
-          <EmptyState message={t("pairedOfflineBody")} />
-        ) : off ? (
-          <View style={[styles.off, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Icon name="lock" size={22} color={palette.textMuted} />
-            <Text style={[styles.offTitle, { color: palette.text }]}>{t("clipOffTitle")}</Text>
-            <Text style={[styles.offBody, { color: palette.textMuted }]}>{off}</Text>
-          </View>
+        {state === "oldDesktop" ? (
+          <ScreenState kind="oldDesktop" message={t("clipOld")} />
+        ) : state === "noPermission" ? (
+          <ScreenState kind="noPermission" title={t("clipOffTitle")} message={t("clipOffBody")} />
+        ) : state === "offline" ? (
+          <ScreenState kind="offline" message={t("pairedOfflineBody")} />
+        ) : state === "error" ? (
+          <ScreenState kind="error" message={timedOut ? t("stateTimeout") : clip.error ? t(clipErrorKey(clip.error)) : t("clipFailed")} onAction={retry} />
+        ) : state === "loading" ? (
+          <ScreenState kind="loading" message={t("clipLoading")} />
         ) : (
           <>
             <View style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -105,7 +127,14 @@ export default function ClipboardScreen() {
               {FILTERS.map((item) => {
                 const on = item.id === filter;
                 return (
-                  <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setFilter(item.id)} style={[styles.chip, { backgroundColor: on ? palette.ink : palette.surface, borderColor: on ? palette.ink : palette.border }]}>
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(item.key)}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setFilter(item.id)}
+                    style={[styles.chip, { backgroundColor: on ? palette.ink : palette.surface, borderColor: on ? palette.ink : palette.border }]}
+                  >
                     <Text style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>{t(item.key)}</Text>
                   </Pressable>
                 );
@@ -118,7 +147,7 @@ export default function ClipboardScreen() {
               contentContainerStyle={shown.length || clip.hidden ? styles.list : styles.grow}
               refreshControl={<RefreshControl refreshing={clip.refreshing} onRefresh={clip.reload} tintColor={palette.textMuted} />}
               renderItem={({ item }) => <ClipRow entry={item} palette={palette} onPress={() => void copyHere(item)} onLongPress={() => void shareImage(item)} />}
-              ListEmptyComponent={clip.items ? <EmptyState message={query || filter !== "all" ? t("clipNoMatch") : t("clipEmpty")} /> : clip.error ? <EmptyState message={t(clipErrorKey(clip.error))} /> : undefined}
+              ListEmptyComponent={<ScreenState kind="empty" message={query || filter !== "all" ? t("clipNoMatch") : t("clipEmpty")} />}
               ListFooterComponent={clip.hidden && filter === "all" && !query ? <HiddenRow count={clip.hidden} palette={palette} /> : undefined}
             />
           </>
@@ -140,14 +169,11 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, marginTop: 4, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
-  searchInput: { flex: 1, height: 44, fontSize: 15 },
+  searchInput: { flex: 1, minHeight: 44, fontSize: 15 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
+  chip: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   chipText: { fontSize: 13, fontWeight: "600" },
   list: { paddingHorizontal: 16, paddingBottom: 24, gap: 8 },
-  off: { margin: 16, padding: 18, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, gap: 8 },
-  offTitle: { fontSize: 17, fontWeight: "700" },
-  offBody: { fontSize: 14, lineHeight: 20 },
-  notice: { position: "absolute", alignSelf: "center", bottom: 150, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20 },
+  notice: { position: "absolute", alignSelf: "center", bottom: 150, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, minHeight: 40, borderRadius: 20 },
   noticeText: { fontSize: 14, fontWeight: "600" },
 });

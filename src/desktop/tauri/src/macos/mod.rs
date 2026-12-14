@@ -5,7 +5,6 @@ pub(crate) mod drag_grid;
 pub(crate) mod input;
 pub(crate) mod island_glass;
 pub(crate) mod island_panel;
-pub(crate) mod keep_awake;
 pub(crate) mod managed_windows;
 pub(crate) mod notch;
 pub(crate) mod preview_panel;
@@ -58,7 +57,6 @@ pub(crate) use fuyu_platform::macos::{
     power,
     power_actions,
     private_memory,
-    proc_info,
     process,
     process_env,
     process_name,
@@ -72,7 +70,6 @@ pub(crate) use fuyu_platform::macos::{
     sound,
     spaces,
     system_stats,
-    terminal_tabs,
     top_space,
     tree_watch,
     webview_crash,

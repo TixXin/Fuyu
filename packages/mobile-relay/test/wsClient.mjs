@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { connect } from 'node:net';
 import { OPCODE, WsConnection, buildClosePayload, encodeFrame } from '../src/ws.mjs';
 
-export function connectRelayClient(port, path = '/ws') {
+export function connectRelayClient(port, path = '/ws', headers = {}) {
   return new Promise((resolve, reject) => {
     const socket = connect(port, '127.0.0.1');
     const secKey = randomBytes(16).toString('base64');
@@ -25,6 +25,7 @@ export function connectRelayClient(port, path = '/ws') {
       'Connection: Upgrade',
       'Sec-WebSocket-Version: 13',
       `Sec-WebSocket-Key: ${secKey}`,
+      ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
       '',
       '',
     ].join('\r\n');

@@ -72,6 +72,7 @@ export interface GatewaySession {
   deviceId: string;
   link: GatewayLink;
   verified: boolean;
+  closing?: boolean;
   data: Map<string, unknown>;
 }
 
@@ -79,6 +80,7 @@ export interface HandlerContext {
   deviceId: string;
   session: GatewaySession;
   gateway: DesktopGateway;
+  afterReply(fn: () => unknown): void;
 }
 
 export type Handler = (params: Record<string, unknown>, context: HandlerContext) => unknown;
@@ -188,10 +190,12 @@ export declare class PushError extends Error {
 export declare function derivePushKey(privateKey: CryptoKey, peerPublicKey: string): Promise<Uint8Array>;
 export declare function sealPush(options: { key: Uint8Array; desktopId: string; deviceId: string; payload: PushPayload; nonce?: Uint8Array }): Promise<PushEnvelope>;
 export declare function openPush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<PushPayload>;
-export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly string[] }): "fresh" | "stale" | "replay";
-export declare function rememberPush(seen: readonly string[], id: string): string[];
+export interface PushSeen { id: string; at: number }
+export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly (PushSeen | string)[] }): "fresh" | "stale" | "replay";
+export declare function rememberPush(seen: readonly (PushSeen | string)[], id: string, now?: number): PushSeen[];
 
 export * from "./pushWake.mjs";
+export * from "./hostedRelay.mjs";
 
 export declare const DIRECT_TIMEOUT_MS: number;
 export declare const OVERALL_TIMEOUT_MS: number;
@@ -247,6 +251,7 @@ export declare class DesktopGateway {
   cancelPairing(): void;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
+  revokeSelf(session: GatewaySession): boolean;
   patchDevice(deviceId: string, patch: Partial<PairedDevice>): PairedDevice | null;
   attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
   dropPeer(link: GatewayLink, deviceId: string): void;

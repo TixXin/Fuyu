@@ -44,15 +44,26 @@ export function approvalPreview(toolInput: unknown): ApprovalPreview {
   return { kind: "input", text: raw.length > MAX_INPUT_CHARS ? `${raw.slice(0, MAX_INPUT_CHARS)}…` : raw, note };
 }
 
-export function alwaysAllowRule(suggestions: unknown[] | null | undefined): string | null {
-  for (const suggestion of suggestions ?? []) {
+const UNSEEN =
+  /[^\S ]|[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0E\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]| {8}/u;
+
+function ruleText(value: unknown): string | null {
+  const written = text(value);
+  return written && !UNSEEN.test(written) ? written : null;
+}
+
+export function alwaysAllowRules(suggestions: unknown): string[] {
+  if (!Array.isArray(suggestions)) return [];
+  return suggestions.flatMap((suggestion) => {
     const entry = record(suggestion);
-    if (entry.type !== "addRules" || !Array.isArray(entry.rules)) continue;
-    const rule = record(entry.rules[0]);
-    const tool = text(rule.toolName);
-    if (!tool) continue;
-    const content = text(rule.ruleContent);
-    return content ? `${tool}(${content})` : tool;
-  }
-  return null;
+    if (entry.type !== "addRules" || entry.behavior !== "allow" || !Array.isArray(entry.rules)) return [];
+    return entry.rules.flatMap((item) => {
+      const rule = record(item);
+      const tool = ruleText(rule.toolName);
+      if (!tool) return [];
+      if (!("ruleContent" in rule)) return [tool];
+      const content = ruleText(rule.ruleContent);
+      return content ? [`${tool}(${content})`] : [];
+    });
+  });
 }

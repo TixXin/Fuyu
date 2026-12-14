@@ -1,29 +1,10 @@
-#[path = "background.rs"]
-mod background;
-
-use serde_json::{Map, Value};
 use tauri::AppHandle;
 
 pub fn init(_app: &AppHandle) -> Result<(), String> {
-    background::init();
     Ok(())
 }
-
-pub(super) fn start(_settings: &Map<String, Value>) -> Result<(), String> {
-    Ok(())
-}
-
-pub(super) fn stop() {}
 
 pub(crate) fn shutdown() {}
-
-pub(super) fn running() -> bool {
-    false
-}
-
-pub(crate) fn remote_proxy(_host: &str) -> Option<String> {
-    None
-}
 
 crate::user_error::unsupported_commands!(
     get_ssh_tunnels,

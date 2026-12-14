@@ -9,7 +9,7 @@ mod lrclib;
 mod matching;
 mod netease;
 pub mod commands;
-pub mod platform;
+mod platform;
 mod qq;
 mod qrc;
 mod ttml;

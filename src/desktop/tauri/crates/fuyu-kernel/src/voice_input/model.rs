@@ -12,6 +12,10 @@ use fuyu_base::user_error::UserError;
 
 pub const ROOT_DIR: [&str; 2] = ["models", "voice-input"];
 
+pub fn root_dir_in(home: &Path) -> PathBuf {
+    ROOT_DIR.iter().fold(home.to_path_buf(), |dir, part| dir.join(part))
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceModelStatus {
