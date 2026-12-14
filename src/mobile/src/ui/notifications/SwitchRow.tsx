@@ -16,6 +16,7 @@ export function SwitchRow({ title, hint, accessibilityLabel, value, disabled, on
         accessibilityState={{ checked: value, disabled }}
         disabled={disabled}
         onValueChange={onChange}
+        style={styles.toggle}
         trackColor={{ false: palette.fill, true: palette.success }}
         value={value}
       />
@@ -28,4 +29,5 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0 },
   title: { fontSize: font.body },
   hint: { fontSize: font.caption, lineHeight: 17, marginTop: 2 },
+  toggle: { alignSelf: "center" },
 });
