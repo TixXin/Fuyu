@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
-use tauri::AppHandle;
-
-use crate::plugin_kernel::builtins::{self, Background};
+use crate::{
+    builtins::{self, Background},
+    events::EventSink,
+};
 
 use super::{events, PLUGIN_ID};
 
-pub(super) const SESSION: &str = "session";
+pub const SESSION: &str = "session";
 
-struct Session(AppHandle);
+struct Session(Arc<dyn EventSink>);
 
 impl Background for Session {
     fn start(&self) -> Result<(), String> {
@@ -24,8 +25,8 @@ impl Background for Session {
     }
 }
 
-pub(super) fn register(app: &AppHandle) {
-    if let Err(error) = builtins::register(PLUGIN_ID, SESSION, Arc::new(Session(app.clone()))) {
+pub fn register(events: Arc<dyn EventSink>) {
+    if let Err(error) = builtins::register(PLUGIN_ID, SESSION, Arc::new(Session(events))) {
         eprintln!("[plugins-v3] {error}");
     }
 }
@@ -34,8 +35,10 @@ pub(super) fn register(app: &AppHandle) {
 mod tests {
     #[test]
     fn the_media_session_is_the_background_listed_for_music() {
-        let catalog = crate::plugin_kernel::builtins::catalog();
-        let music = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("music is a built-in plugin");
+        let catalog = crate::builtins::catalog();
+        let Some(music) = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID) else {
+            panic!("music is a built-in plugin");
+        };
         assert_eq!(music.background.as_deref(), Some(&[super::SESSION.to_owned()][..]));
     }
 }

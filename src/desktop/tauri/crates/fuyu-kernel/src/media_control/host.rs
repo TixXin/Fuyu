@@ -3,7 +3,13 @@ use image::{codecs::jpeg::JpegEncoder, imageops::FilterType};
 use plugin_base::ServeError;
 use serde::Serialize;
 
-use super::state::MediaState;
+use crate::builtins::BuiltinRegistry;
+
+use super::{
+    service,
+    state::{MediaCommand, MediaState},
+    PLUGIN_ID,
+};
 
 pub const MAX_COVER_DATA_URL_BYTES: usize = 512 * 1024;
 const COVER_THUMB_MAX_SIDE: u32 = 256;
@@ -145,8 +151,8 @@ pub fn from_state(state: MediaState, include_cover: bool) -> NowPlaying {
     }
 }
 
-pub fn switched_on() -> Result<(), ServeError> {
-    if super::is_enabled() {
+pub fn switched_on_in(builtins: &BuiltinRegistry) -> Result<(), ServeError> {
+    if builtins.is_enabled(PLUGIN_ID) {
         Ok(())
     } else {
         Err(ServeError::new("inactive", "The music plugin is switched off."))
@@ -174,6 +180,49 @@ pub fn with_frontmost(state: MediaState, include_cover: bool) -> NowPlaying {
 
 pub fn answer(state: Result<MediaState, String>, include_cover: bool) -> Result<NowPlaying, ServeError> {
     state.map(|item| with_frontmost(item, include_cover)).map_err(|error| ServeError::new("failed", error))
+}
+
+pub fn now_playing_in(
+    builtins: &BuiltinRegistry,
+    session_id: Option<String>,
+    include_cover: Option<bool>,
+) -> Result<NowPlaying, ServeError> {
+    let target = session_id_of(session_id, "media.nowPlaying")?;
+    switched_on_in(builtins)?;
+    answer(service::get_state(target), include_cover.unwrap_or(true))
+}
+
+pub fn sessions_in(builtins: &BuiltinRegistry) -> Result<MediaSessions, ServeError> {
+    switched_on_in(builtins)?;
+    let state = service::get_state(None).map_err(|error| ServeError::new("failed", error))?;
+    Ok(MediaSessions {
+        active_session_id: state.active_session_id.clone(),
+        sessions: sessions_of(&state),
+    })
+}
+
+pub fn command_in(
+    builtins: &BuiltinRegistry,
+    command: MediaCommand,
+    session_id: Option<String>,
+    method: &str,
+) -> Result<NowPlaying, ServeError> {
+    let target = session_id_of(session_id, method)?;
+    switched_on_in(builtins)?;
+    answer(service::run_command(command, target), false)
+}
+
+pub fn seek_in(
+    builtins: &BuiltinRegistry,
+    position_ms: i64,
+    session_id: Option<String>,
+) -> Result<NowPlaying, ServeError> {
+    if position_ms < 0 {
+        return Err(ServeError::bad_params("media.seek", "positionMs must be a whole number of milliseconds from 0"));
+    }
+    let target = session_id_of(session_id, "media.seek")?;
+    switched_on_in(builtins)?;
+    answer(service::seek(position_ms, target), false)
 }
 
 #[cfg(test)]

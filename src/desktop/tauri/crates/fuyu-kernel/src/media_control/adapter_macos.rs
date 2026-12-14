@@ -1,7 +1,7 @@
 use std::{
     io::{BufRead, BufReader},
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    path::PathBuf,
+    process::Child,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
@@ -11,25 +11,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use fuyu_platform::macos::mediaremote::{self, AdapterPaths};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Manager};
 
-const PERL: &str = "/usr/bin/perl";
-const SHELL: &str = "/bin/sh";
-const END_WITH_PARENT: &str = r#""$@" & child=$!; exec >/dev/null; read -r _; kill "$child" 2>/dev/null"#;
-const SCRIPT: &str = "mediaremote-adapter.pl";
-const FRAMEWORK: &str = "MediaRemoteAdapter.framework";
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(3);
 const FIRST_RETRY: Duration = Duration::from_secs(2);
 const LAST_RETRY: Duration = Duration::from_secs(60);
 const QUICK_EXIT: Duration = Duration::from_secs(5);
 const GIVE_UP_AFTER: u32 = 3;
-
-#[derive(Debug, Clone)]
-pub(super) struct Paths {
-    script: PathBuf,
-    framework: PathBuf,
-}
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Snapshot {
@@ -50,18 +38,15 @@ struct Running {
     thread: JoinHandle<()>,
 }
 
-static PATHS: OnceLock<Paths> = OnceLock::new();
+static RESOURCE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+static PATHS: OnceLock<AdapterPaths> = OnceLock::new();
 static SNAPSHOT: Mutex<Option<Snapshot>> = Mutex::new(None);
 static BROKEN: AtomicBool = AtomicBool::new(false);
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 static CHILD: Mutex<Option<Child>> = Mutex::new(None);
 
-pub(super) fn locate(app: &AppHandle) -> Option<Paths> {
-    let in_framework = |framework: PathBuf| Paths { script: framework.join("Resources").join(SCRIPT), framework };
-    let bundled = app.path().resource_dir().ok().and_then(|resources| Some(in_framework(resources.parent()?.join("Frameworks").join(FRAMEWORK))));
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("mediaremote-adapter").join(FRAMEWORK);
-    let dev = cfg!(debug_assertions).then(|| in_framework(built));
-    bundled.into_iter().chain(dev).find(|paths| paths.script.is_file() && paths.framework.is_dir())
+pub(super) fn set_resource_dir(resource_dir: Option<PathBuf>) {
+    *RESOURCE_DIR.lock().unwrap_or_else(PoisonError::into_inner) = resource_dir;
 }
 
 pub(super) fn snapshot() -> Option<Snapshot> {
@@ -101,29 +86,20 @@ pub(super) fn merge(current: &mut Map<String, Value>, line: &str) -> Option<Chan
     })
 }
 
-fn spawn_stream(paths: &Paths) -> std::io::Result<Child> {
-    Command::new(SHELL)
-        .args(["-c", END_WITH_PARENT, "fuyu-media-adapter", PERL])
-        .arg(&paths.script)
-        .arg(&paths.framework)
-        .arg("stream")
-        .arg("--micros")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-}
-
 fn store(info: Map<String, Value>) {
-    *SNAPSHOT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Snapshot { info, received_ms: super::state::current_unix_millis() });
+    *SNAPSHOT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Snapshot {
+        info,
+        received_ms: super::state::current_unix_millis(),
+    });
 }
 
-pub(super) fn start(app: &AppHandle, on_change: impl Fn(Change) + Send + 'static) -> Result<(), String> {
+pub(super) fn start(on_change: impl Fn(Change) + Send + 'static) -> Result<(), String> {
     let mut slot = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
     if slot.as_ref().is_some_and(|running| !running.thread.is_finished()) {
         return Ok(());
     }
-    let Some(paths) = locate(app) else {
+    let resource_dir = RESOURCE_DIR.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Some(paths) = mediaremote::locate(resource_dir.as_deref()) else {
         eprintln!("media: the MediaRemote adapter is not bundled; now playing is off");
         BROKEN.store(true, Ordering::SeqCst);
         return Ok(());
@@ -149,7 +125,11 @@ pub(super) fn stop() {
 }
 
 pub(super) fn running() -> bool {
-    RUNNING.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|running| !running.thread.is_finished())
+    RUNNING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|running| !running.thread.is_finished())
 }
 
 fn stopping(stopped: &Receiver<()>) -> bool {
@@ -159,7 +139,7 @@ fn stopping(stopped: &Receiver<()>) -> bool {
 fn keep(child: Child, stopped: &Receiver<()>) -> bool {
     let mut slot = CHILD.lock().unwrap_or_else(PoisonError::into_inner);
     if stopping(stopped) {
-        finish(child);
+        mediaremote::finish_stream(child);
         return false;
     }
     *slot = Some(child);
@@ -169,22 +149,17 @@ fn keep(child: Child, stopped: &Receiver<()>) -> bool {
 fn end_child() {
     let child = CHILD.lock().unwrap_or_else(PoisonError::into_inner).take();
     if let Some(child) = child {
-        finish(child);
+        mediaremote::finish_stream(child);
     }
 }
 
-fn finish(mut child: Child) {
-    drop(child.stdin.take());
-    let _ = child.wait();
-}
-
-fn stream(paths: &Paths, stopped: &Receiver<()>, on_change: impl Fn(Change)) {
+fn stream(paths: &AdapterPaths, stopped: &Receiver<()>, on_change: impl Fn(Change)) {
     let mut retry = FIRST_RETRY;
     let mut quick_exits = 0;
     loop {
         let started = Instant::now();
         let mut received = false;
-        match spawn_stream(paths) {
+        match mediaremote::spawn_stream(paths) {
             Ok(mut child) => {
                 let stdout = child.stdout.take();
                 if !keep(child, stopped) {
@@ -231,29 +206,11 @@ fn stream(paths: &Paths, stopped: &Receiver<()>, on_change: impl Fn(Change)) {
 }
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
-    let paths = PATHS.get().filter(|_| !BROKEN.load(Ordering::SeqCst)).ok_or_else(|| "The MediaRemote adapter is not available.".to_string())?;
-    let mut child = Command::new(PERL)
-        .arg(&paths.script)
-        .arg(&paths.framework)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| format!("Could not run the MediaRemote adapter: {error}"))?;
-    let deadline = Instant::now() + COMMAND_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(Some(status)) => return Err(format!("The MediaRemote adapter failed ({status}).")),
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-            Ok(None) | Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("The MediaRemote adapter did not answer.".to_string());
-            }
-        }
-    }
+    let paths = PATHS
+        .get()
+        .filter(|_| !BROKEN.load(Ordering::SeqCst))
+        .ok_or_else(|| "The MediaRemote adapter is not available.".to_string())?;
+    mediaremote::run_command(paths, args)
 }
 
 #[cfg(test)]

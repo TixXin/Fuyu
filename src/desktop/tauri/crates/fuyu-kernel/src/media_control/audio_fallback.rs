@@ -3,6 +3,8 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
+use fuyu_platform::win32;
+
 use super::{
     audio::AUDIO_ACTIVE_THRESHOLD,
     players::{
@@ -11,7 +13,6 @@ use super::{
     },
     state::{MediaSessionInfo, MediaState},
 };
-use crate::win32;
 
 const AUDIBLE_HOLD_MS: i64 = 2_500;
 const AUDIBLE_CACHE_TTL_MS: i64 = 60_000;
@@ -324,7 +325,7 @@ pub(super) fn state_from_fallback(
     }
 }
 
-pub(crate) fn list_candidates(existing_devices: Option<&win32::audio::AudioDevices>) -> Vec<CustomMediaPlayer> {
+pub(super) fn list_candidates(existing_devices: Option<&win32::audio::AudioDevices>) -> Vec<CustomMediaPlayer> {
     let own_pid = std::process::id();
     let parents = win32::process_tree::parent_process_ids();
     let custom = custom_players_snapshot();

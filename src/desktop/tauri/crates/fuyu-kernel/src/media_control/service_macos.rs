@@ -1,22 +1,26 @@
+use fuyu_platform::macos::{accessibility, apps, audio, audio_devices};
 use serde_json::{Map, Value};
 
 use super::adapter_macos::{self as adapter, Snapshot};
 use super::applescript_macos::{self as applescript, Track};
 use super::players::{
-    custom_players_snapshot, default_player_label, friendly_app_label, friendly_app_label_with_custom, is_browser_executable,
-    match_music_player, normalize_metadata_track, normalize_player_id, parse_window_track,
-    CustomMediaPlayer,
+    custom_players_snapshot, default_player_label, friendly_app_label,
+    friendly_app_label_with_custom, is_browser_executable, match_music_player,
+    normalize_metadata_track, normalize_player_id, parse_window_track, CustomMediaPlayer,
 };
-pub(crate) use super::state::{AudioLevel, MediaCommand, MediaSessionInfo, MediaState};
-use super::state::current_unix_millis;
+pub use super::state::{AudioLevel, MediaCommand, MediaState};
+use super::state::{current_unix_millis, MediaSessionInfo};
 use super::timeline_clock::{self, track_key, Published};
-use crate::macos::{accessibility, apps, audio, audio_devices};
 
 const MAX_ARTWORK_BASE64: usize = 5_400_000;
 const PLAYING_PEAK: f32 = 0.4;
 
 fn text(info: &Map<String, Value>, key: &str) -> Option<String> {
-    info.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(str::to_string)
+    info.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
 }
 
 fn number(info: &Map<String, Value>, key: &str) -> Option<f64> {
@@ -35,7 +39,9 @@ fn timestamp_ms(info: &Map<String, Value>) -> Option<i64> {
         return Some((micros / 1000.0) as i64);
     }
     let stamp = text(info, "timestamp")?;
-    chrono::DateTime::parse_from_rfc3339(&stamp).ok().map(|time| time.timestamp_millis())
+    chrono::DateTime::parse_from_rfc3339(&stamp)
+        .ok()
+        .map(|time| time.timestamp_millis())
 }
 
 fn halted(info: &Map<String, Value>) -> bool {
@@ -78,9 +84,11 @@ fn adapter_pid(info: &Map<String, Value>) -> Option<i32> {
 }
 
 fn from_fuyu(info: &Map<String, Value>) -> bool {
-    let Ok(own) = i32::try_from(std::process::id()) else { return false };
-    let own = crate::macos::apps::responsible_pid(own);
-    adapter_pid(info).is_some_and(|pid| crate::macos::apps::responsible_pid(pid) == own)
+    let Ok(own) = i32::try_from(std::process::id()) else {
+        return false;
+    };
+    let own = apps::responsible_pid(own);
+    adapter_pid(info).is_some_and(|pid| apps::responsible_pid(pid) == own)
 }
 
 fn snapshot_source(info: &Map<String, Value>) -> Option<String> {
@@ -106,15 +114,34 @@ fn adapter_app(snapshot: &Snapshot) -> AdapterApp {
 fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
     let info = &snapshot.info;
     let source = snapshot_source(info);
-    let (title, artist) = normalize_metadata_track(text(info, "title"), text(info, "artist"), source.as_deref());
+    let (title, artist) =
+        normalize_metadata_track(text(info, "title"), text(info, "artist"), source.as_deref());
     let Some(title) = title.filter(|_| !from_fuyu(info)) else {
-        return MediaState { volume: volume(), ..MediaState::empty() };
+        return MediaState {
+            volume: volume(),
+            ..MediaState::empty()
+        };
     };
-    let playing = force_playing || info.get("playing").and_then(Value::as_bool).unwrap_or(false);
+    let playing = force_playing
+        || info
+            .get("playing")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
     let duration_ms = millis(info, "duration").unwrap_or(0);
-    let track = track_key(Some(&title), artist.as_deref(), text(info, "album").as_deref(), duration_ms);
+    let track = track_key(
+        Some(&title),
+        artist.as_deref(),
+        text(info, "album").as_deref(),
+        duration_ms,
+    );
     let moving = playing && (force_playing || !halted(info));
-    let position_ms = timeline_clock::sample(source.as_deref().unwrap_or_default(), &track, published(info, snapshot.received_ms), moving, current_unix_millis());
+    let position_ms = timeline_clock::sample(
+        source.as_deref().unwrap_or_default(),
+        &track,
+        published(info, snapshot.received_ms),
+        moving,
+        current_unix_millis(),
+    );
     let shuffle = number(info, "shuffleMode");
     let repeat = number(info, "repeatMode");
     MediaState {
@@ -129,14 +156,24 @@ fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
         position_ms,
         duration_ms,
         can_seek: duration_ms > 0,
-        can_next: !info.get("prohibitsSkip").and_then(Value::as_bool).unwrap_or(false),
+        can_next: !info
+            .get("prohibitsSkip")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         can_previous: true,
         shuffle_active: shuffle.map(|mode| mode as i64 > 1),
         can_shuffle: shuffle.is_some(),
         repeat_mode: repeat_label(repeat),
         can_repeat: repeat.is_some(),
         volume: volume(),
-        sessions: source.iter().map(|id| MediaSessionInfo { id: id.clone(), label: friendly_app_label(id), playing }).collect(),
+        sessions: source
+            .iter()
+            .map(|id| MediaSessionInfo {
+                id: id.clone(),
+                label: friendly_app_label(id),
+                playing,
+            })
+            .collect(),
         active_session_id: source.clone(),
         source_app: source,
         ..MediaState::empty()
@@ -145,7 +182,10 @@ fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
 
 fn from_track(track: Option<Track>) -> MediaState {
     let Some(track) = track else {
-        return MediaState { volume: volume(), ..MediaState::empty() };
+        return MediaState {
+            volume: volume(),
+            ..MediaState::empty()
+        };
     };
     let source = Some(track.player.bundle_id().to_string());
     MediaState {
@@ -162,14 +202,21 @@ fn from_track(track: Option<Track>) -> MediaState {
         can_next: true,
         can_previous: true,
         volume: volume(),
-        sessions: source.iter().map(|id| MediaSessionInfo { id: id.clone(), label: friendly_app_label(id), playing: track.playing }).collect(),
+        sessions: source
+            .iter()
+            .map(|id| MediaSessionInfo {
+                id: id.clone(),
+                label: friendly_app_label(id),
+                playing: track.playing,
+            })
+            .collect(),
         active_session_id: source.clone(),
         source_app: source,
         ..MediaState::empty()
     }
 }
 
-pub(crate) fn list_candidates() -> Vec<CustomMediaPlayer> {
+pub fn list_candidates() -> Vec<CustomMediaPlayer> {
     let own = std::process::id();
     let custom = custom_players_snapshot();
     let mut out = Vec::new();
@@ -243,9 +290,20 @@ fn from_audio_process() -> Option<AudioPlayer> {
             updated_at: current_unix_millis(),
             ..MediaState::empty()
         };
-        let label = state.sessions.first().map(|session| session.label.clone()).unwrap_or_default();
-        let names = std::iter::once(name).chain(path.as_deref().and_then(apps::outer_app_name)).collect();
-        return Some(AudioPlayer { pid, names, label, state });
+        let label = state
+            .sessions
+            .first()
+            .map(|session| session.label.clone())
+            .unwrap_or_default();
+        let names = std::iter::once(name)
+            .chain(path.as_deref().and_then(apps::outer_app_name))
+            .collect();
+        return Some(AudioPlayer {
+            pid,
+            names,
+            label,
+            state,
+        });
     }
     None
 }
@@ -257,16 +315,29 @@ fn fallback_or(primary: MediaState) -> MediaState {
     from_audio_process().map_or(primary, |player| player.state)
 }
 
-pub(crate) fn get_state(_target: Option<String>) -> Result<MediaState, String> {
+pub fn get_state(_target: Option<String>) -> Result<MediaState, String> {
     if !adapter::is_working() {
         return Ok(fallback_or(from_track(applescript::current())));
     }
     let Some(snapshot) = adapter::snapshot() else {
-        return Ok(fallback_or(MediaState { volume: volume(), ..MediaState::empty() }));
+        return Ok(fallback_or(MediaState {
+            volume: volume(),
+            ..MediaState::empty()
+        }));
     };
-    let reports_playing = snapshot.info.get("playing").and_then(Value::as_bool).unwrap_or(false);
+    let reports_playing = snapshot
+        .info
+        .get("playing")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let custom = custom_players_snapshot();
-    Ok(choose(reports_playing, || adapter_app(&snapshot), &custom, from_audio_process, |force| from_snapshot(&snapshot, force)))
+    Ok(choose(
+        reports_playing,
+        || adapter_app(&snapshot),
+        &custom,
+        from_audio_process,
+        |force| from_snapshot(&snapshot, force),
+    ))
 }
 
 #[derive(Default)]
@@ -289,17 +360,24 @@ fn same_name(left: &str, right: &str) -> bool {
     !left.is_empty() && left.eq_ignore_ascii_case(right)
 }
 
-pub(super) fn same_app(adapter: &AdapterApp, player: &AudioPlayer, custom: &[CustomMediaPlayer]) -> bool {
+pub(super) fn same_app(
+    adapter: &AdapterApp,
+    player: &AudioPlayer,
+    custom: &[CustomMediaPlayer],
+) -> bool {
     if adapter.pid.is_some_and(|pid| pid == player.pid) {
         return true;
     }
-    if adapter.app_names.iter().any(|name| player.names.iter().any(|other| same_name(name, other))) {
+    if adapter
+        .app_names
+        .iter()
+        .any(|name| player.names.iter().any(|other| same_name(name, other)))
+    {
         return true;
     }
-    adapter
-        .source
-        .as_deref()
-        .is_some_and(|source| !player.label.is_empty() && friendly_app_label_with_custom(source, custom) == player.label)
+    adapter.source.as_deref().is_some_and(|source| {
+        !player.label.is_empty() && friendly_app_label_with_custom(source, custom) == player.label
+    })
 }
 
 pub(super) fn merge(adapter: MediaState, player: MediaState) -> MediaState {
@@ -336,9 +414,13 @@ pub(super) fn choose(
     merge(state, player.state)
 }
 
-pub(crate) fn get_audio_level() -> Result<AudioLevel, String> {
+pub fn get_audio_level() -> Result<AudioLevel, String> {
     let state = get_state(None)?;
-    Ok(AudioLevel { active: state.audio_active, peak: state.audio_peak, updated_at: current_unix_millis() })
+    Ok(AudioLevel {
+        active: state.audio_active,
+        peak: state.audio_peak,
+        updated_at: current_unix_millis(),
+    })
 }
 
 fn adapter_args(command: MediaCommand) -> Vec<String> {
@@ -357,7 +439,9 @@ fn applescript_verb(command: MediaCommand) -> Result<&'static str, String> {
         MediaCommand::PlayPause => Ok("playpause"),
         MediaCommand::Next => Ok("next track"),
         MediaCommand::Previous => Ok("previous track"),
-        MediaCommand::ToggleShuffle | MediaCommand::CycleRepeat => Err("This player cannot change shuffle or repeat from Fuyu.".to_string()),
+        MediaCommand::ToggleShuffle | MediaCommand::CycleRepeat => {
+            Err("This player cannot change shuffle or repeat from Fuyu.".to_string())
+        }
     }
 }
 
@@ -365,7 +449,7 @@ fn settle() {
     std::thread::sleep(std::time::Duration::from_millis(120));
 }
 
-pub(crate) fn run_command(command: MediaCommand, target: Option<String>) -> Result<MediaState, String> {
+pub fn run_command(command: MediaCommand, target: Option<String>) -> Result<MediaState, String> {
     if adapter::is_working() {
         adapter::run(&adapter_args(command))?;
     } else {
@@ -375,7 +459,7 @@ pub(crate) fn run_command(command: MediaCommand, target: Option<String>) -> Resu
     get_state(target)
 }
 
-pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaState, String> {
+pub fn seek(position_ms: i64, target: Option<String>) -> Result<MediaState, String> {
     if adapter::is_working() {
         adapter::run(&["seek".to_string(), (position_ms.max(0) * 1000).to_string()])?;
         timeline_clock::seeked(None, position_ms.max(0), current_unix_millis());
@@ -386,8 +470,9 @@ pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaStat
     get_state(target)
 }
 
-pub(crate) fn set_volume(level: f32) -> Result<MediaState, String> {
-    let device = audio::default_output().ok_or_else(|| "No sound output device was found.".to_string())?;
+pub fn set_volume(level: f32) -> Result<MediaState, String> {
+    let device =
+        audio::default_output().ok_or_else(|| "No sound output device was found.".to_string())?;
     if !audio::set_volume(device, level.clamp(0.0, 1.0)) {
         return Err("The sound output did not accept the volume.".to_string());
     }

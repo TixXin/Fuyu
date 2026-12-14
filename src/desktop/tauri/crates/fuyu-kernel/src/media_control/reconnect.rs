@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use fuyu_platform::win32::media_session::SmtcError;
+
 pub(super) const INITIAL_BACKOFF: Duration = Duration::from_secs(1);
 pub(super) const MAX_BACKOFF: Duration = Duration::from_secs(60);
 pub(super) const STABLE_CONNECTION_RESET: Duration = Duration::from_secs(30);
@@ -23,8 +25,8 @@ pub(super) fn is_rpc_disconnect_hresult(code: i32) -> bool {
     RPC_DISCONNECT_HRESULTS.contains(&(code as u32))
 }
 
-pub(super) fn is_rpc_disconnect_error(error: &windows::core::Error) -> bool {
-    is_rpc_disconnect_hresult(error.code().0)
+pub(super) fn is_rpc_disconnect_error(error: &SmtcError) -> bool {
+    is_rpc_disconnect_hresult(error.code)
 }
 
 #[derive(Debug, Clone)]
@@ -34,10 +36,10 @@ pub(super) struct MediaCallError {
 }
 
 impl MediaCallError {
-    pub(super) fn from_win(context: &str, error: windows::core::Error) -> Self {
+    pub(super) fn from_smtc(error: SmtcError) -> Self {
         let disconnected = is_rpc_disconnect_error(&error);
         Self {
-            message: format!("{context}: {error}"),
+            message: error.message,
             disconnected,
         }
     }

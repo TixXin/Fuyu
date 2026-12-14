@@ -1,19 +1,24 @@
 use std::{thread, time::Duration};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
-};
 
-use super::audio::{read_system_audio_peak, set_master_volume, AUDIO_ACTIVE_THRESHOLD};
-use super::audio_fallback::{
-    discover_fallback_sessions_with_devices, list_candidates as fallback_candidates,
-};
-use super::players::CustomMediaPlayer;
-use super::reconnect::MediaCallError;
-use super::session::*;
-pub(crate) use super::state::{AudioLevel, MediaCommand, MediaState};
-use super::timeline_clock;
+use fuyu_platform::win32::media_session::{send_media_key, MediaKey};
 
-pub(crate) fn list_candidates() -> Vec<CustomMediaPlayer> {
+use super::{
+    audio::{read_system_audio_peak, set_master_volume, AUDIO_ACTIVE_THRESHOLD},
+    audio_fallback::{
+        discover_fallback_sessions_with_devices, list_candidates as fallback_candidates,
+    },
+    players::CustomMediaPlayer,
+    reconnect::MediaCallError,
+    session::{
+        list_sessions, on_media_thread, read_media_state, read_media_state_from_manager,
+        run_session_command, session_by_id, target_session,
+    },
+    state::current_unix_millis,
+    timeline_clock,
+};
+pub use super::state::{AudioLevel, MediaCommand, MediaState};
+
+pub fn list_candidates() -> Vec<CustomMediaPlayer> {
     on_media_thread(|state| {
         let devices = state.audio.as_ref().map(|cached| cached.devices());
         Ok(fallback_candidates(devices))
@@ -21,11 +26,11 @@ pub(crate) fn list_candidates() -> Vec<CustomMediaPlayer> {
     .unwrap_or_default()
 }
 
-pub(crate) fn get_state(target: Option<String>) -> Result<MediaState, String> {
+pub fn get_state(target: Option<String>) -> Result<MediaState, String> {
     on_media_thread(move |state| read_media_state(state, target.as_deref()))
 }
 
-pub(crate) fn get_audio_level() -> Result<AudioLevel, String> {
+pub fn get_audio_level() -> Result<AudioLevel, String> {
     on_media_thread(|state| {
         let peak = read_system_audio_peak(&mut state.audio)?;
         Ok(AudioLevel {
@@ -36,7 +41,7 @@ pub(crate) fn get_audio_level() -> Result<AudioLevel, String> {
     })
 }
 
-pub(crate) fn run_command(
+pub fn run_command(
     command: MediaCommand,
     target: Option<String>,
 ) -> Result<MediaState, String> {
@@ -126,7 +131,7 @@ pub(crate) fn run_command(
     })
 }
 
-pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaState, String> {
+pub fn seek(position_ms: i64, target: Option<String>) -> Result<MediaState, String> {
     on_media_thread(move |state| {
         let manager = state.manager().map_err(|error| error.message)?;
         let session = match target.as_deref() {
@@ -150,32 +155,19 @@ pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaStat
             },
         };
 
-        let start_ms = session
-            .GetTimelineProperties()
-            .ok()
-            .and_then(|timeline| timeline.StartTime().ok())
-            .map(ticks_to_ms)
-            .unwrap_or(0);
+        let start_ms = session.start_time_ms();
         let ticks = (start_ms + position_ms.max(0)).saturating_mul(10_000);
-        let operation = match session.TryChangePlaybackPositionAsync(ticks) {
-            Ok(operation) => operation,
-            Err(error) => {
-                let error = MediaCallError::from_win("Failed to request the seek", error);
-                state.invalidate_on_disconnect(&error);
-                return Err(error.message);
-            }
-        };
-        let accepted = match pollster::block_on(operation) {
+        let accepted = match session.seek_ticks(ticks) {
             Ok(accepted) => accepted,
             Err(error) => {
-                let error = MediaCallError::from_win("Failed to complete the seek", error);
+                let error = MediaCallError::from_smtc(error);
                 state.invalidate_on_disconnect(&error);
                 return Err(error.message);
             }
         };
         if accepted {
             timeline_clock::seeked(
-                session_id(&session).as_deref(),
+                session.id().as_deref(),
                 position_ms.max(0),
                 current_unix_millis(),
             );
@@ -190,7 +182,7 @@ pub(crate) fn seek(position_ms: i64, target: Option<String>) -> Result<MediaStat
     })
 }
 
-pub(crate) fn set_volume(level: f32) -> Result<MediaState, String> {
+pub fn set_volume(level: f32) -> Result<MediaState, String> {
     on_media_thread(move |state| {
         set_master_volume(&mut state.audio, level)?;
         read_media_state(state, None)
@@ -198,15 +190,15 @@ pub(crate) fn set_volume(level: f32) -> Result<MediaState, String> {
 }
 
 trait ToMediaKey {
-    fn media_key(self) -> Option<VIRTUAL_KEY>;
+    fn media_key(self) -> Option<MediaKey>;
 }
 
 impl ToMediaKey for MediaCommand {
-    fn media_key(self) -> Option<VIRTUAL_KEY> {
+    fn media_key(self) -> Option<MediaKey> {
         match self {
-            MediaCommand::PlayPause => Some(VK_MEDIA_PLAY_PAUSE),
-            MediaCommand::Next => Some(VK_MEDIA_NEXT_TRACK),
-            MediaCommand::Previous => Some(VK_MEDIA_PREV_TRACK),
+            MediaCommand::PlayPause => Some(MediaKey::PlayPause),
+            MediaCommand::Next => Some(MediaKey::NextTrack),
+            MediaCommand::Previous => Some(MediaKey::PreviousTrack),
             MediaCommand::ToggleShuffle | MediaCommand::CycleRepeat => None,
         }
     }

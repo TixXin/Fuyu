@@ -1,13 +1,11 @@
-use super::session::media_error;
-use crate::win32::audio::CachedRenderAudio;
+use fuyu_platform::win32::audio::CachedRenderAudio;
 
 pub(super) const AUDIO_ACTIVE_THRESHOLD: f32 = 0.000015;
 
 fn ensure_audio(slot: &mut Option<CachedRenderAudio>) -> Result<&mut CachedRenderAudio, String> {
     if slot.is_none() {
-        let opened = CachedRenderAudio::open().map_err(|error| {
-            media_error("Failed to open the Windows audio device manager", error)
-        })?;
+        let opened = CachedRenderAudio::open()
+            .map_err(|error| format!("Failed to open the Windows audio device manager: {error}"))?;
         *slot = Some(opened);
     }
     slot.as_mut()
@@ -25,7 +23,7 @@ pub(super) fn set_master_volume(
     let audio = ensure_audio(slot)?;
     audio
         .set_master_volume(level)
-        .map_err(|error| media_error("Failed to change the system volume", error))
+        .map_err(|error| format!("Failed to change the system volume: {error}"))
 }
 
 pub(super) fn read_system_audio_peak(
@@ -34,5 +32,5 @@ pub(super) fn read_system_audio_peak(
     let audio = ensure_audio(slot)?;
     audio
         .peak()
-        .map_err(|error| media_error("No default Windows audio output was available", error))
+        .map_err(|error| format!("No default Windows audio output was available: {error}"))
 }
