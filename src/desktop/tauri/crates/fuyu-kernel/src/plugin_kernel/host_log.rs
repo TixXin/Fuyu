@@ -8,10 +8,10 @@ use std::{
 use plugin_base::{Event, HostState};
 use serde_json::Value;
 
+use super::safe_mode::ASKED_TO_RESTART;
 use crate::home_dir::panic_log::{append_capped, now_text, sanitize_single_line};
 
-pub(crate) const FILE_NAME: &str = fuyu_kernel::home_dir::PLUGIN_HOST_LOG;
-const ASKED_TO_RESTART: &str = "asked to restart";
+pub const FILE_NAME: &str = crate::home_dir::PLUGIN_HOST_LOG;
 const MAX_STDERR_LINES: usize = 20;
 const MAX_ERROR_LINES: usize = 10;
 const MAX_LINES_PER_ERROR: usize = 4;
@@ -122,11 +122,11 @@ fn state() -> &'static Mutex<HostLogState> {
     STATE.get_or_init(|| Mutex::new(HostLogState::default()))
 }
 
-pub(crate) fn observe(home: &Path, event: &Event) {
-    observe_with(&mut state().lock().unwrap_or_else(PoisonError::into_inner), home, event, Instant::now());
+pub fn observe(home: &Path, version: &str, event: &Event) {
+    observe_with(&mut state().lock().unwrap_or_else(PoisonError::into_inner), home, version, event, Instant::now());
 }
 
-fn observe_with(log: &mut HostLogState, home: &Path, event: &Event, now: Instant) {
+fn observe_with(log: &mut HostLogState, home: &Path, version: &str, event: &Event, now: Instant) {
     match event {
         Event::Stderr(line) => log.push_stderr(line),
         Event::Notification { method, params } => log.record_notification(method, params),
@@ -137,7 +137,7 @@ fn observe_with(log: &mut HostLogState, home: &Path, event: &Event, now: Instant
             if reason == ASKED_TO_RESTART {
                 return;
             }
-            let entry = format_down_entry(&now_text(), env!("CARGO_PKG_VERSION"), *generation, reason, &snapshot);
+            let entry = format_down_entry(&now_text(), version, *generation, reason, &snapshot);
             append_capped(&home.join(FILE_NAME), &entry);
         }
         Event::State(HostState::Stopped) => {}

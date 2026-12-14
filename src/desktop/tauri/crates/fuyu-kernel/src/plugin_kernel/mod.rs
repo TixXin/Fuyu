@@ -8,6 +8,7 @@ pub mod computer_control;
 pub mod containment;
 pub mod diagnostics;
 pub mod drag_service;
+pub mod host_log;
 pub mod host_service_call;
 pub mod input_control;
 pub mod isolated;

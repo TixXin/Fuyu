@@ -12,7 +12,6 @@ mod builtins_file;
 mod containment;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
-pub(crate) mod host_log;
 pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
@@ -58,7 +57,7 @@ use std::{
 };
 
 use fuyu_kernel::plugin_kernel::{
-    isolated_pool,
+    host_log, isolated_pool,
     main_host::{self, PoolLaunch},
     restricted::{HostFiles, Launch, CONFIG},
     restricted_pool,
@@ -503,7 +502,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             cleanup_host_resources();
             system_context::stop();
         }
-        host_log::observe(&log_home, &event);
+        host_log::observe(&log_home, env!("CARGO_PKG_VERSION"), &event);
         track(&event);
         report(event);
     })?;

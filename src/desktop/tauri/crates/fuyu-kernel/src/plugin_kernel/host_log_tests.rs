@@ -2,6 +2,8 @@ use super::*;
 use serde_json::json;
 use std::{fs, time::Duration};
 
+const VERSION: &str = "9.9.9";
+
 #[test]
 fn ring_keeps_last_20_sanitized_non_empty_stderr_lines() {
     let mut buf = HostLogState::default();
@@ -59,11 +61,12 @@ fn observe_records_fatal_and_error_log_notifications_after_stderr_and_ignores_in
 
     let t0 = Instant::now();
     let mut buf = HostLogState::default();
-    observe_with(&mut buf, &dir, &Event::State(HostState::Starting { generation: 1 }), t0);
-    observe_with(&mut buf, &dir, &Event::Stderr("early warning".into()), t0 + Duration::from_millis(10));
+    observe_with(&mut buf, &dir, VERSION, &Event::State(HostState::Starting { generation: 1 }), t0);
+    observe_with(&mut buf, &dir, VERSION, &Event::Stderr("early warning".into()), t0 + Duration::from_millis(10));
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::Notification {
             method: "log".into(),
             params: json!({ "type": "info", "name": "host", "text": "routine info message" }),
@@ -73,12 +76,14 @@ fn observe_records_fatal_and_error_log_notifications_after_stderr_and_ignores_in
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::State(HostState::Ready { generation: 1, pid: 42, ready: json!({}) }),
         t0 + Duration::from_millis(30),
     );
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::Notification {
             method: "log".into(),
             params: json!({
@@ -92,6 +97,7 @@ fn observe_records_fatal_and_error_log_notifications_after_stderr_and_ignores_in
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::Notification {
             method: "fatal".into(),
             params: json!({ "message": "Error: listen EADDRINUSE alice@example.com\n    at main.mjs:350:1" }),
@@ -101,6 +107,7 @@ fn observe_records_fatal_and_error_log_notifications_after_stderr_and_ignores_in
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::State(HostState::Down {
             generation: 1,
             reason: "the plugin host exited (exit code: 1)".into(),
@@ -111,6 +118,7 @@ fn observe_records_fatal_and_error_log_notifications_after_stderr_and_ignores_in
 
     let text = fs::read_to_string(dir.join(FILE_NAME)).unwrap();
     assert!(text.contains("stage=ready uptime=300ms reason=the plugin host exited (exit code: 1) stderr=1 errors=5"), "{text}");
+    assert!(text.contains(" v9.9.9 gen=1 "), "the app's version is logged, not the kernel crate's: {text}");
     assert!(!text.contains("routine info message"), "{text}");
     assert!(!text.contains("secret99"), "{text}");
     assert!(!text.contains("alice@example.com"), "{text}");
@@ -134,16 +142,18 @@ fn asked_to_restart_does_not_write_to_host_error_log() {
 
     let t0 = Instant::now();
     let mut buf = HostLogState::default();
-    observe_with(&mut buf, &dir, &Event::State(HostState::Starting { generation: 1 }), t0);
+    observe_with(&mut buf, &dir, VERSION, &Event::State(HostState::Starting { generation: 1 }), t0);
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::Notification { method: "fatal".into(), params: json!({ "message": "ignored on intentional restart" }) },
         t0 + Duration::from_millis(10),
     );
     observe_with(
         &mut buf,
         &dir,
+        VERSION,
         &Event::State(HostState::Down {
             generation: 1,
             reason: "asked to restart".into(),

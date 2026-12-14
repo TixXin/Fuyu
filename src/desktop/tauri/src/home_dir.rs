@@ -1,7 +1,7 @@
 pub(crate) mod commands;
 
 pub(crate) mod panic_log {
-    pub(crate) use fuyu_kernel::home_dir::panic_log::{append_capped, now_text, sanitize_single_line};
+    pub(crate) use fuyu_kernel::home_dir::panic_log::{append_capped, now_text};
 
     pub(crate) fn install() {
         fuyu_kernel::home_dir::panic_log::install(env!("CARGO_PKG_VERSION"));
