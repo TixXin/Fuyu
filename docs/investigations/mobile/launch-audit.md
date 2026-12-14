@@ -4,9 +4,9 @@
 
 ## 结论
 
-**现在还不能上线。**P0 都修了；还有 7 条 P1、17 条 P2 没修（不含后来被新编号接手的 L-08、L-42）。换网络、稳定性、iPad、真机这几项还没有任何证据。
+**现在还不能上线。**P0 都修了；还有 6 条 P1、15 条 P2 没复核通过（不含后来被新编号接手的 L-08、L-42）。其中 L-60 到 L-74 已合入（`695b0d364`），等复核。换网络、稳定性、iPad、真机这几项还没有任何证据。
 
-八批复核做完，修好的条目后面有标记。**现在最要紧的是 L-75（会话页往上翻会跳过一大段）、L-65（有待批时发消息看不见，审核员路线会撞上）和 L-66（拒绝附话被键盘盖住）**，其次 L-60。L-46 的隐私政策页送审前要补上；送审演示另要改掉 L-67 那串编号填充。
+八批复核做完，修好的条目后面有标记。L-75、L-77 由本单直接修了（`9765ca219`），安卓上还没验。L-46 的隐私政策页送审前要补上；送审演示另要改掉 L-67 那串编号填充。
 
 最初最该先修的五条：
 
@@ -191,7 +191,7 @@
 
 **L-66 · P1 · 审批页「拒绝并附一句话」 · 归 .10**软键盘一弹出来，输入框和「取消」「发送」整个被盖住，也滚不上来，只能盲打。连电脑时一样（页面没做键盘避让）。改 `app/(tabs)/approvals.tsx`。截图 `review3-approvals-note-keyboard`。
 
-**L-75 · P1 · 会话页往上翻 · 归 .10（甲组）**
+**L-75 · P1 · 会话页往上翻 · 归 .10（甲组）**〔已修 `9765ca219`，iOS 模拟器验过，安卓和真机没验：去掉了那个属性，改成只补头部和待批托盘的高度变化〕
 - 复现：`s-need` 停在底部，`ctl stream s-need done` 推完整条（或来一张审批卡），然后手指往回翻一小段。
 - 现在：画面一下跳过整段新内容。停住再抬手只拖约 100 点，偏移量从 0 到 1641，越过了整整一条回复；来的是审批卡和改动卡时跳约 500 点。进会话后第一次翻正常，之后只要中间来过新内容就跳。
 - 原因：贴底时把 `maintainVisibleContentPosition` 关掉，往上翻时再打开（`c7a1ae19c` 起）。原生端开关关着时不记基准（`RCTScrollViewComponentView.mm` 的 `_prepareForMaintainVisibleScrollPosition`），重新打开的那次提交拿上一次留下的旧基准补偏移。
@@ -287,9 +287,9 @@
 
 **L-74 · P2 · 演示模式文案 · 归演示模式**英文写 `1 sensitive items not synced`（单数错）；右上扫码图标弹的「演示里不能用」两个按钮是「完成」「退出」，「完成」读着怪，用「知道了」。改 `src/i18n/`。
 
-**L-76 · P2 · 会话页往上翻时来审批 · 归 .10（甲组）**画面不动是对的，可提示只有头部水母变黄和「↓」上的蓝点，和来了一条新回复一模一样，看不出有东西等着批。「↓」按钮写「1 个待批」，点了到卡片。改 `src/ui/session/JumpToLatest.tsx`、`app/session.tsx`。截图 `review3-frozen-approval`。
+**L-76 · P2 · 会话页往上翻时来审批 · 归 .10（甲组）**〔已由 `695b0d364` 的待批托盘解决：列表下方常驻一条「N 个待批」，往上翻时也看得见，「↓」不再重复写〕画面不动是对的，可提示只有头部水母变黄和「↓」上的蓝点，和来了一条新回复一模一样，看不出有东西等着批。「↓」按钮写「1 个待批」，点了到卡片。改 `src/ui/session/JumpToLatest.tsx`、`app/session.tsx`。截图 `review3-frozen-approval`。
 
-**L-77 · P2 · 会话页读不出消息时 · 归 .10（甲组）**会话有待批、消息又读失败时，整页只有出错卡，审批卡一起不见了（点推送进来正好落在这）。审批页里还能批。出错卡下面照样放待批卡。改 `app/session.tsx`、`src/ui/session/sessionControl.ts`。
+**L-77 · P2 · 会话页读不出消息时 · 归 .10（甲组）**〔已修 `9765ca219`：读消息失败时出错卡下面照样有待批托盘〕会话有待批、消息又读失败时，整页只有出错卡，审批卡一起不见了（点推送进来正好落在这）。审批页里还能批。出错卡下面照样放待批卡。改 `app/session.tsx`、`src/ui/session/sessionControl.ts`。
 
 ## 修复复核（`b385cd89c`，14:00 左右）
 
@@ -366,13 +366,24 @@
 - 最大字号下会话页的输入框提示、运行选项胶囊、出错卡、审批按钮断词没记，归 `.11` 正在改的那一批（`547405ce5` 在这轮快照之后）。
 - 没测：安卓、真机手指、老版电脑那句的英文界面。
 
+## L-75、L-77 的修复和验证（`9765ca219`）
+
+iPhone 17（iOS 27），和 `695b0d364` 的待批托盘合在一起验。
+
+- 往上翻的那一下：推完一条完整回复后第一次拖动走 305 点，和接着的第二次一样（修之前是 0 直接到 1641）。
+- 往上翻着：推流、追加回复、审批卡到达和处理掉、托盘收起和展开，上面的内容都不动。离底部比托盘还近时收起托盘会直接落到底，这是没有更多内容可垫。
+- 贴底：跟随新回复和审批卡，「批准」看得见；带着待批发消息，发出去的话和回复都看得见。点「↓」和手滑回底部都解冻、内容完整。
+- 加载更早：位置不变，更早的内容接在上面。
+- L-77：只让 `transcript.tail` 失败（`ctl fail transcript.tail FAILED` 再 `drop`），出错卡下面有待批托盘。用 `errors` 场景测不出来，它把 `approvals.list` 也弄坏了；第八批记 L-77 时用的就是这个场景，结论靠代码成立。
+- 安卓没验：winrel 的 SSH 连上就被重置。真机没验。
+
 ## 怎么分给 .10、.6、.11
 
 E113.19.10 走查期间已经开工（`cadcad703`）；统筹另外并给它两条（批完一条后下一条原地顶上的连点误批、零宽和双向控制符藏命令），这里不重复列。.10 的条目按文件分三组，组与组不碰同一个文件：
 
 | 组 | 条目 | 独占文件 |
 |---|---|---|
-| 甲 会话页 | L-75、L-65、L-63、L-76、L-77（L-17 L-18 L-19 L-21 L-38 L-41 L-43 到 L-45 L-56 到 L-59 已修） | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts,useTranscript.ts,ToolCard.tsx,toolLabel.ts}`、`src/core/transcriptSync.ts`、`src/i18n/session{Zh,En}.ts` |
+| 甲 会话页 | L-65、L-63（L-75 到 L-77 已处理；L-17 L-18 L-19 L-21 L-38 L-41 L-43 到 L-45 L-56 到 L-59 已修） | `app/session.tsx`、`src/ui/session/{Composer.tsx,primaryAction.ts,useTranscript.ts,ToolCard.tsx,toolLabel.ts}`、`src/core/transcriptSync.ts`、`src/i18n/session{Zh,En}.ts` |
 | 乙 首页和电脑页 | 都修完了（L-12 L-14 L-20 L-22 L-30 L-39 L-47 到 L-50、L-26 首页部分） | `src/ui/home/{EmptyHome,PairedHome,SessionRow,SessionList,ComputerSections,PairStepsSheet}.tsx`、`sessionMeta.ts`、`src/ui/computer/{Tile,TimersTile}.tsx` |
 | 丙 配对、设置和其余页 | L-64（L-04 L-16 L-27 L-31 L-32 L-33 L-37 L-51 到 L-54、L-26 其余部分已修） | `app/{scan,self-host,_layout}.tsx`、`src/ui/settings/{confirmUnpair.ts,LicensesModal.tsx}`、`scripts/mobile/gen-licenses.mjs` |
 
