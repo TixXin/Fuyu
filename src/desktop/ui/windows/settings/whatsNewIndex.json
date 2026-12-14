@@ -3,7 +3,7 @@
   "entries": [
     {
       "page": "general",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "桌面上显示什么",
         "title": "灵动岛"
@@ -15,7 +15,7 @@
     },
     {
       "page": "general",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "桌面上显示什么",
         "title": "桌面组件"
@@ -27,7 +27,7 @@
     },
     {
       "page": "general",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "桌面上显示什么",
         "title": "侧边翼"
@@ -147,7 +147,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "收起条手势",
         "title": "双击收起条"
@@ -159,7 +159,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "收起条手势",
         "title": "中键点击收起条"
@@ -171,7 +171,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "收起条手势",
         "title": "滚轮向上"
@@ -183,7 +183,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "收起条手势",
         "title": "滚轮向下"
@@ -267,7 +267,7 @@
     },
     {
       "page": "noticeCenter",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "",
         "title": "暂停提醒"
@@ -411,7 +411,7 @@
     },
     {
       "page": "todos",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "岛上显示与排序",
         "title": "默认展开子任务"
@@ -687,7 +687,7 @@
     },
     {
       "page": "pluginsV3",
-      "since": "next",
+      "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "系统右键与打开方式",
         "title": "让插件处理系统里的文件"
