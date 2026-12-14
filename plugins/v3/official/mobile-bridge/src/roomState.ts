@@ -4,6 +4,7 @@ import type { DeviceBook, SecretStore } from "./store.ts";
 export const SECRET_ROOMS = "relayRooms";
 export const RETIRING_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_RETIRING_ROOMS = 16;
+const SAVE_RETRY_MS = [0, 300, 1500];
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 export interface RoomCredential { room: string; secret?: string }
@@ -12,7 +13,7 @@ export interface RelayRoomState { active: RoomCredential; retiring: RetiringRoom
 export interface RoomController {
   active(): RoomCredential;
   retiring(): RetiringRoom[];
-  rotate(remainingDeviceIds: string[], minSeq?: number): Promise<RoomCredential>;
+  rotate(remainingDeviceIds: string[], minSeq?: number | (() => number)): Promise<RoomCredential>;
   confirm(sessions: GatewaySession[]): boolean;
   pruneExpired(): boolean;
 }
@@ -33,14 +34,45 @@ export async function newProvedRoom(): Promise<Required<RoomCredential>> {
   return { room: await deriveRoomId(secret), secret };
 }
 
+function serialize(state: RelayRoomState): string {
+  return JSON.stringify({
+    active: state.active,
+    retiring: state.retiring.map(({ room, secret, expiresAt, pendingDeviceIds }) => ({ room, ...(secret ? { secret } : {}), expiresAt, pendingDeviceIds })),
+  });
+}
+
+function afterRotation(state: RelayRoomState, active: RoomCredential, remaining: string[], ts: number, minSeq: number | undefined, greetedMeanwhile: boolean): RelayRoomState {
+  if (remaining.length === 0) return { active, retiring: [] };
+  const previous = state.active;
+  const carried = state.retiring
+    .filter((entry) => entry.expiresAt > ts && entry.room !== previous.room && entry.room !== active.room)
+    .map((entry) => ({
+      ...entry,
+      pendingDeviceIds: entry.pendingDeviceIds.filter((id) => remaining.includes(id)),
+      ...(greetedMeanwhile && minSeq !== undefined ? { minSeq } : {}),
+    }))
+    .filter((entry) => entry.pendingDeviceIds.length > 0);
+  const knowPrevious = greetedMeanwhile ? remaining : remaining.filter((id) => !carried.some((entry) => entry.pendingDeviceIds.includes(id)));
+  const head: RetiringRoom = {
+    room: previous.room,
+    ...(previous.secret ? { secret: previous.secret } : {}),
+    expiresAt: ts + RETIRING_ROOM_TTL_MS,
+    pendingDeviceIds: knowPrevious,
+    ...(minSeq !== undefined ? { minSeq } : {}),
+  };
+  return { active, retiring: (knowPrevious.length > 0 ? [head, ...carried] : carried).slice(0, MAX_RETIRING_ROOMS) };
+}
+
 export async function ensureRoomController(options: {
   secrets: SecretStore;
   book: DeviceBook;
   saveBook(): void;
   now?: () => number;
+  wait: (ms: number) => Promise<unknown>;
+  warn?: (message: string) => void;
 }): Promise<RoomController> {
   const now = options.now ?? (() => Date.now());
-  const { secrets, book, saveBook } = options;
+  const { secrets, book, saveBook, wait } = options;
   let dirty = false;
   let parsed: Partial<RelayRoomState> | null = null;
   const stored = (await secrets.get({ name: SECRET_ROOMS })).value;
@@ -54,6 +86,7 @@ export async function ensureRoomController(options: {
   }
   let active = await validProvedCredential(parsed?.active);
   const rawRetiring: unknown[] = Array.isArray(parsed?.retiring) ? [...parsed.retiring] : [];
+  const created = !active;
   if (!active) {
     active = await newProvedRoom();
     dirty = true;
@@ -102,29 +135,49 @@ export async function ensureRoomController(options: {
     dirty = true;
   }
   let state: RelayRoomState = { active, retiring };
+  let savedRoom: string | null = null;
   let writeChain: Promise<void> = Promise.resolve();
-  let rotateChain: Promise<RoomCredential> = Promise.resolve(state.active);
-  const persist = () => {
-    const diskState: RelayRoomState = {
-      active: state.active,
-      retiring: state.retiring.map((entry) => ({
-        room: entry.room,
-        ...(entry.secret ? { secret: entry.secret } : {}),
-        expiresAt: entry.expiresAt,
-        pendingDeviceIds: entry.pendingDeviceIds,
-      })),
-    };
-    const snapshot = JSON.stringify(diskState);
-    writeChain = writeChain.then(() => secrets.set({ name: SECRET_ROOMS, value: snapshot }).then(() => undefined)).catch(() => undefined);
-    if (book.room !== state.active.room) {
-      book.room = state.active.room;
-      saveBook();
+  const write = (next: RelayRoomState): Promise<void> => {
+    const done = writeChain.then(async () => {
+      await secrets.set({ name: SECRET_ROOMS, value: serialize(next) });
+      savedRoom = next.active.room;
+    });
+    writeChain = done.catch(() => undefined);
+    return done;
+  };
+  const persist = () => void write(state).catch(() => undefined);
+  const syncBook = () => {
+    if (book.room === state.active.room) return;
+    book.room = state.active.room;
+    saveBook();
+  };
+  const writeWithRetry = async (build: () => RelayRoomState): Promise<RelayRoomState> => {
+    for (let attempt = 0; ; attempt += 1) {
+      const next = build();
+      try {
+        await write(next);
+        return next;
+      } catch (error) {
+        const delay = SAVE_RETRY_MS[attempt];
+        if (delay === undefined) throw error;
+        await wait(delay);
+      }
     }
   };
-  if (dirty || !stored || book.room !== state.active.room) {
+  if (created) {
+    try {
+      await writeWithRetry(() => state);
+    } catch (error) {
+      if (!ID_PATTERN.test(book.room) || isProvedRoomId(book.room)) throw error;
+      state = { active: { room: book.room }, retiring: retiring.filter((entry) => entry.room !== book.room) };
+      options.warn?.(`relay room not upgraded, could not save it (${(error as Error)?.message ?? String(error)})`);
+    }
+  } else if (dirty) {
     persist();
     await writeChain;
   }
+  syncBook();
+  let rotateChain: Promise<RoomCredential> = Promise.resolve(state.active);
   const pruneExpired = (): boolean => {
     const ts = now();
     const filtered = state.retiring.filter((entry) => entry.expiresAt > ts && entry.pendingDeviceIds.length > 0);
@@ -163,34 +216,36 @@ export async function ensureRoomController(options: {
       return changed;
     },
     rotate(remainingDeviceIds, minSeq) {
-      rotateChain = rotateChain.then(async () => {
-        const prevActive = state.active;
+      const seqNow = () => (typeof minSeq === "function" ? minSeq() : minSeq);
+      const seqAtStart = seqNow();
+      const remaining = [...new Set(remainingDeviceIds)];
+      const run = rotateChain.then(async () => {
         const nextActive = await newProvedRoom();
-        const remainingSet = new Set(remainingDeviceIds);
-        const remaining = [...remainingSet];
-        if (remaining.length === 0) {
-          state = { active: nextActive, retiring: [] };
-        } else {
-          const ts = now();
-          const carried = state.retiring
-            .filter((entry) => entry.expiresAt > ts && entry.room !== prevActive.room && entry.room !== nextActive.room)
-            .map((entry) => ({ ...entry, pendingDeviceIds: entry.pendingDeviceIds.filter((id) => remainingSet.has(id)) }))
-            .filter((entry) => entry.pendingDeviceIds.length > 0);
-          const knowPrevious = remaining.filter((id) => !carried.some((entry) => entry.pendingDeviceIds.includes(id)));
-          const head: RetiringRoom = {
-            room: prevActive.room,
-            ...(prevActive.secret ? { secret: prevActive.secret } : {}),
-            expiresAt: ts + RETIRING_ROOM_TTL_MS,
-            pendingDeviceIds: knowPrevious,
-            ...(minSeq !== undefined ? { minSeq } : {}),
-          };
-          state = { active: nextActive, retiring: (knowPrevious.length > 0 ? [head, ...carried] : carried).slice(0, MAX_RETIRING_ROOMS) };
+        for (;;) {
+          let base = state;
+          let seq = seqAtStart;
+          try {
+            const next = await writeWithRetry(() => {
+              base = state;
+              seq = seqNow();
+              return afterRotation(base, nextActive, remaining, now(), seq, seq !== seqAtStart);
+            });
+            if (state !== base || seqNow() !== seq) continue;
+            state = next;
+          } catch (error) {
+            await writeChain;
+            if (savedRoom !== nextActive.room) {
+              options.warn?.(`relay room not changed, could not save the new one (${(error as Error)?.message ?? String(error)})`);
+              return state.active;
+            }
+            state = afterRotation(state, nextActive, remaining, now(), seqNow(), seqNow() !== seqAtStart);
+          }
+          syncBook();
+          return state.active;
         }
-        persist();
-        await writeChain;
-        return state.active;
       });
-      return rotateChain;
+      rotateChain = run.catch(() => state.active);
+      return run;
     },
   };
 }

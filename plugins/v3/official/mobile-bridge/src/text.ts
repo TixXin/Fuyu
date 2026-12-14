@@ -1,5 +1,5 @@
 import type { Locale } from "./locale.ts";
-import type { LinkKind } from "./model.ts";
+import type { LinkKind, RelayView } from "./model.ts";
 
 export interface Copy {
   bridgeTitle: string;
@@ -24,6 +24,7 @@ export interface Copy {
   accessCodeSave: string;
   accessCodeClear: string;
   relayState: Record<string, string>;
+  relayClock: string;
   addresses: string;
   noAddresses: string;
   pairTitle: string;
@@ -94,6 +95,7 @@ const ZH: Copy = {
   accessCodeSave: "保存",
   accessCodeClear: "清除",
   relayState: { connecting: "正在连接中继…", online: "中继已连上", offline: "中继断开，正在重连", error: "中继拒绝连接", stopped: "中继已停止" },
+  relayClock: "电脑时间不准：和中继服务器差了 5 分钟以上，所以连不上。请在系统设置里打开自动校准时间。",
   addresses: "手机会按顺序尝试",
   noAddresses: "暂时没找到局域网地址",
   pairTitle: "配对手机",
@@ -164,6 +166,7 @@ const EN: Copy = {
   accessCodeSave: "Save",
   accessCodeClear: "Clear",
   relayState: { connecting: "Connecting to the relay…", online: "Relay connected", offline: "Relay lost, reconnecting", error: "The relay refused the connection", stopped: "Relay stopped" },
+  relayClock: "This computer's clock is more than 5 minutes off from the relay, so it was refused. Turn on automatic time in system settings.",
   addresses: "The phone tries, in order",
   noAddresses: "No LAN address found yet",
   pairTitle: "Pair a phone",
@@ -206,3 +209,13 @@ const EN: Copy = {
 };
 
 export const TEXT: Record<Locale, Copy> = { "zh-CN": ZH, en: EN };
+
+const clockRefused = (relay: RelayView) => relay.error === "ROOM_PROOF_CLOCK" && relay.state !== "online" && relay.state !== "stopped";
+
+export function relayNeedsAttention(relay: RelayView): boolean {
+  return relay.state === "error" || clockRefused(relay);
+}
+
+export function relayLine(copy: Copy, relay: RelayView): string {
+  return clockRefused(relay) ? copy.relayClock : copy.relayState[relay.state];
+}

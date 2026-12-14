@@ -4,7 +4,7 @@ import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { hostedAvailable } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
 import { DEFAULT_CONFIG, METHODS, TOPICS, type BridgeConfig, type BridgeState, type DeviceView } from "./model.ts";
 import { encodeQr, qrPath } from "./qr.ts";
-import { TEXT, type Copy } from "./text.ts";
+import { relayLine, relayNeedsAttention, TEXT, type Copy } from "./text.ts";
 import "./styles.css";
 
 const INITIAL: BridgeState = {
@@ -272,7 +272,7 @@ export default function apply(ctx: Context) {
           {config.relayMode === "hosted" && hostedAvailable() && (
             <>
               <p className="fuyu-mobile-bridge__hint">{copy.relayHostedHint}</p>
-              {state.relay && <p className={state.relay.state === "error" ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{copy.relayState[state.relay.state]}</p>}
+              {state.relay && <p className={relayNeedsAttention(state.relay) ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{relayLine(copy, state.relay)}</p>}
             </>
           )}
           {config.relayMode === "custom" && (
@@ -293,7 +293,7 @@ export default function apply(ctx: Context) {
                   )}
                 </div>
               </div>
-              {state.relay && <p className={state.relay.state === "error" ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{copy.relayState[state.relay.state]}</p>}
+              {state.relay && <p className={relayNeedsAttention(state.relay) ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{relayLine(copy, state.relay)}</p>}
             </>
           )}
         </Group>

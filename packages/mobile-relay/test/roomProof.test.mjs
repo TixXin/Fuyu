@@ -135,7 +135,7 @@ test('S-06.2: stateless r2- room ownership proof, anti-replay, official requirem
       roomProof: staleProof,
     });
     clients.push(stale);
-    assert.equal(stale.first.body.code, 'ROOM_PROOF_INVALID');
+    assert.equal(stale.first.body.code, 'ROOM_PROOF_CLOCK');
 
     const squatterMobile = await sendJoin(officialPort, {
       roomId: roomA,

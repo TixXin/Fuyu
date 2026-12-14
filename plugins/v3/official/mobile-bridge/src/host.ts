@@ -108,6 +108,8 @@ export function apply(ctx: Context) {
       secrets,
       book,
       saveBook: () => writeBook(ctx.dataDir, book),
+      wait: (ms) => ctx.sleep(ms),
+      warn: (message) => console.warn(`[mobile-bridge] ${message}`),
     });
 
   const clearPairing = () => {

@@ -95,8 +95,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     fetchImpl: options.fetchImpl,
   });
 
-  const rotateAfterUnpair = async (minSeq: number) => {
-    await options.rooms.rotate(gateway.listDevices().map((device) => device.id), minSeq);
+  const rotateAfterUnpair = async () => {
+    await options.rooms.rotate(gateway.listDevices().map((device) => device.id), () => gateway.sessionSeq);
     relayPool?.sync();
   };
 
@@ -109,7 +109,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     handlers: createHandlers(services, fanout, config, options.desktopName, {
       ...hub.handlers(),
       ...pushHandlers(notifier),
-      ...unpairHandlers(notifier, () => rotateAfterUnpair(gateway.sessionSeq)),
+      ...unpairHandlers(notifier, rotateAfterUnpair),
     }),
     welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
@@ -207,9 +207,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     },
     async revoke(deviceId) {
       void notifier.forget(gateway.listDevices().find((device) => device.id === deviceId));
-      const minSeq = gateway.sessionSeq;
       const existed = gateway.revoke(deviceId);
-      if (existed) await rotateAfterUnpair(minSeq);
+      if (existed) await rotateAfterUnpair();
       return existed;
     },
     discovering: () => announcer !== null,

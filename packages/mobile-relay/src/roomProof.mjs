@@ -56,10 +56,10 @@ export class RoomProofReplayGuard {
   }
 }
 
-function invalid(message) {
+function invalid(message, code = 'ROOM_PROOF_INVALID') {
   return {
     ok: false,
-    code: 'ROOM_PROOF_INVALID',
+    code,
     closeCode: CLOSE_CODE.UNAUTHORIZED,
     message,
   };
@@ -104,7 +104,7 @@ export function verifyRoomProof({ roomId, deviceId, proof, replayGuard, now = Da
   }
 
   if (Math.abs(now - proof.ts) > ROOM_PROOF_MAX_SKEW_MS) {
-    return invalid('room proof timestamp outside allowed skew');
+    return invalid('desktop clock differs from the relay clock by more than 5 minutes', 'ROOM_PROOF_CLOCK');
   }
 
   const sigBuf = Buffer.from(proof.sig, 'base64url');
