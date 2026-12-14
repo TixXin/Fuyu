@@ -187,3 +187,31 @@ test("a phone that leaves at the instant the computer records it is taken off th
   assert.deepEqual(gateway.listDevices(), []);
   assert.deepEqual(link.sent, []);
 });
+
+test("a phone that drops before the computer gets to ask never raises the question", async () => {
+  for (const turns of [0, 1, 2, 3, 5, 8, 12, 20]) {
+    const open = [];
+    const identity = await createIdentity();
+    const gateway = new DesktopGateway({
+      identity,
+      desktop: { id: "desk-req-0002", name: "Mac" },
+      handlers: {},
+      onPairRequest: (request) => {
+        const entry = { open: true };
+        open.push(entry);
+        request.signal.addEventListener("abort", () => (entry.open = false));
+        return new Promise(() => {});
+      },
+    });
+    const { envelope } = await createHello({ identity: await createIdentity(), deviceId: "phone-drops-1", deviceName: "iPhone", desktop: { id: "desk-req-0002", publicKey: identity.publicKey }, request: true });
+    const link = { id: `lan-${turns}`, kind: "lan", shared: false, send() {}, close() {} };
+    const wire = gateway.attach(link);
+    void wire.receive({ ...envelope, from: "phone-drops-1" });
+    for (let turn = 0; turn < turns; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    wire.detach();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.deepEqual(open.filter((entry) => entry.open), [], `nothing may stay open when the link drops after ${turns} turns`);
+    assert.equal(gateway.pairRequest, null);
+    assert.deepEqual(gateway.listDevices(), []);
+  }
+});

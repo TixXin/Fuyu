@@ -67,14 +67,16 @@ function assertStillOnlyFirst(phone) {
 
 test("cancelling a second computer while it waits for the answer leaves only the first computer", async (t) => {
   const { phone } = await phoneWithFirst(t);
+  let asked = false;
   let aborted = false;
   const second = await desk(t, "desk-cancel-second", "Second", (request) => {
+    asked = true;
     request.signal.addEventListener("abort", () => (aborted = true));
     return new Promise(() => {});
   });
   const pairing = phone.pairFound(second.found);
-  await waitFor(() => phone.snapshot().checkCode);
-  await sleep(100);
+  await waitFor(() => asked);
+  assert.ok(phone.snapshot().checkCode);
   phone.cancelPairing();
   assert.equal(await pairing, false);
   await waitFor(() => aborted);
