@@ -134,6 +134,7 @@ export type SettingsPluginHostText = {
     allowAndDenyTitle: string;
     allowAndDenyDesc: string;
     allowSessionAndDenyTitle: string;
+    revokeUnsaved: string;
     allowSessionAndDenyDesc: string;
     confirm: string;
     cancel: string;
@@ -364,7 +365,8 @@ export const zhCN: SettingsPluginHostText = {
     allowAndDenyTitle: "允许和拒绝",
     allowAndDenyDesc: "它能替你单次允许或拒绝 Agent 的请求。",
     allowSessionAndDenyTitle: "允许、本会话允许和拒绝",
-    allowSessionAndDenyDesc: "手机上能一次放行整个会话里的同类操作（仅限支持该能力的代理与窄范围规则，会话结束后自动失效）。",
+    revokeUnsaved: "已经收回，但没能保存，重启浮屿后可能恢复。请检查磁盘空间和权限后再收回一次。",
+    allowSessionAndDenyDesc: "手机上能让 Claude Code 和 Qoder CLI 在整个会话里不再问同一件事。只限少数范围明确的命令、项目文件和只读工具，会话结束后失效。",
     confirm: "确认允许",
     cancel: "取消",
   },
@@ -627,7 +629,8 @@ export const en: SettingsPluginHostText = {
     allowAndDenyTitle: "Allow and deny",
     allowAndDenyDesc: "Lets this plugin approve or deny agent tool and command requests one at a time (up to 5 per 10 seconds).",
     allowSessionAndDenyTitle: "Allow, allow for session and deny",
-    allowSessionAndDenyDesc: "Lets your phone approve matching actions for the whole session at once (scoped rules on supported agents only; expires when the session ends).",
+    revokeUnsaved: "Taken back, but it could not be saved and may return after Fuyu restarts. Check disk space and permissions, then take it back again.",
+    allowSessionAndDenyDesc: "Lets your phone stop Claude Code and Qoder CLI asking about the same thing for the rest of the session. Limited to a short list of commands, project files and read-only tools; ends with the session.",
     confirm: "Allow",
     cancel: "Cancel",
   },

@@ -286,6 +286,7 @@ export type SettingsAgentText = {
     denyOnly: string;
     allowAndDeny: string;
     allowSessionAndDeny: string;
+    revokeUnsaved: string;
     revoke: string;
   };
   filters: {
@@ -689,6 +690,7 @@ export const zhCN: SettingsAgentText = {
     denyOnly: "只允许拒绝",
     allowAndDeny: "允许和拒绝",
     allowSessionAndDeny: "允许、本会话允许和拒绝",
+    revokeUnsaved: "已经收回，但没能保存，重启浮屿后可能恢复。请检查磁盘空间和权限后再收回一次。",
     revoke: "撤销",
   },
   filters: {
@@ -1092,6 +1094,7 @@ export const en: SettingsAgentText = {
     denyOnly: "Deny only",
     allowAndDeny: "Allow and deny",
     allowSessionAndDeny: "Allow, allow for session and deny",
+    revokeUnsaved: "Taken back, but it could not be saved and may return after Fuyu restarts. Check disk space and permissions, then take it back again.",
     revoke: "Revoke",
   },
   filters: {

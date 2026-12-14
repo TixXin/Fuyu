@@ -265,3 +265,34 @@ fn reading_legacy_grants_file_preserves_two_tiers_never_auto_upgrades_and_drops_
 
     let _ = fs::remove_dir_all(path.parent().unwrap());
 }
+
+#[test]
+fn a_failed_write_never_raises_a_level_and_never_keeps_a_revoked_one() {
+    let path = temp_grants_path();
+    let block = || {
+        fs::remove_file(&path).unwrap();
+        fs::create_dir_all(path.join("block")).unwrap();
+    };
+    let mut store = GrantStore::load(path.clone());
+    store.set("a", Some(ApprovalGrantLevel::DenyOnly), 1).unwrap();
+    block();
+    assert!(store.set("a", Some(ApprovalGrantLevel::AllowSessionAndDeny), 2).is_err());
+    assert_eq!(store.level_of("a"), Some(ApprovalGrantLevel::DenyOnly));
+    assert!(store.set("new", Some(ApprovalGrantLevel::DenyOnly), 2).is_err());
+    assert_eq!(store.level_of("new"), None);
+
+    fs::remove_dir_all(&path).unwrap();
+    store.set("a", Some(ApprovalGrantLevel::AllowSessionAndDeny), 3).unwrap();
+    block();
+    assert!(store.set("a", Some(ApprovalGrantLevel::DenyOnly), 4).is_err());
+    assert_eq!(store.level_of("a"), Some(ApprovalGrantLevel::DenyOnly));
+    assert!(store.set("a", None, 5).is_err());
+    assert_eq!(store.level_of("a"), None);
+
+    fs::remove_dir_all(&path).unwrap();
+    store.set("a", Some(ApprovalGrantLevel::AllowAndDeny), 6).unwrap();
+    block();
+    assert!(store.clear("a").is_err());
+    assert_eq!(store.level_of("a"), None);
+    let _ = fs::remove_dir_all(path.parent().unwrap());
+}

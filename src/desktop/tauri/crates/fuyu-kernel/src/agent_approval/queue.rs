@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use super::{
     decision::{Activity, Agent, Answers, Decision, HookInput, Kind, Settled},
-    session_allow::{extract_session_allow, SessionAllow},
+    session_allow::{extract_session_allow, Asked, SessionAllow},
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -142,13 +142,13 @@ impl Queue {
         submitted_by: Option<SubmittedBy>,
     ) -> (ApprovalRequest, bool) {
         self.last_id += 1;
-        let session_allow = extract_session_allow(
+        let session_allow = extract_session_allow(&Asked {
             agent,
             kind,
-            &input.tool_name,
-            input.permission_suggestions.as_ref(),
-        )
-        .map(|resolved| resolved.meta);
+            tool_name: &input.tool_name,
+            cwd: input.cwd.as_deref(),
+            suggestions: input.permission_suggestions.as_ref(),
+        });
         let request = ApprovalRequest {
             id: self.last_id,
             agent,
@@ -220,6 +220,7 @@ impl Queue {
             .entries
             .iter_mut()
             .find(|entry| entry.request.id == id)
+            .filter(|entry| !entry.elsewhere)
             .ok_or(DecideError::NotFound)?;
         if !shown.contains(&id) {
             return Err(DecideError::Queued);

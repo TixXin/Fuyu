@@ -22,6 +22,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
   const [choice, setChoice] = useState<ApprovalGrantLevel>("deny-only");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
 
   const permissions = plugin.permissions ?? [];
   const declaresRead = permissions.includes("approvals:read");
@@ -47,7 +48,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
     };
   }, [plugin.id]);
 
-  if (!declaresRead && !declaresDecide && !grant) return null;
+  if (!declaresRead && !declaresDecide && !grant && !unsaved) return null;
 
   const statusText = grant
     ? grant.level === "allow-session-and-deny"
@@ -73,9 +74,13 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
     void setPluginApprovalGrant(plugin.id, level)
       .then((updated) => {
         setGrant(updated ?? null);
+        setUnsaved(false);
         setOpen(false);
       })
-      .catch((failure: unknown) => setError(errorText(failure)))
+      .catch((failure: unknown) => {
+        setError(level === null ? copy.revokeUnsaved : errorText(failure));
+        if (level === null) setUnsaved(true);
+      })
       .finally(() => setBusy(false));
   };
 
@@ -90,7 +95,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
 
       {declaresRead && !declaresDecide && !grant ? <p className="plugin-callout">{copy.readOnly}</p> : null}
 
-      {declaresDecide || grant ? (
+      {declaresDecide || grant || unsaved ? (
         <div className="plugin-panel__schema-list">
           <div className="plugin-panel__schema-row">
             <div className="plugin-panel__schema-copy">
@@ -109,7 +114,7 @@ export function PluginApprovalGrantGroup({ plugin, title }: { plugin: PluginStat
                   {grant ? copy.change : copy.grant}
                 </button>
               ) : null}
-              {grant ? (
+              {grant || unsaved ? (
                 <button
                   className="plugin-btn plugin-btn--sm plugin-btn--danger"
                   type="button"

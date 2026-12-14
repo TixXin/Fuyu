@@ -15,6 +15,7 @@ use super::{
     decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
     queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue, SubmittedBy},
+    session_allow::session_allow_response,
 };
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -317,7 +318,9 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     Ok(Some(match kind {
         Kind::Permission => {
             let message = outcome.as_ref().and_then(|outcome| outcome.message.as_deref());
-            if plan {
+            if decision == Some(Decision::AllowSession) {
+                session_allow_response(request.session_allow.as_ref())
+            } else if plan {
                 plan_response(decision, message, &tool_input)
             } else {
                 permission_response(agent, decision, message, suggestions.as_ref())

@@ -12,8 +12,12 @@ mod http;
 pub mod lane_file;
 pub mod opencode;
 pub mod queue;
+mod rule_text;
 pub mod server;
 pub mod session_allow;
+mod session_commands;
+mod session_paths;
+mod session_tools;
 pub mod submit;
 #[cfg(test)]
 mod tests;
@@ -377,11 +381,11 @@ pub fn set_plugin_grant(
     grants::authorize_grant_window(window_label, level.is_some())?;
     let svc = service()?;
     let mut store = svc.grants.lock().unwrap_or_else(PoisonError::into_inner);
-    let updated = store.set(plugin_id, level, grants::unix_millis())?;
+    let updated = store.set(plugin_id, level, grants::unix_millis());
     let all = store.list();
     drop(store);
     (svc.emit_grants)(all);
-    Ok(updated)
+    updated
 }
 
 pub fn list_plugin_audit(window_label: &str) -> Result<Vec<PluginApprovalAuditEntry>, String> {

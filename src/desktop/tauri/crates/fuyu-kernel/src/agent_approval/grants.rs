@@ -16,7 +16,7 @@ pub(crate) const RATE_LIMIT_WINDOW_MS: i64 = 10_000;
 pub(crate) const AUDIT_LIMIT: usize = 50;
 const GRANTS_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ApprovalGrantLevel {
     DenyOnly,
@@ -137,26 +137,24 @@ impl GrantStore {
         if !valid_plugin_id(trimmed) {
             return Err("Invalid plugin id.".to_string());
         }
-        let next = match level {
-            Some(level) => {
-                let stored = StoredGrant { level, granted_at: now_ms };
-                self.grants.insert(trimmed.to_string(), stored);
-                Some(PluginApprovalGrant { plugin_id: trimmed.to_string(), level, granted_at: now_ms })
-            }
-            None => {
-                self.grants.remove(trimmed);
-                None
-            }
+        let mut next = self.grants.clone();
+        match level {
+            Some(level) => next.insert(trimmed.to_string(), StoredGrant { level, granted_at: now_ms }),
+            None => next.remove(trimmed),
         };
-        self.save()?;
-        Ok(next)
+        let saved = self.save(&next);
+        if saved.is_ok() || level.is_none_or(|level| self.level_of(trimmed).is_some_and(|held| level < held)) {
+            self.grants = next;
+        }
+        saved?;
+        Ok(level.map(|level| PluginApprovalGrant { plugin_id: trimmed.to_string(), level, granted_at: now_ms }))
     }
 
     pub(crate) fn clear(&mut self, plugin_id: &str) -> Result<bool, String> {
-        if self.grants.remove(plugin_id.trim()).is_none() {
+        if self.level_of(plugin_id.trim()).is_none() {
             return Ok(false);
         }
-        self.save()?;
+        self.set(plugin_id, None, 0)?;
         Ok(true)
     }
 
@@ -211,11 +209,11 @@ impl GrantStore {
         self.audit.iter().cloned().collect()
     }
 
-    fn save(&self) -> Result<(), String> {
+    fn save(&self, grants: &BTreeMap<String, StoredGrant>) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("Could not create grants directory: {error}"))?;
         }
-        let file = StoredFile { version: GRANTS_VERSION, grants: self.grants.clone() };
+        let file = StoredFile { version: GRANTS_VERSION, grants: grants.clone() };
         let body = serde_json::to_vec_pretty(&file).map_err(|error| format!("Could not encode approval grants: {error}"))?;
         fuyu_base::fs_write::replace_file(&self.path, &body).map_err(|error| format!("Could not write approval grants: {error}"))
     }

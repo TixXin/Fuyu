@@ -86,6 +86,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         allow: sessionAllow,
         lang,
         sessionTitle: sessionTitle?.trim() || fallbackSession || t("sessionsUntitled"),
+        remoteHost: item.remoteHost,
         computerName: computerLabel?.trim() || computer?.trim() || t("settingsComputer"),
       },
       t,

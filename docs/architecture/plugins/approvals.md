@@ -339,6 +339,14 @@ Antigravity 这类代理只有在自己权限判断之前触发的 `PreToolUse`�
 
 ## 十、按会话放行：`sessionAllow` 与第三档授权（E113.19.5 / issue #2058，2026-12-13）
 
-- **仅限支持原生单会话内存规则的代理与窄范围建议**：`crates/fuyu-kernel/src/agent_approval/session_allow.rs` 仅对 `claudeCode`、`qoder`、`qwen` 的单条窄 `addRules`（命令前缀、精确命令、指定路径、带域名的 `WebFetch`、具体单个非宽泛 MCP 工具）或 `setMode: "acceptEdits"` 生成 `ApprovalItem.sessionAllow`，回包时强制重写 `"destination": "session"`（会话结束自动失效，不写用户设置文件）；任意命令、裸包装器、全盘路径、全局跳过询问模式、多条混合建议及其余 14 家代理一律不生成。
+- **只给 Claude Code 和 Qoder CLI，只放行名单里的范围**：`crates/fuyu-kernel/src/agent_approval/session_allow.rs` 对照 `session_commands.rs`（命令表）、`session_paths.rs`（项目内文件）、`session_tools.rs`（公网域名、只读 MCP 工具）和 `rule_text.rs`（看不见的字符）生成 `ApprovalItem.sessionAllow`，认不出的一律只有单次允许。展示的说明和回给代理的规则是同一次解析的结果，`destination` 固定为 `session`。完整名单和理由见 [mobile-agent-protocol.md](mobile-agent-protocol.md)「只放行名单里的」。
 - **独立第三档授权 `"allow-session-and-deny"`**：`approval-plugin-grants.json` 存量 `"deny-only"` 与 `"allow-and-deny"` 含义不变、升级不自动升档，读到未知档位按未授权处理；仅用户在插件详情授权弹窗显式选定第三档后才允许调用 `decide({ id, decision: "allowSession", sessionAllowId })`。
 - **同一把队列锁原子核验与审计**：`Queue::decide` 在同一把 `Mutex<Queue>` 锁内同时核对 `id` 处于队头未决态且 `session_allow.id == sessionAllowId`，不匹配返回 `scope-mismatch` 且保持原审批继续等待；审计 `PluginApprovalAuditEntry` 记录 `scope`，岛上弹出 4 秒「已允许（本会话）」覆盖回执卡片。详见 [mobile-agent-protocol.md](mobile-agent-protocol.md)「审批选『本会话都允许』」。
+- **写授权文件失败时**：升档先写盘，写不进就保持原档并报错；撤销和降档在内存里立即生效，写不进也报错，界面提示「重启后可能恢复」并留着重试按钮。
+- **终端里已经处理过的请求**不再接受插件或岛上的决定，返回 `not-found`。
+
+已知的限制（没做，记在这里）：
+
+- 审批 `id` 每次启动从 1 开始，`mode:acceptEdits` 在所有会话里是同一个范围标识。手机确认框开着时浮屿恰好重启，确认可能落到同号的另一条请求上；单次允许也一样。要修就让 `id` 从随机值开始，或把会话写进范围标识。
+- 授权文件里认不出的档位按未授权处理，但下次写文件时会丢掉这些条目；`version` 不参与判断。
+- 撤销授权只拦住之后的决定，收不回已经交给代理的会话规则，要结束那个会话才失效。岛上的回执只写「已允许（本会话）」，没写范围。

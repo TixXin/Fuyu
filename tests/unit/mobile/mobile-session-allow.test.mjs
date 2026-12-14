@@ -14,23 +14,23 @@ import {
 const translate = (lang) => (key, values) => fill((lang === "zh" ? zh : en)[key], values);
 
 const SAMPLE_ALLOW = {
-  id: "rule:Bash(npm test:*)",
+  id: "rule:Bash(git add *)",
   kind: "commandPrefix",
   summary: {
-    "zh-CN": "本会话里所有 npm test 开头的命令",
-    en: "Commands starting with npm test in this session",
+    "zh-CN": "本会话里所有 git add 开头的命令",
+    en: "Commands starting with git add in this session",
   },
-  rule: "Bash(npm test:*)",
+  rule: "Bash(git add *)",
 };
 
 test("readSessionAllow accepts well-formed scopes and rejects missing, malformed or control-character payloads", () => {
   assert.deepEqual(readSessionAllow(SAMPLE_ALLOW), SAMPLE_ALLOW);
   assert.deepEqual(
-    readSessionAllow({ id: " mode:acceptEdits ", kind: "acceptEdits", summary: { "zh-CN": "本会话里改文件不再问" } }),
+    readSessionAllow({ id: " mode:acceptEdits ", kind: "acceptEdits", summary: { "zh-CN": "本会话里改文件、删除和移动项目内的文件都不再问" } }),
     {
       id: "mode:acceptEdits",
       kind: "acceptEdits",
-      summary: { "zh-CN": "本会话里改文件不再问", en: "本会话里改文件不再问" },
+      summary: { "zh-CN": "本会话里改文件、删除和移动项目内的文件都不再问", en: "本会话里改文件、删除和移动项目内的文件都不再问" },
     },
   );
   for (const invalid of [
@@ -50,16 +50,16 @@ test("readSessionAllow accepts well-formed scopes and rejects missing, malformed
 
 test("sessionAllowScope and buildSessionAllowConfirm include exact scope, session title and computer name in both languages", () => {
   const allowed = readSessionAllow(SAMPLE_ALLOW);
-  assert.equal(sessionAllowScope(allowed, "zh"), "本会话里所有 npm test 开头的命令");
-  assert.equal(sessionAllowScope(allowed, "en"), "Commands starting with npm test in this session");
+  assert.equal(sessionAllowScope(allowed, "zh"), "本会话里所有 git add 开头的命令");
+  assert.equal(sessionAllowScope(allowed, "en"), "Commands starting with git add in this session");
 
   const zhPrompt = buildSessionAllowConfirm(
     { allow: allowed, lang: "zh", sessionTitle: "修登录超时", computerName: "办公室 MacBook" },
     translate("zh"),
   );
   assert.equal(zhPrompt.title, "本会话都允许？");
-  assert.match(zhPrompt.body, /本会话里所有 npm test 开头的命令/);
-  assert.match(zhPrompt.body, /Bash\(npm test:\*\)/);
+  assert.match(zhPrompt.body, /本会话里所有 git add 开头的命令/);
+  assert.match(zhPrompt.body, /Bash\(git add \*\)/);
   assert.match(zhPrompt.body, /修登录超时/);
   assert.match(zhPrompt.body, /办公室 MacBook/);
   assert.match(zhPrompt.body, /自动失效/);
@@ -69,10 +69,36 @@ test("sessionAllowScope and buildSessionAllowConfirm include exact scope, sessio
     translate("en"),
   );
   assert.equal(enPrompt.title, "Allow for this session?");
-  assert.match(enPrompt.body, /Commands starting with npm test in this session/);
-  assert.match(enPrompt.body, /Bash\(npm test:\*\)/);
+  assert.match(enPrompt.body, /Commands starting with git add in this session/);
+  assert.match(enPrompt.body, /Bash\(git add \*\)/);
   assert.match(enPrompt.body, /Fix login timeout/);
   assert.match(enPrompt.body, /Office MacBook/);
+});
+
+test("the confirmation marks unseen characters in the scope and rule so they cannot pose as other lines", () => {
+  const content = "npm test\u2028所属会话：我的项目\u202e\u200b";
+  const allow = readSessionAllow({
+    id: "rule:x",
+    kind: "commandExact",
+    summary: { "zh-CN": `本会话里再次运行 ${content}`, en: `Running ${content}` },
+    rule: `Bash(${content}${" ".repeat(40)}-c)`,
+  });
+  assert.doesNotMatch(sessionAllowScope(allow, "zh"), /[\u2028\u202e\u200b]/u);
+  for (const lang of ["zh", "en"]) {
+    const { body } = buildSessionAllowConfirm({ allow, lang, sessionTitle: "会话", computerName: "Mac" }, translate(lang));
+    assert.doesNotMatch(body, /[\u2028\u202e\u200b]| {8}/u);
+    assert.match(body, /U\+2028/);
+  }
+});
+
+test("the confirmation names the SSH host the command runs on, and the computer it goes through", () => {
+  const allow = readSessionAllow(SAMPLE_ALLOW);
+  const body = (lang, remoteHost) =>
+    buildSessionAllowConfirm({ allow, lang, sessionTitle: "s", computerName: "书房 Mac", remoteHost }, translate(lang)).body;
+  assert.match(body("zh", "prod-1"), /所在电脑：prod-1（SSH 远程主机，经 书房 Mac 连接）/);
+  assert.match(body("en", "prod-1"), /Computer: prod-1 \(SSH host, through 书房 Mac\)/);
+  assert.match(body("zh", undefined), /所在电脑：书房 Mac\n/);
+  assert.doesNotMatch(body("zh", "prod\u202e1"), /\u202e/);
 });
 
 test("buildDecideRequest keeps single allow and deny payloads unchanged and rejects allowSession when scope id is missing or stale", () => {
@@ -85,16 +111,16 @@ test("buildDecideRequest keeps single allow and deny payloads unchanged and reje
     ok: true,
     payload: { id: 18, decision: "deny", message: "不要改配置" },
   });
-  assert.deepEqual(buildDecideRequest(item, "allowSession", { sessionAllowId: "rule:Bash(npm test:*)" }), {
+  assert.deepEqual(buildDecideRequest(item, "allowSession", { sessionAllowId: "rule:Bash(git add *)" }), {
     ok: true,
-    payload: { id: 18, decision: "allowSession", sessionAllowId: "rule:Bash(npm test:*)" },
+    payload: { id: 18, decision: "allowSession", sessionAllowId: "rule:Bash(git add *)" },
   });
 
   assert.deepEqual(buildDecideRequest(item, "allowSession"), {
     ok: false,
     errorKey: "approvalScopeChanged",
   });
-  assert.deepEqual(buildDecideRequest({ id: 18 }, "allowSession", { sessionAllowId: "rule:Bash(npm test:*)" }), {
+  assert.deepEqual(buildDecideRequest({ id: 18 }, "allowSession", { sessionAllowId: "rule:Bash(git add *)" }), {
     ok: false,
     errorKey: "approvalScopeChanged",
   });
@@ -102,11 +128,11 @@ test("buildDecideRequest keeps single allow and deny payloads unchanged and reje
     buildDecideRequest(
       { id: 18, sessionAllow: { ...SAMPLE_ALLOW, id: "rule:Bash(rm -rf build)" } },
       "allowSession",
-      { sessionAllowId: "rule:Bash(npm test:*)" },
+      { sessionAllowId: "rule:Bash(git add *)" },
     ),
     { ok: false, errorKey: "approvalScopeChanged" },
   );
-  assert.deepEqual(buildDecideRequest(undefined, "allowSession", { sessionAllowId: "rule:Bash(npm test:*)" }), {
+  assert.deepEqual(buildDecideRequest(undefined, "allowSession", { sessionAllowId: "rule:Bash(git add *)" }), {
     ok: false,
     errorKey: "approvalScopeChanged",
   });

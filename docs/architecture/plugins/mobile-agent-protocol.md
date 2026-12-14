@@ -138,19 +138,43 @@ interface TranscriptStreamEvent {
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id` | string | 电脑对规范化后的会话放行规则算出的确定性标识（最长 256 个字符，例如 `rule:Bash(npm test:*)`、`mode:acceptEdits`） |
-| `kind` | `"commandPrefix"` \| `"commandExact"` \| `"path"` \| `"tool"` \| `"acceptEdits"` | 放行范围类别：命令前缀、完全相同的一条命令、指定路径读写/编辑、具体非宽泛工具、或本会话自动接受文件编辑 |
-| `summary` | `{ "zh-CN": string; en: string }` | 电脑生成的「选了以后到底放开什么」的可读说明（如 `{ "zh-CN": "本会话里所有 npm test 开头的命令", en: "Commands starting with npm test in this session" }`）；手机按当前界面语言原样写在按钮旁和确认框里，不自己拼猜 |
-| `rule?` | string | 代理原始规则表达式（如 `Bash(npm test:*)`），供确认框与电脑端审计记录展示 |
+| `id` | string | 电脑对规范化后的会话放行规则算出的确定性标识（最长 256 个字符，例如 `rule:Bash(git add *)`、`mode:acceptEdits`） |
+| `kind` | `"commandPrefix"` \| `"commandExact"` \| `"path"` \| `"tool"` \| `"acceptEdits"` | 放行范围类别：命令前缀、完全相同的一条命令、指定路径读写/编辑、具体非宽泛工具、或改文件、删除和移动项目内的文件都不再问 |
+| `summary` | `{ "zh-CN": string; en: string }` | 电脑生成的「选了以后到底放开什么」的可读说明（如 `{ "zh-CN": "本会话里所有 git add 开头的命令", en: "Commands starting with git add in this session" }`）；手机按当前界面语言原样写在按钮旁和确认框里，不自己拼猜 |
+| `rule?` | string | 代理原始规则表达式（如 `Bash(git add *)`），供确认框与电脑端审计记录展示 |
 
-### 过宽范围不给（只能一次一次批）
+### 只放行名单里的（其余只能一次一次批）
 
-即使代理钩子输入带了建议规则，遇到以下任一情况电脑端也不生成 `sessionAllow`：
+认不出就不给。电脑端只在下面几种情况生成 `sessionAllow`，展示的说明和回给代理的规则出自同一次解析。共同前提：建议只有一条、只含一条规则、`behavior` 写明 `allow`，没有认不出的字段；规则和当前请求是同一个工具（`Edit` 规则也认 `Write`、`MultiEdit`、`NotebookEdit` 的请求）；文字里没有控制字符、方向字符、零宽字符、行分隔、非普通空格，也没有连续 8 个以上空格。
 
-1. **切到跳过询问的全局模式**：`setMode` 的 `mode` 为 `bypassPermissions`、`dontAsk` 或 `auto`（仅允许 `acceptEdits`，即只放开本会话的文件编辑）。
-2. **匹配任意命令**：命令执行工具（`Bash`、`PowerShell`、`Monitor`、`run_shell_command` 等）缺少 `ruleContent`，或 `ruleContent` 为 `*`、`:*`、空白、非前缀尾通配（如 `ls*`），或前缀只是裸 shell / 提权 / 通用执行包装器（如 `sh -c *`、`cmd /c *`、`sudo *`、`env *`、`npx *`、`pnpm dlx *`、`devbox run *`、`docker exec *`），或含复合命令分隔符；Cowork 内置宽泛命令/网络工具（`mcp__workspace__bash`、`mcp__workspace__web_fetch`）以及无 `domain:` 的裸 `WebFetch`、无 `<tool>` 段的 `mcp__<server>` / `mcp__<server>__*` 同样不给。
-3. **改写存量规则或扩大目录边界**：`replaceRules`、`removeRules`、`addDirectories`、`removeDirectories`，或含未知 `type` 的更新项。
-4. **多条混合建议中含任一过宽项**：整条待审项不给 `sessionAllow`。
+**命令**（`session_commands.rs`）。「任意参数」只给 Claude Code 的 `Bash`，`PowerShell` 和 Qoder 只给不带 `*` 的精确命令。精确命令里只能出现表里的选项，加上由字母、数字和 `. _ - / ~` 组成的普通参数；引号、变量、重定向、管道、`..`、绝对路径、环境变量前缀、带路径的程序名都不给。
+
+| 命令 | 能不能带任意参数 | 可用选项（精确命令） | 为什么 |
+|---|---|---|---|
+| `git status` | 能 | `--short -s --branch -b -sb --porcelain` | 只读；参数不能指定要执行的程序，也不能写文件 |
+| `git add` | 能 | `--all -A --update -u --verbose -v` | 只改暂存区；参数不能指定要执行的程序。命令替换 `git add $(…)` 实测 Claude Code 2.1.341 仍会询问 |
+| `git diff` | 不能 | `--stat --shortstat --numstat --name-only --name-status --cached --staged --check --` | 任意参数里有 `--output`（写文件）和 `--ext-diff`（执行程序） |
+| `git log` | 不能 | `--oneline --stat --graph --all --decorate --name-only --name-status -p -n -<数字> --` | 同上，还有 `--show-signature` 会调外部程序 |
+| `git show` | 不能 | `--stat --name-only --name-status --oneline` | 同 `git diff` |
+| `git commit` | 不能 | `--all -a --no-edit -m -am` | 会跑仓库钩子；`-F` 能读任意文件，`--amend`、`--no-verify` 不给 |
+| `cargo check` / `test` / `build` | 不能 | `--workspace --all-targets --all-features --no-default-features --release --lib --locked --offline --quiet -q -p` | `--config`、`--manifest-path` 能换掉执行的程序或项目 |
+| `cargo clippy` | 不能 | 同上，加 `-- -D` | 同上 |
+| `cargo fmt` | 不能 | `--all --check` | 同上 |
+| `go test` | 不能 | `-v -race -short -count=1` | `-exec`、`-toolexec` 能执行任意程序 |
+| `go build` / `go vet` | 不能 | `-v`（`build` 另有 `-race`） | `-toolexec`、`-vettool` 能执行任意程序 |
+| `npm test`、`pnpm test`、`yarn test` | 不能 | 无 | 多出来的参数会传进脚本，`--script-shell`、`--prefix` 还能换掉外壳或项目 |
+| `npm run <脚本名>`、`pnpm run <脚本名>` | 不能 | 无，只能有一个脚本名 | 同上；`yarn run` 会回落到执行依赖里的程序，不给 |
+| `pytest` | 不能 | `-q -v -x` | `-p`、`--rootdir` 能加载别处的代码 |
+
+`git commit` 往下的命令会执行项目里的代码，说明里写明「会执行项目里的代码」。解释器、包管理器的其他子命令、`npx` 一类执行器、`make`、容器、`ssh`、`curl`、`find`、`rm`，以及 `cat`、`ls`、`grep`（能读到项目外的密钥）都不在名单里。
+
+**文件**（`session_paths.rs`，只认 `Edit`、`Read`）：必须知道请求的 `cwd`，且它是用户目录下面的具体项目目录，不是用户目录本身或根目录。`//` 绝对路径必须在 `cwd` 里面，`~` 不给。前面至少有一个具体的文件夹，通配只能是末尾的 `*`、`**`、`*.<扩展名>` 或 `**/*.<扩展名>`。任何一段是 `..`、以 `.` 开头（`.git`、`.ssh`、`.claude`、`.cursor`、`.vscode`、`.env`、`.zshrc`、`.github` 等），或名叫 `package.json`、`Makefile`、`justfile`、`node_modules`、`LaunchAgents`、`Startup` 等，都不给。
+
+**抓网页**（只给 Claude Code）：`domain:` 加一个完整的公网域名，不带 `*`。IP、本机、内网后缀、`nip.io` 一类解析回内网的域名、公共后缀、`xn--` 都不给。
+
+**MCP 工具**：一个写全的 `mcp__<server>__<tool>`，工具名以 `get`、`list`、`read`、`search`、`find`、`describe` 开头，且没有 `run`、`exec`、`script`、`sql`、`command`、`create`、`delete`、`write`、`send`、`secret`、`token` 这类词。
+
+**改文件模式**（只给 Claude Code，且当前请求本身是改文件）：`setMode: "acceptEdits"`。官方文档写明这个模式除了改文件，还自动放行工作目录内的 `mkdir`、`touch`、`rm`、`rmdir`、`mv`、`cp`、`sed`（PowerShell 另有 `Remove-Item`、`Set-Content` 等），所以说明写「改文件、删除和移动项目内的文件都不再问」。其他模式一律不给。
 
 ### 裁决与防并发串批：`approvals.decide`
 
@@ -167,14 +191,14 @@ interface TranscriptStreamEvent {
   - `"allow-and-deny"`：只允许 `"allow"` 与 `"deny"`，调用 `"allowSession"` 回 `not-permitted`（手机桥映射为 `NOT_PERMITTED`）并记入审计；**存量已授过权的用户停留在原档位，不会自动多出按会话放行能力**；
   - `"allow-session-and-deny"`：由用户在电脑「插件详情 › 概览」明确切换到这一档后，才允许调用 `"allowSession"`。
 - 手机桥在 `approvals.list` 返回与 `approvals.arrived` 推送前读取 `approvals.permission()`：当 `decideGrant !== "allow-session-and-deny"`（包括连着没有该能力的老版浮屿，或用户尚未打开第三档）时，手机桥剥离 `sessionAllow`，手机界面不显示该选项。
-- 电脑端审计记录（`PluginApprovalAuditEntry`）写明 `decision: "allowSession"` 与放行范围（`scope`）。
+- 电脑端审计记录（`PluginApprovalAuditEntry`）写明 `decision: "allowSession"` 与放行范围（`scope`；精确命令和手机传来但对不上的范围超过 32 个字时，只留开头加一段哈希，不把整条命令记下来）。
 
 ### 手机界面的确认约定
 
 - 首页会话行内只给「批准一次」「拒绝」和「看全文」，不放「本会话都允许」：这一项放开的范围大，要在看得到全部内容的地方点。
 - 「本会话都允许」和「批准」守同一道门：要批的内容没完整显示过、或者电脑端给的内容不全时，两个都不出现。
 - 审批页、会话页置顶审批卡统一：没有 `sessionAllow` 时界面与现有单次批准一模一样；有 `sessionAllow` 时，默认实心主按钮为「允许一次」，并在旁边原样写出电脑给的范围说明与次级按钮「本会话都允许」。
-- 点「本会话都允许」不直接发出请求，必须弹出二次确认框，写清**放开范围**、**所属会话**、**所在电脑**及「会话结束后自动失效」，用户点确认后才携带 `sessionAllowId` 提交。
+- 点「本会话都允许」不直接发出请求，必须弹出二次确认框，写清**放开范围**、**所属会话**、**所在电脑**（SSH 会话写远程主机，并注明经哪台电脑连接）及「会话结束后自动失效」，用户点确认后才携带 `sessionAllowId` 提交。
 
 ### 各家代理支持情况与依据
 
@@ -182,9 +206,9 @@ interface TranscriptStreamEvent {
 
 | 代理（`agent` id） | 支不支持按会话放行 | 依据字段 | 回什么内容 | 会话结束后失不失效 | 依据（官方文档或本机代码位置） |
 |---|---|---|---|---|---|
-| **Claude Code**（`claudeCode`） | **支持**（经窄范围过滤） | `PermissionRequest` 输入的 `permission_suggestions[]`（单条窄 `addRules` 或 `setMode: "acceptEdits"`） | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[...每项强制 "destination":"session"]}}}` | **失效**（`destination: "session"` 仅留内存，会话结束即丢弃） | 官方文档 <https://code.claude.com/docs/en/hooks>（`PermissionRequest` 与 `Permission update entries`）、<https://code.claude.com/docs/en/permissions>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
-| **Qoder CLI**（`qoder`） | **支持**（仅 CLI 的 `PermissionRequest`，经窄范围过滤） | `PermissionRequest` 输入的 `permission_suggestions[]` | 同 Claude Code：`hookSpecificOutput.decision` 带 `"behavior": "allow"` 与强制 `"destination": "session"` 的 `updatedPermissions` | **失效**（文档写明 `destination: "session"` 仅影响当前会话） | 官方文档 <https://docs.qoder.com/cli/hooks.md>（`#event-permissionrequest`）；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/harnesses/qoder.json`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
-| **Qwen Code**（`qwen`） | **支持**（经窄范围过滤） | `PermissionRequest` 输入的 `permission_suggestions[]` | 同 Claude Code：`hookSpecificOutput.decision` 带 `"behavior": "allow"` 与强制 `"destination": "session"` 的 `updatedPermissions` | **失效**（文档写明 `"session"` keeps the rules in memory for this session） | 官方文档 <https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md>（`PermissionRequest`）；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/harnesses/qwen.json`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
+| **Claude Code**（`claudeCode`） | **支持**（只限上面的名单） | `PermissionRequest` 输入的 `permission_suggestions[]`（单条 `addRules` 或 `setMode: "acceptEdits"`） | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[...每项强制 "destination":"session"]}}}` | **失效**（`destination: "session"` 仅留内存，会话结束即丢弃） | 官方文档 <https://code.claude.com/docs/en/hooks>（`PermissionRequest` 与 `Permission update entries`）、<https://code.claude.com/docs/en/permissions>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
+| **Qoder CLI**（`qoder`） | **支持**（仅 CLI 的 `PermissionRequest`；只给精确命令、项目内文件和只读 MCP 工具） | `PermissionRequest` 输入的 `permission_suggestions[]` | 同 Claude Code：`hookSpecificOutput.decision` 带 `"behavior": "allow"` 与强制 `"destination": "session"` 的 `updatedPermissions` | **失效**（文档写明 `destination: "session"` 仅影响当前会话） | 官方文档 <https://docs.qoder.com/cli/hooks.md>（`#event-permissionrequest`）；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/harnesses/qoder.json`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/{decision,session_allow}.rs` |
+| **Qwen Code**（`qwen`） | **不给** | 上游 2026-12-14 的源码（`04c6615`）调 `PermissionRequest` 钩子时没有传 `permission_suggestions` | 只回单次 `behavior: "allow"` / `"deny"` | 不适用 | 规则语义也对不上：不带 `*` 的 `Bash(git commit)` 按前缀匹配、会去掉任意环境变量前缀、域名规则含全部子域名。上游源码 <https://github.com/QwenLM/qwen-code>（`packages/core/src/permissions/rule-parser.ts` `matchesCommandPattern`、`packages/core/src/core/coreToolScheduler.ts`） |
 | **Codex**（`codex`） | **不支持，不给** | 输入无 `permission_suggestions` | 只支持单次 `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`；带 `updatedPermissions` 会被 Codex 按拒绝（fail closed）处理 | 不适用 | 官方文档 <https://learn.chatgpt.com/docs/hooks>；本仓 `docs/research/agent/island-agent-approvals.md`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
 | **WorkBuddy**（`workbuddy`） | **没查到，不给** | 没查到公开的 `permission_suggestions` / `updatedPermissions` 会话级契约 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到，不给 | 官方文档 <https://cloud.tencent.com/document/product/1831/134517>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/workbuddy.rs`、`docs/research/agent/china-coding-agents.md` |
 | **CodeBuddy Code**（`codebuddy`） | **没查到，不给** | 没查到公开的 `permission_suggestions` / `updatedPermissions` 会话级契约 | 只回单次 `behavior: "allow"` / `"deny"` | 没查到，不给 | 官方文档 <https://www.codebuddy.ai/docs/cli/plugins-reference>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/harnesses/codebuddy.json`、`docs/research/agent/china-coding-agents.md` |

@@ -280,8 +280,7 @@ const DEFAULT_DENY_MESSAGE: &str = "Denied in Fuyu";
 
 pub(super) fn hook_response(decision: Option<Decision>, message: Option<&str>, suggestions: Option<&Value>) -> String {
     let decision = match decision {
-        None | Some(Decision::Terminal | Decision::Answer) => return "{}".to_string(),
-        Some(Decision::AllowSession) => return super::session_allow::session_allow_response(Agent::ClaudeCode, suggestions),
+        None | Some(Decision::Terminal | Decision::Answer | Decision::AllowSession) => return "{}".to_string(),
         Some(Decision::Allow) => json!({ "behavior": "allow" }),
         Some(Decision::AllowAlways) => match suggestions.and_then(session_only) {
             Some(rules) => json!({ "behavior": "allow", "updatedPermissions": rules }),
@@ -317,9 +316,6 @@ pub(super) fn permission_response(
     message: Option<&str>,
     suggestions: Option<&Value>,
 ) -> String {
-    if decision == Some(Decision::AllowSession) {
-        return super::session_allow::session_allow_response(agent, suggestions);
-    }
     let reason = || message.map(str::trim).filter(|text| !text.is_empty()).unwrap_or(DEFAULT_DENY_MESSAGE);
     if let Some(reply) = compat_reply(agent.id()) {
         return match reply {

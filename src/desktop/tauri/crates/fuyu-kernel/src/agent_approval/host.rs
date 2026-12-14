@@ -14,7 +14,7 @@ use super::{
     },
     queue::{ApprovalRequest, CloseReason, DecideError, Outcome},
     server::{ApprovalEvent, Shared},
-    session_allow::SessionAllow,
+    session_allow::{shortened, SessionAllow},
     ApprovalServeError,
 };
 
@@ -339,7 +339,7 @@ pub(super) fn decide_in(
             })
             .unwrap_or(("", "", None));
         let audit_scope = (parsed_decision == Decision::AllowSession)
-            .then(|| active_scope.or_else(|| clean_scope_id.clone()))
+            .then(|| active_scope.or_else(|| clean_scope_id.as_deref().map(shortened)))
             .flatten();
         let _ = grants.check_decide(DecideCheck {
             plugin_id: plugin,
@@ -373,7 +373,7 @@ pub(super) fn decide_in(
                 .session_allow
                 .as_ref()
                 .map(|item| item.audit_scope())
-                .or_else(|| clean_scope_id.clone())
+                .or_else(|| clean_scope_id.as_deref().map(shortened))
         })
         .flatten();
 
@@ -426,7 +426,7 @@ pub(super) fn decide_in(
         }
         Err(error) => {
             let rejected_scope = match &error {
-                DecideError::ScopeMismatch => clean_scope_id,
+                DecideError::ScopeMismatch => clean_scope_id.as_deref().map(shortened),
                 _ => request_scope,
             };
             grants.record_audit(PluginApprovalAuditEntry {
@@ -518,12 +518,13 @@ pub fn host_clear_grant(plugin_id: &str) -> Result<HostApprovalGrantClear, Appro
         return Ok(HostApprovalGrantClear { cleared: false });
     };
     let mut grants = service.grants.lock().unwrap_or_else(PoisonError::into_inner);
-    let cleared = grants.clear(plugin_id).map_err(|error| ApprovalServeError::new("failed", error))?;
-    if cleared {
+    let cleared = grants.clear(plugin_id);
+    if cleared != Ok(false) {
         let all = grants.list();
         drop(grants);
         (service.emit_grants)(all);
     }
+    let cleared = cleared.map_err(|error| ApprovalServeError::new("failed", error))?;
     Ok(HostApprovalGrantClear { cleared })
 }
 

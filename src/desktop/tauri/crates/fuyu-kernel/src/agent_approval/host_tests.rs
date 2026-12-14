@@ -50,6 +50,7 @@ fn host_approval_item_hides_internal_fields_and_sets_can_decide_rules() {
             en: "Running ls again in this session".into(),
         },
         rule: Some("Bash(ls)".into()),
+        updates: json!([]),
     };
     let request = ApprovalRequest {
         id: 7,
@@ -273,7 +274,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
         "tool_input": { "command": "npm test" },
         "permission_suggestions": [{
             "type": "addRules",
-            "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }],
+            "rules": [{ "toolName": "Bash", "ruleContent": "git add *" }],
             "behavior": "allow",
             "destination": "localSettings"
         }]
@@ -289,7 +290,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
     let active = shared.pending()[0].clone();
     assert_eq!(
         active.session_allow.as_ref().map(|item| item.id.as_str()),
-        Some("rule:Bash(npm test:*)")
+        Some("rule:Bash(git add *)")
     );
 
     store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowAndDeny), 1_000).unwrap();
@@ -302,14 +303,14 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             id: active.id,
             decision: "allowSession",
             message: None,
-            session_allow_id: Some("rule:Bash(npm test:*)".into()),
+            session_allow_id: Some("rule:Bash(git add *)".into()),
             now_ms: 1_100,
         },
     )
     .unwrap_err();
     assert_eq!(tier2_err.code, "not-permitted");
     assert_eq!(store.audit()[0].outcome, PluginApprovalAuditOutcome::NotPermitted);
-    assert_eq!(store.audit()[0].scope.as_deref(), Some("Bash(npm test:*)"));
+    assert_eq!(store.audit()[0].scope.as_deref(), Some("Bash(git add *)"));
     assert_eq!(shared.find_shown(active.id).map(|(_, decided)| decided), Some(false));
 
     store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowSessionAndDeny), 1_200).unwrap();
@@ -339,7 +340,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             id: active.id,
             decision: "allow",
             message: None,
-            session_allow_id: Some("rule:Bash(npm test:*)".into()),
+            session_allow_id: Some("rule:Bash(git add *)".into()),
             now_ms: 1_260,
         },
     )
@@ -355,18 +356,18 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             id: active.id,
             decision: "allowSession",
             message: None,
-            session_allow_id: Some("rule:Bash(cargo test:*)".into()),
+            session_allow_id: Some("rule:Bash(cargo test *)".into()),
             now_ms: 1_300,
         },
     )
     .unwrap_err();
     assert_eq!(mismatch.code, "scope-mismatch");
     assert_eq!(store.audit()[0].outcome, PluginApprovalAuditOutcome::Rejected);
-    assert_eq!(store.audit()[0].scope.as_deref(), Some("rule:Bash(cargo test:*)"));
+    assert_eq!(store.audit()[0].scope.as_deref(), Some("rule:Bash(cargo test *)"));
     assert_eq!(shared.pending().len(), 1);
     assert_eq!(shared.find_shown(active.id).map(|(_, decided)| decided), Some(false));
 
-    let unscoped = shared.offer(Agent::Codex, scoped_input("s-codex", "npm test:*")).unwrap();
+    let unscoped = shared.offer(Agent::Codex, scoped_input("s-codex", "git add *")).unwrap();
     assert!(unscoped.session_allow.is_none());
     let codex_mismatch = decide_in(
         &shared,
@@ -377,7 +378,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             id: unscoped.id,
             decision: "allowSession",
             message: None,
-            session_allow_id: Some("rule:Bash(npm test:*)".into()),
+            session_allow_id: Some("rule:Bash(git add *)".into()),
             now_ms: 1_350,
         },
     )
@@ -394,7 +395,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             id: active.id,
             decision: "allowSession",
             message: None,
-            session_allow_id: Some("rule:Bash(npm test:*)".into()),
+            session_allow_id: Some("rule:Bash(git add *)".into()),
             now_ms: 1_400,
         },
     )
@@ -403,7 +404,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
     assert_eq!(accepted.decision, "allowSession");
     assert_eq!(store.audit()[0].outcome, PluginApprovalAuditOutcome::Allowed);
     assert_eq!(store.audit()[0].decision, Decision::AllowSession);
-    assert_eq!(store.audit()[0].scope.as_deref(), Some("Bash(npm test:*)"));
+    assert_eq!(store.audit()[0].scope.as_deref(), Some("Bash(git add *)"));
 
     let (status, hook_reply) = waiting_hook.join().unwrap();
     assert_eq!(status, 200);
@@ -413,7 +414,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
         parsed["hookSpecificOutput"]["decision"]["updatedPermissions"],
         json!([{
             "type": "addRules",
-            "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }],
+            "rules": [{ "toolName": "Bash", "ruleContent": "git add *" }],
             "behavior": "allow",
             "destination": "session"
         }])
@@ -433,7 +434,7 @@ fn concurrent_decide_attempts_on_the_same_request_succeed_at_most_once() {
 
     for round in 0..16 {
         let req = shared
-            .offer(Agent::ClaudeCode, scoped_input(&format!("s-race-{round}"), "npm test:*"))
+            .offer(Agent::ClaudeCode, scoped_input(&format!("s-race-{round}"), "git add *"))
             .unwrap();
         let barrier = Arc::new(std::sync::Barrier::new(3));
         let mut handles = Vec::new();
@@ -455,7 +456,7 @@ fn concurrent_decide_attempts_on_the_same_request_succeed_at_most_once() {
                         id,
                         decision: "allowSession",
                         message: None,
-                        session_allow_id: Some("rule:Bash(npm test:*)".into()),
+                        session_allow_id: Some("rule:Bash(git add *)".into()),
                         now_ms: 20_000 + round * 10_000,
                     },
                 )
@@ -509,4 +510,64 @@ fn concurrent_decide_attempts_on_the_same_request_succeed_at_most_once() {
         assert_eq!(winners, 1, "round {round}: {outcomes:?}");
         assert_eq!(losers, vec!["already-decided", "already-decided"], "round {round}: {outcomes:?}");
     }
+}
+
+#[test]
+fn a_request_settled_in_the_terminal_takes_no_late_answer() {
+    let shared = new_shared(Duration::from_secs(5), Arc::new(|_| {}));
+    shared.set_enabled(true);
+    let mut store = temp_store("late");
+    store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowSessionAndDeny), 1).unwrap();
+    for (round, decision) in ["allowSession", "allow"].into_iter().enumerate() {
+        let item = shared.offer(Agent::ClaudeCode, scoped_input(&format!("s-{round}"), "git add *")).unwrap();
+        shared.close_elsewhere(item.id);
+        let late = decide_in(
+            &shared,
+            &mut store,
+            DecideInput {
+                plugin_id: "@fuyu/mobile-bridge",
+                display_name: "Phone",
+                id: item.id,
+                decision,
+                message: None,
+                session_allow_id: (decision == "allowSession").then(|| "rule:Bash(git add *)".into()),
+                now_ms: 2,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(late.code, "not-found");
+        assert!(shared.decide(item.id, Outcome::user(Decision::Allow, None, None)).is_err());
+        assert_eq!(shared.wait_for(item.id), (None, CloseReason::AnsweredElsewhere));
+    }
+}
+
+#[test]
+fn the_audit_shortens_long_commands_and_unmatched_scopes() {
+    let shared = new_shared(Duration::from_secs(5), Arc::new(|_| {}));
+    shared.set_enabled(true);
+    let mut store = temp_store("audit-scope");
+    store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowSessionAndDeny), 1).unwrap();
+    let command = "cargo test --workspace --all-targets --all-features";
+    let item = shared.offer(Agent::ClaudeCode, scoped_input("s", command)).unwrap();
+    let mut call = |scope: String, now_ms: i64| {
+        let result = decide_in(
+            &shared,
+            &mut store,
+            DecideInput {
+                plugin_id: "@fuyu/mobile-bridge",
+                display_name: "Phone",
+                id: item.id,
+                decision: "allowSession",
+                message: None,
+                session_allow_id: Some(scope),
+                now_ms,
+            },
+        );
+        (result.is_ok(), store.audit()[0].scope.clone().unwrap())
+    };
+    let (accepted, unmatched) = call("rule:Bash(curl -H 'Authorization: Bearer sk-secret-123' https://example.com)".into(), 2);
+    assert!(!accepted && !unmatched.contains("sk-secret"), "{unmatched}");
+    let (accepted, matched) = call(format!("rule:Bash({command})"), 3);
+    assert!(accepted && matched.starts_with("Bash(cargo test") && !matched.contains("--all-features"), "{matched}");
+    assert_ne!(matched, unmatched);
 }
