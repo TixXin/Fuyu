@@ -22,6 +22,7 @@ pub mod icon;
 pub mod job;
 pub mod keep_awake;
 pub mod known_folder;
+pub mod media_session;
 pub mod memory_trim;
 pub mod message_box;
 pub mod message_window;

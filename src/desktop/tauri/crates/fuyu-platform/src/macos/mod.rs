@@ -24,6 +24,8 @@ pub mod job;
 pub mod keep_awake;
 pub mod keychain;
 pub mod login_item;
+pub mod media_applescript;
+pub mod mediaremote;
 pub mod memory_processes;
 pub mod microphone;
 pub mod network;
