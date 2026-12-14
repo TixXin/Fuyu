@@ -87,7 +87,7 @@ export default function AuditScreen() {
             return (
               <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                 <View style={styles.main}>
-                  <Text numberOfLines={1} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
+                  <Text numberOfLines={3} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
                     {auditName(item, t, names)} · {t(OUTCOMES[item.outcome] ?? "auditFailed")}
                   </Text>
                   <Text numberOfLines={1} style={[styles.who, { color: palette.textMuted }]}>
