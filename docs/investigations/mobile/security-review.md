@@ -192,6 +192,8 @@ flowchart LR
 - **建议怎么改**：
   在 `demo === true` 时严禁调用 `biometricApproval.setEnabled(...)` 写钥匙串：要么像连接方式与锁屏提醒一样在演示模式禁用或仅用 `DemoSession` 内存布尔值承载开关状态，退出演示时恢复钥匙串原值。
 
+已修：fix(mobile): isolate demo mode settings and fail closed on biometric read errors，测试：tests/unit/mobile/mobile-biometric-approval.test.mjs、tests/unit/mobile/mobile-demo-isolation.test.mjs
+
 ---
 
 ### S-04 · 中危 · `control.sendPrompt` 调用 Codex CLI 缺少 `--` 分隔符导致命令行选项注入
@@ -221,6 +223,8 @@ flowchart LR
 - **建议怎么改**：
   1. 在 [l1.rs](../../../src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/l1.rs) `build_codex_resume_args` 的所有合法选项（`--model`、`-c`）推入完毕后，先 `args.push("--".to_string())`，再推入 `session_id` 和 `prompt`，并在 `l1/tests.rs` 补针对 `-` 开头 prompt 的单测。
   2. 在 [locate.rs](../../../src/desktop/tauri/crates/fuyu-kernel/src/agent_status/transcript/locate.rs) `valid_session_id` 中增加 `!id.starts_with('-')`。
+
+已修：fix(agents): add -- separator for Codex resume args and reject leading-dash session ids，测试：src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/tests.rs
 
 ---
 
@@ -342,6 +346,8 @@ flowchart LR
 - **建议怎么改**：
   向 `mobile-grants/v1` 同时传递不可变 `deviceId`（或将限流键改为 `deviceId\0plugin_id` 并定期清理过期滑窗桶）；审计日志与岛通知同时记录显示名与设备短指纹（或固定配对时在桌面确认过的备注名，不随每次静默握手无提示覆盖审计身份）。
 
+已修（Rust 部分）：fix(plugins): key mobile surface rate limits and audit entries by optional deviceId，测试：src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/mobile_surface_tests.rs、src/desktop/tauri/src/plugin_kernel/tests.rs
+
 ---
 
 ### S-09 · 低危 · 锁屏推送明文未做密钥脱敏且 Android 通知缺少 `VISIBILITY_PRIVATE` 锁屏替代文案
@@ -359,6 +365,8 @@ flowchart LR
 - **建议怎么改**：
   1. 在 [pushText.ts](../../../plugins/v3/official/mobile-bridge/src/pushText.ts) 中对推送摘要 `body` 增加常见 Token / Bearer / `sk-*` / URL 凭据段的掩码脱敏（App 解锁后在 `ApprovalCard` 内仍看完整原文，不影响「看全才能批」）。
   2. 在 Android [Notices.kt](../../../src/mobile/modules/fuyu-push/android/src/main/java/expo/modules/fuyupush/Notices.kt) 中设置 `.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)` 并附带通用 `publicVersion`（如「浮屿有一条新进展，解锁查看」）。
+
+已修（安卓锁屏保护与 iOS 说明）：fix(mobile): hide decrypted Android push content on lock screen and document iOS preview setting，测试：tests/unit/mobile/mobile-android-hardening.test.mjs、tests/unit/mobile/mobile-i18n.test.mjs
 
 ---
 
@@ -423,6 +431,8 @@ flowchart LR
 - **建议怎么改**：
   所有路由页面统一用单值提取辅助函数（遇到 `Array.isArray(v)` 取首项或置 `undefined`）清洗 `useLocalSearchParams()`；在 `NotificationsScreen` 与 `SelfHostScreen` 增加 `snap.demo` 只读/重定向守卫，并在 `app/_layout.tsx` 外层补一个兜底 `ErrorBoundary`。
 
+已修：fix(mobile): sanitize deep link params, guard demo routes, and add root error boundary，测试：tests/unit/mobile/mobile-deep-link-hardening.test.mjs、tests/unit/mobile/mobile-push-links.test.mjs
+
 ---
 
 ### S-13 · 低危 · 移动端工程加固缺口：Android 全局允许明文流量、未显式关闭 `allowBackup`、`keychainStore.remove` 漏传共享 `accessGroup`
@@ -441,6 +451,8 @@ flowchart LR
 - **建议怎么改**：
   1. Android 明确配置 `allowBackup: false`（或通过 `dataExtractionRules` / `fullBackupContent` 排除 `fuyu-outbox.json` 与 `fuyu_push` SharedPreferences），并在能限定私网网段或仅自建显式 `ws://` 时收敛 `usesCleartextTraffic`。
   2. 在 [keychain.ts](../../../src/mobile/src/core/keychain.ts) `remove(key)` 中对 `shares(key)` 同步删除 `shared` 与 `own` 两个 `accessGroup`。
+
+已修：fix(mobile): harden Android backup, cleartext policy, and shared keychain deletion，测试：tests/unit/mobile/mobile-android-hardening.test.mjs、tests/unit/mobile/mobile-keychain.test.mjs、tests/unit/mobile/mobile-self-host.test.mjs
 
 ---
 
