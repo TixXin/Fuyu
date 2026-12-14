@@ -116,10 +116,10 @@ if (!existsSync(notesFile)) fail(`Missing release notes: ${notesFile}`);
 if (readFileSync(notesFile, "utf8").includes(DRAFT_MARKER)) {
   fail(`${notesFile} is still the draft pnpm release:version wrote: rewrite it for users and delete the draft marker.`);
 }
-const links = downloadLinks(version);
+const linkChoices = [downloadLinks(version), ...(args.includes("--no-mac") ? [downloadLinks(version, { mac: false })] : [])];
 const notesText = readFileSync(notesFile, "utf8");
-if (!notesText.includes(links.zh) || !notesText.includes(links.en)) {
-  fail(`${notesFile} must open both halves with the download links pnpm release:version wrote:\n${links.zh}\n${links.en}`);
+if (!linkChoices.some((links) => notesText.includes(links.zh) && notesText.includes(links.en))) {
+  fail(`${notesFile} must open both halves with the download links pnpm release:version wrote:\n${linkChoices.at(-1).zh}\n${linkChoices.at(-1).en}`);
 }
 
 if (!process.env.TAURI_UPDATER_PUBKEY?.trim()) {

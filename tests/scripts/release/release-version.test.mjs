@@ -73,6 +73,14 @@ test("both halves of the notes open with links to the Windows and Mac installers
   assert.ok(stableNotes.includes(`## 关于这个版本\n\n${stableLinks.zh}\n\n`) && stableNotes.includes(`## About this release\n\n${stableLinks.en}\n\n`));
 });
 
+test("a Windows-only release opens its notes with links that leave the Mac installer out", () => {
+  const full = downloadLinks("0.3.4-beta.2");
+  const windowsOnly = downloadLinks("0.3.4-beta.2", { mac: false });
+  assert.ok(!windowsOnly.zh.includes(".dmg") && !windowsOnly.en.includes(".dmg"));
+  assert.equal(windowsOnly.zh, full.zh.replace(/ · \[Mac[^\]]*\]\([^)]*\.dmg\)/g, ""));
+  assert.equal(windowsOnly.en, full.en.replace(/ · \[Mac[^\]]*\)\]\([^)]*\.dmg\)/g, ""));
+});
+
 test("after a release both channels must offer what they should", () => {
   assert.deepEqual(channelProblems("0.3.4", { stable: "0.3.4", beta: "0.3.4" }), []);
   assert.deepEqual(channelProblems("0.3.4-beta.1", { stable: "0.3.3", beta: "0.3.4-beta.1" }), []);
