@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -17,14 +17,32 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const MAX_BODY_BYTES = 64 * 1024;
+let writeSeq = 0;
 
 function readConfig(dir: string): ApprovalConfig {
   try {
     return normalizeConfig(JSON.parse(readFileSync(join(dir, "config.json"), "utf8")));
   } catch {
-    return DEFAULT_CONFIG;
+    return { ...DEFAULT_CONFIG, allowPrefixes: [] };
+  }
+}
+
+function writeConfig(dir: string, next: ApprovalConfig): void {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "config.json");
+  const temp = `${file}.${process.pid}.${++writeSeq}.tmp`;
+  try {
+    writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
   }
 }
 
@@ -224,10 +242,14 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.setConfig, async (patch: unknown) => {
     if (disposed) return snapshot();
     const before = config;
-    config = normalizeConfig(patch, config);
-    writeFileSync(join(ctx.dataDir, "config.json"), JSON.stringify(config), "utf8");
-    if ((before.mode === "turbo") !== (config.mode === "turbo")) await restart();
-    else publish();
+    const next = normalizeConfig(patch, before);
+    writeConfig(ctx.dataDir, next);
+    config = next;
+    if ((before.mode === "turbo") !== (config.mode === "turbo") || (config.mode !== "turbo" && server === null)) {
+      await restart();
+    } else {
+      publish();
+    }
     return snapshot();
   });
 

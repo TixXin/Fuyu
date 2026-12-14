@@ -1,7 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { DEFAULT_CONFIG, METHODS, MODES, normalizePrefixes, TOPICS, type ApprovalConfig, type ApprovalState } from "./model.ts";
+import { commitConfigPatch, DEFAULT_CONFIG, METHODS, MODES, normalizePrefixes, TOPICS, type ApprovalConfig, type ApprovalState } from "./model.ts";
 import { TEXT } from "./text.ts";
 import "./styles.css";
 
@@ -33,32 +33,43 @@ export default function apply(ctx: Context) {
     const locale = useSyncExternalStore(onLocaleChange, currentLocale);
     const copy = TEXT[locale];
     const [state, setState] = useState<ApprovalState>(INITIAL);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [prefixDraft, setPrefixDraft] = useState<string | null>(null);
     const take = useCallback((next: ApprovalState) => {
       setState((prev) => (next.updatedAt >= prev.updatedAt ? next : prev));
     }, []);
-    const call = useCallback((method: string, params?: unknown) => ctx.host.call<ApprovalState>(method, params).then(take, () => undefined), [take]);
+    const refreshState = useCallback(() => ctx.host.call<ApprovalState>(METHODS.state).then(take, () => undefined), [take]);
 
     useEffect(() => {
       const off = ctx.host.on(TOPICS.state, take);
-      void call(METHODS.state);
+      void refreshState();
       return () => {
         void off();
       };
-    }, [take, call]);
+    }, [take, refreshState]);
 
-    const patch = (next: Partial<ApprovalConfig>) => {
+    const patch = (next: Partial<ApprovalConfig>, clearDraft = false) => {
+      const before = state.config;
+      setSaveError(null);
       setState((prev) => ({ ...prev, config: { ...prev.config, ...next } }));
-      void call(METHODS.setConfig, next);
+      void commitConfigPatch((method, params) => ctx.host.call<ApprovalState>(method, params), before, next).then((result) => {
+        if (result.ok) {
+          take(result.state);
+          if (clearDraft) setPrefixDraft(null);
+          return;
+        }
+        setState((prev) => ({ ...prev, config: result.config }));
+        setSaveError(result.error);
+        void refreshState();
+      });
     };
 
     const { config } = state;
     const checking = config.mode !== "turbo";
     const aiReady = state.ai?.ready === true;
-    const [prefixDraft, setPrefixDraft] = useState<string | null>(null);
     const savePrefixes = () => {
       if (prefixDraft === null) return;
-      patch({ allowPrefixes: normalizePrefixes(prefixDraft.split(/\r?\n/)) ?? [] });
-      setPrefixDraft(null);
+      patch({ allowPrefixes: normalizePrefixes(prefixDraft.split(/\r?\n/)) ?? [] }, true);
     };
     const status = state.problem ? copy.problems[state.problem] : state.installed ? copy.statusOn : copy.statusOff;
 
@@ -68,6 +79,11 @@ export default function apply(ctx: Context) {
           <h3 className="fuyu-agy-approval__title">{copy.title}</h3>
           <p className="fuyu-agy-approval__hint">{copy.hint}</p>
           <p className={state.problem ? "fuyu-agy-approval__status is-error" : "fuyu-agy-approval__status"}>{status}</p>
+          {saveError && (
+            <p role="alert" className="fuyu-agy-approval__status is-error">
+              {copy.saveFailed(saveError)}
+            </p>
+          )}
         </div>
 
         <div className="fuyu-agy-approval__group" role="radiogroup" aria-label={copy.modeTitle}>

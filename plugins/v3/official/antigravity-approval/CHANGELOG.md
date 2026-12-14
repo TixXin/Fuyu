@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.4.1
+
+- 修复全新安装（尚无数据目录）时保存设置报 `ENOENT` 且被设置页静默吞掉、导致审批模式存不下且本地端口不开启的问题：写入 `config.json` 前自动创建数据目录，改用先写临时文件再原子替换以防半截损坏；写入失败时不改动当前生效配置，并将错误报回设置页回滚界面状态、显示「没保存成功」和具体原因。
+
+- Fixed an issue on fresh installs (before `ctx.dataDir` exists) where saving settings failed with `ENOENT` and was silently swallowed by the settings page, leaving the mode unsaved and the local port closed: `ctx.dataDir` is now created automatically and `config.json` is written via a temporary file with atomic replacement; write failures no longer mutate the active config and are surfaced in the settings UI with rollback and the failure reason.
+
 ## 0.4.0
 
 - 改进只读命令解析（issue #1999）：
