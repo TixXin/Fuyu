@@ -21,7 +21,37 @@ const WRITTEN = `${Array.from({ length: 200 }, (_, i) => `export const value${i}
 
 const file = "/Users/demo/fuyu/src/window/resize.rs";
 
+const HIDDEN_RULE = "cargo test\u200b \u202ehs.teser\u202c";
+
+const LONG_TARGETS = Array.from({ length: 9 }, (_, i) => `window::resize::case_${i + 1}`).join(" ");
+
+const LONG_COMMAND = `cargo test ${LONG_TARGETS}`.slice(0, 180).trim();
+
+function offer(kind, rule, zh, en) {
+  return { id: rule ? `rule:${rule}` : "mode:acceptEdits", kind, ...(rule ? { rule } : {}), summary: { "zh-CN": zh, en } };
+}
+
+function exact(command) {
+  return offer("commandExact", `Bash(${command})`, `本会话里再次运行 ${command}（会执行项目里的代码）`, `Running ${command} again in this session (runs code from the project)`);
+}
+
+const acceptEdits = () => offer("acceptEdits", null, "本会话里改文件、删除和移动项目内的文件都不再问", "Editing, deleting and moving files in the project without asking in this session");
+
+const bash = (command, description, sessionAllow) => ({ toolName: "Bash", toolInput: { command, description }, sessionAllow });
+
+const SESSION_SAMPLES = {
+  "session-cargo": () => bash("cargo test", "跑测试", exact("cargo test")),
+  "session-git": () => bash("git status --short", "看改了什么", offer("commandPrefix", "Bash(git status *)", "本会话里所有 git status 开头的命令", "Commands starting with git status in this session")),
+  "session-edits": () => ({ toolName: "Edit", toolInput: { file_path: file, old_string: "let width = 320;", new_string: "let width = 360;" }, sessionAllow: acceptEdits() }),
+  "session-path": () => ({ toolName: "Edit", toolInput: { file_path: file, old_string: "let width = 320;", new_string: "let width = 360;" }, sessionAllow: offer("path", "Edit(src/window/**)", "本会话里编辑 src/window/**", "Editing src/window/** in this session") }),
+  "session-hidden": () => bash("cargo test", "跑测试", exact(HIDDEN_RULE)),
+  "session-ssh": () => ({ ...bash("cargo test", "在远程机器上跑测试", exact("cargo test")), remoteHost: "build-box.internal.example" }),
+  "session-long": () => bash(LONG_COMMAND, "跑一串缩放用例", exact(LONG_COMMAND)),
+  "session-unread": () => ({ toolName: "Write", toolInput: { file_path: "/Users/demo/fuyu/src/values.ts", content: WRITTEN }, sessionAllow: acceptEdits() }),
+};
+
 const SAMPLES = {
+  ...SESSION_SAMPLES,
   command: () => ({ toolName: "Bash", toolInput: { command: "cargo test --manifest-path src/desktop/tauri/Cargo.toml window::resize", description: "跑窗口缩放的测试" } }),
   danger: () => ({ toolName: "Bash", toolInput: { command: DANGER, description: "构建并发布" } }),
   long: () => ({ toolName: "Bash", toolInput: { command: LONG, description: "清理缓存" } }),
