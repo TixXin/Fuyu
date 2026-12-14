@@ -63,6 +63,7 @@ export interface DeviceStatus extends PairedDevice {
 export interface GatewayLink {
   id: string;
   kind: LinkKind;
+  source?: string;
   shared: boolean;
   send(envelope: CipherEnvelope): void;
   close(code?: number, reason?: string): void;
@@ -233,6 +234,8 @@ export interface PairRequest {
   signal: AbortSignal;
 }
 
+export declare const MAX_SEEN_NONCES: number;
+export declare const DEFAULT_PAIR_BACKOFF_MS: readonly number[];
 export declare class DesktopGateway {
   constructor(options: {
     identity: Identity;
@@ -244,6 +247,8 @@ export declare class DesktopGateway {
     onDevicesChanged?: (devices: DeviceStatus[]) => void;
     onSessionsChanged?: (devices: DeviceStatus[]) => void;
     onPairRequest?: ((request: PairRequest) => boolean | Promise<boolean>) | null;
+    maxSeenNonces?: number;
+    pairBackoffMs?: readonly number[];
   });
   stats: { replayed: number; rejected: number };
   handlers: Record<string, Handler>;
@@ -255,6 +260,8 @@ export declare class DesktopGateway {
   patchDevice(deviceId: string, patch: Partial<PairedDevice>): PairedDevice | null;
   attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
   dropPeer(link: GatewayLink, deviceId: string): void;
+  isLinkVerified(link: GatewayLink): boolean;
+  isAwaitingPair(link: GatewayLink): boolean;
   emit(event: string, data: unknown, filter?: (session: GatewaySession) => boolean): Promise<number>;
   activeSessions(): GatewaySession[];
 }

@@ -6,9 +6,13 @@ import { createRpcError, isRequest } from "./rpc.mjs";
 
 const MAX_DEVICES = 16;
 const MAX_PENDING_TOKENS = 4;
+export const MAX_SEEN_NONCES = 4096;
+export const DEFAULT_PAIR_BACKOFF_MS = Object.freeze([15_000, 300_000, 900_000]);
+const MAX_PAIR_DENIALS = 256;
+const PAIR_DENIAL_RESET_MS = 30 * 60_000;
 
 export class DesktopGateway {
-  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null }) {
+  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs = DEFAULT_PAIR_BACKOFF_MS }) {
     this.identity = identity;
     this.desktop = desktop;
     this.devices = new Map(devices.map((device) => [device.id, { ...device }]));
@@ -18,7 +22,10 @@ export class DesktopGateway {
     this.onDevicesChanged = onDevicesChanged;
     this.onSessionsChanged = onSessionsChanged;
     this.onPairRequest = onPairRequest;
+    this.maxSeenNonces = Math.max(1, maxSeenNonces);
+    this.pairBackoffMs = Array.isArray(pairBackoffMs) && pairBackoffMs.length > 0 ? pairBackoffMs : DEFAULT_PAIR_BACKOFF_MS;
     this.pairRequest = null;
+    this.pairDenials = new Map();
     this.askedDevices = new Set();
     this.tokens = new Map();
     this.seenNonces = new Map();
@@ -44,6 +51,68 @@ export class DesktopGateway {
     const now = this.now();
     for (const [token, expiresAt] of this.tokens) if (expiresAt <= now) this.tokens.delete(token);
     for (const [nonce, expiresAt] of this.seenNonces) if (expiresAt <= now) this.seenNonces.delete(nonce);
+    for (const [key, entry] of this.pairDenials) {
+      if (now - entry.lastAt >= PAIR_DENIAL_RESET_MS && entry.until <= now) this.pairDenials.delete(key);
+    }
+  }
+
+  recordNonce(nonce) {
+    this.pruneTokens();
+    if (this.seenNonces.has(nonce)) this.seenNonces.delete(nonce);
+    while (this.seenNonces.size >= this.maxSeenNonces) {
+      this.seenNonces.delete(this.seenNonces.keys().next().value);
+    }
+    this.seenNonces.set(nonce, this.now() + 2 * MAX_CLOCK_SKEW_MS);
+  }
+
+  pairSourceKeys(hello, link) {
+    const keys = [];
+    if (link?.source) keys.push(`ip:${link.source}`);
+    if (hello?.deviceId) keys.push(`dev:${hello.deviceId}`);
+    return keys;
+  }
+
+  isPairCoolingDown(hello, link) {
+    this.pruneTokens();
+    const now = this.now();
+    for (const key of this.pairSourceKeys(hello, link)) {
+      const entry = this.pairDenials.get(key);
+      if (entry && entry.until > now) return true;
+    }
+    return false;
+  }
+
+  recordPairDenial(hello, link) {
+    this.pruneTokens();
+    const now = this.now();
+    for (const key of this.pairSourceKeys(hello, link)) {
+      const prev = this.pairDenials.get(key);
+      const count = (prev?.count ?? 0) + 1;
+      const delay = this.pairBackoffMs[Math.min(count - 1, this.pairBackoffMs.length - 1)] ?? 0;
+      if (prev) this.pairDenials.delete(key);
+      while (this.pairDenials.size >= MAX_PAIR_DENIALS) {
+        this.pairDenials.delete(this.pairDenials.keys().next().value);
+      }
+      this.pairDenials.set(key, { count, until: now + delay, lastAt: now });
+    }
+  }
+
+  clearPairDenial(hello, link) {
+    for (const key of this.pairSourceKeys(hello, link)) {
+      this.pairDenials.delete(key);
+    }
+  }
+
+  isLinkVerified(link) {
+    if (!link) return false;
+    for (const session of this.sessions.values()) {
+      if (session.link.id === link.id && session.verified) return true;
+    }
+    return false;
+  }
+
+  isAwaitingPair(link) {
+    return Boolean(link && this.pairRequest?.linkId === link.id);
   }
 
   consumeToken(token) {
@@ -111,6 +180,7 @@ export class DesktopGateway {
   async askToPair(hello, link) {
     if (!this.onPairRequest || !link || link.shared) return { ok: false, reason: "not-paired" };
     if (!this.links.has(link.id)) return { ok: false, reason: "rejected" };
+    if (this.isPairCoolingDown(hello, link)) return { ok: false, reason: "rejected" };
     if (this.pairRequest) return { ok: false, reason: "busy" };
     if (this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
     const controller = new AbortController();
@@ -127,8 +197,18 @@ export class DesktopGateway {
     } finally {
       if (this.pairRequest?.controller === controller) this.pairRequest = null;
     }
-    if (!approved || controller.signal.aborted) return { ok: false, reason: "rejected" };
+    if (controller.signal.aborted) return { ok: false, reason: "rejected" };
+    if (!approved) {
+      this.recordPairDenial(hello, link);
+      return { ok: false, reason: "rejected" };
+    }
+    if (this.seenNonces.has(hello.nonce)) {
+      this.stats.replayed++;
+      return { ok: false, reason: "replayed" };
+    }
     if (this.devices.has(hello.deviceId) || this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+    this.recordNonce(hello.nonce);
+    this.clearPairDenial(hello, link);
     this.askedDevices.add(hello.deviceId);
     return { ok: true, device: this.addDevice(hello) };
   }
@@ -157,15 +237,17 @@ export class DesktopGateway {
       this.stats.replayed++;
       return { ok: false, reason: "replayed" };
     }
-    this.seenNonces.set(hello.nonce, this.now() + 2 * MAX_CLOCK_SKEW_MS);
     const known = this.devices.get(hello.deviceId);
     if (hello.token !== undefined) {
       if (!this.consumeToken(hello.token)) return { ok: false, reason: "pairing-expired" };
       if (!known && this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+      this.recordNonce(hello.nonce);
+      this.clearPairDenial(hello, link);
       return { ok: true, device: this.addDevice(hello) };
     }
     if (!known && hello.request) return this.askToPair(hello, link);
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
+    this.recordNonce(hello.nonce);
     if (hello.name && hello.name !== known.name) {
       known.name = hello.name;
       this.onDevicesChanged(this.listDevices());

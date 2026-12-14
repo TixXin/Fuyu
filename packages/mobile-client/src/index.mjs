@@ -3,7 +3,7 @@ export { HANDSHAKE_TIMEOUT_MS, MobileClient, PAIR_REQUEST_TIMEOUT_MS, dialWebSoc
 export { createIdentity, exportPublicKey, fingerprint, loadIdentity, pairCheckCode, randomBytes } from "./crypto.mjs";
 export { DISCOVERY_PROTOCOL, DISCOVERY_SERVICE, discoveryTxt, isPrivateIpv4, readDiscovered } from "./discovery.mjs";
 export { decodeJson, encodeJson, fromBase64Url, toBase64Url } from "./encoding.mjs";
-export { DesktopGateway } from "./gateway.mjs";
+export { DEFAULT_PAIR_BACKOFF_MS, DesktopGateway, MAX_SEEN_NONCES } from "./gateway.mjs";
 export { HELLO_ALG, HandshakeError, MAX_CLOCK_SKEW_MS, acceptHello, createHello, finishHello, handshakeKind } from "./handshake.mjs";
 export { LINK_KINDS, PAIRING_PREFIX, PAIRING_TTL_MS, PairingError, candidatesFor, decodePairing, encodePairing, orderCandidates } from "./pairing.mjs";
 export { PUSH_BODY_LIMIT, PUSH_MAX_AGE_MS, PUSH_MAX_PLAINTEXT_BYTES, PUSH_MAX_SKEW_MS, PUSH_SEEN_LIMIT, PUSH_TITLE_LIMIT, PUSH_VERSION, PushError, derivePushKey, judgePush, openPush, rememberPush, sealPush } from "./push.mjs";

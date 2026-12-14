@@ -3,6 +3,7 @@ import { guardSocket, upgrade } from "./wsServer.mjs";
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const JOIN_TIMEOUT_MS = 10_000;
+const HANDSHAKE_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 const MAX_CONNECTIONS = 16;
 
@@ -13,6 +14,10 @@ function parse(text) {
   } catch {
     return null;
   }
+}
+
+function canonicalSource(address) {
+  return String(address ?? "").trim().replace(/^::ffff:/i, "").split("%")[0].toLowerCase();
 }
 
 export function linkKind(remote) {
@@ -27,7 +32,7 @@ export function isTailscaleAddress(address) {
   return /^fd7a:115c:a1e0:/i.test(String(address));
 }
 
-export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port = 0, maxFrameBytes = 262_144, schedule = setInterval, cancel = clearInterval }) {
+export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port = 0, maxFrameBytes = 262_144, joinTimeoutMs = JOIN_TIMEOUT_MS, handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS, schedule = setInterval, cancel = clearInterval }) {
   const sockets = new Set();
   let nextId = 1;
   const server = createServer((req, res) => {
@@ -57,12 +62,25 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
     const link = {
       id: `direct-${nextId++}`,
       kind: linkKind(req.socket.remoteAddress),
+      source: canonicalSource(req.socket.remoteAddress),
       shared: false,
       send: (envelope) => ws.sendText(JSON.stringify(envelope)),
       close: (code, reason) => ws.close(code, reason),
     };
     let attached = null;
-    const joinTimer = setTimeout(() => ws.close(4408, "join timeout"), JOIN_TIMEOUT_MS);
+    let handshakeTimer = null;
+    const armHandshakeTimer = () => {
+      clearTimeout(handshakeTimer);
+      handshakeTimer = setTimeout(() => {
+        if (typeof gateway.isLinkVerified === "function" ? gateway.isLinkVerified(link) : true) return;
+        if (gateway.isAwaitingPair?.(link)) {
+          armHandshakeTimer();
+          return;
+        }
+        ws.close(4408, "handshake timeout");
+      }, handshakeTimeoutMs);
+    };
+    const joinTimer = setTimeout(() => ws.close(4408, "join timeout"), joinTimeoutMs);
     ws.on("text", (text) => {
       const message = parse(text);
       if (!message) return ws.close(4400, "bad json");
@@ -72,6 +90,7 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
         }
         clearTimeout(joinTimer);
         attached = gateway.attach(link);
+        armHandshakeTimer();
         ws.sendText(JSON.stringify({ type: "joined", deviceId: message.deviceId, role: "mobile", peers: [{ deviceId: desktopId, role: "desktop" }] }));
         return undefined;
       }
@@ -81,6 +100,7 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
     });
     ws.on("close", () => {
       clearTimeout(joinTimer);
+      clearTimeout(handshakeTimer);
       sockets.delete(ws);
       try {
         attached?.detach();
