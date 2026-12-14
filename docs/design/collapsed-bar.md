@@ -258,7 +258,7 @@
 
 ## 收起条三区居中、让位策略、宽度模式与内置时钟（C253，#1863，2026-12-09）
 
-对应方案 [collapsed-bar-customization-plan.md](../architecture/collapsed-bar-customization-plan.md)。
+对应方案 [collapsed-bar-customization-plan.md](../architecture/history/collapsed-bar-customization-plan.md)。
 
 - **真三区编排（左 / 中 / 右）**：`fuyu-collapsed-items` 保持 `version: 1`，`zone` 扩为 `"left" | "center" | "right"`。设置页「岛屿布局 → 收起的岛」解锁中间车道，任意内置项与 v3 插件收起项均可拖入中间、排序、右键「放在中间」及键盘跨车道移动；中心图案（`center`）纳入常规编排，刘海模式下中间项自动排到刘海右侧最前；非刘海态下溢出收进 `+N` 时先折较宽侧翼以优先保护居中项目。
 - **动态任务让位与对称控制**：「中区与排版规则」提供四项统一控制：① 有摘要文字时居中项目策略 `collapsedCenterConflict`（`hide` 暂时隐藏 / `left` 退到左侧 / `right` 退到右侧 / `coexist` 宽条共存，强中断消息预览与通知仍优先完整显示）；② 摘要文字对齐 `collapsedTextAlign`（`left` / `center`）；③ 显示右侧快速收起圆点 `collapsedShowQuietButton`（关闭后纯居中布局左右绝对对称）。

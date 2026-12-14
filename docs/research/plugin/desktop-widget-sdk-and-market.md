@@ -260,7 +260,7 @@ export interface DesktopWidgetProps {
 | **控制系统硬件**（音量/亮度/防休眠/启停应用）与 **Agent 审批裁决** | **L2**：按域声明写权限，**安装默认关闭**，须在插件详情显式授权；写操作仅限主宿主，桌面画布经 `ctx.host.call` 委托 | 直接复用 #1783 与 `approvals/v1` 已实现能力，含限速与 50 条审计 |
 | **桌面组件本地背景图 / 文件夹轮播** | **宿主代管授权**：仅通过用户手势触发系统选图/选目录，Rust 作用域隔离 | 不暴露裸 `fs` 权限，避免为换背景而触发高风险审核 |
 | **反向触发主岛行为** | **受控白名单 + 用户手势**：<br>1. 新增 `ctx.island.openBuiltin(page)`，白名单限 `"todo" \| "calendar" \| "timer" \| "agent" \| "music" \| "search"`，须由用户点击手势触发且限频（如 1 次/秒），禁止后台定时弹窗抢焦点；<br>2. 保留 `ctx.island.open(ownPage)` 打开本插件岛页；<br>3. 业务写操作（勾选待办、切歌、启停计时）走对应服务的既有所有权与校验；<br>4. 执行用户工作流动作（`actions/v1.run`）仍受既有风险确认门禁管辖 | 替代 `DesktopWidgetsApp.tsx` 当前对 `.todo-widget__add` 的硬编码，做到内置与第三方一视同仁 |
-| **键盘焦点边界** | 桌面画布保持**不抢占键盘焦点**；需要文本输入（如新建待办、搜索）时调 `ctx.island.openBuiltin` 或打开卡片配置弹窗 | 与 `docs/architecture/desktop-widgets-plan.md` 既有安全拍板一致 |
+| **键盘焦点边界** | 桌面画布保持**不抢占键盘焦点**；需要文本输入（如新建待办、搜索）时调 `ctx.island.openBuiltin` 或打开卡片配置弹窗 | 与 `docs/architecture/history/desktop-widgets-plan.md` 既有安全拍板一致 |
 
 #### 4.2 独立「桌面组件市场」设计与 #1789 协同
 
@@ -342,7 +342,7 @@ export interface DesktopWidgetProps {
 ## 来源与参考
 
 - 仓内架构与实现（2026-12-08 核查）：
-  - 桌面组件方案与实现：[desktop-widgets-plan.md](/docs/architecture/desktop-widgets-plan.md)、`src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/desktop/ui/features/desktop-widgets/`
+  - 桌面组件方案与实现：[desktop-widgets-plan.md](/docs/architecture/history/desktop-widgets-plan.md)、`src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/desktop/ui/features/desktop-widgets/`
   - 系统级 API 分级授权：[system-control.md](/docs/architecture/plugins/system-control.md)（PR #1792 / #1783）
   - 插件清单、服务与市场：[v3-package.md](/docs/architecture/plugins/v3-package.md)、[v3-market.md](/docs/architecture/plugins/v3-market.md)、[services-and-slots.md](/docs/plugins/services-and-slots.md)、[plugin-market-curation.md](/docs/research/plugin/plugin-market-curation.md)（#1685）
   - 壁纸采样与液态玻璃：[liquid-glass.md](/docs/research/features/liquid-glass.md)、`src/desktop/ui/lib/theme/wallpaperSlice.ts`

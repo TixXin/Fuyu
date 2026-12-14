@@ -55,7 +55,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 2. **先合完一批**：通知推手把当前这批 PR 合完，本机和 winrel 都 `mq:sync` 到合入后的 `main`，再动手。
 3. **暂停自动派活**：两台的自动驾驶按 `fuyu-autopilot` 的方式先停，搬完、合入、两台都同步后再恢复。
 4. **用户的 `pnpm tauri dev`**：搬 `src-tauri` 那一步要先停掉，合入后重启。
-5. **和 [dir-split-plan](dir-split-plan.md) 错开**：两份计划都整目录挪文件，同时做冲突会叠加。先做这份，再按新路径做目录拆分，并同步改那份计划里的路径。
+5. **和 [dir-split-plan](../dir-split-plan.md) 错开**：两份计划都整目录挪文件，同时做冲突会叠加。先做这份，再按新路径做目录拆分，并同步改那份计划里的路径。
 
 ## 步骤
 

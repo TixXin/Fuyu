@@ -5,7 +5,7 @@ last_reviewed: 2026-12-09
 
 # 浮屿下一代架构 PRD：多形态壳、非侵入式原生 Agent 接管与手机远控
 
-> 状态：**已拍板（2026-12-09，用户确认 React Native + Expo、自托管部署、会员订阅覆盖运维、6 家 Agent 适配优先级与首批 8 个 Issue 立项，总纲任务 `E113`）**。前置调研：[ADE 生态红海与浮屿方向调研](../research/product/ade-native-bridge-and-fuyu-direction.md)、[项目架构全网调研](../research/plugin/native-bridge-and-multishell-architecture.md)。关联既有路线：[插件平台路线图 E88](plugins/roadmap.md)、[插件内核计划 E88.3](plugins/kernel-plan.md)、[`system-control/v1` 分级授权](plugins/system-control.md)、[桌面组件架构方案 #1609](desktop-widgets-plan.md)。
+> 状态：**已拍板（2026-12-09，用户确认 React Native + Expo、自托管部署、会员订阅覆盖运维、6 家 Agent 适配优先级与首批 8 个 Issue 立项，总纲任务 `E113`）**。前置调研：[ADE 生态红海与浮屿方向调研](../research/product/ade-native-bridge-and-fuyu-direction.md)、[项目架构全网调研](../research/plugin/native-bridge-and-multishell-architecture.md)。关联既有路线：[插件平台路线图 E88](plugins/roadmap.md)、[插件内核计划 E88.3](plugins/kernel-plan.md)、[`system-control/v1` 分级授权](plugins/system-control.md)、[桌面组件架构方案 #1609](history/desktop-widgets-plan.md)。
 
 ---
 

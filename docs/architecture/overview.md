@@ -85,7 +85,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 根 [AGENTS.md](../../AGENTS.md)「目录总览」每个目录只写一行用途，下面是其中几个目录的细节。
 
-- `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`；`crates/` 含 `fuyu-base`、`fuyu-platform`、`fuyu-kernel`、`plugin-base`、`plugin-base-macros`、`fuyu-cli`、`sherpa-runtime`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](src-layout-plan.md)。
+- `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`；`crates/` 含 `fuyu-base`、`fuyu-platform`、`fuyu-kernel`、`plugin-base`、`plugin-base-macros`、`fuyu-cli`、`sherpa-runtime`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](history/src-layout-plan.md)。
 - `vendor/`：拷进仓库的第三方代码。`cordis/` 是插件平台第 3 版的内核（Cordis 的 6 个包，npm 构建产物）。不受行数和「不写注释」的约束；版本、上游提交和本地改动记在 [vendor/README.md](../../vendor/README.md)。
 - `packages/`：不进入岛屿的发布产物。
   - `plugin-base`：插件平台第 3 版的基座（宿主、插件接口、协议）；不能 import `src/`，有测试检查。

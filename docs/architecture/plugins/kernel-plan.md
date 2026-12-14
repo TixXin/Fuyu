@@ -176,7 +176,7 @@
 
 ## E122.16 分级故障域与资源隔离（2026-12-13）
 
-落实 [演进总计划](everything-plugin-plan.md) 拍板决策 4（审查报告 A4）与 [E119.23 规模实测](../../investigations/plugins/plugin-scale-and-workers.md) 结论，解决两处隔离缺口：
+落实 [演进总计划](../history/everything-plugin-plan.md) 拍板决策 4（审查报告 A4）与 [E119.23 规模实测](../../investigations/plugins/plugin-scale-and-workers.md) 结论，解决两处隔离缺口：
 
 1. **受限宿主（E88.3.3 第一版）缺口**：原先所有受限插件共用同一个受限宿主进程与同一组 `--allow-fs-read` / `--allow-fs-write` 参数，且在 Node 25+ 上直接传布尔标志 `--allow-net`（Node 原生 `--allow-net` 不支持按域名过滤），导致受限插件 A 可直接读写受限插件 B 的 `data/<B>` 目录，且绕过 `ctx.http.fetch` 调 `globalThis.fetch` / `node:http` / `node:net` 时不受 `fuyu.network` 约束；同时 Node `--permission` 原生路径前缀匹配不会拦截允许目录内既有软链接（含悬空软链接）向目录外穿透写入。
 2. **主宿主单进程共享故障域**：主宿主原先将全部内置插件与市场/开发/已信任第三方插件跑在同一个 192 MB Node 进程和同一条事件循环上，任一第三方插件同步死循环（`while (true) {}`）或堆内存溢出（OOM）都会卡死或击穿整个主宿主，连带打断所有内置核心功能。
