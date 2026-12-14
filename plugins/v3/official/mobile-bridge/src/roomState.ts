@@ -11,8 +11,8 @@ import type { Schedule } from "./pushQueue.ts";
 import type { DeviceBook, SecretStore } from "./store.ts";
 
 export const SECRET_ROOMS = "relayRooms";
-export const RETIRING_ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const MAX_RETIRING_ROOMS = 2;
+export const RETIRING_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const MAX_RETIRING_ROOMS = 16;
 const RETIRE_REJOIN_DELAY_MS = 120;
 const RETIRE_DRAIN_MS = 180;
 const PAIR_READY_WAIT_MS = 300;
@@ -56,7 +56,7 @@ export async function ensureRoomController(options: {
   const { secrets, book, saveBook } = options;
   let dirty = false;
   let parsed: Partial<RelayRoomState> | null = null;
-  const stored = (await secrets.get({ name: SECRET_ROOMS }).catch(() => ({ value: null }))).value;
+  const stored = (await secrets.get({ name: SECRET_ROOMS })).value;
   if (stored) {
     try {
       const value = JSON.parse(stored);
@@ -189,14 +189,15 @@ export async function ensureRoomController(options: {
             .filter((entry) => entry.expiresAt > ts && entry.room !== prevActive.room && entry.room !== nextActive.room)
             .map((entry) => ({ ...entry, pendingDeviceIds: entry.pendingDeviceIds.filter((id) => remainingSet.has(id)) }))
             .filter((entry) => entry.pendingDeviceIds.length > 0);
+          const knowPrevious = remaining.filter((id) => !carried.some((entry) => entry.pendingDeviceIds.includes(id)));
           const head: RetiringRoom = {
             room: prevActive.room,
             ...(prevActive.secret ? { secret: prevActive.secret } : {}),
             expiresAt: ts + RETIRING_ROOM_TTL_MS,
-            pendingDeviceIds: remaining,
+            pendingDeviceIds: knowPrevious,
             ...(minSeq !== undefined ? { minSeq } : {}),
           };
-          state = { active: nextActive, retiring: [head, ...carried].slice(0, MAX_RETIRING_ROOMS) };
+          state = { active: nextActive, retiring: (knowPrevious.length > 0 ? [head, ...carried] : carried).slice(0, MAX_RETIRING_ROOMS) };
         }
         persist();
         await writeChain;
