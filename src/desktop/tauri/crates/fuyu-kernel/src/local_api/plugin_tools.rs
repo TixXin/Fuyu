@@ -3,11 +3,11 @@ use std::collections::HashSet;
 
 use super::background::PLUGIN_ID;
 use super::routes::ApiError;
-use crate::plugin_kernel::{builtins, mcp_tools};
+use crate::plugin_kernel::mcp_tools;
 
 pub(super) const LIST: &str = "pluginTools.list";
 pub(super) const CALL: &str = "pluginTools.call";
-pub(crate) const TOOLS_OFF: &str = "toolsOff";
+pub const TOOLS_OFF: &str = "toolsOff";
 const NAME_MAX: usize = 64;
 const SEPARATOR: &str = "__";
 
@@ -79,8 +79,8 @@ pub(super) fn catalog(raw: Vec<Value>, off: &HashSet<String>) -> Vec<Tool> {
 }
 
 fn current() -> Result<Vec<Tool>, ApiError> {
-    let raw = mcp_tools::list().map_err(|message| ApiError::new(503, message))?;
-    Ok(catalog(raw, &tools_off(&builtins::config(PLUGIN_ID))))
+    let raw = mcp_tools::list(super::plugin_host()).map_err(|message| ApiError::new(503, message))?;
+    Ok(catalog(raw, &tools_off(&super::plugin_config(PLUGIN_ID))))
 }
 
 fn english_title(info: &Map<String, Value>) -> Option<&str> {
@@ -126,11 +126,11 @@ pub(super) fn handle(method: &str, params: &Value) -> Result<Value, ApiError> {
     if !tool.enabled {
         return Err(ApiError::new(403, format!("The plugin tool \"{name}\" is switched off in Fuyu > Settings > Local API.")));
     }
-    let text = mcp_tools::call(&tool.plugin, &tool.tool, arguments).map_err(|message| ApiError::new(502, message))?;
+    let text = mcp_tools::call(super::plugin_host(), &tool.plugin, &tool.tool, arguments).map_err(|message| ApiError::new(502, message))?;
     Ok(json!({ "text": text }))
 }
 
-pub(crate) fn for_settings() -> Result<Value, String> {
+pub fn for_settings() -> Result<Value, String> {
     let tools = current().map_err(|error| error.message)?;
     let list: Vec<Value> = tools
         .into_iter()

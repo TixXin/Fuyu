@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
-use crate::plugin_kernel::builtins::{self, Background};
+use crate::builtins::{Background, BuiltinRegistry};
 
 pub(crate) const PLUGIN_ID: &str = "local-api";
 pub(crate) const SERVER: &str = "server";
@@ -30,7 +30,7 @@ struct Server;
 
 impl Background for Server {
     fn start(&self) -> Result<(), String> {
-        let config = builtins::config(PLUGIN_ID);
+        let config = super::service()?.env.builtins.config(PLUGIN_ID);
         super::start(allowed(&config)).map(|_| ())
     }
 
@@ -51,8 +51,8 @@ impl Background for Server {
     }
 }
 
-pub(super) fn init() {
-    if let Err(error) = builtins::register(PLUGIN_ID, SERVER, Arc::new(Server)) {
+pub(super) fn init(builtins: &BuiltinRegistry) {
+    if let Err(error) = builtins.register(PLUGIN_ID, SERVER, Arc::new(Server)) {
         eprintln!("the local API is unavailable: {error}");
     }
 }

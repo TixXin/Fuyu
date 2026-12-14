@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod action_link;
+pub mod activities;
 pub mod bisect;
 pub mod capture_service;
 pub mod commands;
@@ -12,6 +13,7 @@ pub mod input_control;
 pub mod isolated;
 pub mod keybindings;
 pub mod market_link;
+pub mod mcp_tools;
 pub mod mobile_surface_grants;
 pub mod node_import;
 pub mod node_status;

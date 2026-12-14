@@ -53,6 +53,7 @@ serde_json = "1"
 sha2 = "0.10"
 sherpa-runtime = { path = "../sherpa-runtime" }
 spake2 = "0.4"
+tiny_http = "0.12"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
 toml = "0.8"
 zip = { version = "9.3.0", default-features = false, features = ["deflate"] }
@@ -69,9 +70,6 @@ sha1 = "0.11"
 [target.'cfg(windows)'.dependencies]
 fuyu-platform = { path = "../fuyu-platform" }
 windows = { version = "0.62", features = ["ApplicationModel", "Win32_Foundation", "Win32_System_Registry"] }
-
-[dev-dependencies]
-tiny_http = "0.12"
 
 [lints.clippy]
 unwrap_used = "deny"

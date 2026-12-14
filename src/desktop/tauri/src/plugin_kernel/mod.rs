@@ -1,6 +1,6 @@
 pub(crate) mod accounts;
 pub(crate) mod action_link;
-pub(crate) mod activities;
+mod activities;
 mod bisect;
 mod capture_service;
 mod computer_control;
@@ -16,7 +16,6 @@ pub(crate) mod host_log;
 pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
-pub(crate) mod mcp_tools;
 mod methods;
 pub(crate) mod mobile_surface;
 pub(crate) mod mobile_surface_grants;
@@ -366,6 +365,10 @@ fn supervisor() -> Option<Arc<Supervisor>> {
     supervisor_slot()?.lock().ok()?.clone()
 }
 
+pub(crate) fn ready_host() -> Option<Arc<Supervisor>> {
+    supervisor().filter(|supervisor| ready_generation(supervisor).is_some())
+}
+
 pub(crate) fn notify_hotkey(plugin_id: &str, command: &str, args: Option<serde_json::Value>) {
     let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) else {
         return;
@@ -397,7 +400,7 @@ pub(crate) fn emit_to_host(name: &str, data: serde_json::Value) {
 
 fn cleanup_host_resources() {
     keybindings::clear();
-    crate::local_api::activities::clear_plugin(None);
+    fuyu_kernel::local_api::activities::clear_plugin(None);
     tray_cards::clear_all();
     system_control::on_host_disconnected();
     pointer_monitor::on_host_disconnected();

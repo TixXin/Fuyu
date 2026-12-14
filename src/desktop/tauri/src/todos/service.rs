@@ -19,7 +19,7 @@ use fuyu_kernel::{
     reminders::ReminderSink,
     runtime::{Kernel, KernelEnv, KernelHooks},
     settings_file::SyncedChange,
-    todos::{calls::CallError, model::TodosData, service::TodoConfig},
+    todos::{model::TodosData, service::TodoConfig},
 };
 
 use crate::{
@@ -214,10 +214,6 @@ pub(crate) fn wait_until_decided(timeout: Duration) -> bool {
     KERNEL
         .get()
         .is_some_and(|instance| instance.todos().wait_until_decided(timeout))
-}
-
-pub(crate) fn call(method: &str, params: &Value) -> Option<Result<Value, CallError>> {
-    KERNEL.get()?.todos().call(method, params)
 }
 
 pub(crate) fn for_sync() -> Option<(u64, TodosData)> {

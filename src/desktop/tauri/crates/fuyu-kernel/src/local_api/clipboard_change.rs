@@ -1,6 +1,10 @@
 use serde_json::{json, Value};
 
 use super::{ask, routes::ApiError};
+use crate::{
+    clipboard_history::plugin_view::{local_api_change, local_api_entry_summary},
+    locale::Locale,
+};
 
 pub(super) const METHOD: &str = "clipboard.change";
 const APPROVAL_TIMEOUT_SECS: u64 = 120;
@@ -32,8 +36,8 @@ pub(super) fn handle(params: &Value) -> Result<Value, ApiError> {
     let action = text(params, "action").filter(|action| ACTIONS.contains(action)).ok_or_else(|| ApiError::new(400, "\"action\" must be copy, pin, unpin or delete."))?;
     let source = text(params, "source").unwrap_or("agent");
     let name = text(params, "name").unwrap_or(source);
-    let summary = crate::clipboard_history::local_api_entry_summary(id).map_err(api_error)?;
-    let chinese = crate::kernel::locale() == crate::kernel::Locale::Chinese;
+    let summary = local_api_entry_summary(super::clipboard()?, id).map_err(api_error)?;
+    let chinese = super::locale() == Locale::Chinese;
     let (allow, deny) = if chinese { ("允许", "不允许") } else { ("Allow", "Don't allow") };
     let asked = json!({
         "source": source,
@@ -51,6 +55,6 @@ pub(super) fn handle(params: &Value) -> Result<Value, ApiError> {
     if answer.get("option").and_then(Value::as_str) != Some("allow") {
         return Ok(json!({ "status": "denied", "changed": false }));
     }
-    crate::clipboard_history::local_api_change(id, action).map_err(api_error)?;
+    local_api_change(super::clipboard()?, id, action, super::copy_clipboard_item).map_err(api_error)?;
     Ok(json!({ "status": "allowed", "changed": true }))
 }

@@ -4,84 +4,87 @@ use plugin_base::ServeError;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use super::{history, service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
+use super::{
+    history::{ClipboardHistorySnapshot, HistoryCore},
+    ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind,
+};
 
-pub(super) const DEFAULT_LIMIT: usize = 20;
-pub(super) const MAX_LIMIT: usize = 50;
+pub const DEFAULT_LIMIT: usize = 20;
+pub const MAX_LIMIT: usize = 50;
 const MAX_TEXT_CHARS: usize = 4000;
 const MAX_HTML_CHARS: usize = 16_000;
 const MAX_NOTE_CHARS: usize = 1000;
 const MAX_RICH_FILES: usize = 100;
-pub(super) const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 const THUMB_JPEG_QUALITY: u8 = 60;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ClipboardImageInfo {
+pub struct ClipboardImageInfo {
     width: u32,
     height: u32,
-    #[cfg_attr(test, ts(type = "number"))]
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
     bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ClipboardImage {
+pub struct ClipboardImage {
     id: String,
-    #[cfg_attr(test, ts(type = "\"thumb\" | \"original\""))]
+    #[cfg_attr(feature = "ts-rs", ts(type = "\"thumb\" | \"original\""))]
     size: &'static str,
-    #[cfg_attr(test, ts(type = "\"image/png\" | \"image/jpeg\""))]
+    #[cfg_attr(feature = "ts-rs", ts(type = "\"image/png\" | \"image/jpeg\""))]
     mime: &'static str,
     width: u32,
     height: u32,
-    #[cfg_attr(test, ts(type = "number"))]
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
     bytes: u64,
     data: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ImageSize {
+pub enum ImageSize {
     Thumb,
     Original,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ClipboardText {
+pub struct ClipboardText {
     id: String,
     text: String,
     truncated: bool,
-    #[cfg_attr(test, ts(type = "number"))]
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
     copied_at: i64,
     favorite: bool,
     masked: bool,
-    #[cfg_attr(test, ts(type = "\"text\" | \"image\" | \"files\" | \"html\""))]
+    #[cfg_attr(feature = "ts-rs", ts(type = "\"text\" | \"image\" | \"files\" | \"html\""))]
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
     image: Option<ClipboardImageInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
     files: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
     html: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
     note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
     source_app: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
     pinned: Option<bool>,
 }
 
-fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)> {
-    let snapshot = history().map_err(|error| (503, error))?.snapshot().map_err(|error| (500, error))?;
+fn readable_snapshot(history: &HistoryCore) -> Result<ClipboardHistorySnapshot, (u16, String)> {
+    let snapshot = history.snapshot().map_err(|error| (500, error))?;
     if !snapshot.settings.local_api_read {
         return Err((403, "Reading the clipboard history is off in Fuyu settings (Clipboard, Local API).".into()));
     }
@@ -93,28 +96,27 @@ fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)>
 
 const MAX_SUMMARY_CHARS: usize = 200;
 
-pub(crate) fn local_api_entry_summary(id: &str) -> Result<String, (u16, String)> {
-    let snapshot = readable_snapshot()?;
+pub fn local_api_entry_summary(history: &HistoryCore, id: &str) -> Result<String, (u16, String)> {
+    let snapshot = readable_snapshot(history)?;
     let item = snapshot.items.iter().find(|item| item.id == id).ok_or_else(|| (404, "That clipboard entry is gone.".to_string()))?;
     Ok(item.preview.chars().take(MAX_SUMMARY_CHARS).collect())
 }
 
-pub(crate) fn local_api_change(id: &str, action: &str) -> Result<(), (u16, String)> {
-    let snapshot = readable_snapshot()?;
+pub fn local_api_change(history: &HistoryCore, id: &str, action: &str, copy: impl FnOnce(&str) -> Result<(), String>) -> Result<(), (u16, String)> {
+    let snapshot = readable_snapshot(history)?;
     let item = snapshot.items.iter().find(|item| item.id == id).ok_or_else(|| (404, "That clipboard entry is gone.".to_string()))?;
-    let service = service().map_err(|error| (503, error))?;
     let done = match action {
-        "copy" => service.copy_item(id),
+        "copy" => copy(id),
         "pin" | "unpin" if item.favorite == (action == "pin") => return Ok(()),
-        "pin" | "unpin" => service.core.toggle_favorite(id),
-        "delete" => service.core.delete_items(&[id.to_string()]),
+        "pin" | "unpin" => history.toggle_favorite(id).map(|_| ()),
+        "delete" => history.delete_items(&[id.to_string()]).map(|_| ()),
         other => return Err((400, format!("Unknown action \"{other}\". Use copy, pin, unpin or delete."))),
     };
-    done.map(|_| ()).map_err(|error| (500, error))
+    done.map_err(|error| (500, error))
 }
 
-pub(crate) fn local_api_history(params: &Value) -> Result<Value, (u16, String)> {
-    let snapshot = readable_snapshot()?;
+pub fn local_api_history(history: &HistoryCore, params: &Value) -> Result<Value, (u16, String)> {
+    let snapshot = readable_snapshot(history)?;
     let limit = params.get("limit").and_then(Value::as_u64).and_then(|limit| usize::try_from(limit).ok()).filter(|&limit| limit > 0).unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
     Ok(json!({ "items": text_items(&snapshot.items, limit, true, false) }))
 }
@@ -231,11 +233,11 @@ fn listed(item: &ClipboardHistoryItem, images: bool, include_rich: bool) -> bool
     }
 }
 
-pub(super) fn text_items(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool) -> Vec<ClipboardText> {
+pub fn text_items(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool) -> Vec<ClipboardText> {
     text_items_with_rich(items, limit, hide_masked, images, false)
 }
 
-pub(super) fn text_items_with_rich(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool, include_rich: bool) -> Vec<ClipboardText> {
+pub fn text_items_with_rich(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool, include_rich: bool) -> Vec<ClipboardText> {
     let mut texts: Vec<&ClipboardHistoryItem> = items.iter().filter(|item| listed(item, images, include_rich)).collect();
     texts.sort_by_key(|item| std::cmp::Reverse(item.copied_at));
     texts
@@ -249,7 +251,7 @@ pub(super) fn text_items_with_rich(items: &[ClipboardHistoryItem], limit: usize,
         .collect()
 }
 
-pub(super) fn size_of(size: Option<&str>) -> Result<ImageSize, ServeError> {
+pub fn size_of(size: Option<&str>) -> Result<ImageSize, ServeError> {
     match size {
         None | Some("thumb") => Ok(ImageSize::Thumb),
         Some("original") => Ok(ImageSize::Original),
@@ -257,7 +259,7 @@ pub(super) fn size_of(size: Option<&str>) -> Result<ImageSize, ServeError> {
     }
 }
 
-pub(super) fn max_bytes_of(max_bytes: Option<u64>) -> Result<u64, ServeError> {
+pub fn max_bytes_of(max_bytes: Option<u64>) -> Result<u64, ServeError> {
     match max_bytes {
         None => Ok(MAX_IMAGE_BYTES),
         Some(value) if (1024..=MAX_IMAGE_BYTES).contains(&value) => Ok(value),
@@ -290,7 +292,7 @@ fn png_size(png: &[u8]) -> (u32, u32) {
     image::load_from_memory(png).map(|decoded| (decoded.width(), decoded.height())).unwrap_or((0, 0))
 }
 
-pub(super) fn image_of(items: &[ClipboardHistoryItem], id: &str, size: ImageSize, max_bytes: u64) -> Result<ClipboardImage, ServeError> {
+pub fn image_of(items: &[ClipboardHistoryItem], id: &str, size: ImageSize, max_bytes: u64) -> Result<ClipboardImage, ServeError> {
     let gone = || ServeError::new("not-found", "That clipboard image is gone.");
     let item = items.iter().find(|item| item.id == id && item.kind == ClipboardHistoryItemKind::Image).ok_or_else(gone)?;
     if item.masked {

@@ -7,9 +7,10 @@ use super::{
     ask_store::{self, Outcome, Store},
     routes::ApiError,
 };
+use crate::events::Target;
 
 pub(super) const METHOD: &str = "ask";
-pub(super) const EVENT: &str = "local-api-asks";
+pub const EVENT: &str = "local-api-asks";
 
 const ISLAND_CHECK: Duration = Duration::from_millis(500);
 
@@ -49,7 +50,7 @@ pub(super) fn ask_unless(params: &Value, nobody_can_answer: impl Fn() -> bool) -
 }
 
 fn island_gone() -> bool {
-    super::service().is_ok_and(|service| !crate::island::entry::is_open(&service.app))
+    super::service().is_ok_and(|service| !service.host.island_open())
 }
 
 fn wait(id: u64, nobody_can_answer: impl Fn() -> bool) -> Outcome {
@@ -71,25 +72,25 @@ fn wait(id: u64, nobody_can_answer: impl Fn() -> bool) -> Outcome {
     }
 }
 
-pub(super) fn answer(id: u64, option: Option<&str>, text: Option<&str>) -> Result<(), String> {
+pub fn answer(id: u64, option: Option<&str>, text: Option<&str>) -> Result<(), String> {
     store().answer(id, option, text)?;
     changed();
     Ok(())
 }
 
-pub(super) fn decline(id: u64) -> Result<(), String> {
+pub fn decline(id: u64) -> Result<(), String> {
     store().decline(id)?;
     changed();
     Ok(())
 }
 
-pub(super) fn dismiss(id: u64) -> Result<(), String> {
+pub fn dismiss(id: u64) -> Result<(), String> {
     store().dismiss(id)?;
     changed();
     Ok(())
 }
 
-pub(super) fn island_list() -> Value {
+pub fn island_list() -> Value {
     json!({ "asks": store().list() })
 }
 
@@ -101,7 +102,7 @@ pub(super) fn clear() {
 
 fn publish() {
     if let Ok(service) = super::service() {
-        let _ = crate::island::entry::tell(&service.app, EVENT, island_list());
+        service.env.events.send(Target::Window("main"), EVENT, island_list());
     }
 }
 

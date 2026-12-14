@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
-pub(super) const CONFIG_FILE_NAME: &str = "local-api.json";
+pub const CONFIG_FILE_NAME: &str = "local-api.json";
 pub(super) const PREFERRED_PORT: u16 = 39271;
 const TOKEN_BYTES: usize = 32;
 
@@ -71,7 +71,7 @@ fn write_config(path: &Path, text: &str) -> Result<(), String> {
         fs::create_dir_all(dir)
             .map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
     }
-    crate::fs_write::replace_file(path, text.as_bytes())
+    fuyu_base::fs_write::replace_file(path, text.as_bytes())
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
@@ -86,7 +86,7 @@ pub(super) fn save_config(path: &Path, config: &LocalApiConfig) -> Result<(), St
     Ok(())
 }
 
-pub(super) fn generate_token() -> Result<String, String> {
+pub fn generate_token() -> Result<String, String> {
     let mut bytes = [0u8; TOKEN_BYTES];
     getrandom::fill(&mut bytes)
         .map_err(|error| format!("Could not create an access token: {error}"))?;

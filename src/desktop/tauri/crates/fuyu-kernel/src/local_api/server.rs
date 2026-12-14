@@ -4,10 +4,9 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
     thread,
 };
-use tauri::AppHandle;
 use tiny_http::{Header, Request, Response, Server};
 
-use crate::agent_status;
+use crate::{agent_status, clipboard_history::plugin_view::local_api_history};
 
 use super::{
     activities, ask, bridge, notify, plugin_tools,
@@ -23,7 +22,7 @@ struct RunningServer {
 
 static RUNNING: Mutex<Option<RunningServer>> = Mutex::new(None);
 
-pub(super) fn start(app: AppHandle, preferred_port: u16) -> Result<u16, String> {
+pub(super) fn start(preferred_port: u16) -> Result<u16, String> {
     let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(current) = running.as_ref() {
         return Ok(current.port);
@@ -43,10 +42,9 @@ pub(super) fn start(app: AppHandle, preferred_port: u16) -> Result<u16, String> 
         .name("local-api".into())
         .spawn(move || {
             for request in listener.incoming_requests() {
-                let app = app.clone();
                 let _ = thread::Builder::new()
                     .name("local-api-request".into())
-                    .spawn(move || handle(&app, request, port));
+                    .spawn(move || handle(request, port));
             }
         })
         .map_err(|error| format!("Could not start the local API thread: {error}"))?;
@@ -69,8 +67,8 @@ pub(super) fn running_port() -> Option<u16> {
         .map(|current| current.port)
 }
 
-fn handle(app: &AppHandle, mut request: Request, port: u16) {
-    let result = answer(app, &mut request, port);
+fn handle(mut request: Request, port: u16) {
+    let result = answer(&mut request, port);
     let (status, body) = match result {
         Ok(data) => (200, json!({ "ok": true, "data": data })),
         Err(error) => (error.status, json!({ "ok": false, "error": error.message })),
@@ -82,7 +80,7 @@ fn handle(app: &AppHandle, mut request: Request, port: u16) {
     let _ = request.respond(response);
 }
 
-fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, ApiError> {
+fn answer(request: &mut Request, port: u16) -> Result<Value, ApiError> {
     let config = super::current_config();
     routes::check_access(&request_headers(request), &config.token, port)?;
 
@@ -97,14 +95,15 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
     }
 
     let call = routes::route(request.method().as_str(), request.url(), &body)?;
-    super::switches::check(call.method)?;
+    let service = super::service().map_err(|error| ApiError::new(503, error))?;
+    super::switches::check(call.method, &service.env.builtins)?;
     if call.writes && !config.allow_write {
         return Err(ApiError::new(403, "Changes are turned off in Fuyu settings."));
     }
     if call.method == "health" {
         return Ok(json!({
             "app": "Fuyu",
-            "version": app.package_info().version.to_string(),
+            "version": service.version,
             "apiVersion": API_VERSION,
             "allowWrite": config.allow_write,
             "allowNotify": config.allow_notify,
@@ -116,19 +115,19 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
             return Err(ApiError::new(403, "Messages from the local API are turned off in Fuyu settings."));
         }
         let params = notify::prepare(LOCAL_API_OWNER, &call.params)?;
-        return bridge::dispatch(app, ApiCall { method: notify::METHOD, params, writes: false });
+        return bridge::dispatch(ApiCall { method: notify::METHOD, params, writes: false });
     }
     if call.method.starts_with(activities::PREFIX) {
         if !config.allow_activities {
             return Err(ApiError::new(403, "Activities from the local API are turned off in Fuyu settings."));
         }
         if call.method == "activities.wait" {
-            bridge::require_island(app)?;
+            bridge::require_island()?;
         }
         return activities::handle(call.method, &call.params);
     }
     if call.method == ask::METHOD || call.method == super::clipboard_change::METHOD {
-        bridge::require_island(app)?;
+        bridge::require_island()?;
     }
     if call.method == ask::METHOD {
         return ask::handle(&call.params);
@@ -139,6 +138,10 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
     if call.method == plugin_tools::LIST || call.method == plugin_tools::CALL {
         return plugin_tools::handle(call.method, &call.params);
     }
+    #[cfg(debug_assertions)]
+    if let Some(answer) = service.host.dev_call(&call) {
+        return answer;
+    }
     let to_api_error = |(status, message): (u16, String)| ApiError::new(status, message);
     match call.method {
         "agentStatus.report" => {
@@ -146,18 +149,8 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
             agent_status::report_external_status(LOCAL_API_OWNER, &name, &call.params).map_err(to_api_error)
         }
         "agentStatus.clear" => agent_status::clear_external_status(LOCAL_API_OWNER, &call.params).map_err(to_api_error),
-        "clipboard.list" => crate::clipboard_history::local_api_history(&call.params).map_err(to_api_error),
-        #[cfg(debug_assertions)]
-        super::dev_island::NOTCH => super::dev_island::set_notch(app, &call.params),
-        #[cfg(debug_assertions)]
-        super::dev_island::WINDOW => super::dev_island::set_window(app, &call.params),
-        #[cfg(debug_assertions)]
-        super::dev_island::EDGE => super::dev_island::set_edge(app, &call.params),
-        #[cfg(debug_assertions)]
-        super::dev_island::MEDIA => super::dev_island::set_media(app, &call.params),
-        #[cfg(debug_assertions)]
-        super::dev_island::DEVICE_USE => super::dev_island::set_device_use(&call.params),
-        _ => bridge::dispatch(app, call),
+        "clipboard.list" => local_api_history(super::clipboard()?, &call.params).map_err(to_api_error),
+        _ => bridge::dispatch(call),
     }
 }
 

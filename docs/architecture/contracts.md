@@ -182,9 +182,9 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `agent-focus-window-only`（载荷 `{ provider, sessionId, app, name }`：点会话只把宿主窗口调到前台、没能切到具体会话或标签页，Agent 页在该行提示手动选会话，A12） | `agent_status/mod.rs` | `main` |
 | `agent-focus-not-found`（载荷 `{ provider, sessionId, reason }`，`reason` 为 `notRunning` / `hidden`：点会话没找到窗口时说明原因，Agent 页在该行显示「没有打开」或「收在托盘里」，目前只有 WorkBuddy 发，A16） | `agent_status/mod.rs` | `main` |
 | `agent-status-changed`（载荷同 `get_agent_status` 的返回值 `AgentStatusSnapshot`：状态灯快照有变化时才发，D153，2026-12-06 起；Rust 在第一次 `get_agent_status` 后起一条线程每 200 ms 读一次状态文件和运行标记，前端据此更新、只留 5 秒一次的兜底轮询，会话列表收到它也立刻重读） | `crates/fuyu-kernel/src/agent_status/status_watch.rs` | 广播 |
-| `local-api-request`（载荷 `{ id, method, params }`，前端用 `answer_local_api_request` 回复） | `local_api/bridge.rs` | `main` |
-| `local-api-activities`（载荷 `{ activities: [{ id, source, sender, name, title, body, progress, state, icon, buttons, updatedAt }] }`，`sender` 是 `local-api/<source>`，插件的活动是插件 id：实时活动变了就发整份，C190.1 / C190.2） | `local_api/activities.rs` | `main` |
-| `local-api-asks`（载荷 `{ asks: [{ id, source, name, cwd, title, body, options: [{ id, label }], allowText, askedAt, expiresAt }] }`，按提问先后排：本机接口排着的提问变了就发整份，C190.4） | `local_api/ask.rs` | `main` |
+| `local-api-request`（载荷 `{ id, method, params }`，前端用 `answer_local_api_request` 回复） | 内核 `local_api/bridge.rs`，外壳 `local_api/host.rs` 发 | `main` |
+| `local-api-activities`（载荷 `{ activities: [{ id, source, sender, name, title, body, progress, state, icon, buttons, updatedAt }] }`，`sender` 是 `local-api/<source>`，插件的活动是插件 id：实时活动变了就发整份，C190.1 / C190.2） | 内核 `local_api/activities.rs` | `main` |
+| `local-api-asks`（载荷 `{ asks: [{ id, source, name, cwd, title, body, options: [{ id, label }], allowText, askedAt, expiresAt }] }`，按提问先后排：本机接口排着的提问变了就发整份，C190.4） | 内核 `local_api/ask.rs` | `main` |
 | `todos-changed`（载荷 `{ revision, data, fields, reason, completed }`：插件、本地接口、云同步或另一个窗口（`apply_todos_change`、`rollover_todos_day`，2026-12-11 起，#1985）改了 `todos.json`，收到的窗口只采纳 `fields` 列出的字段，自己正在保存或还没保存的字段先不采纳、等写入回来再按 `revision` 比较；`completed` 是这次调用勾掉的待办 id，主窗口给其中的重复待办排下一次，云同步发的为空，2026-12-03 起，C195.1） | `todos/service.rs` | `main`、`desktop-widgets-<n>`、`side-left`、`side-right`（窗口自己保存的那次不发给它自己；前端按本窗口 label 监听） |
 | `file-shelf-changed`（无载荷：插件改了文件中转列表，主窗口重新读取；2026-11-15 起宿主的 `fileShelf.add` 也发，E36.3.32） | `file_shelf/host.rs`（第 2 版插件那一处 `file_shelf/plugin_view.rs` 已随 E36.6.5 删除） | `main` |
 | `settings-window-reopened`（无载荷：设置窗口关掉后是隐藏的，再打开时 Rust 先发这个再显示，前端重新读设置、按 `fuyu-settings-focus` 跳页；D82） | `settings_window/mod.rs` | `settings` |

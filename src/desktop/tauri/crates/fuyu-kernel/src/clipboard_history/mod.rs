@@ -20,6 +20,7 @@ pub mod links;
 pub mod links_transfer;
 pub mod persist;
 pub mod pins;
+pub mod plugin_view;
 pub mod privacy;
 pub mod snippets;
 pub mod store;

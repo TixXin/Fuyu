@@ -24,6 +24,7 @@ pub mod file_shelf;
 pub mod home_dir;
 pub mod im_sources;
 pub mod integration_health;
+pub mod local_api;
 pub mod locale;
 pub mod lyrics;
 pub mod mail;

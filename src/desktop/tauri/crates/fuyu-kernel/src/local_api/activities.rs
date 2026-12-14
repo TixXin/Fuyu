@@ -12,9 +12,10 @@ use super::{
     activity_store::{Origin, Pending, Store},
     routes::ApiError,
 };
+use crate::events::Target;
 
 pub(super) const PREFIX: &str = "activities.";
-pub(super) const EVENT: &str = "local-api-activities";
+pub const EVENT: &str = "local-api-activities";
 const MAX_WAITERS: usize = 32;
 const DEFAULT_WAIT_SECS: u64 = 60;
 const MAX_WAIT_SECS: u64 = 300;
@@ -82,19 +83,19 @@ fn plugin_failure(error: ApiError) -> (&'static str, String) {
     (code, error.message)
 }
 
-pub(crate) fn plugin_put(plugin: &str, id: &str, params: &Value) -> Result<Value, (&'static str, String)> {
+pub fn plugin_put(plugin: &str, id: &str, params: &Value) -> Result<Value, (&'static str, String)> {
     put(&Origin::Plugin(plugin.to_string()), id, params).map_err(plugin_failure)
 }
 
-pub(crate) fn plugin_remove(plugin: &str, id: &str) -> Result<Value, (&'static str, String)> {
+pub fn plugin_remove(plugin: &str, id: &str) -> Result<Value, (&'static str, String)> {
     remove(&Origin::Plugin(plugin.to_string()), id).map_err(plugin_failure)
 }
 
-pub(crate) fn plugin_list(plugin: &str) -> Value {
+pub fn plugin_list(plugin: &str) -> Value {
     json!({ "activities": store().list(Some(&Origin::Plugin(plugin.to_string()))) })
 }
 
-pub(crate) fn clear_plugin(plugin: Option<&str>) {
+pub fn clear_plugin(plugin: Option<&str>) {
     let removed = store().clear(|origin| match (origin, plugin) {
         (Origin::Plugin(_), None) => true,
         (Origin::Plugin(owner), Some(plugin)) => owner == plugin,
@@ -148,16 +149,16 @@ fn wait(id: &str, timeout: Duration) -> Result<Value, ApiError> {
     }
 }
 
-pub(super) fn press(sender: &str, id: &str, button: &str) -> Result<(), String> {
+pub fn press(sender: &str, id: &str, button: &str) -> Result<(), String> {
     let origin = store().press(sender, id, button)?;
     match origin {
         Origin::LocalApi => CHANGED.notify_all(),
-        Origin::Plugin(plugin) => crate::plugin_kernel::activities::pressed(&plugin, id, button),
+        Origin::Plugin(plugin) => crate::plugin_kernel::activities::pressed(super::plugin_host, &plugin, id, button),
     }
     Ok(())
 }
 
-pub(super) fn island_list() -> Value {
+pub fn island_list() -> Value {
     let list: Vec<Value> = store()
         .list(None)
         .into_iter()
@@ -177,7 +178,7 @@ pub(super) fn clear() {
 
 fn publish() {
     if let Ok(service) = super::service() {
-        let _ = crate::island::entry::tell(&service.app, EVENT, island_list());
+        service.env.events.send(Target::Window("main"), EVENT, island_list());
     }
 }
 

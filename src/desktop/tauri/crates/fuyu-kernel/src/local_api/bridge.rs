@@ -8,15 +8,21 @@ use std::{
     },
     time::Duration,
 };
-use tauri::{AppHandle, Emitter};
-
 use super::routes::{ApiCall, ApiError};
-use crate::{
-    island::{self, entry},
-    todos,
-};
+use crate::commands::{CommandError, CommandTable};
 
-pub(super) const REQUEST_EVENT: &str = "local-api-request";
+pub const REQUEST_EVENT: &str = "local-api-request";
+const TABLE_COMMANDS: &[&str] = &[
+    "todos.list",
+    "todos.get",
+    "todos.days",
+    "todos.add",
+    "todos.update",
+    "todos.remove",
+    "note.get",
+    "note.set",
+];
+const KEPT_BY_ISLAND: &str = "unavailable";
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 const TODOS_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -53,18 +59,36 @@ fn island_open(open: bool) -> Result<(), ApiError> {
     }
 }
 
-pub(super) fn require_island(app: &AppHandle) -> Result<(), ApiError> {
-    island_open(entry::is_open(app))
+pub(super) fn require_island() -> Result<(), ApiError> {
+    island_open(super::service().is_ok_and(|service| service.host.island_open()))
 }
 
-pub(super) fn dispatch(app: &AppHandle, call: ApiCall) -> Result<Value, ApiError> {
-    if call.method.starts_with("todos.") || call.method.starts_with("note.") {
-        todos::wait_until_decided(TODOS_READY_TIMEOUT);
-        if let Some(answer) = todos::call(call.method, &call.params) {
-            return answer.map_err(|(status, message)| ApiError::new(status, message));
+fn table_error(method: &str, error: CommandError) -> ApiError {
+    let message = error.message.strip_prefix(method).and_then(|rest| rest.strip_prefix(": ")).unwrap_or(&error.message);
+    ApiError::new(error.status.unwrap_or(500), message)
+}
+
+pub(super) fn from_table(table: &CommandTable, call: &ApiCall) -> Option<Result<Value, ApiError>> {
+    if !TABLE_COMMANDS.contains(&call.method) {
+        return None;
+    }
+    match table.call(call.method, call.params.clone()) {
+        Ok(answer) => Some(Ok(answer)),
+        Err(error) if error.code == KEPT_BY_ISLAND => None,
+        Err(error) => Some(Err(table_error(call.method, error))),
+    }
+}
+
+pub fn dispatch(call: ApiCall) -> Result<Value, ApiError> {
+    if TABLE_COMMANDS.contains(&call.method) {
+        if let Some(kernel) = super::service().ok().and_then(|service| service.host.kernel()) {
+            kernel.todos().wait_until_decided(TODOS_READY_TIMEOUT);
+            if let Some(answer) = from_table(kernel.commands(), &call) {
+                return answer;
+            }
         }
     }
-    require_island(app)?;
+    require_island()?;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = mpsc::channel();
     pending()
@@ -77,8 +101,7 @@ pub(super) fn dispatch(app: &AppHandle, call: ApiCall) -> Result<Value, ApiError
         method: call.method,
         params: call.params,
     };
-    crate::webview_memory::wake(app, island::WINDOW_LABEL);
-    if let Err(error) = app.emit_to(island::WINDOW_LABEL, REQUEST_EVENT, request) {
+    if let Err(error) = send(request) {
         forget(id);
         return Err(ApiError::new(503, format!("The island is not available: {error}")));
     }
@@ -95,7 +118,12 @@ pub(super) fn dispatch(app: &AppHandle, call: ApiCall) -> Result<Value, ApiError
     }
 }
 
-pub(super) fn complete(id: u64, response: BridgeResponse) {
+fn send(request: BridgeRequest) -> Result<(), String> {
+    let payload = serde_json::to_value(request).map_err(|error| error.to_string())?;
+    super::service()?.host.send_to_island(REQUEST_EVENT, payload)
+}
+
+pub fn complete(id: u64, response: BridgeResponse) {
     let sender = pending()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

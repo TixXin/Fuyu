@@ -1,4 +1,5 @@
 use super::routes::ApiError;
+use crate::builtins::BuiltinRegistry;
 
 const FEATURES: &[(&str, &str, &str)] = &[
     ("todos.", "todos", "Todos are switched off in Fuyu."),
@@ -17,6 +18,6 @@ pub(super) fn check_with(method: &str, enabled: impl Fn(&str) -> bool) -> Result
     }
 }
 
-pub(super) fn check(method: &str) -> Result<(), ApiError> {
-    check_with(method, crate::plugin_kernel::builtins::is_enabled)
+pub(super) fn check(method: &str, builtins: &BuiltinRegistry) -> Result<(), ApiError> {
+    check_with(method, |plugin| builtins.is_enabled(plugin))
 }

@@ -242,6 +242,14 @@ last_reviewed: 2026-12-13
 
 留在外壳的：读写系统剪贴板、监听与轮询、粘贴和目标窗口、快捷键、弹窗与预览窗口、复制后的卡片、识字（依赖截图的排版）、图片协议、拖出、`#[host_service]`、局域网推送的触发。没进命令表的命令都要用到上面这些：改设置（要跟着切插件开关、预热窗口、换快捷键）、复制和粘贴、`add_clipboard_history_text`（要弹卡片）、暂停记录、图片编辑（原始请求体和识字）、链接预览。
 
+**本机接口怎么搬（`E123.4`）**：HTTP 服务、鉴权、路由、限频、活动、提问、插件工具都在 `fuyu_kernel::local_api`，外壳经 `LocalApiHost` 给它四样东西：岛开没开和往岛发请求、命令表所在的 `Kernel`、剪贴板历史和写系统剪贴板、跑着的插件宿主。改这里要守住三条：
+
+- **路由是唯一的入口**：只有 `routes.rs` 写死的路径能变成方法名，`bridge.rs` 的 `TABLE_COMMANDS` 再列一遍能走 `CommandTable` 的 8 条待办和笔记命令。表里不少命令在 `caller` 为空时不查窗口（例如 `set_plugin_system_grant`），HTTP 请求的 `caller` 就是空的，所以不能按名字把请求直接转给表。`tests/headless_local_api.rs` 拿表里的每个名字去请求，要求和不存在的路径一样回 404。
+- **错误文字**：表里的待办命令出错时带 `todos.add: ` 这样的前缀，给 HTTP 的要去掉；`unavailable` 表示待办还在岛页面手里，转给岛。
+- **令牌**：只进 `local-api.json` 和系统剪贴板（`token_to_copy`，由外壳写），不进事件、命令返回值和日志。
+
+留在外壳的：`host.rs`（查岛窗口、唤醒 WebView 并发事件、写系统剪贴板）、`settings.rs` 的 `copy_local_api_token`（系统剪贴板的「不进历史」标记）、Tauri 命令薄壳，以及只在开发版编译的 `lab.rs`、`dev_island.rs`（改岛窗口、刘海、假媒体）。
+
 **`E123.4.5`（`media_control`、`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
 - `media_control/` 留壳：`mod.rs` 负责从 `AppHandle` 取 `fuyu_home` 与 macOS 打包 `resource_dir` 注入内核、桥接 `ShellEvents`（含开发版 `dev_override::emit_change`）及 15 个 `#[tauri::command]` 异步薄转发，`host.rs` 保留 6 个 `#[host_service("media.*")]` 宏登记薄壳（`pnpm gen:rust-types` 只扫主包）。
 - `computer_control/probe_tests.rs`：依赖本机 UIA/AXUIElement 实窗探针，保留忽略测试在壳层。

@@ -3,39 +3,23 @@ use tauri::AppHandle;
 
 use crate::media_control::dev_override::{self as dev_media, DevMediaInput, LAB_SOURCE_APP};
 
-use super::routes::{body_object, ApiCall, ApiError};
+use fuyu_kernel::local_api::{
+    dev_island::{DEVICE_USE, EDGE, MEDIA, NOTCH, WINDOW},
+    routes::{ApiCall, ApiError},
+};
 
-pub(super) const EMIT: &str = "devIsland.emit";
-pub(super) const ACTION: &str = "devIsland.action";
-pub(super) const NOTCH: &str = "devIsland.notch";
-pub(super) const EDGE: &str = "devIsland.edge";
-pub(super) const MEDIA: &str = "devIsland.media";
-pub(super) const DEVICE_USE: &str = "devIsland.deviceUse";
-pub(super) const WINDOW: &str = "devIsland.window";
-
-pub(super) fn route(method: &str, segments: &[&str], body: &[u8]) -> Option<Result<ApiCall, ApiError>> {
-    let call = |name: &'static str, params: Result<Value, ApiError>| {
-        params.map(|params| ApiCall { method: name, params, writes: false })
-    };
-    match (method, segments) {
-        ("POST", ["v1", "dev", "island", "emit"]) => Some(call(EMIT, body_object(body))),
-        ("POST", ["v1", "dev", "island", "action"]) => Some(call(ACTION, body_object(body))),
-        ("PUT", ["v1", "dev", "island", "notch"]) => Some(call(NOTCH, body_object(body))),
-        ("DELETE", ["v1", "dev", "island", "notch"]) => Some(call(NOTCH, Ok(Value::Null))),
-        ("PUT", ["v1", "dev", "island", "edge"]) => Some(call(EDGE, body_object(body))),
-        ("PUT", ["v1", "dev", "island", "media"]) => Some(call(MEDIA, body_object(body))),
-        ("DELETE", ["v1", "dev", "island", "media"]) => Some(call(MEDIA, Ok(Value::Null))),
-        ("PUT", ["v1", "dev", "island", "device-use"]) => Some(call(DEVICE_USE, body_object(body))),
-        ("DELETE", ["v1", "dev", "island", "device-use"]) => Some(call(DEVICE_USE, Ok(Value::Null))),
-        ("PUT", ["v1", "dev", "island", "window"]) => Some(call(WINDOW, body_object(body))),
-        (_, ["v1", "dev", "island", "emit" | "action" | "notch" | "edge" | "media" | "device-use" | "window"]) => {
-            Some(Err(ApiError::new(405, "Method not allowed for this path.")))
-        }
-        _ => None,
-    }
+pub(super) fn call(app: &AppHandle, call: &ApiCall) -> Option<Result<Value, ApiError>> {
+    Some(match call.method {
+        NOTCH => set_notch(app, &call.params),
+        WINDOW => set_window(app, &call.params),
+        EDGE => set_edge(app, &call.params),
+        MEDIA => set_media(app, &call.params),
+        DEVICE_USE => set_device_use(&call.params),
+        _ => return None,
+    })
 }
 
-pub(super) fn set_notch(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
+fn set_notch(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
     let size = if params.is_null() {
         None
     } else {
@@ -49,7 +33,7 @@ pub(super) fn set_notch(app: &AppHandle, params: &Value) -> Result<Value, ApiErr
     Ok(json!({ "notch": size.map(|(width, height)| json!({ "width": width, "height": height })) }))
 }
 
-pub(super) fn set_window(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
+fn set_window(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
     let failed = |error: String| ApiError::new(503, error);
     match params.get("enabled") {
         None => {}
@@ -74,7 +58,7 @@ pub(super) fn set_window(app: &AppHandle, params: &Value) -> Result<Value, ApiEr
     }))
 }
 
-pub(super) fn set_edge(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
+fn set_edge(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
     let edge = params.get("edge").and_then(Value::as_str).unwrap_or_default();
     crate::island::bottom_edge::dock_to(app, edge).map_err(|error| ApiError::new(400, error))?;
     Ok(json!({ "edge": edge }))
@@ -173,7 +157,7 @@ pub(super) fn parse_media(params: &Value) -> Result<ParsedMedia, ApiError> {
     Ok(ParsedMedia { input, lyrics: lrc.map(|text| (text, translation)) })
 }
 
-pub(super) fn set_media(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
+fn set_media(app: &AppHandle, params: &Value) -> Result<Value, ApiError> {
     if params.is_null() {
         dev_media::set(None);
         crate::lyrics::set_dev_override(None);
@@ -213,7 +197,7 @@ pub(super) fn parse_device_use(params: &Value) -> Result<(Vec<String>, Vec<Strin
     Ok((camera, microphone))
 }
 
-pub(super) fn set_device_use(params: &Value) -> Result<Value, ApiError> {
+fn set_device_use(params: &Value) -> Result<Value, ApiError> {
     if params.is_null() {
         crate::device_use::set_dev_override(None);
         return Ok(json!({ "deviceUse": null }));

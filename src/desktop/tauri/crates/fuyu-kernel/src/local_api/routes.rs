@@ -1,17 +1,17 @@
 use serde_json::{json, Map, Value};
 
-pub(super) const API_VERSION: u32 = 1;
-pub(super) const MAX_BODY_BYTES: usize = 64 * 1024;
+pub const API_VERSION: u32 = 1;
+pub const MAX_BODY_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct ApiCall {
+pub struct ApiCall {
     pub method: &'static str,
     pub params: Value,
     pub writes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ApiError {
+pub struct ApiError {
     pub status: u16,
     pub message: String,
 }
@@ -26,13 +26,13 @@ impl ApiError {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct RequestHeaders {
+pub struct RequestHeaders {
     pub host: Option<String>,
     pub origin: Option<String>,
     pub authorization: Option<String>,
 }
 
-pub(super) fn check_access(headers: &RequestHeaders, token: &str, port: u16) -> Result<(), ApiError> {
+pub fn check_access(headers: &RequestHeaders, token: &str, port: u16) -> Result<(), ApiError> {
     if headers.origin.is_some() {
         return Err(ApiError::new(403, "Requests from web pages are not allowed."));
     }
@@ -60,7 +60,7 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     left.iter().zip(right).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
 }
 
-pub(super) fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, ApiError> {
+pub fn route(method: &str, url: &str, body: &[u8]) -> Result<ApiCall, ApiError> {
     let path = url.split(['?', '#']).next().unwrap_or("");
     let segments: Vec<&str> = path.trim_end_matches('/').split('/').skip(1).collect();
     let call = |name: &'static str, params: Value, writes: bool| ApiCall {

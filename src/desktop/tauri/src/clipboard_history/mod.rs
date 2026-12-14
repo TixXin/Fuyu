@@ -20,7 +20,6 @@ mod listener;
 #[cfg(windows)]
 mod open_trace;
 pub(crate) mod pins;
-mod plugin_view;
 #[cfg_attr(target_os = "macos", path = "popup_macos.rs")]
 mod popup;
 mod popup_place;
@@ -40,7 +39,7 @@ pub(crate) mod storage;
 mod system;
 mod workers;
 
-use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, persist, secrets, store};
+use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, persist, plugin_view, secrets, store};
 use fuyu_kernel::clipboard_history::{
     current_unix_millis,
     history::{HistoryCore, HistoryHost},
@@ -69,7 +68,6 @@ pub(crate) use shortcut::{parse_shortcut_binding, ShortcutBinding};
 #[cfg(target_os = "macos")]
 pub(crate) use shortcut_macos::{mac_label, to_hotkey};
 pub(crate) use capture_pause::paused as clipboard_capture_paused;
-pub(crate) use plugin_view::{local_api_change, local_api_entry_summary, local_api_history};
 pub(crate) use links::links_for_sync;
 pub(crate) use popup::WINDOW_LABEL as POPUP_WINDOW_LABEL;
 pub(crate) use storage::settle_for_backup as settle_clipboard_history_for_backup;
@@ -383,6 +381,14 @@ fn history() -> Result<&'static HistoryCore, String> {
 
 pub(crate) fn history_for_sync() -> Result<Arc<HistoryCore>, String> {
     service().map(|service| Arc::clone(&service.core))
+}
+
+pub(crate) fn history_for_local_api() -> Result<&'static HistoryCore, String> {
+    history()
+}
+
+pub(crate) fn copy_for_local_api(id: &str) -> Result<(), String> {
+    service()?.copy_item(id).map(|_| ())
 }
 
 #[cfg(windows)]
