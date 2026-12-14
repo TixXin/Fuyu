@@ -55,6 +55,10 @@ export class FakeRust {
         map.delete(params.name);
         return listed(map);
       }
+      case "pluginKernel.biometricsAvailable":
+        return { available: false, kind: null, label: null, devicePasscodeFallback: false };
+      case "pluginKernel.biometricsAuthenticate":
+        return { verified: false, error: "unavailable" };
       case "pluginKernel.windowOpen":
       case "pluginKernel.windowControl":
         return null;

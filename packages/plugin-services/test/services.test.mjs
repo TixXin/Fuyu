@@ -86,3 +86,11 @@ test("capture/v1, ocr/v1, drag/v1 and rich media/clipboard contracts are stable 
   assert.deepEqual(Object.keys(services.mediaV1.methods).sort(), ["next", "nowPlaying", "playPause", "previous", "seek", "sessions"]);
   assert.deepEqual(Object.keys(services.clipboardV1.events).sort(), ["captured", "changed"]);
 });
+
+test("biometrics/v1 is a stable host-only service with no events and an interactive timeout", () => {
+  assert.equal(services.biometricsV1.name, "biometrics/v1");
+  assert.deepEqual(Object.keys(services.biometricsV1.methods).sort(), ["authenticate", "available"]);
+  assert.deepEqual(services.biometricsV1.events, {});
+  assert.ok(services.biometricsV1.methods.authenticate.timeoutMs >= services.BIOMETRICS_TIMEOUT_SECONDS * 1000);
+  assert.ok(!services.EXPERIMENTAL_SERVICES.includes("biometrics/v1") && services.SERVICES.includes("biometrics/v1"));
+});

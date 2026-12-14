@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Context } from "cordis";
 import { PEER_WINDOW } from "../src/protocol.mjs";
 import { PluginAccounts } from "../src/host/accounts.mjs";
+import { PluginBiometrics } from "../src/host/biometrics.mjs";
 import { UNAVAILABLE } from "../src/host/peer.mjs";
 import { PluginSecrets } from "../src/host/secrets.mjs";
 import { Services } from "../src/host/services.mjs";
@@ -19,6 +20,7 @@ test("secrets/v1 and accounts/v1 reject restricted peer callers with code restri
   services.install(ctx);
   new PluginSecrets({ services }).install(ctx);
   new PluginAccounts({ services }).install(ctx);
+  new PluginBiometrics({ services }).install(ctx);
 
   for (const [service, method, params] of [
     ["secrets/v1", "list", {}],
@@ -29,6 +31,8 @@ test("secrets/v1 and accounts/v1 reject restricted peer callers with code restri
     ["accounts/v1", "signOut", {}],
     ["accounts/v1", "request", { url: "https://example.com" }],
     ["accounts/v1", "signIn", { provider: { authorizeUrl: "https://example.com/auth", exchangeUrl: "https://example.com/tok", clientId: "x" } }],
+    ["biometrics/v1", "available", {}],
+    ["biometrics/v1", "authenticate", { reason: "Unlock vault" }],
   ]) {
     await assert.rejects(
       services.callFromWindow({ service, method, params }, PEER_WINDOW, "@ann/hand"),

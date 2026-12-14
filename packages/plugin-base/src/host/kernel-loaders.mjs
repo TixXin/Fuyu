@@ -99,7 +99,11 @@ export async function loadRestrictedGuard({ restricted, dir, dataRoot, onlyPlugi
 
 export async function installMainCredentials({ isSubHost, restricted, ctx, services, rpc, pluginConfig, SOURCE }) {
   if (restricted || isSubHost) return;
-  const [{ PluginSecrets }, { PluginAccounts }] = await Promise.all([import("./secrets.mjs"), import("./accounts.mjs")]);
+  const [{ PluginSecrets }, { PluginAccounts }, { PluginBiometrics }] = await Promise.all([
+    import("./secrets.mjs"),
+    import("./accounts.mjs"),
+    import("./biometrics.mjs"),
+  ]);
   const secrets = new PluginSecrets({ services });
   secrets.install(ctx);
   if (rpc) secrets.attach(rpc);
@@ -111,4 +115,7 @@ export async function installMainCredentials({ isSubHost, restricted, ctx, servi
   const accounts = new PluginAccounts({ services, networkOf });
   accounts.install(ctx);
   if (rpc) accounts.attach(rpc);
+  const biometrics = new PluginBiometrics({ services });
+  biometrics.install(ctx);
+  if (rpc) biometrics.attach(rpc);
 }

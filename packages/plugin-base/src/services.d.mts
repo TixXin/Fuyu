@@ -371,6 +371,30 @@ export type AccountsEvents = {
 
 export declare const accountsV1: ServiceDefinition<AccountsMethods, AccountsEvents, {}>;
 
+export type BiometricsKind = "touch-id" | "face-id" | "optic-id" | "windows-hello" | "passcode";
+
+export type BiometricsFailureCode = "cancelled" | "unavailable" | "not-enrolled" | "lockout" | "failed";
+
+export interface BiometricsAvailability {
+  available: boolean;
+  kind: BiometricsKind | null;
+  label: string | null;
+  devicePasscodeFallback: boolean;
+}
+
+export interface BiometricsResult {
+  verified: boolean;
+  error: BiometricsFailureCode | null;
+}
+
+export type BiometricsMethods = {
+  available(): BiometricsAvailability;
+  authenticate(params: { reason: string; allowDevicePasscode?: boolean }): BiometricsResult;
+};
+
+export declare const BIOMETRICS_TIMEOUT_SECONDS: number;
+export declare const biometricsV1: ServiceDefinition<BiometricsMethods, {}, {}>;
+
 export type PluginWindowRules = {
   disallowAlwaysOnTop: boolean;
   disallowClickThrough: boolean;
