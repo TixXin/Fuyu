@@ -252,6 +252,33 @@ function Wait-PluginHost($Run, [string]$Source, [int]$Seconds) {
   Fail "The plugin host was not ready with Node $Source within ${Seconds}s"
 }
 
+function Get-ProcessesUnder([string]$Folder) {
+  $prefix = "$Folder\"
+  return @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
+}
+
+function Move-Aside([string]$Place, [string]$Aside, [int]$Seconds = 10) {
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  while ($true) {
+    $holders = Get-ProcessesUnder $Place
+    $reason = "a process still runs from it"
+    if (-not $holders) {
+      try {
+        Rename-Item -LiteralPath $Place -NewName (Split-Path $Aside -Leaf) -ErrorAction Stop
+        return
+      } catch {
+        $reason = "$_"
+      }
+    }
+    if ((Get-Date) -ge $deadline) { break }
+    Start-Sleep -Milliseconds 250
+  }
+  foreach ($holder in (Get-ProcessesUnder $Place)) {
+    Write-Host "  still running: pid $($holder.ProcessId), parent $($holder.ParentProcessId), $($holder.CommandLine)"
+  }
+  Fail "Could not move $Place aside to hide its Node after ${Seconds}s: $reason"
+}
+
 function Hide-Node {
   $hidden = @()
   $kept = @()
@@ -266,7 +293,7 @@ function Hide-Node {
   foreach ($place in $places) {
     if (-not $place -or -not (Test-Path (Join-Path $place "node.exe"))) { continue }
     $aside = "$place.hidden-by-smoke-test"
-    try { Rename-Item -LiteralPath $place -NewName (Split-Path $aside -Leaf) -ErrorAction Stop } catch { Fail "Could not move $place aside to hide its Node: $_" }
+    Move-Aside $place $aside
     $moved += @{ From = $place; To = $aside }
     $hidden += "folder $place"
   }
