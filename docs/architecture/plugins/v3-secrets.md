@@ -93,7 +93,7 @@
 
 | 建议编号 | 标题 | scope | 编译 Rust | 验证 |
 |---|---|---|---|---|
-| 甲 | 本机接口令牌不回 JS：信息项的密值不出 Rust，复制由 Rust 写剪贴板 | `src/desktop/tauri/src/plugin_host/settings.rs`、`registry.rs`、`commands.rs`、`lib.rs` 的命令登记、`src/desktop/ui/features/plugins/PluginInfoList.tsx`、`api.ts`、i18n（去掉「显示」）、相关回归页和快照、`contracts.md` | 要（主 crate） | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression plugin` |
+| 甲 | 本机接口令牌不回 JS：信息项的密值不出 Rust，复制由 Rust 写剪贴板 | 原定的 `plugin_host/settings.rs`、`registry.rs`、`PluginInfoList.tsx` 已随第 2 版宿主删除（`PluginsSnapshot` 也不在了），开工前先在 `src/desktop/tauri/src/plugin_kernel/` 和设置窗口里找到现在显示本机接口令牌的位置，再定文件；另有 `lib.rs` 的命令登记、`api.ts`、i18n（去掉「显示」）、相关回归页和快照、`contracts.md` | 要（主 crate） | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression plugin` |
 | 乙 | 日历订阅链接不进错误详情 | `src/desktop/tauri/src/calendar/`（`mod.rs`、`caldav.rs`、测试） | 要 | `cargo test` + `pnpm build:exe` |
 | 丙 | 更新代理不回 JS | `src/desktop/tauri/src/system/updater.rs`、`update_channel.rs`、`src/desktop/ui/features/updater/api.ts`、`updaterController.ts`、`contracts.md`。**注意**：工作区里 `src/desktop/ui/features/updater/` 和 `system/update_runtime.rs` 正被别的会话改，开工前 `pnpm tasks conflicts` | 要 | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression update` |
 | 丁 | 守门检查：`check-secret-fields` 脚本、白名单、规则 | `scripts/check/check-secret-fields.mjs`、`scripts/check/secret-fields-allowlist.json`、`tests/scripts/` 下的测试、`package.json` 的 `check`、`src/desktop/tauri/AGENTS.md` | 不要 | `pnpm check` |

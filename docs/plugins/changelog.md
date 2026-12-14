@@ -6,6 +6,10 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版
 
+- `fuyu-plugin check` 新增告警 `undeclared-seam`：代码里用 `ctx.inject` 取了 `search.sources`、`translator.engines` 这类内置扩展点，`package.json` 的 `fuyu.inject` 却没写。内置扩展点只在主插件宿主里有，没写的插件会先在 Worker 里启动，再被搬到主宿主重启。写进 `fuyu.inject`（`optional` 或 `required`）即可；用扩展点的插件不要同时写 `fuyu.isolation: "process"`。见 [报错编号](errors.md#undeclared-seam)。
+- `fuyu.isolation` 和扩展点的关系（浮屿 0.3.18-beta.1 起）：`fuyu.inject` 里写了扩展点的第三方插件留在主宿主，不进 Worker 故障池；重计算的插件用 `"isolation": "process"` 跑在独立 Node 子进程。独立进程和受限进程里够不到扩展点。见 [清单和安装包](package.md) 的 `isolation` 一行和 [服务、接缝与插槽参考](services-and-slots.md) 的扩展接缝一节。
+- 诊断码 `service-restricted`、`service-out-of-reach`：插件在等的服务在受限运行里不开放，或服务只在主宿主里、这个受限或独立进程插件注入不到。写法见 [调试插件](debugging.md) 的诊断码表。这两个码随下一个浮屿版本出现，0.3.18-beta.1 里没有。
+- 联网（浮屿 0.3.18-beta.1 起）：第三方插件只能访问 `fuyu.network` 声明的域名，手动安装且未信任的插件也一样；官方插件不受这道拦截。见 [清单和安装包](package.md) 的 `network` 一行。
 - 托盘卡片（要浮屿 0.3.18-beta.1）：新插槽 `tray-menu.card/v1`（只在 `fuyu.slots` 声明）和宿主代码的 `ctx.tray.card.set(卡片)` / `.clear()`（`fuyu.inject` 写 `tray`），在托盘卡片里放一张 `status`、`list` 或 `controls` 状态卡片，字段名和手机卡片一致，按钮运行自己的命令；用户在设置里逐个打开，默认不显示。类型 `TrayCard` 等从 `fuyu-plugin` 导入；测试宿主多了 `trayCard()`。见 [服务、接缝与插槽参考](services-and-slots.md#十二托盘卡片ctxtraytray-menucardv1)。
 - `messages/v1` 的 `notify` 和 `reminders/v1` 的 `push`（要浮屿 0.3.18-beta.1）：用户把岛关掉时改发系统通知，标题前加插件名，以前 `notify` 的直接丢掉；`layout: "inline"` 又不带按钮的短提示仍只在岛上显示。写法不变，`shown` 说的是真的显示了没有。两个服务 10 秒内说同样的话只留一条。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - 宿主代码里的 `ctx.settings.open()`（要浮屿 0.3.18-beta.1）：用户把岛关掉时也能打开；独立进程（`fuyu.isolation: "process"`）里的插件在没打开时会收到错误，以前一律当成功。见 [服务、接缝与插槽参考](services-and-slots.md)「四、打开自己的设置」。

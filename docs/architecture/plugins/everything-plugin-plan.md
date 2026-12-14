@@ -1,6 +1,6 @@
 # 万物皆插件（Everything is a Plugin）三阶段演进计划与 Todo 总表（E122）
 
-> **状态**：Stage 1（8/8，已合入 PR #2033）与 Stage 2（5/5）及 Stage 3 根任务（`E122.14`、`E122.17`）均已完成（总进度 **15/18**），剩余 `E122.15`、`E122.16`、`E122.18` 待执行（2026-12-13）。  
+> **状态**：Stage 1（8/8，已合入 PR #2033）与 Stage 2（5/5）及 Stage 3 全部任务（`E122.14`–`E122.18`）均已完成（总进度 **18/18**，2026-12-14 核对提交）。  
 > **父任务**：[E122](/docs/tasks/E/E122.md)（GitHub [#2014](https://github.com/TixXin/fuyu/issues/2014)）  
 > **审查依据**：[万物皆插件代码级穿透审查报告](/docs/research/plugin/everything-plugin-parity-audit.md)（基于 `HEAD` `5c76c3db0`）  
 > **关联路线**：衔接 [E119 新电脑必装路线](/docs/tasks/0-archive/E/E119.md)、[E113.11 后台搬出岛窗口](/docs/tasks/E/E113.11.md) 与 [GPUI 版方案](/docs/architecture/gpui-shell-plan.md)（[E121](/docs/tasks/0-archive/E/E121.md)）。
@@ -83,16 +83,16 @@
 - [x] **E122.14**（[#2028](https://github.com/TixXin/fuyu/issues/2028)，`fb8e9f5c6`）**真·惰性客户端加载**：静态清单元数据驱动窗口插槽列表、修 `kernel.mjs:94` 消除 `dormant` 插件预加载、拆离 `desktop` 与 `island` 运行时
   - 主要改动：`packages/plugin-base/src/host/kernel.mjs`、`clients.mjs`、`packages/plugin-base/src/client/loader.mjs`、`src/desktop/ui/features/plugin-kernel/runtime.ts`、`slots.ts`、`src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`
   - 依赖：无
-- [ ] **E122.15**（[#2029](https://github.com/TixXin/fuyu/issues/2029)）**有状态休眠普及**：`ctx.lifecycle.onSuspend`/`onResume` 状态快照、`IdleUnload.keeps()` 补查 `CommandViews.open`、`builtins.mjs` 透传 `idleUnload`、官方/内置插件迁入休眠
+- [x] **E122.15**（[#2029](https://github.com/TixXin/fuyu/issues/2029)，`e59f546eb`）**有状态休眠普及**：`ctx.lifecycle.onSuspend`/`onResume` 状态快照、`IdleUnload.keeps()` 补查 `CommandViews.open`、`builtins.mjs` 透传 `idleUnload`、官方/内置插件迁入休眠
   - 主要改动：`packages/plugin-base/src/host/idle-unload.mjs`、`builtins.mjs`、`command-views-host.mjs`、`plugins/v3/official/`
   - 依赖：`E122.14`
-- [ ] **E122.16**（[#2030](https://github.com/TixXin/fuyu/issues/2030)）**分级故障域与资源隔离**：受限宿主按插件目录隔离 + 代理域名真拦截；主宿主三域隔离（内置核心 + 第三方轻量 `worker_threads` 池配 `resourceLimits` + `isolation: "process"` 重插件独立进程）
+- [x] **E122.16**（[#2030](https://github.com/TixXin/fuyu/issues/2030)，`1f1c31070`）**分级故障域与资源隔离**：受限宿主按插件目录隔离 + 代理域名真拦截；主宿主三域隔离（内置核心 + 第三方轻量 `worker_threads` 池配 `resourceLimits` + `isolation: "process"` 重插件独立进程）
   - 主要改动：`src/desktop/tauri/src/plugin_kernel/restricted.rs`、`mod.rs`、`packages/plugin-base/src/host/peer.mjs`、`kernel.mjs`、新增 Worker 池模块
   - 依赖：`E122.14`、`E122.15`
 - [x] **E122.17**（[#2031](https://github.com/TixXin/fuyu/issues/2031)，`90862798d`）**统一声明式表面协议 `fuyu-view/v1`**：新建 `@fuyu/plugin-view`（统一 Tone、Action、分级视图原语）、渲染器 `capabilities` 与降级规范、`fuyu-plugin preview` 多表面预览
   - 主要改动：`packages/plugin-view/`（新建）、`packages/plugin-manifest/`、`packages/plugin-cli/src/preview*`、`docs/plugins/`
   - 依赖：无（可提前启动原型，与 `E121` GPUI 推进对齐）
-- [x] **E122.18**（[#2032](https://github.com/TixXin/fuyu/issues/2032)）**全端表面收敛与去 WebView 桥**：Rust 托盘直调宿主 `service.call`（砍掉唤醒 `main` WebView 与 `window.eval(localStorage)`）、快速面板/托盘/手机统一迁入 `fuyu-view/v1` 并对接 GPUI 壳层
+- [x] **E122.18**（[#2032](https://github.com/TixXin/fuyu/issues/2032)，`21283b726`）**全端表面收敛与去 WebView 桥**：Rust 托盘直调宿主 `service.call`（砍掉唤醒 `main` WebView 与 `window.eval(localStorage)`）、快速面板/托盘/手机统一迁入 `fuyu-view/v1` 并对接 GPUI 壳层
   - 主要改动：`src/desktop/tauri/src/tray_menu/`、`plugin_kernel/`、`src/desktop/ui/features/search/`、`plugins/v3/official/mobile-bridge/`、`src/mobile/src/ui/computer/`
   - 依赖：`E122.17`、`E113.11`
 
