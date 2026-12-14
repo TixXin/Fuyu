@@ -146,13 +146,13 @@ export function sourceOf(options, { dir, appVersion }) {
   if (!SOURCES.includes(source)) throw rejection(`source is ${JSON.stringify(source)}; use ${SOURCES.join(", ")}`);
   if (source === "dev") {
     const root = devRoot(options.path, dir);
-    return { source, root, ...readManifest(root, { allowExperimental: true, official: true }) };
+    return { source, root, official: String(id).startsWith("@fuyu/"), ...readManifest(root, { allowExperimental: true, official: true }) };
   }
   const root = installedRoot(id, join(dir, PACKAGES_DIR));
   const official = (source === "market" || (source === "manual" && options.verified === true)) && options.official === true;
   const manifest = readManifest(root, { allowExperimental: false, appVersion, official });
   if (manifest.package !== id) throw rejection(`the package in ${root} is ${manifest.package}, not ${id}`);
-  return { source, root, ...manifest };
+  return { source, root, official, ...manifest };
 }
 
 function hostUrl(meta) {

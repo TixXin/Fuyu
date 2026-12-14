@@ -33,7 +33,7 @@
 ## 四、密钥和凭据（都只放在 `<密钥目录>`，不进 git、不发给任何人）
 
 1. **推送凭据加密口令** `grant_secret`：至少 32 个字符。在服务器上生成：`openssl rand -base64 48 > <密钥目录>/grant_secret`，权限 `600`。丢了或换了会让所有手机的登记作废（见 OFFICIAL.md 的轮换步骤，换之前先做轮换）。
-2. **苹果推送密钥 `.p8`**（iOS 锁屏提醒必需，需要付费的苹果开发者账号，账号的事见 `docs/research/platform/mobile-app-accounts-and-costs.md`）：
+2. **苹果推送密钥 `.p8`**（iOS 锁屏提醒必需，付费开发者账号已经有了；Mac 公证用的那把 `.p8` 不能代替它）：
    1. 登录苹果开发者网站，进入 Certificates, Identifiers & Profiles，选 Keys，点加号。
    2. 勾选 Apple Push Notifications service (APNs)，起个名字，继续并下载 `.p8` 文件。**只能下载一次**，立刻放进密码管理器和备份。
    3. 记下页面上的 **Key ID**；Team ID 在账号的 Membership 页面。

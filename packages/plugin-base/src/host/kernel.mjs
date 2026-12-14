@@ -20,7 +20,7 @@ import {
 import { PluginLifecycle } from "./lifecycle.mjs";
 import { HostLocale } from "./locale.mjs";
 import { recordLogs } from "./logs.mjs";
-import { installNetGuard } from "./net-guard.mjs";
+import { installNetGuard, netRestricted } from "./net-guard.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
 import { PluginStorage } from "./plugin-storage.mjs";
@@ -216,7 +216,7 @@ export async function startHost({
           if (!isKnownPlugin(id)) return false;
           if (restricted) return true;
           const meta = [...ctx.loader.entries()].find((item) => item.options.id === id)?.options?.[SOURCE];
-          return Boolean(meta && meta.source !== "builtin" && meta.declared);
+          return netRestricted(meta);
         },
         sendSerialized: (req) => (remote?.netFetch ? remote.netFetch(req) : http.gateway.serializeExecute(req)),
       });

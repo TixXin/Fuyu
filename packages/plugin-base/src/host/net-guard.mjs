@@ -14,6 +14,7 @@ import {
   normalizeFetchRequest,
   serializedToResponse,
 } from "./net-client-req.mjs";
+import { SOURCE } from "./sources-key.mjs";
 
 const bypassNetStorage = new AsyncLocalStorage();
 
@@ -34,6 +35,10 @@ function rawSocketDeniedError(apiName) {
   err.code = "ERR_ACCESS_DENIED";
   return err;
 }
+
+export const netRestricted = (meta) => Boolean(meta && meta.source !== "builtin" && meta.declared && !meta.official);
+
+export const officialPlugin = (ctx, id) => [...(ctx?.loader?.entries() ?? [])].some((item) => item.options.id === id && item.options[SOURCE]?.official === true);
 
 export function installNetGuard({
   strictAll = false,
@@ -147,7 +152,11 @@ export function installNetGuard({
   }
   dgram.createSocket = blockIfIntercepted("dgram.createSocket", origDgram.createSocket);
 
-  dns.lookup = blockIfIntercepted("dns.lookup", origDns.lookup);
+  const bindsOnly = (hostname) => !strictAll && (hostname === "localhost" || net.isIP(hostname) !== 0);
+  const guardedLookup = blockIfIntercepted("dns.lookup", origDns.lookup);
+  dns.lookup = function lookup(hostname, ...rest) {
+    return (bindsOnly(hostname) ? origDns.lookup : guardedLookup).call(this, hostname, ...rest);
+  };
   dns.resolve = blockIfIntercepted("dns.resolve", origDns.resolve);
   dns.resolve4 = blockIfIntercepted("dns.resolve4", origDns.resolve4);
   dns.resolve6 = blockIfIntercepted("dns.resolve6", origDns.resolve6);

@@ -23,7 +23,9 @@
 
 ## 待后续补齐（未在本批完成）
 
+苹果开发者账号已在 2026-12-11 付费生效，各步骤现在做到哪里看 [owner-steps.md](owner-steps.md) 开头的表。
+
 1. 线上部署 `src/website/dist/` 使 `https://fuyu.ing/privacy` 公开可访问（HTTP 200）。
 2. 真机 / 模拟器正式商店截图（中英文、iPhone 6.9" / 6.7" / 6.5"；首版 `supportsTablet: false`，iPad 以 iPhone 兼容方式运行，无需 iPad 截图）。
-3. 决议 `NSFaceIDUsageDescription` 与 `expo-local-authentication`：接通审批前 Face ID 验证，或在提交审核前从 `app.config.ts` 移除未调用的声明。
+3. 真机上验一遍批准前的面容 ID（代码已接通，真机硬件没测）。
 4. 待 E113.19.7 与真机定稿后，由维护者按 [owner-steps.md](owner-steps.md) 完成真实 TestFlight IPA 与正式签名 Android APK/AAB 出包与提审。

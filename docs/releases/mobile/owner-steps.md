@@ -7,6 +7,31 @@
 
 ---
 
+## 现在到哪一步了（2026-12-13 核对）
+
+**现在要你做的，按顺序：**
+
+1. 进苹果后台看有没有待同意的协议，再建推送密钥（第 2 步，约 5 分钟）。
+2. 打开 iPhone 上的浮屿，看原来配对的电脑还在不在，告诉做手机 App 的会话。你同意后它来装新版，装的时候手机要解锁。
+3. 点头部署隐私政策页（第 4 步）。
+
+| 步骤 | 状态 | 要你做什么 |
+|---|---|---|
+| 1. 苹果开发者账号与 App ID | **已完成** | 不用做 |
+| 2. 苹果推送密钥 `.p8` | **下一步**：约定目录、证书文件夹、「下载」和桌面里都没找到，只有 Mac 公证用的那把 | 照第 2 步做 |
+| 3. Firebase 安卓推送 | 可选，没做 | 先跳过 |
+| 4. 隐私政策页 | 页面写好了，**没部署**（线上打开是 404） | 点头后安排部署 |
+| 真 iPhone 验收 | 没做；锁屏推送那部分要等第 2 步 | 见上面第 2 条 |
+| 5–7. App Store Connect、隐私问卷、TestFlight | 没有开始的记录 | 等真机验收过了再做 |
+| 8. 安卓正式签名库 | 没有建过的记录 | 要发安卓正式包时再做 |
+| 9. Google Play | 可选，没做 | 先跳过 |
+
+**Mac 版公证（任务 G1.13）不挡手机 App。** 它从 2026-12-11 晚上提交，到 12-13 晚上苹果仍在处理，已联系苹果支持，只能等，不要重新提交。手机 App 走 App Store 审核，不用公证。
+
+**没核对到的**：苹果后台要你本人登录，没有进去看。有没有待同意的协议、有没有建过推送密钥、App 记录和发布证书，都以后台为准。
+
+---
+
 ## ⚠️ 绝不能发进聊天或提交进仓库的敏感内容
 
 下面这些文件和数值**只保存在你的密码管理器、离线加密备份或服务器受限密钥目录中**，绝对不要发进任何 AI 对话、微信/QQ 群、GitHub Issue，也不要 `git add` 进仓库：
@@ -19,25 +44,27 @@
 
 ---
 
-## 第 1 步：准备苹果开发者账号与两个 App ID（仅首次）
+## 第 1 步：苹果开发者账号与 App ID（已完成，不用再做）
 
-1. **去哪里**：打开 [Apple Developer Portal](https://developer.apple.com/account/) 并登录已缴费的个人开发者账号（年费 ¥688，实名注册方式见 [mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)）。
-2. **记下 Team ID**：进入左侧 **Membership details**，记下 10 位大写字母数字组成的 **Team ID**（例如 `ABCDE12345`）。
-3. **注册主 App ID**（先在 Identifiers 列表里找一下：在 Mac 上用 Xcode 自动签名编过真机包的，这两个 App ID 多半已经自动建好，只要核对勾选项，不用重建）：
-   - 进入 **Certificates, Identifiers & Profiles → Identifiers → 点「+」→ App IDs → App → Continue**。
-   - Description 填 `Fuyu Mobile`；Bundle ID 选 Explicit，填 **`com.tixxin.fuyu.mobile`**。
-   - 在 Capabilities 中勾选 **Push Notifications** 与 **Keychain Sharing** → 点击 **Continue → Register**。
-4. **注册通知扩展 App ID**：
-   - 再次点「+」→ **App IDs → App → Continue**。
-   - Description 填 `Fuyu Mobile Notify Extension`；Bundle ID 选 Explicit，填 **`com.tixxin.fuyu.mobile.notify`**。
-   - 勾选 **Keychain Sharing** → **Continue → Register**。
-5. **在 Mac 上登录 Xcode**：打开 Xcode → **Settings → Accounts → 点「+」→ Apple ID** 登录同一个账号；点 **Manage Certificates → 点「+」** 确认存在 **Apple Distribution** 证书（或保持 Automatic Signing 自动托管）。
+账号在 2026-12-11 已经付费生效，这一步没有要你动手的：
+
+- **个人开发者账号**：已生效，Mac 版签名和公证用的也是它。
+- **证书**：Developer ID Application（Mac 版用）和 Apple Development（装到自己手机用）都在这台 Mac 上。上架用的 Apple Distribution 有没有还不知道，出商店包时由 Xcode 处理。
+- **Xcode 登录**：已登录，真机包能自动签名，签出来的有效期是一年（免费账号只有 7 天）。
+- **主 App ID `com.tixxin.fuyu.mobile`**：已登记，推送能力已开（签名描述文件里有推送权限）。
+- **通知扩展 `com.tixxin.fuyu.mobile.notify`**：现在用团队的通配描述文件签名，装到自己手机上没问题。出商店包时脚本会让 Xcode 自动登记它；这一段还没实际跑过，跑的时候报错再处理。
+
+钥匙串共享不用在后台勾选，描述文件默认就带本团队的钥匙串权限。Team ID 在 [Membership details](https://developer.apple.com/account/#/membership) 能看到，出包脚本会自己从 Xcode 读。
 
 ---
 
 ## 第 2 步：创建苹果推送密钥 `.p8`（开启 iOS 锁屏提醒必需）
 
-1. **去哪里**：[Apple Developer Portal → Certificates, Identifiers & Profiles → Keys](https://developer.apple.com/account/resources/authkeys/list)。
+> **和公证用的那把不是同一把。** 12-11 给 Mac 版公证建过一把 `.p8`，那是 App Store Connect API 密钥，不能发推送。这里要在开发者后台的 **Keys** 页另建一把勾了 APNs 的。
+
+1. **去哪里**：
+   - 先打开 [开发者账号首页](https://developer.apple.com/account)，看顶部有没有要你同意新协议的提示。有的话看过再同意，没同意可能挡住后面的出包和上架。
+   - 再打开 [Certificates, Identifiers & Profiles → Keys](https://developer.apple.com/account/resources/authkeys/list)。列表里已经有勾了 APNs 的密钥、而且 `.p8` 文件还在手上，就不用再建，直接看第 4 点。
 2. **点哪里 / 填什么**：
    - 点击左上角 **「+」**。
    - Key Name 填 `Fuyu Mobile APNs`。
@@ -47,7 +74,11 @@
    - 点击 **Download** 下载 `AuthKey_<KeyID>.p8`（**苹果只允许下载一次，关闭页面后无法再次下载**）。
 4. **放到哪里**：
    - 一份加密存入你的密码管理器长期备份。
-   - **先在自己的 Mac 上测真推送（不用等服务器）**：把文件放到 `~/fuyu-keys/apns.p8`（仓库外面），再执行 `chmod 600 ~/fuyu-keys/apns.p8`。推送网关可以先跑在这台 Mac 上，同一台 Mac 的浮屿经它发到你的 iPhone。
+   - **先在自己的 Mac 上测真推送（不用等服务器）**：把文件放到 `~/fuyu-keys/apns.p8`（仓库外面）。下载在「下载」文件夹里时，把 `<KeyID>` 换成你的再执行：
+     ```bash
+     mkdir -p ~/fuyu-keys && mv ~/Downloads/AuthKey_<KeyID>.p8 ~/fuyu-keys/apns.p8 && chmod 600 ~/fuyu-keys/apns.p8
+     ```
+     放好后告诉做手机 App 的会话「放好了」和 Key ID（Key ID 可以发，文件内容不能发）。推送网关可以先跑在这台 Mac 上，同一台 Mac 的浮屿经它发到你的 iPhone。
    - 一份按 [hosted-relay-checklist.md](hosted-relay-checklist.md) 第四节传到官方中继服务器的 `<密钥目录>/apns.p8`（权限 `600`），并把 Key ID、Team ID、`com.tixxin.fuyu.mobile` 填入服务器 `.env`。
 
 ---
