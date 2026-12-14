@@ -17,6 +17,7 @@ use crate::{
     settings_file::SyncedChange,
     lyrics::commands::register as register_lyrics_commands,
     recording::commands::register as register_recording_commands,
+    media_control::commands::register as register_media_control_commands,
     reset_feed::commands::register as register_reset_feed_commands,
     system::commands::register as register_system_commands,
     translation::commands::register as register_translation_commands,
@@ -200,6 +201,7 @@ impl Kernel {
         register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
         register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;
         register_recording_commands(&mut commands)?;
+        register_media_control_commands(&mut commands, home.clone(), Arc::clone(&env.builtins))?;
         register_reset_feed_commands(&mut commands, home.clone(), Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
         register_system_commands(&mut commands, home.clone())?;
         register_home_dir_commands(&mut commands, home.clone())?;

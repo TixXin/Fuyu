@@ -242,7 +242,8 @@ last_reviewed: 2026-12-13
 
 留在外壳的：读写系统剪贴板、监听与轮询、粘贴和目标窗口、快捷键、弹窗与预览窗口、复制后的卡片、识字（依赖截图的排版）、图片协议、拖出、`#[host_service]`、局域网推送的触发。没进命令表的命令都要用到上面这些：改设置（要跟着切插件开关、预热窗口、换快捷键）、复制和粘贴、`add_clipboard_history_text`（要弹卡片）、暂停记录、图片编辑（原始请求体和识字）、链接预览。
 
-**`E123.4.5`（`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
+**`E123.4.5`（`media_control`、`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
+- `media_control/` 留壳：`mod.rs` 负责从 `AppHandle` 取 `fuyu_home` 与 macOS 打包 `resource_dir` 注入内核、桥接 `ShellEvents`（含开发版 `dev_override::emit_change`）及 15 个 `#[tauri::command]` 异步薄转发，`host.rs` 保留 6 个 `#[host_service("media.*")]` 宏登记薄壳（`pnpm gen:rust-types` 只扫主包）。
 - `computer_control/probe_tests.rs`：依赖本机 UIA/AXUIElement 实窗探针，保留忽略测试在壳层。
 - `system/` 留壳：`updater.rs`、`update_runtime.rs`（`Runtime<tauri_plugin_updater::Update>` 全局实例和 `updater-state-changed` 事件）、`update_background.rs`（后台循环，要调 Tauri 更新器检查、下载、安装，并读岛窗口开合状态）、`update_channel.rs` / `update_rollback.rs`（`updater_builder()` 和安装后重启）、`update_notifications.rs`（系统通知点开设置窗口）；判断、状态机、通道和回退规则、备份与恢复都在 `fuyu_kernel::system::{update, update_backup}`。`update_backup.rs` 只留命令和「备份前让剪贴板落盘」。`network_cost*.rs` 是平台网络计费查询，只有更新器用。开机自启、商店身份、浏览器识别、防休眠到期线程已进内核，外壳留同名命令；其余是 `proxy` 中 WinRT 网络变更监听线程及各模块 `#[tauri::command]` / `AppHandle` 事件发射薄包装。
 - `plugin_kernel/` 留壳：`mod.rs`（主宿主 `Supervisor` 启动、`AppHandle` 事件路由、`tauri::Builder` 协议挂载）；`builtins*`（归 `E123.4.1`）；`plugin_windows_driver.rs`（直接创建/置层 Tauri `WebviewWindow`）；`tray_cards.rs`（直接写 `tray_menu::cards`）；`activities.rs`、`methods.rs`、`host_log.rs`（宿主路由表、事件桥接与调试日志窗口发射）；`sound_service.rs`、`notice_services.rs`（直接调 `platform::sound`、`agent_status::sound_packs`、`kernel::outlet` 与岛页面音频通道）；以及各子模块保留的 `#[tauri::command]`、`#[host_service]`、`Supervisor` 子进程看护（`restricted` / `isolated`）与 Tauri `http::Response` 协议适配器（`protocol`）。

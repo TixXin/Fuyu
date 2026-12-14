@@ -8,6 +8,7 @@ mod audio;
 mod audio_fallback;
 pub mod background;
 pub mod cache;
+pub mod commands;
 #[cfg(any(debug_assertions, test))]
 pub mod dev_override;
 #[cfg_attr(target_os = "macos", path = "events_macos.rs")]
