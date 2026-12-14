@@ -50,6 +50,7 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
     case "waiting":
       if (!providerName) return { text: page.notes.waitingNobody, icon: <Info size={13} strokeWidth={2.2} />, actions: [["diagnostics", page.actions.diagnostics, false]] };
       if (note.providerState === "off") return { text: page.notes.waitingOff(providerName), icon: <Info size={13} strokeWidth={2.2} />, actions: [["turnOnProvider", page.actions.turnOn(providerName), false]] };
+      if (note.providerState === "unreachable") return { text: page.notes.waitingUnreachable(providerName), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["diagnostics", page.actions.diagnostics, false]] };
       return {
         text: note.providerState === "down" ? page.notes.waitingDown(providerName) : page.notes.waitingStarting(providerName),
         icon: note.providerState === "down" ? <AlertCircle size={13} strokeWidth={2.2} /> : <Info size={13} strokeWidth={2.2} />,

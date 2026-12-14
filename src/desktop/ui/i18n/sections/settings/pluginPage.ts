@@ -80,6 +80,7 @@ export type SettingsPluginPageText = {
     waitingOff: (name: string) => string;
     waitingStarting: (name: string) => string;
     waitingDown: (name: string) => string;
+    waitingUnreachable: (name: string) => string;
     waitingNobody: string;
     requires: (plugins: string) => string;
     requiresItem: (name: string, found: string | null, off: boolean) => string;
@@ -496,6 +497,7 @@ export const zhCN: SettingsPluginPageText = {
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
     waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试`,
     waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它`,
+    waitingUnreachable: (name) => `当前隔离模式下用不了「${name}」提供的这项服务`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
     requires: (plugins) => `要和${plugins}一起用`,
     requiresItem: (name, found, off) => (off ? `「${name}」（现在关着）` : found ? `「${name}」（装的 v${found} 不合适）` : `「${name}」（还没装）`),
@@ -916,6 +918,7 @@ export const en: SettingsPluginPageText = {
     waitingOff: (name) => `Needs ${name}, which is turned off`,
     waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, try restarting Fuyu`,
     waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again`,
+    waitingUnreachable: (name) => `Can't use this service from ${name} in its current isolated mode`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
     requires: (plugins) => `Works together with ${plugins}`,
     requiresItem: (name, found, off) => (off ? `${name} (turned off)` : found ? `${name} (v${found} installed doesn't fit)` : `${name} (not installed)`),

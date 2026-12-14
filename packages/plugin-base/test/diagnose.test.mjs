@@ -43,7 +43,8 @@ async function open(files, options = {}) {
   const made = workspace(files);
   cleanup.push(made.remove);
   const data = join(made.dir, "data");
-  const host = await startHost({ dir: data, appVersion: "0.6.0", ...options });
+  const resolved = typeof options.builtins === "function" ? { ...options, builtins: options.builtins(data) } : options;
+  const host = await startHost({ dir: data, appVersion: "0.6.0", ...resolved });
   cleanup.push(() => host.stop());
   await host.settle();
   return { host, data };
@@ -165,6 +166,39 @@ test("without a development plugin nothing is written to disk", async () => {
   const { host, data } = await open({ "data/plugins.yml": market("@ann/user"), ...installed("@ann/user", user(["bob.calendar/v1"])) }, { watch: true });
   assert.equal(host.diagnose("@ann/user").problems[0].code, "service-missing");
   assert.equal(existsSync(join(data, DEV_LOG_DIR)), false);
+});
+
+test("waiting sub-host plugins explain restricted services and main-host-only seams instead of reporting no problems", async () => {
+  const { host } = await open({
+    "builtins/builtins.json": JSON.stringify({
+      format: 1,
+      plugins: [{ id: "agents", kind: "essential", root: "agents", host: "host.mjs", provides: ["approvals/v1"] }],
+    }),
+    "builtins/agents/host.mjs": provider("approvals/v1"),
+    "data/plugins.yml": [
+      '- id: "@ann/hand-approvals"\n  source: manual\n',
+      '- id: "@ann/hand-island"\n  source: manual\n',
+      '- id: "@ann/proc-ext"\n  source: market\n',
+    ].join(""),
+    ...installed("@ann/hand-approvals", user(["approvals/v1"]), { inject: { required: ["approvals/v1"] } }),
+    ...installed("@ann/hand-island", user(["island"])),
+    ...installed("@ann/proc-ext", user(["extensions"]), { isolation: "process", inject: { required: ["extensions"] } }),
+  }, { tier: "main", builtins: (data) => join(data, "..", "builtins") });
+  host.peer.statuses.set("@ann/hand-approvals", { id: "@ann/hand-approvals", state: "waiting", tier: "restricted", waitingFor: ["approvals/v1"] });
+  host.peer.statuses.set("@ann/hand-island", { id: "@ann/hand-island", state: "waiting", tier: "restricted", waitingFor: ["island"] });
+  host.isolated.statuses.set("@ann/proc-ext", { id: "@ann/proc-ext", state: "waiting", tier: "process", waitingFor: ["extensions"] });
+
+  const approvalsDiag = host.diagnose("@ann/hand-approvals");
+  assert.deepEqual(codes(approvalsDiag), [{ code: "service-restricted", service: "approvals/v1" }]);
+  assert.deepEqual(approvalsDiag.uses, [{ service: "approvals/v1", required: true, provider: "agents", ready: false }]);
+
+  const islandDiag = host.diagnose("@ann/hand-island");
+  assert.deepEqual(codes(islandDiag), [{ code: "service-out-of-reach", service: "island" }]);
+  assert.deepEqual(islandDiag.uses, [{ service: "island", required: true, provider: "host", ready: false }]);
+
+  const procDiag = host.diagnose("@ann/proc-ext");
+  assert.deepEqual(codes(procDiag), [{ code: "service-out-of-reach", service: "extensions" }]);
+  assert.deepEqual(procDiag.uses, [{ service: "extensions", required: true, provider: "host", ready: false }]);
 });
 
 test("every code has an English and a Chinese message and fix that use the same placeholders", () => {

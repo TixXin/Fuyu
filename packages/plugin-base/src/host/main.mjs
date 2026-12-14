@@ -166,9 +166,13 @@ try {
     });
     await link.open();
     link.onClose = () => void stop(3);
-    if (values.tier === "process" && values.plugin) {
+    if (values.tier === "process") {
       const hello = await link.call("isolated.hello", {}).catch(() => null);
-      if (hello?.snapshot) initialSnapshots = { [values.plugin]: hello.snapshot };
+      link.setRemoteServices(hello?.remoteServices);
+      if (values.plugin && hello?.snapshot) initialSnapshots = { [values.plugin]: hello.snapshot };
+    } else {
+      const hello = await link.call("peer.hello", {}).catch(() => null);
+      link.setRemoteServices(hello?.remoteServices);
     }
   }
   const hostRpc =
@@ -216,7 +220,10 @@ try {
     host.logs.push(item.entry);
     host.fault(item.plugin, item.error);
   }
-  if (link) link.host = host;
+  if (link) {
+    link.host = host;
+    link.syncRemoteServices();
+  }
   await host.settle();
   await host.sampleMemory();
   if (link) {

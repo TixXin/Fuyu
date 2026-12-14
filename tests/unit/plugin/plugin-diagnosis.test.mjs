@@ -29,6 +29,18 @@ test("a diagnosis from the host is read defensively: unknown codes and broken ro
   assert.deepEqual(read?.usedBy, [{ plugin: "@ann/far", service: "ann.widget/v1", required: true, range: undefined }]);
   assert.equal(normalizeDiagnosis({ id: 1 }), null);
   assert.deepEqual(problemText(zhCN, read.problems[0]), { message: "在等服务 ann.maps/v1：提供它的 @ann/maps 已停用。", fix: "打开 @ann/maps。" });
+  const restricted = normalizeDiagnosis({
+    id: "@ann/hand",
+    state: "waiting",
+    problems: [
+      { code: "service-restricted", level: "error", service: "approvals/v1" },
+      { code: "service-out-of-reach", level: "error", service: "extensions" },
+    ],
+    uses: [],
+    usedBy: [],
+  });
+  assert.match(problemText(zhCN, restricted.problems[0]).message, /approvals\/v1.*受限运行/);
+  assert.match(problemText(en, restricted.problems[1]).message, /extensions.*isolated process/);
 });
 
 test("a service no installed plugin provides is looked up in the market catalog", () => {

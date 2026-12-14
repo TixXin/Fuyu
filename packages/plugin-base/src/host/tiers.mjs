@@ -6,6 +6,23 @@ export const TIERS = ["all", "main", "restricted", "worker", "process"];
 export const TIER = Symbol.for("fuyu.plugin-tier");
 export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
 export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
+export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
+  "accounts/v1",
+  "approvals/v1",
+  "capture/v1",
+  "computer-control/v1",
+  "drag/v1",
+  "input/v1",
+  "island.surface/v1",
+  "mcp.client/v1",
+  "mobile-grants/v1",
+  "notifications/v1",
+  "pointer-monitor/v1",
+  "secrets/v1",
+  "selection/v1",
+  "windows.manage/v1",
+]);
+export const RESTRICTED_BLOCKED_SERVICE_SET = new Set(RESTRICTED_BLOCKED_SERVICES);
 
 export function unavailableError(name) {
   return serviceError("restricted", `a plugin installed by hand cannot use ctx.${name}; install it from the market or trust it on the plugins page`, { capability: name });

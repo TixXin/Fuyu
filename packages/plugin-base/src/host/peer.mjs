@@ -2,9 +2,31 @@ import { PEER_WINDOW } from "../protocol.mjs";
 import { PEER_TIMEOUT_MS, PeerLink } from "./peer-link.mjs";
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
-import { RESTRICTED_REASON, TIER, TIERS, UNAVAILABLE, restrictedEntry, unavailableError, withTier } from "./tiers.mjs";
+import {
+  RESTRICTED_BLOCKED_SERVICES,
+  RESTRICTED_BLOCKED_SERVICE_SET,
+  RESTRICTED_REASON,
+  TIER,
+  TIERS,
+  UNAVAILABLE,
+  restrictedEntry,
+  unavailableError,
+  withTier,
+} from "./tiers.mjs";
 
-export { PEER_TIMEOUT_MS, PeerLink, RESTRICTED_REASON, TIER, TIERS, UNAVAILABLE, restrictedEntry, unavailableError, withTier };
+export {
+  PEER_TIMEOUT_MS,
+  PeerLink,
+  RESTRICTED_BLOCKED_SERVICES,
+  RESTRICTED_BLOCKED_SERVICE_SET,
+  RESTRICTED_REASON,
+  TIER,
+  TIERS,
+  UNAVAILABLE,
+  restrictedEntry,
+  unavailableError,
+  withTier,
+};
 
 function mergeUndeclared(a, b) {
   if (!a) return b;
@@ -25,6 +47,7 @@ export class PeerHub {
     this.failure = null;
     this.failures = new Map();
     this.serviceHub = null;
+    this.offServicesWatch = null;
     this.netGateway = null;
     this.pushRpc = null;
     this.rpcConnected = new Set();
@@ -58,11 +81,34 @@ export class PeerHub {
     this.changed();
   }
 
-  attach(windows, restricted, { netGateway = null, pushRpc = null } = {}) {
+  attach(windows, restricted, { netGateway = null, pushRpc = null, serviceHub = null } = {}) {
     this.windows = windows;
     this.restricted = restricted;
     this.netGateway = netGateway ?? this.netGateway;
     this.pushRpc = pushRpc ?? this.pushRpc;
+    this.bindServiceHub(serviceHub);
+  }
+
+  bindServiceHub(serviceHub) {
+    if (!serviceHub || this.serviceHub === serviceHub) return;
+    this.offServicesWatch?.();
+    this.serviceHub = serviceHub;
+    this.offServicesWatch = serviceHub.watch?.(() => this.broadcastServices()) ?? null;
+  }
+
+  hostServiceNames(serviceHub = this.serviceHub) {
+    if (!serviceHub) return [];
+    return [...new Set([...(serviceHub.builtins?.keys() ?? []), ...(serviceHub.providers?.keys() ?? [])])].filter(
+      (name) => !RESTRICTED_BLOCKED_SERVICE_SET.has(name),
+    );
+  }
+
+  broadcastServices() {
+    const services = this.hostServiceNames();
+    this.windows?.publish?.("peer.services", { services }, { peer: true });
+    if (this.pushRpc) {
+      for (const plugin of this.rpcConnected) this.pushRpc({ plugin, name: "peer.services", data: { services } });
+    }
   }
 
   isRestricted(plugin) {
@@ -165,7 +211,8 @@ export class PeerHub {
     const scope = typeof peerInfo === "object" && peerInfo !== null ? (peerInfo.scope ?? null) : null;
     if (peerInfo?.viaRpc && scope) this.rpcConnected.add(scope);
     const allowedForScope = (plugin) => typeof plugin === "string" && this.isRestricted(plugin) && (scope === null || plugin === scope);
-    this.serviceHub = serviceHub ?? this.serviceHub;
+    this.bindServiceHub(serviceHub ?? this.serviceHub);
+    if (method === "peer.hello") return { remoteServices: this.hostServiceNames() };
     if (method === "peer.state") {
       if (scope !== null) {
         const list = Array.isArray(params?.plugins) ? params.plugins : [];
