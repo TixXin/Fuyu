@@ -3,7 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{atomic::AtomicU64, Arc, Mutex, MutexGuard, OnceLock, Weak},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use image::RgbaImage;
@@ -33,6 +33,7 @@ pub use sync::SyncFavorites;
 pub const HISTORY_CHANGED_EVENT: &str = "clipboard-history-changed";
 pub const SHORT_DUPLICATE_WINDOW_MS: i64 = 2_000;
 const UNDO_DELETE_WINDOW: Duration = Duration::from_secs(10);
+const SWEEP_GRACE: Duration = Duration::from_secs(2);
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -46,6 +47,7 @@ pub struct HistoryCore {
     host: Arc<dyn HistoryHost>,
     history_path: PathBuf,
     image_dir: PathBuf,
+    started_at: SystemTime,
     loaded: OnceLock<bool>,
     writer: HistoryWriter,
     state: Mutex<HistoryState>,
@@ -57,11 +59,18 @@ pub fn is_expired(copied_at: i64, cutoff: i64) -> bool {
     copied_at < cutoff
 }
 
-pub fn remove_unreferenced_images(dir: &Path, kept: &HashSet<String>) {
+pub fn remove_unreferenced_images(dir: &Path, kept: &HashSet<String>, before: SystemTime) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png")) && !path.file_name().is_some_and(|file| kept.contains(&file.to_string_lossy().to_lowercase())) {
+        let unreferenced_png = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+            && !path.file_name().is_some_and(|file| kept.contains(&file.to_string_lossy().to_lowercase()));
+        let older_than_start = entry
+            .metadata()
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .is_some_and(|modified| modified < before);
+        if unreferenced_png && older_than_start {
             let _ = fs::remove_file(path);
         }
     }
@@ -69,6 +78,7 @@ pub fn remove_unreferenced_images(dir: &Path, kept: &HashSet<String>) {
 
 impl HistoryCore {
     pub fn new(env: KernelEnv, host: Arc<dyn HistoryHost>, history_path: PathBuf, image_dir: PathBuf, debounce: Duration) -> Arc<Self> {
+        let started_at = SystemTime::now().checked_sub(SWEEP_GRACE).unwrap_or_else(SystemTime::now);
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             env,
@@ -76,6 +86,7 @@ impl HistoryCore {
             writer: HistoryWriter::new(history_path.clone(), debounce),
             history_path,
             image_dir,
+            started_at,
             loaded: OnceLock::new(),
             state: Mutex::new(HistoryState::default()),
             last_edit: Mutex::new(None),
@@ -96,9 +107,10 @@ impl HistoryCore {
             let referenced = store::referenced_image_names(&persisted.items);
             if !referenced.is_empty() {
                 let dir = self.image_dir.clone();
+                let before = self.started_at;
                 let _ = std::thread::Builder::new()
                     .name("clipboard-image-sweep".into())
-                    .spawn(move || remove_unreferenced_images(&dir, &referenced));
+                    .spawn(move || remove_unreferenced_images(&dir, &referenced, before));
             }
             if let Ok(mut state) = self.state.lock() {
                 state.settings = persisted.settings.normalized();
@@ -252,7 +264,10 @@ mod core_tests;
 mod tests {
     use super::{is_expired, remove_unreferenced_images};
     use crate::clipboard_history::ClipboardHistoryItem;
-    use std::fs;
+    use std::{
+        fs,
+        time::{Duration, SystemTime},
+    };
 
     #[test]
     fn entries_expire_after_the_retention_cutoff() {
@@ -261,12 +276,18 @@ mod tests {
     }
 
     #[test]
-    fn only_images_no_entry_refers_to_are_swept() {
+    fn only_images_no_entry_refers_to_and_older_than_cutoff_are_swept() {
         let dir = std::env::temp_dir().join(format!("fuyu-clip-sweep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
+        let cutoff = SystemTime::now() - Duration::from_secs(10);
+        let prior = cutoff - Duration::from_secs(30);
         for name in ["kept.png", "kept-thumb.png", "orphan.png", "notes.txt"] {
-            fs::write(dir.join(name), b"x").expect("file");
+            let path = dir.join(name);
+            fs::write(&path, b"x").expect("file");
+            fs::OpenOptions::new().write(true).open(&path).expect("open").set_modified(prior).expect("mtime");
         }
+        fs::write(dir.join("fresh.png"), b"x").expect("fresh file");
         let old = |name: &str| std::path::Path::new("old").join(name).to_string_lossy().into_owned();
         let item: ClipboardHistoryItem = serde_json::from_value(serde_json::json!({
             "id": "a", "kind": "image", "hash": "a", "createdAt": 0, "copiedAt": 0, "preview": "p", "text": null,
@@ -274,10 +295,10 @@ mod tests {
         }))
         .expect("item");
         let kept = crate::clipboard_history::store::referenced_image_names(&[item]);
-        remove_unreferenced_images(&dir, &kept);
+        remove_unreferenced_images(&dir, &kept, cutoff);
         let mut left: Vec<String> = fs::read_dir(&dir).expect("read").flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
         left.sort();
         let _ = fs::remove_dir_all(&dir);
-        assert_eq!(left, ["kept-thumb.png", "kept.png", "notes.txt"]);
+        assert_eq!(left, ["fresh.png", "kept-thumb.png", "kept.png", "notes.txt"]);
     }
 }

@@ -522,3 +522,50 @@ fn an_export_can_be_imported_into_an_empty_history_without_repeats() {
     assert_eq!(ids_on_disk(&target.history_path()).len(), 2);
     core.shutdown();
 }
+
+#[test]
+fn startup_image_sweep_keeps_newly_persisted_images_while_removing_prior_orphans() {
+    let home = Home::new("sweep-race");
+    let (first, _) = home.open(LONG);
+    let kept_id = first.insert_capture(image(4, 10), None, false).expect("image").expect("stored").id;
+    let kept_img = first.find_item(&kept_id).expect("item").image.expect("image");
+    first.flush().expect("flush");
+    first.shutdown();
+
+    let image_dir = home.0.join(IMAGE_DIRECTORY_NAME);
+    let orphan = image_dir.join("orphan-from-last-run.png");
+    fs::write(&orphan, b"stale").expect("write orphan");
+    let old_time = std::time::SystemTime::now() - Duration::from_secs(60);
+    for path in [&orphan, Path::new(&kept_img.original_path), Path::new(&kept_img.thumbnail_path)] {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open for mtime")
+            .set_modified(old_time)
+            .expect("set old mtime");
+    }
+
+    let shell = Arc::new(Shell { history_path: home.history_path(), ..Shell::default() });
+    let env = KernelEnv::new(
+        Arc::new(Events(Arc::clone(&shell))),
+        Arc::new(MemorySettings::new()),
+        Arc::new(RecordedReminders::default()),
+        Arc::new(Hooks(Arc::clone(&shell))),
+    );
+    let second = HistoryCore::new(env, Arc::new(Host), home.history_path(), image_dir, LONG);
+    let fresh_img = second
+        .persist_image("freshcapture123456789012", 2, 2, vec![255; 16])
+        .expect("persist fresh image");
+    second.ensure_loaded();
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while orphan.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!orphan.exists(), "prior orphan image should be swept");
+    assert!(Path::new(&kept_img.original_path).exists());
+    assert!(Path::new(&kept_img.thumbnail_path).exists());
+    assert!(Path::new(&fresh_img.original_path).exists(), "newly persisted image was deleted by startup sweep");
+    assert!(Path::new(&fresh_img.thumbnail_path).exists(), "newly persisted thumbnail was deleted by startup sweep");
+    second.shutdown();
+}
