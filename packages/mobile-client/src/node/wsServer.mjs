@@ -3,6 +3,16 @@ import { EventEmitter } from "node:events";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const OP = { CONT: 0x0, TEXT: 0x1, BINARY: 0x2, CLOSE: 0x8, PING: 0x9, PONG: 0xa };
+const GUARDED = Symbol("fuyu.socket.guarded");
+
+export function guardSocket(socket) {
+  if (socket && !socket[GUARDED]) {
+    socket[GUARDED] = true;
+    socket.on("error", () => {
+      if (!socket.destroyed) socket.destroy();
+    });
+  }
+}
 
 export function acceptKey(key) {
   return createHash("sha1").update(key + GUID).digest("base64");
@@ -29,6 +39,7 @@ export function encodeFrame(opcode, payload = Buffer.alloc(0)) {
 export class ServerSocket extends EventEmitter {
   constructor(socket, { maxFrameBytes = 262_144 } = {}) {
     super();
+    guardSocket(socket);
     this.socket = socket;
     this.maxFrameBytes = maxFrameBytes;
     this.buffer = Buffer.alloc(0);
@@ -128,7 +139,7 @@ export class ServerSocket extends EventEmitter {
   }
 
   write(opcode, payload) {
-    if (this.closed || this.socket.destroyed) return false;
+    if (this.closed || this.socket.destroyed || !this.socket.writable) return false;
     this.socket.write(encodeFrame(opcode, payload));
     return true;
   }
@@ -149,8 +160,8 @@ export class ServerSocket extends EventEmitter {
     body.write(reason.slice(0, 100), 2);
     this.write(OP.CLOSE, body);
     this.finish(code);
-    this.socket.end();
-    this.socket.destroySoon?.();
+    if (!this.socket.destroyed && this.socket.writable) this.socket.end();
+    if (!this.socket.destroyed) this.socket.destroySoon?.();
   }
 
   finish(code) {
@@ -160,15 +171,28 @@ export class ServerSocket extends EventEmitter {
   }
 }
 
-export function upgrade(req, socket, options = {}) {
+export function upgrade(req, socket, headOrOptions = {}, maybeOptions = {}) {
+  guardSocket(socket);
+  const hasHead = Buffer.isBuffer(headOrOptions) || headOrOptions instanceof Uint8Array;
+  const head = hasHead ? headOrOptions : null;
+  const options = hasHead ? maybeOptions : headOrOptions;
   const key = req.headers["sec-websocket-key"];
   const valid = req.method === "GET" && String(req.headers.upgrade ?? "").toLowerCase() === "websocket" && req.headers["sec-websocket-version"] === "13"
-    && typeof key === "string" && Buffer.from(key, "base64").length === 16;
+    && typeof key === "string" && Buffer.from(key, "base64").length === 16 && Buffer.from(key, "base64").toString("base64") === key;
   if (!valid) {
-    socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    if (!socket.destroyed && socket.writable) {
+      socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    }
     return null;
   }
-  socket.setNoDelay(true);
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`);
-  return new ServerSocket(socket, options);
+  if (!socket.destroyed && socket.writable) {
+    socket.setNoDelay(true);
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`);
+  }
+  const ws = new ServerSocket(socket, options);
+  if (head && head.length > 0) {
+    const queued = Buffer.from(head);
+    queueMicrotask(() => ws.onData(queued));
+  }
+  return ws;
 }

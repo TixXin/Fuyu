@@ -86,7 +86,14 @@ export function createApnsSender({ key, keyId, teamId, topic, origins = APNS_ORI
       if (message.collapseId) {
         headers['apns-collapse-id'] = message.collapseId;
       }
-      const stream = client.request(headers);
+      let stream;
+      try {
+        stream = client.request(headers);
+      } catch {
+        sessions.delete(origins[message.environment] ?? origins.production);
+        resolve({ status: 0, reason: '' });
+        return;
+      }
       let status = 0;
       const chunks = [];
       stream.setTimeout(timeoutMs, () => stream.close());

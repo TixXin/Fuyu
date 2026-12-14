@@ -14,7 +14,8 @@ export declare class ServerSocket {
   sendText(text: string): boolean;
   close(code?: number, reason?: string): void;
 }
-export declare function upgrade(req: unknown, socket: unknown, options?: { maxFrameBytes?: number }): ServerSocket | null;
+export declare function guardSocket(socket: unknown): void;
+export declare function upgrade(req: unknown, socket: unknown, headOrOptions?: Uint8Array | { maxFrameBytes?: number }, options?: { maxFrameBytes?: number }): ServerSocket | null;
 
 type Interfaces = Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>;
 export declare function lanAddresses(interfaces?: Interfaces): string[];

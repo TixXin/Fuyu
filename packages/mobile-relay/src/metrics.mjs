@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { sendJson } from './http.mjs';
+import { guardSocket } from './ws.mjs';
 
 const REASONS = new Set([
   'busy',
@@ -77,13 +78,14 @@ export function renderPrometheus(metrics, gauges) {
 }
 
 export function createMetricsServer(read, renderText) {
-  return createServer((req, res) => {
+  const srv = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://metrics.local');
     if (req.method !== 'GET') {
       sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
       return;
     }
     if (url.pathname === '/metrics') {
+      if (res.destroyed || res.writableEnded) return;
       const payload = renderText();
       res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8', 'content-length': Buffer.byteLength(payload), 'cache-control': 'no-store' });
       res.end(payload);
@@ -95,4 +97,10 @@ export function createMetricsServer(read, renderText) {
     }
     sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
   });
+  srv.on('connection', guardSocket);
+  srv.on('clientError', (_err, socket) => {
+    guardSocket(socket);
+    if (!socket.destroyed) socket.destroy();
+  });
+  return srv;
 }

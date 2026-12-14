@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { upgrade } from "./wsServer.mjs";
+import { guardSocket, upgrade } from "./wsServer.mjs";
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const JOIN_TIMEOUT_MS = 10_000;
@@ -31,17 +31,27 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
   const sockets = new Set();
   let nextId = 1;
   const server = createServer((req, res) => {
+    if (res.destroyed || res.writableEnded) return;
     res.writeHead(req.url === "/healthz" ? 200 : 404, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(req.url === "/healthz" ? JSON.stringify({ ok: true, service: "fuyu-mobile-bridge" }) : "{}");
   });
 
-  server.on("upgrade", (req, socket) => {
+  server.on("connection", guardSocket);
+  server.on("clientError", (_err, socket) => {
+    guardSocket(socket);
+    if (!socket.destroyed) socket.destroy();
+  });
+
+  server.on("upgrade", (req, socket, head) => {
+    guardSocket(socket);
     const url = new URL(req.url ?? "/", "http://local");
     if (url.pathname !== "/ws" || url.search || sockets.size >= MAX_CONNECTIONS) {
-      socket.end(`HTTP/1.1 ${sockets.size >= MAX_CONNECTIONS ? "503 Service Unavailable" : "404 Not Found"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      if (!socket.destroyed && socket.writable) {
+        socket.end(`HTTP/1.1 ${sockets.size >= MAX_CONNECTIONS ? "503 Service Unavailable" : "404 Not Found"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      }
       return;
     }
-    const ws = upgrade(req, socket, { maxFrameBytes });
+    const ws = upgrade(req, socket, head, { maxFrameBytes });
     if (!ws) return;
     sockets.add(ws);
     const link = {

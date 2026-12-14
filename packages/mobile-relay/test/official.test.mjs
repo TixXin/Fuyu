@@ -141,24 +141,49 @@ test('a self-hosted relay with a connection cap still answers with a plain HTTP 
   }
 });
 
-test('one device cannot hold more connections than its cap, and gets them back when it leaves', async () => {
-  const { relay, port } = await start({ maxConnectionsPerDevice: 2 });
+test('one device cannot hold more connections than its cap in a room, cross-room claims stay isolated, and slots return on leave', async () => {
+  let unblockAuth;
+  const authGate = new Promise((resolve) => {
+    unblockAuth = resolve;
+  });
+  const relay = createRelayServer({
+    env: OFFICIAL_ENV,
+    config: { port: 0, host: '127.0.0.1', metricsPort: 0, maxConnectionsPerDevice: 2 },
+    verifyAuth: async () => {
+      await authGate;
+      return { allowed: true, tier: 'official', limits: {} };
+    },
+  });
+  const { port } = await relay.listen();
   const clients = [];
   try {
-    const a = await join(port, 'room_dev_cap_0001', 'dev_phone_cap_01');
-    const b = await join(port, 'room_dev_cap_0002', 'dev_phone_cap_01');
-    const c = await join(port, 'room_dev_cap_0003', 'dev_phone_cap_01');
-    clients.push(a, b, c);
-    assert.equal(a.first.body.type, 'joined');
-    assert.equal(b.first.body.type, 'joined');
-    assert.equal(c.first.body.code, 'DEVICE_LIMIT');
-    assert.equal(relay.getStats().rooms, 2);
+    const a = await connectRelayClient(port);
+    const b = await connectRelayClient(port);
+    const otherRoom = await connectRelayClient(port);
+    const c = await connectRelayClient(port);
+    clients.push(a, b, otherRoom, c);
+
+    a.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    b.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    otherRoom.sendJson({ type: 'join', roomId: 'room_dev_cap_0002', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    c.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    const rejected = await c.nextMessage();
+    assert.equal(rejected.body.code, 'DEVICE_LIMIT');
+
+    unblockAuth();
+    assert.equal((await otherRoom.nextMessage()).body.type, 'joined');
+    b.destroy();
     a.destroy();
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const d = await join(port, 'room_dev_cap_0003', 'dev_phone_cap_01');
+
+    const d = await connectRelayClient(port);
     clients.push(d);
-    assert.equal(d.first.body.type, 'joined');
+    d.sendJson({ type: 'join', roomId: 'room_dev_cap_0001', deviceId: 'dev_phone_cap_01', role: 'mobile', authToken: 'tok' });
+    assert.equal((await d.nextMessage()).body.type, 'joined');
   } finally {
+    unblockAuth?.();
     clients.forEach((client) => client.destroy?.());
     await relay.close();
   }
