@@ -1,7 +1,7 @@
 import { clamp } from "../../utils/number.ts";
 import { getCollapsedTextUnits } from "../../utils/text.ts";
 import { maxIslandWidthFor, maxPanelHeightFor, maxPanelWidthFor, STAGE_WINDOW_WIDTH } from "../../lib/settings/panelRoom.ts";
-import { MIN_COLLAPSED_FIXED_WIDTH, MIN_COLLAPSED_STRIP_PERCENT, MAX_COLLAPSED_STRIP_PERCENT } from "../../lib/settings/settingsLimits.ts";
+import { AUTO_NOTCH_WING_MAX, MIN_COLLAPSED_FIXED_WIDTH, MIN_COLLAPSED_STRIP_PERCENT, MAX_COLLAPSED_STRIP_PERCENT } from "../../lib/settings/settingsLimits.ts";
 import type { CollapsedWidthMode } from "../../lib/settings/types";
 
 export const MIN_COLLAPSED_ISLAND_WIDTH = 280;
@@ -72,6 +72,17 @@ export function maxCollapsedIslandWidth(scale: number, room: CollapsedRoom = {},
 
 export function maxCollapsedWidthExtra(scale: number, room: CollapsedRoom = {}) {
   return maxCollapsedBarWidth(scale, room) - MAX_COLLAPSED_ISLAND_WIDTH;
+}
+
+const DEFAULT_NOTCH_WIDTH = 240;
+
+export type NotchWingRoom = { notchWidth?: number; roomWidth?: number };
+
+export function maxNotchWingWidth(scale: number, { notchWidth = DEFAULT_NOTCH_WIDTH, roomWidth }: NotchWingRoom = {}) {
+  const safeScale = typeof scale === "number" && Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const gap = Math.ceil(notchWidth / safeScale);
+  const available = Math.floor((maxCollapsedBarWidth(safeScale, { roomWidth }) - gap) / 2);
+  return Math.max(AUTO_NOTCH_WING_MAX, available);
 }
 
 export function panelIslandWidth(panelWidth: number, scale: number) {
