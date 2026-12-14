@@ -1,8 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
+import { useLayoutMetrics } from "../layout.ts";
 
 function TopIcon({ name, label, palette, onPress }: { name: IconName; label: string; palette: Palette; onPress: () => void }) {
   return (
@@ -18,7 +20,7 @@ export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; 
     <View style={styles.topbar}>
       <View style={styles.brand}>
         <Jellyfish mood="idle" height={26} light={palette.scheme === "light"} />
-        <Text maxFontSizeMultiplier={1.4} style={[styles.brandText, { color: palette.text }]}>
+        <Text maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.brandText, { color: palette.text }]}>
           {t("appName")}
         </Text>
       </View>
@@ -31,18 +33,19 @@ export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; 
 }
 
 export function StatusRow({ palette, label, tone, meta, onPress, hint }: { palette: Palette; label: string; tone: "ok" | "muted" | "warn"; meta: string; onPress?: () => void; hint?: string }) {
+  const layout = useLayoutMetrics();
   const color = tone === "ok" ? palette.success : tone === "warn" ? palette.wait : palette.textMuted;
   const pill = (
     <View style={[styles.status, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={[styles.dot, { backgroundColor: tone === "muted" ? palette.subtle : color }]} />
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[styles.statusText, { color }]}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.statusText, { color }]}>
         {label}
       </Text>
       {onPress ? <Icon name="right" size={12} color={palette.subtle} /> : null}
     </View>
   );
   return (
-    <View style={styles.meta}>
+    <View style={[styles.meta, layout.narrow ? styles.metaNarrow : null]}>
       {onPress ? (
         <Pressable
           accessibilityRole="button"
@@ -55,7 +58,7 @@ export function StatusRow({ palette, label, tone, meta, onPress, hint }: { palet
       ) : (
         <View style={styles.statusHit}>{pill}</View>
       )}
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[styles.code, { color: palette.subtle }]}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.code, { color: palette.subtle }]}>
         {meta}
       </Text>
     </View>
@@ -68,7 +71,8 @@ const styles = StyleSheet.create({
   brandText: { fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
   actions: { flexDirection: "row", alignItems: "center", gap: 4 },
   topIcon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  meta: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 24, paddingTop: 2 },
+  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 24, paddingTop: 2 },
+  metaNarrow: { paddingHorizontal: 16 },
   statusHit: { minHeight: 44, justifyContent: "center", flexShrink: 1 },
   pressed: { opacity: 0.72 },
   status: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 28, paddingVertical: 4, paddingHorizontal: 11, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },

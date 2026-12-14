@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { voiceErrorTextKey } from "./speechNative.ts";
@@ -8,8 +9,8 @@ import type { VoiceState } from "./voiceMachine.ts";
 import { voiceCardMaxHeight } from "./voiceText.ts";
 
 const BAR_WEIGHTS = [0.45, 0.85, 1, 0.72, 0.5];
-const BODY_FONT_MAX = 1.5;
-const BUTTON_FONT_MAX = 1.35;
+const BODY_FONT_MAX = FONT_SCALE_COMPACT_BODY;
+const BUTTON_FONT_MAX = FONT_SCALE_CONTROL;
 
 type Props = {
   state: VoiceState;

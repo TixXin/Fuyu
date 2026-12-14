@@ -7,6 +7,8 @@ import { pushController } from "../../push/index.ts";
 import { usePushState } from "../../push/usePushState.ts";
 import { font, radius, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_TITLE } from "../fontScale.ts";
+import { MODAL_MAX_WIDTH } from "../layout.ts";
 
 const SHOWN_ON = new Set(["/", "/approvals", "/todos"]);
 
@@ -22,7 +24,7 @@ export function PermissionPrompt() {
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + 72 }]}>
       <View accessibilityViewIsModal={false} style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
           {t("pushPromptTitle")}
         </Text>
         <Text style={[styles.body, { color: palette.textMuted }]}>{t("pushPromptBody")}</Text>
@@ -40,11 +42,11 @@ export function PermissionPrompt() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: "absolute", left: 0, right: 0, paddingHorizontal: space.lg },
-  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.sm },
+  wrap: { position: "absolute", left: 0, right: 0, paddingHorizontal: space.lg, alignItems: "center" },
+  card: { width: "100%", maxWidth: MODAL_MAX_WIDTH, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.sm },
   title: { fontSize: font.title, fontWeight: "700" },
   body: { fontSize: font.body, lineHeight: 21 },
-  actions: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.md, marginTop: space.xs },
+  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: space.md, marginTop: space.xs },
   later: { minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: space.md },
   on: { minHeight: 44, minWidth: 44, borderRadius: radius.pill, justifyContent: "center", paddingHorizontal: space.xl },
 });

@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import type { Palette } from "../../theme/tokens.ts";
+import { FONT_SCALE_MOCK } from "../fontScale.ts";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 
 const SIZE = 21;
@@ -47,17 +48,17 @@ export function IslandMock({ palette, labels }: { palette: Palette; labels: Labe
       <View style={styles.island}>
         <View style={styles.head}>
           <Jellyfish mood="waiting" height={17} light={false} still />
-          <Text maxFontSizeMultiplier={1.15} style={styles.title}>{labels.title}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_MOCK} style={styles.title}>{labels.title}</Text>
           <View style={styles.timer}>
             <View style={styles.live} />
-            <Text maxFontSizeMultiplier={1.15} style={styles.timerText}>01:58</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_MOCK} style={styles.timerText}>01:58</Text>
           </View>
         </View>
         <View style={styles.body}>
           <FakeQr size={64} />
           <View style={styles.meta}>
-            <Text maxFontSizeMultiplier={1.15} style={styles.scan}>{labels.scan}</Text>
-            <Text maxFontSizeMultiplier={1.15} style={styles.valid}>{labels.valid}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_MOCK} style={styles.scan}>{labels.scan}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_MOCK} style={styles.valid}>{labels.valid}</Text>
           </View>
         </View>
       </View>

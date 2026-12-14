@@ -6,6 +6,8 @@ import { relayErrorNotice } from "../../core/selfHost.ts";
 import { errorKey, linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_TITLE } from "../fontScale.ts";
+import { CONTENT_MAX_WIDTH } from "../layout.ts";
 import { StateNotice, useLoadingTimeout } from "../StateNotice.tsx";
 import { ClipboardTile } from "./ClipboardTile.tsx";
 import { onlineSummary } from "./computerGroups.ts";
@@ -35,7 +37,7 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
 
   const header = (
     <View style={styles.header}>
-      <Text numberOfLines={2} maxFontSizeMultiplier={1.4} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+      <Text numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_TITLE} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
         {multi ? t("tabSessions") : snap.paired?.desktop.name || t("settingsComputer")}
       </Text>
       {singleNotice.kind !== "none" && !multi ? (
@@ -73,15 +75,18 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
-      <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
-      <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
-      <SessionList palette={palette} header={header} onScan={onScan} />
+      <View style={styles.column}>
+        <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
+        <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
+        <SessionList palette={palette} header={header} onScan={onScan} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  column: { flex: 1, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
   header: { paddingTop: 10 },
   title: { paddingHorizontal: 8, fontSize: 32, lineHeight: 38, fontWeight: "800", letterSpacing: -0.8 },
   noticeWrap: { marginTop: 12 },

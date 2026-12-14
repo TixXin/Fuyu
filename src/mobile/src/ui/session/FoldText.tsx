@@ -14,7 +14,7 @@ export function FoldText({ text, lines, style, linkColor }: Props) {
         {text}
       </Text>
       {long ? (
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setOpen(!open)} style={styles.more}>
+        <Pressable accessibilityRole="button" accessibilityLabel={open ? t("sessionShowLess") : t("sessionShowMore")} onPress={() => setOpen(!open)} style={styles.more}>
           <Text style={[styles.moreText, { color: linkColor }]}>{open ? t("sessionShowLess") : t("sessionShowMore")}</Text>
         </Pressable>
       ) : null}
@@ -23,6 +23,6 @@ export function FoldText({ text, lines, style, linkColor }: Props) {
 }
 
 const styles = StyleSheet.create({
-  more: { alignSelf: "flex-start" },
+  more: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingRight: 10 },
   moreText: { fontSize: 13, fontWeight: "700" },
 });

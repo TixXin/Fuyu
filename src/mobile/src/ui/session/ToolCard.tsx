@@ -243,7 +243,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
 
 const styles = StyleSheet.create({
   card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: 36 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: 44 },
   dot: { width: 7, height: 7, borderRadius: 4, marginHorizontal: 3.5 },
   headText: { flex: 1, minWidth: 0, fontSize: 13 },
   verb: { fontWeight: "700" },
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   section: { gap: 4 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   sectionTitle: { fontSize: 11.5, fontWeight: "700" },
-  copyInline: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 24 },
+  copyInline: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 8 },
   copyInlineText: { fontSize: 11.5, fontWeight: "600" },
   scroll: { maxHeight: 240, borderRadius: 8 },
   scrollInner: { padding: 8 },
@@ -263,8 +263,8 @@ const styles = StyleSheet.create({
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },
   noticeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   noticeText: { flex: 1, minWidth: 0 },
-  actionBtn: { minHeight: 38, borderRadius: 10, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  actionBtn: { minHeight: 44, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   actionText: { fontSize: 13, fontWeight: "600" },
-  retryBtn: { minHeight: 34, borderRadius: 10, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  retryBtn: { minHeight: 44, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   retryText: { fontSize: 12.5, fontWeight: "700" },
 });

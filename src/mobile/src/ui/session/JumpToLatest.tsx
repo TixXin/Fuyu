@@ -15,6 +15,6 @@ export function JumpToLatest({ fresh, onPress }: { fresh: boolean; onPress: () =
 }
 
 const styles = StyleSheet.create({
-  button: { position: "absolute", right: 16, bottom: 12, width: 42, height: 42, borderRadius: 21, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  button: { position: "absolute", right: 16, bottom: 12, width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   dot: { position: "absolute", top: 2, right: 2, width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
 });

@@ -14,6 +14,7 @@ import { ShelfRow } from "../src/ui/files/ShelfRow.tsx";
 import { TransferRow } from "../src/ui/files/TransferRow.tsx";
 import { transfers, useTransfers } from "../src/ui/files/transfers.ts";
 import { Icon, type IconName } from "../src/ui/Icon.tsx";
+import { useLayoutMetrics } from "../src/ui/layout.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
@@ -21,11 +22,11 @@ import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 type Shelf = { files: ShelfFile[]; maxBytes: number | null };
 const read = (value: unknown): Shelf => ({ files: readShelf(value), maxBytes: shelfLimit(value) });
 
-function PickButton({ icon, label, onPress, dim, palette }: { icon: IconName; label: string; onPress: () => void; dim: boolean; palette: ReturnType<typeof useTheme> }) {
+function PickButton({ icon, label, onPress, dim, stack, palette }: { icon: IconName; label: string; onPress: () => void; dim: boolean; stack: boolean; palette: ReturnType<typeof useTheme> }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.pick, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border, opacity: dim ? 0.5 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.pick, stack ? styles.pickStack : null, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border, opacity: dim ? 0.5 : 1 }]}>
       <Icon name={icon} size={20} color={palette.text} />
-      <Text numberOfLines={1} style={[styles.pickText, { color: palette.text }]}>
+      <Text style={[styles.pickText, { color: palette.text }]}>
         {label}
       </Text>
     </Pressable>
@@ -36,6 +37,7 @@ export default function FilesScreen() {
   const t = useText();
   const lang = useLang();
   const palette = useTheme();
+  const layout = useLayoutMetrics();
   const { surfaces, error: surfacesError, reload: reloadSurfaces, online } = useSurfaces();
   const aboutMethods = useAboutMethods(online);
   const info = findSurface(surfaces, BUILTINS.files);
@@ -145,9 +147,9 @@ export default function FilesScreen() {
         <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={palette.textMuted} />}>
           {!online ? <Text style={[styles.banner, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.textMuted }]}>{t("pcOfflineBanner")}</Text> : null}
           <Text style={[styles.label, { color: palette.textMuted }]}>{t("filesFromPhone")}</Text>
-          <View style={styles.picks} pointerEvents={online ? "auto" : "none"}>
-            <PickButton icon="image" label={t("filesPhotos")} dim={!canWrite || !online} palette={palette} onPress={() => void send(pickPhotos)} />
-            <PickButton icon="folder" label={t("filesDocs")} dim={!canWrite || !online} palette={palette} onPress={() => void send(pickFiles)} />
+          <View style={[styles.picks, layout.singleColumn ? styles.picksStack : null]} pointerEvents={online ? "auto" : "none"}>
+            <PickButton icon="image" label={t("filesPhotos")} dim={!canWrite || !online} stack={layout.singleColumn} palette={palette} onPress={() => void send(pickPhotos)} />
+            <PickButton icon="folder" label={t("filesDocs")} dim={!canWrite || !online} stack={layout.singleColumn} palette={palette} onPress={() => void send(pickFiles)} />
           </View>
           {jobs.length ? (
             <View style={styles.list}>
@@ -193,8 +195,10 @@ const styles = StyleSheet.create({
   banner: { fontSize: 14, lineHeight: 20, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   label: { fontSize: 13, fontWeight: "700", marginTop: 6, marginLeft: 4 },
   picks: { flexDirection: "row", gap: 10 },
-  pick: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 56, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
-  pickText: { flexShrink: 1, fontSize: 15, fontWeight: "600" },
+  picksStack: { flexDirection: "column" },
+  pick: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 56, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  pickStack: { flex: 0, width: "100%" },
+  pickText: { flexShrink: 1, fontSize: 15, fontWeight: "600", textAlign: "center" },
   list: { gap: 8 },
   hint: { fontSize: 13, marginLeft: 4 },
   empty: { fontSize: 14, lineHeight: 20, marginHorizontal: 4 },

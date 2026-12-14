@@ -6,7 +6,9 @@ import { ApprovalMeasure } from "../approvals/ApprovalMeasure.tsx";
 import { INLINE_LINES } from "../approvals/approvalGate.ts";
 import { useApprovalView } from "../approvals/useApprovalView.ts";
 import { useTapGuard } from "../approvals/useTapGuard.ts";
+import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
+import { useLayoutMetrics } from "../layout.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const FONT = 12;
@@ -17,6 +19,7 @@ type Props = { item: Approval; more: number; busy: boolean; disabled: boolean; o
 export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Props) {
   const palette = useTheme();
   const t = useText();
+  const layout = useLayoutMetrics();
   const view = useApprovalView(item, INLINE_LINES, FONT, INSET, true);
   const guard = useTapGuard(view.tapKey, busy);
   const locked = busy || disabled;
@@ -43,24 +46,26 @@ export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Pr
         </Text>
       </View>
       {note ? <Text style={[styles.note, { color: note.color }]}>{note.text}</Text> : null}
-      <View style={styles.acts}>
-        <Text numberOfLines={1} style={[styles.tool, { color: palette.textMuted }]}>
+      <View style={[styles.acts, layout.singleColumn ? styles.actsStack : null]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tool, layout.singleColumn ? styles.toolStack : null, { color: palette.textMuted }]}>
           {more > 0 ? t("rowApproveMore", { n: more }) : item.toolName}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("approvalDeny")} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, { borderColor: palette.border, opacity: held ? 0.5 : 1 }]}>
-          <Text style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
-        </Pressable>
-        {gate === "approve" ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t("approvalAllow")} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, styles.ok, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
-            {busy ? <ActivityIndicator size="small" color={palette.onInk} /> : <Icon name="check" size={14} color={palette.onInk} />}
-            <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalAllow")}</Text>
+        <View style={[styles.buttons, layout.singleColumn ? styles.buttonsStack : null]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("approvalDeny")} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, layout.singleColumn ? styles.buttonFull : null, { borderColor: palette.border, opacity: held ? 0.5 : 1 }]}>
+            <Text style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
           </Pressable>
-        ) : gate === "expand" ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t("approvalOpenFull")} onPress={onOpen} style={[styles.button, styles.ok, { backgroundColor: palette.ink }]}>
-            <Icon name="right" size={14} color={palette.onInk} />
-            <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalOpenFull")}</Text>
-          </Pressable>
-        ) : null}
+          {gate === "approve" ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t("approvalAllow")} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
+              {busy ? <ActivityIndicator size="small" color={palette.onInk} /> : <Icon name="check" size={14} color={palette.onInk} />}
+              <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalAllow")}</Text>
+            </Pressable>
+          ) : gate === "expand" ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t("approvalOpenFull")} onPress={onOpen} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink }]}>
+              <Icon name="right" size={14} color={palette.onInk} />
+              <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalOpenFull")}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -71,9 +76,14 @@ const styles = StyleSheet.create({
   cmd: { fontFamily: MONO, fontSize: FONT, lineHeight: 17, borderRadius: 10, paddingHorizontal: INSET, paddingVertical: 7, overflow: "hidden" },
   measure: { fontFamily: MONO, fontSize: FONT, lineHeight: 17, paddingHorizontal: INSET },
   note: { fontSize: 12.5, lineHeight: 17, fontWeight: "600" },
-  acts: { flexDirection: "row", alignItems: "center", gap: 8 },
-  tool: { flex: 1, minWidth: 0, fontSize: 12 },
-  button: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 5 },
+  acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  actsStack: { flexDirection: "column", alignItems: "stretch" },
+  tool: { flex: 1, minWidth: 64, fontSize: 12 },
+  toolStack: { flex: 0, width: "100%" },
+  buttons: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  buttonsStack: { flexDirection: "column", alignItems: "stretch" },
+  button: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 5 },
+  buttonFull: { width: "100%" },
   ok: { borderWidth: 0 },
-  buttonText: { fontSize: 13.5, fontWeight: "700" },
+  buttonText: { fontSize: 13.5, fontWeight: "700", textAlign: "center" },
 });

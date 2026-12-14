@@ -13,8 +13,10 @@ import { useTheme } from "../src/theme/useTheme.ts";
 import { lightMood, providerName } from "../src/ui/agents.ts";
 import { ApprovalCard } from "../src/ui/approvals/ApprovalCard.tsx";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
+import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
+import { SESSION_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
 import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
 import { Composer } from "../src/ui/session/Composer.tsx";
@@ -255,18 +257,20 @@ export default function SessionScreen() {
         pagedHistory={supportsEarlierPaging(about.data)}
         onSync={setTranscript}
       />
-      <View style={[styles.head, { paddingTop: insets.top + 6, borderBottomColor: palette.border }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("sessionBack")} hitSlop={10} onPress={() => router.back()} style={styles.back}>
-          <Icon name="left" size={24} color={palette.text} />
-        </Pressable>
-        <Jellyfish mood={lightMood(live.light ?? "")} height={24} light={palette.scheme === "light"} still />
-        <View style={styles.headText}>
-          <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
-            {title || t("sessionsUntitled")}
-          </Text>
-          <Text numberOfLines={1} style={[styles.sub, { color: palette.textMuted }]}>
-            {subtitle}
-          </Text>
+      <View style={[styles.headWrap, { paddingTop: insets.top + 4, borderBottomColor: palette.border }]}>
+        <View style={styles.head}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("sessionBack")} onPress={() => router.back()} style={styles.back}>
+            <Icon name="left" size={24} color={palette.text} />
+          </Pressable>
+          <Jellyfish mood={lightMood(live.light ?? "")} height={24} light={palette.scheme === "light"} still />
+          <View style={styles.headText}>
+            <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+              {title || t("sessionsUntitled")}
+            </Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.sub, { color: palette.textMuted }]}>
+              {subtitle}
+            </Text>
+          </View>
         </View>
       </View>
       <View style={styles.body}>
@@ -358,8 +362,8 @@ export default function SessionScreen() {
         {scroll.showJump && bodyState === "ready" ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
         {bodyState === "ready" ? <ConnectionBanner state={link} desktopId={desktopId} /> : null}
       </View>
-      <OutboxList entries={queued} online={online} />
-      <View onLayout={scroll.onComposerLayout}>
+      <View style={styles.column}><OutboxList entries={queued} online={online} /></View>
+      <View onLayout={scroll.onComposerLayout} style={styles.column}>
         <Composer
           placeholder={t("sessionReplyTo", { agent })}
           disabledText={disabledText}
@@ -378,10 +382,12 @@ export default function SessionScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  body: { flex: 1 },
+  column: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
+  body: { flex: 1, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   pinned: { paddingHorizontal: 14, paddingTop: 8, gap: 10 },
-  head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  back: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  headWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
+  head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
+  back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   headText: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, fontWeight: "700" },
   sub: { fontSize: 12, marginTop: 1 },

@@ -4,6 +4,7 @@ import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { folderName, lightKey, lightMood, providerName } from "../agents.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
+import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useAgo } from "../useAgo.ts";
@@ -90,10 +91,10 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
         </View>
         {badgeText ? (
           <View style={[styles.badge, { backgroundColor: palette.wait }]}>
-            <Text style={[styles.badgeText, { color: palette.onInk }]}>{badgeText}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.badgeText, { color: palette.onInk }]}>{badgeText}</Text>
           </View>
         ) : (
-          <Text style={[styles.time, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
         )}
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>

@@ -2,7 +2,9 @@ import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { FONT_SCALE_BADGE, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
+import { SHEET_MAX_WIDTH } from "../layout.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { IslandMock } from "./IslandMock.tsx";
 
@@ -24,55 +26,57 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
   return (
     <Modal visible={visible} animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.sheet, { backgroundColor: palette.group }]}>
-        <View style={styles.bar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("stepsDone")}
-            onPress={onClose}
-            style={({ pressed }) => [styles.done, { backgroundColor: pressed ? palette.fill : palette.surface }]}
-          >
-            <Text maxFontSizeMultiplier={1.35} style={[styles.doneText, { color: palette.text }]}>{t("stepsDone")}</Text>
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: palette.text }]}>
-            {t("stepsTitle")}
-          </Text>
-          <IslandMock palette={palette} labels={{ title: t("stepsIsland"), scan: t("stepsIslandScan"), valid: t("stepsIslandValid") }} />
-          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <View style={styles.list}>
-              <View style={[styles.rail, { backgroundColor: palette.border }]} />
-              {steps.map((step, index) => (
-                <View key={step.title} style={styles.step}>
-                  <View style={[styles.num, index === 0 ? { backgroundColor: palette.ink, borderColor: palette.ink } : { backgroundColor: palette.fill, borderColor: palette.border }]}>
-                    <Text maxFontSizeMultiplier={1.25} style={[styles.numText, { color: index === 0 ? palette.onInk : palette.text }]}>{index + 1}</Text>
-                  </View>
-                  <View style={styles.stepBody}>
-                    <View style={styles.stepHead}>
-                      <Text style={[styles.stepTitle, { color: palette.text }]}>{step.title}</Text>
-                      {step.share ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t("step1Link")}
-                          onPress={share}
-                          style={({ pressed }) => [styles.link, { backgroundColor: pressed ? palette.border : palette.fill }]}
-                        >
-                          <Icon name="share" size={14} color={palette.text} />
-                          <Text style={[styles.linkText, { color: palette.text }]}>{t("step1Link")}</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <Text style={[styles.stepText, { color: palette.textMuted }]}>{step.body}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-            <View style={[styles.trust, { backgroundColor: palette.group, borderTopColor: palette.border }]}>
-              <Icon name="lock" size={14} color={palette.textMuted} />
-              <Text style={[styles.trustText, { color: palette.textMuted }]}>{t("stepsTrust")}</Text>
-            </View>
+        <View style={styles.column}>
+          <View style={styles.bar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("stepsDone")}
+              onPress={onClose}
+              style={({ pressed }) => [styles.done, { backgroundColor: pressed ? palette.fill : palette.surface }]}
+            >
+              <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.doneText, { color: palette.text }]}>{t("stepsDone")}</Text>
+            </Pressable>
           </View>
-        </ScrollView>
+          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+              {t("stepsTitle")}
+            </Text>
+            <IslandMock palette={palette} labels={{ title: t("stepsIsland"), scan: t("stepsIslandScan"), valid: t("stepsIslandValid") }} />
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <View style={styles.list}>
+                <View style={[styles.rail, { backgroundColor: palette.border }]} />
+                {steps.map((step, index) => (
+                  <View key={step.title} style={styles.step}>
+                    <View style={[styles.num, index === 0 ? { backgroundColor: palette.ink, borderColor: palette.ink } : { backgroundColor: palette.fill, borderColor: palette.border }]}>
+                      <Text maxFontSizeMultiplier={FONT_SCALE_BADGE} style={[styles.numText, { color: index === 0 ? palette.onInk : palette.text }]}>{index + 1}</Text>
+                    </View>
+                    <View style={styles.stepBody}>
+                      <View style={styles.stepHead}>
+                        <Text style={[styles.stepTitle, { color: palette.text }]}>{step.title}</Text>
+                        {step.share ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t("step1Link")}
+                            onPress={share}
+                            style={({ pressed }) => [styles.link, { backgroundColor: pressed ? palette.border : palette.fill }]}
+                          >
+                            <Icon name="share" size={14} color={palette.text} />
+                            <Text style={[styles.linkText, { color: palette.text }]}>{t("step1Link")}</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.stepText, { color: palette.textMuted }]}>{step.body}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+              <View style={[styles.trust, { backgroundColor: palette.group, borderTopColor: palette.border }]}>
+                <Icon name="lock" size={14} color={palette.textMuted} />
+                <Text style={[styles.trustText, { color: palette.textMuted }]}>{t("stepsTrust")}</Text>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
       </View>
     </Modal>
   );
@@ -80,6 +84,7 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
 
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
+  column: { flex: 1, width: "100%", maxWidth: SHEET_MAX_WIDTH, alignSelf: "center" },
   bar: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 16, paddingTop: 14 },
   done: { minHeight: 44, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   doneText: { fontSize: 16, fontWeight: "600" },

@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   help: { fontSize: font.caption, lineHeight: 19, marginBottom: space.sm },
   guide: { minHeight: 48, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   label: { fontSize: font.caption, fontWeight: "600", marginTop: space.sm },
-  input: { height: 48, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: font.body },
+  input: { minHeight: 48, paddingVertical: 10, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: font.body },
   note: { fontSize: font.caption, lineHeight: 18 },
   save: { minHeight: 50, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 25, alignItems: "center", justifyContent: "center", marginTop: space.lg },
   saveText: { fontSize: font.body, fontWeight: "700" },

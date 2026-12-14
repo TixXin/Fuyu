@@ -44,7 +44,7 @@ export function SystemTile({ info, palette }: { info: SurfaceInfo; palette: Pale
 }
 
 const styles = StyleSheet.create({
-  stepper: { flexDirection: "row", alignItems: "center", gap: 6 },
-  value: { flex: 1, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  stepper: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  value: { flex: 1, minWidth: 44, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
 });

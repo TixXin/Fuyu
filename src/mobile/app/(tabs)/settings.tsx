@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, paddingTop: space.sm, paddingBottom: 32, gap: space.md },
   section: { fontSize: font.caption, fontWeight: "600", textTransform: "uppercase" },
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  infoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.md },
+  infoRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: space.sm, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.md },
   actionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md, minHeight: 50, paddingHorizontal: space.lg, paddingVertical: space.md },
   label: { fontSize: font.body, flexShrink: 1 },
   meta: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },

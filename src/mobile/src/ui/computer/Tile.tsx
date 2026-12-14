@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { Icon, type IconName } from "../Icon.tsx";
+import { useLayoutMetrics } from "../layout.ts";
 
 type Props = { icon: IconName; title: string; palette: Palette; off?: boolean; wide?: boolean; onPress?: () => void; children?: ReactNode };
 
@@ -14,12 +16,14 @@ export function useTurnOnHint() {
 export function Tile({ icon, title, palette, off = false, wide = false, onPress, children }: Props) {
   const t = useText();
   const hint = useTurnOnHint();
+  const layout = useLayoutMetrics();
+  const full = wide || layout.singleColumn;
   const press = off ? () => hint(title) : onPress;
   const content = (
     <>
       <View style={styles.head}>
         <Icon name={icon} size={16} color={off ? palette.subtle : palette.textMuted} />
-        <Text accessibilityRole={press ? undefined : "header"} numberOfLines={2} style={[styles.name, { color: off ? palette.subtle : palette.textMuted }]}>
+        <Text accessibilityRole={press ? undefined : "header"} numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.name, { color: off ? palette.subtle : palette.textMuted }]}>
           {title}
         </Text>
         {onPress && !off ? <Icon name="right" size={14} color={palette.subtle} /> : null}
@@ -39,7 +43,7 @@ export function Tile({ icon, title, palette, off = false, wide = false, onPress,
   );
 
   if (!press) {
-    return <View style={[styles.tile, wide ? styles.wide : styles.half, { backgroundColor: palette.surface, borderColor: palette.border }]}>{content}</View>;
+    return <View style={[styles.tile, full ? styles.wide : styles.half, { backgroundColor: palette.surface, borderColor: palette.border }]}>{content}</View>;
   }
 
   return (
@@ -47,7 +51,7 @@ export function Tile({ icon, title, palette, off = false, wide = false, onPress,
       accessibilityRole="button"
       accessibilityLabel={off ? `${title}，${t("pcTileLockedA11y")}` : title}
       onPress={press}
-      style={({ pressed }) => [styles.tile, wide ? styles.wide : styles.half, { backgroundColor: pressed ? palette.fill : off ? palette.group : palette.surface, borderColor: palette.border }]}
+      style={({ pressed }) => [styles.tile, full ? styles.wide : styles.half, { backgroundColor: pressed ? palette.fill : off ? palette.group : palette.surface, borderColor: palette.border }]}
     >
       {content}
     </Pressable>
@@ -56,7 +60,7 @@ export function Tile({ icon, title, palette, off = false, wide = false, onPress,
 
 export function RoundButton({ icon, label, palette, onPress, ink = false, dim = false }: { icon: IconName; label: string; palette: Palette; onPress: () => void; ink?: boolean; dim?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.round, { backgroundColor: ink ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.4 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, { backgroundColor: ink ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.4 : 1 }]}>
       <Icon name={icon} size={16} color={ink ? palette.onInk : palette.text} />
     </Pressable>
   );
@@ -68,7 +72,6 @@ export function Chip({ label, palette, on = false, dim = false, onPress }: { lab
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: on }}
-      hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
       onPress={onPress}
       style={({ pressed }) => [styles.chip, { backgroundColor: on ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.45 : 1 }]}
     >
@@ -89,7 +92,7 @@ const styles = StyleSheet.create({
   lockedHead: { flexDirection: "row", alignItems: "center", gap: 5 },
   lockedTitle: { flex: 1, fontSize: 13, fontWeight: "600" },
   lockedBody: { fontSize: 12, lineHeight: 16 },
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  chip: { minHeight: 36, maxWidth: "100%", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  chip: { minHeight: 44, maxWidth: "100%", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   chipText: { fontSize: 13, fontWeight: "600", textAlign: "center" },
 });

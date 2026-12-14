@@ -10,7 +10,9 @@ import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { Icon } from "../src/ui/Icon.tsx";
+import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
+import { CONTENT_MAX_WIDTH } from "../src/ui/layout.ts";
 import { PasteCodeButton } from "../src/ui/PasteCodeButton.tsx";
 
 const FRAME = 248;
@@ -72,10 +74,10 @@ export default function ScanScreen() {
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={onScanned} />
       ) : null}
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} hitSlop={8} onPress={closeScan} style={styles.close}>
-          <Text style={styles.closeText}>{t("cancel")}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} onPress={closeScan} style={styles.close}>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={styles.closeText}>{t("cancel")}</Text>
         </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={styles.title}>
           {t("scanTitle")}
         </Text>
         <View style={styles.close} />
@@ -132,11 +134,11 @@ const corner = { position: "absolute" as const, width: 34, height: 34, borderCol
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000000" },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
   close: { minWidth: 64, minHeight: 44, justifyContent: "center" },
   closeText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
-  title: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingHorizontal: 32 },
+  title: { color: "#ffffff", fontSize: 17, fontWeight: "700", flexShrink: 1, textAlign: "center" },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingHorizontal: 32, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
   frame: { width: FRAME, height: FRAME },
   corner,
   tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 18 },

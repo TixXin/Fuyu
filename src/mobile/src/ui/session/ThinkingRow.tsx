@@ -30,7 +30,7 @@ export function ThinkingRow({ summary }: { summary: string }) {
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24 },
+  head: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   headText: { flex: 1, minWidth: 0, fontSize: 13, fontStyle: "italic" },
   label: { fontWeight: "700", fontStyle: "normal" },
   scroll: { maxHeight: 240 },

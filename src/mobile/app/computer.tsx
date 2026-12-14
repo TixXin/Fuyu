@@ -17,6 +17,7 @@ import { Tile } from "../src/ui/computer/Tile.tsx";
 import { TimersTile } from "../src/ui/computer/TimersTile.tsx";
 import { useSurfaces } from "../src/ui/computer/useSurfaces.ts";
 import { Icon, type IconName } from "../src/ui/Icon.tsx";
+import { FONT_SCALE_CAPSULE } from "../src/ui/fontScale.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { StateNotice } from "../src/ui/StateNotice.tsx";
 
@@ -95,7 +96,7 @@ export default function ComputerScreen() {
       right={
         <View style={[styles.pill, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <View style={[styles.dot, { backgroundColor: online ? palette.success : connecting ? palette.wait : palette.danger }]} />
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[styles.pillText, { color: palette.textMuted }]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.pillText, { color: palette.textMuted }]}>
             {link}
           </Text>
         </View>

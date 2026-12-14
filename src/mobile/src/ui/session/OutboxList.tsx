@@ -35,12 +35,12 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
             </View>
             {entry.state === "sending" ? <ActivityIndicator color={palette.textMuted} /> : null}
             {action ? (
-              <Pressable accessibilityRole="button" hitSlop={8} disabled={!online} onPress={action.run} style={[styles.action, { backgroundColor: palette.ink, opacity: online ? 1 : 0.4 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={action.label} disabled={!online} onPress={action.run} style={[styles.action, { backgroundColor: palette.ink, opacity: online ? 1 : 0.4 }]}>
                 <Text style={[styles.actionText, { color: palette.onInk }]}>{action.label}</Text>
               </Pressable>
             ) : null}
             {entry.state === "sending" ? null : (
-              <Pressable accessibilityRole="button" accessibilityLabel={t("outboxCancel")} hitSlop={8} onPress={() => sendQueue.cancel(entry.id)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("outboxCancel")} onPress={() => sendQueue.cancel(entry.id)} style={styles.cancelBtn}>
                 <Icon name="close" size={16} color={palette.subtle} />
               </Pressable>
             )}
@@ -53,10 +53,11 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
 
 const styles = StyleSheet.create({
   wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingTop: 8, gap: 6 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   main: { flex: 1, minWidth: 0 },
   text: { fontSize: 14 },
   note: { fontSize: 12, marginTop: 2 },
-  action: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
+  action: { minHeight: 44, minWidth: 44, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   actionText: { fontSize: 12.5, fontWeight: "700" },
+  cancelBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

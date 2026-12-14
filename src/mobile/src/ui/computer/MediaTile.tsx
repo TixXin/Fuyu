@@ -39,8 +39,8 @@ export function MediaTile({ info, palette }: { info: SurfaceInfo; palette: Palet
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  text: { flex: 1, minWidth: 0 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  text: { flex: 1, minWidth: 140 },
   big: { fontSize: 17, fontWeight: "700" },
   small: { fontSize: 13, marginTop: 2 },
 });

@@ -3,11 +3,13 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { sendable, type ClipAllowed } from "../../core/clipboardSurface.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { useLayoutMetrics } from "../layout.ts";
 
 type Props = { allowed: ClipAllowed; online: boolean; palette: Palette; bottom: number; onSend: (how: "copy" | "paste", text: string) => Promise<boolean> };
 
 export function SendBar({ allowed, online, palette, bottom, onSend }: Props) {
   const t = useText();
+  const layout = useLayoutMetrics();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const ready = online && sendable(draft) && !busy;
@@ -29,22 +31,24 @@ export function SendBar({ allowed, online, palette, bottom, onSend }: Props) {
         style={[styles.field, { color: palette.text, backgroundColor: palette.group }]}
       />
       {hint ? <Text style={[styles.hint, { color: palette.textMuted }]}>{hint}</Text> : null}
-      <View style={styles.row}>
+      <View style={[styles.row, layout.singleColumn ? styles.rowStack : null]}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t("clipCopyToComputer")}
           disabled={!ready || !allowed.write}
           onPress={() => void send("copy")}
-          style={[styles.btn, styles.line, { borderColor: palette.border, opacity: ready && allowed.write ? 1 : 0.4 }]}
+          style={[styles.btn, layout.singleColumn ? styles.btnStack : null, styles.line, { borderColor: palette.border, opacity: ready && allowed.write ? 1 : 0.4 }]}
         >
-          <Text numberOfLines={1} style={[styles.btnText, { color: palette.text }]}>{t("clipCopyToComputer")}</Text>
+          <Text style={[styles.btnText, { color: palette.text }]}>{t("clipCopyToComputer")}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t("clipPasteAtCursor")}
           disabled={!ready || !allowed.control}
           onPress={() => void send("paste")}
-          style={[styles.btn, { backgroundColor: palette.ink, opacity: ready && allowed.control ? 1 : 0.4 }]}
+          style={[styles.btn, layout.singleColumn ? styles.btnStack : null, { backgroundColor: palette.ink, opacity: ready && allowed.control ? 1 : 0.4 }]}
         >
-          <Text numberOfLines={1} style={[styles.btnText, { color: palette.onInk }]}>{t("clipPasteAtCursor")}</Text>
+          <Text style={[styles.btnText, { color: palette.onInk }]}>{t("clipPasteAtCursor")}</Text>
         </Pressable>
       </View>
     </View>
@@ -56,7 +60,9 @@ const styles = StyleSheet.create({
   field: { minHeight: 44, maxHeight: 120, borderRadius: 16, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 12, fontSize: 15 },
   hint: { fontSize: 12, lineHeight: 17 },
   row: { flexDirection: "row", gap: 10 },
-  btn: { flex: 1, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  rowStack: { flexDirection: "column" },
+  btn: { flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 22, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
+  btnStack: { flex: 0, width: "100%" },
   line: { borderWidth: 1 },
-  btnText: { fontSize: 14, fontWeight: "700" },
+  btnText: { fontSize: 14, fontWeight: "700", textAlign: "center" },
 });

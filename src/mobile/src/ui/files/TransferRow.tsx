@@ -42,7 +42,7 @@ export function TransferRow({ job, palette, onCancel, onShare, onPreview, onSave
         </Text>
         <Text style={[styles.size, { color: palette.subtle }]}>{sizeText(job.total, lang)}</Text>
         {live ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t("filesCancel")} hitSlop={8} onPress={onCancel}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${t("filesCancel")} ${job.name}`} onPress={onCancel} style={styles.cancelBtn}>
             <Icon name="close" size={18} color={palette.textMuted} />
           </Pressable>
         ) : null}
@@ -77,4 +77,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   action: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, alignItems: "center", justifyContent: "center", maxWidth: "100%" },
   actionText: { fontSize: 13, fontWeight: "600" },
+  cancelBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 },
 });

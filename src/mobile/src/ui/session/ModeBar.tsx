@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { PromptChoice } from "../../core/promptOptions.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { effortLabel, PERMISSION_KEYS, RunSheet } from "./RunOptions.tsx";
 
@@ -27,14 +28,14 @@ export function ModeBar({ agent, seenModel, efforts, models, permissions, choice
         style={({ pressed }) => [styles.bar, { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.7 : 1 }]}
       >
         <Icon name="chat" size={14} color={palette.textMuted} />
-        <Text numberOfLines={1} style={[styles.text, { color: palette.textMuted }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.text, { color: palette.textMuted }]}>
           <Text style={[styles.agent, { color: palette.text }]}>{agent}</Text>
           {parts.map((part) => ` · ${part}`).join("")}
         </Text>
         {permission ? (
           <View style={[styles.perm, { backgroundColor: choice.permission && choice.permission !== "default" ? palette.successSoft : palette.fill }]}>
             <Icon name="shield" size={12} color={palette.text} />
-            <Text numberOfLines={1} style={[styles.permText, { color: palette.text }]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.permText, { color: palette.text }]}>
               {permission}
             </Text>
           </View>
@@ -47,9 +48,9 @@ export function ModeBar({ agent, seenModel, efforts, models, permissions, choice
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth },
+  bar: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
   text: { flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: "600" },
   agent: { fontWeight: "700" },
-  perm: { flexDirection: "row", alignItems: "center", gap: 4, maxWidth: 140, height: 22, paddingHorizontal: 8, borderRadius: 11 },
+  perm: { flexDirection: "row", alignItems: "center", gap: 4, maxWidth: 160, minHeight: 24, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 },
   permText: { fontSize: 11.5, fontWeight: "700", flexShrink: 1 },
 });

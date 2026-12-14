@@ -4,9 +4,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import type { JellyMood } from "../jelly/jellyShape.ts";
+import { CONTENT_MAX_WIDTH, useLayoutMetrics } from "../layout.ts";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { DoneArt, PairStage, SearchArt, StageCaption } from "./PairStage.tsx";
 import { PairStepsSheet } from "./PairStepsSheet.tsx";
@@ -101,6 +103,7 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
+  const layout = useLayoutMetrics();
   const [stepsOpen, setStepsOpen] = useState(false);
   const name = computer?.name ?? "";
   const linked = phase === "connected";
@@ -129,78 +132,80 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
-      <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
-      <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(insets.bottom, 20) }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <StatusRow
-          palette={palette}
-          label={pill}
-          tone={linked ? "ok" : "muted"}
-          meta={linked && computer?.latencyMs != null ? `${computer.latencyMs} ms` : t("homeEncryptedDirect")}
-        />
-        <View style={styles.hero}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.heroTitle, { color: palette.text }]}>
-            {title}
-          </Text>
-          <Text style={[styles.heroBody, { color: palette.textMuted }]}>{body}</Text>
-        </View>
-        <PairStage palette={palette} footer={phase === "found" ? found : undefined}>
-          {linked ? <DoneArt palette={palette} /> : <SearchArt mood={phase === "found" ? "waiting" : "sleep"} palette={palette} waves={phase === "waiting" && (discovering || busy)} />}
-          {phase === "waiting" ? (
-            notice ? <StageCaption palette={palette} text={notice} dot={palette.danger} /> : <StageCaption palette={palette} text={busy ? t("homeConnecting") : discovering ? t("homeSearching") : t("homeWaitingScan")} dot={palette.run} />
-          ) : phase === "found" && checkCode ? (
-            <StageCaption palette={palette} text={t("homeCheckCode", { code: `${checkCode.slice(0, 3)} ${checkCode.slice(3)}` })} dot={palette.run} />
-          ) : phase === "found" && notice ? (
-            <StageCaption palette={palette} text={notice} dot={palette.danger} />
-          ) : null}
-        </PairStage>
-        <View style={styles.bottom}>
-          {linked ? (
-            <View style={styles.legend}>
-              {LEGEND.map(([mood, key]) => (
-                <View key={mood} style={[styles.legendItem, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                  <Jellyfish mood={mood} height={16} light={palette.scheme === "light"} still />
-                  <Text style={[styles.legendText, { color: palette.textMuted }]}>{t(key)}</Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${t("pairHowTitle")}，${t("homeHowGo")}`}
-              onPress={() => setStepsOpen(true)}
-              style={({ pressed }) => [styles.how, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}
-            >
-              <View style={styles.howTop}>
-                <View style={[styles.howIcon, { backgroundColor: palette.fill }]}>
-                  <Icon name="laptop" size={16} color={palette.text} />
-                </View>
-                <View style={styles.howMain}>
-                  <Text style={[styles.howTitle, { color: palette.text }]}>{t("pairHowTitle")}</Text>
-                  <Text style={[styles.howPath, { color: palette.textMuted }]}>{t("pairHowPath")}</Text>
-                </View>
+      <View style={styles.column}>
+        <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
+        <ScrollView
+          contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(insets.bottom, 20) }]}
+          showsVerticalScrollIndicator={false}
+        >
+          <StatusRow
+            palette={palette}
+            label={pill}
+            tone={linked ? "ok" : "muted"}
+            meta={linked && computer?.latencyMs != null ? `${computer.latencyMs} ms` : t("homeEncryptedDirect")}
+          />
+          <View style={[styles.hero, layout.narrow ? styles.heroNarrow : null]}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.heroTitle, layout.narrow ? styles.heroTitleNarrow : null, { color: palette.text }]}>
+              {title}
+            </Text>
+            <Text style={[styles.heroBody, { color: palette.textMuted }]}>{body}</Text>
+          </View>
+          <PairStage palette={palette} footer={phase === "found" ? found : undefined}>
+            {linked ? <DoneArt palette={palette} /> : <SearchArt mood={phase === "found" ? "waiting" : "sleep"} palette={palette} waves={phase === "waiting" && (discovering || busy)} />}
+            {phase === "waiting" ? (
+              notice ? <StageCaption palette={palette} text={notice} dot={palette.danger} /> : <StageCaption palette={palette} text={busy ? t("homeConnecting") : discovering ? t("homeSearching") : t("homeWaitingScan")} dot={palette.run} />
+            ) : phase === "found" && checkCode ? (
+              <StageCaption palette={palette} text={t("homeCheckCode", { code: `${checkCode.slice(0, 3)} ${checkCode.slice(3)}` })} dot={palette.run} />
+            ) : phase === "found" && notice ? (
+              <StageCaption palette={palette} text={notice} dot={palette.danger} />
+            ) : null}
+          </PairStage>
+          <View style={styles.bottom}>
+            {linked ? (
+              <View style={styles.legend}>
+                {LEGEND.map(([mood, key]) => (
+                  <View key={mood} style={[styles.legendItem, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Jellyfish mood={mood} height={16} light={palette.scheme === "light"} still />
+                    <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.legendText, { color: palette.textMuted }]}>{t(key)}</Text>
+                  </View>
+                ))}
               </View>
-              <View style={styles.howFoot}>
-                <Text style={[styles.howGo, { color: palette.textMuted }]}>{t("homeHowGo")}</Text>
-                <Icon name="right" size={14} color={palette.textMuted} />
-              </View>
-            </Pressable>
-          )}
-          {linked ? (
-            <FootButtons palette={palette} main={t("homeStart")} alt={t("homeNamePhone")} onMain={onStart} onAlt={onNamePhone} />
-          ) : phase === "found" ? (
-            busy ? (
-              <FootButtons palette={palette} main={t("homeAsking")} alt={t("cancel")} busy altLive onMain={onConnect} onAlt={onCancel ?? onScan} />
             ) : (
-              <FootButtons palette={palette} main={t("homeConnect", { name })} mainIcon="laptop" alt={t("homeScanOther")} altIcon="scan" demoLabel={t("homeTryDemo")} onMain={onConnect} onAlt={onScan} onTryDemo={onTryDemo} />
-            )
-          ) : (
-            <FootButtons palette={palette} main={busy ? t("homeConnecting") : t("homeScan")} mainIcon="scan" alt={t("homePaste")} altIcon="copy" demoLabel={t("homeTryDemo")} busy={busy} onMain={onScan} onAlt={onPaste} onTryDemo={onTryDemo} />
-          )}
-        </View>
-      </ScrollView>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t("pairHowTitle")}，${t("homeHowGo")}`}
+                onPress={() => setStepsOpen(true)}
+                style={({ pressed }) => [styles.how, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}
+              >
+                <View style={styles.howTop}>
+                  <View style={[styles.howIcon, { backgroundColor: palette.fill }]}>
+                    <Icon name="laptop" size={16} color={palette.text} />
+                  </View>
+                  <View style={styles.howMain}>
+                    <Text style={[styles.howTitle, { color: palette.text }]}>{t("pairHowTitle")}</Text>
+                    <Text style={[styles.howPath, { color: palette.textMuted }]}>{t("pairHowPath")}</Text>
+                  </View>
+                </View>
+                <View style={styles.howFoot}>
+                  <Text style={[styles.howGo, { color: palette.textMuted }]}>{t("homeHowGo")}</Text>
+                  <Icon name="right" size={14} color={palette.textMuted} />
+                </View>
+              </Pressable>
+            )}
+            {linked ? (
+              <FootButtons palette={palette} main={t("homeStart")} alt={t("homeNamePhone")} onMain={onStart} onAlt={onNamePhone} />
+            ) : phase === "found" ? (
+              busy ? (
+                <FootButtons palette={palette} main={t("homeAsking")} alt={t("cancel")} busy altLive onMain={onConnect} onAlt={onCancel ?? onScan} />
+              ) : (
+                <FootButtons palette={palette} main={t("homeConnect", { name })} mainIcon="laptop" alt={t("homeScanOther")} altIcon="scan" demoLabel={t("homeTryDemo")} onMain={onConnect} onAlt={onScan} onTryDemo={onTryDemo} />
+              )
+            ) : (
+              <FootButtons palette={palette} main={busy ? t("homeConnecting") : t("homeScan")} mainIcon="scan" alt={t("homePaste")} altIcon="copy" demoLabel={t("homeTryDemo")} busy={busy} onMain={onScan} onAlt={onPaste} onTryDemo={onTryDemo} />
+            )}
+          </View>
+        </ScrollView>
+      </View>
       <PairStepsSheet visible={stepsOpen} palette={palette} onClose={() => setStepsOpen(false)} />
     </View>
   );
@@ -208,10 +213,13 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  column: { flex: 1, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
   scroll: { flexGrow: 1 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   hero: { paddingHorizontal: 24, paddingTop: 10 },
-  heroTitle: { fontSize: 36, lineHeight: 42, fontWeight: "800", letterSpacing: -1.1, marginBottom: 8 },
+  heroNarrow: { paddingHorizontal: 16 },
+  heroTitle: { fontSize: 34, lineHeight: 40, fontWeight: "800", letterSpacing: -1, marginBottom: 8 },
+  heroTitleNarrow: { fontSize: 30, lineHeight: 36 },
   heroBody: { fontSize: 14, lineHeight: 21, maxWidth: 340 },
   device: { flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
   deviceIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },

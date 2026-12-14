@@ -14,7 +14,7 @@ export function OriginalBar({ job, palette, bottom, onCancel }: { job: OriginalJ
         <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>
           {t("clipFetching", { percent })}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("clipCancel")} hitSlop={8} onPress={onCancel}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("clipCancel")} onPress={onCancel} style={styles.cancelBtn}>
           <Icon name="close" size={18} color={palette.textMuted} />
         </Pressable>
       </View>
@@ -29,6 +29,7 @@ const styles = StyleSheet.create({
   bar: { position: "absolute", left: 16, right: 16, padding: 12, gap: 8, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   label: { flex: 1, fontSize: 14, fontWeight: "600" },
+  cancelBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 },
   track: { height: 4, borderRadius: 2, overflow: "hidden" },
   fill: { height: 4, borderRadius: 2 },
 });

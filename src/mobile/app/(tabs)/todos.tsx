@@ -7,6 +7,7 @@ import { useRpc } from "../../src/core/useRpc.ts";
 import { useLang, useText } from "../../src/i18n/useText.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Icon } from "../../src/ui/Icon.tsx";
+import { FONT_SCALE_CAPSULE } from "../../src/ui/fontScale.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../../src/ui/settings/screenState.ts";
@@ -100,7 +101,7 @@ export default function TodosScreen() {
   const emptyMessage = pastNoRecord ? t("todosNoRecord") : kind === "today" ? t("todosNone") : kind === "past" ? t("todosNoneThatDay") : t("todosNonePlanned");
 
   return (
-    <Screen title={t("tabTodos")} right={count ? <Text style={[styles.count, { color: palette.textMuted }]}>{count}</Text> : null}>
+    <Screen title={t("tabTodos")} right={count ? <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.count, { color: palette.textMuted }]}>{count}</Text> : null}>
       {today ? (
         <DayBar
           today={today}
