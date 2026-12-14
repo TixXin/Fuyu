@@ -313,6 +313,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 代码往一个窗口里加了东西，窗口却不在 `fuyu.client` 里（告警）。给那个窗口写入口，或者去掉这段代码。
 
+### `undeclared-seam`
+
+代码里通过 `ctx.inject` 用到了内置扩展点（如 `search.sources`、`translator.engines`、`clipboard.actions`、`screenshot.actions` 等），`package.json` 的 `fuyu.inject` 却没声明（告警）。内置扩展点只在主插件宿主提供；未声明时插件会先在 Worker 池启动再迁移重启。按提示把扩展点名加进 `package.json` 的 `fuyu.inject.optional`（功能关着时插件仍启动）或 `fuyu.inject.required`。
+
 ### `css-global-selector`
 
 插件的 CSS 里写了 `:root`、`html` 或 `body`（告警）。从 0.3.17-beta.6 起浮屿把插件的 CSS 限定在它自己的插槽、弹层和窗口里（构建时给每条选择器加上 `[data-plugin="<包名>"]`），这几个选择器只指向插件自己的插槽，改不了页面背景、字体这些整页的样式。给自己最外层的元素起个类名，把样式写在它上面。见[服务、接缝与插槽](services-and-slots.md)「插件 CSS 的作用域」。

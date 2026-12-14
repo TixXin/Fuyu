@@ -15,6 +15,7 @@ import { checkSystemServices } from "./systemServices.mjs";
 import { checkCommandViews } from "./commandViews.mjs";
 import { checkProcess } from "./processCheck.mjs";
 import { checkKeyBindings } from "./lint/keys.mjs";
+import { checkSeamInject } from "./seamInject.mjs";
 
 const KNOWN_SLOTS = Object.freeze([...Object.keys(SLOTS), ...HOST_SLOTS]);
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
@@ -356,7 +357,7 @@ export async function check(dir, options = {}) {
     const processes = checkProcess(root, source, appKey);
     const assets = checkAssets(root, source, appKey);
     errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors, ...assets, ...checkKeyBindings(root));
-    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings, ...processes.warnings);
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings, ...processes.warnings, ...checkSeamInject(root, source, appKey));
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });
