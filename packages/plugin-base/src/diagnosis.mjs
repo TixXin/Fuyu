@@ -153,6 +153,11 @@ export const DIAGNOSIS = Object.freeze({
     { message: "The restricted plugin process did not start: {error}", fix: "Trust it on its detail page to run it in the main process, or copy the error from Activity and report it." },
     { message: "受限插件进程没有启动成功：{error}", fix: "在它的详情页信任它以改在主进程运行，或在「运行情况」里复制报错反馈。" },
   ),
+  "seam-out-of-reach": code(
+    "warning",
+    { message: "Waits for {service}, which only plugins in the main plugin host can reach, so what it adds there stays off.", fix: "A plugin installed by hand: install it from the market, or trust it on its detail page. Authors: a plugin with isolation: \"process\" cannot use {service}; take the setting out, or contribute through ctx.extensions." },
+    { message: "在等 {service}：只有主插件宿主里的插件用得到它，加在那里的内容不会出现。", fix: "手动安装的插件：从市场安装，或在它的详情页信任它。作者：isolation: \"process\" 的插件用不了 {service}，去掉这个设置，或改用 ctx.extensions 登记。" },
+  ),
   "network-undeclared": code(
     "warning",
     { message: "Requests to addresses not in fuyu.network were blocked: {hosts}", fix: "Add these addresses to fuyu.network in package.json and build again." },

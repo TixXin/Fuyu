@@ -7,7 +7,9 @@ import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard } from "./net-guard.mjs";
+import { watchSeamUse } from "./seams.mjs";
 import { serviceError } from "./services.mjs";
+import { disposed } from "./tier-moves.mjs";
 import { hydrateWorkerEntries } from "./tiers.mjs";
 
 const port = parentPort;
@@ -243,8 +245,9 @@ async function handleParentRequest(method, params, sendProgress) {
       if (!assignedSet.has(owner)) remoteLink.extensionHandlers.delete(key);
     }
     syncRemoteServices(params?.remoteServices);
-    const hydrated = hydrateWorkerEntries(entries);
-    await host?.applyEntries?.(hydrated);
+    const dropped = host ? [...host.ctx.loader.entries()].filter((entry) => !assignedSet.has(entry.options.id)) : [];
+    await host?.applyEntries?.(hydrateWorkerEntries(entries));
+    await disposed(dropped);
     await host?.settle();
     await remoteLink.flushInit();
     reportState();
@@ -382,6 +385,7 @@ host = await startHost({
   onLog: (entry) => notifyParent("worker.log", entry),
 });
 remoteLink.host = host;
+watchSeamUse(host.ctx, (plugin, seams) => notifyParent("worker.seams", { plugin, seams }));
 for (const ext of host.extensions) {
   ext.attachWindows?.({
     relay: true,

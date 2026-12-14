@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { eventually, launch, window as openWindow } from "../../../packages/plugin-base/test/peer-harness.mjs";
+import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
+
+const OFFICIAL = fileURLToPath(new URL("../../../plugins/v3/official/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
+const SEAM_PLUGINS = ["calculator", "launcher", "file-search", "ecdict", "image-host"];
+const WORKER_PLUGIN = "world-clock";
+
+const BRIDGED = {
+  "package.json": JSON.stringify({
+    name: "@ann/bridged", version: "1.0.0", type: "module", license: "MIT", repository: "github:ann/bridged", engines: { fuyu: ">=0.3.18-beta.1" },
+    fuyu: { manifest: 1, displayName: { "zh-CN": "过桥", en: "Bridged" }, description: { "zh-CN": "测试", en: "Test" }, icon: "icon.svg", categories: ["utilities"], host: "host.mjs", inject: { required: ["extensions"] } },
+  }),
+  "icon.svg": "<svg/>",
+  "host.mjs": `export const inject = ["extensions"];
+export function apply(ctx) {
+  ctx.extensions.contribute("search.sources/v1", {
+    id: "bridged",
+    data: { id: "bridged", label: { "zh-CN": "过桥", en: "Bridged" }, hasSearch: true },
+    handler: ({ text }) => [{ id: text, title: "bridged " + text }],
+  });
+}
+`,
+};
+
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), "fuyu-seam-tiers-")));
+after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+
+let call;
+let results;
+
+const service = (name, method, params) => call("service.call", { service: name, method, params });
+const statusOf = async (id) => (await call("status")).find((item) => item.id === id);
+const tierOf = async (id) => (await statusOf(id))?.tier ?? "main";
+
+let asked = 0;
+
+async function ask(text) {
+  const seq = ++asked;
+  const first = await service("search/v1", "query", { seq, text, source: null, locale: "en" });
+  await eventually(() => first.pending.every((id) => results.some((item) => item.seq === seq && item.source === id)), `every source to answer ${text}`);
+  return [...first.items, ...results.filter((item) => item.seq === seq).flatMap((item) => item.items)];
+}
+
+before(async () => {
+  const dir = join(scratch, "host");
+  mkdirSync(dir, { recursive: true });
+  for (const name of [...SEAM_PLUGINS, WORKER_PLUGIN]) {
+    const packed = await pack(join(OFFICIAL, name), { official: true, allowExperimental: false, outDir: join(scratch, "built", name), packDir: join(scratch, "packed") });
+    installPackage(packed.file, { dir, source: "market", official: true, expectedSha256: packed.sha256 });
+  }
+  const bridged = join(dir, "packages", "@ann", "bridged");
+  mkdirSync(bridged, { recursive: true });
+  for (const [file, text] of Object.entries(BRIDGED)) writeFileSync(join(bridged, file), text);
+  appendFileSync(join(dir, "plugins.yml"), '- id: "@ann/bridged"\n  source: market\n');
+  const apps = join(scratch, "apps");
+  mkdirSync(apps, { recursive: true });
+  if (process.platform === "darwin") mkdirSync(join(apps, "Seam Notepad.app"));
+  else writeFileSync(join(apps, "Seam Notepad.lnk"), "");
+  process.env.FUYU_LAUNCHER_APP_DIRS = apps;
+  const main = launch(dir, ["--tier", "main", "--builtins", BUILTINS, "--app-version", "0.4.0"]);
+  delete process.env.FUYU_LAUNCHER_APP_DIRS;
+  main.onRequest((method) => (method === "translator.engines" ? { engines: [] } : method === "pluginKernel.secretList" ? { names: [] } : null));
+  const ready = await main.next((message) => message.method === "ready", 60_000);
+  results = [];
+  call = await openWindow(ready.params.windows.port, ready.params.windows.token, "island", {
+    onEvent: (name, data) => {
+      if (name === "service" && data?.service === "search/v1" && data?.event === "results") results.push(data.data);
+    },
+  });
+  await call("service.on", { service: "search/v1", event: "results" });
+});
+
+test("the packed calculator, launcher and file search answer unified search in a real main host with its worker pool", async () => {
+  await eventually(async () => {
+    const { sources } = await service("search/v1", "sources", {});
+    return ["@fuyu/calculator", "@fuyu/launcher", "@fuyu/file-search"].every((id) => sources.some((source) => source.id === id && source.plugin === id));
+  }, "the three plugins' search sources");
+  for (const [text, answer] of [["12+30*2", "72"], ["1km to m", "1000"]]) {
+    const found = (await ask(text)).find((item) => item.source === "@fuyu/calculator");
+    assert.ok(found, `the calculator answers ${text}`);
+    assert.equal((await service("search/v1", "run", { source: found.source, id: found.id, text, locale: "en" })).copy, answer);
+  }
+  if (process.platform === "darwin" || process.platform === "win32") {
+    const { items } = await service("search/v1", "catalog", { locale: "en" });
+    assert.equal(items.find((item) => item.source === "@fuyu/launcher")?.title, "Seam Notepad");
+  }
+});
+
+test("the packed offline dictionary is listed as a translation engine and translates", async () => {
+  await eventually(async () => (await service("translator/v1", "engines", {})).engines.some((item) => item.engine === "ecdict"), "the ecdict engine");
+  const { engine, text } = await service("translator/v1", "translate", { text: "apple", direction: "en-zh", engine: { engine: "ecdict" } });
+  assert.equal(engine, "ecdict");
+  assert.match(text, /苹果/);
+});
+
+test("the packed image host puts its button on the screenshot card and answers a press", async () => {
+  await eventually(async () => (await service("screenshot.actions/v1", "list", {})).actions.some((item) => item.id === "image-host.upload"), "the upload action");
+  const pressed = await service("screenshot.actions/v1", "run", { id: "image-host.upload", context: { path: join(scratch, "shot.png"), locale: "en" } });
+  assert.match(pressed.message, /Set up the image host first/);
+});
+
+test("only the plugins that use a built-in seam leave the worker pool", async () => {
+  await eventually(async () => (await statusOf(`@fuyu/${WORKER_PLUGIN}`))?.state === "running", "the world clock to run");
+  assert.equal(await tierOf(`@fuyu/${WORKER_PLUGIN}`), "worker");
+  for (const name of SEAM_PLUGINS) {
+    const status = await statusOf(`@fuyu/${name}`);
+    assert.deepEqual([name, status.state, status.tier ?? "main"], [name, "running", "main"]);
+  }
+});
+
+test("a source contributed through ctx.extensions crosses the thread, so its plugin stays in the worker pool", async () => {
+  await eventually(async () => (await service("search/v1", "sources", {})).sources.some((source) => source.id === "bridged"), "the bridged source");
+  assert.ok((await ask("hello")).some((item) => item.source === "bridged" && item.title === "bridged hello"));
+  assert.equal(await tierOf("@ann/bridged"), "worker");
+});

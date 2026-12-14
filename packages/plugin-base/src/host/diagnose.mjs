@@ -205,6 +205,7 @@ function warnings(status, uses, ignored) {
   if (names.length) found.push(problem("manifest-undeclared", { names }));
   if (ignored?.length) found.push(problem("config-ignored", { keys: ignored }));
   if (status.state === "running") {
+    for (const service of status.waitingFor ?? []) found.push(problem("seam-out-of-reach", { service }));
     for (const use of uses) if (!use.required && !use.ready && use.provider !== HOST_PROVIDER) found.push(problem("optional-service-missing", { service: use.service }));
   }
   return found;

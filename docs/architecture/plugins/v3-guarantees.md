@@ -140,3 +140,4 @@
 | 66 | 受控本地网络网关（`ControlledNetGateway`）对 `fuyu.network` 实施默认拒绝的逐跳域名与公网单播 DNS 拦截（拒绝未声明域名、IP 直连、越权 `30x` 重定向、回环/内网/云元数据地址），受限子进程以零 `--allow-net` 运行并硬阻断裸套接字 | `restricted-net-gateway.test.mjs` | 守住 |
 | 67 | 主宿主第三方有界 `worker_threads` 故障池（`WorkerPoolHub`）对纯界面/休眠插件保持 0 线程，单个插件死循环或堆 OOM 仅自动停用该插件（`paused-hang` / `paused-oom`）、提示用户、归还被接管内置服务并迁移同线程无辜插件，主宿主与内置功能不重启不断联 | `worker-pool-isolation.test.mjs` | 守住 |
 | 68 | 声明 `fuyu.isolation: "process"` 的第三方插件按需在独立子进程中运行（受限插件写 `"process"` 也不能逃逸 `--permission` 沙箱），崩溃或 OOM 仅自动停用该插件而不影响主宿主与 Worker 池 | `process-isolation.test.mjs`；Rust：`plugin_kernel::isolated::tests` | 守住 |
+| 69 | 用到内置接缝（`search.sources` 等）的市场或已信任插件在主宿主运行，清单没写的在运行时挪回主宿主；受限和 `isolation: "process"` 的插件不因此进主宿主，只报告在等什么；换宿主时同一插件不会同时跑两份 | `tier-moves.test.mjs`；`tests/unit/plugin/builtin-seam-tiers.test.mjs` | 守住 |

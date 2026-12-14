@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
-import { emitRemoteService, mountRemoteProvider, publishSubHostWindowEvent, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
+import { emitRemoteService, mergeReportedStatus, mountRemoteProvider, publishSubHostWindowEvent, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
 
 export const PROCESS_WINDOW = "process";
 export const PROCESS_REASON = 'declares fuyu.isolation "process", so it runs in a dedicated plugin process';
@@ -103,12 +103,7 @@ export class IsolatedProcessHub {
     return statuses.map((status) => {
       if (status.blocked?.by !== "tier" || status.blocked?.tier !== "process") return status;
       const reported = this.statusOf(status.id);
-      if (reported) {
-        const net = [...new Set([...(status.undeclared?.network ?? []), ...(reported.undeclared?.network ?? [])])];
-        const undeclared = status.undeclared || reported.undeclared ? { ...status.undeclared, ...reported.undeclared, ...(net.length ? { network: net } : {}) } : undefined;
-        const setup = reported.setup ?? status.setup;
-        return { ...reported, tier: "process", kind: status.kind, source: status.source, ...(setup ? { setup } : {}), ...(undeclared ? { undeclared } : {}) };
-      }
+      if (reported) return mergeReportedStatus(status, reported, "process");
       return {
         ...status,
         state: "loading",

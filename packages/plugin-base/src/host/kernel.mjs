@@ -27,9 +27,11 @@ import { PluginStorage } from "./plugin-storage.mjs";
 import { RustBridge } from "./rust.mjs";
 import { createStatusExtras, hostInfo, installServicePolicy, networkRulesOf, selectHostExtensions, watchConfig } from "./service-policy.mjs";
 import { Services } from "./services.mjs";
+import { trackUnreachableSeams } from "./seams.mjs";
 import { shareModules } from "./share.mjs";
 import { SOURCE } from "./sources-key.mjs";
 import { INTERNAL, pluginStatus, trackImportErrors, watchStatus } from "./status.mjs";
+import { TierMoves, inThisHost } from "./tier-moves.mjs";
 import { TIER, TIERS, UNAVAILABLE, unavailableError } from "./tiers.mjs";
 import { Timers } from "./timer.mjs";
 import { PluginUpgrade } from "./upgrade.mjs";
@@ -234,8 +236,13 @@ export async function startHost({
     activation.install(ctx);
     ctx.effect(() => unloading.install(ctx), "idle unload");
     const entriesForTier = (t) =>
-      ctx.loader ? [...ctx.loader.entries()].filter((e) => e.options.disabled !== true && gate.verdict(e)?.blocked?.tier === t).map((e) => e.options.id) : [];
+      ctx.loader ? [...ctx.loader.entries()].filter((e) => e.options.disabled !== true && gate.verdict(e)?.blocked?.tier === t && !inThisHost(e)).map((e) => e.options.id) : [];
     const entryOfId = (plugin) => [...(ctx.loader?.entries() ?? [])].find((item) => item.options.id === plugin) ?? null;
+    if (tier === "main") {
+      gate.moves = new TierMoves({ gate, pool: workerPool, entryOf: entryOfId });
+      ctx.effect(() => gate.moves.install(ctx), "plugin tier moves");
+    }
+    const unreachable = isSubHost && !isWorker ? trackUnreachableSeams(ctx) : null;
     const onClientMessage = (msg) => { for (const listener of ctx.clients.messages) listener(msg); };
     if (!isSubHost) {
       if (extensionMap.pluginActivities) {
@@ -246,7 +253,7 @@ export async function startHost({
       }
     }
     if (workerPool) {
-      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
+      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, moves: gate.moves, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
       const syncWorkers = () => void workerPool.requestSync();
       ctx.on("plugin-base/gate", syncWorkers);
       ctx.on("loader/entry-init", syncWorkers);
@@ -293,7 +300,7 @@ export async function startHost({
       const withWorker = workerPool ? workerPool.merge(withPeer) : withPeer;
       return isolated ? isolated.merge(withWorker) : withWorker;
     };
-    const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool, isolated });
+    const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances: unreachable ? [...instances, unreachable] : instances, peer, workerPool, isolated });
     const status = () => mergeTiers(pluginStatus(ctx, logs, extras));
     const diagnoseAll = () =>
       devTools ? devTools.diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) }) : [];
