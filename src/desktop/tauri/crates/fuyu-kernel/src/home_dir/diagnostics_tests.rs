@@ -140,3 +140,134 @@ fn names_paths_and_tokens_never_reach_the_summary_from_any_log_or_field() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn redacts_escaped_backslashes_unc_file_urls_mixed_slashes_and_complex_usernames() {
+    assert_eq!(
+        sanitize_diagnostic_line(
+            r#"{"msg":"open C:\\Users\\李四\\AppData\\Roaming\\Fuyu\\crash.log failed"}"#,
+            None,
+        ),
+        r#"{"msg":"open ~\\AppData\\Roaming\\Fuyu\\crash.log failed"}"#,
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            r#"{"reason":"lost D:\\Homes\\张 三.dev\\gpu\\cache"}"#,
+            Some(r"D:\Homes\张 三.dev"),
+        ),
+        r#"{"reason":"lost ~\\gpu\\cache"}"#,
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            r#"path="\\\\?\\C:\\Users\\王.小明\\Desktop\\a.png""#,
+            None,
+        ),
+        r#"path="~\\Desktop\\a.png""#,
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(r"open \\NAS-01\Users\赵 六\docs\note.md failed", None),
+        r"open ~\docs\note.md failed",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            r#"{"unc":"\\\\CORP-FS\\c$\\Users\\qian.qi\\AppData\\Local\\x"}"#,
+            None,
+        ),
+        r#"{"unc":"~\\AppData\\Local\\x"}"#,
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(r"sync \\filesrv\homes\孙八\work\todo.json failed", None),
+        r"sync ~\work\todo.json failed",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(r"open \\?\UNC\FILESRV\Users\周.九\secret.txt failed", None),
+        r"open ~\secret.txt failed",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            r"read \\wsl.localhost\Ubuntu\home\wu.shi\repo\main.rs failed",
+            None,
+        ),
+        r"read ~\repo\main.rs failed",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line("mount //nas-box/Users/郑十一/share/a.txt failed", None),
+        "mount ~/share/a.txt failed",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            "at file:///C:/Users/John%20Doe/AppData/Roaming/Fuyu/x.mjs:10:2",
+            None,
+        ),
+        "at file:///~/AppData/Roaming/Fuyu/x.mjs:10:2",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line("at file:///c:/users/张 三/Desktop/plugin.mjs:3", None),
+        "at file:///~/Desktop/plugin.mjs:3",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line("at file:///Users/%E6%9D%8E%E5%9B%9B/.fuyu/plugins-v3/a.mjs:1", None),
+        "at file:///~/.fuyu/plugins-v3/a.mjs:1",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            "at file:///D:/Homes/%E5%BC%A0%20%E4%B8%89.dev/app.mjs:1",
+            Some(r"D:\Homes\张 三.dev"),
+        ),
+        "at file:///~/app.mjs:1",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line("at file://corp-pc/Users/王五.test/index.mjs:5", None),
+        "at file:///~/index.mjs:5",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            r"err in c:/USERS\Alice.Wang/AppData\Local/Fuyu/a.log",
+            None,
+        ),
+        r"err in ~/AppData\Local/Fuyu/a.log",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            "err in /users/Bob.Chen/Library/Logs/x.log and /HOME/charlie.li/.config/x",
+            None,
+        ),
+        "err in ~/Library/Logs/x.log and ~/.config/x",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(r#"home="C:\\Users\\Jane M. Doe" failed"#, None),
+        r#"home="~" failed"#,
+    );
+    assert_eq!(
+        sanitize_diagnostic_line("Failed to read /Users/alice.smith.", None),
+        "Failed to read ~.",
+    );
+}
+
+#[test]
+fn does_not_mangle_ordinary_prose_web_urls_or_relative_paths() {
+    for ordinary in [
+        "GET https://api.example.com/users/octocat/repos?page=1",
+        "GET http://localhost:3000/home/dashboard",
+        "bundle src/users/profile.ts and packages/home/index.tsx (step 1/3)",
+        r"Users/Groups tab in Home/Office mode; ratio 2/5; C:Users\none",
+        r#"JSON text {"escaped":"hello\\world","ratio":"1/2"}"#,
+    ] {
+        assert_eq!(sanitize_diagnostic_line(ordinary, None), ordinary);
+    }
+    assert_eq!(
+        sanitize_diagnostic_line("copy /Users/alice to /Users/bob/dest failed", None),
+        "copy ~ to ~/dest failed",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line("err in /Users/alice at step 1/3", None),
+        "err in ~ at step 1/3",
+    );
+    assert_eq!(
+        sanitize_diagnostic_line(
+            "check /Users/alice2/doc when home is /Users/alice",
+            Some("/Users/alice"),
+        ),
+        "check ~/doc when home is ~",
+    );
+}
