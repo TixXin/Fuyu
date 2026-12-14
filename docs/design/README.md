@@ -1,6 +1,6 @@
 # 界面设计约定
 
-更新：2026-12-08（消息页六种布局）
+这里和别处文档里写到的 `docs/investigations/*-preview.html` 设计预览页，已在提交 `5fb249ce7` 删除（共 63 份，都已落地）。要看某一页时从 git 历史取出，例如 `git show 5fb249ce7^:docs/investigations/about-page-preview.html > /tmp/about-page-preview.html`，再用浏览器打开。
 
 ## 已确认的方向
 
@@ -44,3 +44,4 @@
 - [文件中转](file-shelf.md)
 - [剪贴板：打开方式、窗口、记录与收藏](clipboard.md)
 - [macOS 上的岛：位置与全屏](macos.md)
+- [手机 App 设计稿](mobile-app/preview.html)：水母画法脚本和各屏预览页

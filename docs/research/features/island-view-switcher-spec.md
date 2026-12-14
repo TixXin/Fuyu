@@ -1,5 +1,7 @@
 # 岛内高频视图 / 风格切换控件规范调研与落地方案（#1803）
 
+> 状态：已落地（任务 [D193](/docs/tasks/0-archive/D/D193.md)，issue #1803）。规范以 [design/view-controls.md](../../design/view-controls.md) 为准，下面是做之前的调研。
+
 > 日期：2026-12-08。问题：评估并完善 issue #1803 提出的「岛内高频视图/风格下拉切换控件统一交互与视觉规范」，结合全网主流设计系统、标杆效率软件、无障碍标准与 #1801 已落地代码现状，整理可执行的规范方案与后续演进路线。范围：Apple HIG（macOS / Liquid Glass）、Microsoft Fluent 2 / WinUI 3、GitHub Primer、W3C WAI-ARIA APG 与 WCAG 2.2、Nielsen Norman Group（NN/g）、Linear、Todoist、Notion、Figma、VS Code、macOS 刘海/灵动岛类桌面工具（NotchNook / Alcove / BoringNotch / DynamicLake），以及本仓 #1801（`779e52ef1`）涉及的 5 个面板与剪贴板、音乐页现状。相关任务：[D193](../../tasks/0-archive/D/D193.md) / [#1803](https://github.com/TixXin/Fuyu/issues/1803)（后续增量接入：[D192](../../tasks/0-archive/D/D192.md) / [#1805](https://github.com/TixXin/Fuyu/issues/1805)，正式规范见 [view-controls.md](../../design/view-controls.md)，参考已合入样板 [#1801](https://github.com/TixXin/Fuyu/pull/1801)）。
 
 ---
