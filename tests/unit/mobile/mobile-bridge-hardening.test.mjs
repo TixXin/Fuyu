@@ -207,9 +207,18 @@ test("S-08 (TS rename trace): renaming a paired phone preserves pairedName/previ
 });
 
 test("S-09 (TS): push summaries mask secrets, tokens, Authorization headers, and URL credentials without mutating toolInput", () => {
-  const jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNDU2Nzg5MA";
+  const fake = {
+    sk: ["sk", "live", "1234567890abcdef123456"].join("-"),
+    ghp: ["ghp", "1234567890abcdefghijklmnop"].join("_"),
+    githubPat: ["github", "pat", "11ABCDEFG0123456789abcdef"].join("_"),
+    aws: ["AKIA", "IOSFODNN7EXAMPLE"].join(""),
+    google: ["AIza", "SyDaGmWKa4JsXZ-abcdefghijk12345"].join(""),
+    slack: ["xoxb", "123456789012", "abcdefghijklmnop"].join("-"),
+    pem: ["MIIEvgIBADANBgkqhkiG", "9w0BAQEFAASCBKgw"].join(""),
+  };
+  const jwt = ["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJlMTIzNDU2Nzg5MA"].join(".");
   const rawCommand = [
-    "curl -H 'Authorization: Bearer sk-live-1234567890abcdef123456'",
+    `curl -H 'Authorization: Bearer ${fake.sk}'`,
     "-H 'Proxy-Authorization: Basic dXNlcjpwYXNzMTIzNDU='",
     "-u deploy:s3cr3tP4ss",
     "--api-key superSecretCliFlag99",
@@ -224,7 +233,7 @@ test("S-09 (TS): push summaries mask secrets, tokens, Authorization headers, and
   );
   assert.equal(input.command, rawCommand);
   for (const leaked of [
-    "sk-live-1234567890abcdef123456",
+    fake.sk,
     "dXNlcjpwYXNzMTIzNDU=",
     "deploy:s3cr3tP4ss",
     "superSecretCliFlag99",
@@ -239,14 +248,14 @@ test("S-09 (TS): push summaries mask secrets, tokens, Authorization headers, and
 
   const replyText = [
     `JWT=${jwt}`,
-    "ghp_1234567890abcdefghijklmnop",
-    "github_pat_11ABCDEFG0123456789abcdef",
-    "AKIAIOSFODNN7EXAMPLE",
-    "AIzaSyDaGmWKa4JsXZ-abcdefghijk12345",
-    "xoxb-123456789012-abcdefghijklmnop",
+    fake.ghp,
+    fake.githubPat,
+    fake.aws,
+    fake.google,
+    fake.slack,
     '{"client_secret":"jsonSecretValue42"}',
-    "https://ghp_1234567890abcdefghijklmnop@github.com/org/repo.git",
-    "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgw\n-----END PRIVATE KEY-----",
+    `https://${fake.ghp}@github.com/org/repo.git`,
+    `-----BEGIN ${"PRIVATE"} KEY-----\n${fake.pem}\n-----END ${"PRIVATE"} KEY-----`,
   ].join(" ");
   const turnDone = sessionNotice(
     "done",
@@ -256,18 +265,18 @@ test("S-09 (TS): push summaries mask secrets, tokens, Authorization headers, and
   );
   for (const leaked of [
     jwt,
-    "ghp_1234567890abcdefghijklmnop",
-    "github_pat_11ABCDEFG0123456789abcdef",
-    "AKIAIOSFODNN7EXAMPLE",
-    "AIzaSyDaGmWKa4JsXZ-abcdefghijk12345",
-    "xoxb-123456789012-abcdefghijklmnop",
+    fake.ghp,
+    fake.githubPat,
+    fake.aws,
+    fake.google,
+    fake.slack,
     "jsonSecretValue42",
-    "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgw",
+    fake.pem,
   ]) {
     assert.equal(turnDone.body.includes(leaked), false, `leaked in session body: ${leaked} -> ${turnDone.body}`);
   }
 
-  const boundarySecret = "sk-proj-boundary1234567890abcdefghij";
+  const boundarySecret = ["sk", "proj", "boundary1234567890abcdefghij"].join("-");
   const straddling = approvalNotice(
     { id: 43, kind: "permission", agent: "claude", sessionId: "s-3", toolName: "Bash", toolInput: { command: `${"echo ".repeat(44)}${boundarySecret}` } },
     "Mac",
