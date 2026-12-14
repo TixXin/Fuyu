@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.1
+
+- 优化倒计时与跨日对表开销：计时运行中宿主不再每秒向窗口广播快照，跨日检查改为每分钟分段对表，界面读秒仅在收起条开启或展开页可见时运行。
+
+- Stopped redundant per-second host snapshot broadcasts while ticking, segmented midnight rollover checks to 1-minute intervals, and paused UI per-second ticks when the window is hidden or the collapsed bar item is disabled.
+
 ## 1.6.0
 
 - 接入受控岛面服务 `island.surface/v1`（可选注入，兼容旧版浮屿）：专注或休息倒计时运行中自动向灵动岛推送收起条状态行、进度环与带暂停/停止按钮的悬浮预览卡，一轮结束时点亮短暂的刘海完成呼吸灯；可在「设置 → 插件 → 番茄钟」的岛面显示权限中按需关闭。

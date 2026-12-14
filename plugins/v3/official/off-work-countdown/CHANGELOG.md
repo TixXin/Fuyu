@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.2.1
+
+- 优化倒计时刷新：收起条与下班气泡关闭时不再启动后台定时器，窗口隐藏时自动暂停按秒刷新。
+
+- Stopped starting timers for disabled collapsed bar or clock-out bubble slots, and paused per-second countdown updates while the window is hidden.
+
 ## 0.2.0
 
 - 新增「到点在岛上冒个下班气泡」（默认关）：工作日到下班时间，岛上冒出「下班啦」气泡，3 分钟后自己收起，点 × 当天不再出现。

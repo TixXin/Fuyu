@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.3
+
+- 优化后台常驻调度：改为按最近一次响铃、贪睡或响铃结束时刻分段定时（无启用闹钟时零唤醒，平时最长每分钟对表一次），显著降低插件宿主闲置 CPU 占用，同时完整兼容修改系统时间、睡眠唤醒补响与夏令时切换。
+
+- Replaced 1-second background polling with segmented deadline scheduling (zero wakeups when all alarms are off, waking at most once per minute to re-sync), cutting idle plugin-host CPU usage while preserving system clock jump, sleep/wake missed-alarm catch-up, and DST transition handling.
+
 ## 1.2.2
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

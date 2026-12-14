@@ -15,8 +15,9 @@ import {
   type HealthSnapshot,
   type ReminderKind,
 } from "./model.ts";
+import { shouldTickBarCountdown, shouldTickPageCountdown } from "./display.ts";
 import { PAGE_TITLE, text } from "./text.ts";
-import { useHealth } from "./useHealth.ts";
+import { useHealth, useNow } from "./useHealth.ts";
 import "./styles.css";
 
 const PAGE_ID = "health-reminders";
@@ -167,7 +168,8 @@ export default function apply(ctx: Context) {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { snapshot, error, invoke } = useHealth(ctx);
     const { settings, state, at } = snapshot;
-    const now = at || Date.now();
+    const baseNow = Date.now() || at;
+    const now = useNow(shouldTickPageCountdown(state, settings, baseNow), baseNow);
     const pauseReason = pauseReasonOf(state, settings);
     const dueKinds = pauseReason === "quiet" ? [] : activeDueKinds(state, settings);
     const primaryDue = dueKinds[0] ?? null;
@@ -175,7 +177,7 @@ export default function apply(ctx: Context) {
 
     const sedLeft = remainingForKind(state, settings, "sedentary", now);
     const sedTotal = settings.sedentary.intervalMinutes * 60_000;
-    const sedPercent = progressPercent(state.sedentary.elapsedMs, sedTotal);
+    const sedPercent = progressPercent(state.sedentary.snoozedUntil !== null ? state.sedentary.elapsedMs : sedTotal - (sedLeft ?? sedTotal), sedTotal);
 
     const waterGoalMet = isWaterGoalMet(state, settings);
     const waterPercent = progressPercent(state.water.cupsToday, settings.water.dailyGoalCups);
@@ -185,7 +187,7 @@ export default function apply(ctx: Context) {
     const eyeResting = state.eyeCare.restingUntil !== null && state.eyeCare.restingUntil > now;
     const eyePercent = eyeResting
       ? progressPercent(settings.eyeCare.restSeconds * 1000 - (eyeLeft ?? 0), settings.eyeCare.restSeconds * 1000)
-      : progressPercent(state.eyeCare.elapsedMs, eyeTotal);
+      : progressPercent(state.eyeCare.snoozedUntil !== null ? state.eyeCare.elapsedMs : eyeTotal - (eyeLeft ?? eyeTotal), eyeTotal);
 
     return (
       <div className="fuyu-health">
@@ -324,7 +326,8 @@ export default function apply(ctx: Context) {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { snapshot } = useHealth(ctx);
     const { settings, state, at } = snapshot;
-    const now = at || Date.now();
+    const baseNow = Date.now() || at;
+    const now = useNow(shouldTickBarCountdown(state, settings, baseNow), baseNow);
     if (!settings.showInBar) return null;
     if (pauseReasonOf(state, settings) === "quiet") return null;
 

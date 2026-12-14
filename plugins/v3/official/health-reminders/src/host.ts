@@ -8,8 +8,10 @@ import {
   advanceHealth,
   applySettingsPatch,
   completeEyeRest,
+  isWaterGoalMet,
   logWaterCup,
   markStoodUp,
+  pauseReasonOf,
   setManualPaused,
   snoozeReminder,
   startEyeRest,
@@ -23,9 +25,14 @@ import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 export const name = "@fuyu/health-reminders";
 export const inject = ["clients", "commands", "messages/v1"];
 
-const TICK_MS = 1000;
+const MAX_WAIT_MS = 60_000;
 const SAVE_EVERY_MS = 60_000;
 const PROBE_DELAY_MS = 2000;
+
+function msUntilNextDay(now: number): number {
+  const d = new Date(now);
+  return Math.max(50, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 50).getTime() - now);
+}
 
 function isReminderKind(value: unknown): value is ReminderKind {
   return value === "sedentary" || value === "water" || value === "eyeCare";
@@ -51,6 +58,7 @@ export function apply(ctx: Context) {
   let idleSinceMs: number | null = null;
   let locked = false;
   let pendingSleepMs = 0;
+  let cancelTimer: (() => Promise<void>) | null = null;
 
   let systemClient: ServiceClient<typeof systemContextV1> | null = null;
   try {
@@ -110,7 +118,73 @@ export function apply(ctx: Context) {
     }
   }
 
-  function step(now = Date.now(), forceSave = false) {
+  function clearTimer() {
+    if (!cancelTimer) return;
+    const stop = cancelTimer;
+    cancelTimer = null;
+    void stop();
+  }
+
+  function nextWakeDelay(now: number): number | null {
+    const waterMuted = settings.water.quietAfterGoal && isWaterGoalMet(state, settings);
+    const waterActive = settings.water.enabled && !waterMuted;
+    const anyEnabled = settings.sedentary.enabled || waterActive || settings.eyeCare.enabled;
+    const hasDayData = state.water.cupsToday > 0 || state.standsToday > 0 || state.eyeRestsToday > 0;
+    const resting = !locked && !state.away && state.eyeCare.restingUntil !== null;
+    if (!anyEnabled && !hasDayData && !resting) return null;
+
+    let best = msUntilNextDay(now);
+    if (resting && state.eyeCare.restingUntil !== null) {
+      best = Math.min(best, Math.max(0, state.eyeCare.restingUntil - now));
+    }
+    if (idleAvailable === true && idleSinceMs !== null && !state.away && !locked) {
+      const idleDue = settings.sedentary.idleResetMinutes * 60_000 - Math.max(0, now - idleSinceMs);
+      best = Math.min(best, Math.max(0, idleDue));
+    }
+    if (pauseReasonOf(state, settings) === null) {
+      if (settings.sedentary.enabled && state.sedentary.dueAt === null) {
+        const left = state.sedentary.snoozedUntil !== null
+          ? state.sedentary.snoozedUntil - now
+          : settings.sedentary.intervalMinutes * 60_000 - state.sedentary.elapsedMs;
+        best = Math.min(best, Math.max(0, left));
+      }
+      if (waterActive && state.water.dueAt === null) {
+        const left = state.water.snoozedUntil !== null
+          ? state.water.snoozedUntil - now
+          : settings.water.intervalMinutes * 60_000 - state.water.elapsedMs;
+        best = Math.min(best, Math.max(0, left));
+      }
+      if (settings.eyeCare.enabled && state.eyeCare.restingUntil === null && state.eyeCare.dueAt === null) {
+        const left = state.eyeCare.snoozedUntil !== null
+          ? state.eyeCare.snoozedUntil - now
+          : settings.eyeCare.intervalMinutes * 60_000 - state.eyeCare.elapsedMs;
+        best = Math.min(best, Math.max(0, left));
+      }
+    }
+    return Math.max(10, Math.min(MAX_WAIT_MS, best));
+  }
+
+  function schedule(now = Date.now()) {
+    clearTimer();
+    const delay = nextWakeDelay(now);
+    if (delay === null) return;
+    const stop = ctx.setTimeout(() => {
+      cancelTimer = null;
+      const at = Date.now();
+      step(at, false, false);
+      schedule(at);
+    }, delay);
+    (stop as { unref?: () => void }).unref?.();
+    cancelTimer = stop;
+  }
+
+  function step(now = Date.now(), forceSave = false, forcePublish = false) {
+    const prevDate = state.date;
+    const prevAway = state.away;
+    const prevLocked = state.locked;
+    const prevResting = state.eyeCare.restingUntil;
+    const prevRests = state.eyeRestsToday;
+    const prevTickAt = state.lastTickAt;
     const sleptMs = pendingSleepMs;
     pendingSleepMs = 0;
     const result = advanceHealth(state, settings, now, {
@@ -120,10 +194,22 @@ export function apply(ctx: Context) {
       sleptMs,
     });
     state = result.state;
-    if (forceSave || result.triggered.length > 0 || result.resetByAway || now - lastSavedAt >= SAVE_EVERY_MS) {
+    if (now < lastSavedAt) lastSavedAt = now;
+    const changed =
+      result.triggered.length > 0 ||
+      result.resetByAway ||
+      state.date !== prevDate ||
+      state.away !== prevAway ||
+      state.locked !== prevLocked ||
+      state.eyeCare.restingUntil !== prevResting ||
+      state.eyeRestsToday !== prevRests;
+    const clockShifted = now < prevTickAt || now - prevTickAt > MAX_WAIT_MS + 5_000;
+    if (forceSave || changed || now - lastSavedAt >= SAVE_EVERY_MS) {
       persistState(now);
     }
-    publish(now);
+    if (forcePublish || changed || clockShifted) {
+      publish(now);
+    }
     for (const kind of result.triggered) {
       notifyDue(kind, now);
     }
@@ -131,43 +217,55 @@ export function apply(ctx: Context) {
 
   function onStand(): HealthSnapshot {
     const now = Date.now();
+    step(now, false, false);
     state = markStoodUp(state, now);
     persistState(now);
+    schedule(now);
     return publish(now);
   }
 
   function onLogWater(delta = 1): HealthSnapshot {
     const now = Date.now();
+    step(now, false, false);
     state = logWaterCup(state, settings, delta, now);
     persistState(now);
+    schedule(now);
     return publish(now);
   }
 
   function onStartEyeRest(): HealthSnapshot {
     const now = Date.now();
+    step(now, false, false);
     state = startEyeRest(state, settings, now);
     persistState(now);
+    schedule(now);
     return publish(now);
   }
 
   function onCompleteEyeRest(): HealthSnapshot {
     const now = Date.now();
+    step(now, false, false);
     state = completeEyeRest(state, now);
     persistState(now);
+    schedule(now);
     return publish(now);
   }
 
   function onSnooze(kind: ReminderKind): HealthSnapshot {
     const now = Date.now();
+    step(now, false, false);
     state = snoozeReminder(state, settings, kind, now);
     persistState(now);
+    schedule(now);
     return publish(now);
   }
 
   function onSetPaused(paused: boolean): HealthSnapshot {
     const now = Date.now();
+    step(now, false, false);
     state = setManualPaused(state, paused, now);
     persistState(now);
+    schedule(now);
     return publish(now);
   }
 
@@ -175,15 +273,18 @@ export function apply(ctx: Context) {
     const now = Date.now();
     settings = applySettingsPatch(settings, patch);
     writeSettings(configFile, settings);
-    step(now, true);
+    step(now, true, true);
+    schedule(now);
     return snapshot(now);
   }
 
   function onReportQuiet(quiet: boolean): HealthSnapshot {
     const now = Date.now();
     if (state.quiet === quiet) return snapshot(now);
+    step(now, false, false);
     state = { ...state, quiet, lastTickAt: now };
-    step(now, false);
+    step(now, false, true);
+    schedule(now);
     return snapshot(now);
   }
 
@@ -191,31 +292,40 @@ export function apply(ctx: Context) {
     const client = systemClient;
     try {
       client.on("idle", ({ idle, seconds }) => {
+        const now = Date.now();
         idleAvailable = true;
-        idleSinceMs = idle ? Date.now() - Math.max(0, seconds) * 1000 : null;
+        idleSinceMs = idle ? now - Math.max(0, seconds) * 1000 : null;
+        step(now, false, false);
+        schedule(now);
       });
       client.on("lock", ({ locked: isLocked }) => {
+        const now = Date.now();
         idleAvailable = true;
         locked = isLocked;
-        step(Date.now(), false);
+        step(now, false, true);
+        schedule(now);
       });
       client.on("sleep", ({ asleep, since }) => {
+        const now = Date.now();
         idleAvailable = true;
         if (!asleep && typeof since === "number" && Number.isFinite(since)) {
-          pendingSleepMs = Math.max(pendingSleepMs, Date.now() - since);
-          step(Date.now(), false);
+          pendingSleepMs = Math.max(pendingSleepMs, now - since);
+          step(now, false, true);
+          schedule(now);
         }
       });
       ctx.setTimeout(() => {
         client
           .snapshot()
           .then((snap) => {
+            const now = Date.now();
             idleAvailable = true;
             if (typeof snap?.locked === "boolean") locked = snap.locked;
             if (snap?.idle?.idle) {
-              idleSinceMs = Date.now() - Math.max(0, snap.idle.seconds) * 1000;
+              idleSinceMs = now - Math.max(0, snap.idle.seconds) * 1000;
             }
-            publish();
+            step(now, false, true);
+            schedule(now);
           })
           .catch(() => {
             idleAvailable = false;
@@ -241,14 +351,19 @@ export function apply(ctx: Context) {
     }
   });
 
-  ctx.setInterval(() => step(Date.now(), false), TICK_MS);
+  schedule();
 
   ctx.commands.register("drink", () => onLogWater(1), { title: COMMAND_TITLES.drink });
   ctx.commands.register("stand", () => onStand(), { title: COMMAND_TITLES.stand });
   ctx.commands.register("eyeRestDone", () => onCompleteEyeRest(), { title: COMMAND_TITLES.eyeRestDone });
   ctx.commands.register("togglePause", () => onSetPaused(!state.manualPaused), { title: COMMAND_TITLES.togglePause });
 
-  ctx.clients.handle(METHODS.snapshot, () => snapshot());
+  ctx.clients.handle(METHODS.snapshot, () => {
+    const now = Date.now();
+    step(now, false, false);
+    schedule(now);
+    return snapshot(now);
+  });
   ctx.clients.handle(METHODS.setSettings, (params?: HealthSettingsPatch) => onSetSettings(params));
   ctx.clients.handle(METHODS.stand, () => onStand());
   ctx.clients.handle(METHODS.logWater, (params?: { delta?: number }) => onLogWater(typeof params?.delta === "number" ? params.delta : 1));

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.2
+
+- 优化后台常驻调度与倒计时刷新：宿主改为按最近一次提醒、贪睡、护眼休息结束或空闲重置时刻分段定时（平时最长每分钟对表一次），不再每秒轮询与推送快照；界面倒计时仅在有可见窗口展示时按秒更新。
+
+- Replaced 1-second background host polling and snapshot broadcasts with segmented deadline scheduling (waking at most once per minute), and switched live countdown updates to run per-second only while a visible window is showing them.
+
 ## 1.0.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

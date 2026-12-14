@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1, remindersV1 } from "@fuyu/plugin-services";
@@ -10,18 +9,17 @@ import {
   TOPICS,
   minuteKey,
   missedAlarms,
-  normalizeAlarms,
+  nextAlarmDueAt,
   normalizeDraft,
-  normalizeSnoozed,
   sampleAlarms,
   shouldFireAlarm,
   type AlarmItem,
   type AlarmSnapshot,
   type RingPayload,
   type RingingAlarm,
-  type SnoozedAlarm,
 } from "./model.ts";
-import { normalizeSettings, settingsFromStored, type AlarmSettings } from "./settingsModel.ts";
+import { normalizeSettings } from "./settingsModel.ts";
+import { readStored, writeStored } from "./storage.ts";
 
 export const name = "@fuyu/alarm";
 export const inject = ["clients", "commands", "messages/v1"];
@@ -29,43 +27,7 @@ export const inject = ["clients", "commands", "messages/v1"];
 const CHIME_EVERY_MS = 3200;
 const GAP_MS = 90_000;
 const SEEN_SAVE_MS = 60_000;
-
-type Stored = {
-  alarms: AlarmItem[];
-  settings: AlarmSettings;
-  snoozed: SnoozedAlarm | null;
-  lastSeenAt: number | null;
-  sample?: boolean;
-};
-
-function readStored(file: string, zh: boolean): Stored {
-  if (!existsSync(file)) {
-    const settings = settingsFromStored(null);
-    return {
-      alarms: sampleAlarms(zh, settings.defaultTone),
-      settings,
-      snoozed: null,
-      lastSeenAt: null,
-      sample: true,
-    };
-  }
-  let raw: Record<string, unknown> | null = null;
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    if (parsed && typeof parsed === "object") raw = parsed as Record<string, unknown>;
-  } catch {
-    raw = null;
-  }
-  const settings = settingsFromStored(raw);
-  const alarms = normalizeAlarms(raw?.alarms, settings.defaultTone);
-  return {
-    alarms,
-    settings,
-    snoozed: normalizeSnoozed(raw?.snoozed),
-    lastSeenAt: typeof raw?.lastSeenAt === "number" && Number.isFinite(raw.lastSeenAt) ? raw.lastSeenAt : null,
-    ...(raw?.sample === true && alarms.length > 0 ? { sample: true } : {}),
-  };
-}
+const MAX_WAIT_MS = 60_000;
 
 const sortAlarms = (alarms: AlarmItem[]) => alarms.sort((a, b) => a.time.localeCompare(b.time));
 
@@ -81,12 +43,11 @@ export function apply(ctx: Context) {
   let lastChimeAt = 0;
   let lastTickAt = Date.now();
   let lastSeenSavedAt = 0;
+  let cancelTimer: (() => Promise<void>) | null = null;
+  let watchingClock = false;
 
   function save() {
-    try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-    } catch {}
+    writeStored(ctx.dataDir, stateFile, stored);
   }
 
   function snapshot(at = Date.now()): AlarmSnapshot {
@@ -154,8 +115,85 @@ export function apply(ctx: Context) {
     return at - (at % 60_000) - 1;
   }
 
+  function clearTimer() {
+    if (!cancelTimer) return;
+    const stop = cancelTimer;
+    cancelTimer = null;
+    void stop();
+  }
+
+  function hasScheduledWork(): boolean {
+    return ringing !== null || stored.snoozed !== null || stored.alarms.some((alarm) => alarm.enabled);
+  }
+
+  function nextDueAt(at: number): number | null {
+    let due: number | null = null;
+    const consider = (candidate: number | null) => {
+      if (candidate !== null && (due === null || candidate < due)) due = candidate;
+    };
+    if (ringing) {
+      consider(ringing.firedAt + stored.settings.ringSeconds * 1000);
+      consider(lastChimeAt + CHIME_EVERY_MS);
+    }
+    if (stored.snoozed) {
+      consider(stored.snoozed.dueAt);
+    }
+    const next = nextAlarmDueAt(stored.alarms, at);
+    if (next) consider(next.dueAt);
+    return due;
+  }
+
+  function schedule(at = Date.now()) {
+    clearTimer();
+    const due = nextDueAt(at);
+    if (due === null) {
+      watchingClock = false;
+      return;
+    }
+    if (!watchingClock) {
+      watchingClock = true;
+      lastTickAt = at;
+    }
+    const delay = Math.max(10, Math.min(MAX_WAIT_MS, due - at));
+    const stop = ctx.setTimeout(() => {
+      cancelTimer = null;
+      tick();
+    }, delay);
+    (stop as { unref?: () => void }).unref?.();
+    cancelTimer = stop;
+  }
+
+  function syncClock(at: number): boolean {
+    let dirty = false;
+    if (at < lastTickAt) {
+      const shift = at - lastTickAt;
+      if (ringing) ringing = { ...ringing, firedAt: ringing.firedAt + shift };
+      if (lastChimeAt > 0) lastChimeAt += shift;
+      const currentKey = minuteKey(at).key;
+      for (const alarm of stored.alarms) {
+        if (alarm.lastFiredMinute !== null && alarm.lastFiredMinute > currentKey) {
+          alarm.lastFiredMinute = null;
+          dirty = true;
+        }
+      }
+      lastSeenSavedAt = at;
+      stored.lastSeenAt = hasScheduledWork() ? at : null;
+      dirty = true;
+    } else if (watchingClock && at - lastTickAt > GAP_MS) {
+      reportMissed(lastTickAt, minuteStart(at));
+    }
+    lastTickAt = at;
+    if (hasScheduledWork() && (lastSeenSavedAt === 0 || at < lastSeenSavedAt || at - lastSeenSavedAt >= SEEN_SAVE_MS)) {
+      lastSeenSavedAt = at;
+      stored.lastSeenAt = at;
+      dirty = true;
+    }
+    return dirty;
+  }
+
   function startup() {
     const at = Date.now();
+    lastTickAt = at;
     if (stored.lastSeenAt !== null) reportMissed(stored.lastSeenAt, minuteStart(at));
     if (stored.snoozed && stored.snoozed.dueAt <= at) {
       const due = stored.snoozed;
@@ -165,17 +203,17 @@ export function apply(ctx: Context) {
         void announce("missed", zh() ? "错过的闹钟" : "Missed alarm", `${due.alarm.time}${due.alarm.label ? ` ${due.alarm.label}` : ""}`, at);
       }
     }
-  }
-
-  function tick() {
-    const at = Date.now();
-    if (at - lastTickAt > GAP_MS) reportMissed(lastTickAt, minuteStart(at));
-    lastTickAt = at;
-    if (at - lastSeenSavedAt >= SEEN_SAVE_MS) {
+    if (hasScheduledWork()) {
+      watchingClock = true;
       lastSeenSavedAt = at;
       stored.lastSeenAt = at;
       save();
     }
+  }
+
+  function tick() {
+    const at = Date.now();
+    if (syncClock(at)) save();
 
     if (ringing) {
       if (at - ringing.firedAt >= stored.settings.ringSeconds * 1000) {
@@ -192,6 +230,7 @@ export function apply(ctx: Context) {
       stored.snoozed = null;
       save();
       triggerAlarm({ id: due.id, label: due.label, time: due.time, tone: due.tone }, at);
+      schedule(at);
       return;
     }
 
@@ -205,38 +244,53 @@ export function apply(ctx: Context) {
       triggerAlarm(entry, at);
       break;
     }
+
+    schedule(at);
   }
 
   function dismiss() {
+    const at = Date.now();
+    syncClock(at);
     ringing = null;
     stored.snoozed = null;
+    stored.lastSeenAt = hasScheduledWork() ? at : null;
     save();
-    publish();
-    return snapshot();
+    publish(at);
+    schedule(at);
+    return snapshot(at);
   }
 
   function snooze() {
+    const at = Date.now();
+    syncClock(at);
     if (ringing) {
-      stored.snoozed = { dueAt: Date.now() + stored.settings.snoozeMinutes * 60_000, alarm: ringing };
+      stored.snoozed = { dueAt: at + stored.settings.snoozeMinutes * 60_000, alarm: ringing };
       ringing = null;
+      stored.lastSeenAt = at;
       save();
-      publish();
+      publish(at);
+      schedule(at);
     }
-    return snapshot();
+    return snapshot(at);
   }
 
   const idOf = (params: unknown) =>
     params && typeof params === "object" && typeof (params as { id?: unknown }).id === "string" ? (params as { id: string }).id : "";
 
   function mutate(change: () => void) {
+    const at = Date.now();
+    syncClock(at);
     change();
+    stored.lastSeenAt = hasScheduledWork() ? at : null;
+    if (stored.lastSeenAt !== null) lastSeenSavedAt = at;
     save();
-    publish();
-    return snapshot();
+    publish(at);
+    schedule(at);
+    return snapshot(at);
   }
 
   startup();
-  ctx.setInterval(tick, 1000);
+  schedule();
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
 

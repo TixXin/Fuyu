@@ -82,3 +82,75 @@ export function apply(ctx) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("ctx.setTimeout and ctx.setInterval unref timer handles while ctx.sleep keeps its handle referenced", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-timer-unref-"));
+  try {
+    writeFileSync(
+      join(dir, "sample.mjs"),
+      `export let stopTimeout = null;
+export let sleepPromise = null;
+export function apply(ctx) {
+  stopTimeout = ctx.setTimeout(() => {}, 60_000);
+  ctx.setInterval(() => {}, 30_000);
+  sleepPromise = ctx.sleep(5_000);
+}
+`,
+    );
+    writeFileSync(join(dir, "plugins.yml"), `- id: "@fuyu/sample"\n  name: ./sample.mjs\n`);
+
+    const base = new FakeClock(1_000);
+    const handles = [];
+    const wrap = (timer, kind) => {
+      const handle = {
+        timer,
+        kind,
+        delay: timer.delay,
+        unreffed: false,
+        unrefCalls: 0,
+        refCalls: 0,
+        unref() {
+          this.unreffed = true;
+          this.unrefCalls += 1;
+          return this;
+        },
+        ref() {
+          this.unreffed = false;
+          this.refCalls += 1;
+          return this;
+        },
+      };
+      handles.push(handle);
+      return handle;
+    };
+    const clock = {
+      now: () => base.now(),
+      setTimeout: (fn, ms, ...args) => wrap(base.setTimeout(fn, ms, ...args), "timeout"),
+      setInterval: (fn, ms, ...args) => wrap(base.setInterval(fn, ms, ...args), "interval"),
+      clearTimeout: (handle) => base.clearTimeout(handle?.timer ?? handle),
+      clearInterval: (handle) => base.clearInterval(handle?.timer ?? handle),
+    };
+
+    const host = await startHost({ dir, clock });
+    await host.settle();
+    const mod = await import(pathToFileURL(join(dir, "sample.mjs")).href);
+
+    const longTimeout = handles.find((item) => item.kind === "timeout" && item.delay === 60_000);
+    const interval = handles.find((item) => item.kind === "interval" && item.delay === 30_000);
+    const sleepTimeout = handles.find((item) => item.kind === "timeout" && item.delay === 5_000);
+
+    assert.ok(longTimeout);
+    assert.ok(interval);
+    assert.ok(sleepTimeout);
+    assert.equal(longTimeout.unreffed, true);
+    assert.equal(interval.unreffed, true);
+    assert.equal(typeof mod.stopTimeout?.unref, "function");
+    assert.equal(sleepTimeout.unreffed, false);
+
+    await base.advance(5_000);
+    await mod.sleepPromise;
+    await host.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
