@@ -8,32 +8,50 @@ mod audio;
 mod audio_fallback;
 mod background;
 mod cache;
-#[cfg(debug_assertions)]
-pub(crate) mod dev_override;
 #[cfg_attr(target_os = "macos", path = "events_macos.rs")]
 mod events;
 mod host;
-mod players;
 #[cfg(windows)]
 mod reconnect;
 #[cfg_attr(target_os = "macos", path = "service_macos.rs")]
 mod service;
 #[cfg(windows)]
 mod session;
-mod source_app;
 mod state;
 mod timeline_clock;
 
+use tauri::Manager;
+
+pub(crate) use fuyu_kernel::media_control::{is_enabled, players, source_app, PLUGIN_ID};
 pub use players::CustomMediaPlayer;
 
-pub(crate) const PLUGIN_ID: &str = "music";
+#[cfg(debug_assertions)]
+pub(crate) mod dev_override {
+    use fuyu_kernel::events::{EventSink, Target};
+    use serde_json::Value;
 
-pub(crate) fn is_enabled() -> bool {
-    crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID)
+    pub(crate) use fuyu_kernel::media_control::dev_override::{
+        get_audio_level, get_state, run_command, seek, set, set_volume, DevMediaInput,
+        LAB_SOURCE_APP,
+    };
+
+    struct AppSink;
+
+    impl EventSink for AppSink {
+        fn send(&self, target: Target, name: &str, payload: Value) {
+            crate::kernel::send(target, name, payload);
+        }
+    }
+
+    pub(crate) fn emit_change(_app: &tauri::AppHandle, kind: &'static str) {
+        fuyu_kernel::media_control::dev_override::emit_change(&AppSink, kind);
+    }
 }
 
 pub(crate) fn init(app: &tauri::AppHandle) {
-    players::init_custom_players(app);
+    if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
+        players::init_custom_players(&home);
+    }
     background::register(app);
 }
 
@@ -140,7 +158,8 @@ pub async fn media_set_volume(level: f32) -> Result<service::MediaState, String>
 pub async fn get_custom_media_players(
     app: tauri::AppHandle,
 ) -> Result<Vec<CustomMediaPlayer>, String> {
-    tauri::async_runtime::spawn_blocking(move || players::get_custom_players(&app))
+    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || players::get_custom_players(&home))
         .await
         .map_err(|error| format!("Failed to join the custom media players task: {error}"))?
 }
@@ -151,8 +170,9 @@ pub async fn add_custom_media_player(
     id: String,
     label: Option<String>,
 ) -> Result<Vec<CustomMediaPlayer>, String> {
+    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        players::add_custom_player(&app, &id, label.as_deref())
+        players::add_custom_player(&home, &id, label.as_deref())
     })
     .await
     .map_err(|error| format!("Failed to join the add custom media player task: {error}"))?
@@ -163,7 +183,8 @@ pub async fn remove_custom_media_player(
     app: tauri::AppHandle,
     id: String,
 ) -> Result<Vec<CustomMediaPlayer>, String> {
-    tauri::async_runtime::spawn_blocking(move || players::remove_custom_player(&app, &id))
+    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || players::remove_custom_player(&home, &id))
         .await
         .map_err(|error| format!("Failed to join the remove custom media player task: {error}"))?
 }

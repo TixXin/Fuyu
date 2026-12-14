@@ -1,19 +1,22 @@
-use serde::Serialize;
 use std::{
     sync::{Mutex, PoisonError},
     time::Instant,
 };
-use tauri::{AppHandle, Emitter};
 
-use super::events::MEDIA_SESSION_CHANGED_EVENT;
-use super::state::{current_unix_millis, AudioLevel, MediaCommand, MediaSessionInfo, MediaState};
+use serde::Serialize;
 
-pub(crate) const LAB_SESSION_ID: &str = "island-lab";
-pub(crate) const LAB_SOURCE_APP: &str = "island-lab";
-const MEDIA_CHANGED_HOST_EVENT: &str = "media.changed";
+use crate::events::{EventSink, Target};
+
+use super::{
+    state::{current_unix_millis, AudioLevel, MediaCommand, MediaSessionInfo, MediaState},
+    MEDIA_CHANGED_HOST_EVENT, MEDIA_SESSION_CHANGED_EVENT,
+};
+
+pub const LAB_SESSION_ID: &str = "island-lab";
+pub const LAB_SOURCE_APP: &str = "island-lab";
 
 #[derive(Debug, Clone)]
-pub(crate) struct DevMediaInput {
+pub struct DevMediaInput {
     pub title: String,
     pub artist: Option<String>,
     pub album: Option<String>,
@@ -141,7 +144,7 @@ impl DevMedia {
     }
 }
 
-pub(crate) fn set(input: Option<DevMediaInput>) {
+pub fn set(input: Option<DevMediaInput>) {
     *OVERRIDE.lock().unwrap_or_else(PoisonError::into_inner) = input.map(|mut input| {
         input.duration_ms = input.duration_ms.max(0);
         input.position_ms = input.position_ms.clamp(0, input.duration_ms);
@@ -151,25 +154,25 @@ pub(crate) fn set(input: Option<DevMediaInput>) {
     });
 }
 
-pub(crate) fn emit_change(app: &AppHandle, kind: &'static str) {
+pub fn emit_change(sink: &dyn EventSink, kind: &'static str) {
     let change = SessionChange { kind, at: current_unix_millis(), session_id: None };
     if let Ok(data) = serde_json::to_value(&change) {
-        crate::plugin_kernel::emit_to_host(MEDIA_CHANGED_HOST_EVENT, data);
+        sink.send(Target::PluginHost, MEDIA_CHANGED_HOST_EVENT, data.clone());
+        sink.send(Target::Everywhere, MEDIA_SESSION_CHANGED_EVENT, data);
     }
-    let _ = app.emit(MEDIA_SESSION_CHANGED_EVENT, change);
 }
 
-pub(super) fn get_state() -> Option<MediaState> {
+pub fn get_state() -> Option<MediaState> {
     let guard = OVERRIDE.lock().unwrap_or_else(PoisonError::into_inner);
     guard.as_ref().map(|media| media.snapshot_at(Instant::now()))
 }
 
-pub(super) fn get_audio_level() -> Option<AudioLevel> {
+pub fn get_audio_level() -> Option<AudioLevel> {
     let guard = OVERRIDE.lock().unwrap_or_else(PoisonError::into_inner);
     guard.as_ref().map(|media| media.audio_level_at(Instant::now()))
 }
 
-pub(super) fn run_command(command: MediaCommand) -> Option<MediaState> {
+pub fn run_command(command: MediaCommand) -> Option<MediaState> {
     let mut guard = OVERRIDE.lock().unwrap_or_else(PoisonError::into_inner);
     let media = guard.as_mut()?;
     let now = Instant::now();
@@ -177,7 +180,7 @@ pub(super) fn run_command(command: MediaCommand) -> Option<MediaState> {
     Some(media.snapshot_at(now))
 }
 
-pub(super) fn seek(position_ms: i64) -> Option<MediaState> {
+pub fn seek(position_ms: i64) -> Option<MediaState> {
     let mut guard = OVERRIDE.lock().unwrap_or_else(PoisonError::into_inner);
     let media = guard.as_mut()?;
     let now = Instant::now();
@@ -185,7 +188,7 @@ pub(super) fn seek(position_ms: i64) -> Option<MediaState> {
     Some(media.snapshot_at(now))
 }
 
-pub(super) fn set_volume(level: f32) -> Option<MediaState> {
+pub fn set_volume(level: f32) -> Option<MediaState> {
     let mut guard = OVERRIDE.lock().unwrap_or_else(PoisonError::into_inner);
     let media = guard.as_mut()?;
     media.set_volume(level);

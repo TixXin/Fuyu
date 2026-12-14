@@ -5,9 +5,8 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 
-const CUSTOM_PLAYERS_FILE: &str = "media-custom-players.json";
+pub const CUSTOM_PLAYERS_FILE: &str = "media-custom-players.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,13 +16,13 @@ pub struct CustomMediaPlayer {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct KnownPlayer {
-    pub(crate) needles: &'static [&'static str],
-    pub(crate) label: &'static str,
-    pub(crate) title_suffixes: &'static [&'static str],
-    pub(crate) standalone: bool,
-    pub(crate) web_title_match: bool,
-    pub(crate) artist_first: bool,
+pub struct KnownPlayer {
+    pub needles: &'static [&'static str],
+    pub label: &'static str,
+    pub title_suffixes: &'static [&'static str],
+    pub standalone: bool,
+    pub web_title_match: bool,
+    pub artist_first: bool,
 }
 
 const fn known(
@@ -37,7 +36,7 @@ const fn known(
     KnownPlayer { needles, label, title_suffixes, standalone, web_title_match, artist_first }
 }
 
-pub(crate) const KNOWN_PLAYERS: &[KnownPlayer] = &[
+pub const KNOWN_PLAYERS: &[KnownPlayer] = &[
     known(&["xtmusic", "fnmusic", "feiniumusic", "feiniu-music", "fnnas-music", "feiniu", "飞牛音乐"], "飞牛音乐", &["飞牛音乐", "xtMusic", "FnMusic", "FeiNiuMusic", "飞牛私有云音乐"], true, true, false),
     known(&["streammusic", "stream-music", "音流"], "音流", &["音流", "Stream Music", "StreamMusic"], true, false, false),
     known(&["feishin"], "Feishin", &["Feishin"], true, true, false),
@@ -145,35 +144,36 @@ const STATUS_PREFIXES: &[&str] = &[
     "正在播放: ",
 ];
 
-static CUSTOM_PLAYERS: OnceLock<Mutex<Vec<CustomMediaPlayer>>> = OnceLock::new();
-static CUSTOM_PLAYERS_PATH: OnceLock<PathBuf> = OnceLock::new();
-
-fn custom_store() -> &'static Mutex<Vec<CustomMediaPlayer>> {
-    CUSTOM_PLAYERS.get_or_init(|| Mutex::new(Vec::new()))
+#[derive(Default)]
+struct CustomStore {
+    path: Option<PathBuf>,
+    players: Vec<CustomMediaPlayer>,
 }
 
-pub(crate) fn init_custom_players(app: &AppHandle) {
-    if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
-        let path = home.join(CUSTOM_PLAYERS_FILE);
-        let loaded = read_custom_players_file(&path);
-        let _ = CUSTOM_PLAYERS_PATH.set(path);
-        *custom_store().lock().unwrap_or_else(PoisonError::into_inner) = loaded;
-    }
+static CUSTOM_STORE: OnceLock<Mutex<CustomStore>> = OnceLock::new();
+
+fn custom_store() -> &'static Mutex<CustomStore> {
+    CUSTOM_STORE.get_or_init(|| Mutex::new(CustomStore::default()))
 }
 
-fn ensure_path(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Some(path) = CUSTOM_PLAYERS_PATH.get() {
-        return Ok(path.clone());
-    }
-    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+pub fn init_custom_players(home: &Path) {
     let path = home.join(CUSTOM_PLAYERS_FILE);
     let loaded = read_custom_players_file(&path);
-    let _ = CUSTOM_PLAYERS_PATH.set(path.clone());
-    *custom_store().lock().unwrap_or_else(PoisonError::into_inner) = loaded;
-    Ok(path)
+    let mut guard = custom_store().lock().unwrap_or_else(PoisonError::into_inner);
+    guard.path = Some(path);
+    guard.players = loaded;
 }
 
-pub(crate) fn read_custom_players_file(path: &Path) -> Vec<CustomMediaPlayer> {
+fn ensure_loaded(guard: &mut CustomStore, home: &Path) -> PathBuf {
+    let path = home.join(CUSTOM_PLAYERS_FILE);
+    if guard.path.as_deref() != Some(path.as_path()) {
+        guard.players = read_custom_players_file(&path);
+        guard.path = Some(path.clone());
+    }
+    path
+}
+
+pub fn read_custom_players_file(path: &Path) -> Vec<CustomMediaPlayer> {
     let Ok(raw) = fs::read_to_string(path) else {
         return Vec::new();
     };
@@ -188,10 +188,10 @@ fn write_custom_players_file(path: &Path, list: &[CustomMediaPlayer]) -> Result<
         let _ = fs::create_dir_all(parent);
     }
     let json = serde_json::to_string_pretty(list).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(path, json.as_bytes()).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(path, json.as_bytes()).map_err(|error| error.to_string())
 }
 
-pub(crate) fn normalize_player_id(raw: &str) -> Option<String> {
+pub fn normalize_player_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim().trim_matches('"');
     let base = trimmed.rsplit(['\\', '/']).next().unwrap_or(trimmed).trim();
     if base.is_empty() {
@@ -200,7 +200,7 @@ pub(crate) fn normalize_player_id(raw: &str) -> Option<String> {
     Some(base.to_lowercase())
 }
 
-pub(crate) fn default_player_label(id: &str) -> String {
+pub fn default_player_label(id: &str) -> String {
     let base = id.rsplit(['\\', '/']).next().unwrap_or(id).trim();
     let stem = base
         .strip_suffix(".exe")
@@ -234,51 +234,52 @@ fn normalize_custom_list(entries: Vec<CustomMediaPlayer>) -> Vec<CustomMediaPlay
     out
 }
 
-pub(crate) fn custom_players_snapshot() -> Vec<CustomMediaPlayer> {
-    custom_store().lock().unwrap_or_else(PoisonError::into_inner).clone()
+pub fn custom_players_snapshot() -> Vec<CustomMediaPlayer> {
+    custom_store().lock().unwrap_or_else(PoisonError::into_inner).players.clone()
 }
 
-pub(crate) fn get_custom_players(app: &AppHandle) -> Result<Vec<CustomMediaPlayer>, String> {
-    let _ = ensure_path(app)?;
-    Ok(custom_players_snapshot())
+pub fn get_custom_players(home: &Path) -> Result<Vec<CustomMediaPlayer>, String> {
+    let mut guard = custom_store().lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = ensure_loaded(&mut guard, home);
+    Ok(guard.players.clone())
 }
 
-pub(crate) fn add_custom_player(
-    app: &AppHandle,
+pub fn add_custom_player(
+    home: &Path,
     id: &str,
     label: Option<&str>,
 ) -> Result<Vec<CustomMediaPlayer>, String> {
-    let path = ensure_path(app)?;
     let normalized_id = normalize_player_id(id).ok_or_else(|| "Player name cannot be empty.".to_string())?;
+    let mut guard = custom_store().lock().unwrap_or_else(PoisonError::into_inner);
+    let path = ensure_loaded(&mut guard, home);
     let resolved_label = label
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| friendly_app_label(&normalized_id));
-    let mut guard = custom_store().lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(existing) = guard.iter_mut().find(|item| item.id == normalized_id) {
+        .unwrap_or_else(|| friendly_app_label_with_custom(&normalized_id, &guard.players));
+    if let Some(existing) = guard.players.iter_mut().find(|item| item.id == normalized_id) {
         existing.label = resolved_label;
     } else {
-        guard.push(CustomMediaPlayer {
+        guard.players.push(CustomMediaPlayer {
             id: normalized_id,
             label: resolved_label,
         });
     }
-    let snapshot = guard.clone();
+    let snapshot = guard.players.clone();
     drop(guard);
     write_custom_players_file(&path, &snapshot)?;
     Ok(snapshot)
 }
 
-pub(crate) fn remove_custom_player(
-    app: &AppHandle,
+pub fn remove_custom_player(
+    home: &Path,
     id: &str,
 ) -> Result<Vec<CustomMediaPlayer>, String> {
-    let path = ensure_path(app)?;
     let normalized = normalize_player_id(id).unwrap_or_default();
     let mut guard = custom_store().lock().unwrap_or_else(PoisonError::into_inner);
-    guard.retain(|item| item.id != normalized && !item.id.eq_ignore_ascii_case(id.trim()));
-    let snapshot = guard.clone();
+    let path = ensure_loaded(&mut guard, home);
+    guard.players.retain(|item| item.id != normalized && !item.id.eq_ignore_ascii_case(id.trim()));
+    let snapshot = guard.players.clone();
     drop(guard);
     write_custom_players_file(&path, &snapshot)?;
     Ok(snapshot)
@@ -293,7 +294,7 @@ fn id_matches_custom(lowered_id: &str, custom: &CustomMediaPlayer) -> bool {
         || (!custom_stem.is_empty() && id_stem == custom_stem)
 }
 
-pub(crate) fn friendly_app_label_with_custom(id: &str, custom: &[CustomMediaPlayer]) -> String {
+pub fn friendly_app_label_with_custom(id: &str, custom: &[CustomMediaPlayer]) -> String {
     let lowered = id.to_lowercase();
     for item in custom {
         if id_matches_custom(&lowered, item) {
@@ -311,11 +312,11 @@ pub(crate) fn friendly_app_label_with_custom(id: &str, custom: &[CustomMediaPlay
     id.to_string()
 }
 
-pub(crate) fn friendly_app_label(id: &str) -> String {
+pub fn friendly_app_label(id: &str) -> String {
     friendly_app_label_with_custom(id, &custom_players_snapshot())
 }
 
-pub(crate) fn is_browser_executable(exe_or_id: &str) -> bool {
+pub fn is_browser_executable(exe_or_id: &str) -> bool {
     let lowered = exe_or_id.to_lowercase();
     let stem = lowered
         .rsplit(['\\', '/'])
@@ -329,7 +330,7 @@ pub(crate) fn is_browser_executable(exe_or_id: &str) -> bool {
     )
 }
 
-pub(crate) fn match_music_player(
+pub fn match_music_player(
     exe_or_id: &str,
     window_title: &str,
     custom: &[CustomMediaPlayer],
@@ -515,7 +516,7 @@ fn is_bare_player_title(text: &str, app_label: &str) -> bool {
         || lowered == "未在播放"
 }
 
-pub(crate) fn parse_window_track(
+pub fn parse_window_track(
     window_title: &str,
     app_label: &str,
 ) -> Option<(String, Option<String>)> {
@@ -561,7 +562,7 @@ fn strip_apple_music_album(artist: String, app_label: &str) -> String {
     }
 }
 
-pub(crate) fn normalize_metadata_track(
+pub fn normalize_metadata_track(
     title: Option<String>,
     artist: Option<String>,
     source_app: Option<&str>,

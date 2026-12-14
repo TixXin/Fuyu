@@ -5,8 +5,8 @@ use crate::agent_status::host_icon;
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaSourceApp {
-    icon: Option<String>,
-    name: Option<String>,
+    pub icon: Option<String>,
+    pub name: Option<String>,
 }
 
 #[cfg(any(windows, test))]
@@ -41,7 +41,7 @@ pub(super) fn names_process(needle: &str, image: &str) -> bool {
 
 #[cfg(target_os = "macos")]
 fn app_path(source: &str) -> Option<String> {
-    use crate::macos::apps;
+    use fuyu_platform::macos::apps;
     apps::path_for_bundle_id(source).or_else(|| {
         apps::regular_apps().into_iter().find_map(|(pid, _)| {
             let pid = i32::try_from(pid).ok()?;
@@ -51,8 +51,8 @@ fn app_path(source: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn is_frontmost(source: &str) -> bool {
-    let Some(front) = crate::macos::apps::frontmost_path() else {
+pub fn is_frontmost(source: &str) -> bool {
+    let Some(front) = fuyu_platform::macos::apps::frontmost_path() else {
         return false;
     };
     app_path(source).is_some_and(|path| path == front)
@@ -60,7 +60,7 @@ pub(super) fn is_frontmost(source: &str) -> bool {
 
 #[cfg(windows)]
 fn app_path(source: &str) -> Option<String> {
-    use crate::win32::process;
+    use fuyu_platform::win32::process;
     let needle = process_needle(source)?;
     let lead: String = needle.chars().take(LOOSE_MATCH_CHARS).collect();
     process::pids_matching_name(&lead)
@@ -70,8 +70,8 @@ fn app_path(source: &str) -> Option<String> {
 }
 
 #[cfg(windows)]
-pub(super) fn is_frontmost(source: &str) -> bool {
-    use crate::win32::{process, window};
+pub fn is_frontmost(source: &str) -> bool {
+    use fuyu_platform::win32::{process, window};
     let Some(needle) = process_needle(source) else {
         return false;
     };
@@ -79,17 +79,27 @@ pub(super) fn is_frontmost(source: &str) -> bool {
     process::image_path(front).is_some_and(|path| names_process(&needle, &path))
 }
 
-#[cfg(target_os = "macos")]
-fn app_name(path: &str) -> Option<String> {
-    crate::macos::apps::outer_app_name(path)
+#[cfg(not(any(windows, target_os = "macos")))]
+fn app_path(_source: &str) -> Option<String> {
+    None
 }
 
-#[cfg(windows)]
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn is_frontmost(_source: &str) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn app_name(path: &str) -> Option<String> {
+    fuyu_platform::macos::apps::outer_app_name(path)
+}
+
+#[cfg(not(target_os = "macos"))]
 fn app_name(_path: &str) -> Option<String> {
     None
 }
 
-pub(super) fn describe(source: &str) -> MediaSourceApp {
+pub fn describe(source: &str) -> MediaSourceApp {
     let source = source.trim();
     if source.is_empty() {
         return MediaSourceApp::default();
