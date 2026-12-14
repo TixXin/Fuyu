@@ -135,6 +135,18 @@
     },
     {
       "page": "appearance",
+      "since": "next",
+      "zh-CN": {
+        "group": "展开的面板",
+        "title": "所有页面跟随首页尺寸"
+      },
+      "en": {
+        "group": "Expanded panel",
+        "title": "Use the Home size for all pages"
+      }
+    },
+    {
+      "page": "appearance",
       "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "桌面组件",

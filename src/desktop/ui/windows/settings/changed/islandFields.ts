@@ -67,6 +67,7 @@ export const PLACE_FIELDS: readonly SettingField[] = [
   amount("expandedScale", "appearance", (s) => s.layout.expandedScale, scale),
   amount("panelWidth", "appearance", (s) => s.layout.panelWidth, pixels),
   amount("maxPanelHeight", "appearance", (s) => s.layout.maxPanelHeight, pixels),
+  toggle("sharePageSize", "appearance", (s) => s.layout.sharePageSize),
   other("pageSizes", "appearance", (s) => s.layout.pageSizes),
   toggle("dragGrid", "appearance", (s) => s.layout.dragGrid),
   toggle("showCollapsedText", "islandDisplay", (s) => s.layout.showCollapsedText),

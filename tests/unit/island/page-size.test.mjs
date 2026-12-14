@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultPageSize, islandPageSize, widestPageWidth } from "../../../src/desktop/ui/windows/island/pageSize.ts";
+import { defaultPageSize, islandPageSize, pageSizeKey, panelSizeForSettings, widestPageWidth } from "../../../src/desktop/ui/windows/island/pageSize.ts";
 
 const defaults = { panelWidth: 800, maxPanelHeight: 320, pageSizes: {} };
 
@@ -44,4 +44,25 @@ test("the widest page is the widest dragged size or the panel width, whichever i
   assert.equal(widestPageWidth(defaults), 800);
   assert.equal(widestPageWidth({ ...defaults, pageSizes: { "panel:fuyu": { width: 820, height: 329 }, todo: { width: 640, height: 300 } } }), 820);
   assert.equal(widestPageWidth({ ...defaults, pageSizes: { todo: { width: 640, height: 300 } } }), 800, "pages without their own size still use the panel width");
+});
+
+test("when sharePageSize is enabled, regular pages read and write the Home panel size while retaining their saved independent sizes", () => {
+  const saved = {
+    ...defaults,
+    pageSizes: {
+      "panel:fuyu": { width: 1051, height: 320 },
+      agents: { width: 680, height: 520 },
+      todo: { width: 700, height: 360 },
+    },
+  };
+  const shared = { ...saved, sharePageSize: true };
+  assert.equal(pageSizeKey(shared, "agents"), "panel:fuyu");
+  assert.equal(pageSizeKey({ sharePageSize: false }, "agents"), "agents");
+  assert.deepEqual(islandPageSize(shared, "agents"), { width: 1051, height: 320 });
+  assert.deepEqual(islandPageSize(shared, "calendar"), { width: 1051, height: 320 });
+  assert.deepEqual(panelSizeForSettings(shared), { width: 1051, height: 320 });
+  assert.equal(widestPageWidth(shared), 1051);
+  const restored = { ...saved, sharePageSize: false };
+  assert.deepEqual(islandPageSize(restored, "agents"), { width: 680, height: 520 });
+  assert.deepEqual(islandPageSize(restored, "todo"), { width: 700, height: 360 });
 });
