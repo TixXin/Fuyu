@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import Include, { ConfigFileError } from "@cordisjs/include";
 import { builtinEntries, withBuiltins } from "./builtins.mjs";
 import { withSources } from "./sources.mjs";
+import { isBlankList, loadSwitches, mergeKnown, readSwitches, reportOf, salvageBlock, sameSwitches, settleSwitches, splitYamlBlocks, withSwitches } from "./switch-recovery.mjs";
 import { withTier } from "./tiers.mjs";
 
 const BUILTIN_FILE_KEYS = new Set(["id", "disabled", "config", "disabledServices"]);
@@ -12,36 +13,6 @@ function isPlainObject(value) {
 
 function isLeftoverSwitch(entry) {
   return typeof entry.id === "string" && entry.name === undefined && entry.source === undefined && Object.keys(entry).every((key) => BUILTIN_FILE_KEYS.has(key));
-}
-
-function splitYamlBlocks(content) {
-  const lines = content.split(/\r?\n/);
-  const preamble = [];
-  const blocks = [];
-  let current = null;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const lineNo = i + 1;
-    if (!current) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) {
-        preamble.push(line);
-        continue;
-      }
-      if (!/^-(?:[ \t]|$)/.test(line)) return null;
-      current = { startLine: lineNo, endLine: lineNo, lines: [line] };
-      blocks.push(current);
-      continue;
-    }
-    if (/^-(?:[ \t]|$)/.test(line)) {
-      current = { startLine: lineNo, endLine: lineNo, lines: [line] };
-      blocks.push(current);
-    } else {
-      current.lines.push(line);
-      current.endLine = lineNo;
-    }
-  }
-  return blocks.length > 0 ? { preamble, blocks } : null;
 }
 
 function sanitizeEntry(entry, builtinIds, file, warn, skipped) {
@@ -126,6 +97,11 @@ export default class PluginsFile extends Include {
     this._blockSkip = null;
     this._brokenRaw = null;
     this._brokenBackup = null;
+    this._salvaged = [];
+    this._remembered = null;
+    this._ruling = null;
+    this._report = null;
+    this._follow = null;
     const apply = this.root.update.bind(this.root);
     const warn = (text) => this.warn("%s", text);
     const context = { dir: this.config.dir, appVersion: this.config.appVersion ?? undefined };
@@ -159,10 +135,39 @@ export default class PluginsFile extends Include {
           this._setConfigError(null);
         }
       }
-      const base = withBuiltins(sanitized, builtins, warn);
+      const base = withBuiltins(this._settle(entries, sanitized, fieldSkipped.length, builtinIds), builtins, warn);
       if (tier === "main") return apply(withTier(withSources(base, context), tier, onlyPlugin, tierOpts));
       return apply(withSources(withTier(base, tier, onlyPlugin, tierOpts), context));
     };
+  }
+
+  _settle(entries, sanitized, skipped, builtinIds) {
+    const content = this._blockSkip?.content ?? this.cache?.content ?? "";
+    const corrupt = this._corrupt && !isBlankList(content);
+    const broken = corrupt || this._blockSkip ? this._salvaged : [];
+    const reading = readSwitches({ entries: this._corrupt ? [] : entries, broken, corrupt, skipped, builtinIds });
+    const plain = reading.intact && Object.values(reading.found).every((item) => item.enabled !== null);
+    const known = plain ? {} : mergeKnown(this._remembered, loadSwitches(this.config.dir ?? "."));
+    const settled = settleSwitches(this.config.builtins ?? [], reading, known);
+    if (plain) this._remembered = settled;
+    const ruled = !reading.intact && this._ruling?.content === content ? this._ruling.switches : settled;
+    this._report = builtinIds.size > 0 ? { ...reportOf(content, reading), settled: ruled } : null;
+    void this._tell();
+    return plain ? sanitized : withSwitches(sanitized, ruled);
+  }
+
+  followWith(follow) {
+    this._follow = follow;
+    return this._tell();
+  }
+
+  async _tell() {
+    if (!this._follow || !this._report) return;
+    const { settled, ...report } = this._report;
+    const answer = await this._follow(report);
+    if (!answer || answer.stale || report.intact || this._report?.content !== report.content || sameSwitches(answer.switches, settled)) return;
+    this._ruling = { content: report.content, switches: answer.switches };
+    this._scheduleApply();
   }
 
   _scheduleApply() {
@@ -245,9 +250,11 @@ export default class PluginsFile extends Include {
   }
 
   async _recoverYamlEntries(rawContent) {
+    this._salvaged = [];
     const parsed = splitYamlBlocks(rawContent);
     if (!parsed) return null;
     const { preamble, blocks } = parsed;
+    const salvaged = [];
     const kept = [];
     const messages = [];
     let sawParseError = false;
@@ -257,16 +264,18 @@ export default class PluginsFile extends Include {
         kept.push(block);
         continue;
       }
+      salvaged.push(salvageBlock(block.lines));
       if (error instanceof ConfigFileError && error.stage === "parse") sawParseError = true;
       const issue = error instanceof ConfigFileError && error.issues?.[0]?.message ? error.issues[0].message : String(error?.message ?? error);
       const reason = `skipped broken entry at line ${block.startLine} in ${this.filename}: ${issue}`;
       messages.push(reason);
       this.warn("%s", reason);
     }
+    this._salvaged = messages.length > 0 ? salvaged : blocks.map((block) => salvageBlock(block.lines));
     if (messages.length === 0) return null;
     if (kept.length === 0 && sawParseError) return null;
     const filtered = kept.length > 0 ? [...preamble, ...kept.flatMap((block) => block.lines)].join("\n") : "[]\n";
-    const nextBlockSkip = { skipped: messages.length, messages };
+    const nextBlockSkip = { skipped: messages.length, messages, content: rawContent };
     try {
       await this._readThroughSuper(filtered, rawContent, nextBlockSkip);
       return nextBlockSkip;
@@ -296,7 +305,7 @@ export default class PluginsFile extends Include {
       }
     }
     if (messages.length === 0) return null;
-    const nextBlockSkip = { skipped: messages.length, messages };
+    const nextBlockSkip = { skipped: messages.length, messages, content: rawContent };
     try {
       await this._readThroughSuper(JSON.stringify(valid), rawContent, nextBlockSkip);
       return nextBlockSkip;

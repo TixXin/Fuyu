@@ -1,0 +1,526 @@
+{
+  "catalog": [
+    {
+      "id": "clipboard",
+      "guarded": true
+    },
+    {
+      "id": "timer"
+    },
+    {
+      "id": "music"
+    },
+    {
+      "id": "ask",
+      "defaultOff": true
+    },
+    {
+      "id": "core",
+      "kind": "essential"
+    }
+  ],
+  "cases": [
+    {
+      "name": "an empty list leaves everything on",
+      "text": "[]\n",
+      "known": null,
+      "intact": true,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "an empty file leaves everything on",
+      "text": "",
+      "known": null,
+      "intact": true,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a good file is followed whatever was known before",
+      "text": "- id: clipboard\n  disabled: true\n- id: timer\n  config:\n    sound: false\n- id: ask\n  disabled: true\n",
+      "known": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        }
+      },
+      "intact": true,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a byte order mark and Windows line ends change nothing",
+      "text": "﻿- id: clipboard\r\n  disabled: true\r\n- id: timer\r\n  config:\r\n    sound: false\r\n- id: ask\r\n  disabled: true\r\n",
+      "known": null,
+      "intact": true,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "entries before a broken tail are kept",
+      "text": "- id: clipboard\n  disabled: true\n- id: timer\n  config:\n    sound: false\n- id: ask\n  disabled: true\n\n- id: [broken\n   : : {{{\n\tx",
+      "known": null,
+      "intact": false,
+      "guessed": true,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "entries before a broken tail win over what was known",
+      "text": "- id: clipboard\n  disabled: true\n- id: timer\n  config:\n    sound: false\n- id: ask\n  disabled: true\n- id: [broken\n",
+      "known": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": false,
+          "config": {}
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      },
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a broken entry with a readable name does not cast doubt on the rest",
+      "text": "- id: \"@ann/notes\"\n  config: [unclosed\n",
+      "known": null,
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a broken entry keeps its readable switch",
+      "text": "- id: music\n  disabled: true\n  config: [unclosed\n- id: clipboard\n  config: {a: \n  disabled: false\n",
+      "known": null,
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a broken entry without a readable switch falls back to what was known",
+      "text": "- id: clipboard\n  config: [unclosed\n- id: timer\n  config: [unclosed\n",
+      "known": {
+        "clipboard": {
+          "enabled": false,
+          "config": {
+            "keep": true
+          }
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      },
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {
+            "keep": true
+          }
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a broken entry with nothing known is off only where it matters",
+      "text": "- id: clipboard\n  config: [unclosed\n- id: timer\n  config: [unclosed\n",
+      "known": null,
+      "intact": false,
+      "guessed": true,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "nothing readable uses what was known",
+      "text": "foo: [unclosed\nbar: :\n",
+      "known": {
+        "clipboard": {
+          "enabled": false,
+          "config": {
+            "keep": true
+          }
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      },
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {
+            "keep": true
+          }
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "nothing readable and nothing known switches private and optional plugins off",
+      "text": "foo: [unclosed\nbar: :\n",
+      "known": null,
+      "intact": false,
+      "guessed": true,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": false,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a switch that is neither true nor false is not guessed as on",
+      "text": "- id: clipboard\n  disabled: maybe\n- id: timer\n  disabled: maybe\n- id: music\n  disabled: 'true'\n",
+      "known": null,
+      "intact": true,
+      "guessed": true,
+      "expect": {
+        "clipboard": {
+          "enabled": false,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": false,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "the last of two entries wins",
+      "text": "- id: timer\n  disabled: true\n- id: timer\n",
+      "known": null,
+      "intact": true,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {}
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    }
+  ]
+}

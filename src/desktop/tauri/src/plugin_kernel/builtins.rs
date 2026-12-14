@@ -1,5 +1,8 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
+use fuyu_kernel::builtins::recovery::{FoundSwitch, Reading};
+use plugin_base::host_service;
+use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
@@ -37,6 +40,27 @@ pub(crate) fn init(app: &AppHandle) {
             crate::settings_file::switches_changed(&handle);
         })),
     );
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct HostBuiltinSwitch {
+    enabled: bool,
+    config: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct HostBuiltinSwitches {
+    stale: bool,
+    switches: BTreeMap<String, HostBuiltinSwitch>,
+}
+
+#[host_service("builtins.follow")]
+fn host_follow(content: String, intact: bool, certain: bool, found: BTreeMap<String, FoundSwitch>) -> HostBuiltinSwitches {
+    let followed = fuyu_kernel::builtins::follow(&content, Reading { intact, certain, found });
+    let switches = followed.switches.into_iter().map(|(id, switch)| (id, HostBuiltinSwitch { enabled: switch.enabled, config: switch.config.into_iter().collect() })).collect();
+    HostBuiltinSwitches { stale: followed.stale, switches }
 }
 
 #[tauri::command]

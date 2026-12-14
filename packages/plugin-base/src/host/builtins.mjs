@@ -50,10 +50,11 @@ export function readBuiltins(dir) {
     seen.add(plugin.id);
     const kind = plugin.kind ?? "builtin";
     if (!BUILTIN_KINDS.includes(kind)) throw new Error(`${at}: kind must be ${BUILTIN_KINDS.join(" or ")}`);
+    const recovery = { ...(plugin.guarded === true ? { guarded: true } : {}), ...(plugin.defaultOff === true ? { defaultOff: true } : {}) };
     if (!safeRelative(plugin.root) || (plugin.host !== undefined && !safeRelative(plugin.host))) throw new Error(`${at}: root and host must be relative paths with "/" and no ".."`);
     const root = real(join(base, ...plugin.root.split("/")), "the folder");
     if (!inside(base, root)) throw new Error(`${at}: the folder ${root} is outside ${base}`);
-    if (plugin.host === undefined) return { id: plugin.id, kind, root, ...fromPackage(root, kind, at) };
+    if (plugin.host === undefined) return { id: plugin.id, kind, root, ...recovery, ...fromPackage(root, kind, at) };
     const host = real(join(root, ...plugin.host.split("/")), "the host file");
     if (!inside(root, host)) throw new Error(`${at}: the host file ${host} is outside ${root}`);
     const provides = Array.isArray(plugin.provides) ? plugin.provides.filter((item) => typeof item === "string" && item.trim() !== "") : [];
@@ -63,6 +64,7 @@ export function readBuiltins(dir) {
       id: plugin.id,
       kind,
       root,
+      ...recovery,
       host: pathToFileURL(host).href,
       clients: [],
       declared: null,

@@ -280,6 +280,7 @@ export async function startHost({
         config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin, enableWorkerPool: workerPoolEnabled },
       });
       includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
+      if (rpc && !isSubHost && catalog) void includeSubtree()?.followWith((report) => rpc.call("builtins.follow", report).catch(() => null));
       rereads = watch ? await watchConfig(ctx, id) : () => null;
       if (devLog && devTools && watch) devTools.watchDevBuilds(ctx, { dir, include: includeSubtree(), onReload: (roots) => devLog.reloaded(roots) });
     }
