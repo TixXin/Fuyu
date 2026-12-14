@@ -260,9 +260,9 @@ export function buildZhFixtures(now: number, clip: { width: number; height: numb
         receivedAt: now - 20_000,
         canDecide: true,
         sessionAllow: {
-          id: "demo-allow-edit-panel",
+          id: "rule:Edit(src/layout/**)",
           kind: "path",
-          summary: { "zh-CN": "本会话允许编辑 aurora-notes/src/layout/ 下的文件", en: "Allow editing files in aurora-notes/src/layout/ for this session" },
+          summary: { "zh-CN": "本会话里编辑 src/layout/**", en: "Editing src/layout/** in this session" },
           rule: "Edit(src/layout/**)",
         },
       },
