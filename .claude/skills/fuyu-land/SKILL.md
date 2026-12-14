@@ -5,7 +5,7 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 # 推 PR（推手）
 
-做完的标准：PR 合入、本地 `main` 跟上 `origin/main`、这一批任务的 issue 都关了、提交已全部合入的干活会话都归档了、`docs/architecture/workflow/land-log.md` 记了一行。**最容易漏的是记日志**：每推一次都记，挂了、白跑的也记，靠它才看得出推 PR 卡在哪。
+做完的标准：PR 合入、本地 `main` 跟上 `origin/main`、这一批任务的 issue 都关了、做完的干活会话都归档了、`docs/architecture/workflow/land-log.md` 记了一行。**最容易漏的是记日志**：每推一次都记，挂了、白跑的也记，靠它才看得出推 PR 卡在哪。
 
 规则本体在 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」和 `docs/architecture/workflow/verify.md`，这里只写顺序和坑。
 
@@ -13,13 +13,13 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 ## 平时是 `pnpm mq:autoland` 在推
 
-Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按下面的顺序自己推，推手会话不用盯着、也不用等别的会话报号（会话闲着醒不过来，等别人报号会一直卡住）。推手只在三种时候动手：
+Mac 上 launchd 每 10 分钟跑一次 `pnpm mq:autoland`，到了门槛就按下面的顺序自己推，推手会话不用盯着、也不用等别的会话报号（会话闲着醒不过来，等别人报号会一直卡住）。推手只在三种时候动手：
 
 - **被报警叫醒**（消息来自 `[autoland]`，`~/.fuyu-dispatch/land-alert.json` 存在）：读报警里的 `kind`、`failed`、`log`，按「挂了怎么查」处理；处理完**删掉 `land-alert.json`**，不删的话 autoland 一直跳过、谁都推不了（报警里那批已经进了 `origin/main` 的，autoland 会自己清掉）。**手动推完每一批，顺手 `ls ~/.fuyu-dispatch/land-alert.json`**：手动推不经过 autoland，报警留着它就一直停。
 - **受保护路径待审**（报警写「等推手审 diff」）：读 `git diff origin/main..<提交> -- <列出的路径>`，没问题就照下面的顺序手动 `mq:land`（它已经验过的话不用重验），再删报警文件。
 - **用户说「推」**：照下面的顺序手动推。
 
-`pnpm mq:autoland --dry-run` 看它这一轮会做什么；`--uninstall` / `--install` 卸载和重装定时任务。有开着的 `land/*/release-*` 发版 PR（或列不出 PR）时它这一轮什么都不做，发版期间不用卸；手动推也一样，发版 PR 开着时别推，推了会让它的预构建作废。
+`pnpm mq:autoland --dry-run` 看它这一轮会做什么；`--uninstall` / `--install` 卸载和重装定时任务。Mac 上先看 `~/Library/LaunchAgents/com.tixxin.fuyu.autoland.plist` 还在不在：文件丢了任务仍在内存里跑，重启电脑后就停，重装一次即可。有开着的 `land/*/release-*` 发版 PR（或列不出 PR）时它这一轮什么都不做，发版期间不用卸；手动推也一样，发版 PR 开着时别推，推了会让它的预构建作废。
 
 ## 顺序
 
@@ -29,7 +29,8 @@ Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按�
 4. `mq:verify` 要 15–40 分钟：放后台跑并把输出写进文件，前台用 `until grep -q "EXIT " <日志>; do sleep 20; done` 等，Bash 单次上限是 10 分钟，到点再接着等，不结束回合（每结束一个回合都会叫醒派活的会话）。
 5. 挂了按下一节查；修好后只重跑挂项（`--only <项,项>`，**逗号分隔**，写成空格会被当成第二个提交号而报错）。挂点修不了、PR 卡超过半小时，`--upto` 到挂点之前先合（land.md「先合入前面的提交」）。
 6. `pnpm mq:land --yes [--unverified] --upto <提交> --body <scratchpad 里的正文文件>`，再在前台 `pnpm mq:wait`。正文写法见 land.md「PR 的标题和正文」；推手自己补的提交和跳过的检查写进「注意」。
-7. 合入后：核对每个任务的 issue，作者写过完成回复的直接 `gh issue close`，没写的补一条再关；`mq:wait` 打的 `[labels]` 行就是这一批涉及的 issue。再用 `list_sessions` 找这一批提交的作者会话，它的提交都已在 `origin/main` 上（`git branch -r --contains <提交>`）就 `archive_session` 归档，不用问（用户定）；置顶的和还有没推提交的不归档。
+7. 合入后：核对每个任务的 issue，作者写过完成回复的直接 `gh issue close`，没写的补一条再关；`mq:wait` 打的 `[labels]` 行就是这一批涉及的 issue。再用 `list_sessions` 找这一批提交的作者会话，做完的直接 `archive_session` 归档，不用问（用户定），条件见 `docs/architecture/workflow/sidebar-sessions-plan.md`「归档」。
+   这一批里升了版本号的官方插件，跑 `pnpm plugin:publish-official --dry-run` 看要不要上架，做法见 `fuyu-release` 第 9 步。
 8. 在 `docs/architecture/workflow/land-log.md` 表头下插一行（格式见那份文件），跟下一批一起提交。
 
 ## 挂了怎么查

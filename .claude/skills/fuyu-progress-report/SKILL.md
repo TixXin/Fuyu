@@ -28,8 +28,8 @@ description: ALWAYS invoke BEFORE reporting the progress of the Fuyu sessions an
    ```json
    [{ "sessionId": "local_…", "name": "d84-1", "title": "[D84.1] …", "isRunning": false, "startedBy": "local_…", "marker": "↩", "ask": "等你选快照策略" }]
    ```
-   - 层级靠 `startedBy`（脚本按它挂到组长和总控下）。组长多半是独立开的、没有 `startedBy`：按标题的领域给它写 `"parent": "<总控的完整标题>"`（「[任务] 动效规范和动效 skill」归「Fuyu-[总控] UI 外观」）；判断不了就不写，它会落到「其他」泳道，不硬猜。
-   - 类型按标题前缀自动认：`Fuyu-[总控]`、`Fuyu-[长期任务]` 是总控，`[任务]` 是组长，`[编号]` 是任务会话。名字不按这个规矩的才写 `"kind"`（`controller` / `lead` / `task`）。
+   - 层级靠 `startedBy`：置顶入口开的会话多半已移到顶层、没有 `startedBy`，会落到「其他」泳道，不硬猜；知道是哪个统筹会话派的才写 `"parent": "<它的完整标题>"`。
+   - 类型按标题前缀自动认：`[总管]`、`[推手]`、`[问答]` 是置顶入口，`[任务]` 是统筹会话，编号开头的是任务会话，其余算普通会话。名字不按这个规矩的才写 `"kind"`（`controller` / `lead` / `task`）。
 5. **生成并打开**：
    ```bash
    node scripts/progress/report-html.mjs --progress node_modules/.cache/fuyu-progress/data/progress.json --sessions node_modules/.cache/fuyu-progress/data/sessions.json --prs node_modules/.cache/fuyu-progress/data/prs.json --issues node_modules/.cache/fuyu-progress/data/issues.json

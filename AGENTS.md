@@ -5,7 +5,7 @@
 - 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）、`src/mobile/`（手机 App）、`src/video/`（宣传视频）、`src/bot/`（QQ 机器人插件）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/check/app-dirs.mjs`）。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
-- **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src/desktop/tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
+- **插件平台第 3 版（万物皆插件）**已完成并默认开启；改插件平台前先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src/desktop/tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
 
 ## 通用开发约定
 
@@ -22,11 +22,11 @@
 
 所有管理员和协作者的会话都在**主工作区、本地 `main`** 上工作，攒成一批再经 PR 合入（细则与排障按 [docs/architecture/workflow.md](docs/architecture/workflow.md) 的索引读对应那一份）。其他协作者（如 ShengLin1001）和外部贡献者在自己分支或 fork 上开发提 PR，不改写别人已推分支。
 
-- **不开 worktree、不切分支、不跑破坏性命令**：主工作区和用户的 `pnpm tauri dev` 及其他会话共用，禁用 `git stash`、`git reset --hard`、`git checkout -- <文件>`（除非用户明确要求）。例外仅两个 detached worktree：`../Fuyu-release`（发版，见 `fuyu-release` skill）和 `../Fuyu-verify`（推前验证）。
+- **不开 worktree、不切分支、不跑破坏性命令**：主工作区和用户的 `pnpm tauri dev` 及其他会话共用，禁用 `git stash`、`git reset --hard`、`git checkout -- <文件>`（除非用户明确要求）。例外仅两个 detached worktree：`../Fuyu-release`（发版，见 `fuyu-release` skill）和 `../Fuyu-verify`（推前验证）。会让开发版编不过或起不来的大改（搬模块、换依赖、几路同时改 Rust）在独立克隆里做，验过再用 `pnpm mq:bring` 搬回本地 `main`，做法见 `docs/architecture/workflow/shared-workspace.md`「在独立克隆里做大改」；克隆不算 worktree。
 - **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
-- **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
-- **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
-- **只有推手推 PR**（用户定）：干活的会话提交并跑完 `pnpm test:changed` 就算完成，汇报提交号后停下，不跑 `mq:verify`、不 `mq:land`、不等合入，也不关 issue；每台机器只有一个推手（总管指定，没指定时总管自己推）整批推，合入后由推手核实并关 issue，细则见 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」。几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排队等同一把验证锁。用户明确说先不推的除外。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
+- **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），正文写清行为、契约和默认值的变化，需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
+- **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；主工作区禁止 `git rebase`（独立克隆里可以对自己没搬回的提交用）；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
+- **只有推手推 PR**（用户定）：干活的会话提交并跑完 `pnpm test:changed` 就算完成，汇报提交号后停下，不跑 `mq:verify`、不 `mq:land`、不等合入，也不关 issue；每台机器只有一个推手（总管指定，没指定时总管自己推）整批推（平时由定时任务 `pnpm mq:autoland` 自动推，推手处理报警和受保护路径），合入后由推手核实并关 issue，细则见 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」。几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排队等同一把验证锁。用户明确说先不推的除外。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
 - **Rust 构建与重任务**：代理用共用 `src/desktop/tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。测试一律转远程：别的会话在用远程不是本机跑的理由（那边自己排队），不加 `FUYU_HEAVY_REMOTE=off` / `FUYU_HEAVY_LOCAL_TESTS=1`，远程连不上就告诉用户（用户定）。
 
 ## 验证
@@ -71,7 +71,7 @@
 
 - `localStorage` key（`fuyu-*`，清单见 [docs/architecture/contracts.md](docs/architecture/contracts.md)）及数据格式
 - Tauri 命令名、参数名与事件名
-- 窗口 label（`main`、`translation`、`clipboard`、`clipboard-preview`、`settings`、`onboarding`、`tray-menu`、`drag-grid`、`taskbar-lyrics`、`side-left`、`side-right` 及 `screenshot-<n>`、`pin-<n>`、`plugin-window-<n>`、`plugin-try-<n>` 前缀）与 `?window=` 值
+- 窗口 label 与 `?window=` 值（清单见 `contracts.md`，搜「窗口 label：」）
 - 应用标识 `com.tixxin.fuyu`、开机自启注册表值 `Fuyu`、凭据管理器条目、数据目录文件名（如 `agent-status.json`）
 - 更新端点与 `latest.json` 格式
 - 旧名（FocuSD / fly-island）兼容代码（清单与删除时间见 `contracts.md`「改名兼容（D17）」，到期前不删；新代码和文档只用新名）
@@ -99,7 +99,7 @@
 
 ## 项目概览
 
-浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。九个固定窗口加左右侧边翼、截图、贴图、插件独立窗口和插件试用窗口由 `?window=` 分发，详见 `docs/architecture/overview.md`。
+浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。岛、设置、剪贴板、侧边翼、桌面组件、截图、插件窗口等都由 `?window=` 分发；灵动岛可以在设置里关掉，后台在 `fuyu-kernel` 里照常运行。详见 `docs/architecture/overview.md`。
 
 ## 目录总览
 
@@ -116,13 +116,13 @@ scripts/        # 顶层不放文件：检查（check/）、构建（build/）�
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 
-细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/`、`src/desktop/tauri/crates/fuyu-kernel/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
+细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/`、`src/desktop/tauri/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
 
 ## 文档
 
 - 中文文档用 UTF-8；根 `README.md` 为简体中文，外语版在 `docs/readme/README.<语言>.md`（改 README 先改中英，相对路径按 `docs/readme/` 写）。
 - 文档按 [docs/README.md](docs/README.md) 归位：设计放 `docs/design/`，功能放 `docs/features/`，架构放 `overview.md` / `data-storage.md` / `contracts.md`；功能平台状态变更须在**同一提交**更新 [docs/architecture/platforms.md](docs/architecture/platforms.md)。
-- **调研与交付物进 `docs/`**：联网调研、竞品对比写 `docs/research/<主题>.md`（规则见 `docs/research/README.md`）；排查、方案、预览页按 `docs/README.md` 用英文小写短横线放进对应目录，同主题更新原文件。本仓库不用 `ai-guide/`。
+- **调研与交付物进 `docs/`**：联网调研、竞品对比写 `docs/research/<领域>/<主题>.md`（领域和规则见 `docs/research/README.md`）；排查、方案、预览页按 `docs/README.md` 用英文小写短横线放进对应目录，同主题更新原文件。本仓库不用 `ai-guide/`。
 - **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show`，看整体进度用 `pnpm progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
 - **会话间消息**（ListAgents / SendMessage）：仅用于告知与协商接口，长命令放后台以便及时读消息，等其他会话用 `notify_when_idle`。
 - **开子会话**（`start_session`，用户定，全貌见 `docs/architecture/workflow/sidebar-sessions-plan.md`）：先 `list_sessions` 看有没有会话已在做同一件事，有就转给它；`title` 直接写「编号 中文主题」或「[分类] 中文主题」（分类只用 `scripts/gate/sessionStart.mjs` 里那一组，hook 会拦），侧栏显示的就是它，自动命名不会改掉；本会话在侧栏置顶时（`get_session self` 的 `pinned`，如总管、推手），开完马上 `detach_session` 移到顶层，免得它每个回合都叫醒你、挤在置顶区；没置顶的会话开的照常挂成子会话。要两个以上会话的大事，开一个 `[任务] <主题>` 统筹会话，先出计划等用户点头，它开的会话挂在它下面。简报里写明：做完只给派它的会话发一条消息（提交号、要用户看的东西）。

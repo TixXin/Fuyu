@@ -13,14 +13,14 @@ function subline(m, s, lane) {
   if (dirty) return dirty;
   if (s.kind === "lead") {
     const group = lane.groups.find((g) => g.lead === s);
-    return `组长 · 派出 ${group ? group.tasks.length : 0} 个任务会话`;
+    return `统筹 · 派出 ${group ? group.tasks.length : 0} 个任务会话`;
   }
-  return s.kind === "controller" ? "总控" : s.name;
+  return s.kind === "controller" ? "入口" : s.name;
 }
 
 function gate(s, lane) {
-  if (s.kind === "lead") return "组长";
-  if (s.kind === "controller") return "总控";
+  if (s.kind === "lead") return "统筹";
+  if (s.kind === "controller") return "入口";
   const group = lane.groups.find((g) => g.tasks.includes(s));
   return group?.lead?.short ?? "直接派出";
 }
@@ -71,7 +71,7 @@ export function renderTower(m) {
 <div class="b-metric"><div class="code">DIRTY</div><div class="n">${m.dirtyTotal}</div><div class="l">没提交的文件</div></div>
 </section>
 <div class="b-foot"><span>UNPUSHED ${m.unpushed.length}</span><span>AHEAD ${m.ahead}</span><span>BEHIND ${m.behind}</span><span>OPEN PR ${m.openPrs.length}</span><span>DONE, NOT MERGED ${m.awaitingMerge}</span><span>ISSUES CLOSED TODAY ${esc(m.closedN)}</span></div>
-<section class="b-sec"><h2>航班 <small>按总控分泳道，组长和任务会话按状态排</small></h2>${lanes(m)}${m.calm.length ? `<div class="b-foot">安静：${esc(m.calm.join(" / "))}</div>` : ""}</section>
+<section class="b-sec"><h2>航班 <small>按置顶入口分泳道，统筹和任务会话按状态排</small></h2>${lanes(m)}${m.calm.length ? `<div class="b-foot">安静：${esc(m.calm.join(" / "))}</div>` : ""}</section>
 <section class="b-sec"><h2>跑道 <small>今天每一次合入</small></h2>${runway(m)}${log ? `<ol class="b-log">${log}</ol>` : ""}</section>
 <section class="b-sec"><h2>停机坪</h2>${apron(m)}</section>
 </div>`;

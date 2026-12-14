@@ -9,9 +9,9 @@ export function esc(value) {
 }
 
 export function inferKind(title) {
-  if (/^(?:Fuyu-)?\[(?:总控|长期任务)\]/.test(title)) return "controller";
+  if (/^\[(?:总管|推手|问答)\]/.test(title)) return "controller";
   if (/^\[任务\]/.test(title)) return "lead";
-  if (/^\[[A-Z]\d+(?:\.\d+)*\]/.test(title)) return "task";
+  if (/^\[?[A-Z]\d+(?:\.\d+)*\]?\s/.test(title)) return "task";
   return "other";
 }
 
@@ -22,9 +22,9 @@ export function deriveStatus(session) {
 }
 
 function parseTitle(title) {
-  const task = title.match(/^\[([A-Z]\d+(?:\.\d+)*)\]\s*(.*)$/);
+  const task = title.match(/^\[?([A-Z]\d+(?:\.\d+)*)\]?\s+(.*)$/);
   if (task) return { id: task[1], short: task[2] || title };
-  const group = title.match(/^(?:Fuyu-)?\[(?:任务|总控|长期任务)\]\s*(.*)$/);
+  const group = title.match(/^\[(?:任务|总管|推手|问答)\]\s*(.*)$/);
   return { id: null, short: group?.[1] || title };
 }
 

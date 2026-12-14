@@ -46,7 +46,7 @@ land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行�
 2. 把 `HEAD`（或 `--upto` 指定的提交）用 `--force-with-lease=refs/heads/<分支>:<期望旧提交>` 推到本机固定分支 `land/<GitHub 用户名>/<机器名>-<分支名>`（在 `main` 上就是 `…-main`，F84）；推送前先校验分支名必须是 `land/` 前缀且属于本账号本机，绝不强推 `main` 或他机分支。pre-push 钩子跑 `scripts/mq/land-check.mjs --light`：Claude 署名行、已完成任务的提交记录、只改文档或版本号时的轻量检查。工作区里没提交的文件不会被推上去，land 会提一句有几个。
 3. 没有开着的 PR 就开一个，有就沿用并按本次 `--title` / `--body` 更新标题和正文（上一批还没合入时，新提交或 `--upto` 推到同一个分支和同一个 PR，触发 `ci.yml` 的 `concurrency` 自动取消该 PR 上排队/运行中的旧 CI，不再堆积被取代的 Mac runner 运行）；推完后重新确认开启自动合并（`--merge`，提交号不变），避免强推导致自动合并被 GitHub 关掉。
 4. 看别的开着的 land PR（F59）：分支是本机的（历史遗留的 `-upto-`、别名主机或 `-only-` 分支；按整名比，不按前缀）、而且旧 PR 的提交都已经在新 head 里（旧 head 是新 head 的祖先，或者多出来的只有合并提交：`origin/main` 前进过时 land 推的是在仓库内部现做的合并，它不会进本地 `main`）的，`gh pr close --delete-branch` 关掉，新 PR 正文末尾写「取代 #N」。旧 PR 有新 PR 没有的提交、别的机器的、别的账号的都不动，只打印一行。
-5. `--wait` 时在前台等合入，否则提示后台跑 `pnpm mq:wait`。
+5. `--wait` 时在前台等合入，否则提示接着在前台跑 `pnpm mq:wait`。
 
 合入用 merge commit，所以合完以后本地 `main` 一般能直接快进；land 之后又有了新提交时，`mq:wait` / `pnpm mq:sync` 在仓库内部把 `origin/main` 合进来（不改写本地提交，也不跑 `git merge`）。快进只在快进会改到的文件（rename 的两边都算）都没有没提交的改动时才用 `git merge --ff-only`，否则也走下面的做法。动索引前先等别的进程放开 `index.lock`（最多约 30 秒，等不到就什么都不动、停下）。
 

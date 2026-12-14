@@ -29,9 +29,9 @@ function data(overrides = {}) {
       forUser: [{ id: "G1.32", title: "Mac 截图实测" }],
     },
     sessions: [
-      { sessionId: "ctl", title: "Fuyu-[总控] 流程与文档", isRunning: false },
+      { sessionId: "ctl", title: "[总管] 流程与文档", isRunning: false },
       { sessionId: "lead", title: "[任务] 流程与文档零散", isRunning: false, startedBy: "ctl" },
-      { sessionId: "t1", title: "[D84.1] 时好时坏的固定等待改成轮询", isRunning: true, startedBy: "lead" },
+      { sessionId: "t1", title: "D84.1 时好时坏的固定等待改成轮询", isRunning: true, startedBy: "lead" },
       { sessionId: "t2", title: "[D82] 体检存量测试", isRunning: false, marker: "↩", ask: "等你选快照策略", startedBy: "lead" },
       { sessionId: "lost", title: "[F9] 没有父会话", isRunning: false, marker: "✓" },
     ],

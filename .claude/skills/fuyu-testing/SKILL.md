@@ -27,6 +27,7 @@ description: ALWAYS invoke BEFORE adding, changing or deleting a test in the Fuy
 ## 快照
 
 - `--update-snapshots` 只在界面本该变时用。重写前看差异，只该有自己改的那几处，多出来的是回归，去查，不重写；提交说明写明界面为什么本该变。
+- 快照里不能有跟机器走的值（CPU 核数、平台名、时区）：快照在一台机器上生成，CI 在另一台上比。组件显示 `navigator.*` 这类值时，在这一页的 `tests/regression/<页名>.tsx` 里渲染前用 `Object.defineProperty(navigator, "<属性>", { configurable: true, value: … })` 固定住。
 - 快照只存稳定的状态。「已复制」、高亮、定时消失的提示这类过一两秒自己变回去的，在这一页的 `tests/regression/<页名>.tsx` 里轮询到它回落再报通过，不存进快照；不加放行名单或跳过检查的参数，换了名字也一样，进了名单的页再也没人查。运行器打出 `snapshot settled late` 或 `DOM is still changing` 就是这一页有这个问题。
 
 ## 失败了先分诊
@@ -41,14 +42,14 @@ description: ALWAYS invoke BEFORE adding, changing or deleting a test in the Fuy
 ## 跨平台
 
 - 按换行匹配文件内容前先把 `\r\n` 换成 `\n`，或者匹配不带换行的片段：Windows CI 检出的是 CRLF。比较路径先 `realpath` 或比文件本身，不比字符串：Windows 可能给出 8.3 短路径。在临时仓库里提交的测试，其余坑见 `docs/architecture/workflow/tasks-and-machines.md`「两台机器」。
-- Mac 上通过不代表 Windows 上通过。测试碰到路径、换行、子进程、计时的，报验前后台跑 `pnpm mq:try --wait`（`docs/architecture/workflow/land.md`「提前看 CI」）。
+- Mac 上通过不代表 Windows 上通过。测试碰到路径、换行、子进程、计时的，在汇报里写明，由推手决定要不要先验再推。
 
 ## 确认真的跑到了
 
 命令成功而目标测试没跑，不是证据。
 
 - `pnpm test:regression <词>` 按页面名子串挑页：对一下输出里 `✓` / `✗` 后面的页名，是不是正好是你要的那几页。
-- `node --test --test-name-pattern <模式> <文件>`：名字一个都对不上时，输出只有文件名一行 `✔`、`pass 1`、退出码 0；对上了才会列出每个测试的名字。看名字，不看退出码。
+- `pnpm heavy -- node --test --test-name-pattern <模式> <文件>`（本机直接跑 `node --test` 会被钩子拦）：名字一个都对不上时，输出只有文件名一行 `✔`、`pass 1`、退出码 0；对上了才会列出每个测试的名字。看名字，不看退出码。
 - 修好一个失败的测试后，确认它走到了原来失败的那一步，不是在前面就提前结束了。
 
 ## 什么时候不用写
