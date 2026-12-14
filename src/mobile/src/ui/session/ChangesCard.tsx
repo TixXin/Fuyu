@@ -3,7 +3,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
-import { FONT_SCALE_TITLE } from "../fontScale.ts";
+import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
 import { useFocusTarget, useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
@@ -117,7 +117,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
           onPress={() => setOpen(true)}
           style={[styles.all, { backgroundColor: palette.fill }]}
         >
-          <Text style={[styles.allText, { color: palette.text }]}>{t("changesSeeAll")}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.allText, { color: palette.text }]}>{t("changesSeeAll")}</Text>
         </Pressable>
       </View>
       {open ? <ChangesSheet files={files} onClose={() => setOpen(false)} returnFocusRef={triggerRef} /> : null}

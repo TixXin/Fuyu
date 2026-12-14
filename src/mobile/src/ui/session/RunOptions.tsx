@@ -4,7 +4,7 @@ import type { TextKey } from "../../i18n/zh.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { confirmAction } from "../confirm.ts";
-import { FONT_SCALE_TITLE } from "../fontScale.ts";
+import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { MODAL_MAX_WIDTH } from "../layout.ts";
 import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
@@ -26,7 +26,7 @@ function Chips({ items, value, label, follow, onPick }: { items: string[]; value
             onPress={() => onPick(item)}
             style={[styles.chip, { backgroundColor: on ? palette.ink : palette.fill }]}
           >
-            <Text style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>{item === undefined ? follow : label(item)}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>{item === undefined ? follow : label(item)}</Text>
           </Pressable>
         );
       })}
@@ -60,30 +60,30 @@ export function RunSheet({ open, onClose, efforts, models, permissions, choice, 
           <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
             {t("sessionRunTitle")}
           </Text>
-          <Text style={[styles.hint, { color: palette.textMuted }]}>{t("sessionRunHint")}</Text>
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
+            <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.hint, { color: palette.textMuted }]}>{t("sessionRunHint")}</Text>
             {models.length > 0 ? (
               <View style={styles.section}>
-                <Text style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunModel")}</Text>
+                <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunModel")}</Text>
                 <Chips items={models} value={choice.model} label={(item) => item} follow={t("sessionRunFollow")} onPick={(model) => onChange({ ...choice, model })} />
               </View>
             ) : null}
             {efforts.length > 0 ? (
               <View style={styles.section}>
-                <Text style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunEffort")}</Text>
+                <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunEffort")}</Text>
                 <Chips items={efforts} value={choice.effort} label={(item) => effortLabel(t, item)} follow={t("sessionRunFollow")} onPick={(effort) => onChange({ ...choice, effort })} />
               </View>
             ) : null}
             {permissions.length > 0 ? (
               <View style={styles.section}>
-                <Text style={[styles.label, { color: palette.textMuted }]}>{t("permTitle")}</Text>
+                <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.label, { color: palette.textMuted }]}>{t("permTitle")}</Text>
                 <Chips items={permissions} value={choice.permission} label={(item) => t(PERMISSION_KEYS[item] ?? "permDefault")} follow={t("sessionRunFollow")} onPick={pickPermission} />
-                <Text style={[styles.foot, { color: palette.subtle }]}>{t("permNoBypass")}</Text>
+                <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.foot, { color: palette.subtle }]}>{t("permNoBypass")}</Text>
               </View>
             ) : null}
           </ScrollView>
           <Pressable accessibilityRole="button" onPress={onClose} style={[styles.done, { backgroundColor: palette.ink }]}>
-            <Text style={[styles.doneText, { color: palette.onInk }]}>{t("sessionRunDone")}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.doneText, { color: palette.onInk }]}>{t("sessionRunDone")}</Text>
           </Pressable>
         </View>
       </View>
