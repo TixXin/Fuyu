@@ -41,13 +41,15 @@ export function expectedIds(builtinsJson) {
   return [...JSON.parse(builtinsJson).plugins.map((plugin) => plugin.id), PROBE_ID];
 }
 
+const READY_STATES = new Set(["running", "dormant"]);
+
 export function verdict(expected, plugins) {
   const states = new Map(plugins.map((plugin) => [plugin.id, plugin]));
   const problems = [];
   for (const id of expected) {
     const plugin = states.get(id);
     if (!plugin) problems.push(`${id}: not loaded`);
-    else if (plugin.state !== "running") problems.push(`${id}: ${plugin.state}${plugin.error ? ` (${String(plugin.error).split("\n")[0]})` : ""}`);
+    else if (!READY_STATES.has(plugin.state)) problems.push(`${id}: ${plugin.state}${plugin.error ? ` (${String(plugin.error).split("\n")[0]})` : ""}`);
   }
   return problems;
 }
@@ -122,7 +124,7 @@ async function main() {
     timeoutMs: values.timeout ? Number(values.timeout) : undefined,
   });
   console.log(`Node ${result.node}, protocol ${result.protocol}, ready in ${result.readyMs} ms`);
-  console.log(`${result.expected.length - result.problems.length}/${result.expected.length} plugins running`);
+  console.log(`${result.expected.length - result.problems.length}/${result.expected.length} plugins running or asleep until needed`);
   for (const problem of result.problems) console.log(`  ${problem}`);
   if (result.problems.length) process.exitCode = 1;
 }

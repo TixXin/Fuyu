@@ -13,14 +13,13 @@
 
 1. 进苹果后台看有没有待同意的协议，再建推送密钥（第 2 步，约 5 分钟）。
 2. 打开 iPhone 上的浮屿，看原来配对的电脑还在不在，告诉做手机 App 的会话。你同意后它来装新版，装的时候手机要解锁。
-3. 点头部署隐私政策页（第 4 步）。
 
 | 步骤 | 状态 | 要你做什么 |
 |---|---|---|
 | 1. 苹果开发者账号与 App ID | **已完成** | 不用做 |
 | 2. 苹果推送密钥 `.p8` | **下一步**：约定目录、证书文件夹、「下载」和桌面里都没找到，只有 Mac 公证用的那把 | 照第 2 步做 |
 | 3. Firebase 安卓推送 | 可选，没做 | 先跳过 |
-| 4. 隐私政策页 | 页面写好了，**没部署**（线上打开是 404） | 点头后安排部署 |
+| 4. 隐私政策页 | **已完成**：中英文都已上线；`fuyu.ing` 经常打不开的问题 12-13 晚修好，修后连开 85 次全通 | 不用做，送审前再打开确认一次 |
 | 真 iPhone 验收 | 没做；锁屏推送那部分要等第 2 步 | 见上面第 2 条 |
 | 5–7. App Store Connect、隐私问卷、TestFlight | 没有开始的记录 | 等真机验收过了再做 |
 | 8. 安卓正式签名库 | 没有建过的记录 | 要发安卓正式包时再做 |
@@ -104,8 +103,9 @@
 ## 第 4 步：部署隐私政策页并确认中继节点状态
 
 1. **部署官网隐私政策页**：
-   - 在本地或部署机运行 `pnpm heavy -- pnpm --dir src/website build`，将 `src/website/dist/` 部署到 `fuyu.ing`。
-   - 用手机和电脑浏览器打开 `https://fuyu.ing/privacy`、`https://fuyu.ing/privacy?lang=en`、`https://fuyu.ing/privacy?lang=zh`，确认均返回 **HTTP 200**、样式与语言切换正常（苹果审核必查，打不开会直接拒审）。
+   - 已在 2026-12-13 晚上线：英文 `/privacy/`，中文 `/zh/privacy/`，`/privacy` 会按浏览器语言转过去。
+   - **不要把本仓库的 `src/website/dist/` 部署到线上**：那是改版试验，不是线上官网，传上去会把整个官网（下载、更新、插件市场、社区）换掉。线上官网在旁边的 `fuyu-desktop` 仓库，改隐私政策就改那里的 `classic/src/data/privacyZh.ts`、`privacyEn.ts`，提交后运行 `GITHUB_TOKEN=$(gh auth token) pnpm site:deploy`；出问题用 `pnpm site:deploy --rollback` 退回。
+   - **送审前必须稳定打得开**（苹果审核必查，打不开会拒审）：`fuyu.ing` 由 Cloudflare 上的 Worker `fuyu-proxy` 转到 `fuyu.tix.xin`，从 12-12 起这一段经常连不上（522）。12-13 晚换了新代码：读网页会自动重试，不行就用上次的副本，再不行跳到 `fuyu.tix.xin`。代码和退回办法在 `fuyu-desktop` 仓库的 `.claude/skills/deploy/SKILL.md`「fuyu.ing」。又变差时，隐私链接可以改用 `https://fuyu.tix.xin/privacy`，是同一个网站。
 2. **若启用官方托管中继 / 推送网关**：按 [hosted-relay-checklist.md](hosted-relay-checklist.md) 完成服务器部署与健康检查；若首版暂不对外开放官方中继，保留 `OFFICIAL_RELAY_URL` 为空即可。
 
 ---
