@@ -237,12 +237,12 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 先用 `--no-mac` 发了 Windows 之后，把 Mac 包补进**同一个版本**，不另发版本号。还没有现成命令（`pnpm release` 见到同名 Release 就拒绝），照 0.3.18-beta.1 那次的步骤手动做，在持有 updater 私钥的 Mac 上：
 
 1. **编**：`gh workflow run release-macos.yml --repo TixXin/fuyu --ref main -f revision=<这一版的完整提交号> -f version=<版本号>`。提交号必须是 Windows 包用的那一个，不能换新的。公证要跑两次，整个任务可能超过一小时。
-2. **下载、签名、核对**：`gh run download` 取产物（名字由 `scripts/release/mac-build.mjs` 的 `macArtifact(<版本号>)` 给出），用 `release-signing.mjs` 的 `loadSigningEnvironment` 加 `ci-build.mjs` 的 `signUpdate` 给 `Fuyu_<版本>_aarch64.app.tar.gz` 签出 `.sig`。再跑 `xcrun stapler validate <dmg>` 和 `spctl -a -vv -t open --context context:primary-signature <dmg>`，两个都过才往下。
+2. **下载、签名、核对**：`gh run download` 取产物（名字由 `scripts/release/mac-build.mjs` 的 `macArtifact(<版本号>)` 给出），用 `release-signing.mjs` 的 `loadSigningEnvironment` 加 `ci-build.mjs` 的 `signUpdate` 给 `Fuyu_<版本>_aarch64.app.tar.gz` 签出 `.sig`（`mac-build.mjs` 的 `finishMacBuild` 传 `runId` 可以把下载和签名一次做完，命令行没有这个子命令，要写几行脚本调）。再跑 `xcrun stapler validate <dmg>` 和 `spctl -a -vv -t open --context context:primary-signature <dmg>`，两个都过才往下。
 3. **改清单**：下载这个 Release 现在的 `latest.json` 和 `SHA256SUMS.txt`，先各留一份原样。`latest.json` 的 `platforms` 加 `darwin-aarch64` 和 `darwin-aarch64-app`（内容相同：`.sig` 的文字和 `.app.tar.gz` 的下载地址），`notes` 换成带 Mac 下载链接的说明；`SHA256SUMS.txt` 加 dmg 一行。别的条目不动。
 4. **上传**：先传 dmg、`.app.tar.gz`、`.sig`，再用 `--clobber` 覆盖 `latest.json` 和 `SHA256SUMS.txt`，`gh release edit <tag> --notes-file <说明>` 换说明。顺序不能反：清单先指过去而文件还没到，用户会下载失败。已经发出去的 Windows 文件一个都不换。
 5. **通道**：测试版把同一份 `latest.json` 传到 `beta-channel`（`gh release upload beta-channel latest.json --clobber`）；正式版的稳定通道读的就是这个 Release，不用另传。
 6. **官网**：`pnpm releases:import <tag>` 遇到已有的版本会报错，不能用。官网现在要在 `fuyu-desktop` 的接口容器里给已有版本追加文件（先 `server.ts backup` 备份数据库，再用 `releases.ts` 的 `updateRelease` 带上原有文件和新增的 dmg、更新包、签名）。这一步会直接改线上数据，正式命令做出来之前由推手做，做之前告诉用户。
-7. **核对**：读回两个 GitHub 通道和官网 `https://fuyu.tix.xin/api/update/{beta,stable}/latest.json`，该有的通道都有 `darwin-aarch64`、签名和 `.sig` 一致、下载地址能打开；另一个通道的版本没变。
+7. **核对**：发布页上 dmg 和 `.app.tar.gz` 的 SHA-256 和第 2 步验过的文件一致；读回两个 GitHub 通道和官网 `https://fuyu.tix.xin/api/update/{beta,stable}/latest.json`，该有的通道都有 `darwin-aarch64`、签名和 `.sig` 一致、下载地址能打开；另一个通道的版本没变。
 8. 把仓库里的 `docs/releases/v<版本号>.md` 改回带 Mac 链接的内容并提交，免得和线上不一致。
 
 ### 在本机编 Mac 版
