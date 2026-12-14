@@ -80,8 +80,8 @@ export function draftNotes(version, base, commits, merged = null, since = base) 
   const number = betaNumber(version);
   const zhWhich = number && number <= 10 ? `第${ZH_ORDINALS[number - 1]}个测试版` : "测试版";
   const enWhich = number && number <= 10 ? `the ${EN_ORDINALS[number - 1]} beta` : "a beta";
-  const zhInstall = `已经装了浮屿的，在 设置 → 关于 里更新就行；手动安装时 Windows 直接覆盖安装，Mac 把新的 Fuyu 拖进「应用程序」替换旧的。待办、笔记、设置和已连接的邮箱都会保留。Mac 版第一次打开要在「系统设置 → 隐私与安全性」里点「仍要打开」，步骤见[在 Mac 上安装浮屿](${MAC_GUIDE})。`;
-  const enInstall = `If Fuyu is installed, update it from Settings → About. To install by hand, run the Windows installer over your current version, or drag the new Fuyu into Applications on a Mac to replace the old one. Todos, notes, settings and connected mailboxes are kept. The first time you open the Mac app, click "Open Anyway" in System Settings → Privacy & Security ([steps, in Chinese](${MAC_GUIDE})).`;
+  const zhInstall = `已经装了浮屿的，在 设置 → 关于 里更新就行；手动安装时 Windows 直接覆盖安装，Mac 把新的 Fuyu 拖进「应用程序」替换旧的。待办、笔记、设置和已连接的邮箱都会保留。Mac 版已通过苹果公证，第一次打开时系统问「确定要打开吗」，点「打开」即可；从 0.3.17 或更早的版本更新上来，要在系统设置里重新勾一次「辅助功能」「屏幕录制」和「自动化」，步骤见[在 Mac 上安装浮屿](${MAC_GUIDE})。`;
+  const enInstall = `If Fuyu is installed, update it from Settings → About. To install by hand, run the Windows installer over your current version, or drag the new Fuyu into Applications on a Mac to replace the old one. Todos, notes, settings and connected mailboxes are kept. The Mac app is notarized by Apple: the first time, macOS asks whether to open it, click Open. Updating from 0.3.17 or earlier, turn Accessibility, Screen Recording and Automation on again in System Settings ([steps, in Chinese](${MAC_GUIDE})).`;
   const zhAbout = beta
     ? `这是 ${core} 的${zhWhich}，只推送给在 设置 → 关于 → 版本 里选择了「测试版」通道的用户，以及到 Release 页面手动下载安装的用户；稳定版用户不会收到。选测试版的用户正式版本发布时也照常收到；切回稳定版不会降级。${zhInstall}`
     : `${version} 正式版${base ? `，包含 ${base} 以来的全部改动` : ""}。${zhInstall}也可从 [Microsoft Store](${MS_STORE}) 安装（微软签名、随商店自动更新、不弹 SmartScreen）；直接下载的安装包没有代码签名，Windows SmartScreen 提示"未知发布者"时，点「更多信息 → 仍要运行」。`;

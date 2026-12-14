@@ -13,7 +13,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="下載 macOS 版（Apple 晶片）" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/zh/#mac-install"><img src="../assets/readme/mac-guide-zh.svg" alt="Mac 安裝教學：第一次開啟需要手動允許，照著做大約 3 分鐘" width="94" height="22"></a>
+    <a href="https://fuyu.ing/zh/#mac-install"><img src="../assets/readme/mac-guide-zh.svg" alt="Mac 安裝教學：照著做大約 3 分鐘" width="94" height="22"></a>
   </p>
 
   <p>
@@ -158,7 +158,7 @@
 1. **下載安裝**：從 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下載安裝檔並安裝。
    - **Windows**：下載 `_x64-setup.exe`。安裝檔沒有程式碼簽章，SmartScreen 跳出提示時點「其他資訊 → 仍要執行」。
    - **Windows 可攜版**：不想安裝就下載 `_x64-portable.zip`，解壓縮到可寫入的位置（其他磁碟、隨身碟）後雙擊 `fuyu.exe`，資料存在旁邊的 `data` 資料夾。可攜版不會自動更新，說明請見[家目錄](../features/data-home.md)「便携模式」。
-   - **macOS**：在 [Releases 清單](https://github.com/TixXin/fuyu/releases)裡找最新一個附有 `_aarch64.dmg` 的版本下載（最新正式版裡沒有的話，就在它上方的測試版裡），把 Fuyu 拖進「應用程式」。第一次開啟時要到「系統設定 → 隱私權與安全性」裡點「強制打開」，逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
+   - **macOS**：在 [Releases 清單](https://github.com/TixXin/fuyu/releases)裡找最新一個附有 `_aarch64.dmg` 的版本下載（最新正式版裡沒有的話，就在它上方的測試版裡），把 Fuyu 拖進「應用程式」。第一次開啟時點「打開」即可；0.3.17 和更早的版本沒有 Apple 公證，要到「系統設定 → 隱私權與安全性」裡點「強制打開」。逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
 2. **展開小島**：把滑鼠移到螢幕頂端的島上就會展開，點齒輪或系統匣圖示（Mac 上是選單列圖示）開啟設定。在 Mac 上，新手導覽會帶你開啟需要用到的系統權限。
 3. **功能文件**：信箱、翻譯、AI Agent、同步等功能的設定請見各自的說明：[信箱](../features/mail.md)、[AI Agent](../features/agent-status-hooks.md)、[剪貼簿](../features/clipboard.md)、[音樂與歌詞](../features/music-and-lyrics.md)、[截圖與錄影](../features/screenshot.md)、[跨裝置同步](../features/sync.md)、[系統提示](../features/system-alerts.md)、[語音輸入](../features/voice-input.md)、[手機推播](../features/cc-connect.md)。
 

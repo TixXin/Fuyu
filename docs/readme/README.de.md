@@ -13,7 +13,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="Für macOS herunterladen (Apple Silicon)" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Installationsanleitung für den Mac: Beim ersten Start musst du die App von Hand erlauben, Schritt für Schritt etwa 3 Minuten" width="114" height="22"></a>
+    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Installationsanleitung für den Mac: Schritt für Schritt etwa 3 Minuten" width="114" height="22"></a>
   </p>
 
   <p>
@@ -159,7 +159,7 @@ Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/performance
 1. **Herunterladen und installieren**: Lade den Installer unter [Releases](https://github.com/TixXin/fuyu/releases/latest) herunter.
    - **Windows**: Lade die `_x64-setup.exe` herunter. Die Installer sind nicht codesigniert; wenn SmartScreen eine Warnung zeigt, wähle „Weitere Informationen → Trotzdem ausführen“.
    - **Windows, portabel**: Lieber nicht installieren? Lade die `_x64-portable.zip` herunter, entpacke sie an einen beschreibbaren Ort (ein anderes Laufwerk, einen USB-Stick) und starte `fuyu.exe` per Doppelklick; die Daten liegen im Ordner `data` daneben. Die portable Version aktualisiert sich nicht selbst; siehe den Abschnitt „便携模式“ (portabler Modus) in [data-home.md](../features/data-home.md) (auf Chinesisch).
-   - **macOS**: Lade in der [Release-Liste](https://github.com/TixXin/fuyu/releases) die `_aarch64.dmg` der neuesten Version herunter, die eine hat (fehlt sie bei der letzten stabilen Version, findest du sie bei der Testversion darüber), und zieh Fuyu in den Ordner Programme. Öffne beim ersten Mal Systemeinstellungen → Datenschutz & Sicherheit und klick auf „Dennoch öffnen“; die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: Lade in der [Release-Liste](https://github.com/TixXin/fuyu/releases) die `_aarch64.dmg` der neuesten Version herunter, die eine hat (fehlt sie bei der letzten stabilen Version, findest du sie bei der Testversion darüber), und zieh Fuyu in den Ordner Programme. Beim ersten Start genügt ein Klick auf „Öffnen“. Version 0.3.17 und ältere sind nicht von Apple notarisiert: Öffne dafür Systemeinstellungen → Datenschutz & Sicherheit und klick auf „Dennoch öffnen“; die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
 2. **Insel aufklappen**: Fahr mit dem Mauszeiger über die Insel oben am Bildschirm, um sie aufzuklappen; das Zahnrad oder das Symbol im Infobereich der Taskleiste (auf dem Mac das Symbol in der Menüleiste) öffnet die Einstellungen. Auf dem Mac führt dich die Einführung durch die nötigen Systemberechtigungen.
 3. **Funktionsdokumentation**: Wie du E-Mail, Übersetzung, KI-Agenten, Synchronisierung und mehr einrichtest, steht in den jeweiligen Anleitungen: [E-Mail](../features/mail.md), [KI-Agenten](../features/agent-status-hooks.md), [Zwischenablage](../features/clipboard.md), [Musik und Liedtexte](../features/music-and-lyrics.md), [Screenshots und Bildschirmaufnahmen](../features/screenshot.md), [geräteübergreifende Synchronisierung](../features/sync.md), [Systemhinweise](../features/system-alerts.md), [Spracheingabe](../features/voice-input.md) und [Handy-Benachrichtigungen](../features/cc-connect.md) (auf Chinesisch).
 

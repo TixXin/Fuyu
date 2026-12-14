@@ -51,7 +51,20 @@ export function createCertificate(dir, identity = IDENTITY) {
   return { files, created: true };
 }
 
+export function uploadProblem(names) {
+  const notarization = names.filter((name) => name.startsWith("APPLE_API_"));
+  if (notarization.length === 0) return null;
+  return `${REPO} holds ${notarization.join(", ")}, so releases are signed with the Developer ID certificate; a self-signed one in the ${ENVIRONMENT} environment would win over it and the next Mac release would not be notarized`;
+}
+
+function secretNames(repo) {
+  const list = (scope) => JSON.parse(run("gh", ["secret", "list", "--repo", repo, ...scope, "--json", "name"])).map(({ name }) => name);
+  return [...list([]), ...list(["--env", ENVIRONMENT])];
+}
+
 export function uploadSecrets(files, repo = REPO) {
+  const problem = uploadProblem(secretNames(repo));
+  if (problem) throw new Error(problem);
   const password = readFileSync(files.password, "utf8").trim();
   const values = {
     MACOS_CERTIFICATE: readFileSync(files.p12).toString("base64"),
