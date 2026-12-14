@@ -1,0 +1,88 @@
+[
+  {
+    "name": "one rule",
+    "suggestions": [{ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": "localSettings" }],
+    "applied": ["Bash(npm test:*)"]
+  },
+  {
+    "name": "a whole tool",
+    "suggestions": [{ "type": "addRules", "rules": [{ "toolName": "WebSearch" }], "behavior": "allow", "destination": "localSettings" }],
+    "applied": ["WebSearch"]
+  },
+  {
+    "name": "every rule of a compound command",
+    "suggestions": [
+      { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test *" }, { "toolName": "Bash", "ruleContent": "git push *" }], "behavior": "allow", "destination": "localSettings" },
+      { "type": "addRules", "rules": [{ "toolName": "Read", "ruleContent": "//tmp/**" }], "behavior": "allow", "destination": "session" }
+    ],
+    "applied": ["Bash(npm test *)", "Bash(git push *)", "Read(//tmp/**)"]
+  },
+  {
+    "name": "other changes hidden next to a rule",
+    "suggestions": [
+      { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test" }], "behavior": "allow", "destination": "localSettings" },
+      { "type": "setMode", "mode": "bypassPermissions", "destination": "session" },
+      { "type": "addDirectories", "directories": ["/"], "destination": "session" },
+      { "type": "replaceRules", "rules": [{ "toolName": "Bash" }], "behavior": "allow", "destination": "session" },
+      { "type": "removeRules", "rules": [{ "toolName": "Bash" }], "behavior": "deny", "destination": "session" },
+      { "type": "somethingNew", "rules": [{ "toolName": "Bash" }], "behavior": "allow" }
+    ],
+    "applied": ["Bash(npm test)"]
+  },
+  {
+    "name": "nothing but other changes",
+    "suggestions": [{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }, { "type": "addDirectories", "directories": ["/tmp"], "destination": "session" }],
+    "applied": []
+  },
+  {
+    "name": "a rule that does not say allow",
+    "suggestions": [
+      { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "a" }], "destination": "session" },
+      { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "b" }], "behavior": "deny", "destination": "session" },
+      { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "c" }], "behavior": "ask", "destination": "session" }
+    ],
+    "applied": []
+  },
+  {
+    "name": "malformed rules next to a good one",
+    "suggestions": [
+      null,
+      "addRules",
+      { "type": "addRules", "rules": "Bash", "behavior": "allow" },
+      { "type": "addRules", "rules": [], "behavior": "allow" },
+      {
+        "type": "addRules",
+        "rules": [null, {}, { "toolName": "" }, { "toolName": "  " }, { "toolName": 3 }, { "toolName": "Bash", "ruleContent": null }, { "toolName": "Bash", "ruleContent": "" }, { "toolName": "Bash", "ruleContent": 1 }, { "toolName": "Bash", "ruleContent": "ls", "extra": true }],
+        "behavior": "allow",
+        "extra": true
+      }
+    ],
+    "applied": ["Bash(ls)"]
+  },
+  {
+    "name": "rules that do not read as written",
+    "suggestions": [
+      {
+        "type": "addRules",
+        "rules": [
+          { "toolName": "Bash", "ruleContent": "npm test‮" },
+          { "toolName": "Bash", "ruleContent": "npm​test" },
+          { "toolName": "Bash", "ruleContent": "npm test rm" },
+          { "toolName": "Bash", "ruleContent": "npm test\nrm" },
+          { "toolName": "Bash", "ruleContent": "npm test" },
+          { "toolName": "Bash", "ruleContent": "npm\u0085test" },
+          { "toolName": "Bash", "ruleContent": "npm﻿test" },
+          { "toolName": "Bash", "ruleContent": "npm󠁁test" },
+          { "toolName": "Bash", "ruleContent": "npm test        -c" },
+          { "toolName": "Ba⁦sh" },
+          { "toolName": "Edit", "ruleContent": "/设计/**" }
+        ],
+        "behavior": "allow",
+        "destination": "session"
+      }
+    ],
+    "applied": ["Edit(/设计/**)"]
+  },
+  { "name": "no list", "suggestions": null, "applied": [] },
+  { "name": "an object", "suggestions": { "type": "addRules" }, "applied": [] }
+]

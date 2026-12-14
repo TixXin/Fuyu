@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { alwaysAllowRule, approvalPreview } from "../../../src/desktop/ui/features/agent-status/approvals/preview.ts";
+import { alwaysAllowRules, approvalPreview } from "../../../src/desktop/ui/features/agent-status/approvals/preview.ts";
 
 test("a shell command shows the command and the agent's note", () => {
   assert.deepEqual(approvalPreview({ command: "npm test", description: "Run the tests" }), {
@@ -31,15 +32,11 @@ test("other input falls back to its JSON, cut short", () => {
   assert.equal(approvalPreview(null).text, "null");
 });
 
-test("always allow uses the first addRules suggestion", () => {
-  const suggestions = [
-    { type: "setMode", mode: "acceptEdits" },
-    { type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test:*" }], behavior: "allow", destination: "localSettings" },
-  ];
-  assert.equal(alwaysAllowRule(suggestions), "Bash(npm test:*)");
-  assert.equal(alwaysAllowRule([{ type: "addRules", rules: [{ toolName: "WebSearch" }] }]), "WebSearch");
-  assert.equal(alwaysAllowRule(undefined), null);
-  assert.equal(alwaysAllowRule([{ type: "setMode", mode: "plan" }]), null);
+test("always allow lists exactly the rules the desktop applies", () => {
+  const cases = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/always_allow_cases.json", import.meta.url), "utf8"));
+  assert.ok(cases.length >= 10);
+  for (const { name, suggestions, applied } of cases) assert.deepEqual(alwaysAllowRules(suggestions), applied, name);
+  assert.deepEqual(alwaysAllowRules(undefined), []);
 });
 
 async function withStorage(entries, body) {

@@ -11,7 +11,7 @@ import { approvalCommandLines, DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOpt
 import { APPROVAL_HOTKEYS, type AgentApprovalDecision } from "./api";
 import type { AgentApprovals } from "./useAgentApprovals";
 import { useApprovalCard } from "./useApprovalCard";
-import { alwaysAllowRule, approvalPreview } from "./preview";
+import { alwaysAllowRules, approvalPreview } from "./preview";
 import { ApprovalPreview } from "./ApprovalPreview";
 import "./AgentApprovalCard.css";
 
@@ -51,7 +51,7 @@ export function AgentApprovalCard({
   const via = request.submittedBy ? labels.submittedBy(request.submittedBy.displayName) : null;
   const prefix = [via, request.remoteHost, project && project !== title ? project : null].filter(Boolean).join(" · ") || null;
   const preview = approvalPreview(request.toolInput);
-  const rule = request.agent === "claudeCode" ? alwaysAllowRule(request.permissionSuggestions) : null;
+  const rules = request.agent === "claudeCode" ? alwaysAllowRules(request.permissionSuggestions) : [];
 
   const cursorDual = request.agent === "cursor";
   const focusAgent = () => {
@@ -70,7 +70,7 @@ export function AgentApprovalCard({
   };
   actRef.current = (action) => {
     if (action === "terminal") toTerminal();
-    else if (action !== "allowAlways" || rule) decideAndFocus(action);
+    else if (action !== "allowAlways" || rules.length > 0) decideAndFocus(action);
   };
   const keyOf = (action: AgentApprovalDecision) => (options.showKeys ? APPROVAL_HOTKEYS.find((hotkey) => hotkey.action === action)?.shortcut : undefined);
   const receiptAllowed = receipt ? receipt.decision === "allow" || receipt.decision === "allowSession" : false;
@@ -91,7 +91,7 @@ export function AgentApprovalCard({
     : [
       { id: "deny", label: labels.deny, icon: X, disabled: !armed, shortcut: keyOf("deny"), onClick: () => approvals.decide("deny") },
       { id: "terminal", ...handBackLabel(session?.host, labels), disabled: !armed, shortcut: keyOf("terminal"), onClick: toTerminal },
-      ...(rule ? [{ id: "always", label: labels.allowAlways, icon: CheckCheck, disabled: !armed, hint: labels.allowAlwaysHint(rule), onClick: () => approvals.decide("allowAlways") }] : []),
+      ...(rules.length > 0 ? [{ id: "always", label: labels.allowAlways(rules.length), icon: CheckCheck, disabled: !armed, hint: labels.allowAlwaysHint(rules), onClick: () => approvals.decide("allowAlways") }] : []),
       { id: "allow", label: labels.allow, icon: Check, disabled: !armed, primary: true, shortcut: keyOf("allow"), onClick: () => approvals.decide("allow") },
     ];
 

@@ -227,8 +227,8 @@ export type AgentText = {
     collapse: string;
     deny: string;
     allow: string;
-    allowAlways: string;
-    allowAlwaysHint: (rule: string) => string;
+    allowAlways: (count: number) => string;
+    allowAlwaysHint: (rules: string[]) => string;
     terminal: string;
     terminalHint: string;
     backTo: (app: string) => string;
@@ -552,8 +552,8 @@ export const zhCN: AgentText = {
     collapse: "收起",
     deny: "拒绝",
     allow: "允许",
-    allowAlways: "始终允许",
-    allowAlwaysHint: (rule) => `本次会话内不再询问：${rule}`,
+    allowAlways: (count) => (count > 1 ? `始终允许 ${count} 条` : "始终允许"),
+    allowAlwaysHint: (rules) => (rules.length > 1 ? `本次会话内不再询问这 ${rules.length} 条：\n${rules.join("\n")}` : `本次会话内不再询问：${rules.join("")}`),
     terminal: "到终端",
     terminalHint: "交回终端处理，并切换到它的窗口",
     backTo: (app) => `回到 ${app}`,
@@ -881,8 +881,8 @@ export const en: AgentText = {
     collapse: "Show less",
     deny: "Deny",
     allow: "Allow",
-    allowAlways: "Always",
-    allowAlwaysHint: (rule) => `Don't ask again this session: ${rule}`,
+    allowAlways: (count) => (count > 1 ? `Always (${count})` : "Always"),
+    allowAlwaysHint: (rules) => (rules.length > 1 ? `Don't ask again this session for these ${rules.length} rules:\n${rules.join("\n")}` : `Don't ask again this session: ${rules.join("")}`),
     terminal: "Terminal",
     terminalHint: "Hand it back to the terminal and switch to its window",
     backTo: (app) => `Back to ${app}`,

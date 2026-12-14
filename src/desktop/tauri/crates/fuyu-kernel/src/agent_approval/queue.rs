@@ -214,7 +214,7 @@ impl Queue {
         Some(entry.outcome.get_or_insert_with(|| Outcome::user(Decision::Terminal, None, None)).clone())
     }
 
-    pub fn decide(&mut self, id: u64, outcome: Outcome) -> Result<(), DecideError> {
+    pub fn decide(&mut self, id: u64, mut outcome: Outcome) -> Result<(), DecideError> {
         let shown = self.shown_ids();
         let entry = self
             .entries
@@ -240,6 +240,9 @@ impl Queue {
             if active_scope.is_none() || active_scope != expected_scope {
                 return Err(DecideError::ScopeMismatch);
             }
+        }
+        if outcome.decision == Decision::AllowAlways && entry.request.agent != Agent::ClaudeCode {
+            outcome.decision = Decision::Allow;
         }
         entry.outcome = Some(outcome);
         Ok(())

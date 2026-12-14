@@ -1,3 +1,4 @@
+mod always_allow;
 pub mod audience;
 pub mod commands;
 pub mod compat;

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use super::compat::{compat_input, compat_reply, Reply};
 
@@ -282,7 +282,7 @@ pub(super) fn hook_response(decision: Option<Decision>, message: Option<&str>, s
     let decision = match decision {
         None | Some(Decision::Terminal | Decision::Answer | Decision::AllowSession) => return "{}".to_string(),
         Some(Decision::Allow) => json!({ "behavior": "allow" }),
-        Some(Decision::AllowAlways) => match suggestions.and_then(session_only) {
+        Some(Decision::AllowAlways) => match suggestions.and_then(super::always_allow::applied_rules) {
             Some(rules) => json!({ "behavior": "allow", "updatedPermissions": rules }),
             None => json!({ "behavior": "allow" }),
         },
@@ -440,18 +440,4 @@ pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -
         }
     })
     .to_string()
-}
-
-fn session_only(suggestions: &Value) -> Option<Value> {
-    let rules: Vec<Value> = suggestions
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_object)
-        .map(|rule| {
-            let mut rule: Map<String, Value> = rule.clone();
-            rule.insert("destination".into(), Value::from("session"));
-            Value::Object(rule)
-        })
-        .collect();
-    (!rules.is_empty()).then_some(Value::Array(rules))
 }

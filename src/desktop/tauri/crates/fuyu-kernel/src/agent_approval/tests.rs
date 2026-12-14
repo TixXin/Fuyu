@@ -164,7 +164,7 @@ fn only_local_agents_with_the_token_get_in() {
 
 #[test]
 fn each_choice_becomes_the_hooks_answer() {
-    let suggestions = json!([{ "type": "addRules", "rules": [], "destination": "localSettings" }]);
+    let suggestions = json!([{ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test" }], "behavior": "allow", "destination": "localSettings" }]);
     assert_eq!(hook_response(None, None, None), "{}");
     assert_eq!(hook_response(Some(Decision::Terminal), None, None), "{}");
     let allow: Value = serde_json::from_str(&hook_response(Some(Decision::Allow), None, None)).unwrap();
