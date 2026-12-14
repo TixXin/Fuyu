@@ -6,7 +6,7 @@ import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { startHost } from "./kernel.mjs";
-import { installNetGuard } from "./net-guard.mjs";
+import { installNetGuard, officialPlugin } from "./net-guard.mjs";
 import { watchSeamUse } from "./seams.mjs";
 import { serviceError } from "./services.mjs";
 import { disposed } from "./tier-moves.mjs";
@@ -363,7 +363,7 @@ process.on("unhandledRejection", (reason) => {
 
 unguardNet = installNetGuard({
   strictAll: false,
-  shouldInterceptPlugin: (id) => Boolean(id && assignedSet.has(id)),
+  shouldInterceptPlugin: (id) => Boolean(id && assignedSet.has(id) && !officialPlugin(host?.ctx, id)),
   sendSerialized: (req) => callParent("net.fetch", req),
 });
 
