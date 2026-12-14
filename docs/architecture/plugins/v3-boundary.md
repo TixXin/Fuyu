@@ -140,8 +140,14 @@ Rust 怎么跑：
 
 ### 反复出错与故障域自动停用
 
-主宿主（`--tier main`）按三域隔离执行插件宿主代码（2026-12-13 起，E122.16）：内置与核心模块跑在主宿主核心域；常规市场/已信任第三方插件跑在惰性有界 `worker_threads` 故障池（`WorkerPoolHub`，默认上限 4 个线程、单线程 V8 老生代 `48 MB` / 新生代 `4 MB` 配额、`SharedArrayBuffer` 活跃插件索引归因与事件循环心跳看门狗；纯界面或休眠插件占 `0` 个线程）；声明 `fuyu.isolation: "process"` 的重型第三方插件按需跑在独立子进程；手动安装且未信任的插件跑在按插件独立 `--permission`（仅开放本插件包只读与本插件 `data/<id>` 读写，零 `--allow-net`）的受限子进程。
+主宿主（`--tier main`）按三域隔离执行插件宿主代码（2026-12-13 起，E122.16）：内置与核心模块跑在主宿主核心域；常规市场/已信任第三方插件跑在惰性有界 `worker_threads` 故障池（用到内置接缝的例外，留在主宿主，见下面「用到内置接缝的插件留在主宿主」）（`WorkerPoolHub`，默认上限 4 个线程、单线程 V8 老生代 `48 MB` / 新生代 `4 MB` 配额、`SharedArrayBuffer` 活跃插件索引归因与事件循环心跳看门狗；纯界面或休眠插件占 `0` 个线程）；声明 `fuyu.isolation: "process"` 的重型第三方插件按需跑在独立子进程；手动安装且未信任的插件跑在按插件独立 `--permission`（仅开放本插件包只读与本插件 `data/<id>` 读写，零 `--allow-net`）的受限子进程。
 
+- **用到内置接缝的插件留在主宿主**（2026-12-13 起）：`search.sources`、`translator.engines`、`screenshot.actions` 这类接缝由内置插件用 `ctx.provide` 直接给出函数，只在主宿主里有，过不了线程边界。名单只有一份：`packages/plugin-base/src/app/interfaces.mjs` 里 `kind` 是 `seam` 的条目（`EXTENSION_POINTS` 从它算出；内置插件真起来后多给了名单外的名字，`plugin-extension-points.test.mjs` 会失败）。
+  - 清单的 `fuyu.inject`（`required` 或 `optional`）写了其中任何一个，本来进 Worker 池的插件就不打 `worker` 标记，直接在主宿主启动（`tiers.mjs` 的 `withTier`）。`isolation: "worker"` 是默认值，写了也一样。只写服务（`search/v1`）的、用 `ctx.extensions.contribute("search.sources/v1", …)` 登记的不算，它们过得了边界，照旧进 Worker。
+  - 清单没写、运行时才 `ctx.inject([...])` 的：Worker 里的宿主在插件建出这个 fiber 时就看到了，发 `worker.seams` 给主宿主，主宿主把它从池里撤下、等那一份停干净，再在主宿主启动，并往它的日志写一条提醒（把名字补进 `fuyu.inject`）。这次运行里它一直留在主宿主，升级也是；重启浮屿后会再走一遍。
+  - 先判受限和 `isolation: "process"`，再看接缝，所以声明或使用接缝都不能让这两类插件进主宿主。它们碰到接缝时照常运行，状态里带 `waitingFor: [接缝名]`（`state` 仍是 `running`），诊断报 `seam-out-of-reach`。
+  - 留在主宿主的插件没有 Worker 的卡死和内存隔离：它死循环会拖住主宿主，由 Rust 的心跳看管重启，和 0.3.17 一样；反复报错停用、`fuyu.network` 拦截、休眠与唤醒照常。
+- **换宿主时同一插件只跑一份**（`tier-moves.mjs`）：升级前后该在的宿主不同时，新的一份等旧的一份停完（清理函数跑完，或它的 Worker 已结束）才启动，等的时候 `state` 是 `loading`、`blocked` 是 `{ by: "tier", tier: "main" }`。Worker 里等清理最多 5 秒。`plugins.yml` 里装上、升级或停用一个 Worker 里的插件，池会马上跟着变，不用等别的事件。从独立进程换出来时主宿主只切断它的令牌，进程由 Rust 随后结束，这一段不等。
 - **同步死循环与堆内存超限隔离**：第三方插件在 Worker 故障池或 `isolation: "process"` 子进程中阻塞事件循环超时（`blocked.by: "hang"`，诊断码 `paused-hang`）或超出 V8 堆配额（`blocked.by: "oom"`，诊断码 `paused-oom`）时，仅终止该故障线程/子进程并将归因插件标为 `auto-disabled`，自动归还其通过 `fuyu.replaces` 接管的内置服务，将同线程无辜插件自动迁移到新 Worker 恢复运行，并经 `reminders.push` / 岛通知向用户提示一次（同一运行周期去重），主宿主与内置功能全程不断联、不重启。
 - **卡住时先分清是谁的问题**（`worker-stall.mjs`）：Worker 连续 4.5 秒没有心跳，并且这段时间它的线程用掉了 2.7 秒以上 CPU，才算死循环，当场停用。没用 CPU 的（在等同步调用，或者机器忙、没排上）等到 18 秒，只重启 Worker、把那个插件放进单独的 Worker，不停用也不提示；10 分钟内第 3 次才按 `hang` 停用。看门狗自己没按时跑的时间不算进去。`isolation: "process"` 的插件因为机器太忙被重启时（`isolated.down` 的 `kind: "overloaded"`）不停用，30 秒后再拉起。
 - **反复异常停用**：同一个插件 **60 秒内出错 5 次**（`src/host/gate.mjs` 的 `FAULT_LIMIT`），宿主就停用它：撤掉它的全部副作用，状态变成 `auto-disabled`，`reason` 写明次数和最后一个错误。

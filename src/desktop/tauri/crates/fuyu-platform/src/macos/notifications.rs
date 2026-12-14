@@ -3,9 +3,9 @@ use std::{
     ptr::NonNull,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Mutex, OnceLock, PoisonError,
+        mpsc, Mutex, MutexGuard, OnceLock, PoisonError,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use block2::{Block, RcBlock};
@@ -16,6 +16,8 @@ use objc2::{
     AllocAnyThread,
 };
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString};
+
+use crate::waiting_notices::WaitingNotices;
 
 #[link(name = "UserNotifications", kind = "framework")]
 extern "C" {}
@@ -40,6 +42,15 @@ type OpenCallback = Box<dyn Fn(String) + Send + Sync>;
 type ActionCallback = Box<dyn Fn(String, Option<String>) + Send + Sync>;
 type Buttons = Vec<(String, String)>;
 
+struct Notice {
+    tag: String,
+    title: String,
+    body: String,
+    actions: Buttons,
+    silent: bool,
+}
+
+static WAITING: Mutex<WaitingNotices<Notice>> = Mutex::new(WaitingNotices::new());
 static ON_OPEN: Mutex<Option<OpenCallback>> = Mutex::new(None);
 static ON_PLUGIN_ACTION: Mutex<Option<(String, ActionCallback)>> = Mutex::new(None);
 static CATEGORIES: Mutex<Vec<(String, Buttons)>> = Mutex::new(Vec::new());
@@ -199,10 +210,37 @@ fn authorization_status(center: &AnyObject) -> Option<isize> {
     receiver.recv_timeout(SEND_WAIT).ok().flatten()
 }
 
+fn waiting() -> MutexGuard<'static, WaitingNotices<Notice>> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn post_waiting() {
+    let spawned = std::thread::Builder::new().name("fuyu-late-notices".into()).spawn(|| {
+        autoreleasepool(|_| {
+            let Some(center) = current_center() else {
+                return;
+            };
+            let notices = waiting().take_fresh(Instant::now());
+            for notice in &notices {
+                post(&center, notice);
+            }
+        });
+    });
+    if let Err(error) = spawned {
+        eprintln!("could not show the notifications that waited for permission: {error}");
+    }
+}
+
 fn request_authorization(center: &AnyObject) -> bool {
     let (sender, receiver) = mpsc::channel();
     let handler = RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
-        let _ = sender.send(granted.as_bool());
+        let granted = granted.as_bool();
+        let _ = sender.send(granted);
+        if granted {
+            post_waiting();
+        } else {
+            waiting().take_fresh(Instant::now());
+        }
     });
     unsafe {
         let _: () = msg_send![
@@ -273,6 +311,7 @@ pub fn lock_screen_shows_content() -> bool {
 }
 
 pub fn remove(tag: &str) -> bool {
+    waiting().take(tag);
     autoreleasepool(|_| {
         let Some(center) = current_center() else {
             return false;
@@ -343,60 +382,73 @@ fn deliver(tag: &str, title: &str, body: &str, actions: &[(String, String)], sil
             return false;
         };
         attach_delegate(&center);
-        if !ensure_authorized(&center) {
-            return false;
-        }
-        let category = register_category(&center, actions);
-        let Some(content_cls) = AnyClass::get(c"UNMutableNotificationContent") else {
-            return false;
-        };
-        let Some(request_cls) = AnyClass::get(c"UNNotificationRequest") else {
-            return false;
-        };
-        let content: Option<Retained<AnyObject>> = unsafe { msg_send![content_cls, new] };
-        let Some(content) = content else {
-            return false;
-        };
-        let ns_title = NSString::from_str(title);
-        let ns_body = NSString::from_str(body);
-        let ns_tag = NSString::from_str(tag);
-        unsafe {
-            let _: () = msg_send![&*content, setTitle: &*ns_title];
-            let _: () = msg_send![&*content, setBody: &*ns_body];
-            if let Some(category) = category {
-                let ns_category = NSString::from_str(&category);
-                let _: () = msg_send![&*content, setCategoryIdentifier: &*ns_category];
+        let notice = Notice { tag: tag.to_owned(), title: title.to_owned(), body: body.to_owned(), actions: actions.to_vec(), silent };
+        match authorization_status(&center) {
+            Some(STATUS_AUTHORIZED | STATUS_PROVISIONAL) => post(&center, &notice),
+            Some(STATUS_NOT_DETERMINED) => {
+                waiting().keep(tag, notice, Instant::now());
+                if !request_authorization(&center) {
+                    return false;
+                }
+                let mine = waiting().take(tag);
+                mine.is_none_or(|notice| post(&center, &notice))
             }
-            if !silent {
-                if let Some(sound_cls) = AnyClass::get(c"UNNotificationSound") {
-                    let sound: Option<Retained<AnyObject>> = msg_send![sound_cls, defaultSound];
-                    if let Some(sound) = sound {
-                        let _: () = msg_send![&*content, setSound: &*sound];
-                    }
+            _ => false,
+        }
+    })
+}
+
+fn post(center: &AnyObject, notice: &Notice) -> bool {
+    let category = register_category(center, &notice.actions);
+    let Some(content_cls) = AnyClass::get(c"UNMutableNotificationContent") else {
+        return false;
+    };
+    let Some(request_cls) = AnyClass::get(c"UNNotificationRequest") else {
+        return false;
+    };
+    let content: Option<Retained<AnyObject>> = unsafe { msg_send![content_cls, new] };
+    let Some(content) = content else {
+        return false;
+    };
+    let ns_title = NSString::from_str(&notice.title);
+    let ns_body = NSString::from_str(&notice.body);
+    let ns_tag = NSString::from_str(&notice.tag);
+    unsafe {
+        let _: () = msg_send![&*content, setTitle: &*ns_title];
+        let _: () = msg_send![&*content, setBody: &*ns_body];
+        if let Some(category) = category {
+            let ns_category = NSString::from_str(&category);
+            let _: () = msg_send![&*content, setCategoryIdentifier: &*ns_category];
+        }
+        if !notice.silent {
+            if let Some(sound_cls) = AnyClass::get(c"UNNotificationSound") {
+                let sound: Option<Retained<AnyObject>> = msg_send![sound_cls, defaultSound];
+                if let Some(sound) = sound {
+                    let _: () = msg_send![&*content, setSound: &*sound];
                 }
             }
         }
-        let null_trigger: *const AnyObject = std::ptr::null();
-        let request: Option<Retained<AnyObject>> = unsafe {
-            msg_send![
-                request_cls,
-                requestWithIdentifier: &*ns_tag,
-                content: &*content,
-                trigger: null_trigger
-            ]
-        };
-        let Some(request) = request else {
-            return false;
-        };
-        let (sender, receiver) = mpsc::channel();
-        let handler = RcBlock::new(move |error: *mut AnyObject| {
-            let _ = sender.send(error.is_null());
-        });
-        unsafe {
-            let _: () = msg_send![&*center, addNotificationRequest: &*request, withCompletionHandler: &*handler];
-        }
-        receiver.recv_timeout(SEND_WAIT).unwrap_or(false)
-    })
+    }
+    let null_trigger: *const AnyObject = std::ptr::null();
+    let request: Option<Retained<AnyObject>> = unsafe {
+        msg_send![
+            request_cls,
+            requestWithIdentifier: &*ns_tag,
+            content: &*content,
+            trigger: null_trigger
+        ]
+    };
+    let Some(request) = request else {
+        return false;
+    };
+    let (sender, receiver) = mpsc::channel();
+    let handler = RcBlock::new(move |error: *mut AnyObject| {
+        let _ = sender.send(error.is_null());
+    });
+    unsafe {
+        let _: () = msg_send![center, addNotificationRequest: &*request, withCompletionHandler: &*handler];
+    }
+    receiver.recv_timeout(SEND_WAIT).unwrap_or(false)
 }
 
 #[cfg(test)]

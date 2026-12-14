@@ -3,6 +3,7 @@ import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { FONT_SCALE_COMPACT_BODY } from "../fontScale.ts";
 import { announcePolite } from "../useStatusAnnouncements.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
@@ -121,6 +122,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
           multiline
           placeholder={placeholder}
           placeholderTextColor={palette.subtle}
+          maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY}
           style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }]}
         />
         {showSecondaryMic ? (

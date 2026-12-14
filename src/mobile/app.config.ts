@@ -102,7 +102,7 @@ const config: ExpoConfig = {
     typedRoutes: true,
   },
   plugins: [
-    "expo-router",
+    ["expo-router", { sitemap: false }],
     "expo-localization",
     "expo-secure-store",
     ["expo-camera", { cameraPermission: usage.en.NSCameraUsageDescription, microphonePermission: usage.en.NSMicrophoneUsageDescription, recordAudioAndroid: false }],
@@ -115,7 +115,7 @@ const config: ExpoConfig = {
     ["expo-local-authentication", { faceIDPermission: usage.en.NSFaceIDUsageDescription }],
     ["expo-notifications", { icon: "./assets/android-icon-monochrome.png", defaultChannel: "fuyu.activity" }],
     "react-native-quick-crypto",
-    ["expo-build-properties", { android: { usesCleartextTraffic: true } }],
+    "./plugins/withAndroidHardening.cjs",
     "@bacons/apple-targets",
   ],
 };

@@ -3,6 +3,7 @@ export const pushEn = {
   pushEntryHint: "Know when a computer needs you, even when the phone is locked",
   pushMasterTitle: "Alert me when the phone is locked",
   pushMasterHint: "Find out when a computer is waiting for your approval, finished, or hit an error, even while the phone is locked. Only this phone can read the details; the server can't see them.",
+  pushLockPreviewIos: "Lock screen previews on iOS are controlled by Settings › Notifications › Show Previews. Choose \"When Unlocked\" there to hide details while locked.",
   pushDenied: "Notifications are turned off for Fuyu in system settings. Turn them on to get alerts.",
   pushOpenSettings: "Open system settings",
   pushNoTokenAndroid: "This phone can't get the system alert channel (for example it has no Google services), so lock screen alerts won't work. You can turn on Stay connected below.",

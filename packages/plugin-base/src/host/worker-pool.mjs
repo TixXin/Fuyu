@@ -1,9 +1,10 @@
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources-key.mjs";
+import { Departures } from "./tier-moves.mjs";
 import { serializeWorkerEntry } from "./tiers.mjs";
 import {
-  WORKER_CHILD_URL, createWorkerSlot, emitRemoteService, isWorkerSlotSaturated, mountRemoteProvider,
+  WORKER_CHILD_URL, createWorkerSlot, emitRemoteService, isWorkerSlotSaturated, mergeReportedStatus, mountRemoteProvider,
   publishSubHostWindowEvent, selectHealthyWorkerSlot, unmountRemoteProviders, verifyRpcOwnership,
 } from "./worker-slot.mjs";
 import { BlockedStrikes, WorkerStall, probeStall } from "./worker-stall.mjs";
@@ -40,7 +41,8 @@ export class WorkerPoolHub {
       heartbeatMs, hangTimeoutMs, timeoutMs, faultNotifier,
       slots: new Map(), nextSlotId: 0, pluginToSlot: new Map(), pluginIndices: new Map(), indexToPlugin: new Map(), nextPluginIndex: 0,
       quarantined: new Set(), strikes: new BlockedStrikes(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
-      activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null, netGateway: null, lifecycle: null,
+      activeIds: () => [], entryOfId: () => null, gate: null, moves: null, serviceHub: null, netGateway: null, lifecycle: null,
+      departures: new Departures((id) => void (this.stopped || this.moves?.arrived(id))), left: [],
       logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null,
       offServicesWatch: null, syncing: null, syncQueued: false, stopped: false,
     });
@@ -81,6 +83,7 @@ export class WorkerPoolHub {
   isManaged(plugin) { return typeof plugin === "string" && this.activeIds().includes(plugin); }
   statusOf(id) { return this.statuses.get(id) ?? null; }
   running(id) { return this.statusOf(id)?.state === "running"; }
+  holds(id) { return this.pluginToSlot.has(id) || this.departures.has(id); }
   timers() { return Object.fromEntries(this.timersByPlugin.entries()); }
   subscribers() { return [...this.pluginToSlot.keys()].map((id) => subscriberId(WORKER_WINDOW, id)); }
 
@@ -98,12 +101,7 @@ export class WorkerPoolHub {
     return statuses.map((status) => {
       if (status.blocked?.by !== "tier" || status.blocked?.tier !== "worker") return status;
       const reported = this.statusOf(status.id);
-      if (reported) {
-        const net = [...new Set([...(status.undeclared?.network ?? []), ...(reported.undeclared?.network ?? [])])];
-        const undeclared = status.undeclared || reported.undeclared ? { ...status.undeclared, ...reported.undeclared, ...(net.length ? { network: net } : {}) } : undefined;
-        const setup = reported.setup ?? status.setup;
-        return { ...reported, tier: "worker", kind: status.kind, source: status.source, ...(setup ? { setup } : {}), ...(undeclared ? { undeclared } : {}) };
-      }
+      if (reported) return mergeReportedStatus(status, reported, "worker");
       return { ...status, state: "loading", tier: "worker", reason: WORKER_REASON };
     });
   }
@@ -116,6 +114,7 @@ export class WorkerPoolHub {
     }
     this.syncing = this.runSync().finally(() => {
       this.syncing = null;
+      for (const gone of this.left.splice(0)) gone();
       if (this.syncQueued && !this.stopped) {
         this.syncQueued = false;
         void this.requestSync();
@@ -128,6 +127,7 @@ export class WorkerPoolHub {
     const wanted = new Set(this.activeIds());
     for (const [plugin, slotId] of [...this.pluginToSlot.entries()]) {
       if (!wanted.has(plugin)) {
+        this.left.push(this.departures.begin(plugin));
         this.pluginToSlot.delete(plugin);
         this.statuses.delete(plugin);
         this.timersByPlugin.delete(plugin);
@@ -237,6 +237,7 @@ export class WorkerPoolHub {
       }
       this.changed();
     } else if (method === "worker.log" && params) this.logs?.push(params);
+    else if (method === "worker.seams" && slot.assigned.has(params?.plugin)) this.moves?.bringHome(params.plugin, params.seams);
     else if (method === "worker.fault" && slot.assigned.has(params?.plugin)) this.gate?.fault(params.plugin, new Error(params.message ?? "worker fault"));
     else if (method === "clients.publish" && slot.assigned.has(params?.plugin)) this.onClientMessage?.(params);
     else if (method === "window.publish") {
@@ -363,6 +364,7 @@ export class WorkerPoolHub {
     if (!slot || slot.terminated) return;
     slot.terminated = true;
     this.slots.delete(slotId);
+    const left = [...slot.assigned].map((plugin) => this.departures.begin(plugin));
     for (const plugin of slot.assigned) {
       if (this.pluginToSlot.get(plugin) === slotId) this.pluginToSlot.delete(plugin);
       this.statuses.delete(plugin);
@@ -373,9 +375,8 @@ export class WorkerPoolHub {
     }
     for (const call of slot.pending.values()) call.reject(serviceError("peer-gone", "the plugin worker stopped"));
     slot.pending.clear();
-    try {
-      await slot.worker.terminate();
-    } catch {}
+    await slot.worker.terminate().catch(() => null);
+    for (const gone of left) gone();
   }
 
   forPlugin(kind, plugin, payload) {

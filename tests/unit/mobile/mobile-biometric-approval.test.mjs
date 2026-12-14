@@ -261,6 +261,42 @@ test("toggling biometric setting verifies on both enable and disable and blocks 
   assert.deepEqual(intents, ["enable", "enable", "disable", "disable"]);
 });
 
+test("demo mode biometric toggle never writes real storage or alters real grace", async () => {
+  let keychain = "on";
+  let authCalls = 0;
+  let saveCalls = 0;
+  let verifiedCalls = 0;
+  let invalidatedCalls = 0;
+
+  const outcome = await toggleBiometricSetting({
+    current: true,
+    next: false,
+    demo: true,
+    availability: "ready",
+    authenticate: async () => {
+      authCalls += 1;
+      return false;
+    },
+    save: async (value) => {
+      saveCalls += 1;
+      keychain = value ? "on" : "off";
+    },
+    markVerified: () => {
+      verifiedCalls += 1;
+    },
+    invalidate: () => {
+      invalidatedCalls += 1;
+    },
+  });
+
+  assert.deepEqual(outcome, { changed: true, value: false });
+  assert.equal(authCalls, 0);
+  assert.equal(saveCalls, 0);
+  assert.equal(verifiedCalls, 0);
+  assert.equal(invalidatedCalls, 0);
+  assert.equal(keychain, "on");
+});
+
 test("every mobile approval entry point routes through useApprovals and wrapDecideWithBiometric", () => {
   const root = path.resolve("src/mobile");
   const files = [...listTsFiles(path.join(root, "app")), ...listTsFiles(path.join(root, "src"))];
@@ -290,6 +326,8 @@ test("every mobile approval entry point routes through useApprovals and wrapDeci
     "biometricTitle",
     "biometricHint",
     "biometricDemoHint",
+    "biometricReadError",
+    "biometricSaveFailed",
     "biometricNoHardware",
     "biometricNotEnrolled",
     "biometricPromptApprove",

@@ -73,7 +73,7 @@
 | `preview` | 否 | `true` 表示还不稳定，市场上标「预览」 |
 | `platforms` | 否 | 能用的系统：`windows`、`macos`、`linux`。不写就是都能用 |
 | `host` | 否 | 宿主部分的入口（`.js` / `.mjs`），跑在 Node 里，可以用 Node 的接口。只加界面的插件可以没有 |
-| `isolation` | 否 | 第三方插件宿主代码的故障域：`"worker"`（默认，跑在有界 `worker_threads` 故障池，最多 4 个线程、单线程 48 MB 老生代堆配额与事件循环心跳）或 `"process"`（计算密集/大内存插件按需跑在独立 Node 子进程，192 MB 堆上限，须同时声明 `host`）。手动安装且未信任的插件始终强制跑在带 `--permission` 的受限子进程，写 `"process"` 也不能越权 |
+| `isolation` | 否 | 第三方插件宿主代码的故障域：`"worker"`（默认，跑在有界 `worker_threads` 故障池，最多 4 个线程、单线程 48 MB 老生代堆配额与事件循环心跳）或 `"process"`（计算密集/大内存插件按需跑在独立 Node 子进程，192 MB 堆上限，须同时声明 `host`）。手动安装且未信任的插件始终强制跑在带 `--permission` 的受限子进程，写 `"process"` 也不能越权。`fuyu.inject` 里写了 `search.sources`、`translator.engines` 这类[扩展点](services-and-slots.md)的插件跑在主宿主，因为扩展点只在那里有；所以用到扩展点的一定写进 `fuyu.inject`（没写的会先在 Worker 里启动一次，再挪过去重新启动），并且不要同时写 `"process"`：独立进程和受限进程里够不到扩展点，诊断会报 `seam-out-of-reach` |
 | `client` | 否 | 各窗口的界面入口，键是窗口名；每个窗口只加载自己的那份 |
 | `inject` | 否 | 用到哪些服务：`required` 缺了插件就不启动，`optional` 有就用。市场据此显示这个插件会用到浮屿的什么（剪贴板、待办、媒体……） |
 | `requires` | 否 | 依赖的其他插件和版本范围，`{ "@作用域/名字": "^1.0.0" }`，安装时一起装上 |

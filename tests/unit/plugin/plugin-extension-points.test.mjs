@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { startHost } from "@fuyu/plugin-base/host";
 import { EXTENSION_POINTS } from "@fuyu/plugin-base/protocol";
+import { BUILTIN_SEAM_SERVICES } from "../../../packages/plugin-base/src/app/builtinSeam.mjs";
 
 const features = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const hostCode = readdirSync(features, { recursive: true })
@@ -20,4 +23,30 @@ test("every extension point in EXTENSION_POINTS is provided by a built-in plugin
   }
   const documented = [...docs.matchAll(/^\| \*\*\d+\. [^|]+\*\* \| `([a-z]+\.[a-z]+)` \|/gm)].map((match) => match[1]);
   assert.deepEqual(documented.sort(), [...EXTENSION_POINTS].sort(), "the docs table and EXTENSION_POINTS list the same extension points");
+});
+
+async function namesProvided(dir, builtins) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const host = await startHost({ dir, builtins, memorySampling: false });
+  try {
+    await host.settle();
+    const { store } = host.ctx.reflect;
+    const services = new Set(host.services().map((service) => service.name));
+    return Object.getOwnPropertySymbols(store).map((key) => store[key].name).filter((name) => !services.has(name));
+  } finally {
+    await host.stop();
+  }
+}
+
+test("every seam the built-in plugins really provide is in EXTENSION_POINTS, so a plugin using it is kept in the main host", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "fuyu-seam-names-"));
+  try {
+    const own = new Set(await namesProvided(join(scratch, "bare"), null));
+    const added = (await namesProvided(join(scratch, "full"), features)).filter((name) => !own.has(name));
+    assert.deepEqual([...new Set(added)].sort(), [...EXTENSION_POINTS].sort());
+    assert.deepEqual(Object.keys(BUILTIN_SEAM_SERVICES).sort(), EXTENSION_POINTS.map((name) => `${name}/v1`).sort());
+  } finally {
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
 });

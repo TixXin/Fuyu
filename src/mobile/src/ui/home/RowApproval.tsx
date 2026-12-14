@@ -47,8 +47,8 @@ export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Pr
       </View>
       {note ? <Text style={[styles.note, { color: note.color }]}>{note.text}</Text> : null}
       <View style={[styles.acts, layout.singleColumn ? styles.actsStack : null]}>
-        <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tool, layout.singleColumn ? styles.toolStack : null, { color: palette.textMuted }]}>
-          {more > 0 ? t("rowApproveMore", { n: more }) : item.toolName}
+        <Text numberOfLines={item.remoteHost ? 3 : 1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tool, layout.singleColumn ? styles.toolStack : null, { color: palette.textMuted }]}>
+          {[more > 0 ? t("rowApproveMore", { n: more }) : item.toolName, item.remoteHost].filter(Boolean).join(" · ")}
         </Text>
         <View style={[styles.buttons, layout.singleColumn ? styles.buttonsStack : null]}>
           <Pressable accessibilityRole="button" accessibilityLabel={t("a11yDenyTool", { tool: item.toolName })} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, layout.singleColumn ? styles.buttonFull : null, { borderColor: palette.border, opacity: held ? 0.5 : 1 }]}>

@@ -190,6 +190,7 @@ pub(super) fn build_codex_resume_args(
         args.push("-c".to_string());
         args.push(format!("model_reasoning_effort={lower}"));
     }
+    args.push("--".to_string());
     args.push(session_id.to_string());
     args.push(prompt);
     Ok(args)

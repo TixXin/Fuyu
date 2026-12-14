@@ -134,7 +134,7 @@ test("L-28: ShotView exposes each bounding box as its own Pressable button witho
 
 test("every mobile route exposes a header role and every modal manages accessibility focus", () => {
   const root = path.resolve("src/mobile");
-  const routes = listTsxFiles(path.join(root, "app")).filter((file) => !file.endsWith("_layout.tsx"));
+  const routes = listTsxFiles(path.join(root, "app")).filter((file) => !file.endsWith("_layout.tsx") && !file.endsWith("+not-found.tsx"));
   const missingHeader = [];
 
   for (const file of routes) {

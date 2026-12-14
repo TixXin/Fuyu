@@ -1,3 +1,4 @@
+import { declaredSeams } from "./seams.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources-key.mjs";
 
@@ -44,7 +45,7 @@ export function withTier(entries, tier, onlyPlugin = null, { enableWorkerPool = 
     if (!hasHost) return options;
     const iso = options?.isolation ?? meta?.isolation ?? "worker";
     if (iso === "process") return { ...options, [TIER]: "process" };
-    if (!enableWorkerPool) return options;
+    if (!enableWorkerPool || declaredSeams(meta).length > 0) return options;
     return { ...options, [TIER]: "worker" };
   });
 }

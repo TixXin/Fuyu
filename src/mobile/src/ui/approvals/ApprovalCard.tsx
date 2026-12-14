@@ -4,7 +4,7 @@ import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { folderName, providerName } from "../agents.ts";
 import { confirmAction } from "../confirm.ts";
-import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
+import { FONT_SCALE_CAPSULE, FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useLayoutMetrics } from "../layout.ts";
@@ -58,9 +58,10 @@ type Props = {
   busy: boolean;
   disabled: boolean;
   onDecide: (decision: ApprovalDecisionChoice, options?: DecideOptions) => void;
+  onNoteFocus?: () => void;
 };
 
-export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy, disabled, onDecide }: Props) {
+export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy, disabled, onDecide, onNoteFocus }: Props) {
   const palette = useTheme();
   const t = useText();
   const lang = useLang();
@@ -110,7 +111,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
           <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.tool, { color: palette.text }]}>
             {question ? t("approvalQuestion") : item.toolName}
           </Text>
-          <Text numberOfLines={1} style={[styles.meta, { color: palette.textMuted }]}>
+          <Text numberOfLines={3} maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.meta, { color: palette.textMuted }]}>
             {place}
           </Text>
         </View>
@@ -163,8 +164,8 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         </View>
       )}
       {sessionAllow && scope ? (
-        <View style={[styles.sessionBox, { backgroundColor: palette.group, borderColor: palette.border }]}>
-          <Text style={[styles.sessionScope, { color: palette.textMuted }]}>{scope}</Text>
+        <View style={[styles.sessionBox, singleColumn || scope.length > 48 ? styles.sessionBoxStack : null, { backgroundColor: palette.group, borderColor: palette.border }]}>
+          <Text style={[singleColumn || scope.length > 48 ? null : styles.sessionScopeBeside, styles.sessionScope, { color: palette.textMuted }]}>{scope}</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${t("approvalAllowSession")} ${tool} · ${scope}`}
@@ -179,7 +180,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
       ) : null}
       {question || !item.canDecide ? null : reason === null ? (
         <Pressable accessibilityRole="button" accessibilityLabel={t("approvalDenyWithReason")} disabled={locked} hitSlop={6} onPress={() => setReason("")} style={styles.reasonLink}>
-          <Text style={[styles.reasonLinkText, { color: palette.textMuted }]}>{t("approvalDenyWithReason")}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.reasonLinkText, { color: palette.textMuted }]}>{t("approvalDenyWithReason")}</Text>
         </Pressable>
       ) : (
         <View style={styles.reasonBox}>
@@ -189,6 +190,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
             maxLength={2000}
             value={reason}
             onChangeText={setReason}
+            onFocus={onNoteFocus}
             placeholder={t("approvalReasonPlaceholder")}
             placeholderTextColor={palette.subtle}
             style={[styles.reasonInput, { backgroundColor: palette.group, color: palette.text }]}
@@ -234,7 +236,9 @@ const styles = StyleSheet.create({
   button: { flex: 1, minHeight: 46, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 23, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   buttonText: { fontSize: 15, fontWeight: "700", flexShrink: 1, textAlign: "center" },
   sessionBox: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10 },
-  sessionScope: { flex: 1, minWidth: 160, fontSize: 12.5, lineHeight: 18 },
+  sessionBoxStack: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" },
+  sessionScope: { fontSize: 12.5, lineHeight: 18 },
+  sessionScopeBeside: { flex: 1, minWidth: 160 },
   sessionButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   sessionButtonText: { fontSize: 13.5, fontWeight: "700" },
   reasonLink: { alignSelf: "center", minHeight: 44, paddingHorizontal: 12, justifyContent: "center" },

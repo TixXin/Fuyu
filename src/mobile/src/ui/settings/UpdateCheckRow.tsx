@@ -90,7 +90,7 @@ export function UpdateCheckRow({ demo, currentVersion, onOpenUrl }: UpdateCheckR
         <View style={styles.entryMain}>
           <Text style={[styles.label, { color: palette.text }]}>{t("updateCheckTitle")}</Text>
           {subtitle ? (
-            <Text numberOfLines={2} style={[styles.hint, { color: palette.textMuted }]}>
+            <Text style={[styles.hint, { color: palette.textMuted }]}>
               {subtitle}
             </Text>
           ) : null}

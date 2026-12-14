@@ -1,8 +1,8 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PAIRING_PREFIX } from "../src/core/client.ts";
 import { connection } from "../src/core/connection.ts";
@@ -10,7 +10,7 @@ import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { Icon } from "../src/ui/Icon.tsx";
-import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
+import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { CONTENT_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useFocusTarget } from "../src/ui/useModalFocus.ts";
@@ -69,6 +69,8 @@ export default function ScanScreen() {
     void Linking.openSettings().catch(() => Alert.alert(t("settingsOpenFailed")));
   };
 
+  if (snap.demo) return <Redirect href="/" />;
+
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
@@ -84,17 +86,17 @@ export default function ScanScreen() {
         </Text>
         <View style={styles.close} />
       </View>
-      <View style={styles.middle}>
+      <ScrollView style={styles.middle} contentContainerStyle={styles.middleContent}>
         {permission && !permission.granted ? (
           <View style={styles.ask}>
-            <Text style={styles.askText}>{permission.canAskAgain ? t("scanNoPermission") : t("scanDeniedHint")}</Text>
+            <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={styles.askText}>{permission.canAskAgain ? t("scanNoPermission") : t("scanDeniedHint")}</Text>
             {permission.canAskAgain ? (
               <Pressable accessibilityRole="button" accessibilityLabel={t("scanAllow")} onPress={requestPermission} style={styles.allow}>
-                <Text style={styles.allowText}>{t("scanAllow")}</Text>
+                <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={styles.allowText}>{t("scanAllow")}</Text>
               </Pressable>
             ) : (
               <Pressable accessibilityRole="button" accessibilityLabel={t("scanOpenSettings")} onPress={openSettings} style={styles.allow}>
-                <Text style={styles.allowText}>{t("scanOpenSettings")}</Text>
+                <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={styles.allowText}>{t("scanOpenSettings")}</Text>
               </Pressable>
             )}
           </View>
@@ -106,12 +108,12 @@ export default function ScanScreen() {
             <View style={[styles.corner, styles.br]} />
           </View>
         )}
-        <Text style={[styles.hint, wrong || (problem && !pasteOpen) ? styles.wrong : null]}>{busy ? t("homeConnecting") : wrong ? t("errNOT_PAIRING") : problem && !pasteOpen ? t(problem) : t("scanHint")}</Text>
-      </View>
+        <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.hint, wrong || (problem && !pasteOpen) ? styles.wrong : null]}>{busy ? t("homeConnecting") : wrong ? t("errNOT_PAIRING") : problem && !pasteOpen ? t(problem) : t("scanHint")}</Text>
+      </ScrollView>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 24 }]}>
         <Pressable ref={pasteTriggerRef} accessibilityRole="button" accessibilityLabel={t("scanPasteInstead")} onPress={pasteInstead} style={styles.paste}>
           <Icon name="copy" size={16} color="#ffffff" />
-          <Text style={styles.pasteText}>{t("scanPasteInstead")}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={styles.pasteText}>{t("scanPasteInstead")}</Text>
         </Pressable>
       </View>
       <InputSheet
@@ -141,7 +143,8 @@ const styles = StyleSheet.create({
   close: { minWidth: 64, minHeight: 44, justifyContent: "center" },
   closeText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
   title: { color: "#ffffff", fontSize: 17, fontWeight: "700", flexShrink: 1, textAlign: "center" },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingHorizontal: 32, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
+  middle: { flex: 1, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
+  middleContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingHorizontal: 32, paddingVertical: 16 },
   frame: { width: FRAME, height: FRAME },
   corner,
   tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 18 },

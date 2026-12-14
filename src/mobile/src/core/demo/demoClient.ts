@@ -228,7 +228,7 @@ export class DemoClient implements RpcEndpoint {
       seq,
       role,
       blocks,
-      model: role === "assistant" ? "claude-sonnet" : undefined,
+      model: role === "assistant" ? (list.findLast((entry) => entry.model)?.model ?? "claude-sonnet") : undefined,
       timestamp: this.now(),
     };
     list.push(message);

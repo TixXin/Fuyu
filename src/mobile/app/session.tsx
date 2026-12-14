@@ -1,9 +1,10 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
+import { normalizeSessionParams } from "../src/core/routeParams.ts";
 import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
 import { supportsEarlierPaging } from "../src/core/transcriptSync.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
@@ -53,7 +54,6 @@ import { useTranscript, type Transcript } from "../src/ui/session/useTranscript.
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 
-type Params = { desktopId?: string; provider: string; sessionId: string; title?: string; light?: string; cwd?: string };
 type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
@@ -103,10 +103,9 @@ export default function SessionScreen() {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<Params>();
-  const { provider, sessionId, title, light } = params;
+  const { desktopId: paramDesktopId, provider, sessionId, title, light, cwd: paramCwd } = normalizeSessionParams(useLocalSearchParams());
   const snap = useConnection();
-  const computer = computerOf(snap, params.desktopId);
+  const computer = computerOf(snap, paramDesktopId);
   const desktopId = computer?.id ?? null;
   const link = computer?.state ?? "offline";
   const linkKind = computer?.link ?? null;
@@ -243,13 +242,14 @@ export default function SessionScreen() {
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
     agent,
-    cwd: live.cwd ?? params.cwd,
+    cwd: live.cwd ?? paramCwd,
     remoteHost: live.remoteHost,
     computerName: computer?.paired.desktop.name || t("settingsComputer"),
     showComputer: snap.computers.length > 1 && Boolean(computer),
   });
   const composerHint = !online ? t("outboxOfflineHint") : stopOutdated ? t("composerStopOldDesktop") : null;
 
+  if (!provider || !sessionId) return <Redirect href="/" />;
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, { backgroundColor: palette.background }]}>
       <TranscriptSlot
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   body: { flex: 1, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
-  listPane: { flex: 1, minHeight: 120 },
+  listPane: { flex: 1, minHeight: 0 },
   headWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },

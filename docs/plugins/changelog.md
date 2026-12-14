@@ -7,6 +7,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 ## 下一版
 
 - 托盘卡片（要浮屿 0.3.18-beta.1）：新插槽 `tray-menu.card/v1`（只在 `fuyu.slots` 声明）和宿主代码的 `ctx.tray.card.set(卡片)` / `.clear()`（`fuyu.inject` 写 `tray`），在托盘卡片里放一张 `status`、`list` 或 `controls` 状态卡片，字段名和手机卡片一致，按钮运行自己的命令；用户在设置里逐个打开，默认不显示。类型 `TrayCard` 等从 `fuyu-plugin` 导入；测试宿主多了 `trayCard()`。见 [服务、接缝与插槽参考](services-and-slots.md#十二托盘卡片ctxtraytray-menucardv1)。
+- `messages/v1` 的 `notify` 和 `reminders/v1` 的 `push`（要浮屿 0.3.18-beta.1）：用户把岛关掉时改发系统通知，标题前加插件名，以前 `notify` 的直接丢掉；`layout: "inline"` 又不带按钮的短提示仍只在岛上显示。写法不变，`shown` 说的是真的显示了没有。两个服务 10 秒内说同样的话只留一条。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - 宿主代码里的 `ctx.settings.open()`（要浮屿 0.3.18-beta.1）：用户把岛关掉时也能打开；独立进程（`fuyu.isolation: "process"`）里的插件在没打开时会收到错误，以前一律当成功。见 [服务、接缝与插槽参考](services-and-slots.md)「四、打开自己的设置」。
 - `ctx.island.open(page?)` / `openBuiltin(target)`（要浮屿 0.3.18-beta.1）：用户把岛关掉时也能打开页面，浮屿临时把岛建起来；同一插件一分钟最多 3 次，超过回 `rate-limited`。插件从休眠里被唤醒后立刻打开自己的页面，岛会等页面注册完。见 [服务、接缝与插槽参考](services-and-slots.md)「五、打开自己的岛页面、收起岛」。
 - `approvals/v1` 新方法 `attend({ attending })`（要浮屿 0.3.18-beta.1）：能代用户审批的插件用它说明「现在有没有人能处理」。用户关掉岛窗口后，没有插件这样说时审批立刻交回终端。见 [服务、接缝与插槽参考](services-and-slots.md)。

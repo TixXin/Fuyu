@@ -8,7 +8,7 @@ const APPROVAL_ID = /^[0-9]{1,12}$/;
 
 function text(value: unknown): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
-  return typeof first === "string" ? first : undefined;
+  return typeof first === "string" && first.length <= 512 ? first : undefined;
 }
 
 export function parsePushTarget(input: unknown): PushTarget | null {
@@ -20,8 +20,9 @@ export function parsePushTarget(input: unknown): PushTarget | null {
   const provider = text(record.provider);
   const sessionId = text(record.sessionId);
   const approvalId = text(record.approvalId);
+  const hasApprovalId = record.approvalId !== undefined;
   const target: PushTarget = { desktopId, screen: "home" };
-  if (screen === "approval" && (!approvalId || APPROVAL_ID.test(approvalId))) {
+  if (screen === "approval" && (!hasApprovalId || (approvalId !== undefined && APPROVAL_ID.test(approvalId)))) {
     target.screen = "approval";
     if (approvalId) target.approvalId = approvalId;
   } else if (screen === "session" && provider && sessionId && PROVIDER.test(provider) && SESSION_ID.test(sessionId)) {

@@ -1,5 +1,6 @@
 import { decodePairing, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType } from "./client.ts";
 import { DEMO_DESKTOP_ID, DemoSession, type DemoLang, type RpcEndpoint } from "./demo/index.ts";
+import { setDemoMode } from "./demoGuard.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { candidatesOf, DesktopLink, errorCode, mergeEndpoints, type LinkHost, type LinkState } from "./link.ts";
 import { PendingUnpairQueue, readPairedList, readPendingUnpairs, requestRemoteUnpair, writePairedList, type PairedDesktop, type UnpairOutcome } from "./pairStore.ts";
@@ -154,6 +155,7 @@ export class Connection {
     this.cancelPairing();
     this.pendingUnpairs.pause();
     if (!this.demo.enter(lang, this.links.values())) return;
+    setDemoMode(true);
     resumeLog.enterDemo();
     this.publish();
   }
@@ -164,6 +166,7 @@ export class Connection {
 
   exitDemo() {
     if (!this.demo.exit()) return;
+    setDemoMode(false);
     resumeLog.exitDemo();
     this.publish();
     for (const listener of this.forgotten) listener(DEMO_DESKTOP_ID);

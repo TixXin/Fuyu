@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { normalizePluginCardParams } from "../src/core/routeParams.ts";
 import { findSurface, surfaceErrorKey, titleText } from "../src/core/surfaces.ts";
 import { resolveViewText, viewFromLegacyCard } from "../src/core/viewProtocol.ts";
 import { useLang, useText } from "../src/i18n/useText.ts";
@@ -12,13 +13,11 @@ import { Screen } from "../src/ui/Screen.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
-type Params = { plugin?: string; surface?: string };
-
 export default function PluginCardScreen() {
   const t = useText();
   const lang = useLang();
   const palette = useTheme();
-  const { plugin, surface } = useLocalSearchParams<Params>();
+  const { plugin, surface } = normalizePluginCardParams(useLocalSearchParams());
   const { surfaces, error, refreshing, reload, online } = useSurfaces();
   const aboutMethods = useAboutMethods(online);
   const [retryTick, setRetryTick] = useState(0);

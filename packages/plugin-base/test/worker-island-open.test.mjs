@@ -33,10 +33,11 @@ async function start() {
   const space = workspace({
     ...plugin("@ann/resident", { client: { island: "island.mjs" } }),
     ...plugin("@ann/calc", DORMANT),
+    ...plugin("@ann/finder", { ...DORMANT, inject: { optional: ["search.sources"] } }),
     ...plugin("@ann/pageless"),
     ...plugin("@ann/off", DORMANT),
     ...plugin("@ann/heavy", { ...DORMANT, isolation: "process" }),
-    "plugins.yml": config([market("@ann/resident"), market("@ann/calc"), market("@ann/pageless"), market("@ann/off", "  disabled: true\n"), market("@ann/heavy")]),
+    "plugins.yml": config([market("@ann/resident"), market("@ann/calc"), market("@ann/finder"), market("@ann/pageless"), market("@ann/off", "  disabled: true\n"), market("@ann/heavy")]),
   });
   const main = launch(space.dir, ["--tier", "main"]);
   const summons = [];
@@ -126,6 +127,25 @@ test("a closed island is asked for through Rust, and the plugin gets the island'
   assert.equal(await started.run("@ann/calc"), "opened");
   assert.deepEqual(started.summons.map(({ action, plugin: id, page }) => [action, id, page]), [["open", "@ann/calc", "calc-page"]]);
   assert.ok(!dock.includes("island.request"), "a side dock is not the island");
+});
+
+test("a dormant plugin kept in the main host for its seam opens its page with the island open or closed, and its settings", async () => {
+  const started = await start();
+  const island = await openIsland(started);
+  assert.equal(await started.run("@ann/finder"), "opened");
+  const status = (await island.call("status")).find((item) => item.id === "@ann/finder");
+  assert.deepEqual([status.state, status.tier], ["running", undefined]);
+  assert.deepEqual(island.requests.map(({ action, plugin: id, page }) => [action, id, page]), [["open", "@ann/finder", "calc-page"]]);
+  await island.call.close();
+  started.onSummon(async ({ id }) => {
+    const back = await started.window("island");
+    await back("island.result", { id, value: null });
+    await back.close();
+  });
+  assert.equal(await started.run("@ann/finder"), "opened");
+  assert.deepEqual(started.summons.map(({ plugin: id }) => id), ["@ann/finder"]);
+  assert.equal(await started.run("@ann/finder", "settings"), "opened");
+  assert.deepEqual(started.settings, [{ plugin: "@ann/finder" }]);
 });
 
 test("a closed island is not brought back for a plugin without a page, a plugin that is off, or one that keeps asking", async () => {

@@ -30,6 +30,7 @@ pub(super) struct LocatedTranscript {
 pub(super) fn valid_session_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 200
+        && !id.trim_start().starts_with('-')
         && !id.contains('/')
         && !id.contains('\\')
         && !id.contains("..")

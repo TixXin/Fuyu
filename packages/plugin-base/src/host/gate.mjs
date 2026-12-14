@@ -42,6 +42,7 @@ export class Gate {
     this.needing = new Set();
     this.rechecking = null;
     this.activation = activation;
+    this.moves = null;
     this.ctx = null;
   }
 
@@ -97,6 +98,7 @@ export class Gate {
     if (dormant) return dormant;
     if (entry.options[TIER] === "worker") return { state: "worker", blocked: { by: "tier", tier: "worker" }, reason: "runs in the third-party worker fault pool" };
     if (entry.options[TIER] === "process") return { state: "process", blocked: { by: "tier", tier: "process" }, reason: 'declares fuyu.isolation "process", so it runs in a dedicated plugin process' };
+    if (this.moves?.holds(entry)) return { state: "loading", blocked: { by: "tier", tier: "main" }, reason: "moves to the main plugin host once its copy in the worker pool has stopped" };
     return null;
   }
 

@@ -1,4 +1,5 @@
 import { hostedAvailable, hostedRelayUrl, OFFICIAL_RELAY_URL, type Endpoints } from "./client.ts";
+import { isLocalCleartextHost } from "./localCleartext.ts";
 
 export type LinkMode = "auto" | "direct" | "selfHost" | "hosted";
 export type LinkSettings = { mode: LinkMode; relayUrl: string; accessCode: string };
@@ -19,6 +20,7 @@ export function normalizeRelayUrl(input: string): string | null {
   }
   const scheme = SCHEMES[url.protocol];
   if (!scheme || !url.hostname || url.search || url.hash || url.username || url.password) return null;
+  if (scheme === "ws:" && !isLocalCleartextHost(url.hostname)) return null;
   const path = url.pathname === "/" || url.pathname === "" ? "/ws" : url.pathname.replace(/\/+$/, "");
   return `${scheme}//${url.host}${path}`;
 }

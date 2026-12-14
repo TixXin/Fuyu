@@ -89,3 +89,26 @@ test("without shared groups, as on Android or an old build, nothing changes", as
   assert.equal(await store.read(IDENTITY), "identity");
   assert.deepEqual(where(api, IDENTITY), [groups.own]);
 });
+
+test("removing a shared key explicitly deletes both the shared and own access groups", async () => {
+  const items = new Map([
+    [`${groups.shared}|${IDENTITY}`, "shared-val"],
+    [`${groups.own}|${IDENTITY}`, "own-val"],
+  ]);
+  const deleteCalls = [];
+  const iosLikeApi = {
+    getItem: () => null,
+    getItemAsync: async () => null,
+    setItemAsync: async () => undefined,
+    deleteItemAsync: async (key, options) => {
+      deleteCalls.push(options?.accessGroup ?? null);
+      const target = options?.accessGroup ?? groups.own;
+      items.delete(`${target}|${key}`);
+    },
+  };
+
+  await keychainStore(iosLikeApi, 1, groups).remove(IDENTITY);
+  assert.equal(items.size, 0);
+  assert.ok(deleteCalls.includes(groups.shared));
+  assert.ok(deleteCalls.includes(groups.own));
+});

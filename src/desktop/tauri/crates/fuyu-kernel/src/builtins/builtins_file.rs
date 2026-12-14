@@ -135,6 +135,14 @@ fn truthy(value: &str) -> bool {
     matches!(value, "true" | "True" | "TRUE")
 }
 
+pub fn flag(value: &str) -> Option<bool> {
+    match unquote(value) {
+        "true" | "True" | "TRUE" => Some(true),
+        "false" | "False" | "FALSE" => Some(false),
+        _ => None,
+    }
+}
+
 pub fn disabled_ids(text: &str) -> BTreeSet<String> {
     if shape(text) != Shape::Block {
         return BTreeSet::new();
@@ -164,6 +172,19 @@ fn newline(text: &str) -> &'static str {
     } else {
         "\n"
     }
+}
+
+pub fn state_enabled(text: &str, id: &str) -> Result<String, String> {
+    let marked = set_disabled(text, id, true)?;
+    let rows = lines(&marked);
+    let mut out: Vec<(String, String)> = rows.iter().map(|line| (line.text.to_owned(), line.ending.to_owned())).collect();
+    let Some(item) = items(&rows).into_iter().rev().find(|item| item.id() == Some(id)) else {
+        return Err(format!("plugins.yml has no entry for {id}"));
+    };
+    if let Some((_, row, _)) = item.get(DISABLED) {
+        out[*row].0 = format!("{}{DISABLED}: false", if *row == item.start { "- " } else { "  " });
+    }
+    Ok(join(&out))
 }
 
 fn join(rows: &[(String, String)]) -> String {

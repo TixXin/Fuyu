@@ -12,9 +12,9 @@ use super::{
     settings::{self, Settings, LOCALE_KEY},
     ui_language, Locale,
 };
-use crate::{island::WINDOW_LABEL as ISLAND, plugin_kernel::notifications::{self, NotificationButton}};
+use crate::{island::WINDOW_LABEL as ISLAND, plugin_kernel::{notice_services, notifications::{self, NotificationButton}}};
 
-use fuyu_kernel::foundation::REMINDER_ACTION_EVENT;
+use fuyu_kernel::{foundation::REMINDER_ACTION_EVENT, plugin_kernel::message_notices::ID_PREFIX as NOTICE_ID_PREFIX};
 
 const REMINDERS_EVENT: &str = "island-reminders-changed";
 
@@ -56,7 +56,7 @@ pub(crate) fn island_open() -> bool {
     APP.get().is_some_and(|app| app.get_webview_window(ISLAND).is_some())
 }
 
-fn world() -> World {
+pub(crate) fn world() -> World {
     let covered = crate::system::fullscreen::get_foreground_fullscreen().active();
     let front = crate::system::foreground_app::front_process();
     let quiet = super::settings().read::<BackgroundSettings>().quiets(covered, front.as_deref());
@@ -115,7 +115,8 @@ impl Desk for Desktop {
     }
 
     fn show_toast(&self, reminder: &Reminder) {
-        let shown = notifications::show_reminder(&reminder.id, &reminder.title, reminder.detail.as_deref().unwrap_or_default(), buttons(reminder, super::locale()));
+        let silent = notice_services::replace_twin(reminder);
+        let shown = notifications::show_reminder(&reminder.id, &reminder.title, reminder.detail.as_deref().unwrap_or_default(), buttons(reminder, super::locale()), silent);
         if let Err(error) = shown {
             eprintln!("could not show a reminder as a system notification: {error}");
         }
@@ -153,6 +154,10 @@ fn act(id: &str, action: ReminderAction) -> bool {
 }
 
 pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
+    if id.starts_with(NOTICE_ID_PREFIX) {
+        notice_services::notice_clicked(id, action);
+        return;
+    }
     if let Some(action) = action {
         if crate::messages_plugin::handle_custom_toast_action(id, action) {
             outlet::act(id, ReminderAction::Dismiss);

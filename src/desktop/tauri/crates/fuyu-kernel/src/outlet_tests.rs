@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{IslandReminders, Outlet, World};
+use super::{IslandReminders, Outlet, Passing, World};
 use crate::{
     notice_pause::NoticePause,
     reminders::{tests::reminder, ReminderAction, ToastChange, SNOOZE_MS},
@@ -86,4 +86,18 @@ fn what_the_island_draws_itself_only_becomes_a_toast_while_it_is_closed() {
     assert_eq!(outlet.step(ISLAND, 0).publish, Some(IslandReminders::default()));
     assert_eq!(outlet.step(CLOSED, 0).toasts, [ToastChange::Show(reminder("timer:1", "@timer"))]);
     assert_eq!(outlet.step(ISLAND, 0).toasts, [ToastChange::Close("timer:1".into())]);
+}
+
+#[test]
+fn a_passing_notice_follows_the_same_rules_as_the_queue_but_is_never_kept() {
+    let mut outlet = Outlet::default();
+    assert_eq!(outlet.passing(ISLAND, 0), Passing::Island);
+    assert_eq!(outlet.passing(CLOSED, 0), Passing::Toast);
+    assert_eq!(outlet.passing(World { covered: true, ..CLOSED }, 0), Passing::Toast);
+    assert_eq!(outlet.passing(World { quiet: true, ..CLOSED }, 0), Passing::Held);
+    outlet.pause = pause(r#"{"choice":"hour","until":5000}"#);
+    assert_eq!(outlet.passing(CLOSED, 1_000), Passing::Held);
+    assert_eq!(outlet.passing(ISLAND, 1_000), Passing::Island);
+    assert_eq!(outlet.passing(CLOSED, 5_000), Passing::Toast);
+    assert!(outlet.queue.is_idle());
 }

@@ -1,4 +1,6 @@
 pub mod builtins_file;
+pub mod recovery;
+mod soundness;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -11,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use fuyu_base::user_error::UserError;
+use recovery::{Reading, Resolved, Switch, Switches, SWITCHES_FILE};
 
 pub const CHANGED_EVENT: &str = "builtin-plugins-changed";
 const CATALOG: &str = include_str!("../../../../../ui/features/builtins.json");
@@ -36,6 +39,8 @@ pub struct Builtin {
     pub background: Option<Vec<String>>,
     #[serde(default, rename = "defaultOff")]
     pub default_off: bool,
+    #[serde(default)]
+    pub guarded: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +158,30 @@ impl Reconfigure {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct Changes {
+    switched: bool,
+    actions: Vec<Action>,
+    reconfigured: Vec<Reconfigure>,
+}
+
+impl Changes {
+    fn any(&self) -> bool {
+        self.switched || !self.reconfigured.is_empty()
+    }
+
+    fn run(self) {
+        run_all(self.actions);
+        for reconfigure in self.reconfigured {
+            reconfigure.run();
+        }
+    }
+}
+
+fn same_config(one: &Map<String, Value>, two: &Map<String, Value>) -> bool {
+    one.len() == two.len() && one.iter().all(|(key, value)| two.get(key).is_some_and(|other| value == other || (value.is_number() && value.as_f64() == other.as_f64())))
+}
+
 pub struct Table {
     catalog: Vec<Builtin>,
     disabled: BTreeSet<String>,
@@ -238,6 +267,33 @@ impl Table {
             .collect())
     }
 
+    pub fn adopt(&mut self, next: &Switches) -> Changes {
+        let mut changes = Changes::default();
+        for (id, switch) in next {
+            if !self.catalog.iter().any(|plugin| &plugin.id == id) {
+                continue;
+            }
+            if !same_config(&self.config(id), &switch.config) {
+                if switch.config.is_empty() {
+                    self.config.remove(id);
+                } else {
+                    self.config.insert(id.clone(), switch.config.clone());
+                }
+                let backgrounds = self.registered.iter().filter(|item| &item.plugin == id).map(|item| item.background.clone()).collect();
+                changes.reconfigured.push(Reconfigure { config: switch.config.clone(), backgrounds });
+            }
+            if self.enabled(id) != switch.enabled {
+                changes.switched = true;
+                changes.actions.extend(self.set_enabled(id, switch.enabled).unwrap_or_default());
+            }
+        }
+        changes
+    }
+
+    pub fn switches(&self) -> Switches {
+        self.catalog.iter().map(|plugin| (plugin.id.clone(), Switch { enabled: self.enabled(&plugin.id), config: self.config(&plugin.id) })).collect()
+    }
+
     pub fn disabled(&self) -> &BTreeSet<String> {
         &self.disabled
     }
@@ -260,23 +316,38 @@ impl Table {
 }
 
 fn read_text(file: &Path) -> String {
-    match std::fs::read_to_string(file) {
-        Ok(text) => {
-            if builtins_file::shape(&text) == builtins_file::Shape::Other {
-                eprintln!("[plugins-v3] {} is not a plain list of entries; every built-in plugin stays on with its default config", file.display());
-            }
-            text
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+    match recovery::read_lossy(file) {
+        Ok(text) => text,
         Err(error) => {
-            eprintln!("[plugins-v3] could not read {}: {error}; every built-in plugin stays on with its default config", file.display());
+            if error.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("[plugins-v3] could not read {}: {error}", file.display());
+            }
             String::new()
         }
     }
 }
 
+fn read_switches(file: &Path) -> (Reading, String) {
+    let (reading, text) = match recovery::read_lossy(file) {
+        Ok(text) => (recovery::read(&text), text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (recovery::read(""), String::new()),
+        Err(error) => {
+            eprintln!("[plugins-v3] could not read {}: {error}", file.display());
+            (Reading::default(), String::new())
+        }
+    };
+    if !reading.intact {
+        eprintln!("[plugins-v3] {} has broken entries; built-in plugins it does not settle keep their last known switch", file.display());
+    }
+    (reading, text)
+}
+
 pub fn read_disabled(file: &Path) -> BTreeSet<String> {
-    builtins_file::disabled_ids(&read_text(file))
+    let text = read_text(file);
+    if builtins_file::shape(&text) != builtins_file::Shape::Other {
+        return builtins_file::disabled_ids(&text);
+    }
+    recovery::read(&text).found.into_iter().filter(|(_, found)| found.enabled == Some(false)).map(|(id, _)| id).collect()
 }
 
 pub fn read_config(file: &Path) -> BTreeMap<String, Map<String, Value>> {
@@ -285,7 +356,7 @@ pub fn read_config(file: &Path) -> BTreeMap<String, Map<String, Value>> {
 
 pub fn rewrite(file: &Path, failed: impl Fn(String) -> UserError, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<(), UserError> {
     let text = match std::fs::read_to_string(file) {
-        Ok(text) => text,
+        Ok(text) => recovery::without_mark(&text).to_owned(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(failed(format!("{}: {error}", file.display()))),
     };
@@ -304,6 +375,14 @@ pub fn write_switch(file: &Path, id: &str, enabled: bool) -> Result<(), UserErro
     rewrite(file, failed, |text| builtins_file::set_disabled(text, id, !enabled))
 }
 
+fn write_stated(file: &Path, id: &str, enabled: bool) -> Result<(), UserError> {
+    if !enabled {
+        return write_switch(file, id, false);
+    }
+    let failed = |detail: String| UserError::new("pluginsV3.builtinSave", format!("Could not save the switch for {id}.")).arg("id", id).detail(detail);
+    rewrite(file, failed, |text| builtins_file::state_enabled(text, id))
+}
+
 pub fn write_config(file: &Path, id: &str, key: &str, value: Option<&Value>) -> Result<(), UserError> {
     let failed = |detail: String| UserError::new("pluginsV3.builtinConfigSave", format!("Could not save the config of {id}.")).arg("id", id).detail(detail);
     rewrite(file, failed, |text| builtins_file::set_config(text, id, key, value))
@@ -316,6 +395,40 @@ struct RegistrySlot {
     file: Option<PathBuf>,
     ready: bool,
     on_changed: Option<BuiltinsChangedHook>,
+    known: Switches,
+    broken: bool,
+    guessed: bool,
+}
+
+impl RegistrySlot {
+    fn remember(&self) {
+        let Some(file) = self.file.as_deref() else { return };
+        if let Err(error) = recovery::save(&file.with_file_name(SWITCHES_FILE), &self.known) {
+            eprintln!("[plugins-v3] could not save the last known built-in plugin switches: {error}");
+        }
+    }
+
+    fn settled(&mut self, id: &str) {
+        let settled = Switch { enabled: self.table.enabled(id), config: self.table.config(id) };
+        self.known.insert(id.to_owned(), settled);
+        self.remember();
+    }
+
+    fn fallback(&self) -> Switches {
+        let mut known = self.known.clone();
+        for (id, switch) in &mut known {
+            let mut config = self.table.config(id);
+            config.append(&mut switch.config);
+            switch.config = config;
+        }
+        known
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Followed {
+    pub stale: bool,
+    pub switches: Switches,
 }
 
 pub struct BuiltinRegistry {
@@ -345,24 +458,35 @@ impl BuiltinRegistry {
                 file: None,
                 ready,
                 on_changed: None,
+                known: Switches::new(),
+                broken: false,
+                guessed: false,
             }),
             ready_bell: Condvar::new(),
         }
     }
 
     pub fn init_from_file(&self, file: Option<PathBuf>, on_changed: Option<BuiltinsChangedHook>) {
-        let disabled = file.as_deref().map(read_disabled).unwrap_or_default();
-        let config = file.as_deref().map(read_config).unwrap_or_default();
+        let catalog = catalog();
+        let reading = file.as_deref().map_or_else(|| recovery::read(""), |file| read_switches(file).0);
+        let mut known = file.as_deref().map(|file| recovery::load(&file.with_file_name(SWITCHES_FILE))).unwrap_or_default();
+        let Resolved { switches, guessed } = recovery::resolve(&catalog, &reading, &known);
+        if reading.intact && !guessed {
+            for (id, switch) in &switches {
+                known.entry(id.clone()).or_insert_with(|| switch.clone());
+            }
+        }
         let actions = {
             let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut table = Table::new(catalog(), disabled).with_config(config);
+            let mut table = Table::new(catalog, recovery::disabled(&switches)).with_config(recovery::configs(&switches));
             let mut actions = Vec::new();
             for item in std::mem::take(&mut slot.table.registered) {
                 if let Ok(Some(action)) = table.register(&item.plugin, &item.name, item.background) {
                     actions.push(action);
                 }
             }
-            *slot = RegistrySlot { table, file, ready: true, on_changed };
+            *slot = RegistrySlot { table, file, ready: true, on_changed, known, broken: !reading.intact, guessed };
+            slot.remember();
             self.ready_bell.notify_all();
             actions
         };
@@ -413,11 +537,43 @@ impl BuiltinRegistry {
 
     pub fn snapshot_switches(&self) -> Option<(BTreeMap<String, bool>, BTreeMap<String, bool>)> {
         let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        slot.ready.then(|| {
+        (slot.ready && !slot.guessed).then(|| {
             let plugins = slot.table.catalog.iter().map(|plugin| (plugin.id.clone(), slot.table.enabled(&plugin.id))).collect();
             let messages = slot.table.config("messages").into_iter().filter_map(|(source, on)| Some((source, on.as_bool()?))).collect();
             (plugins, messages)
         })
+    }
+
+    pub fn follow(&self, content: &str, seen: Reading) -> Followed {
+        self.wait_until_ready();
+        let (changes, settled, switches) = {
+            let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(file) = slot.file.clone() else {
+                return Followed { stale: true, switches: slot.table.switches() };
+            };
+            let (own, text) = read_switches(&file);
+            if text != recovery::without_mark(content) {
+                return Followed { stale: true, switches: slot.table.switches() };
+            }
+            let intact = seen.intact;
+            let reading = if intact && own.intact { own } else { seen };
+            let Resolved { switches, guessed } = recovery::resolve(&slot.table.catalog, &reading, &slot.fallback());
+            let changes = slot.table.adopt(&switches);
+            let settled = slot.guessed && !guessed;
+            slot.broken = !intact;
+            slot.guessed = guessed;
+            if intact && !guessed {
+                slot.known = switches;
+                slot.remember();
+            }
+            (changes, settled, slot.table.switches())
+        };
+        let changed = changes.any();
+        changes.run();
+        if changed || settled {
+            self.listed_after(true);
+        }
+        Followed { stale: false, switches }
     }
 
     pub fn switch(&self, id: &str, enabled: bool) -> Result<Vec<BuiltinPlugin>, UserError> {
@@ -429,11 +585,13 @@ impl BuiltinRegistry {
             let changed = slot.table.disabled() != &was;
             if changed {
                 if let Some(file) = slot.file.clone() {
-                    if let Err(error) = write_switch(&file, id, enabled) {
+                    let written = if slot.broken { write_stated(&file, id, enabled) } else { write_switch(&file, id, enabled) };
+                    if let Err(error) = written {
                         let _ = slot.table.set_enabled(id, !enabled);
                         return Err(error);
                     }
                 }
+                slot.settled(id);
             }
             (changed, actions)
         };
@@ -454,6 +612,7 @@ impl BuiltinRegistry {
                         return Err(error);
                     }
                 }
+                slot.settled(id);
             }
             reconfigure
         };
@@ -476,6 +635,10 @@ pub fn init_from_file(file: Option<PathBuf>, on_changed: Option<BuiltinsChangedH
 
 pub fn register(plugin: &str, name: &str, background: Arc<dyn Background>) -> Result<(), String> {
     global().register(plugin, name, background)
+}
+
+pub fn follow(content: &str, seen: Reading) -> Followed {
+    global().follow(content, seen)
 }
 
 pub fn is_enabled(id: &str) -> bool {

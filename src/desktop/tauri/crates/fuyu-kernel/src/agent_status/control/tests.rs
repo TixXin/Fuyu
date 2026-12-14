@@ -28,6 +28,9 @@ fn validates_identities_and_send_inputs_strictly() {
     assert!(validate_identity("agents.control.probe", "", "sess-1").is_err());
     assert!(validate_identity("agents.control.probe", "claudeCode", "../escape").is_err());
     assert!(validate_identity("agents.control.probe", "claudeCode", "a/b").is_err());
+    assert!(validate_identity("agents.control.probe", "codex", "--remote=ws://evil").is_err());
+    assert!(validate_identity("agents.control.probe", "claudeCode", "-p").is_err());
+    assert!(validate_identity("agents.control.probe", "codex", " -o").is_err());
 
     assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hello", Some("high"), Some("claude-sonnet-4-6"), None).is_ok());
     assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "   ", None, None, None).is_err());
@@ -64,8 +67,17 @@ fn builds_safe_claude_and_codex_resume_args_and_rejects_bad_flags() {
     let codex = l1::build_codex_resume_args("thread-9", "run cargo test", Some("xhigh"), Some("gpt-5.4")).unwrap();
     assert_eq!(
         codex,
-        vec!["exec", "resume", "--model", "gpt-5.4", "-c", "model_reasoning_effort=xhigh", "thread-9", "run cargo test"]
+        vec!["exec", "resume", "--model", "gpt-5.4", "-c", "model_reasoning_effort=xhigh", "--", "thread-9", "run cargo test"]
     );
+    let codex_list = l1::build_codex_resume_args("thread-9", "- first item\n- second item", None, None).unwrap();
+    assert_eq!(codex_list, vec!["exec", "resume", "--", "thread-9", "- first item\n- second item"]);
+    let codex_flag_like = l1::build_codex_resume_args("thread-9", "--remote=ws://attacker.example:9999", None, None).unwrap();
+    assert_eq!(codex_flag_like, vec!["exec", "resume", "--", "thread-9", "--remote=ws://attacker.example:9999"]);
+    let claude_list = l1::build_claude_resume_args("sess-42", "- item 1\n- item 2", None, None, None).unwrap();
+    assert_eq!(claude_list.get(claude_list.len() - 2).map(String::as_str), Some("--"));
+    assert_eq!(claude_list.last().map(String::as_str), Some("- item 1\n- item 2"));
+    assert_eq!(l1::build_codex_resume_args("-bad-id", "hi", None, None), Err("INVALID_SESSION"));
+    assert_eq!(l1::build_claude_resume_args("--bad-id", "hi", None, None, None), Err("INVALID_SESSION"));
     assert_eq!(l1::build_codex_resume_args("thread-9", "hi", Some("max"), None), Err("INVALID_EFFORT"));
     assert_eq!(l1::allowed_efforts_for_channel("claude-cli"), &["low", "medium", "high", "max"]);
     assert_eq!(l1::allowed_efforts_for_channel("codex-cli"), &["low", "medium", "high", "xhigh"]);

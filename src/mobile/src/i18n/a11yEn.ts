@@ -9,7 +9,9 @@ export const a11yEn: Record<keyof typeof a11yZh, string> = {
   biometricSection: "Security",
   biometricTitle: "Confirm with Face ID / fingerprint before approving",
   biometricHint: "Checks it is you before approving. Valid for 60 seconds and clears immediately in the background. Deny and Stop never ask.",
-  biometricDemoHint: "Demo mode does not run real Face ID or fingerprint checks.",
+  biometricDemoHint: "This switch is simulated in demo mode. It does not run Face ID or fingerprint checks and never changes your real setting.",
+  biometricReadError: "Could not read this setting from the system keychain. For safety it is treated as on; turning it off still requires verification.",
+  biometricSaveFailed: "Could not save to the system keychain. The setting was left unchanged.",
   biometricNoHardware: "This device does not support Face ID or fingerprint authentication.",
   biometricNotEnrolled: "No Face ID or fingerprint is set up on this phone. Add one in system Settings first.",
   biometricPromptApprove: "Confirm it is you before approving on your computer",
@@ -31,4 +33,7 @@ export const a11yEn: Record<keyof typeof a11yZh, string> = {
   a11yDisconnected: "Disconnected from {name}",
   a11ySendFailed: "Failed to send: {reason}",
   a11ySendFailedPlain: "Message failed to send. You can retry.",
+  errorBoundaryTitle: "This page could not open",
+  errorBoundaryBody: "The page parameters were invalid or something went wrong. Go back home to continue.",
+  errorBoundaryHome: "Back to home",
 };

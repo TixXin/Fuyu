@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { connection } from "./connection.ts";
+import { DEMO_DESKTOP_ID } from "./demo/index.ts";
 import { Outbox, type OutboxEntry, type SendAnswer } from "./outbox.ts";
 import { readOutbox, writeOutbox } from "./outboxStore.ts";
 
@@ -16,7 +17,10 @@ export const sendQueue = new Outbox({
     const client = connection.rpcFor(desktopId);
     return client ? (params) => client.request<SendAnswer>("control.sendPrompt", params) : null;
   },
-  save: writeOutbox,
+  save: (entries) => {
+    if (connection.snapshot().demo) return;
+    return writeOutbox(entries.filter((entry) => entry.desktopId !== DEMO_DESKTOP_ID));
+  },
   newId,
   busy: (desktopId, provider, sessionId) => busySessions.has(busyKey(desktopId, provider, sessionId)),
 });

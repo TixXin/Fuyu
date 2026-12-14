@@ -23,6 +23,8 @@ pub const DEFAULT_READ_SURFACES: [&str; 6] = [
 ];
 pub const DEFAULT_WRITE_SURFACES: [&str; 1] = ["builtin:clipboard"];
 const MAX_DEVICE_CHARS: usize = 64;
+const MAX_DEVICE_ID_CHARS: usize = 128;
+const SHORT_DEVICE_ID_CHARS: usize = 8;
 const MAX_METHOD_CHARS: usize = 64;
 const GRANTS_VERSION: u32 = 1;
 
@@ -73,6 +75,9 @@ pub struct MobileSurfaceAuditEntry {
     #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
     pub at: i64,
     pub device: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub device_id: Option<String>,
     pub plugin_id: String,
     pub level: MobileSurfaceLevel,
     pub method: String,
@@ -116,6 +121,7 @@ fn default_allows(plugin_id: &str, level: MobileSurfaceLevel) -> bool {
 pub struct CallSite<'a> {
     pub plugin_id: &'a str,
     pub device: &'a str,
+    pub device_id: Option<&'a str>,
     pub level: MobileSurfaceLevel,
     pub method: &'a str,
 }
@@ -221,7 +227,7 @@ impl MobileGrantStore {
         if !audited {
             return Ok(());
         }
-        let key = format!("{}\u{0}{}", clip(call.device, MAX_DEVICE_CHARS), call.plugin_id);
+        let key = rate_limit_key(call);
         let allowed = match bucket.unwrap_or(MobileSurfaceRateBucket::Discrete) {
             MobileSurfaceRateBucket::Continuous => check_window(&mut self.continuous_calls, &key, now_ms, CONTINUOUS_RATE_LIMIT_MAX),
             MobileSurfaceRateBucket::Discrete => check_window(&mut self.discrete_calls, &key, now_ms, DISCRETE_RATE_LIMIT_MAX),
@@ -234,9 +240,11 @@ impl MobileGrantStore {
     }
 
     pub fn record(&mut self, call: &CallSite<'_>, outcome: MobileSurfaceAuditOutcome, now_ms: i64) {
+        let (device, device_id) = audit_identity(call);
         self.audit.push_front(MobileSurfaceAuditEntry {
             at: now_ms,
-            device: clip(call.device, MAX_DEVICE_CHARS),
+            device,
+            device_id,
             plugin_id: call.plugin_id.to_owned(),
             level: call.level,
             method: clip(call.method, MAX_METHOD_CHARS),
@@ -249,6 +257,11 @@ impl MobileGrantStore {
 
     pub fn audit(&self) -> Vec<MobileSurfaceAuditEntry> {
         self.audit.iter().cloned().collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn rate_bucket_count(&self) -> usize {
+        self.continuous_calls.len() + self.discrete_calls.len()
     }
 
     fn prune(&mut self, plugin_id: &str) {
@@ -280,15 +293,51 @@ impl MobileGrantStore {
 
 fn check_window(table: &mut BTreeMap<String, VecDeque<i64>>, key: &str, now_ms: i64, limit: usize) -> bool {
     let cutoff = now_ms.saturating_sub(RATE_LIMIT_WINDOW_MS);
+    table.retain(|_, window| {
+        while window.front().is_some_and(|at| *at < cutoff) {
+            window.pop_front();
+        }
+        !window.is_empty()
+    });
     let window = table.entry(key.to_owned()).or_default();
-    while window.front().is_some_and(|at| *at < cutoff) {
-        window.pop_front();
-    }
     if window.len() >= limit {
         return false;
     }
     window.push_back(now_ms);
     true
+}
+
+fn clean_device_id(value: Option<&str>) -> Option<String> {
+    let raw = value?.trim();
+    let cleaned: String = raw.chars().filter(|ch| !ch.is_control()).take(MAX_DEVICE_ID_CHARS).collect();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
+fn short_device_id(id: &str) -> String {
+    let chars: Vec<char> = id.chars().collect();
+    if chars.len() <= SHORT_DEVICE_ID_CHARS {
+        chars.into_iter().collect()
+    } else {
+        chars[chars.len() - SHORT_DEVICE_ID_CHARS..].iter().collect()
+    }
+}
+
+fn rate_limit_key(call: &CallSite<'_>) -> String {
+    match clean_device_id(call.device_id) {
+        Some(id) => format!("id:{id}\u{0}{}", call.plugin_id),
+        None => format!("name:{}\u{0}{}", clip(call.device, MAX_DEVICE_CHARS), call.plugin_id),
+    }
+}
+
+fn audit_identity(call: &CallSite<'_>) -> (String, Option<String>) {
+    let display = clip(call.device, MAX_DEVICE_CHARS);
+    match clean_device_id(call.device_id) {
+        Some(id) => {
+            let short = short_device_id(&id);
+            (format!("{display} ({short})"), Some(short))
+        }
+        None => (display, None),
+    }
 }
 
 fn clip(value: &str, max: usize) -> String {

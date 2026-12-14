@@ -120,10 +120,11 @@ export function createHandlers(state, events) {
     },
     "control.interrupt": () => ({ stopped: true, mode: "soft" }),
     "approvals.list": () => ({ approvals: state.approvals }),
-    "approvals.decide": ({ id, decision, message }) => {
+    "approvals.decide": ({ id, decision, message, sessionAllowId }) => {
       if (denied()) throw fail("DENIED");
       const index = state.approvals.findIndex((item) => item.id === id);
       if (index < 0) throw fail("NOT_FOUND", "already handled");
+      if (decision === "allowSession" && state.approvals[index].sessionAllow?.id !== sessionAllowId) throw fail("SCOPE_MISMATCH");
       const [item] = state.approvals.splice(index, 1);
       console.log(`[approval] ${decision} #${id} ${item.toolName}${message ? ` (${message})` : ""}`);
       setTimeout(() => events.closed(id), 50);

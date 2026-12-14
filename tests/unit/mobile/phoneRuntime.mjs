@@ -38,6 +38,7 @@ const STUBS = {
     "export const addNetworkStateListener = (listener) => net.listen(listener);",
   ].join("\n"),
   expo: "export const requireOptionalNativeModule = () => null;",
+  "expo-haptics": "export const ImpactFeedbackStyle = { Light: 0, Medium: 1 }; export const NotificationFeedbackType = { Warning: 0 }; export const impactAsync = async () => undefined; export const selectionAsync = async () => undefined; export const notificationAsync = async () => undefined;",
   "react-native": 'export const Platform = { OS: "ios" };',
   "expo-constants": 'export default { deviceName: "Test phone" };',
 };

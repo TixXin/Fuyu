@@ -18,6 +18,8 @@ const BUILTIN_OPEN_COOLDOWN_MS = 1_000;
 const ACTIONS = new Set(["open", "openBuiltin", "collapse"]);
 const SUMMONING_ACTIONS = new Set(["open", "openBuiltin"]);
 
+const NOTICE_MISSED = Object.freeze({ "not-ready": "away", "peer-gone": "away", timeout: "silent" });
+
 const goodPage = (page) => page === undefined || page === null || (typeof page === "string" && page !== "");
 const goodName = (value) => typeof value === "string" && value !== "";
 const ownedByApp = (caller) => kindOf(entryOf(caller)?.options) !== "third-party";
@@ -53,6 +55,7 @@ export class IslandControl {
         open,
         openBuiltin,
         notify: (notice) => control.notify(notice),
+        offer: (notice) => control.offer(notice),
         onNoticeAction: (listener) => {
           const off = control.onNoticeAction(listener);
           caller.effect(() => off, "island.onNoticeAction");
@@ -92,10 +95,14 @@ export class IslandControl {
   }
 
   notify(notice) {
-    if (!notice || typeof notice !== "object" || !goodName(notice.pluginId)) return Promise.resolve(false);
+    return this.offer(notice).then((answer) => answer.shown);
+  }
+
+  offer(notice) {
+    if (!notice || typeof notice !== "object" || !goodName(notice.pluginId)) return Promise.resolve({ outcome: "answered", shown: false });
     return this.send({ action: "notify", plugin: notice.pluginId, notice }, this.noticeTimeoutMs).then(
-      (shown) => shown === true,
-      () => false,
+      (shown) => ({ outcome: "answered", shown: shown === true }),
+      (error) => ({ outcome: NOTICE_MISSED[error?.code] ?? "answered", shown: false }),
     );
   }
 

@@ -1,5 +1,6 @@
 import { messagesV1 } from "@fuyu/plugin-services";
 import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
+import { createNoticeDelivery } from "./delivery.mjs";
 import { BUILTIN_MESSAGE_SOURCES, clearParamsOf, normalizeArrivalNotice } from "./sources.mjs";
 
 export const name = "messages";
@@ -125,21 +126,16 @@ export function apply(ctx, config = {}) {
     return { sources: Object.freeze(items) };
   };
 
-  const notifyArrival = (rawNotice) => {
+  const deliver = createNoticeDelivery(ctx, () => islandOf(ctx));
+
+  const notifyArrival = (rawNotice, caller) => {
     const notice = normalizeArrivalNotice(rawNotice);
     counts.set(notice.source, (counts.get(notice.source) ?? 0) + 1);
     provider?.emit("arrived", notice);
-    let shown = true;
-    let showing = null;
-    try {
-      const res = islandOf(ctx)?.notify(notice) ?? false;
-      if (typeof res === "boolean") shown = res;
-      else if (typeof res?.then === "function") showing = res;
-    } catch {}
+    const showing = deliver(notice, caller);
     provider?.emit("changed", {});
-    if (!showing) return { shown, receivedAt: notice.receivedAt };
-    return Promise.resolve(showing).then(
-      (value) => ({ shown: value === true, receivedAt: notice.receivedAt }),
+    return showing.then(
+      (shown) => ({ shown, receivedAt: notice.receivedAt }),
       () => ({ shown: false, receivedAt: notice.receivedAt }),
     );
   };
@@ -191,13 +187,15 @@ export function apply(ctx, config = {}) {
     }),
   });
 
-  islandOf(ctx)?.onNoticeAction(({ pluginId, action }) => {
-    provider?.emit("action", { pluginId, source: pluginId, action });
+  const pressed = ({ pluginId, action }) => provider?.emit("action", { pluginId, source: pluginId, action });
+  islandOf(ctx)?.onNoticeAction(pressed);
+  ctx.rust.on("messages.noticeAction", (event) => {
+    if (typeof event?.pluginId === "string" && typeof event.action === "string") pressed(event);
   });
 
   provider = ctx.services.provide(messagesV1, {
     sources: () => ({ sources: [...listSources().sources] }),
-    notify: (notice) => notifyArrival(notice),
+    notify: (notice, caller) => notifyArrival(notice, caller),
     clear: (params) => clearSources(params),
   });
 }

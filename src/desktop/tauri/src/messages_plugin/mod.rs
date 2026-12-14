@@ -25,6 +25,14 @@ pub(crate) fn init(app: &AppHandle) {
 pub(crate) fn handle_reminder_action(app: Option<&AppHandle>, id: &str, action: fuyu_kernel::reminders::ReminderAction) {
     fuyu_kernel::messages::background::handle_reminder_action(app.is_some(), id, action);
 }
+
+pub(crate) fn lock_screen_cover() -> (bool, bool) {
+    crate::kernel::shell::app_handle().map_or((false, false), |app| {
+        let (locked, preview) = host::lock_screen_policy(app);
+        (locked, preview == engine::LockScreenPreview::HideContent)
+    })
+}
+
 pub(crate) use engine::{opens_on_body_click, reminder_action_label, NativeAlert};
 
 #[allow(unused_imports)]

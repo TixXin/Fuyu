@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { sendable, type ClipAllowed } from "../../core/clipboardSurface.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { useLayoutMetrics } from "../layout.ts";
 
 type Props = { allowed: ClipAllowed; online: boolean; palette: Palette; bottom: number; onSend: (how: "copy" | "paste", text: string) => Promise<boolean> };
@@ -26,6 +27,7 @@ export function SendBar({ allowed, online, palette, bottom, onSend }: Props) {
         onChangeText={setDraft}
         editable={online && allowed.write}
         multiline
+        maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY}
         placeholder={t("clipSendPlaceholder")}
         placeholderTextColor={palette.subtle}
         style={[styles.field, { color: palette.text, backgroundColor: palette.group }]}
@@ -39,7 +41,7 @@ export function SendBar({ allowed, online, palette, bottom, onSend }: Props) {
           onPress={() => void send("copy")}
           style={[styles.btn, layout.singleColumn ? styles.btnStack : null, styles.line, { borderColor: palette.border, opacity: ready && allowed.write ? 1 : 0.4 }]}
         >
-          <Text style={[styles.btnText, { color: palette.text }]}>{t("clipCopyToComputer")}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.btnText, { color: palette.text }]}>{t("clipCopyToComputer")}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -48,7 +50,7 @@ export function SendBar({ allowed, online, palette, bottom, onSend }: Props) {
           onPress={() => void send("paste")}
           style={[styles.btn, layout.singleColumn ? styles.btnStack : null, { backgroundColor: palette.ink, opacity: ready && allowed.control ? 1 : 0.4 }]}
         >
-          <Text style={[styles.btnText, { color: palette.onInk }]}>{t("clipPasteAtCursor")}</Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.btnText, { color: palette.onInk }]}>{t("clipPasteAtCursor")}</Text>
         </Pressable>
       </View>
     </View>

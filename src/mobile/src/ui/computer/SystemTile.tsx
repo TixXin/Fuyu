@@ -18,8 +18,10 @@ function Stepper({ icon, value, label, decLabel, incLabel, palette, dim, onStep 
       <Text accessibilityLabel={label} style={[styles.value, { color: palette.text }]}>
         {value === null ? "–" : `${value}%`}
       </Text>
-      <RoundButton icon="minus" label={decLabel} palette={palette} dim={dim} onPress={() => onStep(-10)} />
-      <RoundButton icon="plus" label={incLabel} palette={palette} dim={dim} onPress={() => onStep(10)} />
+      <View style={styles.buttons}>
+        <RoundButton icon="minus" label={decLabel} palette={palette} dim={dim} onPress={() => onStep(-10)} />
+        <RoundButton icon="plus" label={incLabel} palette={palette} dim={dim} onPress={() => onStep(10)} />
+      </View>
     </View>
   );
 }
@@ -48,5 +50,6 @@ export function SystemTile({ info, palette }: { info: SurfaceInfo; palette: Pale
 const styles = StyleSheet.create({
   stepper: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   value: { flex: 1, minWidth: 44, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  buttons: { flexDirection: "row", gap: 6 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
 });

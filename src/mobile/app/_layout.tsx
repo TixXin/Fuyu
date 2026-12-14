@@ -15,6 +15,7 @@ import { installForegroundHandler } from "../src/push/system";
 import { useNotificationTaps } from "../src/push/useNotificationTaps";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { DemoShell } from "../src/ui/home/DemoBanner.tsx";
+import { RootErrorBoundary } from "../src/ui/RootErrorBoundary.tsx";
 import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
 import { PermissionPrompt } from "../src/ui/notifications/PermissionPrompt.tsx";
 import { useStatusAnnouncements } from "../src/ui/useStatusAnnouncements.ts";
@@ -46,23 +47,25 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="auto" />
       <DemoShell>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="session" />
-          <Stack.Screen name="clipboard" />
-          <Stack.Screen name="computer" />
-          <Stack.Screen name="computers" />
-          <Stack.Screen name="plugin-card" />
-          <Stack.Screen name="files" />
-          <Stack.Screen name="desktop" />
-          <Stack.Screen name="grants" />
-          <Stack.Screen name="audit" />
-          <Stack.Screen name="diagnostics" />
-          <Stack.Screen name="self-host" />
-          <Stack.Screen name="notifications" />
-          <Stack.Screen name="push" />
-          <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", statusBarStyle: "light", statusBarAnimation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
-        </Stack>
+        <RootErrorBoundary>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="session" />
+            <Stack.Screen name="clipboard" />
+            <Stack.Screen name="computer" />
+            <Stack.Screen name="computers" />
+            <Stack.Screen name="plugin-card" />
+            <Stack.Screen name="files" />
+            <Stack.Screen name="desktop" />
+            <Stack.Screen name="grants" />
+            <Stack.Screen name="audit" />
+            <Stack.Screen name="diagnostics" />
+            <Stack.Screen name="self-host" />
+            <Stack.Screen name="notifications" />
+            <Stack.Screen name="push" />
+            <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", statusBarStyle: "light", statusBarAnimation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
+          </Stack>
+        </RootErrorBoundary>
       </DemoShell>
       {demo ? null : <PermissionPrompt />}
     </SafeAreaProvider>
