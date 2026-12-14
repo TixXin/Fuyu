@@ -44,9 +44,9 @@ const ClockChip = () => (
 registry.add("island.page/v1", { id: "world-clock", component: ClockPage, icon: GlobeIcon, title: { "zh-CN": "世界时钟", en: "World Clock" } }, "@test/world-clock", external);
 registry.add("island.page/v1", { id: "@test/system-monitor", component: MonitorPage, icon: BrokenIcon }, "@test/system-monitor", external);
 registry.add("island.page/v1", { id: "@test/github-issues", component: IssuesPage }, "@test/github-issues", external);
-registry.add("island.page/v1", { id: "hidden", component: HiddenPage, headerDot: false, title: "Hidden" }, "@test/hidden", external);
-registry.add("island.page/v1", { id: "tall", component: TallPage, headerDot: false, title: "Tall" }, "@test/tall", external);
-registry.add("island.page/v1", { id: "fill", component: FillPage, headerDot: false, title: "Fill" }, "@test/fill", external);
+registry.add("island.page/v1", { id: "hidden", component: HiddenPage, headerDot: false, title: "Hidden" }, "@test/z-hidden", external);
+registry.add("island.page/v1", { id: "tall", component: TallPage, headerDot: false, title: "Tall" }, "@test/z-tall", external);
+registry.add("island.page/v1", { id: "fill", component: FillPage, headerDot: false, title: "Fill" }, "@test/z-fill", external);
 registry.add("island.collapsed/v1", { id: "world-clock-bar", width: 66, hideable: true, opens: "world-clock", component: ClockChip }, "@test/world-clock", external);
 updatePluginNames([{ id: "@test/system-monitor", displayName: { "zh-CN": "系统监控", en: "System Monitor" } }]);
 
@@ -242,7 +242,7 @@ async function runChecks() {
   const dots = () => [...expandedRoot.querySelectorAll<HTMLButtonElement>(".editor-dots .dot-button")];
   const labels = dots().map((dot) => dot.getAttribute("aria-label") ?? "");
   const pluginDots = dots().filter((dot) => dot.classList.contains("dot-button--plugin"));
-  check(pluginDots.length === 3, `插件注册的三个岛页面都出现在页头（${labels.join(" / ")}）`);
+  check(pluginDots.map((dot) => dot.dataset.page).join() === "@test/github-issues,@test/system-monitor,world-clock", `插件注册的三个岛页面按插件 id 稳定出现在页头（${labels.join(" / ")}）`);
   check(!expandedRoot.querySelector('.dot-button[data-page="hidden"]'), "写了 headerDot: false 的插件页面不进页头");
   const builtinCount = dots().length - pluginDots.length;
   check(dots().slice(builtinCount).every((dot) => dot.classList.contains("dot-button--plugin")), "插件页面排在内置页面后面");
@@ -291,7 +291,7 @@ async function runChecks() {
   check(dotsBox.right <= actions.left + 0.5 && header.scrollWidth <= header.clientWidth + 0.5, "多了插件页面，页头的按钮也不压住右边的操作按钮");
 
   const extra = await act(async () => Array.from({ length: 10 }, (_, index) =>
-    registry.add("island.page/v1", { id: `more-${index}`, component: ClockPage, title: `More ${index}` }, `@test/more-${index}`, external)));
+    registry.add("island.page/v1", { id: `more-${index}`, component: ClockPage, title: `More ${index}` }, `@test/z-more-${index}`, external)));
   await act(async () => goTo("more-9"));
   await frame();
   await checkHeaderMoreMenu(headerHelpers(header));
@@ -329,7 +329,7 @@ async function runChecks() {
   const TodoChip = () => <span className="test-todo-chip">T</span>;
   const strays = await act(async () => [
     registry.add("island.collapsed/v1", { id: "monitor-bar", opens: "world-clock", component: MonitorChip }, "@test/system-monitor", external),
-    registry.add("island.collapsed/v1", { id: "hidden-bar", opens: "todo", component: TodoChip }, "@test/hidden", external),
+    registry.add("island.collapsed/v1", { id: "hidden-bar", opens: "todo", component: TodoChip }, "@test/z-hidden", external),
   ]);
   await frame();
   const before = opened.length;
@@ -339,7 +339,7 @@ async function runChecks() {
     await act(async () => element.click());
   }
   check(opened.length === before && !expandedRoot.querySelector(".test-clock-page"), "点它们什么都不打开");
-  check(warnings.some((line) => line.includes("monitor-bar from @test/system-monitor opens world-clock")) && warnings.some((line) => line.includes("hidden-bar from @test/hidden opens todo")), "两条都在控制台记了告警");
+  check(warnings.some((line) => line.includes("monitor-bar from @test/system-monitor opens world-clock")) && warnings.some((line) => line.includes("hidden-bar from @test/z-hidden opens todo")), "两条都在控制台记了告警");
   await act(async () => {
     for (const remove of strays) remove();
   });

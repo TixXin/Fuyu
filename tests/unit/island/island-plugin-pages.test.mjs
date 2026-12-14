@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./islandPageSlot.mjs";
 import { pageSlot } from "../../../src/desktop/ui/windows/island/slots/pageSlot.ts";
+import { placeIslandPage } from "../../../src/desktop/ui/lib/settings/islandPages.ts";
 import { cycleShortcutPage, headerDotPages, pageForAltDigit, pageShortcutOrder, resolveIslandPage } from "../../../src/desktop/ui/windows/island/features.ts";
 import { shouldRemoveDormantPlaceholder } from "../../../src/desktop/ui/features/plugin-kernel/dormantSlots.ts";
 import { selectIslandPageEntries } from "../../../src/desktop/ui/features/plugin-kernel/islandPageRequest.ts";
@@ -27,8 +28,34 @@ test("a plugin's island page joins the header after the built-in dots, unless it
     { id: "quiet", owner: "@acme/quiet", headerDot: false },
   ], () => {
     const dots = headerDotPages(pageSlot.items(), every).map((item) => item.id);
-    assert.deepEqual(dots, ["todo", "music", "calendar", "clipboard", "shelf", "screenshots", "timer", "world-clock", "@fuyu/github-issues"]);
+    assert.deepEqual(dots, ["todo", "music", "calendar", "clipboard", "shelf", "screenshots", "timer", "@fuyu/github-issues", "world-clock"]);
     assert.equal(resolveIslandPage("world-clock", every), "world-clock");
+  });
+});
+
+test("plugin island tabs keep the same order regardless of module load completion order while honoring user layout", () => {
+  const sample = [
+    { id: "weather", owner: "@fuyu/weather" },
+    { id: "clock-a", owner: "@fuyu/clock" },
+    { id: "clock-b", owner: "@fuyu/clock" },
+    { id: "alarm", owner: "@fuyu/alarm" },
+  ];
+  let firstDots = [];
+  let firstShortcuts = [];
+  withPluginPages(sample, () => {
+    firstDots = headerDotPages(pageSlot.items(), every).map((item) => item.id);
+    firstShortcuts = pageShortcutOrder(every);
+  });
+  withPluginPages([sample[3], sample[1], sample[0], sample[2]], () => {
+    assert.deepEqual(headerDotPages(pageSlot.items(), every).map((item) => item.id), firstDots);
+    assert.deepEqual(pageShortcutOrder(every), firstShortcuts);
+    assert.deepEqual(firstDots.slice(-4), ["alarm", "clock-a", "clock-b", "weather"]);
+    let layout = placeIslandPage({ order: [], hidden: [] }, firstDots, "weather", "todo");
+    layout = placeIslandPage(layout, firstDots, "clock-b", "clock-a");
+    const custom = { ...every, pageLayout: layout };
+    assert.equal(headerDotPages(pageSlot.items(), custom)[0].id, "weather");
+    const customIds = headerDotPages(pageSlot.items(), custom).map((item) => item.id);
+    assert.ok(customIds.indexOf("clock-b") < customIds.indexOf("clock-a"));
   });
 });
 

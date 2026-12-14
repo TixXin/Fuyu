@@ -68,7 +68,7 @@ test("items added without an owner are built in; any other owner is a plugin unl
   slots.add("island.page/v1", { id: "timer", component: View }, "timer", { external: false });
   assert.deepEqual(
     slots.items("island.page/v1").map(({ id, owner, external }) => [id, owner, external]),
-    [["todo", BUILTIN, false], ["hello", "hello", true], ["timer", "timer", false]],
+    [["todo", BUILTIN, false], ["timer", "timer", false], ["hello", "hello", true]],
   );
 });
 
@@ -330,4 +330,39 @@ test("settings.layout/v1 requires fuyu.experimental for external plugins and pro
   await loader.sync([{ id: "deck#1", plugin: "@ann/deck", window: "settings", path: "deck/settings.js", version: "1", experimental: ["settings.layout/v1"] }]);
   assert.ok(slots.items("settings.layout/v1").some((item) => item.owner === "@ann/deck" && item.id === "deck" && item.external));
   await loader.stop();
+});
+
+test("plugin items without explicit order sort by plugin id and keep registration order within each plugin", () => {
+  const register = (entries) => {
+    const slots = createSlots({ "island.page/v1": {} });
+    slots.add("island.page/v1", { id: "fuyu", component: View }, "fuyu", { external: false });
+    for (const [id, owner, extra] of entries) {
+      slots.add("island.page/v1", { id, component: View, ...extra }, owner);
+    }
+    return ids(slots.items("island.page/v1"));
+  };
+
+  const forward = register([
+    ["weather", "@fuyu/weather"],
+    ["clock-main", "@fuyu/clock"],
+    ["clock-zones", "@fuyu/clock"],
+    ["alarm", "@fuyu/alarm"],
+  ]);
+  const reverse = register([
+    ["alarm", "@fuyu/alarm"],
+    ["clock-main", "@fuyu/clock"],
+    ["weather", "@fuyu/weather"],
+    ["clock-zones", "@fuyu/clock"],
+  ]);
+
+  assert.deepEqual(forward, ["fuyu", "alarm", "clock-main", "clock-zones", "weather"]);
+  assert.deepEqual(reverse, forward);
+
+  const slots = createSlots({ "island.page/v1": {} });
+  slots.add("island.page/v1", { id: "alarm", component: View }, "@fuyu/alarm");
+  slots.add("island.page/v1", { id: "weather", component: View }, "@fuyu/weather");
+  const remove = slots.add("island.page/v1", { id: "alarm", component: View }, "@z-plugin/alarm-replacement");
+  assert.deepEqual(ids(slots.items("island.page/v1")), ["alarm", "weather"]);
+  remove();
+  assert.deepEqual(ids(slots.items("island.page/v1")), ["alarm", "weather"]);
 });

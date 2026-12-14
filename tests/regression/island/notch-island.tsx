@@ -68,7 +68,7 @@ const clockChip = (city: string, asyncMount = false) => function ClockChip() {
 function addClocks(asyncMount = false) {
   const removers: (() => void)[] = [];
   for (const [index, city] of ["TYO", "LON", "NYC", "SYD", "PAR"].entries()) {
-    const owner = `@test/clock-${city.toLowerCase()}`;
+    const owner = `@test/clock-${index + 1}-${city.toLowerCase()}`;
     const page = index === 4 ? undefined : `clock-page-${city}`;
     if (page) removers.push(registry.add("island.page/v1", { id: page, component: ClocksPage, title: city }, owner, { external: true }));
     removers.push(registry.add("island.collapsed/v1", { id: `clock-${index + 1}`, opens: page, label: { "zh-CN": `时钟 ${city}`, en: `Clock ${city}` }, component: clockChip(city, asyncMount) }, owner, { external: true }));
@@ -257,15 +257,15 @@ async function runChecks() {
     const keepInPanel = (id: string | null) => saveLayout(id ? setCollapsedItemShelf(arrangeCollapsedItems(CLOCK_ITEMS, []), id, true) : []);
     await saveLayout(arrangeCollapsedItems(CLOCK_ITEMS, []));
     const spotlit = () => [...bar().querySelectorAll<HTMLElement>("[data-spotlight]")].filter((element) => getComputedStyle(element).animationName === SPOTLIGHT_ANIMATION);
-    await act(async () => islandSpotlight.request("@test/clock-par"));
+    await act(async () => islandSpotlight.request("@test/clock-5-par"));
     check(spotlit().length === 1 && spotlit()[0] === chip(), "刚装的插件那一格被收进「+N」时，亮的是「+N」");
-    await act(async () => islandSpotlight.request("@test/clock-tyo"));
+    await act(async () => islandSpotlight.request("@test/clock-1-tyo"));
     check(spotlit().length === 1 && spotlit()[0] === clocksShown().find((clock) => clock.textContent === "TYO")?.closest(".island__collapsed-fit"), "它那一格在岛上时亮的是那一格，「+N」不亮");
-    await act(async () => islandSpotlight.end("@test/clock-tyo"));
+    await act(async () => islandSpotlight.end("@test/clock-1-tyo"));
     await saveLayout([]);
-    await act(async () => islandSpotlight.request("@test/clock-par"));
+    await act(async () => islandSpotlight.request("@test/clock-5-par"));
     check(localStorage.getItem("fuyu-collapsed-items")?.includes('"items":[{"id":"clock-5","zone":"left"}]'), "新装插件的项目还没摆过、左侧项目更少时，只把它记到左侧，别的项目不记");
-    await act(async () => islandSpotlight.end("@test/clock-par"));
+    await act(async () => islandSpotlight.end("@test/clock-5-par"));
     await saveLayout([]);
     await settleTransitions();
     await act(async () => { chip()!.click(); });
