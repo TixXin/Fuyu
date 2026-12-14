@@ -109,11 +109,14 @@ export function isPageShown(page: IslandPage, features: IslandFeatures): boolean
 
 export function resolveIslandPage(page: IslandPage, features: IslandFeatures): IslandPage | null {
   if (isPageEnabled(page, features) && isTopDocked(page, features)) return page;
+  const owned = pageSlot.items().find((item) => item.external === true && item.owner === page && isPageEnabled(item.id as IslandPage, features));
+  if (owned && isTopDocked(owned.id, features)) return owned.id as IslandPage;
   const fallback = pageItem(page)?.fallback?.(features);
   if (fallback && isTopDocked(fallback, features)) return fallback;
   const topCandidate = switchable().map((item) => item.id as IslandPage).find((candidate) => isPageEnabled(candidate, features) && isTopDocked(candidate, features));
   if (topCandidate) return topCandidate;
   if (isPageEnabled(page, features)) return page;
+  if (owned) return owned.id as IslandPage;
   return switchable().map((item) => item.id as IslandPage).find((candidate) => isPageEnabled(candidate, features)) ?? null;
 }
 

@@ -3,6 +3,8 @@ import test from "node:test";
 import "./islandPageSlot.mjs";
 import { pageSlot } from "../../../src/desktop/ui/windows/island/slots/pageSlot.ts";
 import { cycleShortcutPage, headerDotPages, pageForAltDigit, pageShortcutOrder, resolveIslandPage } from "../../../src/desktop/ui/windows/island/features.ts";
+import { shouldRemoveDormantPlaceholder } from "../../../src/desktop/ui/features/plugin-kernel/dormantSlots.ts";
+import { selectIslandPageEntries } from "../../../src/desktop/ui/features/plugin-kernel/islandPageRequest.ts";
 import { localizedTitle, packageLabel } from "../../../src/desktop/ui/features/plugin-kernel/slotTitle.ts";
 import { pluginNames, updatePluginNames } from "../../../src/desktop/ui/features/plugin-kernel/pluginNames.ts";
 
@@ -71,4 +73,78 @@ test("plugin display names come from the host's status list and ignore entries w
   assert.equal(pluginNames(), before, "an unchanged list keeps the same map, so the header does not re-render");
   updatePluginNames([]);
   assert.equal(pluginNames().size, 0);
+});
+
+test("when a dormant plugin wakes up under a different page id, resolveIslandPage follows its owner instead of falling back to another page", () => {
+  const removeOther = pageSlot.registry.add(
+    pageSlot.name,
+    { id: "world-clock", component: View, title: { "zh-CN": "世界时钟", en: "World Clock" } },
+    "@fuyu/world-clock",
+    { external: true },
+  );
+  const removePlaceholder = pageSlot.registry.add(
+    pageSlot.name,
+    { id: "@fuyu/calculator", component: View, title: { "zh-CN": "全能计算器", en: "Calculator" } },
+    "@fuyu/calculator",
+    { external: true },
+  );
+  let removeReal = () => {};
+  try {
+    assert.equal(resolveIslandPage("@fuyu/calculator", every), "@fuyu/calculator");
+    removeReal = pageSlot.registry.add(
+      pageSlot.name,
+      { id: "calculator", component: View, title: { "zh-CN": "全能计算器", en: "Calculator" } },
+      "@fuyu/calculator",
+      { external: true },
+    );
+    removePlaceholder();
+    assert.equal(resolveIslandPage("@fuyu/calculator", every), "calculator");
+    assert.equal(resolveIslandPage("@fuyu/missing", every), "world-clock");
+    assert.deepEqual(
+      selectIslandPageEntries(pageSlot.items(), "@fuyu/calculator").map((item) => item.id),
+      ["calculator"],
+    );
+  } finally {
+    removeOther();
+    removePlaceholder();
+    removeReal();
+  }
+});
+
+test("dormant page placeholders stay mounted while waking and while island client bundle loads, then clear once real item or settled state arrives", () => {
+  const client = { id: "@fuyu/calculator#island", plugin: "@fuyu/calculator", window: "island", path: "island.js", version: "1" };
+  assert.equal(
+    shouldRemoveDormantPlaceholder({ wanted: false, hasRealItem: false, waking: true, activeClients: [], loaderStatus: new Map(), plugin: "@fuyu/calculator" }),
+    false,
+  );
+  assert.equal(
+    shouldRemoveDormantPlaceholder({
+      wanted: false,
+      hasRealItem: false,
+      waking: false,
+      activeClients: [client],
+      loaderStatus: new Map([[client.id, { plugin: client.plugin, state: "loading" }]]),
+      plugin: "@fuyu/calculator",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRemoveDormantPlaceholder({ wanted: false, hasRealItem: true, waking: true, activeClients: [client], loaderStatus: new Map(), plugin: "@fuyu/calculator" }),
+    true,
+  );
+  assert.equal(
+    shouldRemoveDormantPlaceholder({
+      wanted: false,
+      hasRealItem: false,
+      waking: false,
+      activeClients: [client],
+      loaderStatus: new Map([[client.id, { plugin: client.plugin, state: "failed" }]]),
+      plugin: "@fuyu/calculator",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRemoveDormantPlaceholder({ wanted: false, hasRealItem: false, waking: false, activeClients: [], loaderStatus: new Map(), plugin: "@fuyu/calculator" }),
+    true,
+  );
 });

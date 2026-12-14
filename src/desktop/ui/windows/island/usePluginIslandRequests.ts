@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listenIslandPluginPageRequest, listenIslandPluginRequest } from "../../features/plugin-kernel/api";
+import { dormantSlotOf, wakePluginClient } from "../../features/plugin-kernel/dormantSlots";
 import { answerIslandRequest, openOwnIslandPage } from "../../features/plugin-kernel/islandControl";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 
@@ -19,6 +20,11 @@ async function answer(request: unknown) {
 
 async function openPage(pluginId: string, page?: string) {
   await hostConnection();
+  if (dormantSlotOf(pluginId)?.slots.includes("island.page/v1")) {
+    await openOwnIslandPage(pluginId);
+    void wakePluginClient(pluginId, "island");
+    if (!page || page === pluginId) return;
+  }
   await openOwnIslandPage(pluginId, page);
 }
 

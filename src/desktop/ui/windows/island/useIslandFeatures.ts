@@ -11,6 +11,8 @@ import { foldScreenshotsIntoClipboard, resolveIslandPage, withPageLayout, withou
 import type { IslandPage } from "./types";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
+import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
+import { pageSlot } from "./slots/pageSlot";
 
 type IslandFeatureOptions = {
   settings: IslandSettings;
@@ -30,6 +32,7 @@ export function useIslandFeatures({
   const unsupported = useUnsupportedFeatures();
   const plugins = useBuiltinPlugins();
   const { pages, settled } = useIslandContributed();
+  const pageEntries = useSlotEntries(pageSlot);
   const { layout: pageLayout } = useIslandPages();
   const { settings: sideDocks } = useSideDocks();
   const enabledSides = useMemo(() => sideDockEnabledSides(sideDocks, islandSide), [islandSide, sideDocks]);
@@ -73,7 +76,7 @@ export function useIslandFeatures({
     if (!settled) return;
     const next = resolveIslandPage(page, features);
     if (next && next !== page) setPage(next);
-  }, [features, page, setPage, settled]);
+  }, [features, page, pageEntries, setPage, settled]);
 
   const openEnabledPage = useCallback((target: IslandPage) => {
     const zone = effectivePageDockZone(pageLayout, target, enabledSides);

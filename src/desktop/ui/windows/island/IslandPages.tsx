@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
+import { selectIslandPageEntries } from "../../features/plugin-kernel/islandPageRequest";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import type { IslandSettings } from "../../lib/settings/types";
@@ -105,7 +106,7 @@ export function IslandPages(props: IslandPagesProps): ReactNode {
   }
   return (
     <Suspense fallback={null}>
-      <SlotView slot={pageSlot} props={pageProps} select={(items) => items.filter((item) => item.id === page)} />
+      <SlotView slot={pageSlot} props={pageProps} select={(items) => selectIslandPageEntries(items, page)} />
     </Suspense>
   );
 }

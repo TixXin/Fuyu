@@ -114,6 +114,7 @@ export type IslandText = {
     turnOff: string;
     gotIt: string;
   };
+  pluginLoading: string;
   pluginWaiting: { title: (id: string) => string; body: (services: string) => string };
   v2Migration: {
     notice: (count: number) => string;
@@ -268,6 +269,7 @@ export const zhCN: IslandText = {
     turnOff: "不再显示小贴士",
     gotIt: "知道了",
   },
+  pluginLoading: "加载中…",
   pluginWaiting: {
     title: (id) => `插件 ${id} 仍在等待依赖`,
     body: (services) => `等待服务：${services}`,
@@ -425,6 +427,7 @@ export const en: IslandText = {
     turnOff: "Stop showing tips",
     gotIt: "Got it",
   },
+  pluginLoading: "Loading…",
   pluginWaiting: {
     title: (id) => `Plugin ${id} is still waiting for what it needs`,
     body: (services) => `Waiting for: ${services}`,
