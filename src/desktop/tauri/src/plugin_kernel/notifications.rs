@@ -62,7 +62,7 @@ pub(super) fn within_rate(plugin_id: &str) -> bool {
 }
 
 pub(super) fn show_notice(toast: NoticeToast) -> Result<bool, String> {
-    show_reminder(&toast.id, &toast.title, &toast.body, toast.actions, toast.silent)
+    show_reminder(&toast.id, &toast.title, &toast.body, toast.actions, false)
 }
 
 pub(crate) fn show_reminder(id: &str, title: &str, body: &str, actions: Vec<NotificationButton>, silent: bool) -> Result<bool, String> {

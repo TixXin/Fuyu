@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use serde::Deserialize;
 
 use super::notifications::{NotificationButton, MAX_ACTIONS};
-use crate::{locale::Locale, messages::engine::hash_key};
+use crate::{locale::Locale, messages::engine::hash_key, outlet::Passing};
 
 pub const ACTION_EVENT: &str = "messages.noticeAction";
 pub const ID_PREFIX: &str = "notice:";
@@ -22,6 +22,15 @@ pub struct MessageNotice {
     pub brief: bool,
 }
 
+impl MessageNotice {
+    pub fn route(&self, passing: Passing) -> Passing {
+        match passing {
+            Passing::Toast if self.brief => Passing::Held,
+            _ => passing,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cover {
     pub locked: bool,
@@ -34,7 +43,6 @@ pub struct NoticeToast {
     pub title: String,
     pub body: String,
     pub actions: Vec<NotificationButton>,
-    pub silent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,11 +88,7 @@ impl SentNotices {
 
     pub fn compose(&mut self, plugin_id: &str, plugin_name: Option<&str>, notice: MessageNotice, cover: Cover, locale: Locale, now: i64) -> NoticeToast {
         let title = named_title(plugin_name, notice.title.trim());
-        let id = if notice.brief {
-            format!("{ID_PREFIX}{plugin_id}:brief")
-        } else {
-            format!("{ID_PREFIX}{plugin_id}:{}", hash_key(&format!("{title}\n{}", notice.body)))
-        };
+        let id = format!("{ID_PREFIX}{plugin_id}:{}", hash_key(&format!("{title}\n{}", notice.body)));
         let actions: Vec<String> = notice.actions.into_iter().filter(|action| !action.trim().is_empty()).take(MAX_ACTIONS).collect();
         let buttons = if cover.locked {
             Vec::new()
@@ -103,7 +107,7 @@ impl SentNotices {
             self.kept.pop_front();
         }
         self.kept.push_back(Sent { id: id.clone(), plugin_id: plugin_id.to_owned(), sender: notice.sender, title, body: notice.body, actions, at: now });
-        NoticeToast { id, title: shown_title, body: shown_body, actions: buttons, silent: notice.brief }
+        NoticeToast { id, title: shown_title, body: shown_body, actions: buttons }
     }
 
     pub fn forget(&mut self, id: &str) {

@@ -17,7 +17,7 @@ export function createNoticeDelivery(ctx, island) {
       .call("messages.notify", {
         pluginId,
         pluginName: pluginName(ctx, pluginId),
-        notice: { sender: notice.pluginId, title: notice.title, body: notice.body, actions: notice.actions, brief: notice.layout === "inline" },
+        notice: { sender: notice.pluginId, title: notice.title, body: notice.body, actions: notice.actions, brief: notice.layout === "inline" && notice.actions.length === 0 },
       })
       .catch(() => null);
   }

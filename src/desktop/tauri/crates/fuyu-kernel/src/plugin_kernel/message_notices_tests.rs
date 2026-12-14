@@ -1,5 +1,5 @@
 use super::{named_title, Click, Cover, MessageNotice, SentNotices, ID_PREFIX};
-use crate::locale::Locale;
+use crate::{locale::Locale, outlet::Passing};
 
 const PLUGIN: &str = "@fuyu/pomodoro";
 const OPEN: Cover = Cover { locked: false, hide_content: true };
@@ -20,7 +20,7 @@ fn the_title_names_the_plugin_unless_it_already_does() {
 fn buttons_and_the_body_of_a_toast_lead_back_to_the_plugin() {
     let mut sent = SentNotices::new();
     let toast = sent.compose(PLUGIN, Some("番茄钟"), notice("专注完成", &["开始休息", " ", "跳过", "a", "b"]), OPEN, Locale::Chinese, 0);
-    assert!(toast.id.starts_with(ID_PREFIX) && !toast.silent);
+    assert!(toast.id.starts_with(ID_PREFIX));
     assert_eq!((toast.title.as_str(), toast.body.as_str()), ("番茄钟 · 专注完成", "2/8"));
     assert_eq!(toast.actions.iter().map(|button| button.title.as_str()).collect::<Vec<_>>(), ["开始休息", "跳过", "a"]);
     assert_eq!(sent.click(&toast.id, Some(&toast.actions[1].id)), Some(Click::Press { sender: PLUGIN.into(), action: "跳过".into() }));
@@ -41,15 +41,23 @@ fn a_locked_screen_gets_no_buttons_and_no_content_when_the_user_hides_it() {
 }
 
 #[test]
-fn different_notices_stack_while_repeats_and_brief_ones_replace_the_last() {
+fn different_notices_stack_while_a_repeat_replaces_itself() {
     let mut sent = SentNotices::new();
-    let mut id = |title: &str, brief: bool| sent.compose(PLUGIN, None, MessageNotice { brief, ..notice(title, &[]) }, OPEN, Locale::Chinese, 0);
-    let (one, two, again) = (id("one", false), id("two", false), id("one", false));
-    assert_ne!(one.id, two.id);
-    assert_eq!(one.id, again.id);
-    let (song, next) = (id("song", true), id("next", true));
-    assert_eq!(song.id, next.id);
-    assert!(song.silent);
+    let mut id = |title: &str| sent.compose(PLUGIN, None, notice(title, &[]), OPEN, Locale::Chinese, 0).id;
+    let (one, two, again) = (id("one"), id("two"), id("one"));
+    assert_ne!(one, two);
+    assert_eq!(one, again);
+}
+
+#[test]
+fn a_brief_notice_only_ever_shows_on_the_island() {
+    let brief = MessageNotice { brief: true, ..notice("Next song", &[]) };
+    assert_eq!(brief.route(Passing::Toast), Passing::Held);
+    assert_eq!(brief.route(Passing::Island), Passing::Island);
+    assert_eq!(brief.route(Passing::Held), Passing::Held);
+    for passing in [Passing::Toast, Passing::Island, Passing::Held] {
+        assert_eq!(notice("Focus done", &[]).route(passing), passing);
+    }
 }
 
 #[test]

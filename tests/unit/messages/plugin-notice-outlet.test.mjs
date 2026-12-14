@@ -100,8 +100,16 @@ test("with the island closed a plugin's notice goes to the kernel's outlet once 
 
 test("the plugin that called is named to the kernel, whatever the notice claims", async () => {
   const { kernel, notify } = await open(system(true));
-  await notify({ ...NOTICE, pluginId: "someone-else", layout: "inline" });
-  assert.deepEqual(kernel.asked, [{ ...ASKED, notice: { ...SENT, sender: "someone-else", brief: true } }]);
+  await notify({ ...NOTICE, pluginId: "someone-else" });
+  assert.deepEqual(kernel.asked, [{ ...ASKED, notice: { ...SENT, sender: "someone-else" } }]);
+});
+
+test("a short notice is marked by its own layout so the kernel keeps it on the island, unless it has buttons", async () => {
+  const { kernel, notify } = await open(({ notice }) => system(!notice.brief)());
+  assert.equal((await notify({ ...NOTICE, layout: "inline", actions: [] })).shown, false);
+  assert.equal((await notify({ ...NOTICE, layout: "inline" })).shown, true);
+  assert.equal((await notify({ ...NOTICE, actions: [] })).shown, true);
+  assert.deepEqual(kernel.asked.map(({ notice }) => notice.brief), [true, false, false]);
 });
 
 test("the kernel gets the plugin's own name in the user's language, and a built-in sender speaks for the plugin it names", async () => {

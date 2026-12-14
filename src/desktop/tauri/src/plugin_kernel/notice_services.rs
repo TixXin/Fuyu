@@ -101,7 +101,7 @@ fn host_message(plugin_id: String, plugin_name: Option<String>, notice: MessageN
     if notice.title.trim().is_empty() {
         return Err(ServeError::new("bad-params", "A notice needs a title."));
     }
-    let passing = outlet::passing(kernel::shell::world());
+    let passing = notice.route(outlet::passing(kernel::shell::world()));
     if passing == Passing::Island {
         return pushed(ReminderRoute::Island, false);
     }
