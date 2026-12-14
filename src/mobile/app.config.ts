@@ -102,7 +102,7 @@ const config: ExpoConfig = {
     typedRoutes: true,
   },
   plugins: [
-    "expo-router",
+    ["expo-router", { sitemap: false }],
     "expo-localization",
     "expo-secure-store",
     ["expo-camera", { cameraPermission: usage.en.NSCameraUsageDescription, microphonePermission: usage.en.NSMicrophoneUsageDescription, recordAudioAndroid: false }],
