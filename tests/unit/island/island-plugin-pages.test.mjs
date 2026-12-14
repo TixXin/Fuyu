@@ -105,8 +105,8 @@ test("plugin display names come from the host's status list and ignore entries w
 test("when a dormant plugin wakes up under a different page id, resolveIslandPage follows its owner instead of falling back to another page", () => {
   const removeOther = pageSlot.registry.add(
     pageSlot.name,
-    { id: "world-clock", component: View, title: { "zh-CN": "世界时钟", en: "World Clock" } },
-    "@fuyu/world-clock",
+    { id: "alarm", component: View, title: { "zh-CN": "闹钟", en: "Alarm" } },
+    "@fuyu/alarm",
     { external: true },
   );
   const removePlaceholder = pageSlot.registry.add(
@@ -126,7 +126,7 @@ test("when a dormant plugin wakes up under a different page id, resolveIslandPag
     );
     removePlaceholder();
     assert.equal(resolveIslandPage("@fuyu/calculator", every), "calculator");
-    assert.equal(resolveIslandPage("@fuyu/missing", every), "world-clock");
+    assert.equal(resolveIslandPage("@fuyu/missing", every), "alarm");
     assert.deepEqual(
       selectIslandPageEntries(pageSlot.items(), "@fuyu/calculator").map((item) => item.id),
       ["calculator"],
