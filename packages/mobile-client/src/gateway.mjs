@@ -30,6 +30,7 @@ export class DesktopGateway {
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
+    this.sessionSeq = 0;
     this.links = new Map();
     this.stats = { replayed: 0, rejected: 0 };
   }
@@ -45,6 +46,11 @@ export class DesktopGateway {
 
   cancelPairing() {
     this.tokens.clear();
+  }
+
+  hasPendingPairingTokens() {
+    this.pruneTokens();
+    return this.tokens.size > 0;
   }
 
   pruneTokens() {
@@ -146,9 +152,9 @@ export class DesktopGateway {
   }
 
   revokeSelf(session) {
-    if (!session || typeof session.deviceId !== "string") return false;
+    if (!session || !session.verified || typeof session.deviceId !== "string") return false;
     const live = this.sessions.get(`${session.link?.id}:${session.deviceId}`);
-    if (!live || live !== session) return false;
+    if (live && live !== session) return false;
     return this.revoke(session.deviceId);
   }
 
@@ -316,7 +322,7 @@ export class DesktopGateway {
       return;
     }
     if (!link.shared) for (const [key, session] of this.sessions) if (session.link.id === link.id) this.sessions.delete(key);
-    this.sessions.set(`${link.id}:${result.deviceId}`, { deviceId: result.deviceId, link, channel: result.channel, verified: false, data: new Map() });
+    this.sessions.set(`${link.id}:${result.deviceId}`, { deviceId: result.deviceId, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map() });
   }
 
   async handleRequest(session, request) {

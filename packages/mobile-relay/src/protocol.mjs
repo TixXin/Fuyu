@@ -69,6 +69,9 @@ export function validateJoinMessage(msg) {
   if (msg.authToken !== undefined && (typeof msg.authToken !== 'string' || msg.authToken.length > 4096)) {
     return { ok: false, code: 'INVALID_AUTH_TOKEN', message: 'invalid authToken format' };
   }
+  if (msg.roomProof !== undefined && (!msg.roomProof || typeof msg.roomProof !== 'object' || Array.isArray(msg.roomProof))) {
+    return { ok: false, code: 'INVALID_ROOM_PROOF', message: 'invalid roomProof format' };
+  }
   return {
     ok: true,
     value: {
@@ -77,6 +80,7 @@ export function validateJoinMessage(msg) {
       role: msg.role,
       accessCode: msg.accessCode ?? '',
       authToken: msg.authToken ?? '',
+      roomProof: msg.roomProof ?? null,
     },
   };
 }

@@ -19,7 +19,7 @@ export function createRelayServer(options = {}) {
   const rateLimiter = new RateLimiter(config);
   const metrics = createMetrics();
   const push = createPushGateway({ config, env: options.env ?? process.env, authenticator, rateLimiter, metrics, origins: options.pushOrigins, fetchImpl: options.fetch ?? fetch, now: options.now });
-  const rooms = new RoomRegistry(config, rateLimiter);
+  const rooms = new RoomRegistry(config, rateLimiter, options.now);
 
   const startedAt = Date.now();
   const connections = new Set();

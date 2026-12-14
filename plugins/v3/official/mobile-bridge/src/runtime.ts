@@ -1,4 +1,4 @@
-import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
+import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
 import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createAttendance } from "./attendance.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
@@ -6,13 +6,14 @@ import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { pushHandlers } from "./pushHandlers.ts";
 import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
+import { createRelayPool, type RelayPool, type RoomController } from "./roomState.ts";
 import type { SurfaceHub } from "./surfaces.ts";
 import { unpairHandlers } from "./unpairHandler.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
   desktopId: string;
-  room: string;
+  rooms: RoomController;
   devices: PairedDevice[];
   config: () => BridgeConfig;
   desktopName: () => string;
@@ -34,8 +35,9 @@ export interface Runtime {
   relay(): RelayStatus | null;
   endpoints(): { lan: string[]; tailscale: string[] };
   devices(): DeviceStatus[];
-  pairingCode(): { code: string; expiresAt: number };
-  revoke(deviceId: string): boolean;
+  pairingCode(): Promise<{ code: string; expiresAt: number }>;
+  cancelPairing(): void;
+  revoke(deviceId: string): Promise<boolean>;
   discovering(): boolean;
   rename(): void;
   syncKeepAwake(): void;
@@ -56,12 +58,17 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   const { services, config, hub } = options;
   const fanout = new TranscriptFanout(services);
   let relayStatus: RelayStatus | null = null;
+  let relayPool: RelayPool | null = null;
   let awake = false;
   let port: number | null = null;
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
   const start = config();
-  const relayEndpoint = () => (relayActive(start) ? { url: relayUrlOf(start), room: options.room, ...(options.accessCode && start.relayMode !== "hosted" ? { accessCode: options.accessCode } : {}) } : null);
+  const relayEndpointFor = (room: string) =>
+    relayActive(start)
+      ? { url: relayUrlOf(start), room, ...(options.accessCode && start.relayMode !== "hosted" ? { accessCode: options.accessCode } : {}) }
+      : null;
+  const activeRelayEndpoint = () => relayEndpointFor(options.rooms.active().room);
 
   const syncKeepAwake = () => {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
@@ -77,7 +84,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     gateway: () => current,
     identity: options.identity,
     desktopId: options.desktopId,
-    room: options.room,
+    room: () => options.rooms.active().room,
     desktopName: options.desktopName,
     config,
     accessCode: () => options.accessCode,
@@ -87,21 +94,33 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     fetchImpl: options.fetchImpl,
   });
 
+  const rotateAfterUnpair = async (minSeq: number) => {
+    await options.rooms.rotate(gateway.listDevices().map((device) => device.id), minSeq);
+    relayPool?.sync();
+  };
+
   const attendance = createAttendance((params) => services.approvals.attend(params), () => gateway.activeSessions().length);
 
   const gateway: DesktopGateway = new DesktopGateway({
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
-    handlers: createHandlers(services, fanout, config, options.desktopName, { ...hub.handlers(), ...pushHandlers(notifier), ...unpairHandlers(notifier) }),
-    welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
+    handlers: createHandlers(services, fanout, config, options.desktopName, {
+      ...hub.handlers(),
+      ...pushHandlers(notifier),
+      ...unpairHandlers(notifier, () => rotateAfterUnpair(gateway.sessionSeq)),
+    }),
+    welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
+      const sessions = gateway.activeSessions();
+      if (relayPool) relayPool.onSessionsChanged(sessions);
+      else options.rooms.confirm(sessions);
       void notifier.backfill();
       syncKeepAwake();
       void attendance.sync();
-      const active = new Set(gateway.activeSessions().map((session) => session.deviceId));
+      const active = new Set(sessions.map((session) => session.deviceId));
       void fanout.keepOnly(active);
       hub.keepOnly(active);
       options.changed();
@@ -133,13 +152,15 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     }
   }
 
-  const relay = relayActive(start)
-    ? connectDesktopRelay({
+  relayPool = relayActive(start)
+    ? createRelayPool({
         gateway,
+        rooms: options.rooms,
         url: relayUrlOf(start),
-        room: options.room,
         desktopId: options.desktopId,
+        officialMode: start.relayMode === "hosted",
         accessCode: start.relayMode === "hosted" ? undefined : (options.accessCode ?? undefined),
+        schedule: options.schedule,
         onStatus: (status) => {
           relayStatus = status;
           options.changed();
@@ -162,10 +183,14 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     relay: () => relayStatus,
     endpoints,
     devices: () => gateway.listDevices(),
-    pairingCode() {
+    async pairingCode() {
       const direct = endpoints();
-      const relayed = relayEndpoint();
-      if (!direct.lan.length && !direct.tailscale.length && !relayed) throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
+      const hasRelay = relayActive(start);
+      if (!direct.lan.length && !direct.tailscale.length && !hasRelay) {
+        throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
+      }
+      const pairingRoom = relayPool ? await relayPool.openPairingRoom() : null;
+      const relayed = pairingRoom ? relayEndpointFor(pairingRoom) : null;
       const { token, expiresAt } = gateway.createPairingToken();
       const code = encodePairing({
         desktop: { id: options.desktopId, publicKey: options.identity.publicKey, name: options.desktopName() },
@@ -175,9 +200,16 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       });
       return { code, expiresAt };
     },
-    revoke: (deviceId) => {
+    cancelPairing() {
+      gateway.cancelPairing();
+      relayPool?.closePairingRoom();
+    },
+    async revoke(deviceId) {
       void notifier.forget(gateway.listDevices().find((device) => device.id === deviceId));
-      return gateway.revoke(deviceId);
+      const minSeq = gateway.sessionSeq;
+      const existed = gateway.revoke(deviceId);
+      if (existed) await rotateAfterUnpair(minSeq);
+      return existed;
     },
     discovering: () => announcer !== null,
     rename: () => announcer?.rename(options.desktopName()),
@@ -189,7 +221,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       if (hub.gateway === gateway) hub.gateway = null;
       hub.keepOnly(new Set());
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));
-      relay?.close();
+      relayPool?.stop();
       await announcer?.close().catch(() => undefined);
       await server?.close();
       await attendance.stop();

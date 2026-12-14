@@ -1,3 +1,5 @@
+import { createRoomProof } from "./roomProof.mjs";
+
 const MIN_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 const PING_MS = 25_000;
@@ -12,7 +14,7 @@ function parse(data) {
   }
 }
 
-export function connectDesktopRelay({ gateway, url, room, desktopId, accessCode, authToken, WebSocketImpl = globalThis.WebSocket, schedule = setTimeout, cancel = clearTimeout, onStatus = () => {} }) {
+export function connectDesktopRelay({ gateway, url, room, roomSecret, linkId, desktopId, accessCode, authToken, now = () => Date.now(), WebSocketImpl = globalThis.WebSocket, schedule = setTimeout, cancel = clearTimeout, onStatus = () => {} }) {
   let ws = null;
   let attached = null;
   let stopped = false;
@@ -21,7 +23,7 @@ export function connectDesktopRelay({ gateway, url, room, desktopId, accessCode,
   let pingTimer = null;
   let status = { state: "connecting", error: null };
   const link = {
-    id: "relay",
+    id: linkId ?? `relay:${room}`,
     kind: "relay",
     shared: true,
     send: (envelope) => ws?.send(JSON.stringify(envelope)),
@@ -57,18 +59,34 @@ export function connectDesktopRelay({ gateway, url, room, desktopId, accessCode,
     retryTimer = null;
     if (stopped) return;
     report({ state: "connecting" });
+    let current;
     try {
-      ws = new WebSocketImpl(url);
+      current = new WebSocketImpl(url);
+      ws = current;
     } catch (error) {
       report({ state: "error", error: error?.message ?? "invalid relay address" });
       retry();
       return;
     }
-    ws.onopen = () => {
-      const join = { type: "join", roomId: room, deviceId: desktopId, role: "desktop" };
-      if (accessCode) join.accessCode = accessCode;
-      if (authToken) join.authToken = authToken;
-      ws.send(JSON.stringify(join));
+    current.onopen = () => {
+      void (async () => {
+        const join = { type: "join", roomId: room, deviceId: desktopId, role: "desktop" };
+        if (accessCode) join.accessCode = accessCode;
+        if (authToken) join.authToken = authToken;
+        if (roomSecret) {
+          join.roomProof = await createRoomProof({ roomSecret, roomId: room, deviceId: desktopId, now: now() });
+        }
+        if (stopped || ws !== current) return;
+        current.send(JSON.stringify(join));
+      })().catch((error) => {
+        if (stopped || ws !== current) return;
+        report({ state: "error", error: error?.message ?? "room proof failed" });
+        try {
+          current.close();
+        } catch {
+          return;
+        }
+      });
     };
     ws.onmessage = (event) => {
       const message = parse(event.data);

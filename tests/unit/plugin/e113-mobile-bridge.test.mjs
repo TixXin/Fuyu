@@ -314,7 +314,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     const link = await phone.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }], { pairingToken: code.token });
     assert.equal(link.kind, "lan");
     assert.equal(link.welcome.desktop.id, code.desktop.id);
-    assert.deepEqual(link.welcome.endpoints.relay, code.endpoints.relay, "a phone paired without the QR code still learns the relay from the encrypted welcome");
+    assert.ok(link.welcome.endpoints.relay?.url === code.endpoints.relay.url && link.welcome.endpoints.relay?.room !== code.endpoints.relay.room, "encrypted welcome hands out the permanent relay room rather than the ephemeral QR pairing room");
 
     const about = await phone.request("desktop.about");
     assert.equal(about.controlAllowed, false);
