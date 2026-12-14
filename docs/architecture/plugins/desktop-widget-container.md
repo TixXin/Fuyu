@@ -1,8 +1,8 @@
 # 桌面组件容器开放、附带悬浮窗与 L2 全局鼠标权限（设计方案）
 
-> 状态：**方案已定**（2026-12-10 起草，同日维护者确认全部按推荐推进；对应 issue [#1882](https://github.com/TixXin/fuyu/issues/1882) / 群反馈 `FB-105`，父任务 `E116`，拆为 `E116.1` [#1893](https://github.com/TixXin/fuyu/issues/1893)、`E116.2` [#1894](https://github.com/TixXin/fuyu/issues/1894)、`E116.3` [#1895](https://github.com/TixXin/fuyu/issues/1895)）。
+> 状态：**已实现**（E116 已归档；2026-12-10 起草，同日维护者确认全部按推荐推进；对应 issue [#1882](https://github.com/TixXin/fuyu/issues/1882) / 群反馈 `FB-105`，父任务 `E116`，拆为 `E116.1` [#1893](https://github.com/TixXin/fuyu/issues/1893)、`E116.2` [#1894](https://github.com/TixXin/fuyu/issues/1894)、`E116.3` [#1895](https://github.com/TixXin/fuyu/issues/1895)）。
 >
-> 相关基线：[桌面组件架构方案](../desktop-widgets-plan.md)（`C233` / `#1609`，含阶段 3 防重叠与参考线 `FB-106`）、[系统控制服务与分级授权](system-control.md)（`#1783`）、[桌面组件 SDK 调研](../../research/plugin/desktop-widget-sdk-and-market.md)（`E109` / `#1791`）。
+> 相关基线：[桌面组件架构方案](../history/desktop-widgets-plan.md)（`C233` / `#1609`，含阶段 3 防重叠与参考线 `FB-106`）、[系统控制服务与分级授权](system-control.md)（`#1783`）、[桌面组件 SDK 调研](../../research/plugin/desktop-widget-sdk-and-market.md)（`E109` / `#1791`）。
 
 ## 一、背景与已拍板方向
 
@@ -170,7 +170,7 @@
 |---|---|---|---|
 | **阶段 1：空白容器 + 8 向缩放 + 工具条收纳** | `frameless` 彻底空白、`lockChrome` 声明与清单字段、外观弹窗默认材质修复、8 向透明缩放命中区与 `computeResizedRect`、自定义拖动手柄与工具条外置收纳、单测与回归页更新 | 无（开工前与 `C233` 协调 `windows/desktop-widgets/` 改动时机） | `packages/plugin-base/`、`packages/plugin-manifest/`、`src/desktop/ui/features/desktop-widgets/`、`src/desktop/ui/windows/desktop-widgets/`、`tests/` |
 | **阶段 2：尺寸/位置下放 + 合流防重叠引擎** | `defaultDimensions` / `defaultAnchor`、`desktop:bounds` 权限与受控 `requestBounds`（锁定拦截 + 限频）、接入 `C233` 阶段 3 的互斥防重叠与参考线 | 阶段 1、`C233` 阶段 3 | 同上 + `docs/plugins/services-and-slots.md` |
-| **阶段 3：附带悬浮窗联动 + `pointer-monitor/v1` 与 L2 逐项授权** | `windows/v1` 增量支持 `focusable` / `ownerWidgetInstanceId`；Rust 新增 `pointer_grants.rs` 与双端 `pointer_monitor`；设置页逐项授权、岛上监听状态提示与一键急停、审计日志与双端真机验收 | 可与阶段 2 并行（改 Rust，合并前走 `mq:try` / `mq:verify`） | `src/desktop/tauri/src/plugin_kernel/`、`win32/`、`macos/`、`packages/plugin-manifest/`、`packages/plugin-services/`、`src/desktop/ui/features/plugins/` |
+| **阶段 3：附带悬浮窗联动 + `pointer-monitor/v1` 与 L2 逐项授权** | `windows/v1` 增量支持 `focusable` / `ownerWidgetInstanceId`；Rust 新增 `pointer_grants.rs` 与双端 `pointer_monitor`；设置页逐项授权、岛上监听状态提示与一键急停、审计日志与双端真机验收 | 可与阶段 2 并行（改 Rust，合并前走 `mq:try` / `mq:verify`） | `src/desktop/tauri/src/plugin_kernel/`、`win32/`、`macos/`、`packages/plugin-manifest/`、`packages/plugin-services/`、`src/desktop/ui/features/plugin-kernel/` |
 
 ---
 

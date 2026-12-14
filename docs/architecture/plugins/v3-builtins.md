@@ -131,7 +131,7 @@ node scripts/plugins-v3/build-builtins.mjs --minify --out <目录> --source <清
 
 - 每个插件的 `ctx.dataDir` 是 `plugins-v3/data/<插件 id>/` 的绝对路径（宿主 `startHost` 的 `dataDir` 可以换掉 `plugins-v3/data/` 这个根）。和 `ctx.services` 一样是内核挂在根上下文的访问器，按读它的那个插件算，插件里再建的子插件拿到的也是这个插件的目录。
 - 宿主不建目录，插件写之前自己 `mkdir`（计时器的 `writeTimers` 已经这样做）。
-- id 要能当目录名：一段（字母、数字、`.`、`-`、`_`、`@`，不以 `.` 开头或结尾）或 `@作用域/名字` 两段；`../x`、`a/b`、三段的都拒绝（读 `ctx.dataDir` 时抛错）。第三方插件的数据目录因此是 `data/@作用域/名字/`，和 [插件包](../../plugins/package.md)「name 也是数据目录的名字」一致。
+- id 要能当目录名：一段（字母、数字、`.`、`-`、`_`、`@`，不以 `.` 开头或结尾）或 `@作用域/名字` 两段；`../x`、`a/b`、三段的都拒绝（读 `ctx.dataDir` 时抛错）。第三方插件的数据目录因此是 `data/@作用域/名字/`，和 [插件包](../../plugins/package.md)`name` 一行一致。
 - 计时器改用它：数据文件还是 `plugins-v3/data/timer/timers.json`，位置没变，不用迁移。
 - 宿主停了、插件被关了，数据目录留着；卸载插件时删不删由第 5 阶段的安装流程定。
 

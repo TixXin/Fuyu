@@ -1,5 +1,6 @@
 ---
 status: active
+task: E113.11
 last_reviewed: 2026-12-13
 ---
 
@@ -66,7 +67,7 @@ last_reviewed: 2026-12-13
 
 ### 底座怎么用（`E113.11.1` 已做）
 
-代码在 `src/desktop/tauri/src/kernel/`，后面的任务照这几条接：
+代码在 `src/desktop/tauri/crates/fuyu-kernel/src/`（下表的文件都在这里）；外壳的 `src/desktop/tauri/src/kernel/` 只剩转发和 `shell.rs` 的接线，不在那里加字段。照这几条接：
 
 | 要做的事 | 写法 |
 |---|---|
@@ -261,7 +262,7 @@ macOS 还没授权通知时，第一条会弹出授权框；15 秒内没人答�
 
 **本机接口怎么搬（`E123.4`）**：HTTP 服务、鉴权、路由、限频、活动、提问、插件工具都在 `fuyu_kernel::local_api`，外壳经 `LocalApiHost` 给它四样东西：岛开没开和往岛发请求、命令表所在的 `Kernel`、剪贴板历史和写系统剪贴板、跑着的插件宿主。改这里要守住三条：
 
-- **路由是唯一的入口**：只有 `routes.rs` 写死的路径能变成方法名，`bridge.rs` 的 `TABLE_COMMANDS` 再列一遍能走 `CommandTable` 的 8 条待办和笔记命令。表里不少命令在 `caller` 为空时不查窗口（例如 `set_plugin_system_grant`），HTTP 请求的 `caller` 就是空的，所以不能按名字把请求直接转给表。`tests/headless_local_api.rs` 拿表里的每个名字去请求，要求和不存在的路径一样回 404。
+- **路由是唯一的入口**：只有 `routes.rs` 写死的路径能变成方法名，`bridge.rs` 的 `TABLE_COMMANDS` 再列一遍能走 `CommandTable` 的 8 条待办和笔记命令。表里不少命令在 `caller` 为空时不查窗口（例如 `set_plugin_system_grant`），HTTP 请求的 `caller` 就是空的，所以不能按名字把请求直接转给表。`crates/fuyu-kernel/tests/headless_local_api.rs` 拿表里的每个名字去请求，要求和不存在的路径一样回 404。
 - **错误文字**：表里的待办命令出错时带 `todos.add: ` 这样的前缀，给 HTTP 的要去掉；`unavailable` 表示待办还在岛页面手里，转给岛。
 - **令牌**：只进 `local-api.json` 和系统剪贴板（`token_to_copy`，由外壳写），不进事件、命令返回值和日志。
 
@@ -327,7 +328,7 @@ macOS 还没授权通知时，第一条会弹出授权框；15 秒内没人答�
 | `E123.3` | 建 `fuyu-kernel` 和命令表，用待办打样 | 大 | 2、`E113.11.1`、`E113.11.5` |
 | `E123.4` | 其余功能分批搬进 `fuyu-kernel` | 大 | 3 |
 
-`E123.4` 开工时再按模块拆，现在拆了也会因为打样的结果改掉。`E113.11` 不依赖 `E123` 的任何一项，单独做完就有用。
+`E123.4` 已按模块拆成六批做完（2026-12-13，随 0.3.18-beta.1 发出）。`E113.11` 不依赖 `E123` 的任何一项，单独做完就有用。
 
 ## 先后顺序
 

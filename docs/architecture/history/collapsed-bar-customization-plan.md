@@ -1,10 +1,12 @@
 ---
-status: active
+status: implemented
 last_reviewed: 2026-12-09
 issue: 1863
 ---
 
 # 收起条自定义扩展方案：三区居中、让位策略、悬浮长条与内置时钟
+
+> 状态：**已完成**（任务 C253 已归档），现行约定见 [collapsed-bar.md](../../design/collapsed-bar.md)。
 
 对应 GitHub Issue：[TixXin/Fuyu#1863](https://github.com/TixXin/Fuyu/issues/1863)（《请支持一下其他模块在收起条上居中排布》）。
 

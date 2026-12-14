@@ -1,5 +1,6 @@
 ---
 status: active
+task: C204
 last_reviewed: 2026-12-08
 ---
 
@@ -24,7 +25,7 @@ last_reviewed: 2026-12-08
 |---|---|
 | 快捷键 | Windows `src/desktop/tauri/src/screenshot/hotkeys.rs`（小键盘、PrintScreen 走 `win32/win_key_hook.rs`）；Mac `hotkeys_macos.rs` |
 | 冻结 | `session.rs` 起线程，每块屏并行截图、同时枚举窗口和控件；截图在 `capture.rs`（先 GDI BitBlt，黑屏或独占全屏时退到 WGC，判黑在 `blank.rs`）、`capture_macos.rs`（ScreenCaptureKit） |
-| 选区窗口 | `session.rs` 每块屏建一个 `screenshot-<n>`；前端 `src/desktop/ui/windows/screenshot/main.tsx` 预取帧，`useScreenshotFrame.ts` 画到 canvas |
+| 选区窗口 | `session.rs` 每块屏建一个 `screenshot-<n>`；前端 `src/desktop/ui/windows/screenshot/ScreenshotOverlay.tsx` 预取帧，`useScreenshotFrame.ts` 画到 canvas |
 | 传帧 | Windows 走 WebView2 SharedBuffer（`mod.rs` `screenshot_frame`）；Mac 走 IPC 原始字节 |
 | 标注 | `useAnnotations.ts`、`src/desktop/ui/features/screenshot/drawAnnotations.ts`；结束时只把标注盖到的区域光栅化成 patch 发回 Rust |
 | 输出 | `mod.rs` `screenshot_finish` 分发：复制 / 保存 `output.rs`，贴图 `pin.rs`，历史 `remember`，长截图 `long.rs`，录屏转 `src/desktop/tauri/src/recording/` |

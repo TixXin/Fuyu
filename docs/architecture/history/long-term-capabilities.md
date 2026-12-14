@@ -1,6 +1,6 @@
 # 长期能力方案：系统右键与文件关联、托盘卡片、手机端卡片、组织私有源（E119.24）
 
-> 状态：**方案草案**（2026-12-11 起草）。第一节（系统右键与文件关联）由总管在用户睡觉时按推荐项代定并已实现（E119.24.1，做了层 0、层 1 和一个固定的右键入口，macOS 不做服务菜单），其余三节仍等用户定。来源：[插件开发者差距分析](../../research/plugin/plugin-developer-gap-analysis.md) 的 S10、U10、U11、M9（第 24 项，P2）。验收是「每项先写方案交用户定，再拆成各自的任务」，所以这份文档只写做法、契约、风险和要用户定的问题，不含实现。四项相互独立，用户可以只定其中几项；每项各有一个 issue 和一个子任务，标 `needs: user`，用户定了再开工。
+> 状态：**已完成**（2026-12-11 起草，四项 E119.24.1–E119.24.4 都已做完归档；macOS 不做服务菜单）。来源：[插件开发者差距分析](../../research/plugin/plugin-developer-gap-analysis.md) 的 S10、U10、U11、M9（第 24 项，P2）。验收是「每项先写方案交用户定，再拆成各自的任务」，所以这份文档只写做法、契约、风险和要用户定的问题，不含实现。四项相互独立，用户可以只定其中几项；每项各有一个 issue 和一个子任务，标 `needs: user`，用户定了再开工。
 
 ## 先看现状（2026-12-11 核对过代码）
 
@@ -160,13 +160,13 @@
 
 差距分析（2026-12-10）写「照方案做三种卡片」时，E113.12–14 还没做。核对结果（2026-12-11）：
 
-- 网关：`plugins/v3/official/mobile-bridge`，服务 `fuyu.mobile/v1`，`register({ surface, card? })` 登记，`card` 支持 `status` / `list` / `controls`，字段校验在 `src/mobileService.ts`；三档授权、审计、限速已有（方案见 [mobile-surface.md](mobile-surface.md)）。
+- 网关：`plugins/v3/official/mobile-bridge`，服务 `fuyu.mobile/v1`，`register({ surface, card? })` 登记，`card` 支持 `status` / `list` / `controls`，字段校验在 `src/mobileService.ts`；三档授权、审计、限速已有（方案见 [mobile-surface.md](../plugins/mobile-surface.md)）。
 - 手机：`src/mobile/src/ui/computer/PluginCard.tsx` 画三种卡片，`core/surfaces.ts` 重新校验一遍字段（不信网关），按钮和开关经 `surfaces.call` 回到插件。
 - 示例：官方天气插件登记 `now` 面板的 `status` 卡片。
 
 所以这项**不是从零开始**，剩下的是：
 
-1. **和声明式视图对齐**。差距分析要求「复用 5.1 的声明式视图」，而现在卡片词汇是 `mobile-bridge` 自己定的一套（`status`/`list`/`controls`），和 [command-views.md](command-views.md) 的 `list`、`grid`、`detail`、`form` 是两套。同一个插件要给手机写一份卡片、给快速面板写一份视图，作者要写两遍。
+1. **和声明式视图对齐**。差距分析要求「复用 5.1 的声明式视图」，而现在卡片词汇是 `mobile-bridge` 自己定的一套（`status`/`list`/`controls`），和 [command-views.md](../plugins/command-views.md) 的 `list`、`grid`、`detail`、`form` 是两套。同一个插件要给手机写一份卡片、给快速面板写一份视图，作者要写两遍。
 2. **缺口**：卡片没有刷新节奏的约定（现在只在插件调 `register` 时更新）、没有图片、没有分页、`list` 最多 50 条但手机只画 5 条、没有空状态和错误状态的统一写法。
 3. **验收**：E113.14 的真机验收（iOS 真机、安卓模拟器）是否覆盖了第三方卡片，要对着 `v3-progress/manual-checks.md` 核对。
 
@@ -215,7 +215,7 @@
 
 ## 四、组织私有源：第二个团队签名索引（M9，P2）
 
-> 状态（2026-12-11）：**已实现**（E119.24.4，issue #1979）。总管在用户睡觉时按下面的推荐项代定，用户可改：Q4.1 做；Q4.2 选 A（源钉住加官方名字空间保护，同名冲突官方优先）；Q4.3 只允许 https；Q4.4 用户在设置里手动填公钥并二次确认，不静默预置，不做远程下发和自动发现；默认没有私有源，验签不过整个源不加载，审核等级不因私有源放宽。实现说明见 [v3-market.md](v3-market.md#团队源)，用户和团队的用法见 [team-source.md](../../plugins/team-source.md)。和下面方案的差别：配置文件放在 `plugins-v3/data/updater/market-sources.json`，不在家目录；第一版没做 `.fuyu-source` 文件和 `fuyu://market/source` 链接导入、配置包预置、`plugin-cli` 的 `source` 命令、市场搜索的「来源」筛选；两个团队源同名时不是都列出而是都不上列表（界面按插件名当键，先保安全）；换源要先卸载再装，没有一键换源；手机端、统计、离线包没改。以下是当时的方案原文。
+> 状态（2026-12-11）：**已实现**（E119.24.4，issue #1979）。总管在用户睡觉时按下面的推荐项代定，用户可改：Q4.1 做；Q4.2 选 A（源钉住加官方名字空间保护，同名冲突官方优先）；Q4.3 只允许 https；Q4.4 用户在设置里手动填公钥并二次确认，不静默预置，不做远程下发和自动发现；默认没有私有源，验签不过整个源不加载，审核等级不因私有源放宽。实现说明见 [v3-market.md](../plugins/v3-market.md#团队源)，用户和团队的用法见 [team-source.md](../../plugins/team-source.md)。和下面方案的差别：配置文件放在 `plugins-v3/data/updater/market-sources.json`，不在家目录；第一版没做 `.fuyu-source` 文件和 `fuyu://market/source` 链接导入、配置包预置、`plugin-cli` 的 `source` 命令、市场搜索的「来源」筛选；两个团队源同名时不是都列出而是都不上列表（界面按插件名当键，先保安全）；换源要先卸载再装，没有一键换源；手机端、统计、离线包没改。以下是当时的方案原文。
 
 ### 要解决什么
 

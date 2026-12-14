@@ -6,7 +6,7 @@ last_reviewed: 2026-12-13
 # GPUI 外壳 `fuyu-view/v1` 渲染对接契约
 
 > **定位**：定义未来 GPUI 原生外壳（`src/desktop/gpui/crates/plugin-view/`）与内核/插件宿主之间消费 `fuyu-view/v1` 声明式视图树的完整渲染、交互、降级与容错契约。
-> **关联文档**：[GPUI 版方案](../gpui-shell-plan.md)、[后台搬出岛计划](../headless-kernel-plan.md)、[万物皆插件演进计划](everything-plugin-plan.md)、[插件作者视图协议指南](../../plugins/view-protocol.md)。
+> **关联文档**：[GPUI 版方案](../gpui-shell-plan.md)、[后台搬出岛计划](../headless-kernel-plan.md)、[万物皆插件演进计划](../history/everything-plugin-plan.md)、[插件作者视图协议指南](../../plugins/view-protocol.md)。
 > **当前实现基线**：JS 协议包 `@fuyu/plugin-view`（`packages/plugin-view/`）、Rust 零 Tauri 依赖 IR（`src/desktop/tauri/src/plugin_kernel/view_ir.rs`）、Rust 直调宿主 `service.call` 通道（`src/desktop/tauri/src/plugin_kernel/host_service_call.rs` + `packages/plugin-base/src/host/main.mjs`）。
 
 ---
@@ -118,7 +118,7 @@ GPUI 外壳同时承载多个表面，必须严格遵守 `packages/plugin-view/s
 
 | 验证维度 | 覆盖链路 | 测试位置 |
 |---|---|---|
-| Rust 协议解析与裁剪 | `fuyu-view/v1` 7 原语解析、`default`→`neutral`、未知块前向兼容、安全 URL、深度上限、托盘白名单 | `src/desktop/tauri/src/plugin_kernel/view_ir_tests.rs`、`tray_menu/cards_tests.rs`、`tray_menu/mod.rs` |
+| Rust 协议解析与裁剪 | `fuyu-view/v1` 7 原语解析、`default`→`neutral`、未知块前向兼容、安全 URL、深度上限、托盘白名单 | `src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/view_ir_tests.rs`、`tray_menu/cards_tests.rs`、`tray_menu/mod.rs` |
 | Rust 直调宿主通道 | `host_service_call::parse_tray_commands`、宿主 `rpc.handle("service.call")` 零 WebView 调用 `commands/v1` | `src/desktop/tauri/src/plugin_kernel/host_service_call.rs`、`tests/unit/plugin/fuyu-view-convergence-e2e.test.mjs` |
 | 托盘卡片全链路 | `PluginTrayCards` (`tray.mjs`) → `trayCardView` (`pluginCards.ts`) + 旧 `TrayCard` 兼容 | `packages/plugin-base/test/tray-card.test.mjs`、`tests/unit/island/tray-menu.test.mjs` |
 | 快速面板全链路 | `command-view-check.mjs` → `viewV1.ts` 7 原语 & 5 动作分发 + 旧 `CommandView` 兼容 | `packages/plugin-base/test/command-views.test.mjs`、`tests/unit/tools/search-command-view.test.mjs` |

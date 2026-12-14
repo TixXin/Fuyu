@@ -12,7 +12,7 @@ last_reviewed: 2026-12-10
 | 步骤 | 在哪 | 用到的密钥 |
 |---|---|---|
 | Windows 构建（EXE、MSI、`fuyu.exe`） | `release-windows.yml`，windows runner | 无。公钥本来就写在 `tauri.conf.json` 里 |
-| Mac 构建（`.app`、dmg） | `release-macos.yml`，macOS runner | Developer ID Application 证书和 App Store Connect API key（公证用）（Environment `release`） |
+| Mac 构建（`.app`、dmg） | `release-macos.yml`，macOS runner | Developer ID Application 证书和 App Store Connect API key（公证用），共 6 项仓库级 Secrets |
 | updater 签名（`.sig`） | 跑 `pnpm release` 的、持有私钥的电脑 | updater 私钥，**不上 GitHub** |
 | 上传草稿、冒烟测试、公开、刷新通道 | 本机脚本 + `release-smoke.yml` | `gh` 的登录 |
 
@@ -24,9 +24,9 @@ last_reviewed: 2026-12-10
 
 - **updater 私钥**：拿到它就能给所有已装用户推一个"更新"，用户不用点任何东西。GitHub Secrets 对有 Write 权限的人、对 workflow 里用到的第三方 action 都不是绝对隔离的，所以它只留在持有它的人的电脑上（仓库管理员和协作者 ShengLin1001，见 updater.md「签名密钥」）。签名只是对几个文件跑 `tauri signer sign`，不需要构建环境。
 - **构建**：不需要任何秘密，放 CI 后发版不再依赖某一台电脑的工作区，别的会话没提交的文件也不再挡住发版（以前要开临时 worktree）。
-- **Mac 证书**（2026-12-11 起是 Developer ID Application，之前是自签名；Environment 里的同名 Secret 盖住仓库级的，换证书要把 Environment 里的旧值一起换）：浮屿在 Mac 上按这张证书认应用，用它签的程序会继承用户给浮屿的辅助功能和屏幕录制授权，所以从仓库级 Secrets 挪进 Environment `release`，只允许 `main` 上的 workflow 读。`main` 只能经 PR 改（规则集），所以在别的分支改 workflow 读不到它。
+- **Mac 证书**（2026-12-11 起是 Developer ID Application，之前是自签名）：浮屿在 Mac 上按这张证书认应用，用它签的程序会继承用户给浮屿的辅助功能和屏幕录制授权，自签名时期因此放在 Environment `release`（只允许 `main` 上的 workflow 读）。换成 Developer ID 后的 6 项（`MACOS_*` 三项、`APPLE_API_*` 三项）现在是仓库级的，Environment `release` 里没有 Secrets（2026-12-14 用 `gh secret list` 核对）；建议用户哪天重新填进 Environment，别的分支上改 workflow 就读不到。
 
-Environment `release` 只允许 `main`（2026-11-14 建）。证书文件在 Mac 那台电脑的 `~/.tauri/fuyu/macos/`，在那里 `node scripts/macos/self-signed-cert.mjs --upload` 写进 Environment；仓库级的三个 `MACOS_*` 已删。删掉之后在 `main` 上手动跑了一次 `release-macos.yml`（run 43556838319）：证书导入成功，`.app` 满足 Designated Requirement，没有退回 ad hoc。
+Environment `release` 只允许 `main`（2026-11-14 建）。Environment 里的同名 Secret 会盖住仓库级的，**不要对它跑 `node scripts/macos/self-signed-cert.mjs --upload`**：那会让下一版 Mac 包用自签名证书、不再公证。脚本看到仓库里有 `APPLE_API_*` 就拒绝上传。换证书由用户本人操作。
 
 同一天用 `pnpm release --no-upload` 走了一遍 Windows：CI 构建（run 43555842665，没有缓存约 11 分钟），下载到 `target/publish/release`，本机签出 EXE、MSI 的 `.sig`，`latest.json` 有三个 Windows 条目。第一次真正用这套流程发版时，再看测试版通道能不能从 CI 构建的包更新上来。
 
@@ -46,7 +46,8 @@ Environment `release` 只允许 `main`（2026-11-14 建）。证书文件在 Mac
 
 - **预构建**：`pnpm release:prebuild`（`scripts/release/prebuild.mjs`）在版本号提交推上 `land/…` 分支之后马上触发两边的构建（`pnpm release:open` 开完 PR 自动跑它，D121.6），把版本号、提交、代码树和两次运行的编号记在 `src/desktop/tauri/target/publish/prebuild.json`。PR 合入后 `pnpm release` 比较合并提交的代码树：一样就下载这两次运行的产物（签名仍在本机），不一样（合入时 `main` 又进了别的提交）就照常重新构建；`--no-prebuild` 强制重新构建。两次提交之间只差不进安装包的文件时也算一样（`db93fc481`）：`docs/`（`docs/releases/`、`docs/assets/logo/` 除外，前者被版本历史页打包、后者被关于页引用）、`tests/`、`.claude/`；读不出差异也按变了算。构建和 PR 的 CI 重叠，一次发版约省 4–5 分钟。发布成功后删掉记录。
 - **断点续跑（`ea502a1fb`、`aede27690`）**：`pnpm release` 里 Windows 或 Mac 构建一在 GitHub 上成功，就把运行编号写进 `prebuild.json`，下载签名后的文件连同 SHA-256 清单放进 `target/publish/prebuilt/`。同一版本、同一代码树上再跑 `pnpm release`，有记录的那边直接复用（日志 `Reusing the … build that already succeeded`），只编缺的那边；没成功过就失败的运行从记录里删掉，下次重新编。
-- **Mac 排不到机器（`ea502a1fb`、`07d45558e`）**：GitHub 因为没有 macOS arm64 机器取消 Mac 构建（`not acquired by Runner`）时，`pnpm release` 不再只重跑 2 次，而是重跑到 90 分钟（`FUYU_RELEASE_GIVE_UP_AT` 让并行的下载共用一个截止时间）。发版机是 Apple 芯片 Mac 且信任了自签名证书时，第一次被取消就改在本机编：配置、`tauri build --bundles app,dmg` 和签名身份都和 `release-macos.yml` 一样，`codesign` 认不出那张证书就拒绝发。`--mac-local` 从一开始就在本机编。证书怎么导入和信任见 [updater.md「在本机编 Mac 版」](../features/updater.md)，`node scripts/release/mac-local.mjs check` 看配好没有。`pnpm mq:wait` 仍是最多重跑 2 次。
+- **Mac 排不到机器（`ea502a1fb`、`07d45558e`）**：GitHub 因为没有 macOS arm64 机器取消 Mac 构建（`not acquired by Runner`）时，`pnpm release` 不再只重跑 2 次，而是重跑到 90 分钟（`FUYU_RELEASE_GIVE_UP_AT` 让并行的下载共用一个截止时间）。发版机是 Apple 芯片 Mac，钥匙串里有 Developer ID 证书、也设好了公证用的 `APPLE_API_*` 环境变量时，第一次被取消就改在本机编：配置、`tauri build --bundles app,dmg`、签名身份和公证都和 `release-macos.yml` 一样，缺一样就拒绝发。`--mac-local` 从一开始就在本机编。证书和环境变量怎么准备见 [updater.md「在本机编 Mac 版」](../features/updater.md)，`node scripts/release/mac-local.mjs check` 看配好没有。`pnpm mq:wait` 仍是最多重跑 2 次。
+- **Mac 公证要等**：苹果一次公证约 30 分钟（2026-12-14），一版要公证 `.app` 和 dmg 两次，所以 `release-macos.yml` 的任务上限是 150 分钟，dmg 提交后每分钟查一次结果，断网不算失败。等不及时先用 `--no-mac` 发 Windows，再按 [updater.md「补 Mac 包」](../features/updater.md) 补上。
 - **发版 PR 跳过 `rust-macos`（`b34d83c5e`）**：除了在 Mac 上本机验证过的，`release:open` 还给只改了 `docs/**`、两个设置索引、版本历史快照和四处版本文件（且这些文件和 `main` 只差版本号）的发版 PR 打 `mac-verified`；批次不再符合时把标签摘掉。
 - **建 PR 报错时回查（`a248f964d`）**：`gh pr create` 报错（如 504）后，`release:open` 按分支查开着的 PR，最多 4 次、间隔 5 秒；查到就补上标题、正文和标签，照常预构建、验证、开自动合并，查不到才带着 GitHub 的原错误退出。
 - **提前下载（D119，2026-11-22）**：`pnpm release:prebuild` 记下两次运行后，默认起一个后台进程（`scripts/release/prefetch.mjs`），等两个构建跑完就把 Windows、Mac 两份产物**同时**下载、用本机私钥签名到 `src/desktop/tauri/target/publish/prebuilt/<Windows 运行编号>/`，每份写一个清单记下每个文件的 SHA-256 和各段用时，日志在同目录的 `download.log`；`--no-download` 关掉。`pnpm release` 用预构建时：后台还在下就等它下完；没下或下失败的那份当场两份并行再下一次；清单的运行编号、版本对得上、拷进发布目录后哈希也对得上才用（日志里有 `downloaded and signed ahead`），否则照旧下载。发布成功后连同 `prebuild.json` 一起删掉。

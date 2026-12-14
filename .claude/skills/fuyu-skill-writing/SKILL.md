@@ -11,7 +11,7 @@ description: >
 
 # 写或改 skill 和规则文件
 
-管 `.claude/skills/*/SKILL.md` 和三份 `AGENTS.md`（根、`src/`、`src/desktop/tauri/`）。做完的标准：一个没见过这次对话的会话只带这份文件就能做对；删掉其中任何一句，它都会少知道一件影响做法的事。
+管 `.claude/skills/*/SKILL.md` 和三份 `AGENTS.md`（根、`src/desktop/ui/`、`src/desktop/tauri/`）。做完的标准：一个没见过这次对话的会话只带这份文件就能做对；删掉其中任何一句，它都会少知道一件影响做法的事。
 
 ## 顺序
 

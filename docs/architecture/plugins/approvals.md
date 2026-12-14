@@ -341,7 +341,7 @@ Antigravity 这类代理只有在自己权限判断之前触发的 `PreToolUse`�
 
 - **只给 Claude Code 和 Qoder CLI，只放行名单里的范围**：`crates/fuyu-kernel/src/agent_approval/session_allow.rs` 对照 `session_commands.rs`（命令表）、`session_paths.rs`（项目内文件）、`session_tools.rs`（公网域名、只读 MCP 工具）和 `rule_text.rs`（看不见的字符）生成 `ApprovalItem.sessionAllow`，认不出的一律只有单次允许。展示的说明和回给代理的规则是同一次解析的结果，`destination` 固定为 `session`。完整名单和理由见 [mobile-agent-protocol.md](mobile-agent-protocol.md)「只放行名单里的」。
 - **独立第三档授权 `"allow-session-and-deny"`**：`approval-plugin-grants.json` 存量 `"deny-only"` 与 `"allow-and-deny"` 含义不变、升级不自动升档，读到未知档位按未授权处理；仅用户在插件详情授权弹窗显式选定第三档后才允许调用 `decide({ id, decision: "allowSession", sessionAllowId })`。
-- **同一把队列锁原子核验与审计**：`Queue::decide` 在同一把 `Mutex<Queue>` 锁内同时核对 `id` 处于队头未决态且 `session_allow.id == sessionAllowId`，不匹配返回 `scope-mismatch` 且保持原审批继续等待；审计 `PluginApprovalAuditEntry` 记录 `scope`，岛上弹出 4 秒「已允许（本会话）」覆盖回执卡片。详见 [mobile-agent-protocol.md](mobile-agent-protocol.md)「审批选『本会话都允许』」。
+- **同一把队列锁原子核验与审计**：`Queue::decide` 在同一把 `Mutex<Queue>` 锁内同时核对 `id` 处于队头未决态且 `session_allow.id == sessionAllowId`，不匹配返回 `scope-mismatch` 且保持原审批继续等待；审计 `PluginApprovalAuditEntry` 记录 `scope`，岛上弹出 4 秒「已允许（本会话）」覆盖回执卡片。详见 [mobile-agent-protocol.md](mobile-agent-protocol.md)「审批选「本会话都允许」」。
 - **写授权文件失败时**：升档先写盘，写不进就保持原档并报错；撤销和降档在内存里立即生效，写不进也报错，界面提示「重启后可能恢复」并留着重试按钮。
 - **终端里已经处理过的请求**不再接受插件或岛上的决定，返回 `not-found`。
 

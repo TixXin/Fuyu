@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
+import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, docChecks, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -218,9 +218,9 @@ test("a changed .ts or .tsx type-checks its project, and the tests project when 
 
 test("the plan adds the line-limit check, tsc and clippy, and none of them alone leaves it empty", () => {
   const plan = (changed, rust = null, importPages = []) => buildPlan({ changed, linted: [], tests: [], pages: [], rust, importPages });
-  assert.deepEqual(plan(["docs/a.md"]), { rustTests: [], size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false });
-  assert.equal(planIsEmpty(plan(["docs/a.md"])), true);
-  assert.equal(planIsEmpty({ ...plan(["docs/a.md"]), rustTests: ["headless_todos"] }), false);
+  assert.deepEqual(plan([".gitignore"]), { rustTests: [], docs: [], size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false });
+  assert.equal(planIsEmpty(plan([".gitignore"])), true);
+  assert.equal(planIsEmpty({ ...plan([".gitignore"]), rustTests: ["headless_todos"] }), false);
   const ui = plan(["src/desktop/ui/components/IslandHeader.tsx"], null, ["island.html"]);
   assert.deepEqual(ui.size, ["src/desktop/ui/components/IslandHeader.tsx"]);
   assert.deepEqual(ui.tsc, ["src/desktop/ui", "tests/tsconfig.json"]);
@@ -232,6 +232,15 @@ test("the plan adds the line-limit check, tsc and clippy, and none of them alone
   assert.equal(planIsEmpty({ size: ["scripts/check/file-size-allowlist.json"], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false }), false);
   assert.equal(planIsEmpty({ size: [], lint: [], tsc: ["tests/tsconfig.json"], tests: [], pages: [], rust: null, clippy: false }), false);
   assert.equal(planIsEmpty({ size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: true }), false);
+});
+
+test("a doc, a task file or a file that went away runs the doc checks; other edits do not", () => {
+  const exists = (file) => !file.endsWith("moved.rs");
+  assert.equal(docChecks(["docs/tasks/E/E36.md"], exists).length, 4);
+  assert.equal(docChecks([".claude/skills/fuyu-land/SKILL.md"], exists).length, 4);
+  assert.equal(docChecks(["src/desktop/tauri/src/moved.rs"], exists).length, 4);
+  assert.deepEqual(docChecks(["src/desktop/tauri/src/lib.rs", "package.json"], exists), []);
+  assert.equal(planIsEmpty(buildPlan({ changed: ["docs/a.md"], linted: [], tests: [], pages: [], rust: null })), false);
 });
 
 test("clippy runs with the same targets and deny-warnings flags as the CI rust job", () => {

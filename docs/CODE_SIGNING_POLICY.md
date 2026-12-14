@@ -24,7 +24,7 @@
 | MSI 安装包（`Fuyu_<version>_x64_en-US.msi`） | 是 | 企业 / 静默部署用 Windows Installer 安装包 |
 | 便携版压缩包（`Fuyu_<version>_x64-portable.zip`） | 归档本身不签名 | 归档内包含主程序与资源文件，zip 归档本身不适用 Authenticode 签名 |
 | Microsoft Store 渠道（MSIX） | 否（由微软商店签名） | 提交未签名 MSIX，由 Microsoft Store 负责签名与分发 |
-| macOS 安装包（`.dmg` / `.app`） | 否 | 独立使用 macOS 平台构建与签名流程 |
+| macOS 安装包（`.dmg` / `.app`） | 否 | 0.3.18-beta.1 起用 Apple 的 Developer ID Application 证书签名并经 Apple 公证，和 Windows 的流程分开 |
 | 本地开发构建、PR 预览产物、第三方插件（`.fuyu`） | 否 | 不进入官方发布签名流程 |
 
 **签名与更新校验顺序**：
@@ -96,7 +96,7 @@ Code signing will apply exclusively to official Windows release artifacts built 
 | MSI installer (`Fuyu_<version>_x64_en-US.msi`) | Yes | Windows Installer package for enterprise / silent deployment |
 | Portable archive (`Fuyu_<version>_x64-portable.zip`) | Archive itself unsigned | Contains built binaries and resources; zip archives do not carry Authenticode signatures |
 | Microsoft Store package (MSIX) | No (signed by Microsoft Store) | Unsigned MSIX submitted to and signed by Microsoft Store |
-| macOS bundles (`.dmg` / `.app`) | No | Handled separately via macOS build and signing workflows |
+| macOS bundles (`.dmg` / `.app`) | No | Signed with an Apple Developer ID Application certificate and notarized by Apple since 0.3.18-beta.1, separately from the Windows workflow |
 | Local dev builds, PR previews, third-party plugins (`.fuyu`) | No | Excluded from official release code signing |
 
 **Signing and updater verification order**:

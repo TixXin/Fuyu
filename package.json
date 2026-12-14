@@ -38,6 +38,7 @@
     "check:rust-types": "node scripts/plugins-v3/gen-rust-types.mjs --check",
     "check:doc-links": "node scripts/check/check-doc-links.mjs",
     "check:doc-index": "node scripts/check/check-doc-index.mjs",
+    "check:doc-paths": "node scripts/check/check-doc-paths.mjs",
     "check:doc-age": "node scripts/check/check-doc-age.mjs",
     "gen:rust-types": "node scripts/plugins-v3/gen-rust-types.mjs",
     "check:tasks": "node scripts/tasks/tasks.mjs check",
@@ -56,7 +57,7 @@
     "settings:index": "node scripts/build/settings-search-index.mjs",
     "check:tests-types": "tsc -p tests/tsconfig.json",
     "lint": "eslint src packages/plugin-base/src/host",
-    "check": "tsc -p src/desktop/ui && pnpm run check:tests-types && pnpm run check:packages-types && pnpm run lint && pnpm run check:size && pnpm run check:colors && pnpm run check:plugins && pnpm run check:motion && pnpm run check:css && pnpm run check:secrets && pnpm run check:island-events && pnpm run check:i18n && pnpm run check:a11y && pnpm run check:rust-types && pnpm run check:tasks && pnpm run check:doc-links && pnpm run check:doc-index && pnpm run test",
+    "check": "tsc -p src/desktop/ui && pnpm run check:tests-types && pnpm run check:packages-types && pnpm run lint && pnpm run check:size && pnpm run check:colors && pnpm run check:plugins && pnpm run check:motion && pnpm run check:css && pnpm run check:secrets && pnpm run check:island-events && pnpm run check:i18n && pnpm run check:a11y && pnpm run check:rust-types && pnpm run check:tasks && pnpm run check:doc-links && pnpm run check:doc-index && pnpm run check:doc-paths && pnpm run test",
     "check:packages-types": "tsc -p packages/tsconfig.json",
     "readme:assets": "node scripts/readme/assets.mjs",
     "readme:contributors": "node scripts/readme/contributors.mjs",
@@ -68,7 +69,8 @@
     "mq:verify": "node scripts/mq/mq.mjs verify",
     "mq:commit-part": "node scripts/mq/mq.mjs commit-part",
     "mq:postmerge-check": "node scripts/mq/mq.mjs postmerge-check",
-    "mq:autoland": "node scripts/mq/mq.mjs autoland"
+    "mq:autoland": "node scripts/mq/mq.mjs autoland",
+    "mq:bring": "node scripts/mq/mq.mjs bring"
   },
   "dependencies": {
     "@fuyu/plugin-base": "workspace:*",

@@ -1,11 +1,11 @@
 ---
-status: active
+status: implemented
 last_reviewed: 2026-12-10
 ---
 
 # `src/` 分桌面端、手机端、官网的目录调整计划
 
-> 状态：计划中（2026-12-10 起草，用户定目录）。手机远控 App（E113.6，[#1844](https://github.com/TixXin/Fuyu/issues/1844)）要有自己的源码目录，借这个机会把仓库里的几个「应用」都收进 `src/`。每一步是一个**纯搬迁**提交（`refactor(layout): move ... into src/...`），搬迁和改写分开，不改标识、不改行为。
+> 状态：**已完成**（2026-12-10 起草并做完；正文里的旧路径是搬迁前的，用户定目录）。手机远控 App（E113.6，[#1844](https://github.com/TixXin/Fuyu/issues/1844)）要有自己的源码目录，借这个机会把仓库里的几个「应用」都收进 `src/`。每一步是一个**纯搬迁**提交（`refactor(layout): move ... into src/...`），搬迁和改写分开，不改标识、不改行为。
 
 ## 目标结构
 
@@ -55,7 +55,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 2. **先合完一批**：通知推手把当前这批 PR 合完，本机和 winrel 都 `mq:sync` 到合入后的 `main`，再动手。
 3. **暂停自动派活**：两台的自动驾驶按 `fuyu-autopilot` 的方式先停，搬完、合入、两台都同步后再恢复。
 4. **用户的 `pnpm tauri dev`**：搬 `src-tauri` 那一步要先停掉，合入后重启。
-5. **和 [dir-split-plan](dir-split-plan.md) 错开**：两份计划都整目录挪文件，同时做冲突会叠加。先做这份，再按新路径做目录拆分，并同步改那份计划里的路径。
+5. **和 [dir-split-plan](../dir-split-plan.md) 错开**：两份计划都整目录挪文件，同时做冲突会叠加。先做这份，再按新路径做目录拆分，并同步改那份计划里的路径。
 
 ## 步骤
 

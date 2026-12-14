@@ -18,5 +18,5 @@
 
 ## 实现位置
 
-- Rust 侧：`src/desktop/tauri/src/system_levels/`、`src/desktop/tauri/src/device_events/`、`src/desktop/tauri/src/device_use/`、`src/desktop/tauri/src/caps_lock/`。
+- Rust 侧：`src/desktop/tauri/src/system_levels/`、`src/desktop/tauri/src/device_events/`、`src/desktop/tauri/src/device_use/`、`src/desktop/tauri/src/caps_lock/` 是命令和窗口部分，读取和判断在 `src/desktop/tauri/crates/fuyu-kernel/src/` 的同名目录。
 - 前端侧：`src/desktop/ui/features/system-levels/`、`src/desktop/ui/features/device-events/`、`src/desktop/ui/features/device-use/`、`src/desktop/ui/features/caps-lock/`。

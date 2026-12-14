@@ -340,7 +340,7 @@ fuyu-plugin-commit/1
 
 ## 团队源
 
-状态：已实现（E119.24.4，2026-12-11；方案和用户待定的选项见 [long-term-capabilities.md](long-term-capabilities.md) 第四节，选项由总管按推荐项代定，用户可改）。用户和团队怎么用见 [docs/plugins/team-source.md](../../plugins/team-source.md)，这里写客户端的实现。
+状态：已实现（E119.24.4，2026-12-11；方案和用户待定的选项见 [long-term-capabilities.md](../history/long-term-capabilities.md) 第四节，选项由总管按推荐项代定，用户可改）。用户和团队怎么用见 [docs/plugins/team-source.md](../../plugins/team-source.md)，这里写客户端的实现。
 
 - **源列表**：`market-sources.json`（`marketSourceConfig.mjs`）。每个源有自己的信任根（索引公钥、可选的撤销名单公钥）、缓存目录 `sources/<id>/`（`marketSourceStore.mjs`）和序号。官方源不在这个文件里，信任根仍是编进去的 `DEFAULT_TRUST`，路径和状态（`market-state.json` 的 `lastIndexSerial`、`revocations`）不动。
 - **校验**：团队源的索引走同一个 `openIndex`，只是 `market` 参数传 `officialScope: ""`，所以任何官方标记都让整份索引不合格；验签、格式、过期、序号回退的规则和官方一样。`bad-signature`、`bad-trust`、`invalid` 会删掉这个源的缓存（整个源不加载）；`older-serial` 留着原来验过的缓存；`expired` 不加载但留着缓存。读缓存时每次重新验签，缓存被改过同样不加载。

@@ -34,15 +34,15 @@ Rust 主进程只占一小部分（Windows 约 35–65 MB，Mac 约 90 MB）。�
 
 ## 起子进程
 
-- 子进程必须跟着浮屿退出：Windows 用 `src/desktop/tauri/src/win32/job.rs` 的 job 对象；Mac 照 `src/desktop/tauri/src/media_control/adapter_macos.rs`，靠 stdin 管道断开来收尾，直接 kill 中间那层 shell 会留下孤儿。
+- 子进程必须跟着浮屿退出：Windows 用 `src/desktop/tauri/crates/fuyu-platform/src/win32/job.rs` 的 job 对象；Mac 照 `src/desktop/tauri/crates/fuyu-kernel/src/media_control/adapter_macos.rs`，靠 stdin 管道断开来收尾，直接 kill 中间那层 shell 会留下孤儿。
 - 能在 Rust 里调的系统接口不要常驻一个 PowerShell，一个空 PowerShell 就六十多 MB。
 - 插件宿主的堆上限在 `src/desktop/tauri/src/plugin_kernel/mod.rs`（semi-space 2 MB，old space 默认 192 MB）。不要为了隔离或计量改成每个插件一个进程：每个 Node 进程空载就 10–30 MB。
 
 ## Mac 专属
 
 - 后台线程里调 AppKit / Foundation，每一轮外面包 `objc2::rc::autoreleasepool`：长期运行的线程不排空系统给的兜底 pool，对象会一直留着，曾积到几千个、主进程几百 MB。
-- 几十 MB 的临时缓冲（整屏画面这类）用 `src/desktop/tauri/src/macos/page_buffer.rs` 的 `PageBuffer`，不用 `Vec`：malloc 释放大块后会留在缓存里，占用数字要过几十秒才退，`malloc_zone_pressure_relief` 也催不动。
-- 取应用图标用 `src/desktop/tauri/src/macos/icon.rs` 现有的函数，不要 `TIFFRepresentation`：它会把 16 到 1024@2x 全部尺寸画出来，一个图标约 70 MB。
+- 几十 MB 的临时缓冲（整屏画面这类）用 `src/desktop/tauri/crates/fuyu-platform/src/macos/page_buffer.rs` 的 `PageBuffer`，不用 `Vec`：malloc 释放大块后会留在缓存里，占用数字要过几十秒才退，`malloc_zone_pressure_relief` 也催不动。
+- 取应用图标用 `src/desktop/tauri/crates/fuyu-platform/src/macos/icon.rs` 现有的函数，不要 `TIFFRepresentation`：它会把 16 到 1024@2x 全部尺寸画出来，一个图标约 70 MB。
 
 ## 量内存
 

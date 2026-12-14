@@ -70,8 +70,8 @@ function workspace(skills = []) {
   return { root, temp: join(root, "markers"), transcript, input, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-test("the table has the ten rows and each one names when it applies, what it needs and a hint", () => {
-  assert.deepEqual(RULES.map((entry) => entry.id), ["fuyu-agent-harness", "src-rules", "src-tauri-rules", "fuyu-release", "fuyu-video", "fuyu-mobile-sim", "fuyu-task", "fuyu-skill-writing", "fuyu-official-plugin", "fuyu-view-controls"]);
+test("the table has its rows and each one names when it applies, what it needs and a hint", () => {
+  assert.deepEqual(RULES.map((entry) => entry.id), ["fuyu-agent-harness", "src-rules", "src-tauri-rules", "fuyu-release", "fuyu-video", "fuyu-mobile-sim", "fuyu-task", "fuyu-land", "fuyu-skill-writing", "fuyu-official-plugin", "fuyu-view-controls"]);
   for (const entry of RULES) {
     assert.ok(entry.when.paths || entry.when.commands || entry.when.tool, entry.id);
     assert.ok(Boolean(entry.require.skill) !== Boolean(entry.require.read), entry.id);

@@ -72,7 +72,7 @@
 
 第 20 条：`vendor/cordis` 的 `emit` 打了补丁，逐个 `try/catch`，错误记到监听器所属插件的日志里（`internal/` 开头的内核事件照旧抛出），见 `vendor/README.md`。
 
-第 21、22 条：`main.mjs` 接住 `uncaughtException` 和 `unhandledRejection`，按错误栈里的文件地址归到插件（`src/host/blame.mjs`），记成 `error` 日志并经 `log` 通知交给 Rust（带 `plugin` 字段），宿主不退出。归不到任何插件的错误（内核自己的）照旧退出，让 Rust 重启宿主。同一个插件短时间内反复出错时停用它，见第 47–49 条，规则写在 [v3-boundary.md](v3-boundary.md)「反复出错自动停用」。
+第 21、22 条：`main.mjs` 接住 `uncaughtException` 和 `unhandledRejection`，按错误栈里的文件地址归到插件（`src/host/blame.mjs`），记成 `error` 日志并经 `log` 通知交给 Rust（带 `plugin` 字段），宿主不退出。归不到任何插件的错误（内核自己的）照旧退出，让 Rust 重启宿主。同一个插件短时间内反复出错时停用它，见第 47–49 条，规则写在 [v3-boundary.md](v3-boundary.md)「反复出错与故障域自动停用」。
 
 ## 安全模式和开发模式
 
@@ -103,13 +103,13 @@
 
 | # | 承诺 | 测试 | 状态 |
 |---|---|---|---|
-| 33 | 宿主就绪后能调用，它的标准错误转到 Rust 的日志 | `tests/supervisor.rs` › the_host_becomes_ready_answers_calls_and_its_stderr_is_passed_on | 守住 |
-| 34 | 宿主退出后立刻重启 | `tests/supervisor.rs` › a_host_that_dies_is_started_again_at_once | 守住 |
-| 35 | 宿主不回心跳就被换掉 | `tests/supervisor.rs` › a_host_that_stops_answering_heartbeats_is_replaced | 守住 |
-| 36 | 反复失败时重启的间隔从立刻开始翻倍，到上限为止 | `tests/supervisor.rs` › a_host_that_keeps_failing_waits_longer_each_time；`supervisor.rs` › the_first_restart_is_immediate_then_the_wait_doubles_up_to_the_cap | 守住 |
-| 37 | 一直不就绪的宿主过了期限就放弃这一次 | `tests/supervisor.rs` › a_host_that_is_never_ready_is_given_up_on_after_the_deadline | 守住 |
-| 38 | 停止时先请宿主自己停，之后的调用都失败 | `tests/supervisor.rs` › stopping_asks_the_host_to_stop_and_calls_fail_afterwards | 守住 |
-| 39 | 宿主一退出就被发现，不等下一次心跳（管道一断就唤醒看管线程） | `tests/supervisor.rs` › a_host_that_dies_is_noticed_without_waiting_for_the_next_heartbeat | 守住 |
+| 33 | 宿主就绪后能调用，它的标准错误转到 Rust 的日志 | `crates/plugin-base/tests/supervisor.rs` › the_host_becomes_ready_answers_calls_and_its_stderr_is_passed_on | 守住 |
+| 34 | 宿主退出后立刻重启 | `crates/plugin-base/tests/supervisor.rs` › a_host_that_dies_is_started_again_at_once | 守住 |
+| 35 | 宿主不回心跳就被换掉 | `crates/plugin-base/tests/supervisor.rs` › a_host_that_stops_answering_heartbeats_is_replaced | 守住 |
+| 36 | 反复失败时重启的间隔从立刻开始翻倍，到上限为止 | `crates/plugin-base/tests/supervisor.rs` › a_host_that_keeps_failing_waits_longer_each_time；`supervisor.rs` › the_first_restart_is_immediate_then_the_wait_doubles_up_to_the_cap | 守住 |
+| 37 | 一直不就绪的宿主过了期限就放弃这一次 | `crates/plugin-base/tests/supervisor.rs` › a_host_that_is_never_ready_is_given_up_on_after_the_deadline | 守住 |
+| 38 | 停止时先请宿主自己停，之后的调用都失败 | `crates/plugin-base/tests/supervisor.rs` › stopping_asks_the_host_to_stop_and_calls_fail_afterwards | 守住 |
+| 39 | 宿主一退出就被发现，不等下一次心跳（管道一断就唤醒看管线程） | `crates/plugin-base/tests/supervisor.rs` › a_host_that_dies_is_noticed_without_waiting_for_the_next_heartbeat | 守住 |
 
 ## 窗口
 

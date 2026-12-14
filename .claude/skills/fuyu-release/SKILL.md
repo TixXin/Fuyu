@@ -53,6 +53,7 @@ description: >
 
 ## 出问题
 
+- **Mac 包赶不上，先发 Windows**：苹果一次公证约 30 分钟，一版要两次，`release-macos.yml` 上限 150 分钟。用户同意先发时用 `pnpm release --no-mac`，说明开头的下载行只留 Windows，删掉 Mac 安装那句；之后照 `docs/features/updater.md`「补 Mac 包」补进同一个版本，不另发版本号。
 - CI 构建失败：什么都不会发布。看日志里的运行地址；GitHub Actions 整体不可用又急着发时，`pnpm release --local`（见第 7 步「用户说『本地』」）。
 - 发版目录被删了或坏了：`git worktree prune`，再按第 1 步重建。
 - 冒烟测试没过：Release 停在草稿，不会公开。看日志里的运行地址；修好后发下一个版本号，草稿用 `gh release delete <tag> --repo TixXin/Fuyu` 删掉（只删草稿，已公开的不删）。

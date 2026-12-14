@@ -1,6 +1,6 @@
 # 伴生二进制和运行时（E119.15）
 
-> 状态：2026-12-11 定方案（E119.15，#1919）。用户 2026-12-10 定（[调研](../../research/plugin/plugin-developer-gap-analysis.md) 第七节第 2 点、5.3 节）：市场放开二进制，但必须**在清单里声明、固定哈希，来源证明指向插件自己的仓库**。本文是实现计划和协议，做完后保留作为参考。
+> 状态：**已实现**（E119.15，#1919，已归档；2026-12-11 定方案）。用户 2026-12-10 定（[调研](../../research/plugin/plugin-developer-gap-analysis.md) 第七节第 2 点、5.3 节）：市场放开二进制，但必须**在清单里声明、固定哈希，来源证明指向插件自己的仓库**。本文是实现计划和协议，做完后保留作为参考。
 
 ## 为什么
 
@@ -147,7 +147,7 @@ type ProcessBinaryStatus = { state: "ready" | "downloading" | "missing" | "faile
 
 ## 市场规则修订（要用户确认）
 
-[market-rules.md](../../plugins/market-rules.md)「不带可执行程序和 Node 原生扩展」改成：**不带未声明、未固定哈希的可执行程序**。包里照旧不能有可执行文件和 `.node`；要用自己的程序，在 `fuyu.binaries` 里声明，由插件仓库自己的 Release 发布并带 artifact attestation。`fuyu-plugins` 仓库那边的规则文本和审核 CI 改动以补丁的形式准备好，由统筹会话问过用户后交给推手开 PR。
+[market-rules.md](../../plugins/market-rules.md)「不带未声明、未固定哈希的可执行程序」那一条改成：**不带未声明、未固定哈希的可执行程序**。包里照旧不能有可执行文件和 `.node`；要用自己的程序，在 `fuyu.binaries` 里声明，由插件仓库自己的 Release 发布并带 artifact attestation。`fuyu-plugins` 仓库那边的规则文本和审核 CI 改动以补丁的形式准备好，由统筹会话问过用户后交给推手开 PR。
 
 ## 步骤
 

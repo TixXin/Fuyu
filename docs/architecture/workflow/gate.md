@@ -2,7 +2,7 @@
 
 [开发与合入流程](../workflow.md) 的细则：会话第一次做某类操作前拦一次的钩子怎么判断、怎么加一行、怎么关。
 
-`scripts/gate/gate.mjs` 是登记在 `.claude/settings.json` 的 PreToolUse 钩子（F42）。它照一张表（`scripts/gate/rules.mjs`），在会话第一次做某类操作前拦一次，提示先读规则文件或加载 skill，重做就放行。只对 Claude Code 生效，Codex、opencode 的会话靠根 `AGENTS.md`。
+`scripts/gate/gate.mjs` 是登记在 `.claude/settings.json` 的 PreToolUse 钩子（F42）。它照一张表（`scripts/gate/rules.mjs`），在会话第一次做某类操作前拦一次，提示先读规则文件或加载 skill，重做就放行。对 Claude Code 和 agy 生效（agy 的登记在 `.agents/hooks.json`），Codex、opencode 的会话靠根 `AGENTS.md`。
 
 | 行 | 什么时候拦 | 要求 |
 |---|---|---|
@@ -15,6 +15,8 @@
 | `fuyu-task` | `pnpm task:claim`、`pnpm tasks add … --claim` | 加载过这个 skill |
 | `fuyu-skill-writing` | 写 `.claude/skills/` | 加载过这个 skill |
 | `fuyu-official-plugin` | 写 `plugins/v3/official/` | 加载过这个 skill |
+| `fuyu-view-controls` | 写视图胶囊、显示选项弹层和各面板的切换控件（文件清单在 `rules.mjs`） | 加载过这个 skill |
+| `fuyu-land` | 跑 `pnpm mq:land`、`pnpm mq:verify` | 加载过这个 skill |
 
 - **拦一次**：按（会话，子代理，规则）各记一个标记文件，在系统临时目录的 `fuyu-gate/<会话>/<main 或子代理 id>/<规则 id>`。第一次碰到某条规则时查一次会话记录：已经满足就记下、放行，没满足就记下、拦这一次。之后不再查，所以上下文压缩后不会重新拦。一次操作碰到几条规则时合成一条提示。
 - **「读过」**：会话记录里有 Read 工具读这份文件，或 Bash / PowerShell 里用 `cat`、`head`、`tail`、`sed -n`、`less`、`more`、`bat`、`nl`、`awk`、`Get-Content` 读它，或它作为规则文件被自动加载。不看读了多少行；`wc`、`ls`、`grep`、`git add` 不算，别的文件里提到它的路径也不算。

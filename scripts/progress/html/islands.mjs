@@ -14,14 +14,14 @@ function taskChip(m, s, short = s.short) {
 
 function isle(m, lane) {
   const { ctl, groups, status, size } = lane;
-  const own = lane.own ? `<div class="a-lead"><ul class="a-tasks">${taskChip(m, ctl, "总控本人")}</ul></div>` : "";
+  const own = lane.own ? `<div class="a-lead"><ul class="a-tasks">${taskChip(m, ctl, "入口会话本人")}</ul></div>` : "";
   const body = groups.map(({ lead, tasks }) => {
     const head = lead
       ? `<div class="a-lead-h"><span class="lamp ${lead.status}"></span><span>${esc(lead.short)}</span></div>${lead.ask ? `<p class="a-lead-ask">${esc(lead.ask)}</p>` : ""}`
       : `<div class="a-lead-h"><span>直接派出</span></div>`;
     return `<div class="a-lead">${head}${tasks.length ? `<ul class="a-tasks">${tasks.map((t) => taskChip(m, t)).join("")}</ul>` : ""}</div>`;
   }).join("");
-  return `<article class="a-isle s-${status}"><header><span class="lamp ${status}"></span><h3>${esc(ctl.short)}</h3><span class="cnt">${size ? `${size} 个会话` : "总控"}</span></header>${own}${body}</article>`;
+  return `<article class="a-isle s-${status}"><header><span class="lamp ${status}"></span><h3>${esc(ctl.short)}</h3><span class="cnt">${size ? `${size} 个会话` : "入口"}</span></header>${own}${body}</article>`;
 }
 
 function port(m) {
@@ -43,7 +43,7 @@ export function renderIslands(m) {
 <div class="a-buoy"><div class="n">${m.inProgress.length}</div><div class="l">进行中的任务</div></div>
 </div>
 <p class="a-sub"><span>${m.dirtyTotal} 个文件没提交</span><span>${m.unpushed.length} 个提交没推</span><span>${m.openPrs.length} 个 PR 开着</span><span>${m.awaitingMerge} 个任务做完等合入</span><span>今天关了 ${esc(m.closedN)} 个 issue</span></p>
-<h2 class="a-h">群岛 <small>每座岛是一个总控，岛上是组长和它派出的任务会话</small></h2>
+<h2 class="a-h">群岛 <small>每座岛是一个置顶入口，岛上是统筹会话和它派出的任务会话</small></h2>
 <div class="a-isles">${m.lanes.map((l) => isle(m, l)).join("")}</div>
 ${m.calm.length ? `<p class="a-calm">风平浪静：${esc(m.calm.join(" · "))}</p>` : ""}
 <div class="a-lower">
