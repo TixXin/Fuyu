@@ -12,8 +12,7 @@ use std::path::PathBuf;
 use tauri::{path::PathResolver, Runtime};
 
 pub(crate) use fuyu_base::home_dir::{
-    allows_auto_hooks, app_data_dir, current, lock, portable_in, portable_marked, resolve, source, Portable, Source, ENV,
-    POINTER_FILE,
+    app_data_dir, current, lock, portable_in, portable_marked, resolve, source, Portable, Source, ENV, POINTER_FILE,
 };
 use fuyu_kernel::home_dir::migration;
 pub(crate) use fuyu_kernel::home_dir::migration::has_island_data;

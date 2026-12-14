@@ -63,7 +63,7 @@ pub(crate) fn after_start(app: tauri::AppHandle) {
                 Err(error) => eprintln!("could not copy the credentials: {error}"),
             }
         }
-        if crate::home_dir::allows_auto_hooks(crate::home_dir::source()) {
+        if fuyu_base::home_dir::allows_auto_hooks(crate::home_dir::source()) {
             if let Some(state) = state.as_mut().filter(|state| !state.hooks) {
                 match crate::agent_status::reinstall_hooks_after_rename(&app) {
                     Ok(reinstalled) => {
