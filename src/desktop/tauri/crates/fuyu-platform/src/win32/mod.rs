@@ -16,6 +16,7 @@ pub mod devnode;
 pub mod dpapi;
 pub mod dwm;
 pub mod file_version;
+pub mod graphics_capture;
 pub mod hotkey;
 pub mod icon;
 pub mod job;
@@ -62,6 +63,7 @@ pub mod uia_selection;
 pub mod uia_tabs;
 pub mod url_protocol;
 pub mod video_trim;
+pub mod video_writer;
 pub mod wallpaper;
 #[cfg(feature = "webview2")]
 pub mod webview_crash;

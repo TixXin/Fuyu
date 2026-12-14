@@ -3,9 +3,9 @@ use std::{
     process::Command,
 };
 
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
 
-use super::control::failed;
+use super::failed;
 
 fn find_ffmpeg() -> Option<PathBuf> {
     for candidate in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "ffmpeg"] {
@@ -28,7 +28,7 @@ fn missing_ffmpeg() -> UserError {
     )
 }
 
-pub(crate) fn trim_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
+pub(super) fn trim_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
     let ffmpeg = find_ffmpeg().ok_or_else(missing_ffmpeg)?;
     let duration = (end_sec - start_sec).max(0.05);
     let output = Command::new(ffmpeg)
@@ -61,7 +61,7 @@ pub(crate) fn trim_mp4(source: &Path, destination: &Path, start_sec: f64, end_se
     Ok(())
 }
 
-pub(crate) fn export_gif_from_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
+pub(super) fn export_gif_from_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
     let ffmpeg = find_ffmpeg().ok_or_else(missing_ffmpeg)?;
     let duration = (end_sec - start_sec).max(0.05);
     let filter = "fps=15,scale='min(960,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";

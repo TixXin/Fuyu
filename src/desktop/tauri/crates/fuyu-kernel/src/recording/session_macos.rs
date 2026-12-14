@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use crate::macos::{
+use fuyu_platform::macos::{
     asset_writer::{Appended, AssetWriter, Video},
     audio_samples,
     pixel_frames::{self, Pixels},
@@ -22,32 +22,33 @@ const NANOS: i64 = 1_000_000_000;
 const SYSTEM_TRACK: usize = 0;
 const MICROPHONE_TRACK: usize = 1;
 
-pub(crate) struct Options {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) fps: u32,
-    pub(crate) high_quality: bool,
-    pub(crate) system_audio: bool,
-    pub(crate) microphone: bool,
-    pub(crate) path: PathBuf,
-    pub(crate) gif: Option<PathBuf>,
+pub struct Options {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub high_quality: bool,
+    pub system_audio: bool,
+    pub microphone: bool,
+    pub own_windows: bool,
+    pub path: PathBuf,
+    pub gif: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Summary {
-    pub(crate) path: String,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) seconds: f64,
-    pub(crate) frames: u64,
-    pub(crate) repeats: u64,
-    pub(crate) dropped: u64,
-    pub(crate) hardware: bool,
-    pub(crate) system_audio: bool,
-    pub(crate) microphone: bool,
+pub struct Summary {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+    pub seconds: f64,
+    pub frames: u64,
+    pub repeats: u64,
+    pub dropped: u64,
+    pub hardware: bool,
+    pub system_audio: bool,
+    pub microphone: bool,
 }
 
 struct Progress {
@@ -139,7 +140,7 @@ fn take(shared: &Mutex<Progress>, buffer: &SampleBuffer, output: Output) {
     }
 }
 
-pub(crate) struct Recording {
+pub struct Recording {
     stream: ScreenStream,
     shared: Arc<Mutex<Progress>>,
     summary: Summary,
@@ -164,7 +165,7 @@ fn capture(spec: &Spec, shared: &Arc<Mutex<Progress>>) -> Result<ScreenStream, S
 }
 
 impl Recording {
-    pub(crate) fn start(options: Options) -> Result<Self, String> {
+    pub fn start(options: Options) -> Result<Self, String> {
         if options.width < 2 || options.height < 2 {
             return Err("The area is too small to record.".to_string());
         }
@@ -201,7 +202,7 @@ impl Recording {
             fps: options.fps,
             system_audio: with_audio && options.system_audio,
             microphone: with_audio && options.microphone,
-            own_windows: super::control::records_own_windows(),
+            own_windows: options.own_windows,
         };
         let stream = capture(&spec, &shared).or_else(|error| {
             if !spec.microphone {
@@ -239,7 +240,7 @@ impl Recording {
         Ok(Self { stream, shared, summary, video_path: options.path, gif_path: options.gif })
     }
 
-    pub(crate) fn pause(&self, paused: bool) {
+    pub fn pause(&self, paused: bool) {
         let now = screen_stream::host_now();
         let mut progress = progress(&self.shared);
         if paused {
@@ -249,7 +250,7 @@ impl Recording {
         }
     }
 
-    pub(crate) fn stop(self) -> Result<Summary, String> {
+    pub fn stop(self) -> Result<Summary, String> {
         let now = screen_stream::host_now();
         self.stream.stop();
         let mut progress = progress(&self.shared);

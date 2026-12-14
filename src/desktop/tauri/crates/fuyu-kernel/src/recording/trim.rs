@@ -1,26 +1,25 @@
 use std::{fs::File, io::BufWriter, path::Path};
 
+use fuyu_base::user_error::UserError;
+use fuyu_platform::win32::video_trim;
 use gifski::{progress::NoProgress, Repeat, Settings};
 use imgref::ImgVec;
 use rgb::RGBA8;
 
-use crate::{user_error::UserError, win32::video_trim};
-
 use super::{
-    control::failed,
-    format,
+    failed, format,
     gif::{GifRate, GIF_MAX_WIDTH},
     pacing::TICKS_PER_SECOND,
 };
 
 const GIF_QUALITY: u8 = 90;
 
-pub(crate) fn trim_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
+pub(super) fn trim_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
     let bitrate = format::bitrate(1920, 1080, format::DEFAULT_FPS, false);
     video_trim::trim_mp4(source, destination, start_sec, end_sec, bitrate).map_err(failed)
 }
 
-pub(crate) fn export_gif_from_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
+pub(super) fn export_gif_from_mp4(source: &Path, destination: &Path, start_sec: f64, end_sec: f64) -> Result<(), UserError> {
     let settings = Settings {
         width: Some(GIF_MAX_WIDTH),
         height: None,

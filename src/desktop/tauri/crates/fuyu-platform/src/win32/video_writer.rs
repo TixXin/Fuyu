@@ -18,7 +18,7 @@ use windows::{
     },
 };
 
-use fuyu_platform::win32::video_trim::AAC_BYTES_PER_SECOND;
+use crate::win32::video_trim::AAC_BYTES_PER_SECOND;
 
 use super::{
     audio_capture::{CHANNELS, SAMPLE_RATE},
@@ -26,11 +26,11 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct VideoFormat {
-    pub(crate) input: (u32, u32),
-    pub(crate) output: (u32, u32),
-    pub(crate) fps: u32,
-    pub(crate) bitrate: u32,
+pub struct VideoFormat {
+    pub input: (u32, u32),
+    pub output: (u32, u32),
+    pub fps: u32,
+    pub bitrate: u32,
 }
 
 struct MediaFoundation;
@@ -48,7 +48,7 @@ impl Drop for MediaFoundation {
     }
 }
 
-pub(crate) struct VideoWriter {
+pub struct VideoWriter {
     writer: IMFSinkWriter,
     stream: u32,
     audio: Option<u32>,
@@ -95,7 +95,7 @@ fn video_type(subtype: &GUID, (width, height): (u32, u32), fps: u32) -> Result<I
 }
 
 impl VideoWriter {
-    pub(crate) fn create(gpu: &Gpu, path: &Path, format: &VideoFormat, hardware: bool, with_audio: bool) -> Result<Self> {
+    pub fn create(gpu: &Gpu, path: &Path, format: &VideoFormat, hardware: bool, with_audio: bool) -> Result<Self> {
         let media = MediaFoundation::start()?;
         let mut token = 0;
         let mut manager = None;
@@ -143,7 +143,7 @@ impl VideoWriter {
         Ok(Self { writer, stream, audio, _manager: manager, _media: media })
     }
 
-    pub(crate) fn write(&self, frame: &GpuFrame, time: i64, duration: i64) -> Result<()> {
+    pub fn write(&self, frame: &GpuFrame, time: i64, duration: i64) -> Result<()> {
         let buffer = unsafe { MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, frame.texture(), 0, false) }?;
         let length = unsafe { buffer.cast::<IMF2DBuffer>()?.GetContiguousLength() }?;
         let sample = unsafe { MFCreateSample() }?;
@@ -156,7 +156,7 @@ impl VideoWriter {
         }
     }
 
-    pub(crate) fn write_audio(&self, samples: &[f32], time: i64, duration: i64) -> Result<()> {
+    pub fn write_audio(&self, samples: &[f32], time: i64, duration: i64) -> Result<()> {
         let Some(stream) = self.audio else {
             return Ok(());
         };
@@ -179,7 +179,7 @@ impl VideoWriter {
         }
     }
 
-    pub(crate) fn finish(self) -> Result<()> {
+    pub fn finish(self) -> Result<()> {
         unsafe { self.writer.Finalize() }
     }
 }

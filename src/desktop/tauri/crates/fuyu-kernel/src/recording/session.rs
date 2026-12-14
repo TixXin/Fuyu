@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use crate::win32::{
+use fuyu_platform::win32::{
     com::WinRtApartment,
     graphics_capture::{monitor_area, now, Gpu, GpuFrame, MonitorCapture},
     video_writer::{VideoFormat, VideoWriter},
@@ -25,32 +25,33 @@ use super::{
 const QUEUE: usize = 6;
 const AUDIO_TICK: i64 = TICKS_PER_SECOND / 100;
 
-pub(crate) struct Options {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) fps: u32,
-    pub(crate) high_quality: bool,
-    pub(crate) system_audio: bool,
-    pub(crate) microphone: bool,
-    pub(crate) path: PathBuf,
-    pub(crate) gif: Option<PathBuf>,
+pub struct Options {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub high_quality: bool,
+    pub system_audio: bool,
+    pub microphone: bool,
+    pub own_windows: bool,
+    pub path: PathBuf,
+    pub gif: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Summary {
-    pub(crate) path: String,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) seconds: f64,
-    pub(crate) frames: u64,
-    pub(crate) repeats: u64,
-    pub(crate) dropped: u64,
-    pub(crate) hardware: bool,
-    pub(crate) system_audio: bool,
-    pub(crate) microphone: bool,
+pub struct Summary {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+    pub seconds: f64,
+    pub frames: u64,
+    pub repeats: u64,
+    pub dropped: u64,
+    pub hardware: bool,
+    pub system_audio: bool,
+    pub microphone: bool,
 }
 
 enum Message {
@@ -59,13 +60,13 @@ enum Message {
     Stop,
 }
 
-pub(crate) struct Recording {
+pub struct Recording {
     control: SyncSender<Message>,
     thread: JoinHandle<Result<Summary, String>>,
 }
 
 impl Recording {
-    pub(crate) fn start(options: Options) -> Result<Self, String> {
+    pub fn start(options: Options) -> Result<Self, String> {
         let (control, messages) = mpsc::sync_channel(QUEUE);
         let (ready, started) = mpsc::channel();
         let frames = control.clone();
@@ -83,11 +84,11 @@ impl Recording {
         }
     }
 
-    pub(crate) fn pause(&self, paused: bool) {
+    pub fn pause(&self, paused: bool) {
         let _ = self.control.send(Message::Pause(paused));
     }
 
-    pub(crate) fn stop(self) -> Result<Summary, String> {
+    pub fn stop(self) -> Result<Summary, String> {
         let _ = self.control.send(Message::Stop);
         self.thread.join().map_err(|_| "The recording thread crashed.".to_string())?
     }

@@ -1,6 +1,6 @@
 use std::sync::mpsc::{self, Receiver};
 
-use crate::win32::{
+use fuyu_platform::win32::{
     audio_capture::{AudioCapture, AudioSource},
     video_writer::VideoWriter,
 };
@@ -12,16 +12,16 @@ use super::{
 
 type Packet = (usize, Vec<f32>, i64);
 
-pub(crate) struct Audio {
+pub(super) struct Audio {
     sources: Vec<AudioCapture>,
     packets: Receiver<Packet>,
     mixer: Mixer,
-    pub(crate) system: bool,
-    pub(crate) microphone: bool,
+    pub(super) system: bool,
+    pub(super) microphone: bool,
 }
 
 impl Audio {
-    pub(crate) fn start(system: bool, microphone: bool) -> Self {
+    pub(super) fn start(system: bool, microphone: bool) -> Self {
         let (sender, packets) = mpsc::channel::<Packet>();
         let mut sources = Vec::new();
         let mut on = [false, false];
@@ -41,7 +41,7 @@ impl Audio {
         Self { mixer: Mixer::new(sources.len()), sources, packets, system: on[0], microphone: on[1] }
     }
 
-    pub(crate) fn is_on(&self) -> bool {
+    pub(super) fn is_on(&self) -> bool {
         !self.sources.is_empty()
     }
 
@@ -63,7 +63,7 @@ impl Audio {
         writer.write_audio(&samples, time, ticks_at(until) - time)
     }
 
-    pub(crate) fn pump<T: Clone>(&mut self, pacer: &Pacer<T>, writer: &VideoWriter, now: i64) -> windows::core::Result<()> {
+    pub(super) fn pump<T: Clone>(&mut self, pacer: &Pacer<T>, writer: &VideoWriter, now: i64) -> windows::core::Result<()> {
         if !self.is_on() {
             return Ok(());
         }
@@ -74,7 +74,7 @@ impl Audio {
         }
     }
 
-    pub(crate) fn finish<T: Clone>(&mut self, pacer: &Pacer<T>, writer: &VideoWriter) -> windows::core::Result<()> {
+    pub(super) fn finish<T: Clone>(&mut self, pacer: &Pacer<T>, writer: &VideoWriter) -> windows::core::Result<()> {
         if !self.is_on() {
             return Ok(());
         }

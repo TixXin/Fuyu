@@ -110,7 +110,7 @@ fn file_names_do_not_overwrite_earlier_recordings() {
 #[ignore = "records the real screen for three seconds"]
 fn records_the_primary_screen_to_an_mp4() {
     let path = std::env::temp_dir().join(format!("fuyu-recording-{}.mp4", std::process::id()));
-    let options = super::session::Options { x: 101, y: 51, width: 1601, height: 901, fps: 60, high_quality: false, system_audio: true, microphone: true, path: path.clone(), gif: None };
+    let options = super::session::Options { x: 101, y: 51, width: 1601, height: 901, fps: 60, high_quality: false, system_audio: true, microphone: true, own_windows: false, path: path.clone(), gif: None };
     let recording = super::session::Recording::start(options).unwrap();
     std::thread::sleep(std::time::Duration::from_secs(3));
     let summary = recording.stop().unwrap();
@@ -240,7 +240,7 @@ fn records_the_primary_screen_to_a_gif() {
     let folder = std::env::temp_dir();
     let video = folder.join(format!("fuyu-recording-gif-{}.mp4", std::process::id()));
     let gif = folder.join(format!("fuyu-recording-{}.gif", std::process::id()));
-    let options = super::session::Options { x: 0, y: 0, width: 1920, height: 1080, fps: 30, high_quality: false, system_audio: false, microphone: false, path: video.clone(), gif: Some(gif.clone()) };
+    let options = super::session::Options { x: 0, y: 0, width: 1920, height: 1080, fps: 30, high_quality: false, system_audio: false, microphone: false, own_windows: false, path: video.clone(), gif: Some(gif.clone()) };
     let recording = super::session::Recording::start(options).unwrap();
     std::thread::sleep(std::time::Duration::from_secs(3));
     let summary = recording.stop().unwrap();
@@ -344,7 +344,7 @@ mod delivery {
         let source = dir.join("source.mp4");
         let trimmed = dir.join("trimmed.mp4");
         let gif = dir.join("trimmed.gif");
-        crate::win32::video_trim::write_test_mp4(&source, 160, 120, 15, 30).unwrap();
+        fuyu_platform::win32::video_trim::write_test_mp4(&source, 160, 120, 15, 30).unwrap();
         assert!(std::fs::metadata(&source).unwrap().len() > 200);
 
         let range = validate_trim_range(0.4, 1.4, 2.0).unwrap();

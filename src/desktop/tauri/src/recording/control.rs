@@ -6,15 +6,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use tauri::{AppHandle, Manager};
-
-use crate::user_error::UserError;
-
-use super::{
-    format,
+use fuyu_kernel::recording::{
+    delivery, failed, format,
     session::{Options, Recording, Summary},
     state::{Phase, State},
 };
+use tauri::{AppHandle, Manager};
+
+use crate::user_error::UserError;
 
 const STATE_EVENT: &str = "recording-state";
 const FINISHED_EVENT: &str = "recording-finished";
@@ -52,10 +51,6 @@ struct Finished {
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64)
-}
-
-pub(crate) fn failed(error: impl std::fmt::Display) -> UserError {
-    UserError::new("recording.failed", "The recording failed.").detail(error)
 }
 
 fn idle() -> UserError {
@@ -137,6 +132,7 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
     let folder = videos.join(crate::screenshot::sanitized_name(&request.folder_name));
     std::fs::create_dir_all(&folder).map_err(|error| failed(format!("Failed to create {}: {error}", folder.display())))?;
     let gif = request.gif.unwrap_or(false);
+    let own_windows = request.own_windows.unwrap_or(false);
     let path = format::file_name_in(&folder, chrono::Local::now(), if gif { "gif" } else { "mp4" });
     let video = if gif { std::env::temp_dir().join(format!("fuyu-recording-{}.mp4", std::process::id())) } else { path.clone() };
     let options = Options {
@@ -148,10 +144,11 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
         high_quality: request.quality.as_deref() == Some("high"),
         system_audio: !gif && request.system_audio.unwrap_or(true),
         microphone: !gif && request.microphone.unwrap_or(false),
+        own_windows,
         path: video,
         gif: gif.then(|| path.clone()),
     };
-    prepare_own_windows(app, request.own_windows.unwrap_or(false));
+    prepare_own_windows(app, own_windows);
     match Recording::start(options) {
         Ok(recording) => *active = Some(recording),
         Err(error) => {
@@ -209,7 +206,7 @@ pub(crate) fn stop(app: &AppHandle) -> Result<Option<Summary>, UserError> {
     set(app, State::default());
     let finished = match &result {
         Ok(summary) => {
-            super::delivery::track_recording(std::path::Path::new(&summary.path));
+            delivery::track_recording(std::path::Path::new(&summary.path));
             Finished { summary: Some(summary.clone()), error: None }
         }
         Err(error) => Finished { summary: None, error: Some(error.clone()) },

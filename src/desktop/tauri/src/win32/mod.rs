@@ -7,7 +7,6 @@ pub(crate) mod input;
 pub(crate) mod managed_windows;
 pub(crate) mod ocr;
 pub(crate) mod ocr_worker;
-pub(crate) mod video_writer;
 pub(crate) mod webview_shared_buffer;
 pub(crate) mod win_key_hook;
 pub(crate) mod window_frame;
