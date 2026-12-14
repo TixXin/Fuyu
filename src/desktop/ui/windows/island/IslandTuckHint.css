@@ -38,7 +38,7 @@
   height: 7px;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--tuck-hint-ring), 0 1px 3px var(--tuck-hint-shadow, rgba(0, 0, 0, 0.35));
-  left: calc(50% - 3.5px);
+  left: calc(50% + var(--island-anchor-offset-x, 0px) - 3.5px);
   top: calc(var(--tuck-hint-edge) + 3px);
 }
 
@@ -47,7 +47,7 @@
   height: 3px;
   border-radius: 0 0 3px 3px;
   box-shadow: 0 0 0 0.5px var(--tuck-hint-ring), 0 0 8px 2px var(--tuck-hint-halo), 0 0 18px 4px var(--tuck-hint-halo-soft);
-  left: calc(50% - 19px);
+  left: calc(50% + var(--island-anchor-offset-x, 0px) - 19px);
   top: var(--tuck-hint-edge);
 }
 

@@ -4,9 +4,8 @@ use std::time::Duration;
 use objc2_foundation::MainThreadMarker;
 use tauri::{AppHandle, WebviewWindow};
 
-use super::geometry::{
-    island_left_in_stage, island_top_in_stage, stage_width,
-};
+use super::geometry::stage_width;
+use super::stage_fit::{shell_left_in_stage, shell_top_in_stage};
 use super::main_window;
 use super::state::{
     is_light_rgb, read_window_state, CornerShape, Edge, IslandGlassFrame, IslandMode,
@@ -83,8 +82,8 @@ pub(super) fn spec_from_state(
     let (base_width, base_height) = state.base_size();
     let width = (base_width * scale).max(1.0);
     let height = (base_height * scale).max(1.0);
-    let left = island_left_in_stage(state.side(), stage_width(), width);
-    let top = island_top_in_stage(state.attached_edge, stage_height, height);
+    let left = shell_left_in_stage(state, stage_width(), width, 1.0);
+    let top = shell_top_in_stage(state, stage_height, height, 1.0);
     let top_radius = state.top_corner_radius() * scale;
     let bottom_radius = state.bottom_corner_radius() * scale;
     let fillet_base = if matches!(state.mode, IslandMode::Collapsed) && state.notch.is_some() {

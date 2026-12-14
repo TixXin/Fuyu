@@ -1,7 +1,7 @@
 .message-banner {
   position: absolute;
-  top: calc(38px * var(--island-scale, 1) + 8px);
-  left: 50%;
+  top: calc(38px * var(--island-scale, 1) + 8px + var(--island-anchor-offset-y, 0px));
+  left: clamp(max(160px, calc(var(--island-work-left, 0px) + 160px)), calc(50% + var(--island-anchor-offset-x, 0px)), min(calc(100vw - 160px), calc(var(--island-work-right, 100vw) - 160px)));
   z-index: 40;
   width: 320px;
   max-width: calc(100vw - 32px);

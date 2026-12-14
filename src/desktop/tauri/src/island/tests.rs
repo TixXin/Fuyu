@@ -1076,3 +1076,342 @@ fn custom_position_restores_only_before_initial_hydration_or_reset() {
     };
     assert!(!already_docked.should_restore_custom_position());
 }
+
+mod stage_fit_tests {
+    use super::*;
+    use crate::island::geometry::IslandOnScreen;
+    use crate::island::side::Rect;
+    use crate::island::stage_fit::{place_stage, ScreenPlacementInput};
+
+    #[derive(Clone, Copy, Debug)]
+    struct FakeDisplay {
+        name: &'static str,
+        origin: (i32, i32),
+        size: (u32, u32),
+        work: Rect,
+        scale: f64,
+    }
+
+    impl FakeDisplay {
+        fn centered_x(self, stage_logical_w: f64) -> i32 {
+            let stage_pw = (stage_logical_w * self.scale).round() as i32;
+            self.origin.0 + (self.size.0 as i32 - stage_pw) / 2
+        }
+
+        fn input(self, state: IslandWindowState) -> ScreenPlacementInput {
+            let logical_w = stage_width_for(state);
+            let logical_h = stage_height_for(state);
+            ScreenPlacementInput {
+                monitor_origin: self.origin,
+                monitor_size: self.size,
+                work: self.work,
+                scale: self.scale,
+                under_menu_bar: state.under_menu_bar,
+                notch: None,
+                top_is_outer: true,
+                bottom_is_outer: true,
+                centered_x: self.centered_x(logical_w),
+                stage_logical_size: (logical_w, logical_h),
+                on_taskbar: None,
+            }
+        }
+
+        fn room_logical(self) -> (f64, f64) {
+            (f64::from(self.work.2) / self.scale, f64::from(self.work.3) / self.scale)
+        }
+    }
+
+    fn assert_inside_work(rect: IslandOnScreen, work: Rect, context: &str) {
+        let (wl, wt, ww, wh) = (
+            f64::from(work.0),
+            f64::from(work.1),
+            f64::from(work.2),
+            f64::from(work.3),
+        );
+        let eps = 0.5;
+        assert!(
+            rect.left >= wl - eps
+                && rect.left + rect.width <= wl + ww + eps
+                && rect.top >= wt - eps
+                && rect.top + rect.height <= wt + wh + eps,
+            "{context}: rect=({:.1}, {:.1}, {:.1}x{:.1}) right={:.1} bottom={:.1} outside work=({}, {}, {}x{}) right={} bottom={}",
+            rect.left,
+            rect.top,
+            rect.width,
+            rect.height,
+            rect.left + rect.width,
+            rect.top + rect.height,
+            work.0,
+            work.1,
+            work.2,
+            work.3,
+            work.0 + work.2,
+            work.1 + work.3,
+        );
+    }
+
+    fn assert_rect_near(a: IslandOnScreen, b: IslandOnScreen, context: &str) {
+        assert!(
+            (a.left - b.left).abs() <= 1.0
+                && (a.top - b.top).abs() <= 1.0
+                && (a.width - b.width).abs() <= 1.0
+                && (a.height - b.height).abs() <= 1.0,
+            "{context}: before={a:?} after={b:?}",
+        );
+    }
+
+    fn standard_displays() -> Vec<FakeDisplay> {
+        let mut out = Vec::new();
+        for (res_name, w, h) in [
+            ("1920x1080", 1920u32, 1080u32),
+            ("2560x1440", 2560u32, 1440u32),
+            ("3840x2160", 3840u32, 2160u32),
+        ] {
+            for scale in [1.0_f64, 1.25, 1.5, 1.75, 2.0] {
+                let bar = (48.0 * scale).round() as i32;
+                out.push(FakeDisplay {
+                    name: res_name,
+                    origin: (0, 0),
+                    size: (w, h),
+                    work: (0, 0, w as i32, h as i32 - bar),
+                    scale,
+                });
+            }
+        }
+        out.extend([
+            FakeDisplay {
+                name: "left-negative-1080p-100%",
+                origin: (-1920, 0),
+                size: (1920, 1080),
+                work: (-1920, 0, 1920, 1032),
+                scale: 1.0,
+            },
+            FakeDisplay {
+                name: "upper-negative-1440p-125%-top-bar",
+                origin: (-320, -1440),
+                size: (2560, 1440),
+                work: (-320, -1380, 2560, 1380),
+                scale: 1.25,
+            },
+            FakeDisplay {
+                name: "right-mixed-4k-150%-side-taskbar",
+                origin: (1920, -200),
+                size: (3840, 2160),
+                work: (1992, -200, 3768, 2160),
+                scale: 1.5,
+            },
+        ]);
+        out
+    }
+
+    fn base_state(expanded_w: f64, expanded_h: f64, island_scale: f64) -> IslandWindowState {
+        IslandWindowState {
+            mode: IslandMode::Collapsed,
+            collapsed_scale: island_scale,
+            expanded_scale: island_scale,
+            collapsed_width: COLLAPSED_ISLAND_WIDTH,
+            collapsed_height: COLLAPSED_ISLAND_HEIGHT,
+            expanded_width: expanded_w,
+            widest_width: expanded_w,
+            expanded_height: expanded_h,
+            under_menu_bar: true,
+            ..IslandWindowState::default()
+        }
+    }
+
+    #[test]
+    fn right_and_left_near_edge_top_and_bottom_islands_expand_inside_work_area_and_collapse_back() {
+        for display in standard_displays() {
+            let (room_w, room_h) = display.room_logical();
+            for island_scale in [0.91_f64, 1.0, 1.4] {
+                let max_w = max_expanded_width(island_scale, room_w);
+                let max_h = max_expanded_height(island_scale, room_h);
+                for (panel_label, panel_w, panel_h) in [
+                    ("default-800x320", 800.0, 320.0),
+                    ("tall-560x490", 560.0, 490.0),
+                    ("max-panel", max_w, max_h),
+                ] {
+                    let template = base_state(panel_w, panel_h, island_scale);
+                    let stage_w = stage_width_for(template);
+                    let stage_pw = (stage_w * display.scale).round();
+                    let collapsed_pw = COLLAPSED_ISLAND_WIDTH * island_scale * display.scale;
+                    if collapsed_pw > f64::from(display.work.2) {
+                        continue;
+                    }
+                    let margin_px = (20.0 * display.scale).round();
+                    let near_left_cx = f64::from(display.work.0) + collapsed_pw / 2.0 + margin_px;
+                    let near_right_cx = f64::from(display.work.0 + display.work.2) - collapsed_pw / 2.0 - margin_px;
+                    let flush_right_cx = f64::from(display.work.0 + display.work.2) - collapsed_pw / 2.0;
+                    let flush_left_cx = f64::from(display.work.0) + collapsed_pw / 2.0;
+
+                    for (x_label, cx) in [
+                        ("flush-left", flush_left_cx),
+                        ("near-left", near_left_cx),
+                        ("near-right", near_right_cx),
+                        ("flush-right", flush_right_cx),
+                    ] {
+                        let nominal_x = (cx - stage_pw / 2.0).round() as i32;
+                        for (edge_label, pos) in [
+                            ("top", IslandPosition::at(nominal_x, display.work.1)),
+                            (
+                                "bottom",
+                                IslandPosition {
+                                    x: nominal_x,
+                                    y: display.work.1 + display.work.3 - (460.0 * display.scale).round() as i32,
+                                    edge: Some(Edge::Bottom),
+                                    along: None,
+                                    taskbar: false,
+                                },
+                            ),
+                        ] {
+                            let ctx = format!(
+                                "{}@{} scale={island_scale} {panel_label} {edge_label}-{x_label}",
+                                display.name, display.scale
+                            );
+                            let mut collapsed = template;
+                            collapsed.custom_position = Some(pos);
+                            collapsed.attached_edge = Some(if edge_label == "bottom" { Edge::Bottom } else { Edge::Top });
+
+                            let p_collapsed = place_stage(collapsed, display.input(collapsed));
+                            let rect_before = p_collapsed.island_on_screen(collapsed, None);
+                            assert_inside_work(rect_before, display.work, &format!("{ctx} (collapsed before)"));
+
+                            let mut expanded = collapsed;
+                            expanded.mode = IslandMode::Expanded;
+                            let p_expanded = place_stage(expanded, display.input(expanded));
+                            let rect_expanded = p_expanded.island_on_screen(expanded, None);
+                            assert_inside_work(rect_expanded, display.work, &format!("{ctx} (expanded)"));
+                            assert_eq!(
+                                p_collapsed.position.0, p_expanded.position.0,
+                                "{ctx}: stage_x must not jump on expand"
+                            );
+
+                            let positioned_exp = p_expanded.positioned_state(expanded, None);
+                            let win_w = f64::from(p_expanded.stage_size.0);
+                            let win_h = f64::from(p_expanded.stage_size.1);
+                            let hit = |x: f64, y: f64| {
+                                cursor_on_island(
+                                    f64::from(p_expanded.position.0),
+                                    f64::from(p_expanded.position.1),
+                                    win_w,
+                                    win_h,
+                                    x,
+                                    y,
+                                    positioned_exp,
+                                )
+                            };
+                            let mid_y = rect_expanded.top + rect_expanded.height / 2.0;
+                            assert!(hit(rect_expanded.left + 2.0, mid_y), "{ctx}: hit inside left edge");
+                            assert!(hit(rect_expanded.left + rect_expanded.width - 2.0, mid_y), "{ctx}: hit inside right edge");
+                            assert!(!hit(rect_expanded.left - 2.0, mid_y), "{ctx}: miss outside left edge");
+                            assert!(!hit(rect_expanded.left + rect_expanded.width + 2.0, mid_y), "{ctx}: miss outside right edge");
+
+                            let p_after = place_stage(collapsed, display.input(collapsed));
+                            let rect_after = p_after.island_on_screen(collapsed, None);
+                            assert_rect_near(rect_before, rect_after, &format!("{ctx} (collapse back)"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn left_and_right_docked_side_islands_expand_inside_work_area_across_resolutions_and_scales() {
+        for display in standard_displays() {
+            let (room_w, room_h) = display.room_logical();
+            for island_scale in [0.91_f64, 1.0, 1.4] {
+                let max_w = max_expanded_width(island_scale, room_w);
+                let max_h = max_expanded_height(island_scale, room_h);
+                for (panel_label, panel_w, panel_h) in [
+                    ("default-800x320", 800.0, 320.0),
+                    ("max-panel", max_w, max_h),
+                    ("oversized-from-4k", 3200.0, 1800.0),
+                ] {
+                    for edge in [Edge::Left, Edge::Right] {
+                        for along in [0.0_f64, 0.5, 1.0] {
+                            let ctx = format!(
+                                "{}@{} scale={island_scale} {panel_label} side={edge:?} along={along}",
+                                display.name, display.scale
+                            );
+                            let mut collapsed = base_state(panel_w, panel_h, island_scale);
+                            collapsed.attached_edge = Some(edge);
+                            collapsed.side_column_height = 240.0;
+                            collapsed.custom_position = Some(IslandPosition {
+                                x: display.work.0,
+                                y: display.work.1,
+                                edge: Some(edge),
+                                along: Some(along),
+                                taskbar: false,
+                            });
+                            let p_col = place_stage(collapsed, display.input(collapsed));
+                            let rect_col = p_col.island_on_screen(collapsed, None);
+                            assert_inside_work(rect_col, display.work, &format!("{ctx} (collapsed)"));
+
+                            let mut expanded = collapsed;
+                            expanded.mode = IslandMode::Expanded;
+                            let p_exp = place_stage(expanded, display.input(expanded));
+                            let rect_exp = p_exp.island_on_screen(expanded, None);
+                            assert_inside_work(rect_exp, display.work, &format!("{ctx} (expanded)"));
+
+                            let p_back = place_stage(collapsed, display.input(collapsed));
+                            assert_rect_near(rect_col, p_back.island_on_screen(collapsed, None), &format!("{ctx} (back)"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn free_floating_island_near_any_corner_expands_inside_work_area_and_preserves_roomy_positions() {
+        for display in standard_displays() {
+            let template = base_state(800.0, 490.0, 1.0);
+            let stage_w = stage_width_for(template);
+            let stage_pw = (stage_w * display.scale).round();
+            let collapsed_pw = COLLAPSED_ISLAND_WIDTH * display.scale;
+            let collapsed_ph = COLLAPSED_ISLAND_HEIGHT * display.scale;
+            let pad = (24.0 * display.scale).round();
+
+            let corners = [
+                ("top-left", f64::from(display.work.0) + collapsed_pw / 2.0 + pad, f64::from(display.work.1) + pad),
+                ("top-right", f64::from(display.work.0 + display.work.2) - collapsed_pw / 2.0 - pad, f64::from(display.work.1) + pad),
+                ("bottom-left", f64::from(display.work.0) + collapsed_pw / 2.0 + pad, f64::from(display.work.1 + display.work.3) - collapsed_ph - pad),
+                ("bottom-right", f64::from(display.work.0 + display.work.2) - collapsed_pw / 2.0 - pad, f64::from(display.work.1 + display.work.3) - collapsed_ph - pad),
+            ];
+
+            for (corner, cx, top_y) in corners {
+                let ctx = format!("{}@{} free-{corner}", display.name, display.scale);
+                let mut collapsed = template;
+                collapsed.attached_edge = None;
+                collapsed.custom_position = Some(IslandPosition::at((cx - stage_pw / 2.0).round() as i32, top_y.round() as i32));
+
+                let p_col = place_stage(collapsed, display.input(collapsed));
+                let rect_before = p_col.island_on_screen(collapsed, None);
+
+                let mut expanded = collapsed;
+                expanded.mode = IslandMode::Expanded;
+                let p_exp = place_stage(expanded, display.input(expanded));
+                let rect_exp = p_exp.island_on_screen(expanded, None);
+                assert_inside_work(rect_exp, display.work, &ctx);
+
+                let p_back = place_stage(collapsed, display.input(collapsed));
+                assert_rect_near(rect_before, p_back.island_on_screen(collapsed, None), &ctx);
+            }
+
+            if f64::from(display.work.2) >= 900.0 * display.scale && f64::from(display.work.3) >= 600.0 * display.scale {
+                let roomy = base_state(560.0, 320.0, 1.0);
+                let roomy_stage_pw = (stage_width_for(roomy) * display.scale).round() as i32;
+                let center_stage_x = display.work.0 + (display.work.2 - roomy_stage_pw) / 2;
+                let top_y = display.work.1 + (40.0 * display.scale).round() as i32;
+                let mut free_center = roomy;
+                free_center.attached_edge = None;
+                free_center.custom_position = Some(IslandPosition::at(center_stage_x, top_y));
+                let placed = place_stage(IslandWindowState { mode: IslandMode::Expanded, ..free_center }, display.input(IslandWindowState { mode: IslandMode::Expanded, ..free_center }));
+                assert_eq!(placed.position, (center_stage_x, top_y), "{}@{}: roomy position must stay unchanged", display.name, display.scale);
+                assert_eq!(placed.align.anchor_x, 0.0);
+                assert_eq!(placed.align.anchor_y, 0.0);
+            }
+        }
+    }
+}

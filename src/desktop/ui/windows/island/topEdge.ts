@@ -2,12 +2,16 @@ import { isTauri } from "@tauri-apps/api/core";
 import {
   getIslandBottomTuckClipped,
   getIslandEdge,
+  getIslandStageAlign,
   getIslandTopTuckClipped,
   listenIslandBottomTuckClipped,
   listenIslandEdge,
+  listenIslandStageAlign,
   listenIslandTopTuckClipped,
   type IslandEdge,
+  type IslandStageAlign,
 } from "./api.ts";
+import { applyStageAlignToStyle } from "./stageAlign.ts";
 import "./IslandTopEdge.css";
 import "./IslandBottomEdge.css";
 import "./IslandTaskbar.css";
@@ -24,6 +28,10 @@ function applyTopTuckClipped(clipped: boolean) {
 
 function applyBottomTuckClipped(clipped: boolean) {
   document.documentElement.dataset.islandBottomTuckClipped = clipped ? "true" : "false";
+}
+
+export function applyStageAlign(align: IslandStageAlign | null) {
+  applyStageAlignToStyle(document.documentElement.style, align);
 }
 
 function applyTaskbar(taskbar: IslandTaskbar | null) {
@@ -59,5 +67,12 @@ export function trackIslandTopEdge() {
     .then(applyBottomTuckClipped)
     .catch((error) => {
       console.error("Failed to track the island bottom tuck clipping", error);
+    });
+
+  void listenIslandStageAlign(applyStageAlign)
+    .then(() => getIslandStageAlign())
+    .then(applyStageAlign)
+    .catch((error) => {
+      console.error("Failed to track the island stage alignment", error);
     });
 }

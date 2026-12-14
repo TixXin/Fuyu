@@ -23,7 +23,7 @@
 .island--appearance-liquidGlass {
   --island-shell-fill: var(--glass-tint-color);
   --glass-shadow-room-y: calc(100vh - var(--island-shell-height) - var(--island-hover-grow-y));
-  --glass-shadow-spread: min(0px, var(--island-shell-left) - 46px, var(--glass-shadow-room-y) - 64px);
+  --glass-shadow-spread: min(0px, var(--island-shell-left) - 46px, var(--island-shell-right) - 46px, var(--glass-shadow-room-y) - 64px);
   isolation: isolate;
   background:
     linear-gradient(180deg, rgba(0, 0, 0, 0.36), transparent 96px),
