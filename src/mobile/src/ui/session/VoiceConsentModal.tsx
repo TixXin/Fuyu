@@ -4,18 +4,21 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { MODAL_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 
 type Props = {
   open: boolean;
   onAllow: () => void;
   onDecline: () => void;
+  returnFocusRef?: FocusTargetRef;
 };
 
-export function VoiceConsentModal({ open, onAllow, onDecline }: Props) {
+export function VoiceConsentModal({ open, onAllow, onDecline, returnFocusRef }: Props) {
   const palette = useTheme();
   const t = useText();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(open, returnFocusRef);
   const { height } = useWindowDimensions();
   const body = Platform.OS === "ios" ? t("voiceConsentBodyIos") : t("voiceConsentBodyAndroid");
 
@@ -24,6 +27,7 @@ export function VoiceConsentModal({ open, onAllow, onDecline }: Props) {
       <View style={styles.backdrop}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("voiceConsentDecline")} style={StyleSheet.absoluteFill} onPress={onDecline} />
         <ScrollView
+          accessibilityViewIsModal
           bounces={false}
           style={[styles.card, { maxHeight: Math.round(height * 0.84), backgroundColor: palette.surface, borderColor: palette.border }]}
           contentContainerStyle={styles.cardInner}
@@ -31,7 +35,7 @@ export function VoiceConsentModal({ open, onAllow, onDecline }: Props) {
           <View style={[styles.badge, { backgroundColor: palette.fill }]}>
             <Icon name="mic" size={20} color={palette.text} />
           </View>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+          <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
             {t("voiceConsentTitle")}
           </Text>
           <Text maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.body, { color: palette.textMuted }]}>{body}</Text>

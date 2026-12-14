@@ -7,6 +7,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { canExpandOnWifi, chunkOutput, type OutputChunk, type ToolOutputLink, type ToolOutputLoaded } from "./toolOutput.ts";
 
@@ -21,13 +22,15 @@ type Props = {
   refetching: boolean;
   onRefetch?: () => void;
   onClose: () => void;
+  returnFocusRef?: FocusTargetRef;
 };
 
-export function ToolOutputModal({ title, failed, data, currentLink, refetching, onRefetch, onClose }: Props) {
+export function ToolOutputModal({ title, failed, data, currentLink, refetching, onRefetch, onClose, returnFocusRef }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(true, returnFocusRef);
   const [copied, setCopied] = useState(false);
   const chunks = useMemo(() => chunkOutput(data.output), [data.output]);
   const showWifiRefetch = Boolean(onRefetch) && canExpandOnWifi(data, currentLink);
@@ -55,11 +58,11 @@ export function ToolOutputModal({ title, failed, data, currentLink, refetching, 
 
   return (
     <Modal visible animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom }]}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom }]}>
         <View style={styles.column}>
           <View style={[styles.head, { borderBottomColor: palette.border }]}>
             <View style={styles.headText}>
-              <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+              <Text ref={titleRef} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
                 {title || t("toolOutputSheetTitle")}
               </Text>
               <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.sub, { color: palette.textMuted }]}>

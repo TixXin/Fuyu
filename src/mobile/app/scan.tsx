@@ -13,6 +13,7 @@ import { Icon } from "../src/ui/Icon.tsx";
 import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { CONTENT_MAX_WIDTH } from "../src/ui/layout.ts";
+import { useFocusTarget } from "../src/ui/useModalFocus.ts";
 import { PasteCodeButton } from "../src/ui/PasteCodeButton.tsx";
 
 const FRAME = 248;
@@ -26,6 +27,7 @@ export default function ScanScreen() {
   const [wrong, setWrong] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const handled = useRef(false);
+  const pasteTriggerRef = useFocusTarget();
   const busy = snap.pairing;
   useEffect(
     () => () => {
@@ -107,7 +109,7 @@ export default function ScanScreen() {
         <Text style={[styles.hint, wrong || (problem && !pasteOpen) ? styles.wrong : null]}>{busy ? t("homeConnecting") : wrong ? t("errNOT_PAIRING") : problem && !pasteOpen ? t(problem) : t("scanHint")}</Text>
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 24 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("scanPasteInstead")} onPress={pasteInstead} style={styles.paste}>
+        <Pressable ref={pasteTriggerRef} accessibilityRole="button" accessibilityLabel={t("scanPasteInstead")} onPress={pasteInstead} style={styles.paste}>
           <Icon name="copy" size={16} color="#ffffff" />
           <Text style={styles.pasteText}>{t("scanPasteInstead")}</Text>
         </Pressable>
@@ -125,6 +127,7 @@ export default function ScanScreen() {
         extra={<PasteCodeButton palette={palette} onText={(code) => void pairPasted(code)} />}
         onSubmit={(code) => void pairPasted(code)}
         onClose={closeSheet}
+        returnFocusRef={pasteTriggerRef}
       />
     </View>
   );

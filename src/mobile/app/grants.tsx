@@ -82,7 +82,8 @@ export default function GrantsScreen() {
                 <Pressable
                   key={level}
                   accessibilityRole="button"
-                  accessibilityLabel={`${name} ${levelLabel}`}
+                  accessibilityLabel={t("a11yGrantLevel", { name, level: levelLabel })}
+                  accessibilityHint={granted ? t("a11yGrantTapOff") : undefined}
                   accessibilityState={{ selected: granted, disabled: !granted }}
                   disabled={!granted}
                   onPress={() => turnOff(info, level, name)}
@@ -94,7 +95,7 @@ export default function GrantsScreen() {
             })}
           </View>
         </View>
-        <Switch value={on} disabled={!on} accessibilityLabel={name} onValueChange={() => turnOff(info, "read", name)} />
+        <Switch value={on} disabled={!on} accessibilityLabel={t("a11yGrantSwitch", { name })} onValueChange={() => turnOff(info, "read", name)} />
       </View>
     );
   };
@@ -115,7 +116,7 @@ export default function GrantsScreen() {
         <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={palette.textMuted} />}>
           {!online ? <Text style={[styles.banner, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.textMuted }]}>{t("pcOfflineBanner")}</Text> : null}
           <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>{builtins.map(row)}</View>
-          <Text style={[styles.label, { color: palette.textMuted }]}>{t("grantsThirdParty")}</Text>
+          <Text accessibilityRole="header" style={[styles.label, { color: palette.textMuted }]}>{t("grantsThirdParty")}</Text>
           {others.length ? <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>{others.map(row)}</View> : <Text style={[styles.foot, { color: palette.subtle }]}>{t("grantsNoThirdParty")}</Text>}
           <Text style={[styles.foot, { color: palette.textMuted }]}>{t("grantsFoot")}</Text>
         </ScrollView>

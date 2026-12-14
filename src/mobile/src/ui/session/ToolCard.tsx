@@ -5,6 +5,7 @@ import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
+import { useFocusTarget } from "../useModalFocus.ts";
 import type { ToolBlock } from "./MessageView.tsx";
 import { DiffLines } from "./DiffLines.tsx";
 import { ToolOutputModal } from "./ToolOutputModal.tsx";
@@ -43,6 +44,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const toolOutput = useToolOutput();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
+  const sheetTriggerRef = useFocusTarget();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [refetching, setRefetching] = useState(false);
@@ -138,8 +140,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
                 output.trim() ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t("toolOutputCopyAll")}
-                    hitSlop={8}
+                    accessibilityLabel={`${fullTitle}，${t("toolOutputCopyAll")}`}
                     onPress={() => void copyOutput()}
                     style={styles.copyInline}
                   >
@@ -155,13 +156,15 @@ export function ToolCard({ block }: { block: ToolBlock }) {
             </Section>
           ) : null}
           {!loaded && output.length > OUTPUT_LIMIT && !all ? (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setAll(true)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("sessionShowAll", { count: output.length })} onPress={() => setAll(true)} style={styles.showAllBtn}>
               <Text style={[styles.link, { color: palette.textMuted }]}>{t("sessionShowAll", { count: output.length })}</Text>
             </Pressable>
           ) : null}
           {loaded && largeLoaded ? (
             <Pressable
+              ref={sheetTriggerRef}
               accessibilityRole="button"
+              accessibilityLabel={`${fullTitle}，${t("toolOutputOpenSheet", { kb: loaded.shownKb })}`}
               onPress={() => setSheetOpen(true)}
               style={[styles.actionBtn, { backgroundColor: palette.fill }]}
             >
@@ -235,6 +238,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
           refetching={refetching}
           onRefetch={showWifiRefetch ? () => void refetchFull() : undefined}
           onClose={() => setSheetOpen(false)}
+          returnFocusRef={sheetTriggerRef}
         />
       ) : null}
     </View>
@@ -258,6 +262,7 @@ const styles = StyleSheet.create({
   scroll: { maxHeight: 240, borderRadius: 8 },
   scrollInner: { padding: 8 },
   mono: { fontFamily: MONO, fontSize: 12, lineHeight: 17 },
+  showAllBtn: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   link: { fontSize: 12.5, fontWeight: "700" },
   note: { fontSize: 12, lineHeight: 17 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },

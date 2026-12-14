@@ -17,6 +17,7 @@ import { useTheme } from "../src/theme/useTheme.ts";
 import { DemoShell } from "../src/ui/home/DemoBanner.tsx";
 import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
 import { PermissionPrompt } from "../src/ui/notifications/PermissionPrompt.tsx";
+import { useStatusAnnouncements } from "../src/ui/useStatusAnnouncements.ts";
 
 installForegroundHandler();
 registerKeepAliveTask();
@@ -26,6 +27,7 @@ export default function RootLayout() {
   const demo = useConnection().demo;
   useDesktopJellySync();
   useNotificationTaps();
+  useStatusAnnouncements();
   useEffect(() => {
     void connection.load().then(() => pushController.start()).catch(() => undefined);
     startSendQueue();

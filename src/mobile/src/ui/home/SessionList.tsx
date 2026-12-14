@@ -310,7 +310,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={listHeader}
       refreshControl={<RefreshControl refreshing={fleet.refreshing} onRefresh={reload} tintColor={palette.textMuted} />}
-      renderSectionHeader={({ section }) => <Text style={[styles.section, { color: palette.textMuted }]}>{t(section.title)}</Text>}
+      renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t(section.title)}</Text>}
       ItemSeparatorComponent={() => <View style={styles.gap} />}
       ListEmptyComponent={
         <StateNotice

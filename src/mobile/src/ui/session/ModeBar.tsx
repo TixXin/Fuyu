@@ -5,6 +5,7 @@ import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
+import { useFocusTarget } from "../useModalFocus.ts";
 import { effortLabel, PERMISSION_KEYS, RunSheet } from "./RunOptions.tsx";
 
 type Props = { agent: string; seenModel?: string; efforts: string[]; models: string[]; permissions: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void };
@@ -13,6 +14,7 @@ export function ModeBar({ agent, seenModel, efforts, models, permissions, choice
   const palette = useTheme();
   const t = useText();
   const [open, setOpen] = useState(false);
+  const barRef = useFocusTarget();
   if (efforts.length === 0 && models.length === 0 && permissions.length === 0) return null;
   const model = choice.model ?? seenModel ?? null;
   const effort = choice.effort ? effortLabel(t, choice.effort) : null;
@@ -22,6 +24,7 @@ export function ModeBar({ agent, seenModel, efforts, models, permissions, choice
   return (
     <>
       <Pressable
+        ref={barRef}
         accessibilityRole="button"
         accessibilityLabel={t("sessionRunChange", { value: summary })}
         onPress={() => setOpen(true)}
@@ -42,7 +45,7 @@ export function ModeBar({ agent, seenModel, efforts, models, permissions, choice
         ) : null}
         <Icon name="down" size={13} color={palette.subtle} />
       </Pressable>
-      <RunSheet open={open} onClose={() => setOpen(false)} efforts={efforts} models={models} permissions={permissions} choice={choice} onChange={onChange} />
+      <RunSheet open={open} onClose={() => setOpen(false)} efforts={efforts} models={models} permissions={permissions} choice={choice} onChange={onChange} returnFocusRef={barRef} />
     </>
   );
 }

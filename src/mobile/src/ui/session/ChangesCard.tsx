@@ -6,6 +6,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
+import { useFocusTarget, useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { DiffLines } from "./DiffLines.tsx";
 import { blockDiff, diffBlocks } from "./diffView.ts";
@@ -40,17 +41,18 @@ function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : parts.join("/") || path;
 }
 
-function ChangesSheet({ files, onClose }: { files: FileChange[]; onClose: () => void }) {
+function ChangesSheet({ files, onClose, returnFocusRef }: { files: FileChange[]; onClose: () => void; returnFocusRef?: FocusTargetRef }) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(true, returnFocusRef);
   return (
     <Modal visible animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom }]}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom }]}>
         <View style={styles.sheetColumn}>
           <View style={[styles.sheetHead, { borderBottomColor: palette.border }]}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.sheetTitle, { color: palette.text }]}>
+            <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.sheetTitle, { color: palette.text }]}>
               {t("changesTitle", { n: files.length })}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t("sessionRunDone")} onPress={onClose} style={styles.closeBtn}>
@@ -88,6 +90,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
   const palette = useTheme();
   const t = useText();
   const [open, setOpen] = useState(false);
+  const triggerRef = useFocusTarget();
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
   return (
@@ -107,11 +110,17 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
             <Bar added={file.added} removed={file.removed} />
           </View>
         ))}
-        <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={[styles.all, { backgroundColor: palette.fill }]}>
+        <Pressable
+          ref={triggerRef}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("changesTitle", { n: files.length })}，${t("changesSeeAll")}`}
+          onPress={() => setOpen(true)}
+          style={[styles.all, { backgroundColor: palette.fill }]}
+        >
           <Text style={[styles.allText, { color: palette.text }]}>{t("changesSeeAll")}</Text>
         </Pressable>
       </View>
-      {open ? <ChangesSheet files={files} onClose={() => setOpen(false)} /> : null}
+      {open ? <ChangesSheet files={files} onClose={() => setOpen(false)} returnFocusRef={triggerRef} /> : null}
     </View>
   );
 }

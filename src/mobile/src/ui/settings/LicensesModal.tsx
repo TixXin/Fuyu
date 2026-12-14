@@ -7,14 +7,16 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { INDIRECT_LICENSES, LICENSE_TEXTS, MOBILE_LICENSES, type LicenseEntry } from "./licenses.generated.ts";
 
-export function LicensesModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function LicensesModal({ visible, onClose, returnFocusRef }: { visible: boolean; onClose: () => void; returnFocusRef?: FocusTargetRef }) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(visible, returnFocusRef);
   const [selected, setSelected] = useState<LicenseEntry | null>(null);
 
   const openHome = (entry: LicenseEntry) => {
@@ -33,10 +35,10 @@ export function LicensesModal({ visible, onClose }: { visible: boolean; onClose:
 
   return (
     <Modal visible={visible} animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={selected ? () => setSelected(null) : close}>
-      <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top + space.md, paddingBottom: insets.bottom }]}>
+      <View accessibilityViewIsModal style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top + space.md, paddingBottom: insets.bottom }]}>
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+            <Text ref={titleRef} accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
               {selected ? selected.name : t("settingsLicenses")}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel={selected ? t("licenseBack") : t("dvClose")} onPress={selected ? () => setSelected(null) : close} style={[styles.close, { backgroundColor: palette.surface, borderColor: palette.border }]}>

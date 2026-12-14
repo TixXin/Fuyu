@@ -69,7 +69,7 @@ export function WorkGroupCard({ group }: { group: WorkGroup }) {
   return (
     <View style={styles.row}>
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setManual(!open)} style={styles.head}>
+        <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${title}，${sub}` : title} accessibilityState={{ expanded: open }} onPress={() => setManual(!open)} style={styles.head}>
           {group.live ? (
             <ActivityIndicator size="small" color={palette.run} />
           ) : (

@@ -21,6 +21,7 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
   return (
     <View style={[styles.wrap, { borderTopColor: palette.border, backgroundColor: palette.background }]}>
       {entries.map((entry) => {
+        const snippet = entry.params.text.trim().slice(0, 24);
         const action = entry.state === "held" ? { label: t("sessionSend"), run: () => void sendQueue.confirm(entry.id) } : entry.state === "failed" ? { label: t("outboxRetry"), run: () => void sendQueue.retry(entry.id) } : null;
         const note = entry.state === "failed" && entry.problem && entry.problem !== "FAILED" ? `${t(statusKey(entry, online))} · ${entry.problem}` : t(statusKey(entry, online));
         return (
@@ -35,12 +36,12 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
             </View>
             {entry.state === "sending" ? <ActivityIndicator color={palette.textMuted} /> : null}
             {action ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={action.label} disabled={!online} onPress={action.run} style={[styles.action, { backgroundColor: palette.ink, opacity: online ? 1 : 0.4 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={snippet ? `${action.label}：${snippet}` : action.label} disabled={!online} onPress={action.run} style={[styles.action, { backgroundColor: palette.ink, opacity: online ? 1 : 0.4 }]}>
                 <Text style={[styles.actionText, { color: palette.onInk }]}>{action.label}</Text>
               </Pressable>
             ) : null}
             {entry.state === "sending" ? null : (
-              <Pressable accessibilityRole="button" accessibilityLabel={t("outboxCancel")} onPress={() => sendQueue.cancel(entry.id)} style={styles.cancelBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={snippet ? `${t("outboxCancel")}：${snippet}` : t("outboxCancel")} onPress={() => sendQueue.cancel(entry.id)} style={styles.cancelBtn}>
                 <Icon name="close" size={16} color={palette.subtle} />
               </Pressable>
             )}

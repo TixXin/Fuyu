@@ -5,15 +5,17 @@ import type { Palette } from "../../theme/tokens.ts";
 import { FONT_SCALE_BADGE, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { IslandMock } from "./IslandMock.tsx";
 
-type Props = { visible: boolean; palette: Palette; onClose: () => void };
+type Props = { visible: boolean; palette: Palette; onClose: () => void; returnFocusRef?: FocusTargetRef };
 
-export function PairStepsSheet({ visible, palette, onClose }: Props) {
+export function PairStepsSheet({ visible, palette, onClose, returnFocusRef }: Props) {
   const t = useText();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(visible, returnFocusRef);
   const steps = [
     { title: t("pairStep1Title"), body: t("pairStep1Body"), share: true },
     { title: t("pairStep2Title"), body: t("pairStep2Body"), share: false },
@@ -25,7 +27,7 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
   };
   return (
     <Modal visible={visible} animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { backgroundColor: palette.group }]}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.group }]}>
         <View style={styles.column}>
           <View style={styles.bar}>
             <Pressable
@@ -38,7 +40,7 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+            <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
               {t("stepsTitle")}
             </Text>
             <IslandMock palette={palette} labels={{ title: t("stepsIsland"), scan: t("stepsIslandScan"), valid: t("stepsIslandValid") }} />

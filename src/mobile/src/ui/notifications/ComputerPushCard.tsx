@@ -22,13 +22,13 @@ export function ComputerPushCard({ name, enabled, status, switches, onKind, onRe
       <View style={styles.statusRow}>
         <Text style={[styles.status, { color: status?.state === "failed" || status?.state === "rejected" ? palette.danger : palette.textMuted }]}>{t(key, { date })}</Text>
         {enabled && canRetry(status) ? (
-          <Pressable accessibilityLabel={t("pushRetry")} accessibilityRole="button" hitSlop={8} onPress={onRetry} style={styles.retry}>
+          <Pressable accessibilityLabel={`${name}，${t("pushRetry")}`} accessibilityRole="button" onPress={onRetry} style={styles.retry}>
             <Text style={{ color: palette.text, fontSize: font.body, fontWeight: "600" }}>{t("pushRetry")}</Text>
           </Pressable>
         ) : null}
       </View>
       {PUSH_KIND_NAMES.map((kind) => (
-        <SwitchRow key={kind} title={t(KIND_KEYS[kind])} value={switches[kind]} disabled={!enabled} onChange={(on) => onKind(kind, on)} />
+        <SwitchRow key={kind} title={t(KIND_KEYS[kind])} accessibilityLabel={`${name}，${t(KIND_KEYS[kind])}`} value={switches[kind]} disabled={!enabled} onChange={(on) => onKind(kind, on)} />
       ))}
     </View>
   );

@@ -7,9 +7,9 @@ import { Icon } from "../Icon.tsx";
 
 type Props = { job: Job; palette: Palette; onCancel: () => void; onShare: () => void; onPreview: () => void; onSave?: () => void };
 
-function Action({ label, palette, onPress }: { label: string; palette: Palette; onPress: () => void }) {
+function Action({ label, a11yLabel, palette, onPress }: { label: string; a11yLabel: string; palette: Palette; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: pressed ? palette.fill : palette.group }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: pressed ? palette.fill : palette.group }]}>
       <Text numberOfLines={1} style={[styles.actionText, { color: palette.text }]}>
         {label}
       </Text>
@@ -57,9 +57,9 @@ export function TransferRow({ job, palette, onCancel, onShare, onPreview, onSave
       </Text>
       {job.kind === "fetch" && job.state === "done" && job.result ? (
         <View style={styles.actions}>
-          <Action label={t("filesShare")} palette={palette} onPress={onShare} />
-          <Action label={t("filesPreview")} palette={palette} onPress={onPreview} />
-          {onSave ? <Action label={t("filesSaveTo")} palette={palette} onPress={onSave} /> : null}
+          <Action label={t("filesShare")} a11yLabel={`${t("filesShare")} ${job.name}`} palette={palette} onPress={onShare} />
+          <Action label={t("filesPreview")} a11yLabel={`${t("filesPreview")} ${job.name}`} palette={palette} onPress={onPreview} />
+          {onSave ? <Action label={t("filesSaveTo")} a11yLabel={`${t("filesSaveTo")} ${job.name}`} palette={palette} onPress={onSave} /> : null}
         </View>
       ) : null}
     </View>

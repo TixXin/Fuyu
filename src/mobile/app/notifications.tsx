@@ -51,7 +51,7 @@ export default function NotificationsScreen() {
               ) : null}
               {enabled && state.token === "none" ? note(t(state.keepAliveAvailable ? "pushNoTokenAndroid" : "pushNoToken")) : null}
             </View>
-            <Text style={[styles.section, { color: palette.textMuted }]}>{t("pushComputers")}</Text>
+            <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("pushComputers")}</Text>
             {snap.computers.length ? (
               snap.computers.map((computer) => (
                 <ComputerPushCard

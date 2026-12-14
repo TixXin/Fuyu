@@ -4,6 +4,7 @@ import { useText } from "../../src/i18n/useText.ts";
 import { useApprovals } from "../../src/ui/approvals/useApprovals.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Icon, type IconName } from "../../src/ui/Icon.tsx";
+import { useApprovalAnnouncements } from "../../src/ui/useStatusAnnouncements.ts";
 
 const icon =
   (name: IconName) =>
@@ -13,7 +14,8 @@ export default function TabsLayout() {
   const palette = useTheme();
   const t = useText();
   const ready = Boolean(useConnection().paired?.onboarded);
-  const { approvals } = useApprovals();
+  const { list, approvals } = useApprovals();
+  useApprovalAnnouncements(ready, list.data !== null, approvals);
   const pending = ready ? approvals.length : 0;
   const hidden = ready ? undefined : { display: "none" as const };
   return (

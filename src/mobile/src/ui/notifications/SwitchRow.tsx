@@ -2,7 +2,7 @@ import { StyleSheet, Switch, Text, View } from "react-native";
 import { font, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 
-export function SwitchRow({ title, hint, value, disabled, onChange }: { title: string; hint?: string; value: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
+export function SwitchRow({ title, hint, accessibilityLabel, value, disabled, onChange }: { title: string; hint?: string; accessibilityLabel?: string; value: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
   const palette = useTheme();
   return (
     <View style={styles.row}>
@@ -11,7 +11,7 @@ export function SwitchRow({ title, hint, value, disabled, onChange }: { title: s
         {hint ? <Text style={[styles.hint, { color: palette.textMuted }]}>{hint}</Text> : null}
       </View>
       <Switch
-        accessibilityLabel={title}
+        accessibilityLabel={accessibilityLabel ?? title}
         accessibilityRole="switch"
         accessibilityState={{ checked: value, disabled }}
         disabled={disabled}

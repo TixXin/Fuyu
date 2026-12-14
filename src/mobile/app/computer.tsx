@@ -168,7 +168,7 @@ export default function ComputerScreen() {
           </View>
           {plugins.length ? (
             <>
-              <Text style={[styles.label, { color: palette.textMuted }]}>{t("pcPlugins")}</Text>
+              <Text accessibilityRole="header" style={[styles.label, { color: palette.textMuted }]}>{t("pcPlugins")}</Text>
               <View style={[styles.grid, !online && styles.faded]} pointerEvents={online ? "auto" : "none"}>
                 {plugins.map((info) => (
                   <PluginCard key={`${info.plugin}/${info.surface}`} info={info} palette={palette} />

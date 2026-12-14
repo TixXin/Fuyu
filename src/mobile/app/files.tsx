@@ -146,7 +146,7 @@ export default function FilesScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={palette.textMuted} />}>
           {!online ? <Text style={[styles.banner, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.textMuted }]}>{t("pcOfflineBanner")}</Text> : null}
-          <Text style={[styles.label, { color: palette.textMuted }]}>{t("filesFromPhone")}</Text>
+          <Text accessibilityRole="header" style={[styles.label, { color: palette.textMuted }]}>{t("filesFromPhone")}</Text>
           <View style={[styles.picks, layout.singleColumn ? styles.picksStack : null]} pointerEvents={online ? "auto" : "none"}>
             <PickButton icon="image" label={t("filesPhotos")} dim={!canWrite || !online} stack={layout.singleColumn} palette={palette} onPress={() => void send(pickPhotos)} />
             <PickButton icon="folder" label={t("filesDocs")} dim={!canWrite || !online} stack={layout.singleColumn} palette={palette} onPress={() => void send(pickFiles)} />
@@ -163,7 +163,7 @@ export default function FilesScreen() {
               ) : null}
             </View>
           ) : null}
-          <Text style={[styles.label, { color: palette.textMuted }]}>{t("filesOnShelf")}</Text>
+          <Text accessibilityRole="header" style={[styles.label, { color: palette.textMuted }]}>{t("filesOnShelf")}</Text>
           {shelfState === "error" ? (
             <ScreenState kind="error" message={shelfTimedOut ? t("stateTimeout") : dataError ? t(surfaceErrorKey(dataError)) : t("filesLoadFailed")} onAction={() => void onRefresh()} />
           ) : shelfState === "loading" ? (

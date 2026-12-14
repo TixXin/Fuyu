@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { desktopErrorKey, tierOf, windowName, type DesktopAction, type DesktopNode, type Tier } from "../src/core/desktopView.ts";
 import { BUILTINS, findSurface } from "../src/core/surfaces.ts";
 import { useText } from "../src/i18n/useText.ts";
@@ -17,6 +17,7 @@ import { useDesktopView, type Notice } from "../src/ui/desktop/useDesktopView.ts
 import { WindowList } from "../src/ui/desktop/WindowList.tsx";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
+import { useFocusTarget } from "../src/ui/useModalFocus.ts";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
@@ -36,6 +37,7 @@ export default function DesktopScreen() {
   const view = useDesktopView(online && allowed);
   const [listing, setListing] = useState(false);
   const [typing, setTyping] = useState<DesktopNode | null>(null);
+  const nodeBarRef = useFocusTarget();
   const [refreshing, setRefreshing] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const tier = tierOf(view.status, view.lastError, Date.now());
@@ -120,7 +122,9 @@ export default function DesktopScreen() {
         {view.current ? (
           <>
             {view.shot || view.loading ? <ShotView shot={view.shot} nodes={view.snap?.nodes ?? []} picked={view.picked} loading={view.loading} palette={palette} onPick={view.setPicked} /> : null}
-            <NodeBar picked={view.picked} canAct={tier === "control"} busy={view.loading} palette={palette} onAct={act} onList={() => setListing(true)} onRefresh={view.refresh} />
+            <View ref={nodeBarRef}>
+              <NodeBar picked={view.picked} canAct={tier === "control"} busy={view.loading} palette={palette} onAct={act} onList={() => setListing(true)} onRefresh={view.refresh} />
+            </View>
           </>
         ) : listState === "offline" ? (
           <ScreenState kind="offline" message={t("pairedOfflineBody")} />
@@ -145,7 +149,7 @@ export default function DesktopScreen() {
     <Screen title={view.current ? windowName(view.current) : t("dvTitle")} onBack={back}>
       {body()}
       {online && allowed ? <StopButton palette={palette} onPress={() => void view.stop()} /> : null}
-      <ElementList visible={listing} nodes={view.snap?.nodes ?? []} truncated={view.snap?.truncated ?? false} palette={palette} onPick={view.setPicked} onClose={() => setListing(false)} />
+      <ElementList visible={listing} nodes={view.snap?.nodes ?? []} truncated={view.snap?.truncated ?? false} palette={palette} onPick={view.setPicked} onClose={() => setListing(false)} returnFocusRef={nodeBarRef} />
       <InputSheet
         visible={typing !== null}
         title={t("dvTypeTitle", { name: typing ? typing.name || typing.role : "" })}
@@ -154,6 +158,7 @@ export default function DesktopScreen() {
         multiline
         confirm={t("dvSend")}
         onClose={() => setTyping(null)}
+        returnFocusRef={nodeBarRef}
         onSubmit={(value) => {
           const node = typing;
           setTyping(null);

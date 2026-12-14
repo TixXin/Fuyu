@@ -31,7 +31,7 @@ export default function DiagnosticsScreen() {
   return (
     <Screen title={t("diagTitle")} onBack={() => router.back()}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("diagCurrent")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("diagCurrent")}</Text>
         <View style={card}>
           <View style={styles.row}>
             <Text style={[styles.label, { color: palette.text }]}>{snap.paired?.desktop.name || t("settingsNotPaired")}</Text>
@@ -44,7 +44,7 @@ export default function DiagnosticsScreen() {
             </View>
           ) : null}
         </View>
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("diagResume")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("diagResume")}</Text>
         <View style={card}>
           <Text style={[styles.hint, { color: palette.textMuted }]}>{t("diagResumeHint")}</Text>
           {samples.length ? (

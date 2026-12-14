@@ -51,16 +51,16 @@ export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Pr
           {more > 0 ? t("rowApproveMore", { n: more }) : item.toolName}
         </Text>
         <View style={[styles.buttons, layout.singleColumn ? styles.buttonsStack : null]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("approvalDeny")} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, layout.singleColumn ? styles.buttonFull : null, { borderColor: palette.border, opacity: held ? 0.5 : 1 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("a11yDenyTool", { tool: item.toolName })} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, layout.singleColumn ? styles.buttonFull : null, { borderColor: palette.border, opacity: held ? 0.5 : 1 }]}>
             <Text style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
           </Pressable>
           {gate === "approve" ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t("approvalAllow")} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("a11yAllowTool", { tool: item.toolName })} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
               {busy ? <ActivityIndicator size="small" color={palette.onInk} /> : <Icon name="check" size={14} color={palette.onInk} />}
               <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalAllow")}</Text>
             </Pressable>
           ) : gate === "expand" ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t("approvalOpenFull")} onPress={onOpen} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("a11yOpenTool", { tool: item.toolName })} onPress={onOpen} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink }]}>
               <Icon name="right" size={14} color={palette.onInk} />
               <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalOpenFull")}</Text>
             </Pressable>

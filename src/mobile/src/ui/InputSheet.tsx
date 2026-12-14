@@ -4,6 +4,7 @@ import { useText } from "../i18n/useText.ts";
 import { useTheme } from "../theme/useTheme.ts";
 import { FONT_SCALE_TITLE } from "./fontScale.ts";
 import { MODAL_MAX_WIDTH, useLayoutMetrics } from "./layout.ts";
+import { useModalFocus, type FocusTargetRef } from "./useModalFocus.ts";
 import { useReducedMotion } from "./useReducedMotion.ts";
 
 type Props = {
@@ -19,13 +20,15 @@ type Props = {
   extra?: ReactNode;
   onSubmit: (value: string) => void;
   onClose: () => void;
+  returnFocusRef?: FocusTargetRef;
 };
 
-export function InputSheet({ visible, title, hint, initial, placeholder, multiline = false, confirm, busy = false, error, extra, onSubmit, onClose }: Props) {
+export function InputSheet({ visible, title, hint, initial, placeholder, multiline = false, confirm, busy = false, error, extra, onSubmit, onClose, returnFocusRef }: Props) {
   const palette = useTheme();
   const t = useText();
   const reduced = useReducedMotion();
   const layout = useLayoutMetrics();
+  const titleRef = useModalFocus(visible, returnFocusRef);
   const [value, setValue] = useState(initial);
   useEffect(() => {
     if (visible) setValue(initial);
@@ -35,8 +38,8 @@ export function InputSheet({ visible, title, hint, initial, placeholder, multili
     <Modal visible={visible} transparent animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+        <View accessibilityViewIsModal style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
             {title}
           </Text>
           <Text style={[styles.hint, { color: palette.textMuted }]}>{hint}</Text>

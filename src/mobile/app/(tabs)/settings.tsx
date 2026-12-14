@@ -9,6 +9,7 @@ import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Icon } from "../../src/ui/Icon.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
+import { useFocusTarget } from "../../src/ui/useModalFocus.ts";
 import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../src/ui/settings/aboutLinks.ts";
 import { BiometricApprovalCard } from "../../src/ui/settings/BiometricApprovalCard.tsx";
 import { confirmUnpair } from "../../src/ui/settings/confirmUnpair.ts";
@@ -23,6 +24,7 @@ export default function SettingsScreen() {
   const lang = useLang();
   const snap = useConnection();
   const [licensesOpen, setLicensesOpen] = useState(false);
+  const licensesTriggerRef = useFocusTarget();
   const paired = snap.paired;
   const removing = Boolean(paired && snap.forgettingIds.includes(paired.desktop.id));
   const statusOf = (item: { state: string; link: string | null }) =>
@@ -62,7 +64,7 @@ export default function SettingsScreen() {
   return (
     <Screen title={t("tabSettings")} onBack={paired?.onboarded ? undefined : () => router.navigate("/")}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsComputer")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsComputer")}</Text>
         <View style={card}>
           {paired ? (
             <>
@@ -116,7 +118,7 @@ export default function SettingsScreen() {
             </View>
           )}
         </View>
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("demoModeTitle")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("demoModeTitle")}</Text>
         <View style={card}>
           <Pressable
             accessibilityRole="button"
@@ -133,7 +135,7 @@ export default function SettingsScreen() {
             <Icon name="right" size={16} color={palette.subtle} />
           </Pressable>
         </View>
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
         {snap.demo ? (
           <View style={card}>
             <View style={styles.infoRow}>
@@ -144,11 +146,11 @@ export default function SettingsScreen() {
           <LinkModeCard />
         )}
         <BiometricApprovalCard />
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
         <JellyLookCard />
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>
         <LanguageCard />
-        <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>
+        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>
         <View style={card}>
           <View style={styles.infoRow}>
             <Text style={[styles.label, { color: palette.text }]}>{t("settingsVersion")}</Text>
@@ -170,14 +172,14 @@ export default function SettingsScreen() {
             <Icon name="right" size={16} color={palette.subtle} />
           </Pressable>
           <View style={[styles.divider, { backgroundColor: palette.border }]} />
-          <Pressable accessibilityRole="button" accessibilityLabel={t("settingsLicenses")} onPress={() => setLicensesOpen(true)} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+          <Pressable ref={licensesTriggerRef} accessibilityRole="button" accessibilityLabel={t("settingsLicenses")} onPress={() => setLicensesOpen(true)} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
             <Text style={[styles.label, { color: palette.text }]}>{t("settingsLicenses")}</Text>
             <Icon name="right" size={16} color={palette.subtle} />
           </Pressable>
         </View>
         <Text style={[styles.foot, { color: palette.subtle }]}>{t("settingsFooterNote")}</Text>
       </ScrollView>
-      <LicensesModal visible={licensesOpen} onClose={() => setLicensesOpen(false)} />
+      <LicensesModal visible={licensesOpen} onClose={() => setLicensesOpen(false)} returnFocusRef={licensesTriggerRef} />
     </Screen>
   );
 }

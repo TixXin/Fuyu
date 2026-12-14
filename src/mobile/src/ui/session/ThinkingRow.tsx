@@ -11,7 +11,7 @@ export function ThinkingRow({ summary }: { summary: string }) {
   const first = summary.split("\n").find((line) => line.trim())?.trim() ?? "";
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={styles.head}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("sessionThought")} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={styles.head}>
         <Text numberOfLines={1} style={[styles.headText, { color: palette.textMuted }]}>
           <Text style={styles.label}>{t("sessionThought")}</Text>
           {open ? "" : `  ${first}`}

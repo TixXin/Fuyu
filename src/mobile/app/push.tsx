@@ -65,7 +65,7 @@ export default function PushScreen() {
   return (
     <View style={[styles.wrap, { backgroundColor: palette.background }]}>
       <ActivityIndicator color={palette.textMuted} />
-      <Text style={{ color: palette.textMuted, fontSize: font.body }}>{t("pushOpening")}</Text>
+      <Text accessibilityRole="header" style={{ color: palette.textMuted, fontSize: font.body }}>{t("pushOpening")}</Text>
     </View>
   );
 }

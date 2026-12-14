@@ -6,6 +6,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { confirmAction } from "../confirm.ts";
 import { FONT_SCALE_TITLE } from "../fontScale.ts";
 import { MODAL_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 
 const EFFORT_KEYS: Record<string, TextKey> = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" };
@@ -39,12 +40,13 @@ export function effortLabel(t: (key: TextKey) => string, item: string): string {
   return EFFORT_KEYS[item] ? t(EFFORT_KEYS[item]) : item;
 }
 
-type SheetProps = { open: boolean; onClose: () => void; efforts: string[]; models: string[]; permissions: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void };
+type SheetProps = { open: boolean; onClose: () => void; efforts: string[]; models: string[]; permissions: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void; returnFocusRef?: FocusTargetRef };
 
-export function RunSheet({ open, onClose, efforts, models, permissions, choice, onChange }: SheetProps) {
+export function RunSheet({ open, onClose, efforts, models, permissions, choice, onChange, returnFocusRef }: SheetProps) {
   const palette = useTheme();
   const t = useText();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(open, returnFocusRef);
   const pickPermission = (permission?: string) => {
     if (permission === choice.permission) return;
     const name = permission ? t(PERMISSION_KEYS[permission] ?? "permDefault") : t("sessionRunFollow");
@@ -54,8 +56,8 @@ export function RunSheet({ open, onClose, efforts, models, permissions, choice, 
     <Modal visible={open} transparent animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+        <View accessibilityViewIsModal style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
             {t("sessionRunTitle")}
           </Text>
           <Text style={[styles.hint, { color: palette.textMuted }]}>{t("sessionRunHint")}</Text>

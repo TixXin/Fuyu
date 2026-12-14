@@ -5,20 +5,22 @@ import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
+import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 
-type Props = { visible: boolean; nodes: DesktopNode[]; truncated: boolean; palette: Palette; onPick: (node: DesktopNode) => void; onClose: () => void };
+type Props = { visible: boolean; nodes: DesktopNode[]; truncated: boolean; palette: Palette; onPick: (node: DesktopNode) => void; onClose: () => void; returnFocusRef?: FocusTargetRef };
 
-export function ElementList({ visible, nodes, truncated, palette, onPick, onClose }: Props) {
+export function ElementList({ visible, nodes, truncated, palette, onPick, onClose, returnFocusRef }: Props) {
   const t = useText();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const titleRef = useModalFocus(visible, returnFocusRef);
   return (
     <Modal visible={visible} animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom + 12 }]}>
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.background, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
+            <Text ref={titleRef} accessibilityRole="header" maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
               {t("dvElementsTitle", { count: nodes.length })}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t("dvClose")} onPress={onClose} style={styles.closeBtn}>

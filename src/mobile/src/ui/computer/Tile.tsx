@@ -66,11 +66,11 @@ export function RoundButton({ icon, label, palette, onPress, ink = false, dim = 
   );
 }
 
-export function Chip({ label, palette, on = false, dim = false, onPress }: { label: string; palette: Palette; on?: boolean; dim?: boolean; onPress: () => void }) {
+export function Chip({ label, a11yLabel, palette, on = false, dim = false, onPress }: { label: string; a11yLabel?: string; palette: Palette; on?: boolean; dim?: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityState={{ selected: on }}
       onPress={onPress}
       style={({ pressed }) => [styles.chip, { backgroundColor: on ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.45 : 1 }]}

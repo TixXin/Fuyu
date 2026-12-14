@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import type { JellyMood } from "../jelly/jellyShape.ts";
 import { CONTENT_MAX_WIDTH, useLayoutMetrics } from "../layout.ts";
+import { useFocusTarget } from "../useModalFocus.ts";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { DoneArt, PairStage, SearchArt, StageCaption } from "./PairStage.tsx";
 import { PairStepsSheet } from "./PairStepsSheet.tsx";
@@ -105,6 +106,7 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
   const insets = useSafeAreaInsets();
   const layout = useLayoutMetrics();
   const [stepsOpen, setStepsOpen] = useState(false);
+  const stepsTriggerRef = useFocusTarget();
   const name = computer?.name ?? "";
   const linked = phase === "connected";
   const pill = linked ? t("homeLinkedVia", { link: linkLabel ?? t("linkLan") }) : phase === "found" ? t("homeFoundCount") : t("homeStandby");
@@ -172,6 +174,7 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
               </View>
             ) : (
               <Pressable
+                ref={stepsTriggerRef}
                 accessibilityRole="button"
                 accessibilityLabel={`${t("pairHowTitle")}，${t("homeHowGo")}`}
                 onPress={() => setStepsOpen(true)}
@@ -206,7 +209,7 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
           </View>
         </ScrollView>
       </View>
-      <PairStepsSheet visible={stepsOpen} palette={palette} onClose={() => setStepsOpen(false)} />
+      <PairStepsSheet visible={stepsOpen} palette={palette} onClose={() => setStepsOpen(false)} returnFocusRef={stepsTriggerRef} />
     </View>
   );
 }

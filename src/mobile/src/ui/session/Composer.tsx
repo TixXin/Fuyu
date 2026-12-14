@@ -3,6 +3,7 @@ import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { announcePolite } from "../useStatusAnnouncements.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
 import { useStopGuard } from "./useStopGuard.ts";
@@ -79,6 +80,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
     setBusy(false);
     if (failure) {
       setProblem(failure);
+      announcePolite(t("a11ySendFailed", { reason: failure }));
     } else if (next === "stop") {
       setStopSent(true);
       AccessibilityInfo.announceForAccessibility(t("composerStopSent"));
