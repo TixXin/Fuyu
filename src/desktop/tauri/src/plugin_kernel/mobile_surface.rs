@@ -131,9 +131,16 @@ fn host_authorize(
     level: MobileSurfaceLevel,
     method: String,
     bucket: Option<MobileSurfaceRateBucket>,
+    device_id: Option<String>,
 ) -> Result<HostMobileAuthorized, ServeError> {
     let plugin_id = require_owner(&plugin_id)?;
-    let call = CallSite { plugin_id, device: &device, level, method: &method };
+    let call = CallSite {
+        plugin_id,
+        device: &device,
+        device_id: device_id.as_deref(),
+        level,
+        method: &method,
+    };
     let mut store = store().lock().unwrap_or_else(PoisonError::into_inner);
     store.check(&call, bucket, unix_millis()).map_err(|error| match error {
         CheckError::PermissionDenied => ServeError::new(
@@ -152,12 +159,19 @@ fn host_record(
     level: MobileSurfaceLevel,
     method: String,
     outcome: MobileSurfaceAuditOutcome,
+    device_id: Option<String>,
 ) -> Result<HostMobileAuthorized, ServeError> {
     let plugin_id = require_owner(&plugin_id)?;
     if level == MobileSurfaceLevel::Read {
         return Ok(HostMobileAuthorized { allowed: true });
     }
-    let call = CallSite { plugin_id, device: &device, level, method: &method };
+    let call = CallSite {
+        plugin_id,
+        device: &device,
+        device_id: device_id.as_deref(),
+        level,
+        method: &method,
+    };
     store().lock().unwrap_or_else(PoisonError::into_inner).record(&call, outcome, unix_millis());
     Ok(HostMobileAuthorized { allowed: true })
 }

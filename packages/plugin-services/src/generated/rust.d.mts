@@ -254,7 +254,7 @@ export type MemoryTrimResult = { trimmedApps: number, trimmedProcesses: number, 
 
 export type MessageNoticeStyle = "line" | "banner" | "panel";
 
-export type MobileSurfaceAuditEntry = { at: number, device: string, pluginId: string, level: MobileSurfaceLevel, method: string, outcome: MobileSurfaceAuditOutcome, };
+export type MobileSurfaceAuditEntry = { at: number, device: string, deviceId?: string, pluginId: string, level: MobileSurfaceLevel, method: string, outcome: MobileSurfaceAuditOutcome, };
 
 export type MobileSurfaceAuditOutcome = "succeeded" | "denied" | "rateLimited" | "failed";
 
@@ -404,9 +404,9 @@ export type RustMethods = {
   "media.seek": { params: { positionMs: number; sessionId?: string | null }; result: NowPlaying };
   "media.sessions": { params: Record<string, never> | null; result: MediaSessions };
   "mobileSurface.audit": { params: Record<string, never> | null; result: HostMobileAudit };
-  "mobileSurface.authorize": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; bucket?: MobileSurfaceRateBucket | null }; result: HostMobileAuthorized };
+  "mobileSurface.authorize": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; bucket?: MobileSurfaceRateBucket | null; deviceId?: string | null }; result: HostMobileAuthorized };
   "mobileSurface.grants": { params: Record<string, never> | null; result: HostMobileGrants };
-  "mobileSurface.record": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; outcome: MobileSurfaceAuditOutcome }; result: HostMobileAuthorized };
+  "mobileSurface.record": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; outcome: MobileSurfaceAuditOutcome; deviceId?: string | null }; result: HostMobileAuthorized };
   "mobileSurface.revoke": { params: { pluginId: string; level: MobileSurfaceLevel }; result: HostMobileGrants };
   "notifications.clearPlugin": { params: { pluginId: string }; result: HostNotificationClosed };
   "notifications.close": { params: { pluginId: string; id: string }; result: HostNotificationClosed };

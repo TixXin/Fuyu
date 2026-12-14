@@ -20,7 +20,17 @@ fn temp_grants_path() -> PathBuf {
 }
 
 fn call<'a>(plugin_id: &'a str, device: &'a str, level: MobileSurfaceLevel, method: &'a str) -> CallSite<'a> {
-    CallSite { plugin_id, device, level, method }
+    CallSite { plugin_id, device, device_id: None, level, method }
+}
+
+fn call_with_id<'a>(
+    plugin_id: &'a str,
+    device: &'a str,
+    device_id: Option<&'a str>,
+    level: MobileSurfaceLevel,
+    method: &'a str,
+) -> CallSite<'a> {
+    CallSite { plugin_id, device, device_id, level, method }
 }
 
 #[test]
@@ -146,4 +156,62 @@ fn audit_keeps_the_latest_hundred_entries_newest_first() {
     assert_eq!(audit.len(), AUDIT_LIMIT);
     assert_eq!(audit[0].at, AUDIT_LIMIT as i64 + 19);
     assert_eq!(audit[0].device, "unknown");
+    assert_eq!(audit[0].device_id, None);
+}
+
+#[test]
+fn rate_limit_and_audit_bind_to_device_id_when_present_and_prune_stale_buckets() {
+    let mut store = MobileGrantStore::load(temp_grants_path());
+    store.set_level("@alice/quotes", MobileSurfaceLevel::Write, true, 0).expect("grant");
+
+    for step in 0..DISCRETE_RATE_LIMIT_MAX {
+        let renamed = format!("Spoofed Phone #{step}");
+        let site = call_with_id(
+            "@alice/quotes",
+            &renamed,
+            Some("m-attacker-real-id-0001"),
+            MobileSurfaceLevel::Write,
+            "copyText",
+        );
+        assert_eq!(store.check(&site, None, 10 + step as i64), Ok(()));
+    }
+
+    let spoofed_as_alice = call_with_id(
+        "@alice/quotes",
+        "Alice's iPhone",
+        Some("m-attacker-real-id-0001"),
+        MobileSurfaceLevel::Write,
+        "copyText",
+    );
+    assert_eq!(store.check(&spoofed_as_alice, None, 100), Err(CheckError::RateLimited));
+
+    let limited_entry = store.audit()[0].clone();
+    assert_eq!(limited_entry.outcome, MobileSurfaceAuditOutcome::RateLimited);
+    assert_eq!(limited_entry.device_id.as_deref(), Some("-id-0001"));
+    assert!(limited_entry.device.contains("Alice's iPhone"));
+    assert!(limited_entry.device.contains("-id-0001"));
+
+    let real_alice = call_with_id(
+        "@alice/quotes",
+        "Alice's iPhone",
+        Some("m-alice-genuine-id-9999"),
+        MobileSurfaceLevel::Write,
+        "copyText",
+    );
+    assert_eq!(store.check(&real_alice, None, 100), Ok(()));
+    store.record(&real_alice, MobileSurfaceAuditOutcome::Succeeded, 101);
+    let alice_entry = store.audit()[0].clone();
+    assert_eq!(alice_entry.device_id.as_deref(), Some("-id-9999"));
+    assert_ne!(alice_entry.device, limited_entry.device);
+
+    for idx in 0..16 {
+        let stale_id = format!("m-old-device-{idx:04}");
+        let site = call_with_id("@alice/quotes", "Old Phone", Some(&stale_id), MobileSurfaceLevel::Write, "copyText");
+        assert_eq!(store.check(&site, None, 500), Ok(()));
+    }
+    assert!(store.rate_bucket_count() >= 16);
+
+    let fresh = call_with_id("@alice/quotes", "Fresh Phone", Some("m-fresh-0001"), MobileSurfaceLevel::Write, "copyText");
+    assert_eq!(store.check(&fresh, None, 500 + RATE_LIMIT_WINDOW_MS + 1), Ok(()));
+    assert_eq!(store.rate_bucket_count(), 1);
 }
