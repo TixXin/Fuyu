@@ -1,11 +1,11 @@
-use crate::user_error::UserError;
-use crate::win32::audio_capture::{AudioCapture, AudioSource, CHANNELS, SAMPLE_RATE};
+use fuyu_base::user_error::UserError;
+use fuyu_platform::win32::audio_capture::{AudioCapture, AudioSource, CHANNELS, SAMPLE_RATE};
 
-pub(crate) struct Capture {
+pub struct Capture {
     _capture: AudioCapture,
 }
 
-pub(crate) fn start<F>(mut on_samples: F) -> Result<(Capture, u32), UserError>
+pub fn start<F>(mut on_samples: F) -> Result<(Capture, u32), UserError>
 where
     F: FnMut(&[f32]) + Send + 'static,
 {

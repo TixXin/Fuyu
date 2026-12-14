@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
-use tauri::AppHandle;
+use fuyu_kernel::voice_input::{engine, session, PLUGIN_ID, SHORTCUTS};
 
 use crate::plugin_kernel::builtins::{self, Background};
 
-use super::{engine, hotkey, session, PLUGIN_ID};
+use super::hotkey;
 
-pub(super) const SHORTCUTS: &str = "shortcuts";
-
-struct Shortcuts(AppHandle);
+struct Shortcuts;
 
 impl Background for Shortcuts {
     fn start(&self) -> Result<(), String> {
@@ -18,7 +16,7 @@ impl Background for Shortcuts {
 
     fn stop(&self) {
         hotkey::stop();
-        let _ = session::stop(&self.0, false);
+        let _ = session::stop(false);
         engine::unload();
     }
 
@@ -27,8 +25,8 @@ impl Background for Shortcuts {
     }
 }
 
-pub(super) fn register(app: &AppHandle) {
-    if let Err(error) = builtins::register(PLUGIN_ID, SHORTCUTS, Arc::new(Shortcuts(app.clone()))) {
+pub(super) fn register() {
+    if let Err(error) = builtins::register(PLUGIN_ID, SHORTCUTS, Arc::new(Shortcuts)) {
         eprintln!("[plugins-v3] {error}");
     }
 }

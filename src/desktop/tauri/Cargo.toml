@@ -52,7 +52,6 @@ fuyu-base = { path = "crates/fuyu-base", features = ["plugin-base"] }
 fuyu-kernel = { path = "crates/fuyu-kernel" }
 fuyu-platform = { path = "crates/fuyu-platform", features = ["webview2"] }
 plugin-base = { path = "crates/plugin-base" }
-sherpa-runtime = { path = "crates/sherpa-runtime" }
 sha2 = "0.10"
 spake2 = "0.4"
 tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }

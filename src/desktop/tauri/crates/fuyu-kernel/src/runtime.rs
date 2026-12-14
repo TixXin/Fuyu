@@ -20,6 +20,7 @@ use crate::{
     reset_feed::commands::register as register_reset_feed_commands,
     system::commands::register as register_system_commands,
     translation::commands::register as register_translation_commands,
+    voice_input::commands::register as register_voice_input_commands,
     todos::{
         commands::register as register_todo_commands,
         service::{TodoConfig, TodoService},
@@ -202,6 +203,7 @@ impl Kernel {
         register_reset_feed_commands(&mut commands, home.clone(), Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
         register_system_commands(&mut commands, home.clone())?;
         register_home_dir_commands(&mut commands, home.clone())?;
+        register_voice_input_commands(&mut commands, home.clone(), Arc::clone(&env.events))?;
         register_plugin_kernel_commands(&mut commands, home, env.clone())?;
         Ok(Self {
             env,

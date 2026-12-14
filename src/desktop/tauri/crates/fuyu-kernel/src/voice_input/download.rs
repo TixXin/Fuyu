@@ -1,22 +1,27 @@
 use std::{
     fs::{self, File},
     io::{BufReader, Write},
-    path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
+use fuyu_base::user_error::UserError;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter};
+
+use crate::{
+    events::{EventSink, Target},
+    system::download_mirrors,
+};
 
 use super::model;
 use super::packs::{Pack, RUNTIME};
-use crate::system::download_mirrors;
-use crate::user_error::UserError;
 
-pub(crate) const PROGRESS_EVENT: &str = "voice-input-model-progress";
-const USER_AGENT: &str = concat!("Fuyu/", env!("CARGO_PKG_VERSION"), " (https://github.com/TixXin/fuyu)");
+pub const PROGRESS_EVENT: &str = "voice-input-model-progress";
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
@@ -37,22 +42,28 @@ enum Failure {
     Other(String),
 }
 
-pub(crate) fn is_downloading() -> bool {
+fn emit_progress(events: &dyn EventSink, progress: VoiceModelProgress) {
+    if let Ok(payload) = serde_json::to_value(progress) {
+        events.send(Target::Everywhere, PROGRESS_EVENT, payload);
+    }
+}
+
+pub fn is_downloading() -> bool {
     DOWNLOADING.load(Ordering::SeqCst)
 }
 
-pub(crate) fn cancel() {
+pub fn cancel() {
     CANCEL.store(true, Ordering::SeqCst);
 }
 
-pub(crate) async fn download(app: AppHandle) -> Result<(), UserError> {
+pub async fn download(root: PathBuf, user_agent: &str, events: Arc<dyn EventSink>) -> Result<(), UserError> {
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
         return Err(UserError::new("voiceInput.downloadBusy", "The speech model is already downloading."));
     }
     CANCEL.store(false, Ordering::SeqCst);
-    let result = run(&app).await;
+    let result = run(&root, user_agent, events.as_ref()).await;
     DOWNLOADING.store(false, Ordering::SeqCst);
-    let _ = app.emit(PROGRESS_EVENT, VoiceModelProgress { stage: "done", downloaded: 0, total: 0, source: "" });
+    emit_progress(events.as_ref(), VoiceModelProgress { stage: "done", downloaded: 0, total: 0, source: "" });
     result
 }
 
@@ -65,28 +76,27 @@ fn failed(error: impl std::fmt::Display) -> UserError {
     UserError::new("voiceInput.downloadFailed", "Could not download the speech model.").detail(error)
 }
 
-async fn run(app: &AppHandle) -> Result<(), UserError> {
-    let root = model::root_dir(app)?;
+async fn run(root: &Path, user_agent: &str, events: &dyn EventSink) -> Result<(), UserError> {
     if RUNTIME.is_none() {
         return Err(failed("Voice input is not available on this system."));
     }
-    fs::create_dir_all(&root).map_err(failed)?;
-    let client = download_mirrors::client(USER_AGENT, TOTAL_TIMEOUT).map_err(failed)?;
-    let missing = model::missing(&root);
+    fs::create_dir_all(root).map_err(failed)?;
+    let client = download_mirrors::client(user_agent, TOTAL_TIMEOUT).map_err(failed)?;
+    let missing = model::missing(root);
     let mut progress = Progress { done: 0, total: missing.iter().map(|pack| pack.bytes).sum() };
     for pack in missing {
-        let source = get(app, &client, &root, pack, &progress).await?;
-        install(app, &root, pack, source, &progress).await?;
+        let source = get(events, &client, root, pack, &progress).await?;
+        install(events, root, pack, source, &progress).await?;
         progress.done = progress.done.saturating_add(pack.bytes);
     }
     Ok(())
 }
 
-async fn get(app: &AppHandle, client: &reqwest::Client, root: &Path, pack: &'static Pack, progress: &Progress) -> Result<&'static str, UserError> {
+async fn get(events: &dyn EventSink, client: &reqwest::Client, root: &Path, pack: &'static Pack, progress: &Progress) -> Result<&'static str, UserError> {
     let part = model::archive_path(root, pack);
     let mut failures = Vec::new();
     for download_mirrors::Source { name: source, url } in download_mirrors::sources(pack.url) {
-        match fetch(app, client, &url, &part, pack, source, progress).await {
+        match fetch(events, client, &url, &part, pack, source, progress).await {
             Ok(()) => return Ok(source),
             Err(Failure::Cancelled) => {
                 let _ = fs::remove_file(&part);
@@ -99,12 +109,12 @@ async fn get(app: &AppHandle, client: &reqwest::Client, root: &Path, pack: &'sta
     Err(failed(failures.join("; ")))
 }
 
-async fn install(app: &AppHandle, root: &Path, pack: &'static Pack, source: &'static str, progress: &Progress) -> Result<(), UserError> {
+async fn install(events: &dyn EventSink, root: &Path, pack: &'static Pack, source: &'static str, progress: &Progress) -> Result<(), UserError> {
     let done = progress.done.saturating_add(pack.bytes);
-    let _ = app.emit(PROGRESS_EVENT, VoiceModelProgress { stage: "unpack", downloaded: done, total: progress.total, source });
+    emit_progress(events, VoiceModelProgress { stage: "unpack", downloaded: done, total: progress.total, source });
     let part = model::archive_path(root, pack);
     let target = model::pack_dir(root, pack);
-    let unpacked = tauri::async_runtime::spawn_blocking(move || {
+    let unpacked = tokio::task::spawn_blocking(move || {
         let result = File::open(&part).map_err(|error| error.to_string()).and_then(|file| model::unpack(pack, BufReader::new(file), &target));
         let _ = fs::remove_file(&part);
         result
@@ -119,7 +129,7 @@ fn other(error: impl std::fmt::Display) -> Failure {
     Failure::Other(error.to_string())
 }
 
-async fn fetch(app: &AppHandle, client: &reqwest::Client, url: &str, part: &Path, pack: &Pack, source: &'static str, progress: &Progress) -> Result<(), Failure> {
+async fn fetch(events: &dyn EventSink, client: &reqwest::Client, url: &str, part: &Path, pack: &Pack, source: &'static str, progress: &Progress) -> Result<(), Failure> {
     let mut response = client.get(url).send().await.map_err(other)?.error_for_status().map_err(other)?;
     let limit = pack.bytes.saturating_mul(2);
     let mut file = File::create(part).map_err(other)?;
@@ -139,7 +149,7 @@ async fn fetch(app: &AppHandle, client: &reqwest::Client, url: &str, part: &Path
         if reported.elapsed() >= PROGRESS_EVERY {
             reported = Instant::now();
             let done = progress.done.saturating_add(downloaded.min(pack.bytes));
-            let _ = app.emit(PROGRESS_EVENT, VoiceModelProgress { stage: "download", downloaded: done, total: progress.total, source });
+            emit_progress(events, VoiceModelProgress { stage: "download", downloaded: done, total: progress.total, source });
         }
     }
     file.flush().map_err(other)?;

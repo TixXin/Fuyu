@@ -5,11 +5,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use fuyu_base::user_error::UserError;
 use sherpa_runtime::{Recognizer, Runtime, SenseVoiceOptions};
 
 use super::model;
 use super::packs::{MODEL, MODEL_FILE, RUNTIME, TOKENS_FILE};
-use crate::user_error::UserError;
 
 const IDLE_UNLOAD: Duration = Duration::from_secs(120);
 const UNLOAD_CHECK: Duration = Duration::from_secs(15);
@@ -69,11 +69,11 @@ fn watch_idle() {
     });
 }
 
-pub(crate) fn tidy(text: &str) -> String {
+pub fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub(crate) fn transcribe(root: &Path, samples: &[f32], sample_rate: u32) -> Result<String, UserError> {
+pub fn transcribe(root: &Path, samples: &[f32], sample_rate: u32) -> Result<String, UserError> {
     let mut engine = ENGINE.lock().unwrap_or_else(PoisonError::into_inner);
     if engine.loaded.is_none() {
         let recognizer = load(&mut engine, root)?;
@@ -91,7 +91,7 @@ pub(crate) fn transcribe(root: &Path, samples: &[f32], sample_rate: u32) -> Resu
     Ok(tidy(&text))
 }
 
-pub(crate) fn unload() {
+pub fn unload() {
     let mut engine = ENGINE.lock().unwrap_or_else(PoisonError::into_inner);
     engine.loaded = None;
     engine.runtime = None;

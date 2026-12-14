@@ -1,11 +1,11 @@
-use crate::macos::microphone::{Microphone, MicrophoneError};
-use crate::user_error::UserError;
+use fuyu_base::user_error::UserError;
+use fuyu_platform::macos::microphone::{Microphone, MicrophoneError};
 
-pub(crate) struct Capture {
+pub struct Capture {
     _microphone: Microphone,
 }
 
-pub(crate) fn start<F>(on_samples: F) -> Result<(Capture, u32), UserError>
+pub fn start<F>(on_samples: F) -> Result<(Capture, u32), UserError>
 where
     F: FnMut(&[f32]) + Send + 'static,
 {
