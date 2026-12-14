@@ -43,28 +43,7 @@ const { ok, errors, warnings, manifest, app } = validateManifest(pkg, options);
 
 ### `fuyu` 下的字段
 
-| 字段 | 规则 | 错误码 |
-|---|---|---|
-| `manifest` | 必填，现在是 `1` | `manifest` |
-| `displayName`、`description` | 必填，`{ 语言: 文本 }`，必须有 `zh-CN` 和 `en` | `required`、`localized` |
-| `icon` | 必填，包内相对路径，`.png` 或 `.svg` | `required`、`path` |
-| `categories` | 必填，至少一个，取自 `productivity`、`todos`、`developer`、`media`、`messages`、`information`、`utilities` | `required`、`type` |
-| `screenshots` | 可选，最多 6 张，`{ path, caption? }`，图片是 `.png` / `.jpg` / `.jpeg` / `.webp` | `too-many`、`path` |
-| `preview` | 可选，布尔 | `type` |
-| `platforms` | 可选，取自 `windows`、`macos`、`linux` | `type` |
-| `host` | 可选，`.js` / `.mjs` 入口 | `path` |
-| `client` | 可选，`{ 窗口名: 入口 }` | `path` |
-| `inject` | 可选，`{ required?, optional? }`，都是服务名列表 | `type` |
-| `requires` | 可选，`{ "@作用域/名字": semver 范围 }` | `name`、`range` |
-| `provides`、`replaces`、`slots`、`experimental` | 可选，非空字符串列表；重复的给告警 `duplicate` | `type` |
-| `commands` | 可选，`{ id, title, keybinding? }`，`id` 不能重复，`title` 按语言写 | `required`、`duplicate` |
-| `network` | 可选，小写域名，允许 `*.` 前缀和 `localhost`；不写协议和端口 | `type` |
-| `activation`（2026-12-03 起，E88.3.2） | 可选，宿主部分什么时候启动：`startup`、`service:<服务名>`（必须在 `provides` / `replaces` 里）、`command:<命令 id>`（必须在 `commands` 里）、`window:<窗口>`（没有这个窗口的客户端部分时告警）、`schedule:<n>m` 或 `<n>h`（启动后过这么久，最多 24 小时）；空列表、写错、重复报错，和别的条件一起写 `startup` 时告警。不写或含 `startup` 就是和浮屿一起启动（老插件不变）。宿主怎么按它延后加载见 [kernel-plan.md](kernel-plan.md)「E88.3.2 按需加载」；休眠插件的界面部分照样交给窗口（2026-12-11 起，[lazy-activation.md](lazy-activation.md)）；`extends:<服务名>`（2026-12-11 起）是别的插件提供的服务第一次被调用时启动，调用等它启动完，自己提供的服务写在这里报错 | `type`、`empty`、`activation`、`duplicate`、`activation-service`、`activation-command`、`activation-extends`；告警 `activation-window`、`activation-startup` |
-| `idleUnload`（2026-12-11 起） | 可选，`<n>m` 或 `<n>h`（5 分钟到 24 小时）：多久没被用到就卸掉宿主部分。只对 `activation` 不含 `startup` 的插件生效；随浮屿启动的写了给告警。宿主怎么卸见 [lazy-activation.md](lazy-activation.md) 第 4 项 | `idle-unload`；告警 `idle-unload-startup` |
-| `fileHandlers`（2026-12-11 起，E119.24.1） | 可选，插件能处理的文件：`[{ id, title, extensions, command, multiple? }]`，最多 8 个；`extensions` 1–32 个小写不带点、拒绝可执行类扩展名，`command` 必须是本插件一条 `mode` 不是 `view` 的命令。拖进岛和系统「打开方式」/ 右键送来的文件按它分发，命令收 `args: { files, source }`，见 [file-handlers.md](../../plugins/file-handlers.md) | `type`、`too-many`、`duplicate`、`localized`、`file-handler-command`、`file-handler-extension`、`file-handler-dangerous` |
-| `config` | 可选，`.json` 文件 | `path` |
-| `experimental` | 有内容且 `allowExperimental: false` 时报错：实验接口只在开发模式和内置插件里用 | `experimental` |
-| `nodeApis`、`builtWith` | 打包时写入。`stage: "source"` 时出现就给告警 `generated`（会被构建覆盖）；`builtWith` 必须是版本号 | `semver` |
+每个字段的写法、限制和起始版本以[清单和安装包](../../plugins/package.md)的「`fuyu` 下的字段」为准，这里不再重复。校验的错误码和告警码在 `packages/plugin-manifest/src` 里定义，作者看到的说明见[报错编号](../../plugins/errors.md)。
 
 - 路径（`icon`、`host`、`client.*`、`config`、截图）一律是包内的相对路径：用 `/`，不以 `/` 或盘符开头，没有空段、`.`、`..`，不含 `\`。
 - `fuyu` 下和嵌套对象（`inject`、命令、截图）里不认识的字段给告警 `unknown`，不报错：以后加字段只会是新增可选字段。

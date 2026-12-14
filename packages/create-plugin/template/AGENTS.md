@@ -28,18 +28,30 @@ island page looks right in `npx fuyu-plugin preview` (or in the running Fuyu aft
 the user what the plugin reads, writes and connects to. You cannot see the real island, so also tell the user where
 the plugin shows up and what to check there.
 
-## A plugin has the same access as Fuyu
+## What a plugin may do, and what Fuyu holds back
 
-There is no permission list: the host part is plain Node code. So stay inside the request. Don't read files, run
-programs or contact hosts the feature does not need, don't touch anything outside this folder, and never put
-secrets in the source. Finish with a short list of what the plugin reads, writes and which hosts it contacts,
-because the user decides from that list whether to keep it.
+The host part is plain Node code, and nothing stops it from reading files or running programs, so stay inside the
+request. Don't read files, run programs or contact hosts the feature does not need, don't touch anything outside
+this folder, and never put secrets in the source. Finish with a short list of what the plugin reads, writes and
+which hosts it contacts, because the user decides from that list whether to keep it.
 
-The one exception: a `.fuyu` file installed by hand runs in a restricted plugin process until the user trusts it.
-There it reads only its own package and `ctx.dataDir`, writes only `ctx.dataDir`, cannot run programs, its
+What Fuyu does enforce:
+
+- Network: a third-party plugin can reach only the domains in `fuyu.network`. `ctx.http`, `fetch`, `node:http`
+  and `node:https` refuse any other host, an IP address and redirects to either. Declare every domain, and make requests from the host part.
+- High-risk abilities (approvals, system control, simulated keyboard input, screen capture, MCP servers, and the
+  like) need the matching name in `fuyu.permissions`, and the user grants each one in the plugin's details; the
+  service table below says which. Writing the name does not grant it.
+- A third-party host part runs by default in a worker thread with a heap quota and an event-loop heartbeat, so a plugin
+  that hangs or uses too much memory is stopped without taking Fuyu with it. Heavy computation or a large
+  memory use belongs in `"isolation": "process"` (it needs `fuyu.host`); see `isolation` in `{{docs}}/package.md`.
+  A plugin that uses an extension seam stays in the main host, see the extension seams under Services below.
+
+A `.fuyu` file installed by hand runs in a restricted plugin process until the user trusts it. There it reads only
+its own package and `ctx.dataDir`, writes only `ctx.dataDir`, cannot run programs or listen on a port, its
 `provides` / `replaces` do nothing, and `ctx.secrets`, `ctx.windows`, `ctx.island`, `ctx.settings`,
-`ctx.activities` and `ctx.mcp` throw the error code `restricted`. Network, services and the island's calls to
-the host part still work. Keep the plugin usable there: data under `ctx.dataDir`, and a clear message instead of a
+`ctx.activities` and `ctx.mcp` throw the error code `restricted`. Some services are refused there too (the diagnosis says `service-restricted`). Network is limited to the declared domains and the island's calls to the host
+part still work. Keep the plugin usable there: data under `ctx.dataDir`, and a clear message instead of a
 crash when one of those members is refused. `npm run dev` runs in the main process, so it never shows this.
 
 ## Parts
@@ -147,10 +159,13 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |
 
 Extension seams add one more source, engine or action to a built-in feature; each is a `ctx` member you name in
-`inject`: `translator.engines` (`ctx.translatorEngines`), `lyrics.sources` (`ctx.lyricsSources`), `calendar.sources`
+`inject` in `src/host.ts` **and** in `fuyu.inject` (`optional` or `required`) in `package.json`. Seams exist only in
+the main plugin host, so a plugin that lists one runs there. One that uses a seam without listing it first starts in
+a worker, is moved and restarted, and `npm run check` warns `undeclared-seam`. Don't write `"isolation": "process"`
+for such a plugin: the seam is out of reach there and what it adds never appears (`seam-out-of-reach`). The seams: `translator.engines` (`ctx.translatorEngines`), `lyrics.sources` (`ctx.lyricsSources`), `calendar.sources`
 (`ctx.calendarSources`), `agents.sources` (`ctx.agentSources`), `agents.controls` (`ctx.agentControls`), `clipboard.actions` (`ctx.clipboardActions`, also
 the selected-text bar), `screenshot.actions` (`ctx.screenshotActions`), `messages.sources` (`ctx.messageSources`),
-`search.sources` (`ctx.searchSources`; register it inside `ctx.inject(["search.sources"], …)`, see the reference).
+`search.sources` (`ctx.searchSources`; register it inside `ctx.inject(["search.sources"], …)` as well as listing it in `fuyu.inject`, see the reference).
 
 ### Slots
 
@@ -177,6 +192,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
 | `settings.layout/v1` | settings | experimental settings window layout shell hosting built-in and plugin pages (requires `fuyu.experimental`) |
 | `plugin-window.view/v1` | plugin-window | the content of a plugin's own window, opened with `ctx.windows` |
+| `tray-menu.card/v1` | none (host part) | a status card in the tray card; list the slot in `fuyu.slots`, name `tray` in `inject`, and set it with `ctx.tray.card.set(card)` (Fuyu 0.3.18-beta.1 or later) |
 
 ## Declarations must match the code
 
@@ -212,7 +228,16 @@ start later when you can (any one condition starts it):
   island's right-click menu or on the tray card, give its `fuyu.commands` entry `"menus": ["island"]`, `["tray"]`
   or both (the tray card shows up to 8).
 - Fetches on a timer and nothing is urgent: `schedule:5m`, then `ctx.setInterval`.
+- Adds to another plugin's or Fuyu's extension point (a search source, a translator engine, an after-screenshot
+  action): `extends:<service>`, such as `extends:search/v1`. It starts when someone first calls that service and
+  finishes registering before the call goes on. It needs Fuyu 0.3.18-beta.1, so write `engines.fuyu` as
+  `>=0.3.18-beta.1`; older versions refuse the manifest.
 - Must be there from the start (watches system events, keeps reminders): leave it out.
+
+To free the memory of a plugin that is rarely used, add `idleUnload` (`"15m"`; 5 minutes to 24 hours). It works only
+with `activation` and without a startup condition: after that long unused, the host part is unloaded and starts
+again on next use. Don't write it for a plugin with a timer, a reminder, a listener or a service others depend
+on. Details: `{{docs}}/package.md`.
 
 `apply` only registers (`provide`, `on`, `commands.register`, `clients.handle`); do the heavy work on first
 use or in a timer. The market times `apply`: a plugin that starts with Fuyu is yellow over 30 ms and refused over

@@ -4,7 +4,7 @@ import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createCertificate, IDENTITY } from "../../../scripts/macos/self-signed-cert.mjs";
+import { createCertificate, IDENTITY, uploadProblem } from "../../../scripts/macos/self-signed-cert.mjs";
 
 const hasOpenssl = spawnSync("openssl", ["version"]).status === 0;
 
@@ -20,4 +20,11 @@ test("the self-signed certificate is made once, for code signing, and kept priva
     assert.equal(statSync(first.files.p12).mode & 0o077, 0);
     assert.equal(statSync(first.files.password).mode & 0o077, 0);
   }
+});
+
+test("the self-signed certificate never replaces the Developer ID one", () => {
+  const selfSigned = ["MACOS_CERTIFICATE", "MACOS_CERTIFICATE_PASSWORD", "MACOS_SIGNING_IDENTITY"];
+  assert.equal(uploadProblem([]), null);
+  assert.equal(uploadProblem(selfSigned), null);
+  assert.match(uploadProblem([...selfSigned, "APPLE_API_ISSUER", "APPLE_API_KEY", "APPLE_API_KEY_P8"]), /Developer ID/);
 });

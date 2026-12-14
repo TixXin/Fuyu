@@ -1,5 +1,7 @@
 # 快捷键文件搜索（Everything / Spotlight）
 
+> 状态：已落地为官方插件 `plugins/v3/official/file-search`（任务 [C67](/docs/tasks/0-archive/C/C67.md)）。下面是做之前的调研，实现以插件为准。
+
 > 日期：2026-11-15。问题：用户群要「按快捷键调出搜索框或 Everything 搜索，快速找文件」，Windows 上怎么接 Everything（SDK、HTTP 服务、es.exe 三种接入怎么选），没装时怎么办，Mac 上的对等做法是什么，做成插件平台第 3 版的官方插件要哪些能力。范围：voidtools 官网的 SDK / IPC / HTTP / 命令行文档、下载页和论坛，GitHub 上的 everything_sdk3、EverythingPowerToys、Flow Launcher 文档，docs.rs 的 Rust 包，Apple 的 Spotlight 文档和 `mdfind` 手册；本仓库的 [v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)。相关任务：C67（#318），依赖 E36.5（#295）。
 
 ## 结论

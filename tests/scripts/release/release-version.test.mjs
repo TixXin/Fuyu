@@ -133,7 +133,8 @@ test("release notes drafts cover both systems and tag commits that change only o
   ]);
   assert.ok(notes.includes("- a1 [Mac] feat(macos): QQ unread counts") && notes.includes("- b2 feat(clipboard): previews"));
   assert.ok(notes.includes("Fuyu_0.3.9-beta.1_x64-setup.exe") && notes.includes("Fuyu_0.3.9-beta.1_aarch64.dmg"));
-  assert.ok(notes.includes("Mac 把新的 Fuyu 拖进「应用程序」") && notes.includes("仍要打开") && notes.includes("Open Anyway"));
+  assert.ok(notes.includes("Mac 把新的 Fuyu 拖进「应用程序」") && notes.includes("已通过苹果公证") && notes.includes("notarized by Apple"));
+  assert.ok(!notes.includes("仍要打开") && !notes.includes("Open Anyway"), "a notarized build no longer needs a manual approval");
 });
 
 test("Release note and Manual check lines in commit bodies seed the draft", () => {

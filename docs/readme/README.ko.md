@@ -13,7 +13,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="macOS용 다운로드 (Apple 실리콘)" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac 설치 가이드: 처음 실행할 때 한 번 직접 허용해야 합니다" width="114" height="22"></a>
+    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac 설치 가이드: 단계별로 약 3분" width="114" height="22"></a>
   </p>
 
   <p>
@@ -158,7 +158,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 1. **다운로드와 설치**: [Releases](https://github.com/TixXin/fuyu/releases/latest)에서 설치 파일을 받아 설치합니다.
    - **Windows**: `_x64-setup.exe`를 받습니다. 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
    - **Windows 포터블 버전**: 설치하고 싶지 않다면 `_x64-portable.zip`을 받아 쓰기 가능한 곳(다른 드라이브, USB 메모리)에 압축을 풀고 `fuyu.exe`를 더블클릭합니다. 데이터는 옆의 `data` 폴더에 저장됩니다. 포터블 버전은 자동으로 업데이트되지 않습니다. 자세한 내용은 [data-home.md](../features/data-home.md)의 「便携模式」(포터블 모드) 절을 참고하세요(중국어).
-   - **macOS**: [릴리스 목록](https://github.com/TixXin/fuyu/releases)에서 `_aarch64.dmg`가 있는 가장 최신 버전을 받고(최신 정식 버전에 없으면 그 위의 테스트 버전에 있습니다), Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. 처음 열 때는 「시스템 설정 → 개인정보 보호 및 보안」에서 「그래도 열기」를 눌러야 합니다. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
+   - **macOS**: [릴리스 목록](https://github.com/TixXin/fuyu/releases)에서 `_aarch64.dmg`가 있는 가장 최신 버전을 받고(최신 정식 버전에 없으면 그 위의 테스트 버전에 있습니다), Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. 처음 열 때는 「열기」만 누르면 됩니다. 0.3.17 이하 버전은 Apple 공증을 받지 않아 「시스템 설정 → 개인정보 보호 및 보안」에서 「그래도 열기」를 눌러야 합니다. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
 2. **섬 펼치기**: 마우스를 화면 위쪽의 섬에 올리면 펼쳐집니다. 톱니바퀴나 트레이 아이콘(Mac에서는 메뉴 막대 아이콘)을 누르면 설정이 열립니다. Mac에서는 첫 실행 가이드가 필요한 시스템 권한을 여는 과정을 안내합니다.
 3. **기능 문서**: 메일, 번역, AI 에이전트, 동기화 등의 설정은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [클립보드](../features/clipboard.md), [음악과 가사](../features/music-and-lyrics.md), [스크린샷과 화면 녹화](../features/screenshot.md), [기기 간 동기화](../features/sync.md), [시스템 알림](../features/system-alerts.md), [음성 입력](../features/voice-input.md), [휴대폰 알림](../features/cc-connect.md).
 
