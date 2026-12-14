@@ -12,7 +12,7 @@ use fuyu_platform::win32::{
 };
 
 use super::{
-    audio::{read_master_volume, read_system_audio_peak, AUDIO_ACTIVE_THRESHOLD},
+    audio::{read_master_volume, read_system_audio_peak},
     audio_fallback::{
         discover_fallback_sessions_with_devices, state_from_fallback, FallbackMediaSession,
     },
@@ -21,7 +21,10 @@ use super::{
         custom_players_snapshot, friendly_app_label, normalize_metadata_track, CustomMediaPlayer,
     },
     reconnect::{ManagerSlot, MediaCallError},
-    state::{current_unix_millis, MediaCommand, MediaSessionInfo, MediaState},
+    state::{
+        current_unix_millis, is_audio_peak_active, MediaCommand, MediaSessionInfo, MediaState,
+        SilenceGate,
+    },
     timeline_clock::{self, track_key, Published},
 };
 
@@ -39,6 +42,7 @@ pub(super) struct MediaWorkerState {
     metadata_cache: MetadataCache<Metadata>,
     fallback_cache: FallbackCache<FallbackMediaSession, Vec<CustomMediaPlayer>>,
     pub(super) audio: Option<CachedRenderAudio>,
+    pub(super) silence_gate: SilenceGate,
 }
 
 impl MediaWorkerState {
@@ -242,7 +246,7 @@ pub(super) fn read_media_state_from_manager(
 ) -> Result<MediaState, MediaCallError> {
     let now_ms = current_unix_millis();
     let audio_peak = read_system_audio_peak(&mut state.audio).unwrap_or(0.0);
-    let audio_active = audio_peak > AUDIO_ACTIVE_THRESHOLD;
+    let audio_active = is_audio_peak_active(audio_peak);
     let volume = read_master_volume(&mut state.audio).unwrap_or(-1.0);
     let smtc_sessions = list_sessions(manager);
     let resolved = resolve_session(manager, target)?;
@@ -381,7 +385,7 @@ pub(super) fn read_media_state_without_session(
 ) -> Result<MediaState, String> {
     let now_ms = current_unix_millis();
     let audio_peak = read_system_audio_peak(&mut state.audio).unwrap_or(0.0);
-    let audio_active = audio_peak > AUDIO_ACTIVE_THRESHOLD;
+    let audio_active = is_audio_peak_active(audio_peak);
     let volume = read_master_volume(&mut state.audio).unwrap_or(-1.0);
     let query = FallbackQuery {
         smtc_playing: false,

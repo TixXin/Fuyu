@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { useAudioPeak } from "./useAudioLevel";
+import { useAudioPeak, useAudioSilent } from "./useAudioLevel";
 import "./MediaWaveform.css";
 
 const POINTS = Array.from({ length: 86 }, (_, index) => {
@@ -20,6 +20,8 @@ function wavePath(phase: number, layer: number, level: number) {
 
 export function MediaWaveform({ playing, audioPeak }: { playing: boolean; audioPeak?: number }) {
   const effectivePeak = useAudioPeak(audioPeak);
+  const silent = useAudioSilent(playing, audioPeak);
+  const active = playing && !silent;
   const svgRef = useRef<SVGSVGElement>(null);
   const phaseRef = useRef(0);
   const peakRef = useRef(effectivePeak);
@@ -55,7 +57,7 @@ export function MediaWaveform({ playing, audioPeak }: { playing: boolean; audioP
       previousTime = 0;
       previousDraw = 0;
       draw();
-      if (playing && visible && !document.hidden && !reducedMotion.matches) {
+      if (active && visible && !document.hidden && !reducedMotion.matches) {
         frame = window.requestAnimationFrame(animate);
       }
     };
@@ -73,10 +75,10 @@ export function MediaWaveform({ playing, audioPeak }: { playing: boolean; audioP
       document.removeEventListener("visibilitychange", syncAnimation);
       reducedMotion.removeEventListener("change", syncAnimation);
     };
-  }, [playing]);
+  }, [active]);
 
   return (
-    <div className={`media-waveform${playing ? "" : " media-waveform--paused"}`} aria-hidden="true">
+    <div className={`media-waveform${active ? "" : " media-waveform--paused"}`} aria-hidden="true">
       <svg ref={svgRef} viewBox="0 0 506 112" preserveAspectRatio="none" focusable="false">
         <path className="media-waveform__baseline" d="M0 56H506" />
         <g className="media-waveform__lines">

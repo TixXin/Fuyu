@@ -394,6 +394,25 @@ impl CachedRenderAudio {
         Ok(value)
     }
 
+    pub fn master_muted(&mut self) -> Result<bool> {
+        let epoch = self.current_epoch();
+        if let (Some(current), Some(volume)) = (epoch, self.volume.as_ref()) {
+            if self.volume_epoch == current {
+                match volume.muted() {
+                    Ok(value) => return Ok(value),
+                    Err(_) => self.volume = None,
+                }
+            }
+        }
+        let volume = self.devices.default_render_output()?.volume()?;
+        let value = volume.muted()?;
+        if let Some(current) = epoch {
+            self.volume = Some(volume);
+            self.volume_epoch = current;
+        }
+        Ok(value)
+    }
+
     pub fn set_master_volume(&mut self, level: f32) -> Result<()> {
         let clamped = level.clamp(0.0, 1.0);
         let epoch = self.current_epoch();

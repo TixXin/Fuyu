@@ -1,3 +1,5 @@
+use std::sync::{Mutex, PoisonError};
+
 use fuyu_platform::macos::{accessibility, apps, audio, audio_devices};
 use serde_json::{Map, Value};
 
@@ -9,11 +11,16 @@ use super::players::{
     normalize_metadata_track, normalize_player_id, parse_window_track, CustomMediaPlayer,
 };
 pub use super::state::{AudioLevel, MediaCommand, MediaState};
-use super::state::{current_unix_millis, MediaSessionInfo};
+use super::state::{
+    current_unix_millis, effective_output_peak, is_audio_peak_active, MediaSessionInfo,
+    SilenceGate,
+};
 use super::timeline_clock::{self, track_key, Published};
 
 const MAX_ARTWORK_BASE64: usize = 5_400_000;
 const PLAYING_PEAK: f32 = 0.4;
+
+static SILENCE_GATE: Mutex<SilenceGate> = Mutex::new(SilenceGate::new());
 
 fn text(info: &Map<String, Value>, key: &str) -> Option<String> {
     info.get(key)
@@ -74,6 +81,23 @@ fn artwork(info: &Map<String, Value>) -> Option<String> {
 
 fn volume() -> f32 {
     audio::default_output().and_then(audio::volume).unwrap_or(-1.0)
+}
+
+fn output_peak(playing: bool) -> f32 {
+    if !playing {
+        return 0.0;
+    }
+    let Some(device) = audio::default_output() else {
+        return 0.0;
+    };
+    let level = audio::volume(device);
+    let scaled = PLAYING_PEAK * level.unwrap_or(1.0).clamp(0.0, 1.0);
+    effective_output_peak(
+        scaled,
+        audio::muted(device),
+        level,
+        audio_devices::is_output_running(device),
+    )
 }
 
 fn adapter_pid(info: &Map<String, Value>) -> Option<i32> {
@@ -144,10 +168,12 @@ fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
     );
     let shuffle = number(info, "shuffleMode");
     let repeat = number(info, "repeatMode");
+    let audio_peak = output_peak(playing);
+    let audio_active = is_audio_peak_active(audio_peak);
     MediaState {
         available: true,
-        audio_active: playing,
-        audio_peak: if playing { PLAYING_PEAK } else { 0.0 },
+        audio_active,
+        audio_peak,
         playback_status: if playing { "playing" } else { "paused" },
         title: Some(title),
         artist,
@@ -188,10 +214,12 @@ fn from_track(track: Option<Track>) -> MediaState {
         };
     };
     let source = Some(track.player.bundle_id().to_string());
+    let audio_peak = output_peak(track.playing);
+    let audio_active = is_audio_peak_active(audio_peak);
     MediaState {
         available: true,
-        audio_active: track.playing,
-        audio_peak: if track.playing { PLAYING_PEAK } else { 0.0 },
+        audio_active,
+        audio_peak,
         playback_status: if track.playing { "playing" } else { "paused" },
         title: Some(track.title),
         artist: Some(track.artist).filter(|artist| !artist.is_empty()),
@@ -270,10 +298,12 @@ fn from_audio_process() -> Option<AudioPlayer> {
             Some((song, singer)) => (Some(song), singer),
             None => (None, None),
         };
+        let audio_peak = output_peak(true);
+        let audio_active = is_audio_peak_active(audio_peak);
         let state = MediaState {
             available: true,
-            audio_active: true,
-            audio_peak: PLAYING_PEAK,
+            audio_active,
+            audio_peak,
             playback_status: "playing",
             title,
             artist,
@@ -416,11 +446,8 @@ pub(super) fn choose(
 
 pub fn get_audio_level() -> Result<AudioLevel, String> {
     let state = get_state(None)?;
-    Ok(AudioLevel {
-        active: state.audio_active,
-        peak: state.audio_peak,
-        updated_at: current_unix_millis(),
-    })
+    let mut gate = SILENCE_GATE.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(gate.sample(state.audio_peak, current_unix_millis()))
 }
 
 fn adapter_args(command: MediaCommand) -> Vec<String> {

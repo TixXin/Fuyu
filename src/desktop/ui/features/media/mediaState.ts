@@ -64,4 +64,5 @@ export function isSameMediaState(a: MediaState, b: MediaState): boolean {
   });
 }
 
-export const AUDIO_ACTIVE_THRESHOLD = 0.000015;
+export const AUDIO_ACTIVE_THRESHOLD = 0.002;
+export const AUDIO_SILENCE_HOLD_MS = 1000;
