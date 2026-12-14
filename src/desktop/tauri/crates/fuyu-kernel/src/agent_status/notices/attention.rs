@@ -29,7 +29,7 @@ pub struct SeenTurns {
     seen: BTreeMap<String, i64>,
 }
 
-fn turn_of(session: &AgentSessionSummary) -> i64 {
+pub(super) fn turn_of(session: &AgentSessionSummary) -> i64 {
     if session.phase == "waiting" {
         session.updated_at
     } else {
