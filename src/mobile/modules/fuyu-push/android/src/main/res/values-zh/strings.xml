@@ -4,6 +4,7 @@
   <string name="fuyu_channel_link">和电脑的连接</string>
   <string name="fuyu_push_title">浮屿</string>
   <string name="fuyu_push_body">电脑上有事等你处理</string>
+  <string name="fuyu_push_locked_body">浮屿有一条新提醒，解锁查看</string>
   <string name="fuyu_link_title">保持和电脑的连接</string>
   <string name="fuyu_link_body">没有谷歌服务时，审批也能送到这台手机</string>
 </resources>

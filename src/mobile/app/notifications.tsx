@@ -1,6 +1,6 @@
 import { Redirect, router } from "expo-router";
 import { useEffect } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { pushController } from "../src/push/index.ts";
@@ -48,6 +48,7 @@ export default function NotificationsScreen() {
           <>
             <View style={card}>
               <SwitchRow title={t("pushMasterTitle")} hint={t("pushMasterHint")} value={enabled} onChange={(on) => void (on ? pushController.enable() : pushController.disable())} />
+              {Platform.OS === "ios" ? note(t("pushLockPreviewIos")) : null}
               {denied ? (
                 <>
                   {note(t("pushDenied"))}

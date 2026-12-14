@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { isLocalCleartextHost } from "../../../src/mobile/src/core/localCleartext.ts";
+import { en } from "../../../src/mobile/src/i18n/en.ts";
+import { zh } from "../../../src/mobile/src/i18n/zh.ts";
 
 const require = createRequire(import.meta.url);
 const hardening = require("../../../src/mobile/plugins/withAndroidHardening.cjs");
@@ -75,4 +77,23 @@ test("Android hardening config plugin disables backups and writes backup/network
   assert.match(extractionXml, /<cloud-backup>[\s\S]*<exclude domain="root" path="\." \/>/);
   assert.match(extractionXml, /<device-transfer>[\s\S]*<exclude domain="root" path="\." \/>/);
   assert.match(netXml, /<network-security-config>/);
+});
+
+test("Android push notices use VISIBILITY_PRIVATE with localized public lock-screen fallback and iOS explains preview setting", () => {
+  const androidRes = path.resolve("src/mobile/modules/fuyu-push/android/src/main/res");
+  const enStrings = readFileSync(path.join(androidRes, "values", "strings.xml"), "utf8");
+  const zhStrings = readFileSync(path.join(androidRes, "values-zh", "strings.xml"), "utf8");
+  assert.match(enStrings, /<string name="fuyu_push_locked_body">[^<]+<\/string>/);
+  assert.match(zhStrings, /<string name="fuyu_push_locked_body">[^<]+<\/string>/);
+
+  const noticesKt = readFileSync(
+    path.resolve("src/mobile/modules/fuyu-push/android/src/main/java/expo/modules/fuyupush/Notices.kt"),
+    "utf8",
+  );
+  assert.match(noticesKt, /setVisibility\(\s*NotificationCompat\.VISIBILITY_PRIVATE\s*\)/);
+  assert.match(noticesKt, /setPublicVersion\(/);
+  assert.match(noticesKt, /R\.string\.fuyu_push_locked_body/);
+
+  assert.ok(zh.pushLockPreviewIos);
+  assert.ok(en.pushLockPreviewIos);
 });

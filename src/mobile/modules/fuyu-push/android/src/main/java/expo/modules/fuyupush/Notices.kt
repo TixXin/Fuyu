@@ -55,7 +55,15 @@ internal object Notices {
     }
     store.saveSeen(PushCipher.remember(seen, payload.getString("id"), now))
     val channel = if (payload.getString("kind") == "done") ACTIVITY else APPROVAL
+    val publicNotice = builder(
+      context,
+      channel,
+      context.getString(R.string.fuyu_push_title),
+      context.getString(R.string.fuyu_push_locked_body),
+    ).build()
     val notice = builder(context, channel, payload.getString("title"), payload.getString("body"))
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(publicNotice)
       .setContentIntent(open(context, envelope.desktopId, payload.optJSONObject("open")))
     if (payload.has("badge")) notice.setNumber(payload.getInt("badge"))
     manager.notify(payload.getString("id"), 0, notice.build())
