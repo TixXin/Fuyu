@@ -21,7 +21,7 @@ function SearchRunner({ openIslandPage, collapseIsland, openSettings }: RunnerPr
   useEffect(() => {
     const off = search.on("open", (event) => {
       const query = typeof event?.query === "string" ? event.query : "";
-      if (isSearchShown() && !query) {
+      if (isSearchShown() && !query && !event?.summoned) {
         collapseIsland();
         return;
       }

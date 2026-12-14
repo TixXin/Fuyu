@@ -65,8 +65,27 @@ pub(crate) fn open_at_startup(app: &AppHandle) {
     }
 }
 
+fn reveal_priority(reveal: Reveal) -> u8 {
+    match reveal {
+        Reveal::AsIs => 0,
+        Reveal::Show => 1,
+        Reveal::Prepare => 2,
+        Reveal::Shortcut => 3,
+    }
+}
+
+fn merge_reveal(current: Option<Reveal>, next: Reveal) -> Reveal {
+    match current {
+        Some(existing) if reveal_priority(existing) >= reveal_priority(next) => existing,
+        _ => next,
+    }
+}
+
 pub(super) fn open_later(app: &AppHandle, reveal: Reveal) {
-    *PENDING_REVEAL.lock().unwrap_or_else(PoisonError::into_inner) = Some(reveal);
+    {
+        let mut pending = PENDING_REVEAL.lock().unwrap_or_else(PoisonError::into_inner);
+        *pending = Some(merge_reveal(*pending, reveal));
+    }
     let app = app.clone();
     let spawned = thread::Builder::new().name("island-open".into()).spawn(move || {
         if let Err(error) = open(&app) {
@@ -314,5 +333,17 @@ mod tests {
         for off in [None, Some(""), Some("0"), Some("true")] {
             assert!(!starts_without_island(off));
         }
+    }
+
+    #[test]
+    fn pending_shortcut_reveal_is_not_downgraded_by_as_is_requests() {
+        use super::{merge_reveal, Reveal};
+
+        assert_eq!(merge_reveal(None, Reveal::AsIs), Reveal::AsIs);
+        assert_eq!(merge_reveal(Some(Reveal::Shortcut), Reveal::AsIs), Reveal::Shortcut);
+        assert_eq!(merge_reveal(Some(Reveal::Prepare), Reveal::AsIs), Reveal::Prepare);
+        assert_eq!(merge_reveal(Some(Reveal::Show), Reveal::AsIs), Reveal::Show);
+        assert_eq!(merge_reveal(Some(Reveal::AsIs), Reveal::Shortcut), Reveal::Shortcut);
+        assert_eq!(merge_reveal(Some(Reveal::Show), Reveal::Shortcut), Reveal::Shortcut);
     }
 }
