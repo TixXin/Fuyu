@@ -7,6 +7,7 @@ import { errorKey, linkKey, useConnection } from "../../src/core/useConnection.t
 import { useLang, useText } from "../../src/i18n/useText.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { EmptyHome, type FoundComputer } from "../../src/ui/home/EmptyHome.tsx";
+import { resolveSingleOfflineNotice } from "../../src/ui/home/homeState.ts";
 import { PairedHome } from "../../src/ui/home/PairedHome.tsx";
 import { InputSheet } from "../../src/ui/InputSheet.tsx";
 import { PasteCodeButton } from "../../src/ui/PasteCodeButton.tsx";
@@ -102,12 +103,14 @@ export default function SessionsScreen() {
     : showFound && target
       ? { name: target.desktop.name || t("settingsComputer"), detail: t("homeFoundMeta", { address: hostOf(target.endpoints.lan[0]) }) }
       : undefined;
+  const welcome = snap.paired ? resolveSingleOfflineNotice({ state: snap.state, error: snap.error, connectingSlow: false }).kind : "none";
   return (
     <>
       <EmptyHome
         phase={snap.paired ? "connected" : showFound ? "found" : "waiting"}
         computer={computer}
         linkLabel={t(linkKey(snap.link))}
+        lost={welcome === "none" ? undefined : welcome}
         discovering={discoverySupported}
         busy={busy}
         checkCode={snap.checkCode}

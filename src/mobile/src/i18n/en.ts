@@ -68,6 +68,8 @@ export const en: Record<TextKey, string> = {
   homeAsking: "Waiting for Allow on the computer…",
   homeDoneTitle: "All set.\nReady to go",
   homeDoneBody: "Sessions, approvals and the clipboard on {name} are now on your phone.",
+  homePairedTitle: "Paired.\nNot connected",
+  homePairedBody: "Fuyu keeps trying. Sessions and approvals from {name} show up once it reconnects.",
   homeHowTitle: "Where's the code?",
   homeHowPath: "Settings › Phone remote › Show pairing code",
   homeHowGo: "Steps",
