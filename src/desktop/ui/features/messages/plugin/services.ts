@@ -1,7 +1,7 @@
 import { messagesV1 } from "@fuyu/plugin-services";
 import { islandNoticesV1, type IslandNotice } from "../../../lib/island-notices/service";
 import { isPluginNoticeMuted, rememberNoticeSender } from "../../../lib/plugin-notice-mutes/storage.ts";
-import { sendIslandNoticeAction, setLocalIslandNotices } from "../../plugin-kernel/islandControl";
+import { islandFailure, sendIslandNoticeAction, setLocalIslandNotices } from "../../plugin-kernel/islandControl";
 import { windowServices } from "../../plugin-kernel/services";
 import {
   clearMessageSources,
@@ -12,7 +12,7 @@ import {
   subscribeMessageSources,
   type NormalizedArrivalNotice,
 } from "../host/sources.mjs";
-import { deliverNotice, setNoticeActionSender } from "./notices";
+import { deliverNotice, noticesHeard, setNoticeActionSender } from "./notices";
 import { OWNER } from "./owner.ts";
 
 function readNotice(params: IslandNotice): IslandNotice {
@@ -65,6 +65,7 @@ if (new URLSearchParams(window.location.search).get("window") === null) {
   });
 
   setLocalIslandNotices((raw) => {
+    if (!noticesHeard()) throw islandFailure("not-ready", "the island is still putting its notices together");
     const notice = normalizeArrivalNotice(raw);
     const shown = deliverPluginNotice(arrivalNotice(notice));
     if (shown) fromHost.add(notice.pluginId);

@@ -465,8 +465,8 @@ export const zhCN: SettingsPluginPageText = {
   placesLabel: "在岛上的位置",
   notices: {
     label: "岛上提醒",
-    hint: "它的提醒会在岛上弹出。关掉后只是不弹，插件照常运行，别的插件不受影响。",
-    muted: "已静音，它的提醒不在岛上弹出。",
+    hint: "它的提醒会在岛上弹出，岛关着时改发系统通知。关掉后两种都不弹，插件照常运行，别的插件不受影响。",
+    muted: "已静音，它的提醒不在岛上弹出，也不发系统通知。",
     aria: (name) => `${name} 的岛上提醒`,
     mutedTag: "提醒已静音",
     mutedTitle: "它的岛上提醒关掉了，在插件详情里可以打开",
@@ -885,8 +885,8 @@ export const en: SettingsPluginPageText = {
   placesLabel: "Where it shows up on the island",
   notices: {
     label: "Island alerts",
-    hint: "Its alerts pop up on the island. Turning this off only stops the pop-ups: the plugin keeps running and other plugins aren't affected.",
-    muted: "Muted: its alerts don't pop up on the island.",
+    hint: "Its alerts pop up on the island, or as system notifications while the island is closed. Turning this off stops both: the plugin keeps running and other plugins aren't affected.",
+    muted: "Muted: its alerts don't pop up on the island or as system notifications.",
     aria: (name) => `Island alerts from ${name}`,
     mutedTag: "Alerts muted",
     mutedTitle: "Its island alerts are off. Turn them back on in the plugin's details.",

@@ -55,6 +55,7 @@ export const RUST_METHODS = Object.freeze([
   "media.previous",
   "media.seek",
   "media.sessions",
+  "messages.notify",
   "mobileSurface.audit",
   "mobileSurface.authorize",
   "mobileSurface.grants",

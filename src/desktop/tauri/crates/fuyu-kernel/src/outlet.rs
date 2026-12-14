@@ -32,6 +32,13 @@ pub struct Step {
     pub wait: Option<Duration>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passing {
+    Island,
+    Held,
+    Toast,
+}
+
 pub trait Desk: Send + 'static {
     fn world(&self) -> World;
     fn publish(&self, view: &IslandReminders);
@@ -54,6 +61,16 @@ impl Outlet {
 
     pub fn paused(&self, now: i64) -> bool {
         self.pause.as_ref().is_some_and(|pause| pause.active(now))
+    }
+
+    pub fn passing(&self, world: World, now: i64) -> Passing {
+        if world.island_open {
+            Passing::Island
+        } else if world.quiet || self.paused(now) {
+            Passing::Held
+        } else {
+            Passing::Toast
+        }
     }
 
     pub fn view(&self, world: World, now: i64) -> IslandReminders {
@@ -177,6 +194,10 @@ impl OutletRunner {
         self.lock().paused(now())
     }
 
+    pub fn passing(&self, world: World) -> Passing {
+        self.lock().passing(world, now())
+    }
+
     pub fn refresh(&self) {
         let outlet = self.lock();
         if !outlet.queue.is_idle() {
@@ -230,6 +251,10 @@ pub fn set_pause(pause: Option<NoticePause>) -> bool {
 
 pub fn paused() -> bool {
     global().paused()
+}
+
+pub fn passing(world: World) -> Passing {
+    global().passing(world)
 }
 
 pub fn refresh() {

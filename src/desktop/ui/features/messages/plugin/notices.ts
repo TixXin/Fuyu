@@ -11,6 +11,10 @@ export function deliverNotice(notice: IslandNotice): boolean {
   return shown;
 }
 
+export function noticesHeard(): boolean {
+  return listeners.size > 0;
+}
+
 export function onNotice(listener: Listener): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };

@@ -7,5 +7,7 @@ pub mod macos;
 pub mod platform;
 #[cfg(any(windows, test))]
 pub(crate) mod sound_wav;
+#[cfg(any(target_os = "macos", test))]
+pub(crate) mod waiting_notices;
 #[cfg(windows)]
 pub mod win32;

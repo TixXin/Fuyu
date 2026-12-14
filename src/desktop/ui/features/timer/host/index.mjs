@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MOBILE_GATEWAY_PLUGIN, remindersV1, timersV1 } from "@fuyu/plugin-services";
+import { pluginName } from "../../../../../../packages/plugin-base/src/app/pluginNames.mjs";
 import { readReminder } from "../reminderParams.ts";
 import { isShown, nextDueIn } from "../timers.ts";
 import { DATA_FILE, readTimers, writeTimers } from "./dataFile.mjs";
@@ -132,7 +133,8 @@ export function apply(ctx) {
       if (!reminder) throw timersError("bad-params", "reminders/v1 push needs an id, a source, a known icon and a title");
       const source = reminder.source.trim();
       const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : source || name;
-      const pushed = await ctx.rust.call("reminders.push", { pluginId, reminder }).catch((error) => {
+      const named = pluginName(ctx, pluginId);
+      const pushed = await ctx.rust.call("reminders.push", { pluginId, reminder, ...(named ? { pluginName: named } : {}) }).catch((error) => {
         if (error?.code === "rate-limited") throw timersError("rate-limited", error.message);
         return null;
       });

@@ -39,16 +39,7 @@ impl MessagesHost for MessagesShell {
     }
 
     fn lock_screen_policy(&self) -> (bool, LockScreenPreview) {
-        let locked = crate::platform::session::is_locked();
-        if !locked {
-            return (false, LockScreenPreview::ShowContent);
-        }
-        let preview = if crate::platform::session::lock_screen_shows_notification_content(&self.app.config().identifier) {
-            LockScreenPreview::ShowContent
-        } else {
-            LockScreenPreview::HideContent
-        };
-        (true, preview)
+        lock_screen_policy(&self.app)
     }
 
     fn home_dir(&self) -> Option<PathBuf> {
@@ -97,4 +88,16 @@ impl MessagesHost for MessagesShell {
     ) {
         crate::wechat_reminders::apply_settings(expose_ui, hide_taskbar_button, watch_contacts, watch_allow_mentions);
     }
+}
+
+pub(super) fn lock_screen_policy(app: &AppHandle) -> (bool, LockScreenPreview) {
+    if !crate::platform::session::is_locked() {
+        return (false, LockScreenPreview::ShowContent);
+    }
+    let preview = if crate::platform::session::lock_screen_shows_notification_content(&app.config().identifier) {
+        LockScreenPreview::ShowContent
+    } else {
+        LockScreenPreview::HideContent
+    };
+    (true, preview)
 }

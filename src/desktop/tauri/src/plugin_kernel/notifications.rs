@@ -10,6 +10,7 @@ use fuyu_kernel::plugin_kernel::notifications::TAG_PREFIX;
 #[cfg(windows)]
 pub(crate) use fuyu_kernel::plugin_kernel::notifications::{action_of_arguments, toast_xml, GROUP};
 pub(crate) use fuyu_kernel::plugin_kernel::notifications::{require_plugin_id, NotificationButton, Toast};
+use fuyu_kernel::plugin_kernel::message_notices::NoticeToast;
 use plugin_base::{host_service, ServeError};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -60,11 +61,15 @@ pub(super) fn within_rate(plugin_id: &str) -> bool {
     RATES.lock().unwrap_or_else(PoisonError::into_inner).allow(plugin_id, unix_millis())
 }
 
-pub(crate) fn show_reminder(id: &str, title: &str, body: &str, actions: Vec<NotificationButton>) -> Result<bool, String> {
+pub(super) fn show_notice(toast: NoticeToast) -> Result<bool, String> {
+    show_reminder(&toast.id, &toast.title, &toast.body, toast.actions, toast.silent)
+}
+
+pub(crate) fn show_reminder(id: &str, title: &str, body: &str, actions: Vec<NotificationButton>, silent: bool) -> Result<bool, String> {
     let tag = tag_of(REMINDERS_OWNER, id);
     SHOWN.lock().unwrap_or_else(PoisonError::into_inner).remember(&tag, REMINDERS_OWNER, id);
     let cut = |text: &str, most: usize| text.chars().take(most).collect();
-    native_show(&Toast { tag, title: cut(title, MAX_TITLE), body: cut(body, MAX_BODY), actions, silent: false })
+    native_show(&Toast { tag, title: cut(title, MAX_TITLE), body: cut(body, MAX_BODY), actions, silent })
 }
 
 pub(crate) fn close_reminder(id: &str) {
