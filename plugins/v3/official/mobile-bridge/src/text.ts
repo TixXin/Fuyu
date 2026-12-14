@@ -40,6 +40,7 @@ export interface Copy {
   revoke: string;
   links: Record<LinkKind | "offline", string>;
   lastSeen: (when: string) => string;
+  deviceRenamed: (former: string, previous?: string) => string;
   safetyTitle: string;
   allowControl: string;
   allowControlHint: string;
@@ -109,6 +110,7 @@ const ZH: Copy = {
   revoke: "吊销",
   links: { lan: "局域网", tailscale: "Tailscale", relay: "中继", offline: "离线" },
   lastSeen: (when) => `最近活跃 ${when}`,
+  deviceRenamed: (former, previous) => (previous && previous !== former ? `配对时叫「${former}」，曾改名「${previous}」` : `配对时叫「${former}」`),
   safetyTitle: "权限",
   allowControl: "允许远程控制桌面",
   allowControlHint: "默认关。打开后手机才能在需要时把窗口切到前台代为输入；不打开时只能静默发送到终端。",
@@ -178,6 +180,7 @@ const EN: Copy = {
   revoke: "Revoke",
   links: { lan: "LAN", tailscale: "Tailscale", relay: "Relay", offline: "Offline" },
   lastSeen: (when) => `Last seen ${when}`,
+  deviceRenamed: (former, previous) => (previous && previous !== former ? `Paired as "${former}", was "${previous}"` : `Paired as "${former}"`),
   safetyTitle: "Permissions",
   allowControl: "Allow remote control of the desktop",
   allowControlHint: "Off by default. When on, the phone may bring a window to the front to type for you; when off it can only send silently to terminals.",

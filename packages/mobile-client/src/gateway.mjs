@@ -231,7 +231,19 @@ export class DesktopGateway {
   }
 
   addDevice(hello) {
-    const device = { id: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, pairedAt: this.now(), lastSeenAt: this.now() };
+    const name = hello.name || hello.deviceId.slice(0, 8);
+    const prev = this.devices.get(hello.deviceId);
+    const pairedName = prev?.pairedName ?? prev?.name;
+    const renamed = Boolean(pairedName && pairedName !== name);
+    const previousName = prev ? (prev.name !== name ? prev.name : prev.previousName) : undefined;
+    const device = {
+      id: hello.deviceId,
+      name,
+      publicKey: hello.publicKey,
+      pairedAt: this.now(),
+      lastSeenAt: this.now(),
+      ...(renamed ? { pairedName, ...(previousName ? { previousName } : {}), renamedAt: this.now() } : {}),
+    };
     this.devices.set(device.id, device);
     this.onDevicesChanged(this.listDevices());
     return device;
@@ -255,6 +267,9 @@ export class DesktopGateway {
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
     this.recordNonce(hello.nonce);
     if (hello.name && hello.name !== known.name) {
+      known.pairedName ??= known.name;
+      known.previousName = known.name;
+      known.renamedAt = this.now();
       known.name = hello.name;
       this.onDevicesChanged(this.listDevices());
     }

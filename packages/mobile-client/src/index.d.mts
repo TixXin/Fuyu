@@ -53,6 +53,9 @@ export interface PairedDevice {
   publicKey: string;
   pairedAt: number;
   lastSeenAt: number;
+  pairedName?: string;
+  previousName?: string;
+  renamedAt?: number;
   push?: PushRegistration;
 }
 

@@ -107,12 +107,26 @@ function when(ms: number, locale: string): string {
   }
 }
 
+function shortDeviceTag(id: string): string {
+  const clean = id.replace(/[^A-Za-z0-9]/g, "");
+  return (clean.slice(-6) || id.slice(-6)).toUpperCase();
+}
+
 function DeviceRow({ device, copy, locale, onRevoke }: { device: DeviceView; copy: Copy; locale: string; onRevoke: () => void }) {
   const link = device.link ?? "offline";
+  const former = device.pairedName && device.pairedName !== device.name
+    ? device.pairedName
+    : device.previousName && device.previousName !== device.name
+      ? device.previousName
+      : null;
+  const previous = device.previousName && device.previousName !== device.name ? device.previousName : undefined;
   return (
     <li className="fuyu-mobile-bridge__device">
       <div className="fuyu-mobile-bridge__device-main">
-        <span className="fuyu-mobile-bridge__device-name" title={device.name}>{device.name}</span>
+        <span className="fuyu-mobile-bridge__device-name" title={`${device.name} (#${shortDeviceTag(device.id)})`}>
+          {device.name} <code className="fuyu-mobile-bridge__code">#{shortDeviceTag(device.id)}</code>
+        </span>
+        {former && <span className="fuyu-mobile-bridge__hint">{copy.deviceRenamed(former, previous)}</span>}
         <span className="fuyu-mobile-bridge__hint">{copy.lastSeen(when(device.lastSeenAt, locale))}</span>
       </div>
       <span className={device.link ? "fuyu-mobile-bridge__badge is-live" : "fuyu-mobile-bridge__badge"}>{copy.links[link]}</span>

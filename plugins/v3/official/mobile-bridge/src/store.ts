@@ -62,10 +62,27 @@ function isDevice(value: unknown): value is PairedDevice {
     && Number.isFinite(device.pairedAt) && Number.isFinite(device.lastSeenAt);
 }
 
-function withPush(device: PairedDevice): PairedDevice {
-  const { push, ...rest } = device;
+function cleanLabel(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, 64) : undefined;
+}
+
+function withDeviceExtras(device: PairedDevice): PairedDevice {
+  const { push, pairedName, previousName, renamedAt, ...rest } = device;
   const registration = readRegistration(push);
-  return registration ? { ...rest, push: registration } : rest;
+  const cleanPaired = cleanLabel(pairedName);
+  const cleanPrev = cleanLabel(previousName);
+  const cleanRenamedAt = typeof renamedAt === "number" && Number.isFinite(renamedAt) ? renamedAt : undefined;
+  return {
+    id: rest.id,
+    name: rest.name,
+    publicKey: rest.publicKey,
+    pairedAt: rest.pairedAt,
+    lastSeenAt: rest.lastSeenAt,
+    ...(cleanPaired ? { pairedName: cleanPaired } : {}),
+    ...(cleanPrev ? { previousName: cleanPrev } : {}),
+    ...(cleanRenamedAt !== undefined ? { renamedAt: cleanRenamedAt } : {}),
+    ...(registration ? { push: registration } : {}),
+  };
 }
 
 export function readBook(dir: string): DeviceBook {
@@ -74,14 +91,28 @@ export function readBook(dir: string): DeviceBook {
   const book: DeviceBook = {
     desktopId: typeof stored?.desktopId === "string" && id.test(stored.desktopId) ? stored.desktopId : newId("desk-", 12),
     room: typeof stored?.room === "string" && id.test(stored.room) ? stored.room : newId("room-", 18),
-    devices: Array.isArray(stored?.devices) ? stored.devices.filter(isDevice).slice(0, 16).map(withPush) : [],
+    devices: Array.isArray(stored?.devices) ? stored.devices.filter(isDevice).slice(0, 16).map(withDeviceExtras) : [],
   };
   if (!stored || stored.desktopId !== book.desktopId || stored.room !== book.room) writeBook(dir, book);
   return book;
 }
 
 export function writeBook(dir: string, book: DeviceBook): void {
-  writeJson(dir, BOOK_FILE, { desktopId: book.desktopId, room: book.room, devices: book.devices.map(({ id, name, publicKey, pairedAt, lastSeenAt, push }) => ({ id, name, publicKey, pairedAt, lastSeenAt, ...(push ? { push } : {}) })) });
+  writeJson(dir, BOOK_FILE, {
+    desktopId: book.desktopId,
+    room: book.room,
+    devices: book.devices.map(({ id, name, publicKey, pairedAt, lastSeenAt, pairedName, previousName, renamedAt, push }) => ({
+      id,
+      name,
+      publicKey,
+      pairedAt,
+      lastSeenAt,
+      ...(pairedName ? { pairedName } : {}),
+      ...(previousName ? { previousName } : {}),
+      ...(typeof renamedAt === "number" && Number.isFinite(renamedAt) ? { renamedAt } : {}),
+      ...(push ? { push } : {}),
+    })),
+  });
 }
 
 export async function ensureIdentity(secrets: SecretStore): Promise<Identity> {

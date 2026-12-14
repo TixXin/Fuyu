@@ -28,6 +28,8 @@ export type MobileCallSite = {
   plugin: string;
   /** The paired phone's name, as the gateway knows it. */
   device: string;
+  /** The paired phone's immutable device id, used for rate limiting and audit attribution when present. */
+  deviceId?: string;
   level: MobileSurfaceLevel;
   method: string;
 };
