@@ -6,7 +6,8 @@ import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { pushHandlers } from "./pushHandlers.ts";
 import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
-import { createRelayPool, type RelayPool, type RoomController } from "./roomState.ts";
+import { createRelayPool, type RelayPool } from "./relayPool.ts";
+import type { RoomController } from "./roomState.ts";
 import type { SurfaceHub } from "./surfaces.ts";
 import { unpairHandlers } from "./unpairHandler.ts";
 
