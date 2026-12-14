@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
@@ -68,6 +68,8 @@ export default function ScanScreen() {
   const openSettings = () => {
     void Linking.openSettings().catch(() => Alert.alert(t("settingsOpenFailed")));
   };
+
+  if (snap.demo) return <Redirect href="/" />;
 
   return (
     <View style={styles.screen}>
