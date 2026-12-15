@@ -230,27 +230,41 @@ fn run_app_watcher(app: AppHandle, generation: u64) {
     });
 }
 
-pub(crate) fn sync() {
-    let want = should_watch(
-        crate::kernel::shell::island_open(),
-        kernel::settings().read::<BackgroundSettings>().needs_quiet_watch(),
-    );
+fn sync_demand(
+    read_want: impl FnOnce() -> bool,
+    spawn: impl FnOnce(MutexGuard<'static, Watcher>),
+) {
     let mut watcher = lock_watcher();
+    let want = read_want();
     watcher.desired = want;
     if !want {
-        let running = watcher.running;
+        let cleared = !watcher.running && reset_cached_state();
         drop(watcher);
         BELL.notify_all();
-        if !running && reset_cached_state() {
+        if cleared {
             crate::kernel::shell::world_changed();
         }
         return;
     }
-    let Some(app) = watcher.app.clone() else {
-        drop(watcher);
-        return;
-    };
-    spawn_with(watcher, move |generation| run_app_watcher(app, generation));
+    spawn(watcher);
+}
+
+pub(crate) fn sync() {
+    sync_demand(
+        || {
+            should_watch(
+                crate::kernel::shell::island_open(),
+                kernel::settings().read::<BackgroundSettings>().needs_quiet_watch(),
+            )
+        },
+        |watcher| {
+            let Some(app) = watcher.app.clone() else {
+                drop(watcher);
+                return;
+            };
+            spawn_with(watcher, move |generation| run_app_watcher(app, generation));
+        },
+    );
 }
 
 pub(crate) fn start(app: &AppHandle) {
@@ -284,7 +298,10 @@ pub fn get_foreground_fullscreen() -> ForegroundFullscreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{mpsc, Arc};
     use std::time::Instant;
+
+    static TEST_SERIAL: Mutex<()> = Mutex::new(());
 
     fn wait_until(predicate: impl Fn() -> bool) -> bool {
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -307,6 +324,7 @@ mod tests {
 
     #[test]
     fn fullscreen_watcher_starts_exits_and_restarts_with_demand() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
         {
             let mut watcher = lock_watcher();
             watcher.desired = false;
@@ -333,6 +351,51 @@ mod tests {
             watcher.desired = true;
             spawn_with(watcher, |generation| run_watcher(generation, || {}));
         }
+        assert!(wait_until(|| lock_watcher().running));
+
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+    }
+
+    #[test]
+    fn concurrent_sync_cannot_overwrite_newer_demand_with_stale_value() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+
+        let demand = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel();
+        let demand_b = Arc::clone(&demand);
+        let thread_b = thread::spawn(move || {
+            rx.recv().unwrap();
+            sync_demand(
+                || demand_b.load(Ordering::SeqCst),
+                |watcher| spawn_with(watcher, |generation| run_watcher(generation, || {})),
+            );
+        });
+
+        let demand_a = Arc::clone(&demand);
+        sync_demand(
+            || {
+                let current = demand_a.load(Ordering::SeqCst);
+                demand_a.store(true, Ordering::SeqCst);
+                let _ = tx.send(());
+                thread::sleep(Duration::from_millis(40));
+                current
+            },
+            |watcher| spawn_with(watcher, |generation| run_watcher(generation, || {})),
+        );
+        thread_b.join().unwrap();
+
+        assert!(lock_watcher().desired, "stale false sync must not overwrite newer true demand");
         assert!(wait_until(|| lock_watcher().running));
 
         {

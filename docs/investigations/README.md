@@ -12,7 +12,7 @@
 | `settings/` | 设置页的信息架构、体验审计、无障碍、文字缩放 |
 | `macos/` | Mac 上的岛贴靠、内存、原生玻璃、聊天软件 |
 | `agent/` | AI 代理岛上交互的记录 |
-| `release/` | 更新、发版复盘、构建环境 |
+| `release/` | 更新、发版复盘、构建环境、测试版前后的群反馈整理（如 [beta-0.3.18-group-feedback.md](release/beta-0.3.18-group-feedback.md)） |
 | `features/` | 具体功能的方案与实测：歌词、聊天来源、系统监控、微信白名单 |
 | `meta/` | 文档体检、改名清理、开发版问题清单 |
 | `mobile/` | 手机 App 的走查和实测 |

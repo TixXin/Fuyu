@@ -91,6 +91,19 @@ impl Runtime {
         self.clock.advance(settings, step, presence).into_iter().map(|item| breaks::reminder_of(item, locale)).collect()
     }
 
+    fn clear_breaks(&mut self) -> bool {
+        self.clock.clear();
+        self.last_tick = None;
+        let had_shown = !self.shown.is_empty();
+        self.shown.clear();
+        had_shown
+    }
+
+    fn sync_desired(&mut self) -> bool {
+        self.desired = self.breaks_on || self.pomodoro.ends_at().is_some();
+        self.desired
+    }
+
     fn next_wait(&self, now: i64) -> Option<Duration> {
         let tick = self.last_tick.map(|_| TICK_MS);
         let pomodoro = self.pomodoro.ends_at().map(|at| (at - now).clamp(0, LONGEST_WAIT_MS));
@@ -201,7 +214,9 @@ impl TimerService {
             if finished.is_some() {
                 self.save(&runtime.pomodoro);
             }
+            runtime.sync_desired();
             let wait = runtime.next_wait(now);
+            let pushed_breaks = changed.as_ref().is_some_and(|reminders| !reminders.is_empty());
             drop(runtime);
             if let Some(reminders) = changed {
                 self.env.reminders.replace_source(breaks::SOURCE, reminders);
@@ -211,6 +226,15 @@ impl TimerService {
             }
             let mut runtime = self.lock();
             if !runtime.desired {
+                let need_clear = runtime.clear_breaks() || pushed_breaks;
+                if need_clear {
+                    drop(runtime);
+                    self.env.reminders.replace_source(breaks::SOURCE, Vec::new());
+                    runtime = self.lock();
+                    if runtime.desired {
+                        continue;
+                    }
+                }
                 if runtime.generation == generation {
                     runtime.running = false;
                 }
@@ -231,7 +255,10 @@ impl TimerService {
 
     pub fn start(self: &Arc<Self>) {
         let mut runtime = self.lock();
-        runtime.desired = true;
+        self.ensure_pomodoro_loaded(&mut runtime);
+        if !runtime.sync_desired() {
+            return;
+        }
         runtime.rung = true;
         self.spawn_locked(runtime);
     }
@@ -243,21 +270,17 @@ impl TimerService {
     pub fn switch_breaks(self: &Arc<Self>, on: bool) {
         let mut runtime = self.lock();
         runtime.breaks_on = on;
-        runtime.desired = on;
+        if !on {
+            runtime.clock.clear();
+            runtime.last_tick = None;
+        }
+        let desired = runtime.sync_desired();
         runtime.rung = true;
-        if on {
+        if desired {
             self.spawn_locked(runtime);
             return;
         }
-        let clear_now = if !runtime.running {
-            runtime.clock.clear();
-            runtime.last_tick = None;
-            let had_shown = !runtime.shown.is_empty();
-            runtime.shown.clear();
-            had_shown
-        } else {
-            false
-        };
+        let clear_now = if !runtime.running { runtime.clear_breaks() } else { false };
         drop(runtime);
         self.bell.notify_all();
         if clear_now {
@@ -291,16 +314,27 @@ impl TimerService {
         self.ring(runtime);
     }
 
-    pub fn report_pomodoro(&self, round: Option<PomodoroRound>) {
+    pub fn report_pomodoro(self: &Arc<Self>, round: Option<PomodoroRound>) {
         let started = round.is_some();
         let mut runtime = self.lock();
         self.ensure_pomodoro_loaded(&mut runtime);
-        if !runtime.pomodoro.report(round) {
-            return;
+        let changed = runtime.pomodoro.report(round);
+        if changed {
+            self.save(&runtime.pomodoro);
         }
-        self.save(&runtime.pomodoro);
-        self.ring(runtime);
-        if started {
+        if runtime.sync_desired() {
+            if changed || !runtime.running {
+                runtime.rung = true;
+                self.spawn_locked(runtime);
+            } else {
+                drop(runtime);
+            }
+        } else if changed || runtime.running {
+            self.ring(runtime);
+        } else {
+            drop(runtime);
+        }
+        if changed && started {
             self.env.reminders.replace_source(POMODORO_SOURCE, Vec::new());
         }
     }
@@ -367,85 +401,5 @@ pub fn register(table: &mut CommandTable, service: Arc<TimerService>) -> Result<
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use serde_json::json;
-
-    use super::{register, TimerHost, TimerService};
-    use crate::{
-        commands::CommandTable,
-        events::RecordedEvents,
-        reminders::RecordedReminders,
-        runtime::KernelEnv,
-        settings::MemorySettings,
-        timer::breaks::Presence,
-    };
-
-    struct Host(std::path::PathBuf);
-
-    impl TimerHost for Host {
-        fn presence(&self) -> Presence {
-            Presence::default()
-        }
-
-        fn play_complete(&self) {}
-
-        fn home(&self) -> Option<std::path::PathBuf> {
-            Some(self.0.clone())
-        }
-    }
-
-    #[test]
-    fn the_timer_commands_keep_a_round_until_the_page_has_recorded_it() {
-        let home = std::env::temp_dir().join(format!("fuyu-timer-service-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
-        let env = KernelEnv::headless(Arc::new(RecordedEvents::default()), Arc::new(MemorySettings::new()), Arc::new(RecordedReminders::default()));
-        let service = TimerService::new(env, Arc::new(Host(home.clone())));
-        let mut table = CommandTable::new();
-        register(&mut table, Arc::clone(&service)).unwrap();
-        assert_eq!(table.call("get_finished_pomodoros", json!({})).unwrap(), json!([]));
-        assert_eq!(table.call("get_break_progress", json!({})).unwrap(), json!({}));
-        table.call("report_pomodoro", json!({ "round": { "endsAt": 1000, "minutes": 25 } })).unwrap();
-        service.lock().pomodoro.settle(1000);
-        assert_eq!(table.call("get_finished_pomodoros", json!({})).unwrap(), json!([{ "endsAt": 1000, "minutes": 25 }]));
-        table.call("forget_finished_pomodoros", json!({ "endsAt": [1000] })).unwrap();
-        assert_eq!(table.call("get_finished_pomodoros", json!({})).unwrap(), json!([]));
-        assert!(table.call("reset_break_progress", json!({})).is_err());
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn the_timer_worker_starts_on_enable_exits_on_disable_and_restarts() {
-        let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-            while std::time::Instant::now() < deadline {
-                if predicate() {
-                    return true;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            predicate()
-        };
-
-        let home = std::env::temp_dir().join(format!("fuyu-timer-worker-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
-        let env = KernelEnv::headless(Arc::new(RecordedEvents::default()), Arc::new(MemorySettings::new()), Arc::new(RecordedReminders::default()));
-        let service = TimerService::new(env, Arc::new(Host(home.clone())));
-        assert!(!service.worker_running());
-
-        service.switch_breaks(true);
-        assert!(wait_until(&|| service.worker_running()));
-
-        service.switch_breaks(false);
-        assert!(wait_until(&|| !service.worker_running()));
-
-        service.switch_breaks(true);
-        assert!(wait_until(&|| service.worker_running()));
-
-        service.switch_breaks(false);
-        assert!(wait_until(&|| !service.worker_running()));
-        let _ = std::fs::remove_dir_all(&home);
-    }
-}
+#[path = "service_tests.rs"]
+mod tests;

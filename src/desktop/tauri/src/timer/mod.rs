@@ -91,6 +91,7 @@ pub(crate) fn init(app: &AppHandle) {
     if let Err(error) = builtins::register(PLUGIN_ID, SHORTCUT_BACKGROUND, Arc::new(Shortcut)) {
         eprintln!("the timer shortcut is unavailable: {error}");
     }
+    background::start();
 }
 
 fn pressed() {

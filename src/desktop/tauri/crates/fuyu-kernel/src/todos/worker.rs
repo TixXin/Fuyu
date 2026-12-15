@@ -37,10 +37,7 @@ impl Drop for WorkerGuard {
 }
 
 pub fn start(service: Arc<TodoService>) {
-    if !service.env().hooks.is_feature_enabled(PLUGIN_ID) {
-        return;
-    }
-    let Some(generation) = service.claim_worker_start() else {
+    let Some(generation) = service.claim_worker_start(PLUGIN_ID) else {
         return;
     };
     let worker_service = Arc::clone(&service);
@@ -197,14 +194,14 @@ fn run(service: &Arc<TodoService>, generation: u64) {
                 state.was_enabled = false;
                 clear_outlet_sources(service);
             }
-            if service.finish_worker_if_stopped(generation, service.env().hooks.is_feature_enabled(PLUGIN_ID)) {
+            if service.finish_worker_if_stopped(generation, PLUGIN_ID) {
                 guard.disarm();
                 return;
             }
             continue;
         }
         let Some(wait) = state.step(service, now_ms()) else {
-            if service.finish_worker_if_stopped(generation, service.env().hooks.is_feature_enabled(PLUGIN_ID)) {
+            if service.finish_worker_if_stopped(generation, PLUGIN_ID) {
                 guard.disarm();
                 return;
             }
@@ -215,78 +212,5 @@ fn run(service: &Arc<TodoService>, generation: u64) {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Instant;
-
-    use super::*;
-    use crate::{
-        events::RecordedEvents,
-        reminders::RecordedReminders,
-        runtime::{KernelEnv, KernelHooks},
-        settings::MemorySettings,
-        todos::service::TodoConfig,
-    };
-
-    struct ToggleHooks(AtomicBool);
-
-    impl KernelHooks for ToggleHooks {
-        fn is_feature_enabled(&self, feature_id: &str) -> bool {
-            feature_id != PLUGIN_ID || self.0.load(Ordering::SeqCst)
-        }
-    }
-
-    fn wait_until(predicate: impl Fn() -> bool) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < deadline {
-            if predicate() {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        predicate()
-    }
-
-    #[test]
-    fn todo_worker_stays_stopped_when_disabled_and_restarts_on_reenable() {
-        let dir = std::env::temp_dir().join(format!("fuyu-todos-worker-life-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let hooks = Arc::new(ToggleHooks(AtomicBool::new(false)));
-        let env = KernelEnv::new(
-            Arc::new(RecordedEvents::default()),
-            Arc::new(MemorySettings::new()),
-            Arc::new(RecordedReminders::default()),
-            Arc::clone(&hooks) as Arc<dyn KernelHooks>,
-        );
-        let service = Arc::new(TodoService::new(
-            TodoConfig {
-                dir: dir.clone(),
-                legacy_save_dir: None,
-                default_save_dir: None,
-                app_version: "0.0.0".into(),
-            },
-            env,
-        ));
-
-        start(Arc::clone(&service));
-        assert!(!service.worker_running());
-
-        hooks.0.store(true, Ordering::SeqCst);
-        start(Arc::clone(&service));
-        assert!(wait_until(|| service.worker_running()));
-
-        hooks.0.store(false, Ordering::SeqCst);
-        stop(&service);
-        assert!(wait_until(|| !service.worker_running()));
-
-        hooks.0.store(true, Ordering::SeqCst);
-        start(Arc::clone(&service));
-        assert!(wait_until(|| service.worker_running()));
-
-        hooks.0.store(false, Ordering::SeqCst);
-        stop(&service);
-        assert!(wait_until(|| !service.worker_running()));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "worker_tests.rs"]
+mod tests;
