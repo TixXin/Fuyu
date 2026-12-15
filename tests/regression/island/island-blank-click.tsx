@@ -15,6 +15,7 @@ import { requestTranslationHandoffOpen, saveTranslationHandoff } from "../../../
 import { animationsDone, until } from "../shared/pollUntil";
 import { runBlankSubviewChecks, subviewIpcMock } from "./islandBlankSubviewChecks";
 import { runCollapseOverlayChecks } from "./islandCollapseOverlayChecks";
+import { runTranslationMenuChecks } from "./islandTranslationMenuChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 let islandMenuCloseCalls = 0;
@@ -306,6 +307,8 @@ async function runChecks() {
   assertTranslateButtonInside("紧凑窄屏（320×190）");
   panelEl.style.width = prevWidth;
   panelEl.style.height = prevHeight;
+
+  await runTranslationMenuChecks({ root, check, pressAt, centerSpot, getCollapses: () => collapses });
 }
 
 try {
