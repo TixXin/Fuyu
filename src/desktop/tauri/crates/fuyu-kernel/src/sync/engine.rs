@@ -19,7 +19,7 @@ use super::{
     config::{self, SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig},
     crypto::DataKey,
     device,
-    lan::store::LanBackend,
+    lan::{host::Host, store::LanBackend},
     layout::DeviceInfo,
     platform::SyncPlatform,
     round::{Clockwork, Options, Round, RoundResult},
@@ -50,6 +50,7 @@ pub struct SyncService {
     pub(super) worker: Mutex<WorkerState>,
     pub(super) worker_active: AtomicBool,
     pub(super) worker_bell: Condvar,
+    pub(super) lan_gate: Mutex<()>,
     status: Mutex<SyncStatus>,
     credentials_checked: AtomicBool,
     credentials_refresh: Mutex<()>,
@@ -141,6 +142,7 @@ impl SyncService {
             worker: Mutex::new(WorkerState { desired: active, ..WorkerState::default() }),
             worker_active: AtomicBool::new(false),
             worker_bell: Condvar::new(),
+            lan_gate: Mutex::new(()),
             status: Mutex::new(status),
             credentials_checked: AtomicBool::new(false),
             credentials_refresh: Mutex::new(()),
@@ -245,6 +247,20 @@ impl SyncService {
         });
     }
 
+    fn start_lan_if_allowed(
+        self: &Arc<Self>,
+        device_id: &str,
+        name: &str,
+    ) -> Result<Option<Arc<Host>>, UserError> {
+        let _lan = guard(&self.lan_gate);
+        if !guard(&self.worker).allowed {
+            return Ok(None);
+        }
+        self.platform
+            .start_lan(&self.home, device_id, name, self.wake_callback())
+            .map(Some)
+    }
+
     pub fn round(self: &Arc<Self>) {
         let _running = guard(&self.run);
         let config = config::load(&self.home);
@@ -327,13 +343,12 @@ impl SyncService {
                 (out, taken)
             }
             SyncBackendKind::Lan => {
-                let host = match self.platform.start_lan(
-                    &self.home,
-                    &device_id,
-                    &me.name,
-                    self.wake_callback(),
-                ) {
-                    Ok(host) => host,
+                let host = match self.start_lan_if_allowed(&device_id, &me.name) {
+                    Ok(Some(host)) => host,
+                    Ok(None) => {
+                        self.update(|status| status.configure(&config, has_pw, has_enc));
+                        return;
+                    }
                     Err(error) => {
                         self.fail_round(&config, has_pw, has_enc, error);
                         return;
@@ -448,6 +463,7 @@ impl SyncService {
         config::save(&self.home, &next).map_err(UserError::from)?;
         drop(running);
         if next.active_backend() != SyncBackendKind::Lan {
+            let _lan = guard(&self.lan_gate);
             self.platform.stop_lan();
         }
         let has_pw = self.platform.has_webdav_password();
@@ -513,8 +529,7 @@ impl SyncService {
         }
         .normalized();
         let device_id = self.resolve_device_id().map_err(UserError::from)?;
-        self.platform
-            .start_lan(&self.home, &device_id, &device_name(), self.wake_callback())?;
+        self.start_lan_if_allowed(&device_id, &device_name())?;
         self.apply_saved_config(&previous, next)
     }
 

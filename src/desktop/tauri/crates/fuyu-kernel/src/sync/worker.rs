@@ -85,6 +85,7 @@ impl SyncService {
     }
 
     pub fn disable_worker(&self) {
+        let _lan = guard(&self.lan_gate);
         let mut worker = guard(&self.worker);
         worker.allowed = false;
         worker.pending = None;
@@ -197,6 +198,12 @@ impl SyncService {
                 continue;
             }
             self.round();
+            {
+                let _lan = guard(&self.lan_gate);
+                if !guard(&self.worker).allowed {
+                    self.platform.stop_lan();
+                }
+            }
             push_at = None;
             pull_at = Instant::now() + PULL_EVERY;
         }

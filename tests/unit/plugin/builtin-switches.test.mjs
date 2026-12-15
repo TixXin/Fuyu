@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
+import { settleSwitches } from "../../../packages/plugin-base/src/host/switch-recovery.mjs";
 import { zhCN, en } from "../../../src/desktop/ui/i18n/sections/settings/pluginHost.ts";
 import { disabledBuiltinIds, normalizeBuiltinPlugins } from "../../../src/desktop/ui/features/plugin-kernel/builtinSwitches.ts";
 
@@ -81,4 +82,11 @@ test("the host switches built-in plugins off and on from the plugins.yml Rust wr
   assert.equal(state("ai-services"), "running");
   writeFileSync(join(dir, "plugins.yml"), RUST_WRITES([]));
   assert.ok(await until(() => state("timer") === "running" && state("translation") === "running"), `timer ${state("timer")}, translation ${state("translation")}`);
+});
+
+test("unreadable plugins.yml without saved entries for the five new builtins defaults all five to enabled", () => {
+  const added = ["desktop-widgets", "daily-widgets", "system-widgets", "peripheral-battery", "sync"];
+  const known = Object.fromEntries(ids.filter((id) => !added.includes(id)).map((id) => [id, { enabled: true, config: {} }]));
+  const settled = settleSwitches(catalog.plugins, { intact: false, certain: false, found: {} }, known);
+  for (const id of added) assert.equal(settled[id]?.enabled, true, id);
 });
