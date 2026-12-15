@@ -117,7 +117,7 @@ export default function SessionScreen() {
   const { messages, problem, cachedSyncedAt, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
   const earlierFooter = resolveEarlierFooterState({ canLoadEarlier, loadingEarlier, earlierLimited });
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
-  const live = useSessionLive(desktopId, provider, sessionId, light);
+  const live = useSessionLive(desktopId, provider, sessionId, light, online);
   const { caps, capsError, checking: capsChecking, recheck: recheckCaps } = useReplyCapabilities({
     online,
     desktopId,
