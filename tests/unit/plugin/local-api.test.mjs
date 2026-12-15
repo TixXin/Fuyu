@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTodoApiCall } from "../../../src/desktop/ui/features/todos/apiCommands.ts";
-import { dispatchLocalApiRequest } from "../../../src/desktop/ui/features/island-bridge/dispatch.ts";
-import { showLocalApiNotice } from "../../../src/desktop/ui/features/island-bridge/notice.ts";
+import { dispatchLocalApiRequest } from "../../../src/desktop/ui/features/plugin-kernel/island-bridge/dispatch.ts";
+import { showLocalApiNotice } from "../../../src/desktop/ui/features/plugin-kernel/island-bridge/notice.ts";
 
 const todo = (id, title, completed = false) => ({ id, title, completed, createdAt: 1 });
 const state = (overrides = {}) => ({

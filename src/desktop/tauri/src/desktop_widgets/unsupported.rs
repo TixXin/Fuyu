@@ -50,6 +50,10 @@ pub(crate) fn set_frame(
 
 pub(crate) fn set_interactive(_label: &str, _interactive: bool) {}
 
-pub(crate) fn open_island_page(_app: &AppHandle, _page: String) {}
+pub(crate) fn disable(_app: &AppHandle) {}
+
+pub(crate) fn worker_running() -> bool {
+    false
+}
 
 pub(crate) fn shutdown() {}

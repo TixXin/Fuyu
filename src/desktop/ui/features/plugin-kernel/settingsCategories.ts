@@ -20,7 +20,7 @@ export const BUILTIN_CATEGORIES = [
   { id: "general", icon: SlidersHorizontal, group: "basics", tabs: ["general", "generalNetwork", "generalData", "generalSync", "generalApi"] },
   { id: "generalNetwork", icon: Network },
   { id: "generalData", icon: SlidersHorizontal },
-  { id: "generalSync", icon: FolderSync, aliases: ["sync"] },
+  { id: "generalSync", icon: FolderSync, plugin: "sync", aliases: ["sync"] },
   { id: "generalApi", icon: Cable },
   { id: "islandLayout", icon: LayoutDashboard, group: "basics", tabs: ["theme", "themeStyle", "islandLayout", "islandPanel", "appearance", "islandDisplay", "behavior", "behaviorMotion", "behaviorTuck", "behaviorPower", "sideDocks"], aliases: ["appearanceCollapsed"] },
   { id: "theme", icon: Palette, aliases: ["themePresets", "themeMarket"] },

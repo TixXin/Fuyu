@@ -7,12 +7,12 @@ import { useLayoutSearch } from "./useLayoutSearch";
 
 const MAX_SHOWN = 8;
 
-export function SearchBox({ available, onOpen }: { available: (page: SettingsCategory) => boolean; onOpen: (page: SettingsCategory, title: string) => void }) {
+export function SearchBox({ available, hidden, onOpen }: { available: (page: SettingsCategory) => boolean; hidden?: ReadonlySet<SettingsCategory>; onOpen: (page: SettingsCategory, title: string) => void }) {
   const s = useTranslation().settings;
   const id = useId();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  const hits = useLayoutSearch(query, available).slice(0, MAX_SHOWN);
+  const hits = useLayoutSearch(query, available, hidden).slice(0, MAX_SHOWN);
   const searching = query.trim() !== "";
   const active = Math.min(cursor, Math.max(hits.length - 1, 0));
   const pick = (index: number) => {

@@ -1,3 +1,4 @@
+import { cleanAssistantMessageText } from "../session/messageClean.ts";
 import type { AgentSessionEntry } from "../../core/client.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 
@@ -22,7 +23,8 @@ export function runningMinutes(session: Pick<AgentSessionEntry, "light" | "turnS
 }
 
 export function replyLine(session: Pick<AgentSessionEntry, "lastReply">): string | null {
-  const line = typeof session.lastReply === "string" ? session.lastReply.replace(/\s+/g, " ").trim() : "";
+  if (typeof session.lastReply !== "string") return null;
+  const line = cleanAssistantMessageText(session.lastReply).replace(/\s+/g, " ").trim();
   return line ? line : null;
 }
 

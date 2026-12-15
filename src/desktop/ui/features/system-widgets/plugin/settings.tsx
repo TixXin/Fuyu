@@ -8,6 +8,7 @@ import { CLOCK_CLICK_ACTIONS, CLOCK_DATE_MODES, CLOCK_FORMATS, CLOCK_PERIOD_SIZE
 import { useBatteryPrefs } from "../useBatteryPrefs";
 import { useClockPrefs } from "../useClockPrefs";
 import { BATTERY_ITEM, CLOCK_ITEM } from "./islandState";
+import { OWNER } from "./owner.ts";
 
 function BatteryStyleRows() {
   const t = useTranslation().islandWidgets.system.battery;
@@ -108,5 +109,5 @@ function ClockStyleRows() {
   );
 }
 
-islandItemStyles.add({ id: islandItemStyleId(BATTERY_ITEM), category: "islandLayout", order: 10, component: BatteryStyleRows });
-islandItemStyles.add({ id: islandItemStyleId(CLOCK_ITEM), category: "islandLayout", order: 9, component: ClockStyleRows });
+islandItemStyles.add({ id: islandItemStyleId(BATTERY_ITEM), category: "islandLayout", order: 10, component: BatteryStyleRows }, OWNER);
+islandItemStyles.add({ id: islandItemStyleId(CLOCK_ITEM), category: "islandLayout", order: 9, component: ClockStyleRows }, OWNER);

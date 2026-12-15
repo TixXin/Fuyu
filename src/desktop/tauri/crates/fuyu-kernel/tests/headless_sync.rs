@@ -4,8 +4,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc, Arc, Mutex, PoisonError,
     },
 };
 
@@ -22,6 +22,12 @@ use fuyu_kernel::{
         config::{self as sync_config, SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig},
         crypto::DataKey,
         engine::{SyncService, SyncServiceConfig, STATUS_EVENT},
+        lan::{
+            host::{Host, Serve},
+            identity::Identity,
+            runtime::Wake as LanWake,
+            wire::Entry as LanEntry,
+        },
         layout::Doc,
         platform::SyncPlatform,
     },
@@ -497,6 +503,54 @@ fn sync_worker_stays_stopped_when_unconfigured_starts_on_configure_exits_on_stop
 }
 
 #[test]
+fn sync_worker_stops_and_resumes_with_plugin_switch() {
+    let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        predicate()
+    };
+
+    let root = temp_dir("worker-plugin-switch");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud dir");
+    let (table, service, _, _) = setup_node(&root, "plugin-sw", "devsw", empty_todos());
+
+    table
+        .call(
+            "set_sync_config",
+            json!({
+                "folder": folder.to_string_lossy(),
+                "categories": ["todos"],
+                "optionalGroups": []
+            }),
+        )
+        .expect("configure folder sync while plugin disabled");
+    assert!(!service.worker_running(), "sync worker must stay stopped while plugin switch is off");
+
+    service.enable_worker();
+    assert!(wait_until(&|| service.worker_running()), "enabling plugin switch should start configured sync worker");
+
+    service.disable_worker();
+    assert!(wait_until(&|| !service.worker_running()), "disabling plugin switch should stop sync worker");
+
+    service.sync_now();
+    service.notify_local_change();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(!service.worker_running(), "wakes must not respawn sync worker while plugin switch is off");
+
+    service.enable_worker();
+    assert!(wait_until(&|| service.worker_running()), "re-enabling plugin switch should restart sync worker");
+
+    service.disable_worker();
+    assert!(wait_until(&|| !service.worker_running()), "final disable should stop sync worker");
+}
+
+#[test]
 fn stopped_webdav_config_refreshes_credential_flags_lazily_on_status_read() {
     let root = temp_dir("stopped-webdav-credentials");
     let home = root.join("home");
@@ -555,4 +609,155 @@ fn stopped_webdav_config_refreshes_credential_flags_lazily_on_status_read() {
     assert_eq!(second["encryption"]["hasLocalKey"], true);
     assert_eq!(platform.password_reads(), 1);
     assert_eq!(platform.key_reads(), 1);
+}
+
+struct NullLanServe;
+
+impl Serve for NullLanServe {
+    fn list(&self, _dir: &str) -> Result<Vec<LanEntry>, String> {
+        Ok(Vec::new())
+    }
+
+    fn read(&self, _path: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
+    fn clip(&self, _from: &fuyu_kernel::sync::lan::peers::Peer, _item: Value) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+struct GatedLanPlatform {
+    lan_running: AtomicBool,
+    lan_starts: AtomicUsize,
+    entered_round: Mutex<Option<mpsc::Sender<()>>>,
+    release_round: Mutex<Option<mpsc::Receiver<()>>>,
+}
+
+impl GatedLanPlatform {
+    fn new(entered_tx: mpsc::Sender<()>, release_rx: mpsc::Receiver<()>) -> Self {
+        Self {
+            lan_running: AtomicBool::new(false),
+            lan_starts: AtomicUsize::new(0),
+            entered_round: Mutex::new(Some(entered_tx)),
+            release_round: Mutex::new(Some(release_rx)),
+        }
+    }
+}
+
+impl SyncPlatform for GatedLanPlatform {
+    fn build_categories(&self, _home: &Path, _data_home: &Path, _device_id: &str, _config: &SyncConfig) -> Vec<Box<dyn Category>> {
+        Vec::new()
+    }
+
+    fn read_webdav_password(&self) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn save_webdav_password(&self, _secret: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_webdav_password(&self) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn has_data_key(&self) -> bool {
+        false
+    }
+
+    fn read_data_key(&self) -> Result<Option<DataKey>, UserError> {
+        let entered = self.entered_round.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let release = self.release_round.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let (Some(tx), Some(rx)) = (entered, release) {
+            let _ = tx.send(());
+            let _ = rx.recv_timeout(std::time::Duration::from_secs(5));
+        }
+        Ok(None)
+    }
+
+    fn save_data_key(&self, _key: &DataKey) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn delete_data_key(&self) -> Result<(), UserError> {
+        Ok(())
+    }
+
+    fn start_lan(&self, home: &Path, device_id: &str, name: &str, _wake: LanWake) -> Result<Arc<Host>, UserError> {
+        self.lan_starts.fetch_add(1, Ordering::SeqCst);
+        self.lan_running.store(true, Ordering::SeqCst);
+        Ok(Host::new(
+            Identity { cert_der: Vec::new(), key_der: Vec::new(), fingerprint: "0".repeat(64) },
+            device_id.to_owned(),
+            name.to_owned(),
+            home.to_path_buf(),
+            Arc::new(NullLanServe),
+        ))
+    }
+
+    fn stop_lan(&self) {
+        self.lan_running.store(false, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn disabling_sync_during_in_flight_lan_round_does_not_leave_lan_running() {
+    let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        predicate()
+    };
+
+    let root = temp_dir("lan-disable-race");
+    let home = root.join("home");
+    let data_home = root.join("data");
+    fs::create_dir_all(&home).expect("home dir");
+    fs::create_dir_all(&data_home).expect("data dir");
+    let saved = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Lan),
+        folder: None,
+        webdav: None,
+        categories: vec![SyncCategory::Todos],
+        optional_groups: Vec::new(),
+        plugin_secrets: false,
+    }
+    .normalized();
+    sync_config::save(&home, &saved).expect("save lan config");
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let events = Arc::new(RecordedEvents::default());
+    let platform = Arc::new(GatedLanPlatform::new(entered_tx, release_rx));
+    let service = SyncService::new(
+        SyncServiceConfig {
+            home,
+            data_home,
+            app_version: "0.3.18-test".into(),
+            device_id: Some("devlan".into()),
+        },
+        events,
+        Arc::clone(&platform) as _,
+    );
+
+    service.enable_worker();
+    service.sync_now();
+    entered_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("worker entered round before start_lan");
+
+    service.disable_worker();
+    let _ = release_tx.send(());
+
+    assert!(wait_until(&|| !service.worker_running()), "sync worker should exit after disable");
+    assert!(
+        !platform.lan_running.load(Ordering::SeqCst),
+        "LAN host must not remain running after disable_worker raced an in-flight round"
+    );
 }

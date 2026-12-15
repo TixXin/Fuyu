@@ -29,4 +29,4 @@ const COMPONENTS: readonly [BuiltinWidget, ComponentType<IslandWidgetProps>][] =
   [YEAR_WIDGET, YearWidget],
 ];
 
-for (const [widget, component] of COMPONENTS) widgetSlot.add({ ...widget, component });
+for (const [widget, component] of COMPONENTS) widgetSlot.add({ ...widget, component }, widget.owner);

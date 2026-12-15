@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down" | "file" | "edit" | "term" | "mic";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "info";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -166,6 +166,22 @@ function Shape({ name }: { name: IconName }) {
         <>
           <Rect x={9} y={3} width={6} height={11} rx={3} />
           <Path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+        </>
+      );
+    case "globe":
+      return (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
+        </>
+      );
+    case "bell":
+      return <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />;
+    case "info":
+      return (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M12 16v-4M12 8h.01" />
         </>
       );
   }

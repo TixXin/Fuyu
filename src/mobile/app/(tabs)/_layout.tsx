@@ -32,7 +32,8 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: t("tabSessions"), tabBarIcon: icon("chat") }} />
       <Tabs.Screen name="approvals" options={{ title: t("tabApprovals"), tabBarIcon: icon("shield"), tabBarBadge: pending > 0 ? pending : undefined }} />
-      <Tabs.Screen name="todos" options={{ title: t("tabTodos"), tabBarIcon: icon("list") }} />
+      <Tabs.Screen name="clipboard" options={{ title: t("tabClipboard"), tabBarIcon: icon("clip") }} />
+      <Tabs.Screen name="computer" options={{ title: t("tabComputer"), tabBarIcon: icon("laptop") }} />
       <Tabs.Screen name="settings" options={{ title: t("tabSettings"), tabBarIcon: icon("gear") }} />
     </Tabs>
   );

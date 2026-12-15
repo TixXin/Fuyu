@@ -8,7 +8,7 @@ import { visibleSearchEntries, type SettingsSearchEntry } from "../settingsSearc
 import { useIslandTopInset } from "../useIslandTopInset";
 import { searchSettingsRows } from "./search";
 
-export function useLayoutSearch(query: string, available: (page: SettingsCategory) => boolean) {
+export function useLayoutSearch(query: string, available: (page: SettingsCategory) => boolean, hidden?: ReadonlySet<SettingsCategory>) {
   const { locale } = useLocale();
   const [entries, setEntries] = useState<SettingsSearchEntry[] | null>(getCachedSearchEntries);
   const searching = query.trim() !== "";
@@ -26,6 +26,6 @@ export function useLayoutSearch(query: string, available: (page: SettingsCategor
   }, [entries]);
   return useMemo(() => {
     if (!searching || !entries) return [];
-    return searchSettingsRows(query, visibleSearchEntries(entries, { mac: isMacOS, topInset }).filter((entry) => available(entry.page)), locale, LOCALE_CODES, pinyin);
-  }, [searching, entries, query, locale, pinyin, available, topInset]);
+    return searchSettingsRows(query, visibleSearchEntries(entries, { mac: isMacOS, topInset, hidden }).filter((entry) => available(entry.page)), locale, LOCALE_CODES, pinyin);
+  }, [searching, entries, query, locale, pinyin, available, hidden, topInset]);
 }

@@ -13,16 +13,18 @@ const META: Record<LinkModeOption, { title: TextKey; hint: TextKey }> = {
   hosted: { title: "modeHosted", hint: "modeHostedHint" },
 };
 
-export function LinkModeCard({ showHosted = SHOW_HOSTED_RELAY_OPTION }: { showHosted?: boolean } = {}) {
+export function LinkModeCard({ showHosted = SHOW_HOSTED_RELAY_OPTION, onPicked }: { showHosted?: boolean; onPicked?: () => void } = {}) {
   const t = useText();
   const settings = useConnection().linkSettings;
 
   const choose = (mode: LinkModeOption) => {
     if (mode === "selfHost") {
+      onPicked?.();
       router.push("/self-host");
       return;
     }
     if (mode !== settings.mode) void connection.setLinkSettings({ ...settings, mode });
+    onPicked?.();
   };
 
   const choices = visibleLinkModes(showHosted).map((mode) => ({

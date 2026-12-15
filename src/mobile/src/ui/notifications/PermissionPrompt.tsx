@@ -12,7 +12,7 @@ import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { MODAL_MAX_WIDTH } from "../layout.ts";
 import { resolvePromptMaxHeight, resolvePromptMode, shouldStackPromptActions } from "./permissionPromptState.ts";
 
-const SHOWN_ON = new Set(["/", "/approvals", "/todos"]);
+const SHOWN_ON = new Set(["/", "/approvals", "/clipboard", "/computer", "/todos"]);
 
 export function PermissionPrompt() {
   const palette = useTheme();

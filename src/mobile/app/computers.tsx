@@ -20,7 +20,7 @@ function ComputerRow({ computer, removing }: { computer: ComputerSnapshot; remov
   const status = removing ? t("unpairing") : online ? [t(linkKey(computer.link)), computer.latencyMs != null ? `${computer.latencyMs} ms` : null].filter(Boolean).join(" · ") : connecting ? t("homeConnecting") : computer.lastSeenAt ? t("computersLastSeen", { when: ago(computer.lastSeenAt) }) : t("computersNeverSeen");
   const open = () => {
     connection.focus(computer.id);
-    router.push("/computer");
+    router.navigate("/computer");
   };
   const forget = () => !removing && confirmUnpair(t, { id: computer.id, title: t("computersForgetTitle", { name }), online });
   return (

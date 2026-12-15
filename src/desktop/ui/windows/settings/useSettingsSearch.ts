@@ -16,9 +16,10 @@ type Options = {
   groups?: ReturnType<typeof settingsGroups>;
   since?: ReadonlySet<string>;
   sincePages?: ReadonlySet<string>;
+  hidden?: ReadonlySet<SettingsCategory>;
 };
 
-export function useSettingsSearch(query: string, { rows = true, groups = settingsGroups(), since, sincePages }: Options = {}) {
+export function useSettingsSearch(query: string, { rows = true, groups = settingsGroups(), since, sincePages, hidden }: Options = {}) {
   const text = useTranslation().settings.categories;
   const { locale } = useLocale();
   const [entries, setEntries] = useState<SettingsSearchEntry[]>(() => getCachedSearchEntries() ?? NO_ENTRIES);
@@ -47,7 +48,7 @@ export function useSettingsSearch(query: string, { rows = true, groups = setting
     return { name: entry ? `${label(page)} ${text[page]}` : text[page], entry: entry ? text.entries[entry] : "", group: group ? text.groups[group] : "", keywords: text.keywords[page] };
   };
   const describe = (page: SettingsCategory) => Object.values(textOf(page)).join(" ");
-  const visible = visibleSearchEntries(entries, { mac: isMacOS, topInset });
+  const visible = visibleSearchEntries(entries, { mac: isMacOS, topInset, hidden });
   const run = (asked: string) => {
     const words = searchWords(asked);
     const byText = searchCategories(asked, describe);

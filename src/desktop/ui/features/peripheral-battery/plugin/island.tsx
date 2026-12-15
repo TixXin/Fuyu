@@ -8,6 +8,7 @@ import {
   PERIPHERAL_BATTERY_ITEM,
   peripheralLowBatteryAlertState,
 } from "./islandState";
+import { OWNER } from "./owner.ts";
 
 type GaugeContext = { hints: ReadonlySet<string> };
 
@@ -23,7 +24,7 @@ gaugeSlot.add({
   label: (t) => t.islandWidgets.widgets.peripherals,
   shown: ({ hints }) => hints.has(PERIPHERAL_BATTERY_HINT),
   component: PeripheralBatteryChip,
-});
+}, OWNER);
 
 function LowBatteryLeading() {
   const alert = peripheralLowBatteryAlertState.use();
@@ -68,4 +69,4 @@ alertSlot.add({
   component: LowBatteryLeading,
   trailing: LowBatteryTrailing,
   popup: LowBatteryPopup,
-});
+}, OWNER);

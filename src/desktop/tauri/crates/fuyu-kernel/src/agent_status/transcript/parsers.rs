@@ -7,6 +7,7 @@ use super::super::{
 use std::collections::{HashMap, HashSet};
 
 use super::{
+    clean::{clean_assistant_text, clean_user_text, should_skip_claude_record},
     redact_secrets, tool_detail, truncate_utf8, ResultDetail, TranscriptBlock, TranscriptMessage, MAX_THINKING_BYTES,
     MAX_TOOL_INPUT_BYTES, MAX_TOOL_RESULT_BYTES,
 };
@@ -88,13 +89,21 @@ fn non_empty_str(value: &Value) -> Option<String> {
     value.as_str().filter(|text| !text.trim().is_empty()).map(|text| text.trim().to_string())
 }
 
+fn clean_text_for_role(role: &str, raw: &str) -> Option<String> {
+    if role == "user" {
+        clean_user_text(raw)
+    } else {
+        clean_assistant_text(raw)
+    }
+}
+
 pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
     let mut out = Vec::new();
     let mut seq = 0u64;
     let mut started: HashMap<String, i64> = HashMap::new();
     for record in text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
         let kind = record["type"].as_str().unwrap_or_default();
-        if !matches!(kind, "user" | "assistant") || record["isMeta"] == Value::Bool(true) {
+        if !matches!(kind, "user" | "assistant") || should_skip_claude_record(&record) {
             continue;
         }
         let message = &record["message"];
@@ -104,7 +113,7 @@ pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
             let err_text = extract_claude_plain_text(&message["content"]).unwrap_or_else(|| "API error".to_string());
             blocks.push(TranscriptBlock::Error { message: redact_secrets(&err_text) });
         } else if let Some(text_content) = message["content"].as_str() {
-            if let Some(cleaned) = clean_text(text_content) {
+            if let Some(cleaned) = clean_text_for_role(kind, text_content) {
                 blocks.push(TranscriptBlock::Text { text: cleaned });
             }
         } else if let Some(items) = message["content"].as_array() {
@@ -113,8 +122,8 @@ pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
             for item in items {
                 match item["type"].as_str().unwrap_or_default() {
                     "text" => {
-                        only_tool_results = false;
-                        if let Some(cleaned) = item["text"].as_str().and_then(clean_text) {
+                        if let Some(cleaned) = item["text"].as_str().and_then(|raw| clean_text_for_role(kind, raw)) {
+                            only_tool_results = false;
                             blocks.push(TranscriptBlock::Text { text: cleaned });
                         }
                     }
@@ -217,7 +226,7 @@ pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
             "USER_INPUT" => {
                 if let Some(raw) = record["content"].as_str() {
                     let unwrapped = tag_content(raw, "USER_REQUEST").unwrap_or(raw);
-                    if let Some(cleaned) = clean_text(unwrapped) {
+                    if let Some(cleaned) = clean_user_text(unwrapped) {
                         blocks.push(TranscriptBlock::Text { text: cleaned });
                     }
                 }
@@ -227,7 +236,7 @@ pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
                 if let Some(thought) = record["thought"].as_str().or_else(|| record["thinking"].as_str()).and_then(make_thinking) {
                     blocks.push(thought);
                 }
-                if let Some(cleaned) = record["content"].as_str().and_then(clean_text) {
+                if let Some(cleaned) = record["content"].as_str().and_then(clean_assistant_text) {
                     blocks.push(TranscriptBlock::Text { text: cleaned });
                 }
                 if let Some(calls) = record["tool_calls"].as_array() {
@@ -370,12 +379,12 @@ pub(super) fn parse_codex_jsonl(text: &str) -> Vec<TranscriptMessage> {
         match (kind, payload_kind) {
             ("event_msg", "user_message") => {
                 role = "user";
-                if let Some(cleaned) = payload["message"].as_str().and_then(clean_text) {
+                if let Some(cleaned) = payload["message"].as_str().and_then(clean_user_text) {
                     blocks.push(TranscriptBlock::Text { text: cleaned });
                 }
             }
             ("event_msg", "agent_message") => {
-                if let Some(cleaned) = payload["message"].as_str().and_then(clean_text) {
+                if let Some(cleaned) = payload["message"].as_str().and_then(clean_assistant_text) {
                     blocks.push(TranscriptBlock::Text { text: cleaned });
                 }
             }
@@ -454,7 +463,7 @@ pub(super) fn parse_dsh_checkpoint(text: &str) -> Vec<TranscriptMessage> {
     if let Some(turns) = rows["turnOutline"]["val"]["turns"].as_array() {
         for turn in turns {
             let ts = timestamp_of(&turn["timestamp"]).or_else(|| timestamp_of(&turn["startedAt"]));
-            if let Some(prompt) = turn["prompt"].as_str().and_then(clean_text) {
+            if let Some(prompt) = turn["prompt"].as_str().and_then(clean_user_text) {
                 seq += 1;
                 out.push(TranscriptMessage {
                     id: format!("dsh-{seq}"),
@@ -466,7 +475,7 @@ pub(super) fn parse_dsh_checkpoint(text: &str) -> Vec<TranscriptMessage> {
                     timestamp: ts,
                 });
             }
-            if let Some(response) = turn["response"].as_str().and_then(clean_text) {
+            if let Some(response) = turn["response"].as_str().and_then(clean_assistant_text) {
                 seq += 1;
                 out.push(TranscriptMessage {
                     id: format!("dsh-{seq}"),
@@ -521,7 +530,7 @@ pub(super) fn parse_workbuddy_jsonl(text: &str) -> Vec<TranscriptMessage> {
                             } else {
                                 raw
                             };
-                            if let Some(cleaned) = clean_text(body) {
+                            if let Some(cleaned) = clean_text_for_role(msg_role, body) {
                                 blocks.push(TranscriptBlock::Text { text: cleaned });
                             }
                         }
@@ -608,7 +617,7 @@ pub(super) fn parse_cursor_jsonl(text: &str) -> Vec<TranscriptMessage> {
         let mut blocks = Vec::new();
         let mut role = role_raw;
         if let Some(raw) = content.as_str() {
-            if let Some(cleaned) = clean_text(raw) {
+            if let Some(cleaned) = clean_text_for_role(role, raw) {
                 blocks.push(TranscriptBlock::Text { text: cleaned });
             }
         } else if let Some(items) = content.as_array() {
@@ -643,8 +652,8 @@ pub(super) fn parse_cursor_jsonl(text: &str) -> Vec<TranscriptMessage> {
                         }
                     }
                     _ => {
-                        only_results = false;
-                        if let Some(cleaned) = item["text"].as_str().and_then(clean_text) {
+                        if let Some(cleaned) = item["text"].as_str().and_then(|raw| clean_text_for_role(role, raw)) {
+                            only_results = false;
                             blocks.push(TranscriptBlock::Text { text: cleaned });
                         }
                     }

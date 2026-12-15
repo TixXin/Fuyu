@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { AgentLogo } from "../AgentLogo.tsx";
 import { folderName, lightKey, lightMood, providerName } from "../agents.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
 import { FONT_SCALE_CAPSULE, isLargeFontScale } from "../fontScale.ts";
@@ -82,7 +83,12 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, opacity: online ? 1 : 0.55 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel} onPress={open} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}>
-        <Jellyfish mood={lightMood(light)} height={26} light={palette.scheme === "light"} still />
+        <View style={styles.avatar}>
+          <Jellyfish mood={lightMood(light)} height={26} light={palette.scheme === "light"} still />
+          <View style={[styles.brandBadge, { backgroundColor: palette.surface, borderColor: palette.surface }]}>
+            <AgentLogo provider={item.provider} size={15} />
+          </View>
+        </View>
         <View style={styles.main}>
           <Text numberOfLines={large ? 4 : 2} style={[styles.title, { color: palette.text }]}>
             {title}
@@ -109,6 +115,8 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
 const styles = StyleSheet.create({
   card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingLeft: 14, paddingRight: 10, paddingVertical: 12 },
+  avatar: { position: "relative", paddingRight: 4, paddingBottom: 3 },
+  brandBadge: { position: "absolute", right: 0, bottom: 0, borderRadius: 6, borderWidth: 1.5, overflow: "hidden" },
   main: { flex: 1, minWidth: 0 },
   title: { fontSize: 15, fontWeight: "600" },
   meta: { fontSize: 12.5, marginTop: 2 },

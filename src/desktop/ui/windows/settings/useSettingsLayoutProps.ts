@@ -126,7 +126,7 @@ export function useSettingsLayoutProps({
         queueMicrotask(() => setSearchUsed(true));
       }
       if (!searchEntries) return [];
-      const visible = visibleSearchEntries(searchEntries, { mac: isMacOS, topInset }).filter((entry) => available(entry.page));
+      const visible = visibleSearchEntries(searchEntries, { mac: isMacOS, topInset, hidden }).filter((entry) => available(entry.page));
       return searchSettingsRows(query, visible, locale, LOCALE_CODES, pinyin).map((hit) => ({
         page: hit.page,
         pageLabel: pageLabel(t.settings.categories, hit.page),
@@ -135,7 +135,7 @@ export function useSettingsLayoutProps({
         ...(hit.description ? { hint: hit.description } : {}),
       }));
     },
-    [available, locale, pinyin, searchEntries, topInset, t.settings.categories],
+    [available, hidden, locale, pinyin, searchEntries, topInset, t.settings.categories],
   );
 
   const pageTitle = useMemo(() => {

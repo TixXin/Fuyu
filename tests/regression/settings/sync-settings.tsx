@@ -18,7 +18,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 const harness = installSyncSettingsMocks();
 const { calls } = harness;
 
-const { SyncSettingsPage } = await import("../../../src/desktop/ui/windows/settings/SyncSettingsPage");
+const { SyncSettingsPage } = await import("../../../src/desktop/ui/features/sync/SyncSettingsPage");
 const { renderGuideFixture } = await import("./syncGuideFixture");
 const [{ checkLanSection }, { checkPluginSecretsTile }] = await Promise.all([import("./syncLanChecks"), import("./syncSecretsChecks")]);
 

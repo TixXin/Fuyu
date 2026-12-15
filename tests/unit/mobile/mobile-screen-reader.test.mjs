@@ -143,7 +143,7 @@ test("every mobile route exposes a header role and every modal manages accessibi
     const visit = (node) => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = node.tagName.getText();
-        if (tag === "Screen" || tag === "PairedHome" || tag === "EmptyHome") hasHeader = true;
+        if (tag === "Screen" || tag === "PairedHome" || tag === "EmptyHome" || tag === "SessionHeader") hasHeader = true;
         for (const prop of node.attributes.properties) {
           if (
             ts.isJsxAttribute(prop) &&

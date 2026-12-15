@@ -63,6 +63,13 @@ mockIPC((command, payload) => {
     case "set_translation_shortcut":
     case "set_translation_selection_shortcut": return args.shortcut;
     case "read_translation_clipboard": return "";
+    case "get_desktop_widgets_status": return { supported: true, open: false, visible: false, suspended: false, monitorKey: null, platform: "windows" };
+    case "list_desktop_widget_monitors": return [];
+    case "get_system_stats": return { cpu: 12, memory: { used: 4_000_000_000, total: 16_000_000_000 }, network: { down: 0, up: 0 }, battery: { percent: 85, charging: false, pluggedIn: false, minutes: 240 } };
+    case "get_peripheral_batteries": return [];
+    case "get_finished_pomodoros": return [];
+    case "get_sync_status": return { phase: "off", folder: null, webdav: null, encryption: { state: "off", hasLocalKey: false, keyId: null }, deviceId: "demo-device-id", lastSyncAt: null, lastError: null, confirm: null, categories: [], optionalGroups: [], devices: [], skippedFiles: [] };
+    case "get_sync_lan_state": return { running: false, address: null, peers: [], pairing: null, clipPush: false };
     case "update_backup_list": return { backups: [], brokenFiles: [], pendingRestore: null };
     case "plugin:window|is_visible": return true;
     default: return null;
