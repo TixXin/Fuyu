@@ -1,8 +1,6 @@
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
-    thread,
-    time::{Duration, Instant},
 };
 
 use fuyu_base::user_error::UserError;
@@ -18,70 +16,19 @@ use super::{
     config::{self, SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig},
     crypto::DataKey,
     device,
-    lan::{runtime::Wake as LanWake, store::LanBackend},
+    lan::store::LanBackend,
     layout::DeviceInfo,
     platform::SyncPlatform,
     round::{Clockwork, Options, Round, RoundResult},
     status::{EncryptionState, SyncPhase, SyncStatus},
-    webdav, Hlc,
+    webdav,
+    worker::WorkerState,
+    Hlc,
 };
 
+pub use super::worker::{start_worker, Wake};
+
 pub const STATUS_EVENT: &str = "sync-status-changed";
-const PUSH_DELAY: Duration = Duration::from_secs(5);
-const PULL_EVERY: Duration = Duration::from_secs(5 * 60);
-const STARTUP_PAUSE: Duration = Duration::from_secs(2);
-const STARTUP_WAIT: Duration = Duration::from_secs(60);
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Wake {
-    Changed,
-    Now,
-}
-
-#[derive(Default)]
-struct WorkerState {
-    allowed: bool,
-    desired: bool,
-    running: bool,
-    generation: u64,
-    pending: Option<Wake>,
-}
-
-fn merge_wake(current: Option<Wake>, next: Wake) -> Wake {
-    match (current, next) {
-        (Some(Wake::Now), _) | (_, Wake::Now) => Wake::Now,
-        _ => Wake::Changed,
-    }
-}
-
-struct WorkerGuard {
-    service: Arc<SyncService>,
-    generation: u64,
-    armed: bool,
-}
-
-impl WorkerGuard {
-    fn new(service: &Arc<SyncService>, generation: u64) -> Self {
-        Self { service: Arc::clone(service), generation, armed: true }
-    }
-
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for WorkerGuard {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        let mut worker = guard(&self.service.worker);
-        if worker.generation == self.generation {
-            worker.running = false;
-            self.service.worker_bell.notify_all();
-        }
-    }
-}
 
 pub struct SyncServiceConfig {
     pub home: PathBuf,
@@ -91,20 +38,20 @@ pub struct SyncServiceConfig {
 }
 
 pub struct SyncService {
-    home: PathBuf,
+    pub(super) home: PathBuf,
     data_home: PathBuf,
     app_version: String,
     device_id_override: Option<String>,
     events: Arc<dyn EventSink>,
-    platform: Arc<dyn SyncPlatform>,
-    worker: Mutex<WorkerState>,
-    worker_bell: Condvar,
+    pub(super) platform: Arc<dyn SyncPlatform>,
+    pub(super) worker: Mutex<WorkerState>,
+    pub(super) worker_bell: Condvar,
     status: Mutex<SyncStatus>,
     options: Mutex<Options>,
     run: Mutex<()>,
 }
 
-fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -165,10 +112,6 @@ pub fn resolve_webdav_password_for_saved(
     ))
 }
 
-pub fn start_worker(service: Arc<SyncService>) {
-    service.enable_worker();
-}
-
 impl SyncService {
     pub fn new(
         service_config: SyncServiceConfig,
@@ -197,56 +140,6 @@ impl SyncService {
         })
     }
 
-    pub fn worker_running(&self) -> bool {
-        guard(&self.worker).running
-    }
-
-    pub fn enable_worker(self: &Arc<Self>) {
-        let active = config::load(&self.home).active_backend() != SyncBackendKind::Off;
-        let mut worker = guard(&self.worker);
-        worker.allowed = true;
-        worker.desired = active;
-        self.spawn_worker_locked(worker, true);
-    }
-
-    fn spawn_worker_locked(self: &Arc<Self>, mut worker: MutexGuard<'_, WorkerState>, startup_pause: bool) {
-        if !worker.allowed || !worker.desired || worker.running {
-            drop(worker);
-            self.worker_bell.notify_all();
-            return;
-        }
-        worker.generation = worker.generation.wrapping_add(1);
-        let generation = worker.generation;
-        worker.running = true;
-        drop(worker);
-        let service = Arc::clone(self);
-        let spawned = thread::Builder::new()
-            .name("fuyu-sync".into())
-            .spawn(move || service.work(generation, startup_pause));
-        if let Err(error) = spawned {
-            let mut worker = guard(&self.worker);
-            if worker.generation == generation {
-                worker.running = false;
-            }
-            drop(worker);
-            self.worker_bell.notify_all();
-            eprintln!("could not start the sync thread: {error}");
-        }
-    }
-
-    fn sync_worker_state(self: &Arc<Self>, active: bool) {
-        let mut worker = guard(&self.worker);
-        worker.desired = active;
-        if active {
-            worker.pending = Some(merge_wake(worker.pending, Wake::Now));
-            self.spawn_worker_locked(worker, false);
-        } else {
-            worker.pending = None;
-            drop(worker);
-            self.worker_bell.notify_all();
-        }
-    }
-
     pub fn home_dir(&self) -> &Path {
         &self.home
     }
@@ -266,24 +159,6 @@ impl SyncService {
         device::id()
     }
 
-    fn wake_callback(self: &Arc<Self>) -> LanWake {
-        let weak = Arc::downgrade(self);
-        Arc::new(move || {
-            if let Some(service) = weak.upgrade() {
-                service.wake(Wake::Now);
-            }
-        })
-    }
-
-    fn wake(self: &Arc<Self>, wake: Wake) {
-        let mut worker = guard(&self.worker);
-        if !worker.desired {
-            return;
-        }
-        worker.pending = Some(merge_wake(worker.pending, wake));
-        self.spawn_worker_locked(worker, false);
-    }
-
     pub fn refresh_credential_flags(&self) {
         let has_pw = self.platform.has_webdav_password();
         let has_enc = self.platform.has_data_key();
@@ -293,56 +168,6 @@ impl SyncService {
             }
             status.encryption.has_local_key = has_enc;
         });
-    }
-
-    fn finish_worker_if_stopped<'a>(&self, mut worker: MutexGuard<'a, WorkerState>, generation: u64, run_guard: &mut WorkerGuard) -> Option<MutexGuard<'a, WorkerState>> {
-        if worker.desired {
-            return Some(worker);
-        }
-        if worker.generation == generation {
-            worker.running = false;
-        }
-        run_guard.disarm();
-        drop(worker);
-        self.worker_bell.notify_all();
-        None
-    }
-
-    fn work(self: &Arc<Self>, generation: u64, startup_pause: bool) {
-        let mut run_guard = WorkerGuard::new(self, generation);
-        self.refresh_credential_flags();
-        if startup_pause {
-            let (worker, _) = self
-                .worker_bell
-                .wait_timeout_while(guard(&self.worker), STARTUP_PAUSE, |w| w.desired && w.pending.is_none())
-                .unwrap_or_else(PoisonError::into_inner);
-            if self.finish_worker_if_stopped(worker, generation, &mut run_guard).is_none() {
-                return;
-            }
-            self.platform.wait_until_decided(STARTUP_WAIT);
-        }
-        let mut push_at: Option<Instant> = None;
-        let mut pull_at = Instant::now();
-        loop {
-            let due = push_at.map_or(pull_at, |push_at| push_at.min(pull_at));
-            let wait = due.saturating_duration_since(Instant::now());
-            let (worker, _) = self
-                .worker_bell
-                .wait_timeout_while(guard(&self.worker), wait, |w| w.desired && w.pending.is_none())
-                .unwrap_or_else(PoisonError::into_inner);
-            let Some(mut worker) = self.finish_worker_if_stopped(worker, generation, &mut run_guard) else {
-                return;
-            };
-            let woken = worker.pending.take();
-            drop(worker);
-            if woken == Some(Wake::Changed) {
-                push_at = Some(Instant::now() + PUSH_DELAY);
-                continue;
-            }
-            self.round();
-            push_at = None;
-            pull_at = Instant::now() + PULL_EVERY;
-        }
     }
 
     pub fn set_encryption_summary(

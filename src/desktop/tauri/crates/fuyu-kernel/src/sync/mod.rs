@@ -18,6 +18,7 @@ pub mod round;
 pub mod settings_meta;
 pub mod status;
 pub mod webdav;
+pub mod worker;
 
 #[cfg(test)]
 pub(crate) mod test_devices;
