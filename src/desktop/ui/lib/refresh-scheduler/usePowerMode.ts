@@ -79,7 +79,7 @@ export function useSettingsPowerMode(userMode: PowerMode): PowerModeSnapshot {
   return snapshot;
 }
 
-export function useIslandPowerMode(userMode: PowerMode, active: boolean): PowerModeSnapshot {
+export function useWindowPowerMode(userMode: PowerMode, active: boolean): PowerModeSnapshot {
   useSystemLowPowerSync();
   const snapshot = usePowerModeSnapshot();
 
@@ -92,6 +92,12 @@ export function useIslandPowerMode(userMode: PowerMode, active: boolean): PowerM
   }, [active]);
 
   usePowerMotionAttribute(snapshot.effectiveMode === "saver");
+
+  return snapshot;
+}
+
+export function useIslandPowerMode(userMode: PowerMode, active: boolean): PowerModeSnapshot {
+  const snapshot = useWindowPowerMode(userMode, active);
 
   useEffect(() => {
     void setPowerRuntimeState(userMode, active).catch(() => undefined);

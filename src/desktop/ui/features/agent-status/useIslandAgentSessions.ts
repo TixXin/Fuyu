@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { AGENT_SESSIONS_IDLE_INTERVAL_MS, AGENT_SESSIONS_REFRESH_SPEC } from "../../lib/refresh-scheduler/policy";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { AgentSessionSummary, ExternalAgentStatus } from "./api";
 import { remoteSessions, withRemoteSessions } from "./remoteSessions";
@@ -10,7 +11,6 @@ import { useSessionFilters } from "./useSessionFilters";
 import { useUnseenSessions } from "./useUnseenSessions";
 
 const NO_DEMO: AgentSessionSummary[] = [];
-const IDLE_SESSIONS_POLL_MS = 3_000;
 
 type AgentSessionSettings = Pick<
   IslandSettings,
@@ -18,7 +18,12 @@ type AgentSessionSettings = Pick<
 >;
 
 export function useIslandAgentSessions(settings: AgentSessionSettings, others?: ExternalAgentStatus[], demo: AgentSessionSummary[] = NO_DEMO) {
-  const readSessions = useAgentSessions(settings.agentStatusEnabled, 1000, settings.agentSessionHours, IDLE_SESSIONS_POLL_MS);
+  const readSessions = useAgentSessions(
+    settings.agentStatusEnabled,
+    AGENT_SESSIONS_REFRESH_SPEC,
+    settings.agentSessionHours,
+    AGENT_SESSIONS_IDLE_INTERVAL_MS,
+  );
   const localAgentSessions = useMemo(
     () => (settings.agentStatusEnabled && demo.length > 0 ? [...demo, ...readSessions] : readSessions),
     [demo, readSessions, settings.agentStatusEnabled],

@@ -19,6 +19,20 @@ export type RefreshScheduleSpec = {
   refreshOnWake?: boolean;
 };
 
+export const AGENT_SESSIONS_BUSY_INTERVAL_MS = 1_000;
+export const AGENT_SESSIONS_SAVER_BUSY_INTERVAL_MS = 3_000;
+export const AGENT_SESSIONS_IDLE_INTERVAL_MS = 3_000;
+
+export const AGENT_SESSIONS_REFRESH_SPEC: RefreshScheduleSpec = {
+  id: "agent-sessions",
+  normalMs: AGENT_SESSIONS_BUSY_INTERVAL_MS,
+  collapsedNormalMs: AGENT_SESSIONS_BUSY_INTERVAL_MS,
+  smartCollapsedMs: AGENT_SESSIONS_BUSY_INTERVAL_MS,
+  saverActiveMs: AGENT_SESSIONS_BUSY_INTERVAL_MS,
+  saverCollapsedMs: AGENT_SESSIONS_SAVER_BUSY_INTERVAL_MS,
+  refreshOnWake: true,
+};
+
 export function resolveEffectivePowerMode(userMode: PowerMode, systemLowPower: boolean): PowerMode {
   return systemLowPower ? "saver" : userMode;
 }
