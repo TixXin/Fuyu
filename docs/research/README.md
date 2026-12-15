@@ -13,7 +13,7 @@
 | `agent/` | AI 代理、各家 hook 与用量、会话、自动化流水线 |
 | `plugin/` | 插件架构、宿主、安全、市场、桌面小部件、基座 |
 | `macos/` | macOS 平台接口、刘海、分发、通知、WebView |
-| `platform/` | 桌面框架选型、Windows 与商店打包、构建与发布、性能 |
+| `platform/` | 桌面框架选型、Windows 与商店打包、构建与发布、性能、手机端账号合规与 JS 热更新评估（[mobile-js-hot-update.md](platform/mobile-js-hot-update.md)） |
 | `product/` | 竞品与参考软件、社区反馈、推广、官网、改名 |
 | `features/` | 具体功能的调研：剪贴板、歌词、截图、天气、股票、语音、聊天来源、设置与引导、玻璃效果 |
 
