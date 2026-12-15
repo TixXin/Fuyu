@@ -186,6 +186,15 @@ fn early_v2_without_busy_time_falls_back_to_messages() {
     let row = rows_of(&path, "ses_e");
     assert_eq!(row.state, TurnState::Done);
     assert_eq!(row.summary.last_message.as_deref(), Some("Hello"));
+    v2_message(
+        &conn,
+        "ses_e",
+        "msg_3",
+        3,
+        "assistant",
+        json!({"content": [{"type": "text", "text": "Checking files."}], "finish": "tool-calls", "time": {"created": NOW + 1, "completed": NOW + 2}}),
+    );
+    assert_eq!(rows_of(&path, "ses_e").state, TurnState::Working);
 }
 
 #[test]
@@ -287,4 +296,59 @@ fn v1_reads_tool_parts_tokens_mode_and_the_todo_table() {
     assert_eq!((todos.done, todos.total, todos.current), (1, 2, None));
     assert_eq!(row.summary.context_tokens, Some(525));
     assert_eq!(row.summary.permission_mode, Some("plan"));
+}
+
+#[test]
+fn v1_tool_call_steps_stay_working_until_the_turn_stops() {
+    let (path, conn) = database("v1-tool-calls", V1_SCHEMA);
+    conn.execute(
+        "INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated) VALUES ('ses_tc', 'prj', 's', '/w', 'Steps', '1.19.5', ?1, ?1)",
+        [NOW - 30_000],
+    )
+    .unwrap();
+    let message = |id: &str, at: i64, data: Value| {
+        conn.execute("INSERT INTO message VALUES (?1, 'ses_tc', ?2, ?2, ?3)", params![id, at, data.to_string()]).unwrap();
+    };
+    let part = |id: &str, message: &str, data: Value| {
+        conn.execute("INSERT INTO part VALUES (?1, ?2, 'ses_tc', ?3, ?3, ?4)", params![id, message, NOW, data.to_string()]).unwrap();
+    };
+    message("msg_1", NOW - 25_000, json!({"role": "user", "time": {"created": NOW - 25_000}}));
+    part("prt_1", "msg_1", json!({"type": "text", "text": "check the build"}));
+
+    // Step finished streaming tool calls with time.completed set and tool already completed:
+    // the turn is still waiting for the next assistant step, not done.
+    message(
+        "msg_2",
+        NOW - 24_000,
+        json!({"role": "assistant", "finish": "tool-calls", "time": {"created": NOW - 24_000, "completed": NOW - 23_000}}),
+    );
+    part("prt_2", "msg_2", json!({"type": "text", "text": "Running tests first."}));
+    part("prt_3", "msg_2", json!({"type": "tool", "callID": "c1", "tool": "bash", "state": {"status": "completed", "input": {"command": "cargo test"}}}));
+    assert_eq!(rows_of(&path, "ses_tc").state, TurnState::Working);
+
+    // An error on a tool-calls step still marks the turn failed.
+    conn.execute("UPDATE message SET data = json_set(data, '$.error', json('{\"name\":\"APIError\"}')) WHERE id = 'msg_2'", []).unwrap();
+    assert_eq!(rows_of(&path, "ses_tc").state, TurnState::Failed);
+
+    // Even without finish="tool-calls", an active tool part keeps the turn working and exposes current_tool.
+    message(
+        "msg_3",
+        NOW - 22_000,
+        json!({"role": "assistant", "time": {"created": NOW - 22_000, "completed": NOW - 21_500}}),
+    );
+    part("prt_4", "msg_3", json!({"type": "tool", "callID": "c2", "tool": "read", "state": {"status": "running", "input": {"filePath": "/w/lib.rs"}}}));
+    let running = rows_of(&path, "ses_tc");
+    assert_eq!(running.state, TurnState::Working);
+    assert_eq!(running.summary.current_tool.as_ref().map(|tool| tool.name.as_str()), Some("read"));
+
+    // Final assistant message with finish="stop" completes the turn.
+    message(
+        "msg_4",
+        NOW - 20_000,
+        json!({"role": "assistant", "finish": "stop", "time": {"created": NOW - 20_000, "completed": NOW - 19_000}}),
+    );
+    part("prt_5", "msg_4", json!({"type": "text", "text": "All tests pass.\n✓"}));
+    let done = rows_of(&path, "ses_tc");
+    assert_eq!(done.state, TurnState::Done);
+    assert_eq!((done.summary.last_message.as_deref(), done.summary.reply_marker), (Some("All tests pass."), Some("done")));
 }
