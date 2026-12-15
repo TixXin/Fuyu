@@ -14,6 +14,10 @@ const PLUGINS: Record<string, TextKey> = {
 const METHODS: Record<string, TextKey> = {
   copyText: "auditCopyText",
   pasteText: "auditPasteText",
+  imagePut: "auditCopyImage",
+  imagePutChunk: "auditCopyImage",
+  imagePutDone: "auditCopyImage",
+  imagePutCancel: "auditCopyImage",
   put: "auditFilePut",
   putChunk: "auditFilePut",
   putDone: "auditFilePutDone",

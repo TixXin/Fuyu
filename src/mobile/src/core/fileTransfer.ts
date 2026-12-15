@@ -9,8 +9,10 @@ export type Wait = (ms: number) => Promise<void>;
 export type Sent = { id: string; name: string; size: number } | null;
 export type Fetched = { name: string; bytes: number; uri: string };
 export type FetchMethods = { open: string; chunk: string; done: string };
+export type SendMethods = { start: string; chunk: string; done: string; cancel: string };
 
 const SHELF_FETCH: FetchMethods = { open: "fetch", chunk: "fetchChunk", done: "fetchDone" };
+const SHELF_SEND: SendMethods = { start: "put", chunk: "putChunk", done: "putDone", cancel: "putCancel" };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const whole = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null);
@@ -50,12 +52,16 @@ export function sizeText(bytes: number, lang: "zh" | "en"): string {
   return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit]}`;
 }
 
-export async function sendFile(call: ShelfCall, source: Source, options: { onProgress?: Progress; abort?: Abort; wait?: Wait; now?: () => number } = {}): Promise<Sent> {
-  const { onProgress, abort, wait = sleep, now = Date.now } = options;
+export async function sendFile(
+  call: ShelfCall,
+  source: Source,
+  options: { onProgress?: Progress; abort?: Abort; wait?: Wait; now?: () => number; methods?: SendMethods; startParams?: Record<string, unknown> } = {},
+): Promise<Sent> {
+  const { onProgress, abort, wait = sleep, now = Date.now, methods = SHELF_SEND, startParams } = options;
   let start: ReturnType<typeof readStart>;
   try {
     stopIfAborted(abort);
-    start = readStart(await call("put", { name: source.name, bytes: source.bytes }), "upload");
+    start = readStart(await call(methods.start, startParams ?? { name: source.name, bytes: source.bytes }), "upload");
   } catch (error) {
     source.close?.();
     throw error;
@@ -67,16 +73,16 @@ export async function sendFile(call: ShelfCall, source: Source, options: { onPro
       const began = now();
       const offset = index * start.chunkBytes;
       const data = await source.read(offset, Math.min(start.chunkBytes, source.bytes - offset));
-      pace = paceOf(await call("putChunk", { upload: start.id, index, data: toBase64Url(data) }), pace);
+      pace = paceOf(await call(methods.chunk, { upload: start.id, index, data: toBase64Url(data) }), pace);
       onProgress?.(offset + data.length, source.bytes);
       if (index < start.chunks - 1 && pace > 0) await wait(Math.max(0, pace - (now() - began)));
     }
     stopIfAborted(abort);
-    const done = await call("putDone", { upload: start.id });
+    const done = await call(methods.done, { upload: start.id });
     const item = isObject(done) && isObject(done.item) ? done.item : null;
     return item && typeof item.id === "string" ? { id: item.id, name: typeof item.name === "string" ? item.name : source.name, size: whole(item.size) ?? source.bytes } : null;
   } catch (error) {
-    void call("putCancel", { upload: start.id }).catch(() => undefined);
+    void call(methods.cancel, { upload: start.id }).catch(() => undefined);
     throw error;
   } finally {
     source.close?.();

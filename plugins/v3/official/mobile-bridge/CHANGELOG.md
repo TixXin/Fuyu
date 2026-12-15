@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.23.0
+
+- 剪贴板支持手机发图片到电脑：在 `builtin:clipboard` 面板新增可写档分块上传方法 `imagePut` / `imagePutChunk` / `imagePutDone` / `imagePutCancel`（局域网 / Tailscale 上限 20 MB、中继上限 5 MB，校验 PNG/JPEG 魔数与长边 ≤ 4096 像素，只读档位拒绝并记审计）；`history` 新增可选 `maxImageBytes` 返回当前链路的图片大小上限。电脑端 `clipboard/v1` 尚未提供 `copyImage` 时返回 `UNSUPPORTED`，老版手机 App 照常使用。
+
+- Send images from phone to computer clipboard: added write-level chunked upload methods `imagePut`, `imagePutChunk`, `imagePutDone`, and `imagePutCancel` on `builtin:clipboard` (20 MB over LAN/Tailscale, 5 MB over relay; validates PNG/JPEG signatures and ≤ 4096 px max side; refused and audited under read-only grant), plus optional `maxImageBytes` on `history`. Returns `UNSUPPORTED` if the desktop's `clipboard/v1` does not yet expose `copyImage`; older phone apps continue working as before.
+
 ## 0.22.2
 
 - 清单声明「读取 AI 会话内容」权限（`agents:transcript`）：浮屿从这一版起要求第三方插件声明并经用户授权才能读 AI 会话全文；手机远控照旧直接可用，不用另外授权，插件详情里会列出它会读 AI 会话。

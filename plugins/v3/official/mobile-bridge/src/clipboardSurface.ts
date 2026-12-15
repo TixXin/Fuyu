@@ -1,5 +1,6 @@
 import type { ClipboardCaptured, ClipboardImage, ClipboardText } from "@fuyu/plugin-services";
 import { ClipboardOriginals } from "./clipboardTransfer.ts";
+import { ClipboardImageUploads, type CopyImageFn } from "./clipboardUpload.ts";
 import { bool, integer, text } from "./model.ts";
 import { surfaceError, type BuiltinSurface, type SurfaceCaller, type SurfaceHub } from "./surfaces.ts";
 
@@ -18,6 +19,7 @@ export interface ClipboardClient {
   image(params: { id: string; size?: "thumb" | "original"; maxBytes?: number }): Promise<ClipboardImage>;
   copyText(params: { text: string }): Promise<unknown>;
   pasteText(params: { text: string; enter?: boolean }): Promise<unknown>;
+  copyImage?: CopyImageFn;
   on(event: "captured", listener: (data: ClipboardCaptured) => void): () => unknown;
 }
 
@@ -69,7 +71,18 @@ export function clipboardOriginals(clipboard: ClipboardClient, now: () => number
   );
 }
 
-export function clipboardSurface(clipboard: ClipboardClient, originals: ClipboardOriginals = clipboardOriginals(clipboard)): BuiltinSurface {
+export function clipboardUploads(clipboard: ClipboardClient, now: () => number = Date.now): ClipboardImageUploads {
+  const copyImage: CopyImageFn | null = typeof clipboard.copyImage === "function" ? (params) => clipboard.copyImage!(params) : null;
+  return new ClipboardImageUploads(copyImage, (link) => imageLimit(link, "original"), now);
+}
+
+export function clipboardSurface(
+  clipboard: ClipboardClient,
+  originals: ClipboardOriginals = clipboardOriginals(clipboard),
+  uploads?: ClipboardImageUploads,
+  now: () => number = Date.now,
+): BuiltinSurface {
+  const imageUploads = uploads ?? clipboardUploads(clipboard, now);
   return {
     plugin: CLIPBOARD_OWNER,
     surface: CLIPBOARD_SURFACE,
@@ -79,11 +92,11 @@ export function clipboardSurface(clipboard: ClipboardClient, originals: Clipboar
     methods: {
       history: {
         level: "read",
-        async run(params) {
+        async run(params, caller) {
           const limit = integer(params, "limit", 1, 50, true);
           const { items } = await clipboard.history(limit === undefined ? { images: true } : { limit, images: true });
           const shown = items.filter((item) => item.masked !== true);
-          return { items: shown.map(phoneEntry), hidden: items.length - shown.length };
+          return { items: shown.map(phoneEntry), hidden: items.length - shown.length, maxImageBytes: imageLimit(caller.link, "original") };
         },
       },
       image: {
@@ -103,6 +116,26 @@ export function clipboardSurface(clipboard: ClipboardClient, originals: Clipboar
         level: "read",
         stream: true,
         run: (params, caller) => originals.done(params, caller),
+      },
+      imagePut: {
+        level: "write",
+        bucket: "discrete",
+        run: (params, caller) => imageUploads.start(params, caller),
+      },
+      imagePutChunk: {
+        level: "write",
+        stream: true,
+        run: (params, caller) => imageUploads.chunk(params, caller),
+      },
+      imagePutDone: {
+        level: "write",
+        stream: true,
+        run: (params, caller) => imageUploads.done(params, caller),
+      },
+      imagePutCancel: {
+        level: "write",
+        stream: true,
+        run: (params, caller) => imageUploads.cancel(params, caller),
       },
       copyText: {
         level: "write",

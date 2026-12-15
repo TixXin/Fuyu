@@ -75,6 +75,10 @@ test("L-70: audit log names never expose raw RPC method identifiers in zh or en"
   const cases = [
     ["builtin:clipboard", "copyText"],
     ["builtin:clipboard", "pasteText"],
+    ["builtin:clipboard", "imagePut"],
+    ["builtin:clipboard", "imagePutChunk"],
+    ["builtin:clipboard", "imagePutDone"],
+    ["builtin:clipboard", "imagePutCancel"],
     ["builtin:file-shelf", "put"],
     ["builtin:file-shelf", "putChunk"],
     ["builtin:file-shelf", "putDone"],

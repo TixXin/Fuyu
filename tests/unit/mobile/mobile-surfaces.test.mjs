@@ -111,7 +111,19 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
     assert.deepEqual(before.surfaces[0].plugin, "builtin:clipboard");
     assert.ok(!before.surfaces.some((item) => item.plugin === QUOTES), "an unregistered plugin is not listed yet");
     assert.deepEqual(before.surfaces[0].allowed, { read: false, write: false, control: false });
-    assert.deepEqual(before.surfaces[0].methods, [{ name: "history", level: "read" }, { name: "image", level: "read" }, { name: "imageOpen", level: "read" }, { name: "imageChunk", level: "read" }, { name: "imageDone", level: "read" }, { name: "copyText", level: "write" }, { name: "pasteText", level: "control" }]);
+    assert.deepEqual(before.surfaces[0].methods, [
+      { name: "history", level: "read" },
+      { name: "image", level: "read" },
+      { name: "imageOpen", level: "read" },
+      { name: "imageChunk", level: "read" },
+      { name: "imageDone", level: "read" },
+      { name: "imagePut", level: "write" },
+      { name: "imagePutChunk", level: "write" },
+      { name: "imagePutDone", level: "write" },
+      { name: "imagePutCancel", level: "write" },
+      { name: "copyText", level: "write" },
+      { name: "pasteText", level: "control" },
+    ]);
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history" }), (error) => error.code === "NOT_GRANTED");
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "clear" }), (error) => error.code === "NOT_DECLARED");
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:nope", surface: "nope", method: "list" }), (error) => error.code === "UNKNOWN_SURFACE");
@@ -119,7 +131,7 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
     rust.grant("builtin:clipboard", { read: true, write: true });
     assert.ok(await until(async () => (await phone.request("surfaces.list")).surfaces[0].allowed.read));
     const read = await phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history", params: { limit: 10 } });
-    assert.deepEqual(read, { items: [{ id: "c2", text: "meeting at 3", truncated: false, copiedAt: 2, favorite: true, kind: "text" }], hidden: 1 });
+    assert.deepEqual(read, { items: [{ id: "c2", text: "meeting at 3", truncated: false, copiedAt: 2, favorite: true, kind: "text" }], hidden: 1, maxImageBytes: DIRECT_ORIGINAL_BYTES });
     assert.ok(!JSON.stringify(read).includes("hunter2"), "a masked entry never reaches the phone");
     assert.equal(rust.asked.at(-1).device, "Ann's phone", "the grant table sees the phone's name");
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "pasteText", params: { text: "hi" } }), (error) => error.code === "NOT_GRANTED");

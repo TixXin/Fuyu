@@ -1,4 +1,5 @@
 import type { auditFixZh } from "./auditFixZh.ts";
+import { clipActionsEn } from "./clipActionsEn.ts";
 import { diagCopyEn } from "./diagCopyEn.ts";
 
 export const auditFixEn: Record<keyof typeof auditFixZh, string> = {
@@ -60,5 +61,6 @@ export const auditFixEn: Record<keyof typeof auditFixZh, string> = {
   auditOldBridge: "Phone remote on the computer is too old. Update it to 0.6.0 or later to view activity history.",
   auditLoading: "Loading activity…",
   clipLoading: "Loading clipboard…",
+  ...clipActionsEn,
   ...diagCopyEn,
 };

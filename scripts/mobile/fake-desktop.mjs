@@ -118,6 +118,7 @@ const events = {
     void gateway.emit("agents.changed", { approvals: true });
   },
   todos: () => void gateway.emit("todos.changed", {}),
+  clipboardCaptured: (item) => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { id: item.id, kind: item.kind, copiedAt: item.copiedAt, bytes: item.image?.bytes ?? 0, item } }),
 };
 
 function providerOf(sessionId) {

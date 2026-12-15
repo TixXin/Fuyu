@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CLIP_LIMIT, clipErrorKey, imageLabel, isCaptured, isLink, isListChange, kindOf, pushedEntry, readAllowed, readHistory, readPicture, sendable, shownEntries, withEntry } from "../../../src/mobile/src/core/clipboardSurface.ts";
+import { CLIP_LIMIT, clipErrorKey, imageLabel, isCaptured, isLink, isListChange, kindOf, pushedEntry, readAllowed, readClipboardMethods, readHistory, readPicture, sendable, shownEntries, withEntry } from "../../../src/mobile/src/core/clipboardSurface.ts";
 
 const TEXT = { id: "t1", text: "meeting at 3", truncated: false, copiedAt: 10, favorite: false, kind: "text" };
 const LINK = { id: "l1", text: "wss://relay.example.com/ws", truncated: false, copiedAt: 9, favorite: true, kind: "text" };
@@ -18,6 +18,9 @@ test("the clipboard's grant comes from surfaces.list and a missing surface means
   assert.deepEqual(readAllowed(listed), { read: true, write: true, control: false });
   assert.equal(readAllowed({ surfaces: [] }), null);
   assert.deepEqual(readAllowed({ surfaces: [{ plugin: "builtin:clipboard", surface: "clipboard" }] }), { read: false, write: false, control: false });
+  assert.deepEqual(readClipboardMethods({ surfaces: [{ plugin: "builtin:clipboard", surface: "clipboard", methods: [{ name: "history", level: "read" }, { name: "imagePut", level: "write" }] }] }), ["history", "imagePut"]);
+  assert.equal(readClipboardMethods({ surfaces: [] }), null);
+  assert.equal(readHistory({ items: [], hidden: 0, maxImageBytes: 5_242_880 }).maxImageBytes, 5_242_880);
 });
 
 test("a pushed copy goes to the top once, newest first, and other events are told apart", () => {

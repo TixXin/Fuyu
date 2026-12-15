@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CLIP_LIMIT, CLIPBOARD, isCaptured, isListChange, pushedEntry, readAllowed, readHistory, withEntry, type ClipAllowed, type ClipEntry } from "../../core/clipboardSurface.ts";
+import { CLIP_LIMIT, CLIPBOARD, isCaptured, isListChange, pushedEntry, readAllowed, readClipboardMethods, readHistory, withEntry, type ClipAllowed, type ClipEntry } from "../../core/clipboardSurface.ts";
 import { connection, errorCode } from "../../core/connection.ts";
 import { useConnection } from "../../core/useConnection.ts";
 
 export type ClipboardState = {
   allowed: ClipAllowed | null;
+  methods: string[] | null;
+  maxImageBytes: number | null;
   checked: boolean;
   items: ClipEntry[] | null;
   hidden: number;
@@ -23,6 +25,8 @@ export function clipCall<T>(method: string, params?: Record<string, unknown>): P
 export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState {
   const online = useConnection().state === "online";
   const [allowed, setAllowed] = useState<ClipAllowed | null>(null);
+  const [methods, setMethods] = useState<string[] | null>(null);
+  const [maxImageBytes, setMaxImageBytes] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const [items, setItems] = useState<ClipEntry[] | null>(null);
   const [hidden, setHidden] = useState(0);
@@ -35,12 +39,16 @@ export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState 
     if (!client) return;
     const mine = ++ticket.current;
     try {
-      const access = readAllowed(await client.request("surfaces.list"));
+      const listed = await client.request("surfaces.list");
+      const access = readAllowed(listed);
+      const surfaceMethods = readClipboardMethods(listed);
       if (mine !== ticket.current) return;
       setAllowed(access);
+      setMethods(surfaceMethods);
       setChecked(true);
       if (!access?.read) {
         setItems(null);
+        setMaxImageBytes(null);
         setError(null);
         return;
       }
@@ -48,6 +56,7 @@ export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState 
       if (mine !== ticket.current) return;
       setItems(history.items);
       setHidden(history.hidden);
+      setMaxImageBytes(history.maxImageBytes ?? null);
       setError(null);
       if (live) await client.request("surfaces.subscribe", CLIPBOARD).catch(() => undefined);
     } catch (failure) {
@@ -78,5 +87,5 @@ export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState 
     setRefreshing(false);
   }, [load]);
 
-  return { allowed, checked, items, hidden, error, refreshing, reload, call: clipCall };
+  return { allowed, methods, maxImageBytes, checked, items, hidden, error, refreshing, reload, call: clipCall };
 }

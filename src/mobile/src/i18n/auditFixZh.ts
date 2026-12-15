@@ -1,3 +1,4 @@
+import { clipActionsZh } from "./clipActionsZh.ts";
 import { diagCopyZh } from "./diagCopyZh.ts";
 
 export const auditFixZh = {
@@ -59,5 +60,6 @@ export const auditFixZh = {
   auditOldBridge: "电脑上的「手机远控」版本太旧，升到 0.6.0 以上才能查看操作记录。",
   auditLoading: "正在读取操作记录…",
   clipLoading: "正在读取剪贴板…",
+  ...clipActionsZh,
   ...diagCopyZh,
 };
