@@ -64,6 +64,8 @@ export type SettingsLayoutText = {
   collapsedResizeBadge: string;
   collapsedResizeBadgeHint: string;
   panelSizeHint: string;
+  sharePageSize: string;
+  sharePageSizeHint: string;
   pageSizes: string;
   pageSizesHint: string;
   pageSizesReset: string;
@@ -169,6 +171,8 @@ export const zhCN: SettingsLayoutText = {
   collapsedResizeBadge: "拖动时显示宽度",
   collapsedResizeBadgeHint: "拖收起的岛的边缘时，在下方显示「宽度 +N」和档位名。",
   panelSizeHint: "所有页面默认都用这个宽度和基础高度（AI Agent、剪贴板、待办、日历及部分官方插件页会在此高度上按内容默认更高）。首页也跟着变：组件固定两行，面板更宽时多显示几列，窄到放不下 6 列时组件整体缩小。在岛上改过尺寸的页面记着自己的尺寸，不跟这两项，见下面。",
+  sharePageSize: "所有页面跟随首页尺寸",
+  sharePageSizeHint: "拖动首页或任一普通页面的边缘，所有页面一起调整宽高。通知弹窗保持独立。关闭后，各页恢复原先保存的尺寸。",
   pageSizes: "各页面的尺寸",
   pageSizesHint: "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。",
   pageSizesReset: "全部恢复默认",
@@ -278,6 +282,8 @@ export const en: SettingsLayoutText = {
   collapsedResizeBadge: "Show width while dragging",
   collapsedResizeBadgeHint: "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges.",
   panelSizeHint: "Pages use this width and base height by default (AI Agent, Clipboard, To-do, Calendar and some official plugin pages open taller by default relative to this height). The Home page follows too: two rows of widgets, more columns when the panel is wider, and smaller widgets when it is too narrow for 6 columns. Pages resized on the island keep their own size instead, listed below.",
+  sharePageSize: "Use the Home size for all pages",
+  sharePageSizeHint: "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes.",
   pageSizes: "Page sizes",
   pageSizesHint: "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults.",
   pageSizesReset: "Reset all",

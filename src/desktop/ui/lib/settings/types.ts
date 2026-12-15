@@ -106,6 +106,7 @@ export type IslandSettings = CalendarSettingValues &
   accentColor: string;
   maxPanelHeight: number;
   panelWidth: number;
+  sharePageSize: boolean;
   pageSizes: Record<string, PanelPageSize>;
   collapsedWidthExtra: number;
   collapsedWidthMode: CollapsedWidthMode;

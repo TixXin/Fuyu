@@ -22,8 +22,11 @@ import {
   MIN_TOP_FILLET_RADIUS,
 } from "../../../lib/settings/settings";
 import { isMacOS } from "../../../lib/platform";
+import { FUYU_PAGE_ID } from "../../../lib/settings/customPanels";
+import { MIN_PAGE_PANEL_HEIGHT, withPageSize } from "../../../lib/settings/pageSizes";
 import { maxPanelHeightFor, maxPanelWidthFor } from "../../../lib/settings/panelRoom";
 import { maxCollapsedBarWidth, maxCollapsedWidthExtra } from "../../island/layout";
+import { panelSizeForSettings } from "../../island/pageSize";
 import type { CollapsedEdgeResize, CollapsedHeightPreset, CollapsedWidthMode, IslandCornerShape, IslandSettings } from "../../../lib/settings/types";
 import { useIslandNotchShown } from "../useIslandNotchShown";
 import { PageSizesRows } from "./PageSizesRows";
@@ -54,6 +57,14 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
   const change = changeWith(props);
   const notch = useIslandNotchShown();
   const maxFixed = Math.max(settings.collapsedFixedWidth, maxCollapsedBarWidth(settings.collapsedScale));
+  const panel = panelSizeForSettings(settings);
+  const resizePanel = (width: number, height: number) => {
+    if (settings.sharePageSize) {
+      change({ ...settings, pageSizes: withPageSize(settings.pageSizes, FUYU_PAGE_ID, { width, height }) }, true);
+    } else {
+      change({ ...settings, panelWidth: width, maxPanelHeight: height }, true);
+    }
+  };
 
   return (
       <>
@@ -173,32 +184,40 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
           resetLabel={text.resetToDefault}
           onChange={(expandedScale) => change({ ...settings, expandedScale }, true)}
         />
+        <SettingsToggleRow
+          title={text.sharePageSize}
+          hint={text.sharePageSizeHint}
+          checked={settings.sharePageSize}
+          onChange={(sharePageSize) => change({ ...settings, sharePageSize }, true)}
+        />
         <SettingsSliderRow
           title={text.panelWidth}
-          hint={text.panelSizeHint}
-          value={settings.panelWidth}
+          hint={settings.sharePageSize ? undefined : text.panelSizeHint}
+          value={panel.width}
           min={MIN_PANEL_WIDTH}
-          max={Math.max(settings.panelWidth, maxPanelWidthFor(settings.expandedScale))}
+          max={Math.max(panel.width, maxPanelWidthFor(settings.expandedScale))}
           step={1}
           format={pixels}
           defaultValue={DEFAULT_SETTINGS.panelWidth}
           resetLabel={text.resetToDefault}
-          onChange={(panelWidth) => change({ ...settings, panelWidth }, true)}
+          onChange={(width) => resizePanel(width, panel.height)}
         />
         <SettingsSliderRow
           title={text.maxPanelHeight}
-          value={settings.maxPanelHeight}
-          min={MIN_MAX_PANEL_HEIGHT}
-          max={Math.max(settings.maxPanelHeight, maxPanelHeightFor(settings.expandedScale))}
+          value={panel.height}
+          min={settings.sharePageSize ? MIN_PAGE_PANEL_HEIGHT : MIN_MAX_PANEL_HEIGHT}
+          max={Math.max(panel.height, maxPanelHeightFor(settings.expandedScale))}
           step={1}
           format={pixels}
           defaultValue={DEFAULT_SETTINGS.maxPanelHeight}
           resetLabel={text.resetToDefault}
-          onChange={(maxPanelHeight) => change({ ...settings, maxPanelHeight }, true)}
+          onChange={(height) => resizePanel(panel.width, height)}
         />
-        <SettingsAdvanced>
-          <PageSizesRows pageSizes={settings.pageSizes} onChange={(pageSizes) => change({ ...settings, pageSizes }, true)} />
-        </SettingsAdvanced>
+        {!settings.sharePageSize && (
+          <SettingsAdvanced>
+            <PageSizesRows pageSizes={settings.pageSizes} onChange={(pageSizes) => change({ ...settings, pageSizes }, true)} />
+          </SettingsAdvanced>
+        )}
       </SettingsGroup>
       <SettingsGroup title={text.dragTitle}>
         <SettingsToggleRow

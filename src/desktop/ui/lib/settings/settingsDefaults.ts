@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   noticePulse: true,
   maxPanelHeight: DEFAULT_MAX_PANEL_HEIGHT,
   panelWidth: DEFAULT_PANEL_WIDTH,
+  sharePageSize: false,
   pageSizes: {},
   collapsedWidthExtra: 0,
   collapsedWidthMode: "auto",
