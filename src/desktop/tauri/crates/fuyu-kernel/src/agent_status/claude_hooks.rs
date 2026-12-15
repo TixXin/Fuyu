@@ -111,10 +111,10 @@ pub fn claude_code_hook_entries(
     let compaction = || claude_code_running_hook_entry_with(running_script_path, &notification_arg);
 
     let session_script_path = status_script_path.with_file_name(AGENT_SESSION_SCRIPT_FILE_NAME);
-    let mut session_start = claude_code_session_hook_entry(&session_script_path, "start");
-    if let Some(hook) = session_start["hooks"][0].as_object_mut() {
-        hook.insert("async".to_string(), Value::Bool(true));
-    }
+    let session_start = async_command_hook_entry(
+        claude_code_powershell_command(&session_script_path, &[super::claude_code::PROVIDER, "start"]),
+        15,
+    );
 
     vec![
         ("SessionStart", session_start),
@@ -157,10 +157,10 @@ pub fn claude_code_installed_entries(
         }
         entries.push(("PreToolUse", question));
         for event_name in ACTIVITY_EVENTS {
-            let mut activity = claude_code_approval_hook_entry(&approval_script, Some(ACTIVITY_ARG), 10);
-            if let Some(hook) = activity["hooks"][0].as_object_mut() {
-                hook.insert("async".to_string(), Value::Bool(true));
-            }
+            let activity = async_command_hook_entry(
+                claude_code_powershell_command(&approval_script, &[super::claude_code::PROVIDER, ACTIVITY_ARG]),
+                10,
+            );
             entries.push((event_name, activity));
         }
     }
@@ -343,7 +343,7 @@ pub fn claude_code_running_hook_entry(script_path: &Path) -> Value {
 
 fn claude_code_running_hook_entry_with(script_path: &Path, rest: &[&str]) -> Value {
     let args: Vec<&str> = std::iter::once(super::claude_code::PROVIDER).chain(rest.iter().copied()).collect();
-    command_hook_entry(claude_code_running_command(script_path, &args), 5)
+    async_command_hook_entry(claude_code_running_command(script_path, &args), 5)
 }
 
 pub fn claude_code_status_hook_entry(script_path: &Path, phase: &str) -> Value {
@@ -370,6 +370,10 @@ pub fn has_fixed_port_hooks(hooks: &Value) -> bool {
 
 pub fn command_hook_entry(command: String, timeout: i64) -> Value {
     json!({ "hooks": [{ "type": "command", "command": command, "timeout": timeout }] })
+}
+
+fn async_command_hook_entry(command: String, timeout: i64) -> Value {
+    json!({ "hooks": [{ "type": "command", "command": command, "timeout": timeout, "async": true }] })
 }
 
 pub fn turn_hook_entries(
