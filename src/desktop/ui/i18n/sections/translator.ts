@@ -67,6 +67,26 @@ export type TranslatorText = {
   pressShortcut: string;
   shortcutHint: string;
   direction: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+  swapLanguages: string;
+  autoTarget: string;
+  languages: {
+    zh: string;
+    zht: string;
+    en: string;
+    ja: string;
+    ko: string;
+    fr: string;
+    de: string;
+    es: string;
+    ru: string;
+    pt: string;
+    it: string;
+    vi: string;
+    th: string;
+    ar: string;
+  };
   auto: string;
   zhEn: string;
   enZh: string;
@@ -197,6 +217,26 @@ export const zhCN: TranslatorText = {
   pressShortcut: "请按下组合键…",
   shortcutHint: "点击输入框，再按新的组合键",
   direction: "翻译方向",
+  sourceLanguage: "源语言",
+  targetLanguage: "目标语言",
+  swapLanguages: "互换语言",
+  autoTarget: "自动（中英）",
+  languages: {
+    zh: "中文",
+    zht: "繁体中文",
+    en: "英语",
+    ja: "日语",
+    ko: "韩语",
+    fr: "法语",
+    de: "德语",
+    es: "西班牙语",
+    ru: "俄语",
+    pt: "葡萄牙语",
+    it: "意大利语",
+    vi: "越南语",
+    th: "泰语",
+    ar: "阿拉伯语",
+  },
   auto: "自动识别",
   zhEn: "中文 → 英文",
   enZh: "英文 → 中文",
@@ -327,6 +367,26 @@ export const en: TranslatorText = {
   pressShortcut: "Press a key combination…",
   shortcutHint: "Click the field, then press a new key combination",
   direction: "Direction",
+  sourceLanguage: "Source language",
+  targetLanguage: "Target language",
+  swapLanguages: "Swap languages",
+  autoTarget: "Auto (ZH/EN)",
+  languages: {
+    zh: "Chinese",
+    zht: "Traditional Chinese",
+    en: "English",
+    ja: "Japanese",
+    ko: "Korean",
+    fr: "French",
+    de: "German",
+    es: "Spanish",
+    ru: "Russian",
+    pt: "Portuguese",
+    it: "Italian",
+    vi: "Vietnamese",
+    th: "Thai",
+    ar: "Arabic",
+  },
   auto: "Auto-detect",
   zhEn: "Chinese → English",
   enZh: "English → Chinese",

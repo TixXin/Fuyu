@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { BarUsagePage, BarUsageWidget } from "../../../features/plugin-kernel/barUsage";
-import { skipMissingBattery, useHasBattery } from "../../../features/system-widgets/batteryPresence";
+import { filterUnavailableWidgetSizes } from "../../../features/plugin-kernel/layoutPreviewRegistry";
+import { useLayoutAvailability } from "../../../features/plugin-kernel/useLayoutAvailability";
 import { FUYU_PAGE_ID, fuyuPanel, fuyuPanels, type CustomPanel } from "../../../lib/settings/customPanels";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { useCustomPanels } from "../../../lib/settings/useCustomPanels";
@@ -11,6 +12,7 @@ import { ExpandedPreview } from "./ExpandedPreview";
 import { PageIconPicker } from "./PageIconPicker";
 import { PageStrip } from "./PageStrip";
 import { PanelEditor } from "./PanelEditor";
+import "./pluginLayoutPreview";
 import { useIslandPageRows } from "./useIslandPageRows";
 import { useWidgetLibrary } from "./useWidgetLibrary";
 import "./LayoutChips.css";
@@ -30,10 +32,11 @@ export function ExpandedLayout({ settings, pluginPages, pluginWidgets, stage }: 
   const [widgetId, setWidgetId] = useState<string | null>(null);
   const [iconsOpen, setIconsOpen] = useState(false);
   const current = rows.find((row) => row.id === pageId) ?? rows.find((row) => !row.hidden && !row.off) ?? rows[0];
-  const sizesOf = skipMissingBattery((id: string) => {
+  useLayoutAvailability();
+  const sizesOf = filterUnavailableWidgetSizes((id: string) => {
     const widget = library.find(id);
     return widget?.available ? widget.sizes : null;
-  }, useHasBattery());
+  });
   const panel = current?.panel ? fuyuPanel(panels, library.widgets.length > 0 ? sizesOf : undefined) : undefined;
   const selected = (panel?.items.find((item) => item.widget === widgetId) ?? panel?.items[0])?.widget;
 

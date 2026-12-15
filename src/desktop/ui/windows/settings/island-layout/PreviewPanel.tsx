@@ -3,11 +3,13 @@ import { MoveDiagonal2, Puzzle } from "lucide-react";
 import { PanelTemplateButtons } from "../../../components/island-widget/PanelTemplateButtons";
 import { snapPx, useBoxDrag } from "../../../components/island-widget/useBoxDrag";
 import type { WidgetLibrary } from "../../../features/plugin-kernel/widgetLibrary";
-import { skipMissingBattery, useHasBattery } from "../../../features/system-widgets/batteryPresence";
+import { filterUnavailableWidgetSizes } from "../../../features/plugin-kernel/layoutPreviewRegistry";
+import { useLayoutAvailability } from "../../../features/plugin-kernel/useLayoutAvailability";
 import { useTranslation } from "../../../i18n";
 import { GRID_UNIT_PX, itemBoxPx, placeFreeItem, stretchFreeItem, type CustomPanel } from "../../../lib/settings/customPanels";
 import { applyPanelTemplate } from "../../../lib/settings/panelTemplates";
 import { stripGeometry, type StripRoom } from "../../island/custom-panels/stripGeometry";
+import "./pluginLayoutPreview";
 import "./PreviewPanel.css";
 
 const SKELETON_BARS = 5;
@@ -28,7 +30,8 @@ export function PreviewPanel({ panel: stored, room, zoom, library, selected, onW
   const text = t.settings.islandPages;
   const free = stored.mode === "free";
   const { scale, width, height, panel, pages, pageStepPx } = stripGeometry(stored, room, free);
-  const sizesOf = skipMissingBattery((id: string) => library.find(id)?.sizes ?? null, useHasBattery());
+  useLayoutAvailability();
+  const sizesOf = filterUnavailableWidgetSizes((id: string) => library.find(id)?.sizes ?? null);
   const [picked, setPicked] = useState<{ page: number; selected: string | undefined }>({ page: 0, selected });
   const selectedItem = panel.items.find((item) => item.widget === selected);
   const followed = selectedItem ? Math.floor(itemBoxPx(panel, selectedItem).left / pageStepPx) : 0;

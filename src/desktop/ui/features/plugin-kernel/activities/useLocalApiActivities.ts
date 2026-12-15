@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isPluginNoticeMuted, rememberNoticeSender } from "../../../lib/plugin-notice-mutes/storage.ts";
-import { getLocalApiActivities, listenLocalApiActivities, pressLocalApiActivity } from "../api";
+import { getLocalApiActivities, listenLocalApiActivities, pressLocalApiActivity } from "./api";
 import { normalizeActivities, pressKey, type LocalApiActivity } from "./activityModel.ts";
 
 export type LocalApiActivities = {

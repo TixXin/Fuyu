@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addBannerMessage, bannerClock, bannerKey } from "../../../src/desktop/ui/features/messages/banner/bannerMessages.ts";
+import { bannerLifecycleReducer, initialBannerLifecycle } from "../../../src/desktop/ui/features/messages/banner/bannerLifecycle.ts";
+import { bannerShellStyle, resolveBannerMotion } from "../../../src/desktop/ui/lib/theme/bannerMotion.ts";
+import { ISLAND_MOTIONS, islandMotionTiming } from "../../../src/desktop/ui/lib/theme/islandMotion.ts";
+import { MOTION_BASE_MS, MOTION_FAST_MS } from "../../../src/desktop/ui/lib/theme/motionTokens.ts";
 
 const message = (source, receivedAt, title = "小林") => ({ source, title, body: "下午一起开会吗？", receivedAt, durationMs: 5_000, actions: [] });
 
@@ -69,4 +73,82 @@ test("upgrading a taskbar-flash banner to a real toast via replacedId updates th
   assert.equal(withOther.more, 1);
   const upgradedAfterOther = addBannerMessage(withOther, toast);
   assert.equal(upgradedAfterOther.more, 1);
+});
+
+test("banner motion follows each IslandMotion preset and falls back to fade for none or reduced motion", () => {
+  for (const preset of ISLAND_MOTIONS) {
+    const plan = resolveBannerMotion(preset, false);
+    if (preset === "none") {
+      assert.equal(plan.mode, "fade");
+      assert.equal(plan.shell, null);
+      assert.equal(plan.bulgeMs, 0);
+      assert.equal(plan.enterMs, MOTION_BASE_MS);
+      assert.equal(plan.exitMs, MOTION_FAST_MS);
+      assert.equal(bannerShellStyle(plan, "bulge"), null);
+    } else {
+      const open = islandMotionTiming(preset, "open");
+      const close = islandMotionTiming(preset, "close");
+      assert.equal(plan.mode, "linked", preset);
+      assert.ok(plan.shell !== null, preset);
+      assert.equal(plan.shell.bulge.heightEase, open.heightEase, preset);
+      assert.equal(plan.shell.bulge.widthEase, open.widthEase, preset);
+      assert.equal(plan.shell.settle.heightEase, close.heightEase, preset);
+      assert.ok(plan.bulgeMs > 0 && plan.enterMs > plan.bulgeMs && plan.exitMs > 0, preset);
+      const bulge = bannerShellStyle(plan, "bulge");
+      assert.ok(bulge?.className.includes("stage--banner-bulge"), preset);
+      assert.equal(bulge?.vars["--island-banner-bulge-y"], "10px", preset);
+      assert.equal(bannerShellStyle(plan, "idle"), null, preset);
+    }
+    const reduced = resolveBannerMotion(preset, true, "bouncy", 0.5);
+    assert.equal(reduced.mode, "fade", `${preset} reduced`);
+    assert.equal(reduced.shell, null, `${preset} reduced shell`);
+    assert.equal(reduced.enterMs, MOTION_BASE_MS);
+    assert.equal(reduced.exitMs, MOTION_FAST_MS);
+  }
+  const fast = resolveBannerMotion("fast", false);
+  const unified = resolveBannerMotion("unified", false);
+  const slow = resolveBannerMotion("unified", false, "regular", 0.5);
+  const quick = resolveBannerMotion("unified", false, "regular", 2);
+  assert.ok(fast.enterMs < unified.enterMs && fast.exitMs < unified.exitMs);
+  assert.ok(slow.enterMs > unified.enterMs && quick.enterMs < unified.enterMs);
+});
+
+test("banner lifecycle keeps one enter animation on burst arrivals, interrupts closing on new arrival, and clears on disable", () => {
+  let state = initialBannerLifecycle();
+  state = bannerLifecycleReducer(state, { type: "receive", message: message("qq", 100), motionMode: "linked" });
+  assert.equal(state.phase, "entering");
+  assert.equal(state.shellPhase, "bulge");
+  assert.equal(state.instance, 1);
+
+  state = bannerLifecycleReducer(state, { type: "receive", message: message("qqMail", 200, "项目组"), motionMode: "linked" });
+  assert.equal(state.phase, "entering");
+  assert.equal(state.instance, 1);
+  assert.equal(state.banner?.more, 1);
+
+  state = bannerLifecycleReducer(state, { type: "enterDone", instance: 1 });
+  assert.equal(state.phase, "open");
+
+  state = bannerLifecycleReducer(state, { type: "close" });
+  assert.equal(state.phase, "closing");
+  assert.equal(state.shellPhase, "settle");
+  assert.equal(bannerLifecycleReducer(state, { type: "close" }), state);
+
+  state = bannerLifecycleReducer(state, { type: "receive", message: message("wechat", 300, "微信"), motionMode: "linked" });
+  assert.equal(state.phase, "entering");
+  assert.equal(state.shellPhase, "bulge");
+  assert.equal(state.instance, 2);
+  assert.equal(state.banner?.more, 0);
+
+  assert.equal(bannerLifecycleReducer(state, { type: "closeDone", instance: 1 }), state);
+  assert.equal(bannerLifecycleReducer(state, { type: "enterDone", instance: 1 }), state);
+
+  state = bannerLifecycleReducer(state, { type: "disable" });
+  assert.equal(state.banner, null);
+  assert.equal(state.phase, null);
+  assert.equal(state.shellPhase, "idle");
+  assert.equal(state.seenKey, bannerKey(message("wechat", 300, "微信")));
+
+  state = bannerLifecycleReducer(state, { type: "receive", message: message("qq", 400), motionMode: "fade" });
+  assert.equal(state.shellPhase, "idle");
+  assert.equal(state.phase, "entering");
 });

@@ -5,10 +5,14 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandCollapsedBar.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
-import { ActivityLine } from "../../../src/desktop/ui/features/local-api/activities/ActivityLine";
-import { ActivityNotice, ActivityNoticeActions } from "../../../src/desktop/ui/features/local-api/activities/ActivityNotice";
-import { lineActivity, noticeActivity } from "../../../src/desktop/ui/features/local-api/activities/activityModel";
-import { useLocalApiActivities } from "../../../src/desktop/ui/features/local-api/activities/useLocalApiActivities";
+import { ActivityLine } from "../../../src/desktop/ui/features/plugin-kernel/activities/ActivityLine";
+import { ActivityNotice, ActivityNoticeActions } from "../../../src/desktop/ui/features/plugin-kernel/activities/ActivityNotice";
+import { lineActivity, noticeActivity } from "../../../src/desktop/ui/features/plugin-kernel/activities/activityModel";
+import { useLocalApiActivities } from "../../../src/desktop/ui/features/plugin-kernel/activities/useLocalApiActivities";
+import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import "../../../src/desktop/ui/features/plugin-kernel/plugin/island";
+import "../../../src/desktop/ui/features/plugin-kernel/plugin/line";
+import "../../../src/desktop/ui/features/plugin-kernel/plugin/runners";
 import "../../../src/desktop/ui/features/screenshot/ScreenshotNotice.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -126,6 +130,14 @@ async function runChecks() {
 
     await send([]);
     check(!lineText() && !noticeText(), "When the list is empty nothing is shown");
+
+    const registry = windowSlots("island");
+    registry.setDisabledOwners(["local-api", "messages"]);
+    const hasLine = registry.items("island.line/v1").some((entry) => entry.id === "local-api.activity");
+    const hasNotice = registry.items("island.notice/v1").some((entry) => entry.id === "local-api.activity");
+    const hasRunner = registry.items("island.runner/v1").some((entry) => entry.id === "local-api.activities");
+    registry.setDisabledOwners([]);
+    check(hasLine && hasNotice && hasRunner, "Activities line, notice and runner stay registered in plugin-kernel when local-api and messages are turned off");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

@@ -82,7 +82,7 @@
 1. **挑**：`pnpm tasks next`，再 `pnpm tasks show <编号>` 读全文。
 2. **认领**：`pnpm task:claim <编号> --as <会话名> --scope <要改的目录/,文件>`。会话名用 ListAgents 里自己的名字，必须写。它先 `git fetch origin main`，本地或 `origin/main` 上已经有人认领就拒绝；否则写上会话名和机器名，**默认只改任务文件、不单独提交**，随第一个功能提交一起带上（加 `--commit` 保留只含任务文件的单独提交，见 [workflow/tasks-and-machines.md](/docs/architecture/workflow/tasks-and-machines.md)「任务认领」）。会话名和机器名都对上才算「你的」，另一台机器上同名的会话不算（#153）。任务带 `issue` 时，**认领后、动手前先在 issue 下回复**：谁接手、核实的结果、打算怎么改，附任务文档链接（用户 2026-11-14 定，命令会提醒）。
 3. **新任务先建 issue 且标题写 `[编号]`，再建任务**（见下文「自己新建的任务」）：先用 `pnpm tasks id <分组字母>` 挑号并马上 `gh issue create`（标题写 `[<编号>] <任务标题>`），拿到 issue 编号后再建任务。马上要做：`pnpm tasks add <编号> --title .. --issue <N> --claim --as <会话名> --scope ..`，默认只写任务文件不单独提交，随第一个功能提交一起带上（需要单独提交时加 `--commit`）。只是记下来以后做：`pnpm tasks add <编号> --title .. --issue <N>`，和别的改动一起提交。
-4. **做的过程中**：开发中途和 land 前跑 `pnpm tasks conflicts`，看和 main、和别人声明的范围有没有冲突。大家都会改的热点文件（`platforms.md`、`contracts.md`、`Cargo.toml`、`lib.rs`、`searchIndex.json` 等，列表见 [workflow/shared-workspace.md](/docs/architecture/workflow/shared-workspace.md)「没提交的文件」）改完就单独提交，不等整个任务做完。
+4. **做的过程中**：开发中途和 land 前跑 `pnpm tasks conflicts`，看和 main、和别人声明的范围有没有冲突。大家都会改的热点文件（`platforms.md`、`contracts/` 下的分册、`Cargo.toml`、`lib.rs`、`searchIndex.json` 等，列表见 [workflow/shared-workspace.md](/docs/architecture/workflow/shared-workspace.md)「没提交的文件」）改完就单独提交，不等整个任务做完。
 5. **停下来**：`pnpm tasks note <编号> "<进度和下一步>"`，写清哪些没提交的文件是自己的；默认只改任务文件、不单独提交，随下一次提交带上（需要单独提交交接时加 `--commit`）。不打算做完了：`pnpm tasks release <编号> --reason ".."`，放回待做并留交接。
 6. **做完**：`pnpm tasks done <编号> --commit "<功能提交的标题>"`（可以写多个，也可以写已有的提交号），和功能改动放在同一个提交里。本地 `main` 上有别的会话的提交，所以 `--commit` 必须写。父任务在最后一个子任务结束后 `done`。
 7. **不做**：`pnpm tasks drop <编号> --reason ".."`。

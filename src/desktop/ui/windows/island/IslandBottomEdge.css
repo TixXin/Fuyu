@@ -54,19 +54,15 @@
 
 :root[data-island-edge="bottom"] .message-banner {
   top: auto;
-  bottom: calc(38px * var(--island-scale, 1) + 8px);
-  animation-name: message-banner-up;
+  bottom: calc(var(--collapsed-island-height, 38px) * var(--island-scale, 1) + 8px);
+  --banner-pull-x: 0px;
+  --banner-pull-y: 22px;
+  --banner-pull-sx: 0.76;
+  --banner-pull-sy: 0.42;
+  --banner-origin: 50% 100%;
 }
 
-@keyframes message-banner-up {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 8px) scale(0.97);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-island-edge="bottom"] .message-banner {
-    animation: none;
-  }
+:root[data-island-edge="bottom"] .message-banner__bridge {
+  top: auto;
+  bottom: -10px;
 }

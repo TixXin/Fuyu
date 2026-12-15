@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n";
 import { copyMessageText } from "../../../lib/api";
-import type { MessageNotice } from "../../../lib/settings/types";
+import type { IslandBounce, IslandMotion, MessageNotice } from "../../../lib/settings/types";
+import { DEFAULT_ISLAND_MOTION_SPEED } from "../../../lib/settings/settingsLimits";
+import { bannerShellStyle, resolveBannerMotion } from "../../../lib/theme/bannerMotion";
+import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
 import { BANNER_MS, type BannerMessage } from "../banner/bannerMessages";
 import { useMessageBanner } from "../banner/useMessageBanner";
 import { isImSource } from "../im-sources/imSourcesState";
@@ -22,6 +25,9 @@ type BannerNotices = Pick<ReturnType<typeof useIslandNotices>, "preview" | "hasM
 
 type IslandBannerOptions = {
   messageNotice: MessageNotice;
+  islandMotion?: IslandMotion;
+  islandBounce?: IslandBounce;
+  islandMotionSpeed?: number;
   notices: BannerNotices;
   mode: string;
   isTucked: boolean;
@@ -30,19 +36,42 @@ type IslandBannerOptions = {
   host: IslandHost;
 };
 
-export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet, onOpenMessages, host }: IslandBannerOptions) {
+export function useIslandBanner({
+  messageNotice,
+  islandMotion = "unified",
+  islandBounce = "regular",
+  islandMotionSpeed = DEFAULT_ISLAND_MOTION_SPEED,
+  notices,
+  mode,
+  isTucked,
+  quiet,
+  onOpenMessages,
+  host,
+}: IslandBannerOptions) {
   const { preview, qqNotifications, wechatReminders, qqMail, pluginNotifications, imSources } = notices;
   const t = useTranslation().messages;
   const otpEnabled = useMessageOtpCopyEnabled();
+  const reducedMotion = useReducedMotion();
+  const motion = useMemo(
+    () => resolveBannerMotion(islandMotion, reducedMotion, islandBounce, islandMotionSpeed),
+    [islandMotion, reducedMotion, islandBounce, islandMotionSpeed],
+  );
   const usesBanner = messageNotice === "banner";
   const incoming = usesBanner && preview && !preview.mediaControls ? bannerMessage(preview, notices, otpEnabled, t.copyCode) : null;
   const [hovered, setHovered] = useState(false);
-  const { banner, close } = useMessageBanner(usesBanner && !quiet && mode === "collapsed" && !isTucked, incoming, hovered);
+  const { banner, phase, shellPhase, instance, close, finishEnter, finishClose } = useMessageBanner(
+    usesBanner && !quiet && mode === "collapsed" && !isTucked,
+    incoming,
+    hovered,
+    motion,
+  );
   const [bannerElement, bannerRef] = useState<HTMLDivElement | null>(null);
   const showing = banner !== null;
+  const interactive = banner !== null && phase !== "closing";
+  const shellStyle = useMemo(() => bannerShellStyle(motion, shellPhase), [motion, shellPhase]);
 
   useEffect(() => {
-    if (!showing) return;
+    if (!interactive) return;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     void host.listenBannerHover(setHovered)
@@ -56,11 +85,11 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
       unlisten?.();
       setHovered(false);
     };
-  }, [showing, host]);
+  }, [interactive, host]);
 
   useEffect(() => {
     const element = bannerElement;
-    if (!showing || !element) return;
+    if (!interactive || !element) return;
     const send = () => {
       const rect = element.getBoundingClientRect();
       void host.setBannerRect({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }).catch(() => undefined);
@@ -76,9 +105,10 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
       window.removeEventListener("resize", send);
       void host.setBannerRect(null).catch(() => undefined);
     };
-  }, [showing, bannerElement, host]);
+  }, [interactive, bannerElement, host]);
 
   const open = useCallback(() => {
+    if (phase === "closing") return;
     const message = banner?.message;
     close();
     if (!message) return;
@@ -99,9 +129,10 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
         if (opened === false) onOpenMessages(source);
       });
     }
-  }, [banner, close, imSources, onOpenMessages, pluginNotifications, qqMail, qqNotifications, wechatReminders]);
+  }, [banner, phase, close, imSources, onOpenMessages, pluginNotifications, qqMail, qqNotifications, wechatReminders]);
 
   const runAction = useCallback((action: string) => {
+    if (phase === "closing") return;
     const otp = parseOtpAction(action);
     if (otp) {
       const source = banner?.message.source;
@@ -117,10 +148,14 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
     close();
     pluginNotifications.dismiss();
     if (pluginId) runNoticeAction(pluginId, action);
-  }, [banner, close, imSources, pluginNotifications, qqMail, qqNotifications, wechatReminders]);
+  }, [banner, phase, close, imSources, pluginNotifications, qqMail, qqNotifications, wechatReminders]);
 
   return {
     banner,
+    phase,
+    motion,
+    instance,
+    shellStyle,
     bannerRef,
     barPreview: usesBanner || messageNotice === "panel" ? null : preview,
     hasLinePreview: usesBanner || messageNotice === "panel" ? false : notices.hasMessagePreview,
@@ -128,6 +163,8 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
     open,
     close,
     runAction,
+    finishEnter,
+    finishClose,
   };
 }
 

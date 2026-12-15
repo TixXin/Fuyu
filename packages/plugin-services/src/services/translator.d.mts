@@ -4,7 +4,7 @@ export type BuiltinTranslationEngine = "deepseek" | "volcengine" | "dashscope" |
 
 export type TranslationEngine = BuiltinTranslationEngine | (string & {});
 
-export type Direction = "auto" | "zh-en" | "en-zh";
+export type Direction = "auto" | "zh-en" | "en-zh" | (string & {});
 
 export type RewriteTask = "summarize" | "polish" | "grammar" | "translate" | "custom";
 

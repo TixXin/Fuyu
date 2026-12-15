@@ -1,9 +1,14 @@
 import { useEffect } from "react";
+import { useTranslation } from "../../../i18n";
 import { onIslandMirrorRequest, onPluginBarUsageRequest, reportPluginBarUsage, sendIslandMirrorFrame } from "../api";
+import { useLocalApiActivities } from "../activities/useLocalApiActivities";
 import { measureBarUsage } from "../barMeasure";
 import { captureBarMirror } from "../barMirrorCapture";
 import { holdBarMirrorWatch, isBarMirrorWatched, onBarMirrorWatch } from "../barMirrorWatch";
 import { defineSlot } from "../slots";
+import { useIslandContributions } from "../useIslandContributions";
+import { activityContributions } from "./activityContributions.ts";
+import { activitiesIsland } from "./activitiesState";
 import { ExternalCollapsedCenterRunner } from "./collapsedCenterRunner";
 import { IslandSurfaceRunner } from "./surfaceRunner";
 
@@ -87,7 +92,16 @@ function BarMirrorReporter() {
   return null;
 }
 
+function ActivitiesRunner() {
+  const t = useTranslation();
+  const state = useLocalApiActivities();
+  activitiesIsland.useProvide(state);
+  useIslandContributions("plugin-kernel", "local-api.activities", activityContributions(state.activities, t));
+  return null;
+}
+
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.bar-usage", component: BarUsageReporter });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.bar-mirror", component: BarMirrorReporter });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.surface", component: IslandSurfaceRunner });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.collapsed-center", component: ExternalCollapsedCenterRunner });
+defineSlot("island.runner/v1").add({ id: "local-api.activities", component: ActivitiesRunner });

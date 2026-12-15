@@ -10,8 +10,9 @@ import {
   normalizeDisabledProviders,
   type CustomAiProfile,
 } from "./profiles.ts";
+import { normalizeDirection, type Direction } from "./languages.ts";
 
-export type Direction = "auto" | "zh-en" | "en-zh";
+export type { Direction };
 export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high";
 export type ReasoningEffortParam = Exclude<ReasoningEffort, "default">;
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ["default", "none", "low", "medium", "high"];
@@ -213,7 +214,7 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     rawActiveId && customProfiles.some((item) => item.id === rawActiveId && item.enabled) ? rawActiveId : null;
   return {
     shortcut: normalizeShortcut(value.shortcut, DEFAULT_SETTINGS.shortcut, LEGACY_DEFAULT_SHORTCUTS),
-    direction: value.direction === "zh-en" || value.direction === "en-zh" ? value.direction : "auto",
+    direction: normalizeDirection(value.direction),
     provider,
     customBaseUrl: typeof value.customBaseUrl === "string" ? value.customBaseUrl : "",
     models,

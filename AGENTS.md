@@ -71,10 +71,10 @@
 
 - `localStorage` key（`fuyu-*`，清单见 [docs/architecture/contracts.md](docs/architecture/contracts.md)）及数据格式
 - Tauri 命令名、参数名与事件名
-- 窗口 label 与 `?window=` 值（清单见 `contracts.md`，搜「窗口 label：」）
+- 窗口 label 与 `?window=` 值（清单见 `docs/architecture/contracts/app-system.md`，搜「窗口 label：」）
 - 应用标识 `com.tixxin.fuyu`、开机自启注册表值 `Fuyu`、凭据管理器条目、数据目录文件名（如 `agent-status.json`）
 - 更新端点与 `latest.json` 格式
-- 旧名（FocuSD / fly-island）兼容代码（清单与删除时间见 `contracts.md`「改名兼容（D17）」，到期前不删；新代码和文档只用新名）
+- 旧名（FocuSD / fly-island）兼容代码（清单与删除时间见 `docs/architecture/contracts/renames.md`，到期前不删；新代码和文档只用新名）
 
 ## 重构约定
 
@@ -121,7 +121,7 @@ docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ## 文档
 
 - 中文文档用 UTF-8；根 `README.md` 为简体中文，外语版在 `docs/readme/README.<语言>.md`（改 README 先改中英，相对路径按 `docs/readme/` 写）。
-- 文档按 [docs/README.md](docs/README.md) 归位：设计放 `docs/design/`，功能放 `docs/features/`，架构放 `overview.md` / `data-storage.md` / `contracts.md`；功能平台状态变更须在**同一提交**更新 [docs/architecture/platforms.md](docs/architecture/platforms.md)。
+- 文档按 [docs/README.md](docs/README.md) 归位：设计放 `docs/design/`，功能放 `docs/features/`，架构放 `overview.md` / `data-storage.md` / `contracts/`（索引 `contracts.md`）；功能平台状态变更须在**同一提交**更新 [docs/architecture/platforms.md](docs/architecture/platforms.md)。
 - **调研与交付物进 `docs/`**：联网调研、竞品对比写 `docs/research/<领域>/<主题>.md`（领域和规则见 `docs/research/README.md`）；排查、方案、预览页按 `docs/README.md` 用英文小写短横线放进对应目录，同主题更新原文件。本仓库不用 `ai-guide/`。
 - **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show`，看整体进度用 `pnpm progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
 - **会话间消息**（ListAgents / SendMessage）：仅用于告知与协商接口，长命令放后台以便及时读消息，等其他会话用 `notify_when_idle`。

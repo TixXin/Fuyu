@@ -145,12 +145,21 @@ html.island-resizing .island {
 }
 
 .island--collapsed {
-  --island-shell-width: min(var(--island-work-width, 99999px), calc(var(--collapsed-island-width) * var(--island-scale, 1)));
-  --island-shell-height: min(var(--island-work-height, 99999px), calc(var(--collapsed-island-height, 38px) * var(--island-scale, 1)));
+  --island-shell-width: min(var(--island-work-width, 99999px), calc((var(--collapsed-island-width) + var(--island-banner-bulge-x, 0px)) * var(--island-scale, 1)));
+  --island-shell-height: min(var(--island-work-height, 99999px), calc((var(--collapsed-island-height, 38px) + var(--island-banner-bulge-y, 0px)) * var(--island-scale, 1)));
   --island-shell-top-corner: 0px;
   --island-shell-bottom-corner: var(--island-shell-radius-collapsed);
   cursor: default;
   box-shadow: 0 calc(8px * var(--island-hover-lift, 0)) calc(22px * var(--island-hover-lift, 0)) color-mix(in srgb, var(--island-hover-shadow, rgba(0, 0, 0, 0.32)) calc(var(--island-hover-lift, 0) * 100%), transparent);
+}
+
+.stage--banner-motion .island--collapsed:not(.island--tucked):not(.island--preview) {
+  --island-motion-width: var(--island-banner-shell-width, var(--motion-base));
+  --island-motion-width-ease: var(--island-banner-shell-width-ease, var(--motion-ease-out));
+  --island-motion-width-delay: 0ms;
+  --island-motion-height: var(--island-banner-shell-height, var(--motion-base));
+  --island-motion-height-ease: var(--island-banner-shell-height-ease, var(--motion-ease-out));
+  --island-motion-height-delay: 0ms;
 }
 
 .island--collapsed:has(:focus-visible) {
@@ -364,6 +373,11 @@ html.island-resizing .island {
     transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
   }
 
+  .stage--banner-motion .island--collapsed {
+    --island-banner-bulge-x: 0px;
+    --island-banner-bulge-y: 0px;
+  }
+
   .island--collapsed.island--tuck-edge {
     animation: none;
   }
@@ -372,6 +386,11 @@ html.island-resizing .island {
 html[data-power-motion="reduce"] .island {
   --island-opacity-duration: var(--motion-base);
   transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
+}
+
+html[data-power-motion="reduce"] .stage--banner-motion .island--collapsed {
+  --island-banner-bulge-x: 0px;
+  --island-banner-bulge-y: 0px;
 }
 
 html[data-power-motion="reduce"] .island--collapsed.island--tuck-edge {
