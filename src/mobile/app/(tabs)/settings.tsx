@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
+import { useQuickReplies } from "../../src/core/quickRepliesStore.ts";
 import { useConnection } from "../../src/core/useConnection.ts";
 import { useLangChoice } from "../../src/i18n/language.ts";
 import { useLang, useText } from "../../src/i18n/useText.ts";
@@ -40,6 +41,7 @@ export default function SettingsScreen() {
   const lang = useLang();
   const langChoice = useLangChoice();
   const look = useJellyLook();
+  const quickReplies = useQuickReplies(lang);
   const snap = useConnection();
   const [licensesOpen, setLicensesOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
@@ -161,6 +163,14 @@ export default function SettingsScreen() {
             title={t("settingsLanguage")}
             value={langValue}
             onPress={() => setLangOpen(true)}
+          />
+          <SettingsDivider />
+          <SettingsRow
+            icon="chat"
+            title={t("quickReplyTitle")}
+            subtitle={t("quickReplySubtitle")}
+            value={t("quickReplyCount", { count: quickReplies.items.length })}
+            onPress={() => router.push("/quick-replies")}
           />
         </SettingsGroup>
 

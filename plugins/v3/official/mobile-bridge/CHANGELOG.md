@@ -1,5 +1,23 @@
 # 更新记录 · Changelog
 
+## 0.28.0
+
+- 支持手机端查看 AI 用量与额度，并推送额度快用完 / 已用完事件：新增可选只读方法 `agents.usage`（转发电脑端 `agents/v1.usage()`，规范化 5 小时 / 每周 / 模型已用比例与刷新时间，过滤过期窗口与无数据代理空壳），新增可选事件 `agents.usageChanged` 与 `agents.quotaAlert`（达到 80% 发 `low`、100% 发 `exhausted`，按重置周期去重，供后续 E113.19.23 推送分类接入）。老版浮屿缺少该方法时自动返回空清单，老版手机 App 忽略新方法与事件，双方照常工作。
+
+- View AI quota and usage on the phone with low/exhausted events: added optional read-only `agents.usage` (forwarding desktop `agents/v1.usage()` with normalized 5-hour / weekly / model percentages and reset times while dropping expired windows and agents without data) plus optional `agents.usageChanged` and `agents.quotaAlert` events (`low` at 80%, `exhausted` at 100%, deduplicated per reset window for upcoming push-category alerts). Older Fuyu builds return an empty list and older phone apps ignore the new method and events.
+
+## 0.27.0
+
+- 支持手机端输入框斜杠命令清单：新增可选方法 `control.slashCommands({ provider, sessionId })`，按会话调用电脑端 `agents.control/v1.slashCommands` 返回该代理可用的命令名与一句说明（目前支持 Claude Code 的内置常用命令及项目与用户 `.claude/commands` 下自定义命令的名称与首行说明，跳过符号链接且不读正文；其他代理返回空清单）。老版浮屿不支持该方法时自动回退为空清单，老版手机 App 忽略新方法，双方照常工作。
+
+- Slash command list for the mobile composer: added optional `control.slashCommands({ provider, sessionId })` forwarding to desktop `agents.control/v1.slashCommands` (currently returns Claude Code built-in commands plus project and user `.claude/commands` names and first-line descriptions without reading file bodies or following symlinks; other agents return an empty list). Older Fuyu builds gracefully return an empty list and older phone apps ignore the new method.
+
+## 0.26.0
+
+- 支持在手机会话输入栏发送图片、截图和文件给电脑端代理：新增分块上传方法 `control.uploadStart` / `control.uploadChunk` / `control.uploadDone` / `control.uploadCancel`（并在 `desktop.about.features` 声明 `control.attachments`），文件按会话哈希分目录落盘到插件数据目录的 `session-attachments/`，由电脑端重新生成安全文件名、限制单文件（直连 20 MiB / 中继 5 MiB）与单会话 50 MiB / 全局 200 MiB 配额、每 15 分钟清理超过 24 小时的过期文件；`control.sendPrompt` 新增可选 `attachments` 引用，核对设备与会话归属后将电脑端绝对路径按行附加到 prompt 末尾。老版手机 App 与老版浮屿照常工作。
+
+- Send images, screenshots, and files to agents from the phone session composer: added chunked upload methods `control.uploadStart`, `control.uploadChunk`, `control.uploadDone`, and `control.uploadCancel` (advertised via `control.attachments` in `desktop.about.features`), storing files under per-session hashed subdirectories in the plugin's `session-attachments/` data folder with computer-generated safe filenames, per-file limits (20 MiB direct / 5 MiB relay), 50 MiB per-session / 200 MiB total quotas, and 24-hour TTL cleanup every 15 minutes; `control.sendPrompt` accepts optional `attachments` references, verifies device and session ownership, and appends absolute desktop paths line by line. Older phone apps and older Fuyu builds continue to work as before.
+
 ## 0.25.1
 
 - AI 提问的锁屏推送正文现在直接显示第一道问题本身（优先读取归一后的 `questions` 第一题，也兼容老版浮屿从 `toolInput.questions` 读取，并照常对密钥类内容脱敏），没有问题文本时提示「点开回答」，不再只显示 `AskUserQuestion`。老版手机 App 和老版浮屿照常工作。

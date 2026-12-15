@@ -27,6 +27,9 @@ test("limits follow the file type and exempt dictionaries and extracted Rust tes
   assert.equal(lineLimitFor("src/desktop/ui/i18n/types.ts"), null);
   assert.equal(lineLimitFor("src/desktop/ui/i18n/sections/settings/plugins.ts"), null);
   assert.equal(lineLimitFor("src/desktop/tauri/src/mail/tests.rs"), null);
+  assert.equal(lineLimitFor("src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/question_tests.rs"), null);
+  assert.equal(lineLimitFor("src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/plugin_windows/hit_test.rs"), 800);
+  assert.equal(lineLimitFor("src/desktop/tauri/crates/fuyu-kernel/src/sync/test_devices.rs"), 800);
   assert.equal(lineLimitFor("src/desktop/ui/i18n/index.ts"), 400);
   assert.equal(lineLimitFor("docs/features/i18n.md"), null);
 });

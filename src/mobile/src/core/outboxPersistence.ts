@@ -112,7 +112,11 @@ export function createOutboxStore(backend: OutboxStorageBackend) {
     },
 
     write(entries: OutboxEntry[]): Promise<void> {
-      const snapshot = entries.map((entry) => ({ ...entry, params: { ...entry.params } }));
+      const snapshot = entries.map((entry) => ({
+        ...entry,
+        params: { ...entry.params },
+        ...(entry.attachments ? { attachments: entry.attachments.map((att) => ({ ...att })) } : {}),
+      }));
       return serialize(async () => {
         try {
           await writeEntriesNow(snapshot);

@@ -9,7 +9,7 @@ export const clipActionsEn: Record<keyof typeof clipActionsZh, string> = {
   clipSendingImage: "Sending image {percent}%",
   clipSentImage: "Image copied to computer's clipboard",
   clipImageTooLarge: "This photo is over the current network limit ({max}). Pick a smaller photo, or join the same Wi-Fi as your computer and try again.",
-  clipImageTooWide: "This photo is over 4096 pixels on one side. Pick a smaller photo or crop it first.",
+  clipImageTooWide: "This photo's resolution is too high to send. Pick a smaller photo or crop it first.",
   clipImageUnsupportedFormat: "This photo format can't be sent yet. Please pick a standard photo and try again.",
   clipImageEmpty: "Couldn't read that photo. Please pick another one.",
   clipImageInvalid: "The computer couldn't read that photo. Please try a different image.",

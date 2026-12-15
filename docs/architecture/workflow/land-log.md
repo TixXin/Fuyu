@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2123 | 16 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 1 小时 30 分 | 手机终端/Antigravity 回复和剪贴板写接口合入（总管审过给上限 `41c312a78`） | `rust-macos` 排不上机器多次，一次挂 `dsh::reuses_unchanged_directory_and_re_parses_when_length_changes_at_same_mtime`（三次重试都挂，重跑过）；`verify` 首轮挂 `tier-moves`、`devlog` | `dsh` 这条 macOS 时间戳测试已三批出现，该派人修 |
 | 2026-12-15 | Mac | #2119 | 18 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 1 小时 50 分 | 手机回复适配器与会话全文授权合入（总管审过给上限 `4477fd244`） | `rust-macos` 连续排不上 GitHub Mac 机器 4 次以上；`settings/i18n`、`agent-sessions` 回归页超时，`tier-moves`、`devlog`、`dev-source-map` 偶发，重跑过 | Mac 机器紧缺时这一项最耗时间 |
 | 2026-12-15 | Mac | — | 16 | 约 1 小时 6 分 | 23 分 | 1 | mq:verify 840cfd3a7 没过：verify、regression、ci；这一批到 840cfd3a7，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T19-58-01-268Z-840cfd3a7.log | autoland |
 | 2026-12-15 | Mac | #2114 | 7 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 2 小时 | 安全修复和手机回复 Claude 桌面版合入 | `settings/i18n` 回归页并发时超时（本机 3 次、CI 1 次，单跑过）；`rust-macos` 一次排不上机器、一次 `dsh::reuses_unchanged_directory_and_re_parses_when_length_changes_at_same_mtime` 偶发挂；`mq:verify --only ci` 每次新开一轮 CI，白等两轮 | 修 `settings/i18n` 和 `dsh` 这两条抖动；手动 `gh run rerun` 之后不要再用 `--only ci` 刷记录以外的方式重复开 CI |

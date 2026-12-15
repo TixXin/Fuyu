@@ -11,6 +11,7 @@ import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
 import { PAGES } from "./run-regression.mjs";
 import { selectByCoverage } from "./coverageSelect.mjs";
+import { SCAN_TESTS, scanTestsFor } from "./scan-tests.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SPECIFIER = /\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|@import\s+["']([^"']+)["']/g;
@@ -175,9 +176,10 @@ export function rustIntegrationTests(changed, filters, root, read = (file) => re
   return [...picked].sort();
 }
 
-export function select({ changed, pages, unitTests, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, readers = [], workspace = workspacePackages(root, read, exists) }) {
+export function select({ changed, pages, unitTests, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, readers = [], workspace = workspacePackages(root, read, exists), scanTests = SCAN_TESTS }) {
   const cache = new Map();
   const touched = new Set(changed);
+  const scanHit = new Set(scanTestsFor(changed, scanTests));
   const hits = (deps) => [...deps].some((file) => touched.has(file));
   const selectedPages = pages.filter((page) => {
     const entry = pageEntry(page, root, read);
@@ -188,7 +190,8 @@ export function select({ changed, pages, unitTests, root, read = (file) => readF
     return builtinsOffReached(page, changed.filter((file) => deps.has(file) || featureOfFile(file)));
   });
   const selectedTests = unitTests.filter((test) => {
-    if (touched.has(rel(root, test))) return true;
+    const testRel = rel(root, test);
+    if (touched.has(testRel) || scanHit.has(testRel)) return true;
     if (hits(closure(test, root, read, exists, cache, workspace))) return true;
     let text = "";
     try {

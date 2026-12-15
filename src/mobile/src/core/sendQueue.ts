@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { connection } from "./connection.ts";
 import { DEMO_DESKTOP_ID, type RpcEndpoint } from "./demo/index.ts";
+import { dropDesktopAttachmentSupport } from "./desktopAttachmentCaps.ts";
 import { LockStateTracker } from "./lockQueue.ts";
-import { Outbox, type OutboxEntry, type SendAnswer } from "./outbox.ts";
+import { Outbox, type OutboxEntry, type OutboxParams, type SendAnswer } from "./outbox.ts";
+import { cleanupOutboxAttachments, pruneOrphanOutboxAttachments, sourceFromOutboxAttachment } from "./outboxAttachmentFiles.ts";
 import { readOutbox, writeOutbox } from "./outboxStore.ts";
+import { uploadSessionAttachment } from "./sessionAttachments.ts";
 import { isScreenLockedCaps, isUnlockSensitiveCaps, type ReplyCapabilities } from "../ui/session/replyState.ts";
 
 function newId(): string {
@@ -15,15 +18,59 @@ const busySessions = new Set<string>();
 const lockState = new LockStateTracker();
 const busyKey = (desktopId: string, provider: string, sessionId: string) => `${desktopId}\u0000${provider}\u0000${sessionId}`;
 
+async function deliverEntry(
+  client: RpcEndpoint,
+  params: OutboxParams,
+  entry: OutboxEntry,
+  isDemo: boolean,
+): Promise<SendAnswer> {
+  const attachments = entry.attachments;
+  if (!attachments?.length) {
+    return client.request<SendAnswer>("control.sendPrompt", params);
+  }
+  const call = (method: string, reqParams?: Record<string, unknown>) => client.request(method, reqParams);
+  const refs: { id: string; name: string }[] = [];
+  for (const att of attachments) {
+    if (att.uploadedId) {
+      refs.push({ id: att.uploadedId, name: att.name });
+      continue;
+    }
+    const source = sourceFromOutboxAttachment(att, isDemo);
+    const uploaded = await uploadSessionAttachment(
+      call,
+      { provider: entry.provider, sessionId: entry.sessionId },
+      source,
+      { mime: att.mime, kind: att.kind },
+    );
+    att.uploadedId = uploaded.id;
+    refs.push({ id: uploaded.id, name: uploaded.name });
+  }
+  try {
+    const answer = await client.request<SendAnswer>("control.sendPrompt", { ...params, attachments: refs });
+    if (answer?.errorCode === "ATTACHMENT_EXPIRED" || answer?.errorCode === "ATTACHMENT_NOT_FOUND") {
+      for (const att of attachments) delete att.uploadedId;
+    }
+    return answer;
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "ATTACHMENT_EXPIRED" || code === "ATTACHMENT_NOT_FOUND") {
+      for (const att of attachments) delete att.uploadedId;
+    }
+    throw error;
+  }
+}
+
 export const sendQueue = new Outbox({
   sender: (desktopId) => {
     const client = connection.rpcFor(desktopId);
-    return client ? (params) => client.request<SendAnswer>("control.sendPrompt", params) : null;
+    const isDemo = desktopId === DEMO_DESKTOP_ID || connection.snapshot().demo;
+    return client ? (params, entry) => deliverEntry(client, params, entry, isDemo) : null;
   },
   save: (entries) => {
     if (connection.snapshot().demo) return;
     return writeOutbox(entries.filter((entry) => entry.desktopId !== DEMO_DESKTOP_ID));
   },
+  cleanup: (entries) => cleanupOutboxAttachments(entries),
   newId,
   busy: (desktopId, provider, sessionId) => busySessions.has(busyKey(desktopId, provider, sessionId)),
   locked: (desktopId, provider, sessionId) => lockState.isLocked(desktopId, provider, sessionId),
@@ -111,7 +158,12 @@ let started = false;
 export function startSendQueue(): void {
   if (started) return;
   started = true;
-  void readOutbox().then((saved) => sendQueue.restore(saved));
+  void readOutbox()
+    .then((saved) => {
+      sendQueue.restore(saved);
+      pruneOrphanOutboxAttachments(sendQueue.entries());
+    })
+    .catch(() => undefined);
   syncLockListeners();
   connection.subscribe(() => {
     syncLockListeners();
@@ -121,6 +173,7 @@ export function startSendQueue(): void {
     lockSubs.get(id)?.off();
     lockSubs.delete(id);
     lockState.dropDesktop(id);
+    dropDesktopAttachmentSupport(id);
     sendQueue.dropDesktop(id);
   });
 }

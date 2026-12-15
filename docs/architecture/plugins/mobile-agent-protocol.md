@@ -119,6 +119,14 @@ interface TranscriptStreamEvent {
 - **推送**：只给订阅了这个 `(provider, sessionId)` 的手机推（订阅表在 `transcript/watch.rs`，订阅集合一变就换一个版本号，流发现版本变了就用 `mode: "replace"` 重发整段，晚订阅或重连的手机能追上）；每 100 ms 最多一次，遇到块结束、消息结束、`result` 立刻补发；累计原文脱敏后再发（完整的行脱敏一次后不再重算，只重算最后一行），前文被打码时发 `replace`；每包正文不超过 4 KB，按字符边界切；流缓冲每个字段最多 512 KB。
 - **接线**：Rust 事件 `agents.transcript.stream` → 桌面宿主 `agents.transcript/v1` 的 `stream` 事件 → 手机桥按 `fanout.devicesFor` 过滤后发 `transcript.stream`。类型见 `packages/plugin-services/src/services/agentsTranscript.d.mts`。
 
+### 电脑端活跃订阅尾部增量推送（E113.19.21）
+
+- **覆盖范围**：除 `claude-cli` 管道逐 token 增量外，对有订阅的活跃 JSONL 会话（Codex、Antigravity、Cursor、Claude 桌面版 / 终端 Claude Code、WorkBuddy）启用基于字节偏移的尾部增量读取（`transcript/watch.rs`），不新增对外事件名，继续沿用 `agents.transcript.stream` 与 `agents.transcript.appended`。
+- **共用解析与流式封装**：全量分页解析与增量逐行解析共用 `line_parser::LineParser` 与 `parsers.rs` 的单条记录解析（延续 `seq`、工具耗时与 Codex `ResultDetail` 配对，并识别轮次结束）；助手思考与回复正文经 `stream::StreamRelay` 复用同一套脱敏、4 KB UTF-8 切片与订阅同步逻辑推送 `agents.transcript.stream`，工具开始（`ToolUse`）与工具结束（`ToolResult`）及正式消息经 `agents.transcript.appended` 实时推送。当 `claude-cli` 管道正在对该会话推流时，文件尾读自动避让 `stream`，仅保留快速 `appended`。
+- **大文件与空闲资源控制**：已定位路径按会话缓存，大文件（> 1 MB）只 `seek` 到上次完整行偏移读取新增字节，半截未写完的 JSON 行不推进偏移、等下一轮落盘补齐；活跃写入期以 50 ms 检查元数据与新增字节，连续 5 秒无写入自动回落到 500 ms 慢轮询；所有订阅取消或连接断开后立即退出监控线程并清空尾读状态，零常驻线程与定时器。
+- **不适用代理**：DeepSeek Harness（`dsh`）读取的是整份覆写的 JSON 检查点文件，非行追加格式，继续沿用原有 `paging::read_page` 轮询回退。
+- **兼容性**：老版手机忽略 `transcript.stream`，直接受益于低延迟 `transcript.appended`；老版电脑继续按原 500 ms 轮询工作，新手机无需变更即可兼容。
+
 ## 发消息：`control.sendPrompt` 和离线排队
 
 参数 `{ provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
@@ -155,6 +163,44 @@ interface TranscriptStreamEvent {
 
 - 手机桥可选注入 `system-context/v1`，订阅 `lock` 事件并向手机推送可选事件 `desktop.lock`（`{ locked: boolean }`）。老版手机忽略未知事件；连着没有 `system-context/v1` 的老版浮屿时手机桥不报错，手机在重连或 `control.capabilities` 变为解锁时同样触发补发。
 - 锁屏期间发出的消息沿用现有 `Outbox` 与加密待发队列存储（`Paths.cache/fuyu-outbox-v1/fuyu-outbox.enc`），不写明文；由每条消息固定的 `clientId` 配合手机桥 `sendOnce` 保证每条最多执行一次。电脑解锁后按进队顺序逐条发送，失败项留在队列中显示具体错误，可重试或删除；App 被杀掉重开后队列仍在（按现有 Outbox 恢复约定变为待确认，防止隔很久自动发出过期指令）。
+
+## 会话里发图片、截图和文件（E113.19.19）
+
+手机会话输入栏在当前会话可回复且电脑端支持附件能力时，左侧显示「＋」入口（相册、拍照、文件）。选好后在输入栏上方展示横向缩略图条，可预览、可删；支持纯附件（无文字）发送；断网或电脑锁屏时附件副本（暂存在不进系统备份的 `Paths.cache/fuyu-outbox-v1/files/`）与文字一起进入加密待发队列，重连或解锁后先上传附件再发 prompt，发完或取消即删本地副本。
+
+### 能力判断与兼容
+
+- `desktop.about` 在新版手机桥的 `methods` 中暴露 `control.uploadStart`、`control.uploadChunk`、`control.uploadDone`、`control.uploadCancel`，并在 `features` 中附带 `"control.attachments"`。
+- 老版电脑缺少这 4 个方法时，手机输入栏隐藏「＋」入口；老版手机不调用上传方法也不在 `control.sendPrompt` 中传 `attachments`，双方完全兼容。
+- 手机会按电脑记住最近一次在线时拿到的附件支持状态，避免连着新版电脑时刚断网就隐藏离线发附件入口；连着老版电脑或未确认支持时始终隐藏。
+
+### 分块上传方法与安全边界
+
+沿用手机远控现有的端到端加密通道（与 `builtin:file-shelf` 相同的 64 KiB 分块和节流规则，无需打开文件中转站权限，权限与 `control.sendPrompt` 一致）：
+
+| 方法 | 参数 | 返回 / 规则 |
+|---|---|---|
+| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；校验 `provider` / `sessionId` 合法字符、单文件上限、每设备并发上限（3）与磁盘配额 |
+| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
+| `control.uploadDone` | `{ upload }` | 原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
+| `control.uploadCancel` | `{ upload }` | 核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
+
+### 电脑端临时目录、命名、配额与清理
+
+- **位置**：插件数据目录下的 `session-attachments/`（`<家目录>/plugins-v3/data/@fuyu/mobile-bridge/session-attachments/`），按会话分目录：`s-<SHA-256("session-attachments|" + provider + "\0" + sessionId) 前 32 位十六进制>/`。
+- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅保留 `/^\.[a-z0-9]{1,10}$/i` 小写扩展名或已知 MIME 扩展名），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
+- **大小与数量上限**：
+  - 单文件上限：局域网 / Tailscale 直连 **20 MiB**，中继 **5 MiB**（超限回 `TOO_LARGE`）；
+  - 单条消息最多 **5 个**附件（超限回 `BAD_PARAMS`）；
+  - 单会话临时目录上限 **50 MiB**，全电脑所有会话临时附件总上限 **200 MiB**（超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
+- **清理周期**：附件保留 **24 小时**，手机桥每 **15 分钟**自动清理过期文件与空会话目录；未完成的分块上传超过 **60 秒**无活跃自动中止删 `.part-*`，启动与停机时一并清理残留 `.part-*`。
+
+### `control.sendPrompt` 附件引用与代理通道
+
+- `control.sendPrompt` 新增可选字段 `attachments?: { id: string; name?: string }[]`（最多 5 项）。带有非空 `attachments` 时允许 `text` 为空字符串；不带 `attachments` 时 `text` 仍须非空。
+- 手机只能传服务端签发的不透明 `id`（绝不接受手机传入的电脑端路径）。手机桥核对每个 `id` 均属于当前 `deviceId` 且与目标 `(provider, sessionId)` 一致、且对应文件仍在受管目录内（否则回 `ATTACHMENT_NOT_FOUND` 或 `ATTACHMENT_EXPIRED`）。
+- **各代理通道实测结论**：当前电脑端 `agents.control/v1` 的全部 L1（`tmux`、`wezterm`、`vscode`、`claude-cli`、`codex-cli`、`agy-cli`）与 L2（`claude-desktop`、`antigravity-desktop`、`terminal`）通道均只接受纯文本 `text`，不直接接收结构化图片参数。因此手机桥在核对归属后，将电脑端绝对路径按一行一个附加到 prompt 末尾（有文字时以空行分隔，无文字时仅路径行），由各代理按路径读取图片或文件内容；拼接后总字节数仍受 32 KiB 限制。
+- **图片压缩与 HEIC**：手机端相册/拍照经 `expo-image-picker` 的 `Compatible` 模式自动将 HEIC 转为 JPEG 并以 `quality: 0.8` 压缩去 EXIF；手机端当前未安装 `expo-image-manipulator` 原生模块，像素级缩放到长边 ≤ 2048 的钩子已预留（`preparePickedAttachment`），待后续重编原生包安装缩图模块后接入。
 
 ## 谁能发指令、停下一轮（E113.19.16）
 
@@ -344,6 +390,62 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
   - 回答与「允许」同级：须插件已获 `"allow-and-deny"` 或 `"allow-session-and-deny"` 授权，`"deny-only"` 与未授权返回 `not-permitted` / `permission-denied` 并记审计；受同一套 10 秒 5 次限速约束；岛关闭时已报到且获授权的插件同样接住提问。
   - 手机端回答走「批准前验证」（面容 / 指纹），沿用「看全问题与选项再答」、800 ms 防误触；标题、问题、选项与说明作为不可信内容全部经不可见字符显式标记处理。
   - 老版电脑不下发 `questions` 且 `canDecide: false`，新版手机自动退回「请在电脑上回答」；老版手机忽略 `questions`，照常显示「请在电脑上回答」。
+
+## 输入栏快捷回复与斜杠命令：`control.slashCommands`（E113.19.31）
+
+手机在可回复的会话输入栏上方展示单行横滑快捷回复条，并在输入框开头输入 `/` 时弹出该会话可用的斜杠命令清单（仅在电脑端有数据时显示）。
+
+### 手机端快捷回复本机存储
+
+- 快捷回复存在 App 文档目录 `Paths.document/fuyu-quick-replies-v1.json`（Web 端用 `localStorage` 键 `fuyu.quickReplies.v1`），不走网络也不依赖电脑端；重装前不丢失。
+- 未自定义前按界面语言提供默认项（中文：`继续`、`重试`、`解释一下你的思路`、`先停下等我确认`；英文：`Continue`、`Retry`、`Explain your reasoning`、`Pause and wait for my confirmation`）；用户可在「设置 → 快捷回复」或输入栏快捷条末尾入口增、删、改、排序或恢复默认。
+- 演示模式下的修改仅留内存，退出演示后自动恢复用户原有列表，不污染真实数据。
+
+### 斜杠命令清单：`control.slashCommands`（可选）
+
+- **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `control.slashCommands`。老版电脑没有该方法时，手机不调用、输入 `/` 不弹清单；新版手机桥连着老版浮屿（桌面 `agents.control/v1` 尚无 `slashCommands` 方法）时自动回退为空清单；老版手机 App 不调用该方法，双方完全兼容。
+- **参数与校验**：`{ provider, sessionId }`（只接受合法会话标识，手机传入的额外字段如 `cwd` / 路径一律忽略或拒绝，由电脑端通过已核验会话的 `agents.control.probe` 获取本机工作目录）。
+- **返回**：`{ provider, sessionId, commands: AgentSlashCommand[] }`，每项 `{ name, description, descriptions?: { "zh-CN", en }, source?: "builtin" | "project" | "user" }`。
+- **电脑端来源与安全边界**（`src/desktop/ui/features/agent-status/host/slashCommands.mjs`）：
+  - 调用方与 `agents.control/v1` 其余控制方法同受 `desktopControlAllowed` 授权把关，窗口调用、受限宿主与未授权插件一律拒绝（`forbidden`）。
+  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和首行说明；其余代理不扫盘，直接返回空清单。
+  - 自定义命令扫描跳过所有符号链接（文件与目录），`realpath` 校验严格限定在 `.claude/commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取 frontmatter `description` 或首行标题，**绝不读取或回传文件正文**。
+
+## AI 用量与额度：`agents.usage` 与 `agents.quotaAlert`（E113.19.30）
+
+手机桥新增可选只读方法 `agents.usage` 及可选事件 `agents.usageChanged`、`agents.quotaAlert`，将电脑端现有 `agents/v1` 的用量与额度数据透传给手机，供电脑页「AI 额度」卡片、会话页头部提醒及后续推送分类（E113.19.23）使用。数字一律来自电脑端，手机不自己估算。
+
+### 读取各代理额度：`agents.usage`（可选）
+
+- **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `agents.usage`。老版电脑没有该方法时，手机不调用、电脑页不显示「AI 额度」卡片、会话页不显示额度提示；新版手机桥连着缺少 `agents.usage` 的老版浮屿时自动回退为空清单；老版手机 App 不调用该方法并忽略新事件，双方完全兼容。
+- **返回**：`{ agents: PhoneAgentUsage[], readAt: number }`。每项 `PhoneAgentUsage`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`codex` 保持 `codex`，接缝 `extra` 保留合法标识） |
+| `updatedAt` | number \| null | 电脑端最近采集时间（毫秒时间戳） |
+| `fiveHour` | `{ name, used, resetsAt } \| null` | 5 小时窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`）；跨过 `resetsAt` 的过期窗口自动过滤 |
+| `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间；同样过滤过期窗口 |
+| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池时的窗口列表，无数据时省略 |
+| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus`），无值时省略 |
+| `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
+
+- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models` 的代理直接省略，不下发空壳。
+- **当前电脑端覆盖范围**：直接读取桌面 `agents/v1.usage()`，目前涵盖 Claude Code、Codex 以及通过 `agents.sources/v1` 注册的插件来源；桌面界面经独立 Tauri 命令读取的 Antigravity、Cursor、GLM、Kimi 尚未接入 `agents/v1`，待桌面端补齐服务后手机端无需变更协议即可自动显示。
+
+### 变化通知与额度提醒事件：`agents.usageChanged`、`agents.quotaAlert`（可选）
+
+- **监控策略**：手机桥仅在有手机在线连接或存在内部告警订阅者（供 E113.19.23 推送分类接入 `runtime.onQuotaAlert`）时，结合 `agents.changed`（最短 30 秒节流）与 60 秒轮询拉取 `agents/v1.usage()`；无连接且无订阅者时停止定时器。
+- **`agents.usageChanged`**：`{ readAt: number }`，当轮询检测到任意代理的用量窗口变化时推送，手机端自动刷新电脑页与会话页。
+- **`agents.quotaAlert`**：`{ provider, level: "low" | "exhausted", window: "fiveHour" | "sevenDay" | "model", windowName?, used, resetsAt, at }`：
+  - 达到或超过 **80%** 发一次 `"low"`，达到 **100%** 发一次 `"exhausted"`；
+  - 首次启动采集建立基线不重复播报旧状态，同一重置周期内每档最多触发一次；进入下一个重置周期（`resetsAt` 变化超过 60 秒）或回落到 **75%** 以下后重新武装。
+
+### 手机端展示与「因额度用完停下」判断
+
+- **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 且至少有一家代理有有效窗口时显示「AI 额度」宽卡；点开可查看全部代理详情与手动刷新。
+- **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
+- **额度用完停下提示**：由于电脑端 `AgentSessionEntry` 暂无独立 `stopReason` 字段（仅上报 `light: "failed"`），手机仅在会话为 `failed` 且同时满足「电脑端用量显示该代理存在未过期且 `used >= 100` 的窗口」或「最近一条错误消息明确命中额度/限流报错」时，展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」，不编造时间）；无足够依据时保持普通失败表现，不误判。
 
 ## 类型
 

@@ -1,0 +1,26 @@
+import type { usageZh } from "./usageZh.ts";
+
+export const usageEn: Record<keyof typeof usageZh, string> = {
+  usageTitle: "AI quota",
+  usageFiveHour: "5-hour",
+  usageWeekly: "Weekly",
+  usageUsedPercent: "{percent} used",
+  usageResetsAt: "Resets {time}",
+  usageResetUnknown: "Reset time unavailable",
+  usageStatusLow: "Running low",
+  usageStatusExhausted: "Quota full",
+  usageStaleHint: "Last updated a while ago. Tap refresh to check again.",
+  usageUpdatedAgo: "Updated {ago}",
+  usageDetailTitle: "AI quota details",
+  usageClose: "Close quota details",
+  usageRefresh: "Refresh quota",
+  usageViewDetail: "View quota",
+  usageEmptyDetail: "No quota data is available for this assistant from your computer yet.",
+  usageHeaderLowA11y: "{agent} quota is running low at {percent}. Tap for details.",
+  usageHeaderFullA11y: "{agent} quota is full. Tap for details.",
+  usageHeaderFullChip: "Full",
+  usageTileA11y: "AI quota. Tap to view full details.",
+  usageStoppedTitleReset: "Quota reached, resets {time}",
+  usageStoppedTitleUnknown: "Quota reached, waiting for reset",
+  usageStoppedBody: "This session paused because {agent} ran out of quota, not because of an error. Continue after it resets.",
+};

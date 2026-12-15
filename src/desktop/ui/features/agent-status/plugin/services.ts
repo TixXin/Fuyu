@@ -2,7 +2,7 @@ import { agentsV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { focusAgentWindow, getAgentRemoteHosts, getAgentUsage, getCodexUsage, type SessionProvider } from "../api";
-import { focusParams, fromRust, usageReport } from "../host/index.mjs";
+import { focusParams, fromRust, usageReport } from "../host/answers.mjs";
 import { agentSources, registerAgentSource, subscribeAgentSources } from "../host/sources.mjs";
 import { agentFeed, watchWindowAgentsFeed } from "./agentFeed";
 import { OWNER } from "./owner.ts";

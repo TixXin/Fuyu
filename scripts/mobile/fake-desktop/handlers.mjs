@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
+import { createFakeAttachments } from "./attachments.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
+import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
+import { exhaustedQuotaSession, exhaustedQuotaTranscript, fakeUsage } from "./usage.mjs";
 
 const BRIDGE_MANIFEST = new URL("../../../plugins/v3/official/mobile-bridge/package.json", import.meta.url);
 
@@ -18,13 +21,13 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
+const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
 const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, sentLog: [] };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [] };
   resetScenario(state, scenario);
   return state;
 }
@@ -40,6 +43,7 @@ export function resetScenario(state, scenario) {
   state.clips = [];
   state.clipsInitialized = false;
   state.transcripts.clear();
+  state.usageMode = scenario === "empty" ? "empty" : "normal";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
   if (scenario === "old") state.approvals = state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item));
@@ -56,6 +60,7 @@ function sessionsOf(state) {
   const now = Date.now();
   if (state.scenario === "empty") return [];
   const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
+  if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
@@ -72,7 +77,7 @@ function transcriptOf(state, sessionId) {
   const cached = state.transcripts.get(sessionId);
   if (cached) return cached;
   const now = Date.now();
-  let list = sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
+  let list = sessionId === "s-quota" ? exhaustedQuotaTranscript(now) : sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);
@@ -112,6 +117,7 @@ function tail(state, { sessionId, limit: asked = 50, cursor, before }) {
 
 export function createHandlers(state, events) {
   const surfaces = createSurfaces(state, events);
+  const attachments = createFakeAttachments(state);
   const sent = new Map();
   const denied = () => state.scenario === "no-permission";
   const day = () => localDay();
@@ -125,31 +131,43 @@ export function createHandlers(state, events) {
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),
-      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream"],
+      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments"],
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
+    "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
     "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),
     "transcript.subscribe": () => ({ watching: true }),
     "transcript.unsubscribe": () => ({ watching: false }),
     "control.capabilities": () => replyCaps(state.reply, denied(), { oldScenario: state.scenario === "old" }),
-    "control.sendPrompt": (params) => {
-      const { sessionId, text, clientId } = params;
+    "control.uploadStart": (params, context) => attachments.start(params, context),
+    "control.uploadChunk": (params, context) => attachments.chunk(params, context),
+    "control.uploadDone": (params, context) => attachments.done(params, context),
+    "control.uploadCancel": (params, context) => attachments.cancel(params, context),
+    "control.sendPrompt": (params, context) => {
+      const { provider, sessionId, text = "", clientId, attachments: attRefs } = params;
       if (denied()) return { accepted: false, errorCode: "DENIED", message: "not allowed" };
       const refused = replyRefusal(state.reply, params);
       if (refused) return refused;
-      const key = clientId ?? `${sessionId}:${text}:${Date.now()}`;
+      const resolved = Array.isArray(attRefs) && attRefs.length > 0
+        ? attachments.resolveForPrompt(context.deviceId, { provider, sessionId }, attRefs)
+        : [];
+      const fullText = resolved.length
+        ? (text.trim() ? `${text.trim()}\n\n${resolved.map((item) => item.path).join("\n")}` : resolved.map((item) => item.path).join("\n"))
+        : text;
+      const key = clientId ?? `${sessionId}:${fullText}:${Date.now()}`;
       if (!sent.has(key)) {
         sent.set(key, { accepted: true });
-        state.sentLog.push({ sessionId, text, clientId: clientId ?? null, at: Date.now() });
-        console.log(`[sendPrompt] #${state.sentLog.length} ${sessionId} (${clientId ?? "no-id"}): ${text.slice(0, 60)}`);
-        events.appended(sessionId, appendMessage(state, sessionId, text, "user"));
-        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${text.slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
+        state.sentLog.push({ sessionId, text: fullText, attachments: resolved.map((item) => ({ name: item.name, path: item.path, bytes: item.bytes })), clientId: clientId ?? null, at: Date.now() });
+        console.log(`[sendPrompt] #${state.sentLog.length} ${sessionId} (${clientId ?? "no-id"}): ${fullText.slice(0, 80)}`);
+        events.appended(sessionId, appendMessage(state, sessionId, fullText, "user"));
+        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${fullText.slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
       }
       return sent.get(key);
     },
     "control.interrupt": () => ({ stopped: true, mode: "soft" }),
+    "control.slashCommands": (params) => fakeSlashCommands(state.slashMode, params),
     "approvals.list": () => ({
       approvals: state.scenario === "old"
         ? state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item))

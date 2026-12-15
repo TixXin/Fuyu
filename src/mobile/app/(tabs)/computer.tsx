@@ -23,6 +23,7 @@ import { Screen } from "../../src/ui/Screen.tsx";
 import { SettingsDivider, SettingsGroup, SettingsRow } from "../../src/ui/settings/SettingsRow.tsx";
 import { SkeletonCards } from "../../src/ui/SkeletonCards.tsx";
 import { StateNotice } from "../../src/ui/StateNotice.tsx";
+import { UsageTile } from "../../src/ui/usage/UsageTile.tsx";
 
 export default function ComputerScreen() {
   const t = useText();
@@ -164,6 +165,7 @@ export default function ComputerScreen() {
             />
           ) : null}
           <View style={[styles.grid, !online && styles.faded]} pointerEvents={online ? "auto" : "none"}>
+            <UsageTile palette={palette} online={online} about={about} />
             <TodosTile palette={palette} online={online} />
             {media ? <MediaTile info={media} palette={palette} /> : null}
             {system ? <SystemTile info={system} palette={palette} /> : null}

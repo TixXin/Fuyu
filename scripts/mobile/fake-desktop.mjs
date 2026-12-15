@@ -13,6 +13,8 @@ import { SCENARIOS } from "./fake-desktop/data.mjs";
 import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 import { REPLY_MODES } from "./fake-desktop/reply.mjs";
+import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
+import { quotaAlertForMode, USAGE_MODES } from "./fake-desktop/usage.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
 启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
@@ -31,8 +33,11 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
+  slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
+  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完并附带停下的会话、empty 隐藏空壳）
   lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
-  sent                      查看假电脑实际收到的回复记录（按顺序）
+  sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
+  attachments               查看假电脑收到的会话附件列表与落盘路径
   clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
   clip-list                 查看当前假电脑的剪贴板历史（含收藏状态与发来的图片）
   history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
@@ -229,6 +234,22 @@ const commands = {
     refresh();
     return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
   },
+  slash: (mode = "default") => {
+    if (!SLASH_MODES.includes(mode)) return `没有这种斜杠命令模式：${mode}（${SLASH_MODES.join(" | ")}）`;
+    state.slashMode = mode;
+    refresh();
+    return `斜杠命令模式 ${mode}`;
+  },
+  usage: (mode = "normal") => {
+    if (!USAGE_MODES.includes(mode)) return `没有这种额度模式：${mode}（${USAGE_MODES.join(" | ")}）`;
+    state.usageMode = mode;
+    const now = Date.now();
+    void gateway.emit("agents.usageChanged", { readAt: now });
+    const alert = quotaAlertForMode(mode, now);
+    if (alert) void gateway.emit("agents.quotaAlert", alert);
+    void gateway.emit("agents.changed", {});
+    return `AI 额度模式 ${mode}${alert ? `（已推 ${alert.level} 事件）` : ""}`;
+  },
   "clip-grant": (level = "write") => {
     const levels = ["none", "read", "write", "control"];
     if (!levels.includes(level)) return `没有这个档位：${level}（${levels.join(" | ")}）`;
@@ -266,7 +287,16 @@ const commands = {
     refresh();
     return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
   },
-  sent: () => (state.sentLog.length ? state.sentLog.map((item, index) => `${index + 1}. [${item.sessionId}] ${item.text}`).join("\n") : "还没有收到回复"),
+  sent: () =>
+    state.sentLog.length
+      ? state.sentLog
+          .map((item, index) => `${index + 1}. [${item.sessionId}]${item.attachments?.length ? ` (+${item.attachments.length} 附件)` : ""} ${item.text}`)
+          .join("\n")
+      : "还没有收到回复",
+  attachments: () =>
+    state.attachmentsLog.length
+      ? state.attachmentsLog.map((item, index) => `${index + 1}. [${item.sessionId}] ${item.name} (${item.bytes}B) -> ${item.path}`).join("\n")
+      : "还没有收到附件",
   history: (mode = "on") => {
     state.history = mode !== "off";
     return state.history ? "能翻更早的" : "只给最近 200 条（断开重连后生效）";

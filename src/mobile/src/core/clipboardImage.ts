@@ -2,7 +2,8 @@ import type { ClipAllowed } from "./clipboardSurface.ts";
 import type { LinkKind } from "./client.ts";
 import type { SendMethods } from "./fileTransfer.ts";
 
-export const CLIP_IMAGE_MAX_SIDE = 4096;
+export const CLIP_IMAGE_MAX_SIDE = 16_384;
+export const CLIP_IMAGE_MAX_PIXELS = 64_000_000;
 export const CLIP_IMAGE_DIRECT_MAX_BYTES = 20 * 1024 * 1024;
 export const CLIP_IMAGE_RELAY_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -85,11 +86,13 @@ export function validatePickedImage(
   meta: { mime: string | null; bytes: number; width: number; height: number },
   maxBytes: number,
   maxSide = CLIP_IMAGE_MAX_SIDE,
+  maxPixels = CLIP_IMAGE_MAX_PIXELS,
 ): PickedImageValidation {
   if (meta.mime !== "image/png" && meta.mime !== "image/jpeg") return { ok: false, reason: "unsupportedFormat" };
   if (!Number.isInteger(meta.bytes) || meta.bytes <= 0) return { ok: false, reason: "empty" };
   if (meta.bytes > maxBytes) return { ok: false, reason: "tooLarge" };
   if ((meta.width > 0 && meta.width > maxSide) || (meta.height > 0 && meta.height > maxSide)) return { ok: false, reason: "tooWide" };
+  if (meta.width > 0 && meta.height > 0 && meta.width * meta.height > maxPixels) return { ok: false, reason: "tooWide" };
   return { ok: true, mime: meta.mime };
 }
 

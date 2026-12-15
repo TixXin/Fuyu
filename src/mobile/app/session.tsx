@@ -2,9 +2,11 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
+import { stageOutboxAttachments } from "../src/core/outboxAttachmentFiles.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { normalizeSessionParams } from "../src/core/routeParams.ts";
 import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
+import type { DraftAttachment } from "../src/core/sessionAttachments.ts";
 import { supportsEarlierPaging } from "../src/core/transcriptSync.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useRpc } from "../src/core/useRpc.ts";
@@ -28,20 +30,8 @@ import { pairTools } from "../src/ui/session/pairTools.ts";
 import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
-import {
-  formatSessionSubtitle,
-  isOutdatedMethodError,
-  latestMessageSeq,
-  resolveEarlierFooterState,
-  resolveSessionBodyState,
-  resolveSessionTitle,
-  shouldHideStopForOldDesktop,
-} from "../src/ui/session/sessionControl.ts";
-import {
-  filterMessagesForViewport,
-  selectStreamDraftForViewport,
-  selectWorkingForViewport,
-} from "../src/ui/session/sessionScroll.ts";
+import { formatSessionSubtitle, isOutdatedMethodError, latestMessageSeq, resolveEarlierFooterState, resolveSessionBodyState, resolveSessionTitle, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
+import { filterMessagesForViewport, selectStreamDraftForViewport, selectWorkingForViewport } from "../src/ui/session/sessionScroll.ts";
 import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
 import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
@@ -54,6 +44,7 @@ import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
 import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
+import { useSessionUsage } from "../src/ui/usage/useSessionUsage.tsx";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
 const NOOP = () => undefined;
@@ -117,7 +108,7 @@ export default function SessionScreen() {
   const { messages, problem, cachedSyncedAt, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
   const earlierFooter = resolveEarlierFooterState({ canLoadEarlier, loadingEarlier, earlierLimited });
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
-  const live = useSessionLive(desktopId, provider, sessionId, light);
+  const live = useSessionLive(desktopId, provider, sessionId, light, online);
   const { caps, capsError, checking: capsChecking, recheck: recheckCaps } = useReplyCapabilities({
     online,
     desktopId,
@@ -214,9 +205,17 @@ export default function SessionScreen() {
   };
 
   const queued = useSessionQueue(desktopId ?? "", provider, sessionId);
-  const send = async (text: string): Promise<string | null> => {
+  const send = async (text: string, attachments: readonly DraftAttachment[] = []): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
-    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted, caps));
+    let staged = undefined;
+    if (attachments.length) {
+      try {
+        staged = await stageOutboxAttachments(attachments, snap.demo);
+      } catch {
+        return t("attachPickFailed");
+      }
+    }
+    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted, caps), staged);
     if (pinned.length > 0) Keyboard.dismiss();
     scroll.jumpToLatest();
     return null;
@@ -237,6 +236,7 @@ export default function SessionScreen() {
 
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
   const agent = providerName(provider);
+  const quota = useSessionUsage({ desktopId, online, about: about.data, provider, agent, light: live.light, lastReply: live.lastReply, messages });
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
     agent,
@@ -258,7 +258,8 @@ export default function SessionScreen() {
         pagedHistory={supportsEarlierPaging(about.data)}
         onSync={setTranscript}
       />
-      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} />
+      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={quota.headerRight} />
+      {quota.banner ? <View style={styles.column}>{quota.banner}</View> : null}
       {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
@@ -352,10 +353,13 @@ export default function SessionScreen() {
         <SessionReplyBar
           desktopId={desktopId}
           online={online}
+          linkKind={linkKind}
           demo={snap.demo}
           working={live.working}
           stopOutdated={stopOutdated}
           agent={agent}
+          provider={provider}
+          sessionId={sessionId}
           sessionKey={sessionKey}
           caps={caps}
           capsError={capsError}
@@ -367,6 +371,7 @@ export default function SessionScreen() {
           onSend={send}
         />
       </View>
+      {quota.modal}
     </KeyboardAvoidingView>
   );
 }

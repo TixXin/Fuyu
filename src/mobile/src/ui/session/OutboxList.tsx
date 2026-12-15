@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { OutboxEntry } from "../../core/outbox.ts";
 import { sendQueue } from "../../core/sendQueue.ts";
+import { attachmentErrorKey } from "../../core/sessionAttachments.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -8,12 +9,25 @@ import { Icon } from "../Icon.tsx";
 import { replyErrorKey } from "./desktopReply.ts";
 
 function statusKey(entry: OutboxEntry, online: boolean): TextKey {
-  if (entry.state === "sending") return "outboxSending";
+  if (entry.state === "sending") return entry.attachments?.length ? "attachSendingCount" : "outboxSending";
   if (entry.state === "held") return "outboxHeld";
   if (entry.state === "failed") return "outboxFailed";
   if (!online) return "outboxWaiting";
   if (sendQueue.waitsForUnlock(entry)) return "outboxWaitUnlock";
   return sendQueue.waitsForTurn(entry) ? "outboxAfterTurn" : "outboxQueued";
+}
+
+function problemKeyOf(entry: OutboxEntry): TextKey | null {
+  if (!entry.problemCode) return null;
+  const replyKnown = replyErrorKey(entry.problemCode);
+  if (replyKnown) return replyKnown;
+  if (entry.attachments?.length) {
+    const attKnown = attachmentErrorKey(entry.problemCode);
+    if (attKnown !== "attachErrFailed" && attKnown !== "attachErrTooLargeRelay" && attKnown !== "attachErrTooLargeDirect") {
+      return attKnown;
+    }
+  }
+  return null;
 }
 
 export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online: boolean }) {
@@ -23,16 +37,25 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
   return (
     <View style={[styles.wrap, { borderTopColor: palette.border, backgroundColor: palette.background }]}>
       {entries.map((entry) => {
-        const snippet = entry.params.text.trim().slice(0, 24);
+        const attCount = entry.attachments?.length ?? 0;
+        const primaryText = entry.params.text.trim()
+          ? entry.params.text
+          : attCount > 0
+            ? entry.attachments!.map((item) => item.name).join("、")
+            : "";
+        const snippet = primaryText.trim().slice(0, 24);
         const action = entry.state === "held" ? { label: t("sessionSend"), run: () => void sendQueue.confirm(entry.id) } : entry.state === "failed" ? { label: t("outboxRetry"), run: () => void sendQueue.retry(entry.id) } : null;
-        const known = entry.state === "failed" ? replyErrorKey(entry.problemCode) : null;
+        const known = entry.state === "failed" ? problemKeyOf(entry) : null;
         const problem = known ? t(known) : entry.problem;
-        const note = entry.state === "failed" && problem && problem !== "FAILED" ? `${t(statusKey(entry, online))} · ${problem}` : t(statusKey(entry, online));
+        const attTag = attCount > 0 ? t("attachCountTag", { count: attCount }) : null;
+        const statusText = t(statusKey(entry, online));
+        const baseNote = attTag && entry.params.text.trim() ? `${attTag} · ${statusText}` : statusText;
+        const note = entry.state === "failed" && problem && problem !== "FAILED" ? `${baseNote} · ${problem}` : baseNote;
         return (
           <View key={entry.id} style={[styles.row, { backgroundColor: palette.surface, borderColor: entry.state === "failed" ? palette.danger : palette.border }]}>
             <View style={styles.main}>
               <Text numberOfLines={2} style={[styles.text, { color: palette.text }]}>
-                {entry.params.text}
+                {primaryText}
               </Text>
               <Text style={[styles.note, { color: entry.state === "failed" ? palette.danger : palette.textMuted }]}>
                 {note}

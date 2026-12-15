@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { matchesScanRule, SCAN_TESTS } from "../../../scripts/regression/scan-tests.mjs";
 import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, docChecks, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
@@ -256,4 +257,64 @@ test("a long file list is split so no command line passes the Windows limit, and
   assert.deepEqual(batches.flat(), files);
   assert.deepEqual(argBatches([]), []);
   assert.deepEqual(argBatches(["a-very-long-name.ts", "b.ts"], 5), [["a-very-long-name.ts"], ["b.ts"]]);
+});
+
+test("in this repo, adding an unimported file in a scanned directory picks the directory-scan tests", () => {
+  const mobileTests = [
+    "tests/unit/mobile/mobile-layout-a11y.test.mjs",
+    "tests/unit/mobile/mobile-screen-reader.test.mjs",
+    "tests/unit/mobile/mobile-platform-imports.test.mjs",
+    "tests/unit/mobile/mobile-biometric-approval.test.mjs",
+  ].map((file) => path.join(REPO, file));
+  const pickedMobileUi = select({ changed: ["src/mobile/src/ui/session/NewAttachmentChip.tsx"], pages: [], unitTests: mobileTests, root: REPO }).tests;
+  assert.deepEqual(pickedMobileUi, [
+    "tests/unit/mobile/mobile-layout-a11y.test.mjs",
+    "tests/unit/mobile/mobile-screen-reader.test.mjs",
+    "tests/unit/mobile/mobile-platform-imports.test.mjs",
+    "tests/unit/mobile/mobile-biometric-approval.test.mjs",
+  ]);
+  const pickedMobileCore = select({ changed: ["src/mobile/src/core/newHelper.ts"], pages: [], unitTests: mobileTests, root: REPO }).tests;
+  assert.deepEqual(pickedMobileCore, [
+    "tests/unit/mobile/mobile-platform-imports.test.mjs",
+    "tests/unit/mobile/mobile-biometric-approval.test.mjs",
+  ]);
+  assert.deepEqual(select({ changed: ["src/mobile/src/ui/notes.md"], pages: [], unitTests: mobileTests, root: REPO }).tests, []);
+  const desktopTests = [
+    "tests/unit/island/panel-no-scrollbar.test.mjs",
+    "tests/unit/island/reduced-motion.test.mjs",
+    "tests/unit/island/island-runner-allowlist.test.mjs",
+    "tests/unit/settings/feature-boundaries.test.mjs",
+    "tests/scripts/check-shell-imports.test.mjs",
+    "packages/plugin-base/test/boundary.test.mjs",
+  ].map((file) => path.join(REPO, file));
+  assert.deepEqual(
+    select({ changed: ["src/desktop/ui/windows/island/sub/NewStyle.css"], pages: [], unitTests: desktopTests, root: REPO }).tests,
+    ["tests/unit/island/panel-no-scrollbar.test.mjs", "tests/unit/island/reduced-motion.test.mjs"],
+  );
+  assert.deepEqual(
+    select({ changed: ["src/desktop/ui/windows/island/sub/NewWidget.tsx"], pages: [], unitTests: desktopTests, root: REPO }).tests,
+    ["tests/unit/island/island-runner-allowlist.test.mjs", "tests/unit/settings/feature-boundaries.test.mjs", "tests/scripts/check-shell-imports.test.mjs"],
+  );
+  assert.deepEqual(
+    select({ changed: ["packages/plugin-base/src/newUtil.mjs"], pages: [], unitTests: desktopTests, root: REPO }).tests,
+    ["packages/plugin-base/test/boundary.test.mjs"],
+  );
+});
+
+test("scan-test rules respect directory boundaries, file extensions, Windows separators, and point to real paths", () => {
+  const rule = { test: "t.test.mjs", dirs: ["src/mobile/src/ui"], exts: [".tsx"] };
+  assert.equal(matchesScanRule("src/mobile/src/ui/New.tsx", rule), true);
+  assert.equal(matchesScanRule("src\\mobile\\src\\ui\\nested\\New.tsx", rule), true);
+  assert.equal(matchesScanRule("src/mobile/src/ui-extra/New.tsx", rule), false);
+  assert.equal(matchesScanRule("src/mobile/src/ui/New.ts", rule), false);
+  const seen = new Set();
+  for (const entry of SCAN_TESTS) {
+    assert.equal(seen.has(entry.test), false, `duplicate scan-test entry: ${entry.test}`);
+    seen.add(entry.test);
+    assert.equal(existsSync(path.join(REPO, entry.test)), true, `missing test in SCAN_TESTS: ${entry.test}`);
+    assert.ok(entry.dirs.length > 0, `empty dirs in SCAN_TESTS: ${entry.test}`);
+    for (const dir of entry.dirs) {
+      assert.equal(existsSync(path.join(REPO, dir)), true, `missing dir in SCAN_TESTS: ${dir} (${entry.test})`);
+    }
+  }
 });

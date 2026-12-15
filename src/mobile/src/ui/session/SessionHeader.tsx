@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,9 +18,10 @@ type Props = {
   light: string | null | undefined;
   title: string;
   subtitle: string;
+  right?: ReactNode;
 };
 
-export function SessionHeader({ provider, light, title, subtitle }: Props) {
+export function SessionHeader({ provider, light, title, subtitle, right }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -51,6 +53,7 @@ export function SessionHeader({ provider, light, title, subtitle }: Props) {
             </Text>
           </View>
         </View>
+        {right ?? null}
       </View>
     </View>
   );

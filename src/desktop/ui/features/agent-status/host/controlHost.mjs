@@ -4,6 +4,7 @@ import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktop
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
 import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
+import { isClaudeProvider, readClaudeSlashCommands } from "./slashCommands.mjs";
 import { createTerminalAdapter } from "./terminalAdapter.mjs";
 
 export { createControlAdapterRegistry };
@@ -321,6 +322,23 @@ export function provideControlService(ctx, explicitRegistry = null) {
         ...(typeof result?.mode === "string" ? { mode: result.mode } : {}),
         ...(typeof result?.errorCode === "string" ? { errorCode: result.errorCode } : {}),
         ...(typeof result?.message === "string" ? { message: result.message } : {}),
+      };
+    },
+
+    slashCommands: async (params, caller) => {
+      const normalized = normalizeCapabilitiesParams(params);
+      if (!(await callerAllowed(caller))) {
+        throw controlError("forbidden", NOT_GRANTED_MESSAGE);
+      }
+      if (!isClaudeProvider(normalized.provider)) {
+        return { provider: normalized.provider, sessionId: normalized.sessionId, commands: [] };
+      }
+      const probed = await probeSession(normalized.provider, normalized.sessionId).catch(() => null);
+      const cwd = typeof probed?.probe?.cwd === "string" ? probed.probe.cwd : null;
+      return {
+        provider: normalized.provider,
+        sessionId: normalized.sessionId,
+        commands: readClaudeSlashCommands({ cwd }),
       };
     },
 

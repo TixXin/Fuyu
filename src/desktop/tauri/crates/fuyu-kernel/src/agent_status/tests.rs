@@ -370,6 +370,104 @@ fn codex_session_tail_and_meta() {
 }
 
 #[test]
+fn codex_0173_session_tail_and_prompt_title() {
+    use super::sessions::{codex_user_prompt, parse_codex_tail, TurnState};
+
+    let injected_user = line(json!({
+        "type": "response_item",
+        "timestamp": "2026-12-15T08:00:00Z",
+        "payload": {
+            "type": "message",
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": "# AGENTS.md instructions for /work/demo\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>"},
+                {"type": "input_text", "text": "<environment_context>\n<cwd>/work/demo</cwd>\n</environment_context>"}
+            ]
+        }
+    }));
+    let developer_msg = line(json!({
+        "type": "response_item",
+        "timestamp": "2026-12-15T08:00:00Z",
+        "payload": {
+            "type": "message",
+            "role": "developer",
+            "content": [{"type": "input_text", "text": "internal developer prompt"}]
+        }
+    }));
+    let real_user = line(json!({
+        "type": "response_item",
+        "timestamp": "2026-12-15T08:00:01Z",
+        "payload": {
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_text", "text": "# 检查新版日志格式"}]
+        }
+    }));
+    let user_item_completed = line(json!({
+        "type": "event_msg",
+        "timestamp": "2026-12-15T08:00:01Z",
+        "payload": {
+            "type": "item_completed",
+            "item": {
+                "type": "UserMessage",
+                "content": [{"type": "text", "text": "# 检查新版日志格式"}]
+            }
+        }
+    }));
+    assert_eq!(codex_user_prompt(&injected_user), None);
+    assert_eq!(codex_user_prompt(&developer_msg), None);
+    assert_eq!(codex_user_prompt(&real_user).as_deref(), Some("检查新版日志格式"));
+    assert_eq!(codex_user_prompt(&user_item_completed).as_deref(), Some("检查新版日志格式"));
+
+    let active_tail = [
+        line(json!({"type": "event_msg", "timestamp": "2026-12-15T08:00:00Z", "payload": {"type": "task_started"}})),
+        developer_msg,
+        injected_user,
+        line(json!({"type": "turn_context", "timestamp": "2026-12-15T08:00:00Z", "payload": {"model": "gpt-5.4-codex", "effort": "high", "cwd": "/work/demo"}})),
+        real_user,
+        user_item_completed,
+        line(json!({
+            "type": "response_item",
+            "timestamp": "2026-12-15T08:00:02Z",
+            "payload": {
+                "type": "message",
+                "role": "assistant",
+                "phase": "commentary",
+                "content": [{"type": "output_text", "text": "正在查看记录结构。"}]
+            }
+        })),
+    ]
+    .concat();
+    let active = parse_codex_tail(&active_tail);
+    assert_eq!(active.state, TurnState::Working);
+    assert_eq!(active.last_prompt.as_deref(), Some("检查新版日志格式"));
+    assert_eq!(active.last_message.as_deref(), Some("正在查看记录结构。"));
+    assert_eq!(active.model.as_deref(), Some("gpt-5.4-codex"));
+    assert_eq!(active.effort.as_deref(), Some("high"));
+
+    let done_tail = [
+        active_tail,
+        line(json!({
+            "type": "response_item",
+            "timestamp": "2026-12-15T08:00:05Z",
+            "payload": {
+                "type": "message",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "已经完成核对。\n\n✓"}]
+            }
+        })),
+        line(json!({"type": "event_msg", "timestamp": "2026-12-15T08:00:06Z", "payload": {"type": "task_complete", "error": null}})),
+    ]
+    .concat();
+    let done = parse_codex_tail(&done_tail);
+    assert_eq!(done.state, TurnState::Done);
+    assert_eq!(done.last_prompt.as_deref(), Some("检查新版日志格式"));
+    assert_eq!(done.last_message.as_deref(), Some("已经完成核对。"));
+    assert_eq!(done.reply_marker, Some("done"));
+}
+
+#[test]
 fn session_phase_turns_stale_after_the_limit() {
     use super::sessions::{session_phase, TurnState};
     assert_eq!(session_phase(TurnState::Working, 1_000, 600_000), "running");

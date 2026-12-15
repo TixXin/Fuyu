@@ -1,12 +1,26 @@
+import type { OutboxAttachment } from "./sessionAttachments.ts";
+
 export type OutboxState = "queued" | "sending" | "held" | "failed";
-export type OutboxParams = { text: string } & Record<string, string | boolean>;
-export type OutboxEntry = { id: string; desktopId: string; provider: string; sessionId: string; params: OutboxParams; createdAt: number; state: OutboxState; problem?: string; problemCode?: string };
+export type OutboxParams = { text: string } & Record<string, unknown>;
+export type OutboxEntry = {
+  id: string;
+  desktopId: string;
+  provider: string;
+  sessionId: string;
+  params: OutboxParams;
+  attachments?: OutboxAttachment[];
+  createdAt: number;
+  state: OutboxState;
+  problem?: string;
+  problemCode?: string;
+};
 export type SendAnswer = { accepted?: boolean; message?: string; errorCode?: string };
-export type OutboxSender = (params: OutboxParams) => Promise<SendAnswer>;
+export type OutboxSender = (params: OutboxParams, entry: OutboxEntry) => Promise<SendAnswer>;
 
 export type OutboxDeps = {
   sender: (desktopId: string) => OutboxSender | null;
   save: (entries: OutboxEntry[]) => unknown;
+  cleanup?: (entries: OutboxEntry[]) => void;
   newId: () => string;
   now?: () => number;
   busy?: (desktopId: string, provider: string, sessionId: string) => boolean;
@@ -21,17 +35,35 @@ function codeOf(error: unknown): string {
   return typeof code === "string" && code ? code : "FAILED";
 }
 
+function validAttachment(value: unknown): value is OutboxAttachment {
+  const item = value as OutboxAttachment;
+  return (
+    typeof item?.id === "string" &&
+    typeof item.uri === "string" &&
+    typeof item.name === "string" &&
+    typeof item.bytes === "number" &&
+    typeof item.mime === "string" &&
+    (item.kind === "image" || item.kind === "file")
+  );
+}
+
 function validEntry(value: unknown): value is OutboxEntry {
   const entry = value as OutboxEntry;
-  return (
-    typeof entry?.id === "string" &&
-    typeof entry.desktopId === "string" &&
-    typeof entry.provider === "string" &&
-    typeof entry.sessionId === "string" &&
-    typeof entry.params?.text === "string" &&
-    typeof entry.createdAt === "number" &&
-    STATES.has(entry.state)
-  );
+  if (
+    typeof entry?.id !== "string" ||
+    typeof entry.desktopId !== "string" ||
+    typeof entry.provider !== "string" ||
+    typeof entry.sessionId !== "string" ||
+    typeof entry.params?.text !== "string" ||
+    typeof entry.createdAt !== "number" ||
+    !STATES.has(entry.state)
+  ) {
+    return false;
+  }
+  if (entry.attachments !== undefined) {
+    if (!Array.isArray(entry.attachments) || !entry.attachments.every(validAttachment)) return false;
+  }
+  return true;
 }
 
 export class Outbox {
@@ -58,10 +90,12 @@ export class Outbox {
   }
 
   dropDesktop(desktopId: string): void {
+    const removed = this.list.filter((entry) => entry.desktopId === desktopId && entry.state !== "sending");
     const kept = this.list.filter((entry) => entry.desktopId !== desktopId || entry.state === "sending");
     if (kept.length === this.list.length) return;
     this.list = kept;
     this.changed();
+    if (removed.length) this.deps.cleanup?.(removed);
   }
 
   restore(saved: unknown): void {
@@ -73,11 +107,25 @@ export class Outbox {
     this.changed();
   }
 
-  async submit(ref: { desktopId: string; provider: string; sessionId: string }, params: OutboxParams): Promise<OutboxEntry | null> {
+  async submit(
+    ref: { desktopId: string; provider: string; sessionId: string },
+    params: OutboxParams,
+    attachments?: OutboxAttachment[],
+  ): Promise<OutboxEntry | null> {
     const { desktopId } = ref;
     if (!desktopId) return null;
     const id = this.deps.newId();
-    const entry: OutboxEntry = { id, desktopId, provider: ref.provider, sessionId: ref.sessionId, params: { ...params, provider: ref.provider, sessionId: ref.sessionId, clientId: id }, createdAt: (this.deps.now ?? Date.now)(), state: "queued" };
+    const cleanAttachments = attachments?.length ? attachments.map((item) => ({ ...item })) : undefined;
+    const entry: OutboxEntry = {
+      id,
+      desktopId,
+      provider: ref.provider,
+      sessionId: ref.sessionId,
+      params: { ...params, provider: ref.provider, sessionId: ref.sessionId, clientId: id },
+      ...(cleanAttachments ? { attachments: cleanAttachments } : {}),
+      createdAt: (this.deps.now ?? Date.now)(),
+      state: "queued",
+    };
     this.list = [...this.list, entry];
     this.changed();
     await this.saving;
@@ -103,6 +151,7 @@ export class Outbox {
     if (!entry || entry.state === "sending") return false;
     this.list = this.list.filter((item) => item.id !== id);
     this.changed();
+    this.deps.cleanup?.([entry]);
     void this.flush();
     return true;
   }
@@ -168,7 +217,7 @@ export class Outbox {
       if (!next || !send) return;
       this.patch(next.id, { state: "sending" });
       try {
-        const answer = await send(next.params);
+        const answer = await send(next.params, next);
         if (answer?.accepted === true) this.remove(next.id);
         else this.patch(next.id, { state: "failed", problem: answer?.message || answer?.errorCode || "FAILED", ...(answer?.errorCode ? { problemCode: answer.errorCode } : {}) });
       } catch (error) {
@@ -177,7 +226,7 @@ export class Outbox {
           this.patch(next.id, { state: "queued" });
           return;
         }
-        this.patch(next.id, { state: "failed", problem: code });
+        this.patch(next.id, { state: "failed", problem: code, problemCode: code });
       }
     }
   }
@@ -194,8 +243,10 @@ export class Outbox {
   }
 
   private remove(id: string) {
+    const removed = this.list.find((entry) => entry.id === id);
     this.list = this.list.filter((entry) => entry.id !== id);
     this.changed();
+    if (removed) this.deps.cleanup?.([removed]);
   }
 
   private changed() {

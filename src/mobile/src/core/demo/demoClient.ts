@@ -1,34 +1,20 @@
 import type { AgentSessionEntry, MobileApprovalItem } from "../client.ts";
 import { createDemoSurfaces, type DemoSurfacesController } from "./demoSurfaces.ts";
+import { demoSlashCommandsFor } from "./demoSlashCommands.ts";
 import { createDemoTodos, type DemoTodosController } from "./demoTodos.ts";
+import { demoAgentUsage } from "./demoUsage.ts";
 import { buildEnFixtures } from "./fixturesEn.ts";
 import { buildZhFixtures } from "./fixturesZh.ts";
 import { demoClipPng, utf8Bytes } from "./image.ts";
 import { demoError, type DemoBlock, type DemoFixtures, type DemoLang, type DemoMessage, type RpcEndpoint } from "./types.ts";
 
 const SUPPORTED_METHODS = [
-  "agents.sessions",
-  "approvals.decide",
-  "approvals.list",
-  "control.capabilities",
-  "control.interrupt",
-  "control.sendPrompt",
-  "desktop.about",
-  "device.unpair",
-  "surfaces.audit",
-  "surfaces.call",
-  "surfaces.list",
-  "surfaces.revoke",
-  "surfaces.subscribe",
-  "surfaces.unsubscribe",
-  "todos.add",
-  "todos.list",
-  "todos.remove",
-  "todos.update",
-  "transcript.subscribe",
-  "transcript.tail",
-  "transcript.toolOutput",
-  "transcript.unsubscribe",
+  "agents.sessions", "agents.usage", "approvals.decide", "approvals.list",
+  "control.capabilities", "control.interrupt", "control.sendPrompt", "control.slashCommands",
+  "desktop.about", "device.unpair",
+  "surfaces.audit", "surfaces.call", "surfaces.list", "surfaces.revoke", "surfaces.subscribe", "surfaces.unsubscribe",
+  "todos.add", "todos.list", "todos.remove", "todos.update",
+  "transcript.subscribe", "transcript.tail", "transcript.toolOutput", "transcript.unsubscribe",
 ];
 
 type ActiveStream = {
@@ -151,6 +137,8 @@ export class DemoClient implements RpcEndpoint {
         return { name: this.fixtures.desktopName, protocol: 1, controlAllowed: true, keepAwake: this.surfaces.keepAwake(), methods: [...SUPPORTED_METHODS], features: ["transcript.before"] };
       case "agents.sessions":
         return { sessions: this.sessions.map((item) => ({ ...item })), others: [] };
+      case "agents.usage":
+        return demoAgentUsage(this.now());
       case "transcript.tail":
         return this.handleTail(params);
       case "transcript.toolOutput":
@@ -165,6 +153,8 @@ export class DemoClient implements RpcEndpoint {
         return this.handleSendPrompt(params);
       case "control.interrupt":
         return this.handleInterrupt(params);
+      case "control.slashCommands":
+        return demoSlashCommandsFor(params);
       case "approvals.list":
         return { approvals: this.approvals.map((item) => ({ ...item })) };
       case "approvals.decide":

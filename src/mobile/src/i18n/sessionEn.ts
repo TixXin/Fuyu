@@ -1,3 +1,5 @@
+import { attachmentEn } from "./attachmentEn.ts";
+import { quickReplyEn } from "./quickReplyEn.ts";
 import { replyReasonEn } from "./replyReasonEn.ts";
 
 export const sessionEn = {
@@ -118,4 +120,6 @@ export const sessionEn = {
   replyErrNotGranted: "The computer didn't let Phone remote type into this window, so nothing was typed. Check the Phone remote plugin and “Allow remote control of the desktop” on the computer",
   replyErrBadText: "This message contains control characters that can't be sent to a terminal",
   ...replyReasonEn,
+  ...attachmentEn,
+  ...quickReplyEn,
 };

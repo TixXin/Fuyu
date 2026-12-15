@@ -254,11 +254,9 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     host.ctx.services.provide(agentsControlV1, {
       capabilities: async () => ({ canSendPrompt: true }),
       listAdapters: async () => ({ adapters: [] }),
-      sendPrompt: async (params) => {
-        prompts.push(params.permissionMode ? `${params.text} [${params.permissionMode}]` : params.text);
-        return { accepted: true };
-      },
+      sendPrompt: async (params) => (prompts.push(params.permissionMode ? `${params.text} [${params.permissionMode}]` : params.text), { accepted: true }),
       interrupt: async (params) => ({ stopped: params.sessionId === "s1", mode: "tmux" }),
+      slashCommands: async (params) => ({ ...params, commands: params.provider === "claude" ? [{ name: "/compact", description: "Compact", source: "builtin" }] : [] }),
     });
     const waitingApprovals = [{ id: 7, agent: "claude", sessionId: "s1" }, { id: 8, agent: "claude", sessionId: "s1" }, { id: 9, agent: "codex", sessionId: "s1" }];
     const approvals = host.ctx.services.provide(approvalsV1, {
@@ -320,7 +318,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(about.controlAllowed, false);
     assert.ok(about.methods.includes("approvals.decide"));
     assert.ok(about.methods.includes("appearance.get"));
-    assert.deepEqual(about.features, ["transcript.before", "transcript.stream"]);
+    assert.deepEqual(about.features, ["transcript.before", "transcript.stream", "control.attachments"]);
     assert.deepEqual(await phone.request("appearance.get"), { jellyfishStyle: "neon", at: 1 });
     const looked = new Promise((resolve) => phone.on("appearance.changed", resolve));
     appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });
@@ -353,6 +351,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(prompts.at(-1), "plan it [plan]");
     await assert.rejects(phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "go", permissionMode: "bypassPermissions" }), (error) => error.code === "BAD_PARAMS");
     assert.deepEqual(await phone.request("control.interrupt", { provider: "claude", sessionId: "s1" }), { stopped: true, mode: "tmux" });
+    assert.deepEqual((await phone.request("control.slashCommands", { provider: "claude", sessionId: "s1" })).commands.map((c) => c.name), ["/compact"]);
     const whole = await phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1", callId: "toolu_1", maxBytes: 1024 * 1024 });
     assert.deepEqual([whole.output, whole.maxBytes], ["all of it", 256 * 1024], "a LAN phone gets at most 256 KiB however much it asks for");
     await assert.rejects(phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1" }), (error) => error.code === "BAD_PARAMS");
