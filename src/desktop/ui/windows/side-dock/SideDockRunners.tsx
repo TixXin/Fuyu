@@ -1,5 +1,4 @@
-import { memo, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
-import { sideDockRunnerRootsFor } from "../../features/plugin-kernel/builtinSlotLoader";
+import { memo, useMemo, type Dispatch, type SetStateAction } from "react";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
@@ -7,8 +6,8 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
-import { ensureFeatureRunners, registerBuiltinRunners } from "../island/slots/runnerBuiltins";
 import type { IslandPage } from "../island/types";
+import "../island/slots/builtins";
 
 const runnerSlot = defineSlot<IslandRunnerProps>("island.runner/v1");
 
@@ -116,17 +115,6 @@ export const SideDockRunners = memo(function SideDockRunners({
     }),
     [accent, activePage, effectiveSettings, expanded, features, isLight, onCollapse, onOpenPage, onReveal, onSelectPage, setSettings],
   );
-
-  const neededRoots = useMemo(
-    () => sideDockRunnerRootsFor(pageIds, Boolean(features.clipboardScreenshots)),
-    [features.clipboardScreenshots, pageIds],
-  );
-
-  useEffect(() => {
-    if (neededRoots.size === 0) return;
-    registerBuiltinRunners(neededRoots);
-    void ensureFeatureRunners(neededRoots);
-  }, [neededRoots]);
 
   if (neededIds.size === 0) return null;
 

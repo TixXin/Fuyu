@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -24,7 +24,7 @@ import { useGlassPointer } from "../island/useGlassPointer";
 import { useIslandGlass } from "../island/useIslandGlass";
 import { pulsePageArrow } from "../island/usePageArrowKeys";
 import { usePageLabel } from "../island/usePageLabel";
-import { ensureSideDockBuiltins } from "../island/slots/sideDockBuiltins";
+import "../island/slots/builtins";
 import { focusSideDock } from "./api";
 import { SideDockDrawerHeader } from "./SideDockDrawerHeader";
 import { renderSideDockIcon, sideDockPageLabel } from "./sideDockMeta";
@@ -120,7 +120,6 @@ export function SideDockWindow() {
   });
 
   useEffect(() => {
-    void ensureSideDockBuiltins();
     void pluginRuntime("island");
     return () => {
       switchHandleRef.current?.finish();
@@ -231,7 +230,7 @@ export function SideDockWindow() {
     const folded = allEntries.find((entry) => entry.fold?.into === currentEntry.id && entry.fold.when(features));
     if (folded?.fold) {
       const Folded = folded.component;
-      base.extraView = { label: folded.fold.label(t), content: <Suspense fallback={null}><Folded {...base} embedded /></Suspense> };
+      base.extraView = { label: folded.fold.label(t), content: <Folded {...base} embedded /> };
     }
     return base;
   }, [allEntries, currentEntry, features, settings, sideDocks.drawerHeight, t]);
@@ -327,9 +326,11 @@ export function SideDockWindow() {
                     <div ref={bodyRef} className="side-dock-drawer__body">
                       {currentEntry && pageProps ? (
                         <div className="plugin-slot">
-                          <Suspense fallback={null}>
-                            <SlotView slot={pageSlot} props={pageProps} select={(items) => items.filter((item) => item.id === currentEntry.id)} />
-                          </Suspense>
+                          <SlotView
+                            slot={pageSlot}
+                            props={pageProps}
+                            select={(items) => items.filter((item) => item.id === currentEntry.id)}
+                          />
                         </div>
                       ) : (
                         <div className="side-dock-drawer__empty">

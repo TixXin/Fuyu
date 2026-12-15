@@ -34,44 +34,6 @@ async function loadWindowServices(kind: string | null): Promise<void> {
   await loadWindowServicesFor(kind);
 }
 
-function placedDesktopWidgetIds(): string[] {
-  try {
-    const raw = window.localStorage.getItem("fuyu-desktop-widgets");
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as { widgets?: unknown };
-    if (!Array.isArray(parsed?.widgets)) return [];
-    const ids: string[] = [];
-    for (const item of parsed.widgets) {
-      if (typeof item !== "object" || item === null) continue;
-      const record = item as { widgetId?: unknown; id?: unknown };
-      const widgetId = typeof record.widgetId === "string" ? record.widgetId : typeof record.id === "string" ? record.id : null;
-      if (widgetId) ids.push(widgetId);
-    }
-    return ids;
-  } catch {
-    return [];
-  }
-}
-
-async function preloadBuiltinSlots(kind: string | null): Promise<void> {
-  if (kind !== null && kind !== "side" && kind !== "desktop-widgets" && kind !== "settings") return;
-  const { whenBuiltinSwitchesReady } = await import("./features/plugin-kernel/builtinSwitches");
-  await whenBuiltinSwitchesReady();
-  if (kind === null) {
-    const { ensureIslandBuiltins } = await import("./windows/island/slots/builtins");
-    await ensureIslandBuiltins();
-  } else if (kind === "side") {
-    const { ensureSideDockBuiltins } = await import("./windows/island/slots/sideDockBuiltins");
-    await ensureSideDockBuiltins();
-  } else if (kind === "desktop-widgets") {
-    const { ensureDesktopBuiltins } = await import("./windows/island/slots/desktopBuiltins");
-    await ensureDesktopBuiltins(placedDesktopWidgetIds());
-  } else if (kind === "settings") {
-    const { ensureSettingsBuiltins } = await import("./windows/settings/slots/featureSettings");
-    await ensureSettingsBuiltins();
-  }
-}
-
 async function installFont(): Promise<void> {
   const { installWindowFont } = await import("./lib/theme/windowFont");
   installWindowFont();
@@ -264,11 +226,10 @@ const startup =
     : Promise.all([
         measureAsyncStage(traceBuffer, "load_window_services", () => loadWindowServices(windowKind)),
         measureAsyncStage(traceBuffer, "load_window", loadWindow),
-        measureAsyncStage(traceBuffer, "preload_builtin_slots", () => preloadBuiltinSlots(windowKind)),
         deferSettingsSync ? connectSettings() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
         measureAsyncStage(traceBuffer, "preload_i18n", () => preloadI18n(loadLocale(), windowKind)),
         measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
-      ]).then(([, content, , , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));
+      ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));
 
 void startup.then(({ content, applyFont }) => {
   applyFont?.();

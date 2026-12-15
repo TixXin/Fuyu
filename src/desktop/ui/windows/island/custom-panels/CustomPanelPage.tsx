@@ -8,7 +8,6 @@ import { useCustomPanels } from "../../../lib/settings/useCustomPanels";
 import type { WidgetEntrance } from "../../../lib/settings/types";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
 import { useIslandNotch } from "../notch";
-import "../slots/widgetBuiltins";
 import type { Board } from "./boardDrag";
 import { PanelBoard } from "./PanelBoard";
 import { PanelDock, type Removed } from "./PanelDock";

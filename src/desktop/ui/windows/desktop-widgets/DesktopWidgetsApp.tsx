@@ -50,7 +50,7 @@ import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { isLightIsland } from "../../utils/color";
 import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
-import "../island/slots/desktopBuiltins";
+import "../island/slots/builtins";
 import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
