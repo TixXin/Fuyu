@@ -169,9 +169,13 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     () =>
       visibleWidgets.map((item) => {
         const wid = widgetIdOf(item);
-        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid);
-        const desktopIslandItem = desktopItem ? null : desktopIslandItems.find((candidate) => candidate.id === wid);
-        const islandEntry = desktopItem || desktopIslandItem ? null : islandLibrary.find(wid);
+        const matchesOwner = (candidate: { owner?: string }) =>
+          !item.pluginId || !candidate.owner || candidate.owner === item.pluginId;
+        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid && matchesOwner(candidate));
+        const desktopIslandItem = desktopItem
+          ? null
+          : desktopIslandItems.find((candidate) => candidate.id === wid && matchesOwner(candidate));
+        const islandEntry = item.pluginId || desktopItem || desktopIslandItem ? null : islandLibrary.find(wid);
         const entry = desktopItem
           ? {
               slot: "desktop" as const,

@@ -35,7 +35,7 @@ export type WindowsManagePermission = "windows:read" | "windows:write" | "window
 
 export type NotificationsPermission = "notifications:show";
 
-export type DesktopWidgetPermission = "desktop:bounds";
+export type DesktopWidgetPermission = "desktop:bounds" | "desktop:layout";
 
 export type ClipboardPermission = "clipboard:rich";
 

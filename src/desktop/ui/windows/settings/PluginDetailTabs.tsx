@@ -18,6 +18,7 @@ import { PluginPointerGrantGroup } from "./PluginPointerGrantGroup";
 import { PluginNotificationsGroup } from "./PluginNotificationsGroup";
 import { PluginMcpGrantGroup } from "./PluginMcpGrantGroup";
 import { PluginSelectionGrantGroup } from "./PluginSelectionGrantGroup";
+import { PluginDesktopWidgetsGrantGroup } from "./PluginDesktopWidgetsGrantGroup";
 import { PluginSystemGrantGroup } from "./PluginSystemGrantGroup";
 import { PluginWindowRulesGroup } from "./PluginWindowRulesGroup";
 
@@ -99,6 +100,16 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
       <PluginSystemGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginPointerGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginSelectionGrantGroup plugin={entry.plugin} title={entry.title} />
+      <PluginDesktopWidgetsGrantGroup
+        plugin={entry.plugin}
+        title={entry.title}
+        declared={Boolean(
+          entry.reach?.slots.includes("desktop.widget/v1") ||
+            entry.reach?.slots.includes("island.widget/v1") ||
+            entry.market?.desktopWidgets ||
+            (entry.plugin.permissions ?? []).includes("desktop:layout"),
+        )}
+      />
       <PluginMcpGrantGroup plugin={entry.plugin} />
       <PluginNotificationsGroup plugin={entry.plugin} />
       <MobileSurfaceGrantGroup plugin={entry.plugin} />

@@ -435,6 +435,7 @@
               "windows:above-fullscreen",
               "notifications:show",
               "desktop:bounds",
+              "desktop:layout",
               "clipboard:rich",
               "capture:screen",
               "ocr:read",

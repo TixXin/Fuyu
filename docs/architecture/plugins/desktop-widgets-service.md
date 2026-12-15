@@ -116,7 +116,7 @@ last_reviewed: 2026-12-15
 - **CLI 与市场审核规则**：
   - `packages/plugin-base/src/app/interfaces.mjs` 将 `"fuyu.desktop-widgets/v1"` 登记为 `{ kind: "service", since: "0.3.18-beta.3", experimental: true }`（自动进入 `EXPERIMENTAL_SERVICES`，未声明 `fuyu.experimental` 时运行时报 `experimental-required`，`fuyu-plugin check` 报错提示补上，`@fuyu/plugin-review` 按实验接口标红阻止直接上架市场）。
   - `packages/plugin-manifest` 的 `PERMISSIONS` 新增 `"desktop:layout"`。
-  - `packages/plugin-cli`（`fuyu-plugin check`）新增源码使用 `desktopWidgetsV1` / `"fuyu.desktop-widgets/v1"` 时对 `fuyu.inject` 的静态检查（不强制要求声明 `"desktop:layout"`，因为只操作自身实例无需该权限）。
+  - `packages/plugin-cli`（`fuyu-plugin check`）新增源码使用 `fuyuDesktopWidgetsV1` / `"fuyu.desktop-widgets/v1"` 时对 `fuyu.inject` 的静态检查（不强制要求声明 `"desktop:layout"`，因为只操作自身实例无需该权限）。
   - `@fuyu/plugin-review` 将 `"desktop:layout"` 列入敏感权限黄标提示。
 
 ---
@@ -125,7 +125,7 @@ last_reviewed: 2026-12-15
 
 ### 1. 阶段 1 实现的接口（实验）
 
-服务名：`"fuyu.desktop-widgets/v1"`，SDK 导出：`desktopWidgetsV1`。
+服务名：`"fuyu.desktop-widgets/v1"`，SDK 导出：`fuyuDesktopWidgetsV1`。
 
 ```ts
 export type DesktopWidgetSize = "s" | "m" | "l" | "w" | "xl";
@@ -163,6 +163,7 @@ export interface DesktopWidgetInstance {
 export interface DesktopWidgetsStatusResult {
   supported: boolean;
   enabled: boolean;
+  visible: boolean;
   locked: boolean;
   displays: DesktopDisplay[];
 }
@@ -170,7 +171,7 @@ export interface DesktopWidgetsStatusResult {
 export type DesktopWidgetAddFailureReason = "limit" | "no-space" | "denied" | "unknown-widget";
 
 export type DesktopWidgetAddResult =
-  | { placed: true; instance: DesktopWidgetInstance }
+  | { placed: true; instanceId: string; instance: DesktopWidgetInstance }
   | { placed: false; reason: DesktopWidgetAddFailureReason };
 
 export type DesktopWidgetUpdateFailureReason = "locked" | "not-found" | "no-space";
@@ -186,12 +187,12 @@ export interface DesktopWidgetUpdateResult {
 
 - `status(): Promise<DesktopWidgetsStatusResult>`
 - `list(): Promise<{ instances: DesktopWidgetInstance[] }>`
-- `add(params: { widgetId: string; size?: DesktopWidgetSize; display?: string; position?: { x: number; y: number }; dimensions?: { width: number; height: number }; config?: Record<string, unknown>; chrome?: DesktopWidgetChrome }): Promise<DesktopWidgetAddResult>`
+- `add(params: { widgetId: string; size?: DesktopWidgetSize; display?: string; anchor?: "top-left" | "top-right" | "bottom-left" | "bottom-right" | "center"; position?: { x: number; y: number }; dimensions?: { width: number; height: number }; config?: Record<string, unknown>; chrome?: DesktopWidgetChrome }): Promise<DesktopWidgetAddResult>`
 - `update(params: { instanceId: string; bounds?: Partial<DesktopWidgetBounds>; display?: string; config?: Record<string, unknown>; hidden?: boolean }): Promise<DesktopWidgetUpdateResult>`
 - `remove(params: { instanceId: string }): Promise<{ removed: boolean }>`
-- 事件 `instanceAdded`: `{ instance: DesktopWidgetInstance }`
+- 事件 `instanceAdded`: `{ instanceId: string; widgetId: string; ownerPlugin: string; instance: DesktopWidgetInstance }`
 - 事件 `instanceRemoved`: `{ instanceId: string; widgetId: string; ownerPlugin: string }`
-- 事件 `instanceChanged`: `{ instance: DesktopWidgetInstance; change: "bounds" | "display" | "config" | "visibility" }`
+- 事件 `instanceChanged`: `{ instanceId: string; instance: DesktopWidgetInstance; change: "bounds" | "display" | "config" | "visibility" }`
 
 ### 2. 与调研 4.3 草案的细微说明
 

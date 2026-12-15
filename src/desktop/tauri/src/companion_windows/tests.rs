@@ -103,6 +103,20 @@ fn the_canvas_is_left_alone_until_it_has_been_wanted() {
 }
 
 #[test]
+fn hidden_widgets_do_not_keep_the_desktop_canvas_open() {
+    let all_hidden = r#"{"enabled":true,"monitorKey":"main","widgets":[{"id":"todos","hidden":true}]}"#;
+    assert_eq!(
+        widgets(Some(all_hidden)),
+        Widgets { open: false, monitor_key: Some("main".to_owned()), monitor_keys: vec!["main".to_owned()] }
+    );
+    let mixed = r#"{"enabled":true,"monitorKey":"main","widgets":[{"id":"todos","hidden":true,"monitorKey":"left"},{"id":"clock","monitorKey":"right"}]}"#;
+    assert_eq!(
+        widgets(Some(mixed)),
+        Widgets { open: true, monitor_key: Some("main".to_owned()), monitor_keys: vec!["right".to_owned()] }
+    );
+}
+
+#[test]
 fn the_taskbar_lyrics_window_follows_its_switch() {
     let mut applied = Applied::default();
     assert_eq!(applied.steps(&inputs(None)), vec![]);

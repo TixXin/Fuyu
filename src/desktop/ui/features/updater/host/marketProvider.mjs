@@ -32,6 +32,7 @@ export function provideMarketService(ctx, options = {}) {
       ctx.rust.call("systemControl.clearGrant", { pluginId: id }),
       ctx.rust.call("pointerMonitor.clearGrant", { pluginId: id }),
       ctx.rust.call("selection.clearGrant", { pluginId: id }),
+      ctx.rust.call("desktopWidgets.clearGrant", { pluginId: id }),
       ctx.rust.call("notifications.clearPlugin", { pluginId: id }),
       ctx.rust.call("pluginLink.clearApproval", { pluginId: id }),
     ])

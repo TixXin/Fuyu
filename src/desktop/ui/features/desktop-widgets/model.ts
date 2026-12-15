@@ -170,6 +170,7 @@ export function normalizeDesktopWidgetsSettings(raw: unknown): DesktopWidgetsSet
         ...(itemMonitorKey ? { monitorKey: itemMonitorKey } : {}),
         ...(appearance ? { appearance } : {}),
         ...(config ? { config } : {}),
+        ...(item.hidden === true ? { hidden: true } : {}),
         ...(item.fresh === true ? { fresh: true as const } : {}),
       });
     }

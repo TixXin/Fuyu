@@ -237,7 +237,7 @@ export class Services {
     if (!provider) {
       const waking = options?.woken ? null : this.activate?.(name);
       if (waking) return waking.then(() => this.invoke(name, method, params, caller, { ...options, woken: true }));
-      if (this.remote) return this.remote.remoteService(name, method, params, caller, options);
+      if (this.remote) return (this.onUse?.(caller.plugin, name, method), this.remote.remoteService(name, method, params, caller, options));
       return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
     }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));
@@ -285,13 +285,14 @@ export class Services {
     if (target) toPlugin(target);
     else if (owned) this.root.emit({ [Context.filter]: owned.filter }, eventKey(name, event), data);
     else provider.ctx.emit(eventKey(name, event), data);
-    if (!target) this.toWindows(name, event, data, owned?.plugin ?? null);
+    if (target) this.toWindows(name, event, data, target, true, this.builtins.get(name) !== provider);
+    else this.toWindows(name, event, data, owned?.plugin ?? null, false, true);
     void this.onEmit?.(name, event, target ?? owned?.plugin ?? null, toPlugin)?.catch?.((error) => this.root?.logger("activation").warn(error));
     return true;
   }
 
-  toWindows(name, event, data, plugin = null) {
-    publishToSubscribers(this.interest, this.windows, this.internalPeers, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc), plugin);
+  toWindows(name, event, data, plugin = null, onlyPlugin = false, includeWindows = true) {
+    publishToSubscribers(this.interest, includeWindows ? this.windows : null, this.internalPeers, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc), plugin, onlyPlugin);
   }
 
   deliver(name, event, data, plugin = null) {
@@ -338,15 +339,14 @@ export class Services {
     }
     const provider = this.providers.get(params.service) ?? this.builtins.get(params.service);
     if (provider && !declared(provider.definition.events, params.event)) throw serviceError("no-event", `${params.service} declares no event ${params.event}`);
+    if (plugin) this.onUse?.(plugin, params.service, `on(${params.event})`);
     if (!this.interest.has(key)) this.interest.set(key, new Set());
     this.interest.get(key).add(subscriber);
     this.interestChanged(params.service);
     return true;
   }
 
-  dropSubscriber(subscriber) {
-    dropSubscriber(this.interest, subscriber, (name) => this.interestChanged(name));
-  }
+  dropSubscriber(subscriber) { dropSubscriber(this.interest, subscriber, (name) => this.interestChanged(name)); }
 
   async callFromWindow(params, window, plugin, progress) {
     if (!params || typeof params !== "object" || typeof params.method !== "string") throw serviceError("bad-params", "service.call needs { service, method, params }");
@@ -367,9 +367,7 @@ export class Services {
     return Boolean(provider.active && (this.providers.get(name) ?? this.builtins.get(name)) === provider);
   }
 
-  interestIn(name) {
-    return interestIn(this.listening, this.interest, name, this.remoteInterest.get(name) ?? []);
-  }
+  interestIn(name) { return interestIn(this.listening, this.interest, name, this.remoteInterest.get(name) ?? []); }
 
   watchInterest(provider, listener) {
     return watchProviderInterest(this.interestWatchers, (item) => this.isActiveProvider(item), (name) => this.interestIn(name), provider, listener);

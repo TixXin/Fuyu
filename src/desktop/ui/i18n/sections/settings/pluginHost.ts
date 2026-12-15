@@ -6,6 +6,11 @@ import { enGrantPrompt, zhGrantPrompt, type PluginGrantPromptText } from "./plug
 import { enPluginNotifications, zhPluginNotifications, type PluginNotificationsText } from "./pluginNotifications.ts";
 import { enShellOpen, zhShellOpen, type PluginShellOpenText } from "./pluginShellOpen.ts";
 import { enSelectionGrant, zhSelectionGrant, type PluginSelectionGrantText } from "./pluginSelectionGrant.ts";
+import {
+  enDesktopWidgetsGrant,
+  zhDesktopWidgetsGrant,
+  type PluginDesktopWidgetsGrantText,
+} from "./pluginDesktopWidgetsGrant.ts";
 
 export type PluginHostState = "running" | "waiting" | "failed" | "disabled" | "auto-disabled" | "safe-mode" | "bisect" | "loading" | "stopped" | "unloading" | "dormant";
 
@@ -195,6 +200,7 @@ export type SettingsPluginHostText = {
     outcomes: { succeeded: string; toolError: string; failed: string; denied: string };
   };
   selectionGrant: PluginSelectionGrantText;
+  desktopWidgetsGrant: PluginDesktopWidgetsGrantText;
   shellOpen: PluginShellOpenText;
   notifications: PluginNotificationsText;
   mobileGrant: PluginMobileGrantText;
@@ -473,6 +479,7 @@ export const zhCN: SettingsPluginHostText = {
     outcomes: { succeeded: "成功", toolError: "工具报错", failed: "失败", denied: "被拒" },
   },
   selectionGrant: zhSelectionGrant,
+  desktopWidgetsGrant: zhDesktopWidgetsGrant,
   shellOpen: zhShellOpen,
   notifications: zhPluginNotifications,
   mobileGrant: zhMobileGrant,
@@ -751,6 +758,7 @@ export const en: SettingsPluginHostText = {
     outcomes: { succeeded: "Succeeded", toolError: "Tool error", failed: "Failed", denied: "Denied" },
   },
   selectionGrant: enSelectionGrant,
+  desktopWidgetsGrant: enDesktopWidgetsGrant,
   shellOpen: enShellOpen,
   notifications: enPluginNotifications,
   mobileGrant: enMobileGrant,

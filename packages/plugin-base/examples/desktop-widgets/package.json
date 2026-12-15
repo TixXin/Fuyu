@@ -1,0 +1,33 @@
+{
+  "name": "@example/desktop-widget-card",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Minimal example plugin placing a desktop widget card via fuyu.desktop-widgets/v1.",
+  "license": "MIT",
+  "repository": "github:example/desktop-widget-card",
+  "engines": {
+    "fuyu": ">=0.3.18-beta.3"
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "桌面便签示例",
+      "en": "Desktop Note Example"
+    },
+    "description": {
+      "zh-CN": "通过 fuyu.desktop-widgets/v1 在桌面放卡并监听用户移除事件",
+      "en": "Places a card on the desktop canvas and listens for instanceRemoved via fuyu.desktop-widgets/v1"
+    },
+    "icon": "assets/icon.svg",
+    "categories": ["utilities"],
+    "host": "dist/host.js",
+    "client": {
+      "desktop": "dist/desktop.js"
+    },
+    "slots": ["desktop.widget/v1"],
+    "inject": {
+      "required": ["clients", "fuyu.desktop-widgets/v1"]
+    },
+    "experimental": ["fuyu.desktop-widgets/v1"]
+  }
+}

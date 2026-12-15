@@ -84,7 +84,7 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   const dir = variant("input-radio", (root) => {
     const path = join(root, "package.json");
     const manifest = JSON.parse(readFileSync(path, "utf8"));
-    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen", "clipboard:rich", "capture:screen", "ocr:read", "drag:files", "biometrics:authenticate"];
+    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen", "clipboard:rich", "capture:screen", "ocr:read", "drag:files", "biometrics:authenticate", "desktop:layout"];
     writeFileSync(path, JSON.stringify(manifest, null, 2));
   });
   const report = compare(dir);
@@ -97,6 +97,7 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "ocr:read" && f.kind === "ocr-read"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "drag:files" && f.kind === "drag-files"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "biometrics:authenticate" && f.kind === "biometrics-authenticate"));
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "desktop:layout" && f.kind === "desktop-layout"));
 });
 
 test("obfuscated code is red", () => {

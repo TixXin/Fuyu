@@ -109,7 +109,7 @@ function nextFreePlacement(
 
 function siblingRects(settings: DesktopWidgetsSettings, exceptId: string | null, monitorKey: string | null) {
   return settings.widgets
-    .filter((item) => item.id !== exceptId && (item.monitorKey ?? settings.monitorKey) === monitorKey)
+    .filter((item) => item.hidden !== true && item.id !== exceptId && (item.monitorKey ?? settings.monitorKey) === monitorKey)
     .map((item) => ({ x: item.x, y: item.y, ...desktopWidgetDimensions(item.size, item) }));
 }
 

@@ -49,6 +49,12 @@ const SYSTEM_SERVICES = [
     read: "biometrics:authenticate",
     readLabel: "prompt for native biometric verification",
   },
+  {
+    service: "fuyu.desktop-widgets/v1",
+    symbols: ["desktopWidgetsV1", "fuyuDesktopWidgetsV1"],
+    code: "desktop-widgets",
+    read: null,
+  },
 ];
 
 export const SYSTEM_SERVICE_NAMES = Object.freeze(SYSTEM_SERVICES.map((entry) => entry.service));
@@ -65,7 +71,9 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
     }
   });
   for (const entry of SYSTEM_SERVICES) {
-    const uses = new RegExp(`\\b${entry.symbol}\\b|["']${escape(entry.service)}["']`).test(sources);
+    const symbols = Array.isArray(entry.symbols) ? entry.symbols : [entry.symbol];
+    const symbolPattern = symbols.map((sym) => `\\b${escape(sym)}\\b`).join("|");
+    const uses = new RegExp(`${symbolPattern}|["']${escape(entry.service)}["']`).test(sources);
     const injects = inject.includes(entry.service);
     if (uses && !injects) {
       errors.push({
@@ -74,7 +82,7 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
         message: `code uses ${entry.service}: add "${entry.service}" to ${appKey}.inject.required or ${appKey}.inject.optional`,
       });
     }
-    if ((uses || injects) && !permissions.includes(entry.read)) {
+    if (entry.read && (uses || injects) && !permissions.includes(entry.read)) {
       errors.push({
         path: `${appKey}.permissions`,
         code: `${entry.code}-permission`,

@@ -9,6 +9,7 @@ import type {
 export const DESKTOP_WIDGETS_VISIBILITY_EVENT = "desktop-widgets-visibility";
 export const DESKTOP_WIDGETS_FRAME_EVENT = "desktop-widgets-frame";
 export const DESKTOP_WIDGETS_MONITORS_EVENT = "desktop-widgets-monitors-changed";
+export const DESKTOP_WIDGETS_SETTINGS_CHANGED_EVENT = "desktop-widgets-settings-changed";
 const BAR_USAGE_REQUEST_EVENT = "plugin-bar-usage-request";
 const BAR_USAGE_REPORT_EVENT = "plugin-bar-usage-report";
 
@@ -43,6 +44,20 @@ export function listenDesktopWidgetsMonitors(
   handler: (monitors: DesktopMonitorInfo[]) => void,
 ): Promise<UnlistenFn> {
   return listen<DesktopMonitorInfo[]>(DESKTOP_WIDGETS_MONITORS_EVENT, ({ payload }) => handler(payload));
+}
+
+export function loadDesktopWidgetsSettingsFromHost(): Promise<string | null> {
+  return invoke<string | null>("load_desktop_widgets_settings");
+}
+
+export function saveDesktopWidgetsSettingsToHost(raw: string): Promise<string | null> {
+  return invoke<string | null>("save_desktop_widgets_settings", { raw });
+}
+
+export function listenDesktopWidgetsSettingsChanged(
+  handler: (raw: string) => void,
+): Promise<UnlistenFn> {
+  return listen<string>(DESKTOP_WIDGETS_SETTINGS_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
 function parsePluginWidgets(payload: unknown): PluginDesktopWidgetInfo[] {

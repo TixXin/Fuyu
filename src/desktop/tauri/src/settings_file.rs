@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use plugin_base::{host_service, ServeError};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub use fuyu_kernel::settings_file::{SavedSettings, SettingChange};
 #[allow(unused_imports)]
@@ -208,18 +208,24 @@ pub(crate) fn store_from_sync(
 }
 
 pub(crate) fn tell_a_window(app: &AppHandle, changes: &[SyncedChange]) {
-    let Some(window) = LISTENING_WINDOWS.into_iter().find(|label| app.get_webview_window(label).is_some()) else {
-        return;
-    };
     let applied: Map<String, Value> = changes.iter().map(|(key, _, after)| (key.clone(), after.clone())).collect();
     let previous: Map<String, Value> =
         changes.iter().filter_map(|(key, before, _)| Some((key.clone(), before.clone()?))).collect();
-    crate::webview_memory::wake(app, window);
-    crate::kernel::send(
-        Target::Window(window),
-        SYNC_APPLIED_EVENT,
-        serde_json::json!({ "keys": applied, "previous": previous }),
-    );
+    let payload = serde_json::json!({ "keys": applied, "previous": previous });
+    if let Some(window) = LISTENING_WINDOWS.into_iter().find(|label| app.get_webview_window(label).is_some()) {
+        crate::webview_memory::wake(app, window);
+        crate::kernel::send(Target::Window(window), SYNC_APPLIED_EVENT, payload);
+        return;
+    }
+    let fallback = app
+        .webview_windows()
+        .keys()
+        .find(|label| crate::desktop_widgets::geometry::is_desktop_widgets_label(label))
+        .cloned();
+    if let Some(label) = fallback {
+        crate::webview_memory::wake(app, &label);
+        let _ = app.emit_to(&label, SYNC_APPLIED_EVENT, payload);
+    }
 }
 
 macro_rules! tauri_commands {

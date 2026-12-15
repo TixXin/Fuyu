@@ -11,6 +11,7 @@ mod ocr_service;
 pub(crate) mod builtins;
 mod builtins_file;
 mod containment;
+pub(crate) mod desktop_widgets_grants;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
 pub(crate) mod host_service_call;

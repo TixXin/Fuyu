@@ -18,19 +18,21 @@ export function widgetsForMonitor(
   canvasMonitorKey: string | null,
   monitors: readonly Pick<DesktopMonitorInfo, "key" | "isPrimary">[],
 ): DesktopWidgetItem[] {
-  if (!canvasMonitorKey) return settings.widgets;
-  return settings.widgets.filter(
+  const visible = settings.widgets.filter((item) => item.hidden !== true);
+  if (!canvasMonitorKey) return visible;
+  return visible.filter(
     (item) => resolveWidgetMonitorKey(item, settings.monitorKey, monitors) === canvasMonitorKey,
   );
 }
 
 export function requestedMonitorKeys(settings: DesktopWidgetsSettings): string[] {
-  if (settings.widgets.length === 0) {
+  const visible = settings.widgets.filter((item) => item.hidden !== true);
+  if (visible.length === 0) {
     return settings.monitorKey ? [settings.monitorKey] : [];
   }
   const seen = new Set<string>();
   const keys: string[] = [];
-  for (const item of settings.widgets) {
+  for (const item of visible) {
     const key = item.monitorKey ?? settings.monitorKey ?? "";
     if (!seen.has(key)) {
       seen.add(key);

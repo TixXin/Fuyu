@@ -39,11 +39,14 @@ test("SERVICES names every built-in service the package defines, with its versio
   assert.ok(Object.isFrozen(services.SERVICES));
 });
 
-test("system-context/v1 is a stable service in the official list, and only the E119 system services are experimental", () => {
+test("system-context/v1 is a stable service in the official list, and only the E119 and E125 experimental services are experimental", () => {
   assert.equal(services.systemContextV1.name, "system-context/v1");
   assert.deepEqual(Object.keys(services.systemContextV1.events).sort(), [...services.SYSTEM_CONTEXT_EVENTS].sort());
   assert.ok(services.SERVICES.includes("system-context/v1"), "it graduated on 2026-12-04");
-  assert.deepEqual([...services.EXPERIMENTAL_SERVICES].sort(), ["notifications/v1", "selection/v1", "windows.manage/v1"]);
+  assert.deepEqual([...services.EXPERIMENTAL_SERVICES].sort(), ["fuyu.desktop-widgets/v1", "notifications/v1", "selection/v1", "windows.manage/v1"]);
+  assert.deepEqual(Object.keys(services.fuyuDesktopWidgetsV1.methods).sort(), ["add", "list", "remove", "status", "update"]);
+  assert.deepEqual(Object.keys(services.fuyuDesktopWidgetsV1.events).sort(), ["instanceAdded", "instanceChanged", "instanceRemoved"]);
+  assert.ok(!services.SERVICES.includes(services.fuyuDesktopWidgetsV1.name));
 });
 
 test("selection/v1, windows.manage/v1 and notifications/v1 declare what E119.10-12 implement", () => {
