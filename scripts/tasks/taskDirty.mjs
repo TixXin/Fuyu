@@ -9,6 +9,7 @@ export const HOT_FILES = [
   "pnpm-lock.yaml",
   "docs/architecture/platforms.md",
   "docs/architecture/contracts.md",
+  "docs/architecture/contracts/",
   "docs/architecture/data-storage.md",
   "docs/architecture/overview.md",
   "docs/architecture/workflow.md",
