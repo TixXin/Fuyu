@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "info";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "info" | "star" | "starFilled";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -184,12 +184,16 @@ function Shape({ name }: { name: IconName }) {
           <Path d="M12 16v-4M12 8h.01" />
         </>
       );
+    case "star":
+      return <Path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />;
+    case "starFilled":
+      return <Path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />;
   }
 }
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={name === "starFilled" ? color : "none"} stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Shape name={name} />
     </Svg>
   );

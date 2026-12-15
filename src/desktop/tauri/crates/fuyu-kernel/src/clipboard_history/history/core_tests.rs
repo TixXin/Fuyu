@@ -569,3 +569,36 @@ fn startup_image_sweep_keeps_newly_persisted_images_while_removing_prior_orphans
     assert!(Path::new(&fresh_img.thumbnail_path).exists(), "newly persisted thumbnail was deleted by startup sweep");
     second.shutdown();
 }
+
+#[test]
+fn plugin_favorite_and_remove_are_idempotent_emit_changed_and_protect_masked_entries() {
+    let home = Home::new("plugin-write");
+    let (core, shell) = home.open(LONG);
+    let plain = add(&core, "hello plugin");
+    let secret = core.insert_capture(text("hunter2"), None, true).expect("insert").expect("stored").id;
+    let img = core.insert_capture(image(4, 20), None, false).expect("image").expect("stored").id;
+    let img_hash = core.find_item(&img).expect("img item").hash;
+    assert_eq!(core.find_id_by_hash(&img_hash).as_deref(), Some(img.as_str()));
+
+    let events_before = shell.log.lock().expect("events").len();
+    core.set_favorite_for_plugin(&plain, true).expect("favorite on");
+    assert!(core.find_item(&plain).expect("plain").favorite);
+    let events_after_first = shell.log.lock().expect("events").len();
+    assert!(events_after_first > events_before);
+
+    core.set_favorite_for_plugin(&plain, true).expect("idempotent favorite on");
+    assert_eq!(shell.log.lock().expect("events").len(), events_after_first);
+
+    core.set_favorite_for_plugin(&plain, false).expect("favorite off");
+    assert!(!core.find_item(&plain).expect("plain").favorite);
+
+    assert_eq!(core.set_favorite_for_plugin(&secret, true).err().map(|e| e.code).as_deref(), Some("masked"));
+    assert_eq!(core.set_favorite_for_plugin("missing-id", true).err().map(|e| e.code).as_deref(), Some("not-found"));
+    assert_eq!(core.remove_for_plugin(&secret).err().map(|e| e.code).as_deref(), Some("masked"));
+    assert_eq!(core.remove_for_plugin("missing-id").err().map(|e| e.code).as_deref(), Some("not-found"));
+
+    core.remove_for_plugin(&plain).expect("remove plain");
+    assert!(core.find_item(&plain).is_err());
+    assert!(core.find_item(&secret).is_ok());
+    core.shutdown();
+}

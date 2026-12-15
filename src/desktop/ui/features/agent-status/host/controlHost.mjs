@@ -1,8 +1,10 @@
 import { agentsControlV1 } from "@fuyu/plugin-services";
+import { createAntigravityDesktopAdapter } from "./antigravityDesktopAdapter.mjs";
 import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktopAdapter.mjs";
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
 import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
+import { createTerminalAdapter } from "./terminalAdapter.mjs";
 
 export { createControlAdapterRegistry };
 
@@ -117,6 +119,11 @@ function publicCapabilities(probe, matched) {
     };
   }
   if (matched) {
+    const reasonCode = typeof matched.reasonCode === "string" && matched.reasonCode
+      ? matched.reasonCode
+      : matched.needsUnlock === true && probe.screenLocked === true
+        ? "SCREEN_LOCKED"
+        : null;
     return {
       provider: probe.provider,
       sessionId: probe.sessionId,
@@ -130,8 +137,16 @@ function publicCapabilities(probe, matched) {
       needsUnlock: matched.needsUnlock === true,
       adapterId: matched.adapter.id,
       ...(matched.bringsToFront === true ? { bringsToFront: true } : {}),
+      ...(reasonCode ? { reasonCode } : {}),
     };
   }
+  const fallbackReason = typeof probe.reasonCode === "string" && probe.reasonCode
+    ? probe.reasonCode
+    : probe.desktopApp === "terminal"
+      ? "NO_CONTROL_CHANNEL"
+      : probe.desktopApp
+        ? "UNSUPPORTED"
+        : null;
   return {
     provider: probe.provider,
     sessionId: probe.sessionId,
@@ -142,13 +157,21 @@ function publicCapabilities(probe, matched) {
     canSwitchEffort: false,
     ...interrupt,
     needsUnlock: probe.needsUnlock === true,
+    ...(fallbackReason ? { reasonCode: fallbackReason } : {}),
   };
 }
 
 const NOT_GRANTED_MESSAGE = "only the phone remote, or a plugin granted computer control, may prompt or stop AI sessions";
 
 function lockedCapabilities(probe) {
-  return publicCapabilities({ ...probe, controlTier: "L3", canSendPrompt: false, canInterrupt: false }, null);
+  return publicCapabilities({
+    ...probe,
+    controlTier: "L3",
+    canSendPrompt: false,
+    canInterrupt: false,
+    needsUnlock: false,
+    reasonCode: DESKTOP_CONTROL_NOT_GRANTED,
+  }, null);
 }
 
 export function provideControlService(ctx, explicitRegistry = null) {
@@ -159,7 +182,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
     ctx.rust.call(method, params).catch((error) => {
       throw fromRust(error);
     });
-  const builtinAdapters = [createClaudeDesktopAdapter(callRust)];
+  const builtinAdapters = [createClaudeDesktopAdapter(callRust), createAntigravityDesktopAdapter(callRust), createTerminalAdapter(callRust)];
   const callerAllowed = (caller) => desktopControlAllowed(ctx, caller);
   const ownerAllowed = (plugin) => desktopControlAllowed(ctx, { plugin });
   const matchAdapter = async (sessionCtx) => (await matchBuiltinAdapter(builtinAdapters, sessionCtx)) ?? registry.matchAdapter(sessionCtx, ownerAllowed);
@@ -177,6 +200,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
         running: probe.running === true,
         desktopApp: probe.desktopApp ?? null,
         screenLocked: probe.screenLocked === true,
+        ...(typeof probe.reasonCode === "string" && probe.reasonCode ? { reasonCode: probe.reasonCode } : {}),
       },
     };
   };

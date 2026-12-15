@@ -1,12 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { clipboardCoreEn } from "../../../src/mobile/src/i18n/clipboardCoreEn.ts";
+import { clipboardCoreZh } from "../../../src/mobile/src/i18n/clipboardCoreZh.ts";
+import { computerCoreEn } from "../../../src/mobile/src/i18n/computerCoreEn.ts";
+import { computerCoreZh } from "../../../src/mobile/src/i18n/computerCoreZh.ts";
+import { diagnosticsModeEn } from "../../../src/mobile/src/i18n/diagnosticsModeEn.ts";
+import { diagnosticsModeZh } from "../../../src/mobile/src/i18n/diagnosticsModeZh.ts";
 import { en } from "../../../src/mobile/src/i18n/en.ts";
 import { fill, pickLang, readLangChoice, resolveLang } from "../../../src/mobile/src/i18n/format.ts";
+import { pairingEn } from "../../../src/mobile/src/i18n/pairingEn.ts";
+import { pairingZh } from "../../../src/mobile/src/i18n/pairingZh.ts";
+import { todosEn } from "../../../src/mobile/src/i18n/todosEn.ts";
+import { todosZh } from "../../../src/mobile/src/i18n/todosZh.ts";
 import { zh } from "../../../src/mobile/src/i18n/zh.ts";
 
 test("chinese and english copy have the same keys and no empty strings", () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());
   for (const table of [zh, en]) for (const [key, value] of Object.entries(table)) assert.ok(value.trim(), key);
+});
+
+test("split early-page i18n slices stay aligned and preserve every key in zh and en", () => {
+  const slices = [
+    ["pairing", pairingZh, pairingEn],
+    ["todos", todosZh, todosEn],
+    ["diagnosticsMode", diagnosticsModeZh, diagnosticsModeEn],
+    ["clipboardCore", clipboardCoreZh, clipboardCoreEn],
+    ["computerCore", computerCoreZh, computerCoreEn],
+  ];
+  const seen = new Set();
+  for (const [name, sliceZh, sliceEn] of slices) {
+    assert.deepEqual(Object.keys(sliceEn).sort(), Object.keys(sliceZh).sort(), name);
+    for (const [key, value] of Object.entries(sliceZh)) {
+      assert.equal(seen.has(key), false, `duplicate key ${key} in ${name}`);
+      seen.add(key);
+      assert.equal(zh[key], value, `zh.${key}`);
+      assert.equal(en[key], sliceEn[key], `en.${key}`);
+    }
+  }
+  assert.equal(seen.size, 257);
 });
 
 test("placeholders match between the two languages", () => {

@@ -134,8 +134,27 @@ interface TranscriptStreamEvent {
 - 每条消息先进队列，再按顺序发出；断线时停在队列里，界面上写「等连上再发」，可以取消。
 - 重连后自动按进队顺序一条一条发。同一个会话里，前面一条卡住（没发出去、等确认）时，后面的跟着等，不插队；别的会话不受影响。
 - 发出去后链路断了、没收到回复（`DISCONNECTED`、`TIMEOUT`）的，退回队列，重连后用同一个 `clientId` 重发，电脑上只执行一次。电脑回「没接受」或别的错，标成「没发出去」，用户点重试或取消。
-- 队列写在 App 的文档目录里（`fuyu-outbox.json`）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
+- 队列加密写在 App 不进系统备份的缓存目录里（`Paths.cache/fuyu-outbox-v1/fuyu-outbox.enc`，AES-256-GCM 密文信封，独立密钥存在钥匙串 `fuyu.outbox.key.v1`，串行等待落盘；首次读取旧明文 `Documents/fuyu-outbox.json` 后自动迁移并删除）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
 - 每条消息记着当时配对的电脑，换了电脑不会发到另一台上。
+
+## 不能回复的原因码与锁屏排队补发（E113.19.27）
+
+`control.capabilities` 新增可选字段 `reasonCode`（不出现时不写 `null`），与已有错误码对齐，便于手机向用户说明具体原因和下一步操作；老版电脑没有该字段且没有 `needsDesktopControl` / `needsUnlock` 时，手机退回原有提示「这个会话不支持从手机回复」。
+
+| `reasonCode` | 含义 | 来源 | 手机端表现 |
+|---|---|---|---|
+| `DESKTOP_CONTROL_NOT_GRANTED` | 未开「允许远程控制桌面」或调用方未获控制授权 | 手机桥 `capabilitiesForPhone`（`allowDesktopControl` 关闭，保留 `needsDesktopControl: true` 兼容老 App）或 `controlHost` `lockedCapabilities` | 禁输，提示去电脑「设置 → 插件 → 手机远控」打开，附「重新检查」按钮 |
+| `UNSUPPORTED` | 该代理、远程会话或当前平台暂不支持手机直接回复 | Rust `probe_in`（GUI 代理无适配器、远程 SSH、非 CLI 续接代理等） | 禁输，提示在电脑上直接回复，并可跳「查看电脑桌面」 |
+| `NO_ACCESSIBILITY` | macOS 上缺少辅助功能权限 | Rust `probe_in`（命中 macOS 桌面/终端 L2 目标：Claude 桌面版、Antigravity 桌面版或系统终端/iTerm2/Ghostty，但未获辅助功能授权） | 禁输，提示去电脑「系统设置 → 隐私与安全性 → 辅助功能」勾选浮屿，附「重新检查」按钮 |
+| `NEEDS_IDE_EXTENSION` | 会话运行在 VS Code / Cursor / Windsurf 等编辑器终端里，但未安装或未连上浮屿扩展 | Rust `probe_in`（编辑器终端进程且 `vscode_bridge::probe` 未命中） | 禁输，提示去电脑浮屿「设置 → 编辑器与标记 → 编辑器扩展」安装，附「重新检查」按钮 |
+| `NO_CONTROL_CHANNEL` | 支持的 CLI 代理（Claude Code / Codex / Antigravity CLI）运行在无静默/桌面通道的终端或缺少续接条件 | Rust `probe_in` | 禁输，提示在电脑上直接回复或换用支持遥控的终端，附「重新检查」按钮 |
+| `SCREEN_LOCKED` | 电脑锁屏中（仅需前台解锁的 L2 会话；L1 终端/CLI 不受锁屏影响） | `controlHost`（L2 适配器命中且 `needsUnlock: true` 且 `screenLocked: true`）；老版电脑只给 `canSendPrompt: true, needsUnlock: true` 时同样按锁屏处理 | **输入框保持可用**；发出的消息进待发队列并标明「电脑解锁后自动发」，提供「检查是否已解锁」按钮 |
+| `DESKTOP_TOO_OLD`（以及 `UNKNOWN_METHOD` / 缺 `control.sendPrompt`） | 电脑端浮屿或手机远控插件版本太旧 | 手机桥缺少 `agents.control/v1` 服务，或 `desktop.about.methods` 缺少 `control.sendPrompt` / `control.capabilities` 返回方法不存在 | 禁输，提示去电脑浮屿「设置 → 关于」更新，附「查看电脑状态」按钮 |
+
+**锁屏事件与解锁自动补发**：
+
+- 手机桥可选注入 `system-context/v1`，订阅 `lock` 事件并向手机推送可选事件 `desktop.lock`（`{ locked: boolean }`）。老版手机忽略未知事件；连着没有 `system-context/v1` 的老版浮屿时手机桥不报错，手机在重连或 `control.capabilities` 变为解锁时同样触发补发。
+- 锁屏期间发出的消息沿用现有 `Outbox` 与加密待发队列存储（`Paths.cache/fuyu-outbox-v1/fuyu-outbox.enc`），不写明文；由每条消息固定的 `clientId` 配合手机桥 `sendOnce` 保证每条最多执行一次。电脑解锁后按进队顺序逐条发送，失败项留在队列中显示具体错误，可重试或删除；App 被杀掉重开后队列仍在（按现有 Outbox 恢复约定变为待确认，防止隔很久自动发出过期指令）。
 
 ## 谁能发指令、停下一轮（E113.19.16）
 
@@ -144,6 +163,7 @@ interface TranscriptStreamEvent {
 - **放行**：手机远控 `@fuyu/mobile-bridge` 的宿主部分（来源是市场、开发或内置，不在受限宿主里）；声明了 `computer:control` 又在电脑上拿到「能控制电脑」授权（`systemControl.grantStatus` 的 `computer`）的插件宿主部分。
 - **别的调用方**（没授权的插件、手动安装的受限插件、窗口部分、浮屿自己的窗口、没有调用方）：`sendPrompt` 回 `accepted: false`、`DESKTOP_CONTROL_NOT_GRANTED`，`interrupt` 回 `stopped: false` 和同一个码，都不调 Rust 的 `sendL1` / `sendDesktop` / `interrupt`，也不碰第三方适配器；`capabilities` 照常探测，但回 L3、`canSendPrompt: false`、不报 `canInterrupt` 和 `channel`。`listAdapters` 只读，不把关。
 - **接缝上的适配器**（`agents.controls/v1`）：只有登记它的插件（接缝条目的 `plugin`）同样放行时才参与匹配，所以没授权的插件登记 `provider: "*"` 也拿不到发给别的会话的提示词。旧入口 `agents.controls` 登记的算在宿主 `agents` 名下，不参与匹配。
+- **剪贴板写操作沿用同一把关思路**（`clipboard/v1` 的 `copyImage` / `setFavorite` / `remove`，E113.19.35，规则在 `src/desktop/ui/features/clipboard/host/writeGate.mjs`）：仅放行内置插件、市场/开发/内置来源的 `@fuyu/mobile-bridge` 宿主，或声明 `computer:control` 且已获授权的第三方插件宿主；受限宿主、窗口调用和未授权调用方一律拒（未声明回 `permission-undeclared`，其余回 `forbidden`，不调 Rust）。
 - 岛自己的界面不经过这个服务，不受影响。
 
 ## 回复 Claude 桌面版的会话（L2，E113.19.15）

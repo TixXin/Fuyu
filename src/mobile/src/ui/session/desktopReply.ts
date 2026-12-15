@@ -17,6 +17,9 @@ const REPLY_ERRORS: Record<string, TextKey> = {
   DESKTOP_CONTROL_NOT_GRANTED: "replyErrNotGranted",
   UNSUPPORTED: "replyErrUnsupported",
   BAD_TEXT: "replyErrBadText",
+  NEEDS_IDE_EXTENSION: "replyReasonExtensionTitle",
+  NO_CONTROL_CHANNEL: "replyReasonChannelTitle",
+  DESKTOP_TOO_OLD: "replyReasonOldDesktopTitle",
 };
 
 export function replyErrorKey(code: string | undefined): TextKey | null {

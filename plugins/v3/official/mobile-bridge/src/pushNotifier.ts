@@ -24,9 +24,9 @@ export const PUSH_TTL_SECONDS = 3600;
 const DEADLINE_MS = 5 * 60_000;
 const MAX_APPROVALS = 200;
 
-interface ApprovalItem { id: number; kind?: string; agent?: string; sessionId?: string; toolName?: string; toolInput?: unknown }
+interface ApprovalItem { id: number; kind?: string; agent?: string; sessionId?: string; toolName?: string; toolInput?: unknown; questions?: unknown }
 interface ApprovalEvent { approval?: ApprovalItem }
-interface ApprovalEntry { approval: { id: number; kind: string; agent: string; sessionId: string; toolName: string; toolInput: unknown }; pushId: string; collapseId: string; devices: Set<string> }
+interface ApprovalEntry { approval: { id: number; kind: string; agent: string; sessionId: string; toolName: string; toolInput: unknown; questions?: unknown }; pushId: string; collapseId: string; devices: Set<string> }
 interface ClosedEvent { id?: number; decision?: string }
 interface SessionEntry { key: string; provider: string; sessionId: string; title: string | null; light: string; lastReply?: string }
 
@@ -144,7 +144,7 @@ export function createPushNotifier(options: NotifierOptions) {
       ? ("approval" in event ? event.approval : "id" in event ? event : undefined)
       : undefined;
     if (!raw || typeof raw.id !== "number") return;
-    const approval = { id: raw.id, kind: raw.kind ?? "permission", agent: raw.agent ?? "", sessionId: raw.sessionId ?? "", toolName: raw.toolName ?? "", toolInput: raw.toolInput };
+    const approval = { id: raw.id, kind: raw.kind ?? "permission", agent: raw.agent ?? "", sessionId: raw.sessionId ?? "", toolName: raw.toolName ?? "", toolInput: raw.toolInput, ...(raw.questions !== undefined ? { questions: raw.questions } : {}) };
     let entry = approvals.get(approval.id);
     if (!entry) {
       entry = { approval, pushId: newId(), collapseId: newId(), devices: new Set() };

@@ -35,6 +35,7 @@ test("terminal adapter matches any provider with desktopApp=terminal and reports
     matched: true,
     needsUnlock: true,
     bringsToFront: true,
+    reasonCode: "SCREEN_LOCKED",
   });
   assert.equal(adapter.match(terminalSession({ desktopApp: "claude" })), false);
   assert.equal(adapter.match(terminalSession({ desktopApp: null })), false);

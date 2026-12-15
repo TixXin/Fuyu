@@ -261,6 +261,87 @@ pub(super) fn build_agy_resume_args(
     Ok(args)
 }
 
+const VSCODE_FAMILY_EDITORS: &[&str] = &[
+    "visual studio code",
+    "visual studio code - insiders",
+    "code",
+    "code - insiders",
+    "cursor",
+    "windsurf",
+    "vscodium",
+    "trae",
+    "trae cn",
+    "kiro",
+];
+
+fn is_gui_provider(
+    provider: &str,
+    session_id: &str,
+    antigravity_product: Option<antigravity_focus::Product>,
+) -> bool {
+    if provider == "claudeCode" && session_id.starts_with("local_") {
+        return true;
+    }
+    if provider == antigravity::PROVIDER && antigravity_product != Some(antigravity_focus::Product::Cli) {
+        return true;
+    }
+    matches!(provider, "workbuddy" | "cursor" | "doubao" | "trae" | "traeCn" | "zcode")
+}
+
+pub(super) fn is_vscode_family_editor(host_app: Option<&str>, host_exe: Option<&str>) -> bool {
+    let matches_name = |raw: &str| {
+        let lower = raw.trim().to_ascii_lowercase();
+        let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
+        VSCODE_FAMILY_EDITORS.contains(&stem)
+    };
+    host_app.is_some_and(matches_name)
+        || host_exe.is_some_and(|exe| {
+            let name = window_focus::app_name(exe);
+            matches_name(&name)
+        })
+}
+
+pub(super) fn l3_reason_code(
+    provider: &str,
+    session_id: &str,
+    host_app: Option<&str>,
+    host_exe: Option<&str>,
+    has_chain: bool,
+    remote: bool,
+    antigravity_product: Option<antigravity_focus::Product>,
+) -> &'static str {
+    if remote {
+        return "UNSUPPORTED";
+    }
+    if has_chain
+        && !is_gui_provider(provider, session_id, antigravity_product)
+        && is_vscode_family_editor(host_app, host_exe)
+    {
+        return "NEEDS_IDE_EXTENSION";
+    }
+    if is_gui_session_with_product(provider, session_id, host_app, antigravity_product) {
+        return "UNSUPPORTED";
+    }
+    let cli_resumable = matches!(provider, "claudeCode" | "codex")
+        || (provider == antigravity::PROVIDER
+            && antigravity_product == Some(antigravity_focus::Product::Cli));
+    if !cli_resumable {
+        return "UNSUPPORTED";
+    }
+    "NO_CONTROL_CHANNEL"
+}
+
+#[cfg(target_os = "macos")]
+fn accessibility_trusted() -> bool {
+    super::claude_desktop_ax::trusted()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn accessibility_trusted() -> bool {
+    true
+}
+
+#[cfg(test)]
 pub(super) fn is_gui_session(provider: &str, session_id: &str, host_app: Option<&str>) -> bool {
     is_gui_session_with_product(provider, session_id, host_app, None)
 }
@@ -271,13 +352,7 @@ pub(super) fn is_gui_session_with_product(
     host_app: Option<&str>,
     antigravity_product: Option<antigravity_focus::Product>,
 ) -> bool {
-    if provider == "claudeCode" && session_id.starts_with("local_") {
-        return true;
-    }
-    if provider == antigravity::PROVIDER && antigravity_product != Some(antigravity_focus::Product::Cli) {
-        return true;
-    }
-    if matches!(provider, "workbuddy" | "cursor" | "doubao" | "trae" | "traeCn" | "zcode") {
+    if is_gui_provider(provider, session_id, antigravity_product) {
         return true;
     }
     if let Some(app) = host_app {
@@ -527,7 +602,7 @@ pub fn probe_in(
     let can_read_history = transcript::has_transcript(home_dir, agent_dir, provider, session_id);
     let can_approve = can_approve_provider(provider);
     let l1 = resolve_l1_channel(home_dir, provider, session_id, &ctx);
-    let gui = is_gui_session(provider, session_id, ctx.host_app.as_deref());
+    let gui = is_gui_session_with_product(provider, session_id, ctx.host_app.as_deref(), ctx.antigravity_product);
     let screen_locked = platform::session::is_locked();
 
     match l1 {
@@ -554,28 +629,53 @@ pub fn probe_in(
                 running: ctx.running,
                 desktop_app: None,
                 screen_locked,
+                reason_code: None,
             }
         }
-        None => ControlProbe {
-            provider: provider.to_string(),
-            session_id: session_id.to_string(),
-            control_tier: "L3".to_string(),
-            can_read_history,
-            can_approve,
-            can_send_prompt: false,
-            can_switch_effort: false,
-            effort_options: None,
-            permission_modes: None,
-            can_interrupt: interrupt::can_interrupt(provider, session_id, None, ctx.running),
-            needs_unlock: gui,
-            channel: None,
-            desktop_app: terminal_session::desktop_app_from_ctx(home_dir, provider, session_id, &ctx),
-            cwd: ctx.cwd,
-            title: ctx.title,
-            host_app: ctx.host_app,
-            running: ctx.running,
-            screen_locked,
-        },
+        None => {
+            let desktop_app = terminal_session::desktop_app_from_ctx(home_dir, provider, session_id, &ctx);
+            let reason_code = if desktop_app.is_some() {
+                if accessibility_trusted() {
+                    None
+                } else {
+                    Some("NO_ACCESSIBILITY".to_string())
+                }
+            } else {
+                Some(
+                    l3_reason_code(
+                        provider,
+                        session_id,
+                        ctx.host_app.as_deref(),
+                        ctx.host_exe.as_deref(),
+                        !ctx.chain.is_empty(),
+                        ctx.remote,
+                        ctx.antigravity_product,
+                    )
+                    .to_string(),
+                )
+            };
+            ControlProbe {
+                provider: provider.to_string(),
+                session_id: session_id.to_string(),
+                control_tier: "L3".to_string(),
+                can_read_history,
+                can_approve,
+                can_send_prompt: false,
+                can_switch_effort: false,
+                effort_options: None,
+                permission_modes: None,
+                can_interrupt: interrupt::can_interrupt(provider, session_id, None, ctx.running),
+                needs_unlock: gui,
+                channel: None,
+                desktop_app,
+                cwd: ctx.cwd,
+                title: ctx.title,
+                host_app: ctx.host_app,
+                running: ctx.running,
+                screen_locked,
+                reason_code,
+            }
+        }
     }
 }
 

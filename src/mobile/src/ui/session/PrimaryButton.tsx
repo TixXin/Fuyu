@@ -14,15 +14,21 @@ const LOOK: Record<PrimaryAction, { icon: IconName; label: TextKey }> = {
   idle: { icon: "send", label: "sessionSend" },
 };
 
-type Props = { action: PrimaryAction; busy: boolean; online?: boolean; guarded?: boolean; onPress: (action: PrimaryAction) => void };
+type Props = { action: PrimaryAction; busy: boolean; online?: boolean; guarded?: boolean; lockedQueue?: boolean; onPress: (action: PrimaryAction) => void };
 
-export function PrimaryButton({ action, busy, online = true, guarded = false, onPress }: Props) {
+export function PrimaryButton({ action, busy, online = true, guarded = false, lockedQueue = false, onPress }: Props) {
   const palette = useTheme();
   const t = useText();
   const look = LOOK[action];
   const stop = action === "stop";
   const state = stopButtonState({ action, online, guarded, busy });
-  const label = stop && !online ? t("composerStopOffline") : stop && guarded ? t("composerStopCooling") : t(look.label);
+  const label = stop && !online
+    ? t("composerStopOffline")
+    : stop && guarded
+      ? t("composerStopCooling")
+      : lockedQueue && (action === "send" || action === "queue")
+        ? t("composerQueueUnlock")
+        : t(look.label);
   const backgroundColor = stop ? (state.muted ? palette.fill : palette.danger) : palette.ink;
   const iconColor = stop && state.muted ? palette.subtle : palette.onInk;
   const opacity = stop && state.muted ? 1 : stop && guarded ? 0.45 : state.disabled && !busy ? 0.35 : 1;

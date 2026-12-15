@@ -1,7 +1,9 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
-import { clipErrorKey, shownEntries, type ClipEntry, type ClipFilter } from "../../src/core/clipboardSurface.ts";
+import { applyFavorite, applyRemove, canFavoriteClipboard, canRemoveClipboard, clipMutationErrorKey, deleteConfirmPreview } from "../../src/core/clipboardActions.ts";
+import { canSendClipboardImage } from "../../src/core/clipboardImage.ts";
+import { clipErrorKey, imageLabel, shownEntries, type ClipEntry, type ClipFilter } from "../../src/core/clipboardSurface.ts";
 import { errorCode } from "../../src/core/connection.ts";
 import { shareFile } from "../../src/core/phoneFiles.ts";
 import { linkKey, useConnection } from "../../src/core/useConnection.ts";
@@ -12,10 +14,12 @@ import { OriginalBar } from "../../src/ui/clipboard/OriginalBar.tsx";
 import { SendBar } from "../../src/ui/clipboard/SendBar.tsx";
 import { useClipboard } from "../../src/ui/clipboard/useClipboard.ts";
 import { originalBase64, useOriginal } from "../../src/ui/clipboard/useOriginal.ts";
+import { useSendImage } from "../../src/ui/clipboard/useSendImage.ts";
 import { ComputerSwitcher } from "../../src/ui/computer/ComputerSwitcher.tsx";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL } from "../../src/ui/fontScale.ts";
 import { hapticError, hapticSelect, hapticSuccess, hapticTap } from "../../src/ui/haptics.ts";
 import { Icon } from "../../src/ui/Icon.tsx";
+import { CacheSyncBanner } from "../../src/ui/CacheSyncBanner.tsx";
 import { PulseDot } from "../../src/ui/PulseDot.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { SkeletonCards } from "../../src/ui/SkeletonCards.tsx";
@@ -44,7 +48,15 @@ export default function ClipboardScreen() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const imageUpload = useSendImage(clip.maxImageBytes, () => {
+    setNotice(t("clipSentImage"));
+    void clip.reload();
+  });
+  const canSendImage = canSendClipboardImage(clip.allowed, online, clip.methods);
+  const canFavorite = canFavoriteClipboard(clip.allowed, online, clip.methods);
+  const canDelete = canRemoveClipboard(clip.allowed, online, clip.methods);
   const allItems = useMemo(() => clip.items ?? [], [clip.items]);
   const shown = useMemo(() => shownEntries(allItems, filter, query), [allItems, filter, query]);
   const counts = useMemo(
@@ -131,6 +143,65 @@ export default function ClipboardScreen() {
     }
   };
 
+  const toggleFavorite = async (entry: ClipEntry) => {
+    if (busyId) return;
+    const nextFavorite = !entry.favorite;
+    hapticTap();
+    setBusyId(entry.id);
+    clip.mutateItems((items) => applyFavorite(items, entry.id, nextFavorite));
+    try {
+      await clip.call("setFavorite", { id: entry.id, favorite: nextFavorite });
+      hapticSuccess();
+      setNotice(nextFavorite ? t("clipFavorited") : t("clipUnfavorited"));
+    } catch (failure) {
+      clip.mutateItems((items) => applyFavorite(items, entry.id, entry.favorite));
+      hapticError();
+      Alert.alert(t("clipFailedTitle"), t(clipMutationErrorKey(errorCode(failure))));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const removeEntry = async (entry: ClipEntry) => {
+    if (busyId) return;
+    setBusyId(entry.id);
+    const snapshot = clip.items;
+    clip.mutateItems((items) => applyRemove(items, entry.id));
+    try {
+      await clip.call("remove", { id: entry.id });
+      hapticSuccess();
+      setNotice(t("clipDeleted"));
+    } catch (failure) {
+      if (snapshot) clip.mutateItems(() => snapshot);
+      hapticError();
+      Alert.alert(t("clipFailedTitle"), t(clipMutationErrorKey(errorCode(failure))));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmDelete = (entry: ClipEntry) => {
+    if (busyId) return;
+    hapticTap();
+    const preview = deleteConfirmPreview(entry, t("clipImage", { size: imageLabel(entry.image) }));
+    Alert.alert(t("clipDeleteConfirmTitle"), t("clipDeleteConfirmBody", { preview }), [
+      { text: t("clipCancel"), style: "cancel" },
+      { text: t("clipDeleteAction"), style: "destructive", onPress: () => void removeEntry(entry) },
+    ]);
+  };
+
+  const pickImage = () => {
+    if (Platform.OS === "web") {
+      void imageUpload.sendFrom("library");
+      return;
+    }
+    Alert.alert(t("clipSendImageTitle"), t("clipSendImageBody"), [
+      { text: t("clipSendImageLibrary"), onPress: () => void imageUpload.sendFrom("library") },
+      { text: t("clipSendImageCamera"), onPress: () => void imageUpload.sendFrom("camera") },
+      { text: t("clipCancel"), style: "cancel" },
+    ]);
+  };
+
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Screen
@@ -159,6 +230,7 @@ export default function ClipboardScreen() {
           </View>
         ) : (
           <>
+            {clip.cachedSyncedAt !== null ? <CacheSyncBanner syncedAt={clip.cachedSyncedAt} insetHorizontal={16} /> : null}
             <View style={[styles.search, { backgroundColor: palette.surface, borderColor: searchFocused ? palette.ink : palette.border }]}>
               <Icon name="search" size={18} color={searchFocused ? palette.text : palette.subtle} />
               <TextInput
@@ -219,8 +291,13 @@ export default function ClipboardScreen() {
                   entry={item}
                   palette={palette}
                   copied={copiedId === item.id}
+                  canFavorite={canFavorite}
+                  canDelete={canDelete}
+                  busy={busyId === item.id}
                   onPress={() => void copyHere(item)}
                   onLongPress={() => void shareImage(item)}
+                  onToggleFavorite={canFavorite ? () => void toggleFavorite(item) : undefined}
+                  onDelete={canDelete ? () => confirmDelete(item) : undefined}
                 />
               )}
               ListEmptyComponent={<ScreenState kind="empty" message={query || filter !== "all" ? t("clipNoMatch") : t("clipEmpty")} />}
@@ -230,7 +307,20 @@ export default function ClipboardScreen() {
         )}
         <ToastBanner message={notice} bottom={clip.allowed?.read ? 156 : 30} />
         {original.job ? <OriginalBar job={original.job} palette={palette} bottom={0} onCancel={original.cancel} /> : null}
-        {clip.allowed?.read ? <SendBar allowed={clip.allowed} online={online} palette={palette} bottom={0} onNotice={setNotice} onSend={send} /> : null}
+        {!original.job && imageUpload.job ? <OriginalBar job={imageUpload.job} palette={palette} bottom={0} labelKey="clipSendingImage" onCancel={imageUpload.cancel} /> : null}
+        {clip.allowed?.read ? (
+          <SendBar
+            allowed={clip.allowed}
+            online={online}
+            palette={palette}
+            bottom={0}
+            canSendImage={canSendImage}
+            imageBusy={imageUpload.sending}
+            onPickImage={pickImage}
+            onNotice={setNotice}
+            onSend={send}
+          />
+        ) : null}
       </Screen>
     </KeyboardAvoidingView>
   );

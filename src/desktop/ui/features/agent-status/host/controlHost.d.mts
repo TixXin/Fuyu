@@ -9,6 +9,7 @@ export interface ControlSessionContext {
   running: boolean;
   desktopApp?: string | null;
   screenLocked?: boolean;
+  reasonCode?: string;
 }
 
 export interface ControlAdapterMatch {
@@ -17,6 +18,7 @@ export interface ControlAdapterMatch {
   effortOptions?: string[];
   needsUnlock?: boolean;
   bringsToFront?: boolean;
+  reasonCode?: string;
 }
 
 export interface ControlAdapterSendParams extends ControlSessionContext {

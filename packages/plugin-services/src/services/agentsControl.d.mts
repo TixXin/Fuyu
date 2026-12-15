@@ -23,6 +23,7 @@ export interface AgentControlCapabilities {
   adapterId?: string;
   bringsToFront?: boolean;
   needsDesktopControl?: boolean;
+  reasonCode?: string;
 }
 
 export type AgentPermissionMode = "default" | "acceptEdits" | "plan";

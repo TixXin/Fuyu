@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { localCache } from "../../core/localCache.ts";
 import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useRpc } from "../../core/useRpc.ts";
 import type { SessionEntry } from "../home/SessionRow.tsx";
@@ -11,7 +12,9 @@ export function useSessionLive(desktopId: string | null, provider: string, sessi
     if (desktopId && list.data?.sessions) markSessionsBusy(desktopId, list.data.sessions);
   }, [desktopId, list.data]);
   return useMemo(() => {
-    const entry = list.data?.sessions?.find((item) => item.provider === provider && item.sessionId === sessionId);
+    const entry =
+      list.data?.sessions?.find((item) => item.provider === provider && item.sessionId === sessionId) ??
+      localCache.cachedSession(desktopId, provider, sessionId);
     const light = entry?.light ?? fallbackLight ?? null;
     return {
       title: entry?.title?.trim() || null,
@@ -19,7 +22,7 @@ export function useSessionLive(desktopId: string | null, provider: string, sessi
       working: light === "working",
       cwd: entry?.cwd ?? null,
       remoteHost: entry?.remoteHost ?? null,
-      ...(typeof entry?.turnStartedAt === "number" ? { turnStartedAt: entry.turnStartedAt } : {}),
+      ...(entry && "turnStartedAt" in entry && typeof entry.turnStartedAt === "number" ? { turnStartedAt: entry.turnStartedAt } : {}),
     };
-  }, [list.data, provider, sessionId, fallbackLight]);
+  }, [list.data, desktopId, provider, sessionId, fallbackLight]);
 }

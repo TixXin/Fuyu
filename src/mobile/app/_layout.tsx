@@ -6,6 +6,7 @@ import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { biometricApproval } from "../src/core/biometricAuth.ts";
 import { connection } from "../src/core/connection.ts";
+import { startLocalCache } from "../src/core/localCache.ts";
 import { useConnection } from "../src/core/useConnection.ts";
 import { watchNetwork } from "../src/core/network.ts";
 import { startSendQueue } from "../src/core/sendQueue.ts";
@@ -31,6 +32,7 @@ export default function RootLayout() {
   useStatusAnnouncements();
   useEffect(() => {
     void connection.load().then(() => pushController.start()).catch(() => undefined);
+    startLocalCache();
     startSendQueue();
     const subscription = AppState.addEventListener("change", (state) => {
       const active = state === "active";

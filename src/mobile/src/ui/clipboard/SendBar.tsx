@@ -14,11 +14,14 @@ type Props = {
   online: boolean;
   palette: Palette;
   bottom: number;
+  canSendImage?: boolean;
+  imageBusy?: boolean;
+  onPickImage?: () => void;
   onNotice?: (message: string) => void;
   onSend: (how: "copy" | "paste", text: string) => Promise<boolean>;
 };
 
-export function SendBar({ allowed, online, palette, bottom, onNotice, onSend }: Props) {
+export function SendBar({ allowed, online, palette, bottom, canSendImage = false, imageBusy = false, onPickImage, onNotice, onSend }: Props) {
   const t = useText();
   const layout = useLayoutMetrics();
   const [draft, setDraft] = useState("");
@@ -77,6 +80,27 @@ export function SendBar({ allowed, online, palette, bottom, onNotice, onSend }: 
             },
           ]}
         />
+        {canSendImage && onPickImage ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("clipSendImage")}
+            disabled={imageBusy}
+            onPress={() => {
+              hapticTap();
+              onPickImage();
+            }}
+            style={({ pressed }) => [
+              styles.pasteBtn,
+              {
+                backgroundColor: pressed ? palette.fill : palette.group,
+                borderColor: palette.border,
+                opacity: imageBusy ? 0.45 : 1,
+              },
+            ]}
+          >
+            <Icon name="image" size={18} color={palette.text} />
+          </Pressable>
+        ) : null}
         {canPastePhone ? (
           <Pressable
             accessibilityRole="button"

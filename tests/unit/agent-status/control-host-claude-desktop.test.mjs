@@ -74,12 +74,19 @@ test("a Claude desktop session is offered as L2 and says it brings Claude to the
 test("a locked screen is reported, and sessions not in the desktop app stay L3", async () => {
   const locked = await harness(desktopProbe({ screenLocked: true })).impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" }, BRIDGE);
   assert.equal(locked.needsUnlock, true);
-  const terminal = await harness(desktopProbe({ desktopApp: undefined })).impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" }, BRIDGE);
+  assert.equal(locked.reasonCode, "SCREEN_LOCKED");
+  const noAx = await harness(desktopProbe({ reasonCode: "NO_ACCESSIBILITY" })).impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" }, BRIDGE);
+  assert.equal(noAx.controlTier, "L3");
+  assert.equal(noAx.canSendPrompt, false);
+  assert.equal(noAx.reasonCode, "NO_ACCESSIBILITY");
+  const terminal = await harness(desktopProbe({ desktopApp: undefined, reasonCode: "NEEDS_IDE_EXTENSION" })).impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" }, BRIDGE);
   assert.equal(terminal.controlTier, "L3");
   assert.equal(terminal.canSendPrompt, false);
   assert.equal(terminal.bringsToFront, undefined);
-  const codex = await harness(desktopProbe({ provider: "codex" })).impl.capabilities({ provider: "codex", sessionId: "cli-1" }, BRIDGE);
+  assert.equal(terminal.reasonCode, "NEEDS_IDE_EXTENSION");
+  const codex = await harness(desktopProbe({ provider: "codex", reasonCode: "UNSUPPORTED" })).impl.capabilities({ provider: "codex", sessionId: "cli-1" }, BRIDGE);
   assert.equal(codex.controlTier, "L3");
+  assert.equal(codex.reasonCode, "UNSUPPORTED");
 });
 
 test("nothing is typed into Claude unless the request allows bringing it to the front", async () => {
@@ -120,6 +127,7 @@ test("only the phone remote or a plugin granted computer control can type into C
     const caps = await h.impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" }, caller);
     assert.equal(caps.canSendPrompt, false, JSON.stringify(caller));
     assert.equal(caps.bringsToFront, undefined, JSON.stringify(caller));
+    assert.equal(caps.reasonCode, "DESKTOP_CONTROL_NOT_GRANTED", JSON.stringify(caller));
   }
   const granted = harness(desktopProbe());
   assert.equal((await granted.impl.sendPrompt(send, { plugin: "granted-tool" })).accepted, true);

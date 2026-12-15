@@ -1,3 +1,5 @@
+import { replyReasonZh } from "./replyReasonZh.ts";
+
 export const sessionZh = {
   sessionsGroupNeeds: "等你处理",
   sessionsGroupRunning: "运行中",
@@ -115,4 +117,5 @@ export const sessionZh = {
   replyErrUnsupported: "这台电脑暂不支持从手机回复这类桌面会话",
   replyErrNotGranted: "电脑没让手机远控在这个窗口里输入，什么也没输入。在电脑上检查手机远控插件和「允许远程控制桌面」",
   replyErrBadText: "消息里含有控制字符，不能发到终端里",
+  ...replyReasonZh,
 };

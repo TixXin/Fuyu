@@ -10,6 +10,7 @@ export type OutboxDeps = {
   newId: () => string;
   now?: () => number;
   busy?: (desktopId: string, provider: string, sessionId: string) => boolean;
+  locked?: (desktopId: string, provider: string, sessionId: string) => boolean;
 };
 
 const TRANSIENT = new Set(["DISCONNECTED", "TIMEOUT"]);
@@ -37,6 +38,7 @@ export class Outbox {
   private list: OutboxEntry[] = [];
   private listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
+  private saving: Promise<void> = Promise.resolve();
   private again = false;
   private readonly deps: OutboxDeps;
 
@@ -78,8 +80,14 @@ export class Outbox {
     const entry: OutboxEntry = { id, desktopId, provider: ref.provider, sessionId: ref.sessionId, params: { ...params, provider: ref.provider, sessionId: ref.sessionId, clientId: id }, createdAt: (this.deps.now ?? Date.now)(), state: "queued" };
     this.list = [...this.list, entry];
     this.changed();
+    await this.saving;
     await this.flush();
+    await this.saving;
     return this.list.find((item) => item.id === id) ?? null;
+  }
+
+  waitSaved(): Promise<void> {
+    return this.saving;
   }
 
   confirm(id: string): Promise<void> {
@@ -119,6 +127,16 @@ export class Outbox {
     return this.deps.busy?.(entry.desktopId, entry.provider, entry.sessionId) === true;
   }
 
+  waitsForUnlock(entry: Pick<OutboxEntry, "desktopId" | "provider" | "sessionId">): boolean {
+    return this.deps.locked?.(entry.desktopId, entry.provider, entry.sessionId) === true;
+  }
+
+  notify(): void {
+    if (!this.list.length) return;
+    this.list = [...this.list];
+    for (const listener of this.listeners) listener();
+  }
+
   private requeue(id: string, from: OutboxState): Promise<void> {
     const entry = this.list.find((item) => item.id === id);
     if (!entry || entry.state !== from) return Promise.resolve();
@@ -132,7 +150,7 @@ export class Outbox {
       if (entry.desktopId !== desktopId) continue;
       const key = `${entry.provider}\u0000${entry.sessionId}`;
       if (blocked.has(key)) continue;
-      if (entry.state === "queued" && !this.waitsForTurn(entry)) return entry;
+      if (entry.state === "queued" && !this.waitsForTurn(entry) && !this.waitsForUnlock(entry)) return entry;
       blocked.add(key);
     }
     return null;
@@ -181,7 +199,14 @@ export class Outbox {
   }
 
   private changed() {
-    this.deps.save(this.list.map((entry) => (entry.state === "sending" ? { ...entry, state: "queued" } : entry)));
+    const snapshot = this.list.map((entry) => (entry.state === "sending" ? { ...entry, state: "queued" as const } : entry));
+    let pending: Promise<void>;
+    try {
+      pending = Promise.resolve(this.deps.save(snapshot)).then(() => undefined, () => undefined);
+    } catch {
+      pending = Promise.resolve();
+    }
+    this.saving = this.saving.then(() => pending, () => pending);
     for (const listener of this.listeners) listener();
   }
 }

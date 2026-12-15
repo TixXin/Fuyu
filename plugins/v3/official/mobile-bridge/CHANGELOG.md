@@ -1,5 +1,35 @@
 # 更新记录 · Changelog
 
+## 0.25.1
+
+- AI 提问的锁屏推送正文现在直接显示第一道问题本身（优先读取归一后的 `questions` 第一题，也兼容老版浮屿从 `toolInput.questions` 读取，并照常对密钥类内容脱敏），没有问题文本时提示「点开回答」，不再只显示 `AskUserQuestion`。老版手机 App 和老版浮屿照常工作。
+
+- Lock-screen notifications for AI questions now show the first question prompt itself (reading normalized `questions` first and falling back to `toolInput.questions` on older Fuyu builds, with the usual secret redaction) instead of only showing `AskUserQuestion`, falling back to "Tap to answer" when no prompt text is available. Older phone apps and older Fuyu builds continue to work as before.
+
+## 0.25.0
+
+- 不能从手机回复时会给出具体原因码，电脑锁屏或解锁时会通知手机自动补发排队消息。`control.capabilities` 新增可选字段 `reasonCode`（「允许远程控制桌面」关着时给 `DESKTOP_CONTROL_NOT_GRANTED`，也会原样透传桌面端给出的 `SCREEN_LOCKED`、`NO_ACCESSIBILITY`、`NEEDS_IDE_EXTENSION`、`UNSUPPORTED`、`NO_CONTROL_CHANNEL` 等原因码；宿主机缺少控制服务时给 `DESKTOP_TOO_OLD`）。可选订阅 `system-context/v1` 的 `lock` 事件，向已连接手机转发 `desktop.lock`（`{ locked }`），让锁屏期间排队的消息在电脑解锁后立即按顺序补发。老版手机 App 和老版浮屿照常工作。
+
+- Sessions that cannot take phone replies now carry a structured `reasonCode`, and lock/unlock changes are forwarded so queued messages send automatically on unlock. `control.capabilities` adds optional `reasonCode` (`DESKTOP_CONTROL_NOT_GRANTED` when **Allow remote control of the desktop** is off, passing through desktop reasons such as `SCREEN_LOCKED`, `NO_ACCESSIBILITY`, `NEEDS_IDE_EXTENSION`, `UNSUPPORTED`, and `NO_CONTROL_CHANNEL`, or `DESKTOP_TOO_OLD` if the host lacks the control service). Optionally subscribes to `system-context/v1` `lock` events and emits `desktop.lock` (`{ locked }`) to connected phones. Older phone apps and older Fuyu builds continue to work as before.
+
+## 0.24.1
+
+- 剪贴板发图配合电脑端大图等比缩小：`imagePut` / `imagePutDone` 允许单边超过 4096 像素（上限 16384 像素且总像素不超过 6400 万，防止解压炸弹）的 PNG/JPEG 交给新版浮屿电脑端 `clipboard/v1.copyImage` 自动等比缩小到长边 ≤ 4096 像素并回传实际写入尺寸；老版电脑端或老版手机 App 照常使用。
+
+- Proportional downscaling handoff for large clipboard photos: `imagePut` / `imagePutDone` now accepts PNG/JPEG images over 4096 px per side (capped at 16384 px and 64 megapixels against decompression bombs) so desktop `clipboard/v1.copyImage` scales the longest side down to ≤ 4096 px and returns the stored dimensions; older desktops and older phone apps keep working as before.
+
+## 0.24.0
+
+- 剪贴板支持单条收藏、取消收藏与删除：`builtin:clipboard` 面板新增可写档方法 `setFavorite({ id, favorite })` 与 `remove({ id })`，并转发桌面 `clipboard/v1` 的 `changed` 事件以便电脑端收藏或删除后手机端同步刷新。只读档位下协议层拒绝写操作并记审计；敏感或不存在的条目返回 `NOT_FOUND`；电脑端 `clipboard/v1` 尚未提供对应方法时返回 `UNSUPPORTED`，老版手机 App 照常使用。
+
+- Favorite, unfavorite, and delete clipboard items from the phone: added write-level `setFavorite({ id, favorite })` and `remove({ id })` methods on `builtin:clipboard`, and forwarded `clipboard/v1` `changed` events so desktop-side edits sync to watching phones. Refused and audited under read-only grant; sensitive or missing entries return `NOT_FOUND`; older desktops without the underlying `clipboard/v1` methods return `UNSUPPORTED`; older phone apps keep working as before.
+
+## 0.23.0
+
+- 剪贴板支持手机发图片到电脑：在 `builtin:clipboard` 面板新增可写档分块上传方法 `imagePut` / `imagePutChunk` / `imagePutDone` / `imagePutCancel`（局域网 / Tailscale 上限 20 MB、中继上限 5 MB，校验 PNG/JPEG 魔数与长边 ≤ 4096 像素，只读档位拒绝并记审计）；`history` 新增可选 `maxImageBytes` 返回当前链路的图片大小上限。电脑端 `clipboard/v1` 尚未提供 `copyImage` 时返回 `UNSUPPORTED`，老版手机 App 照常使用。
+
+- Send images from phone to computer clipboard: added write-level chunked upload methods `imagePut`, `imagePutChunk`, `imagePutDone`, and `imagePutCancel` on `builtin:clipboard` (20 MB over LAN/Tailscale, 5 MB over relay; validates PNG/JPEG signatures and ≤ 4096 px max side; refused and audited under read-only grant), plus optional `maxImageBytes` on `history`. Returns `UNSUPPORTED` if the desktop's `clipboard/v1` does not yet expose `copyImage`; older phone apps continue working as before.
+
 ## 0.22.2
 
 - 清单声明「读取 AI 会话内容」权限（`agents:transcript`）：浮屿从这一版起要求第三方插件声明并经用户授权才能读 AI 会话全文；手机远控照旧直接可用，不用另外授权，插件详情里会列出它会读 AI 会话。

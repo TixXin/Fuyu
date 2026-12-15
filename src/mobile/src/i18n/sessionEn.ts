@@ -1,3 +1,5 @@
+import { replyReasonEn } from "./replyReasonEn.ts";
+
 export const sessionEn = {
   sessionsGroupNeeds: "Needs you",
   sessionsGroupRunning: "Running",
@@ -115,4 +117,5 @@ export const sessionEn = {
   replyErrUnsupported: "This computer can't take replies to this kind of desktop session yet",
   replyErrNotGranted: "The computer didn't let Phone remote type into this window, so nothing was typed. Check the Phone remote plugin and “Allow remote control of the desktop” on the computer",
   replyErrBadText: "This message contains control characters that can't be sent to a terminal",
+  ...replyReasonEn,
 };
