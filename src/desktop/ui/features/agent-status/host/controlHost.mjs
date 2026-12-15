@@ -1,8 +1,10 @@
 import { agentsControlV1 } from "@fuyu/plugin-services";
+import { createAntigravityDesktopAdapter } from "./antigravityDesktopAdapter.mjs";
 import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktopAdapter.mjs";
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
 import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
+import { createTerminalAdapter } from "./terminalAdapter.mjs";
 
 export { createControlAdapterRegistry };
 
@@ -180,7 +182,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
     ctx.rust.call(method, params).catch((error) => {
       throw fromRust(error);
     });
-  const builtinAdapters = [createClaudeDesktopAdapter(callRust)];
+  const builtinAdapters = [createClaudeDesktopAdapter(callRust), createAntigravityDesktopAdapter(callRust), createTerminalAdapter(callRust)];
   const callerAllowed = (caller) => desktopControlAllowed(ctx, caller);
   const ownerAllowed = (plugin) => desktopControlAllowed(ctx, { plugin });
   const matchAdapter = async (sessionCtx) => (await matchBuiltinAdapter(builtinAdapters, sessionCtx)) ?? registry.matchAdapter(sessionCtx, ownerAllowed);
