@@ -14,8 +14,8 @@ use super::{
 };
 use crate::agent_approval::can_approve_provider;
 use crate::agent_status::{
-    focus, host, session_memory, session_process, session_records, sessions::AgentSessionSummary,
-    tmux, transcript, wezterm, window_focus,
+    antigravity, antigravity_focus, focus, host, session_memory, session_process, session_records,
+    sessions::AgentSessionSummary, tmux, transcript, wezterm, window_focus,
 };
 use fuyu_platform::platform;
 
@@ -24,6 +24,7 @@ const SPAWN_VERIFY_WAIT: Duration = Duration::from_millis(120);
 
 const CLAUDE_EFFORTS: &[&str] = &["low", "medium", "high", "max"];
 const CODEX_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
+const AGY_EFFORTS: &[&str] = &["none", "low", "medium", "high", "xhigh", "max"];
 const CLAUDE_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan"];
 
 pub(super) enum L1Channel {
@@ -40,6 +41,11 @@ pub(super) enum L1Channel {
         cwd: PathBuf,
         session_id: String,
     },
+    AgyCli {
+        cli: PathBuf,
+        cwd: PathBuf,
+        session_id: String,
+    },
 }
 
 impl L1Channel {
@@ -50,6 +56,7 @@ impl L1Channel {
             Self::Vscode(_) => "vscode",
             Self::ClaudeCli { .. } => "claude-cli",
             Self::CodexCli { .. } => "codex-cli",
+            Self::AgyCli { .. } => "agy-cli",
         }
     }
 
@@ -57,13 +64,16 @@ impl L1Channel {
         match self {
             Self::ClaudeCli { .. } => Some(CLAUDE_EFFORTS.iter().map(|s| (*s).to_string()).collect()),
             Self::CodexCli { .. } => Some(CODEX_EFFORTS.iter().map(|s| (*s).to_string()).collect()),
+            Self::AgyCli { .. } => Some(AGY_EFFORTS.iter().map(|s| (*s).to_string()).collect()),
             Self::Tmux(_) | Self::Wezterm(_) | Self::Vscode(_) => None,
         }
     }
 
     pub(super) fn permission_modes(&self) -> Option<Vec<String>> {
         match self {
-            Self::ClaudeCli { .. } => Some(CLAUDE_PERMISSION_MODES.iter().map(|s| (*s).to_string()).collect()),
+            Self::ClaudeCli { .. } | Self::AgyCli { .. } => {
+                Some(CLAUDE_PERMISSION_MODES.iter().map(|s| (*s).to_string()).collect())
+            }
             _ => None,
         }
     }
@@ -79,6 +89,7 @@ pub(super) struct SessionContext {
     pub(super) tty: Option<String>,
     pub(super) wezterm_pane_env: Option<String>,
     pub(super) remote: bool,
+    pub(super) antigravity_product: Option<antigravity_focus::Product>,
 }
 
 pub(super) fn is_safe_model_arg(model: &str) -> bool {
@@ -108,6 +119,7 @@ pub(super) fn allowed_efforts_for_channel(channel: &str) -> &'static [&'static s
     match channel {
         "claude-cli" => CLAUDE_EFFORTS,
         "codex-cli" => CODEX_EFFORTS,
+        "agy-cli" => AGY_EFFORTS,
         _ => &[],
     }
 }
@@ -196,11 +208,76 @@ pub(super) fn build_codex_resume_args(
     Ok(args)
 }
 
+pub(super) fn build_agy_resume_args(
+    session_id: &str,
+    text: &str,
+    effort: Option<&str>,
+    model: Option<&str>,
+    permission_mode: Option<&str>,
+) -> Result<Vec<String>, &'static str> {
+    if !transcript::valid_session_id(session_id) {
+        return Err("INVALID_SESSION");
+    }
+    let prompt = sanitize_prompt_text(text);
+    if prompt.trim().is_empty() {
+        return Err("EMPTY_PROMPT");
+    }
+    let mut args = vec![
+        "--conversation".to_string(),
+        session_id.to_string(),
+        "--output-format".to_string(),
+        "stream-json".to_string(),
+    ];
+    if let Some(mode) = permission_mode.map(str::trim).filter(|m| !m.is_empty()) {
+        match mode {
+            "default" => {}
+            "acceptEdits" => {
+                args.push("--mode".to_string());
+                args.push("accept-edits".to_string());
+            }
+            "plan" => {
+                args.push("--mode".to_string());
+                args.push("plan".to_string());
+            }
+            _ => return Err("INVALID_PERMISSION_MODE"),
+        }
+    }
+    if let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) {
+        if !is_safe_model_arg(model) {
+            return Err("INVALID_MODEL");
+        }
+        args.push("--model".to_string());
+        args.push(model.to_string());
+    }
+    if let Some(effort) = effort.map(str::trim).filter(|e| !e.is_empty()) {
+        let lower = effort.to_ascii_lowercase();
+        if !is_safe_effort_arg(&lower) || !AGY_EFFORTS.contains(&lower.as_str()) {
+            return Err("INVALID_EFFORT");
+        }
+        args.push("--effort".to_string());
+        args.push(lower);
+    }
+    args.push(format!("-p={prompt}"));
+    Ok(args)
+}
+
 pub(super) fn is_gui_session(provider: &str, session_id: &str, host_app: Option<&str>) -> bool {
+    is_gui_session_with_product(provider, session_id, host_app, None)
+}
+
+pub(super) fn is_gui_session_with_product(
+    provider: &str,
+    session_id: &str,
+    host_app: Option<&str>,
+    antigravity_product: Option<antigravity_focus::Product>,
+) -> bool {
     if provider == "claudeCode" && session_id.starts_with("local_") {
         return true;
     }
-    if matches!(provider, "antigravity" | "workbuddy" | "cursor" | "doubao" | "trae" | "traeCn" | "zcode") {
+    if provider == antigravity::PROVIDER && antigravity_product != Some(antigravity_focus::Product::Cli) {
+        return true;
+    }
+    if matches!(provider, "workbuddy" | "cursor" | "doubao" | "trae" | "traeCn" | "zcode") {
         return true;
     }
     if let Some(app) = host_app {
@@ -220,6 +297,7 @@ fn find_cli_binary(home_dir: &Path, name: &str) -> Option<PathBuf> {
         match name {
             "claude" => vec!["claude.exe", "claude.cmd", "claude"],
             "codex" => vec!["codex.exe", "codex.cmd", "codex"],
+            "agy" => vec!["agy.exe", "agy.cmd", "agy"],
             _ => vec![name],
         }
     } else {
@@ -329,6 +407,15 @@ pub(super) fn resolve_context(
         || summary
             .as_ref()
             .is_some_and(|item| matches!(item.phase, "running" | "waiting") && !item.closed);
+    let antigravity_product = (provider == antigravity::PROVIDER)
+        .then(|| {
+            antigravity_focus::session_product(agent_dir, session_id).or_else(|| {
+                (app_dir != agent_dir)
+                    .then(|| antigravity_focus::session_product(app_dir, session_id))
+                    .flatten()
+            })
+        })
+        .flatten();
     SessionContext {
         cwd: summary.as_ref().and_then(|item| item.cwd.clone()),
         title: summary.as_ref().and_then(|item| item.title.clone()),
@@ -339,6 +426,7 @@ pub(super) fn resolve_context(
         tty,
         wezterm_pane_env,
         remote: summary.as_ref().is_some_and(|item| item.remote_host.is_some()),
+        antigravity_product,
     }
 }
 
@@ -347,6 +435,16 @@ pub(super) fn resolve_l1_channel(
     provider: &str,
     session_id: &str,
     ctx: &SessionContext,
+) -> Option<L1Channel> {
+    resolve_l1_channel_with(home_dir, provider, session_id, ctx, find_cli_binary)
+}
+
+pub(super) fn resolve_l1_channel_with(
+    home_dir: &Path,
+    provider: &str,
+    session_id: &str,
+    ctx: &SessionContext,
+    find_cli: impl Fn(&Path, &str) -> Option<PathBuf>,
 ) -> Option<L1Channel> {
     if ctx.remote {
         return None;
@@ -385,13 +483,13 @@ pub(super) fn resolve_l1_channel(
     if ctx.running {
         return None;
     }
-    if is_gui_session(provider, session_id, ctx.host_app.as_deref()) {
+    if is_gui_session_with_product(provider, session_id, ctx.host_app.as_deref(), ctx.antigravity_product) {
         return None;
     }
     let cwd = ctx.cwd.as_deref().map(PathBuf::from).filter(|dir| dir.is_dir())?;
     match provider {
         "claudeCode" => {
-            let cli = find_cli_binary(home_dir, "claude")?;
+            let cli = find_cli(home_dir, "claude")?;
             Some(L1Channel::ClaudeCli {
                 cli,
                 cwd,
@@ -399,8 +497,16 @@ pub(super) fn resolve_l1_channel(
             })
         }
         "codex" => {
-            let cli = find_cli_binary(home_dir, "codex")?;
+            let cli = find_cli(home_dir, "codex")?;
             Some(L1Channel::CodexCli {
+                cli,
+                cwd,
+                session_id: session_id.to_string(),
+            })
+        }
+        antigravity::PROVIDER if ctx.antigravity_product == Some(antigravity_focus::Product::Cli) => {
+            let cli = find_cli(home_dir, "agy")?;
+            Some(L1Channel::AgyCli {
                 cli,
                 cwd,
                 session_id: session_id.to_string(),
@@ -565,6 +671,18 @@ pub fn send_l1_in(
                     Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
                 },
                 Err(code) => ControlSendResult::rejected(code, "invalid codex CLI resume parameters"),
+            }
+        }
+        L1Channel::AgyCli { cli, cwd, session_id } => {
+            match build_agy_resume_args(&session_id, text, effort, model, permission_mode) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, false) {
+                    Ok(child) => {
+                        interrupt::track(provider, &session_id, child);
+                        ControlSendResult::accepted_l1(mode)
+                    }
+                    Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
+                },
+                Err(code) => ControlSendResult::rejected(code, "invalid agy CLI resume parameters"),
             }
         }
     }
