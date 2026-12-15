@@ -1,7 +1,6 @@
 use std::{
     fs,
     path::PathBuf,
-    sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -9,8 +8,6 @@ use super::{
     parsers, redact_secrets, tail_in, truncate_utf8, watch, TranscriptBlock, TranscriptWatchEntry,
     MAX_TOOL_RESULT_BYTES,
 };
-
-static WATCH_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn temp_dir(label: &str) -> PathBuf {
     let nanos = SystemTime::now()
@@ -230,7 +227,7 @@ fn redacts_json_secrets_and_truncates_on_utf8_boundary() {
 
 #[test]
 fn watcher_runs_only_with_active_subscriptions_and_emits_appended_delta() {
-    let _guard = WATCH_TEST_LOCK.lock().unwrap();
+    let _guard = watch::test_lock();
     watch::reset_for_test();
     assert!(!watch::is_watcher_running_for_test());
 

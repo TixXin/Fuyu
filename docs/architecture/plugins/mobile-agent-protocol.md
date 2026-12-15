@@ -119,6 +119,14 @@ interface TranscriptStreamEvent {
 - **推送**：只给订阅了这个 `(provider, sessionId)` 的手机推（订阅表在 `transcript/watch.rs`，订阅集合一变就换一个版本号，流发现版本变了就用 `mode: "replace"` 重发整段，晚订阅或重连的手机能追上）；每 100 ms 最多一次，遇到块结束、消息结束、`result` 立刻补发；累计原文脱敏后再发（完整的行脱敏一次后不再重算，只重算最后一行），前文被打码时发 `replace`；每包正文不超过 4 KB，按字符边界切；流缓冲每个字段最多 512 KB。
 - **接线**：Rust 事件 `agents.transcript.stream` → 桌面宿主 `agents.transcript/v1` 的 `stream` 事件 → 手机桥按 `fanout.devicesFor` 过滤后发 `transcript.stream`。类型见 `packages/plugin-services/src/services/agentsTranscript.d.mts`。
 
+### 电脑端活跃订阅尾部增量推送（E113.19.21）
+
+- **覆盖范围**：除 `claude-cli` 管道逐 token 增量外，对有订阅的活跃 JSONL 会话（Codex、Antigravity、Cursor、Claude 桌面版 / 终端 Claude Code、WorkBuddy）启用基于字节偏移的尾部增量读取（`transcript/watch.rs`），不新增对外事件名，继续沿用 `agents.transcript.stream` 与 `agents.transcript.appended`。
+- **共用解析与流式封装**：全量分页解析与增量逐行解析共用 `line_parser::LineParser` 与 `parsers.rs` 的单条记录解析（延续 `seq`、工具耗时与 Codex `ResultDetail` 配对，并识别轮次结束）；助手思考与回复正文经 `stream::StreamRelay` 复用同一套脱敏、4 KB UTF-8 切片与订阅同步逻辑推送 `agents.transcript.stream`，工具开始（`ToolUse`）与工具结束（`ToolResult`）及正式消息经 `agents.transcript.appended` 实时推送。当 `claude-cli` 管道正在对该会话推流时，文件尾读自动避让 `stream`，仅保留快速 `appended`。
+- **大文件与空闲资源控制**：已定位路径按会话缓存，大文件（> 1 MB）只 `seek` 到上次完整行偏移读取新增字节，半截未写完的 JSON 行不推进偏移、等下一轮落盘补齐；活跃写入期以 50 ms 检查元数据与新增字节，连续 5 秒无写入自动回落到 500 ms 慢轮询；所有订阅取消或连接断开后立即退出监控线程并清空尾读状态，零常驻线程与定时器。
+- **不适用代理**：DeepSeek Harness（`dsh`）读取的是整份覆写的 JSON 检查点文件，非行追加格式，继续沿用原有 `paging::read_page` 轮询回退。
+- **兼容性**：老版手机忽略 `transcript.stream`，直接受益于低延迟 `transcript.appended`；老版电脑继续按原 500 ms 轮询工作，新手机无需变更即可兼容。
+
 ## 发消息：`control.sendPrompt` 和离线排队
 
 参数 `{ provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
