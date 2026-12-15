@@ -1,4 +1,4 @@
-import type { IslandNotice } from "../../lib/island-notices/service";
+import type { IslandNotice } from "../../../lib/island-notices/service";
 import type { LocalApiResponse } from "./api";
 
 export type LocalApiNoticeDeps = {

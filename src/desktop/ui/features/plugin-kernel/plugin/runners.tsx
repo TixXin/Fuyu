@@ -2,6 +2,10 @@ import { useEffect } from "react";
 import { useTranslation } from "../../../i18n";
 import { onIslandMirrorRequest, onPluginBarUsageRequest, reportPluginBarUsage, sendIslandMirrorFrame } from "../api";
 import { useLocalApiActivities } from "../activities/useLocalApiActivities";
+import { noticeHandlers } from "../island-bridge/noticeHandlers";
+import { todoHandlers } from "../island-bridge/todoHandlers";
+import { useDevIslandActions } from "../island-bridge/useDevIslandActions";
+import { useLocalApiBridge } from "../island-bridge/useLocalApiBridge";
 import { measureBarUsage } from "../barMeasure";
 import { captureBarMirror } from "../barMirrorCapture";
 import { holdBarMirrorWatch, isBarMirrorWatched, onBarMirrorWatch } from "../barMirrorWatch";
@@ -100,8 +104,29 @@ function ActivitiesRunner() {
   return null;
 }
 
+type BridgeRunnerProps = {
+  openEnabledPage: (page: string) => void;
+  collapseIsland: () => void;
+  tuckIsland: () => void;
+  revealIsland: () => void;
+};
+
+const bridgeHandlers = { ...todoHandlers(), ...noticeHandlers() };
+
+function DevIslandActions({ openEnabledPage, collapseIsland, tuckIsland, revealIsland }: BridgeRunnerProps) {
+  useDevIslandActions({ openPage: openEnabledPage, collapse: collapseIsland, tuck: tuckIsland, reveal: revealIsland });
+  return null;
+}
+
+function LocalApiBridge() {
+  useLocalApiBridge(bridgeHandlers);
+  return null;
+}
+
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.bar-usage", component: BarUsageReporter });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.bar-mirror", component: BarMirrorReporter });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.surface", component: IslandSurfaceRunner });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.collapsed-center", component: ExternalCollapsedCenterRunner });
 defineSlot("island.runner/v1").add({ id: "local-api.activities", component: ActivitiesRunner }, ACTIVITIES_OWNER);
+defineSlot<BridgeRunnerProps>("island.runner/v1").add({ id: "local-api.dev-island-actions", component: DevIslandActions });
+defineSlot("island.runner/v1").add({ id: "local-api.bridge", component: LocalApiBridge });

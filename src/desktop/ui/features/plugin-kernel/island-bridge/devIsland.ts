@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { runIslandAction } from "../plugin-kernel/useIslandContributions";
+import { runIslandAction } from "../useIslandContributions";
 import { DEV_ISLAND_ACTION_EVENT } from "./api";
 import type { LocalApiHandlers } from "./dispatch";
 

@@ -1,6 +1,6 @@
-import { islandNoticesV1 } from "../../lib/island-notices/service";
-import { isPluginNoticeMuted, rememberNoticeSender } from "../../lib/plugin-notice-mutes/storage.ts";
-import { windowServices } from "../plugin-kernel/services";
+import { islandNoticesV1 } from "../../../lib/island-notices/service";
+import { isPluginNoticeMuted, rememberNoticeSender } from "../../../lib/plugin-notice-mutes/storage.ts";
+import { windowServices } from "../services";
 import type { LocalApiHandlers } from "./dispatch";
 import { showLocalApiNotice } from "./notice.ts";
 import { failedAnswer } from "./todoHandlers";

@@ -1,5 +1,5 @@
 import { todosV1 } from "@fuyu/plugin-services";
-import { windowServices } from "../plugin-kernel/services";
+import { windowServices } from "../services";
 import type { LocalApiResponse } from "./api";
 import type { LocalApiHandlers } from "./dispatch";
 
