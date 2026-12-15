@@ -19,6 +19,7 @@ import { ComputerSwitcher } from "../../src/ui/computer/ComputerSwitcher.tsx";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL } from "../../src/ui/fontScale.ts";
 import { hapticError, hapticSelect, hapticSuccess, hapticTap } from "../../src/ui/haptics.ts";
 import { Icon } from "../../src/ui/Icon.tsx";
+import { CacheSyncBanner } from "../../src/ui/CacheSyncBanner.tsx";
 import { PulseDot } from "../../src/ui/PulseDot.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { SkeletonCards } from "../../src/ui/SkeletonCards.tsx";
@@ -229,6 +230,7 @@ export default function ClipboardScreen() {
           </View>
         ) : (
           <>
+            {clip.cachedSyncedAt !== null ? <CacheSyncBanner syncedAt={clip.cachedSyncedAt} insetHorizontal={16} /> : null}
             <View style={[styles.search, { backgroundColor: palette.surface, borderColor: searchFocused ? palette.ink : palette.border }]}>
               <Icon name="search" size={18} color={searchFocused ? palette.text : palette.subtle} />
               <TextInput

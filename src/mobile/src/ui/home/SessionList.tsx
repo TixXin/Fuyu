@@ -1,16 +1,17 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../core/connection.ts";
+import { localCache } from "../../core/localCache.ts";
+import { pickOldestSyncedAt, resolveCacheBannerTime } from "../../core/localCacheFormat.ts";
 import { pickRelayError, relayErrorNotice } from "../../core/selfHost.ts";
 import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useConnection } from "../../core/useConnection.ts";
-import { useFleetRpc } from "../../core/useFleetRpc.ts";
+import { useFleetRpc, type FleetRpcCache } from "../../core/useFleetRpc.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useApprovals } from "../approvals/useApprovals.ts";
-import { hapticTap } from "../haptics.ts";
-import { Icon } from "../Icon.tsx";
+import { CacheSyncBanner } from "../CacheSyncBanner.tsx";
 import { SkeletonCards } from "../SkeletonCards.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { buildComputerGroups } from "./computerGroups.ts";
@@ -22,8 +23,20 @@ import { sessionFilterStore } from "./sessionFilterStore.ts";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
+import { SessionSearchBar } from "./SessionSearchBar.tsx";
 
 const CLOCK_MS = 30_000;
+
+const SESSION_CACHE: FleetRpcCache<{ sessions?: SessionEntry[] }> = {
+  async read(desktopId) {
+    const snap = await localCache.readSessions<SessionEntry>(desktopId);
+    return snap ? { data: { sessions: snap.sessions }, syncedAt: snap.syncedAt } : null;
+  },
+  write(desktopId, data) {
+    if (Array.isArray(data?.sessions)) void localCache.saveSessions(desktopId, data.sessions);
+  },
+  onCleared: localCache.onCleared,
+};
 
 function useClock(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -34,45 +47,10 @@ function useClock(): number {
   return now;
 }
 
-function SessionSearchBar({ palette, value, onChange }: { palette: Palette; value: string; onChange: (next: string) => void }) {
-  const t = useText();
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: focused ? palette.ink : palette.border }]}>
-      <Icon name="search" size={16} color={focused ? palette.text : palette.subtle} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder={t("sessionsSearchPlaceholder")}
-        placeholderTextColor={palette.subtle}
-        accessibilityLabel={t("sessionsSearchPlaceholder")}
-        returnKeyType="search"
-        autoCorrect={false}
-        style={[styles.searchInput, { color: palette.text }]}
-      />
-      {value.length > 0 ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("sessionsSearchClear")}
-          onPress={() => {
-            hapticTap();
-            onChange("");
-          }}
-          style={styles.clearBtn}
-        >
-          <Icon name="close" size={15} color={palette.textMuted} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
 export function SessionList({ palette, header, onScan }: { palette: Palette; header?: ReactElement; onScan?: () => void }) {
   const t = useText();
-  const { computers } = useConnection();
-  const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"]);
+  const { computers, demo } = useConnection();
+  const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"], SESSION_CACHE);
   const { list: approvalList, approvals, deciding, decide } = useApprovals();
   const [query, setQuery] = useState("");
   const filter = sessionFilterStore.useValue();
@@ -184,9 +162,23 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
       timedOut: fleet.timedOut,
     });
     const filteredEmpty = (hasQuery || filter !== "all") && visibleGroups.length === 0;
+    const multiSyncedAt = pickOldestSyncedAt(
+      Object.fromEntries(
+        computers.map((item) => [
+          item.id,
+          resolveCacheBannerTime({
+            online: item.state === "online",
+            cachedAt: fleet.cachedAt[item.id],
+            lastSyncedAt: fleet.lastSyncedAt[item.id],
+            isDemo: demo,
+          }),
+        ]),
+      ),
+    );
     const multiHeader = (
       <View>
         {header}
+        {multiSyncedAt !== null ? <CacheSyncBanner syncedAt={multiSyncedAt} /> : null}
         {multiBanner.kind === "connecting" ? (
           <View style={styles.refreshNotice}>
             <StateNotice
@@ -331,9 +323,16 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   const fallbackCounts = pendingFromSessions(allSessions);
   const attentions = attentionMapOf(only.id);
   const sections = groupSessions(visibleSessions, pending);
+  const singleSyncedAt = resolveCacheBannerTime({
+    online,
+    cachedAt: fleet.cachedAt[only.id],
+    lastSyncedAt: fleet.lastSyncedAt[only.id],
+    isDemo: demo,
+  });
   const listHeader = (
     <View>
       {header}
+      {singleSyncedAt !== null ? <CacheSyncBanner syncedAt={singleSyncedAt} /> : null}
       {singleState.refreshError ? (
         <View style={styles.refreshNotice}>
           <StateNotice
@@ -391,7 +390,4 @@ const styles = StyleSheet.create({
   section: { fontSize: 12, fontWeight: "700", letterSpacing: 0.4, marginTop: 14, marginBottom: 8, marginHorizontal: 6 },
   gap: { height: 8 },
   refreshNotice: { marginTop: 12 },
-  searchBox: { marginTop: 12, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 4, flexDirection: "row", alignItems: "center", gap: 8 },
-  searchInput: { flex: 1, minHeight: 42, fontSize: 15, paddingVertical: 8 },
-  clearBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

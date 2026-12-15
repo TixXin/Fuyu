@@ -16,6 +16,7 @@ import { Screen } from "../../src/ui/Screen.tsx";
 import { useFocusTarget } from "../../src/ui/useModalFocus.ts";
 import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../src/ui/settings/aboutLinks.ts";
 import { BiometricApprovalCard } from "../../src/ui/settings/BiometricApprovalCard.tsx";
+import { ClearCacheRow } from "../../src/ui/settings/ClearCacheRow.tsx";
 import { confirmUnpair } from "../../src/ui/settings/confirmUnpair.ts";
 import { JELLY_LOOK_NAMES, JellyLookGrid } from "../../src/ui/settings/JellyLookGrid.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
@@ -169,6 +170,7 @@ export default function SettingsScreen() {
             title={t("diagTitle")}
             onPress={() => router.push("/diagnostics")}
           />
+          <ClearCacheRow demo={snap.demo} />
           <SettingsDivider />
           <SettingsRow
             icon="play"

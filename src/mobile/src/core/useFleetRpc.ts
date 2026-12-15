@@ -4,8 +4,16 @@ import { useConnection } from "./useConnection.ts";
 
 const TIMEOUT_MS = 8_000;
 
+export type FleetRpcCache<T> = {
+  read: (desktopId: string) => Promise<{ data: T; syncedAt: number } | null>;
+  write: (desktopId: string, data: T) => void;
+  onCleared?: (listener: () => void) => () => void;
+};
+
 export type FleetRpc<T> = {
   byDesktop: Record<string, T>;
+  cachedAt: Record<string, number>;
+  lastSyncedAt: Record<string, number>;
   failed: Record<string, string>;
   loading: Record<string, boolean>;
   timedOut: Record<string, boolean>;
@@ -23,16 +31,25 @@ function keepKeys<T>(record: Record<string, T>, allowed: Set<string>): Record<st
   return Object.fromEntries(Object.entries(record).filter(([key]) => allowed.has(key)));
 }
 
-export function useFleetRpc<T>(method: string, events: string[]): FleetRpc<T> {
-  const { computers } = useConnection();
+export function useFleetRpc<T>(method: string, events: string[], cache?: FleetRpcCache<T>): FleetRpc<T> {
+  const { computers, demo } = useConnection();
   const [byDesktop, setByDesktop] = useState<Record<string, T>>({});
+  const [cachedAt, setCachedAt] = useState<Record<string, number>>({});
+  const [lastSyncedAt, setLastSyncedAt] = useState<Record<string, number>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [timedOut, setTimedOut] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef<Record<string, number>>({});
+  const liveLoaded = useRef<Set<string>>(new Set());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
+  const demoRef = useRef(demo);
+  demoRef.current = demo;
+  const onlineIdsRef = useRef<Set<string>>(new Set());
   const live = computers.filter((item) => item.state === "online");
+  onlineIdsRef.current = new Set(live.map((item) => item.id));
   const liveKey = live.map((item) => `${item.id}:${item.epoch}`).join("|");
   const knownKey = computers.map((item) => item.id).join("|");
 
@@ -72,10 +89,14 @@ export function useFleetRpc<T>(method: string, events: string[]): FleetRpc<T> {
         const result = await client.request<T>(method);
         clearTimer(id);
         if (ticket !== latest.current[id]) return;
+        liveLoaded.current.add(id);
         setByDesktop((current) => ({ ...current, [id]: result }));
+        setCachedAt((current) => omitKey(current, id));
+        setLastSyncedAt((current) => ({ ...current, [id]: Date.now() }));
         setLoading((current) => omitKey(current, id));
         setTimedOut((current) => omitKey(current, id));
         setFailed((current) => omitKey(current, id));
+        if (!demoRef.current) cacheRef.current?.write(id, result);
       } catch (failure) {
         clearTimer(id);
         if (ticket !== latest.current[id]) return;
@@ -108,11 +129,42 @@ export function useFleetRpc<T>(method: string, events: string[]): FleetRpc<T> {
   useEffect(() => {
     const known = new Set(knownKey ? knownKey.split("|") : []);
     for (const id of Object.keys(timers.current)) if (!known.has(id)) clearTimer(id);
+    for (const id of [...liveLoaded.current]) if (!known.has(id) || demo) liveLoaded.current.delete(id);
     setByDesktop((current) => keepKeys(current, known));
+    setCachedAt((current) => (demo ? {} : keepKeys(current, known)));
+    setLastSyncedAt((current) => (demo ? {} : keepKeys(current, known)));
     setFailed((current) => keepKeys(current, known));
     setLoading((current) => keepKeys(current, known));
     setTimedOut((current) => keepKeys(current, known));
-  }, [knownKey, clearTimer]);
+    const store = cacheRef.current;
+    if (demo || !store) return undefined;
+    let alive = true;
+    for (const id of known) {
+      if (liveLoaded.current.has(id)) continue;
+      void store.read(id).then((entry) => {
+        if (!alive || demoRef.current || !entry || liveLoaded.current.has(id)) return;
+        setByDesktop((current) => (id in current ? current : { ...current, [id]: entry.data }));
+        setCachedAt((current) => (liveLoaded.current.has(id) ? current : { ...current, [id]: entry.syncedAt }));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [knownKey, demo, clearTimer]);
+
+  useEffect(() => {
+    const subscribe = cacheRef.current?.onCleared;
+    if (!subscribe) return undefined;
+    return subscribe(() => {
+      const keepOnline = onlineIdsRef.current;
+      for (const id of [...liveLoaded.current]) {
+        if (!keepOnline.has(id)) liveLoaded.current.delete(id);
+      }
+      setByDesktop((current) => keepKeys(current, keepOnline));
+      setCachedAt({});
+      setLastSyncedAt((current) => keepKeys(current, keepOnline));
+    });
+  }, []);
 
   const reload = useCallback(async () => {
     setRefreshing(true);
@@ -120,5 +172,5 @@ export function useFleetRpc<T>(method: string, events: string[]): FleetRpc<T> {
     setRefreshing(false);
   }, [liveKey, load]);
 
-  return { byDesktop, failed, loading, timedOut, refreshing, reload };
+  return { byDesktop, cachedAt, lastSyncedAt, failed, loading, timedOut, refreshing, reload };
 }

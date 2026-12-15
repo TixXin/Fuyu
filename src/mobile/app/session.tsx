@@ -12,6 +12,7 @@ import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { providerName } from "../src/ui/agents.ts";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
+import { CacheSyncBanner } from "../src/ui/CacheSyncBanner.tsx";
 import { SESSION_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
 import { ToastBanner } from "../src/ui/ToastBanner.tsx";
@@ -60,6 +61,7 @@ const NOOP = () => undefined;
 const EMPTY_TRANSCRIPT: Transcript = {
   messages: null,
   problem: null,
+  cachedSyncedAt: null,
   canLoadEarlier: false,
   earlierLimited: false,
   loadingEarlier: false,
@@ -84,7 +86,7 @@ function TranscriptSlot({
   pagedHistory: boolean;
   onSync: (value: Transcript) => void;
 }) {
-  const { messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(
+  const { messages, problem, cachedSyncedAt, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = useTranscript(
     desktopId,
     provider,
     sessionId,
@@ -92,8 +94,8 @@ function TranscriptSlot({
     pagedHistory,
   );
   useEffect(() => {
-    onSync({ messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft });
-  }, [messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft, onSync]);
+    onSync({ messages, problem, cachedSyncedAt, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft });
+  }, [messages, problem, cachedSyncedAt, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft, onSync]);
   return null;
 }
 
@@ -112,7 +114,7 @@ export default function SessionScreen() {
   const [transcript, setTranscript] = useState<Transcript>(EMPTY_TRANSCRIPT);
   const about = useRpc<{ methods?: string[]; features?: string[] }>("desktop.about", undefined, [], online, desktopId);
   const canFetchFull = supportsToolOutputMethod(about.data);
-  const { messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
+  const { messages, problem, cachedSyncedAt, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
   const earlierFooter = resolveEarlierFooterState({ canLoadEarlier, loadingEarlier, earlierLimited });
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const live = useSessionLive(desktopId, provider, sessionId, light);
@@ -257,6 +259,7 @@ export default function SessionScreen() {
         onSync={setTranscript}
       />
       <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} />
+      {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
           <SessionBodyNotice
