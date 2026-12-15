@@ -1,11 +1,14 @@
-use std::path::PathBuf;
-use std::time::Instant;
+use std::{
+    fs,
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime},
+};
 
 use super::harness::{ScanRoots, HARNESSES};
 use super::snapshot::current_unix_millis;
 use super::{
-    claude_desktop, codex_threads, markers, notifications, remote_sessions, session_files, session_host, session_scan, subagents,
-    third_party,
+    antigravity, claude_desktop, codex_threads, doubao, dsh, markers, notifications, remote_sessions,
+    session_files, session_host, session_scan, subagents, third_party,
 };
 
 fn time<T>(label: &str, runs: u32, mut work: impl FnMut() -> T) -> T {
@@ -64,4 +67,78 @@ fn probe_idle_polling_cost() {
     time("remote_sessions", runs, || remote_sessions::sessions(&app, window).len());
     time("with_subagents", runs, || subagents::with_subagents(&home, sessions.clone(), now).len());
     time("local_and_remote (total)", runs, || super::host::local_and_remote(&home, &app, &app, window).len());
+}
+
+#[test]
+#[ignore]
+fn probe_unchanged_dir_polling_cost() {
+    let root = std::env::temp_dir().join(format!("fuyu-d215-probe-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let home = root.join("home");
+    let app = root.join("app");
+    let dsh_dir = home.join(".dsh").join("storages").join("session_projcache").join("sessions");
+    let dsh_logs = home.join(".dsh").join("sessions");
+    let ag_saved = app.join("agent-antigravity");
+    let ag_ann = home.join(".gemini").join("antigravity").join("annotations");
+    let ag_brain = home.join(".gemini").join("antigravity").join("brain");
+    fs::create_dir_all(&dsh_dir).expect("dsh dir");
+    fs::create_dir_all(&dsh_logs).expect("dsh logs");
+    fs::create_dir_all(&ag_saved).expect("ag saved");
+    fs::create_dir_all(&ag_ann).expect("ag ann");
+    fs::create_dir_all(&ag_brain).expect("ag brain");
+
+    let now_time = SystemTime::now();
+    let old_time = now_time - Duration::from_secs(48 * 3600);
+    let recent_time = now_time - Duration::from_secs(60);
+    for shard in 0..10 {
+        fs::create_dir_all(dsh_logs.join(format!("--work-proj-{shard}--"))).expect("shard");
+    }
+    let dsh_body = r#"{"version":7,"record":{"identity":{"formatVersion":4,"cwd":"D:\\work\\demo"},"rows":{"title":{"ver":1,"val":"Demo task"},"sessionListMetadata":{"ver":1,"val":{"blank":false,"lastPromptAt":1000}},"turnBoundary":{"ver":2,"val":{"openTurnStartSeq":null}},"turnOutline":{"ver":2,"val":{"turns":[{"prompt":"hi","response":"Done."}]}},"modelSelection":{"ver":2,"val":{"lastUsed":{"model":"deepseek-v4","reasoningEffort":"high"}}},"userQuestions":{"ver":2,"val":{"questions":{"active":[]}}}}}}"#;
+    for index in 0..1_000 {
+        let id = format!("session-{index:04}");
+        let path = dsh_dir.join(format!("{id}.json"));
+        fs::write(&path, dsh_body).expect("dsh checkpoint");
+        let mtime = if index < 20 { recent_time } else { old_time };
+        fs::File::options().write(true).open(&path).expect("open").set_modified(mtime).expect("mtime");
+        if index < 20 {
+            let log_dir = dsh_logs.join(format!("--work-proj-{}--", index % 10)).join(&id);
+            fs::create_dir_all(&log_dir).expect("log dir");
+            fs::write(log_dir.join("session.v4.jsonl.zstd"), b"").expect("log");
+        }
+    }
+
+    for index in 0..80 {
+        let id = format!("ag-{index:03}");
+        let log = ag_brain.join(&id).join(".system_generated").join("logs").join("transcript_full.jsonl");
+        fs::create_dir_all(log.parent().expect("parent")).expect("log parent");
+        fs::write(
+            &log,
+            "{\"type\":\"USER_INPUT\",\"content\":\"fix issue\"}\n{\"type\":\"PLANNER_RESPONSE\",\"content\":\"All done.\\n\\n✓\",\"input_tokens\":5000}\n",
+        )
+        .expect("transcript");
+        fs::write(ag_ann.join(format!("{id}.pbtxt")), format!("title:\"Task {index}\"")).expect("pbtxt");
+        let prefix = if index < 2 { "running" } else { "stop" };
+        let hook_path = ag_saved.join(format!("{prefix}-{index:03}.json"));
+        let hook_body = format!(
+            "{{\"conversationId\":\"{id}\",\"transcriptPath\":{},\"cwd\":\"/work/demo\",\"lastUserInput\":\"hi\",\"modelName\":\"gemini-4-neon-high\"}}",
+            serde_json::to_string(&log.to_string_lossy().as_ref()).expect("json"),
+        );
+        fs::write(&hook_path, hook_body).expect("hook");
+        fs::File::options().write(true).open(&hook_path).expect("open").set_modified(recent_time).expect("mtime");
+    }
+
+    let runs = 30;
+    let now = current_unix_millis();
+    let window = 24 * 60 * 60 * 1000;
+    let roots = ScanRoots { home_dir: &home, local_app_dir: Some(&app) };
+    let waiting = notifications::waiting_notifications(&app);
+
+    time("synth dsh (1000 files, 20 live)", runs, || dsh::sessions(&home, now, window).len());
+    time("synth antigravity (80 saved)", runs, || antigravity::sessions_at(&app, Some(&home), true, now, window).len());
+    if let Some(read_doubao) = doubao::HARNESS.sessions {
+        time("synth doubao (gate)", runs, || read_doubao(&roots, now, window).len());
+    }
+    time("synth list_sessions (cached)", runs, || session_scan::list_sessions(&home, Some(&app), &waiting, window).len());
+
+    let _ = fs::remove_dir_all(&root);
 }
