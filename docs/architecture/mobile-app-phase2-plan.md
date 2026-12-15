@@ -23,7 +23,17 @@ last_reviewed: 2026-12-15
 | E113.19.24 | 剪贴板发图片、收藏和删除 | P1 | 手机剪贴板页、手机桥 | agy Gemini |
 | E113.19.25 | 多电脑筛选、待办切换条、诊断复制、热更新评估 | P2 | `src/mobile/`、`docs/research/platform/` | agy Gemini |
 
-同类产品调研写到 `docs/research/product/` 下（手机远控 AI 代理的同类 App），结论里值得做的功能再建任务。
+同类产品调研见 [mobile-remote-agent-apps.md](../research/product/mobile-remote-agent-apps.md)，从中加的任务：
+
+| 编号 | 内容 | 级别 | 谁做 |
+|---|---|---|---|
+| E113.19.30 | 手机上看用量和额度，快用完和用完时提醒 | P1 | agy Gemini |
+| E113.19.31 | 输入栏快捷回复与斜杠命令 | P1 | agy Gemini |
+| E113.19.32 | 看这一轮改了哪些文件和改动内容（只读） | P1 | agy Gemini，Claude 审路径限制 |
+| E113.19.29 | 锁屏与灵动岛实时进度 | P1 | Claude（要 Xcode 和重编原生包） |
+| E113.19.33 | 代理运行时不让电脑睡眠，睡了能从手机叫醒 | P2 | agy Gemini，真机实测归 Claude |
+
+E113.19.28 的范围 2026-12-15 扩成：普通终端里的代理、Antigravity IDE、Codex 桌面 App 的回复，以及 agy 关掉后续上，由做 E113.19.15 的会话接着做。
 
 ## 顺序
 
