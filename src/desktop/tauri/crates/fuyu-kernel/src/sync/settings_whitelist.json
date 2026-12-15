@@ -39,6 +39,7 @@
         "noticePulse": "sync",
         "maxPanelHeight": "local",
         "panelWidth": "local",
+        "sharePageSize": "local",
         "pageSizes": "local",
         "collapsedOverflowMore": "sync",
         "notchWingMax": "local",

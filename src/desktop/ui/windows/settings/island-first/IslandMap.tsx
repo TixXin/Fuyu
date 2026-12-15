@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
+import { panelSizeForSettings } from "../../island/pageSize";
 import { ISLAND_REGIONS, type IslandRegion } from "./groups";
 import "./IslandMap.css";
 
@@ -14,7 +15,7 @@ export function IslandMap({ settings, region, unread, onRegion }: {
   const text = s.islandFirst;
   const material = settings.appearanceMode === "liquidGlass" ? s.appearance.liquidGlass : s.appearance.classic;
   const values: Partial<Record<IslandRegion, string>> = {
-    panel: `${settings.panelWidth} px`,
+    panel: `${panelSizeForSettings(settings).width} px`,
     display: settings.showCollapsedText ? text.on : text.off,
     place: `${settings.marginY} px`,
     motion: { click: s.expand.click, hover: s.expand.hover, preview: s.expand.preview }[settings.expandTrigger],

@@ -123,6 +123,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     panelWidth: typeof settings?.panelWidth === "number" && Number.isFinite(settings.panelWidth)
       ? clamp(Math.round(settings.panelWidth), MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
       : LEGACY_FALLBACKS.panelWidth,
+    sharePageSize: typeof settings?.sharePageSize === "boolean" ? settings.sharePageSize : DEFAULT_SETTINGS.sharePageSize,
     pageSizes: normalizePageSizes(settings?.pageSizes),
     collapsedWidthExtra: typeof settings?.collapsedWidthExtra === "number" && Number.isFinite(settings.collapsedWidthExtra)
       ? clamp(Math.round(settings.collapsedWidthExtra), MIN_COLLAPSED_WIDTH_EXTRA, MAX_COLLAPSED_WIDTH_EXTRA)
