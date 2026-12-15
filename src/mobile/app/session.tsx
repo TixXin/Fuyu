@@ -14,6 +14,7 @@ import { providerName } from "../src/ui/agents.ts";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
 import { SESSION_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
+import { ToastBanner } from "../src/ui/ToastBanner.tsx";
 import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
 import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
@@ -130,6 +131,13 @@ export default function SessionScreen() {
   );
   const approvalKeys = useMemo(() => pinned.map((item) => item.key), [pinned]);
   const [bodyHeight, setBodyHeight] = useState(0);
+  const [copiedToast, setCopiedToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copiedToast) return undefined;
+    const timer = setTimeout(() => setCopiedToast(null), 1800);
+    return () => clearTimeout(timer);
+  }, [copiedToast]);
+  const showCopied = useCallback(() => setCopiedToast(t("sessionCopiedMessage")), [t]);
   const hasVisibleStream = Boolean(streamDraft && (streamDraft.text.trim().length > 0 || streamDraft.thinking.trim().length > 0));
   const streamKey =
     hasVisibleStream && streamDraft
@@ -295,6 +303,7 @@ export default function SessionScreen() {
                     <MessageView
                       message={item.message}
                       fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
+                      onCopied={showCopied}
                     />
                   )
                 }
@@ -330,6 +339,7 @@ export default function SessionScreen() {
               />
             </ToolOutputProvider>
             {scroll.showJump ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
+            <ToastBanner message={copiedToast} bottom={18} />
             <ConnectionBanner state={link} desktopId={desktopId} />
           </View>
         )}

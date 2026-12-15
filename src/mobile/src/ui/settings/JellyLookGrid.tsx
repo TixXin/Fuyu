@@ -4,6 +4,7 @@ import { useText } from "../../i18n/useText.ts";
 import { font, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
+import { hapticSelect } from "../haptics.ts";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { JELLY_LOOKS, type JellyLook } from "../jelly/jellyLook.ts";
 import { jellyLook, useJellyLook } from "../jelly/useJellyLook.ts";
@@ -28,6 +29,7 @@ export function JellyLookGrid({ onPicked }: { onPicked?: () => void }) {
   const light = palette.scheme === "light";
 
   const pick = (key: JellyLook) => {
+    hapticSelect();
     void jellyLook.set(key);
     onPicked?.();
   };

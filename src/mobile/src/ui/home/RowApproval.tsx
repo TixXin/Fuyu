@@ -7,6 +7,7 @@ import { INLINE_LINES } from "../approvals/approvalGate.ts";
 import { useApprovalView } from "../approvals/useApprovalView.ts";
 import { useTapGuard } from "../approvals/useTapGuard.ts";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
+import { hapticSuccess, hapticTap, hapticWarn } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { useLayoutMetrics } from "../layout.ts";
 
@@ -51,16 +52,46 @@ export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Pr
           {[more > 0 ? t("rowApproveMore", { n: more }) : item.toolName, item.remoteHost].filter(Boolean).join(" · ")}
         </Text>
         <View style={[styles.buttons, layout.singleColumn ? styles.buttonsStack : null]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("a11yDenyTool", { tool: item.toolName })} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[styles.button, layout.singleColumn ? styles.buttonFull : null, { borderColor: palette.border, opacity: held ? 0.5 : 1 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("a11yDenyTool", { tool: item.toolName })}
+            disabled={held}
+            onPress={() =>
+              guard.tap(() => {
+                hapticWarn();
+                onDecide("deny");
+              })
+            }
+            style={({ pressed }) => [styles.button, layout.singleColumn ? styles.buttonFull : null, { borderColor: palette.border, opacity: held ? 0.5 : pressed ? 0.78 : 1 }]}
+          >
             <Text style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
           </Pressable>
           {gate === "approve" ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t("a11yAllowTool", { tool: item.toolName })} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("a11yAllowTool", { tool: item.toolName })}
+              disabled={held}
+              onPress={() =>
+                guard.tap(() => {
+                  hapticSuccess();
+                  onDecide("allow");
+                })
+              }
+              style={({ pressed }) => [styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink, opacity: held ? 0.5 : pressed ? 0.85 : 1 }]}
+            >
               {busy ? <ActivityIndicator size="small" color={palette.onInk} /> : <Icon name="check" size={14} color={palette.onInk} />}
               <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalAllow")}</Text>
             </Pressable>
           ) : gate === "expand" ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t("a11yOpenTool", { tool: item.toolName })} onPress={onOpen} style={[styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("a11yOpenTool", { tool: item.toolName })}
+              onPress={() => {
+                hapticTap();
+                onOpen();
+              }}
+              style={({ pressed }) => [styles.button, styles.ok, layout.singleColumn ? styles.buttonFull : null, { backgroundColor: palette.ink, opacity: pressed ? 0.85 : 1 }]}
+            >
               <Icon name="right" size={14} color={palette.onInk} />
               <Text style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalOpenFull")}</Text>
             </Pressable>

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
 import { relayErrorNotice } from "../../src/core/selfHost.ts";
 import { BUILTINS, findSurface, isBuiltin } from "../../src/core/surfaces.ts";
@@ -18,26 +18,11 @@ import { TimersTile } from "../../src/ui/computer/TimersTile.tsx";
 import { TodosTile } from "../../src/ui/computer/TodosTile.tsx";
 import { useSurfaces } from "../../src/ui/computer/useSurfaces.ts";
 import { FONT_SCALE_CAPSULE } from "../../src/ui/fontScale.ts";
-import { Icon, type IconName } from "../../src/ui/Icon.tsx";
+import { PulseDot } from "../../src/ui/PulseDot.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
+import { SettingsDivider, SettingsGroup, SettingsRow } from "../../src/ui/settings/SettingsRow.tsx";
+import { SkeletonCards } from "../../src/ui/SkeletonCards.tsx";
 import { StateNotice } from "../../src/ui/StateNotice.tsx";
-
-function LinkRow({ icon, label, value, onPress }: { icon: IconName; label: string; value?: string; onPress: () => void }) {
-  const palette = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}
-    >
-      <Icon name={icon} size={18} color={palette.textMuted} />
-      <Text style={[styles.rowText, { color: palette.text }]}>{label}</Text>
-      {value ? <Text style={[styles.rowValue, { color: palette.textMuted }]}>{value}</Text> : null}
-      <Icon name="right" size={16} color={palette.subtle} />
-    </Pressable>
-  );
-}
 
 export default function ComputerScreen() {
   const t = useText();
@@ -102,7 +87,11 @@ export default function ComputerScreen() {
         />
       );
     }
-    return <StateNotice kind="loading" title={t("pcLoadingTitle")} body={t("pcLoadingBody")} />;
+    return (
+      <View style={styles.skeletonWrap}>
+        <SkeletonCards count={4} />
+      </View>
+    );
   };
 
   return (
@@ -110,7 +99,7 @@ export default function ComputerScreen() {
       title={title}
       right={
         <View style={[styles.pill, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <View style={[styles.dot, { backgroundColor: online ? palette.success : connecting ? palette.wait : palette.danger }]} />
+          <PulseDot color={online ? palette.success : connecting ? palette.wait : palette.danger} size={6} active={online} />
           <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.pillText, { color: palette.textMuted }]}>
             {link}
           </Text>
@@ -122,8 +111,9 @@ export default function ComputerScreen() {
         <ScrollView contentContainerStyle={styles.fill} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} tintColor={palette.textMuted} />}>
           {renderNonReady()}
           <View style={styles.offlineSettings}>
-            <Text accessibilityRole="header" style={[styles.label, { color: palette.textMuted }]}>{t("pcSettingsSection")}</Text>
-            <LinkRow icon="laptop" label={t("computersManage")} value={String(snap.computers.length)} onPress={openComputers} />
+            <SettingsGroup title={t("pcSettingsSection")}>
+              <SettingsRow icon="laptop" title={t("computersManage")} value={String(snap.computers.length)} onPress={openComputers} />
+            </SettingsGroup>
           </View>
         </ScrollView>
       ) : (
@@ -196,11 +186,14 @@ export default function ComputerScreen() {
               </View>
             </>
           ) : null}
-          <Text accessibilityRole="header" style={[styles.label, { color: palette.textMuted }]}>{t("pcSettingsSection")}</Text>
-          <View style={styles.rows}>
-            <LinkRow icon="shield" label={t("pcManage")} onPress={() => router.push("/grants")} />
-            <LinkRow icon="list" label={t("auditTitle")} onPress={() => router.push("/audit")} />
-            <LinkRow icon="laptop" label={t("computersManage")} value={String(snap.computers.length)} onPress={openComputers} />
+          <View style={styles.settingsWrap}>
+            <SettingsGroup title={t("pcSettingsSection")}>
+              <SettingsRow icon="shield" title={t("pcManage")} onPress={() => router.push("/grants")} />
+              <SettingsDivider />
+              <SettingsRow icon="list" title={t("auditTitle")} onPress={() => router.push("/audit")} />
+              <SettingsDivider />
+              <SettingsRow icon="laptop" title={t("computersManage")} value={String(snap.computers.length)} onPress={openComputers} />
+            </SettingsGroup>
           </View>
         </ScrollView>
       )}
@@ -211,16 +204,13 @@ export default function ComputerScreen() {
 const styles = StyleSheet.create({
   fill: { flexGrow: 1, paddingBottom: 24 },
   body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32, gap: 12 },
-  offlineSettings: { paddingHorizontal: 16, gap: 8, marginTop: 8 },
+  skeletonWrap: { paddingHorizontal: 16 },
+  offlineSettings: { paddingHorizontal: 16, marginTop: 8 },
+  settingsWrap: { marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
   faded: { opacity: 0.5 },
   label: { fontSize: 13, fontWeight: "700", marginTop: 6, marginLeft: 4 },
-  rows: { gap: 8 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
-  rowText: { flex: 1, fontSize: 15, fontWeight: "600" },
-  rowValue: { fontSize: 13, fontWeight: "600" },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 12, fontWeight: "700" },
   tileText: { fontSize: 14 },
 });
