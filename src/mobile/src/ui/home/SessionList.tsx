@@ -17,7 +17,8 @@ import { buildComputerGroups } from "./computerGroups.ts";
 import { ComputerSections } from "./ComputerSections.tsx";
 import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resolveSingleHomeState, shouldShowSessionSearch } from "./homeState.ts";
 import { SessionFilterBar } from "./SessionFilterBar.tsx";
-import { applySessionFilter, countSessionFilters, shouldShowSessionFilters, type SessionFilter } from "./sessionFilters.ts";
+import { applySessionFilter, countMultiComputerFilters, countSessionFilters, filterComputerGroups, shouldShowSessionFilters, type SessionFilter } from "./sessionFilters.ts";
+import { sessionFilterStore } from "./sessionFilterStore.ts";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
@@ -74,7 +75,10 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"]);
   const { list: approvalList, approvals, deciding, decide } = useApprovals();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<SessionFilter>("all");
+  const filter = sessionFilterStore.useValue();
+  const setFilter = (next: SessionFilter) => {
+    void sessionFilterStore.set(next);
+  };
   const now = useClock();
 
   useEffect(() => {
@@ -155,17 +159,31 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     }
 
     const showSearch = shouldShowSessionSearch(totalLoaded, query);
+    const filterCounts = countMultiComputerFilters(
+      computers.map((item) => {
+        const list = fleet.byDesktop[item.id]?.sessions ?? [];
+        return { sessions: list, pending: pendingOf(item.id, list) };
+      }),
+    );
+    const showFilters = shouldShowSessionFilters(filterCounts, filter);
     const groups = buildComputerGroups(
       computers,
       (id) => {
         const list = fleet.byDesktop[id]?.sessions;
         if (!list) return fleet.byDesktop[id] ? [] : undefined;
-        return showSearch ? filterSessions(list, query) : list;
+        const queried = showSearch ? filterSessions(list, query) : list;
+        return applySessionFilter(queried, pendingOf(id, list), filter);
       },
       (id) => pendingOf(id, fleet.byDesktop[id]?.sessions),
     );
-    const filteredTotal = groups.reduce((sum, group) => sum + group.sessions.length, 0);
-    const searchingEmpty = query.trim().length > 0 && filteredTotal === 0;
+    const hasQuery = query.trim().length > 0;
+    const visibleGroups = filterComputerGroups(groups, {
+      filter,
+      hasQuery,
+      failed: fleet.failed,
+      timedOut: fleet.timedOut,
+    });
+    const filteredEmpty = (hasQuery || filter !== "all") && visibleGroups.length === 0;
     const multiHeader = (
       <View>
         {header}
@@ -202,6 +220,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
             />
           </View>
         ) : null}
+        {showFilters ? <SessionFilterBar palette={palette} value={filter} counts={filterCounts} onChange={setFilter} /> : null}
         {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
       </View>
     );
@@ -209,20 +228,30 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     return (
       <ComputerSections
         palette={palette}
-        groups={searchingEmpty ? [] : groups}
+        groups={visibleGroups}
         header={multiHeader}
         hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
         hidePerSectionRelay={Boolean(multiRelay)}
         onRepair={openPair}
         emptyComponent={
-          searchingEmpty ? (
-            <StateNotice
-              kind="empty"
-              icon="search"
-              title={t("sessionsSearchEmptyTitle")}
-              body={t("sessionsSearchEmptyBody")}
-              action={{ label: t("stateClearSearch"), onPress: clearSearch }}
-            />
+          filteredEmpty ? (
+            hasQuery ? (
+              <StateNotice
+                kind="empty"
+                icon="search"
+                title={t("sessionsSearchEmptyTitle")}
+                body={t("sessionsSearchEmptyBody")}
+                action={{ label: t("stateClearSearch"), onPress: clearSearch }}
+              />
+            ) : (
+              <StateNotice
+                kind="empty"
+                icon="chat"
+                title={t("sessionsFilterEmptyTitle")}
+                body={t("sessionsFilterEmptyBody")}
+                action={{ label: t("sessionsFilterReset"), onPress: () => setFilter("all") }}
+              />
+            )
           ) : undefined
         }
         failed={fleet.failed}
