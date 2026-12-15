@@ -352,3 +352,11 @@ Antigravity 这类代理只有在自己权限判断之前触发的 `PreToolUse`�
 - 审批 `id` 每次启动从 1 开始，`mode:acceptEdits` 在所有会话里是同一个范围标识。手机确认框开着时浮屿恰好重启，确认可能落到同号的另一条请求上；单次允许也一样。要修就让 `id` 从随机值开始，或把会话写进范围标识。
 - 授权文件里认不出的档位按未授权处理，但下次写文件时会丢掉这些条目；`version` 不参与判断。
 - 撤销授权只拦住之后的决定，收不回已经交给代理的会话规则，要结束那个会话才失效。岛上的回执只写「已允许（本会话）」，没写范围。
+
+---
+
+## 十一、代为回答 AI 提问：`questions` 与 `decision: "answer"`（E113.19.26 / issue #2117，2026-12-15）
+
+- **透传已归一结构**：内核 `agent_approval/question.rs` 只对四家已归一提问结构的代理（Claude Code、OpenCode、MiMo、ZCode）解析 `questions: ApprovalQuestion[]`（每题含 `question`、`header?`、`multiSelect`、`allowCustom`、`options: { label, description? }[]`），并在 `HostApprovalItem` 附带可选 `questions`、置 `canDecide: true`；其余代理或异常结构不下发 `questions` 且 `canDecide: false`。
+- **与「允许」同级授权与校验**：`decide({ id, decision: "answer", answers })` 要求插件持有 `"allow-and-deny"` 或 `"allow-session-and-deny"` 档位（`"deny-only"` 拒返回 `not-permitted` 并记审计），受同一套 10 秒 5 次限速约束；内核严格核对每一题都有答案、`allowCustom: false` 的题只允许选项标签、自定义文本清控制字符且限 2000 字符，随后复用 `Queue::decide` + `question_reply` 原有回写路径；`closed` 事件附 `decision: "answer"`。
+- **关岛接力**：`Attendants::can_answer` 对 `Kind::Question` 同样按 `Decision::Answer` 权限判断，已连接且获授权的手机远控在关岛时也能接住提问；未授权或断连时立即交回终端。

@@ -126,9 +126,13 @@ export type HostApprovalGrantClear = { cleared: boolean, };
 
 export type HostApprovalGrantStatus = { grant: string, };
 
-export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, sessionAllow?: SessionAllow, };
+export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, sessionAllow?: SessionAllow, questions?: Array<HostApprovalQuestion>, };
 
 export type HostApprovalList = { approvals: Array<HostApprovalItem>, at: number, };
+
+export type HostApprovalQuestion = { question: string, header?: string, multiSelect: boolean, allowCustom: boolean, options: Array<HostApprovalQuestionOption>, };
+
+export type HostApprovalQuestionOption = { label: string, description?: string, };
 
 export type HostApprovalSubmitted = { id: number, };
 
@@ -380,7 +384,7 @@ export type RustMethods = {
   "appearance.current": { params: Record<string, never> | null; result: HostAppearance };
   "approvals.attend": { params: { plugins: Array<string>; seq: number }; result: HostApprovalAttendance };
   "approvals.clearGrant": { params: { pluginId: string }; result: HostApprovalGrantClear };
-  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null; sessionAllowId?: string | null }; result: HostApprovalDecideResult };
+  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null; sessionAllowId?: string | null; answers?: { [key in string]: string } | null }; result: HostApprovalDecideResult };
   "approvals.grantStatus": { params: { pluginId: string }; result: HostApprovalGrantStatus };
   "approvals.list": { params: Record<string, never> | null; result: HostApprovalList };
   "approvals.submit": { params: { pluginId: string; displayName: string; agent: string; sessionId: string; cwd?: string | null; toolName: string; toolInput: JsonValue }; result: HostApprovalSubmitted };

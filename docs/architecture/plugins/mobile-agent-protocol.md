@@ -267,6 +267,32 @@ Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**
 | **Antigravity**（`antigravity`） | **不支持，不给** | 原生仅 `PreToolUse`；由 `@fuyu/antigravity-approval` 经 `approvals/v1` `submit` 逐条提交单次请求 | `submit` 仅返回单次 `"allow"` \| `"deny"` \| `"ask"`，原生钩子无会话级规则回包 | 不适用（不替代理自己记状态放行） | 官方文档 <https://antigravity.google/docs/hooks/>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/submit.rs`、`plugins/v3/official/antigravity-approval/src/host.ts` |
 | **Kimi Code / Grok CLI / 其他仅状态代理**（`kimiCode`、`grok` 等） | **不支持，不给** | 未接入审批队列（`PermissionRequest` 为只读通知或无此事件，`PreToolUse` 不能代批） | 不进入 `approvals/v1` | 不适用 | 本仓 `docs/research/agent/agent-harnesses.md`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
 
+## 手机上直接回答 AI 提问：`approvals.list` / `approvals.decide`（E113.19.26）
+
+已归一的 AI 提问（目前为 Claude Code、OpenCode、MiMo、ZCode 四家经 `AskUserQuestion` / 问题钩子上报的 `kind: "question"` 请求）由电脑端附上可选字段 `questions`，并置 `canDecide: true`；没有归一的代理或结构不完整时，不附带 `questions` 且 `canDecide: false`，手机退回「这类提问请在电脑上回答」。
+
+### 待审项字段：`ApprovalItem.questions?`
+
+每题：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `question` | string | 问题正文（同一条请求内不重复，最长 4000 字符） |
+| `header?` | string | 可选短标题（最长 200 字符） |
+| `multiSelect` | boolean | 是否多选；多选答案按选项顺序用 `", "` 拼成一条字符串 |
+| `allowCustom` | boolean | 是否允许自定义输入一句；OpenCode / MiMo 显式传 `custom: false` 时为 `false`，否则为 `true` |
+| `options` | `{ label: string; description?: string }[]` | 候选项列表（最多 32 项）；`allowCustom: false` 时至少有一项 |
+
+### 提交回答：`approvals.decide`
+
+- 参数：`{ id, decision: "answer", answers: Record<string, string> }`（不得同时传 `message` 或 `sessionAllowId`）。
+- 电脑端校验：`answers` 必须覆盖每一题的 `question`、不得含多余键或空值；`allowCustom: false` 的题目只接受选项标签（多选时为合法标签按 `", "` 拼接），`allowCustom: true` 的自定义文本滤除控制字符并限制 2000 字符内。
+- 回写路径：直接走电脑端内核已有的 `Queue::decide` + `question_reply`，与在桌面岛上点选或输入完全同一条路径（Claude Code / ZCode 回 `PreToolUse` `updatedInput.answers`，OpenCode / MiMo 回 `{ answers: string[][] }`）。
+- 授权、安全与兼容：
+  - 回答与「允许」同级：须插件已获 `"allow-and-deny"` 或 `"allow-session-and-deny"` 授权，`"deny-only"` 与未授权返回 `not-permitted` / `permission-denied` 并记审计；受同一套 10 秒 5 次限速约束；岛关闭时已报到且获授权的插件同样接住提问。
+  - 手机端回答走「批准前验证」（面容 / 指纹），沿用「看全问题与选项再答」、800 ms 防误触；标题、问题、选项与说明作为不可信内容全部经不可见字符显式标记处理。
+  - 老版电脑不下发 `questions` 且 `canDecide: false`，新版手机自动退回「请在电脑上回答」；老版手机忽略 `questions`，照常显示「请在电脑上回答」。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

@@ -11,7 +11,7 @@ export type BiometricItem = {
 };
 
 export function needsBiometricCheck(decision: ApprovalDecisionChoice): boolean {
-  return decision === "allow" || decision === "allowSession";
+  return decision === "allow" || decision === "allowSession" || decision === "answer";
 }
 
 export function createBiometricGrace(graceMs = BIOMETRIC_GRACE_MS, now: () => number = () => Date.now()) {

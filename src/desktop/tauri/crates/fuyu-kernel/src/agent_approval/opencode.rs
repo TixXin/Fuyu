@@ -253,12 +253,16 @@ fn question(value: &Value) -> Option<Value> {
         .filter(|option| option["label"].as_str().is_some_and(|label| !label.trim().is_empty()))
         .map(|option| json!({ "label": text(option, "label"), "description": text(option, "description") }))
         .collect();
-    Some(json!({
+    let mut item = json!({
         "question": asked,
         "header": text(value, "header"),
         "multiSelect": value["multiple"].as_bool().unwrap_or(false),
         "options": options,
-    }))
+    });
+    if value["custom"].as_bool() == Some(false) {
+        item["custom"] = json!(false);
+    }
+    Some(item)
 }
 
 pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -> String {

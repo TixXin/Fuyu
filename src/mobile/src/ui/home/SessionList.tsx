@@ -93,7 +93,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   const rowApproval = (id: string, sessionId: string): RowApprovalProps => ({
     ask: inlineApprovals(approvalsOf(id)).get(sessionId),
     deciding,
-    onDecide: (item, decision) => void decide(item, decision),
+    onDecide: (item, decision, options) => void decide(item, decision, options),
   });
 
   const renderRow = (id: string, online: boolean, beforeOffline: boolean, fallbackCounts: Map<string, number>, attentions: Map<string, ReturnType<typeof resolveSessionAttention>>, item: SessionEntry) => (

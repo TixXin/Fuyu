@@ -366,8 +366,15 @@ export class DemoClient implements RpcEndpoint {
       const wanted = typeof params.sessionAllowId === "string" ? params.sessionAllowId : "";
       if (!item.sessionAllow || item.sessionAllow.id !== wanted) throw demoError("SCOPE_MISMATCH", "scope changed");
     }
+    if (decision === "answer") {
+      const answers = params.answers;
+      if (item.kind !== "question" || !answers || typeof answers !== "object" || Array.isArray(answers) || Object.keys(answers).length === 0) {
+        throw demoError("BAD_PARAMS", "missing answers");
+      }
+    }
     this.approvals.splice(index, 1);
-    const note = this.fixtures.approvalNote(decision, item.toolName, message);
+    const answerSummary = decision === "answer" && params.answers && typeof params.answers === "object" ? Object.values(params.answers as Record<string, string>).join(" / ") : message;
+    const note = this.fixtures.approvalNote(decision, item.toolName, answerSummary);
     this.append(item.agent, item.sessionId, "assistant", [{ kind: "approval", text: note }]);
     const remaining = this.approvals.filter((entry) => entry.sessionId === item.sessionId);
     if (remaining.length === 0) {

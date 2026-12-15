@@ -80,7 +80,7 @@ export function sessionNotice(kind: "attention" | "done" | "error", session: Ses
 }
 
 export function closedNotice(decision: string | undefined, language: "zh" | "en"): Notice {
-  const zh = decision === "allow" ? "已允许" : decision === "deny" ? "已拒绝" : "已结束，不用再处理";
-  const en = decision === "allow" ? "Allowed" : decision === "deny" ? "Denied" : "Closed, nothing left to do";
+  const zh = decision === "allow" ? "已允许" : decision === "deny" ? "已拒绝" : decision === "answer" ? "已回答" : "已结束，不用再处理";
+  const en = decision === "allow" ? "Allowed" : decision === "deny" ? "Denied" : decision === "answer" ? "Answered" : "Closed, nothing left to do";
   return language === "zh" ? { kind: "closed", title: "这条审批已处理", body: zh } : { kind: "closed", title: "This approval was handled", body: en };
 }

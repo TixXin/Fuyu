@@ -1,9 +1,23 @@
 import type { Json, ServiceDefinition } from "../define.mjs";
 
 export type ApprovalKind = "permission" | "question";
-export type ApprovalDecision = "allow" | "deny" | "allowSession";
+export type ApprovalDecision = "allow" | "deny" | "allowSession" | "answer";
 export type ApprovalGrantLevel = "deny-only" | "allow-and-deny" | "allow-session-and-deny";
 export type ApprovalCloseReason = "decided" | "timeout" | "disconnected" | "handedBack" | "shutdown" | "answeredElsewhere";
+
+export type ApprovalQuestionOption = {
+  label: string;
+  description?: string;
+};
+
+/** @since 0.3.18-beta.1 */
+export type ApprovalQuestion = {
+  question: string;
+  header?: string;
+  multiSelect: boolean;
+  allowCustom: boolean;
+  options: ApprovalQuestionOption[];
+};
 
 export type ApprovalSessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
 
@@ -32,6 +46,8 @@ export type ApprovalItem = {
   canDecide: boolean;
   /** @since 0.3.18-beta.1 Present only for Claude Code and Qoder CLI requests whose suggested rule is on Fuyu's list of narrow commands, project paths and read-only tools. */
   sessionAllow?: ApprovalSessionAllow;
+  /** @since 0.3.18-beta.1 Normalized questions for answerable `question` requests (Claude Code, OpenCode, MiMo, ZCode). */
+  questions?: ApprovalQuestion[];
 };
 
 export type ApprovalList = {
@@ -45,6 +61,8 @@ export type ApprovalDecideParams = {
   message?: string;
   /** @since 0.3.18-beta.1 Required when `decision` is `"allowSession"`; must match the active approval's `sessionAllow.id`. */
   sessionAllowId?: string;
+  /** @since 0.3.18-beta.1 Required when `decision` is `"answer"`; maps each `question` text to its chosen or custom answer. */
+  answers?: Record<string, string>;
 };
 
 export type ApprovalDecideResult = {
