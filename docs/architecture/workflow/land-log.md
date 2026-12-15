@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2114 | 7 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 2 小时 | 安全修复和手机回复 Claude 桌面版合入 | `settings/i18n` 回归页并发时超时（本机 3 次、CI 1 次，单跑过）；`rust-macos` 一次排不上机器、一次 `dsh::reuses_unchanged_directory_and_re_parses_when_length_changes_at_same_mtime` 偶发挂；`mq:verify --only ci` 每次新开一轮 CI，白等两轮 | 修 `settings/i18n` 和 `dsh` 这两条抖动；手动 `gh run rerun` 之后不要再用 `--only ci` 刷记录以外的方式重复开 CI |
+| 2026-12-15 | Mac | — | 7 | 约 2 小时 15 分 | 8 分 | 1 | mq:verify ac868e90f 没过：regression、ci；这一批到 ac868e90f，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T18-49-22-256Z-ac868e90f.log | autoland |
 | 2026-12-15 | Mac | #2109 | 13 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 2 小时 40 分 | autoland 验 Rust 批挂后推手补测试再验合入 | `rust-macos` 上 `battery_only_watcher_parks_when_idle…` 真挂（220ms 内轮询 4 次 < 5），补 `test:` 提交 `0edba4276` 门槛放到 3；之后 `rust-macos` 因 GitHub Mac 机器排不上被取消 3 次，最终一次跑绿；`verify` 几轮挂 `tier-moves`/`dev-source-map`/`devlog`/F65/手机握手，单独重跑过；`settings/i18n` 回归页又抖一次 | 按时间计数的 Rust 测试在 Mac 上要留余量；winrel 的 `verify` 时间敏感用例太多，每批要重跑 1–3 次 |
 | 2026-12-15 | Mac | — | 11 | 约 2 小时 39 分 | 14 分 | 1 | mq:verify c668af694 没过：verify、ci；这一批到 c668af694，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T16-04-54-532Z-c668af694.log | autoland |
 | 2026-12-15 | Mac | #2108 | 2 | 有（`verify`、`build:exe`、回归页 + CI） | 约 1 小时 | autoland 回归页挂后推手重验合入 | 回归页先后挂 `settings/i18n`（等翻译源语言菜单超时两次）和 `settings/onboarding`（What's New 版本徽标），单页重跑和整套重跑都过；CI 绿 | `settings/i18n`、`settings/onboarding` 在 winrel 上偶发，再出现就按真问题查 |
