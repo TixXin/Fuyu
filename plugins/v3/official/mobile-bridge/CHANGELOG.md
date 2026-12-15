@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.24.0
+
+- 剪贴板支持单条收藏、取消收藏与删除：`builtin:clipboard` 面板新增可写档方法 `setFavorite({ id, favorite })` 与 `remove({ id })`，并转发桌面 `clipboard/v1` 的 `changed` 事件以便电脑端收藏或删除后手机端同步刷新。只读档位下协议层拒绝写操作并记审计；敏感或不存在的条目返回 `NOT_FOUND`；电脑端 `clipboard/v1` 尚未提供对应方法时返回 `UNSUPPORTED`，老版手机 App 照常使用。
+
+- Favorite, unfavorite, and delete clipboard items from the phone: added write-level `setFavorite({ id, favorite })` and `remove({ id })` methods on `builtin:clipboard`, and forwarded `clipboard/v1` `changed` events so desktop-side edits sync to watching phones. Refused and audited under read-only grant; sensitive or missing entries return `NOT_FOUND`; older desktops without the underlying `clipboard/v1` methods return `UNSUPPORTED`; older phone apps keep working as before.
+
 ## 0.23.0
 
 - 剪贴板支持手机发图片到电脑：在 `builtin:clipboard` 面板新增可写档分块上传方法 `imagePut` / `imagePutChunk` / `imagePutDone` / `imagePutCancel`（局域网 / Tailscale 上限 20 MB、中继上限 5 MB，校验 PNG/JPEG 魔数与长边 ≤ 4096 像素，只读档位拒绝并记审计）；`history` 新增可选 `maxImageBytes` 返回当前链路的图片大小上限。电脑端 `clipboard/v1` 尚未提供 `copyImage` 时返回 `UNSUPPORTED`，老版手机 App 照常使用。

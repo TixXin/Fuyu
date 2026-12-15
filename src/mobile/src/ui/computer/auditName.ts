@@ -11,6 +11,13 @@ const PLUGINS: Record<string, TextKey> = {
   "builtin:desktop": "dvTitle",
 };
 
+const PLUGIN_METHODS: Record<string, Record<string, TextKey>> = {
+  "builtin:clipboard": {
+    setFavorite: "auditClipFavorite",
+    remove: "auditClipRemove",
+  },
+};
+
 const METHODS: Record<string, TextKey> = {
   copyText: "auditCopyText",
   pasteText: "auditPasteText",
@@ -45,6 +52,6 @@ const METHODS: Record<string, TextKey> = {
 
 export function auditName(entry: AuditEntry, t: (key: TextKey) => string, names: ReadonlyMap<string, string> = new Map()): string {
   const owner = PLUGINS[entry.plugin];
-  const method = owner ? METHODS[entry.method] : undefined;
+  const method = owner ? PLUGIN_METHODS[entry.plugin]?.[entry.method] ?? METHODS[entry.method] : undefined;
   return `${owner ? t(owner) : names.get(entry.plugin) ?? entry.plugin} · ${t(method ?? "auditOther")}`;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CLIP_LIMIT, CLIPBOARD, isCaptured, isListChange, pushedEntry, readAllowed, readClipboardMethods, readHistory, withEntry, type ClipAllowed, type ClipEntry } from "../../core/clipboardSurface.ts";
+import { CLIP_LIMIT, CLIPBOARD, isCaptured, isChanged, isListChange, pushedEntry, readAllowed, readClipboardMethods, readHistory, withEntry, type ClipAllowed, type ClipEntry } from "../../core/clipboardSurface.ts";
 import { connection, errorCode } from "../../core/connection.ts";
 import { useConnection } from "../../core/useConnection.ts";
 
@@ -13,6 +13,7 @@ export type ClipboardState = {
   error: string | null;
   refreshing: boolean;
   reload: () => Promise<void>;
+  mutateItems: (updater: (current: ClipEntry[]) => ClipEntry[]) => void;
   call: <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
 };
 
@@ -69,7 +70,7 @@ export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState 
     void load();
     const client = connection.rpc;
     const off = client?.on("surfaces.changed", (event) => {
-      if (isListChange(event)) return void load();
+      if (isListChange(event) || isChanged(event)) return void load();
       if (!isCaptured(event)) return;
       const entry = pushedEntry(event);
       if (entry) setItems((current) => withEntry(current ?? [], entry).slice(0, limit));
@@ -87,5 +88,9 @@ export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState 
     setRefreshing(false);
   }, [load]);
 
-  return { allowed, methods, maxImageBytes, checked, items, hidden, error, refreshing, reload, call: clipCall };
+  const mutateItems = useCallback((updater: (current: ClipEntry[]) => ClipEntry[]) => {
+    setItems((current) => (current === null ? null : updater(current)));
+  }, []);
+
+  return { allowed, methods, maxImageBytes, checked, items, hidden, error, refreshing, reload, mutateItems, call: clipCall };
 }

@@ -10,7 +10,7 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" } };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" } };
   resetScenario(state, scenario);
   return state;
 }
@@ -23,6 +23,8 @@ export function resetScenario(state, scenario) {
   state.failing.clear();
   state.history = true;
   state.revoked.clear();
+  state.clips = [];
+  state.clipsInitialized = false;
   state.transcripts.clear();
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
@@ -105,7 +107,7 @@ export function createHandlers(state, events) {
     "desktop.about": () => ({
       name: state.name,
       protocol: 1,
-      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", bridgeVersion: "0.23.0" }),
+      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", bridgeVersion: "0.24.0" }),
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),

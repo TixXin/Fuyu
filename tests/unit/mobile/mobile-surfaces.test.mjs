@@ -122,6 +122,8 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
       { name: "imagePutDone", level: "write" },
       { name: "imagePutCancel", level: "write" },
       { name: "copyText", level: "write" },
+      { name: "setFavorite", level: "write" },
+      { name: "remove", level: "write" },
       { name: "pasteText", level: "control" },
     ]);
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history" }), (error) => error.code === "NOT_GRANTED");

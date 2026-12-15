@@ -46,7 +46,7 @@ const methods = (read = [], write = [], control = []) => [
 ];
 
 const DEFS = [
-  ["builtin:clipboard", "clipboard", "剪贴板", "Clipboard", methods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText", "imagePut", "imagePutChunk", "imagePutDone", "imagePutCancel"], ["pasteText"]), ["captured"]],
+  ["builtin:clipboard", "clipboard", "剪贴板", "Clipboard", methods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText", "imagePut", "imagePutChunk", "imagePutDone", "imagePutCancel", "setFavorite", "remove"], ["pasteText"]), ["captured", "changed"]],
   ["builtin:media", "media", "音乐", "Music", methods(["nowPlaying"], ["playPause", "next", "previous"]), []],
   ["builtin:system", "system", "声音与屏幕", "Sound and screen", methods(["snapshot"], [], ["setVolume", "setBrightness", "setMuted", "setKeepAwake"]), []],
   ["builtin:timers", "timers", "计时器", "Timers", methods(["list"], ["start", "pause", "resume", "extend", "remove", "dismissRinging"]), []],
@@ -85,17 +85,26 @@ export function createSurfaces(state, events = {}) {
 
   const list = () => ({ surfaces: defs().map((item) => ({ ...item, allowed: allowedFor(item.plugin), updatedAt: Date.now() - 60_000 })) });
 
-  const clips = () => {
-    if (state.scenario === "empty") return [];
+  const defaultClips = () => {
     const item = (id, text, ago, extra = {}) => ({ id, text, truncated: false, copiedAt: Date.now() - ago * 60_000, favorite: false, kind: "text", ...extra });
     return [
-      ...state.clips,
       item("c1", "wss://relay.example.com/ws", 1),
       item("c2", "把截图偏移的修复合进去，顺便看一下多屏缩放的单测。这一条故意很长，看列表里怎么截断、点开能不能看全文。".repeat(3), 2, { truncated: true }),
       item("c3", "", 5, { kind: "image", image: { width: 1280, height: 720, bytes: picture.length }, favorite: true }),
       item("c4", "let origin = monitor.position().to_logical(scale);", 12),
     ];
   };
+
+  const ensureClips = () => {
+    if (state.scenario === "empty") return [];
+    if (!state.clipsInitialized) {
+      state.clips = [...state.clips, ...defaultClips()];
+      state.clipsInitialized = true;
+    }
+    return state.clips;
+  };
+
+  const clips = () => ensureClips();
 
   const files = () => {
     if (state.scenario === "empty") return [];
@@ -157,6 +166,7 @@ export function createSurfaces(state, events = {}) {
         const id = `c-img-${Date.now().toString(36)}-${clipImages.size + 1}`;
         clipImages.set(id, { mime: entry.mime, width: entry.width, height: entry.height, data: raw });
         const item = { id, text: "", truncated: false, copiedAt: Date.now(), favorite: false, kind: "image", image: { width: entry.width, height: entry.height, bytes: raw.length } };
+        ensureClips();
         state.clips.unshift(item);
         events.clipboardCaptured?.(item);
         return { ok: true, id, width: entry.width, height: entry.height, bytes: raw.length };
@@ -166,6 +176,24 @@ export function createSurfaces(state, events = {}) {
         return { cancelled: true };
       },
       copyText: ({ text }) => ({ ok: true, length: String(text ?? "").length }),
+      setFavorite: ({ id, favorite }) => {
+        if (typeof id !== "string" || !id || typeof favorite !== "boolean") throw Object.assign(new Error("bad params"), { code: "BAD_PARAMS" });
+        const list = ensureClips();
+        const found = list.find((item) => item.id === id);
+        if (!found) throw Object.assign(new Error("not found"), { code: "NOT_FOUND" });
+        found.favorite = favorite;
+        events.clipboardChanged?.();
+        return { ok: true, id, favorite };
+      },
+      remove: ({ id }) => {
+        if (typeof id !== "string" || !id) throw Object.assign(new Error("bad params"), { code: "BAD_PARAMS" });
+        const list = ensureClips();
+        const index = list.findIndex((item) => item.id === id);
+        if (index < 0) throw Object.assign(new Error("not found"), { code: "NOT_FOUND" });
+        list.splice(index, 1);
+        events.clipboardChanged?.();
+        return { ok: true, id };
+      },
       pasteText: () => ({ ok: true, app: "VS Code" }),
     },
     "builtin:media": {

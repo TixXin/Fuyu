@@ -31,6 +31,8 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <cli|desktop|desktop-off|fail [错误码]>  会话回复走终端，还是装成 Claude 桌面版（拉前台、没开远控、报错）
+  clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
+  clip-list                 查看当前假电脑的剪贴板历史（含收藏状态与发来的图片）
   history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
   slow <毫秒>                每个请求都拖这么久，0 关掉
   fail <方法> [错误码] | off   指定方法报错
@@ -119,6 +121,7 @@ const events = {
   },
   todos: () => void gateway.emit("todos.changed", {}),
   clipboardCaptured: (item) => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { id: item.id, kind: item.kind, copiedAt: item.copiedAt, bytes: item.image?.bytes ?? 0, item } }),
+  clipboardChanged: () => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: Date.now() } }),
 };
 
 function providerOf(sessionId) {
@@ -220,6 +223,28 @@ const commands = {
     state.reply = { mode, code };
     refresh();
     return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
+  },
+  "clip-grant": (level = "write") => {
+    const levels = ["none", "read", "write", "control"];
+    if (!levels.includes(level)) return `没有这个档位：${level}（${levels.join(" | ")}）`;
+    for (const item of ["read", "write", "control"]) state.revoked.delete(`builtin:clipboard:${item}`);
+    if (level === "none") {
+      state.revoked.add("builtin:clipboard:read");
+      state.revoked.add("builtin:clipboard:write");
+      state.revoked.add("builtin:clipboard:control");
+    } else if (level === "read") {
+      state.revoked.add("builtin:clipboard:write");
+      state.revoked.add("builtin:clipboard:control");
+    } else if (level === "write") {
+      state.revoked.add("builtin:clipboard:control");
+    }
+    void gateway.emit("surfaces.changed", { list: true });
+    return `剪贴板档位 ${level}`;
+  },
+  "clip-list": () => {
+    const items = state.clipsInitialized ? state.clips : [];
+    if (!items.length) return "剪贴板尚未初始化或为空";
+    return items.map((item) => `${item.id} ${item.favorite ? "★" : "☆"} [${item.kind}] ${item.kind === "image" ? `${item.image?.width}x${item.image?.height} (${item.image?.bytes}B)` : item.text.slice(0, 40)}`).join("\n");
   },
   history: (mode = "on") => {
     state.history = mode !== "off";

@@ -41,7 +41,7 @@ export const inject = {
 
 const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
 const clipboardExtendedV1 = defineService("clipboard/v1", {
-  methods: { history: true, image: true, copyText: true, pasteText: true, copyImage: true },
+  methods: { history: true, image: true, copyText: true, pasteText: true, copyImage: true, setFavorite: true, remove: true },
   events: { captured: true, changed: true },
 });
 

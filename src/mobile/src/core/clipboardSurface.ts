@@ -56,6 +56,10 @@ export function isCaptured(event: unknown): boolean {
   return isObject(event) && event.plugin === CLIPBOARD.plugin && event.surface === CLIPBOARD.surface && event.event === "captured";
 }
 
+export function isChanged(event: unknown): boolean {
+  return isObject(event) && event.plugin === CLIPBOARD.plugin && event.surface === CLIPBOARD.surface && event.event === "changed";
+}
+
 export function isLink(text: string): boolean {
   return LINK.test(text.trim());
 }

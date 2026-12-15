@@ -76,7 +76,7 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
   ];
 
   const surfaceDefs = (): SurfaceDef[] => [
-    { plugin: "builtin:clipboard", surface: "clipboard", title: { "zh-CN": "剪贴板", en: "Clipboard" }, card: null, methods: makeMethods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText", "imagePut", "imagePutChunk", "imagePutDone", "imagePutCancel"], ["pasteText"]), events: ["captured"] },
+    { plugin: "builtin:clipboard", surface: "clipboard", title: { "zh-CN": "剪贴板", en: "Clipboard" }, card: null, methods: makeMethods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText", "imagePut", "imagePutChunk", "imagePutDone", "imagePutCancel", "setFavorite", "remove"], ["pasteText"]), events: ["captured", "changed"] },
     { plugin: "builtin:media", surface: "media", title: { "zh-CN": "音乐", en: "Music" }, card: null, methods: makeMethods(["nowPlaying"], ["playPause", "next", "previous"]), events: [] },
     { plugin: "builtin:system", surface: "system", title: { "zh-CN": "声音与屏幕", en: "Sound and screen" }, card: null, methods: makeMethods(["snapshot"], [], ["setVolume", "setBrightness", "setMuted", "setKeepAwake"]), events: [] },
     { plugin: "builtin:timers", surface: "timers", title: { "zh-CN": "计时器", en: "Timers" }, card: null, methods: makeMethods(["list"], ["start", "pause", "resume", "extend", "remove", "dismissRinging"]), events: [] },
@@ -179,6 +179,24 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
         clips = [entry, ...clips].slice(0, 50);
         emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { item: entry } });
         return { ok: true, length: text.length };
+      },
+      setFavorite: (params) => {
+        const id = typeof params.id === "string" ? params.id : "";
+        const favorite = typeof params.favorite === "boolean" ? params.favorite : null;
+        if (!id || favorite === null) throw demoError("BAD_PARAMS");
+        if (!clips.some((item) => item.id === id)) throw demoError("NOT_FOUND");
+        clips = clips.map((item) => (item.id === id ? { ...item, favorite } : item));
+        emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: now() } });
+        return { ok: true, id, favorite };
+      },
+      remove: (params) => {
+        const id = typeof params.id === "string" ? params.id : "";
+        if (!id) throw demoError("BAD_PARAMS");
+        const before = clips.length;
+        clips = clips.filter((item) => item.id !== id);
+        if (clips.length === before) throw demoError("NOT_FOUND");
+        emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: now() } });
+        return { ok: true, id };
       },
       pasteText: (params) => {
         const text = typeof params.text === "string" ? params.text : "";
