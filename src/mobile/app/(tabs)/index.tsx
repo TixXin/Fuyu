@@ -91,7 +91,7 @@ export default function SessionsScreen() {
   if (snap.paired?.onboarded) {
     return (
       <>
-        <PairedHome snap={snap} onScan={scan} onSettings={settings} />
+        <PairedHome snap={snap} onScan={scan} />
         {sheets}
       </>
     );

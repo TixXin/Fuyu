@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: 14, paddingVertical: 4, flexDirection: "row" },
   left: { justifyContent: "flex-start" },
   right: { justifyContent: "flex-end" },
-  bubble: { maxWidth: "88%", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  bubble: { maxWidth: "88%", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8, overflow: "hidden" },
   bare: { paddingHorizontal: 0, paddingVertical: 0, maxWidth: "100%", width: "100%", gap: 6 },
   text: { fontSize: 15, lineHeight: 22 },
   note: { fontSize: 13, lineHeight: 18, fontWeight: "600" },

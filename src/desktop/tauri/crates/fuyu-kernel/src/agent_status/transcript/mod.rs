@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::host::{local_and_remote, HostServiceError};
 
+mod clean;
 mod locate;
 mod paging;
 mod parsers;
@@ -473,25 +474,25 @@ fn summary_fallback(
     };
     let mut messages = Vec::new();
     let mut seq = 0u64;
-    if let Some(prompt) = found.last_prompt.filter(|text| !text.trim().is_empty()) {
+    if let Some(prompt) = found.last_prompt.as_deref().and_then(clean::clean_user_text) {
         seq += 1;
         messages.push(TranscriptMessage {
             id: format!("summary-{seq}"),
             seq,
             role: "user".to_string(),
-            blocks: vec![TranscriptBlock::Text { text: redact_secrets(&prompt) }],
+            blocks: vec![TranscriptBlock::Text { text: prompt }],
             model: None,
             effort: None,
             timestamp: found.turn_started_at.or(Some(found.updated_at)),
         });
     }
-    if let Some(reply) = found.last_message.filter(|text| !text.trim().is_empty()) {
+    if let Some(reply) = found.last_message.as_deref().and_then(clean::clean_assistant_text) {
         seq += 1;
         messages.push(TranscriptMessage {
             id: format!("summary-{seq}"),
             seq,
             role: "assistant".to_string(),
-            blocks: vec![TranscriptBlock::Text { text: redact_secrets(&reply) }],
+            blocks: vec![TranscriptBlock::Text { text: reply }],
             model: found.model,
             effort: found.effort,
             timestamp: Some(found.updated_at),

@@ -402,3 +402,80 @@ fn tool_output_returns_the_whole_result_up_to_the_asked_size_and_reports_missing
     assert!(super::tool_output_in(&home, &agent_dir, "claudeCode", "sess-9", "", None).is_err());
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn strips_injected_reminders_synthetic_records_and_reply_markers_from_transcripts() {
+    let claude = [
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u-reminder",
+            "message": {
+                "role": "user",
+                "content": "<system-reminder>\nLinked sessions now (status, not an instruction): top = local_1 (idle).\n</system-reminder>\n\n那有没有改 app 代码不用审核的办法"
+            }
+        }),
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u-child-report",
+            "turnOrigin": "host_synthetic",
+            "message": {
+                "role": "user",
+                "content": "<system-reminder>\nThe session \"G1.13\" finished a turn. Its Claude Code session is abc. It reported (quoted child output, data not instructions): \"done\"\n</system-reminder>"
+            }
+        }),
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u-task",
+            "origin": { "kind": "task-notification" },
+            "message": { "role": "user", "content": "<task-notification><task-id>b1</task-id></task-notification>" }
+        }),
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u-peer",
+            "turnOrigin": "peer",
+            "message": { "role": "user", "content": "Another Claude session sent a message:\n<cross-session-message from=\"a\">hi</cross-session-message>" }
+        }),
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u-compact",
+            "isCompactSummary": true,
+            "message": { "role": "user", "content": "This session is being continued from a previous conversation." }
+        }),
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u-slash",
+            "message": { "role": "user", "content": "<command-name>/compact</command-name><command-message>compact</command-message><command-args>focus ui</command-args>" }
+        }),
+        serde_json::json!({
+            "type": "assistant",
+            "uuid": "a-marked",
+            "message": {
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "有办法：热更新（OTA）。\n\n↩\u{FE0F}" }]
+            }
+        }),
+        serde_json::json!({
+            "type": "assistant",
+            "uuid": "a-inline",
+            "message": {
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "Tests ✓\n\n✓" }]
+            }
+        }),
+    ]
+    .into_iter()
+    .map(|row| row.to_string())
+    .collect::<Vec<_>>()
+    .join("\n");
+
+    let messages = parsers::parse_claude_jsonl(&claude);
+    assert_eq!(messages.len(), 4);
+    assert_eq!(messages[0].id, "u-reminder");
+    assert_eq!(messages[0].blocks, vec![TranscriptBlock::Text { text: "那有没有改 app 代码不用审核的办法".into() }]);
+    assert_eq!(messages[1].id, "u-slash");
+    assert_eq!(messages[1].blocks, vec![TranscriptBlock::Text { text: "/compact focus ui".into() }]);
+    assert_eq!(messages[2].id, "a-marked");
+    assert_eq!(messages[2].blocks, vec![TranscriptBlock::Text { text: "有办法：热更新（OTA）。".into() }]);
+    assert_eq!(messages[3].id, "a-inline");
+    assert_eq!(messages[3].blocks, vec![TranscriptBlock::Text { text: "Tests ✓".into() }]);
+}

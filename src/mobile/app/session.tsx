@@ -1,7 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { normalizeSessionParams } from "../src/core/routeParams.ts";
@@ -11,11 +10,8 @@ import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useRpc } from "../src/core/useRpc.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
-import { lightMood, providerName } from "../src/ui/agents.ts";
+import { providerName } from "../src/ui/agents.ts";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
-import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
-import { Icon } from "../src/ui/Icon.tsx";
-import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
 import { SESSION_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
 import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
@@ -23,12 +19,14 @@ import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
 import { ChangesCard } from "../src/ui/session/ChangesCard.tsx";
+import { cleanTranscriptMessages } from "../src/ui/session/messageClean.ts";
 import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
 import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
+import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
 import {
   formatSessionSubtitle,
   isOutdatedMethodError,
@@ -102,7 +100,6 @@ function TranscriptSlot({
 export default function SessionScreen() {
   const palette = useTheme();
   const t = useText();
-  const insets = useSafeAreaInsets();
   const { desktopId: paramDesktopId, provider, sessionId, title, light, cwd: paramCwd } = normalizeSessionParams(useLocalSearchParams());
   const snap = useConnection();
   const computer = computerOf(snap, paramDesktopId);
@@ -156,7 +153,7 @@ export default function SessionScreen() {
   const viewStreamDraft = selectStreamDraftForViewport(streamDraft, scroll.frozen);
   const viewWorking = selectWorkingForViewport(live.working, scroll.frozen);
   const rows = useMemo(
-    () => (viewMessages ? buildTurns(pairTools(viewMessages), viewWorking, viewStreamDraft).reverse() : []),
+    () => (viewMessages ? buildTurns(pairTools(cleanTranscriptMessages(viewMessages)), viewWorking, viewStreamDraft).reverse() : []),
     [viewMessages, viewWorking, viewStreamDraft],
   );
 
@@ -261,22 +258,7 @@ export default function SessionScreen() {
         pagedHistory={supportsEarlierPaging(about.data)}
         onSync={setTranscript}
       />
-      <View style={[styles.headWrap, { paddingTop: insets.top + 4, borderBottomColor: palette.border }]}>
-        <View style={styles.head}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("sessionBack")} onPress={() => router.back()} style={styles.back}>
-            <Icon name="left" size={24} color={palette.text} />
-          </Pressable>
-          <Jellyfish mood={lightMood(live.light ?? "")} height={24} light={palette.scheme === "light"} still />
-          <View style={styles.headText}>
-            <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
-              {sessionTitle}
-            </Text>
-            <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.sub, { color: palette.textMuted }]}>
-              {subtitle}
-            </Text>
-          </View>
-        </View>
-      </View>
+      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} />
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
           <SessionBodyNotice
@@ -385,12 +367,6 @@ const styles = StyleSheet.create({
   column: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   body: { flex: 1, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   listPane: { flex: 1, minHeight: 0 },
-  headWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
-  head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
-  back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  headText: { flex: 1, minWidth: 0 },
-  title: { fontSize: 16, fontWeight: "700" },
-  sub: { fontSize: 12, marginTop: 1 },
   list: { paddingVertical: 12 },
   earlier: { alignItems: "center", justifyContent: "center", minHeight: 44, paddingVertical: 12 },
   earlierText: { fontSize: 14, lineHeight: 20, fontWeight: "600" },

@@ -1,35 +1,58 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
-import { linkKey, useConnection } from "../../src/core/useConnection.ts";
+import { useConnection } from "../../src/core/useConnection.ts";
+import { useLangChoice } from "../../src/i18n/language.ts";
 import { useLang, useText } from "../../src/i18n/useText.ts";
-import { font, radius, space } from "../../src/theme/tokens.ts";
+import type { TextKey } from "../../src/i18n/zh.ts";
+import { font, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
-import { Icon } from "../../src/ui/Icon.tsx";
+import { InputSheet } from "../../src/ui/InputSheet.tsx";
+import { Jellyfish } from "../../src/ui/jelly/Jellyfish.tsx";
+import { useJellyLook } from "../../src/ui/jelly/useJellyLook.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { useFocusTarget } from "../../src/ui/useModalFocus.ts";
 import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../src/ui/settings/aboutLinks.ts";
 import { BiometricApprovalCard } from "../../src/ui/settings/BiometricApprovalCard.tsx";
 import { confirmUnpair } from "../../src/ui/settings/confirmUnpair.ts";
-import { JellyLookCard } from "../../src/ui/settings/JellyLookCard.tsx";
+import { JELLY_LOOK_NAMES, JellyLookGrid } from "../../src/ui/settings/JellyLookGrid.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
 import { LicensesModal } from "../../src/ui/settings/LicensesModal.tsx";
 import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
+import { PickerSheet } from "../../src/ui/settings/PickerSheet.tsx";
+import { SettingsHero } from "../../src/ui/settings/SettingsHero.tsx";
+import { SettingsDivider, SettingsGroup, SettingsRow } from "../../src/ui/settings/SettingsRow.tsx";
 import { UpdateCheckRow } from "../../src/ui/settings/UpdateCheckRow.tsx";
+
+const MODE_LABEL: Record<string, TextKey> = {
+  auto: "modeAuto",
+  direct: "modeDirect",
+  selfHost: "modeSelfHost",
+  hosted: "modeHosted",
+};
 
 export default function SettingsScreen() {
   const palette = useTheme();
   const t = useText();
   const lang = useLang();
+  const langChoice = useLangChoice();
+  const look = useJellyLook();
   const snap = useConnection();
   const [licensesOpen, setLicensesOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
+  const [jellyOpen, setJellyOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const licensesTriggerRef = useFocusTarget();
+  const modeTriggerRef = useFocusTarget();
+  const jellyTriggerRef = useFocusTarget();
+  const langTriggerRef = useFocusTarget();
+
   const paired = snap.paired;
   const removing = Boolean(paired && snap.forgettingIds.includes(paired.desktop.id));
-  const statusOf = (item: { state: string; link: string | null }) =>
-    snap.demo ? t("demoStatusPill") : item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
+  const version = Constants.expoConfig?.version ?? "-";
 
   const openLink = (url: string) => {
     void Linking.openURL(url).catch(() => Alert.alert(t("settingsOpenFailed")));
@@ -61,141 +84,158 @@ export default function SettingsScreen() {
     ]);
   };
 
-  const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
+  const modeValue = snap.demo
+    ? t("demoStatusPill")
+    : t(MODE_LABEL[snap.linkSettings.mode] ?? "modeAuto");
+
+  const langValue = langChoice === "system" ? t("langSystem") : langChoice === "zh" ? "简体中文" : "English";
+  const jellyValue = t(JELLY_LOOK_NAMES[look][0]);
+
   return (
     <Screen title={t("tabSettings")} onBack={paired?.onboarded ? undefined : () => router.navigate("/")}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsComputer")}</Text>
-        <View style={card}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <SettingsHero snap={snap} onExitDemo={exitDemo} />
+
+        <SettingsGroup title={t("settingsSectionDevices")}>
           {paired ? (
             <>
-              {snap.computers.map((computer, index) => (
-                <View key={computer.id}>
-                  {index > 0 ? <View style={[styles.divider, { backgroundColor: palette.border }]} /> : null}
-                  <View style={styles.infoRow}>
-                    <Text style={[styles.label, { color: palette.text }]} numberOfLines={3}>
-                      {computer.paired.desktop.name || t("settingsComputer")}
-                    </Text>
-                    <Text style={[styles.meta, { color: palette.textMuted }]}>{statusOf(computer)}</Text>
-                  </View>
-                </View>
-              ))}
-              <View style={[styles.divider, { backgroundColor: palette.border }]} />
-              <View style={styles.infoRow}>
-                <Text style={[styles.label, { color: palette.text }]}>{t("settingsPhoneName")}</Text>
-                <Text style={[styles.value, { color: palette.textMuted }]}>{snap.deviceName ?? "-"}</Text>
-              </View>
-              <View style={[styles.divider, { backgroundColor: palette.border }]} />
-              <Pressable accessibilityRole="button" accessibilityLabel={t("computersManage")} onPress={() => (snap.demo ? demoBlocked() : router.push("/computers"))} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-                <Text style={[styles.label, { color: palette.text }]}>{t("computersManage")}</Text>
-                <Icon name="right" size={16} color={palette.subtle} />
-              </Pressable>
-              {Platform.OS !== "web" ? (
-                <>
-                  <View style={[styles.divider, { backgroundColor: palette.border }]} />
-                  <Pressable accessibilityRole="button" accessibilityLabel={t("pushTitle")} onPress={() => (snap.demo ? demoBlocked() : router.push("/notifications"))} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-                    <View style={styles.entryMain}>
-                      <Text style={[styles.label, { color: palette.text }]}>{t("pushTitle")}</Text>
-                      <Text style={{ color: palette.textMuted, fontSize: font.caption }}>
-                        {snap.demo ? t("demoNotAvailable") : t("pushEntryHint")}
-                      </Text>
-                    </View>
-                    <Icon name="right" size={16} color={palette.subtle} />
-                  </Pressable>
-                </>
-              ) : null}
-              {!snap.demo && snap.computers.length === 1 ? (
-                <>
-                  <View style={[styles.divider, { backgroundColor: palette.border }]} />
-                  <Pressable accessibilityRole="button" accessibilityLabel={removing ? t("unpairing") : t("settingsForget")} accessibilityState={{ disabled: removing, busy: removing }} disabled={removing} onPress={forget} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-                    <Text style={[styles.label, { color: removing ? palette.textMuted : palette.danger }]}>{removing ? t("unpairing") : t("settingsForget")}</Text>
-                  </Pressable>
-                </>
-              ) : null}
+              <SettingsRow
+                icon="laptop"
+                title={t("computersManage")}
+                value={String(snap.computers.length)}
+                onPress={() => (snap.demo ? demoBlocked() : router.push("/computers"))}
+              />
+              <SettingsDivider />
             </>
-          ) : (
-            <View style={styles.infoRow}>
-              <Text style={[styles.label, { color: palette.textMuted }]}>{t("settingsNotPaired")}</Text>
-            </View>
-          )}
-        </View>
-        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("demoModeTitle")}</Text>
-        <View style={card}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={snap.demo ? t("demoModeExit") : t("demoModeEnter")}
+          ) : null}
+          <SettingsRow
+            triggerRef={modeTriggerRef}
+            icon="cloud"
+            title={t("modeTitle")}
+            value={modeValue}
+            subtitle={snap.linkSettings.mode === "selfHost" && snap.linkSettings.relayUrl ? snap.linkSettings.relayUrl : undefined}
+            onPress={() => (snap.demo ? demoBlocked() : setModeOpen(true))}
+          />
+          {paired && Platform.OS !== "web" ? (
+            <>
+              <SettingsDivider />
+              <SettingsRow
+                icon="bell"
+                title={t("pushTitle")}
+                subtitle={snap.demo ? t("demoNotAvailable") : t("pushEntryHint")}
+                onPress={() => (snap.demo ? demoBlocked() : router.push("/notifications"))}
+              />
+            </>
+          ) : null}
+          {paired ? (
+            <>
+              <SettingsDivider />
+              <SettingsRow
+                icon="edit"
+                title={t("settingsPhoneName")}
+                value={snap.deviceName ?? "-"}
+                onPress={() => (snap.demo ? demoBlocked() : setRenameOpen(true))}
+              />
+            </>
+          ) : null}
+        </SettingsGroup>
+
+        <SettingsGroup title={t("settingsSectionPersonalize")}>
+          <BiometricApprovalCard embedded />
+          <SettingsRow
+            triggerRef={jellyTriggerRef}
+            lead={
+              <View style={[styles.jellyLead, { backgroundColor: palette.fill }]}>
+                <Jellyfish mood="idle" height={20} light={palette.scheme === "light"} still />
+              </View>
+            }
+            title={t("settingsJelly")}
+            value={jellyValue}
+            onPress={() => setJellyOpen(true)}
+          />
+          <SettingsDivider />
+          <SettingsRow
+            triggerRef={langTriggerRef}
+            icon="globe"
+            title={t("settingsLanguage")}
+            value={langValue}
+            onPress={() => setLangOpen(true)}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={t("settingsSectionTools")}>
+          <SettingsRow
+            icon="zap"
+            title={t("diagTitle")}
+            onPress={() => router.push("/diagnostics")}
+          />
+          <SettingsDivider />
+          <SettingsRow
+            icon="play"
+            iconTone={snap.demo ? "danger" : "default"}
+            title={snap.demo ? t("demoModeExit") : t("demoModeEnter")}
+            subtitle={snap.demo ? t("demoModeActiveHint") : t("demoModeEnterHint")}
+            danger={snap.demo}
             onPress={snap.demo ? exitDemo : enterDemo}
-            style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}
-          >
-            <View style={styles.entryMain}>
-              <Text style={[styles.label, { color: snap.demo ? palette.danger : palette.text }]}>{snap.demo ? t("demoModeExit") : t("demoModeEnter")}</Text>
-              <Text style={{ color: palette.textMuted, fontSize: font.caption }}>
-                {snap.demo ? t("demoModeActiveHint") : t("demoModeEnterHint")}
-              </Text>
-            </View>
-            <Icon name="right" size={16} color={palette.subtle} />
-          </Pressable>
-        </View>
-        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
-        {snap.demo ? (
-          <View style={card}>
-            <View style={styles.infoRow}>
-              <Text style={[styles.label, { color: palette.textMuted }]}>{t("demoNotAvailable")}</Text>
-            </View>
-          </View>
-        ) : (
-          <LinkModeCard />
-        )}
-        <BiometricApprovalCard />
-        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
-        <JellyLookCard />
-        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>
-        <LanguageCard />
-        <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>
-        <View style={card}>
-          <View style={styles.infoRow}>
-            <Text style={[styles.label, { color: palette.text }]}>{t("settingsVersion")}</Text>
-            <Text style={[styles.value, { color: palette.textMuted }]}>{Constants.expoConfig?.version ?? "-"}</Text>
-          </View>
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={t("settingsAbout")}>
           <UpdateCheckRow demo={snap.demo} currentVersion={Constants.expoConfig?.version ?? ""} onOpenUrl={openLink} />
-          <View style={[styles.divider, { backgroundColor: palette.border }]} />
-          <Pressable accessibilityRole="button" accessibilityLabel={t("diagTitle")} onPress={() => router.push("/diagnostics")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-            <Text style={[styles.label, { color: palette.text }]}>{t("diagTitle")}</Text>
-            <Icon name="right" size={16} color={palette.subtle} />
-          </Pressable>
-          <View style={[styles.divider, { backgroundColor: palette.border }]} />
-          <Pressable accessibilityRole="link" accessibilityLabel={t("settingsPrivacy")} onPress={() => openLink(PRIVACY_POLICY_URL)} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-            <Text style={[styles.label, { color: palette.text }]}>{t("settingsPrivacy")}</Text>
-            <Icon name="right" size={16} color={palette.subtle} />
-          </Pressable>
-          <View style={[styles.divider, { backgroundColor: palette.border }]} />
-          <Pressable accessibilityRole="button" accessibilityLabel={t("settingsSupport")} onPress={support} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-            <Text style={[styles.label, { color: palette.text }]}>{t("settingsSupport")}</Text>
-            <Icon name="right" size={16} color={palette.subtle} />
-          </Pressable>
-          <View style={[styles.divider, { backgroundColor: palette.border }]} />
-          <Pressable ref={licensesTriggerRef} accessibilityRole="button" accessibilityLabel={t("settingsLicenses")} onPress={() => setLicensesOpen(true)} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
-            <Text style={[styles.label, { color: palette.text }]}>{t("settingsLicenses")}</Text>
-            <Icon name="right" size={16} color={palette.subtle} />
-          </Pressable>
-        </View>
-        <Text style={[styles.foot, { color: palette.subtle }]}>{t("settingsFooterNote")}</Text>
+          <SettingsRow icon="shield" role="link" title={t("settingsPrivacy")} onPress={() => openLink(PRIVACY_POLICY_URL)} />
+          <SettingsDivider />
+          <SettingsRow icon="info" title={t("settingsSupport")} onPress={support} />
+          <SettingsDivider />
+          <SettingsRow triggerRef={licensesTriggerRef} icon="file" title={t("settingsLicenses")} onPress={() => setLicensesOpen(true)} />
+        </SettingsGroup>
+
+        {paired && !snap.demo && snap.computers.length === 1 ? (
+          <SettingsGroup>
+            <SettingsRow
+              icon="trash"
+              title={removing ? t("unpairing") : t("settingsForget")}
+              danger
+              disabled={removing}
+              busy={removing}
+              chevron={false}
+              onPress={forget}
+            />
+          </SettingsGroup>
+        ) : null}
+
+        <Text style={[styles.foot, { color: palette.subtle }]}>
+          {t("appName")} v{version} · {t("settingsFooterNote")}
+        </Text>
       </ScrollView>
+
+      <PickerSheet visible={modeOpen} title={t("modeTitle")} onClose={() => setModeOpen(false)} returnFocusRef={modeTriggerRef}>
+        <LinkModeCard onPicked={() => setModeOpen(false)} />
+      </PickerSheet>
+      <PickerSheet visible={jellyOpen} title={t("settingsJelly")} onClose={() => setJellyOpen(false)} returnFocusRef={jellyTriggerRef}>
+        <JellyLookGrid onPicked={() => setJellyOpen(false)} />
+      </PickerSheet>
+      <PickerSheet visible={langOpen} title={t("settingsLanguage")} onClose={() => setLangOpen(false)} returnFocusRef={langTriggerRef}>
+        <LanguageCard onPicked={() => setLangOpen(false)} />
+      </PickerSheet>
+      <InputSheet
+        visible={renameOpen}
+        title={t("renameTitle")}
+        hint={t("renameHint")}
+        initial={snap.deviceName ?? ""}
+        confirm={t("save")}
+        onSubmit={(name) => {
+          setRenameOpen(false);
+          void connection.rename(name);
+        }}
+        onClose={() => setRenameOpen(false)}
+      />
       <LicensesModal visible={licensesOpen} onClose={() => setLicensesOpen(false)} returnFocusRef={licensesTriggerRef} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.lg, paddingTop: space.sm, paddingBottom: 32, gap: space.md },
-  section: { fontSize: font.caption, fontWeight: "600", textTransform: "uppercase" },
-  card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  infoRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: space.sm, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.md },
-  actionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md, minHeight: 50, paddingHorizontal: space.lg, paddingVertical: space.md },
-  label: { fontSize: font.body, flexShrink: 1 },
-  meta: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },
-  value: { fontSize: font.body, flexShrink: 1, textAlign: "right" },
-  entryMain: { flex: 1, minWidth: 0 },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: space.lg },
+  content: { padding: space.lg, paddingTop: space.sm, paddingBottom: 36, gap: 20 },
+  jellyLead: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   foot: { fontSize: font.caption, textAlign: "center", marginTop: space.xs },
 });
