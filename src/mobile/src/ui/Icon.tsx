@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "up" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "bellOff" | "info" | "star" | "starFilled";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "up" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "bellOff" | "info" | "star" | "starFilled" | "diff" | "branch";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -192,6 +192,17 @@ function Shape({ name }: { name: IconName }) {
       return <Path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />;
     case "starFilled":
       return <Path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />;
+    case "diff":
+      return <Path d="M12 3v14M5 10h14M5 21h14" />;
+    case "branch":
+      return (
+        <>
+          <Circle cx={6} cy={6} r={2.5} />
+          <Circle cx={6} cy={18} r={2.5} />
+          <Circle cx={18} cy={8} r={2.5} />
+          <Path d="M6 8.5v7M18 10.5c0 4-3 5.5-12 5.5" />
+        </>
+      );
   }
 }
 

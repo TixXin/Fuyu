@@ -17,6 +17,7 @@ export type Palette = {
   success: string;
   successSoft: string;
   danger: string;
+  dangerSoft: string;
 };
 
 export const light: Palette = {
@@ -38,6 +39,7 @@ export const light: Palette = {
   success: "#1f9d6b",
   successSoft: "rgba(94, 214, 158, 0.16)",
   danger: "#d64545",
+  dangerSoft: "rgba(214, 69, 69, 0.12)",
 };
 
 export const dark: Palette = {
@@ -59,6 +61,7 @@ export const dark: Palette = {
   success: "#5ed69e",
   successSoft: "rgba(94, 214, 158, 0.13)",
   danger: "#f2554c",
+  dangerSoft: "rgba(242, 85, 76, 0.14)",
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };

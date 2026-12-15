@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 0.30.0
+
+- 支持在手机会话页只读查看当前仓库的文件改动与红绿对照（E113.19.32）：
+  - 新增可选只读方法 `git.status({ provider, sessionId })` 与 `git.diff({ provider, sessionId, path, cursor?, maxLines? })`（只读档位可用，不提供提交、推送、还原）；
+  - 严格仅由电脑端从 `agents/v1.sessions()` 解析已知本地会话目录（忽略手机传入目录，远程会话返回非仓库），拒绝绝对路径、`..`、反斜杠、空字节、符号链接跳出仓库及未改动文件；
+  - 使用 `node:child_process` 参数数组（不经 shell）固定调用只读 `git` 子命令，始终禁用外置 diff、textconv、钩子与 fsmonitor 并清理环境变量，设 5 秒超时与输出字节上限；
+  - 对 `.env`、私钥、证书与密钥配置文件仅返回文件名和增删行数（`blocked: "sensitive"`，不传正文），二进制与超过 512 KiB 的超大文件返回明确标记，普通文本改动按行分段返回。老版手机 App 与老版电脑端照常兼容。
+
+- Read-only repository changes and diff viewer for phone sessions (E113.19.32):
+  - Added optional read-only methods `git.status({ provider, sessionId })` and `git.diff({ provider, sessionId, path, cursor?, maxLines? })` (available at read-only level, no commit/push/revert);
+  - Resolves session working directories strictly on the desktop via `agents/v1.sessions()` (ignoring phone-supplied paths and treating remote sessions as non-repos), rejecting absolute paths, `..`, backslashes, NUL bytes, symlinks escaping the repo root, and untouched files;
+  - Invokes fixed read-only `git` subcommands via `node:child_process` argument arrays without a shell, always disabling ext-diff, textconv, hooks, and fsmonitor with a sanitized environment, 5 s timeout, and strict output caps;
+  - Withholds contents of `.env`, private keys, certificates, and secret config files (`blocked: "sensitive"`, returning only path and line counts), flags binary and oversized (> 512 KiB) files, and paginates text diffs by line range. Older phone apps and older desktops remain fully compatible.
+
 ## 0.29.0
 
 - 推送分类扩为四类（等你批准、等你回复、任务完成、出错或额度用完），新增按会话静音、正在看的会话不重复提醒与短时间状态变化合并：

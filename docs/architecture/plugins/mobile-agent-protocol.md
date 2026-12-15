@@ -476,6 +476,30 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **新版手机连老版电脑**：老版 `push.register` 白名单忽略未知分类 `"attention"` 与多余字段 `mutedSessions` / `prefsVersion`；老版 `push.presence` 忽略 `viewing`；老版没有 `push.setPrefs` 时返回 `UNKNOWN_METHOD`，手机静默忽略不报错。
 - **老版手机连新版电脑**：老版手机注册时未传 `prefsVersion: 2` 且开启 `done` 时，电脑端自动将 `attention` 跟随 `done` 推送；老版手机不传 `viewing` 时保持原全前台抑制行为。
 
+## 查看会话所在仓库的只读改动：`git.status` / `git.diff`（E113.19.32）
+
+手机会话页头部在电脑支持且当前会话所在目录是 Git 仓库并有未提交改动时显示「改动」入口，用于只读查看分支名、改动文件清单、增删行数和逐文件的红绿对照（不提供提交、推送、还原，只读授权档位即可查看）。
+
+### 方法与参数
+
+| 方法 | 参数 | 返回 / 规则 |
+|---|---|---|
+| `git.status` | `{ provider, sessionId }` | 返回 `{ provider, sessionId, isGitRepo, branch?, detached?, files, totalFiles, truncated?, totalAdded, totalRemoved }`；非 Git 仓库、找不到会话或远程 SSH 会话时返回 `isGitRepo: false` 与空列表 |
+| `git.diff` | `{ provider, sessionId, path, cursor?, maxLines? }` | `path` 为仓库内相对 POSIX 路径；`cursor` 为 0 起行偏移（默认 `0`），`maxLines` 为单段行数（默认 `200`，上限 `400`）；返回 `{ provider, sessionId, path, status?, added?, removed?, blocked?, lines, cursor, nextCursor, hasMore, totalLines, truncated?, sizeBytes? }` |
+
+每项 `files[i]` 包含 `{ path, oldPath?, status, staged?, unstaged?, added, removed, binary?, sensitive?, tooLarge?, sizeBytes? }`；`status` 取 `modified` / `added` / `deleted` / `renamed` / `copied` / `untracked` / `unmerged`；`lines[i]` 为 `{ kind: "add" \| "del" \| "context" \| "hunk" \| "meta", text, oldLine?, newLine? }`。
+
+### 安全边界与上限
+
+- **目录仅由电脑端决定**：电脑端严格按 `(provider, sessionId)` 从 `agents/v1.sessions()` 查出本地会话目录（忽略手机传来的任何路径参数；`remoteHost` 非空的远程会话一律返回 `isGitRepo: false`）。
+- **路径与符号链接限制**：`path` 拒绝绝对路径、Windows 盘符、反斜杠、`..`/`.` 路径段、控制字符、空字节、前导 `-` 及 `.git/` 内部文件；逐段校验 `lstat` / `realpath`，任何符号链接或解析路径跳出仓库根目录（`rev-parse --show-toplevel` 的真实路径）一律拒绝（`BAD_PARAMS` / `FORBIDDEN`）；仅允许读取当前 `git status` 认为有改动的文件，仓库内未改动文件一律回 `FORBIDDEN`。
+- **只读子进程隔离**：手机桥使用 `node:child_process` 的参数数组（`shell: false`）调用固定只读子命令（`rev-parse`、`status`、`diff`），始终附加 `--no-pager`、`-c core.hooksPath=`、`-c core.fsmonitor=false`、`-c diff.external=`、`-c color.ui=never` 与 `--no-ext-diff` / `--no-textconv`，并剥离会改变行为的 `GIT_*`、`LD_*`、`DYLD_*`、`NODE_OPTIONS` 等环境变量；单次命令超时 **5 秒**，状态输出上限 **2 MiB**（最多列出 **200** 个文件），单文件 diff 输出上限 **1 MiB**。
+- **敏感、二进制与超大文件**：`.env` / `.env.*`、私钥与证书（`.pem` / `.key` / `.p8` / `.p12` / `.pfx` / `.crt` / `.jks` / `id_rsa` / `.npmrc` 等）及含密钥词的配置/数据文件只给文件名和增删行数、`sensitive: true`，`git.diff` 返回 `blocked: "sensitive"` 且 `lines: []`，手机端提示「这个文件可能含密钥，没有显示内容」；二进制文件返回 `blocked: "binary"`；工作区单文件超过 **512 KiB** 返回 `blocked: "too-large"` 并带 `sizeBytes`。
+
+### 双向兼容
+
+- 新版手机桥在 `desktop.about.methods` 列出 `git.status` 与 `git.diff`。老版电脑缺少这两个方法时，手机端隐藏「改动」入口且不发起调用；老版手机 App 忽略这两个新方法，双方照常工作。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

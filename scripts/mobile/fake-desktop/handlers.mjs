@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { createFakeAttachments } from "./attachments.mjs";
+import { fakeGitDiff, fakeGitStatus } from "./git.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
@@ -22,12 +23,12 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
+const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "git.diff", "git.status", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
   state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
@@ -45,6 +46,7 @@ export function resetScenario(state, scenario) {
   state.clipsInitialized = false;
   state.transcripts.clear();
   state.usageMode = scenario === "empty" ? "empty" : "normal";
+  state.gitMode = scenario === "empty" ? "clean" : "normal";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
   if (scenario === "old") state.approvals = state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item));
@@ -136,6 +138,8 @@ export function createHandlers(state, events) {
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
+    "git.status": (params) => fakeGitStatus(state.gitMode, params),
+    "git.diff": (params) => fakeGitDiff(state.gitMode, params),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
     "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),

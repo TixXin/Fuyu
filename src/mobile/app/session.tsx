@@ -46,6 +46,7 @@ import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
 import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
 import { useSessionPushState } from "../src/ui/session/useSessionPushState.ts";
+import { useSessionChanges } from "../src/ui/session/useSessionChanges.tsx";
 import { useSessionUsage } from "../src/ui/usage/useSessionUsage.tsx";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
@@ -240,6 +241,7 @@ export default function SessionScreen() {
 
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
   const agent = providerName(provider);
+  const changes = useSessionChanges({ desktopId, online, about: about.data, provider, sessionId, title: sessionTitle, working: live.working });
   const quota = useSessionUsage({ desktopId, online, about: about.data, provider, agent, light: live.light, lastReply: live.lastReply, messages });
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
@@ -262,7 +264,7 @@ export default function SessionScreen() {
         pagedHistory={supportsEarlierPaging(about.data)}
         onSync={setTranscript}
       />
-      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={<View style={styles.headerActions}>{quota.headerRight}<SessionMuteButton muted={sessionPush.muted} onToggle={onToggleMute} /></View>} />
+      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={<View style={styles.headerActions}>{changes.headerButton}{quota.headerRight}<SessionMuteButton muted={sessionPush.muted} onToggle={onToggleMute} /></View>} />
       {quota.banner ? <View style={styles.column}>{quota.banner}</View> : null}
       {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
