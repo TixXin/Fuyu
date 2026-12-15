@@ -317,7 +317,7 @@ fn watcher_controller_runs_while_either_plugin_is_enabled_and_stops_when_both_ar
 
     let starts = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&starts);
-    let controller = WatcherController::with_runner("device-events-test", move |stop, _alerts, _batteries, waker_slot| {
+    let controller = WatcherController::with_runner("device-events-test", move |stop, _alerts, _batteries, waker_slot, _demand| {
         seen.fetch_add(1, Ordering::SeqCst);
         *waker_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop.waker());
         while !stop.wait(Duration::from_secs(30)) {}
@@ -400,4 +400,145 @@ fn poll_intervals_slow_down_when_collapsed_and_restore_when_active() {
             battery: Duration::from_secs(300),
         }
     );
+}
+
+#[test]
+fn battery_only_watcher_parks_when_idle_and_polls_at_battery_interval_when_observed() {
+    use std::{
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        },
+        time::Duration,
+    };
+
+    use super::{
+        batteries::PeripheralBattery,
+        peripherals::Peripheral,
+        tracker::DeviceAlert,
+        watch_with_source, DeviceEventsHost, PollIntervals, WatchSource, WatcherController,
+    };
+
+    struct QuietHost;
+    impl DeviceEventsHost for QuietHost {
+        fn emit_alert(&self, _alert: DeviceAlert) {}
+        fn emit_batteries(&self, _list: Vec<PeripheralBattery>) {}
+    }
+
+    struct CountingSource {
+        intervals: PollIntervals,
+        output_reads: Arc<AtomicUsize>,
+        battery_reads: Arc<AtomicUsize>,
+        peripheral_reads: Arc<AtomicUsize>,
+        power_reads: Arc<AtomicUsize>,
+    }
+
+    impl WatchSource for CountingSource {
+        fn intervals(&self) -> PollIntervals {
+            self.intervals
+        }
+
+        fn read_outputs(&mut self) -> Vec<Output> {
+            self.output_reads.fetch_add(1, Ordering::SeqCst);
+            Vec::new()
+        }
+
+        fn read_batteries(&mut self) -> HashMap<String, u8> {
+            self.battery_reads.fetch_add(1, Ordering::SeqCst);
+            HashMap::new()
+        }
+
+        fn read_peripherals(&mut self) -> Vec<Peripheral> {
+            self.peripheral_reads.fetch_add(1, Ordering::SeqCst);
+            Vec::new()
+        }
+
+        fn power_source(&mut self) -> (Option<bool>, Option<u8>) {
+            self.power_reads.fetch_add(1, Ordering::SeqCst);
+            (None, None)
+        }
+
+        fn use_async_peripheral_reader(&self) -> bool {
+            false
+        }
+    }
+
+    let scaled = PollIntervals {
+        output: Duration::from_millis(20),
+        power: Duration::from_millis(40),
+        peripheral: Duration::from_millis(300),
+        battery: Duration::from_millis(1200),
+    };
+    let output_reads = Arc::new(AtomicUsize::new(0));
+    let battery_reads = Arc::new(AtomicUsize::new(0));
+    let peripheral_reads = Arc::new(AtomicUsize::new(0));
+    let power_reads = Arc::new(AtomicUsize::new(0));
+    let o = Arc::clone(&output_reads);
+    let b = Arc::clone(&battery_reads);
+    let p = Arc::clone(&peripheral_reads);
+    let pw = Arc::clone(&power_reads);
+
+    let controller = WatcherController::with_runner("device-events-rate-test", move |stop, alerts_on, batteries_on, waker, demand| {
+        let mut source = CountingSource {
+            intervals: scaled,
+            output_reads: Arc::clone(&o),
+            battery_reads: Arc::clone(&b),
+            peripheral_reads: Arc::clone(&p),
+            power_reads: Arc::clone(&pw),
+        };
+        watch_with_source(&QuietHost, stop, alerts_on, batteries_on, waker, demand, &mut source);
+    });
+
+    controller.set_batteries(true).expect("start batteries only");
+    std::thread::sleep(Duration::from_millis(220));
+    let idle_outputs = output_reads.load(Ordering::SeqCst);
+    let idle_peripherals = peripheral_reads.load(Ordering::SeqCst);
+    assert_eq!(
+        idle_outputs, 0,
+        "battery-only watcher with no UI consumer must not wake on output interval (woke {idle_outputs} times in 220ms)"
+    );
+    assert_eq!(idle_peripherals, 0, "battery-only watcher with no UI consumer must not read peripherals");
+
+    controller.note_battery_consumer();
+    std::thread::sleep(Duration::from_millis(220));
+    let observed_outputs = output_reads.load(Ordering::SeqCst);
+    let observed_power = power_reads.load(Ordering::SeqCst);
+    assert!(
+        observed_outputs <= 1,
+        "battery-only watcher with active consumer must sleep on battery interval, not output interval (woke {observed_outputs} times in 220ms)"
+    );
+    assert_eq!(observed_power, 0, "battery-only watcher must not poll power_source");
+
+    controller.set_alerts(true).expect("enable device-events alongside peripheral-battery");
+    std::thread::sleep(Duration::from_millis(220));
+    let both_outputs = output_reads.load(Ordering::SeqCst) - observed_outputs;
+    assert!(
+        both_outputs >= 5,
+        "when both device-events and peripheral-battery are on, output polling must run at output interval (saw {both_outputs} polls in 220ms)"
+    );
+    assert!(power_reads.load(Ordering::SeqCst) >= 1);
+
+    controller.set_alerts(false).expect("disable alerts");
+    controller.set_batteries(false).expect("disable batteries");
+}
+
+#[test]
+fn loop_wait_matches_battery_interval_when_alerts_off_and_parks_without_consumer() {
+    use std::time::Duration;
+
+    use super::{loop_wait, poll_intervals, IDLE_BATTERY_WAIT};
+    use crate::system::power_mode::{PowerMode, PowerRuntimeState};
+
+    for (mode, active, expected_output, expected_battery) in [
+        (PowerMode::Normal, false, Duration::from_secs(1), Duration::from_secs(60)),
+        (PowerMode::Smart, false, Duration::from_secs(2), Duration::from_secs(180)),
+        (PowerMode::Saver, true, Duration::from_secs(2), Duration::from_secs(120)),
+        (PowerMode::Saver, false, Duration::from_secs(3), Duration::from_secs(300)),
+    ] {
+        let intervals = poll_intervals(PowerRuntimeState { mode, active });
+        assert_eq!(loop_wait(false, true, false, intervals), IDLE_BATTERY_WAIT);
+        assert_eq!(loop_wait(false, true, true, intervals), expected_battery);
+        assert_eq!(loop_wait(true, true, false, intervals), expected_output);
+        assert_eq!(loop_wait(true, false, false, intervals), expected_output);
+    }
 }

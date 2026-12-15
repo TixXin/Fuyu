@@ -51,14 +51,18 @@ pub async fn get_peripheral_batteries(app: AppHandle) -> Vec<PeripheralBattery> 
         return Vec::new();
     }
     if let Some(list) = batteries::latest() {
+        device_events::note_battery_consumer();
         return list;
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    let list = tauri::async_runtime::spawn_blocking(move || {
         prepare_hid(&app);
         device_events::read_peripheral_batteries_now()
     })
     .await
-    .unwrap_or_default()
+    .unwrap_or_default();
+    device_events::record_battery_snapshot(&list);
+    device_events::note_battery_consumer();
+    list
 }
 
 pub(crate) fn init(app: &AppHandle) {
