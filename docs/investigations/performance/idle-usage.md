@@ -193,3 +193,41 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 | 13（主进程 1、WebView2 8、node 1、辅助 powershell 1、conhost 2） | **7.5%** | 573 MB（WebView2 394.9、node 74.7、辅助 powershell 69.4、主进程 35.3、conhost 2.3） | 938 MB |
 
 和 12-07 高刷主力机（3840×2160 @ 120 Hz、5 个运行中 Agent 会话）比：私有内存差不多（578.5 → 573 MB），CPU 从 39.2% 降到 7.5%，说明那边的 CPU 主要花在高刷新率下的动画和运行中会话上，收起闲置本身不重。辅助 powershell（69 MB）是「系统监控」插件经插件宿主拉起的常驻读数进程（读 GPU、网络、电池等），停用这个插件就没有。
+
+## 会话运行中的读取器门控与缓存（D215，#2099，2026-12-15）
+
+承接 D153（#1563）：在有会话运行（busy 态）时，`doubao` 即使未运行也每轮做全进程 `OpenProcess` + 顶层窗口遍历，`dsh` / `antigravity` 每轮全量 `read_dir` 且重复 `stat` 历史会话，`host.rs` 的忙碌整扫间隔不看省电模式，`session_scan.rs` 在无早期 `first_prompt` 时追加写入会重扫前 4 MB。
+
+改法：
+
+- **`doubao`**：先按进程名快照门控，未运行不调 `OpenProcess` 也不枚举顶层窗口；运行中窗口快照缓存 1 秒（窗口标题变化与退出最多晚 1 秒），未运行负缓存 3 秒。
+- **`dsh`**：用 `TreeWatch` + 目录 `mtime` 缓存 `session_projcache/sessions`，目录未变时跳过 `read_dir`，只对窗口内条目核对 `(len, mtime)` 并缓存已找到的日志路径（`MAX_CACHED_ROOTS = 8`、`MAX_CACHED = 256`、淘汰窗口外条目、10 秒兜底重扫）。
+- **`antigravity`**：拆出 `antigravity_cache.rs`，对 `agent-antigravity/`、候选 `annotations/` 目录和 `antigravity-statusline.json` 加目录级缓存（`MAX_CACHED_DIRS = 8`、10 秒兜底重扫），目录与活跃会话文件未变时复用摘要，同时在日志追加写入时保留已解析的 `transcript` 头部不重读 512 KB。
+- **省电模式**：`host.rs` 照 `status_watch.rs` 读取 `power_mode::runtime_state()`，省电模式且岛收起非活跃时把忙碌整扫间隔从 1 秒放宽到 3 秒，展开或普通/智能模式保持 1 秒，并订阅 `power_mode::on_change` 立即唤醒。
+- **`session_scan.rs`**：文件追加写入且旧长度已覆盖 4 MB（`HEAD_BYTES`）或已找到 `first_prompt` 时复用头部，截断重写时重新扫描。
+
+在 winrel（`C:\Users\tixxin`，无豆包运行、近 24 小时 0 活跃会话，debug test 构建，30 次采样）上运行 `cargo test --manifest-path src/desktop/tauri/Cargo.toml -p fuyu-kernel --lib agent_status::idle_probe -- --ignored --nocapture --test-threads=1`：
+
+真实目录（`probe_idle_polling_cost`）：
+
+| 项 | 改前（中位 / 最大 / 首次） | 改后（中位 / 最大 / 首次） |
+|---|---|---|
+| `harness doubao`（未运行） | 24.559 / 38.648 / 29.380 ms | **0.000** / 8.745 / 8.745 ms（冷快照 -70%，3 秒缓存命中 < 0.001 ms） |
+| `harness dsh`（真实目录近空） | 0.200 / 1.393 / 0.477 ms | 0.120 / 0.534 / 0.534 ms |
+| `harness antigravity`（真实目录近空） | 0.031 / 0.201 / 0.201 ms | 0.051 / 0.415 / 0.415 ms |
+| `list_sessions (whole scan)` | 29.617 / 37.740 / 28.492 ms | **2.857** / 4.421 / 3.008 ms（-90.4%） |
+| `local_and_remote (total)` | 27.049 / 38.039 / 25.811 ms | **2.880** / 3.956 / 2.786 ms（-89.4%） |
+
+临时目录造数据（`probe_unchanged_dir_polling_cost`，不触碰真实目录，模拟报告人规模）：
+
+| 项 | 首次冷扫（first） | 目录未变复用（median） | 30 轮最大（max） |
+|---|---|---|---|
+| `dsh`（1000 个 checkpoint，20 个 24h 内带 log，10 分片） | 5.848 ms | **0.651 ms** | 5.848 ms |
+| `antigravity`（80 个 saved，2 运行中 + 78 历史，含注解与日志） | 16.625 ms | **0.577 ms** | 16.625 ms |
+| `list_sessions`（合成目录整扫） | 2.615 ms | **1.905 ms** | 2.615 ms |
+
+评估后未做的两项（留作后续讨论或另开任务）：
+
+- **扫描前根目录 `mtime` 整轮预检短路**：`codex` / `claudeCode` 的 `.jsonl` 追加写、SQLite `-wal` 原地写均不改根目录 `mtime`，`doubao` 与 `external` 无磁盘目录，且时间推进本身会触发 `stale` / `closed` / 滚出窗口；各读取器已有精细缓存后整扫已降到 2–3 ms，再加粗粒度根目录短路易漏唤醒。
+- **`session_scan.rs` 尾部 256 KB 增量 byte-offset 读**：现有三家尾部分析器为整块无状态扫描，改为增量读要么常驻几十 MB 滑动窗口缓冲（违背内存约束），要么将三家解析器重构为状态机（回归风险高且读字节非主要 CPU 瓶颈）。
+- 另外前端 `useIslandAgentSessions.ts` 当前忙碌轮询仍固定 1 秒（未接省电模式），不在本次 Rust 范围内，可按需另开前端任务。
