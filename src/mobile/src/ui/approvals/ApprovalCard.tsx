@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { AgentLogo } from "../AgentLogo.tsx";
 import { folderName, providerName } from "../agents.ts";
 import { confirmAction } from "../confirm.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
@@ -111,9 +112,12 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
           <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.tool, { color: palette.text }]}>
             {question ? t("approvalQuestion") : item.toolName}
           </Text>
-          <Text numberOfLines={3} maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.meta, { color: palette.textMuted }]}>
-            {place}
-          </Text>
+          <View style={styles.metaRow}>
+            <AgentLogo provider={item.agent} size={14} />
+            <Text numberOfLines={3} maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY} style={[styles.meta, { color: palette.textMuted }]}>
+              {place}
+            </Text>
+          </View>
         </View>
         <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, { color: palette.subtle }]}>{ago(item.receivedAt)}</Text>
       </View>
@@ -220,7 +224,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 12 },
   main: { flex: 1, minWidth: 0 },
   tool: { fontSize: 16, fontWeight: "700" },
-  meta: { fontSize: 12.5, marginTop: 2 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  meta: { flex: 1, fontSize: 12.5 },
   time: { fontSize: 12 },
   code: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
   more: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },

@@ -1,19 +1,20 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
-import { connection, errorCode } from "../../src/core/connection.ts";
-import { dayKind, shiftDate } from "../../src/core/todoDays.ts";
-import { errorKey, useConnection } from "../../src/core/useConnection.ts";
-import { useRpc } from "../../src/core/useRpc.ts";
-import { useLang, useText } from "../../src/i18n/useText.ts";
-import { useTheme } from "../../src/theme/useTheme.ts";
-import { Icon } from "../../src/ui/Icon.tsx";
-import { FONT_SCALE_CAPSULE } from "../../src/ui/fontScale.ts";
-import { Screen } from "../../src/ui/Screen.tsx";
-import { ScreenState, useAboutMethods, useLoadTimeout } from "../../src/ui/settings/ScreenState.tsx";
-import { resolveScreenState } from "../../src/ui/settings/screenState.ts";
-import { DayBar, useDayLabel } from "../../src/ui/todos/DayBar.tsx";
-import { SwipeTodoRow } from "../../src/ui/todos/SwipeTodoRow.tsx";
-import { formatTodoDeadline } from "../../src/ui/todos/todoFormat.ts";
+import { connection, errorCode } from "../src/core/connection.ts";
+import { dayKind, shiftDate } from "../src/core/todoDays.ts";
+import { errorKey, useConnection } from "../src/core/useConnection.ts";
+import { useRpc } from "../src/core/useRpc.ts";
+import { useLang, useText } from "../src/i18n/useText.ts";
+import { useTheme } from "../src/theme/useTheme.ts";
+import { FONT_SCALE_CAPSULE } from "../src/ui/fontScale.ts";
+import { Icon } from "../src/ui/Icon.tsx";
+import { Screen } from "../src/ui/Screen.tsx";
+import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
+import { resolveScreenState } from "../src/ui/settings/screenState.ts";
+import { DayBar, useDayLabel } from "../src/ui/todos/DayBar.tsx";
+import { SwipeTodoRow } from "../src/ui/todos/SwipeTodoRow.tsx";
+import { formatTodoDeadline } from "../src/ui/todos/todoFormat.ts";
 
 type Todo = { id: string; title: string; completed: boolean; createdAt: number; project?: string; deadline?: string };
 type Day = { date: string; todos: Todo[]; scheduled?: Todo[]; activeTodoId: string | null };
@@ -52,6 +53,7 @@ export default function TodosScreen() {
     aboutMethods,
   });
   const count = !shown ? null : kind === "today" ? t("todosLeft", { n: open }) : kind === "past" ? t("todosDoneOf", { done: todos.length - open, n: todos.length }) : null;
+  const back = () => (router.canGoBack() ? router.back() : router.replace("/computer"));
 
   const retry = () => {
     setRetryTick((n) => n + 1);
@@ -101,7 +103,7 @@ export default function TodosScreen() {
   const emptyMessage = pastNoRecord ? t("todosNoRecord") : kind === "today" ? t("todosNone") : kind === "past" ? t("todosNoneThatDay") : t("todosNonePlanned");
 
   return (
-    <Screen title={t("tabTodos")} right={count ? <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.count, { color: palette.textMuted }]}>{count}</Text> : null}>
+    <Screen title={t("tabTodos")} onBack={back} right={count ? <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.count, { color: palette.textMuted }]}>{count}</Text> : null}>
       {today ? (
         <DayBar
           today={today}

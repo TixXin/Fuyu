@@ -14,7 +14,7 @@ function TopIcon({ name, label, palette, onPress }: { name: IconName; label: str
   );
 }
 
-export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; onScan: () => void; onSettings: () => void }) {
+export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; onScan: () => void; onSettings?: () => void }) {
   const t = useText();
   return (
     <View style={styles.topbar}>
@@ -26,7 +26,7 @@ export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; 
       </View>
       <View style={styles.actions}>
         <TopIcon name="scan" label={t("homeScan")} palette={palette} onPress={onScan} />
-        <TopIcon name="gear" label={t("tabSettings")} palette={palette} onPress={onSettings} />
+        {onSettings ? <TopIcon name="gear" label={t("tabSettings")} palette={palette} onPress={onSettings} /> : null}
       </View>
     </View>
   );

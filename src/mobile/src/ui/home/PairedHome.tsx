@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connection, type ConnectionSnapshot } from "../../core/connection.ts";
@@ -9,15 +8,14 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_TITLE } from "../fontScale.ts";
 import { CONTENT_MAX_WIDTH } from "../layout.ts";
 import { StateNotice, useLoadingTimeout } from "../StateNotice.tsx";
-import { ClipboardTile } from "./ClipboardTile.tsx";
 import { onlineSummary } from "./computerGroups.ts";
 import { isRevokedError, resolveSingleOfflineNotice } from "./homeState.ts";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { SessionList } from "./SessionList.tsx";
 
-type Props = { snap: ConnectionSnapshot; onScan: () => void; onSettings: () => void };
+type Props = { snap: ConnectionSnapshot; onScan: () => void };
 
-export function PairedHome({ snap, onScan, onSettings }: Props) {
+export function PairedHome({ snap, onScan }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -38,7 +36,7 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
   const header = (
     <View style={styles.header}>
       <Text numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_TITLE} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-        {multi ? t("tabSessions") : snap.paired?.desktop.name || t("settingsComputer")}
+        {t("tabSessions")}
       </Text>
       {singleNotice.kind !== "none" && !multi ? (
         <View style={styles.noticeWrap}>
@@ -69,15 +67,14 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
           )}
         </View>
       ) : null}
-      {online && !multi ? <ClipboardTile palette={palette} /> : null}
     </View>
   );
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
       <View style={styles.column}>
-        <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
-        <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
+        <HomeTopbar palette={palette} onScan={onScan} />
+        <StatusRow palette={palette} label={label} tone={tone} meta={meta} />
         <SessionList palette={palette} header={header} onScan={onScan} />
       </View>
     </View>

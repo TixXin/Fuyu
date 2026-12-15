@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
+import { cleanAssistantMessageText } from "./messageClean.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { nextStreamShown, STREAM_PACE_MS, type StreamDraft } from "./transcriptStream.ts";
@@ -35,7 +36,7 @@ export function StreamingBubble({ draft, paused = false }: { draft: StreamDraft;
     return () => clearInterval(timer);
   }, [targetText, reduced, paused, catchingUp]);
 
-  const shownText = (reduced ? targetText : targetText.slice(0, shownLen)).trim();
+  const shownText = cleanAssistantMessageText(reduced ? targetText : targetText.slice(0, shownLen));
   const thinking = draft.thinking.trim();
   if (!shownText && !thinking) return null;
 

@@ -1,24 +1,23 @@
 import * as Clipboard from "expo-clipboard";
-import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { clipErrorKey, shownEntries, type ClipEntry, type ClipFilter } from "../src/core/clipboardSurface.ts";
-import { errorCode } from "../src/core/connection.ts";
-import { shareFile } from "../src/core/phoneFiles.ts";
-import { useConnection } from "../src/core/useConnection.ts";
-import { useText } from "../src/i18n/useText.ts";
-import { useTheme } from "../src/theme/useTheme.ts";
-import { ClipRow, HiddenRow } from "../src/ui/clipboard/ClipRow.tsx";
-import { OriginalBar } from "../src/ui/clipboard/OriginalBar.tsx";
-import { SendBar } from "../src/ui/clipboard/SendBar.tsx";
-import { useClipboard } from "../src/ui/clipboard/useClipboard.ts";
-import { originalBase64, useOriginal } from "../src/ui/clipboard/useOriginal.ts";
-import { Icon } from "../src/ui/Icon.tsx";
-import { Screen } from "../src/ui/Screen.tsx";
-import { FONT_SCALE_CONTROL } from "../src/ui/fontScale.ts";
-import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
-import { resolveScreenState } from "../src/ui/settings/screenState.ts";
+import { clipErrorKey, shownEntries, type ClipEntry, type ClipFilter } from "../../src/core/clipboardSurface.ts";
+import { errorCode } from "../../src/core/connection.ts";
+import { shareFile } from "../../src/core/phoneFiles.ts";
+import { linkKey, useConnection } from "../../src/core/useConnection.ts";
+import { useText } from "../../src/i18n/useText.ts";
+import { useTheme } from "../../src/theme/useTheme.ts";
+import { ClipRow, HiddenRow } from "../../src/ui/clipboard/ClipRow.tsx";
+import { OriginalBar } from "../../src/ui/clipboard/OriginalBar.tsx";
+import { SendBar } from "../../src/ui/clipboard/SendBar.tsx";
+import { useClipboard } from "../../src/ui/clipboard/useClipboard.ts";
+import { originalBase64, useOriginal } from "../../src/ui/clipboard/useOriginal.ts";
+import { ComputerSwitcher } from "../../src/ui/computer/ComputerSwitcher.tsx";
+import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL } from "../../src/ui/fontScale.ts";
+import { Icon } from "../../src/ui/Icon.tsx";
+import { Screen } from "../../src/ui/Screen.tsx";
+import { ScreenState, useAboutMethods, useLoadTimeout } from "../../src/ui/settings/ScreenState.tsx";
+import { resolveScreenState } from "../../src/ui/settings/screenState.ts";
 
 const FILTERS: { id: ClipFilter; key: "clipAll" | "clipText" | "clipLinks" | "clipImages" }[] = [
   { id: "all", key: "clipAll" },
@@ -30,8 +29,9 @@ const FILTERS: { id: ClipFilter; key: "clipAll" | "clipText" | "clipLinks" | "cl
 export default function ClipboardScreen() {
   const t = useText();
   const palette = useTheme();
-  const insets = useSafeAreaInsets();
-  const online = useConnection().state === "online";
+  const snap = useConnection();
+  const online = snap.state === "online";
+  const connecting = snap.state === "connecting";
   const aboutMethods = useAboutMethods(online);
   const clip = useClipboard(true);
   const original = useOriginal();
@@ -40,7 +40,8 @@ export default function ClipboardScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
   const shown = useMemo(() => shownEntries(clip.items ?? [], filter, query), [clip.items, filter, query]);
-  const timedOut = useLoadTimeout(online && !clip.checked && clip.items === null && !clip.error, retryTick);
+  const timedOut = useLoadTimeout(online && !clip.checked && clip.items === null && !clip.error, `${snap.focusId ?? ""}:${retryTick}`);
+  const linkLabel = online ? t(linkKey(snap.link)) : connecting ? t("homeConnecting") : t("pairedOffline");
 
   const state = resolveScreenState({
     online,
@@ -103,11 +104,20 @@ export default function ClipboardScreen() {
     }
   };
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
-
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Screen title={t("clipTitle")} onBack={back}>
+      <Screen
+        title={t("clipTitle")}
+        right={
+          <View style={[styles.pill, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <View style={[styles.dot, { backgroundColor: online ? palette.success : connecting ? palette.wait : palette.danger }]} />
+            <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.pillText, { color: palette.textMuted }]}>
+              {linkLabel}
+            </Text>
+          </View>
+        }
+      >
+        <ComputerSwitcher />
         {state === "oldDesktop" ? (
           <ScreenState kind="oldDesktop" message={t("clipOld")} />
         ) : state === "noPermission" ? (
@@ -159,8 +169,8 @@ export default function ClipboardScreen() {
             <Text style={[styles.noticeText, { color: palette.onInk }]}>{notice}</Text>
           </View>
         ) : null}
-        {original.job ? <OriginalBar job={original.job} palette={palette} bottom={insets.bottom} onCancel={original.cancel} /> : null}
-        {clip.allowed?.read ? <SendBar allowed={clip.allowed} online={online} palette={palette} bottom={insets.bottom} onSend={send} /> : null}
+        {original.job ? <OriginalBar job={original.job} palette={palette} bottom={0} onCancel={original.cancel} /> : null}
+        {clip.allowed?.read ? <SendBar allowed={clip.allowed} online={online} palette={palette} bottom={0} onSend={send} /> : null}
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -169,6 +179,9 @@ export default function ClipboardScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
+  pill: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  pillText: { fontSize: 12, fontWeight: "700" },
   search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, marginTop: 4, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
   searchInput: { flex: 1, minHeight: 44, fontSize: 15 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
