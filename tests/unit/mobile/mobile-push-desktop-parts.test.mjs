@@ -10,6 +10,7 @@ import { normalizeConfig } from "../../../plugins/v3/official/mobile-bridge/src/
 import { createPushQueue, MAX_WAITING, RETRY_DELAYS_MS } from "../../../plugins/v3/official/mobile-bridge/src/pushQueue.ts";
 import { readRegisterParams } from "../../../plugins/v3/official/mobile-bridge/src/pushRecord.ts";
 import { isAway, transition } from "../../../plugins/v3/official/mobile-bridge/src/pushNotifier.ts";
+import { approvalNotice } from "../../../plugins/v3/official/mobile-bridge/src/pushText.ts";
 import { readBook, writeBook } from "../../../plugins/v3/official/mobile-bridge/src/store.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-push-parts-"));
@@ -120,4 +121,67 @@ test("only a finished turn, a reply wait or a new failure counts, and presence d
   assert.equal(isAway([session("p", [["pushForeground", false]])], "p"), true);
   assert.equal(isAway([session("p", [])], "p"), false);
   assert.equal(isAway([session("other", [])], "p"), true);
+});
+
+test("question approval lock-screen pushes show the first question text, redact secrets, and avoid raw AskUserQuestion", () => {
+  const normalized = approvalNotice(
+    {
+      id: 91,
+      kind: "question",
+      agent: "claude",
+      sessionId: "s-q1",
+      toolName: "AskUserQuestion",
+      toolInput: {},
+      questions: [{ question: "把配置文件放到哪？", multiSelect: false, allowCustom: true, options: [{ label: "根目录" }] }],
+    },
+    "Studio Mac",
+    "zh",
+  );
+  assert.equal(normalized.title, "Studio Mac · Claude Code 有问题问你");
+  assert.equal(normalized.body, "把配置文件放到哪？");
+  assert.equal(normalized.body.includes("AskUserQuestion"), false);
+
+  const legacyInput = approvalNotice(
+    {
+      id: 92,
+      kind: "question",
+      agent: "claude",
+      sessionId: "s-q2",
+      toolName: "AskUserQuestion",
+      toolInput: { questions: [{ question: "Which database should we migrate first?" }] },
+    },
+    "Studio Mac",
+    "en",
+  );
+  assert.equal(legacyInput.body, "Which database should we migrate first?");
+
+  const leakedKey = ["sk", "proj", "secretQuestionToken1234567890"].join("-");
+  const redacted = approvalNotice(
+    {
+      id: 93,
+      kind: "question",
+      agent: "claude",
+      sessionId: "s-q3",
+      toolName: "AskUserQuestion",
+      toolInput: {},
+      questions: [{ question: `Use key ${leakedKey} for staging?` }],
+    },
+    "Studio Mac",
+    "en",
+  );
+  assert.equal(redacted.body.includes(leakedKey), false);
+  assert.ok(redacted.body.includes("[REDACTED]"));
+
+  const emptyZh = approvalNotice(
+    { id: 94, kind: "question", agent: "claude", sessionId: "s-q4", toolName: "AskUserQuestion", toolInput: {} },
+    "Studio Mac",
+    "zh",
+  );
+  const emptyEn = approvalNotice(
+    { id: 95, kind: "question", agent: "claude", sessionId: "s-q5", toolName: "AskUserQuestion", toolInput: {} },
+    "Studio Mac",
+    "en",
+  );
+  assert.equal(emptyZh.body, "点开回答");
+  assert.equal(emptyEn.body, "Tap to answer");
 });

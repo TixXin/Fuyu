@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.25.1
+
+- AI 提问的锁屏推送正文现在直接显示第一道问题本身（优先读取归一后的 `questions` 第一题，也兼容老版浮屿从 `toolInput.questions` 读取，并照常对密钥类内容脱敏），没有问题文本时提示「点开回答」，不再只显示 `AskUserQuestion`。老版手机 App 和老版浮屿照常工作。
+
+- Lock-screen notifications for AI questions now show the first question prompt itself (reading normalized `questions` first and falling back to `toolInput.questions` on older Fuyu builds, with the usual secret redaction) instead of only showing `AskUserQuestion`, falling back to "Tap to answer" when no prompt text is available. Older phone apps and older Fuyu builds continue to work as before.
+
 ## 0.25.0
 
 - 不能从手机回复时会给出具体原因码，电脑锁屏或解锁时会通知手机自动补发排队消息。`control.capabilities` 新增可选字段 `reasonCode`（「允许远程控制桌面」关着时给 `DESKTOP_CONTROL_NOT_GRANTED`，也会原样透传桌面端给出的 `SCREEN_LOCKED`、`NO_ACCESSIBILITY`、`NEEDS_IDE_EXTENSION`、`UNSUPPORTED`、`NO_CONTROL_CHANNEL` 等原因码；宿主机缺少控制服务时给 `DESKTOP_TOO_OLD`）。可选订阅 `system-context/v1` 的 `lock` 事件，向已连接手机转发 `desktop.lock`（`{ locked }`），让锁屏期间排队的消息在电脑解锁后立即按顺序补发。老版手机 App 和老版浮屿照常工作。

@@ -17,6 +17,7 @@ interface ApprovalLike {
   sessionId: string;
   toolName: string;
   toolInput: unknown;
+  questions?: unknown;
 }
 
 interface SessionLike {
@@ -38,10 +39,22 @@ function agentName(provider: string): string {
   return AGENTS[provider] ?? provider;
 }
 
+function firstQuestion(list: unknown): string {
+  if (!Array.isArray(list)) return "";
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const text = (entry as Record<string, unknown>).question;
+    if (typeof text === "string" && text.trim()) return text.trim();
+  }
+  return "";
+}
+
 function detailOf(input: unknown): string {
   if (typeof input === "string") return input;
   if (!input || typeof input !== "object") return "";
   const record = input as Record<string, unknown>;
+  const fromQuestions = firstQuestion(record.questions);
+  if (fromQuestions) return fromQuestions;
   for (const key of DETAIL_KEYS) if (typeof record[key] === "string" && record[key]) return record[key] as string;
   return "";
 }
@@ -54,8 +67,13 @@ export function approvalNotice(approval: ApprovalLike, desktop: string, language
   const agent = agentName(approval.agent);
   const question = approval.kind === "question";
   const what = language === "zh" ? `${agent}${question ? " 有问题问你" : " 等你批准"}` : `${agent} ${question ? "has a question" : "needs your approval"}`;
-  const detail = redactPushText(detailOf(approval.toolInput));
-  const body = detail ? `${approval.toolName}: ${detail}` : approval.toolName || (language === "zh" ? "点开处理" : "Tap to answer");
+  const rawDetail = question ? firstQuestion(approval.questions) || detailOf(approval.toolInput) : detailOf(approval.toolInput);
+  const detail = redactPushText(rawDetail);
+  const body = question
+    ? detail || (language === "zh" ? "点开回答" : "Tap to answer")
+    : detail
+      ? `${approval.toolName}: ${detail}`
+      : approval.toolName || (language === "zh" ? "点开处理" : "Tap to answer");
   return {
     kind: "approval",
     title: heading(desktop, what),
