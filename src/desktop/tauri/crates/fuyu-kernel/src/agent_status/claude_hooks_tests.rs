@@ -38,8 +38,12 @@ fn hooks_pass_the_waiting_notifications_and_phases() {
     assert!(command("Stop").contains("fuyu-agent-status") && command("Stop").contains("claudeCode completed"));
     assert!(command("StopFailure").contains("claudeCode failed"));
     assert!(command("SessionStart").contains("fuyu-agent-session") && command("SessionStart").contains("claudeCode start"));
-    assert_eq!(hooks["SessionStart"][0]["hooks"][0]["async"], json!(true));
-    assert!(hooks["SessionEnd"][0]["hooks"][0].get("async").is_none());
+    for event in ["SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "PermissionRequest", "PreCompact", "PostCompact"] {
+        assert_eq!(hooks[event][0]["hooks"][0]["async"], json!(true), "{event} should run asynchronously");
+    }
+    for event in ["SessionEnd", "Stop", "StopFailure"] {
+        assert!(hooks[event][0]["hooks"][0].get("async").is_none(), "{event} should stay synchronous");
+    }
     assert_eq!(hooks["Notification"][0]["matcher"], json!(CLAUDE_CODE_WAITING_NOTIFICATIONS));
     assert_eq!(hooks["PreToolUse"][0]["matcher"], json!("*"));
     assert!(hooks["PermissionRequest"][0].get("matcher").is_none());
@@ -124,10 +128,13 @@ fn approval_hook_sits_beside_the_status_hook_and_repair_replaces_it() {
     assert_eq!(hook["type"], json!("command"));
     assert!(command.contains("fuyu-agent-approval") && command.contains("claudeCode") && !command.contains("127.0.0.1"), "{command}");
     assert_eq!(hook["timeout"], json!(APPROVAL_HOOK_TIMEOUT_SECONDS));
+    assert!(hook.get("async").is_none(), "interactive permission approval must stay synchronous");
     assert!(!hooks.values().any(|entries| entries.to_string().contains("56439")), "the old hook with a fixed port is gone");
     let pre_tool = hooks["PreToolUse"].as_array().unwrap();
+    assert_eq!(pre_tool[0]["hooks"][0]["async"], json!(true), "PreToolUse(*) running marker should be async");
     assert_eq!(pre_tool[1]["matcher"], json!("AskUserQuestion"));
     assert!(pre_tool[1]["hooks"][0]["command"].as_str().unwrap().replace('\'', "").contains("claudeCode question"));
+    assert!(pre_tool[1]["hooks"][0].get("async").is_none(), "AskUserQuestion bridge must stay synchronous");
 
     for event in ACTIVITY_EVENTS {
         let activity = &hooks[event].as_array().unwrap().last().unwrap()["hooks"][0];
