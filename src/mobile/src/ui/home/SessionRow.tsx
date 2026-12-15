@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { buildSessionRouteParams } from "../../core/routeParams.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { AgentLogo } from "../AgentLogo.tsx";
@@ -79,7 +80,10 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
   const reply = replyLine(item);
   const open = () => {
     hapticTap();
-    router.push({ pathname: "/session", params: { desktopId, provider: item.provider, sessionId: item.sessionId, title, light } });
+    router.push({
+      pathname: "/session",
+      params: buildSessionRouteParams({ desktopId, provider: item.provider, sessionId: item.sessionId, title, light, cwd: item.cwd }),
+    });
   };
   const ask = approval.ask;
   const urgent = online && (light === "needs" || light === "yourTurn" || attention.total > 0);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildSessionRouteParams, normalizeSessionParams } from "../../../src/mobile/src/core/routeParams.ts";
 import { resolveSessionLive } from "../../../src/mobile/src/ui/session/sessionLiveState.ts";
 
 test("offline cached session that was working before disconnect is not reported as running", () => {
@@ -63,4 +64,27 @@ test("online working session reports running with turnStartedAt", () => {
   assert.equal(live.turnStartedAt, 1734200123456);
   assert.equal(live.title, "Running tests");
   assert.equal(live.cwd, "/repo");
+});
+
+test("buildSessionRouteParams forwards cwd and round-trips through normalizeSessionParams", () => {
+  const params = buildSessionRouteParams({
+    desktopId: "desk-1",
+    provider: "claudeCode",
+    sessionId: "s-1",
+    title: "My session",
+    light: "done",
+    cwd: "/Users/tixxin/Desktop/projects/Fuyu",
+  });
+  assert.equal(params.cwd, "/Users/tixxin/Desktop/projects/Fuyu");
+  const normalized = normalizeSessionParams(params);
+  assert.equal(normalized.cwd, "/Users/tixxin/Desktop/projects/Fuyu");
+  assert.equal(normalized.title, "My session");
+
+  const withoutCwd = buildSessionRouteParams({
+    desktopId: "desk-1",
+    provider: "claudeCode",
+    sessionId: "s-2",
+    cwd: null,
+  });
+  assert.equal("cwd" in withoutCwd, false);
 });
