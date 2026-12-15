@@ -120,13 +120,22 @@ interface TranscriptStreamEvent {
 - 队列写在 App 的文档目录里（`fuyu-outbox.json`）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
 - 每条消息记着当时配对的电脑，换了电脑不会发到另一台上。
 
+## 谁能发指令、停下一轮（E113.19.16）
+
+`agents.control/v1` 是公开服务，发指令等于替用户在终端里打字、让代理改仓库，所以 `controlHost` 按调用方插件把关（宿主填的 `caller`，不看请求字段），规则在 `host/desktopControlGate.mjs`，L1、L2 一样：
+
+- **放行**：手机远控 `@fuyu/mobile-bridge` 的宿主部分（来源是市场、开发或内置，不在受限宿主里）；声明了 `computer:control` 又在电脑上拿到「能控制电脑」授权（`systemControl.grantStatus` 的 `computer`）的插件宿主部分。
+- **别的调用方**（没授权的插件、手动安装的受限插件、窗口部分、浮屿自己的窗口、没有调用方）：`sendPrompt` 回 `accepted: false`、`DESKTOP_CONTROL_NOT_GRANTED`，`interrupt` 回 `stopped: false` 和同一个码，都不调 Rust 的 `sendL1` / `sendDesktop` / `interrupt`，也不碰第三方适配器；`capabilities` 照常探测，但回 L3、`canSendPrompt: false`、不报 `canInterrupt` 和 `channel`。`listAdapters` 只读，不把关。
+- **接缝上的适配器**（`agents.controls/v1`）：只有登记它的插件（接缝条目的 `plugin`）同样放行时才参与匹配，所以没授权的插件登记 `provider: "*"` 也拿不到发给别的会话的提示词。旧入口 `agents.controls` 登记的算在宿主 `agents` 名下，不参与匹配。
+- 岛自己的界面不经过这个服务，不受影响。
+
 ## 回复 Claude 桌面版的会话（L2，E113.19.15）
 
 Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由内置 agent-status 的 L2 适配器 `fuyu.claude-desktop` 接手，只在 macOS 上有。
 
 - **能力**：电脑能把这条会话对上桌面版的记录（`claude-code-sessions/…/local_<id>.json`，按钩子 id 找 `cliSessionId`）时，`agents.control.probe` 多给 `desktopApp: "claude"`，`control.capabilities` 回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.claude-desktop"`，不给强度、模型和权限模式；屏幕锁着时 `needsUnlock: true`。
 - **要打开「允许远程控制桌面」**：手机桥的 `allowDesktopControl` 关着时，`control.capabilities` 把带 `bringsToFront` 的结果改成 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机在输入框处写明去哪里打开；`control.sendPrompt` 的 `allowForegroundFallback` 照旧只有这个开关开着才传到电脑。
-- **只认两种调用方**（`host/desktopControlGate.mjs`）：`agents.control/v1` 是公开服务，所以 `controlHost` 按调用方插件判断，不信请求参数：一是手机远控 `@fuyu/mobile-bridge` 的宿主部分（来源是市场、开发或内置，不在受限宿主里）；二是声明了 `computer:control` 又在电脑上拿到了「能控制电脑」授权（`systemControl.grantStatus` 的 `computer`）的插件宿主部分。别的调用方（没授权的插件、手动安装的受限插件、窗口部分、浮屿自己的窗口）一律回 `DESKTOP_CONTROL_NOT_GRANTED`，一次也不调 Rust；它们查 `control.capabilities` 时这类会话显示成 L3、不能发。手机远控的「允许远程控制桌面」开关仍由手机桥把关：关着时它不传 `allowForegroundFallback`。
+- **只认两种调用方**：和所有会话一样，见上一节「谁能发指令、停下一轮」。手机远控的「允许远程控制桌面」开关仍由手机桥把关：关着时它不传 `allowForegroundFallback`。
 - **手机要显式同意拉前台**：手机看到 `bringsToFront` 时，在输入框上方写「发出后会把电脑上的 Claude 窗口拉到前台」，发消息时带 `allowForegroundFallback: true`；没带的老版 App（看不到这句提示）在「允许远程控制桌面」开着时由手机桥替它补上：桥先查一次 `capabilities`，是 `bringsToFront` 的会话就传 `allowForegroundFallback: true`，因为这个开关本身就是用户的同意；开关关着时谁都不传。电脑这边收到不带的请求，适配器回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
 - **电脑上怎么送**（`agents.control.sendDesktop`，Rust 在 `src/desktop/tauri/src/agent_status/claude_desktop_send.rs`，判断都在内核 `agent_status/control/claude_desktop.rs`）：
   1. 屏幕锁着回 `SCREEN_LOCKED`；会话正在跑或在等你（`running` / `waiting`）回 `SESSION_BUSY`；没有会话记录回 `NO_TRANSCRIPT`；没有辅助功能权限回 `NO_ACCESSIBILITY`；桌面版没开回 `APP_NOT_RUNNING`。

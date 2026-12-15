@@ -145,6 +145,12 @@ function publicCapabilities(probe, matched) {
   };
 }
 
+const NOT_GRANTED_MESSAGE = "only the phone remote, or a plugin granted computer control, may prompt or stop AI sessions";
+
+function lockedCapabilities(probe) {
+  return publicCapabilities({ ...probe, controlTier: "L3", canSendPrompt: false, canInterrupt: false }, null);
+}
+
 export function provideControlService(ctx, explicitRegistry = null) {
   let provider = null;
   const useExternalRegistry = Boolean(explicitRegistry);
@@ -154,7 +160,9 @@ export function provideControlService(ctx, explicitRegistry = null) {
       throw fromRust(error);
     });
   const builtinAdapters = [createClaudeDesktopAdapter(callRust)];
-  const matchAdapter = async (sessionCtx) => (await matchBuiltinAdapter(builtinAdapters, sessionCtx)) ?? registry.matchAdapter(sessionCtx);
+  const callerAllowed = (caller) => desktopControlAllowed(ctx, caller);
+  const ownerAllowed = (plugin) => desktopControlAllowed(ctx, { plugin });
+  const matchAdapter = async (sessionCtx) => (await matchBuiltinAdapter(builtinAdapters, sessionCtx)) ?? registry.matchAdapter(sessionCtx, ownerAllowed);
 
   const probeSession = async (provider, sessionId) => {
     const probe = await callRust("agents.control.probe", { provider, sessionId });
@@ -177,16 +185,18 @@ export function provideControlService(ctx, explicitRegistry = null) {
     capabilities: async (params, caller) => {
       const normalized = normalizeCapabilitiesParams(params);
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
+      if (!(await callerAllowed(caller))) return lockedCapabilities(probe);
       if (probe.controlTier === "L1" && probe.canSendPrompt) {
         return publicCapabilities(probe, null);
       }
-      const matched = await matchAdapter(sessionCtx);
-      if (matched?.bringsToFront && !(await desktopControlAllowed(ctx, caller))) return publicCapabilities(probe, null);
-      return publicCapabilities(probe, matched);
+      return publicCapabilities(probe, await matchAdapter(sessionCtx));
     },
 
     sendPrompt: async (params, caller) => {
       const normalized = normalizeSendPromptParams(params);
+      if (!(await callerAllowed(caller))) {
+        return { accepted: false, tierUsed: null, errorCode: DESKTOP_CONTROL_NOT_GRANTED, message: NOT_GRANTED_MESSAGE };
+      }
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
       if (probe.controlTier === "L1" && probe.canSendPrompt) {
         const l1Result = await callRust("agents.control.sendL1", {
@@ -223,15 +233,6 @@ export function provideControlService(ctx, explicitRegistry = null) {
           message: "no L1 terminal/CLI channel or L2 adapter is available for this session",
         };
       }
-      if (matched.bringsToFront && !(await desktopControlAllowed(ctx, caller))) {
-        return {
-          accepted: false,
-          tierUsed: null,
-          errorCode: DESKTOP_CONTROL_NOT_GRANTED,
-          message: "only the phone remote with desktop control on, or a plugin granted computer control, may type into a desktop app",
-        };
-      }
-
       if (normalized.effort && matched.adapter.switchEffort) {
         try {
           const switched = await matched.adapter.switchEffort({
@@ -287,8 +288,9 @@ export function provideControlService(ctx, explicitRegistry = null) {
       }
     },
 
-    interrupt: async (params) => {
+    interrupt: async (params, caller) => {
       const normalized = normalizeCapabilitiesParams(params);
+      if (!(await callerAllowed(caller))) return { stopped: false, errorCode: DESKTOP_CONTROL_NOT_GRANTED, message: NOT_GRANTED_MESSAGE };
       const result = await callRust("agents.control.interrupt", normalized);
       return {
         stopped: result?.stopped === true,

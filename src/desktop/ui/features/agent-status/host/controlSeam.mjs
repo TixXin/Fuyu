@@ -83,6 +83,7 @@ export function createExtensionControlRegistry(ctx, onChange) {
     const hasSwitchEffort = entry.data?.hasSwitchEffort === true;
     return {
       id,
+      plugin: typeof entry.plugin === "string" && entry.plugin ? entry.plugin : null,
       provider,
       priority,
       hasMatch: entry.data?.hasMatch === true,
@@ -109,11 +110,12 @@ export function createExtensionControlRegistry(ctx, onChange) {
         };
       });
     },
-    async matchAdapter(session) {
+    async matchAdapter(session, ownerAllowed) {
       for (const entry of seam.list()) {
         if (!entry.invoke) continue;
         const view = adapterView(entry);
         if (view.provider !== "*" && view.provider !== session.provider) continue;
+        if (!view.plugin || typeof ownerAllowed !== "function" || !(await ownerAllowed(view.plugin))) continue;
         if (!view.match) {
           return {
             adapter: view,
