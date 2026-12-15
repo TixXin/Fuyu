@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
+import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import "../../../src/desktop/ui/windows/island/topEdge";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import type { TuckHintSettings } from "../../../src/desktop/ui/windows/island/IslandTuckHint";
@@ -111,6 +112,7 @@ async function runChecks() {
   }
 }
 
+await ensureIslandBuiltins();
 document.documentElement.dataset.islandTopEdge = "attached";
 await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Fixture /></StrictMode>); });
 if (automated) await runChecks();

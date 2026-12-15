@@ -4,7 +4,7 @@ import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { applyIslandNotch } from "../../../src/desktop/ui/windows/island/notch";
 import type { CollapsedSlots } from "../../../src/desktop/ui/windows/island/types";
-import "../../../src/desktop/ui/windows/island/slots/builtins";
+import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { karaokeWords } from "../../../src/desktop/ui/features/media/lyrics/lrc";
 import type { MediaState } from "../../../src/desktop/ui/features/media/api";
 import type { CurrentLyric } from "../../../src/desktop/ui/features/media/lyrics/useCurrentLyric";
@@ -87,6 +87,7 @@ async function waitFor(condition: () => boolean, label: string, timeout = 2000) 
 }
 
 export async function runLyricsHandoffChecks(root: Root, media: MediaState, check: Check) {
+  await ensureIslandBuiltins();
   await act(async () => {
     root.render(<StrictMode><I18nProvider><Stage media={media} /><AgentProbe /></I18nProvider></StrictMode>);
   });

@@ -258,7 +258,7 @@ mockIPC((command, payload) => {
       return ["deepseek-r1", "gpt-4.1-mini"];
     case "has_apple_music_token": return false;
     case "set_translation_shortcut": return args.shortcut;
-    case "updater_configured": return true;
+    case "updater_configured": return demoUpdate;
     case "plugin:app|version": return demoUpdate ? DEMO_CURRENT_VERSION : "0.0.0-test";
     case "updater_state":
     case "updater_check":

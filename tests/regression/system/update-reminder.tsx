@@ -4,9 +4,11 @@ import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
+import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { ensureSettingsBuiltins } from "../../../src/desktop/ui/windows/settings/slots/featureSettings";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "../settings/unfoldSidebar";
 import { until } from "../shared/pollUntil";
@@ -61,6 +63,7 @@ function Island({ mode }: { mode: IslandMode }) {
 const results = document.getElementById("results")!;
 
 async function mount() {
+  await Promise.all([ensureIslandBuiltins(), ensureSettingsBuiltins()]);
   requestSettingsFocus("updates");
   await update(() => {
     createRoot(document.getElementById("collapsed")!).render(<StrictMode><Island mode="collapsed" /></StrictMode>);

@@ -6,6 +6,7 @@ import { until } from "../shared/pollUntil";
 import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 import { islandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
 import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
+import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { ONBOARDING_DEMO_STORAGE_KEY } from "../../../src/desktop/ui/windows/onboarding/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 
@@ -54,6 +55,7 @@ const check = (condition: unknown, message: string) => {
 
 try {
   await switchOff([]);
+  await ensureIslandBuiltins();
   await mount();
   await settle(120);
   check(pages().includes("todo") && islandContributions.snapshot().lines.some((line) => line.item.startsWith("todos.")), "With todos on, the island has the todo page and the todo lines on the collapsed bar");

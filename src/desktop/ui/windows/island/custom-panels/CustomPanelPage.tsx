@@ -8,6 +8,7 @@ import { useCustomPanels } from "../../../lib/settings/useCustomPanels";
 import type { WidgetEntrance } from "../../../lib/settings/types";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
 import { useIslandNotch } from "../notch";
+import { ensureWidgetsForIds } from "../slots/widgetBuiltins";
 import type { Board } from "./boardDrag";
 import { PanelBoard } from "./PanelBoard";
 import { PanelDock, type Removed } from "./PanelDock";
@@ -90,6 +91,10 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
   const sizesOf = skipAbsentWidgets((id: string) => library.find(id)?.sizes ?? null, useAbsentWidgets());
   const { ref, room, scale, board, panel, pages, pageStepPx } = useStrip(fuyuPanel(panels, library.widgets.length > 0 ? sizesOf : undefined), editing);
   const empty = panel.items.length === 0;
+  useEffect(() => {
+    if (panel.items.length === 0) return;
+    void ensureWidgetsForIds(panel.items.map((item) => item.widget));
+  }, [panel.items]);
   const grid = panel.mode === "grid";
   const reducedMotion = useReducedMotion();
   const notch = useIslandNotch();

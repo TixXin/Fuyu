@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
+import { memo, useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import { openDesktopWidgetIslandPage } from "../../features/desktop-widgets/api";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -7,18 +7,11 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
+import { ensureFeatureRunners, registerBuiltinRunners } from "../island/slots/runnerBuiltins";
+import { desktopRunnerIdsFor, desktopRunnerRootsFor } from "../island/slots/runnerManifest";
 import type { IslandPage } from "../island/types";
-import "../island/slots/builtins";
 
 const runnerSlot = defineSlot<IslandRunnerProps>("island.runner/v1");
-
-const WIDGET_TO_RUNNERS: Readonly<Record<string, readonly string[]>> = {
-  todos: ["todos.runner"],
-  "next-meeting": ["calendar.runner"],
-  "month-calendar": ["calendar.runner"],
-  timer: ["timer.island"],
-  stopwatch: ["timer.island"],
-};
 
 const noopUnlisten = async () => () => undefined;
 const noopAsync = async () => undefined;
@@ -74,15 +67,14 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
   settings,
   setSettings,
 }: DesktopWidgetsRunnersProps) {
-  const neededIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const widgetId of widgetIds) {
-      const runners = WIDGET_TO_RUNNERS[widgetId];
-      if (!runners) continue;
-      for (const runnerId of runners) ids.add(runnerId);
-    }
-    return ids;
-  }, [widgetIds]);
+  const neededIds = useMemo(() => desktopRunnerIdsFor(widgetIds), [widgetIds]);
+  const neededRoots = useMemo(() => desktopRunnerRootsFor(widgetIds), [widgetIds]);
+
+  useEffect(() => {
+    if (neededRoots.size === 0) return;
+    registerBuiltinRunners(neededRoots);
+    void ensureFeatureRunners(neededRoots);
+  }, [neededRoots]);
 
   const openPageInIsland = useCallback((page: IslandPage) => {
     const mapped = PAGE_TO_TRAY_NAME[page] ?? page;

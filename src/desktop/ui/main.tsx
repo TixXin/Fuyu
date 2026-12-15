@@ -34,6 +34,27 @@ async function loadWindowServices(kind: string | null): Promise<void> {
   await loadWindowServicesFor(kind);
 }
 
+async function preloadBuiltinSlots(kind: string | null): Promise<void> {
+  if (kind !== null && kind !== "side" && kind !== "desktop-widgets" && kind !== "settings") return;
+  if (kind === null) {
+    const [{ cachedBuiltinSwitches, shouldDeferBuiltinSwitchesSync }, { ensureIslandBuiltins }] = await Promise.all([
+      import("./features/plugin-kernel/builtinSwitches"),
+      import("./windows/island/slots/builtins"),
+    ]);
+    const useCacheBeforeReady = shouldDeferBuiltinSwitchesSync(kind, cachedBuiltinSwitches());
+    await ensureIslandBuiltins({ useCacheBeforeReady });
+  } else if (kind === "side") {
+    const { ensureSideDockBuiltins } = await import("./windows/island/slots/sideDockBuiltins");
+    await ensureSideDockBuiltins();
+  } else if (kind === "desktop-widgets") {
+    const { preloadDesktopBuiltins } = await import("./windows/desktop-widgets/preloadDesktopBuiltins");
+    await preloadDesktopBuiltins();
+  } else if (kind === "settings") {
+    const { ensureSettingsBuiltins } = await import("./windows/settings/slots/featureSettings");
+    await ensureSettingsBuiltins();
+  }
+}
+
 async function installFont(): Promise<void> {
   const { installWindowFont } = await import("./lib/theme/windowFont");
   installWindowFont();
@@ -226,10 +247,11 @@ const startup =
     : Promise.all([
         measureAsyncStage(traceBuffer, "load_window_services", () => loadWindowServices(windowKind)),
         measureAsyncStage(traceBuffer, "load_window", loadWindow),
+        measureAsyncStage(traceBuffer, "preload_builtin_slots", () => preloadBuiltinSlots(windowKind)),
         deferSettingsSync ? connectSettings() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
         measureAsyncStage(traceBuffer, "preload_i18n", () => preloadI18n(loadLocale(), windowKind)),
         measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
-      ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));
+      ]).then(([, content, , , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));
 
 void startup.then(({ content, applyFont }) => {
   applyFont?.();
@@ -241,6 +263,7 @@ void startup.then(({ content, applyFont }) => {
       window.requestAnimationFrame(() => {
         recordMilestone(traceBuffer, "first_frame");
         notifyIslandFirstFrame();
+        void import("./windows/island/slots/builtins").then((module) => module.prewarmHomePanelWidgets());
         const postPaint = deferSettingsSync
           ? measureAsyncStage(traceBuffer, "sync_settings_file_deferred", syncSettingsFile)
           : Promise.resolve();

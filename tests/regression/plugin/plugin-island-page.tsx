@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
+import { prewarmHomePanelWidgets } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { IslandPages } from "../../../src/desktop/ui/windows/island/IslandPages";
 import { useCustomPanelPages } from "../../../src/desktop/ui/windows/island/custom-panels/useCustomPanelPages";
@@ -192,6 +193,7 @@ async function checkCustomPanel() {
   const allDots = [...expandedRoot.querySelectorAll<HTMLElement>(".island__header-start .dot-button")];
   const firstPlugin = allDots.findIndex((button) => button.classList.contains("dot-button--plugin"));
   check(dot && /^首页/.test(dot.getAttribute("aria-label") ?? "") && allDots.indexOf(dot) === 0 && allDots.indexOf(dot) < firstPlugin, `Fuyu 页面排在页头第一个，名字是「首页」（${dot?.getAttribute("aria-label")}）`);
+  await prewarmHomePanelWidgets();
   await act(async () => dot!.click());
   await frame();
   const cells = [...expandedRoot.querySelectorAll<HTMLElement>(".custom-panel__cell")];
