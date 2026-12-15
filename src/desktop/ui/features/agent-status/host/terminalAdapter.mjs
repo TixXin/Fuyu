@@ -11,7 +11,9 @@ export function createTerminalAdapter(callRust) {
     switchEffort: null,
     match(session) {
       if (session?.desktopApp !== DESKTOP_APP) return false;
-      return { matched: true, needsUnlock: session.screenLocked === true, bringsToFront: true };
+      if (session.reasonCode === "NO_ACCESSIBILITY") return false;
+      const locked = session.screenLocked === true;
+      return { matched: true, needsUnlock: locked, bringsToFront: true, ...(locked ? { reasonCode: "SCREEN_LOCKED" } : {}) };
     },
     async sendPrompt(params) {
       if (params.allowForegroundFallback !== true) {

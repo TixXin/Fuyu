@@ -37,6 +37,7 @@ test("antigravity desktop adapter matches only provider=antigravity with desktop
     matched: true,
     needsUnlock: true,
     bringsToFront: true,
+    reasonCode: "SCREEN_LOCKED",
   });
   assert.equal(adapter.match(antigravitySession({ provider: "claudeCode" })), false);
   assert.equal(adapter.match(antigravitySession({ desktopApp: "terminal" })), false);

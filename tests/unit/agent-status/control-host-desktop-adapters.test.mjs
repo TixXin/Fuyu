@@ -50,3 +50,17 @@ for (const [label, provider, desktopApp, method, adapterId] of [
     assert.deepEqual(h.sends(), [method]);
   });
 }
+
+test("terminal and Antigravity adapters step aside without Accessibility and report a locked screen", async () => {
+  const { createTerminalAdapter } = await import("../../../src/desktop/ui/features/agent-status/host/terminalAdapter.mjs");
+  const { createAntigravityDesktopAdapter } = await import("../../../src/desktop/ui/features/agent-status/host/antigravityDesktopAdapter.mjs");
+  const never = async () => assert.fail("Rust must not be called");
+  for (const [adapter, session] of [
+    [createTerminalAdapter(never), { provider: "codex", desktopApp: "terminal" }],
+    [createAntigravityDesktopAdapter(never), { provider: "antigravity", desktopApp: "antigravity" }],
+  ]) {
+    assert.equal(await adapter.match({ ...session, reasonCode: "NO_ACCESSIBILITY" }), false, adapter.id);
+    assert.deepEqual(await adapter.match({ ...session, screenLocked: true }), { matched: true, needsUnlock: true, bringsToFront: true, reasonCode: "SCREEN_LOCKED" }, adapter.id);
+    assert.deepEqual(await adapter.match(session), { matched: true, needsUnlock: false, bringsToFront: true }, adapter.id);
+  }
+});
