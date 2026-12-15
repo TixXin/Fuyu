@@ -9,6 +9,7 @@ export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp"
 export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "accounts/v1",
   "approvals/v1",
+  "biometrics/v1",
   "capture/v1",
   "computer-control/v1",
   "drag/v1",

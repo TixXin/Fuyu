@@ -4,7 +4,7 @@ import { Context } from "cordis";
 import { PEER_WINDOW } from "../src/protocol.mjs";
 import { PluginAccounts } from "../src/host/accounts.mjs";
 import { PluginBiometrics } from "../src/host/biometrics.mjs";
-import { UNAVAILABLE } from "../src/host/peer.mjs";
+import { PeerHub, UNAVAILABLE } from "../src/host/peer.mjs";
 import { PluginSecrets } from "../src/host/secrets.mjs";
 import { Services } from "../src/host/services.mjs";
 
@@ -14,7 +14,7 @@ test("UNAVAILABLE lists tray and uri and removes the obsolete secrets accessor s
   assert.equal(UNAVAILABLE.includes("uri"), true);
 });
 
-test("secrets/v1 and accounts/v1 reject restricted peer callers with code restricted instead of window forbidden", async () => {
+test("sensitive services are hidden from restricted peers and reject direct requests", async () => {
   const ctx = new Context();
   const services = new Services();
   services.install(ctx);
@@ -22,6 +22,7 @@ test("secrets/v1 and accounts/v1 reject restricted peer callers with code restri
   new PluginAccounts({ services }).install(ctx);
   new PluginBiometrics({ services }).install(ctx);
 
+  const visible = new PeerHub().hostServiceNames(services);
   for (const [service, method, params] of [
     ["secrets/v1", "list", {}],
     ["secrets/v1", "get", { name: "token" }],
@@ -35,6 +36,7 @@ test("secrets/v1 and accounts/v1 reject restricted peer callers with code restri
     ["biometrics/v1", "available", {}],
     ["biometrics/v1", "authenticate", { reason: "Unlock vault" }],
   ]) {
+    assert.equal(visible.includes(service), false, service);
     await assert.rejects(
       services.callFromWindow({ service, method, params }, PEER_WINDOW, "@ann/hand"),
       (error) => error.code === "restricted" && /installed by hand/.test(error.message) && !/its window asks/.test(error.message),
