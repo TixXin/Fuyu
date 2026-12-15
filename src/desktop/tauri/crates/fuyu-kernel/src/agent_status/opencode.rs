@@ -355,11 +355,7 @@ impl Turn {
         }
         if !self.seen_assistant {
             self.seen_assistant = true;
-            self.tool = tools
-                .iter()
-                .rev()
-                .find(|tool| tool["state"]["status"].as_str().is_some_and(|status| ACTIVE_TOOL.contains(&status)))
-                .and_then(opencode_tool_call);
+            self.tool = tools.iter().rev().find(|tool| is_active_tool(tool)).and_then(opencode_tool_call);
         }
         if !self.seen_todos {
             if let Some(call) = tools.iter().rev().find(|tool| tool_name(tool) == Some(TODO_TOOL) && tool["state"]["input"]["todos"].is_array()) {
@@ -368,6 +364,10 @@ impl Turn {
             }
         }
     }
+}
+
+fn is_active_tool(tool: &Value) -> bool {
+    tool["state"]["status"].as_str().is_some_and(|status| ACTIVE_TOOL.contains(&status))
 }
 
 fn tool_name(tool: &Value) -> Option<&str> {
@@ -418,9 +418,6 @@ fn v2_messages(conn: &Connection, session: &str, has_parts: bool) -> rusqlite::R
                 state.get_or_insert(TurnState::Working);
             }
             "assistant" => {
-                if state.is_none() {
-                    state = Some(assistant_state(&data));
-                }
                 if turn.model.is_none() {
                     turn.model = text(&data["model"]["id"]).or_else(|| text(&data["model"]["modelID"]));
                 }
@@ -430,6 +427,9 @@ fn v2_messages(conn: &Connection, session: &str, has_parts: bool) -> rusqlite::R
                 let mut tools = tools_in(&data["content"]);
                 if tools.is_empty() && has_parts {
                     tools = v2_part_tools(conn, &id)?;
+                }
+                if state.is_none() {
+                    state = Some(assistant_state(&data, &tools));
                 }
                 turn.take_assistant(&data, &tools);
             }
@@ -486,9 +486,6 @@ fn v1_messages(conn: &Connection, session: &str, has_parts: bool, main_only: boo
                 state.get_or_insert(TurnState::Working);
             }
             Some("assistant") => {
-                if state.is_none() {
-                    state = Some(assistant_state(&data));
-                }
                 if turn.model.is_none() {
                     turn.model = text(&data["modelID"]).or_else(|| text(&data["modelId"]));
                 }
@@ -496,6 +493,9 @@ fn v1_messages(conn: &Connection, session: &str, has_parts: bool, main_only: boo
                     turn.reply = v1_text(&parts);
                 }
                 let tools: Vec<Value> = parts.into_iter().filter(|part| part["type"] == "tool").collect();
+                if state.is_none() {
+                    state = Some(assistant_state(&data, &tools));
+                }
                 turn.take_assistant(&data, &tools);
             }
             _ => {}
@@ -523,10 +523,13 @@ fn v1_text(parts: &[Value]) -> Option<String> {
     )
 }
 
-fn assistant_state(data: &Value) -> TurnState {
+fn assistant_state(data: &Value, tools: &[Value]) -> TurnState {
     if !data["error"].is_null() {
         TurnState::Failed
-    } else if data["time"]["completed"].is_null() {
+    } else if data["time"]["completed"].is_null()
+        || data["finish"].as_str() == Some("tool-calls")
+        || tools.iter().any(is_active_tool)
+    {
         TurnState::Working
     } else {
         TurnState::Done
