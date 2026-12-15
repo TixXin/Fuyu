@@ -68,13 +68,15 @@ export function AgentPlanCard({
     else if (action === "allow") approvals.decide("allow");
   };
   const keyOf = (action: AgentApprovalDecision) => (options.showKeys ? APPROVAL_HOTKEYS.find((hotkey) => hotkey.action === action)?.shortcut : undefined);
-  const receiptAllowed = receipt ? receipt.decision === "allow" || receipt.decision === "allowSession" : false;
+  const receiptAllowed = receipt ? receipt.decision !== "deny" : false;
   const receiptLabel = receipt
-    ? receipt.decision === "allowSession"
-      ? labels.pluginReceipt.allowedSession(receipt.decidedBy.displayName)
-      : receipt.decision === "allow"
-        ? labels.pluginReceipt.allowed(receipt.decidedBy.displayName)
-        : labels.pluginReceipt.denied(receipt.decidedBy.displayName)
+    ? receipt.decision === "answer"
+      ? labels.pluginReceipt.answered(receipt.decidedBy.displayName)
+      : receipt.decision === "allowSession"
+        ? labels.pluginReceipt.allowedSession(receipt.decidedBy.displayName)
+        : receipt.decision === "allow"
+          ? labels.pluginReceipt.allowed(receipt.decidedBy.displayName)
+          : labels.pluginReceipt.denied(receipt.decidedBy.displayName)
     : null;
   const actions: NoticeAction[] = receipt
     ? [

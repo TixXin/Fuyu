@@ -37,7 +37,9 @@ export function AgentApprovalNotice({
       <AgentNoticeWings mode={stackMode} notch={notch} items={items} activeKey="approval" />
       <AgentNoticeStack mode={stackMode} notch={notch} items={items} activeKey="approval" onSelect={() => {}}>
         {() => receipt ? (
-          isPlanRequest(request) ? (
+          request.kind === "question" ? (
+            <AgentQuestionCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
+          ) : isPlanRequest(request) ? (
             <AgentPlanCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
           ) : (
             <AgentApprovalCard approvals={approvals} sessions={sessions} options={notice} statusInBand={statusInBand} />
