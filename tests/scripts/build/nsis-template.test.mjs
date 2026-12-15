@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { WINDOWS_SHIPPED } from "../../../scripts/fuyu-cli/bundle.mjs";
 
 const template = readFileSync(new URL("../../../src/desktop/tauri/windows/installer.nsi", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const config = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/tauri.conf.json", import.meta.url), "utf8"));
@@ -60,7 +61,7 @@ test("Section Uninstall runs --uninstall-cleanup after CheckIfAppIsRunning and b
   assert.match(cleanupBlock, /\$\{If\} \$DeleteAppDataCheckboxState = 1/);
 });
 
-test("Section Install cleans leftover bin\\*.old and routes only bin\\fuyu.exe through InstallBusyFile", () => {
+test("Section Install cleans leftover bin\\*.old and routes only WINDOWS_SHIPPED through InstallBusyFile with compile-time guard", () => {
   const installStart = template.indexOf("Section Install\n");
   const installEnd = template.indexOf("\nSectionEnd", installStart);
   assert.ok(installStart >= 0 && installEnd > installStart);
@@ -74,22 +75,53 @@ test("Section Install cleans leftover bin\\*.old and routes only bin\\fuyu.exe t
   assert.ok(cleanupOld > checkRunning, "expected CleanupOldBusyFiles after CheckIfAppIsRunning");
   assert.ok(installResource > cleanupOld, "expected InstallResource after CleanupOldBusyFiles");
 
-  assert.match(template, /!macro InstallResource target src[\s\S]*?!if "\$\{target\}" == "bin\\fuyu\.exe"[\s\S]*?!insertmacro InstallBusyFile[\s\S]*?!else[\s\S]*?File \/a "\/oname=\$\{target\}" "\$\{src\}"[\s\S]*?!macroend/);
+  const macroStart = template.indexOf("; Fuyu: busy-file-macros start");
+  const macroEnd = template.indexOf("; Fuyu: busy-file-macros end");
+  assert.ok(macroStart >= 0 && macroEnd > macroStart);
+  const macros = template.slice(macroStart, macroEnd);
+  const macrosCode = macros
+    .split("\n")
+    .filter((line) => !line.trim().startsWith(";"))
+    .join("\n");
+
+  const slashPath = WINDOWS_SHIPPED.replace(/\\/g, "/");
+  const backslashPath = slashPath.replace(/\//g, "\\");
+
+  assert.ok(!macrosCode.includes("/REBOOTOK"), "busy-file macros must not use /REBOOTOK");
+  assert.ok(!macrosCode.includes("RebootFlag"), "busy-file macros must not touch RebootFlag");
+  assert.ok(!macrosCode.includes("SetErrorLevel 2"), "InstallBusyFile must not abort passive/silent install with SetErrorLevel 2");
+  assert.ok(!/\bQuit\b/.test(macrosCode), "InstallBusyFile must not Quit and skip remaining install steps");
+  assert.match(macrosCode, /!macro InstallBusyFile[\s\S]*?Sleep\s+\d+[\s\S]*?DetailPrint[\s\S]*?File \/a "\/oname=\$\{target\}" "\$\{src\}"[\s\S]*?!macroend/);
+
+  const installMacro = macros.match(/!macro InstallResource target src[\s\S]*?!macroend/)?.[0] ?? "";
+  assert.ok(installMacro.includes(`!if "\${target}" == "${backslashPath}"`), `InstallResource must match ${backslashPath}`);
+  assert.ok(installMacro.includes(`!else if "\${target}" == "${slashPath}"`), `InstallResource must match ${slashPath}`);
+  assert.ok(installMacro.includes("!insertmacro AssertNotUnhandledExe"), "InstallResource must guard unhandled .exe resources at compile time");
+
+  const uninstallMacro = macros.match(/!macro UninstallResource target[\s\S]*?!macroend/)?.[0] ?? "";
+  assert.ok(uninstallMacro.includes(`!if "\${target}" == "${backslashPath}"`), `UninstallResource must match ${backslashPath}`);
+  assert.ok(uninstallMacro.includes(`!else if "\${target}" == "${slashPath}"`), `UninstallResource must match ${slashPath}`);
+  assert.ok(uninstallMacro.includes("!insertmacro AssertNotUnhandledExe"), "UninstallResource must guard unhandled .exe resources at compile time");
+
+  assert.match(macros, /!macro AssertNotUnhandledExe target[\s\S]*?!error[\s\S]*?!macroend/);
 });
 
-test("Section Uninstall cleans bin\\*.old, routes bin\\fuyu.exe through UninstallResource, and uses RMDir /REBOOTOK for $INSTDIR", () => {
+test("Section Uninstall cleans bin\\*.old, routes bin\\fuyu.exe through UninstallResource, and keeps upstream RMDir \"$INSTDIR\"", () => {
   const uninstallStart = template.indexOf("Section Uninstall\n");
   const uninstallEnd = template.indexOf("\nSectionEnd", uninstallStart);
   assert.ok(uninstallStart >= 0 && uninstallEnd > uninstallStart);
   const section = template.slice(uninstallStart, uninstallEnd);
 
   const deleteBinary = section.indexOf('Delete "$INSTDIR\\${MAINBINARYNAME}.exe"');
-  const cleanupOld = section.indexOf('!insertmacro CleanupOldBusyFilesOnUninstall "$INSTDIR\\bin"');
+  const cleanupOld = section.indexOf('!insertmacro CleanupOldBusyFiles "$INSTDIR\\bin"');
   const uninstallResource = section.indexOf('!insertmacro UninstallResource "{{this.[1]}}"');
-  const rmInstDir = section.indexOf('RMDir /REBOOTOK "$INSTDIR"');
+  const upstreamAncestorRmDir = section.indexOf('RMDir /REBOOTOK "$INSTDIR\\\\{{this}}"');
+  const rmInstDir = section.indexOf('RMDir "$INSTDIR"');
 
   assert.ok(deleteBinary >= 0);
-  assert.ok(cleanupOld > deleteBinary, "expected CleanupOldBusyFilesOnUninstall after deleting main binary");
-  assert.ok(uninstallResource > cleanupOld, "expected UninstallResource after CleanupOldBusyFilesOnUninstall");
-  assert.ok(rmInstDir > uninstallResource, "expected RMDir /REBOOTOK for $INSTDIR after resource deletion");
+  assert.ok(cleanupOld > deleteBinary, "expected CleanupOldBusyFiles after deleting main binary");
+  assert.ok(uninstallResource > cleanupOld, "expected UninstallResource after CleanupOldBusyFiles");
+  assert.ok(upstreamAncestorRmDir > uninstallResource, "expected upstream RMDir /REBOOTOK for resources_ancestors to remain intact");
+  assert.ok(rmInstDir > upstreamAncestorRmDir, "expected plain RMDir \"$INSTDIR\" after resources_ancestors");
+  assert.ok(!section.includes('RMDir /REBOOTOK "$INSTDIR"'), "Section Uninstall must not use RMDir /REBOOTOK \"$INSTDIR\"");
 });
