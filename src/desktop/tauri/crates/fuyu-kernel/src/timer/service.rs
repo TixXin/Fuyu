@@ -32,11 +32,44 @@ pub trait TimerHost: Send + Sync {
 
 struct Runtime {
     breaks_on: bool,
+    pomodoro_loaded: bool,
+    desired: bool,
+    running: bool,
+    generation: u64,
     clock: BreakClock,
     last_tick: Option<i64>,
     shown: Vec<Reminder>,
     pomodoro: Pomodoro,
     rung: bool,
+}
+
+struct WorkerGuard {
+    service: Arc<TimerService>,
+    generation: u64,
+    armed: bool,
+}
+
+impl WorkerGuard {
+    fn new(service: &Arc<TimerService>, generation: u64) -> Self {
+        Self { service: Arc::clone(service), generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut runtime = self.service.lock();
+        if runtime.generation == self.generation {
+            runtime.running = false;
+            self.service.bell.notify_all();
+        }
+    }
 }
 
 pub struct TimerService {
@@ -72,6 +105,10 @@ impl TimerService {
             host,
             runtime: Mutex::new(Runtime {
                 breaks_on: false,
+                pomodoro_loaded: false,
+                desired: false,
+                running: false,
+                generation: 0,
                 clock: BreakClock::new(),
                 last_tick: None,
                 shown: Vec::new(),
@@ -89,7 +126,40 @@ impl TimerService {
     fn ring(&self, mut runtime: MutexGuard<'_, Runtime>) {
         runtime.rung = true;
         drop(runtime);
-        self.bell.notify_one();
+        self.bell.notify_all();
+    }
+
+    fn ensure_pomodoro_loaded(&self, runtime: &mut Runtime) {
+        if runtime.pomodoro_loaded {
+            return;
+        }
+        runtime.pomodoro_loaded = true;
+        if let Some(home) = self.host.home() {
+            runtime.pomodoro = pomodoro::load(&home);
+        }
+    }
+
+    fn spawn_locked(self: &Arc<Self>, mut runtime: MutexGuard<'_, Runtime>) {
+        if !runtime.desired || runtime.running {
+            drop(runtime);
+            self.bell.notify_all();
+            return;
+        }
+        self.ensure_pomodoro_loaded(&mut runtime);
+        runtime.generation = runtime.generation.wrapping_add(1);
+        let generation = runtime.generation;
+        runtime.running = true;
+        drop(runtime);
+        let service = Arc::clone(self);
+        if let Err(error) = std::thread::Builder::new().name("fuyu-timer".into()).spawn(move || service.run(generation)) {
+            let mut runtime = self.lock();
+            if runtime.generation == generation {
+                runtime.running = false;
+            }
+            drop(runtime);
+            self.bell.notify_all();
+            eprintln!("break reminders and the pomodoro will not run: {error}");
+        }
     }
 
     fn break_settings(&self) -> BreakSettings {
@@ -116,7 +186,8 @@ impl TimerService {
         self.host.play_complete();
     }
 
-    fn run(&self) {
+    fn run(self: &Arc<Self>, generation: u64) {
+        let mut guard = WorkerGuard::new(self, generation);
         loop {
             self.lock().rung = false;
             let settings = self.break_settings();
@@ -138,28 +209,60 @@ impl TimerService {
             if let Some(finished) = &finished {
                 self.announce(finished);
             }
-            let runtime = self.lock();
+            let mut runtime = self.lock();
+            if !runtime.desired {
+                if runtime.generation == generation {
+                    runtime.running = false;
+                }
+                guard.disarm();
+                drop(runtime);
+                self.bell.notify_all();
+                return;
+            }
+            if runtime.rung {
+                continue;
+            }
             match wait {
-                Some(wait) => drop(self.bell.wait_timeout_while(runtime, wait, |runtime| !runtime.rung).unwrap_or_else(PoisonError::into_inner)),
-                None => drop(self.bell.wait_while(runtime, |runtime| !runtime.rung).unwrap_or_else(PoisonError::into_inner)),
+                Some(wait) => drop(self.bell.wait_timeout_while(runtime, wait, |runtime| !runtime.rung && runtime.desired).unwrap_or_else(PoisonError::into_inner)),
+                None => drop(self.bell.wait_while(runtime, |runtime| !runtime.rung && runtime.desired).unwrap_or_else(PoisonError::into_inner)),
             }
         }
     }
 
     pub fn start(self: &Arc<Self>) {
-        if let Some(home) = self.host.home() {
-            self.lock().pomodoro = pomodoro::load(&home);
-        }
-        let service = Arc::clone(self);
-        if let Err(error) = std::thread::Builder::new().name("fuyu-timer".into()).spawn(move || service.run()) {
-            eprintln!("break reminders and the pomodoro will not run: {error}");
-        }
+        let mut runtime = self.lock();
+        runtime.desired = true;
+        runtime.rung = true;
+        self.spawn_locked(runtime);
     }
 
-    pub fn switch_breaks(&self, on: bool) {
+    pub fn worker_running(&self) -> bool {
+        self.lock().running
+    }
+
+    pub fn switch_breaks(self: &Arc<Self>, on: bool) {
         let mut runtime = self.lock();
         runtime.breaks_on = on;
-        self.ring(runtime);
+        runtime.desired = on;
+        runtime.rung = true;
+        if on {
+            self.spawn_locked(runtime);
+            return;
+        }
+        let clear_now = if !runtime.running {
+            runtime.clock.clear();
+            runtime.last_tick = None;
+            let had_shown = !runtime.shown.is_empty();
+            runtime.shown.clear();
+            had_shown
+        } else {
+            false
+        };
+        drop(runtime);
+        self.bell.notify_all();
+        if clear_now {
+            self.env.reminders.replace_source(breaks::SOURCE, Vec::new());
+        }
     }
 
     pub fn breaks_on(&self) -> bool {
@@ -191,6 +294,7 @@ impl TimerService {
     pub fn report_pomodoro(&self, round: Option<PomodoroRound>) {
         let started = round.is_some();
         let mut runtime = self.lock();
+        self.ensure_pomodoro_loaded(&mut runtime);
         if !runtime.pomodoro.report(round) {
             return;
         }
@@ -202,11 +306,14 @@ impl TimerService {
     }
 
     pub fn finished_pomodoros(&self) -> Vec<PomodoroRound> {
-        self.lock().pomodoro.finished().to_vec()
+        let mut runtime = self.lock();
+        self.ensure_pomodoro_loaded(&mut runtime);
+        runtime.pomodoro.finished().to_vec()
     }
 
     pub fn forget_finished_pomodoros(&self, ends_at: &[i64]) {
         let mut runtime = self.lock();
+        self.ensure_pomodoro_loaded(&mut runtime);
         if runtime.pomodoro.recorded(ends_at) {
             self.save(&runtime.pomodoro);
         }
@@ -305,6 +412,40 @@ mod tests {
         table.call("forget_finished_pomodoros", json!({ "endsAt": [1000] })).unwrap();
         assert_eq!(table.call("get_finished_pomodoros", json!({})).unwrap(), json!([]));
         assert!(table.call("reset_break_progress", json!({})).is_err());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn the_timer_worker_starts_on_enable_exits_on_disable_and_restarts() {
+        let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            while std::time::Instant::now() < deadline {
+                if predicate() {
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            predicate()
+        };
+
+        let home = std::env::temp_dir().join(format!("fuyu-timer-worker-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let env = KernelEnv::headless(Arc::new(RecordedEvents::default()), Arc::new(MemorySettings::new()), Arc::new(RecordedReminders::default()));
+        let service = TimerService::new(env, Arc::new(Host(home.clone())));
+        assert!(!service.worker_running());
+
+        service.switch_breaks(true);
+        assert!(wait_until(&|| service.worker_running()));
+
+        service.switch_breaks(false);
+        assert!(wait_until(&|| !service.worker_running()));
+
+        service.switch_breaks(true);
+        assert!(wait_until(&|| service.worker_running()));
+
+        service.switch_breaks(false);
+        assert!(wait_until(&|| !service.worker_running()));
         let _ = std::fs::remove_dir_all(&home);
     }
 }

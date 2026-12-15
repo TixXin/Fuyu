@@ -85,7 +85,6 @@ pub(crate) fn reminder_acted(id: &str, action: ReminderAction) {
 
 pub(crate) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
-    background::start();
     if let Err(error) = builtins::register(PLUGIN_ID, BREAKS_BACKGROUND, Arc::new(Breaks)) {
         eprintln!("break reminders are unavailable: {error}");
     }
