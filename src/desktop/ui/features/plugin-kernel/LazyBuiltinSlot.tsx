@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
 import catalog from "../builtins.json";
+import { markLazySlotPlaceholder } from "./slots";
 import {
   builtinPlugins,
   builtinSwitchesSettled,
@@ -83,7 +84,7 @@ export function createLazySlotComponent<Props extends object>(
     },
   });
 
-  return function LazyBuiltinSlot(props: Props) {
+  return markLazySlotPlaceholder(function LazyBuiltinSlot(props: Props) {
     const plugins = useBuiltinPlugins();
     const settled = useBuiltinSwitchesSettled();
     const cached = plugins === null ? cachedBuiltinSwitches() : null;
@@ -137,5 +138,5 @@ export function createLazySlotComponent<Props extends object>(
     }, [allowed]);
 
     return null;
-  };
+  });
 }

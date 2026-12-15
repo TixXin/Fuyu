@@ -252,12 +252,62 @@ export function slotWindowOf(name: SlotName): SlotWindow {
   return homeOf(name);
 }
 
+type PlaceholderTagged = {
+  fuyuLazyPlaceholder?: boolean;
+};
+
+export function markLazySlotPlaceholder<T extends object | ((...args: never[]) => unknown)>(component: T): T {
+  (component as unknown as PlaceholderTagged).fuyuLazyPlaceholder = true;
+  return component;
+}
+
+export function isLazySlotPlaceholder(component: unknown): boolean {
+  return (
+    (typeof component === "function" || (typeof component === "object" && component !== null)) &&
+    (component as PlaceholderTagged).fuyuLazyPlaceholder === true
+  );
+}
+
+const realSlotCounts = new WeakMap<SlotRegistry, Map<string, number>>();
+
+function realCountsFor(registry: SlotRegistry): Map<string, number> {
+  let counts = realSlotCounts.get(registry);
+  if (!counts) {
+    counts = new Map<string, number>();
+    realSlotCounts.set(registry, counts);
+  }
+  return counts;
+}
+
+function hasRegisteredRealSlotItem(registry: SlotRegistry, name: SlotName, id: string): boolean {
+  if ((realCountsFor(registry).get(`${name}\0${id}`) ?? 0) > 0) return true;
+  return registry.items(name).some((entry) => entry.id === id && !isLazySlotPlaceholder(entry.component));
+}
+
 export function defineSlot<Props extends object, Meta extends object = Record<never, never>>(name: SlotName, registry: SlotRegistry = windowSlots(slotWindowOf(name))): SlotHandle<Props, Meta> {
   if (!registry.names().includes(name)) throw new SlotError("no-slot", `there is no slot ${name}`);
   return {
     name,
     registry,
-    add: (item, owner = BUILTIN) => registry.add(name, item, owner, { external: false }),
+    add: (item, owner = BUILTIN) => {
+      if (isLazySlotPlaceholder(item.component)) {
+        if (hasRegisteredRealSlotItem(registry, name, item.id)) return () => undefined;
+        return registry.add(name, item, owner, { external: false });
+      }
+      const counts = realCountsFor(registry);
+      const key = `${name}\0${item.id}`;
+      const off = registry.add(name, item, owner, { external: false });
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        const left = (counts.get(key) ?? 1) - 1;
+        if (left <= 0) counts.delete(key);
+        else counts.set(key, left);
+        off();
+      };
+    },
     items: (group) => registry.items(name, group) as SlotItem[] as unknown as SlotEntry<Props, Meta>[],
   };
 }
