@@ -2,13 +2,12 @@ import { pathToFileURL } from "node:url";
 import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
 import { entryOf } from "./owner.mjs";
-import { TIER } from "./tiers.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, restrictedServiceError } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
 const REREAD_AFTER_MS = [50, 400];
 const OWN_HOST_WINDOWS = new Set(["worker", "process"]);
-const REFUSED_WHEN_RESTRICTED = new Set(["agents.transcript/v1", "approvals/v1", "pointer-monitor/v1"]);
 export const MAIN_ONLY_EXTENSIONS = new Set(["pluginExtensions", "islandSurface", "pluginIntents", "pluginSound"]);
 
 export function selectHostExtensions(extensions, { restricted = false, isSubHost = false } = {}) {
@@ -114,12 +113,8 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin)
         : null;
     const meta = entry?.options?.[SOURCE];
-    if (REFUSED_WHEN_RESTRICTED.has(name) && (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted")) {
-      throw serviceError(
-        "forbidden",
-        `a plugin installed by hand cannot access ${name}; install it from the market or trust it on the plugins page`,
-        { service: name },
-      );
+    if (RESTRICTED_BLOCKED_SERVICE_SET.has(name) && (who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted" || (restricted && who.event))) {
+      throw restrictedServiceError(name);
     }
     if (name === "approvals/v1") {
       if (who.event) {

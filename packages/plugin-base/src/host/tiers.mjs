@@ -8,6 +8,7 @@ export const RESTRICTED_REASON = "installed by hand, so it runs in the restricte
 export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
 export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "accounts/v1",
+  "agents.control/v1",
   "agents.transcript/v1",
   "approvals/v1",
   "biometrics/v1",
@@ -25,6 +26,10 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "windows.manage/v1",
 ]);
 export const RESTRICTED_BLOCKED_SERVICE_SET = new Set(RESTRICTED_BLOCKED_SERVICES);
+
+export function restrictedServiceError(service) {
+  return serviceError("forbidden", `a plugin installed by hand cannot access ${service}; install it from the market or trust it on the plugins page`, { service });
+}
 
 export function unavailableError(name) {
   return serviceError("restricted", `a plugin installed by hand cannot use ctx.${name}; install it from the market or trust it on the plugins page`, { capability: name });
