@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2106（发版） | 1 | 只跑 PR 的 CI（版本号提交） | 约 50 分到公开 | 0.3.18-beta.3 发版 | 首次冒烟 `smoke-mac` 因 GitHub Mac 机器排不上被取消（15 分钟没分到），删掉自己的草稿重跑 `pnpm release` 复用已编好的包，约 2 分钟过 | Mac 冒烟排不上机器时直接这样重跑 |
 | 2026-12-15 | Mac | #2104 | 5 | 无（只跑 PR 的 CI） | 约 20 分 | autoland 推，CI 重跑后合入 | CI `regression (2/3)` 里 `plugin/builtins-off.html?only=device-use` 等了 120 秒超时，本机同一页 15 秒过，`gh run rerun --failed` 后全绿 | 盯 `builtins-off` 页在 CI 上的偶发超时 |
 | 2026-12-15 | Mac | #2104 | 5 | 约 1 小时 5 分 | 5 分 | 0 | PR 的 CI 没过：regression (2/3)；这一批到 c8f4f2ee4，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T12-10-07-887Z-c8f4f2ee4.log | autoland |
 | 2026-12-15 | Mac | #2102 | 5 | 有但 `verify` 没过（`--unverified`，用户同意） | 约 50 分 | autoland 验证挂，重跑三次后经用户同意合入 | `verify` 三轮挂的都是 winrel 上不同的时间敏感用例（手机直连握手、`tier-moves`、`main-health`），CI 全绿 | `tier-moves` 偶发已多轮，值得派人查；winrel 的 verify 超时用例没人管就会一直拦推送 |
