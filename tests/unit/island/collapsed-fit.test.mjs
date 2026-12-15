@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCollapsedFit, fitFloor, holdFitWidth } from "../../../src/desktop/ui/windows/island/collapsedFitStore.ts";
 import { collapsedWidth } from "../../../src/desktop/ui/windows/island/collapsedWidth.ts";
-import { MAX_COLLAPSED_ISLAND_WIDTH, MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth, maxCollapsedWidthExtra } from "../../../src/desktop/ui/windows/island/layout.ts";
-import { MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA } from "../../../src/desktop/ui/lib/settings/settingsLimits.ts";
+import { MAX_COLLAPSED_ISLAND_WIDTH, MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth, maxCollapsedWidthExtra, maxNotchWingWidth } from "../../../src/desktop/ui/windows/island/layout.ts";
+import { AUTO_NOTCH_WING_MAX, MAX_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_COLLAPSED_WIDTH_EXTRA } from "../../../src/desktop/ui/lib/settings/settingsLimits.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("a reading that changes every second settles on one width instead of following each value", () => {
@@ -129,4 +129,23 @@ test("a wide setting saved on a big display is kept as is; a smaller display onl
   assert.equal(normalizeSettings({ collapsedWidthExtra: 99999 }).collapsedWidthExtra, MAX_COLLAPSED_WIDTH_EXTRA);
   const small = maxCollapsedIslandWidth(1, { widthExtra: 1500, roomWidth: 1280 });
   assert.ok(small < MAX_COLLAPSED_ISLAND_WIDTH + 1500 && stageFor(small, 1) <= 1280, String(small));
+});
+
+test("notch wing cap grows up to what the display fits and matches native max_collapsed_width", () => {
+  for (const [scale, roomWidth, notchWidth] of [
+    [0.75, 1280, 180],
+    [1, 1512, 180],
+    [1.11, 1512, 180],
+    [1, 1920, 240],
+    [1.4, 2560, 200],
+  ]) {
+    const wingCap = maxNotchWingWidth(scale, { notchWidth, roomWidth });
+    assert.ok(wingCap > AUTO_NOTCH_WING_MAX, `scale ${scale} on ${roomWidth}: ${wingCap}`);
+    const total = Math.ceil(notchWidth / scale) + 2 * wingCap;
+    assert.ok(stageFor(total, scale) <= roomWidth, `stage ${stageFor(total, scale)} <= ${roomWidth}`);
+  }
+  assert.equal(normalizeSettings({ notchWingMax: 420 }).notchWingMax, 420);
+  assert.equal(normalizeSettings({ notchWingMax: 99999 }).notchWingMax, MAX_NOTCH_WING_MAX);
+  const smallNotchCap = maxNotchWingWidth(1, { notchWidth: 240, roomWidth: 820 });
+  assert.ok(smallNotchCap < 420 && smallNotchCap >= AUTO_NOTCH_WING_MAX, String(smallNotchCap));
 });
