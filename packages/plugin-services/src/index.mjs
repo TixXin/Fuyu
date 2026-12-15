@@ -15,6 +15,7 @@ import { agentsTranscriptV1 } from "./services/agentsTranscript.mjs";
 import { aiV1 } from "./services/ai.mjs";
 import { approvalsV1 } from "./services/approvals.mjs";
 import { askV1 } from "./services/ask.mjs";
+import { BIOMETRICS_TIMEOUT_SECONDS, biometricsV1 } from "./services/biometrics.mjs";
 import { calendarV1 } from "./services/calendar.mjs";
 import { CAPTURE_FORMATS, CAPTURE_MAX_RECT_SIDE, CAPTURE_MAX_WIDTH, CAPTURE_MIN_WIDTH, captureV1 } from "./services/capture.mjs";
 import { clipboardV1 } from "./services/clipboard.mjs";
@@ -93,6 +94,8 @@ export {
   THEME_MODES,
   approvalsV1,
   askV1,
+  biometricsV1,
+  BIOMETRICS_TIMEOUT_SECONDS,
   calendarV1,
   captureV1,
   CAPTURE_FORMATS,
@@ -194,6 +197,7 @@ export const SERVICES = Object.freeze([
   appearanceV1.name,
   approvalsV1.name,
   askV1.name,
+  biometricsV1.name,
   calendarV1.name,
   captureV1.name,
   clipboardV1.name,

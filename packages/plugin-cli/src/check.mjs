@@ -11,7 +11,7 @@ import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
-import { checkSystemServices } from "./systemServices.mjs";
+import { SYSTEM_SERVICE_NAMES, checkSystemServices } from "./systemServices.mjs";
 import { checkCommandViews } from "./commandViews.mjs";
 import { checkProcess } from "./processCheck.mjs";
 import { checkKeyBindings } from "./lint/keys.mjs";
@@ -173,7 +173,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "capture/v1", "computer-control/v1", "drag/v1", "input/v1", "intents/v1", "island.surface/v1", "mcp.client/v1", "mobile-grants/v1", "ocr/v1", "pointer-monitor/v1", "sound/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "biometrics/v1", "capture/v1", "computer-control/v1", "drag/v1", "input/v1", "intents/v1", "island.surface/v1", "mcp.client/v1", "mobile-grants/v1", "ocr/v1", "pointer-monitor/v1", "sound/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
@@ -189,7 +189,7 @@ function checkPrivilegedServices(dir, pkg, appKey) {
   const warnings = [];
   const replaces = Array.isArray(app.replaces) ? app.replaces : [];
   replaces.forEach((name, index) => {
-    if (NON_REPLACEABLE.has(name)) {
+    if (NON_REPLACEABLE.has(name) && !SYSTEM_SERVICE_NAMES.includes(name)) {
       errors.push({
         path: `${appKey}.replaces[${index}]`,
         code: "non-replaceable",

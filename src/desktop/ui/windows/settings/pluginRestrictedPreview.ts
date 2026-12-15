@@ -32,6 +32,7 @@ const RESTRICTED_PERMISSIONS = new Set([
   "clipboard:rich",
   "capture:screen",
   "drag:files",
+  "biometrics:authenticate",
 ]);
 
 const RESTRICTED_SECRETS = new Set(["secrets/v1", "accounts/v1"]);

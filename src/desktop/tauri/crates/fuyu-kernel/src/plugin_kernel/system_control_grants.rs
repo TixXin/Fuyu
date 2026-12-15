@@ -31,6 +31,7 @@ pub enum SystemControlScope {
     Input,
     CaptureScreen,
     DragFiles,
+    Biometrics,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -84,6 +85,8 @@ pub enum RateBucket {
 #[serde(rename_all = "camelCase")]
 struct StoredPluginGrants {
     scopes: BTreeMap<SystemControlScope, i64>,
+    #[serde(skip)]
+    biometric_revision: u64,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -94,6 +97,7 @@ struct StoredFile {
 }
 
 pub struct GrantStore {
+    next_biometric_revision: u64,
     path: PathBuf,
     grants: BTreeMap<String, StoredPluginGrants>,
     continuous_calls: BTreeMap<String, VecDeque<i64>>,
@@ -109,6 +113,7 @@ impl GrantStore {
         Self {
             path,
             grants,
+            next_biometric_revision: 1,
             continuous_calls: BTreeMap::new(),
             discrete_calls: BTreeMap::new(),
             computer_calls: BTreeMap::new(),
@@ -129,6 +134,11 @@ impl GrantStore {
         self.grants
             .get(plugin_id)
             .is_some_and(|entry| entry.scopes.contains_key(&scope))
+    }
+
+    pub fn biometric_revision(&self, plugin_id: &str) -> Option<u64> {
+        let grant = self.grants.get(plugin_id)?;
+        grant.scopes.contains_key(&SystemControlScope::Biometrics).then_some(grant.biometric_revision)
     }
 
     pub fn scopes_of(&self, plugin_id: &str) -> [bool; 7] {
@@ -159,6 +169,10 @@ impl GrantStore {
         }
         if granted {
             let entry = self.grants.entry(trimmed.to_owned()).or_default();
+            if scope == SystemControlScope::Biometrics && !entry.scopes.contains_key(&scope) {
+                entry.biometric_revision = self.next_biometric_revision;
+                self.next_biometric_revision += 1;
+            }
             entry.scopes.insert(scope, now_ms);
         } else if let Some(entry) = self.grants.get_mut(trimmed) {
             entry.scopes.remove(&scope);

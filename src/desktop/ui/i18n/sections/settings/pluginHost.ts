@@ -179,6 +179,7 @@ export type SettingsPluginHostText = {
       "windows-write": { title: string; description: string };
       "capture-screen": { title: string; description: string };
       "drag-files": { title: string; description: string };
+      biometrics: { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -453,6 +454,10 @@ export const zhCN: SettingsPluginHostText = {
         title: "把文件拖到其他应用",
         description: "让你从插件里拖出文件，放进其他应用或文件夹，一次最多 20 个。",
       },
+      biometrics: {
+        title: "生物识别验证（Touch ID）",
+        description: "系统通过指纹或登录密码确认身份。验证框会标明插件 ID 和名称，插件只收到验证结果。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -726,6 +731,10 @@ export const en: SettingsPluginHostText = {
       "drag-files": {
         title: "Drag files to other apps",
         description: "Lets you drag files out of the plugin into other apps or folders, up to 20 at a time.",
+      },
+      biometrics: {
+        title: "Biometric verification (Touch ID)",
+        description: "The system verifies your fingerprint or login password and shows the plugin ID and name. The plugin receives only the result.",
       },
     },
   },

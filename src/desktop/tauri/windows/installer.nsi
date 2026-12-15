@@ -123,36 +123,13 @@ Name "${PRODUCTNAME}"
   ClearErrors
 !macroend
 
-; Fuyu: remove leftover .old binaries on uninstall; schedule locked ones for deletion on reboot
-; only during a real uninstall so an upgrade or reinstall never queues delete-on-reboot entries.
-!macro CleanupOldBusyFilesOnUninstall dir
-  Push $R9
-  StrCpy $R9 0
-  ${If} ${RebootFlag}
-    StrCpy $R9 1
-  ${EndIf}
-  ClearErrors
-  ${If} $UpdateMode = 1
-  ${OrIf} $ReinstallMode = 1
-    Delete "${dir}\*.old"
-  ${Else}
-    Delete /REBOOTOK "${dir}\*.old"
-  ${EndIf}
-  ClearErrors
-  ${If} $R9 = 0
-    SetRebootFlag false
-  ${EndIf}
-  Pop $R9
-!macroend
-
 ; Fuyu: clear a possibly running helper executable out of the way before overwriting or removing
 ; it. Delete directly when unlocked so no .old file is left behind; when locked by an external
-; process (such as an AI client holding bin\fuyu.exe mcp), rotate to an unused *.old path and
-; mark that rotated file /REBOOTOK without flipping NSIS's reboot-finish prompt.
+; process (such as an AI client holding bin\fuyu.exe mcp), rotate to an unused *.old path without
+; using /REBOOTOK (leftovers are cleaned on the next install, uninstall, or Fuyu startup).
 !macro MoveBusyFileAside path
   Push $R0
   Push $R1
-  Push $R9
 
   ${If} ${FileExists} "${path}"
     ClearErrors
@@ -160,11 +137,6 @@ Name "${PRODUCTNAME}"
   ${EndIf}
 
   ${If} ${FileExists} "${path}"
-    StrCpy $R9 0
-    ${If} ${RebootFlag}
-      StrCpy $R9 1
-    ${EndIf}
-
     StrCpy $R0 0
     ${DoWhile} $R0 <= 64
       ${If} $R0 = 0
@@ -182,38 +154,62 @@ Name "${PRODUCTNAME}"
         ${IfNot} ${Errors}
         ${AndIfNot} ${FileExists} "${path}"
           ClearErrors
-          Delete /REBOOTOK "$R1"
+          Delete "$R1"
           ClearErrors
           ${ExitDo}
         ${EndIf}
       ${EndIf}
       IntOp $R0 $R0 + 1
     ${Loop}
-
-    ${If} $R9 = 0
-      SetRebootFlag false
-    ${EndIf}
   ${EndIf}
 
-  Pop $R9
+  ClearErrors
   Pop $R1
   Pop $R0
 !macroend
 
-; Fuyu: install a helper executable that external processes may keep running. If moving aside
-; fails completely in passive or silent mode, abort cleanly with exit code 2 instead of hanging
-; on a modal retry dialog; in interactive GUI mode fall through to File's standard dialog.
+; Fuyu: install a helper executable that external processes may keep running. Retry briefly when
+; moving aside fails (for example, a transient AV lock without FILE_SHARE_DELETE). If it still
+; cannot be replaced in passive or silent mode, log and skip it so remaining resources, the
+; uninstaller, registry version and app relaunch still complete cleanly; in interactive GUI mode
+; fall through to File's standard retry/ignore dialog.
 !macro InstallBusyFile target src
+  Push $R2
   !insertmacro MoveBusyFileAside "$INSTDIR\${target}"
+  StrCpy $R2 0
+  ${DoWhile} $R2 < 3
+    ${IfNot} ${FileExists} "$INSTDIR\${target}"
+      ${ExitDo}
+    ${EndIf}
+    Sleep 250
+    !insertmacro MoveBusyFileAside "$INSTDIR\${target}"
+    IntOp $R2 $R2 + 1
+  ${Loop}
+  StrCpy $R2 0
   ${If} ${FileExists} "$INSTDIR\${target}"
     ${If} $PassiveMode = 1
     ${OrIf} ${Silent}
-      DetailPrint "Could not replace $INSTDIR\${target}"
-      SetErrorLevel 2
-      Quit
+      DetailPrint "Could not replace locked $INSTDIR\${target}; skipping and keeping existing file"
+      StrCpy $R2 1
     ${EndIf}
   ${EndIf}
-  File /a "/oname=${target}" "${src}"
+  ${If} $R2 = 0
+    File /a "/oname=${target}" "${src}"
+  ${EndIf}
+  Pop $R2
+!macroend
+
+; Fuyu: fail at compile time if a bundled .exe resource no longer matches the explicit busy-file
+; path so path-format changes cannot silently fall back to plain File/Delete.
+!macro AssertNotUnhandledExe target
+  !ifdef _FUYU_UNHANDLED_EXE
+    !undef _FUYU_UNHANDLED_EXE
+  !endif
+  !searchparse /ignorecase /noerrors "|${target}|!" ".exe|" _FUYU_UNHANDLED_EXE "!"
+  !ifdef _FUYU_UNHANDLED_EXE
+    !undef _FUYU_UNHANDLED_EXE
+    !error "Unhandled .exe resource '${target}': update InstallResource and UninstallResource in installer.nsi"
+  !endif
 !macroend
 
 ; Fuyu: only executables that external processes can keep locked across updates go through
@@ -224,31 +220,15 @@ Name "${PRODUCTNAME}"
   !else if "${target}" == "bin/fuyu.exe"
     !insertmacro InstallBusyFile "bin\fuyu.exe" "${src}"
   !else
+    !insertmacro AssertNotUnhandledExe "${target}"
     File /a "/oname=${target}" "${src}"
   !endif
 !macroend
 
-; Fuyu: remove a possibly running helper executable on uninstall without erroring out; during a
-; real uninstall, fall back to Delete /REBOOTOK if renaming aside also failed.
+; Fuyu: remove a possibly running helper executable on uninstall by moving it aside when locked
+; without /REBOOTOK; the uninstaller finishes cleanly and leaves any still-locked .old behind.
 !macro UninstallBusyFile path
-  Push $R9
-  StrCpy $R9 0
-  ${If} ${RebootFlag}
-    StrCpy $R9 1
-  ${EndIf}
   !insertmacro MoveBusyFileAside "${path}"
-  ${If} ${FileExists} "${path}"
-    ${If} $UpdateMode <> 1
-    ${AndIf} $ReinstallMode <> 1
-      ClearErrors
-      Delete /REBOOTOK "${path}"
-      ClearErrors
-    ${EndIf}
-  ${EndIf}
-  ${If} $R9 = 0
-    SetRebootFlag false
-  ${EndIf}
-  Pop $R9
 !macroend
 
 !macro UninstallResource target
@@ -257,6 +237,7 @@ Name "${PRODUCTNAME}"
   !else if "${target}" == "bin/fuyu.exe"
     !insertmacro UninstallBusyFile "$INSTDIR\bin\fuyu.exe"
   !else
+    !insertmacro AssertNotUnhandledExe "${target}"
     Delete "$INSTDIR\${target}"
   !endif
 !macroend
@@ -1044,7 +1025,7 @@ Section Uninstall
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
 
   ; Fuyu: clean leftover bin\*.old files before removing resources and bin\.
-  !insertmacro CleanupOldBusyFilesOnUninstall "$INSTDIR\bin"
+  !insertmacro CleanupOldBusyFiles "$INSTDIR\bin"
 
   ; Delete resources
   {{#each resources}}
@@ -1079,8 +1060,7 @@ Section Uninstall
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
   {{/each}}
-  ; Fuyu: schedule $INSTDIR for removal on reboot if a locked helper executable kept bin\ alive.
-  RMDir /REBOOTOK "$INSTDIR"
+  RMDir "$INSTDIR"
 
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1

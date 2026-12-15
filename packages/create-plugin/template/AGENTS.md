@@ -117,6 +117,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `appearance/v1` | `appearanceV1` | read-only island look (the jellyfish style) and a `changed` event (inject as optional) |
 | `approvals/v1` | `approvalsV1` | AI agent approval queue & events (requires `fuyu.permissions`, `decide` needs explicit user grant) |
 | `ask/v1` | `askV1` | open the island's quick-ask page with text |
+| `biometrics/v1` | `biometricsV1` | verify the user with native biometrics (Touch ID on macOS; host code only; declare `biometrics:authenticate`, the user grants it in plugin details) |
 | `text-actions/v1` | `textActionsV1` | the selected-text action bar: list and run text actions |
 | `actions/v1` | `actionsV1` | the user's no-code action files: list, run |
 | `clipboard.actions/v1` | `clipboardActionsV1` | list and run clipboard actions |
