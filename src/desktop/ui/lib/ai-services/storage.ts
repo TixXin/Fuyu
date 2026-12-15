@@ -32,6 +32,7 @@ export type TranslationSettings = {
   models: Partial<Record<TranslationProvider, string>>;
   pasteClipboardOnOpen: boolean;
   autoTranslate: boolean;
+  keepOpenWithContent: boolean;
   imageModels: string[];
   reasoningEfforts: Record<string, ReasoningEffortParam>;
   overrides: AiServiceOverrides;
@@ -52,6 +53,7 @@ export const DEFAULT_SETTINGS: TranslationSettings = {
   models: {},
   pasteClipboardOnOpen: true,
   autoTranslate: false,
+  keepOpenWithContent: false,
   imageModels: [],
   reasoningEfforts: {},
   overrides: {},
@@ -221,6 +223,7 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     selectionShortcut: normalizeShortcut(value.selectionShortcut, DEFAULT_SELECTION_SHORTCUT),
     pasteClipboardOnOpen: value.pasteClipboardOnOpen !== false,
     autoTranslate: value.autoTranslate === true,
+    keepOpenWithContent: value.keepOpenWithContent === true,
     imageModels: normalizeImageModels(value.imageModels),
     reasoningEfforts: normalizeReasoningEfforts(value, provider, models),
     overrides: normalizeOverrides(value.overrides),

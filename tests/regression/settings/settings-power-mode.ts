@@ -18,21 +18,52 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
       texts(".settings-cards__label") === "点击|鼠标悬停|悬停预览",
     "Expanding has four pages; opening is chosen from three picture cards, and page keys are no longer repeated here",
   );
-  const leaveSwitch = () => settingRow("鼠标移开后自动收起")?.querySelector<HTMLInputElement>("input");
-  check(leaveSwitch()?.checked === false && !settingRow("鼠标移开后收起前等待"), "Click mode offers close-on-leave, off by default without the delay slider");
-  await act(async () => { leaveSwitch()!.click(); });
-  check(
-    leaveSwitch()?.checked === true &&
-      Boolean(settingRow("鼠标移开后收起前等待")) &&
-      (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { clickCollapseOnLeave?: boolean }).clickCollapseOnLeave === true,
-    "Turning close-on-leave on saves it and shows the collapse delay slider",
-  );
-  await act(async () => { leaveSwitch()!.click(); });
-
-  const startTrigger = () => settingRow("展开时先显示")?.querySelector<HTMLButtonElement>(".select-control__trigger");
   const pickOption = async (value: string) => {
     await act(async () => { document.querySelector<HTMLElement>(`.select-control__option[data-value='${value}']`)!.click(); });
   };
+  const collapseTrigger = () => settingRow("收起方式")?.querySelector<HTMLButtonElement>(".select-control__trigger");
+  const collapseSaved = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as {
+    collapseMode?: string;
+    clickCollapseOnLeave?: boolean;
+    pageCollapseModes?: Record<string, string>;
+  };
+  check(collapseTrigger()?.textContent?.trim() === "点岛外才收起" && !settingRow("鼠标移开后收起前等待"), "Click mode defaults to closing on clicking outside without the leave delay slider");
+  await act(async () => { collapseTrigger()!.click(); });
+  check(
+    [...document.querySelectorAll(".select-control__option")].map((option) => option.textContent?.trim()).join("|") === "鼠标离开就收起|点岛外才收起|只点收起按钮或快捷键",
+    "Close mode offers leave, outside click and manual button/shortcut options",
+  );
+  await pickOption("leave");
+  check(
+    collapseTrigger()?.textContent?.trim() === "鼠标离开就收起" &&
+      Boolean(settingRow("鼠标移开后收起前等待")) &&
+      collapseSaved().collapseMode === "leave" &&
+      collapseSaved().clickCollapseOnLeave === true,
+    "Choosing close-on-leave saves collapseMode and legacy mirror and shows the collapse delay slider",
+  );
+  await act(async () => { collapseTrigger()!.click(); });
+  await pickOption("manual");
+  check(
+    collapseTrigger()?.textContent?.trim() === "只点收起按钮或快捷键" &&
+      !settingRow("鼠标移开后收起前等待") &&
+      collapseSaved().collapseMode === "manual" &&
+      collapseSaved().clickCollapseOnLeave === false,
+    "Choosing manual close saves it and hides the leave delay slider",
+  );
+  await act(async () => { collapseTrigger()!.click(); });
+  await pickOption("outside");
+  check(collapseSaved().collapseMode === "outside", "Returning to outside click restores the default click-mode collapse behavior");
+
+  const firstPageTrigger = () => settingRow("按页面单独设置")?.querySelector<HTMLButtonElement>(".page-collapse-modes__item .select-control__trigger");
+  check(firstPageTrigger()?.textContent?.trim() === "跟随全局", "Per-page closing starts by following the global rule");
+  await act(async () => { firstPageTrigger()!.click(); });
+  await pickOption("manual");
+  check(Object.values(collapseSaved().pageCollapseModes ?? {}).includes("manual"), "Per-page closing stores a page override");
+  await act(async () => { firstPageTrigger()!.click(); });
+  await pickOption("global");
+  check(Object.keys(collapseSaved().pageCollapseModes ?? {}).length === 0, "Setting a page back to follow global clears its override");
+
+  const startTrigger = () => settingRow("展开时先显示")?.querySelector<HTMLButtonElement>(".select-control__trigger");
   const startSaved = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { expandStartPage?: string; expandStartPageId?: string; rememberLastPage?: boolean };
   check(startTrigger()?.textContent?.trim() === "上次停留的页面" && !settingRow("指定的页面"), "The panel opens on the last page by default, without the page picker");
   await act(async () => { startTrigger()!.click(); });

@@ -17,11 +17,12 @@ type IslandHoverOptions = {
   homePage: IslandPage;
   openEnabledPage: (page: IslandPage) => void;
   hasOpenPopup?: boolean;
+  holdOpen?: boolean;
 };
 
-export function useIslandHover({ settings, navigation, quiet, homePage, openEnabledPage, hasOpenPopup = false }: IslandHoverOptions) {
+export function useIslandHover({ settings, navigation, quiet, homePage, openEnabledPage, hasOpenPopup = false, holdOpen = false }: IslandHoverOptions) {
   const {
-    mode, isTucked, isPeeking, openedByHover,
+    mode, page, isTucked, isPeeking, openedByHover,
     collapseIsland, revealIsland, peekIsland, retractsAfterPeek, resumePeek, markHoverOpen,
   } = navigation;
   const { reveal } = useIslandContributed();
@@ -53,9 +54,13 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
     collapseOnLeave: shouldCollapseOnLeave({
       expandTrigger: settings.expandTrigger,
       clickCollapseOnLeave: settings.clickCollapseOnLeave,
+      collapseMode: settings.collapseMode,
+      pageCollapseModes: settings.pageCollapseModes,
+      page,
       openedByHover,
       quiet,
       hasOpenPopup,
+      holdOpen,
     }),
     openedByHover,
     delayMs: settings.hoverExpandDelayMs,

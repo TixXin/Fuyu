@@ -1,4 +1,4 @@
-import type { ExpandStartPage, HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource, IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, PanelWheelSwitchModifiers, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
+import type { CollapseMode, ExpandStartPage, HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource, IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, PanelWheelSwitchModifiers, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
 
 export type TuckHold = "todo" | "agent" | "music" | "messages";
 
@@ -28,6 +28,13 @@ export type SettingsExpandText = {
   previewChipContextHint: string;
   clickCollapseOnLeave: string;
   clickCollapseOnLeaveHint: string;
+  collapseMode: string;
+  collapseModeHint: string;
+  collapseModeOptions: Record<CollapseMode, string>;
+  collapseModeFollowGlobal: string;
+  pageCollapseModes: string;
+  pageCollapseModesHint: string;
+  pageCollapseModesCount: (count: number) => string;
   hoverDelay: string;
   hoverCollapseDelay: string;
   hoverSwitchPage: string;
@@ -201,6 +208,17 @@ export const zhCN: SettingsExpandText = {
   previewChipContextHint: "鼠标停在收起的岛上的图标或插件（如 CPU、天气、Agent 计数）时，在预览区直接显示其详情，不再弹出遮挡气泡",
   clickCollapseOnLeave: "鼠标移开后自动收起",
   clickCollapseOnLeaveHint: "点开面板看完后，鼠标移出就自动收起，不用再点外部",
+  collapseMode: "收起方式",
+  collapseModeHint: "控制展开后的岛什么时候自动收起；选「只点收起按钮或快捷键」时，展开后的页头右上角会显示收起按钮，按 Esc 或展开快捷键也能收起",
+  collapseModeOptions: {
+    leave: "鼠标离开就收起",
+    outside: "点岛外才收起",
+    manual: "只点收起按钮或快捷键",
+  },
+  collapseModeFollowGlobal: "跟随全局",
+  pageCollapseModes: "按页面单独设置",
+  pageCollapseModesHint: "为单个岛页覆盖上面的收起方式，未单独设置的页面跟随全局",
+  pageCollapseModesCount: (count) => (count === 0 ? "全部跟随全局" : `已单独设置 ${count} 页`),
   hoverDelay: "悬停多久后展开",
   hoverCollapseDelay: "鼠标移开后收起前等待",
   hoverSwitchPage: "悬停切换页面",
@@ -433,6 +451,17 @@ export const en: SettingsExpandText = {
   previewChipContextHint: "Hovering a collapsed bar icon or plugin (CPU, weather, agent badge) shows its details in the preview drawer instead of an overlapping tooltip",
   clickCollapseOnLeave: "Close when pointer leaves",
   clickCollapseOnLeaveHint: "Closes the panel after the pointer leaves, without clicking outside",
+  collapseMode: "Close the island by",
+  collapseModeHint: "Choose when the open island closes on its own. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it",
+  collapseModeOptions: {
+    leave: "When pointer leaves",
+    outside: "When clicking outside",
+    manual: "Only via button or shortcut",
+  },
+  collapseModeFollowGlobal: "Follow global",
+  pageCollapseModes: "Per-page closing",
+  pageCollapseModesHint: "Override the closing rule for specific pages; others follow the global setting",
+  pageCollapseModesCount: (count) => (count === 0 ? "All follow global" : `${count} ${count === 1 ? "page" : "pages"} customized`),
   hoverDelay: "Hover time before opening",
   hoverCollapseDelay: "Wait before closing after leaving",
   hoverSwitchPage: "Switch pages on hover",

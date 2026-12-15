@@ -1,0 +1,33 @@
+.page-collapse-modes {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.page-collapse-modes__item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.page-collapse-modes__name {
+  min-width: 0;
+  flex: 1 1 110px;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-collapse-modes__control {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}

@@ -18,6 +18,7 @@ export function TranslationSettingsSection({ settings, setSettings, lead, useFoo
       {lead}
       <SettingsToggleRow title={t.settings.translation.pasteOnOpen} hint={t.settings.translation.pasteOnOpenHint} checked={settings.pasteClipboardOnOpen} onChange={(pasteClipboardOnOpen) => setSettings((current) => ({ ...current, pasteClipboardOnOpen }))} />
       <SettingsToggleRow title={t.settings.translation.autoTranslate} hint={t.settings.translation.autoTranslateHint} checked={settings.autoTranslate} onChange={(autoTranslate) => setSettings((current) => ({ ...current, autoTranslate }))} />
+      <SettingsToggleRow title={t.settings.translation.keepOpenWithContent} hint={t.settings.translation.keepOpenWithContentHint} checked={settings.keepOpenWithContent} onChange={(keepOpenWithContent) => setSettings((current) => ({ ...current, keepOpenWithContent }))} />
       <AiServiceLinkRow settings={settings} onOpen={onOpenAiServices} />
     </SettingsGroup>
   );

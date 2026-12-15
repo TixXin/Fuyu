@@ -73,6 +73,8 @@ export type IslandShellProps = {
   onWindowDragStart: () => void;
   taskbarHandle?: TaskbarHandleShow | null;
   onCollapse: () => void;
+  showCollapseButton?: boolean;
+  allowBlankCollapse?: boolean;
   onResetPosition: () => void;
   minimizesToTray: boolean;
   onMinimize: () => void;
@@ -166,6 +168,8 @@ export function IslandShell({
   onWindowDragStart,
   taskbarHandle,
   onCollapse,
+  showCollapseButton = false,
+  allowBlankCollapse = true,
   onResetPosition,
   minimizesToTray,
   onMinimize,
@@ -245,7 +249,7 @@ export function IslandShell({
   const { lines } = contributed;
   const collapsedLabel = (showCollapsedText ? labelLine(lines)?.label : null) ?? t.island.appName;
   const lead = leadLine(lines);
-  const { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar", onCollapse);
+  const { backStack, onPointerBlankClick, onPanelPointerDown, onPanelClick } = useBlankCollapse(isExpanded && part !== "bar" && allowBlankCollapse, onCollapse);
   useCollapseOverlays(isExpanded && part !== "bar");
   const leadPage = (lead?.page ?? page) as IslandPage;
   const openPreview = () => (contributed.preview?.open ? runIslandAction(contributed.preview.open) : onOpenPage(homePage));
@@ -349,6 +353,8 @@ export function IslandShell({
               agentStatusLabel={agentStatusLabel}
               onPageChange={onPageChange}
               onCollapse={onCollapse}
+              showCollapseButton={showCollapseButton}
+              allowBlankCollapse={allowBlankCollapse}
               onPointerBlankClick={onPointerBlankClick}
               onOpenSettings={onOpenSettings}
               onOpenTranslator={onOpenTranslator}

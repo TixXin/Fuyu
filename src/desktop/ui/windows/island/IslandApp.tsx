@@ -28,6 +28,7 @@ import { useIslandExpandToggle } from "./useIslandExpandToggle";
 import { useIslandTucking } from "./useIslandTucking";
 import { useIslandOnTaskbar } from "./useIslandOnTaskbar";
 import { useIslandHover } from "./useIslandHover";
+import { useIslandCollapsePolicy } from "./useIslandCollapsePolicy";
 import { useIslandPopup } from "./useIslandPopup";
 import { editGrowWidth, PANEL_EDIT_GROW, usePanelEditing } from "./custom-panels/panelEditing";
 import { COLLAPSED_HEIGHT_PX } from "../../lib/settings/settingsLimits";
@@ -234,25 +235,12 @@ export function IslandApp() {
     collapsedIslandHeight, expandedIslandWidth, onExpand: openFromHoverPreview,
   });
   const islandActivity = useIslandActivity({ powerMode: settings.powerMode, mode, previewOpen: hoverPreview.previewOpen, isTucked, isPeeking: navigation.isPeeking });
+  const collapsePolicy = useIslandCollapsePolicy(settings, mode, page);
   const { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition } = useIslandWindow({
-    mode,
-    previewOpen: hoverPreview.previewOpen,
-    previewWidth: hoverPreview.previewWidth,
-    previewHeight: hoverPreview.previewHeight,
-    isTucked,
-    isDimmed,
-    gamePassthrough: game.passthrough,
-    settings,
-    setSettings,
-    backgroundColor: look.islandBackgroundColor,
-    expandedIslandHeight,
-    expandedIslandWidth,
-    widestIslandWidth,
-    collapsedIslandWidth,
-    collapsedIslandHeight,
-    notchRingExtra: ringExtra,
-    ready: settled,
-    onCollapse: collapseIsland,
+    mode, previewOpen: hoverPreview.previewOpen, previewWidth: hoverPreview.previewWidth, previewHeight: hoverPreview.previewHeight,
+    isTucked, isDimmed, gamePassthrough: game.passthrough, settings, setSettings, backgroundColor: look.islandBackgroundColor,
+    expandedIslandHeight, expandedIslandWidth, widestIslandWidth, collapsedIslandWidth, collapsedIslandHeight,
+    notchRingExtra: ringExtra, ready: settled, collapseOnBlur: collapsePolicy.collapseOnBlur, onCollapse: collapseIsland,
   });
 
   useNativeGlassSync(settings.appearanceMode === "liquidGlass" && settings.glassBackdrop === "native");
@@ -261,7 +249,7 @@ export function IslandApp() {
   useNotchDropSync(notch !== null && mode === "collapsed" && !isTucked && hasNotchDrop({
     preview: contributedPreview, notice: islandNotice !== null, peek: contributedLines.some((line) => line.drop === true), row: notchText && notchRow,
   }));
-  const hoverTucked = useIslandHover({ settings, navigation, quiet: game.quiet, homePage, openEnabledPage, hasOpenPopup });
+  const hoverTucked = useIslandHover({ settings, navigation, quiet: game.quiet, homePage, openEnabledPage, hasOpenPopup, holdOpen: collapsePolicy.holdOpen });
 
   const openSettingsFromPanel = useCallback((section?: "updates") => {
     openSettingsWindow(section);
@@ -333,6 +321,8 @@ export function IslandApp() {
     taskbarHandle: onTaskbar.placed ? (settings.expandTrigger === "hover" ? "modifier" : "hover") : null,
     onWindowDragStart: startIslandDrag,
     onCollapse: collapseIsland,
+    showCollapseButton: collapsePolicy.showCollapseButton,
+    allowBlankCollapse: collapsePolicy.allowBlankCollapse,
     onResetPosition: resetIslandPosition,
     minimizesToTray: settings.minimizeAction === "tray",
     onMinimize: settings.minimizeAction === "tray" ? minimizeIsland : minimizeToEdge,

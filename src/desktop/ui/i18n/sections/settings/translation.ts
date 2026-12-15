@@ -10,6 +10,8 @@ export type SettingsTranslationText = {
   pasteOnOpenHint: string;
   autoTranslate: string;
   autoTranslateHint: string;
+  keepOpenWithContent: string;
+  keepOpenWithContentHint: string;
   selectionShortcut: string;
   selectionShortcutHint: string;
   shortcutOff: string;
@@ -84,6 +86,8 @@ export const zhCN: SettingsTranslationText = {
   pasteOnOpenHint: "原文为空时，用最新一条文字剪贴板填上。已有内容不会被覆盖。",
   autoTranslate: "停稳后自动翻译",
   autoTranslateHint: "原文停止输入约半秒后自动翻译。未配置密钥时不发送。",
+  keepOpenWithContent: "有翻译内容时不自动收起",
+  keepOpenWithContentHint: "开启后，岛上翻译页只要还有原文或译文，鼠标移开或点岛外都不会自动收起；清空后恢复按「展开」里的收起规则生效。",
   selectionShortcut: "翻译选中文字",
   selectionShortcutHint: "在其他窗口选中文字后按下。会临时复制选中内容再还原剪贴板，不记入剪贴板历史。没有选中时翻译剪贴板里的文字。",
   shortcutOff: "未设置",
@@ -158,6 +162,8 @@ export const en: SettingsTranslationText = {
   pasteOnOpenHint: "When the source is empty, fill it from the latest clipboard text. Existing text is left as it is.",
   autoTranslate: "Translate after you pause",
   autoTranslateHint: "Translate about half a second after the source stops changing. Nothing is sent without an API key.",
+  keepOpenWithContent: "Keep island open with content",
+  keepOpenWithContentHint: "While the island translation page has source text or a translation, moving the pointer away or clicking outside will not close it; clearing restores the normal closing rule.",
   selectionShortcut: "Translate selected text",
   selectionShortcutHint: "Press it after selecting text in another window. The selection is copied and the clipboard is restored, and it is not added to clipboard history. With nothing selected, the clipboard text is translated.",
   shortcutOff: "Not set",

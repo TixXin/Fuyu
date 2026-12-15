@@ -63,6 +63,7 @@ type IslandWindowOptions = {
   collapsedIslandHeight?: number;
   notchRingExtra?: number;
   ready: boolean;
+  collapseOnBlur?: boolean;
   onCollapse: () => void;
 };
 
@@ -84,6 +85,7 @@ export function useIslandWindow({
   collapsedIslandHeight = COLLAPSED_ISLAND_HEIGHT,
   notchRingExtra = 0,
   ready,
+  collapseOnBlur = true,
   onCollapse,
 }: IslandWindowOptions) {
   const syncNativeLayout = useNativeLayout(settings);
@@ -325,7 +327,7 @@ export function useIslandWindow({
   ]);
 
   useClickFocus(mode === "expanded");
-  useCollapseOnBlur(mode === "expanded", onCollapse, onTaskbar.placed);
+  useCollapseOnBlur(mode === "expanded" && collapseOnBlur, onCollapse, onTaskbar.placed);
 
   return { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition };
 }

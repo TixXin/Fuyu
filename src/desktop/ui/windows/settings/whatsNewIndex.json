@@ -159,6 +159,18 @@
     },
     {
       "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "展开",
+        "title": "收起方式"
+      },
+      "en": {
+        "group": "Opening",
+        "title": "Close the island by"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.18-beta.1",
       "zh-CN": {
         "group": "收起条手势",
@@ -563,6 +575,18 @@
       "en": {
         "group": "Reading text",
         "title": "Recognition languages"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "next",
+      "zh-CN": {
+        "group": "使用",
+        "title": "有翻译内容时不自动收起"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "Keep island open with content"
       }
     },
     {

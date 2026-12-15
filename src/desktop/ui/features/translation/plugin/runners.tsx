@@ -1,7 +1,11 @@
+import { useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "../../../i18n";
+import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
+import { setCollapseHold } from "../../../lib/island-collapse-hold/store";
 import { LINE_PRIORITY, type IslandContribution } from "../../plugin-kernel/islandContributions";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandAction, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
+import { getPanelDraft, hasTranslationContent, subscribePanelDraft } from "../panelDraft";
 import { useIslandTranslation } from "../useIslandTranslation";
 import { useQuickTranslation } from "../useQuickTranslation";
 import { useTranslationIslandShortcut } from "../useTranslationIslandShortcut";
@@ -22,6 +26,13 @@ const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 function TranslationWiring({ mode, page, settings, features, openIslandPage, collapseIsland }: RunnerProps) {
   const enabled = settings.translationEnabled;
   const inIsland = features.translation;
+  const [translationSettings] = useTranslationSettings();
+  const draft = useSyncExternalStore(subscribePanelDraft, getPanelDraft, getPanelDraft);
+  const holdOpen = enabled && inIsland && translationSettings.keepOpenWithContent && hasTranslationContent(draft);
+  useEffect(() => {
+    setCollapseHold("translation.content", "translation", holdOpen);
+    return () => setCollapseHold("translation.content", "translation", false);
+  }, [holdOpen]);
   useTranslationIslandShortcut(enabled && inIsland, () => {
     if (mode === "expanded" && page === "translation") collapseIsland();
     else openIslandPage("translation");

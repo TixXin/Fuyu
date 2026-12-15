@@ -104,6 +104,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   messagePanelSeconds: 8,
   expandTrigger: "hover",
   previewAutoExpandMs: 0,
+  collapseMode: "leave",
+  pageCollapseModes: {},
   ...DEFAULT_HOVER_PREVIEW_SETTINGS,
   ...DEFAULT_PERIPHERAL_BATTERY_SETTINGS,
   clickCollapseOnLeave: false,
