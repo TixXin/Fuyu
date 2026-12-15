@@ -8,6 +8,7 @@ export const RESTRICTED_REASON = "installed by hand, so it runs in the restricte
 export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
 export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "accounts/v1",
+  "agents.transcript/v1",
   "approvals/v1",
   "biometrics/v1",
   "capture/v1",

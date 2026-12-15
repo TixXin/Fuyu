@@ -8,6 +8,7 @@ import { SOURCE } from "./sources.mjs";
 
 const REREAD_AFTER_MS = [50, 400];
 const OWN_HOST_WINDOWS = new Set(["worker", "process"]);
+const REFUSED_WHEN_RESTRICTED = new Set(["agents.transcript/v1", "approvals/v1", "pointer-monitor/v1"]);
 export const MAIN_ONLY_EXTENSIONS = new Set(["pluginExtensions", "islandSurface", "pluginIntents", "pluginSound"]);
 
 export function selectHostExtensions(extensions, { restricted = false, isSubHost = false } = {}) {
@@ -113,14 +114,14 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin)
         : null;
     const meta = entry?.options?.[SOURCE];
+    if (REFUSED_WHEN_RESTRICTED.has(name) && (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted")) {
+      throw serviceError(
+        "forbidden",
+        `a plugin installed by hand cannot access ${name}; install it from the market or trust it on the plugins page`,
+        { service: name },
+      );
+    }
     if (name === "approvals/v1") {
-      if (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
-        throw serviceError(
-          "forbidden",
-          "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page",
-          { service: name },
-        );
-      }
       if (who.event) {
         const isBuiltin = meta?.source === "builtin";
         const isAppWindow = Boolean(who.window && !who.plugin);
@@ -149,13 +150,6 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
       }
     }
     if (name === "pointer-monitor/v1") {
-      if (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
-        throw serviceError(
-          "forbidden",
-          "a plugin installed by hand cannot access pointer-monitor/v1; install it from the market or trust it on the plugins page",
-          { service: name },
-        );
-      }
       if (who.event) {
         if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
           throw serviceError("forbidden", "pointer-monitor/v1 events are only available to a plugin's host part", { service: name });
