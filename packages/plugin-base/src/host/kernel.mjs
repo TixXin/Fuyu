@@ -187,7 +187,7 @@ export async function startHost({
         });
       }
     } else {
-      await installMainCredentials({ isSubHost, restricted, ctx, services, rpc, pluginConfig, SOURCE });
+      await installMainCredentials({ isSubHost, restricted, ctx, services, rpc, pluginConfig, SOURCE, TIER, getLocale: () => hostLocale.current() });
     }
     const added = selectHostExtensions(extensions, { restricted, isSubHost }).map((extension) => {
       const instance = extension.create({ dir, dataRoot, services, usage, activation, fetchImpl });

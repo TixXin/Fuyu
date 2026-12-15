@@ -496,6 +496,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `drag/v1`，但 `fuyu.permissions` 没声明 `"drag:files"`。发起原生系统文件拖出需要它；装好后默认关，要用户在插件详情里打开「原生文件拖出」，只有宿主部分能调用，手动安装的插件拿不到。
 
+### `biometrics-inject`
+
+源码用到了 `biometricsV1` / `"biometrics/v1"`，但 `fuyu.inject` 里没声明。把 `"biometrics/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `biometrics-permission`
+
+注入或使用了 `biometrics/v1`，但 `fuyu.permissions` 没声明 `"biometrics:authenticate"`。发起系统生物识别验证需要它；插件初次使用需在详情里开启「生物识别验证」。仅受信任的插件宿主可发起认证，未授权时请提供口令等其他方式。
+
 ### `process-experimental`
 
 写了 `fuyu.binaries` 或 `fuyu.runtimes`，或者源码调用了 `ctx.process`，但 `fuyu.experimental` 里没有 `"process"`。`ctx.process` 现在是实验接口，市场暂不收，转正后去掉这一条。

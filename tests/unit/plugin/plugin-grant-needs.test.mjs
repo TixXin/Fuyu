@@ -4,13 +4,14 @@ import { pluginTrustOf } from "../../../src/desktop/ui/windows/settings/pluginEn
 import { grantNeeds, grantRequests, grantableHere, missingGrantCounts, NO_GRANTS } from "../../../src/desktop/ui/windows/settings/pluginGrantNeeds.ts";
 import { pluginRowStatus, rowNotes } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
 
-const DECLARED = ["system:audio", "computer:control", "windows:read", "pointer:global", "selection:read", "approvals:decide", "network:fetch"];
+const DECLARED = ["system:audio", "computer:control", "windows:read", "biometrics:authenticate", "pointer:global", "selection:read", "approvals:decide", "network:fetch"];
 
 test("every declared permission that still needs the user is listed, and nothing the plugin did not declare", () => {
   assert.deepEqual(grantNeeds(DECLARED), [
     { kind: "system", scope: "audio" },
     { kind: "system", scope: "computer" },
     { kind: "system", scope: "windows-read" },
+    { kind: "system", scope: "biometrics" },
     { kind: "pointer", scope: "global" },
     { kind: "selection" },
     { kind: "approvals" },
@@ -20,7 +21,7 @@ test("every declared permission that still needs the user is listed, and nothing
 });
 
 test("permissions already granted drop out, so allowing everything leaves nothing to ask", () => {
-  const grants = { system: ["audio", "computer", "windows-read"], pointer: ["global"], selection: true, approvals: true };
+  const grants = { system: ["audio", "computer", "windows-read", "biometrics"], pointer: ["global"], selection: true, approvals: true };
   assert.deepEqual(grantNeeds(DECLARED, grants), []);
   assert.deepEqual(grantNeeds(DECLARED, { ...grants, pointer: ["region"] }), [{ kind: "pointer", scope: "global" }]);
 });
@@ -37,7 +38,7 @@ test("missing grants are counted per plugin once the grants are known", () => {
     { id: "c", permissions: DECLARED, tier: "restricted" },
   ];
   assert.equal(missingGrantCounts(plugins, null), null);
-  assert.deepEqual([...missingGrantCounts(plugins, () => NO_GRANTS)], [["a", 6], ["b", 0], ["c", 0]]);
+  assert.deepEqual([...missingGrantCounts(plugins, () => NO_GRANTS)], [["a", 7], ["b", 0], ["c", 0]]);
   assert.deepEqual(grantNeeds(DECLARED, NO_GRANTS, "restricted"), []);
 });
 

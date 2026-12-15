@@ -1,6 +1,7 @@
 pub(crate) mod accounts;
 pub(crate) mod action_link;
 mod activities;
+mod biometrics;
 mod bisect;
 mod capture_service;
 mod computer_control;
