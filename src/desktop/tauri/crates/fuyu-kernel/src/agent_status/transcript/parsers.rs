@@ -4,7 +4,7 @@ use super::super::{
     sessions::{claude_model_label, parse_timestamp_ms},
     title::tag_content,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, VecDeque};
 
 use super::{
     clean::{clean_assistant_text, clean_user_text, should_skip_claude_record},
@@ -41,7 +41,7 @@ fn clean_text(raw: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| redact_secrets(trimmed))
 }
 
-fn format_tool_input(value: &Value) -> Option<String> {
+pub(super) fn format_tool_input(value: &Value) -> Option<String> {
     if value.is_null() {
         return None;
     }
@@ -70,12 +70,12 @@ pub(super) fn tool_result_text(value: &Value) -> String {
     }
 }
 
-fn format_tool_result(value: &Value) -> (String, bool) {
+pub(super) fn format_tool_result(value: &Value) -> (String, bool) {
     let redacted = redact_secrets(tool_result_text(value).trim());
     truncate_utf8(&redacted, MAX_TOOL_RESULT_BYTES)
 }
 
-fn make_thinking(raw: &str) -> Option<TranscriptBlock> {
+pub(super) fn make_thinking(raw: &str) -> Option<TranscriptBlock> {
     let cleaned = clean_text(raw)?;
     let (summary, _) = truncate_utf8(&cleaned, MAX_THINKING_BYTES);
     Some(TranscriptBlock::Thinking { summary })
@@ -237,16 +237,74 @@ fn extract_claude_plain_text(content: &Value) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
+#[derive(Default)]
+pub(super) struct AntigravityCalls {
+    pending: VecDeque<(Option<String>, String)>,
+}
+
+impl AntigravityCalls {
+    pub(super) fn push(&mut self, call_id: Option<String>, name: String) {
+        self.pending.push_back((call_id, name));
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.pending.clear();
+    }
+
+    pub(super) fn pop(&mut self) -> Option<(Option<String>, String)> {
+        self.pending.pop_front()
+    }
+
+    pub(super) fn seed(&mut self, tail_text: &str) {
+        for record in tail_text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
+            match record["type"].as_str().unwrap_or_default() {
+                "USER_INPUT" | "ERROR" | "ERROR_MESSAGE" => self.clear(),
+                "PLANNER_RESPONSE" => {
+                    if let Some(calls) = record["tool_calls"].as_array() {
+                        self.clear();
+                        let step = record["step_index"].as_u64();
+                        for (idx, call) in calls.iter().enumerate() {
+                            let name = call["name"].as_str().unwrap_or("tool").to_string();
+                            let call_id = antigravity_call_id(call, step, idx);
+                            self.push(call_id, name);
+                        }
+                    }
+                }
+                "TOOL_CALL" => {
+                    let name = record["name"].as_str().or_else(|| record["tool_name"].as_str()).unwrap_or("tool").to_string();
+                    let call_id = non_empty_str(&record["id"]).or_else(|| non_empty_str(&record["call_id"]));
+                    self.push(call_id, name);
+                }
+                "TOOL_RESULT" | "GENERIC" => {
+                    let _ = self.pop();
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn antigravity_call_id(call: &Value, step_index: Option<u64>, idx: usize) -> Option<String> {
+    non_empty_str(&call["id"]).or_else(|| step_index.map(|step| format!("ag-call-{step}-{idx}")))
+}
+
+fn antigravity_content_truncated(record: &Value) -> bool {
+    record["truncated_fields"]
+        .as_array()
+        .is_some_and(|fields| fields.iter().any(|field| field.as_str() == Some("content")))
+}
+
 pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
     parse_with_format(TranscriptFormat::AntigravityJsonl, text)
 }
 
-pub(super) fn feed_antigravity_record(record: &Value, seq: &mut u64) -> LineOutcome {
+pub(super) fn feed_antigravity_record(record: &Value, seq: &mut u64, calls: &mut AntigravityCalls) -> LineOutcome {
     let kind = record["type"].as_str().unwrap_or_default();
     let mut blocks = Vec::new();
     let mut turn_end = None;
     let role = match kind {
         "USER_INPUT" => {
+            calls.clear();
             if let Some(raw) = record["content"].as_str() {
                 let unwrapped = tag_content(raw, "USER_REQUEST").unwrap_or(raw);
                 if let Some(cleaned) = clean_user_text(unwrapped) {
@@ -265,12 +323,18 @@ pub(super) fn feed_antigravity_record(record: &Value, seq: &mut u64) -> LineOutc
                 blocks.push(TranscriptBlock::Text { text: cleaned });
             }
             let mut has_calls = false;
-            if let Some(calls) = record["tool_calls"].as_array() {
-                for call in calls {
+            if let Some(tool_calls) = record["tool_calls"].as_array() {
+                if !tool_calls.is_empty() {
+                    calls.clear();
+                }
+                let step = record["step_index"].as_u64();
+                for (idx, call) in tool_calls.iter().enumerate() {
                     has_calls = true;
                     let name = call["name"].as_str().unwrap_or("tool").to_string();
+                    let call_id = antigravity_call_id(call, step, idx);
+                    calls.push(call_id.clone(), name.clone());
                     blocks.push(TranscriptBlock::ToolUse {
-                        call_id: non_empty_str(&call["id"]),
+                        call_id,
                         name,
                         input: format_tool_input(&call["args"]),
                         edit: None,
@@ -284,8 +348,10 @@ pub(super) fn feed_antigravity_record(record: &Value, seq: &mut u64) -> LineOutc
         }
         "TOOL_CALL" => {
             let name = record["name"].as_str().or_else(|| record["tool_name"].as_str()).unwrap_or("tool").to_string();
+            let call_id = non_empty_str(&record["id"]).or_else(|| non_empty_str(&record["call_id"]));
+            calls.push(call_id.clone(), name.clone());
             blocks.push(TranscriptBlock::ToolUse {
-                call_id: non_empty_str(&record["id"]).or_else(|| non_empty_str(&record["call_id"])),
+                call_id,
                 name,
                 input: format_tool_input(&record["args"]).or_else(|| format_tool_input(&record["input"])),
                 edit: None,
@@ -293,19 +359,62 @@ pub(super) fn feed_antigravity_record(record: &Value, seq: &mut u64) -> LineOutc
             "assistant"
         }
         "TOOL_RESULT" => {
+            let paired = calls.pop();
             let val = if !record["output"].is_null() { &record["output"] } else { &record["content"] };
             let (output, truncated) = format_tool_result(val);
+            let exit_code = record["exit_code"].as_i64();
             blocks.push(TranscriptBlock::ToolResult {
-                call_id: non_empty_str(&record["call_id"]).or_else(|| non_empty_str(&record["id"])),
-                name: non_empty_str(&record["name"]).or_else(|| non_empty_str(&record["tool_name"])),
+                call_id: non_empty_str(&record["call_id"])
+                    .or_else(|| non_empty_str(&record["id"]))
+                    .or_else(|| paired.as_ref().and_then(|(id, _)| id.clone())),
+                name: non_empty_str(&record["name"])
+                    .or_else(|| non_empty_str(&record["tool_name"]))
+                    .or_else(|| paired.map(|(_, name)| name)),
                 output,
-                is_error: record["is_error"].as_bool().unwrap_or(false) || !record["error"].is_null(),
+                is_error: record["is_error"].as_bool().unwrap_or(false)
+                    || !record["error"].is_null()
+                    || exit_code.is_some_and(|code| code != 0),
                 truncated,
-                detail: ResultDetail::default(),
+                detail: ResultDetail { exit_code, ..ResultDetail::default() },
             });
             "tool"
         }
-        "ERROR" => {
+        "GENERIC" => {
+            let paired = calls.pop();
+            let has_content = !record["content"].is_null()
+                && record["content"].as_str().is_none_or(|text| !text.trim().is_empty());
+            let val = if has_content {
+                &record["content"]
+            } else if !record["output"].is_null() {
+                &record["output"]
+            } else {
+                &record["error"]
+            };
+            let (output, mut truncated) = format_tool_result(val);
+            if antigravity_content_truncated(record) {
+                truncated = true;
+            }
+            let exit_code = record["exit_code"].as_i64();
+            let status = record["status"].as_str().unwrap_or_default();
+            blocks.push(TranscriptBlock::ToolResult {
+                call_id: non_empty_str(&record["call_id"])
+                    .or_else(|| non_empty_str(&record["id"]))
+                    .or_else(|| paired.as_ref().and_then(|(id, _)| id.clone())),
+                name: non_empty_str(&record["name"])
+                    .or_else(|| non_empty_str(&record["tool_name"]))
+                    .or_else(|| paired.map(|(_, name)| name)),
+                output,
+                is_error: status == "ERROR"
+                    || record["is_error"].as_bool().unwrap_or(false)
+                    || !record["error"].is_null()
+                    || exit_code.is_some_and(|code| code != 0),
+                truncated,
+                detail: ResultDetail { exit_code, ..ResultDetail::default() },
+            });
+            "tool"
+        }
+        "ERROR" | "ERROR_MESSAGE" => {
+            calls.clear();
             let msg = record["error"]
                 .as_str()
                 .or_else(|| record["content"].as_str())
@@ -322,173 +431,21 @@ pub(super) fn feed_antigravity_record(record: &Value, seq: &mut u64) -> LineOutc
     }
     *seq += 1;
     let message = TranscriptMessage {
-        id: non_empty_str(&record["id"]).unwrap_or_else(|| format!("ag-{}", *seq)),
+        id: non_empty_str(&record["id"])
+            .or_else(|| record["step_index"].as_u64().map(|step| format!("ag-step-{step}")))
+            .unwrap_or_else(|| format!("ag-{}", *seq)),
         seq: *seq,
         role: role.to_string(),
         blocks,
         model: non_empty_str(&record["model"]).or_else(|| non_empty_str(&record["modelName"])),
         effort: non_empty_str(&record["effort"]),
-        timestamp: timestamp_of(&record["timestamp"]),
+        timestamp: timestamp_of(&record["timestamp"]).or_else(|| timestamp_of(&record["created_at"])),
     };
     LineOutcome { message: Some(message), turn_end }
-}
-
-#[derive(Default)]
-pub(super) struct CodexCalls {
-    open: HashSet<String>,
-    by_id: HashMap<String, ResultDetail>,
-    unmatched: Vec<ResultDetail>,
-    crowded: bool,
-}
-
-impl CodexCalls {
-    pub(super) fn opened(&mut self, call_id: Option<String>) {
-        let Some(id) = call_id else {
-            self.crowded = true;
-            return;
-        };
-        if !self.open.is_empty() {
-            self.crowded = true;
-        }
-        self.open.insert(id);
-    }
-
-    pub(super) fn finished(&mut self, call_id: Option<String>, detail: ResultDetail) {
-        match call_id {
-            Some(id) if self.open.contains(&id) => {
-                self.by_id.insert(id, detail);
-            }
-            _ => self.unmatched.push(detail),
-        }
-    }
-
-    pub(super) fn closed(&mut self, call_id: Option<&str>) -> ResultDetail {
-        let Some(id) = call_id else {
-            return ResultDetail::default();
-        };
-        let lone = !self.crowded && self.open.len() == 1 && self.open.contains(id) && self.unmatched.len() == 1;
-        let detail = self.by_id.remove(id).or_else(|| lone.then(|| self.unmatched[0])).unwrap_or_default();
-        self.open.remove(id);
-        if self.open.is_empty() {
-            self.unmatched.clear();
-            self.by_id.clear();
-            self.crowded = false;
-        }
-        detail
-    }
 }
 
 pub(super) fn parse_codex_jsonl(text: &str) -> Vec<TranscriptMessage> {
     parse_with_format(TranscriptFormat::CodexJsonl, text)
-}
-
-pub(super) fn feed_codex_record(
-    record: &Value,
-    seq: &mut u64,
-    current_model: &mut Option<String>,
-    current_effort: &mut Option<String>,
-    calls: &mut CodexCalls,
-) -> LineOutcome {
-    let kind = record["type"].as_str().unwrap_or_default();
-    let payload = &record["payload"];
-    let payload_kind = payload["type"].as_str().unwrap_or_default();
-    let ts = timestamp_of(&record["timestamp"]);
-    if kind == "event_msg" {
-        if let Some(detail) = tool_detail::codex_event(payload) {
-            calls.finished(non_empty_str(&payload["call_id"]), detail);
-            return LineOutcome::default();
-        }
-    }
-    if kind == "turn_context" {
-        if let Some(model) = non_empty_str(&payload["model"]) {
-            *current_model = Some(model);
-        }
-        if let Some(effort) = non_empty_str(&payload["effort"]) {
-            *current_effort = Some(effort);
-        }
-        return LineOutcome::default();
-    }
-    let mut blocks = Vec::new();
-    let mut role = "assistant";
-    let mut turn_end = None;
-    match (kind, payload_kind) {
-        ("event_msg", "user_message") => {
-            role = "user";
-            if let Some(cleaned) = payload["message"].as_str().and_then(clean_user_text) {
-                blocks.push(TranscriptBlock::Text { text: cleaned });
-            }
-        }
-        ("event_msg", "agent_message") => {
-            if let Some(cleaned) = payload["message"].as_str().and_then(clean_assistant_text) {
-                blocks.push(TranscriptBlock::Text { text: cleaned });
-            }
-        }
-        ("event_msg", "agent_reasoning") => {
-            if let Some(block) = payload["text"].as_str().or_else(|| payload["message"].as_str()).and_then(make_thinking) {
-                blocks.push(block);
-            }
-        }
-        ("event_msg", "task_complete") if !payload["error"].is_null() => {
-            role = "system";
-            let msg = payload["error"]
-                .as_str()
-                .or_else(|| payload["error"]["message"].as_str())
-                .unwrap_or("Task failed");
-            blocks.push(TranscriptBlock::Error { message: redact_secrets(msg) });
-            turn_end = Some(TurnEnd::Abort);
-        }
-        ("event_msg", "task_complete") => {
-            return LineOutcome { message: None, turn_end: Some(TurnEnd::Done) };
-        }
-        ("event_msg", "turn_aborted") => {
-            return LineOutcome { message: None, turn_end: Some(TurnEnd::Abort) };
-        }
-        ("response_item", "function_call" | "custom_tool_call") => {
-            let name = payload["name"].as_str().unwrap_or("tool").to_string();
-            let args = if !payload["arguments"].is_null() { &payload["arguments"] } else { &payload["input"] };
-            let call_id = non_empty_str(&payload["call_id"]).or_else(|| non_empty_str(&payload["id"]));
-            calls.opened(call_id.clone());
-            let edit = tool_detail::patch_edit(&name, args);
-            blocks.push(TranscriptBlock::ToolUse { call_id, name, input: format_tool_input(args), edit });
-        }
-        ("response_item", "function_call_output" | "custom_tool_call_output") => {
-            role = "tool";
-            let (output, truncated) = format_tool_result(&payload["output"]);
-            let call_id = non_empty_str(&payload["call_id"]);
-            let detail = calls.closed(call_id.as_deref());
-            blocks.push(TranscriptBlock::ToolResult {
-                call_id,
-                name: non_empty_str(&payload["name"]),
-                output,
-                is_error: payload["is_error"].as_bool().unwrap_or(false),
-                truncated,
-                detail,
-            });
-        }
-        ("response_item", "reasoning") => {
-            if let Some(summary) = payload["summary"].as_array() {
-                let joined = summary.iter().filter_map(|item| item["text"].as_str()).collect::<Vec<_>>().join("\n");
-                if let Some(block) = make_thinking(&joined) {
-                    blocks.push(block);
-                }
-            }
-        }
-        _ => return LineOutcome::default(),
-    }
-    if blocks.is_empty() {
-        return LineOutcome { message: None, turn_end };
-    }
-    *seq += 1;
-    let message = TranscriptMessage {
-        id: non_empty_str(&payload["id"]).unwrap_or_else(|| format!("codex-{}", *seq)),
-        seq: *seq,
-        role: role.to_string(),
-        blocks,
-        model: (role == "assistant").then(|| current_model.clone()).flatten(),
-        effort: (role == "assistant").then(|| current_effort.clone()).flatten(),
-        timestamp: ts,
-    };
-    LineOutcome { message: Some(message), turn_end }
 }
 
 pub(super) fn parse_dsh_checkpoint(text: &str) -> Vec<TranscriptMessage> {

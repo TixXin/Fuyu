@@ -600,3 +600,153 @@ fn measure_incremental_latency_for_four_providers() {
         measure_incremental(name, 1400, 950);
     }
 }
+
+#[test]
+fn incremental_tail_streams_new_codex_0173_and_antigravity_generic_formats() {
+    let _guard = watch::test_lock();
+
+    watch::reset_for_test();
+    let codex_root = temp_dir("codex-0173");
+    let codex_home = codex_root.join("home");
+    let codex_agent = codex_root.join("agent");
+    fs::create_dir_all(&codex_agent).unwrap();
+    let codex_dir = codex_home.join(".codex").join("sessions").join("2026").join("12").join("15");
+    fs::create_dir_all(&codex_dir).unwrap();
+    let codex_file = codex_dir.join("rollout-2026-12-15T10-00-00-codex-173-live.jsonl");
+    fs::write(
+        &codex_file,
+        [
+            r#"{"type":"session_meta","timestamp":"2026-12-15T10:00:00Z","payload":{"id":"codex-173-live","cli_version":"0.173.0"}}"#,
+            r##"{"type":"response_item","timestamp":"2026-12-15T10:00:00Z","payload":{"type":"message","id":"m_ctx","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /work\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>"},{"type":"input_text","text":"<environment_context>\n<cwd>/work</cwd>\n</environment_context>"}]}}"##,
+            r#"{"type":"turn_context","timestamp":"2026-12-15T10:00:00Z","payload":{"model":"gpt-5.4-codex","effort":"high"}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-15T10:00:01Z","payload":{"type":"message","id":"m_u1","role":"user","content":[{"type":"input_text","text":"Check gamma"}]}}"#,
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    watch::set_subscriptions(
+        71,
+        vec![TranscriptWatchEntry {
+            provider: "codex".to_string(),
+            session_id: "codex-173-live".to_string(),
+            cursor: Some("1".to_string()),
+        }],
+    )
+    .unwrap();
+    let init = watch::poll_once_events(&codex_home, &codex_agent);
+    assert!(init.appended.is_empty());
+
+    let append_to = |path: &PathBuf, line: &str| {
+        let mut handle = OpenOptions::new().append(true).open(path).unwrap();
+        writeln!(handle, "{line}").unwrap();
+        handle.flush().unwrap();
+    };
+    let codex_steps = [
+        r#"{"type":"event_msg","timestamp":"2026-12-15T10:00:01Z","payload":{"type":"user_message","message":"Check gamma"}}"#,
+        r#"{"type":"response_item","timestamp":"2026-12-15T10:00:02Z","payload":{"type":"reasoning","id":"r_1","summary":[{"type":"summary_text","text":"Inspecting gamma"}]}}"#,
+        r#"{"type":"response_item","timestamp":"2026-12-15T10:00:03Z","payload":{"type":"message","id":"m_a1","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Checking gamma files."}]}}"#,
+        r#"{"type":"event_msg","timestamp":"2026-12-15T10:00:03Z","payload":{"type":"agent_message","message":"Checking gamma files."}}"#,
+        r#"{"type":"response_item","timestamp":"2026-12-15T10:00:04Z","payload":{"type":"custom_tool_call","name":"exec","call_id":"c_live","input":"ls"}}"#,
+        r#"{"type":"event_msg","timestamp":"2026-12-15T10:00:04Z","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"cmd_live","exit_code":0,"duration":{"secs":0,"nanos":350000000}}}}"#,
+        r#"{"type":"response_item","timestamp":"2026-12-15T10:00:05Z","payload":{"type":"custom_tool_call_output","call_id":"c_live","output":[{"type":"input_text","text":"gamma.rs"}]}}"#,
+        r#"{"type":"response_item","timestamp":"2026-12-15T10:00:06Z","payload":{"type":"message","id":"m_a2","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Gamma ready with OPENAI_API_KEY=sk-proj-1234567890abcdef1234567890"}]}}"#,
+        r#"{"type":"event_msg","timestamp":"2026-12-15T10:00:07Z","payload":{"type":"task_complete"}}"#,
+    ];
+    let mut codex_streams = Vec::new();
+    let mut codex_msgs = Vec::new();
+    for line in codex_steps {
+        append_to(&codex_file, line);
+        let batch = watch::poll_once_events(&codex_home, &codex_agent);
+        codex_streams.extend(batch.streams);
+        for ev in batch.appended {
+            codex_msgs.extend(ev.messages);
+        }
+    }
+    assert_eq!(codex_msgs.len(), 5);
+    assert_eq!(codex_msgs.iter().map(|m| m.seq).collect::<Vec<_>>(), vec![2, 3, 4, 5, 6]);
+    assert!(codex_streams.iter().any(|s| s.phase == "delta" && s.thinking.as_deref() == Some("Inspecting gamma")));
+    assert!(codex_streams.iter().any(|s| s.phase == "delta" && s.text.as_deref() == Some("Checking gamma files.")));
+    assert!(codex_streams.iter().any(|s| s.phase == "delta" && s.text.as_deref().is_some_and(|t| t.contains("Gamma ready") && !t.contains("sk-proj-123456"))));
+    assert!(codex_streams.iter().any(|s| s.phase == "done"));
+    assert!(matches!(
+        &codex_msgs[3].blocks[0],
+        TranscriptBlock::ToolResult { output, detail, .. } if output == "gamma.rs" && detail.exit_code == Some(0) && detail.duration_ms == Some(350)
+    ));
+    watch::on_connection_gone(71);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+    let _ = fs::remove_dir_all(&codex_root);
+
+    watch::reset_for_test();
+    let ag_root = temp_dir("ag-generic");
+    let ag_home = ag_root.join("home");
+    let ag_agent = ag_root.join("agent");
+    fs::create_dir_all(&ag_agent).unwrap();
+    let ag_dir = ag_home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("brain")
+        .join("ag-generic-1")
+        .join(".system_generated")
+        .join("logs");
+    fs::create_dir_all(&ag_dir).unwrap();
+    let ag_file = ag_dir.join("transcript.jsonl");
+    fs::write(
+        &ag_file,
+        [
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","source":"USER_EXPLICIT","created_at":"2026-12-15T10:00:00Z","content":"<USER_REQUEST>\nCheck delta\n</USER_REQUEST>"}"#,
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","source":"MODEL","created_at":"2026-12-15T10:00:01Z","model":"gemini-4-neon-high","thinking":"Running check","tool_calls":[{"name":"run_command","args":{"CommandLine":"echo ok"}}]}"#,
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    watch::set_subscriptions(
+        72,
+        vec![TranscriptWatchEntry {
+            provider: "antigravity".to_string(),
+            session_id: "ag-generic-1".to_string(),
+            cursor: Some("2".to_string()),
+        }],
+    )
+    .unwrap();
+    let init_ag = watch::poll_once_events(&ag_home, &ag_agent);
+    assert!(init_ag.appended.is_empty());
+
+    let ag_steps = [
+        r#"{"step_index":2,"type":"GENERIC","status":"DONE","source":"MODEL","created_at":"2026-12-15T10:00:02Z","exit_code":0,"content":"ok"}"#,
+        r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","source":"MODEL","created_at":"2026-12-15T10:00:03Z","model":"gemini-4-neon-high","thinking":"Reading beta","tool_calls":[{"name":"read_file","args":{"Path":"beta.rs"}}]}"#,
+        r#"{"step_index":4,"type":"GENERIC","status":"ERROR","source":"MODEL","created_at":"2026-12-15T10:00:04Z","exit_code":2,"error":"not found","content":"missing beta.rs"}"#,
+        r#"{"step_index":5,"type":"PLANNER_RESPONSE","status":"DONE","source":"MODEL","created_at":"2026-12-15T10:00:05Z","model":"gemini-4-neon-high","content":"Delta checked with OPENAI_API_KEY=sk-proj-1234567890abcdef1234567890"}"#,
+    ];
+    let mut ag_streams = Vec::new();
+    let mut ag_msgs = Vec::new();
+    for line in ag_steps {
+        append_to(&ag_file, line);
+        let batch = watch::poll_once_events(&ag_home, &ag_agent);
+        ag_streams.extend(batch.streams);
+        for ev in batch.appended {
+            ag_msgs.extend(ev.messages);
+        }
+    }
+    assert_eq!(ag_msgs.len(), 4);
+    assert_eq!(ag_msgs.iter().map(|m| m.seq).collect::<Vec<_>>(), vec![3, 4, 5, 6]);
+    assert_eq!(ag_msgs[0].timestamp, Some(1_797_328_802_000));
+    assert!(matches!(
+        &ag_msgs[0].blocks[0],
+        TranscriptBlock::ToolResult { call_id: Some(id), name: Some(name), output, is_error: false, detail, .. }
+            if id == "ag-call-1-0" && name == "run_command" && output == "ok" && detail.exit_code == Some(0)
+    ));
+    assert!(matches!(
+        &ag_msgs[2].blocks[0],
+        TranscriptBlock::ToolResult { call_id: Some(id), name: Some(name), output, is_error: true, detail, .. }
+            if id == "ag-call-3-0" && name == "read_file" && output == "missing beta.rs" && detail.exit_code == Some(2)
+    ));
+    assert_eq!(ag_msgs[3].timestamp, Some(1_797_328_805_000));
+    assert!(ag_streams.iter().any(|s| s.phase == "delta" && s.thinking.as_deref() == Some("Reading beta")));
+    assert!(ag_streams.iter().any(|s| s.phase == "delta" && s.text.as_deref().is_some_and(|t| t.contains("Delta checked") && !t.contains("sk-proj-123456"))));
+    assert!(ag_streams.iter().any(|s| s.phase == "done"));
+    watch::on_connection_gone(72);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+    let _ = fs::remove_dir_all(&ag_root);
+}
