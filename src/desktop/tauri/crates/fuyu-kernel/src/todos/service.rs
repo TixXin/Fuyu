@@ -562,8 +562,11 @@ impl TodoService {
         }
     }
 
-    pub(crate) fn claim_worker_start(&self) -> Option<u64> {
+    pub(crate) fn claim_worker_start(&self, plugin_id: &str) -> Option<u64> {
         let mut worker = lock(&self.worker);
+        if !self.env.hooks.is_feature_enabled(plugin_id) {
+            return None;
+        }
         worker.desired = true;
         worker.rung = true;
         if worker.running {
@@ -602,9 +605,9 @@ impl TodoService {
         worker.desired
     }
 
-    pub(crate) fn finish_worker_if_stopped(&self, generation: u64, still_enabled: bool) -> bool {
+    pub(crate) fn finish_worker_if_stopped(&self, generation: u64, plugin_id: &str) -> bool {
         let mut worker = lock(&self.worker);
-        if worker.desired && still_enabled {
+        if worker.desired && self.env.hooks.is_feature_enabled(plugin_id) {
             return false;
         }
         if worker.generation == generation {
