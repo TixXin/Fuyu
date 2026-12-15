@@ -1,5 +1,6 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
@@ -137,6 +138,16 @@ try {
   await click(".settings-status-card input[role='switch']");
   await wait(40);
   check(pluginOn("local-api") === true && document.querySelectorAll(".editor-panel .settings-group__title").length > 0 && Boolean(document.querySelector(".settings-status-card--ok input[role='switch']")), "Turning local-api back on brings its options back");
+
+  await openPage("generalSync");
+  check(!offPage("generalSync") && Boolean(document.querySelector(".editor-panel .settings-group__card")), "The sync page starts enabled with its settings");
+  await act(async () => { await invoke("set_builtin_plugin_enabled", { id: "sync", enabled: false }); });
+  await wait(40);
+  check(pluginOn("sync") === false && Boolean(offPage("generalSync")) && !document.querySelector(".editor-panel .settings-group__card"), "Turning sync off shows the unified FeatureOffPage on generalSync");
+  await click(".feature-off__enable");
+  await wait(40);
+  check(pluginOn("sync") === true && !offPage("generalSync") && Boolean(document.querySelector(".editor-panel .settings-group__card")), "Enabling sync from the off page restores the sync settings");
+
   await openPage("agents");
   const tabButtons = [...document.querySelectorAll<HTMLButtonElement>(".settings-tabs__tab[role='tab']")];
   check(tabButtons.length >= 2 && tabButtons[0].getAttribute("aria-selected") === "true", "Settings tabs expose role=tab and aria-selected");

@@ -13,7 +13,6 @@ import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { PluginHostConnector } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
 import "../../../src/desktop/ui/features/desktop-widgets/plugin/settings";
-
 const { PluginMarketPage } = await import("../../../src/desktop/ui/windows/settings/PluginMarketPage");
 const { PluginMarketView } = await import("../../../src/desktop/ui/windows/settings/PluginMarketView");
 const { PluginMarketHeaderActions } = await import("../../../src/desktop/ui/windows/settings/PluginMarketHeaderActions");
