@@ -22,15 +22,10 @@ fn deliver(_dirs: &ControlDirs, _provider: &str, _session_id: &str, _text: &str)
 
 #[cfg(target_os = "macos")]
 fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> ControlSendResult {
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    static SENDING: AtomicBool = AtomicBool::new(false);
-    if SENDING.swap(true, Ordering::SeqCst) {
+    let Some(_guard) = super::control::try_lock_desktop_send() else {
         return claude_desktop::rejected("SESSION_BUSY");
-    }
-    let result = macos::deliver(dirs, provider, session_id, text);
-    SENDING.store(false, Ordering::SeqCst);
-    match result {
+    };
+    match macos::deliver(dirs, provider, session_id, text) {
         Ok(()) => ControlSendResult::accepted_l2(claude_desktop::MODE),
         Err(code) => claude_desktop::rejected(code),
     }

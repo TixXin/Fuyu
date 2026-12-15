@@ -1,8 +1,10 @@
 use std::path::Path;
 
 use super::super::claude_desktop_focus::{self, DesktopTarget};
-use super::super::transcript::{self, TranscriptBlock, TranscriptMessage};
-use super::{l1, ControlDirs, ControlSendResult};
+use super::{collapse, fingerprint, l1, latest_cursor_in, ControlDirs, ControlSendResult};
+#[cfg(test)]
+use super::super::transcript::{TranscriptBlock, TranscriptMessage};
+pub use super::turn_started;
 
 pub const BUNDLE_ID: &str = "com.anthropic.claudefordesktop";
 pub const DESKTOP_APP: &str = "claude";
@@ -11,8 +13,6 @@ const PROVIDER: &str = "claudeCode";
 const TITLE_SUFFIX: &str = " - Claude Code";
 const COMPOSER_ROLE: &str = "AXTextArea";
 const COMPOSER_CLASS: &str = "ProseMirror";
-const MATCH_CHARS: usize = 120;
-const TAIL_AFTER: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopPlan {
@@ -93,11 +93,7 @@ pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Result<D
             return Err("SESSION_BUSY");
         }
     }
-    let cursor = transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, cli_session_id, Some(1), None)
-        .ok()
-        .filter(|tail| tail.mode == "full")
-        .and_then(|tail| tail.next_cursor)
-        .ok_or("NO_TRANSCRIPT")?;
+    let cursor = latest_cursor_in(dirs, provider, cli_session_id).ok_or("NO_TRANSCRIPT")?;
     Ok(DesktopPlan { target, cursor })
 }
 
@@ -127,37 +123,7 @@ pub fn title_matches(shown: Option<&str>, expected: Option<&str>) -> bool {
 }
 
 pub fn turn_started_in(dirs: &ControlDirs, plan: &DesktopPlan, text: &str) -> bool {
-    transcript::tail_in(dirs.home, dirs.app, dirs.agent, PROVIDER, &plan.target.cli_session_id, Some(TAIL_AFTER), Some(&plan.cursor))
-        .is_ok_and(|tail| turn_started(&tail.messages, text))
-}
-
-pub fn turn_started(messages: &[TranscriptMessage], text: &str) -> bool {
-    let wanted = fingerprint(text);
-    !wanted.is_empty()
-        && messages
-            .iter()
-            .filter(|message| message.role == "user")
-            .any(|message| collapse(&message_text(message)).contains(&wanted))
-}
-
-fn message_text(message: &TranscriptMessage) -> String {
-    message
-        .blocks
-        .iter()
-        .filter_map(|block| match block {
-            TranscriptBlock::Text { text } => Some(text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn fingerprint(text: &str) -> String {
-    collapse(text).chars().take(MATCH_CHARS).collect::<String>().trim_end().to_string()
+    super::turn_started_in(dirs, PROVIDER, &plan.target.cli_session_id, &plan.cursor, text)
 }
 
 #[cfg(test)]

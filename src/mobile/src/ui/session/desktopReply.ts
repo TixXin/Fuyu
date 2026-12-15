@@ -16,6 +16,7 @@ const REPLY_ERRORS: Record<string, TextKey> = {
   FOREGROUND_NOT_ALLOWED: "sessionNeedsDesktopControl",
   DESKTOP_CONTROL_NOT_GRANTED: "replyErrNotGranted",
   UNSUPPORTED: "replyErrUnsupported",
+  BAD_TEXT: "replyErrBadText",
 };
 
 export function replyErrorKey(code: string | undefined): TextKey | null {

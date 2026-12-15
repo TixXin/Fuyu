@@ -8,7 +8,7 @@ use std::{
 };
 
 use super::{
-    claude_desktop, interrupt,
+    interrupt, terminal_session,
     vscode_bridge::{self, VscodeBridgeTarget},
     ControlProbe, ControlSendResult,
 };
@@ -463,7 +463,7 @@ pub fn probe_in(
             can_interrupt: interrupt::can_interrupt(provider, session_id, None, ctx.running),
             needs_unlock: gui,
             channel: None,
-            desktop_app: claude_desktop::desktop_app_in(home_dir, provider, session_id, ctx.remote),
+            desktop_app: terminal_session::desktop_app_from_ctx(home_dir, provider, session_id, &ctx),
             cwd: ctx.cwd,
             title: ctx.title,
             host_app: ctx.host_app,

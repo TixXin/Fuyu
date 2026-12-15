@@ -12,6 +12,7 @@ pub(crate) mod per_agent_hooks;
 pub(crate) mod quota;
 pub(crate) mod reply_marker;
 pub(crate) mod sound_packs;
+mod terminal_send;
 mod transcript;
 
 use std::{
