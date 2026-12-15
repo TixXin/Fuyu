@@ -27,8 +27,8 @@ export function HomeSearch({ query, settings, onQueryChange, onChange, onOpenPag
   const s = useTranslation().settings;
   const text = s.overview.search;
   const results = useRef<HTMLDivElement>(null);
-  const { available } = useChangedSettingsValue();
-  const { searching, matches, hits, used, loose, preload } = useSettingsSearch(query);
+  const { available, hidden } = useChangedSettingsValue();
+  const { searching, matches, hits, used, loose, preload } = useSettingsSearch(query, { hidden });
   const pages = searching ? matches.filter((page) => page !== "overview" && available(page)) : [];
   const rows = hits.filter((hit) => available(hit.page));
   const plugins = useMarketSuggestions(query, loose ? 0 : pages.length + rows.length);

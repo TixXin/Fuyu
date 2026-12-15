@@ -107,8 +107,8 @@ last_reviewed: 2026-12-08
 - 剩余内置目录纳管与 `island-bridge` 并入主体（E125.2，2026-12-15 起）：
   - `src/desktop/ui/features/builtins.json` 新增 5 个内置插件（总数由 29 增至 34），全部默认开启，老用户升级后行为不变，不引入新的 `fuyu-settings` 旧开关字段：
     - `desktop-widgets`（`background: ["windows"]`）：桌面组件画布与外观/桌面形态设置项。关闭时停下 `desktop-widgets-watch` 线程、销毁桌面画布与关联插件浮窗，并门控 `companion_windows` 协调、`set_desktop_widgets_enabled`、`open_desktop_widget_island_page`；重新开启时经 `companion_windows::refresh` 恢复画布。
-    - `daily-widgets`（`background: []`）：日常面板组件（含番茄钟）与岛上 runner/提示。番茄钟仍复用 `timer` 的后台线程，关掉 `timer` 时进行中的番茄钟仍能结算（E125.3）；关掉 `daily-widgets` 卸载前端小组件并取消 `pomodoro-finished` 监听。
+    - `daily-widgets`（`background: []`）：日常面板组件（含番茄钟）与岛上 runner/提示。番茄钟仍复用 `timer` 的后台线程，关掉 `timer` 时进行中的番茄钟仍能结算（E125.3）；`connectPomodoro` 按引用计数持有 `pomodoro-finished` 监听，卸载小组件不影响 runner 的提醒，关掉 `daily-widgets` 卸载全部引用后自动取消监听。
     - `system-widgets`（`background: []`）：系统状态、电池、网速、快捷启动面板组件与收起条时间/电量小块；无 Rust 后台线程，关闭后停止 `BatteryPresenceRunner` 与布局可用性探测。
-    - `peripheral-battery`（`background: ["watcher"]`）：外设电量面板组件、收起条小块与系统提示设置行。与 `device-events` 共享 `crates/fuyu-kernel/src/device_events/` 的 `WatcherController` 线程，按 `alerts_on` / `batteries_on` 独立门控：单独关闭 `peripheral-battery` 清空缓存并停发 `peripheral-batteries`（`get_peripheral_batteries` 返回空），不影响 `device-events` 提示；两者均关时轮询线程退出。
-    - `sync`（`guarded: true`，`background: ["worker"]`）：跨设备同步设置页（`generalSync`）与 Rust 同步后台线程。`fuyu-sync` 与局域网服务由插件开关与后端配置共同门控（未配后端时开着也不起线程，关掉插件立即停线程与局域网服务）；关闭后设置 › 通用 › 同步显示统一的 `FeatureOffPage`。
-  - `island-bridge` 并入 L0 主体 `src/desktop/ui/features/plugin-kernel/island-bridge/`，不进 `builtins.json`、不出现在插件页、不可关闭；老用户 `plugins.yml` 中若存在历史 `island-bridge` 禁用记录将被自动忽略并始终生效。
+    - `peripheral-battery`（`background: ["watcher"]`）：外设电量面板组件、收起条小块与系统提示设置行。与 `device-events` 共享 `crates/fuyu-kernel/src/device_events/` 的 `WatcherController` 线程，按 `alerts_on` / `batteries_on` 独立门控：单独关闭 `peripheral-battery` 清空缓存并停发 `peripheral-batteries`（`get_peripheral_batteries` 返回空），不影响 `device-events` 提示；仅开启 `peripheral-battery`（关闭 `device-events`）时不启动快速输出/外设提示轮询，无界面查询电量时休眠、有界面查询时按 `intervals.battery`（60–300 秒）慢速轮询；两者均关时轮询线程退出。
+    - `sync`（`background: ["worker"]`）：跨设备同步设置页（`generalSync`）与 Rust 同步后台线程。`fuyu-sync` 与局域网服务由插件开关与后端配置共同门控（未配后端时开着也不起线程，关掉插件序列停下线程与局域网服务并阻止进行中的一轮再启局域网服务）；关闭后 `generalSync` 纳入设置隐藏页（设置行不进搜索结果与新功能标记），直接进入时显示统一的 `FeatureOffPage`。
+  - `island-bridge` 并入 L0 主体 `src/desktop/ui/features/plugin-kernel/island-bridge/`，不进 `builtins.json`、不出现在插件页、不可关闭。

@@ -3,7 +3,7 @@ import { Blocks, Bot, Check, ChevronRight, Plus, LayoutGrid, Search, Settings2, 
 import { useTranslation } from "../../i18n";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
-import { entryOf, entryPages, isCategoryAvailable, isEntry, settingsGroups, sidebarItemOf, subPagesOf, type SettingsCategory, type SettingsGroup, type TabbedCategory } from "./categories";
+import { entryOf, entryPages, featureOf, isCategoryAvailable, isEntry, settingsGroups, sidebarItemOf, subPagesOf, type SettingsCategory, type SettingsGroup, type TabbedCategory } from "./categories";
 import type { SearchablePlugin } from "./marketSearch";
 import { requestMarketView } from "./pluginPageHandoff";
 import { SettingsMarketHits } from "./SettingsMarketHits";
@@ -47,7 +47,7 @@ export function SettingsSidebar({
   const groups = settingsGroups(hidden && slotItems.length > 0 ? undefined : slotItems);
   const text = t.settings.categories;
   const [query, setQuery] = useState("");
-  const { searching, matches, hits, used, loose, preload } = useSettingsSearch(query, { rows: Boolean(onRowOpen), groups, since: whatsNew?.searchSince, sincePages: whatsNew?.searchPages });
+  const { searching, matches, hits, used, loose, preload } = useSettingsSearch(query, { rows: Boolean(onRowOpen), groups, since: whatsNew?.searchSince, sincePages: whatsNew?.searchPages, hidden: hiddenSet });
   const [folded, setFolded] = useState<ReadonlySet<SettingsGroup>>(() => new Set());
   const [touched, setTouched] = useState(false);
   const toggle = (group: SettingsGroup) => {
@@ -77,7 +77,7 @@ export function SettingsSidebar({
   const found = (page: SettingsCategory) => matches.includes(page) || hits.some((hit) => hit.page === page);
   const shown = (item: SettingsCategory) =>
     searching ? [...pagesOf(item), ...subsOf(item)].some(found) : pagesOf(item).some((page) => page === category || !hiddenSet.has(page));
-  const anyHidden = !searching && [...hiddenSet].some((page) => page !== category && available(page));
+  const anyHidden = !searching && [...hiddenSet].some((page) => page !== category && featureOf(page) !== undefined && available(page));
   const current = sidebarItemOf(category);
   const openHit = (hit: SettingsRowHit) => onRowOpen?.(hit.page, hit.text.title);
   const openItem = (item: SettingsCategory) => {

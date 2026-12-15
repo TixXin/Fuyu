@@ -110,9 +110,14 @@ export function pluginOf(category: SettingsCategory): string | undefined {
   return find(category)?.plugin;
 }
 
-export function pagesOfFeaturesOff(on: Readonly<Record<SettingsFeature, boolean>>, items = registered()): ReadonlySet<SettingsCategory> {
+export function pagesOfFeaturesOff(
+  on: Readonly<Record<SettingsFeature, boolean>>,
+  items = registered(),
+  isPluginEnabled?: (id: string) => boolean,
+): ReadonlySet<SettingsCategory> {
   const off = (feature: string | undefined) => feature !== undefined && feature in on && !on[feature as SettingsFeature];
-  return new Set(items.filter((item) => off(item.feature)).map(idOf));
+  const pluginOff = (plugin: string | undefined) => plugin !== undefined && isPluginEnabled !== undefined && !isPluginEnabled(plugin);
+  return new Set(items.filter((item) => off(item.feature) || pluginOff(item.plugin)).map(idOf));
 }
 
 export function isCategoryAvailable(category: SettingsCategory, unsupported: ReadonlySet<PlatformFeature>, mac = false): boolean {

@@ -351,3 +351,13 @@ test("Every dependent row and the row it waits for exist in the search index, in
     }
   }
 });
+
+test("turning off a plugin-backed settings page puts it in hiddenPages and filters its rows out of search", () => {
+  const allOn = Object.fromEntries(Object.keys(FEATURE_PAGES).map((feature) => [feature, true]));
+  const hidden = pagesOfFeaturesOff(allOn, undefined, (id) => id !== "sync");
+  assert.ok(hidden.has("generalSync"));
+  const entries = JSON.parse(readFileSync("src/desktop/ui/windows/settings/searchIndex.json", "utf8")).entries;
+  assert.ok(entries.some((entry) => entry.page === "generalSync"));
+  const visible = visibleSearchEntries(entries, { mac: false, topInset: false, hidden });
+  assert.ok(!visible.some((entry) => entry.page === "generalSync"));
+});
