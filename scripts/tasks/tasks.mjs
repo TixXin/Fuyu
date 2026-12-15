@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { boardLines, blockers, index, jsonRows, nextLines, relationLines } from "./taskBoard.mjs";
 import {
-  CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatTask, isPlaceholderTask,
+  CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatAddBody, formatTask, isPlaceholderTask,
   isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
 import { thisMachine } from "../mq/machine-name.mjs";
@@ -160,7 +160,7 @@ async function add(root, options) {
     skipLocalId: reusingPlaceholder ? id : undefined,
   });
   const baseFields = { title: options.title, status, scope: [], depends, parent: options.parent, needs: options.needs, issue: options.issue };
-  const body = options.body ? `## 说明\n\n${options.body}` : "";
+  const body = formatAddBody(options.body);
   if (id.length === 1) {
     const reserved = reserveNextId(root, id, used, {
       content: (picked) => formatTask({ fields: { id: picked, ...baseFields }, body }),
