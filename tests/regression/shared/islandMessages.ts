@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { BannerShellStyle } from "../../../src/desktop/ui/lib/theme/bannerMotion";
 import type { MessageBanner } from "../../../src/desktop/ui/features/messages/banner/MessageBanner";
 import type { ImSourcesController } from "../../../src/desktop/ui/features/messages/im-sources/useImSources";
 import type { useIslandMessagePanel } from "../../../src/desktop/ui/features/messages/island/useIslandMessagePanel";
@@ -20,6 +21,7 @@ export type FixtureMessages = {
   open?: (source: MessageSource) => void;
   panel?: ReturnType<typeof useIslandMessagePanel> | null;
   banner?: ComponentProps<typeof MessageBanner> | null;
+  bannerShellStyle?: BannerShellStyle | null;
 };
 
 export const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: null, dismiss: () => {}, runAction: () => {}, post: () => {} };
@@ -41,5 +43,10 @@ export function useFixtureMessages(messages: FixtureMessages | null) {
     banner: messages.banner ?? null,
   };
   const grow = useSummaryGrow();
-  useMessagesIsland(state, { ...FLAGS, grow, pages: messages ? { qq: messages.qq.snapshot.enabled, wechat: messages.wechat.snapshot.enabled } : NO_PAGES });
+  useMessagesIsland(state, {
+    ...FLAGS,
+    grow,
+    bannerShellStyle: messages?.bannerShellStyle ?? null,
+    pages: messages ? { qq: messages.qq.snapshot.enabled, wechat: messages.wechat.snapshot.enabled } : NO_PAGES,
+  });
 }

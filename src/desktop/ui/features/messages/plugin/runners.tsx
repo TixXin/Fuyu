@@ -40,7 +40,18 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
   const { qqNotifications, wechatReminders, qqMail, pluginNotifications, imSources, hasMessagePreview } = notices;
   const { messageSource, setMessageSource, openMessages } = useMessageView(qqMail.closeReader, openIslandPage);
   useMessageSample(pluginNotifications.post);
-  const banner = useIslandBanner({ messageNotice: settings.messageNotice, notices, mode, isTucked, quiet, onOpenMessages: openMessages, host });
+  const banner = useIslandBanner({
+    messageNotice: settings.messageNotice,
+    islandMotion: settings.islandMotion,
+    islandBounce: settings.islandBounce,
+    islandMotionSpeed: settings.islandMotionSpeed,
+    notices,
+    mode,
+    isTucked,
+    quiet,
+    onOpenMessages: openMessages,
+    host,
+  });
   const panel = useIslandMessagePanel({
     enabled: settings.messageNotice !== "line" && !quiet,
     mediaOnly: settings.messageNotice === "banner",
@@ -68,11 +79,25 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
   const anyImEnabled = IM_SOURCE_IDS.some((id) => enabledSources[id]);
   useSourceFallback(messageSource, enabledSources, setMessageSource);
   useBuiltinSourcesSync({ qqNotifications, wechatReminders, qqMail, imSources, enabledSources });
-  const { banner: shown, bannerRef, open, close, runAction } = banner;
+  const { banner: shown, phase, motion, instance, shellStyle, bannerRef, open, close, runAction, finishEnter, finishClose } = banner;
   const barPreview = useHeldPreview(banner.barPreview, mode === "collapsed" && !isTucked && !quiet, host);
   const grow = useSummaryGrow();
   const arrivalsHeading = useArrivalsHeading(panel.arrivals);
-  const bannerView = useMemo(() => shown && { banner: shown, bannerRef, onOpen: open, onClose: close, onAction: runAction }, [shown, bannerRef, open, close, runAction]);
+  const bannerView = useMemo(
+    () => shown && {
+      banner: shown,
+      phase: phase ?? "open",
+      motion,
+      instance,
+      bannerRef,
+      onOpen: open,
+      onClose: close,
+      onAction: runAction,
+      onEnterEnd: finishEnter,
+      onCloseEnd: finishClose,
+    },
+    [shown, phase, motion, instance, bannerRef, open, close, runAction, finishEnter, finishClose],
+  );
   useMessagesIsland({
     qq: qqNotifications,
     wechat: wechatReminders,
@@ -93,6 +118,7 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
     arrivalsHeading,
     maxPanelHeight: settings.maxPanelHeight,
     pages: { qq: qq || anyImEnabled, wechat },
+    bannerShellStyle: shellStyle,
   });
   return null;
 }

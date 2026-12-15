@@ -1,6 +1,12 @@
 .message-banner {
+  --banner-pull-x: 0px;
+  --banner-pull-y: -22px;
+  --banner-pull-sx: 0.76;
+  --banner-pull-sy: 0.42;
+  --banner-origin: 50% 0%;
+  --banner-bridge-base: translateX(-50%);
   position: absolute;
-  top: calc(38px * var(--island-scale, 1) + 8px + var(--island-anchor-offset-y, 0px));
+  top: calc(var(--collapsed-island-height, 38px) * var(--island-scale, 1) + 8px + var(--island-anchor-offset-y, 0px));
   left: clamp(max(160px, calc(var(--island-work-left, 0px) + 160px)), calc(50% + var(--island-anchor-offset-x, 0px)), min(calc(100vw - 160px), calc(var(--island-work-right, 100vw) - 160px)));
   z-index: 40;
   width: 320px;
@@ -12,12 +18,189 @@
   color: var(--text-1);
   font-family: var(--font-ui);
   transform: translateX(-50%);
-  animation: message-banner-in var(--motion-medium) var(--motion-ease-out) backwards;
 }
 
-@keyframes message-banner-in {
+.message-banner--closing {
+  pointer-events: none;
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="entering"],
+.message-banner[data-banner-motion="linked"][data-banner-phase="closing"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.message-banner__surface {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  display: none;
+  border: 1px solid var(--color-white-a08);
+  border-radius: inherit;
+  background: var(--island-background-color, #2f2f37);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+  transform-origin: var(--banner-origin);
+}
+
+.message-banner__bridge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  z-index: 0;
+  display: none;
+  width: 76px;
+  height: 14px;
+  background: var(--island-background-color, #2f2f37);
+  opacity: 0;
+  pointer-events: none;
+  transform: var(--banner-bridge-base);
+  -webkit-mask:
+    radial-gradient(circle 10px at 0 50%, transparent 9.5px, var(--color-black) 10px) left / 50% 100% no-repeat,
+    radial-gradient(circle 10px at 100% 50%, transparent 9.5px, var(--color-black) 10px) right / 50% 100% no-repeat;
+  mask:
+    radial-gradient(circle 10px at 0 50%, transparent 9.5px, var(--color-black) 10px) left / 50% 100% no-repeat,
+    radial-gradient(circle 10px at 100% 50%, transparent 9.5px, var(--color-black) 10px) right / 50% 100% no-repeat;
+}
+
+:root[data-island-edge="left"] .message-banner__bridge,
+:root[data-island-edge="right"] .message-banner__bridge {
+  -webkit-mask:
+    radial-gradient(circle 10px at 50% 0, transparent 9.5px, var(--color-black) 10px) top / 100% 50% no-repeat,
+    radial-gradient(circle 10px at 50% 100%, transparent 9.5px, var(--color-black) 10px) bottom / 100% 50% no-repeat;
+  mask:
+    radial-gradient(circle 10px at 50% 0, transparent 9.5px, var(--color-black) 10px) top / 100% 50% no-repeat,
+    radial-gradient(circle 10px at 50% 100%, transparent 9.5px, var(--color-black) 10px) bottom / 100% 50% no-repeat;
+}
+
+.message-banner__content {
+  position: relative;
+  z-index: 1;
+}
+
+.message-banner[data-banner-motion="fade"][data-banner-phase="entering"] {
+  animation: message-banner-fade-in var(--banner-fade-in-duration, var(--motion-base)) var(--motion-ease-out) backwards;
+}
+
+.message-banner[data-banner-motion="fade"][data-banner-phase="closing"] {
+  opacity: 0;
+  animation: message-banner-fade-out var(--banner-fade-out-duration, var(--motion-fast)) var(--motion-ease-out);
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="entering"] .message-banner__surface {
+  display: block;
+  animation: message-banner-surface-in var(--banner-surface-in-duration, var(--motion-medium)) var(--banner-surface-in-ease, var(--motion-ease-out)) var(--banner-surface-in-delay, 0ms) backwards;
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="closing"] .message-banner__surface {
+  display: block;
+  opacity: 0;
+  transform: translate(var(--banner-pull-x), var(--banner-pull-y)) scale(var(--banner-pull-sx), var(--banner-pull-sy));
+  animation: message-banner-surface-out var(--banner-surface-out-duration, var(--motion-medium)) var(--banner-surface-out-ease, var(--motion-ease));
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="entering"] .message-banner__bridge {
+  display: block;
+  animation: message-banner-bridge-in var(--banner-bridge-in-duration, var(--motion-base)) var(--motion-ease-out) var(--banner-bridge-in-delay, 0ms) backwards;
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="closing"] .message-banner__bridge {
+  display: block;
+  animation: message-banner-bridge-out var(--banner-bridge-out-duration, var(--motion-base)) var(--motion-ease) var(--banner-bridge-out-delay, 0ms);
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="entering"] .message-banner__content {
+  animation: message-banner-fade-in var(--banner-content-in-duration, var(--motion-base)) var(--motion-ease-out) var(--banner-content-in-delay, var(--motion-fast)) backwards;
+}
+
+.message-banner[data-banner-motion="linked"][data-banner-phase="closing"] .message-banner__content {
+  opacity: 0;
+  animation: message-banner-fade-out var(--banner-content-out-duration, var(--motion-fast)) var(--motion-ease);
+}
+
+@keyframes message-banner-fade-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes message-banner-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes message-banner-surface-in {
+  0% {
+    opacity: 0;
+    transform: translate(var(--banner-pull-x), var(--banner-pull-y)) scale(var(--banner-pull-sx), var(--banner-pull-sy));
+    border-radius: var(--island-shell-radius-collapsed, 22px);
+  }
+  24% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    border-radius: 16px;
+  }
+}
+
+@keyframes message-banner-surface-out {
+  0% {
+    opacity: 1;
+    transform: none;
+    border-radius: 16px;
+  }
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--banner-pull-x), var(--banner-pull-y)) scale(var(--banner-pull-sx), var(--banner-pull-sy));
+    border-radius: var(--island-shell-radius-collapsed, 22px);
+  }
+}
+
+@keyframes message-banner-bridge-in {
+  0% {
+    opacity: 0;
+    transform: var(--banner-bridge-base) scale(1.12, 0.2);
+  }
+  32% {
+    opacity: 0.96;
+    transform: var(--banner-bridge-base) scale(0.84, 1);
+  }
+  72% {
+    opacity: 0.42;
+    transform: var(--banner-bridge-base) scale(0.28, 0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: var(--banner-bridge-base) scale(0.1, 0.2);
+  }
+}
+
+@keyframes message-banner-bridge-out {
+  0% {
+    opacity: 0;
+    transform: var(--banner-bridge-base) scale(0.1, 0.2);
+  }
+  38% {
+    opacity: 0.48;
+    transform: var(--banner-bridge-base) scale(0.34, 0.9);
+  }
+  72% {
+    opacity: 0.96;
+    transform: var(--banner-bridge-base) scale(0.86, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: var(--banner-bridge-base) scale(1.12, 0.2);
   }
 }
 
@@ -150,7 +333,35 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .message-banner {
+  .message-banner[data-banner-motion="linked"][data-banner-phase="entering"],
+  .message-banner[data-banner-motion="linked"][data-banner-phase="closing"] {
+    border-color: var(--color-white-a08);
+    background: var(--island-background-color, #2f2f37);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  }
+
+  .message-banner[data-banner-motion="fade"][data-banner-phase="entering"] {
+    animation-duration: var(--motion-base);
+  }
+
+  .message-banner[data-banner-motion="fade"][data-banner-phase="closing"] {
+    animation-duration: var(--motion-fast);
+  }
+
+  .message-banner[data-banner-motion="linked"][data-banner-phase="entering"] .message-banner__surface,
+  .message-banner[data-banner-motion="linked"][data-banner-phase="closing"] .message-banner__surface,
+  .message-banner[data-banner-motion="linked"][data-banner-phase="entering"] .message-banner__bridge,
+  .message-banner[data-banner-motion="linked"][data-banner-phase="closing"] .message-banner__bridge {
+    display: none;
     animation: none;
+  }
+
+  .message-banner[data-banner-motion="linked"][data-banner-phase="entering"] .message-banner__content {
+    animation-duration: var(--motion-base);
+    animation-delay: 0ms;
+  }
+
+  .message-banner[data-banner-motion="linked"][data-banner-phase="closing"] .message-banner__content {
+    animation-duration: var(--motion-fast);
   }
 }

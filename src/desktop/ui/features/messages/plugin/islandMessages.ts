@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { useTranslation, type Translations } from "../../../i18n";
 import type { IslandNotice } from "../../../lib/island-notices/service";
+import type { BannerShellStyle } from "../../../lib/theme/bannerMotion";
 import { GLOW_PRIORITY, ISLAND_SIDE_ROW_HEIGHT, type IslandContribution } from "../../plugin-kernel/islandContributions";
 import { runIslandAction, useIslandAction, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
 import { imUnreadTotal, isImSource } from "../im-sources/imSourcesState";
@@ -20,6 +21,7 @@ export type MessagesIslandFlags = {
   arrivalsHeading?: { label: string; icon: "music" | "bell"; iconUrl?: string } | null;
   maxPanelHeight: number;
   pages: { qq: boolean; wechat: boolean };
+  bannerShellStyle?: BannerShellStyle | null;
 };
 
 export function messageArrivalsPanelHeight(listHeight: number, maxPanelHeight: number) {
@@ -68,6 +70,7 @@ export function messagesContributions(state: MessagesIsland, flags: MessagesIsla
   }
   if (flags.hold) list.push({ kind: "hold", reason: "messages" });
   if (flags.arrivalsHeight !== null) list.push({ kind: "popup", page: "qq", height: messageArrivalsPanelHeight(flags.arrivalsHeight, flags.maxPanelHeight), open: true, ...flags.arrivalsHeading });
+  if (flags.bannerShellStyle) list.push({ kind: "style", className: flags.bannerShellStyle.className, vars: flags.bannerShellStyle.vars });
   list.push({ kind: "page", page: "qq", enabled: flags.pages.qq }, { kind: "page", page: "wechat", enabled: flags.pages.wechat });
   return list;
 }
