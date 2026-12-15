@@ -5,6 +5,7 @@ import { useText } from "../../i18n/useText.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
+import { replyErrorKey } from "./desktopReply.ts";
 
 function statusKey(entry: OutboxEntry, online: boolean): TextKey {
   if (entry.state === "sending") return "outboxSending";
@@ -23,7 +24,9 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
       {entries.map((entry) => {
         const snippet = entry.params.text.trim().slice(0, 24);
         const action = entry.state === "held" ? { label: t("sessionSend"), run: () => void sendQueue.confirm(entry.id) } : entry.state === "failed" ? { label: t("outboxRetry"), run: () => void sendQueue.retry(entry.id) } : null;
-        const note = entry.state === "failed" && entry.problem && entry.problem !== "FAILED" ? `${t(statusKey(entry, online))} · ${entry.problem}` : t(statusKey(entry, online));
+        const known = entry.state === "failed" ? replyErrorKey(entry.problemCode) : null;
+        const problem = known ? t(known) : entry.problem;
+        const note = entry.state === "failed" && problem && problem !== "FAILED" ? `${t(statusKey(entry, online))} · ${problem}` : t(statusKey(entry, online));
         return (
           <View key={entry.id} style={[styles.row, { backgroundColor: palette.surface, borderColor: entry.state === "failed" ? palette.danger : palette.border }]}>
             <View style={styles.main}>

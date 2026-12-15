@@ -96,6 +96,12 @@ export class TranscriptFanout {
   }
 }
 
+export function capabilitiesForPhone<T>(caps: T, controlAllowed: boolean): T {
+  const value = caps as { bringsToFront?: unknown; canSendPrompt?: unknown } | null;
+  if (controlAllowed || value?.bringsToFront !== true || value.canSendPrompt !== true) return caps;
+  return { ...caps, canSendPrompt: false, needsDesktopControl: true };
+}
+
 export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}): Record<string, Handler> {
   const sendOnce = createSendOnce();
   const handlers: Record<string, Handler> = {
@@ -134,7 +140,7 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
     },
     "transcript.subscribe": (params: Params, { deviceId }) => fanout.subscribe(deviceId, sessionRef(params), text(params, "cursor", 512, true)),
     "transcript.unsubscribe": (params: Params, { deviceId }) => fanout.unsubscribe(deviceId, sessionRef(params)),
-    "control.capabilities": (params: Params) => services.control.capabilities(sessionRef(params)),
+    "control.capabilities": async (params: Params) => capabilitiesForPhone(await services.control.capabilities(sessionRef(params)), config().allowDesktopControl),
     "control.sendPrompt": (params: Params, { deviceId }) => {
       const ref = sessionRef(params);
       const prompt = text(params, "text", 32_768) as string;

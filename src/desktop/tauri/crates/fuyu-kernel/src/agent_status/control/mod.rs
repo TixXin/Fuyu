@@ -3,6 +3,9 @@ use serde::Serialize;
 use super::host::HostServiceError;
 use super::transcript;
 
+pub mod claude_desktop;
+#[cfg(target_os = "macos")]
+pub mod claude_desktop_ax;
 mod interrupt;
 mod l1;
 mod vscode_bridge;
@@ -47,6 +50,10 @@ pub struct ControlProbe {
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub host_app: Option<String>,
     pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub desktop_app: Option<String>,
+    pub screen_locked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -72,6 +79,16 @@ impl ControlSendResult {
             accepted: true,
             tier_used: Some("L1".to_string()),
             mode: Some(mode),
+            error_code: None,
+            message: None,
+        }
+    }
+
+    pub fn accepted_l2(mode: &str) -> Self {
+        Self {
+            accepted: true,
+            tier_used: Some("L2".to_string()),
+            mode: Some(mode.to_string()),
             error_code: None,
             message: None,
         }

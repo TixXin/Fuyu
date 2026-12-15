@@ -21,6 +21,8 @@ export interface AgentControlCapabilities {
   needsUnlock: boolean;
   channel?: string;
   adapterId?: string;
+  bringsToFront?: boolean;
+  needsDesktopControl?: boolean;
 }
 
 export type AgentPermissionMode = "default" | "acceptEdits" | "plan";

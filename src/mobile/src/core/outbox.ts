@@ -1,7 +1,8 @@
 export type OutboxState = "queued" | "sending" | "held" | "failed";
-export type OutboxEntry = { id: string; desktopId: string; provider: string; sessionId: string; params: Record<string, string>; createdAt: number; state: OutboxState; problem?: string };
+export type OutboxParams = { text: string } & Record<string, string | boolean>;
+export type OutboxEntry = { id: string; desktopId: string; provider: string; sessionId: string; params: OutboxParams; createdAt: number; state: OutboxState; problem?: string; problemCode?: string };
 export type SendAnswer = { accepted?: boolean; message?: string; errorCode?: string };
-export type OutboxSender = (params: Record<string, string>) => Promise<SendAnswer>;
+export type OutboxSender = (params: OutboxParams) => Promise<SendAnswer>;
 
 export type OutboxDeps = {
   sender: (desktopId: string) => OutboxSender | null;
@@ -70,7 +71,7 @@ export class Outbox {
     this.changed();
   }
 
-  async submit(ref: { desktopId: string; provider: string; sessionId: string }, params: Record<string, string>): Promise<OutboxEntry | null> {
+  async submit(ref: { desktopId: string; provider: string; sessionId: string }, params: OutboxParams): Promise<OutboxEntry | null> {
     const { desktopId } = ref;
     if (!desktopId) return null;
     const id = this.deps.newId();
@@ -121,7 +122,7 @@ export class Outbox {
   private requeue(id: string, from: OutboxState): Promise<void> {
     const entry = this.list.find((item) => item.id === id);
     if (!entry || entry.state !== from) return Promise.resolve();
-    this.patch(id, { state: "queued", problem: undefined });
+    this.patch(id, { state: "queued", problem: undefined, problemCode: undefined });
     return this.flush();
   }
 
@@ -151,7 +152,7 @@ export class Outbox {
       try {
         const answer = await send(next.params);
         if (answer?.accepted === true) this.remove(next.id);
-        else this.patch(next.id, { state: "failed", problem: answer?.message || answer?.errorCode || "FAILED" });
+        else this.patch(next.id, { state: "failed", problem: answer?.message || answer?.errorCode || "FAILED", ...(answer?.errorCode ? { problemCode: answer.errorCode } : {}) });
       } catch (error) {
         const code = codeOf(error);
         if (TRANSIENT.has(code)) {
@@ -168,6 +169,7 @@ export class Outbox {
       if (entry.id !== id) return entry;
       const next = { ...entry, ...change };
       if (next.problem === undefined) delete next.problem;
+      if (next.problemCode === undefined) delete next.problemCode;
       return next;
     });
     this.changed();

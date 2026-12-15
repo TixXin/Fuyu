@@ -1,5 +1,7 @@
 import { agentsControlV1 } from "@fuyu/plugin-services";
+import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktopAdapter.mjs";
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
+import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
 
 export { createControlAdapterRegistry };
@@ -127,6 +129,7 @@ function publicCapabilities(probe, matched) {
       ...interrupt,
       needsUnlock: matched.needsUnlock === true,
       adapterId: matched.adapter.id,
+      ...(matched.bringsToFront === true ? { bringsToFront: true } : {}),
     };
   }
   return {
@@ -150,6 +153,8 @@ export function provideControlService(ctx, explicitRegistry = null) {
     ctx.rust.call(method, params).catch((error) => {
       throw fromRust(error);
     });
+  const builtinAdapters = [createClaudeDesktopAdapter(callRust)];
+  const matchAdapter = async (sessionCtx) => (await matchBuiltinAdapter(builtinAdapters, sessionCtx)) ?? registry.matchAdapter(sessionCtx);
 
   const probeSession = async (provider, sessionId) => {
     const probe = await callRust("agents.control.probe", { provider, sessionId });
@@ -162,22 +167,25 @@ export function provideControlService(ctx, explicitRegistry = null) {
         title: probe.title ?? null,
         hostApp: probe.hostApp ?? null,
         running: probe.running === true,
+        desktopApp: probe.desktopApp ?? null,
+        screenLocked: probe.screenLocked === true,
       },
     };
   };
 
   provider = ctx.services.provide(agentsControlV1, {
-    capabilities: async (params) => {
+    capabilities: async (params, caller) => {
       const normalized = normalizeCapabilitiesParams(params);
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
       if (probe.controlTier === "L1" && probe.canSendPrompt) {
         return publicCapabilities(probe, null);
       }
-      const matched = await registry.matchAdapter(sessionCtx);
+      const matched = await matchAdapter(sessionCtx);
+      if (matched?.bringsToFront && !(await desktopControlAllowed(ctx, caller))) return publicCapabilities(probe, null);
       return publicCapabilities(probe, matched);
     },
 
-    sendPrompt: async (params) => {
+    sendPrompt: async (params, caller) => {
       const normalized = normalizeSendPromptParams(params);
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
       if (probe.controlTier === "L1" && probe.canSendPrompt) {
@@ -206,13 +214,21 @@ export function provideControlService(ctx, explicitRegistry = null) {
         }
       }
 
-      const matched = await registry.matchAdapter(sessionCtx);
+      const matched = await matchAdapter(sessionCtx);
       if (!matched) {
         return {
           accepted: false,
           tierUsed: null,
           errorCode: "NO_CONTROL_CHANNEL",
           message: "no L1 terminal/CLI channel or L2 adapter is available for this session",
+        };
+      }
+      if (matched.bringsToFront && !(await desktopControlAllowed(ctx, caller))) {
+        return {
+          accepted: false,
+          tierUsed: null,
+          errorCode: DESKTOP_CONTROL_NOT_GRANTED,
+          message: "only the phone remote with desktop control on, or a plugin granted computer control, may type into a desktop app",
         };
       }
 
