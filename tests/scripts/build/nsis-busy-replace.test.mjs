@@ -15,24 +15,31 @@ function sha256(filePath) {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
 }
 
-function findMakensis() {
-  if (process.env.FUYU_MAKENSIS && existsSync(process.env.FUYU_MAKENSIS)) {
-    return process.env.FUYU_MAKENSIS;
+function requireMakensis(t) {
+  if (process.platform !== "win32") {
+    t.skip("requires Windows to compile and execute NSIS installers");
+    return null;
   }
   const probe = spawnSync("where.exe", ["makensis.exe"], { encoding: "utf8" });
-  if (probe.status === 0) {
-    const first = probe.stdout.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
-    if (first && existsSync(first)) return first;
-  }
+  const fromPath = probe.status === 0 ? probe.stdout.split(/\r?\n/).map((line) => line.trim()).find((line) => line && existsSync(line)) : null;
   const candidates = [
+    process.env.FUYU_MAKENSIS,
+    fromPath,
     process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "tauri", "NSIS", "makensis.exe") : null,
     "C:\\Program Files (x86)\\NSIS\\makensis.exe",
     "C:\\Program Files\\NSIS\\makensis.exe",
   ].filter(Boolean);
-  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+  const makensis = candidates.find((candidate) => existsSync(candidate)) ?? null;
+  if (!makensis) {
+    if (process.env.FUYU_REQUIRE_NSIS_TEST === "1") assert.fail("makensis.exe was not found on PATH or in %LOCALAPPDATA%\\tauri\\NSIS");
+    t.skip("makensis.exe is not installed on this machine");
+    return null;
+  }
+  return makensis;
 }
 
-function extractBusyFileMacros(template) {
+function extractBusyFileMacros() {
+  const template = readFileSync(TEMPLATE_PATH, "utf8").replace(/\r\n/g, "\n");
   const start = template.indexOf(MACRO_START);
   const end = template.indexOf(MACRO_END);
   assert.ok(start >= 0 && end > start, `Expected ${MACRO_START} ... ${MACRO_END} in src/desktop/tauri/windows/installer.nsi`);
@@ -43,16 +50,20 @@ function makePayloadExe(destPath, tag) {
   const pingExe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "ping.exe");
   assert.ok(existsSync(pingExe), `Expected Windows ping.exe at ${pingExe}`);
   copyFileSync(pingExe, destPath);
-  const existing = readFileSync(destPath);
-  const suffix = Buffer.from(`\nFUYU_NSIS_TEST_${tag}\n`, "utf8");
-  writeFileSync(destPath, Buffer.concat([existing, suffix]));
+  writeFileSync(destPath, Buffer.concat([readFileSync(destPath), Buffer.from(`\nFUYU_NSIS_TEST_${tag}\n`, "utf8")]));
   return sha256(destPath);
 }
 
-function buildTestInstaller(makensis, macros, workDir, name, cliSrc, markerSrc) {
+function compileInstallerScript(makensis, macros, workDir, name, { cliTarget = "bin\\fuyu.exe", cliSrc = null, markerSrc, uninstallCliTarget = cliTarget }) {
   const nsiPath = path.join(workDir, `${name}.nsi`);
   const outFile = path.join(workDir, `${name}.exe`);
-  const script = [
+  const optFlag = (flag, varName) => [
+    `  \${GetOptions} $CMDLINE "${flag}" ${varName}`,
+    `  \${IfNot} \${Errors}`,
+    `    StrCpy ${varName} 1`,
+    "  ${EndIf}",
+  ];
+  const lines = [
     "Unicode true",
     "RequestExecutionLevel user",
     "SetCompress off",
@@ -66,35 +77,28 @@ function buildTestInstaller(makensis, macros, workDir, name, cliSrc, markerSrc) 
     "Var ReinstallMode",
     macros,
     "Function .onInit",
-    '  ${GetOptions} $CMDLINE "/P" $PassiveMode',
-    "  ${IfNot} ${Errors}",
-    "    StrCpy $PassiveMode 1",
-    "  ${EndIf}",
-    '  ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode',
-    "  ${IfNot} ${Errors}",
-    "    StrCpy $UpdateMode 1",
+    ...optFlag("/P", "$PassiveMode"),
+    ...optFlag("/UPDATE", "$UpdateMode"),
+    "FunctionEnd",
+    "Function .onInstSuccess",
+    "  ${If} $PassiveMode = 1",
+    "  ${OrIf} ${Silent}",
+    '    FileOpen $0 "$INSTDIR\\inst-success.txt" w',
+    '    FileWrite $0 "1"',
+    "    FileClose $0",
     "  ${EndIf}",
     "FunctionEnd",
     "Function un.onInit",
-    '  ${GetOptions} $CMDLINE "/P" $PassiveMode',
-    "  ${IfNot} ${Errors}",
-    "    StrCpy $PassiveMode 1",
-    "  ${EndIf}",
-    '  ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode',
-    "  ${IfNot} ${Errors}",
-    "    StrCpy $UpdateMode 1",
-    "  ${EndIf}",
-    '  ${GetOptions} $CMDLINE "/REINSTALL" $ReinstallMode',
-    "  ${IfNot} ${Errors}",
-    "    StrCpy $ReinstallMode 1",
-    "  ${EndIf}",
+    ...optFlag("/P", "$PassiveMode"),
+    ...optFlag("/UPDATE", "$UpdateMode"),
+    ...optFlag("/REINSTALL", "$ReinstallMode"),
     "FunctionEnd",
     "Section Install",
     "  SetOutPath $INSTDIR",
     '  !insertmacro CleanupOldBusyFiles "$INSTDIR\\bin"',
     '  CreateDirectory "$INSTDIR\\bin"',
     '  CreateDirectory "$INSTDIR\\plugins-v3"',
-    `  !insertmacro InstallResource "bin\\fuyu.exe" "${cliSrc}"`,
+    ...(cliSrc && cliTarget ? [`  !insertmacro InstallResource "${cliTarget}" "${cliSrc}"`] : []),
     `  !insertmacro InstallResource "plugins-v3\\marker.txt" "${markerSrc}"`,
     '  WriteUninstaller "$INSTDIR\\uninstall.exe"',
     "  ${If} ${RebootFlag}",
@@ -102,30 +106,46 @@ function buildTestInstaller(makensis, macros, workDir, name, cliSrc, markerSrc) 
     '    FileWrite $0 "1"',
     "    FileClose $0",
     "  ${EndIf}",
-    "  ${If} $PassiveMode = 1",
+    '  ${If} $PassiveMode = 1',
     "    SetAutoClose true",
     "  ${EndIf}",
     "SectionEnd",
     "Section Uninstall",
-    '  !insertmacro CleanupOldBusyFilesOnUninstall "$INSTDIR\\bin"',
-    '  !insertmacro UninstallResource "bin\\fuyu.exe"',
+    '  !insertmacro CleanupOldBusyFiles "$INSTDIR\\bin"',
+    ...(uninstallCliTarget ? [`  !insertmacro UninstallResource "${uninstallCliTarget}"`] : []),
     '  !insertmacro UninstallResource "plugins-v3\\marker.txt"',
+    '  Delete "$INSTDIR\\inst-success.txt"',
     '  Delete "$INSTDIR\\uninstall.exe"',
-    '  RMDir /REBOOTOK "$INSTDIR\\bin"',
-    '  RMDir /REBOOTOK "$INSTDIR\\plugins-v3"',
-    '  RMDir /REBOOTOK "$INSTDIR"',
+    '  RMDir "$INSTDIR\\bin"',
+    '  RMDir "$INSTDIR\\plugins-v3"',
+    '  RMDir "$INSTDIR"',
     "  ${If} $PassiveMode = 1",
     "  ${OrIf} $UpdateMode = 1",
     "    SetAutoClose true",
     "  ${EndIf}",
     "SectionEnd",
     "",
-  ].join("\r\n");
-  writeFileSync(nsiPath, script, "utf8");
+  ];
+  writeFileSync(nsiPath, lines.join("\r\n"), "utf8");
   const compiled = spawnSync(makensis, ["/V2", nsiPath], { encoding: "utf8", timeout: 30000 });
-  assert.equal(compiled.status, 0, `makensis failed (${compiled.status}): ${compiled.stdout}\n${compiled.stderr}`);
-  assert.ok(existsSync(outFile), `Expected compiled installer at ${outFile}`);
-  return outFile;
+  return { compiled, outFile };
+}
+
+function prepareVersions(makensis, macros, workDir) {
+  const payloadsDir = path.join(workDir, "payloads");
+  mkdirSync(payloadsDir, { recursive: true });
+  const versions = {};
+  for (const tag of ["v1", "v2", "v3"]) {
+    const cli = path.join(payloadsDir, `fuyu-${tag}.exe`);
+    const marker = path.join(payloadsDir, `marker-${tag}.txt`);
+    const hash = makePayloadExe(cli, tag.toUpperCase());
+    writeFileSync(marker, `${tag}\n`);
+    const { compiled, outFile } = compileInstallerScript(makensis, macros, workDir, `setup-${tag}`, { cliSrc: cli, markerSrc: marker });
+    assert.equal(compiled.status, 0, `makensis failed (${compiled.status}): ${compiled.stdout}\n${compiled.stderr}`);
+    assert.ok(existsSync(outFile), `Expected compiled installer at ${outFile}`);
+    versions[tag] = { hash, setup: outFile };
+  }
+  return versions;
 }
 
 function runInstaller(exePath, args) {
@@ -151,17 +171,47 @@ async function startBusyProcess(exePath) {
   return child;
 }
 
+async function startExclusiveLock(filePath) {
+  const psScript = [
+    "$fs = [System.IO.File]::Open($env:FUYU_LOCK_PATH, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)",
+    '[Console]::Out.WriteLine("LOCKED"); [Console]::Out.Flush(); Start-Sleep -Seconds 60; $fs.Close()',
+  ].join("; ");
+  const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psScript], {
+    env: { ...process.env, FUYU_LOCK_PATH: filePath },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let stdout = "";
+  let stderr = "";
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out waiting for exclusive lock: ${stderr}`)), 10000);
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString("utf8");
+      if (stdout.includes("LOCKED")) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Lock holder exited early (${code}): ${stderr}`));
+    });
+  });
+  return child;
+}
+
 async function stopProcess(child) {
   if (!child || child.exitCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
   try {
     child.kill("SIGKILL");
   } catch {
     return;
   }
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline && isAlive(child.pid)) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
 }
 
 function listOldFiles(binDir) {
@@ -169,100 +219,151 @@ function listOldFiles(binDir) {
   return readdirSync(binDir).filter((name) => name.toLowerCase().endsWith(".old")).sort();
 }
 
-test("real NSIS installer replaces locked bin\\fuyu.exe across passive, silent, multi-lock and uninstall flows", async (t) => {
-  if (process.platform !== "win32") {
-    t.skip("requires Windows to compile and execute NSIS installers");
-    return;
-  }
-  const makensis = findMakensis();
-  if (!makensis) {
-    if (process.env.FUYU_REQUIRE_NSIS_TEST === "1") {
-      assert.fail("makensis.exe was not found on PATH or in %LOCALAPPDATA%\\tauri\\NSIS");
-    }
-    t.skip("makensis.exe is not installed on this machine");
-    return;
-  }
+function readPendingFileRenames(needle) {
+  const query = spawnSync(
+    "reg.exe",
+    ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager", "/v", "PendingFileRenameOperations"],
+    { encoding: "utf8", windowsHide: true },
+  );
+  if (query.status !== 0) return [];
+  const match = query.stdout.match(/PendingFileRenameOperations\s+REG_MULTI_SZ\s+(.*)/);
+  if (!match) return [];
+  const lower = needle.toLowerCase();
+  return match[1].trim().split("\\0").filter((entry) => entry && entry.toLowerCase().includes(lower));
+}
 
-  const template = readFileSync(TEMPLATE_PATH, "utf8").replace(/\r\n/g, "\n");
-  const macros = extractBusyFileMacros(template);
+test("passive and silent installs skip bin\\fuyu.exe and finish cleanly when rename also fails", async (t) => {
+  const makensis = requireMakensis(t);
+  if (!makensis) return;
+
+  const macros = extractBusyFileMacros();
   const workDir = mkdtempSync(path.join(os.tmpdir(), "fuyu-nsis-busy-"));
   const spawned = [];
 
   try {
-    const payloadsDir = path.join(workDir, "payloads");
-    mkdirSync(payloadsDir, { recursive: true });
-    const cliV1 = path.join(payloadsDir, "fuyu-v1.exe");
-    const cliV2 = path.join(payloadsDir, "fuyu-v2.exe");
-    const cliV3 = path.join(payloadsDir, "fuyu-v3.exe");
-    const markerV1 = path.join(payloadsDir, "marker-v1.txt");
-    const markerV2 = path.join(payloadsDir, "marker-v2.txt");
-    const markerV3 = path.join(payloadsDir, "marker-v3.txt");
-    const hashV1 = makePayloadExe(cliV1, "V1");
-    const hashV2 = makePayloadExe(cliV2, "V2");
-    const hashV3 = makePayloadExe(cliV3, "V3");
-    writeFileSync(markerV1, "v1\n");
-    writeFileSync(markerV2, "v2\n");
-    writeFileSync(markerV3, "v3\n");
+    const { v1, v2, v3 } = prepareVersions(makensis, macros, workDir);
+    const installDir = path.join(workDir, "unrenameable");
+    const binExe = path.join(installDir, "bin", "fuyu.exe");
+    const markerDest = path.join(installDir, "plugins-v3", "marker.txt");
+    const instSuccess = path.join(installDir, "inst-success.txt");
 
-    const setupV1 = buildTestInstaller(makensis, macros, workDir, "setup-v1", cliV1, markerV1);
-    const setupV2 = buildTestInstaller(makensis, macros, workDir, "setup-v2", cliV2, markerV2);
-    const setupV3 = buildTestInstaller(makensis, macros, workDir, "setup-v3", cliV3, markerV3);
+    assert.equal(runInstaller(v1.setup, ["/S", `/D=${installDir}`]).status, 0);
+    const locker = await startExclusiveLock(binExe);
+    spawned.push(locker);
 
+    rmSync(instSuccess, { force: true });
+    assert.equal(runInstaller(v2.setup, ["/P", "/UPDATE", `/D=${installDir}`]).status, 0, "passive /P /UPDATE must finish with exit 0 when rename fails");
+    assert.equal(sha256(binExe), v1.hash, "existing bin\\fuyu.exe should stay intact when skipped");
+    assert.equal(readFileSync(markerDest, "utf8"), "v2\n", "remaining resources must still be installed");
+    assert.ok(existsSync(instSuccess), ".onInstSuccess must still run to relaunch Fuyu");
+    assert.ok(existsSync(path.join(installDir, "uninstall.exe")), "WriteUninstaller must still run");
+
+    rmSync(instSuccess, { force: true });
+    assert.equal(runInstaller(v3.setup, ["/S", `/D=${installDir}`]).status, 0, "silent /S must finish with exit 0 when rename fails");
+    assert.equal(sha256(binExe), v1.hash);
+    assert.equal(readFileSync(markerDest, "utf8"), "v3\n");
+    assert.ok(existsSync(instSuccess));
+
+    assert.equal(runInstaller(path.join(installDir, "uninstall.exe"), ["/S", `_?=${installDir}`]).status, 0, "uninstall must exit 0 when rename fails");
+    assert.ok(!existsSync(markerDest), "other resources should still be removed on uninstall");
+    assert.ok(existsSync(binExe), "unrenameable bin\\fuyu.exe remains until lock releases");
+
+    await stopProcess(locker);
+    assert.equal(runInstaller(v2.setup, ["/S", `/D=${installDir}`]).status, 0);
+    assert.equal(sha256(binExe), v2.hash, "bin\\fuyu.exe should update normally once exclusive lock is gone");
+    assert.deepEqual(readPendingFileRenames(path.basename(workDir)), [], "must not write PendingFileRenameOperations");
+  } finally {
+    for (const child of spawned) await stopProcess(child);
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("compile-time guard rejects unhandled .exe resources while allowing CLI-less dev builds", (t) => {
+  const makensis = requireMakensis(t);
+  if (!makensis) return;
+
+  const macros = extractBusyFileMacros();
+  const workDir = mkdtempSync(path.join(os.tmpdir(), "fuyu-nsis-busy-"));
+
+  try {
+    const cliSrc = path.join(workDir, "fuyu.exe");
+    const markerSrc = path.join(workDir, "marker.txt");
+    makePayloadExe(cliSrc, "GUARD");
+    writeFileSync(markerSrc, "ok\n");
+
+    const badInstall = compileInstallerScript(makensis, macros, workDir, "bad-install", { cliTarget: ".\\bin\\fuyu.exe", cliSrc, markerSrc, uninstallCliTarget: null });
+    assert.notEqual(badInstall.compiled.status, 0, "InstallResource must reject mismatched .exe resource path at compile time");
+
+    const badUninstall = compileInstallerScript(makensis, macros, workDir, "bad-uninstall", { cliTarget: null, cliSrc: null, markerSrc, uninstallCliTarget: "cli\\fuyu.exe" });
+    assert.notEqual(badUninstall.compiled.status, 0, "UninstallResource must reject mismatched .exe resource path at compile time");
+
+    const devNoCli = compileInstallerScript(makensis, macros, workDir, "dev-no-cli", { cliTarget: null, cliSrc: null, markerSrc, uninstallCliTarget: null });
+    assert.equal(devNoCli.compiled.status, 0, `CLI-less dev build must still compile: ${devNoCli.compiled.stdout}\n${devNoCli.compiled.stderr}`);
+
+    const slashCli = compileInstallerScript(makensis, macros, workDir, "slash-cli", { cliTarget: "bin/fuyu.exe", cliSrc, markerSrc });
+    assert.equal(slashCli.compiled.status, 0, `forward-slash bin/fuyu.exe must compile: ${slashCli.compiled.stdout}\n${slashCli.compiled.stderr}`);
+  } finally {
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("real NSIS installer replaces locked bin\\fuyu.exe across passive, silent, multi-lock and uninstall flows", async (t) => {
+  const makensis = requireMakensis(t);
+  if (!makensis) return;
+
+  const macros = extractBusyFileMacros();
+  const workDir = mkdtempSync(path.join(os.tmpdir(), "fuyu-nsis-busy-"));
+  const spawned = [];
+
+  try {
+    const { v1, v2, v3 } = prepareVersions(makensis, macros, workDir);
     const installDir = path.join(workDir, "install-root");
     const binDir = path.join(installDir, "bin");
     const binExe = path.join(binDir, "fuyu.exe");
     const markerDest = path.join(installDir, "plugins-v3", "marker.txt");
 
-    assert.equal(runInstaller(setupV1, ["/S", `/D=${installDir}`]).status, 0);
-    assert.equal(sha256(binExe), hashV1);
+    assert.equal(runInstaller(v1.setup, ["/S", `/D=${installDir}`]).status, 0);
+    assert.equal(sha256(binExe), v1.hash);
     assert.equal(readFileSync(markerDest, "utf8"), "v1\n");
     assert.deepEqual(listOldFiles(binDir), []);
 
-    assert.equal(runInstaller(setupV2, ["/S", `/D=${installDir}`]).status, 0);
-    assert.equal(sha256(binExe), hashV2);
+    assert.equal(runInstaller(v2.setup, ["/S", `/D=${installDir}`]).status, 0);
+    assert.equal(sha256(binExe), v2.hash);
     assert.equal(readFileSync(markerDest, "utf8"), "v2\n");
     assert.deepEqual(listOldFiles(binDir), []);
 
-    assert.equal(runInstaller(setupV1, ["/S", `/D=${installDir}`]).status, 0);
-    assert.equal(sha256(binExe), hashV1);
-
+    assert.equal(runInstaller(v1.setup, ["/S", `/D=${installDir}`]).status, 0);
     const procV1 = await startBusyProcess(binExe);
     spawned.push(procV1);
 
-    const passiveUpdate = runInstaller(setupV2, ["/P", "/UPDATE", `/D=${installDir}`]);
-    assert.equal(passiveUpdate.status, 0, "passive /P /UPDATE should succeed while bin\\fuyu.exe is locked");
-    assert.equal(sha256(binExe), hashV2, "bin\\fuyu.exe should be updated to v2");
+    assert.equal(runInstaller(v2.setup, ["/P", "/UPDATE", `/D=${installDir}`]).status, 0, "passive /P /UPDATE should succeed while bin\\fuyu.exe is locked");
+    assert.equal(sha256(binExe), v2.hash);
     assert.equal(readFileSync(markerDest, "utf8"), "v2\n");
     assert.ok(!existsSync(path.join(installDir, "reboot-flag.txt")), "rotating locked bin\\fuyu.exe must not trigger NSIS reboot prompt");
     assert.ok(isAlive(procV1.pid), "existing locked process must not be killed");
     assert.deepEqual(listOldFiles(binDir), ["fuyu.exe.old"]);
-    assert.equal(sha256(path.join(binDir, "fuyu.exe.old")), hashV1);
+    assert.equal(sha256(path.join(binDir, "fuyu.exe.old")), v1.hash);
 
     const procV2 = await startBusyProcess(binExe);
     spawned.push(procV2);
 
-    const doubleLocked = runInstaller(setupV3, ["/S", `/D=${installDir}`]);
-    assert.equal(doubleLocked.status, 0, "silent install should fall back to numbered .old when .old is also locked");
-    assert.equal(sha256(binExe), hashV3, "bin\\fuyu.exe should be updated to v3");
-    assert.ok(isAlive(procV1.pid), "v1 process should remain alive");
-    assert.ok(isAlive(procV2.pid), "v2 process should remain alive");
+    assert.equal(runInstaller(v3.setup, ["/S", `/D=${installDir}`]).status, 0);
+    assert.equal(sha256(binExe), v3.hash);
+    assert.ok(isAlive(procV1.pid) && isAlive(procV2.pid));
     assert.deepEqual(listOldFiles(binDir), ["fuyu.exe.1.old", "fuyu.exe.old"]);
-    assert.equal(sha256(path.join(binDir, "fuyu.exe.1.old")), hashV2);
+    assert.equal(sha256(path.join(binDir, "fuyu.exe.1.old")), v2.hash);
 
     await stopProcess(procV1);
     await stopProcess(procV2);
 
-    const cleanAfterExit = runInstaller(setupV3, ["/S", `/D=${installDir}`]);
-    assert.equal(cleanAfterExit.status, 0);
-    assert.equal(sha256(binExe), hashV3);
+    assert.equal(runInstaller(v3.setup, ["/S", `/D=${installDir}`]).status, 0);
+    assert.equal(sha256(binExe), v3.hash);
     assert.deepEqual(listOldFiles(binDir), [], "all unlocked .old leftovers should be cleaned on next install");
 
     const procV3 = await startBusyProcess(binExe);
     spawned.push(procV3);
 
-    const uninstaller = path.join(installDir, "uninstall.exe");
-    const lockedUninstall = runInstaller(uninstaller, ["/S", `_?=${installDir}`]);
-    assert.equal(lockedUninstall.status, 0, "uninstall should succeed while bin\\fuyu.exe is locked");
+    assert.equal(runInstaller(path.join(installDir, "uninstall.exe"), ["/S", `_?=${installDir}`]).status, 0, "uninstall should succeed while bin\\fuyu.exe is locked");
     assert.ok(!existsSync(binExe), "bin\\fuyu.exe should be moved aside during uninstall");
     assert.ok(!existsSync(markerDest), "other resources should be removed during uninstall");
     assert.ok(isAlive(procV3.pid), "locked process should remain alive during uninstall");
@@ -272,26 +373,25 @@ test("real NSIS installer replaces locked bin\\fuyu.exe across passive, silent, 
 
     const reinstallDir = path.join(workDir, "reinstall-flow");
     const reinstallBin = path.join(reinstallDir, "bin", "fuyu.exe");
-    assert.equal(runInstaller(setupV1, ["/S", `/D=${reinstallDir}`]).status, 0);
+    assert.equal(runInstaller(v1.setup, ["/S", `/D=${reinstallDir}`]).status, 0);
     const procReinstall = await startBusyProcess(reinstallBin);
     spawned.push(procReinstall);
     assert.equal(runInstaller(path.join(reinstallDir, "uninstall.exe"), ["/REINSTALL", "/S", `_?=${reinstallDir}`]).status, 0);
-    assert.equal(runInstaller(setupV2, ["/S", `/D=${reinstallDir}`]).status, 0);
-    assert.equal(sha256(reinstallBin), hashV2, "reinstall after /REINSTALL uninstall should write v2");
-    assert.ok(isAlive(procReinstall.pid), "locked process should remain alive across reinstall");
+    assert.equal(runInstaller(v2.setup, ["/S", `/D=${reinstallDir}`]).status, 0);
+    assert.equal(sha256(reinstallBin), v2.hash);
+    assert.ok(isAlive(procReinstall.pid));
     assert.deepEqual(listOldFiles(path.join(reinstallDir, "bin")), ["fuyu.exe.old"]);
     await stopProcess(procReinstall);
 
     const cleanDir = path.join(workDir, "clean-uninstall");
-    assert.equal(runInstaller(setupV1, ["/S", `/D=${cleanDir}`]).status, 0);
+    assert.equal(runInstaller(v1.setup, ["/S", `/D=${cleanDir}`]).status, 0);
     writeFileSync(path.join(cleanDir, "bin", "fuyu.exe.old"), "stale");
-    const cleanUninstall = runInstaller(path.join(cleanDir, "uninstall.exe"), ["/S", `_?=${cleanDir}`]);
-    assert.equal(cleanUninstall.status, 0);
+    assert.equal(runInstaller(path.join(cleanDir, "uninstall.exe"), ["/S", `_?=${cleanDir}`]).status, 0);
     assert.ok(!existsSync(path.join(cleanDir, "bin")), "unlocked bin\\ and leftover .old should be completely removed on uninstall");
+
+    assert.deepEqual(readPendingFileRenames(path.basename(workDir)), [], "NSIS busy-file flows must not write PendingFileRenameOperations");
   } finally {
-    for (const child of spawned) {
-      await stopProcess(child);
-    }
-    rmSync(workDir, { recursive: true, force: true });
+    for (const child of spawned) await stopProcess(child);
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
