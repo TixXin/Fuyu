@@ -1,13 +1,29 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { Check, Clipboard, Copy, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
+import { ArrowLeftRight, ArrowRight, Check, Clipboard, Copy, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { readTranslationClipboard } from "./api";
-import { resolvePurposeEngine, type Direction } from "../../lib/ai-services/storage";
+import {
+  TRANSLATION_LANGUAGES,
+  changeSourceLanguage,
+  changeTargetLanguage,
+  parseDirection,
+  swapDirection,
+  type Direction,
+  type SourceLanguage,
+  type TargetLanguage,
+} from "../../lib/ai-services/languages";
+import { resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useAutoTranslate } from "./useAutoTranslate";
 import { useTranslationRequest } from "./useTranslationRequest";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useTranslationEngineStatus } from "./useTranslationEngineStatus";
+import {
+  getPanelDraft,
+  panelRequestId,
+  subscribePanelDraft,
+  updatePanelDraft,
+} from "./panelDraft";
 import "./TranslationPanel.css";
 import { isMacOS } from "../../lib/platform";
 
@@ -15,37 +31,39 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
   const t = useTranslation();
   const errorText = useErrorText();
   const [settings, setSettings] = useTranslationSettings();
-  const [input, setInput] = useState("");
-  const [output, setOutput] = useState("");
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [didCopy, setDidCopy] = useState(false);
+  const draft = useSyncExternalStore(subscribePanelDraft, getPanelDraft, getPanelDraft);
+  const { input, output, error, isLoading, didCopy } = draft;
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const requestId = useRef(0);
-  const skipAutoSource = useRef<string | null>(null);
-  const latest = useRef({ input, pasteOnOpen: settings.pasteClipboardOnOpen });
-  latest.current = { input, pasteOnOpen: settings.pasteClipboardOnOpen };
+  const skipAutoSource = useRef<string | null>(draft.output.trim() ? draft.input.trim() : null);
+  const latest = useRef({ input, output, pasteOnOpen: settings.pasteClipboardOnOpen });
+  latest.current = { input, output, pasteOnOpen: settings.pasteClipboardOnOpen };
   const text = t.translator;
-  const directions: { value: Direction; label: string }[] = [
-    { value: "auto", label: text.dirAuto }, { value: "zh-en", label: text.dirZhEn }, { value: "en-zh", label: text.dirEnZh },
-  ];
-  const directionHint = settings.direction === "zh-en" ? text.toEnglish : settings.direction === "en-zh" ? text.toChinese : text.autoHint;
+  const { source, target } = parseDirection(settings.direction);
+  const swapped = swapDirection(settings.direction);
   const effective = resolvePurposeEngine(settings, "translate");
   const { hasSecret, error: engineError, providerLabel: providerName, defaultModel } = useTranslationEngineStatus(effective.provider, isOpen, settings.customBaseUrl);
   const model = effective.model || defaultModel;
 
+  const setInput = useCallback((value: string) => updatePanelDraft({ input: value }), []);
+  const setOutput = useCallback((value: string) => updatePanelDraft({ output: value }), []);
+  const setError = useCallback((value: string) => updatePanelDraft({ error: value }), []);
+  const setIsLoading = useCallback((value: boolean) => updatePanelDraft({ isLoading: value }), []);
+  const setDidCopy = useCallback((value: boolean) => updatePanelDraft({ didCopy: value }), []);
+
   useEffect(() => {
     if (engineError) setError(engineError);
-  }, [engineError]);
+  }, [engineError, setError]);
 
-  const fillSource = useCallback((source: string, result: string) => {
-    requestId.current += 1;
-    setInput(source);
-    setOutput(result);
-    setError("");
-    setDidCopy(false);
-    setIsLoading(false);
-    skipAutoSource.current = result ? source.trim() : null;
+  const fillSource = useCallback((nextSource: string, result: string) => {
+    panelRequestId.current += 1;
+    updatePanelDraft({
+      input: nextSource,
+      output: result,
+      error: "",
+      didCopy: false,
+      isLoading: false,
+    });
+    skipAutoSource.current = result ? nextSource.trim() : null;
   }, []);
 
   useEffect(() => {
@@ -53,9 +71,13 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     let didCancel = false;
     const handoff = takeTranslationHandoff();
     if (handoff) fillSource(handoff.source, handoff.output);
-    else if (latest.current.pasteOnOpen && !latest.current.input.trim()) {
+    else if (latest.current.pasteOnOpen && !latest.current.input.trim() && !latest.current.output.trim()) {
       void readTranslationClipboard()
-        .then((text) => { if (!didCancel && text && !latest.current.input.trim()) fillSource(text, ""); })
+        .then((clip) => {
+          if (!didCancel && clip && !latest.current.input.trim() && !latest.current.output.trim()) {
+            fillSource(clip, "");
+          }
+        })
         .catch(() => {});
     }
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -64,8 +86,8 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
 
   const paste = async () => {
     try {
-      const text = await readTranslationClipboard();
-      if (text) fillSource(text, "");
+      const clip = await readTranslationClipboard();
+      if (clip) fillSource(clip, "");
       else setError(t.translator.emptyClipboard);
       inputRef.current?.focus({ preventScroll: true });
     } catch (failure) { setError(errorText(failure)); }
@@ -73,53 +95,61 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
 
   const noteAutoSource = useCallback(() => { skipAutoSource.current = input.trim(); }, [input]);
   const { submit, handleInputKeyDown, copyResult, clearSource } = useTranslationRequest({
-    input, settings, output, requestId, inputRef, setInput, setOutput, setError, setIsLoading, setDidCopy,
+    input, settings, output, requestId: panelRequestId, inputRef, setInput, setOutput, setError, setIsLoading, setDidCopy,
     onStart: noteAutoSource,
   });
   const autoTranslateKey = `${settings.direction}\0${effective.provider}\0${settings.customBaseUrl}\0${effective.model ?? ""}`;
   useAutoTranslate(isOpen && settings.autoTranslate && hasSecret && !isLoading, input, autoTranslateKey, skipAutoSource, submit);
 
   const focusSource = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button, textarea"))) return;
+    if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button, textarea, select"))) return;
     event.preventDefault();
     inputRef.current?.focus({ preventScroll: true });
   };
   const setDirection = (direction: Direction) => setSettings((current) => ({ ...current, direction }));
-  const directionRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const moveDirection = (index: number, step: number) => {
-    const next = (index + step + directions.length) % directions.length;
-    setDirection(directions[next].value);
-    directionRefs.current[next]?.focus();
-  };
   const count = [...input].length;
+  const hasContent = Boolean(input || output);
 
   return (
     <div className="translation-panel">
       <div className="translation-panel__bar">
-        <div className="translation-panel__directions" role="radiogroup" aria-label={text.direction}>
-          {directions.map(({ value, label }, index) => (
-            <button
-              key={value}
-              ref={(node) => { directionRefs.current[index] = node; }}
-              type="button"
-              role="radio"
-              aria-checked={settings.direction === value}
-              tabIndex={settings.direction === value ? 0 : -1}
-              className={settings.direction === value ? "is-on" : undefined}
-              disabled={isLoading}
-              onClick={() => setDirection(value)}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowRight" || event.key === "ArrowDown") { event.preventDefault(); moveDirection(index, 1); }
-                else if (event.key === "ArrowLeft" || event.key === "ArrowUp") { event.preventDefault(); moveDirection(index, -1); }
-                else if (event.key === "Home") { event.preventDefault(); moveDirection(directions.length - 1, 1); }
-                else if (event.key === "End") { event.preventDefault(); moveDirection(0, -1); }
-              }}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="translation-panel__languages">
+          <select
+            className="translation-panel__lang"
+            aria-label={text.sourceLanguage}
+            value={source}
+            disabled={isLoading}
+            onChange={(event) => setDirection(changeSourceLanguage(settings.direction, event.target.value as SourceLanguage))}
+          >
+            <option value="auto">{text.dirAuto}</option>
+            {TRANSLATION_LANGUAGES.map((code) => (
+              <option key={code} value={code}>{text.languages[code]}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="translation-panel__swap"
+            disabled={isLoading || !swapped}
+            onClick={() => { if (swapped) setDirection(swapped); }}
+            aria-label={text.swapLanguages}
+            title={text.swapLanguages}
+          >
+            {swapped ? <ArrowLeftRight size={13} aria-hidden="true" /> : <ArrowRight size={13} aria-hidden="true" />}
+          </button>
+          <select
+            className="translation-panel__lang"
+            aria-label={text.targetLanguage}
+            value={target}
+            disabled={isLoading}
+            onChange={(event) => setDirection(changeTargetLanguage(settings.direction, event.target.value as TargetLanguage))}
+          >
+            <option value="auto">{text.autoTarget}</option>
+            {TRANSLATION_LANGUAGES.map((code) => (
+              <option key={code} value={code}>{text.languages[code]}</option>
+            ))}
+          </select>
         </div>
-        <span className="translation-panel__hint">{directionHint}</span>
+        {settings.direction === "auto" && <span className="translation-panel__hint">{text.autoHint}</span>}
         <button type="button" className={`translation-panel__provider${hasSecret ? "" : " translation-panel__provider--no-key"}`} onClick={onOpenSettings} title={text.serviceSettings}>
           <span className="translation-panel__dot" aria-hidden="true" />
           <span className="translation-panel__provider-name">{model ? `${providerName} · ${model}` : providerName}</span>
@@ -127,12 +157,25 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
       </div>
       <div className="translation-panel__panes">
         <div className="translation-panel__pane translation-panel__pane--source" onMouseDown={focusSource}>
-          <span className="translation-panel__label">{text.source}</span>
-          <textarea ref={inputRef} rows={1} aria-label={text.source} value={input} placeholder={text.panelPlaceholder} onKeyDown={handleInputKeyDown} onChange={(event) => { setInput(event.target.value); setError(""); setDidCopy(false); }} />
+          <div className="translation-panel__head">
+            <span className="translation-panel__label">{text.source}</span>
+            {hasContent && (
+              <button
+                type="button"
+                className="translation-panel__clear-top"
+                onClick={clearSource}
+                aria-label={text.clearSource}
+                title={text.clearSource}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <textarea ref={inputRef} rows={1} aria-label={text.source} value={input} placeholder={text.panelPlaceholder} onKeyDown={handleInputKeyDown} onChange={(event) => { updatePanelDraft({ input: event.target.value, error: "", didCopy: false }); }} />
           <div className="translation-panel__foot">
             <span className="translation-panel__count">{count > 0 ? text.charCount(count) : ""}</span>
             <button type="button" className="translation-panel__icon" onClick={() => void paste()} aria-label={text.paste} title={text.paste}><Clipboard size={15} aria-hidden="true" /></button>
-            <button type="button" className="translation-panel__icon" onClick={clearSource} disabled={!input} aria-label={text.clearSource} title={text.clearSource}><X size={15} aria-hidden="true" /></button>
+            <button type="button" className="translation-panel__icon" onClick={clearSource} disabled={!hasContent} aria-label={text.clearSource} title={text.clearSource}><X size={15} aria-hidden="true" /></button>
             <button type="button" className="translation-panel__primary" onClick={() => void submit()} disabled={isLoading || !input.trim()}>
               {text.translate}<kbd aria-hidden="true">Enter</kbd>
             </button>

@@ -103,6 +103,7 @@
 .translation-window__actions { display: flex; gap: var(--space-xs); }
 .translation-window__actions button,
 .translation-window__icon-button,
+.translation-window__swap,
 .translation-window__copy {
   display: inline-flex;
   align-items: center;
@@ -121,6 +122,7 @@
 .translation-window__actions button:hover,
 .translation-window__actions button[aria-pressed="true"],
 .translation-window__icon-button:hover,
+.translation-window__swap:not(:disabled):hover,
 .translation-window__copy:not(:disabled):hover {
   color: var(--translation-text);
   background: var(--translation-control);
@@ -146,7 +148,7 @@
 .translation-window__languages {
   display: flex;
   align-items: center;
-  gap: var(--space-xl);
+  gap: var(--space-sm);
   min-width: 0;
   color: var(--translation-muted);
 }

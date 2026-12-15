@@ -235,10 +235,11 @@ else if (translation) {
     check(!tabOutsideInput.defaultPrevented, "Tab navigation outside the translation input is not hijacked");
 
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(directionSelect, "en-zh");
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(directionSelect, "en");
       directionSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    check(document.querySelector(".translation-window__languages span")?.textContent === "Chinese", "Changing translation direction updates target language label");
+    const targetSelect = document.querySelector<HTMLSelectElement>("#translation-target")!;
+    check(targetSelect.value === "zh" && targetSelect.selectedOptions[0]?.textContent === "Chinese", "Changing translation source updates target language selection");
 
     const sourceInput = document.querySelector<HTMLTextAreaElement>("#translation-input")!;
     const setSourceText = async (value: string) => {
