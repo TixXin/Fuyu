@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2088 | 13 | 有（回归页、`build:exe`、`verify` + CI） | 约 32 分 | autoland 验证失败后推手补修、重验合入 | 首轮 `tsc` 挂：80eb35fd8 把 `Direction` 收窄后 `translateText` 没跟上（d2e359f01 补一行）；`verify` 里 `tier-moves`、`devlog` 两个时间敏感用例在 winrel 同时编译时超时，单独重跑过 | autoland 首轮只看到 `tsc` 挂，补修后要整套重跑，不能只重跑挂项 |
+| 2026-12-15 | Mac | — | 10 | 约 25 分 | 4 分 | 1 | mq:verify 33e0ec5f5 没过：verify、exe、ci；这一批到 33e0ec5f5，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T08-13-54-730Z-33e0ec5f5.log | autoland |
 | 2026-12-14 | Mac | #2077 | 2 | 约 1 小时 1 分 | 1 分 | 0 | 无 | autoland |
 | 2026-12-14 | Mac | #2076 | 13 | 有（回归页、`build:exe`、`verify` + CI） | 约 15 分（等待约 21 分） | autoland 验证、推手审受保护路径后合入 | 无 | — |
 | 2026-12-14 | Mac | #2075 | 5 | 有（`verify` + CI） | 约 9 分（等待约 26 分） | autoland 验证、推手审 `notes-draft.mjs` 后合入 | 无 | — |
