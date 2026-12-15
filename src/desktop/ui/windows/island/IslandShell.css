@@ -52,6 +52,12 @@
   initial-value: 0px;
 }
 
+@property --island-shell-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @property --island-hover-grow-y {
   syntax: "<length>";
   inherits: false;
@@ -92,8 +98,12 @@
   overflow: visible;
   isolation: isolate;
   --island-shell-edge: round(nearest, (100cqw - var(--island-shell-width)) / 2, var(--island-device-pixel, 1px));
-  --island-shell-left: calc(max(0px, var(--island-shell-edge) - var(--island-hover-grow-x) / 2) + var(--island-pixel-nudge, 0.001px));
-  --island-shell-right: calc(max(0px, var(--island-shell-edge) - var(--island-hover-grow-x) / 2) + var(--island-pixel-nudge, 0.001px));
+  --island-shell-span: calc(100cqw - 2 * var(--island-shell-edge));
+  --island-shell-shift: round(nearest, clamp(calc(var(--island-work-left, -99999px) - var(--island-shell-edge)), var(--island-anchor-offset-x, 0px), calc(var(--island-work-right, 99999px) - var(--island-shell-edge) - var(--island-shell-span))), var(--island-device-pixel, 1px));
+  --island-shell-left: calc(max(0px, var(--island-shell-edge) + var(--island-shell-shift) - var(--island-hover-grow-x) / 2) + var(--island-pixel-nudge, 0.001px));
+  --island-shell-right: calc(max(0px, var(--island-shell-edge) - var(--island-shell-shift) - var(--island-hover-grow-x) / 2) + var(--island-pixel-nudge, 0.001px));
+  --island-shell-top: round(nearest, clamp(var(--island-work-top, -99999px), var(--island-anchor-offset-y, 0px), calc(var(--island-work-bottom, 99999px) - var(--island-shell-height))), var(--island-device-pixel, 1px));
+  top: var(--island-shell-top);
   left: calc((var(--island-shell-left) - var(--island-shell-right)) / 2);
   width: calc(100cqw - var(--island-shell-left) - var(--island-shell-right));
   height: calc(var(--island-shell-height) + var(--island-hover-grow-y));
@@ -135,12 +145,21 @@ html.island-resizing .island {
 }
 
 .island--collapsed {
-  --island-shell-width: calc(var(--collapsed-island-width) * var(--island-scale, 1));
-  --island-shell-height: calc(var(--collapsed-island-height, 38px) * var(--island-scale, 1));
+  --island-shell-width: min(var(--island-work-width, 99999px), calc((var(--collapsed-island-width) + var(--island-banner-bulge-x, 0px)) * var(--island-scale, 1)));
+  --island-shell-height: min(var(--island-work-height, 99999px), calc((var(--collapsed-island-height, 38px) + var(--island-banner-bulge-y, 0px)) * var(--island-scale, 1)));
   --island-shell-top-corner: 0px;
   --island-shell-bottom-corner: var(--island-shell-radius-collapsed);
   cursor: default;
   box-shadow: 0 calc(8px * var(--island-hover-lift, 0)) calc(22px * var(--island-hover-lift, 0)) color-mix(in srgb, var(--island-hover-shadow, rgba(0, 0, 0, 0.32)) calc(var(--island-hover-lift, 0) * 100%), transparent);
+}
+
+.stage--banner-motion .island--collapsed:not(.island--tucked):not(.island--preview) {
+  --island-motion-width: var(--island-banner-shell-width, var(--motion-base));
+  --island-motion-width-ease: var(--island-banner-shell-width-ease, var(--motion-ease-out));
+  --island-motion-width-delay: 0ms;
+  --island-motion-height: var(--island-banner-shell-height, var(--motion-base));
+  --island-motion-height-ease: var(--island-banner-shell-height-ease, var(--motion-ease-out));
+  --island-motion-height-delay: 0ms;
 }
 
 .island--collapsed:has(:focus-visible) {
@@ -151,8 +170,8 @@ html.island-resizing .island {
 }
 
 .island--expanded {
-  --island-shell-width: calc(var(--expanded-island-width, 560px) * var(--island-scale, 1));
-  --island-shell-height: calc(var(--expanded-island-height, 306px) * var(--island-scale, 1));
+  --island-shell-width: min(var(--island-work-width, 99999px), calc(var(--expanded-island-width, 560px) * var(--island-scale, 1)));
+  --island-shell-height: min(var(--island-work-height, 99999px), calc(var(--expanded-island-height, 306px) * var(--island-scale, 1)));
   --island-shell-top-corner: 0px;
   --island-shell-bottom-corner: var(--island-shell-radius);
   --island-hover-settle: var(--island-motion-width, 550ms);
@@ -169,14 +188,19 @@ html.island-resizing .island {
 
 :is(.island__collapsed, .island__expanded) > * {
   --island-shell-left: initial;
+  --island-shell-top: initial;
 }
 
 .island__collapsed,
 .island__expanded {
   box-sizing: border-box;
   position: absolute;
-  top: 0;
-  left: calc((round(nearest, (100cqw - var(--layer-width) * var(--layer-zoom)) / 2, var(--island-device-pixel, 1px)) - var(--island-shell-left) + 2 * var(--island-pixel-nudge, 0.001px)) / var(--layer-zoom));
+  --layer-edge: round(nearest, (100cqw - var(--layer-width) * var(--layer-zoom)) / 2, var(--island-device-pixel, 1px));
+  --layer-span: calc(100cqw - 2 * var(--layer-edge));
+  --layer-shift: round(nearest, clamp(calc(var(--island-work-left, -99999px) - var(--layer-edge)), var(--island-anchor-offset-x, 0px), calc(var(--island-work-right, 99999px) - var(--layer-edge) - var(--layer-span))), var(--island-device-pixel, 1px));
+  --layer-top: round(nearest, clamp(var(--island-work-top, -99999px), var(--island-anchor-offset-y, 0px), calc(var(--island-work-bottom, 99999px) - var(--layer-height) * var(--layer-zoom))), var(--island-device-pixel, 1px));
+  top: calc((var(--layer-top) - var(--island-shell-top)) / var(--layer-zoom));
+  left: calc((var(--layer-edge) + var(--layer-shift) - var(--island-shell-left) + 2 * var(--island-pixel-nudge, 0.001px)) / var(--layer-zoom));
   z-index: 2;
   contain: layout style;
   transition: opacity var(--island-motion-layer, 120ms) ease;
@@ -184,6 +208,7 @@ html.island-resizing .island {
 
 .island__collapsed {
   --layer-width: var(--collapsed-island-width);
+  --layer-height: var(--collapsed-island-height, 38px);
   --layer-zoom: var(--island-collapsed-scale, 1);
   width: var(--collapsed-island-width);
   height: var(--collapsed-island-height, 38px);
@@ -257,11 +282,12 @@ html.island-resizing .island {
 }
 
 .island__expanded {
-  --layer-width: var(--expanded-island-width, 560px);
   --layer-zoom: var(--island-expanded-scale, 1);
-  width: var(--expanded-island-width, 560px);
-  height: var(--expanded-island-height, 306px);
-  zoom: var(--island-expanded-scale, 1);
+  --layer-width: min(var(--expanded-island-width, 560px), calc(var(--island-work-width, 99999px) / var(--layer-zoom)));
+  --layer-height: min(var(--expanded-island-height, 306px), calc(var(--island-work-height, 99999px) / var(--layer-zoom)));
+  width: var(--layer-width);
+  height: var(--layer-height);
+  zoom: var(--layer-zoom);
   display: flex;
   flex-direction: column;
   gap: var(--space-2xl);
@@ -347,6 +373,11 @@ html.island-resizing .island {
     transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
   }
 
+  .stage--banner-motion .island--collapsed {
+    --island-banner-bulge-x: 0px;
+    --island-banner-bulge-y: 0px;
+  }
+
   .island--collapsed.island--tuck-edge {
     animation: none;
   }
@@ -355,6 +386,11 @@ html.island-resizing .island {
 html[data-power-motion="reduce"] .island {
   --island-opacity-duration: var(--motion-base);
   transition-property: --island-shell-width, --island-shell-height, --island-shell-top-corner, --island-shell-bottom-corner, --island-shell-fill, --island-shell-opacity !important;
+}
+
+html[data-power-motion="reduce"] .stage--banner-motion .island--collapsed {
+  --island-banner-bulge-x: 0px;
+  --island-banner-bulge-y: 0px;
 }
 
 html[data-power-motion="reduce"] .island--collapsed.island--tuck-edge {

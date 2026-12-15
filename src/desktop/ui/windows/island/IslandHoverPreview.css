@@ -1,6 +1,6 @@
 .island--preview {
-  --island-shell-width: calc(var(--preview-island-width, 400px) * var(--island-scale, 1));
-  --island-shell-height: calc(var(--preview-island-height, 90px) * var(--island-scale, 1));
+  --island-shell-width: min(var(--island-work-width, 99999px), calc(var(--preview-island-width, 400px) * var(--island-scale, 1)));
+  --island-shell-height: min(var(--island-work-height, 99999px), calc(var(--preview-island-height, 90px) * var(--island-scale, 1)));
   --island-shell-top-corner: 0px;
   --island-shell-bottom-corner: calc(var(--island-radius, 30px) * 24 / 30 * var(--island-scale, 1));
   cursor: default;

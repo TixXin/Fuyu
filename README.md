@@ -15,7 +15,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases"><img src="docs/assets/readme/download-macos.svg" alt="下载 macOS 版（Apple 芯片）" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/zh/#mac-install"><img src="docs/assets/readme/mac-guide-zh.svg" alt="Mac 安装教程：第一次打开要手动放行，照着做约 3 分钟" width="94" height="22"></a>
+    <a href="https://fuyu.ing/zh/#mac-install"><img src="docs/assets/readme/mac-guide-zh.svg" alt="Mac 安装教程：照着做约 3 分钟" width="94" height="22"></a>
   </p>
 
   <p>
@@ -159,7 +159,7 @@
 1. **下载安装**：从 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下载安装包并安装。
    - **Windows**：下载 `_x64-setup.exe`。当前安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
-   - **macOS**：在 [Releases 列表](https://github.com/TixXin/fuyu/releases)里找最新一个带 `_aarch64.dmg` 的版本下载（最新正式版里没有时，在它上面的测试版里），把 Fuyu 拖进「应用程序」。第一次打开要在「系统设置 → 隐私与安全性」里点「仍要打开」，一步步的说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install)。
+   - **macOS**：在 [Releases 列表](https://github.com/TixXin/fuyu/releases)里找最新一个带 `_aarch64.dmg` 的版本下载（最新正式版里没有时，在它上面的测试版里），把 Fuyu 拖进「应用程序」。第一次打开点「打开」即可；0.3.17 和更早的版本没有苹果公证，要在「系统设置 → 隐私与安全性」里点「仍要打开」。一步步的说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install)。
 2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上新手引导会带你打开要用到的系统权限。
 3. **功能文档**：邮箱、翻译、AI Agent、同步等功能的配置见各自说明：[邮箱](docs/features/mail.md)、[AI Agent](docs/features/agent-status-hooks.md)、[剪贴板](docs/features/clipboard.md)、[音乐与歌词](docs/features/music-and-lyrics.md)、[截图与录屏](docs/features/screenshot.md)、[跨设备同步](docs/features/sync.md)、[系统提示](docs/features/system-alerts.md)、[语音输入](docs/features/voice-input.md)、[手机推送](docs/features/cc-connect.md)。
 

@@ -12,6 +12,22 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2102 | 5 | 有但 `verify` 没过（`--unverified`，用户同意） | 约 50 分 | autoland 验证挂，重跑三次后经用户同意合入 | `verify` 三轮挂的都是 winrel 上不同的时间敏感用例（手机直连握手、`tier-moves`、`main-health`），CI 全绿 | `tier-moves` 偶发已多轮，值得派人查；winrel 的 verify 超时用例没人管就会一直拦推送 |
+| 2026-12-15 | Mac | — | 5 | 约 22 分 | 11 分 | 1 | mq:verify cf07d6009 没过：verify；这一批到 cf07d6009，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T10-58-45-730Z-cf07d6009.log | autoland |
+| 2026-12-15 | Mac | #2101 | 5 | 有（`verify`、`build:exe` + CI 含 `rust-macos`） | 约 20 分 | autoland 验证挂后推手重跑合入 | `verify` 里 `dev-source-map` 的文件监听用例偶发超时（9dd0c5a25 那轮也挂过一次），本批没碰，单独重跑过 | 盯 `dev-source-map` 这条，再挂就当真问题查 |
+| 2026-12-15 | Mac | — | 5 | 约 15 分 | 12 分 | 1 | mq:verify 597deb63e 没过：verify；这一批到 597deb63e，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T10-36-25-899Z-597deb63e.log | autoland |
+| 2026-12-15 | Mac | #2096（发版） | 1 | 只跑 PR 的 CI（版本号提交） | 约 36 分到公开 | 0.3.18-beta.2 发版 | 版本脚本照旧会清理过期 `since` 并改到 TSX，这次仍手动只盖「next」；Windows 和 Mac 预构建同时编好，Mac 没再卡公证 | 版本脚本的清理和引导页用例要对齐 |
+| 2026-12-15 | Mac | #2097 | 10 | 约 27 分 | 12 分 | 1 | 无 | autoland |
+| 2026-12-15 | Mac | #2089 | 22 | 有（回归页、`build:exe`、`verify` + CI 含 `rust-macos`） | 约 25 分（中途按统筹要求暂停等还原提交） | 合入 | `verify` 挂三个没跟上本批的测试（`diagnose` 的 `required`、翻译设置的 `keepOpenWithContent`、`island-core-copy` 的入口范围），推手补 8a6b23ba3 | 作者会话提交功能时要顺手跑 `test:changed`；autoland 正在验时被要求暂停，只能停进程 |
+| 2026-12-15 | Mac | #2088 | 13 | 有（回归页、`build:exe`、`verify` + CI） | 约 32 分 | autoland 验证失败后推手补修、重验合入 | 首轮 `tsc` 挂：80eb35fd8 把 `Direction` 收窄后 `translateText` 没跟上（d2e359f01 补一行）；`verify` 里 `tier-moves`、`devlog` 两个时间敏感用例在 winrel 同时编译时超时，单独重跑过 | autoland 首轮只看到 `tsc` 挂，补修后要整套重跑，不能只重跑挂项 |
+| 2026-12-15 | Mac | — | 10 | 约 25 分 | 4 分 | 1 | mq:verify 33e0ec5f5 没过：verify、exe、ci；这一批到 33e0ec5f5，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T08-13-54-730Z-33e0ec5f5.log | autoland |
+| 2026-12-14 | Mac | #2077 | 2 | 约 1 小时 1 分 | 1 分 | 0 | 无 | autoland |
+| 2026-12-14 | Mac | #2076 | 13 | 有（回归页、`build:exe`、`verify` + CI） | 约 15 分（等待约 21 分） | autoland 验证、推手审受保护路径后合入 | 无 | — |
+| 2026-12-14 | Mac | #2075 | 5 | 有（`verify` + CI） | 约 9 分（等待约 26 分） | autoland 验证、推手审 `notes-draft.mjs` 后合入 | 无 | — |
+| 2026-12-14 | Mac | #2074 | 18 | 有（全套） | 约 19 分 | 合入 | CI `messages/message-panel.html` 首次等展开超时（2 秒）、本地 `heavy-remote-lock` 并发用例挂（本批没碰），重跑都过；重跑 CI 绿了之后要再 `mq:verify --only ci` 记一次结果 `mq:land` 才认 | 盯这两个偶发用例 |
+| 2026-12-14 | Mac | #2072 | 10 | 无（只跑 try CI） | 约 10 分 | 合入（Mac 公证放宽时限） | 无 | — |
+| 2026-12-13 | Mac | #2066 #2070 #2071（发版） | 4 | 无 | 约 1 小时 40 分（到公开） | 发版 | Mac：.app 公证 30 分钟，60 分钟任务上限里 dmg 公证没等到结果（runner 断网）；`--no-mac` 仍要求 Mac 下载链接（#2071 修）；版本脚本清理过期 since 导致引导页回归挂，这次没带清理；首次冒烟改名 runner 的 nodejs 目录被拒，重跑过 | 版本脚本的清理和引导页用例要对齐；放宽 Mac 任务上限（2cea5c092） |
+| 2026-12-13 | Mac | #2065 | 5 | 不到 1 小时 | 约 15 分 | 1（只 ci） | 无 | |
 | 2026-12-13 | Mac | #2064 | 9 | 约 1 小时 | 约 20 分 | 1（只 ci） | 密钥扫描放行后（用户在 GitHub 上点的）一次推过 | |
 | 2026-12-13 | Mac | #2063 | 4 | 约 1 小时 | 约 20 分 | 2（只 ci） | 上限 2e279a929 推送被 GitHub 密钥扫描拦下（14fa327d0 测试里的占位 Slack 令牌），先 `--upto` 合到 f8bb492fd | 测试里的假令牌拼接着写 |
 | 2026-12-13 | Mac | #2062 | 33 | 约 1 小时 | 约 30 分 | 1（只 ci） | 无 | |

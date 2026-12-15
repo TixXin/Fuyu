@@ -71,6 +71,12 @@ export const RULES = [
     hint: "{target} 是在认领任务",
   },
   {
+    id: "fuyu-land",
+    when: { commands: ["pnpm mq:land", "pnpm mq:verify"] },
+    require: { skill: "fuyu-land" },
+    hint: "{target} 是推手推 PR 的一步，干活的会话提交后报提交号就停",
+  },
+  {
     id: "fuyu-skill-writing",
     when: { paths: [".claude/skills/"] },
     require: { skill: "fuyu-skill-writing" },

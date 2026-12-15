@@ -1,0 +1,30 @@
+{
+  "name": "@example/focus-base",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Example foundation plugin that provides a focus summary service.",
+  "license": "MIT",
+  "repository": "github:example/focus-base",
+  "engines": {
+    "fuyu": ">=0.3.18-beta.1"
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "专注基座示例",
+      "en": "Focus Base Example"
+    },
+    "description": {
+      "zh-CN": "提供专注状态服务的基座示例插件",
+      "en": "Example foundation plugin providing focus state"
+    },
+    "icon": "icon.svg",
+    "categories": ["productivity"],
+    "host": "host.mjs",
+    "client": {
+      "island": "island.mjs"
+    },
+    "provides": ["example.focus/v1"],
+    "slots": ["island.collapsed/v1"]
+  }
+}

@@ -269,3 +269,72 @@ test("the open key is Ctrl+Alt+Space on Windows and Control+Option+Command+Space
   assert.equal(openKeybindingFor("win32"), "Ctrl+Alt+Space");
   assert.equal(openKeybindingFor("darwin"), "Ctrl+Alt+Win+Space");
 });
+
+test("running search open while the island window is closed summons the island to search and delivers the pending open once the island subscribes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "search-closed-island-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const host = await startHost({ dir, builtins: BUILTINS });
+  cleanup.push(() => host.stop());
+  await host.settle();
+
+  let service;
+  let commands;
+  await host.ctx.plugin({
+    name: "caller",
+    apply: (ctx) => {
+      service = ctx.services.get(searchV1);
+      commands = ctx.services.get(commandsV1);
+    },
+  });
+
+  let connected = [];
+  const published = [];
+  const summoned = [];
+  const windows = {
+    connected: () => connected,
+    publish: (event, data, opts) => published.push([event, data, opts]),
+  };
+  host.serviceHub.attachWindows(windows);
+  host.islandControl.attachWindows(windows);
+  host.islandControl.attach({
+    call: async (method, params) => {
+      summoned.push([method, params]);
+      return null;
+    },
+  });
+
+  await commands.run({ plugin: "search", command: "open" });
+  assert.ok(await until(() => summoned.length === 1));
+  assert.deepEqual(summoned[0], [
+    "island.pluginRequest",
+    { id: summoned[0][1].id, action: "openBuiltin", plugin: "search", page: "search" },
+  ]);
+
+  connected = ["island"];
+  host.serviceHub.windowCall("service.on", { service: "search/v1", event: "open" }, "island");
+  host.islandControl.settle({ id: summoned[0][1].id, value: null }, "island");
+
+  const openEvents = () =>
+    published
+      .filter(([event, msg]) => event === "service" && msg?.service === "search/v1" && msg?.event === "open")
+      .map(([, msg]) => msg.data);
+
+  assert.deepEqual(openEvents(), [{ query: "", summoned: true }]);
+
+  await commands.run({ plugin: "search", command: "open" });
+  assert.equal(summoned.length, 1);
+  assert.deepEqual(openEvents(), [{ query: "", summoned: true }, { query: "" }]);
+
+  for (let i = 0; i < 4; i += 1) {
+    connected = [];
+    host.serviceHub.dropSubscriber("island");
+    await service.open({ query: `q-${i}` });
+    assert.ok(await until(() => summoned.length === i + 2));
+    host.islandControl.settle({ id: summoned[summoned.length - 1][1].id, value: null }, "island");
+  }
+
+  connected = ["island"];
+  host.serviceHub.windowCall("service.on", { service: "search/v1", event: "open" }, "island");
+  assert.deepEqual(openEvents().at(-1), { query: "q-3", summoned: true });
+});

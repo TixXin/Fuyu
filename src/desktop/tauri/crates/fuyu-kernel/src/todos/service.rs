@@ -2,7 +2,10 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
-    sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Condvar, Mutex, MutexGuard, PoisonError,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -59,15 +62,23 @@ pub struct TodoConfig {
     pub app_version: String,
 }
 
+#[derive(Default)]
+struct WorkerState {
+    desired: bool,
+    running: bool,
+    generation: u64,
+    rung: bool,
+}
+
 pub struct TodoService {
     config: TodoConfig,
     env: KernelEnv,
     source: Mutex<Source>,
     recurrence: Mutex<RecurrenceConfig>,
     decided: Condvar,
-    worker_rung: Mutex<bool>,
+    worker: Mutex<WorkerState>,
+    worker_alive: AtomicBool,
     worker_bell: Condvar,
-    worker_started: OnceLock<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -98,9 +109,9 @@ impl TodoService {
             source: Mutex::new(initial),
             recurrence: Mutex::new(RecurrenceConfig::default()),
             decided: Condvar::new(),
-            worker_rung: Mutex::new(false),
+            worker: Mutex::new(WorkerState::default()),
+            worker_alive: AtomicBool::new(false),
             worker_bell: Condvar::new(),
-            worker_started: OnceLock::new(),
         }
     }
 
@@ -540,10 +551,14 @@ impl TodoService {
     }
 
     pub fn wake_worker(&self) {
-        let mut rung = lock(&self.worker_rung);
-        *rung = true;
-        drop(rung);
-        self.worker_bell.notify_one();
+        let mut worker = lock(&self.worker);
+        worker.rung = true;
+        drop(worker);
+        self.worker_bell.notify_all();
+    }
+
+    pub fn worker_running(&self) -> bool {
+        self.worker_alive.load(Ordering::SeqCst)
     }
 
     pub fn settings_changed(&self, keys: &BTreeSet<&'static str>) {
@@ -552,36 +567,72 @@ impl TodoService {
         }
     }
 
-    pub(crate) fn claim_worker_start(&self) -> bool {
-        let mut should_spawn = false;
-        self.worker_started.get_or_init(|| {
-            should_spawn = true;
-        });
-        should_spawn
-    }
-
-    pub(crate) fn clear_worker_rung(&self) {
-        *lock(&self.worker_rung) = false;
-    }
-
-    pub(crate) fn wait_worker_signal(&self, wait: Option<Duration>) {
-        let rung = lock(&self.worker_rung);
-        match wait {
-            Some(duration) => {
-                drop(
-                    self.worker_bell
-                        .wait_timeout_while(rung, duration, |rung| !*rung)
-                        .unwrap_or_else(PoisonError::into_inner),
-                );
-            }
-            None => {
-                drop(
-                    self.worker_bell
-                        .wait_while(rung, |rung| !*rung)
-                        .unwrap_or_else(PoisonError::into_inner),
-                );
-            }
+    pub(crate) fn claim_worker_start(&self, plugin_id: &str) -> Option<u64> {
+        let mut worker = lock(&self.worker);
+        if !self.env.hooks.is_feature_enabled(plugin_id) {
+            return None;
         }
+        worker.desired = true;
+        worker.rung = true;
+        if worker.running {
+            drop(worker);
+            self.worker_bell.notify_all();
+            return None;
+        }
+        worker.generation = worker.generation.wrapping_add(1);
+        let generation = worker.generation;
+        worker.running = true;
+        self.worker_alive.store(true, Ordering::SeqCst);
+        Some(generation)
+    }
+
+    pub(crate) fn request_worker_stop(&self) -> bool {
+        let mut worker = lock(&self.worker);
+        worker.desired = false;
+        worker.rung = true;
+        let running = worker.running;
+        drop(worker);
+        self.worker_bell.notify_all();
+        running
+    }
+
+    pub(crate) fn mark_worker_stopped(&self, generation: u64) {
+        let mut worker = lock(&self.worker);
+        if worker.generation == generation {
+            worker.running = false;
+            self.worker_alive.store(false, Ordering::SeqCst);
+        }
+        drop(worker);
+        self.worker_bell.notify_all();
+    }
+
+    pub(crate) fn begin_worker_iteration(&self) -> bool {
+        let mut worker = lock(&self.worker);
+        worker.rung = false;
+        worker.desired
+    }
+
+    pub(crate) fn finish_worker_if_stopped(&self, generation: u64, plugin_id: &str) -> bool {
+        let mut worker = lock(&self.worker);
+        if worker.desired && self.env.hooks.is_feature_enabled(plugin_id) {
+            return false;
+        }
+        if worker.generation == generation {
+            worker.running = false;
+            self.worker_alive.store(false, Ordering::SeqCst);
+        }
+        drop(worker);
+        self.worker_bell.notify_all();
+        true
+    }
+
+    pub(crate) fn wait_worker_signal(&self, wait: Duration) {
+        let worker = lock(&self.worker);
+        drop(
+            self.worker_bell
+                .wait_timeout_while(worker, wait, |worker| !worker.rung && worker.desired)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 
     fn announce(&self, payload: Value, caller: Option<&str>) {

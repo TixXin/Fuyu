@@ -1,7 +1,7 @@
 import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { DIAGNOSIS } from "../diagnosis.mjs";
 import { entryOf } from "./owner.mjs";
-import { TIER } from "./peer.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, TIER } from "./peer.mjs";
 import { SOURCE } from "./sources.mjs";
 import { IMPORT_ERROR, INTERNAL } from "./status.mjs";
 
@@ -73,11 +73,17 @@ function bestCandidate(ids, statuses) {
   return [...ids].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
-function resolveUses(ctx, id, entry, declared, statuses) {
+function resolveUses(ctx, id, entry, status, declared, statuses) {
+  const waitingSet = status.state === "waiting" ? new Set(status.waitingFor ?? []) : null;
   const scope = fiberOf(entry)?.ctx ?? ctx;
-  return injectOf(entry).map(({ service, required }) => {
+  const base = injectOf(entry);
+  const seen = new Set(base.map((item) => item.service));
+  const list = waitingSet
+    ? [...base, ...[...waitingSet].filter((service) => !seen.has(service)).map((service) => ({ service, required: true }))]
+    : base;
+  return list.map(({ service, required }) => {
     const live = liveProvider(scope, service);
-    if (live?.ready) return { service, required, provider: live.id, ready: true };
+    if (live?.ready && !waitingSet?.has(service)) return { service, required, provider: live.id, ready: true };
     const candidates = (declared.get(service) ?? []).filter((other) => other !== id);
     const provider = live && live.id !== HOST_PROVIDER ? live.id : bestCandidate(candidates, statuses);
     return { service, required, provider: provider ?? (live ? HOST_PROVIDER : null), ready: false };
@@ -87,11 +93,26 @@ function resolveUses(ctx, id, entry, declared, statuses) {
 function requiresOf(entry, status) {
   const requires = entry?.options?.[SOURCE]?.requires ?? {};
   const missing = status.blocked?.by === "requires" ? status.blocked.missing : [];
-  return Object.entries(requires).map(([plugin, range]) => ({ plugin, range, ready: !missing.some((item) => item.id === plugin) }));
+  return Object.entries(requires).map(([plugin, range]) => ({ plugin, range, required: true, ready: !missing.some((item) => item.id === plugin) }));
 }
 
-function waitingProblem(use, statuses, appVersion) {
+function enhancesOf(entry, status) {
+  if (Array.isArray(status.enhances) && status.enhances.length > 0) {
+    return status.enhances.map((item) => ({ plugin: item.id, range: item.range, required: false, ready: Boolean(item.active) }));
+  }
+  const enhances = entry?.options?.[SOURCE]?.enhances ?? {};
+  return Object.entries(enhances).map(([plugin, range]) => ({ plugin, range, required: false, ready: false }));
+}
+
+function waitingProblem(use, status, ctx, statuses, appVersion) {
   const { service, provider } = use;
+  const tier = status.tier ?? null;
+  if (tier === "restricted" && RESTRICTED_BLOCKED_SERVICE_SET.has(service)) {
+    return problem("service-restricted", { service });
+  }
+  if (tier && liveProvider(ctx, service)?.ready) {
+    return problem("service-out-of-reach", { service });
+  }
   if (!provider || provider === HOST_PROVIDER) {
     const scope = /^([a-z][a-z0-9-]*)\./.exec(service)?.[1];
     return scope ? problem("service-missing", { service, scope }) : problem("app-service-missing", { service, current: appVersion ?? "?" });
@@ -187,9 +208,15 @@ function stateProblems(status, entry, uses, context) {
         return [problem("paused-oom", { quotaMb: status.blocked?.quotaMb ?? 48, reason: reasonOf(status.lastError?.text ?? status.reason) })];
       }
       return [problem("paused-errors", { errors: status.blocked?.errors ?? 0, seconds: Math.round((status.blocked?.windowMs ?? 0) / 1000), reason: reasonOf(status.lastError?.text ?? status.reason) })];
-    case "waiting":
+    case "waiting": {
       if (status.blocked?.by === "requires") return status.blocked.missing.map(requiredProblem);
-      return uses.filter((use) => use.required && !use.ready && (status.waitingFor ?? []).includes(use.service)).map((use) => waitingProblem(use, statuses, appVersion));
+      const waitingFor = status.waitingFor ?? [];
+      const matched =
+        waitingFor.length > 0
+          ? uses.filter((use) => use.required && !use.ready && waitingFor.includes(use.service))
+          : uses.filter((use) => use.required && !use.ready);
+      return matched.map((use) => waitingProblem(use, status, ctx, statuses, appVersion));
+    }
     case "failed":
       return failureProblems(status, entry, ctx) ?? manifestProblems(status, entry, appVersion);
     default:
@@ -224,16 +251,23 @@ export function diagnose(ctx, statusList, { appVersion = null, ignoredConfig = n
   const declared = declaredProviders(entries);
   const graph = plugins.map((status) => {
     const entry = entries.get(status.id);
-    return { status, entry, uses: resolveUses(ctx, status.id, entry, declared, statuses), requires: requiresOf(entry, status) };
+    return {
+      status,
+      entry,
+      uses: resolveUses(ctx, status.id, entry, status, declared, statuses),
+      requires: requiresOf(entry, status),
+      enhances: enhancesOf(entry, status),
+    };
   });
   const context = { ctx, statuses, appVersion };
-  return graph.map(({ status, entry, uses, requires }) => {
+  return graph.map(({ status, entry, uses, requires, enhances }) => {
     const usedBy = [
       ...graph.flatMap((other) => other.uses.filter((use) => use.provider === status.id).map((use) => ({ plugin: other.status.id, service: use.service, required: use.required }))),
-      ...graph.flatMap((other) => other.requires.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range }))),
+      ...graph.flatMap((other) => other.requires.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range, required: true }))),
+      ...graph.flatMap((other) => other.enhances.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range, required: false }))),
     ];
     const problems = [...stateProblems(status, entry, uses, context), ...warnings(status, uses, ignoredConfig?.(status.id) ?? []), ...devEngineProblems(entry, appVersion)];
-    const result = { id: status.id, state: status.state, problems, uses: [...uses, ...requires], usedBy };
+    const result = { id: status.id, state: status.state, problems, uses: [...uses, ...requires, ...enhances], usedBy };
     for (const key of ["kind", "source", "displayName"]) if (status[key] !== undefined) result[key] = status[key];
     const version = entry?.options?.[SOURCE]?.version;
     if (typeof version === "string") result.version = version;

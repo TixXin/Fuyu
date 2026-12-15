@@ -4,6 +4,7 @@ import { SettingsChoiceCards } from "../../../components/settings/SettingsChoice
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
+import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { isMacOS } from "../../../lib/platform";
@@ -18,11 +19,14 @@ import {
   MIN_HOVER_EXPAND_DELAY_MS,
   MIN_HOVER_SWITCH_DELAY_MS,
 } from "../../../lib/settings/settings";
+import { collapseModeForTrigger } from "../../../lib/settings/collapseModeForTrigger";
+import { COLLAPSE_MODES } from "../../../lib/settings/settingsLimits";
 import { PANEL_WHEEL_SWITCH_MODIFIERS } from "../../../lib/settings/settingsDefaults";
 import { IslandGlyph } from "../../../components/settings/IslandGlyph";
 import { HoverPreviewSettings } from "./HoverPreviewSettings";
 import { ExpandStartPageRow } from "./ExpandStartPageRow";
-import type { ExpandTrigger, IslandSettings, PanelWheelSwitchModifiers } from "../../../lib/settings/types";
+import { PageCollapseModesRow } from "./PageCollapseModesRow";
+import type { CollapseMode, ExpandTrigger, IslandSettings, PanelWheelSwitchModifiers } from "../../../lib/settings/types";
 
 export function ExpandSettingsSection({
   settings,
@@ -50,7 +54,10 @@ export function ExpandSettingsSection({
             { value: "hover", label: expand.hover, hint: expand.hoverHint, art: <IslandGlyph state="expanded" pointer /> },
             { value: "preview", label: expand.preview, hint: expand.previewHint, art: <IslandGlyph state="collapsed" pointer /> },
           ]}
-          onChange={(expandTrigger) => update({ expandTrigger })}
+          onChange={(expandTrigger) => {
+            const collapseMode = collapseModeForTrigger(settings.collapseMode, settings.expandTrigger, expandTrigger);
+            update({ expandTrigger, collapseMode, clickCollapseOnLeave: collapseMode === "leave" });
+          }}
         />
       </SettingsRow>
       {(settings.expandTrigger === "hover" || settings.expandTrigger === "preview") && (
@@ -70,15 +77,19 @@ export function ExpandSettingsSection({
       {settings.expandTrigger === "preview" && (
         <HoverPreviewSettings settings={settings} onChange={update} />
       )}
-      {(settings.expandTrigger === "click" || settings.expandTrigger === "preview") && (
-        <SettingsToggleRow
-          indent
-          title={expand.clickCollapseOnLeave}
-          checked={settings.clickCollapseOnLeave}
-          onChange={(clickCollapseOnLeave) => update({ clickCollapseOnLeave })}
-        />
-      )}
-      {(settings.expandTrigger === "hover" || settings.clickCollapseOnLeave) && (
+      <SettingsRow
+        title={expand.collapseMode}
+        hint={expand.collapseModeHint}
+        control={
+          <SettingsSelect<CollapseMode>
+            value={settings.collapseMode}
+            options={COLLAPSE_MODES.map((value) => ({ value, label: expand.collapseModeOptions[value] }))}
+            ariaLabel={expand.collapseMode}
+            onChange={(collapseMode) => update({ collapseMode, clickCollapseOnLeave: collapseMode === "leave" })}
+          />
+        }
+      />
+      {(settings.collapseMode === "leave" || Object.values(settings.pageCollapseModes).includes("leave")) && (
         <SettingsSliderRow
           indent
           title={expand.hoverCollapseDelay}
@@ -92,6 +103,7 @@ export function ExpandSettingsSection({
           onChange={(hoverCollapseDelayMs) => update({ hoverCollapseDelayMs })}
         />
       )}
+      <PageCollapseModesRow settings={settings} update={update} />
       <SettingsToggleRow
         title={expand.hoverSwitchPage}
         hint={expand.hoverSwitchPageHint}

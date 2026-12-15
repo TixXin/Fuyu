@@ -65,7 +65,7 @@ export type SearchMethods = {
 export type SearchEvents = {
   changed: {};
   results: { seq: number; source: string; items: SearchQueryItem[] };
-  open: { query: string };
+  open: { query: string; summoned?: boolean };
 };
 
 export type SearchErrorCode = "bad-params" | "not-found" | "timeout" | "failed";

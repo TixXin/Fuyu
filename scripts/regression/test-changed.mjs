@@ -264,20 +264,25 @@ export function tscProjects(changed, regressionReached = false) {
   return projects;
 }
 
+const DOC_CHECKS = ["scripts/tasks/tasks.mjs check", "scripts/check/check-doc-links.mjs", "scripts/check/check-doc-index.mjs", "scripts/check/check-doc-paths.mjs"];
+
+export const docChecks = (changed, exists = existsSync) => (changed.some((file) => file.endsWith(".md") || file.startsWith("docs/") || !exists(path.join(ROOT, file))) ? DOC_CHECKS : []);
+
 export function buildPlan({ changed, linted, tests, pages, rust, importPages = [], rustTests = [] }) {
-  return { rustTests, size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null };
+  return { rustTests, docs: docChecks(changed), size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null };
 }
 
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
 export const encodePlan = (plan) => deflateRawSync(JSON.stringify(plan)).toString("base64url");
 export const decodePlan = (text) => JSON.parse(inflateRawSync(Buffer.from(text, "base64url")).toString("utf8"));
-export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.tsc?.length && !plan.clippy;
+export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.docs?.length && !plan.tsc?.length && !plan.clippy;
 
 export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
 
-function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [] }) {
+function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [] }) {
   let code = 0;
+  for (const check of docs) code ||= spawnSync(process.execPath, check.split(" "), { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (size.length) code ||= spawnSync(process.execPath, ["scripts/check/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   for (const [dir, files] of lint) {
     for (const batch of argBatches(files)) {
@@ -338,6 +343,7 @@ function main(args, env = process.env) {
   if (rustTests.length) console.log(`[test:changed] Rust 集成测试 ${rustTests.join(" ")}`);
   const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages, rustTests });
   if (plan.size.length) console.log(`[test:changed] 行数上限查改动的 ${plan.size.length} 个文件`);
+  if (plan.docs.length) console.log("[test:changed] 任务文件、文档链接、索引、路径和节名");
   for (const project of plan.tsc) console.log(`[test:changed] 类型检查 tsc -p ${project}`);
   if (plan.clippy) console.log(`[test:changed] Rust 另跑 ${CLIPPY_ARGS.join(" ")}`);
   if (dryRun) return 0;

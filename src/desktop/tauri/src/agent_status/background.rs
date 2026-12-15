@@ -27,22 +27,35 @@ impl Background for Remote {
     }
 }
 
-struct Hotkeys;
+struct Hotkeys {
+    repair_hooks: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Hotkeys {
+    fn shell() -> Self {
+        Self { repair_hooks: Arc::new(super::ensure_hooks_repaired) }
+    }
+
+    fn run_start(&self, start_hotkeys: impl FnOnce(), start_workers: impl FnOnce()) {
+        start_hotkeys();
+        start_workers();
+        (self.repair_hooks)();
+    }
+}
 
 impl Background for Hotkeys {
     fn start(&self) -> Result<(), String> {
-        approval_hotkeys::start();
-        super::wake_runner();
+        self.run_start(approval_hotkeys::start, super::start_workers);
         Ok(())
     }
 
     fn stop(&self) {
         approval_hotkeys::stop();
-        super::wake_runner();
+        super::stop_workers();
     }
 
     fn running(&self) -> bool {
-        approval_hotkeys::running()
+        approval_hotkeys::running() || super::workers_running()
     }
 }
 
@@ -64,7 +77,7 @@ pub(super) fn register() {
         apply_codex_proxy: apply_codex_proxy_from_shell,
         apply_prices_proxy: apply_prices_proxy_from_shell,
     });
-    let items: [(&str, Arc<dyn Background>); 2] = [(REMOTE, Arc::new(Remote)), (HOTKEYS, Arc::new(Hotkeys))];
+    let items: [(&str, Arc<dyn Background>); 2] = [(REMOTE, Arc::new(Remote)), (HOTKEYS, Arc::new(Hotkeys::shell()))];
     for (name, background) in items {
         if let Err(error) = builtins::register(PLUGIN_ID, name, background) {
             eprintln!("[plugins-v3] {error}");
@@ -107,8 +120,15 @@ fn apply_prices_proxy_from_shell(builder: reqwest::ClientBuilder) -> Result<reqw
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
+    };
+
+    use fuyu_kernel::builtins::{run_all, Background, Table};
+
     use crate::agent_approval::background::{APPROVALS, OPENCODE};
-    use crate::plugin_kernel::builtins::Background;
 
     #[test]
     fn the_agent_backgrounds_are_the_ones_listed_for_agents() {
@@ -126,5 +146,62 @@ mod tests {
         let still_watching = super::super::host::is_watching_for_test();
         super::super::host::set_watching_for_test(false);
         assert!(still_watching);
+    }
+
+    struct StubHotkeys(super::Hotkeys);
+
+    impl Background for StubHotkeys {
+        fn start(&self) -> Result<(), String> {
+            self.0.run_start(|| {}, || {});
+            Ok(())
+        }
+
+        fn stop(&self) {}
+
+        fn running(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn enabling_agents_at_runtime_runs_one_shot_hook_repair_once() {
+        let repaired = Arc::new(AtomicBool::new(false));
+        let count = Arc::new(AtomicUsize::new(0));
+        let flag = Arc::clone(&repaired);
+        let hits = Arc::clone(&count);
+        let hotkeys = Arc::new(StubHotkeys(super::Hotkeys {
+            repair_hooks: Arc::new(move || {
+                super::super::repair_hooks_once(&flag, true, || {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                });
+            }),
+        }));
+
+        let mut disabled = BTreeSet::new();
+        disabled.insert(super::PLUGIN_ID.to_owned());
+        let mut table = Table::new(crate::plugin_kernel::builtins::catalog(), disabled);
+
+        let on_register = table.register(super::PLUGIN_ID, super::HOTKEYS, hotkeys).unwrap();
+        assert!(on_register.is_none());
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+
+        run_all(table.set_enabled(super::PLUGIN_ID, true).unwrap());
+        assert_eq!(count.load(Ordering::SeqCst), 1, "runtime enable must run one-shot hook repair");
+
+        run_all(table.set_enabled(super::PLUGIN_ID, false).unwrap());
+        run_all(table.set_enabled(super::PLUGIN_ID, true).unwrap());
+        assert_eq!(count.load(Ordering::SeqCst), 1, "hook repair must only run once per process");
+    }
+
+    #[test]
+    fn repair_hooks_once_skips_when_disallowed_until_allowed() {
+        let flag = AtomicBool::new(false);
+        let mut runs = 0;
+        assert!(!super::super::repair_hooks_once(&flag, false, || runs += 1));
+        assert_eq!(runs, 0);
+        assert!(super::super::repair_hooks_once(&flag, true, || runs += 1));
+        assert_eq!(runs, 1);
+        assert!(!super::super::repair_hooks_once(&flag, true, || runs += 1));
+        assert_eq!(runs, 1);
     }
 }

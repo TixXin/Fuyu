@@ -245,6 +245,6 @@ async function landOnce(options) {
     return fail;
   }
   console.log(`✓ PR #${pr.number}（${commits.length} 个提交）${reused ? "已重新确认开启" : "已开启"}自动合并，CI 的 check 通过后 GitHub 自动合入 ${INTEGRATION_BRANCH}。`);
-  if (!wait) console.log(`  后台运行 pnpm mq:wait${only ? ` ${pr.number}` : ""} 等结果：合入后把本地 main 跟上；CI 失败或冲突时报告原因。`);
+  if (!wait) console.log(`  接着在前台运行 pnpm mq:wait${only ? ` ${pr.number}` : ""} 等结果：合入后把本地 main 跟上；CI 失败或冲突时报告原因。`);
   return { code: 0, pr: pr.number };
 }

@@ -168,7 +168,7 @@ test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startH
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "system-context/v1 graduated, so the market takes it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.equal(built.manifest.version, "1.6.0");
+  assert.equal(built.manifest.version, "1.6.1");
   assert.ok(built.manifest.fuyu.provides.includes("fuyu.pomodoro/v1"));
   assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["start", "stop", "pause"]);
   const hostDir = join(scratch, "host");
@@ -236,6 +236,15 @@ test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startH
     assert.equal(started.activeLabel, "Write report");
     assert.equal(started.timer.durationMs, 25 * 60_000);
     const focusId = started.timer.id;
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    let tickPushes = 0;
+    const offPush = host.ctx.clients.onMessage((message) => {
+      if (message?.plugin === "@fuyu/pomodoro" && message?.topic === "snapshot") tickPushes += 1;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    offPush();
+    assert.equal(tickPushes, 0);
 
     const pausedSnap = await run("pause");
     assert.equal(pausedSnap.timer.runningSince, null);

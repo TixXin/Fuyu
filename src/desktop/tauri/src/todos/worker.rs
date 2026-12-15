@@ -4,8 +4,12 @@ pub(crate) fn start() {
     super::service::start_worker();
 }
 
-pub(crate) fn wake() {
-    super::service::wake_worker();
+pub(crate) fn stop() {
+    super::service::stop_worker();
+}
+
+pub(crate) fn is_running() -> bool {
+    super::service::worker_running()
 }
 
 pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {

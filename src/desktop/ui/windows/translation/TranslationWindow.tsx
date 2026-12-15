@@ -1,9 +1,19 @@
 import { useErrorText, useTranslation } from "../../i18n";
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { ArrowLeftRight, ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationClipboard, setTranslationShortcut } from "../../features/translation/api";
-import { type Direction, resolvePurposeEngine } from "../../lib/ai-services/storage";
+import { LanguageMenu, type LanguageOption } from "../../features/translation/LanguageMenu";
+import {
+  TRANSLATION_LANGUAGES,
+  changeSourceLanguage,
+  changeTargetLanguage,
+  parseDirection,
+  swapDirection,
+  type SourceLanguage,
+  type TargetLanguage,
+} from "../../lib/ai-services/languages";
+import { resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useAiServiceSync } from "../../features/ai-services/useAiServiceSync";
@@ -43,11 +53,16 @@ export function TranslationWindow() {
   pasteOnOpenRef.current = settings.pasteClipboardOnOpen;
   clipboardPreviewRef.current = clipboardPreview;
   const inputLength = Array.from(input).length;
-  const targetLanguage = settings.direction === "zh-en"
-    ? t.translator.english
-    : settings.direction === "en-zh"
-      ? t.translator.chinese
-      : t.translator.bilingual;
+  const { source, target } = parseDirection(settings.direction);
+  const swapped = swapDirection(settings.direction);
+  const sourceOptions = useMemo<LanguageOption<SourceLanguage>[]>(() => [
+    { value: "auto", label: t.translator.auto },
+    ...TRANSLATION_LANGUAGES.map((code) => ({ value: code, label: t.translator.languages[code] })),
+  ], [t.translator]);
+  const targetOptions = useMemo<LanguageOption<TargetLanguage>[]>(() => [
+    { value: "auto", label: t.translator.bilingual },
+    ...TRANSLATION_LANGUAGES.map((code) => ({ value: code, label: t.translator.languages[code] })),
+  ], [t.translator]);
   const effective = resolvePurposeEngine(settings, "translate");
   const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(effective.provider, true, secretCheck, settings.customBaseUrl);
 
@@ -196,11 +211,35 @@ export function TranslationWindow() {
 
         <div className="translation-window__toolbar">
           <div className="translation-window__languages">
-            <select id="translation-direction" aria-label={t.translator.direction} value={settings.direction} disabled={isLoading} onChange={(event) => setSettings({ ...settings, direction: event.target.value as Direction })}>
-              <option value="auto">{t.translator.auto}</option><option value="zh-en">{t.translator.chinese}</option><option value="en-zh">{t.translator.english}</option>
-            </select>
-            <ArrowRight size={15} aria-hidden="true" />
-            <span>{targetLanguage}</span>
+            <LanguageMenu
+              id="translation-direction"
+              buttonClassName="translation-window__lang"
+              ariaLabel={t.translator.sourceLanguage}
+              value={source}
+              options={sourceOptions}
+              disabled={isLoading}
+              menuWidth={196}
+              onChange={(next) => setSettings((current) => ({ ...current, direction: changeSourceLanguage(current.direction, next) }))}
+            />
+            <button
+              type="button"
+              className="translation-window__swap"
+              disabled={isLoading || !swapped}
+              onClick={() => { if (swapped) setSettings((current) => ({ ...current, direction: swapped })); }}
+              aria-label={t.translator.swapLanguages}
+            >
+              {swapped ? <ArrowLeftRight size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
+            </button>
+            <LanguageMenu
+              id="translation-target"
+              buttonClassName="translation-window__lang"
+              ariaLabel={t.translator.targetLanguage}
+              value={target}
+              options={targetOptions}
+              disabled={isLoading}
+              menuWidth={196}
+              onChange={(next) => setSettings((current) => ({ ...current, direction: changeTargetLanguage(current.direction, next) }))}
+            />
           </div>
           <span className="translation-window__provider">{providerLabel}</span>
         </div>
@@ -210,7 +249,7 @@ export function TranslationWindow() {
               <h2 id="translation-source-label">{t.translator.source}</h2>
               <div className="translation-window__source-actions">
                 <span className={inputLength > 5000 ? "translation-window__error" : ""}>{inputLength.toLocaleString()} / 5,000</span>
-                {input && <button type="button" className="translation-window__icon-button" onClick={clearSource} aria-label={t.translator.clearSource}><X size={14} aria-hidden="true" /></button>}
+                {(input || output) && <button type="button" className="translation-window__icon-button" onClick={clearSource} aria-label={t.translator.clearSource}><X size={14} aria-hidden="true" /></button>}
               </div>
             </div>
             <textarea id="translation-input" aria-labelledby="translation-source-label" ref={inputRef} value={input} onChange={(event) => { setInput(event.target.value); setError(""); setDidCopy(false); }} onKeyDown={handleInputKeyDown} placeholder={t.translator.placeholder} />

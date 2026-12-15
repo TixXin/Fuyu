@@ -31,7 +31,7 @@ pub(super) fn stage_position(
         _ => work_left,
     };
     let top = work_top as f64 + along * work_height as f64 - island_height / 2.0;
-    let lowest = (work_top + work_height) as f64 - island_height;
+    let lowest = ((work_top + work_height) as f64 - island_height).floor().max(work_top as f64);
     (x, top.min(lowest).max(work_top as f64).round() as i32)
 }
 

@@ -37,6 +37,8 @@ function declaredOf(app) {
   return {
     provides: [...(app.provides ?? []), ...(app.replaces ?? [])],
     replaces: [...(app.replaces ?? [])],
+    requires: app.requires && typeof app.requires === "object" ? { ...app.requires } : {},
+    enhances: app.enhances && typeof app.enhances === "object" ? { ...app.enhances } : {},
     isolation: typeof app.isolation === "string" ? app.isolation : null,
     client: Object.keys(app.client ?? {}),
     slots: [...(app.slots ?? [])],
@@ -112,6 +114,7 @@ export function readManifest(root, options) {
     activation: activationOf(app),
     idleUnload: idleUnloadOf(app),
     requires: app.requires && typeof app.requires === "object" ? { ...app.requires } : {},
+    enhances: app.enhances && typeof app.enhances === "object" ? { ...app.enhances } : {},
     inject: app.inject && typeof app.inject === "object" ? { required: [...(app.inject.required ?? [])], optional: [...(app.inject.optional ?? [])] } : null,
     declared: declaredOf(app),
   };

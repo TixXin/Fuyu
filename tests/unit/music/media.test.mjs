@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAudioPeakStore } from "../../../src/desktop/ui/features/media/audioPeakStore.ts";
-import { DEFAULT_MEDIA_STATE, isSameMediaState } from "../../../src/desktop/ui/features/media/mediaState.ts";
+import {
+  AUDIO_ACTIVE_THRESHOLD,
+  AUDIO_SILENCE_HOLD_MS,
+  DEFAULT_MEDIA_STATE,
+  isSameMediaState,
+} from "../../../src/desktop/ui/features/media/mediaState.ts";
 import { MUSIC_SOURCE_PRIORITY_STORAGE_KEY, loadMusicSourcePriority } from "../../../src/desktop/ui/features/media/storage.ts";
 
 function withStorage(entries, run) {
@@ -92,4 +97,72 @@ test("audioPeak store notifies subscribers only when the peak value changes and 
   unsubscribe();
   store.sample(0.4, true);
   assert.equal(notifications, 3);
+});
+
+test("near-silent playback holds animation for 1 second before silencing, and resumes immediately on audible sound", () => {
+  assert.ok(AUDIO_ACTIVE_THRESHOLD >= 0.0005 && AUDIO_ACTIVE_THRESHOLD <= 0.01);
+  assert.equal(AUDIO_SILENCE_HOLD_MS, 1000);
+
+  let clock = 10_000;
+  const timers = [];
+  const store = createAudioPeakStore({
+    now: () => clock,
+    schedule: (callback, ms) => {
+      const entry = { at: clock + ms, callback, cancelled: false };
+      timers.push(entry);
+      return () => {
+        entry.cancelled = true;
+      };
+    },
+  });
+  const advanceTo = (target) => {
+    clock = target;
+    for (const entry of timers) {
+      if (!entry.cancelled && entry.at <= clock) {
+        entry.cancelled = true;
+        entry.callback();
+      }
+    }
+  };
+
+  let notifications = 0;
+  store.subscribe(() => {
+    notifications += 1;
+  });
+
+  const nearSilent = AUDIO_ACTIVE_THRESHOLD * 0.25;
+  assert.equal(store.mergeSnapshot(nearSilent, false, false), false);
+  assert.equal(store.isSilent(), false);
+  assert.equal(notifications, 1);
+
+  advanceTo(10_500);
+  assert.equal(store.sample(nearSilent, false), false);
+  assert.equal(store.isSilent(), false);
+
+  advanceTo(10_000 + AUDIO_SILENCE_HOLD_MS - 1);
+  assert.equal(store.isSilent(), false);
+
+  advanceTo(10_000 + AUDIO_SILENCE_HOLD_MS);
+  assert.equal(store.isSilent(), true);
+  assert.equal(store.get(), 0);
+  const silencedNotifications = notifications;
+
+  advanceTo(40_000);
+  assert.equal(store.mergeSnapshot(nearSilent, false, false), false);
+  assert.equal(store.isSilent(), true);
+  assert.equal(notifications, silencedNotifications);
+
+  advanceTo(40_050);
+  assert.equal(store.sample(AUDIO_ACTIVE_THRESHOLD, true), true);
+  assert.equal(store.isSilent(), false);
+  assert.equal(store.get(), AUDIO_ACTIVE_THRESHOLD);
+
+  advanceTo(40_200);
+  assert.equal(store.sample(nearSilent, false), false);
+  assert.equal(store.isSilent(), false);
+
+  advanceTo(40_200 + AUDIO_SILENCE_HOLD_MS);
+  assert.equal(store.isSilent(), true);
+  assert.equal(store.get(), 0);
+  assert.equal(store.sample(nearSilent, false), false);
 });

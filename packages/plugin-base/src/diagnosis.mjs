@@ -153,6 +153,16 @@ export const DIAGNOSIS = Object.freeze({
     { message: "The restricted plugin process did not start: {error}", fix: "Trust it on its detail page to run it in the main process, or copy the error from Activity and report it." },
     { message: "受限插件进程没有启动成功：{error}", fix: "在它的详情页信任它以改在主进程运行，或在「运行情况」里复制报错反馈。" },
   ),
+  "service-restricted": code(
+    "error",
+    { message: "Waits for the service {service}: a plugin installed by hand runs restricted and may not use it.", fix: "Install it from the market, or trust it on its detail page." },
+    { message: "在等服务 {service}：手动安装的插件受限运行，不能使用这项服务。", fix: "从市场安装，或在它的详情页信任它。" },
+  ),
+  "service-out-of-reach": code(
+    "error",
+    { message: "Waits for {service}, which is running in the main plugin host but cannot be injected in this isolated process.", fix: "A plugin installed by hand: install it from the market, or trust it on its detail page. Authors: a plugin with isolation: \"process\" cannot inject {service}; use ctx.extensions or a service instead." },
+    { message: "在等 {service}：它已在主插件宿主运行，但当前隔离进程不能直接注入它。", fix: "手动安装的插件：从市场安装，或在它的详情页信任它。作者：声明了 isolation: \"process\" 的插件不能直接注入 {service}，请改用 ctx.extensions 或服务接口。" },
+  ),
   "seam-out-of-reach": code(
     "warning",
     { message: "Waits for {service}, which only plugins in the main plugin host can reach, so what it adds there stays off.", fix: "A plugin installed by hand: install it from the market, or trust it on its detail page. Authors: a plugin with isolation: \"process\" cannot use {service}; take the setting out, or contribute through ctx.extensions." },

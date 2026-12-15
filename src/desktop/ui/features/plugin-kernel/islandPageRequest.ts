@@ -35,3 +35,13 @@ export function ownIslandPage(pluginId: string, page: string | undefined, pages:
 export function showsOwnIslandPage(pluginId: string, island: { mode: string; page: string }, pages: readonly IslandPageCandidate[]): boolean {
   return island.mode === "expanded" && pages.some((item) => item.external && item.owner === pluginId && item.id === island.page);
 }
+
+export function selectIslandPageEntries<Item extends { id: string; owner: string; external?: boolean }>(
+  items: readonly Item[],
+  page: string,
+): readonly Item[] {
+  const exact = items.filter((item) => item.id === page);
+  if (exact.length > 0) return exact;
+  const owned = items.find((item) => item.external === true && item.owner === page);
+  return owned ? [owned] : [];
+}

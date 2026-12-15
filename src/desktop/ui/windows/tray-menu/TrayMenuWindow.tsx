@@ -10,6 +10,7 @@ import { useIslandMenuHandlers } from "./useIslandMenuHandlers";
 import { islandMenuLight } from "./trayCard";
 import { TrayMenuCard } from "./TrayMenuCard";
 import { shownTrayCards } from "./pluginCards";
+import "./pluginTray";
 import { loadTrayMenuLayout } from "./storage";
 import type { TrayCardHandlers } from "./types";
 import { useTrayMenuPrefs } from "./useTrayMenuPrefs";

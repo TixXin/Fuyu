@@ -104,3 +104,127 @@ fn picks_matching_visible_window_before_hidden_fallback_when_focusing() {
     assert_eq!(pick_focus_window(&windows, None), Some(2));
     assert_eq!(pick_focus_window(&windows[..1], None), Some(0));
 }
+
+#[test]
+fn skips_image_path_and_window_enumeration_when_doubao_is_not_running() {
+    let pid_names = HashMap::from([
+        (10, "explorer.exe".to_string()),
+        (20, "chrome.exe".to_string()),
+        (30, "codex.exe".to_string()),
+    ]);
+    let mut path_queries = 0usize;
+    let mut window_scans = 0usize;
+    let snapshot = collect_snapshot(
+        &pid_names,
+        |_| {
+            path_queries += 1;
+            None
+        },
+        |_| {
+            window_scans += 1;
+            Vec::new()
+        },
+    );
+    assert_eq!(snapshot, DoubaoSnapshot::default());
+    assert_eq!(path_queries, 0);
+    assert_eq!(window_scans, 0);
+}
+
+#[test]
+fn only_queries_matching_doubao_pids_and_reuses_paths_for_windows() {
+    let pid_names = HashMap::from([
+        (10, "chrome.exe".to_string()),
+        (20, "notepad.exe".to_string()),
+        (42, "Doubao.exe".to_string()),
+    ]);
+    let mut queried = Vec::new();
+    let snapshot = collect_snapshot(
+        &pid_names,
+        |pid| {
+            queried.push(pid);
+            Some(r"C:\Apps\Doubao\Doubao.exe".to_string())
+        },
+        |doubao_pids| {
+            assert_eq!(doubao_pids.len(), 1);
+            vec![DoubaoWindow {
+                pid: 42,
+                title: "重构方案 - 豆包".to_string(),
+                visible: true,
+                minimized: false,
+                exe_path: doubao_pids.get(&42).cloned().flatten(),
+            }]
+        },
+    );
+    assert_eq!(queried, vec![42]);
+    assert!(snapshot.process_running);
+    assert_eq!(snapshot.running_exe.as_deref(), Some(r"C:\Apps\Doubao\Doubao.exe"));
+    assert_eq!(snapshot.windows.len(), 1);
+    assert_eq!(snapshot.windows[0].title, "重构方案 - 豆包");
+}
+
+#[test]
+fn caches_running_window_snapshot_for_one_second_and_clears_when_exited() {
+    let mut cache = SnapshotCache::new();
+    let mut reads = 0usize;
+    let running = |title: &str| DoubaoSnapshot {
+        windows: vec![DoubaoWindow {
+            pid: 42,
+            title: title.to_string(),
+            visible: true,
+            minimized: false,
+            exe_path: Some(r"C:\Apps\Doubao\Doubao.exe".to_string()),
+        }],
+        process_running: true,
+        running_exe: Some(r"C:\Apps\Doubao\Doubao.exe".to_string()),
+    };
+
+    let t0 = 1_770_000_000_000;
+    let first = cache.get_or_read(t0, || {
+        reads += 1;
+        running("任务 A - 豆包")
+    });
+    assert_eq!(first.windows[0].title, "任务 A - 豆包");
+    assert_eq!(reads, 1);
+
+    let within = cache.get_or_read(t0 + SNAPSHOT_CACHE_TTL_MS - 1, || {
+        reads += 1;
+        running("任务 B - 豆包")
+    });
+    assert_eq!(within.windows[0].title, "任务 A - 豆包");
+    assert_eq!(reads, 1);
+
+    let refreshed = cache.get_or_read(t0 + SNAPSHOT_CACHE_TTL_MS, || {
+        reads += 1;
+        running("任务 B - 豆包")
+    });
+    assert_eq!(refreshed.windows[0].title, "任务 B - 豆包");
+    assert_eq!(reads, 2);
+
+    let exited = cache.get_or_read(t0 + 2 * SNAPSHOT_CACHE_TTL_MS, || {
+        reads += 1;
+        DoubaoSnapshot::default()
+    });
+    assert!(!exited.process_running);
+    assert_eq!(reads, 3);
+
+    let still_absent = cache.get_or_read(t0 + 2 * SNAPSHOT_CACHE_TTL_MS + ABSENT_CACHE_TTL_MS - 1, || {
+        reads += 1;
+        running("任务 C - 豆包")
+    });
+    assert!(!still_absent.process_running);
+    assert_eq!(reads, 3);
+
+    let restarted = cache.get_or_read(t0 + 2 * SNAPSHOT_CACHE_TTL_MS + ABSENT_CACHE_TTL_MS, || {
+        reads += 1;
+        running("任务 C - 豆包")
+    });
+    assert_eq!(restarted.windows[0].title, "任务 C - 豆包");
+    assert_eq!(reads, 4);
+
+    let rolled_back = cache.get_or_read(t0, || {
+        reads += 1;
+        running("任务 D - 豆包")
+    });
+    assert_eq!(rolled_back.windows[0].title, "任务 D - 豆包");
+    assert_eq!(reads, 5);
+}

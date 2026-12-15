@@ -21,26 +21,31 @@ export class IsolatedProcessHub {
       remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null,
       netGateway: null, lifecycle: null, logs: null, onClientMessage: null,
-      windows: null, extensions: null, rpc: null, pushRpc: null,
+      windows: null, extensions: null, rpc: null, pushRpc: null, offServicesWatch: null,
     });
   }
 
   attach(deps) {
+    this.offServicesWatch?.();
     Object.assign(this, deps);
+    this.offServicesWatch = this.serviceHub?.watch?.(() => this.broadcastServices()) ?? null;
   }
 
-  watch(listener) {
-    this.watchers.add(listener);
-    return () => this.watchers.delete(listener);
+  hostServiceNames(excludePlugin = null) {
+    if (!this.serviceHub) return [];
+    const all = [...new Set([...(this.serviceHub.builtins?.keys() ?? []), ...(this.serviceHub.providers?.keys() ?? [])])];
+    return excludePlugin ? all.filter((name) => this.remoteProviders.get(name)?.plugin !== excludePlugin) : all;
   }
 
-  changed() {
-    for (const listener of this.watchers) listener();
+  broadcastServices() {
+    for (const plugin of new Set([...this.rpcConnected, ...this.tokensByPlugin.keys()])) {
+      if (this.connected(plugin)) this.pushToPlugin(plugin, "isolated.services", { services: this.hostServiceNames(plugin) });
+    }
   }
 
-  isManaged(plugin) {
-    return typeof plugin === "string" && this.activeIds().includes(plugin);
-  }
+  watch(listener) { this.watchers.add(listener); return () => this.watchers.delete(listener); }
+  changed() { for (const listener of this.watchers) listener(); }
+  isManaged(plugin) { return typeof plugin === "string" && this.activeIds().includes(plugin); }
 
   issueToken(plugin) {
     if (typeof plugin !== "string" || !plugin) throw new TypeError("IsolatedProcessHub.issueToken requires a plugin id");
@@ -70,25 +75,11 @@ export class IsolatedProcessHub {
     return null;
   }
 
-  connected(plugin) {
-    return this.rpcConnected.has(plugin) || Boolean(this.windows?.peerConnected(plugin));
-  }
-
-  statusOf(id) {
-    return this.statuses.get(id) ?? null;
-  }
-
-  running(id) {
-    return this.statusOf(id)?.state === "running";
-  }
-
-  timers() {
-    return Object.fromEntries(this.timersByPlugin.entries());
-  }
-
-  subscribers() {
-    return [...this.rpcConnected].map((id) => subscriberId(PROCESS_WINDOW, id));
-  }
+  connected(plugin) { return this.rpcConnected.has(plugin) || Boolean(this.windows?.peerConnected(plugin)); }
+  statusOf(id) { return this.statuses.get(id) ?? null; }
+  running(id) { return this.statusOf(id)?.state === "running"; }
+  timers() { return Object.fromEntries(this.timersByPlugin.entries()); }
+  subscribers() { return [...this.rpcConnected].map((id) => subscriberId(PROCESS_WINDOW, id)); }
 
   forwardWindowPublish(name, data, options) {
     if (name !== "service" || options?.privilegedOnly || options?.peer) return;
@@ -189,7 +180,9 @@ export class IsolatedProcessHub {
     this.rpcConnected.add(plugin);
     const allowedSet = new Set([plugin]);
 
-    if (method === "isolated.hello") return { snapshot: this.lifecycle?.takeRawSnapshot?.(plugin) ?? null };
+    if (method === "isolated.hello") {
+      return { snapshot: this.lifecycle?.takeRawSnapshot?.(plugin) ?? null, remoteServices: this.hostServiceNames(plugin) };
+    }
     if (method === "isolated.state") {
       const list = Array.isArray(params?.plugins) ? params.plugins : [];
       if (list.some((item) => item?.id && item.id !== plugin)) {
@@ -273,6 +266,7 @@ export class IsolatedProcessHub {
 export function attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError }) {
   host.peer?.attach(windows, host.restrictedIds, {
     netGateway: host.netGateway,
+    serviceHub: host.serviceHub,
     pushRpc: (payload) => rpc.notify("peer.push", payload),
   });
   if (host.isolated) {

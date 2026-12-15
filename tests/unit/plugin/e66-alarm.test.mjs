@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { commandsV1 } from "../../../packages/plugin-base/src/services.mjs";
+import { FakeClock } from "../../../packages/plugin-base/src/testing/clock.mjs";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 import { messagesV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { ringLevel } from "../../../plugins/v3/official/alarm/src/chime.ts";
@@ -140,7 +142,7 @@ async function until(check, ms = 3000) {
 
 test("E66.4 alarm host: old data, missed report, kept snooze, and commands", async () => {
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.equal(packed.manifest.version, "1.2.2");
+  assert.equal(packed.manifest.version, "1.2.3");
   assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["dismiss", "snooze"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });
@@ -207,4 +209,129 @@ test("E66.4 alarm host: old data, missed report, kept snooze, and commands", asy
   } finally {
     await host.stop();
   }
+});
+
+test("alarm host schedules segmented deadline timeouts instead of 1s polling and handles ringing, snooze, sleep and clock jumps", async () => {
+  const packed = await pack(PLUGIN_DIR, {
+    official: true,
+    allowExperimental: false,
+    outDir: join(scratch, "built-sched"),
+    packDir: join(scratch, "packed-sched"),
+  });
+  const hostDir = join(scratch, "host-sched");
+  mkdirSync(hostDir, { recursive: true });
+  installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
+
+  const baseTime = new Date(2026, 10, 19, 8, 0, 15, 0).getTime();
+  const baseClock = new FakeClock(baseTime);
+  let wakeups = 0;
+  let skew = 0;
+  const realDateNow = Date.now;
+  const clock = {
+    now: () => baseClock.now(),
+    setTimeout: (fn, ms, ...args) =>
+      baseClock.setTimeout((...inner) => {
+        wakeups += 1;
+        fn(...inner);
+      }, ms, ...args),
+    setInterval: (fn, ms, ...args) =>
+      baseClock.setInterval((...inner) => {
+        wakeups += 1;
+        fn(...inner);
+      }, ms, ...args),
+    clearTimeout: (handle) => baseClock.clearTimeout(handle),
+    clearInterval: (handle) => baseClock.clearInterval(handle),
+  };
+
+  Date.now = () => baseClock.now() + skew;
+  let host = null;
+  try {
+    const notices = [];
+    const rings = [];
+    host = await startHost({ dir: hostDir, appVersion: "0.4.0", clock, enableWorkerPool: false, memorySampling: false });
+    host.ctx.services.provide(messagesV1, {
+      sources: async () => ({ sources: [] }),
+      notify: async (notice) => {
+        notices.push(notice);
+        return { shown: true, receivedAt: Date.now() };
+      },
+      clear: async () => ({ ok: true }),
+    });
+    await host.settle();
+    host.ctx.clients.windowCall?.("plugin.on", { plugin: "@fuyu/alarm", topic: "alarm:ring" }, "main", (msg) => {
+      if (msg?.data) rings.push(msg.data);
+    });
+
+    const call = (method, params) => host.ctx.clients.call("@fuyu/alarm", method, params);
+    assert.equal(host.timers()["@fuyu/alarm"] ?? 0, 0);
+    wakeups = 0;
+    await baseClock.advance(60 * 60_000);
+    assert.equal(wakeups, 0);
+
+    const added = await call("alarm:add", { time: "09:10", label: "Focus", days: [0, 1, 2, 3, 4, 5, 6], tone: "chime" });
+    assert.equal(notices.length, 0);
+    assert.equal(added.alarms.some((item) => item.label === "Focus" && item.enabled), true);
+
+    wakeups = 0;
+    await baseClock.advance(5 * 60_000);
+    assert.ok(wakeups <= 6, `expected <= 6 wakeups in 5m, got ${wakeups}`);
+
+    await baseClock.advance(5 * 60_000);
+    await host.settle();
+    const ringingSnap = await call("alarm:get");
+    assert.equal(ringingSnap.ringing?.label, "Focus");
+    const targetAt = new Date(2026, 10, 19, 9, 10, 0, 0).getTime();
+    assert.ok(Math.abs(ringingSnap.ringing.firedAt - targetAt) <= 1_000);
+    assert.ok(await until(() => notices.length === 1));
+
+    await call("alarm:snooze");
+    wakeups = 0;
+    await baseClock.advance(5 * 60_000 + 200);
+    assert.ok(wakeups <= 7, `expected <= 7 wakeups during 5m snooze, got ${wakeups}`);
+    const afterSnooze = await call("alarm:get");
+    assert.equal(afterSnooze.ringing?.label, "Focus");
+
+    await baseClock.advance(30_500);
+    assert.equal((await call("alarm:get")).ringing, null);
+
+    skew -= 10 * 60_000;
+    await baseClock.advance(60_000);
+    await baseClock.advance(3 * 60_000 + 20_000);
+    assert.equal((await call("alarm:get")).ringing?.label, "Focus");
+    await call("alarm:dismiss");
+
+    await call("alarm:add", { time: "09:20", label: "Stand", days: [], tone: "bell" });
+    skew += 15 * 60_000;
+    await baseClock.advance(60_000);
+    assert.ok(await until(() => notices.some((item) => /Stand/.test(item.body))));
+  } finally {
+    Date.now = realDateNow;
+    if (host) await host.stop();
+  }
+});
+
+test("alarm DST scheduling computes real wall-clock minutes across 23h/25h days and fires spring-forward gap alarms at transition", () => {
+  const modelUrl = new URL("../../../plugins/v3/official/alarm/src/model.ts", import.meta.url).href;
+  const script = `
+    import assert from "node:assert/strict";
+    import { nextScheduledAlarm, shouldFireAlarm } from ${JSON.stringify(modelUrl)};
+    const alarm700 = { id: "a", time: "07:00", label: "Wake", days: [0, 1, 2, 3, 4, 5, 6], tone: "chime", enabled: true, lastFiredMinute: null };
+    const springStart = new Date(2026, 2, 8, 1, 0, 0, 0).getTime();
+    const springNext = nextScheduledAlarm([alarm700], springStart);
+    assert.equal(springNext?.minutesAway, 300);
+
+    const fallStart = new Date(2026, 10, 1, 0, 30, 0, 0).getTime();
+    const fallNext = nextScheduledAlarm([alarm700], fallStart);
+    assert.equal(fallNext?.minutesAway, 450);
+
+    const gapAlarm = { id: "g", time: "02:30", label: "Gap", days: [0], tone: "chime", enabled: true, lastFiredMinute: null };
+    const beforeGap = new Date(2026, 2, 8, 1, 59, 0, 0).getTime();
+    const atTransition = new Date(2026, 2, 8, 3, 0, 10, 0).getTime();
+    assert.equal(shouldFireAlarm(gapAlarm, beforeGap), false);
+    assert.equal(shouldFireAlarm(gapAlarm, atTransition), true);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    env: { ...process.env, TZ: "America/New_York" },
+    stdio: "pipe",
+  });
 });

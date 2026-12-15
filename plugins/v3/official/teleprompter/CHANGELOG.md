@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.1
+
+- 保存讲稿与设置时改为经临时文件原子替换写入；写入失败时回滚内存变更并将错误返回给界面展示，不再静默吞掉错误。
+
+- Write `config.json` and `scripts.json` atomically via temporary files, rolling back in-memory mutations and surfacing errors to the UI instead of silently swallowing write failures.
+
 ## 1.1.0
 
 - 提词器可以在独立窗口里滚动（插槽 `plugin-window.view/v1`）：提词器页右上角点「在独立窗口打开」，或用新命令「提词器：在独立窗口打开」，讲稿移到置顶小窗口，能拖动、缩放；岛上那一页变成遥控器，点「收回到岛上」关掉窗口。需要浮屿 0.3.16-beta.2 或更新。

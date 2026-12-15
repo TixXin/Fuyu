@@ -17,8 +17,8 @@ pub(crate) use shortcut::coexist_refresh;
 
 pub(crate) fn init(app: &AppHandle) {
     secrets::install();
-    shortcut::init(app);
     background::init(app);
+    shortcut::init(app);
 }
 
 #[tauri::command]

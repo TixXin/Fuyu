@@ -4,7 +4,7 @@
 > **审查基线**：仓库 `HEAD`（`5c76c3db0`），涵盖 2026-12-10 至 12-12 期间已合入的 E119 绝大部分能力（声明式命令视图、`selection/v1`、`windows.manage/v1`、`notifications/v1`、`input/v1`、`mcp.client/v1`、`ctx.storage`、`ctx.uri`、`ctx.process` 伴生二进制与 Python 运行时、`ctx.keys`、9 种 `activation`、`idleUnload`、`fuyu.fileHandlers`、团队私有源、`FuyuPortal`、CSS 作用域构建、托盘卡片等）。  
 > **要回答的问题**：站在一位挑剔的资深插件架构师与第三方外部开发者（无权改 Fuyu 仓库源码，仅能使用公开 SDK、清单协议、服务与插槽）的视角，**距离真正的「万物皆插件（Everything is a Plugin）」，当前的 v3 插件系统还缺什么、还差哪几步？**  
 > **审查范围**：`packages/plugin-*`、`packages/create-plugin`、`src/desktop/ui/features/`、`src/desktop/ui/windows/`、`src/desktop/tauri/src/`、`plugins/v3/official/`、`src/mobile/`、`scripts/plugins-v3/`；前置核对文档：`v3-boundary.md`、`v3-services.md`、`roadmap.md`、`kernel-plan.md`、`long-term-capabilities.md`、`gpui-shell-plan.md`、`plugin-developer-gap-analysis.md`。  
-> **相关任务**：[E122](/docs/tasks/E/E122.md)（[#2014](https://github.com/TixXin/fuyu/issues/2014)，子任务 `E122.1`–`E122.18` / `#2015`–`#2032`），分步实施计划与 Todo 总表见 [everything-plugin-plan.md](/docs/architecture/plugins/everything-plugin-plan.md)。  
+> **相关任务**：[E122](/docs/tasks/0-archive/E/E122.md)（[#2014](https://github.com/TixXin/fuyu/issues/2014)，子任务 `E122.1`–`E122.18` / `#2015`–`#2032`），分步实施计划与 Todo 总表见 [everything-plugin-plan.md](/docs/architecture/history/everything-plugin-plan.md)。  
 > **性质**：只读源码审计，不修改业务代码。
 
 ---
@@ -312,4 +312,4 @@
 
 ## 六、拍板记录与任务拆解
 
-> **2026-12-12 用户拍板**：「都做，先建 issue 和计划 todo 文档」。以上 5 项取舍全部按推荐选项 A 执行，已建父任务 [E122](/docs/tasks/E/E122.md)（[#2014](https://github.com/TixXin/fuyu/issues/2014)）及 18 项子任务 `E122.1`–`E122.18`（`#2015`–`#2032`），完整分阶段 Todo、依赖图与并行波次见 [everything-plugin-plan.md](/docs/architecture/plugins/everything-plugin-plan.md)。
+> **2026-12-12 用户拍板**：「都做，先建 issue 和计划 todo 文档」。以上 5 项取舍全部按推荐选项 A 执行，已建父任务 [E122](/docs/tasks/0-archive/E/E122.md)（[#2014](https://github.com/TixXin/fuyu/issues/2014)）及 18 项子任务 `E122.1`–`E122.18`（`#2015`–`#2032`），完整分阶段 Todo、依赖图与并行波次见 [everything-plugin-plan.md](/docs/architecture/history/everything-plugin-plan.md)。

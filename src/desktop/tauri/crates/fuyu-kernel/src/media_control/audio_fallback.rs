@@ -11,7 +11,7 @@ use super::{
         custom_players_snapshot, default_player_label, is_browser_executable, match_music_player,
         normalize_player_id, parse_window_track, CustomMediaPlayer,
     },
-    state::{MediaSessionInfo, MediaState},
+    state::{is_audio_peak_active, MediaSessionInfo, MediaState},
 };
 
 const AUDIBLE_HOLD_MS: i64 = 2_500;
@@ -59,7 +59,7 @@ fn update_audible_cache(
     now_ms: i64,
 ) -> bool {
     cache.retain(|_, last| now_ms.saturating_sub(*last) <= AUDIBLE_CACHE_TTL_MS);
-    if peak > AUDIO_ACTIVE_THRESHOLD {
+    if is_audio_peak_active(peak) {
         cache.insert(id.to_string(), now_ms);
         if cache.len() > MAX_AUDIBLE_SESSIONS {
             let mut order: Vec<(String, i64)> = cache

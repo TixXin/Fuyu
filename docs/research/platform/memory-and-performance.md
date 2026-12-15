@@ -2,7 +2,7 @@
 
 > 日期：2026-11-14，2026-11-20、2026-12-11 各追加了一节（在「结论」前面，新的在前）。问题：浮屿这类常驻的 Tauri / WebView2 应用，内存占用和性能还能怎么降，别人是怎么做的。范围：Microsoft Learn（WebView2 性能、进程模型、内存 API、EcoQoS、工作集）、Tauri 官方文档与 docs.rs、GitHub issue（tauri-apps/tauri、tauri-apps/wry、MicrosoftEdge/WebView2Feedback、glzr-io/zebar）、同类 Tauri 应用的发布说明、Chromium 文档和几篇博客；关键词 WebView2 memory、MemoryUsageTargetLevel、TrySuspend、Tauri memory multiple windows、lightweight mode、EcoQoS、EmptyWorkingSet、backdrop-filter performance 等。相关任务：D47–D52，见「任务」。
 
-本机的实测基线在 [investigations/idle-usage.md](../../investigations/performance/idle-usage.md)（2026-11-06：收起闲置时 CPU 约 10% 单核，私有内存约 330 MB，其中 Rust 主进程 16 MB，其余都在 WebView2）和 [investigations/expansion-performance.md](../../investigations/performance/expansion-performance.md)（展开掉帧在 GPU 栅格化）。本文只写外部资料和由此得出的建议，没有重新测量。
+本机的实测基线在 [investigations/idle-usage.md](../../investigations/performance/idle-usage.md)（2026-11-06：收起闲置时 CPU 约 10% 单核，私有内存约 330 MB，其中 Rust 主进程 16 MB，其余都在 WebView2；这是 11-06 的旧数，0.3.16 正式版收着不动时约 540 MB，以下面「2026-12-11 追加」一节为准）和 [investigations/expansion-performance.md](../../investigations/performance/expansion-performance.md)（展开掉帧在 GPU 栅格化）。本文只写外部资料和由此得出的建议，没有重新测量。
 
 ## 2026-12-11 追加：现在还能从哪里降
 

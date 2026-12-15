@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.4
+
+- 保存设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或改动当前配置，并将原因返回给设置页展示。
+
+- Write `config.json` atomically via a temporary file and surface write failures to the settings UI without mutating active settings instead of silently swallowing errors.
+
 ## 1.3.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open"]`、`idleUnload: "15m"`），接入 `ctx.lifecycle.onSuspend` / `onResume` 在休眠前后保留上次查询与最近打开文件列表。

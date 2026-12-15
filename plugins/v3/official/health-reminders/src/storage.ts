@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
   createInitialState,
@@ -21,11 +21,30 @@ function readJson(file: string): unknown {
   }
 }
 
-function writeJson(file: string, data: unknown): void {
+let writeSeq = 0;
+
+function writeJsonStrict(file: string, data: unknown): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  } catch {}
+    writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
+  }
+}
+
+function writeJsonQuietly(file: string, data: unknown): void {
+  try {
+    writeJsonStrict(file, data);
+  } catch {
+    void 0;
+  }
 }
 
 function numOrNull(value: unknown): number | null {
@@ -52,7 +71,7 @@ export function readSettings(file: string): HealthSettings {
 }
 
 export function writeSettings(file: string, settings: HealthSettings): void {
-  writeJson(file, settings);
+  writeJsonStrict(file, settings);
 }
 
 export function readState(file: string, now = Date.now()): HealthState {
@@ -87,5 +106,5 @@ export function readState(file: string, now = Date.now()): HealthState {
 }
 
 export function writeState(file: string, state: HealthState): void {
-  writeJson(file, state);
+  writeJsonQuietly(file, state);
 }

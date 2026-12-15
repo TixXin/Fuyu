@@ -11,7 +11,9 @@ import { InstalledPluginSuggestions } from "./InstalledPluginSuggestions";
 import { InstalledPluginsEmpty } from "./InstalledPluginsEmpty";
 import { PluginBarUsage } from "./PluginBarUsage";
 import { PluginDetailModal } from "./PluginDetailModal";
+import { PluginDisableConfirmModal } from "./PluginDisableConfirmModal";
 import { PluginDevLogModal } from "./PluginDevLogModal";
+import { findPluginDependents, hasPluginDependents, type PluginDependents } from "./pluginDependents";
 import { PluginGrantAllPrompt } from "./PluginGrantAllPrompt";
 import { PluginGrantPrompt } from "./PluginGrantPrompt";
 import { grantNeeds, grantRequests, missingGrantCounts, type PluginGrantRequest } from "./pluginGrantNeeds";
@@ -96,6 +98,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   }, [initialDetail]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [devLogFor, setDevLogFor] = useState<string | null>(null);
+  const [disablePrompt, setDisablePrompt] = useState<{ entry: InstalledEntry; dependents: PluginDependents } | null>(null);
   const errorText = useErrorText();
   const file = usePluginFilePicker(() => onOpenPage?.("pluginMarket"));
 
@@ -124,6 +127,12 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const openMarket = (request?: { detail?: string; query?: string }) => {
     if (request) requestMarketView(request);
     onOpenPage?.("pluginMarket");
+  };
+  const requestDisable = (entry: InstalledEntry) => {
+    const dependents = findPluginDependents(entry.id, entries, "disable");
+    if (!hasPluginDependents(dependents)) return false;
+    setDisablePrompt({ entry, dependents });
+    return true;
   };
   const fail = (failure: unknown) => setActionError(errorText(failure));
 
@@ -213,6 +222,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           onOpen={(entry, tab = "overview") => setDetail({ id: entry.id, tab, uninstall: false })}
           onAction={act}
           onSearchMarket={() => openMarket({ query })}
+          onRequestDisable={requestDisable}
           />
           <PluginBarUsage entries={entries} usage={stale ? undefined : barUsage} onOpenSettings={(id) => setDetail({ id, tab: "settings", uninstall: false })} />
           <PluginServiceTakeoverSection
@@ -255,9 +265,11 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           }}
           onClose={() => setDetail(null)}
           onAction={(action) => act(selected, action)}
+          onRequestDisable={requestDisable}
           onOpenShortcuts={onOpenPage ? () => onOpenPage("shortcuts") : undefined}
         />
       ) : null}
+      {disablePrompt ? <PluginDisableConfirmModal entry={disablePrompt.entry} dependents={disablePrompt.dependents} onClose={() => setDisablePrompt(null)} /> : null}
       {devLogEntry && view.devTools ? <PluginDevLogModal entry={devLogEntry} tools={view.devTools} onReload={() => act(devLogEntry, "devReload")} onClose={() => setDevLogFor(null)} /> : null}
       {install.modal}
       {grantAll ? <PluginGrantAllPrompt requests={grantAll} onClose={() => setGrantAll(null)} /> : null}

@@ -51,6 +51,7 @@ pub(crate) mod screen;
 mod screen_watch;
 #[cfg(target_os = "macos")]
 pub(crate) mod space_switch;
+pub(crate) mod stage_fit;
 mod stage_height;
 mod state;
 #[cfg_attr(not(windows), path = "taskbar_unsupported.rs")]
@@ -67,17 +68,14 @@ mod tests;
 
 use serde::Deserialize;
 use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        PoisonError,
-    },
+    sync::atomic::{AtomicBool, Ordering},
     thread,
     time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use geometry::{
-    grown_collapsed_height, max_collapsed_width, max_expanded_height, max_expanded_width, monitor_for_island_position, nominal_position,
+    grown_collapsed_height, max_collapsed_width, max_expanded_height, max_expanded_width, monitor_for_island_position,
     out_at_top_after, should_apply_stage_geometry, stage_geometry_synced, stage_room, COLLAPSED_ISLAND_HEIGHT,
     MAX_ADJUSTED_COLLAPSED_WIDTH, MAX_CORNER_RADIUS, MIN_ADJUSTED_COLLAPSED_WIDTH,
     MIN_COLLAPSED_ISLAND_WIDTH, MIN_CORNER_RADIUS, MIN_EXPANDED_ISLAND_HEIGHT, MIN_PREVIEW_ISLAND_WIDTH,
@@ -87,7 +85,7 @@ use glass::apply_glass_material;
 #[cfg(windows)]
 use crate::win32;
 use state::{
-    mutate_window_state, parse_hex_rgb, read_window_state, tuck_lip, window_state, CornerShape,
+    mutate_window_state, parse_hex_rgb, read_window_state, tuck_lip, CornerShape,
     IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, MAX_MOTION_SPEED, MIN_MOTION_SPEED,
     TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
 };
@@ -387,15 +385,8 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
         return Ok(());
     }
 
-    let position = screen::window_position(&window)?;
     POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
-    mutate_window_state(|state| {
-        state.custom_position = Some(IslandPosition::at(position.x, position.y));
-        state.out_at_top = false;
-        state.is_dragging = true;
-        state.is_dimmed = false;
-        *state
-    });
+    stage_fit::enter_drag(&window, current_state)?;
     if current_state.attached_edge == Some(state::Edge::Top) {
         top_edge::set_attached(&window, false);
     }
@@ -407,11 +398,7 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
     let mut follow = match drag_follow::DragFollow::start(&window) {
         Ok(follow) => follow,
         Err(error) => {
-            mutate_window_state(|state| {
-                state.is_dragging = false;
-                state.custom_position = current_state.custom_position;
-                *state
-            });
+            stage_fit::abort_drag(&window, current_state);
             focus::set_click_activation(&window, matches!(current_state.mode, IslandMode::Expanded));
             return Err(error);
         }
@@ -441,40 +428,7 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
         thread::sleep(Duration::from_millis(8));
 
         let dropped = on_taskbar.finish(&window);
-        let final_position = dropped.or_else(|| {
-            screen::window_position(&window).ok().map(|position| {
-                side::snap_after_drag(&window, IslandPosition::at(position.x, position.y), read_window_state())
-            })
-        });
-        let did_finish_drag = {
-            let mut state = window_state().lock().unwrap_or_else(PoisonError::into_inner);
-            if !state.is_dragging {
-                false
-            } else {
-                state.is_dragging = false;
-                if let Some(position) = final_position {
-                    state.custom_position = Some(position);
-                    #[cfg(windows)]
-                    position_guard::record_intended(tauri::PhysicalPosition::new(position.x, position.y));
-                }
-                true
-            }
-        };
-
-        focus::set_click_activation(&window, matches!(read_window_state().mode, IslandMode::Expanded));
-        if did_finish_drag {
-            if let Some(position) = final_position {
-                let _ = window.emit(ISLAND_POSITION_CHANGED_EVENT, nominal_position(&window, position));
-            }
-            let settled = read_window_state();
-            let attached_bottom = settled.attached_edge == Some(state::Edge::Bottom);
-            let edge_changed = settled.attached_edge != previous_edge;
-            if dropped.is_some() || attached_bottom || edge_changed || notch::stale_after_drop(settled) {
-                if let Err(error) = apply_stage_geometry(&window, settled, dropped.is_some()) {
-                    eprintln!("Failed to settle the island after a drag: {error}");
-                }
-            }
-        }
+        stage_fit::settle_drag_drop(&window, dropped, previous_edge, ISLAND_POSITION_CHANGED_EVENT);
     });
 
     Ok(())
@@ -753,6 +707,7 @@ macro_rules! tauri_commands {
             crate::island::get_island_bottom_tuck_clipped,
             crate::island::get_island_top_inset,
             crate::island::get_island_edge,
+            crate::island::stage_fit::get_island_stage_align,
             crate::island::entry::open_island_entry,
             crate::island::entry::take_island_entries,
             crate::island::get_island_taskbar,

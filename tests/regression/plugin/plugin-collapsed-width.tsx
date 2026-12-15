@@ -125,7 +125,7 @@ async function runChecks() {
   const fitting = measureBarUsage(0).items.find((item) => item.id === "monitor-bar")?.box ?? null;
   check(fitting !== null && !fitting.clipped && fitting.wanted === fitting.width && fitting.width === bar().querySelector<HTMLElement>(".test-monitor-chip")!.offsetWidth, `bar usage: an item that fits is measured at its content width (${fitting?.width}px)`);
 
-  const removeLong = await act(async () => registry.add("island.collapsed/v1", { id: "long-bar", component: LongChip }, "@test/long", external));
+  const removeLong = await act(async () => registry.add("island.collapsed/v1", { id: "long-bar", component: LongChip }, "@test/z-long", external));
   await settle(() => width === MAX_FITTED_COLLAPSED_WIDTH, "cap");
   await settle(() => !bar().querySelector(".test-long-chip") && bar().querySelector(".island__more-chip")?.textContent === "+1", "behind +N");
   const shell = bar().getBoundingClientRect();
@@ -136,7 +136,7 @@ async function runChecks() {
   check(JSON.parse(localStorage.getItem("fuyu-collapsed-overflow") ?? "[]").join() === "long-bar", "收进「+N」的项目记给设置窗口");
   const usage = measureBarUsage(1);
   const [monitorBox, longBox] = ["monitor-bar", "long-bar"].map((id) => usage.items.find((item) => item.id === id)?.box ?? null);
-  check(usage.collapsed && usage.barWidth === bar().offsetWidth && usage.items.map((item) => item.owner).join() === "@test/system-monitor,@test/long", `bar usage: the island reports the bar width (${usage.barWidth}px) and whose item each one is`);
+  check(usage.collapsed && usage.barWidth === bar().offsetWidth && usage.items.map((item) => item.owner).join() === "@test/system-monitor,@test/z-long", `bar usage: the island reports the bar width (${usage.barWidth}px) and whose item each one is`);
   check(monitorBox !== null && !monitorBox.clipped && monitorBox.left >= 0 && monitorBox.left + monitorBox.width <= usage.barWidth! && longBox === null, `bar usage: the item that stays is whole and the one behind +N has no box (${monitorBox?.width}/${monitorBox?.wanted}px)`);
 
   await act(async () => {
@@ -155,7 +155,7 @@ async function runChecks() {
   const quietBox = bar().querySelector<HTMLElement>(".island__quiet-button")!.getBoundingClientRect();
   const barBox = bar().getBoundingClientRect();
   check(width < 220 && whole(".test-weather-chip") && whole(".test-countdown-chip") && quietBox.right <= barBox.right + 0.5, `没有待办、只有两个收起项时岛贴着内容变窄，两项都完整（${withTodo} → ${width}px）`);
-  const chipsRight = bar().querySelector<HTMLElement>(".test-countdown-chip")!.getBoundingClientRect().right;
+  const chipsRight = bar().querySelector<HTMLElement>(".test-weather-chip")!.getBoundingClientRect().right;
   check(barBox.right - quietBox.right <= 24 && quietBox.left - chipsRight <= 24, `变窄后没有大段空白（右边距 ${Math.round(barBox.right - quietBox.right)}px）`);
   await act(async () => setTodo("整理下周的发布说明"));
   await settle(() => width === withTodo, "todo back");
@@ -220,7 +220,7 @@ async function runChecks() {
     }
   }
   await act(async () => setScale(1));
-  const removeEyesLong = await act(async () => registry.add("island.collapsed/v1", { id: "eyes-long", component: LongChip }, "@test/eyes-long", external));
+  const removeEyesLong = await act(async () => registry.add("island.collapsed/v1", { id: "eyes-long", component: LongChip }, "@test/z-eyes-long", external));
   await settle(() => bar().querySelector(".island__more-chip") !== null && width === MAX_FITTED_COLLAPSED_WIDTH, "eyes overflow");
   await frame();
   check(width === MAX_FITTED_COLLAPSED_WIDTH && whole(".test-monitor-chip") && eyesApart(), `开着中心图案、项目超出上限收进「+N」时，收起条稳在 ${MAX_FITTED_COLLAPSED_WIDTH}px 不缩成只剩眼睛，眼睛也不压在读数上（FB-47，${width}px）`);
@@ -254,7 +254,7 @@ async function runChecks() {
   await settle(() => whole(".test-mic-chip"), "mic shown");
   check(!bar().querySelector(".island__more-chip") && whole(".test-weather-chip") && whole(".test-clock-chip") && whole(".test-monitor-chip"), `文字很短时再加一个 20px 的项，放得下的天气、时间不被收进「+N」（${width}px）`);
   check(rowWidths.every((value, index) => index === 0 || value > rowWidths[index - 1]), `加一项时岛宽只往一个方向变，不先缩后扩（${rowWidths.join(" → ")}px）`);
-  const removeRowLong = await act(async () => registry.add("island.collapsed/v1", { id: "row-long", component: LongChip }, "@test/row-long", external));
+  const removeRowLong = await act(async () => registry.add("island.collapsed/v1", { id: "row-long", component: LongChip }, "@test/z-row-long", external));
   rowWidths.length = 0;
   rowWidths.push(width);
   await watchRow(12);

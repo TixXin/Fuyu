@@ -22,7 +22,7 @@ jobs:
   build:
     runs-on: macos-latest
     environment: release
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -132,13 +132,25 @@ jobs:
           xcrun stapler validate "$app" || xcrun stapler staple "$app"
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
           codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg"
-          xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 45m --output-format json > "$RUNNER_TEMP/notary.json" || true
-          cat "$RUNNER_TEMP/notary.json"
-          status=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status' "$RUNNER_TEMP/notary.json" 2>/dev/null || echo unknown)
+          auth=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          field() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]] ?? ""' "$1" "$2" 2>/dev/null || true; }
+          xcrun notarytool submit "$dmg" "${auth[@]}" --output-format json > "$RUNNER_TEMP/submit.json" || true
+          cat "$RUNNER_TEMP/submit.json"
+          id=$(field "$RUNNER_TEMP/submit.json" id)
+          [ -n "$id" ] || { echo "::error::Could not submit the dmg to Apple"; exit 1; }
+          status=unknown
+          deadline=$((SECONDS + 5400))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if xcrun notarytool info "$id" "${auth[@]}" --output-format json > "$RUNNER_TEMP/notary.json"; then
+              status=$(field "$RUNNER_TEMP/notary.json" status)
+              case "$status" in Accepted | Invalid | Rejected) break ;; esac
+            fi
+            sleep 60
+          done
+          echo "dmg notarization: $status (submission $id)"
           if [ "$status" != "Accepted" ]; then
-            id=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).id' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
-            [ -n "$id" ] && xcrun notarytool log "$id" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" || true
-            echo "::error::Apple did not accept the dmg (status: $status)"
+            xcrun notarytool log "$id" "${auth[@]}" || true
+            echo "::error::Apple did not accept the dmg (status: $status, submission $id)"
             exit 1
           fi
           xcrun stapler staple "$dmg"

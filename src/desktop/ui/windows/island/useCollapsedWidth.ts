@@ -9,7 +9,7 @@ import type { CollapsedWidthMode } from "../../lib/settings/types";
 import { collapsedWidth } from "./collapsedWidth";
 import { collapsedFit } from "./collapsedFitStore";
 import { collapsedContent } from "./collapsedContent";
-import { maxCollapsedIslandWidth } from "./layout";
+import { maxCollapsedIslandWidth, maxNotchWingWidth } from "./layout";
 import type { CollapsedSlots } from "./types";
 
 function useScreenRoomWidth() {
@@ -35,6 +35,11 @@ function useScreenRoomWidth() {
 export function useCollapsedBarCap(scale: number, widthExtra: number, onTaskbar: boolean, widthMode: CollapsedWidthMode = "auto") {
   const roomWidth = useScreenRoomWidth();
   return maxCollapsedIslandWidth(scale, { widthExtra, onTaskbar, roomWidth }, onTaskbar ? "auto" : widthMode);
+}
+
+export function useNotchWingCap(scale: number, notchWidth?: number) {
+  const roomWidth = useScreenRoomWidth();
+  return maxNotchWingWidth(scale, { notchWidth, roomWidth });
 }
 
 type CollapsedWidthInput = {

@@ -71,7 +71,7 @@ export const NPM_FIELDS = [
 
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "isolation", "client", "inject",
-  "requires", "provides", "replaces", "slots", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
+  "requires", "enhances", "provides", "replaces", "slots", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
   "mobile", "binaries", "runtimes", "fileHandlers", "themes", "mascots", "soundPacks",
 ];
 
@@ -155,12 +155,22 @@ function checkPackage(pkg, check, options) {
   unknown(pkg, [...NPM_FIELDS, appKey], "");
 }
 
-function checkRequires(value, check) {
+function checkDependencyMap(value, field, check, pluginName) {
   if (value === undefined) return;
-  if (!isObject(value)) return check.error("requires", "type", "requires must map plugin names to version ranges");
+  if (!isObject(value)) return check.error(field, "type", `${field} must map plugin names to version ranges`);
   for (const [name, range] of Object.entries(value)) {
-    if (!/^@[^/]+\/[^/]+$/.test(name)) check.error(`requires.${name}`, "name", `requires.${name}: plugins are named @scope/name`);
-    if (!isText(range) || !isValidRange(range)) check.error(`requires.${name}`, "range", `requires.${name} must be a semver range`);
+    if (!/^@[^/]+\/[^/]+$/.test(name)) check.error(`${field}.${name}`, "name", `${field}.${name}: plugins are named @scope/name`);
+    else if (pluginName && name === pluginName) check.error(`${field}.${name}`, "self-dependency", `${field}.${name}: a plugin cannot list itself`);
+    if (!isText(range) || !isValidRange(range)) check.error(`${field}.${name}`, "range", `${field}.${name} must be a semver range`);
+  }
+}
+
+function checkDependencyOverlap(requires, enhances, check) {
+  if (!isObject(requires) || !isObject(enhances)) return;
+  for (const name of Object.keys(enhances)) {
+    if (Object.hasOwn(requires, name)) {
+      check.warn(`enhances.${name}`, "duplicate-dependency", `enhances.${name} is already listed in requires`);
+    }
   }
 }
 
@@ -287,7 +297,9 @@ function checkApp(app, check, options) {
       check.unknown(app.inject, ["required", "optional"], `${p}inject.`);
     }
   }
-  checkRequires(app.requires, check);
+  checkDependencyMap(app.requires, "requires", check, options.name);
+  checkDependencyMap(app.enhances, "enhances", check, options.name);
+  checkDependencyOverlap(app.requires, app.enhances, check);
   if (!options.builtin) checkProvides(app, options.name, `${p}provides`, check);
   for (const key of ["provides", "replaces", "slots", "experimental"]) strings(app[key], `${p}${key}`);
   checkExtensionPoints(app, options.name, `${p}extensionPoints`, check, options);

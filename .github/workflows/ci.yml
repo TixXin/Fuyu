@@ -93,6 +93,9 @@ jobs:
       - name: Doc index
         run: node scripts/check/check-doc-index.mjs
 
+      - name: Paths and sections named in the rules and living docs
+        run: node scripts/check/check-doc-paths.mjs
+
       - name: Contributor avatars SVG
         run: node --test --test-timeout=120000 tests/scripts/release/readme-contributors.test.mjs
 

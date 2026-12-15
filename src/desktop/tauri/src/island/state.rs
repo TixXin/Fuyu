@@ -182,6 +182,10 @@ pub(crate) struct IslandWindowState {
     pub(super) notch_ring_extra: f64,
     pub(super) side_column_height: f64,
     pub(super) resize_reach: (f64, f64),
+    pub(super) stage_logical_width: f64,
+    pub(super) work_room: Option<(f64, f64)>,
+    pub(super) stage_align: super::stage_fit::IslandStageAlign,
+    pub(super) stage_shift: (i32, i32),
     pub(super) motion_speed: f64,
     pub(super) hover_haptic: bool,
     pub(super) hover_haptic_strength: super::hover_haptic::HoverHapticStrength,
@@ -221,26 +225,45 @@ impl IslandWindowState {
         self.is_side_column() && self.is_tucked
     }
 
+    pub(super) fn effective_stage_width(self) -> f64 {
+        if self.stage_logical_width > 0.0 {
+            self.stage_logical_width
+        } else {
+            super::geometry::stage_width()
+        }
+    }
+
+    fn clamp_to_work_room(self, (width, height): (f64, f64)) -> (f64, f64) {
+        if self.is_tucked {
+            return (width, height);
+        }
+        let Some((room_w, room_h)) = self.work_room else {
+            return (width, height);
+        };
+        let scale = self.active_scale().max(0.1);
+        (
+            width.min((room_w / scale).max(1.0)),
+            height.min((room_h / scale).max(1.0)),
+        )
+    }
+
     pub(super) fn base_size(self) -> (f64, f64) {
-        if self.is_side_handle() {
-            return (SIDE_HANDLE_WIDTH, SIDE_HANDLE_HEIGHT);
-        }
-        if self.is_side_column() {
-            return (SIDE_COLUMN_WIDTH, self.side_column_height);
-        }
-        if let (IslandMode::Collapsed, Some(notch)) = (self.mode, self.notch) {
-            return super::notch::collapsed_size(self.collapsed_width, self.collapsed_scale, notch, self.is_tucked, self.notch_drop, self.notch_ring_extra);
-        }
-        if matches!(self.mode, IslandMode::Preview) {
-            return (self.preview_width, self.preview_height);
-        }
-        if matches!(self.mode, IslandMode::Collapsed) && !self.is_tucked {
-            return (self.collapsed_width, self.collapsed_height);
-        }
-        if let (IslandMode::Collapsed, Some(width)) = (self.mode, self.tuck_lip_width) {
-            return (self.collapsed_width.min(width), COLLAPSED_ISLAND_HEIGHT);
-        }
-        self.mode.base_size(self.collapsed_width, self.expanded_width, self.expanded_height)
+        let raw = if self.is_side_handle() {
+            (SIDE_HANDLE_WIDTH, SIDE_HANDLE_HEIGHT)
+        } else if self.is_side_column() {
+            (SIDE_COLUMN_WIDTH, self.side_column_height)
+        } else if let (IslandMode::Collapsed, Some(notch)) = (self.mode, self.notch) {
+            super::notch::collapsed_size(self.collapsed_width, self.collapsed_scale, notch, self.is_tucked, self.notch_drop, self.notch_ring_extra)
+        } else if matches!(self.mode, IslandMode::Preview) {
+            (self.preview_width, self.preview_height)
+        } else if matches!(self.mode, IslandMode::Collapsed) && !self.is_tucked {
+            (self.collapsed_width, self.collapsed_height)
+        } else if let (IslandMode::Collapsed, Some(width)) = (self.mode, self.tuck_lip_width) {
+            (self.collapsed_width.min(width), COLLAPSED_ISLAND_HEIGHT)
+        } else {
+            self.mode.base_size(self.collapsed_width, self.expanded_width, self.expanded_height)
+        };
+        self.clamp_to_work_room(raw)
     }
 
     pub(super) fn top_corner_radius(self) -> f64 {
@@ -407,6 +430,10 @@ impl Default for IslandWindowState {
             notch_ring_extra: 0.0,
             side_column_height: SIDE_COLUMN_MIN_HEIGHT,
             resize_reach: (0.0, 0.0),
+            stage_logical_width: 0.0,
+            work_room: None,
+            stage_align: super::stage_fit::IslandStageAlign::default(),
+            stage_shift: (0, 0),
             motion_speed: 1.0,
             hover_haptic: false,
             hover_haptic_strength: super::hover_haptic::HoverHapticStrength::Light,
@@ -439,7 +466,10 @@ pub(crate) fn record_dragged_position(position: PhysicalPosition<i32>) {
     }
     mutate_window_state(|state| {
         if state.is_dragging && !state.is_tucked {
-            state.custom_position = Some(IslandPosition::at(position.x, position.y));
+            state.custom_position = Some(IslandPosition::at(
+                position.x + state.stage_shift.0,
+                position.y + state.stage_shift.1,
+            ));
         }
         *state
     });

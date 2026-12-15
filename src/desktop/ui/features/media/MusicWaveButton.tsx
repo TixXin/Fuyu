@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { clamp } from "../../utils/number";
-import { useAudioPeak } from "./useAudioLevel";
+import { useAudioPeak, useAudioSilent } from "./useAudioLevel";
 import "./MusicWaveButton.css";
 
 export function MusicWaveButton({
@@ -18,6 +18,7 @@ export function MusicWaveButton({
   onClick: () => void;
 }) {
   const effectivePeak = useAudioPeak(audioPeak);
+  const silent = useAudioSilent(isPlaying, audioPeak);
   const [phase, setPhase] = useState(0);
   const className = [
     "music-wave-button",
@@ -29,7 +30,7 @@ export function MusicWaveButton({
   const prefersReducedMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const shouldAnimate = isPlaying && !prefersReducedMotion;
+  const shouldAnimate = isPlaying && !silent && !prefersReducedMotion;
 
   useEffect(() => {
     if (!shouldAnimate) {
@@ -40,7 +41,7 @@ export function MusicWaveButton({
     return visibilityInterval(() => setPhase(performance.now() / 260), 100);
   }, [shouldAnimate]);
 
-  const liftedPeak = isPlaying
+  const liftedPeak = isPlaying && !silent
     ? clamp(Math.log1p(clamp(effectivePeak, 0, 1) * 150) / Math.log1p(150), 0, 1)
     : 0;
   const barScales = [0.34, 0.72, 0.48, 0.86, 0.42].map((bar, index) => {

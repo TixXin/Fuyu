@@ -1,0 +1,35 @@
+{
+  "name": "@example/focus-badge",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Example enhancement plugin that works standalone and adds focus metrics when @example/focus-base is active.",
+  "license": "MIT",
+  "repository": "github:example/focus-badge",
+  "engines": {
+    "fuyu": ">=0.3.18-beta.1"
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "专注徽章示例",
+      "en": "Focus Badge Example"
+    },
+    "description": {
+      "zh-CN": "可独立运行，安装专注基座后展示增强专注计数",
+      "en": "Runs standalone and shows focus count when Focus Base is active"
+    },
+    "icon": "icon.svg",
+    "categories": ["productivity"],
+    "host": "host.mjs",
+    "client": {
+      "island": "island.mjs"
+    },
+    "enhances": {
+      "@example/focus-base": "^1.0.0"
+    },
+    "inject": {
+      "optional": ["example.focus/v1"]
+    },
+    "slots": ["island.collapsed/v1"]
+  }
+}

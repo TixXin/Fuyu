@@ -2,6 +2,27 @@ import { revocationOf, satisfies, selectVersions } from "../../../../../../packa
 import { pinMismatch } from "./marketSourcePins.mjs";
 import { isObject, marketError } from "./marketStore.mjs";
 
+export function normalizeDependencyMap(raw) {
+  if (!isObject(raw)) return {};
+  const result = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof key === "string" && key.trim() && typeof value === "string" && value.trim()) {
+      result[key.trim()] = value.trim();
+    }
+  }
+  return result;
+}
+
+export function missingRequiredPlugins(requires, installedById) {
+  const deps = normalizeDependencyMap(requires);
+  return Object.entries(deps)
+    .filter(([depName, range]) => {
+      const inst = installedById.get(depName);
+      return !(inst && satisfies(inst.version, range));
+    })
+    .map(([depName]) => depName);
+}
+
 export function selectCompatibleDependency(plugin, range, { appVersion, platform, now, revocations }) {
   const matching = (plugin?.versions ?? []).filter((item) => satisfies(item.version, range));
   if (matching.length === 0) return null;

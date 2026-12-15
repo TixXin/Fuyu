@@ -23,6 +23,8 @@
 
 ## 在岛上
 
+灵动岛关掉时，休息提醒改发系统通知，见 [关掉灵动岛](island-off.md)。
+
 收起条上的提示和计时器到点一样（`screenshot-notice` 那套样式）：图标 + 「名字 · 提示语」，几条一起时写「还有 N 条」；右侧两个按钮「5 分钟后再提醒」「跳过」。排在录屏、语音、计时器到点、截图卡片、复制卡片之后，新手提示之前（`src/desktop/ui/windows/island/islandNotice.tsx`）。
 
 **前台全屏时不显示**（`get_foreground_fullscreen` 和 `foreground-fullscreen-changed` 事件），退出全屏后再出来；全屏期间到点的不会丢。

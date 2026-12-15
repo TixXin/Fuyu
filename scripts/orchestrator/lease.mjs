@@ -9,6 +9,7 @@ export const BACKOFF_MS = Object.freeze([2 * 60_000, 10 * 60_000, 30 * 60_000]);
 export const HOT_FILES = Object.freeze([
   "package.json",
   "docs/architecture/contracts.md",
+  "docs/architecture/contracts/",
   "docs/architecture/platforms.md",
   "src/desktop/tauri/Cargo.toml",
   "src/desktop/tauri/src/lib.rs",

@@ -4,7 +4,7 @@
 
 :root[data-island-notch] .island--collapsed {
   --island-top-fillet-size: 6;
-  --island-shell-height: calc(var(--island-notch-height) + var(--island-notch-ring-extra, 0px) * var(--island-scale, 1));
+  --island-shell-height: calc(var(--island-notch-height) + (var(--island-notch-ring-extra, 0px) + var(--island-banner-bulge-y, 0px)) * var(--island-scale, 1));
   --island-shell-bottom-corner: calc(14px * var(--island-scale, 1));
   --island-shell-fill: var(--color-black, #000);
   background: var(--island-shell-fill);
@@ -38,7 +38,7 @@
 }
 
 :root[data-island-notch] .island--collapsed:has(.island__notch-drop) {
-  --island-shell-height: calc(var(--island-notch-height) + (var(--island-notch-drop-height) + var(--island-notch-ring-extra, 0px)) * var(--island-scale, 1));
+  --island-shell-height: calc(var(--island-notch-height) + (var(--island-notch-drop-height) + var(--island-notch-ring-extra, 0px) + var(--island-banner-bulge-y, 0px)) * var(--island-scale, 1));
 }
 
 :root[data-island-notch] .island--collapsed .island__collapsed:has(.island__notch-drop) {

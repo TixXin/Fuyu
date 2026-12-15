@@ -1,9 +1,19 @@
-use std::{sync::Mutex, thread, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Condvar, Mutex, MutexGuard, PoisonError,
+    },
+    thread,
+    time::Duration,
+};
 use tauri::AppHandle;
 
 #[cfg(windows)]
 use crate::win32;
-use crate::island;
+use crate::{
+    island,
+    kernel::{self, background::BackgroundSettings, settings::Stored},
+};
 
 pub use fuyu_kernel::system::fullscreen::ForegroundFullscreen;
 use fuyu_kernel::system::fullscreen::FOREGROUND_FULLSCREEN_CHANGED_EVENT;
@@ -14,6 +24,58 @@ static STATE: Mutex<ForegroundFullscreen> = Mutex::new(ForegroundFullscreen {
     active: false,
     on_island_monitor: false,
 });
+
+struct Watcher {
+    app: Option<AppHandle>,
+    desired: bool,
+    running: bool,
+    generation: u64,
+}
+
+static WATCHER: Mutex<Watcher> = Mutex::new(Watcher {
+    app: None,
+    desired: false,
+    running: false,
+    generation: 0,
+});
+static BELL: Condvar = Condvar::new();
+static SETTINGS_LISTENING: AtomicBool = AtomicBool::new(false);
+
+struct RunningGuard {
+    generation: u64,
+    armed: bool,
+}
+
+impl RunningGuard {
+    fn new(generation: u64) -> Self {
+        Self { generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut watcher = lock_watcher();
+        if watcher.generation == self.generation {
+            watcher.running = false;
+            BELL.notify_all();
+        }
+    }
+}
+
+fn lock_watcher() -> MutexGuard<'static, Watcher> {
+    WATCHER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn should_watch(island_open: bool, needs_quiet_watch: bool) -> bool {
+    island_open || needs_quiet_watch
+}
 
 #[cfg(windows)]
 fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::HWND)>) -> ForegroundFullscreen {
@@ -62,41 +124,285 @@ fn read(app: &AppHandle) -> ForegroundFullscreen {
     ForegroundFullscreen { active: true, on_island_monitor }
 }
 
-pub(crate) fn start(app: &AppHandle) {
-    let app = app.clone();
-    let _ = thread::Builder::new().name("foreground-fullscreen".into()).spawn(move || {
-        #[cfg(windows)]
+fn read_once(app: &AppHandle) -> ForegroundFullscreen {
+    if own_cover_in_front() {
+        return get_foreground_fullscreen();
+    }
+    #[cfg(windows)]
+    {
         let mut cached = None;
-        loop {
-            let next = if own_cover_in_front() {
-                get_foreground_fullscreen()
-            } else {
-                #[cfg(windows)]
-                {
-                    read(&app, &mut cached)
-                }
-                #[cfg(not(windows))]
-                {
-                    read(&app)
-                }
-            };
-            let changed = {
-                let mut state = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
-                std::mem::replace(&mut *state, next) != next
-            };
-            if changed {
-                let _ = crate::island::entry::tell(&app, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+        read(app, &mut cached)
+    }
+    #[cfg(not(windows))]
+    {
+        read(app)
+    }
+}
+
+fn reset_cached_state() -> bool {
+    let cleared_fullscreen = {
+        let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *state) != ForegroundFullscreen::default()
+    };
+    let cleared_app = super::foreground_app::clear_current();
+    cleared_fullscreen || cleared_app
+}
+
+fn run_watcher(generation: u64, mut poll_once: impl FnMut()) {
+    let mut guard = RunningGuard::new(generation);
+    loop {
+        if !lock_watcher().desired {
+            let cleared = reset_cached_state();
+            if cleared {
                 crate::kernel::shell::world_changed();
             }
-            super::foreground_app::poll(&app);
-            #[cfg(windows)]
-            island::topmost_guard::check(&app, next.covers_island());
-            thread::sleep(POLL_INTERVAL);
+            let mut watcher = lock_watcher();
+            if watcher.desired {
+                continue;
+            }
+            if watcher.generation == generation {
+                watcher.running = false;
+            }
+            guard.disarm();
+            drop(watcher);
+            BELL.notify_all();
+            return;
         }
+        poll_once();
+        let watcher = lock_watcher();
+        drop(
+            BELL.wait_timeout_while(watcher, POLL_INTERVAL, |w| w.desired)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+    }
+}
+
+fn spawn_with(mut watcher: MutexGuard<'static, Watcher>, body: impl FnOnce(u64) + Send + 'static) {
+    if !watcher.desired || watcher.running {
+        drop(watcher);
+        BELL.notify_all();
+        return;
+    }
+    watcher.generation = watcher.generation.wrapping_add(1);
+    let generation = watcher.generation;
+    watcher.running = true;
+    drop(watcher);
+    let spawned = thread::Builder::new()
+        .name("foreground-fullscreen".into())
+        .spawn(move || body(generation));
+    if spawned.is_err() {
+        let mut watcher = lock_watcher();
+        if watcher.generation == generation {
+            watcher.running = false;
+        }
+        drop(watcher);
+        BELL.notify_all();
+    }
+}
+
+fn run_app_watcher(app: AppHandle, generation: u64) {
+    #[cfg(windows)]
+    let mut cached = None;
+    run_watcher(generation, || {
+        let next = if own_cover_in_front() {
+            get_foreground_fullscreen()
+        } else {
+            #[cfg(windows)]
+            {
+                read(&app, &mut cached)
+            }
+            #[cfg(not(windows))]
+            {
+                read(&app)
+            }
+        };
+        let changed = {
+            let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+            std::mem::replace(&mut *state, next) != next
+        };
+        if changed {
+            let _ = crate::island::entry::tell(&app, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+            crate::kernel::shell::world_changed();
+        }
+        super::foreground_app::poll(&app);
+        #[cfg(windows)]
+        island::topmost_guard::check(&app, next.covers_island());
     });
+}
+
+fn sync_demand(
+    read_want: impl FnOnce() -> bool,
+    spawn: impl FnOnce(MutexGuard<'static, Watcher>),
+) {
+    let mut watcher = lock_watcher();
+    let want = read_want();
+    watcher.desired = want;
+    if !want {
+        let cleared = !watcher.running && reset_cached_state();
+        drop(watcher);
+        BELL.notify_all();
+        if cleared {
+            crate::kernel::shell::world_changed();
+        }
+        return;
+    }
+    spawn(watcher);
+}
+
+pub(crate) fn sync() {
+    sync_demand(
+        || {
+            should_watch(
+                crate::kernel::shell::island_open(),
+                kernel::settings().read::<BackgroundSettings>().needs_quiet_watch(),
+            )
+        },
+        |watcher| {
+            let Some(app) = watcher.app.clone() else {
+                drop(watcher);
+                return;
+            };
+            spawn_with(watcher, move |generation| run_app_watcher(app, generation));
+        },
+    );
+}
+
+pub(crate) fn start(app: &AppHandle) {
+    {
+        let mut watcher = lock_watcher();
+        watcher.app = Some(app.clone());
+    }
+    if !SETTINGS_LISTENING.swap(true, Ordering::SeqCst) {
+        kernel::on_settings(|_, change| {
+            if change.keys.contains(BackgroundSettings::KEY) {
+                sync();
+            }
+        });
+    }
+    sync();
+}
+
+pub(crate) fn active_now(app: &AppHandle) -> bool {
+    if lock_watcher().running {
+        get_foreground_fullscreen().active()
+    } else {
+        read_once(app).active()
+    }
 }
 
 #[tauri::command]
 pub fn get_foreground_fullscreen() -> ForegroundFullscreen {
     *STATE.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{mpsc, Arc};
+    use std::time::Instant;
+
+    static TEST_SERIAL: Mutex<()> = Mutex::new(());
+
+    fn wait_until(predicate: impl Fn() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        predicate()
+    }
+
+    #[test]
+    fn fullscreen_watch_only_runs_when_island_or_quiet_rules_need_it() {
+        assert!(!should_watch(false, false));
+        assert!(should_watch(true, false));
+        assert!(should_watch(false, true));
+        assert!(should_watch(true, true));
+    }
+
+    #[test]
+    fn fullscreen_watcher_starts_exits_and_restarts_with_demand() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = true;
+            spawn_with(watcher, |generation| run_watcher(generation, || {}));
+        }
+        assert!(wait_until(|| lock_watcher().running));
+
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = true;
+            spawn_with(watcher, |generation| run_watcher(generation, || {}));
+        }
+        assert!(wait_until(|| lock_watcher().running));
+
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+    }
+
+    #[test]
+    fn concurrent_sync_cannot_overwrite_newer_demand_with_stale_value() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+
+        let demand = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel();
+        let demand_b = Arc::clone(&demand);
+        let thread_b = thread::spawn(move || {
+            rx.recv().unwrap();
+            sync_demand(
+                || demand_b.load(Ordering::SeqCst),
+                |watcher| spawn_with(watcher, |generation| run_watcher(generation, || {})),
+            );
+        });
+
+        let demand_a = Arc::clone(&demand);
+        sync_demand(
+            || {
+                let current = demand_a.load(Ordering::SeqCst);
+                demand_a.store(true, Ordering::SeqCst);
+                let _ = tx.send(());
+                thread::sleep(Duration::from_millis(40));
+                current
+            },
+            |watcher| spawn_with(watcher, |generation| run_watcher(generation, || {})),
+        );
+        thread_b.join().unwrap();
+
+        assert!(lock_watcher().desired, "stale false sync must not overwrite newer true demand");
+        assert!(wait_until(|| lock_watcher().running));
+
+        {
+            let mut watcher = lock_watcher();
+            watcher.desired = false;
+        }
+        BELL.notify_all();
+        assert!(wait_until(|| !lock_watcher().running));
+    }
 }

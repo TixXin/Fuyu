@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.4
+
+- 保存设置与启动台状态时改为经临时文件原子替换写入 `launcher.json`；保存设置或清理记录失败时不再静默吞掉错误或改动当前配置，并将原因返回给界面展示。
+
+- Write `launcher.json` atomically via a temporary file and surface settings/clear-history write failures to the UI without mutating active settings instead of silently swallowing errors.
+
 ## 1.2.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open", "command:rescan"]`、`idleUnload: "15m"`）：闲置后释放已扫描的应用列表内存，下次搜索或打开启动台时自动唤醒。

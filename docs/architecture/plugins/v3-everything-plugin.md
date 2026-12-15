@@ -1,6 +1,6 @@
 # 插件平台第 3 版：万物皆插件（方案）
 
-> 状态：**已实现**（第 0–6 阶段代码全部落地，待真岛验收；进度见 [v3-progress.md](v3-progress.md)）。方向与 16 项决定均已定，宿主为独立 Node 进程（[框架对比](../../research/platform/desktop-frameworks.md) 路线 1b），第 2 版插件宿主与 SDK 已在 E36.6.5–6 下线。改动见最后一节「审查记录」。
+> 状态：**已实现**（第 0–6 阶段代码全部落地；真岛验收 2026-12-04 用户定跳过，没测的项仍是未验，见 [v3-progress/manual-checks.md](v3-progress/manual-checks.md)；进度见 [v3-progress.md](v3-progress.md)）。方向与 16 项决定均已定，宿主为独立 Node 进程（[框架对比](../../research/platform/desktop-frameworks.md) 路线 1b），第 2 版插件宿主与 SDK 已在 E36.6.5–6 下线。改动见最后一节「审查记录」。
 
 浮屿变成一棵插件树：内置的每个功能都是插件，每项能力都是一个可以被替换的服务，每块界面都是可以往里加、改、拿掉东西的插槽。第三方插件和内置插件用同一套接口。
 

@@ -246,3 +246,102 @@ fn the_remote_lines_pull_checkpoints_into_the_mirrored_homes() {
         assert!(remote.checkpoint_dirs.contains(&format!("{home}/storages/session_projcache/sessions/").as_str()));
     }
 }
+
+fn write_at(root: &Path, id: &str, title: &str, log: bool, modified: SystemTime) -> PathBuf {
+    write(root, id, title, log);
+    let path = root.join("storages/session_projcache/sessions").join(format!("{id}.json"));
+    fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
+    path
+}
+
+#[test]
+fn reuses_unchanged_directory_and_re_parses_when_length_changes_at_same_mtime() {
+    let home = temp_home("cache-reuse");
+    let root = home.join(".dsh");
+    let modified = SystemTime::now() - Duration::from_secs(5);
+    let path = write_at(&root, ID, "alpha", true, modified);
+    let mut cache = DshCache::default();
+    let t0 = Instant::now();
+    let base_now = now();
+
+    let first = sessions_in_cache(&mut cache, vec![root.clone()], base_now, 60_000, true, t0);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].title.as_deref(), Some("alpha"));
+    assert_eq!(cache.dir_reads, 1);
+
+    let orig_len = usize::try_from(fs::metadata(&path).unwrap().len()).unwrap();
+    fs::write(&path, vec![b' '; orig_len]).unwrap();
+    fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
+
+    let second = sessions_in_cache(&mut cache, vec![root.clone()], base_now + 500, 60_000, true, t0 + Duration::from_millis(500));
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].title.as_deref(), Some("alpha"));
+    assert_eq!(cache.dir_reads, 1, "unchanged directory must not call read_dir again");
+
+    let mut updated = fixture();
+    updated["record"]["rows"]["title"]["val"] = json!("alpha with longer updated title");
+    fs::write(&path, updated.to_string()).unwrap();
+    fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
+
+    let third = sessions_in_cache(&mut cache, vec![root.clone()], base_now + 1_000, 60_000, true, t0 + Duration::from_secs(1));
+    assert_eq!(third.len(), 1);
+    assert_eq!(third[0].title.as_deref(), Some("alpha with longer updated title"));
+    assert_eq!(cache.dir_reads, 1, "in-place file update should refresh without rescanning the whole directory");
+
+    let new_id = "session-new-0001";
+    write(&root, new_id, "brand new", true);
+    let fourth = sessions_in_cache(&mut cache, vec![root.clone()], base_now + 1_500, 60_000, true, t0 + Duration::from_millis(1_500));
+    assert_eq!(fourth.len(), 2);
+    assert!(fourth.iter().any(|item| item.session_id == new_id && item.title.as_deref() == Some("brand new")));
+
+    let rescan_after = cache.dir_reads;
+    let _ = sessions_in_cache(&mut cache, vec![root.clone()], base_now + 12_000, 60_000, true, t0 + FULL_RESCAN + Duration::from_secs(2));
+    assert!(cache.dir_reads > rescan_after, "due rescan should eventually re-read the directory");
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn widens_window_rescans_and_evicts_expired_or_overflow_entries() {
+    let home = temp_home("cache-evict");
+    let root = home.join(".dsh");
+    let now_time = SystemTime::now();
+    let now_ms = system_time_to_unix_millis(now_time).unwrap();
+    write_at(&root, "session-recent", "recent", true, now_time - Duration::from_secs(10));
+    write_at(&root, "session-older", "older", true, now_time - Duration::from_secs(3 * 3600));
+
+    let mut cache = DshCache::default();
+    let t0 = Instant::now();
+    let narrow = sessions_in_cache(&mut cache, vec![root.clone()], now_ms, 60 * 60 * 1000, true, t0);
+    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow[0].session_id, "session-recent");
+
+    let wide = sessions_in_cache(&mut cache, vec![root.clone()], now_ms + 500, 24 * 60 * 60 * 1000, true, t0 + Duration::from_millis(500));
+    assert_eq!(wide.len(), 2);
+
+    let after_expiry = sessions_in_cache(
+        &mut cache,
+        vec![root.clone()],
+        now_ms + 25 * 60 * 60 * 1000,
+        24 * 60 * 60 * 1000,
+        true,
+        t0 + Duration::from_secs(1),
+    );
+    assert!(after_expiry.is_empty());
+    assert_eq!(cache.cached_file_count(&root), 0);
+
+    let bulk = home.join("bulk");
+    for index in 0..(MAX_CACHED + 8) {
+        let mtime = now_time - Duration::from_secs((MAX_CACHED + 20 - index) as u64);
+        write_at(&bulk, &format!("session-{index:04}"), &format!("t-{index}"), false, mtime);
+    }
+    let _ = sessions_in_cache(&mut cache, vec![bulk.clone()], now_ms, 24 * 60 * 60 * 1000, false, t0 + Duration::from_secs(2));
+    assert!(cache.cached_file_count(&bulk) <= MAX_CACHED);
+
+    for index in 0..(MAX_CACHED_ROOTS + 3) {
+        let extra = home.join(format!("root-{index}"));
+        write(&extra, &format!("session-r{index}"), "x", false);
+        let _ = sessions_in_cache(&mut cache, vec![extra], now_ms + index as i64 * 100, 60_000, false, t0 + Duration::from_secs(3));
+    }
+    assert!(cache.roots.len() <= MAX_CACHED_ROOTS);
+    fs::remove_dir_all(&home).unwrap();
+}

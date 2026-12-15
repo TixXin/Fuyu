@@ -43,7 +43,7 @@ function dots(lanes, width, numberOf) {
     const [lx, ly] = point(OUTER + 38, i * width + width / 2);
     const anchor = Math.abs(lx) < 40 ? "middle" : lx > 0 ? "start" : "end";
     svg += `<text class="sec-l" x="${f(lx)}" y="${f(ly + 6)}" text-anchor="${anchor}">${esc(lane.ctl.short)}</text>`;
-    svg += `<text class="sec-n" x="${f(lx)}" y="${f(ly + 26)}" text-anchor="${anchor}">${lane.size ? `${lane.size} 个会话` : "总控"}</text>`;
+    svg += `<text class="sec-n" x="${f(lx)}" y="${f(ly + 26)}" text-anchor="${anchor}">${lane.size ? `${lane.size} 个会话` : "入口"}</text>`;
   });
   for (const { s, x, y } of placed) {
     const small = s.kind !== "task";
@@ -80,9 +80,9 @@ export function renderRadar(m) {
   const near = m.allAsks.map((a, i) => `<li>${a.kind === "实测" ? "<span class=\"lamp\"></span>" : `<span class="c-no">${i + 1}</span>`}<div><b>${esc(a.title)}</b><p>${esc(a.detail)}${a.from ? ` · ${esc(a.from)}` : ""}</p></div></li>`).join("");
   const last = m.merged.slice(0, LAST_SHOWN).map((p) => `<li><code>#${esc(p.number)}</code><span>${esc(p.title)}</span></li>`).join("");
   return `<div class="c-in">
-<div class="c-stage"><div class="c-head"><h2>雷达</h2><p>扇区是总控，离中心越近越需要你：内圈等你，中圈在跑，外圈闲着或做完。</p></div>
+<div class="c-stage"><div class="c-head"><h2>雷达</h2><p>扇区是置顶入口，离中心越近越需要你：内圈等你，中圈在跑，外圈闲着或做完。</p></div>
 <svg class="c-svg" viewBox="-600 -505 1200 1010" role="img" aria-label="会话雷达">${svg}</svg>
-<div class="c-legend"><span><span class="lamp waiting"></span>等你</span><span><span class="lamp running"></span>在跑</span><span><span class="lamp background"></span>后台跑</span><span><span class="lamp done"></span>做完</span><span><span class="lamp"></span>闲着</span><span>数字对应右边「等你处理」的序号；实心大点是任务会话，空心小点是组长（悬停看名字）</span></div>
+<div class="c-legend"><span><span class="lamp waiting"></span>等你</span><span><span class="lamp running"></span>在跑</span><span><span class="lamp background"></span>后台跑</span><span><span class="lamp done"></span>做完</span><span><span class="lamp"></span>闲着</span><span>数字对应右边「等你处理」的序号；实心大点是任务会话，空心小点是统筹（悬停看名字）</span></div>
 </div>
 <aside class="c-side">
 <div class="c-card"><h3>近处 · 等你处理</h3>${near ? `<ul class="c-near">${near}</ul>` : "<p>没有事在等你</p>"}</div>

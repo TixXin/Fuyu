@@ -32,11 +32,11 @@ description: >
    - `scenery` + `look: "editorial"`：海报式排版，背景不随镜头缩放（004）。
 4. **写台词**：`narration.json`，中英各一份，一句一个 id，一句对应一个画面。第一句是痛点，最后一句是名字加「开源、免费」。
 5. **合成旁白**（见下面「旁白」），得到 `assets/voice/<视频>/durations.json`。时间表从每句的时长算起点（照 `003-messages/script.ts` 的 `beats()`），不要手写时间。
-6. **写时间表** `script.ts`，再 `pnpm still '<时间点>'` 出静帧。用 `scripts/sheet.ps1` 拼成一张图看，一次看 8–12 帧。有问题改了再出，直到每段的操作都落在对应的旁白里。
+6. **写时间表** `script.ts`，再 `pnpm still '<时间点>'` 出静帧。用 `.claude/skills/fuyu-video/scripts/sheet.ps1` 拼成一张图看，一次看 8–12 帧。有问题改了再出，直到每段的操作都落在对应的旁白里。
 7. **竖版和英文版各出一遍静帧**。英文句子长，最容易压到别的字；竖版的窗口位置、字幕位置都是另一套。
 8. **配乐**（见下面「配乐」），放进 `assets/bgm/`，模块里写 `bgm`。
 9. **先渲染中文横版一个文件**，核对后用 `Start-Process` 打开给用户看。用户说可以，或者没有新意见，再后台渲染另外三个。
-10. **核对、提交、land**（见「核对」）。成片不进仓库；用户定稿后把成片传到 Release `media-assets`（`gh release upload media-assets <文件>#<名字> --clobber`），README 和官网链接指向它（视频进仓库会让克隆越来越大）。任务等用户看过成片再 `tasks done`。
+10. **核对、提交**（见「核对」），推 PR 交给推手。成片不进仓库；用户定稿后把成片传到 Release `media-assets`（`gh release upload media-assets <文件>#<名字> --clobber`），README 和官网链接指向它（视频进仓库会让克隆越来越大）。任务等用户看过成片再 `tasks done`。
 
 ## 核对
 
@@ -44,8 +44,8 @@ description: >
 
 - 渲染结束时有没有打印 `page errors`。`island element not found` 说明那一步没点到，画面一定不对。
 - `ffprobe` 看分辨率、时长、有没有音轨；`ffmpeg -af volumedetect` 看音量。旁白约 -19 dB，配乐在句间约 -31 dB 是用户认可过的水平。
-- 从成片抽帧拼图看：`scripts/sheet.ps1 -From <mp4> -Times ...`。重点看转场前后、结尾卡、字有没有互相压住。
-- 旁白用语音识别回读：`scripts/readback.py`。中文会有同音字，只要不是漏字、读错词就算过。
+- 从成片抽帧拼图看：`.claude/skills/fuyu-video/scripts/sheet.ps1 -From <mp4> -Times ...`。重点看转场前后、结尾卡、字有没有互相压住。
+- 旁白用语音识别回读：`.claude/skills/fuyu-video/scripts/readback.py`。中文会有同音字，只要不是漏字、读错词就算过。
 - **你听不了声音。** 音色、读音、配乐好不好听只能让用户判断，回复里直接说，并指出回读里拿不准的那几句。
 
 ## 旁白
@@ -82,7 +82,7 @@ uv run python E:\Projects\fuyu\.claude\skills\fuyu-video\scripts\bgm.py --ace . 
 
 ## 踩过的坑
 
-- **渲染期间不要改 `src/video/src/`，也不要 rebase 或 land。** 渲染器自带的 Vite 会热更新，正在渲染的那条会坏。要改就等它结束，或者先停掉它的 `node`、`chrome-headless-shell`、`ffmpeg`。
+- **渲染期间不要改 `src/video/src/`，也不要跑 `pnpm mq:sync`。** 渲染器自带的 Vite 会热更新，正在渲染的那条会坏。要改就等它结束，或者先停掉它的 `node`、`chrome-headless-shell`、`ffmpeg`。
 - **一条 45 秒的片子渲染约 3–4 分钟**（带颗粒和大面积渐变的更慢），四个文件放后台跑。
 - **PowerShell 里 `pnpm still '2.5,6,9'` 要加引号**，逗号会被拆成多个参数。
 - **改岛屿设置用 `world.settings`**，只写要改的几项，启动时会和默认值合并。直接往 `localStorage` 存几项会让岛屿按旧版本安装处理，岛上审批被关掉。

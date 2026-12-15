@@ -1,5 +1,6 @@
 ---
 status: active
+task: G1
 last_reviewed: 2026-12-08
 ---
 

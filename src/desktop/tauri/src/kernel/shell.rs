@@ -8,7 +8,7 @@ use super::{
     events::{EventSink, Target},
     notice_pause::{self, NoticePause},
     outlet::{self, Desk, IslandReminders, World},
-    reminders::{Reminder, ReminderAction},
+    reminders::{Reminder, ReminderAction, SUMMARY_TOAST_ID},
     settings::{self, Settings, LOCALE_KEY},
     ui_language, Locale,
 };
@@ -76,9 +76,16 @@ fn buttons(reminder: &Reminder, locale: Locale) -> Vec<NotificationButton> {
     if let Some(custom) = crate::messages_plugin::reminder_buttons(&reminder.id, locale) {
         return custom;
     }
-    let mut complete = match locale {
-        Locale::Chinese => "完成",
-        Locale::English => "Complete",
+    let mut complete = if reminder.id == SUMMARY_TOAST_ID {
+        match locale {
+            Locale::Chinese => "查看",
+            Locale::English => "View",
+        }
+    } else {
+        match locale {
+            Locale::Chinese => "完成",
+            Locale::English => "Complete",
+        }
     };
     if let Some(label) = crate::calendar::reminder_action_label(&reminder.id, locale) {
         complete = label;
@@ -108,6 +115,10 @@ struct Desktop;
 impl Desk for Desktop {
     fn world(&self) -> World {
         world()
+    }
+
+    fn locale(&self) -> Locale {
+        super::locale()
     }
 
     fn publish(&self, view: &IslandReminders) {
@@ -156,6 +167,16 @@ fn act(id: &str, action: ReminderAction) -> bool {
 pub(crate) fn toast_clicked(id: &str, action: Option<&str>) {
     if id.starts_with(NOTICE_ID_PREFIX) {
         notice_services::notice_clicked(id, action);
+        return;
+    }
+    if id == SUMMARY_TOAST_ID {
+        outlet::forget_toast(id);
+        notifications::close_reminder(id);
+        if action.is_none() || action == Some("complete") {
+            if let Some(app) = APP.get() {
+                let _ = crate::island::show_island(app);
+            }
+        }
         return;
     }
     if let Some(action) = action {

@@ -116,7 +116,18 @@ export function mergeReportedStatus(status, reported, tier) {
   const net = [...new Set([...(status.undeclared?.network ?? []), ...(reported.undeclared?.network ?? [])])];
   const undeclared = status.undeclared || reported.undeclared ? { ...status.undeclared, ...reported.undeclared, ...(net.length ? { network: net } : {}) } : undefined;
   const setup = reported.setup ?? status.setup;
-  return { ...reported, tier, kind: status.kind, source: status.source, ...(setup ? { setup } : {}), ...(undeclared ? { undeclared } : {}) };
+  const requires = status.requires ?? reported.requires;
+  const enhances = status.enhances ?? reported.enhances;
+  return {
+    ...reported,
+    tier,
+    kind: status.kind,
+    source: status.source,
+    ...(setup ? { setup } : {}),
+    ...(undeclared ? { undeclared } : {}),
+    ...(requires ? { requires } : {}),
+    ...(enhances ? { enhances } : {}),
+  };
 }
 
 export function unmountRemoteProviders(providers, plugin, serviceName = null) {

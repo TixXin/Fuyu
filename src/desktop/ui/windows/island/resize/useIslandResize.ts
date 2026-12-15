@@ -4,7 +4,6 @@ import {
   DEFAULT_COLLAPSED_FIXED_WIDTH,
   DEFAULT_COLLAPSED_STRIP_PERCENT,
   MAX_COLLAPSED_STRIP_PERCENT,
-  MAX_NOTCH_WING_MAX,
   MIN_COLLAPSED_FIXED_WIDTH,
   MIN_COLLAPSED_STRIP_PERCENT,
   MIN_COLLAPSED_WIDTH_EXTRA,
@@ -17,9 +16,9 @@ import type { CollapsedWidthMode, IslandSettings, PanelPageSize } from "../../..
 import { clamp } from "../../../utils/number.ts";
 import { throttle } from "../../../utils/throttle.ts";
 import { listenIslandResize, type IslandResizeDelta } from "../api";
-import { maxCollapsedBarWidth, maxCollapsedWidthExtra, maxExpandedIslandHeight, maxExpandedIslandWidth } from "../layout";
+import { maxCollapsedBarWidth, maxCollapsedWidthExtra, maxExpandedIslandHeight, maxExpandedIslandWidth, maxNotchWingWidth } from "../layout";
 import { screenRoom } from "../../../lib/settings/panelRoom.ts";
-import { defaultPageSize } from "../pageSize";
+import { defaultPageSize, pageSizeKey } from "../pageSize";
 import { collapsedDetents, heightDetents, notchWingDetents, panelPresets, snap, snapPreset, widthDetents, type PresetId } from "./detents.ts";
 import { endResizeDrag, getResizeState, setResizeLabel, type ResizeLabel } from "./session.ts";
 
@@ -60,6 +59,7 @@ export function useIslandResize(
   notch: boolean,
   onTaskbar = false,
   popupTarget?: PopupResizeTarget,
+  notchWingCap?: number,
 ) {
   const [popupOverride, setPopupOverride] = useState<PopupSizeOverride>(NO_POPUP_OVERRIDE);
   const popupActive = popupTarget?.active === true;
@@ -72,13 +72,13 @@ export function useIslandResize(
     const height = { min: popupActive ? AGENT_NOTICE_MIN_HEIGHT : MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
     const key = barKey(notch, settings.collapsedWidthMode, onTaskbar);
     const collapsed = key === "notchWingMax"
-      ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX }
+      ? { min: MIN_NOTCH_WING_MAX, max: notchWingCap ?? maxNotchWingWidth(settings.collapsedScale) }
       : key === "collapsedFixedWidth"
         ? { min: MIN_COLLAPSED_FIXED_WIDTH, max: maxCollapsedBarWidth(settings.collapsedScale, { onTaskbar }) }
         : key === "collapsedStripPercent"
           ? { min: MIN_COLLAPSED_STRIP_PERCENT, max: MAX_COLLAPSED_STRIP_PERCENT }
           : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: maxCollapsedWidthExtra(settings.collapsedScale, { onTaskbar }) };
-    const fallback = popupActive ? { width: AGENT_NOTICE_DEFAULT_WIDTH, height: 320 } : defaultPageSize(settings, page);
+    const fallback = popupActive ? { width: AGENT_NOTICE_DEFAULT_WIDTH, height: 320 } : defaultPageSize(settings, pageSizeKey(settings, page));
     return {
       notch,
       barKey: key,
@@ -92,7 +92,7 @@ export function useIslandResize(
           : [],
       presets: panelPresets(fallback, width, height),
     };
-  }, [notch, onTaskbar, page, popupActive, settings]);
+  }, [notch, notchWingCap, onTaskbar, page, popupActive, settings]);
 
   const latest = useRef({ settings, setSettings, page, pageSize, model, popupTarget, popupOverride });
   useLayoutEffect(() => {
@@ -102,9 +102,10 @@ export function useIslandResize(
   const savePanel = useCallback((size: PanelPageSize) => {
     const { setSettings: save, page: currentPage } = latest.current;
     save((current) => {
-      const saved = current.pageSizes[currentPage];
+      const key = pageSizeKey(current, currentPage);
+      const saved = current.pageSizes[key];
       if (saved?.width === size.width && saved?.height === size.height) return current;
-      return { ...current, pageSizes: withPageSize(current.pageSizes, currentPage, size) };
+      return { ...current, pageSizes: withPageSize(current.pageSizes, key, size) };
     });
   }, []);
 

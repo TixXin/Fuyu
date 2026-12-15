@@ -5,6 +5,7 @@ import { listenIslandBannerHover } from "./api";
 import { shouldCollapseOnLeave } from "./hoverCollapse";
 import { useHoverExpand } from "./useHoverExpand";
 import { useHoverFocus } from "./useHoverFocus";
+import { useIslandFocused } from "./useIslandFocused";
 import type { useIslandNavigation } from "./useIslandNavigation";
 import { usePanelPreview } from "./usePanelPreview";
 import { useTuckedHoverOpen } from "./useTuckedHoverOpen";
@@ -17,15 +18,17 @@ type IslandHoverOptions = {
   homePage: IslandPage;
   openEnabledPage: (page: IslandPage) => void;
   hasOpenPopup?: boolean;
+  holdOpen?: boolean;
 };
 
-export function useIslandHover({ settings, navigation, quiet, homePage, openEnabledPage, hasOpenPopup = false }: IslandHoverOptions) {
+export function useIslandHover({ settings, navigation, quiet, homePage, openEnabledPage, hasOpenPopup = false, holdOpen = false }: IslandHoverOptions) {
   const {
-    mode, isTucked, isPeeking, openedByHover,
+    mode, page, isTucked, isPeeking, openedByHover,
     collapseIsland, revealIsland, peekIsland, retractsAfterPeek, resumePeek, markHoverOpen,
   } = navigation;
   const { reveal } = useIslandContributed();
   const [bannerHovered, setBannerHovered] = useState(false);
+  const islandFocused = useIslandFocused(mode === "expanded");
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
@@ -53,9 +56,14 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
     collapseOnLeave: shouldCollapseOnLeave({
       expandTrigger: settings.expandTrigger,
       clickCollapseOnLeave: settings.clickCollapseOnLeave,
+      collapseMode: settings.collapseMode,
+      pageCollapseModes: settings.pageCollapseModes,
+      page,
       openedByHover,
       quiet,
       hasOpenPopup,
+      holdOpen,
+      islandFocused,
     }),
     openedByHover,
     delayMs: settings.hoverExpandDelayMs,

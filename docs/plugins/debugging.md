@@ -135,6 +135,8 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 | `manifest-invalid`、`load-rejected`、`package-missing` | `package.json` 没通过检查、文件被改坏、包或开发文件夹不见了 | `fuyu-plugin check`，重新安装或重新 `dev` |
 | `import-failed`、`start-failed` | 代码没加载起来、`apply` 里抛了错 | 看 `logs` 里的完整堆栈 |
 | `config-invalid`、`config-ignored` | 配置不符合插件的 `Config`；保存的设置里有不合格式的值（这几项改用默认值） | 在插件设置里改正或重置 |
+| `service-restricted` | 插件在等一项服务，但它是手动安装的、受限运行，这项服务（如 `approvals/v1`、`secrets/v1`、`capture/v1`、`input/v1`、`mcp.client/v1`、`selection/v1`、`windows.manage/v1` 等 14 项）在受限运行里不开放 | 从市场安装，或在插件详情里信任它；作者：这些服务只给市场安装或已信任的插件用，写插件时别把它们当成受限运行里必有的 |
+| `service-out-of-reach` | 插件在等的服务其实已在主插件宿主里运行，但这个插件跑在受限进程或独立进程里，不能直接注入它 | 手动安装的插件：从市场安装或信任它；作者：声明了 `isolation: "process"` 的插件改用 `ctx.extensions` 或别的服务，或去掉这个设置 |
 | `seam-out-of-reach` | 插件在等 `search.sources` 这类内置接缝，但它跑在受限进程或独立进程里，够不到主宿主里的接缝；插件照常运行，只是加在那里的内容不出现 | 从市场安装或信任它；声明了 `isolation: "process"` 的去掉这个设置，或改用 `ctx.extensions.contribute` |
 | `permission-restricted`、`permission-denied` | 手动安装的插件受限运行、用了不能用的 `ctx.*`；插件进程拒绝了一次文件或程序访问 | 从市场安装或信任它；文件放在 `ctx.dataDir` 下 |
 | `network-undeclared`、`experimental-undeclared`、`manifest-undeclared` | 访问没写进 `fuyu.network` 的地址被拦；用了没声明的实验服务；注册了清单没声明的服务、窗口或命令 | 写进对应的清单字段，再重新构建 |

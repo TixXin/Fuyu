@@ -6,12 +6,13 @@ import { createSearchRegistry } from "./registry.mjs";
 import { openParamsOf, queryParamsOf, runParamsOf, searchError, sourceOf } from "./spec.mjs";
 
 export const name = "search";
-export const inject = { commands: null };
+export const inject = { commands: null, island: { required: false } };
 
 export const OPEN_COMMAND = "open";
 export const openKeybindingFor = (platform) => (platform === "darwin" ? "Ctrl+Alt+Win+Space" : "Ctrl+Alt+Space");
 export const OPEN_KEYBINDING = openKeybindingFor(process.platform);
 const OPEN_TITLE = Object.freeze({ "zh-CN": "统一搜索", en: "Search everything" });
+const PENDING_OPEN_TTL_MS = 15_000;
 const ENTRY = Symbol.for("cordis.entry");
 
 const ownerOf = (caller) => {
@@ -143,16 +144,39 @@ export function apply(ctx) {
     }
   };
 
-  provider = ctx.services.provide(searchV1, {
-    open: (params) => {
-      provider?.emit("open", openParamsOf(params));
+  let pendingIslandOpen = null;
+
+  const isIslandListening = () => Boolean(ctx.island?.isListening?.(searchV1.name, "open"));
+
+  const flushPendingIslandOpen = () => {
+    if (!pendingIslandOpen || !isIslandListening()) return;
+    const pending = pendingIslandOpen;
+    pendingIslandOpen = null;
+    if (Date.now() - pending.at > PENDING_OPEN_TTL_MS) return;
+    provider?.emit("open", { query: pending.query, summoned: true });
+  };
+
+  const openSearch = (params) => {
+    const next = openParamsOf(params);
+    if (isIslandListening()) {
+      pendingIslandOpen = null;
+      provider?.emit("open", next);
       return { opened: true };
-    },
+    }
+    provider?.emit("open", next);
+    pendingIslandOpen = { query: next.query, at: Date.now() };
+    void ctx.island?.openBuiltin?.("search")?.catch(() => null);
+    return { opened: true };
+  };
+
+  provider = ctx.services.provide(searchV1, {
+    open: openSearch,
     sources: () => ({ sources: registry.sources() }),
     catalog: (params) => registry.catalog(params),
     query: (params) => registry.query(queryParamsOf(params)),
     run: (params) => registry.run(runParamsOf(params)),
   });
+  provider.onInterest(() => flushPendingIslandOpen());
   ctx.effect(() => () => {
     registry.cancel();
     for (const record of mirrored.values()) record.off();
@@ -172,5 +196,5 @@ export function apply(ctx) {
   ctx.effect(() => registerBuiltinSource(marketSource(market)), "search.market");
   market?.on("changed", () => registry.changed(MARKET_SOURCE));
 
-  ctx.commands.register(OPEN_COMMAND, () => void provider?.emit("open", { query: "" }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
+  ctx.commands.register(OPEN_COMMAND, () => void openSearch({ query: "" }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
 }

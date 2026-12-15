@@ -166,5 +166,5 @@ flowchart LR
 13. `slopus/happy`（Happy Harness / `happy-server` 自建中继架构，2026-12-09 检索）：<https://github.com/slopus/happy>
 14. 仓内架构文档：[插件内核分步计划（E88.3）](../../architecture/plugins/kernel-plan.md)
 15. 仓内架构文档：[插件系统级控制服务 `system-control/v1` 与分级授权](../../architecture/plugins/system-control.md)
-16. 仓内架构文档：[桌面组件（Desktop Widgets）架构方案](../../architecture/desktop-widgets-plan.md)
+16. 仓内架构文档：[桌面组件（Desktop Widgets）架构方案](../../architecture/history/desktop-widgets-plan.md)
 17. Tauri 2 无头托盘守护进程、多窗口单例与 WebView 内存休眠实践（2026-12-09 检索）：<https://v2.tauri.app>

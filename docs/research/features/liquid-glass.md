@@ -1,5 +1,7 @@
 # 液态玻璃：能不能透出桌面，拿不到时做到什么程度
 
+> 状态：已落地。下面是做之前的调研，默认值已变；现在的默认值以 [design/island.md](../../design/island.md) 和 `src/desktop/ui/lib/settings/glassSettings.ts` 为准。
+
 > 日期：2026-11-15。问题：外观里的「液态玻璃」只是一块半透明着色底，怎么重做——走「流动彩色」还是「iOS 26 式玻璃」，原生材质（Windows Acrylic / Mica、Mac NSVisualEffectView）能不能给岛用，当初为什么关掉，CSS / SVG / WebGL 能做到哪、常驻占用多少。范围：本仓库 git 记录（`f1365ca7` 起）和上游 flyl1u/fly-island 的 v0.2.18 / v0.2.20 发布说明；window-vibrancy 0.6–0.8 的文档；Microsoft Learn（DWM、SetWindowDisplayAffinity）；Tauri issue；GitHub / 博客上的 Liquid Glass Web 复刻；Windows 灵动岛类开源项目（eIsland 等）。关键词：window-vibrancy acrylic lag、DWMWA_SYSTEMBACKDROP_TYPE layered region、liquid glass feDisplacementMap、apply_liquid_glass、eIsland。相关任务：C87（issue #286）。预览页：`liquid-glass-preview.html`。
 
 ## 用户决定（2026-11-15）

@@ -6,22 +6,22 @@ function matchesNotch(notch: IslandNotch | null, realOnly: boolean) {
   return notch !== null && (!realOnly || !notch.simulated);
 }
 
-export function useIslandNotchShown(realOnly = false) {
-  const [shown, setShown] = useState(false);
+export function useIslandNotchInfo() {
+  const [notch, setNotch] = useState<IslandNotch | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
     let didCancel = false;
     let unlisten: (() => void) | null = null;
-    void listenIslandNotch((notch) => setShown(matchesNotch(notch, realOnly)))
+    void listenIslandNotch((next) => setNotch(next))
       .then((nextUnlisten) => {
         if (didCancel) {
           nextUnlisten();
           return;
         }
         unlisten = nextUnlisten;
-        return getIslandNotch().then((notch) => {
-          if (!didCancel) setShown(matchesNotch(notch, realOnly));
+        return getIslandNotch().then((next) => {
+          if (!didCancel) setNotch(next);
         });
       })
       .catch((error) => {
@@ -31,7 +31,11 @@ export function useIslandNotchShown(realOnly = false) {
       didCancel = true;
       unlisten?.();
     };
-  }, [realOnly]);
+  }, []);
 
-  return shown;
+  return notch;
+}
+
+export function useIslandNotchShown(realOnly = false) {
+  return matchesNotch(useIslandNotchInfo(), realOnly);
 }

@@ -28,7 +28,12 @@ pub(super) fn stage_height_for_with_popup(state: IslandWindowState, has_popup: b
     } else {
         0.0
     };
-    let expanded = if matches!(state.mode, IslandMode::Expanded) || state.resize_reach.1 > 0.0 {
+    let free_floating = !state.is_tucked
+        && state.side().is_none()
+        && state.attached_edge.is_none()
+        && !state.custom_position.is_some_and(super::bottom_edge::is_bottom)
+        && (state.custom_position.is_some() || state.margin_y > 0.0);
+    let expanded = if matches!(state.mode, IslandMode::Expanded) || state.resize_reach.1 > 0.0 || free_floating {
         (state.expanded_height.max(state.resize_reach.1) * state.expanded_scale).ceil() + STAGE_WINDOW_PADDING_Y
     } else {
         0.0

@@ -5,8 +5,9 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/onboarding/OnboardingWindow.css";
-import { PushAct } from "../../../src/desktop/ui/windows/onboarding/push/PushAct";
-import { PUSH_STEPS } from "../../../src/desktop/ui/windows/onboarding/push/plan";
+import "../../../src/desktop/ui/windows/onboarding/pluginOnboarding";
+import { PushAct } from "../../../src/desktop/ui/features/cc-connect/onboarding/PushAct";
+import { PUSH_STEPS } from "../../../src/desktop/ui/features/cc-connect/onboarding/plan";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { until } from "../shared/pollUntil";
 

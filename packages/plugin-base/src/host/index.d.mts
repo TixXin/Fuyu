@@ -35,6 +35,21 @@ export interface PluginUsage {
   heapDeltaBytes?: number | null;
 }
 
+export interface PluginRequirementMissing {
+  id: string;
+  range: string;
+  found: string | null;
+  off: boolean;
+}
+
+export interface PluginEnhancementStatus {
+  id: string;
+  range: string;
+  found: string | null;
+  off: boolean;
+  active: boolean;
+}
+
 export interface PluginStatus extends AppPluginStatus {
   id: string;
   name: string;
@@ -43,7 +58,13 @@ export interface PluginStatus extends AppPluginStatus {
   waitingFor?: string[];
   error?: string;
   reason?: string;
-  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "hang" | "oom" | "crash"; hangMs?: number; quotaMb?: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
+  blocked?:
+    | { by: "errors"; errors: number; windowMs: number }
+    | { by: "hang" | "oom" | "crash"; hangMs?: number; quotaMb?: number }
+    | { by: "safe-mode"; mode: SafeMode }
+    | { by: "manifest"; errors: ManifestIssue[] }
+    | { by: "requires"; missing: PluginRequirementMissing[] }
+    | { by: "bisect" };
   lastError?: { at: number; text: string };
   devLog?: { unseenErrors: number; lastErrorAt: number | null };
   usage?: PluginUsage;
@@ -53,6 +74,8 @@ export interface PluginStatus extends AppPluginStatus {
   disabledServices?: string[];
   provides?: string[];
   permissions?: string[];
+  requires?: Record<string, string>;
+  enhances?: PluginEnhancementStatus[];
   replacedServices?: Array<{ service: string; by: string }>;
 }
 

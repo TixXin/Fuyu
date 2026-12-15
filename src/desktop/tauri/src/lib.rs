@@ -452,6 +452,7 @@ pub fn run() {
                     kernel::outlet::refresh();
                     companion_windows::refresh();
                     system_levels::sync_native_osd();
+                    system::fullscreen::sync();
                     tray::refresh_now(_app);
                 }
                 tauri::RunEvent::Exit => {

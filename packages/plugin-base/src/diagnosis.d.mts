@@ -33,6 +33,8 @@ export type DiagnosisCode =
   | "permission-restricted"
   | "permission-denied"
   | "restricted-host-failed"
+  | "service-restricted"
+  | "service-out-of-reach"
   | "seam-out-of-reach"
   | "network-undeclared"
   | "manifest-undeclared"

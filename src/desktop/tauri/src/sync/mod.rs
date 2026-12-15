@@ -30,8 +30,10 @@ pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn get_sync_status() -> Result<SyncStatus, crate::user_error::UserError> {
-    engine::status()
+pub(crate) async fn get_sync_status() -> Result<SyncStatus, crate::user_error::UserError> {
+    tauri::async_runtime::spawn_blocking(engine::status)
+        .await
+        .map_err(|error| crate::user_error::UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]

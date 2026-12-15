@@ -1,4 +1,5 @@
 import { Music } from "lucide-react";
+import type { IslandPageLayoutMeta } from "../../plugin-kernel/layoutPreviewRegistry";
 import type { IslandPageMeta } from "../../plugin-kernel/slots";
 
 export const islandPage = {
@@ -8,4 +9,10 @@ export const islandPage = {
   headerDot: true,
   shortcutOrder: 3,
   enabled: (features) => features.music === true,
-} satisfies IslandPageMeta<Readonly<Record<string, unknown>>> & { id: string; order: number };
+  layoutPreview: {
+    owner: "music",
+    headerDot: true,
+    platform: "music",
+    fallback: (settings) => settings.musicEnabled,
+  },
+} satisfies IslandPageMeta<Readonly<Record<string, unknown>>> & { id: string; order: number; layoutPreview: IslandPageLayoutMeta };

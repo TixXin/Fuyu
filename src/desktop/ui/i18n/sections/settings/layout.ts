@@ -64,6 +64,8 @@ export type SettingsLayoutText = {
   collapsedResizeBadge: string;
   collapsedResizeBadgeHint: string;
   panelSizeHint: string;
+  sharePageSize: string;
+  sharePageSizeHint: string;
   pageSizes: string;
   pageSizesHint: string;
   pageSizesReset: string;
@@ -110,7 +112,7 @@ export const zhCN: SettingsLayoutText = {
   collapsedOverflowMore: "放不下的项目收进「+N」",
   collapsedOverflowMoreHint: "贴合刘海时两侧位置有限：按下面清单的顺序先放，放不下的收进「+N」，停在或点它查看。关掉后放不下的项目不显示。",
   notchWingMax: "刘海两侧最宽",
-  notchWingMaxHint: "贴合刘海时每一侧最多占多宽。每侧至少放得下两项，放不下时自动变宽（最宽 170）；调宽能多放几个项目，也会盖住更多菜单栏。",
+  notchWingMaxHint: "贴合刘海时每一侧最多占多宽。每侧至少放得下两项，放不下时自动变宽（自动最宽 170）；手动调宽可拉到显示器放得下为止，调宽能多放几个项目，也会盖住更多菜单栏。",
   notchTextTitle: "刘海屏上的文字",
   notchTextHint: "刘海挡住了中间，文字放不进收起的岛。每类文字选一个去处；消息和长提示仍然优先占刘海下面那一行。",
   notchTextKinds: { todos: "待办", lyrics: "歌词", agent: "Agent 标题", meeting: "会议" },
@@ -169,6 +171,8 @@ export const zhCN: SettingsLayoutText = {
   collapsedResizeBadge: "拖动时显示宽度",
   collapsedResizeBadgeHint: "拖收起的岛的边缘时，在下方显示「宽度 +N」和档位名。",
   panelSizeHint: "所有页面默认都用这个宽度和基础高度（AI Agent、剪贴板、待办、日历及部分官方插件页会在此高度上按内容默认更高）。首页也跟着变：组件固定两行，面板更宽时多显示几列，窄到放不下 6 列时组件整体缩小。在岛上改过尺寸的页面记着自己的尺寸，不跟这两项，见下面。",
+  sharePageSize: "所有页面跟随首页尺寸",
+  sharePageSizeHint: "拖动首页或任一普通页面的边缘，所有页面一起调整宽高。通知弹窗保持独立。关闭后，各页恢复原先保存的尺寸。",
   pageSizes: "各页面的尺寸",
   pageSizesHint: "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。",
   pageSizesReset: "全部恢复默认",
@@ -219,7 +223,7 @@ export const en: SettingsLayoutText = {
   collapsedOverflowMore: "Put items that do not fit behind +N",
   collapsedOverflowMoreHint: "Beside the notch there is little room: items are placed in the order of the list below, and the rest go behind +N. Hover or click it to see them. When off, items that do not fit are not shown.",
   notchWingMax: "Widest each side of the notch",
-  notchWingMaxHint: "How wide each side may grow when the island sits around the notch. Each side always fits two items and widens for them if needed (up to 170); wider fits more items and covers more of the menu bar.",
+  notchWingMaxHint: "How wide each side may grow when the island sits around the notch. Each side always fits two items and widens automatically if needed (up to 170); dragging wider stretches up to what the display fits, fitting more items while covering more of the menu bar.",
   notchTextTitle: "Text around the notch",
   notchTextHint: "The notch covers the middle, so text does not fit on the bar. Pick where each kind goes; messages and long notices still take the row under the notch first.",
   notchTextKinds: { todos: "To-do", lyrics: "Lyrics", agent: "Agent title", meeting: "Meeting" },
@@ -278,6 +282,8 @@ export const en: SettingsLayoutText = {
   collapsedResizeBadge: "Show width while dragging",
   collapsedResizeBadgeHint: "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges.",
   panelSizeHint: "Pages use this width and base height by default (AI Agent, Clipboard, To-do, Calendar and some official plugin pages open taller by default relative to this height). The Home page follows too: two rows of widgets, more columns when the panel is wider, and smaller widgets when it is too narrow for 6 columns. Pages resized on the island keep their own size instead, listed below.",
+  sharePageSize: "Use the Home size for all pages",
+  sharePageSizeHint: "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes.",
   pageSizes: "Page sizes",
   pageSizesHint: "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults.",
   pageSizesReset: "Reset all",

@@ -12,16 +12,48 @@ const PLUGIN_ID: &str = "todos";
 const MAX_WAIT_MS: i64 = 60_000;
 const MIN_WAIT_MS: i64 = 250;
 
-pub fn start(service: Arc<TodoService>) {
-    if !service.claim_worker_start() {
-        service.wake_worker();
-        return;
+struct WorkerGuard {
+    service: Arc<TodoService>,
+    generation: u64,
+    armed: bool,
+}
+
+impl WorkerGuard {
+    fn new(service: &Arc<TodoService>, generation: u64) -> Self {
+        Self { service: Arc::clone(service), generation, armed: true }
     }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.service.mark_worker_stopped(self.generation);
+        }
+    }
+}
+
+pub fn start(service: Arc<TodoService>) {
+    let Some(generation) = service.claim_worker_start(PLUGIN_ID) else {
+        return;
+    };
+    let worker_service = Arc::clone(&service);
     let spawned = std::thread::Builder::new()
         .name("fuyu-todos".into())
-        .spawn(move || run(&service));
+        .spawn(move || run(&worker_service, generation));
     if let Err(error) = spawned {
+        service.mark_worker_stopped(generation);
         eprintln!("todo background worker could not start: {error}");
+    }
+}
+
+pub fn stop(service: &TodoService) {
+    let running = service.request_worker_stop();
+    if !running {
+        clear_outlet_sources(service);
     }
 }
 
@@ -152,11 +184,33 @@ impl TodoWorkerState {
     }
 }
 
-fn run(service: &TodoService) {
+fn run(service: &Arc<TodoService>, generation: u64) {
+    let mut guard = WorkerGuard::new(service, generation);
     let mut state = TodoWorkerState::new(service, now_ms());
     loop {
-        service.clear_worker_rung();
-        let wait = state.step(service, now_ms());
+        let desired = service.begin_worker_iteration();
+        if !desired || !service.env().hooks.is_feature_enabled(PLUGIN_ID) {
+            if state.was_enabled {
+                state.was_enabled = false;
+                clear_outlet_sources(service);
+            }
+            if service.finish_worker_if_stopped(generation, PLUGIN_ID) {
+                guard.disarm();
+                return;
+            }
+            continue;
+        }
+        let Some(wait) = state.step(service, now_ms()) else {
+            if service.finish_worker_if_stopped(generation, PLUGIN_ID) {
+                guard.disarm();
+                return;
+            }
+            continue;
+        };
         service.wait_worker_signal(wait);
     }
 }
+
+#[cfg(test)]
+#[path = "worker_tests.rs"]
+mod tests;

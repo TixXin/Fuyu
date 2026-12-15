@@ -108,7 +108,7 @@ export type SettingsPluginMarketText = {
     reviewed: string;
     urgent: string;
     current: string;
-    info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string; installs: string };
+    info: { version: string; size: string; updated: string; requires: string; enhances: string; platforms: string; license: string; installs: string };
     requiresFuyu: (range: string) => string;
     official: string;
     community: string;
@@ -174,6 +174,10 @@ export type SettingsPluginMarketText = {
       install: string;
       start: string;
     };
+    requiredPluginsTitle: string;
+    requiredPluginsBody: string;
+    fileRequiredPluginsTitle: string;
+    fileRequiredPluginsBody: string;
     securityNote: string;
     cancel: string;
     notNow: string;
@@ -435,7 +439,7 @@ export const zhCN: SettingsPluginMarketText = {
     reviewed: "已审核",
     urgent: "紧急修复",
     current: "已装",
-    info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议", installs: "安装量" },
+    info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", enhances: "可增强", platforms: "平台", license: "协议", installs: "安装量" },
     requiresFuyu: (range) => `浮屿 ${range}`,
     official: "浮屿团队",
     community: "社区插件",
@@ -553,6 +557,10 @@ export const zhCN: SettingsPluginMarketText = {
       install: "正在校验并安装…",
       start: "装好了，正在启动…",
     },
+    requiredPluginsTitle: "将一并安装必需依赖",
+    requiredPluginsBody: "此插件依赖以下尚未安装的插件，确认后会一起下载安装：",
+    fileRequiredPluginsTitle: "缺少必需依赖插件",
+    fileRequiredPluginsBody: "此插件依赖以下尚未安装的插件；装好后需再安装它们才能运行：",
     securityNote: "装上后它能读写文件、联网、运行程序，浮屿不会逐项拦；控制电脑、读取选中的文字这类浮屿提供的能力，要你允许才能用。只装你信任的插件。",
     cancel: "取消",
     notNow: "暂不更新",
@@ -833,7 +841,7 @@ export const en: SettingsPluginMarketText = {
     reviewed: "Reviewed",
     urgent: "Urgent fix",
     current: "Installed",
-    info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License", installs: "Installs" },
+    info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", enhances: "Enhances", platforms: "Platforms", license: "License", installs: "Installs" },
     requiresFuyu: (range) => `Fuyu ${range}`,
     official: "Fuyu team",
     community: "Community",
@@ -951,6 +959,10 @@ export const en: SettingsPluginMarketText = {
       install: "Checking and installing…",
       start: "Installed, starting…",
     },
+    requiredPluginsTitle: "Will also install required plugins",
+    requiredPluginsBody: "This plugin depends on the following plugins, which will be installed together:",
+    fileRequiredPluginsTitle: "Missing required plugins",
+    fileRequiredPluginsBody: "This plugin requires the following plugins before it can run:",
     securityNote: "Once installed it can read and write files, use the network and run programs, and Fuyu doesn't block these one by one. Abilities Fuyu offers, like controlling the computer or reading selected text, work only after you allow them. Only install plugins you trust.",
     cancel: "Cancel",
     notNow: "Not now",

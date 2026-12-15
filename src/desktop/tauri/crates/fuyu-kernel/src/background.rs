@@ -88,6 +88,10 @@ impl BackgroundSettings {
         let listed = front.and_then(|front| self.game_mode_apps.iter().find(|app| process_key(&app.process) == front));
         (full_screen && self.game_do_not_disturb) || listed.is_some_and(|app| app.action != GameModeAction::Tuck)
     }
+
+    pub fn needs_quiet_watch(&self) -> bool {
+        self.game_do_not_disturb || self.game_mode_apps.iter().any(|app| app.action != GameModeAction::Tuck)
+    }
 }
 
 impl Stored for BackgroundSettings {
@@ -127,5 +131,33 @@ impl Default for BackgroundSettings {
             island_layer_shortcut: String::new(),
             island_layer_shortcut_chosen: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needs_quiet_watch_only_when_fullscreen_dnd_or_quiet_app_is_configured() {
+        let mut settings = BackgroundSettings { game_do_not_disturb: false, game_mode_apps: Vec::new(), ..Default::default() };
+        assert!(!settings.needs_quiet_watch());
+
+        settings.game_mode_apps.push(GameModeApp {
+            process: "game.exe".into(),
+            name: "Game".into(),
+            action: GameModeAction::Tuck,
+        });
+        assert!(!settings.needs_quiet_watch());
+
+        settings.game_mode_apps[0].action = GameModeAction::Quiet;
+        assert!(settings.needs_quiet_watch());
+
+        settings.game_mode_apps[0].action = GameModeAction::Both;
+        assert!(settings.needs_quiet_watch());
+
+        settings.game_mode_apps.clear();
+        settings.game_do_not_disturb = true;
+        assert!(settings.needs_quiet_watch());
     }
 }

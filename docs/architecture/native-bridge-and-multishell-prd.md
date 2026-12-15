@@ -1,11 +1,12 @@
 ---
 status: active
+task: E113
 last_reviewed: 2026-12-09
 ---
 
 # 浮屿下一代架构 PRD：多形态壳、非侵入式原生 Agent 接管与手机远控
 
-> 状态：**已拍板（2026-12-09，用户确认 React Native + Expo、自托管部署、会员订阅覆盖运维、6 家 Agent 适配优先级与首批 8 个 Issue 立项，总纲任务 `E113`）**。前置调研：[ADE 生态红海与浮屿方向调研](../research/product/ade-native-bridge-and-fuyu-direction.md)、[项目架构全网调研](../research/plugin/native-bridge-and-multishell-architecture.md)。关联既有路线：[插件平台路线图 E88](plugins/roadmap.md)、[插件内核计划 E88.3](plugins/kernel-plan.md)、[`system-control/v1` 分级授权](plugins/system-control.md)、[桌面组件架构方案 #1609](desktop-widgets-plan.md)。
+> 状态：**已拍板（2026-12-09，用户确认 React Native + Expo、自托管部署、会员订阅覆盖运维、6 家 Agent 适配优先级与首批 8 个 Issue 立项，总纲任务 `E113`）**。前置调研：[ADE 生态红海与浮屿方向调研](../research/product/ade-native-bridge-and-fuyu-direction.md)、[项目架构全网调研](../research/plugin/native-bridge-and-multishell-architecture.md)。关联既有路线：[插件平台路线图 E88](plugins/roadmap.md)、[插件内核计划 E88.3](plugins/kernel-plan.md)、[`system-control/v1` 分级授权](plugins/system-control.md)、[桌面组件架构方案 #1609](history/desktop-widgets-plan.md)。
 
 ---
 
@@ -171,7 +172,7 @@ sequenceDiagram
 
 #### M2.1 Rust 原生无障碍与窗口截屏服务 `computer-control/v1`
 
-- **架构归属**：`src/desktop/tauri/src/win32/ui_automation.rs`（Win32 `IUIAutomation` + `SendMessageW`）、`src/desktop/tauri/src/macos/accessibility.rs`（`AXUIElement` + `AXManualAccessibility`），通过 `src/desktop/tauri/src/platform.rs` 暴露统一签名，业务与授权收口在 `src/desktop/tauri/src/plugin_kernel/computer_control.rs`。
+- **架构归属**：`src/desktop/tauri/src/win32/ui_automation.rs`（Win32 `IUIAutomation` + `SendMessageW`）、`src/desktop/tauri/crates/fuyu-platform/src/macos/accessibility.rs`（`AXUIElement` + `AXManualAccessibility`），通过 `src/desktop/tauri/src/platform.rs` 暴露统一签名，业务与授权收口在 `src/desktop/tauri/src/plugin_kernel/computer_control.rs`。
 - **核心接口（遵循 `Observe → Act → Verify`）**：
   - `listWindows()` → `[{ windowId, pid, appName, bundleOrExe, title, bounds, isFocused, isMinimized, restricted }]`（需 `computer:read`）
   - `snapshot({ windowId, maxDepth?, interactiveOnly? })` → `{ generationId, windowId, takenAt, nodes: [{ ref, role, name, value?, bounds, actions[], enabled, focused }] }`（Electron 窗口自动置 `AXManualAccessibility=true` / UIA 首次重试；单次扫描目标 P95 < 300ms）

@@ -25,17 +25,34 @@ function checkRule(name, rule) {
 }
 
 const explicitOrder = (item) => (Number.isFinite(item.order) ? item.order : undefined);
+const compareIds = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function present(stack) {
   const top = stack[stack.length - 1];
+  let source = stack[0];
   let order = 0;
   for (let at = stack.length - 1; at >= 0; at -= 1) {
     if (stack[at].order !== undefined) {
-      order = stack[at].order;
+      source = stack[at];
+      order = source.order;
       break;
     }
   }
-  return { ...top, order, replaces: [...new Set(stack.slice(0, -1).map((entry) => entry.owner))], rank: stack[0].seq };
+  return {
+    ...top,
+    order,
+    replaces: [...new Set(stack.slice(0, -1).map((entry) => entry.owner))],
+    rank: { external: source.external, owner: source.owner, seq: source.seq },
+  };
+}
+
+function compareEntries(a, b) {
+  return (
+    a.order - b.order
+    || Number(a.rank.external) - Number(b.rank.external)
+    || (a.rank.external ? compareIds(a.rank.owner, b.rank.owner) : 0)
+    || a.rank.seq - b.rank.seq
+  );
 }
 
 export function createSlots(definitions = {}) {
@@ -57,7 +74,7 @@ export function createSlots(definitions = {}) {
         .filter((stack) => stack.length > 0)
         .map(present)
         .filter((entry) => group === undefined || entry[rule.groupBy] === group)
-        .sort((a, b) => a.order - b.order || a.rank - b.rank)
+        .sort(compareEntries)
         .map(({ rank, ...entry }) => entry);
       views.set(key, !rule ? [] : rule.kind === "single" ? all.slice(-1) : all.slice(0, rule.max));
     }

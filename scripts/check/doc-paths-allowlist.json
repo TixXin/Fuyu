@@ -1,0 +1,45 @@
+{
+  "description": "规则、技能和现行文档里可以写、但本仓库没有的路径。每条写理由；路径有了或文档不再提它时删掉。",
+  "files": {
+    ".claude/skills/fuyu-doc-share/SKILL.md": {
+      "scripts/sitemap.mjs": "在官网仓库 fuyu-desktop 里"
+    },
+    "docs/architecture/contracts/builtin-plugins.md": {
+      "src/desktop/ui/features/plugins/plugin/runners.tsx": "第 2 版插件的旧文件，已删除，这一条是当时的记录"
+    },
+    "docs/architecture/contracts/plugin-market.md": {
+      "scripts/v3": "在 TixXin/fuyu-plugins 仓库里"
+    },
+    "docs/architecture/contracts/plugins.md": {
+      "docs/plugins/api.md": "第 2 版插件的旧文件，已删除，这一条是当时的记录"
+    },
+    "docs/architecture/gpui-shell-plan.md": {
+      "src/desktop/gpui": "GPUI 版动工时才建的目录",
+      "src/desktop/crates": "GPUI 版动工时才建的目录",
+      "docs/decisions/0001": "参考项目 notchling 仓库里的文件",
+      "docs/notes/ui.md": "参考项目 notchling 仓库里的文件"
+    },
+    "docs/architecture/native-bridge-and-multishell-prd.md": {
+      "src/desktop/tauri/src/win32/ui_automation.rs": "方案里打算新建的文件",
+      "plugins/v3/official/native-agent-adapters": "方案里打算新建的插件"
+    },
+    "docs/architecture/plugins/gpui-view-contract.md": {
+      "src/desktop/gpui/crates/plugin-view": "GPUI 版动工时才建的目录"
+    },
+    "docs/architecture/plugins/v3-install-stats.md": {
+      "scripts/v3/lib/market-index.mjs": "在 TixXin/fuyu-plugins 仓库里",
+      "scripts/v3/lib/install-stats.mjs": "在 TixXin/fuyu-plugins 仓库里",
+      "scripts/v3/plan.mjs": "在 TixXin/fuyu-plugins 仓库里",
+      "scripts/v3/lib/curation.mjs": "在 TixXin/fuyu-plugins 仓库里"
+    },
+    "docs/architecture/plugins/v3-market-ci.md": {
+      "scripts/v3": "在 TixXin/fuyu-plugins 仓库里",
+      "scripts/v3/lib/bundles.mjs": "在 TixXin/fuyu-plugins 仓库里",
+      "scripts/v3/plan.mjs": "在 TixXin/fuyu-plugins 仓库里",
+      "scripts/v3/fetch-tools.mjs": "在 TixXin/fuyu-plugins 仓库里"
+    },
+    "docs/features/community.md": {
+      "docs/group-qr.md": "在浮汐仓库 TixXin/Fuxi 里"
+    }
+  }
+}

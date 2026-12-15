@@ -85,13 +85,13 @@ pub(crate) fn reminder_acted(id: &str, action: ReminderAction) {
 
 pub(crate) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
-    background::start();
     if let Err(error) = builtins::register(PLUGIN_ID, BREAKS_BACKGROUND, Arc::new(Breaks)) {
         eprintln!("break reminders are unavailable: {error}");
     }
     if let Err(error) = builtins::register(PLUGIN_ID, SHORTCUT_BACKGROUND, Arc::new(Shortcut)) {
         eprintln!("the timer shortcut is unavailable: {error}");
     }
+    background::start();
 }
 
 fn pressed() {

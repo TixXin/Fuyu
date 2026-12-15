@@ -18,7 +18,6 @@
 | FB-77 | #1605 | `feature` | 自选股插件希望支持添加到首页组件 | 改到了禁区：plugins/v3/official/stock/package.json | `gemini-4-neon-high` | 2026-12-07 |
 | FB-56 | #1525 | `src/desktop/ui/features/todos` | 待办下拉选项混在一起希望分组或二级菜单 | 自动驾驶出错：fetch 失败：fatal: unable to access 'https://github.com/TixXin/Fuyu.git/': LibreSSL S… | `gemini-4-neon-high` | 2026-12-06 |
 | GH-1522 | #1522 | `src/desktop/ui/features/center-pattern` | 164Hz 显示器上岛收起闲置时 CPU 占单核 76%（文档为 6.4%）——rAF 未限帧 | 已经到第 2 轮，修复轮数用完了（round 2 / max 2）。挂掉的是 track-notice.html 回归页，报错是读 undefined 的 querySelect… | `gemini-4-neon-high` | 2026-12-06 |
-| GH-1473 | #1473 | `src/desktop/ui/features/todos` | 待办「笔记」跨天重置后，归档界面看不到历史笔记 | 跟 FB-53 是同一个问题，FB-53 已由 PR #1478 修好合并，不重复做 | `gemini-4-neon-high` | 2026-12-05 |
 
 ---
 
@@ -26,4 +25,4 @@
 
 | 代号 | Issue | 解决 PR | 原卡点简述 | 攻克方式 / 模型版本 | 解决日期 |
 |---|---|---|---|---|---|
-| *(暂无记录)* | - | - | - | - | - |
+| GH-1473 | #1473 | #1478 | 和 FB-53 是同一个问题，自动修复判断为重复、没有再做 | 随 FB-53 的 PR 修好 | 2026-12-05 |

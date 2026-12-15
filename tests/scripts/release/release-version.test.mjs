@@ -73,6 +73,14 @@ test("both halves of the notes open with links to the Windows and Mac installers
   assert.ok(stableNotes.includes(`## 关于这个版本\n\n${stableLinks.zh}\n\n`) && stableNotes.includes(`## About this release\n\n${stableLinks.en}\n\n`));
 });
 
+test("a Windows-only release opens its notes with links that leave the Mac installer out", () => {
+  const full = downloadLinks("0.3.4-beta.2");
+  const windowsOnly = downloadLinks("0.3.4-beta.2", { mac: false });
+  assert.ok(!windowsOnly.zh.includes(".dmg") && !windowsOnly.en.includes(".dmg"));
+  assert.equal(windowsOnly.zh, full.zh.replace(/ · \[Mac[^\]]*\]\([^)]*\.dmg\)/g, ""));
+  assert.equal(windowsOnly.en, full.en.replace(/ · \[Mac[^\]]*\)\]\([^)]*\.dmg\)/g, ""));
+});
+
 test("after a release both channels must offer what they should", () => {
   assert.deepEqual(channelProblems("0.3.4", { stable: "0.3.4", beta: "0.3.4" }), []);
   assert.deepEqual(channelProblems("0.3.4-beta.1", { stable: "0.3.3", beta: "0.3.4-beta.1" }), []);
@@ -125,7 +133,8 @@ test("release notes drafts cover both systems and tag commits that change only o
   ]);
   assert.ok(notes.includes("- a1 [Mac] feat(macos): QQ unread counts") && notes.includes("- b2 feat(clipboard): previews"));
   assert.ok(notes.includes("Fuyu_0.3.9-beta.1_x64-setup.exe") && notes.includes("Fuyu_0.3.9-beta.1_aarch64.dmg"));
-  assert.ok(notes.includes("Mac 把新的 Fuyu 拖进「应用程序」") && notes.includes("仍要打开") && notes.includes("Open Anyway"));
+  assert.ok(notes.includes("Mac 把新的 Fuyu 拖进「应用程序」") && notes.includes("已通过苹果公证") && notes.includes("notarized by Apple"));
+  assert.ok(!notes.includes("仍要打开") && !notes.includes("Open Anyway"), "a notarized build no longer needs a manual approval");
 });
 
 test("Release note and Manual check lines in commit bodies seed the draft", () => {

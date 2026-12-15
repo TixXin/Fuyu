@@ -1,11 +1,13 @@
 .island--side {
   --island-side-radius: var(--island-shell-radius);
+  --island-shell-top: 0px;
+  left: 0;
   width: var(--island-shell-width);
 }
 
 .island--side.island--collapsed {
-  --island-shell-width: calc(44px * var(--island-scale, 1));
-  --island-shell-height: calc(var(--island-side-column-height, 48px) * var(--island-scale, 1));
+  --island-shell-width: min(var(--island-work-width, 99999px), calc((44px + var(--island-banner-bulge-y, 0px)) * var(--island-scale, 1)));
+  --island-shell-height: min(var(--island-work-height, 99999px), calc((var(--island-side-column-height, 48px) + var(--island-banner-bulge-x, 0px)) * var(--island-scale, 1)));
   --island-side-radius: min(var(--island-shell-radius-collapsed), calc(22px * var(--island-scale, 1)));
   cursor: pointer;
 }
@@ -63,7 +65,11 @@
   top: 0;
   left: calc(44px * var(--island-scale, 1) + 8px);
   transform: none;
-  animation-name: message-banner-side;
+  --banner-pull-x: -22px;
+  --banner-pull-y: 0px;
+  --banner-pull-sx: 0.42;
+  --banner-pull-sy: 0.76;
+  --banner-origin: 0% 50%;
 }
 
 :root[data-island-edge="right"] .message-banner {
@@ -71,13 +77,28 @@
   left: auto;
   right: calc(44px * var(--island-scale, 1) + 8px);
   transform: none;
-  animation-name: message-banner-side;
+  --banner-pull-x: 22px;
+  --banner-pull-y: 0px;
+  --banner-pull-sx: 0.42;
+  --banner-pull-sy: 0.76;
+  --banner-origin: 100% 50%;
 }
 
-@keyframes message-banner-side {
-  from {
-    opacity: 0;
-  }
+:root[data-island-edge="left"] .message-banner__bridge,
+:root[data-island-edge="right"] .message-banner__bridge {
+  top: 50%;
+  width: 14px;
+  height: 48px;
+  --banner-bridge-base: translateY(-50%);
+}
+
+:root[data-island-edge="left"] .message-banner__bridge {
+  left: -10px;
+}
+
+:root[data-island-edge="right"] .message-banner__bridge {
+  left: auto;
+  right: -10px;
 }
 
 .island.island--side-left {
@@ -95,10 +116,12 @@
 }
 
 .island--side-left .island__expanded {
+  top: 0;
   left: 0;
 }
 
 .island--side-right .island__expanded {
+  top: 0;
   left: auto;
   right: 0;
 }
@@ -140,9 +163,4 @@
   background: var(--color-accent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root[data-island-edge="left"] .message-banner,
-  :root[data-island-edge="right"] .message-banner {
-    animation: none;
-  }
-}
+

@@ -1635,6 +1635,20 @@
       "page": "appearance",
       "zh-CN": {
         "group": "展开的面板",
+        "title": "所有页面跟随首页尺寸",
+        "description": "拖动首页或任一普通页面的边缘，所有页面一起调整宽高。通知弹窗保持独立。关闭后，各页恢复原先保存的尺寸。"
+      },
+      "en": {
+        "group": "Expanded panel",
+        "title": "Use the Home size for all pages",
+        "description": "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes."
+      },
+      "since": "0.3.18-beta.2"
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "展开的面板",
         "title": "展开面板大小"
       },
       "en": {
@@ -2011,12 +2025,15 @@
       "page": "behavior",
       "zh-CN": {
         "group": "展开",
-        "title": "鼠标移开后自动收起"
+        "title": "收起方式",
+        "description": "控制展开后的岛什么时候自动收起；选「只点收起按钮或快捷键」时，展开后的页头右上角会显示收起按钮，按 Esc 或展开快捷键也能收起"
       },
       "en": {
         "group": "Opening",
-        "title": "Close when pointer leaves"
-      }
+        "title": "Close the island by",
+        "description": "Choose when the open island closes on its own. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it"
+      },
+      "since": "0.3.18-beta.2"
     },
     {
       "page": "behavior",
@@ -2027,6 +2044,19 @@
       "en": {
         "group": "Opening",
         "title": "Wait before closing after leaving"
+      }
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "展开",
+        "title": "按页面单独设置",
+        "description": "为单个岛页覆盖上面的收起方式，未单独设置的页面跟随全局"
+      },
+      "en": {
+        "group": "Opening",
+        "title": "Per-page closing",
+        "description": "Override the closing rule for specific pages; others follow the global setting"
       }
     },
     {
@@ -5961,6 +5991,20 @@
         "title": "Translate after you pause",
         "description": "Translate about half a second after the source stops changing. Nothing is sent without an API key."
       }
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "使用",
+        "title": "有翻译内容时不自动收起",
+        "description": "开启后，岛上翻译页只要还有原文或译文，鼠标移开或点岛外都不会自动收起；清空后恢复按「展开」里的收起规则生效。"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "Keep island open with content",
+        "description": "While the island translation page has source text or a translation, moving the pointer away or clicking outside will not close it; clearing restores the normal closing rule."
+      },
+      "since": "0.3.18-beta.2"
     },
     {
       "page": "translation",

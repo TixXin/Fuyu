@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.4
+
+- 保存设置时改为经临时文件原子替换写入 `todo-ring.json`；写入失败时不再静默吞掉错误或改动当前设置，并将失败反馈到设置页显示「设置没保存上，再试一次」。
+
+- Write `todo-ring.json` atomically via a temporary file and surface write failures to the settings UI without mutating active settings instead of silently swallowing errors.
+
 ## 1.1.3
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

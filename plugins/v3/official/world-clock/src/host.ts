@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import {
@@ -39,12 +39,22 @@ function text(value: unknown, max: number): string {
 export function apply(ctx: Context) {
   const stateFile = join(ctx.dataDir, "world-clock.json");
   let stored = readStored(stateFile);
+  let writeSeq = 0;
 
-  function save() {
+  function save(nextStored: typeof stored) {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const temp = `${stateFile}.${Date.now()}.${++writeSeq}.tmp`;
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-    } catch {}
+      writeFileSync(temp, `${JSON.stringify(nextStored, null, 2)}\n`, "utf8");
+      renameSync(temp, stateFile);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
   }
 
   function settings(): WorldClockSettings {
@@ -58,8 +68,9 @@ export function apply(ctx: Context) {
 
   const worldClockService = registerWorldClockService(ctx, snapshot);
 
-  function commit(): WorldClockSnapshot {
-    save();
+  function commit(nextStored: typeof stored): WorldClockSnapshot {
+    save(nextStored);
+    stored = nextStored;
     const next = snapshot();
     ctx.clients.publish(TOPICS.snapshot, next);
     worldClockService.notifyChanged(next);
@@ -82,36 +93,33 @@ export function apply(ctx: Context) {
     const shortCode = text(params?.shortCode, 4).toUpperCase() || derived.shortCode;
     if (stored.cities.some((city) => city.timeZone === timeZone && city.labelEn === labelEn)) return snapshot();
     if (stored.cities.length >= MAX_CITIES) throw new Error(`At most ${MAX_CITIES} cities`);
-    stored.cities = [
-      ...stored.cities,
-      { id: randomUUID(), timeZone, labelZh, labelEn, shortCode, pinned: stored.cities.length === 0 },
-    ];
-    return commit();
+    return commit({
+      ...stored,
+      cities: [
+        ...stored.cities,
+        { id: randomUUID(), timeZone, labelZh, labelEn, shortCode, pinned: stored.cities.length === 0 },
+      ],
+    });
   });
 
   ctx.clients.handle(METHODS.remove, (params?: { id?: string }) => {
     const id = idOf(params);
-    stored.cities = stored.cities.filter((city) => city.id !== id);
-    return commit();
+    return commit({ ...stored, cities: stored.cities.filter((city) => city.id !== id) });
   });
 
-  ctx.clients.handle(METHODS.focus, (params?: { id?: string }) => {
-    stored.cities = focusCity(stored.cities, idOf(params));
-    return commit();
-  });
+  ctx.clients.handle(METHODS.focus, (params?: { id?: string }) =>
+    commit({ ...stored, cities: focusCity(stored.cities, idOf(params)) }),
+  );
 
-  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) => {
-    stored.cities = moveCity(stored.cities, idOf(params), Number(params?.to));
-    return commit();
-  });
+  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) =>
+    commit({ ...stored, cities: moveCity(stored.cities, idOf(params), Number(params?.to)) }),
+  );
 
-  ctx.clients.handle(METHODS.rename, (params?: { id?: string; name?: string }) => {
-    stored.cities = renameCity(stored.cities, idOf(params), params?.name);
-    return commit();
-  });
+  ctx.clients.handle(METHODS.rename, (params?: { id?: string; name?: string }) =>
+    commit({ ...stored, cities: renameCity(stored.cities, idOf(params), params?.name) }),
+  );
 
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<WorldClockSettings>) => {
-    stored = { ...normalizeSettings(params, settings()), cities: stored.cities };
-    return commit();
-  });
+  ctx.clients.handle(METHODS.setSettings, (params?: Partial<WorldClockSettings>) =>
+    commit({ ...normalizeSettings(params, settings()), cities: stored.cities }),
+  );
 }

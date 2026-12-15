@@ -1,13 +1,13 @@
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { AudioLines, BatteryFull, BatteryMedium, Camera, Clock, Download, Inbox, LayoutGrid, ListTodo, Mail, Puzzle, Sparkles, Timer } from "lucide-react";
-import { CapsLockIcon } from "../../../features/caps-lock/CapsLockIcon";
-import { USAGE_PROVIDERS } from "../../../features/claude-usage/usageRing";
+import { renderCollapsedPreviewGlyph } from "../../../features/plugin-kernel/layoutPreviewRegistry";
 import { useTranslation } from "../../../i18n";
 import type { CollapsedPlacement } from "../../../lib/settings/collapsedItems";
 import { useCollapsedOverflowIds } from "../../../lib/settings/useCollapsedOverflowIds";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { hexToRgba } from "../../../lib/settings/settings";
 import { BarMirror } from "./BarMirror";
+import "./pluginLayoutPreview";
 import type { BarMirrorState } from "./useBarMirror";
 import type { LaneDrag } from "./useLaneDrag";
 import "./IslandBarPreview.css";
@@ -16,7 +16,6 @@ const ICONS: Record<string, ReactNode> = {
   mail: <Mail size={13} strokeWidth={2.2} />,
   update: <Download size={13} strokeWidth={2.2} />,
   "device-use": <Camera size={13} strokeWidth={2.2} />,
-  "caps-lock": <CapsLockIcon on size={13} />,
   shelf: <Inbox size={13} strokeWidth={2.2} />,
   music: <AudioLines size={13} strokeWidth={2.2} />,
   timer: <Timer size={13} strokeWidth={2.2} />,
@@ -30,10 +29,8 @@ const ICONS: Record<string, ReactNode> = {
 
 export function ItemGlyph({ id }: { id: string }) {
   if (id === "status-light") return <span className="island-bar-preview__light" />;
-  if (id.startsWith("usage:")) {
-    const color = USAGE_PROVIDERS.find((provider) => id === `usage:${provider.id}`)?.color ?? "var(--usage-claude)";
-    return <span className="island-bar-preview__ring" style={{ "--ring": color } as CSSProperties} />;
-  }
+  const contributed = renderCollapsedPreviewGlyph(id);
+  if (contributed !== null) return contributed;
   return ICONS[id] ?? <Puzzle size={13} strokeWidth={2.2} />;
 }
 

@@ -116,11 +116,11 @@
 
 ## 插件
 
-- [x] [E36](/docs/tasks/E/E36.md) (#289) 第 3/5 阶段闲置内存与冷启动测量（宿主 35.0 MB < 40 MB，冷启动 582 ms < 0.8 s）及 AI 逐项真岛核对（2026-11-17 / 2026-12-03，lane-37）
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 补跑 22 个内置插件正式包宿主 1 小时长跑确认无内存持续增长
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 启动按住 Shift 进安全模式（第三方插件不启动、「退出安全模式」恢复）；挪走本机 Node 测试断网/联网下载 `runtime/` 与重试、中途退出无残留（详见 [manual-checks.md](/docs/architecture/plugins/v3-progress/manual-checks.md)）
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 服务替换与依赖等待（第 4 阶段 7 个接缝）、脚手架 `create-fuyu-plugin` / `fuyu-plugin dev` / 二分排查 / 手动装 `.fuyu` 包与撤销名单（第 5 阶段）
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 7 个官方 v3 插件在深浅色主题下完整功能验证、旧第 2 版数据迁移一次性提示与配置保留、本地接口令牌复制不进浮屿剪贴板历史
+- [x] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 第 3/5 阶段闲置内存与冷启动测量（宿主 35.0 MB < 40 MB，冷启动 582 ms < 0.8 s）及 AI 逐项真岛核对（2026-11-17 / 2026-12-03，lane-37）
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 补跑 22 个内置插件正式包宿主 1 小时长跑确认无内存持续增长
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 启动按住 Shift 进安全模式（第三方插件不启动、「退出安全模式」恢复）；挪走本机 Node 测试断网/联网下载 `runtime/` 与重试、中途退出无残留（详见 [manual-checks.md](/docs/architecture/plugins/v3-progress/manual-checks.md)）
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 服务替换与依赖等待（第 4 阶段 7 个接缝）、脚手架 `create-fuyu-plugin` / `fuyu-plugin dev` / 二分排查 / 手动装 `.fuyu` 包与撤销名单（第 5 阶段）
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 7 个官方 v3 插件在深浅色主题下完整功能验证、旧第 2 版数据迁移一次性提示与配置保留、本地接口令牌复制不进浮屿剪贴板历史
 - [x] [G1.8](/docs/tasks/G/G1.8.md) 第 3 版插件自动起独立进程组宿主并运行中；插件声明全局快捷键触发正常；退出浮屿后 `ps` 无残留 Node 宿主进程（2026-12-07，`0.3.16-beta.10`，mac-agy-2）
 - [ ] [G1.8](/docs/tasks/G/G1.8.md) 插件宿主重启后 `ps` 无残留 Node 宿主进程
 - [ ] [G1.8](/docs/tasks/G/G1.8.md) Mac 本机 cc-connect（G1.28，#569）：设置 → AI Agent → 提醒点「下载 cc-connect」并开「由岛启动 cc-connect」，关开关或退出岛后 `ps` 无残留；设置页与新手引导对「本机」做飞书扫码建机器人、手机发话后发测试消息收到推送

@@ -125,9 +125,28 @@ fn built_in_status_lights_stay_out_of_others_like_the_island_feed() {
 #[test]
 fn an_idle_watcher_backs_off_and_never_polls_faster_than_a_second() {
     let now = 10 * QUIET_AFTER_MS;
-    assert_eq!(watch_interval_ms(true, 0, now), BUSY_WATCH_MS);
-    assert_eq!(watch_interval_ms(false, now - 5_000, now), IDLE_WATCH_MS);
-    assert_eq!(watch_interval_ms(false, now - QUIET_AFTER_MS, now), QUIET_WATCH_MS);
+    let smart_idle = PowerRuntimeState { mode: PowerMode::Smart, active: false };
+    assert_eq!(watch_interval_ms(true, 0, now, smart_idle), BUSY_WATCH_MS);
+    assert_eq!(watch_interval_ms(false, now - 5_000, now, smart_idle), IDLE_WATCH_MS);
+    assert_eq!(watch_interval_ms(false, now - QUIET_AFTER_MS, now, smart_idle), QUIET_WATCH_MS);
+}
+
+#[test]
+fn power_saver_widens_busy_interval_only_when_island_is_inactive() {
+    let now = 10 * QUIET_AFTER_MS;
+    let saver_collapsed = PowerRuntimeState { mode: PowerMode::Saver, active: false };
+    let saver_expanded = PowerRuntimeState { mode: PowerMode::Saver, active: true };
+    let normal_collapsed = PowerRuntimeState { mode: PowerMode::Normal, active: false };
+    let smart_collapsed = PowerRuntimeState { mode: PowerMode::Smart, active: false };
+
+    let saver_interval = watch_interval_ms(true, 0, now, saver_collapsed);
+    assert_eq!(saver_interval, SAVER_BUSY_WATCH_MS);
+    assert!(saver_interval > BUSY_WATCH_MS);
+    assert_eq!(watch_interval_ms(true, 0, now, saver_expanded), BUSY_WATCH_MS);
+    assert_eq!(watch_interval_ms(true, 0, now, normal_collapsed), BUSY_WATCH_MS);
+    assert_eq!(watch_interval_ms(true, 0, now, smart_collapsed), BUSY_WATCH_MS);
+    assert_eq!(watch_interval_ms(false, now - 5_000, now, saver_collapsed), IDLE_WATCH_MS);
+    assert_eq!(watch_interval_ms(false, now - QUIET_AFTER_MS, now, saver_collapsed), QUIET_WATCH_MS);
 }
 
 fn claude_transcript(project: &std::path::Path, name: &str, session_id: &str, hours_ago: i64) {

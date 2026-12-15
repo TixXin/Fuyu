@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.3
+
+- 保存设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或污染当前配置，并在设置页显示具体原因。
+
+- Write `config.json` atomically via a temporary file and surface write failures in the settings UI without mutating active config instead of silently swallowing errors.
+
 ## 1.0.2
 
 - 消除重复后台扫描：Windows 的 `WM_DEVICECHANGE` 监听正常运行时不再每 5 秒额外启动一次 PowerShell 全盘扫描（仅在监听异常退出时切回轮询兜底）；macOS 改用轻量的 `/Volumes` 目录项比对，盘符未变时不再每 5 秒调用 `diskutil`。关闭「插入询问」且无窗口连接时，15 秒后自动停止盘符监听并退掉 Windows 监听进程。

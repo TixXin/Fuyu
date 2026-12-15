@@ -149,6 +149,8 @@ export function apply(ctx) {
 
 除了通过 `provides` / `replaces` 整体替换上述服务外，插件还可以只往内置功能里**多加一个来源、引擎或动作**，插件停用时注册项自动撤除：
 
+用接缝的插件必须把接缝名写进 `package.json` 的 `fuyu.inject`（`optional` 或 `required`）。接缝只在主插件宿主里有，所以写了接缝的插件留在主宿主，不进 Worker 故障池；没写的会先在 Worker 里启动一次，再被搬到主宿主重新启动，`fuyu-plugin check` 会报告警 `undeclared-seam`（见[报错编号](errors.md#undeclared-seam)）。不要同时写 `isolation: "process"`：独立进程和受限进程里够不到接缝，插件照常运行，但加在接缝里的内容不出现，诊断报 `seam-out-of-reach`（见[清单和安装包](package.md)的 `isolation` 一行）。
+
 | 接缝 | 宿主注入名（`inject`） | 宿主访问器 | 注册项要点 |
 |---|---|---|---|
 | **1. 翻译引擎** | `translator.engines` | `ctx.translatorEngines.register(spec)` | `{ engine, label: { "zh-CN", en }, defaultModel, hasSecret?, translate(params), rewrite?(params, onPiece) }`，自动出现在「设置 › AI 服务」的服务商下拉框 |

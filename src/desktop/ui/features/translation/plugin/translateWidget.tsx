@@ -10,6 +10,7 @@ import { saveTranslationHandoff } from "../../../lib/translation-handoff/storage
 import { windowServices } from "../../plugin-kernel/services";
 import { runIslandAction } from "../../plugin-kernel/useIslandContributions";
 import { copyTranslationResult } from "../api";
+import { parseDirection } from "../../../lib/ai-services/languages";
 import { resolvePurposeEngine } from "../../../lib/ai-services/storage";
 import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
 import { unwrapTranslatorError } from "../../../utils/aiErrors.mjs";
@@ -28,7 +29,14 @@ export function TranslateWidget() {
   const [result, setResult] = useState<Result>({ kind: "idle" });
   const { flash, track } = useWidgetFlash();
   const request = useRef(0);
-  const direction = settings.direction === "zh-en" ? t.translator.zhEn : settings.direction === "en-zh" ? t.translator.enZh : t.translator.auto;
+  const parsed = parseDirection(settings.direction);
+  const direction = settings.direction === "auto"
+    ? t.translator.auto
+    : settings.direction === "zh-en"
+      ? t.translator.zhEn
+      : settings.direction === "en-zh"
+        ? t.translator.enZh
+        : `${parsed.source === "auto" ? t.translator.dirAuto : t.translator.languages[parsed.source]} → ${parsed.target === "auto" ? t.translator.autoTarget : t.translator.languages[parsed.target]}`;
   const source = input.trim();
   const submit = async () => {
     if (!source) return;
@@ -48,7 +56,7 @@ export function TranslateWidget() {
     runIslandAction(result.kind === "done" || source ? "translation.open-peek" : "translation.open");
   };
   return (
-    <WidgetFrame icon={Languages} title={text.widgets.translate} aside={<>{direction}<WidgetOpenButton label={text.content.openTranslator} onOpen={openTranslator} /></>} className="translate-widget" flash={flash}>
+    <WidgetFrame icon={Languages} title={text.widgets.translate} aside={<><span className="translate-widget__direction" data-tooltip={direction}>{direction}</span><WidgetOpenButton label={text.content.openTranslator} onOpen={openTranslator} /></>} className="translate-widget" flash={flash}>
       <div className="translate-widget__field">
         <input
           className="translate-widget__input"

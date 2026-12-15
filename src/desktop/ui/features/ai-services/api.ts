@@ -13,7 +13,7 @@ export function hasTranslationSecret(provider: TranslationProvider) {
   return invoke<boolean>("has_translation_secret", { provider });
 }
 
-export function translateText(text: string, direction: Direction, service: TranslationService) {
+export function translateText(text: string, direction: Direction | (string & {}), service: TranslationService) {
   return invoke<string>("translate_text", { text, direction, ...service });
 }
 

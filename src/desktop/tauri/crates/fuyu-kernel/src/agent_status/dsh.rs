@@ -4,7 +4,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 
 use serde_json::Value;
@@ -19,7 +19,7 @@ use super::title::{display_title, folder_title, prompt_title};
 use super::todo_list::{todo_items, unfinished};
 use super::tool_call::ToolCall;
 use super::window_focus::app_name;
-use fuyu_platform::platform;
+use fuyu_platform::platform::{self, tree_watch::TreeWatch};
 
 pub const PROVIDER: &str = "dsh";
 const EXES: [&str; 6] = [
@@ -33,10 +33,96 @@ const EXES: [&str; 6] = [
 const LOGS: [&str; 2] = ["session.v3.jsonl.zstd", "session.v4.jsonl.zstd"];
 const MAX_CHECKPOINT_BYTES: u64 = 512 * 1024;
 const MAX_CACHED: usize = 256;
+const MAX_CACHED_ROOTS: usize = 8;
+const FULL_RESCAN: Duration = Duration::from_secs(10);
 
 type Parsed = Option<(AgentSessionSummary, TurnState)>;
 type Stamp = (u64, Option<SystemTime>);
-static CHECKPOINTS: Mutex<Option<HashMap<PathBuf, (Stamp, Parsed)>>> = Mutex::new(None);
+
+struct CachedFile {
+    id: String,
+    stamp: Stamp,
+    at: i64,
+    parsed: Parsed,
+    log_path: Option<PathBuf>,
+    log_checked_at: Option<Option<SystemTime>>,
+}
+
+#[derive(Default)]
+struct RootCache {
+    watch: Option<TreeWatch>,
+    watch_tried_at: Option<Instant>,
+    dir_mtime: Option<SystemTime>,
+    window_ms: i64,
+    listed_at: Option<Instant>,
+    last_used_ms: i64,
+    files: HashMap<PathBuf, CachedFile>,
+}
+
+impl RootCache {
+    fn clear(&mut self) {
+        self.watch = None;
+        self.dir_mtime = None;
+        self.listed_at = None;
+        self.files.clear();
+    }
+
+    fn take_watch_changed(&mut self, dir: &Path, at: Instant) -> bool {
+        match self.watch.as_mut().map(TreeWatch::take_changed) {
+            Some(Some(changed)) => return changed,
+            Some(None) => self.watch = None,
+            None => {}
+        }
+        if self.watch_tried_at.is_none_or(|tried| at.saturating_duration_since(tried) >= FULL_RESCAN) {
+            self.watch_tried_at = Some(at);
+            self.watch = TreeWatch::new(dir);
+            return self.listed_at.is_none();
+        }
+        false
+    }
+
+    fn prune(&mut self, now: i64, retain_window_ms: i64) {
+        self.files.retain(|_, item| now - item.at <= retain_window_ms);
+        if self.files.len() > MAX_CACHED {
+            let mut order: Vec<(PathBuf, i64)> = self.files.iter().map(|(path, item)| (path.clone(), item.at)).collect();
+            order.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
+            for (path, _) in order.into_iter().take(self.files.len() - MAX_CACHED) {
+                self.files.remove(&path);
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct DshCache {
+    roots: HashMap<PathBuf, RootCache>,
+    #[cfg(test)]
+    dir_reads: usize,
+}
+
+impl DshCache {
+    fn prune_roots(&mut self) {
+        if self.roots.len() <= MAX_CACHED_ROOTS {
+            return;
+        }
+        let mut order: Vec<(PathBuf, i64)> = self
+            .roots
+            .iter()
+            .map(|(root, entry)| (root.clone(), entry.last_used_ms))
+            .collect();
+        order.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
+        for (root, _) in order.into_iter().take(self.roots.len() - MAX_CACHED_ROOTS) {
+            self.roots.remove(&root);
+        }
+    }
+
+    #[cfg(test)]
+    fn cached_file_count(&self, root: &Path) -> usize {
+        self.roots.get(root).map_or(0, |entry| entry.files.len())
+    }
+}
+
+static DIR_CACHE: Mutex<Option<DshCache>> = Mutex::new(None);
 
 const HOME_VARIABLES: [&str; 2] = ["DSH_HOME", "DSH_DESKTOP_NEXT_HOME"];
 const CHOSEN_HOMES: [(&str, &str, &str); 5] = [
@@ -155,30 +241,138 @@ pub fn sessions(home_dir: &Path, now: i64, window_ms: i64) -> Vec<AgentSessionSu
 }
 
 fn sessions_in(roots: Vec<PathBuf>, now: i64, window_ms: i64, check_logs: bool) -> Vec<AgentSessionSummary> {
+    let mut cache = DIR_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let cache = cache.get_or_insert_with(DshCache::default);
+    sessions_in_cache(cache, roots, now, window_ms, check_logs, Instant::now())
+}
+
+fn sessions_in_cache(
+    cache: &mut DshCache,
+    roots: Vec<PathBuf>,
+    now: i64,
+    window_ms: i64,
+    check_logs: bool,
+    at: Instant,
+) -> Vec<AgentSessionSummary> {
     let mut newest: HashMap<String, (AgentSessionSummary, TurnState)> = HashMap::new();
     for root in roots {
         let dir = root.join("storages").join("session_projcache").join("sessions");
-        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            let Some(id) = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .filter(|_| path.extension().is_some_and(|extension| extension == "json"))
-            else {
-                continue;
-            };
-            let Some(at) = entry.metadata().ok().and_then(|meta| meta.modified().ok()).and_then(system_time_to_unix_millis)
-            else {
-                continue;
-            };
-            if now - at > window_ms || newest.get(id).is_some_and(|(known, _)| known.updated_at >= at) || (check_logs && !has_log(&root, id)) {
+        let Some(dir_meta) = fs::metadata(&dir).ok().filter(fs::Metadata::is_dir) else {
+            if let Some(existing) = cache.roots.get_mut(&root) {
+                existing.clear();
+            }
+            continue;
+        };
+        let current_dir_mtime = dir_meta.modified().ok();
+        let entry = cache.roots.entry(root.clone()).or_default();
+        entry.last_used_ms = now;
+        let watch_changed = entry.take_watch_changed(&dir, at);
+        let due = entry.listed_at.is_none_or(|listed| at.saturating_duration_since(listed) >= FULL_RESCAN);
+        let widened = window_ms > entry.window_ms;
+        let dir_changed = watch_changed || entry.dir_mtime != current_dir_mtime;
+        let need_full_scan = due || widened || dir_changed;
+
+        if need_full_scan {
+            #[cfg(test)]
+            {
+                cache.dir_reads += 1;
+            }
+            let mut previous = std::mem::take(&mut entry.files);
+            let mut next = HashMap::new();
+            for item in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = item.path();
+                let Some(id) = path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .filter(|_| path.extension().is_some_and(|extension| extension == "json"))
+                    .map(str::to_string)
+                else {
+                    continue;
+                };
+                let Ok(meta) = item.metadata() else {
+                    continue;
+                };
+                let modified = meta.modified().ok();
+                let Some(file_at) = modified.and_then(system_time_to_unix_millis) else {
+                    continue;
+                };
+                if now - file_at > window_ms {
+                    continue;
+                }
+                let stamp = (meta.len(), modified);
+                let cached = match previous.remove(&path) {
+                    Some(mut old) if old.stamp == stamp => {
+                        old.at = file_at;
+                        old
+                    }
+                    Some(old) => CachedFile {
+                        parsed: read_checkpoint(&path, meta.len(), &id, file_at),
+                        id,
+                        stamp,
+                        at: file_at,
+                        log_path: old.log_path,
+                        log_checked_at: old.log_checked_at,
+                    },
+                    None => CachedFile {
+                        parsed: read_checkpoint(&path, meta.len(), &id, file_at),
+                        id,
+                        stamp,
+                        at: file_at,
+                        log_path: None,
+                        log_checked_at: None,
+                    },
+                };
+                next.insert(path, cached);
+            }
+            entry.files = next;
+            entry.dir_mtime = current_dir_mtime;
+            entry.window_ms = window_ms;
+            entry.listed_at = Some(at);
+            entry.prune(now, window_ms);
+        } else {
+            let retain_window = entry.window_ms.max(window_ms);
+            entry.files.retain(|path, cached| {
+                let Ok(meta) = fs::metadata(path) else {
+                    return false;
+                };
+                let modified = meta.modified().ok();
+                let Some(file_at) = modified.and_then(system_time_to_unix_millis) else {
+                    return false;
+                };
+                if now - file_at > retain_window {
+                    return false;
+                }
+                let stamp = (meta.len(), modified);
+                if stamp != cached.stamp {
+                    cached.stamp = stamp;
+                    cached.at = file_at;
+                    cached.parsed = read_checkpoint(path, meta.len(), &cached.id, file_at);
+                }
+                true
+            });
+            entry.prune(now, retain_window);
+        }
+
+        let logs_dir_mtime = check_logs
+            .then(|| fs::metadata(root.join("sessions")).ok().and_then(|meta| meta.modified().ok()))
+            .flatten();
+        let mut shards: Option<Vec<PathBuf>> = None;
+        for cached in entry.files.values_mut() {
+            if now - cached.at > window_ms {
                 continue;
             }
-            if let Some(parsed) = checkpoint(&path, id, at) {
-                newest.insert(id.to_string(), parsed);
+            if newest.get(&cached.id).is_some_and(|(known, _)| known.updated_at >= cached.at) {
+                continue;
+            }
+            if check_logs && !ensure_log(cached, &root, logs_dir_mtime, &mut shards, need_full_scan) {
+                continue;
+            }
+            if let Some(parsed) = cached.parsed.clone() {
+                newest.insert(cached.id.clone(), parsed);
             }
         }
     }
+    cache.prune_roots();
     newest
         .into_values()
         .map(|(mut summary, state)| {
@@ -192,32 +386,54 @@ pub fn running_app() -> Option<String> {
     platform::process::running_executable(&EXES).map(|exe| app_name(&exe))
 }
 
-fn has_log(root: &Path, id: &str) -> bool {
-    fs::read_dir(root.join("sessions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|shard| LOGS.iter().any(|log| shard.path().join(id).join(log).is_file()))
+fn find_log_in_shards(shards: &[PathBuf], id: &str) -> Option<PathBuf> {
+    for shard in shards {
+        let session_dir = shard.join(id);
+        for log in LOGS {
+            let candidate = session_dir.join(log);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
-fn checkpoint(path: &Path, id: &str, at: i64) -> Parsed {
-    let meta = fs::metadata(path).ok()?;
-    let stamp = (meta.len(), meta.modified().ok());
-    let mut cache = CHECKPOINTS.lock().unwrap_or_else(PoisonError::into_inner);
-    let cache = cache.get_or_insert_with(HashMap::new);
-    if let Some((_, parsed)) = cache.get(path).filter(|(known, _)| *known == stamp) {
-        return parsed.clone();
+fn ensure_log(
+    cached: &mut CachedFile,
+    root: &Path,
+    logs_dir_mtime: Option<SystemTime>,
+    shards: &mut Option<Vec<PathBuf>>,
+    force_recheck: bool,
+) -> bool {
+    if let Some(path) = &cached.log_path {
+        if path.is_file() {
+            return true;
+        }
+        cached.log_path = None;
     }
-    let parsed = (meta.len() <= MAX_CHECKPOINT_BYTES)
+    if !force_recheck && cached.log_checked_at == Some(logs_dir_mtime) {
+        return false;
+    }
+    let list = shards.get_or_insert_with(|| {
+        fs::read_dir(root.join("sessions"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect()
+    });
+    cached.log_path = find_log_in_shards(list, &cached.id);
+    cached.log_checked_at = Some(logs_dir_mtime);
+    cached.log_path.is_some()
+}
+
+fn read_checkpoint(path: &Path, len: u64, id: &str, at: i64) -> Parsed {
+    (len <= MAX_CHECKPOINT_BYTES)
         .then(|| fs::read(path).ok())
         .flatten()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|value| parse_checkpoint(&value, id, at));
-    if cache.len() >= MAX_CACHED {
-        cache.clear();
-    }
-    cache.insert(path.to_path_buf(), (stamp, parsed.clone()));
-    parsed
+        .and_then(|value| parse_checkpoint(&value, id, at))
 }
 
 fn row<'a>(rows: &'a Value, key: &str, versions: &[u64]) -> Option<&'a Value> {

@@ -3,6 +3,10 @@ import test from "node:test";
 import { CALENDAR_REFRESH_SPEC } from "../../../src/desktop/ui/features/calendar/storage.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
+  AGENT_SESSIONS_BUSY_INTERVAL_MS,
+  AGENT_SESSIONS_IDLE_INTERVAL_MS,
+  AGENT_SESSIONS_REFRESH_SPEC,
+  AGENT_SESSIONS_SAVER_BUSY_INTERVAL_MS,
   resolveEffectivePowerMode,
   resolveTaskInterval,
   shouldRefreshOnWake,
@@ -226,6 +230,105 @@ test("calendar background refresh slows down when collapsed and catches up on wa
   fake.advance(10_000);
   scheduler.setIslandActivity(true);
   assert.equal(runs, 2);
+
+  stop();
+  assert.deepEqual(fake.activeIntervals(), []);
+});
+
+test("agent sessions polling only slows to 3s when saver mode is effective and inactive", () => {
+  assert.equal(AGENT_SESSIONS_BUSY_INTERVAL_MS, 1_000);
+  assert.equal(AGENT_SESSIONS_SAVER_BUSY_INTERVAL_MS, 3_000);
+  assert.equal(AGENT_SESSIONS_IDLE_INTERVAL_MS, 3_000);
+
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "normal", systemLowPower: false, active: true, hidden: false }),
+    1_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "normal", systemLowPower: false, active: false, hidden: false }),
+    1_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "smart", systemLowPower: false, active: true, hidden: false }),
+    1_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "smart", systemLowPower: false, active: false, hidden: false }),
+    1_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "saver", systemLowPower: false, active: true, hidden: false }),
+    1_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "saver", systemLowPower: false, active: false, hidden: false }),
+    3_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "normal", systemLowPower: true, active: false, hidden: false }),
+    3_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "smart", systemLowPower: true, active: true, hidden: false }),
+    1_000,
+  );
+  assert.equal(
+    resolveTaskInterval(AGENT_SESSIONS_REFRESH_SPEC, { userMode: "saver", systemLowPower: false, active: true, hidden: true }),
+    null,
+  );
+});
+
+test("agent sessions scheduler runs every 3s while collapsed in saver mode and wakes back to 1s immediately on expand", () => {
+  const fake = createFakeClock(50_000);
+  const scheduler = createRefreshScheduler(fake.clock);
+  let runs = 0;
+
+  scheduler.setUserPowerMode("saver");
+  scheduler.setIslandActivity(false);
+  const stop = scheduler.register(
+    AGENT_SESSIONS_REFRESH_SPEC,
+    () => {
+      runs += 1;
+    },
+    { runImmediately: true },
+  );
+
+  assert.equal(runs, 1);
+  assert.deepEqual(fake.activeIntervals(), [3_000]);
+
+  fake.advance(2_999);
+  assert.equal(runs, 1);
+
+  fake.advance(1);
+  assert.equal(runs, 2);
+
+  fake.advance(1_200);
+  scheduler.setIslandActivity(true);
+  assert.equal(runs, 3);
+  assert.deepEqual(fake.activeIntervals(), [1_000]);
+
+  fake.advance(2_000);
+  assert.equal(runs, 5);
+
+  scheduler.setIslandActivity(false);
+  assert.deepEqual(fake.activeIntervals(), [3_000]);
+
+  fake.advance(1_500);
+  scheduler.markRan(AGENT_SESSIONS_REFRESH_SPEC.id);
+  fake.advance(400);
+  scheduler.setIslandActivity(true);
+  assert.equal(runs, 5);
+  assert.deepEqual(fake.activeIntervals(), [1_000]);
+
+  scheduler.setIslandActivity(false);
+  scheduler.setUserPowerMode("smart");
+  assert.deepEqual(fake.activeIntervals(), [1_000]);
+
+  scheduler.setSystemLowPower(true);
+  assert.deepEqual(fake.activeIntervals(), [3_000]);
+
+  scheduler.setSystemLowPower(false);
+  assert.deepEqual(fake.activeIntervals(), [1_000]);
 
   stop();
   assert.deepEqual(fake.activeIntervals(), []);

@@ -167,7 +167,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    pnpm release:version 0.3.4          # 测试版写 0.3.4-beta.1
    ```
 
-   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新。`docs/releases/vX.Y.Z.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
+   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新。`docs/releases/v<版本号>.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
 2. 把草稿改写成面向用户的中英文说明（写法见 [docs/releases/README.md](/docs/releases/README.md)），删掉开头的 `<!-- release-notes-draft -->` 标记和提交列表。标记还在时 `pnpm release` 会拒绝发布。发布说明会成为 `latest.json` 里的 `notes`，同时作为 Release 正文。
 3. Windows 发布机器配置一次上述本机凭据即可；其他机器或 CI 设置发布环境变量：
 
@@ -188,7 +188,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    脚本会依次：
 
    - 每完成一步（下面每行 `✓`）、出错和结束时各推一条 Bark 到手机（D121.5）：地址和设备 Key 放在本机的 `~/.tauri/fuyu/bark.json`（`{ "endpoint": "https://…", "deviceKeys": ["…"] }`，只本机可读，不进仓库），也可以用环境变量 `FUYU_BARK_ENDPOINT`、`FUYU_BARK_KEYS`（逗号分隔）覆盖，`FUYU_BARK=0` 关掉。没配时只打一行提示，照常发布；推送失败不影响发布；
-   - 校验四处版本号一致、`docs/releases/vX.Y.Z.md` 存在且不是草稿、版本号和发布说明没有未提交改动、当前提交已在 GitHub 上、`gh` 已登录，并先读一次官网的 `/api/update/stable/latest.json`：读不到时立刻提示并推到手机（官网接口挂了，最后的导入会失败），发布照常继续，可以先修官网，或加 `--no-site` 之后补导入。工作区里别的文件有改动不要紧：安装包不在本机工作区里编（F35）；
+   - 校验四处版本号一致、`docs/releases/v<版本号>.md` 存在且不是草稿、版本号和发布说明没有未提交改动、当前提交已在 GitHub 上、`gh` 已登录，并先读一次官网的 `/api/update/stable/latest.json`：读不到时立刻提示并推到手机（官网接口挂了，最后的导入会失败），发布照常继续，可以先修官网，或加 `--no-site` 之后补导入。工作区里别的文件有改动不要紧：安装包不在本机工作区里编（F35）；
    - 触发 `.github/workflows/release-windows.yml` 和 `release-macos.yml`，在 GitHub 的 runner 上按当前提交编 Windows 的 NSIS、MSI 和 Mac 的 dmg（两边同时跑，构建时不碰任何 Secrets 里的 updater 私钥），本机等它们跑完，下载到主工作区的 `src/desktop/tauri/target/publish/release`，再用本机的 updater 私钥签出各自的 `.sig`。设计和密钥的取舍见 [release-ci.md](/docs/architecture/release-ci.md)；
    - 断点续跑（v0.3.17-beta.4 复盘 #7）：Windows 或 Mac 的构建在 GitHub 上一跑成功，就把运行编号记进 `target/publish/prebuild.json`（`built` 列出成功的平台），下载签好后再把文件和 SHA-256 清单拷进 `target/publish/prebuilt/`。这一版后面哪一步失败，再跑 `pnpm release` 时同一版本、同样文件的平台直接拿这次的结果，日志里每个平台一行 `Reusing the … build that already succeeded`，只重新编没成功的那个；没成功的运行从记录里删掉，下次重新开始编。`--no-prebuild` 不用这些记录，两边都重编；发布成功后记录删掉；
    - 加 `--local` 时不用 GitHub Actions 编（「发版 本地」「发 beta 本地」就是它）。在 Mac 上跑：Windows 版交给 `pnpm heavy` 的 Windows 远程机器（`~/.config/fuyu-heavy/remote.json`，即 winrel）编，Mac 版在本机编（等于同时加了 `--mac-local`，见下面「在本机编 Mac 版」），细节见「Mac 上的 `--local`」。在 Windows 上跑：生成 `src/desktop/tauri/tauri.release.conf.json`（公钥 + `createUpdaterArtifacts`，该文件已被 git 忽略），`tauri build --config` 出带签名的 NSIS、MSI 安装包与各自 `.sig`，这时要求整个工作区没有未提交改动。GitHub Actions 不可用时用它兜底。构建统一落在主工作区的 `src/desktop/tauri/target/publish`（D24，`scripts/build/build-dirs.mjs`），每次都是增量编译；同一台机器上已有一份 `pnpm release` 在跑（`target/publish/.release.lock`，进程还活着）时，后启动的直接报错退出，不排队，免得同一版本发两次（D121.5）。`pnpm prune:target` 也清理这个目录；
@@ -221,16 +221,29 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 `pnpm release` 默认同时出 Mac 版（决定 M11、M12）：
 
 - 检查完版本号后，触发 `.github/workflows/release-macos.yml`，在 GitHub 的 macOS runner 上按当前提交编 Apple 芯片的 `.app` 和 dmg（发布提交必须已经在 GitHub 上）；Windows 构建同时进行。
-- **签名与公证（G1.12 账号就绪后，2026-12-11）**：runner 用 Developer ID Application 证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`，身份名以 `Developer ID Application:` 开头），Tauri 在 `tauri build` 里公证并 staple `.app`（要 `APPLE_API_KEY_P8`（`.p8` 的 base64）、`APPLE_API_KEY`（Key ID）、`APPLE_API_ISSUER`（Issuer ID，36 位带横线的 UUID）；工作流把 `.p8` 写成 `$RUNNER_TEMP` 下的临时文件、设 `APPLE_API_KEY_PATH`，最后一步删掉）；dmg 由工作流单独 `codesign`、`xcrun notarytool submit --wait`、`stapler staple`。随后核对 `stapler validate`（app、dmg、`.app.tar.gz` 解开的 app）、`spctl -a -vv -t exec`、hardened runtime，并启动 15 秒看会不会退出。身份名不是 Developer ID 时跳过公证并警告；是 Developer ID 而缺公证三项或 Issuer ID 格式不对时直接失败，不会悄悄发出没公证的包。
-- **Secrets 放哪里**：六项现在建议都放 Environment `release`（只允许 `main` 上的 workflow 读，F35）。Environment 里的同名 Secret 优先于仓库级的：旧的自签名 `MACOS_*` 三项如果还留在 Environment `release` 里，会盖住仓库级新证书，工作流仍会用自签名证书签名；换成 Developer ID 后要把 Environment 里这三项删掉或改成新值。旧的自签名证书文件（`~/.tauri/fuyu/macos/`）保留，不再用于发布，`scripts/macos/self-signed-cert.mjs` 只剩开发用。
+- **签名与公证（G1.12 账号就绪后，2026-12-11）**：runner 用 Developer ID Application 证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`，身份名以 `Developer ID Application:` 开头），Tauri 在 `tauri build` 里公证并 staple `.app`（要 `APPLE_API_KEY_P8`（`.p8` 的 base64）、`APPLE_API_KEY`（Key ID）、`APPLE_API_ISSUER`（Issuer ID，36 位带横线的 UUID）；工作流把 `.p8` 写成 `$RUNNER_TEMP` 下的临时文件、设 `APPLE_API_KEY_PATH`，最后一步删掉）；dmg 由工作流单独 `codesign`、`xcrun notarytool submit`，再每分钟用 `notarytool info` 查一次（最多 90 分钟，查询断网不算失败），通过后 `stapler staple`。整个 job 上限 150 分钟：2026-12-14 苹果一次公证约 30 分钟，app 和 dmg 两次加编译超过了原来的 60 分钟。随后核对 `stapler validate`（app、dmg、`.app.tar.gz` 解开的 app）、`spctl -a -vv -t exec`、hardened runtime，并启动 15 秒看会不会退出。身份名不是 Developer ID 时跳过公证并警告；是 Developer ID 而缺公证三项或 Issuer ID 格式不对时直接失败，不会悄悄发出没公证的包。
+- **Secrets 放哪里**：六项现在是仓库级的，Environment `release` 里没有（2026-12-14 核对）。建议放 Environment `release`（只允许 `main` 上的 workflow 读，F35），要用户本人重新填。Environment 里的同名 Secret 优先于仓库级的，所以不要对它跑 `scripts/macos/self-signed-cert.mjs --upload`，那会把签名换回自签名；脚本看到仓库里有 `APPLE_API_*` 就拒绝。旧的自签名证书文件（`~/.tauri/fuyu/macos/`）保留，不再用于发布。
 - **用户侧的一次性影响**：Developer ID 的指定要求和自签名证书不同，从自签名版本更新到第一个正式签名版本后，辅助功能、屏幕录制、自动化授权要重新勾一次，之后跨版本保留（只要继续用这张证书）。换成 Developer ID 后不要吊销证书；到期前申请新证书即可。
 - 本机等 runner 跑完，下载 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg，用本机的 updater 私钥签出 `.sig`（私钥不上传到 GitHub），`latest.json` 加 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键，和 Windows 的产物一起上传、核对 SHA-256，`SHA256SUMS.txt` 包含 dmg。
 - GitHub 排不到 macOS 机器、把任务取消（注释里是 `not acquired by Runner`）时，`pnpm release` 自动重跑这次运行，直到从开始等构建算起满 90 分钟（`ci-build.mjs` 的 `SHORTAGE_LIMIT_MS`；它和后台下载共用同一个截止时间，经环境变量 `FUYU_RELEASE_GIVE_UP_AT` 传过去）才放弃，不再是重跑 2 次就停（v0.3.17-beta.4 复盘 #1）。Windows 那份按上面的「断点续跑」留着，Mac 放弃后再跑 `pnpm release` 直接拿它，不重编 Windows。
-- Mac 构建失败时什么都不发布；要先只发 Windows 版，加 `--no-mac`（那样 Mac 用户检查更新会看不到 darwin 条目，之后要补发）。`--no-upload` 时不出 Mac 版。
+- Mac 构建失败时什么都不发布；要先只发 Windows 版，加 `--no-mac`（那样 Mac 用户检查更新会看不到 darwin 条目，之后按下面「补 Mac 包」补上）。`--no-upload` 时不出 Mac 版。
 - 打包时框架靠 `src/desktop/tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
 - 冒烟测试：`release-smoke.yml` 加了 macOS 的 job（`platform=macos`，要 `tag`），`pnpm release` 在 Windows 冒烟通过后再触发它：下载草稿里的 dmg，`stapler validate`、`spctl -a -t open`，挂载后拷出 `Fuyu.app`，再验 `stapler validate`、`spctl -a -vv -t exec`、`codesign` 的 Authority 是 Developer ID、hardened runtime，版本号和标签一致（不一致只警告），最后启动 15 秒确认没退出。两个平台都过了才公开。
 - 公开后 `verifyChannels` 读回两个通道的 `latest.json`，只要该通道提供的就是这一版，就核对 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键有签名、链接指向这一版的 `.app.tar.gz`；不对就报错（`--no-mac` 发的版本没有 darwin 条目，不做这项检查）。
-- Homebrew tap（仓库外，自建，`brew install --cask`）还没建，等第一个正式签名的版本发出后再做（G1.13 剩余项）。
+- Homebrew tap（仓库外，自建，`brew install --cask`）还没建，第一个公证过的版本（0.3.18-beta.1）已发出，可以做了（G1.13 剩余项）。
+
+### 补 Mac 包
+
+先用 `--no-mac` 发了 Windows 之后，把 Mac 包补进**同一个版本**，不另发版本号。还没有现成命令（`pnpm release` 见到同名 Release 就拒绝），照 0.3.18-beta.1 那次的步骤手动做，在持有 updater 私钥的 Mac 上：
+
+1. **编**：`gh workflow run release-macos.yml --repo TixXin/fuyu --ref main -f revision=<这一版的完整提交号> -f version=<版本号>`。提交号必须是 Windows 包用的那一个，不能换新的。公证要跑两次，整个任务可能超过一小时。
+2. **下载、签名、核对**：`gh run download` 取产物（名字由 `scripts/release/mac-build.mjs` 的 `macArtifact(<版本号>)` 给出），用 `release-signing.mjs` 的 `loadSigningEnvironment` 加 `ci-build.mjs` 的 `signUpdate` 给 `Fuyu_<版本>_aarch64.app.tar.gz` 签出 `.sig`（`mac-build.mjs` 的 `finishMacBuild` 传 `runId` 可以把下载和签名一次做完，命令行没有这个子命令，要写几行脚本调）。再跑 `xcrun stapler validate <dmg>` 和 `spctl -a -vv -t open --context context:primary-signature <dmg>`，两个都过才往下。
+3. **改清单**：下载这个 Release 现在的 `latest.json` 和 `SHA256SUMS.txt`，先各留一份原样。`latest.json` 的 `platforms` 加 `darwin-aarch64` 和 `darwin-aarch64-app`（内容相同：`.sig` 的文字和 `.app.tar.gz` 的下载地址），`notes` 换成带 Mac 下载链接的说明；`SHA256SUMS.txt` 加 dmg 一行。别的条目不动。
+4. **上传**：先传 dmg、`.app.tar.gz`、`.sig`，再用 `--clobber` 覆盖 `latest.json` 和 `SHA256SUMS.txt`，`gh release edit <tag> --notes-file <说明>` 换说明。顺序不能反：清单先指过去而文件还没到，用户会下载失败。已经发出去的 Windows 文件一个都不换。
+5. **通道**：测试版把同一份 `latest.json` 传到 `beta-channel`（`gh release upload beta-channel latest.json --clobber`）；正式版的稳定通道读的就是这个 Release，不用另传。
+6. **官网**：`pnpm releases:import <tag>` 遇到已有的版本会报错，不能用。官网现在要在 `fuyu-desktop` 的接口容器里给已有版本追加文件（先 `server.ts backup` 备份数据库，再用 `releases.ts` 的 `updateRelease` 带上原有文件和新增的 dmg、更新包、签名）。这一步会直接改线上数据，正式命令做出来之前由推手做，做之前告诉用户。
+7. **核对**：发布页上 dmg 和 `.app.tar.gz` 的 SHA-256 和第 2 步验过的文件一致；读回两个 GitHub 通道和官网 `https://fuyu.tix.xin/api/update/{beta,stable}/latest.json`，该有的通道都有 `darwin-aarch64`、签名和 `.sig` 一致、下载地址能打开；另一个通道的版本没变。
+8. 把仓库里的 `docs/releases/v<版本号>.md` 改回带 Mac 链接的内容并提交，免得和线上不一致。
 
 ### 在本机编 Mac 版
 

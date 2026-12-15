@@ -17,7 +17,7 @@ const DOCS_ASSETS = [
   "docs/assets/readme/plugin-coauthors.json",
 ];
 
-const DOCS_CHECKS = ["pnpm run check:tasks", "node --test tests/scripts/release/readme-contributors.test.mjs"];
+const DOCS_CHECKS = ["pnpm run check:tasks", "pnpm run check:doc-links", "pnpm run check:doc-index", "pnpm run check:doc-paths", "node --test tests/scripts/release/readme-contributors.test.mjs"];
 
 const MAX_PASSES = 40;
 

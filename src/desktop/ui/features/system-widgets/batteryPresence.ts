@@ -27,6 +27,18 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+export function probeBatteryPresence() {
+  probe();
+}
+
+export function subscribeBatteryPresence(listener: () => void) {
+  return subscribe(listener);
+}
+
+export function getHasBattery(): boolean | null {
+  return hasBattery;
+}
+
 export function useHasBattery(): boolean | null {
   useEffect(probe, []);
   return useSyncExternalStore(subscribe, () => hasBattery);

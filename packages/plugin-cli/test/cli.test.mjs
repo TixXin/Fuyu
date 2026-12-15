@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CTX_MEMBERS, INTERFACES } from "@fuyu/plugin-base/protocol";
 import { compareVersions } from "@fuyu/plugin-manifest";
-import { VERSION, build, check, dev, run } from "../src/index.mjs";
+import { VERSION, build, check, dev, pack, run } from "../src/index.mjs";
 import { REVIEW_FIXTURES, capture, copyFixture, editJson, tempDir, writeFiles } from "./helpers.mjs";
 
 test("help, version and bad arguments", async () => {
@@ -38,6 +38,20 @@ test("build and pack from the plugin folder, with build settings from a file", a
   assert.equal(await run(["pack", "--out", "out/hello.fuyu"], packed.io), 0);
   assert.ok(existsSync(join(dir, "out", "hello.fuyu")));
   assert.match(packed.stdout(), /digest: [0-9a-f]{64}/);
+});
+
+test("pack with --out or packDir outside the plugin folder leaves no build/ folder in the source directory", async () => {
+  const cliDir = copyFixture();
+  const outFile = join(tempDir("pack-cli-out"), "hello.fuyu");
+  const cliOut = capture(cliDir);
+  assert.equal(await run(["pack", "--out", outFile], cliOut.io), 0, cliOut.stderr());
+  assert.equal(existsSync(outFile), true);
+  assert.equal(existsSync(join(cliDir, "build")), false);
+
+  const apiDir = copyFixture();
+  const packed = await pack(apiDir, { packDir: tempDir("pack-api-out") });
+  assert.equal(existsSync(packed.file), true);
+  assert.equal(existsSync(join(apiDir, "build")), false);
 });
 
 test("build reports manifest errors with their paths and fails", async () => {

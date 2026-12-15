@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/stock",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "type": "module",
   "description": "Your watchlist on the island: A-share, Hong Kong and US quotes take turns on the bar, the page lists them all.",
   "keywords": [
@@ -28,10 +28,10 @@
     "fuyu": ">=0.3.17-beta.3"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs stock",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/stock/package",
     "check": "fuyu-plugin check --official --market",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/stock/stock.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

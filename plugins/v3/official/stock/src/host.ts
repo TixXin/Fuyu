@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
 import { bindLocale, currentLocale } from "./locale.ts";
@@ -50,12 +50,30 @@ function readJson(file: string): unknown {
   }
 }
 
-function writeJson(dir: string, file: string, value: unknown): void {
+let writeSeq = 0;
+
+function writeJsonStrict(dir: string, file: string, value: unknown): void {
+  mkdirSync(dir, { recursive: true });
+  const target = join(dir, file);
+  const temp = `${target}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, file), `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    renameSync(temp, target);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      void 0;
+    }
+    throw error;
+  }
+}
+
+function writeJsonQuietly(dir: string, file: string, value: unknown): void {
+  try {
+    writeJsonStrict(dir, file, value);
   } catch {
-    return;
+    void 0;
   }
 }
 
@@ -148,8 +166,9 @@ export function apply(ctx: Context) {
     }
   };
 
-  const persist = () => {
-    writeJson(ctx.dataDir, CONFIG_FILE, settings);
+  const persist = (nextSettings: StockSettings) => {
+    writeJsonStrict(ctx.dataDir, CONFIG_FILE, nextSettings);
+    settings = nextSettings;
     reportSetup(ctx, { needed: settings.stocks.length === 0, hint: SETUP_HINT });
   };
 
@@ -219,7 +238,7 @@ export function apply(ctx: Context) {
       source = result.source;
       updatedAt = Date.now();
       failures = 0;
-      writeJson(ctx.dataDir, CACHE_FILE, { quotes: [...quotes.values()] });
+      writeJsonQuietly(ctx.dataDir, CACHE_FILE, { quotes: [...quotes.values()] });
       prefetchTrends(ids);
     } catch {
       failures += 1;
@@ -249,8 +268,7 @@ export function apply(ctx: Context) {
     const patch = params && typeof params === "object" ? { ...(params as Record<string, unknown>) } : {};
     delete patch.stocks;
     const before = settings.refreshSeconds;
-    settings = normalizeSettings({ ...settings, ...patch }, settings);
-    persist();
+    persist(normalizeSettings({ ...settings, ...patch }, settings));
     if (settings.refreshSeconds !== before) schedule();
     publish();
     return snapshot();
@@ -266,16 +284,14 @@ export function apply(ctx: Context) {
     if (!stock) return { ok: false, reason: "invalid" };
     if (settings.stocks.some((item) => item.id === stock.id)) return { ok: false, reason: "duplicate" };
     if (settings.stocks.length >= MAX_STOCKS) return { ok: false, reason: "full" };
-    settings = { ...settings, stocks: [...settings.stocks, stock], sample: false };
-    persist();
+    persist({ ...settings, stocks: [...settings.stocks, stock], sample: false });
     void refresh();
     return { ok: true, stock };
   });
 
   ctx.clients.handle(METHODS.removeStock, async (params?: { id?: unknown }) => {
-    settings = { ...settings, stocks: settings.stocks.filter((stock) => stock.id !== params?.id), sample: false };
+    persist({ ...settings, stocks: settings.stocks.filter((stock) => stock.id !== params?.id), sample: false });
     quotes.delete(String(params?.id));
-    persist();
     schedule();
     publish();
     return snapshot();
@@ -285,16 +301,14 @@ export function apply(ctx: Context) {
     const from = Number(params?.from);
     const to = Number(params?.to);
     if (Number.isInteger(from) && Number.isInteger(to)) {
-      settings = { ...settings, stocks: moveItem(settings.stocks, from, to), sample: false };
-      persist();
+      persist({ ...settings, stocks: moveItem(settings.stocks, from, to), sample: false });
       publish();
     }
     return snapshot();
   });
 
   ctx.clients.handle(METHODS.restoreSample, async () => {
-    settings = { ...settings, stocks: sampleStocks(currentLocale() === "zh-CN"), sample: true };
-    persist();
+    persist({ ...settings, stocks: sampleStocks(currentLocale() === "zh-CN"), sample: true });
     return refresh();
   });
 

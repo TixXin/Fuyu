@@ -20,10 +20,10 @@
     "fuyu": ">=0.3.17-beta.5"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev --official",
-    "build": "fuyu-plugin build --official",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs bookmarks",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/bookmarks/package",
     "check": "fuyu-plugin check --official",
-    "package": "fuyu-plugin pack --official",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/bookmarks/bookmarks.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

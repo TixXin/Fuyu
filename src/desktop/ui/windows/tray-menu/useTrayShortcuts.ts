@@ -1,14 +1,11 @@
 import { useCallback, useRef, useState } from "react";
-import { getClipboardHistory } from "../../features/clipboard/api";
-import { loadScreenshotSettings } from "../../features/screenshot/storage";
+import { getTrayShortcutProvider } from "../../features/plugin-kernel/trayRegistry";
 import { loadSettings as loadTranslationSettings } from "../../lib/ai-services/storage";
 import type { TrayMenuShortcuts } from "./types";
 
-const CLIPBOARD_RECHECK_MS = 5 * 60 * 1000;
-
 function localShortcuts(clipboard: string | null): TrayMenuShortcuts {
   return {
-    screenshot: loadScreenshotSettings().shortcuts.region || null,
+    screenshot: getTrayShortcutProvider("screenshot")?.readSync?.() ?? null,
     translate: loadTranslationSettings().shortcut || null,
     clipboard,
   };
@@ -19,11 +16,12 @@ export function useTrayShortcuts() {
   const clipboard = useRef<{ shortcut: string | null; at: number } | null>(null);
 
   const refresh = useCallback(async () => {
+    const provider = getTrayShortcutProvider("clipboard");
     const cached = clipboard.current;
-    if (!cached || Date.now() - cached.at > CLIPBOARD_RECHECK_MS) {
+    const ttl = provider?.cacheMs ?? 0;
+    if (provider?.readAsync && (!cached || Date.now() - cached.at > ttl)) {
       try {
-        const { settings } = await getClipboardHistory();
-        clipboard.current = { shortcut: settings.shortcutEnabled ? settings.shortcut || null : null, at: Date.now() };
+        clipboard.current = { shortcut: await provider.readAsync(), at: Date.now() };
       } catch (error) {
         console.error("Failed to read the clipboard shortcut for the tray card", error);
       }

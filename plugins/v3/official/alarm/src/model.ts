@@ -93,9 +93,13 @@ export function sampleAlarms(zh: boolean, tone: AlarmTone = "chime"): AlarmItem[
 }
 
 export function isValidTime(value: string): boolean {
-  if (!/^\d{2}:\d{2}$/.test(value)) return false;
+  return parseTime(value) !== null;
+}
+
+function parseTime(value: string): [number, number] | null {
+  if (!/^\d{2}:\d{2}$/.test(value)) return null;
   const [h, m] = value.split(":").map(Number);
-  return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59 ? [h, m] : null;
 }
 
 export function normalizeDays(days: unknown): number[] {
@@ -108,43 +112,101 @@ export function normalizeTone(value: unknown, fallback: AlarmTone = "chime"): Al
   return typeof value === "string" && (ALARM_TONES as readonly string[]).includes(value) ? (value as AlarmTone) : fallback;
 }
 
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
 export function minuteKey(at: number): { key: string; hhmm: string; day: number } {
   const dt = new Date(at);
   const y = dt.getFullYear();
-  const mo = String(dt.getMonth() + 1).padStart(2, "0");
-  const d = String(dt.getDate()).padStart(2, "0");
-  const hh = String(dt.getHours()).padStart(2, "0");
-  const mm = String(dt.getMinutes()).padStart(2, "0");
+  const mo = pad2(dt.getMonth() + 1);
+  const d = pad2(dt.getDate());
+  const hh = pad2(dt.getHours());
+  const mm = pad2(dt.getMinutes());
   const hhmm = `${hh}:${mm}`;
   return { key: `${y}-${mo}-${d} ${hhmm}`, hhmm, day: dt.getDay() };
 }
 
-export function shouldFireAlarm(alarm: AlarmItem, at: number): boolean {
-  if (!alarm.enabled) return false;
-  const current = minuteKey(at);
-  if (alarm.time !== current.hhmm) return false;
-  if (alarm.lastFiredMinute === current.key) return false;
-  if (alarm.days.length > 0 && !alarm.days.includes(current.day)) return false;
-  return true;
+type DayOccurrence = {
+  at: number;
+  repeatAt: number | null;
+  key: string;
+  day: number;
+  shifted: boolean;
+};
+
+function resolveDayOccurrence(baseYear: number, baseMonth: number, baseDate: number, h: number, m: number): DayOccurrence {
+  const anchor = new Date(baseYear, baseMonth, baseDate, 12, 0, 0, 0);
+  const y = anchor.getFullYear();
+  const mo = anchor.getMonth();
+  const d = anchor.getDate();
+  const day = anchor.getDay();
+  const targetKey = `${y}-${pad2(mo + 1)}-${pad2(d)} ${pad2(h)}:${pad2(m)}`;
+  const raw = new Date(y, mo, d, h, m, 0, 0);
+  if (raw.getFullYear() === y && raw.getMonth() === mo && raw.getDate() === d && raw.getHours() === h && raw.getMinutes() === m) {
+    const first = raw.getTime();
+    let repeatAt: number | null = null;
+    for (const stepMs of [1_800_000, 3_600_000]) {
+      const next = new Date(first + stepMs);
+      if (next.getFullYear() === y && next.getMonth() === mo && next.getDate() === d && next.getHours() === h && next.getMinutes() === m) {
+        repeatAt = next.getTime();
+        break;
+      }
+    }
+    return { at: first, repeatAt, key: targetKey, day, shifted: false };
+  }
+  let hi = Math.floor(raw.getTime() / 60_000) * 60_000;
+  let lo = hi - 180 * 60_000;
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 120_000) * 60_000;
+    if (minuteKey(mid).key >= targetKey) hi = mid;
+    else lo = mid + 60_000;
+  }
+  return { at: hi, repeatAt: null, key: minuteKey(hi).key, day, shifted: true };
 }
 
-export function nextScheduledAlarm(alarms: readonly AlarmItem[], at: number): { alarm: AlarmItem; minutesAway: number } | null {
+export function shouldFireAlarm(alarm: AlarmItem, at: number): boolean {
+  if (!alarm.enabled) return false;
+  const parsed = parseTime(alarm.time);
+  if (!parsed) return false;
+  const current = minuteKey(at);
+  if (alarm.lastFiredMinute === current.key) return false;
+  if (alarm.time === current.hhmm) {
+    return alarm.days.length === 0 || alarm.days.includes(current.day);
+  }
   const dt = new Date(at);
-  const nowMinutes = dt.getHours() * 60 + dt.getMinutes();
-  const today = dt.getDay();
-  let best: { alarm: AlarmItem; minutesAway: number } | null = null;
+  const minuteStart = at - (at % 60_000);
+  for (const deltaDay of [0, -1]) {
+    const occ = resolveDayOccurrence(dt.getFullYear(), dt.getMonth(), dt.getDate() + deltaDay, parsed[0], parsed[1]);
+    if (!occ.shifted || occ.at !== minuteStart) continue;
+    if (alarm.days.length > 0 && !alarm.days.includes(occ.day)) continue;
+    return alarm.lastFiredMinute !== occ.key;
+  }
+  return false;
+}
+
+export function nextAlarmDueAt(alarms: readonly AlarmItem[], at: number, afterCurrentMinute = false): { alarm: AlarmItem; dueAt: number } | null {
+  const dt = new Date(at);
+  const year = dt.getFullYear();
+  const month = dt.getMonth();
+  const date = dt.getDate();
+  const floor = at - (at % 60_000);
+  const cutoff = afterCurrentMinute ? floor : at;
+  let best: { alarm: AlarmItem; dueAt: number } | null = null;
 
   for (const alarm of alarms) {
-    if (!alarm.enabled || !isValidTime(alarm.time)) continue;
-    const [h, m] = alarm.time.split(":").map(Number);
-    const targetMinutes = h * 60 + m;
-    for (let offsetDay = 0; offsetDay <= 7; offsetDay += 1) {
-      const candidateDay = (today + offsetDay) % 7;
-      if (alarm.days.length > 0 && !alarm.days.includes(candidateDay)) continue;
-      const diff = offsetDay * 1440 + (targetMinutes - nowMinutes);
-      if (diff <= 0) continue;
-      if (!best || diff < best.minutesAway) {
-        best = { alarm, minutesAway: diff };
+    if (!alarm.enabled) continue;
+    const parsed = parseTime(alarm.time);
+    if (!parsed) continue;
+    if (!afterCurrentMinute && shouldFireAlarm(alarm, at)) {
+      return { alarm, dueAt: at };
+    }
+    for (let offsetDay = 0; offsetDay <= 8; offsetDay += 1) {
+      const occ = resolveDayOccurrence(year, month, date + offsetDay, parsed[0], parsed[1]);
+      if (alarm.days.length > 0 && !alarm.days.includes(occ.day)) continue;
+      if (alarm.lastFiredMinute === occ.key && !afterCurrentMinute) continue;
+      const candidate = occ.at > cutoff ? occ.at : occ.repeatAt !== null && occ.repeatAt > cutoff ? occ.repeatAt : null;
+      if (candidate === null) continue;
+      if (!best || candidate < best.dueAt) {
+        best = { alarm, dueAt: candidate };
       }
       break;
     }
@@ -152,29 +214,36 @@ export function nextScheduledAlarm(alarms: readonly AlarmItem[], at: number): { 
   return best;
 }
 
-function occurrenceAt(at: number, hhmm: string): number {
-  const [h, m] = hhmm.split(":").map(Number);
-  const dt = new Date(at);
-  dt.setHours(h, m, 0, 0);
-  return dt.getTime();
+export function nextScheduledAlarm(alarms: readonly AlarmItem[], at: number): { alarm: AlarmItem; minutesAway: number; dueAt: number } | null {
+  const found = nextAlarmDueAt(alarms, at, true);
+  if (!found) return null;
+  const floor = at - (at % 60_000);
+  return {
+    alarm: found.alarm,
+    dueAt: found.dueAt,
+    minutesAway: Math.max(1, Math.round((found.dueAt - floor) / 60_000)),
+  };
 }
 
 export type MissedAlarm = { alarm: AlarmItem; at: number; key: string };
 
 export function missedAlarms(alarms: readonly AlarmItem[], from: number, to: number): MissedAlarm[] {
   if (!(to > from)) return [];
+  const end = new Date(to);
+  const year = end.getFullYear();
+  const month = end.getMonth();
+  const date = end.getDate();
   const missed: MissedAlarm[] = [];
   for (const alarm of alarms) {
-    if (!alarm.enabled || !isValidTime(alarm.time)) continue;
-    for (let back = 0; back <= 7; back += 1) {
-      const day = new Date(to);
-      day.setDate(day.getDate() - back);
-      const at = occurrenceAt(day.getTime(), alarm.time);
-      if (at > to) continue;
-      if (at <= from) break;
-      if (alarm.days.length > 0 && !alarm.days.includes(new Date(at).getDay())) continue;
-      const key = minuteKey(at).key;
-      if (alarm.lastFiredMinute !== key) missed.push({ alarm, at, key });
+    if (!alarm.enabled) continue;
+    const parsed = parseTime(alarm.time);
+    if (!parsed) continue;
+    for (let back = 0; back <= 8; back += 1) {
+      const occ = resolveDayOccurrence(year, month, date - back, parsed[0], parsed[1]);
+      if (occ.at > to) continue;
+      if (occ.at <= from) break;
+      if (alarm.days.length > 0 && !alarm.days.includes(occ.day)) continue;
+      if (alarm.lastFiredMinute !== occ.key) missed.push({ alarm, at: occ.at, key: occ.key });
       break;
     }
   }

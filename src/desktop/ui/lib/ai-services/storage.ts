@@ -10,8 +10,9 @@ import {
   normalizeDisabledProviders,
   type CustomAiProfile,
 } from "./profiles.ts";
+import { normalizeDirection, type Direction } from "./languages.ts";
 
-export type Direction = "auto" | "zh-en" | "en-zh";
+export type { Direction };
 export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high";
 export type ReasoningEffortParam = Exclude<ReasoningEffort, "default">;
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ["default", "none", "low", "medium", "high"];
@@ -31,6 +32,7 @@ export type TranslationSettings = {
   models: Partial<Record<TranslationProvider, string>>;
   pasteClipboardOnOpen: boolean;
   autoTranslate: boolean;
+  keepOpenWithContent: boolean;
   imageModels: string[];
   reasoningEfforts: Record<string, ReasoningEffortParam>;
   overrides: AiServiceOverrides;
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: TranslationSettings = {
   models: {},
   pasteClipboardOnOpen: true,
   autoTranslate: false,
+  keepOpenWithContent: false,
   imageModels: [],
   reasoningEfforts: {},
   overrides: {},
@@ -213,13 +216,14 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     rawActiveId && customProfiles.some((item) => item.id === rawActiveId && item.enabled) ? rawActiveId : null;
   return {
     shortcut: normalizeShortcut(value.shortcut, DEFAULT_SETTINGS.shortcut, LEGACY_DEFAULT_SHORTCUTS),
-    direction: value.direction === "zh-en" || value.direction === "en-zh" ? value.direction : "auto",
+    direction: normalizeDirection(value.direction),
     provider,
     customBaseUrl: typeof value.customBaseUrl === "string" ? value.customBaseUrl : "",
     models,
     selectionShortcut: normalizeShortcut(value.selectionShortcut, DEFAULT_SELECTION_SHORTCUT),
     pasteClipboardOnOpen: value.pasteClipboardOnOpen !== false,
     autoTranslate: value.autoTranslate === true,
+    keepOpenWithContent: value.keepOpenWithContent === true,
     imageModels: normalizeImageModels(value.imageModels),
     reasoningEfforts: normalizeReasoningEfforts(value, provider, models),
     overrides: normalizeOverrides(value.overrides),

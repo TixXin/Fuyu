@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import type { RefreshScheduleSpec } from "../../lib/refresh-scheduler/policy";
+import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
 import { listAgentSessions, listenAgentStatusChanged, type AgentSessionSummary } from "./api";
 import { sameAgentSessions } from "./sessionList";
 
 const NO_SESSIONS: AgentSessionSummary[] = [];
 
-export function useAgentSessions(enabled: boolean, intervalMs: number, windowHours?: number, idleIntervalMs = intervalMs) {
+export function useAgentSessions(
+  enabled: boolean,
+  spec: RefreshScheduleSpec,
+  windowHours?: number,
+  idleIntervalMs = spec.normalMs,
+) {
   const [sessions, setSessions] = useState<AgentSessionSummary[]>(NO_SESSIONS);
   const isLoading = useRef(false);
 
@@ -21,6 +27,7 @@ export function useAgentSessions(enabled: boolean, intervalMs: number, windowHou
       if (isLoading.current) return;
       isLoading.current = true;
       lastReadAt = Date.now();
+      refreshScheduler.markRan(spec.id);
       try {
         const next = await listAgentSessions(windowHours);
         busy = next.some((session) => session.phase === "running" || session.phase === "waiting");
@@ -34,8 +41,7 @@ export function useAgentSessions(enabled: boolean, intervalMs: number, windowHou
     const tick = () => {
       if (busy || Date.now() - lastReadAt >= idleIntervalMs) void refresh();
     };
-    void refresh();
-    const stop = visibilityInterval(tick, intervalMs);
+    const stop = refreshScheduler.register(spec, tick, { runImmediately: true });
     const unlisten = listenAgentStatusChanged(() => {
       if (!cancelled) void refresh();
     }).catch(() => undefined);
@@ -44,7 +50,7 @@ export function useAgentSessions(enabled: boolean, intervalMs: number, windowHou
       stop();
       void unlisten.then((stopListening) => stopListening?.());
     };
-  }, [enabled, intervalMs, windowHours, idleIntervalMs]);
+  }, [enabled, spec, windowHours, idleIntervalMs]);
 
   return sessions;
 }

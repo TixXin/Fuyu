@@ -49,7 +49,7 @@ export default function apply(ctx: Context) {
   function CalculatorSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const S = text.set;
-    const { prefs, setSettings } = usePrefs(ctx);
+    const { prefs, error, setSettings } = usePrefs(ctx);
     const { settings } = prefs;
     const toggle = (tab: Tab, shown: boolean) => {
       const hidden = shown ? settings.hidden.filter((item) => item !== tab) : [...settings.hidden, tab];
@@ -114,6 +114,7 @@ export default function apply(ctx: Context) {
             <RateField value={settings.insuranceRate} onChange={(insuranceRate) => setSettings({ insuranceRate })} />
           </Row>
         </Group>
+        {error && <p role="alert" className="fuyu-calc-set__hint is-error">{error}</p>}
       </section>
     );
   }

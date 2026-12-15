@@ -23,7 +23,7 @@ src/desktop/tauri/src/
 
 - `crates/fuyu-base`：不依赖 Tauri 的底层共用包（`UserError` 与 `user_error_codes.json`、原子写文件 `fs_write`、家目录解析/状态/锁 `home_dir`、日志脱敏 `log_redact`）；`#![forbid(unsafe_code)]`，`plugin-base` feature 可选开启 `ServiceFailure` 实现。禁止依赖 Tauri 与 `fuyu-platform`（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
 - `crates/fuyu-platform`：不依赖 Tauri 的双端系统平台层（Windows `win32/` 与 macOS `macos/` 的安全封装，以及 16 个同名 `platform::*` 模块；6 个 WebView2 COM 模块在可选 `webview2` feature 下），依赖 `fuyu-base`。允许 `unsafe`。禁止依赖 Tauri（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
-- `crates/fuyu-kernel`：不依赖 Tauri 的共享内核与命令表（`CommandTable`、`EventSink`、`SettingsReader`、`ReminderSink`、`KernelEnv`、`sync/{clock,record,device}` 及已迁出的领域模块，当前以待办全套逻辑、存储、提醒与命令打样），依赖 `fuyu-base`；`#![forbid(unsafe_code)]`，`ts-rs` feature 仅由主包 `[dev-dependencies]` 启用。禁止依赖 Tauri（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
+- `crates/fuyu-kernel`：不依赖 Tauri 的共享内核：命令表 `CommandTable`、设置、提醒出口、同步，以及各领域的后台逻辑，依赖 `fuyu-base` 和 `fuyu-platform`。新的后台逻辑默认写在这里；`src/` 里同名模块多半只剩 Tauri 命令薄壳和转发，改逻辑前先看内核里有没有本体。怎么接设置、事件、提醒见 [headless-kernel-plan.md](../../../docs/architecture/headless-kernel-plan.md)「底座怎么用」；`#![forbid(unsafe_code)]`，`ts-rs` feature 仅由主包 `[dev-dependencies]` 启用。禁止依赖 Tauri（`tests/unit/settings/feature-boundaries.test.mjs` 检查）。
 - `crates/plugin-base`：插件平台第 3 版基座的 Rust 部分（找 Node、和宿主之间的 JSON-RPC、看管宿主：就绪、心跳、退避重启、停止）。不能依赖 `src/desktop/tauri` 的任何模块，也不写 `unsafe`：作业对象和进程组由使用方经 `Containment` 提供（浮屿的在 `src/plugin_kernel/containment.rs`）。协议见 [v3-boundary.md](../../../docs/architecture/plugins/v3-boundary.md)。
 - `crates/plugin-base-macros`：过程宏 `#[host_service("<方法>")]`，经 `plugin_base::host_service` 使用，把领域函数登记成插件宿主能调的 Rust 方法；参数和返回值的类型要在测试构建里派生 `ts_rs::TS`，写法见 [v3-services.md](../../../docs/architecture/plugins/v3-services.md)「Rust 那条路」。
 - `crates/fuyu-cli`：`fuyu` 命令行（二进制名 `fuyu-cli`），从终端调岛的本机接口（`fuyu activity …` 等），`fuyu mcp` 把它做成 MCP 服务给 AI 代理用；只经 HTTP 和岛通信，不依赖 `src/desktop/tauri` 的模块。
@@ -70,6 +70,8 @@ src/desktop/tauri/src/
 - 两个平台都要用的系统能力放在 `win32/` 和 `macos/` 的同名模块里，签名一致，业务代码写 `crate::platform::<模块>`。
 - 只在 Windows 上用到、Mac 上因此成了「未使用」的纯函数，用 `#[cfg(any(windows, test))]` 或 `#[cfg_attr(not(windows), allow(dead_code))]`；依赖 Windows 路径、程序或 API 的测试加 `#[cfg(windows)]`。
 - 写的时候就避开这类「未使用」：只给 Windows 模块用的辅助函数放进那个 `cfg(windows)` 的模块里，不放在两个平台都编译的文件中；Mac 上的空实现（`unsupported.rs`）参数照旧，但不为它定义只有 Windows 才读字段的结构体，要共用的结构体定义在两边都用得到的地方，或在空实现里加上一条的属性。
+- 搬模块或依赖时，逐行核对 `cfg(target_os = "macos")` 代码的引用、可见性和没用到的 `use`，以及 `Cargo.toml` 里 `[target.'cfg(target_os = "macos")'.dependencies]` 有没有跟着搬：转到 Windows 跑的检查编不到它们，漏了会直接弄停用户在 Mac 上开着的开发版。
+- 主包的测试要用内核里的函数时，用 `#[doc(hidden)] pub` 公开，不用 `#[cfg(test)]`（它在别的包的测试里不生效）；内核在测试里行为不同的地方写 `any(test, feature = "test-support")`。
 - 改动后两个平台都要过 clippy：Windows 上照常跑；在 Mac 上跑 `cargo clippy --all-targets -- -D warnings` 和 `cargo test`，CI 的 `rust-macos` job 也会跑。在 Windows 上没法交叉检查 Mac（2026-11-14 试过 `--target aarch64-apple-darwin`：`objc2-exception-helper`、`aws-lc-sys` 要面向 macOS 的 C 编译器和苹果的 SDK），Mac 上的编译错误只能由 CI 的 `rust-macos` 发现。在 Mac 上交叉检查 Windows：`brew install mingw-w64`、`rustup target add x86_64-pc-windows-gnu` 后 `cargo clippy --target x86_64-pc-windows-gnu --all-targets -- -D warnings`（只检查，不能运行测试）。
 
 ## unsafe 与 Windows API
@@ -99,7 +101,7 @@ src/desktop/tauri/src/
 ## 配置与构建
 
 - 修改 `tauri.conf.json` 中的窗口配置时，同步检查 `capabilities/default.json`、前端 `main.tsx` 的窗口分发，以及 Rust 中的 label 常量。
-- `crates/fuyu-kernel/src/agent_status/hooks/` 下的全部文件（各家的钩子脚本、statusline、opencode / pi / dsh 插件）、`crates/fuyu-kernel/src/qq_notifications/repair-qq-notification-registration.ps1`，以及仓库其他目录的 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json` 通过 `include_str!` 编入二进制，修改后需要完整的 Rust 验证。
+- `crates/fuyu-kernel/src/agent_status/hooks/` 下的全部文件（各家的钩子脚本、statusline、opencode / pi / dsh 插件）、`src/qq_notifications/repair-qq-notification-registration.ps1`，以及仓库其他目录的 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json` 通过 `include_str!` 编入二进制，修改后需要完整的 Rust 验证。
 - clippy lint 在 `Cargo.toml` 的 `[lints.clippy]` 中声明（`unwrap_used`、`expect_used` 为 deny），测试代码的放行写在 `clippy.toml`；不要在源文件中用 `#![warn]` / `#[allow]` 重复声明这些 lint。`cargo clippy --all-targets` 保持 0 告警；个别确实无法消除的默认 lint（例如参数即 IPC 契约的命令触发 `too_many_arguments`）在该项上用带 `reason` 的 `#[expect(...)]`。
 - 验证（提交前 `pnpm test:changed` 会跑改到的模块的测试，全量推 PR 前用 `pnpm mq:verify`，见根 `AGENTS.md`「验证」）：`cargo test --manifest-path src/desktop/tauri/Cargo.toml` + `pnpm build:exe`。涉及窗口、托盘、注册表行为的改动，在风险需要时请用户在 `pnpm tauri dev` 里手动检查折叠态、展开态、贴边收起和托盘隐藏。
 - 成功生成 release 可执行文件后，桌面快捷方式按根目录规则处理（默认不动）。

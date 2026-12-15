@@ -17,7 +17,7 @@ last_reviewed: 2026-12-08
 
 1. **验收积压**：「需要你本人」的真机实测有 43 条，很多功能标着「待实测」。这是整个项目的瓶颈，不先解决，新功能越多越积压。
 2. **性能与稳定**：主进程收起闲置 CPU 约 20%（D86）、GPU 进程私有内存约 400 MB（#746）、系统文本缩放不是 100% 时内容被裁（D122）、群里反馈文字模糊（FB-22）、回弹失败（FB-25）。
-3. **Mac 版还没正式发**：G1 有 15 个子任务在等真机确认，签名公证要用户准备 Apple 开发者账号（G1.12）。
+3. **Mac 版还没正式发**：G1 有 15 个子任务在等真机确认，签名公证已通（G1.12 完成，0.3.18-beta.1 是第一个公证过的测试版），正式版还没发。
 
 ## 二、定位与原则
 
@@ -149,11 +149,11 @@ last_reviewed: 2026-12-08
 
 | 零件 | 位置 | 用于 |
 |---|---|---|
-| 模型后端 | `src/desktop/ui/features/translation/providers.ts`：内置 6 家（DeepSeek、火山、通义、月之暗面、硅基流动、OpenAI）+ 自定义；密钥在凭据库 | 3.1–3.3 |
+| 模型后端 | `src/desktop/ui/lib/ai-services/providers.ts`：内置 6 家（DeepSeek、火山、通义、月之暗面、硅基流动、OpenAI）+ 自定义；密钥在凭据库 | 3.1–3.3 |
 | 本机模型 | 自定义地址为本机回环时免密钥（C110），Ollama / LM Studio 走这条 | 3.6 |
 | 划词 | `useQuickTranslation.ts` 监听选中文字 | 3.2 |
 | 剪贴板 AI 改写与动作接缝 | `ClipboardAiList.tsx`、`clipboard/host/actions.mjs`（`clipboard.actions`） | 3.2 |
-| OCR | `src/desktop/tauri/src/win32/ocr.rs`、`src/desktop/tauri/src/macos/ocr.rs`（各带 `ocr_worker.rs`），截图已用（`screenshot_find_words`） | 3.3 |
+| OCR | `src/desktop/tauri/src/win32/ocr.rs`、`src/desktop/tauri/crates/fuyu-platform/src/macos/ocr.rs`（各带 `ocr_worker.rs`），截图已用（`screenshot_find_words`） | 3.3 |
 | 离线语音 | `src/desktop/ui/features/voice-input` | 3.4 |
 | 启动器、文件搜索 | 官方插件 `@fuyu/launcher`、`@fuyu/file-search`（Windows Everything，Mac `mdfind`） | 3.5 |
 | 拼音 | `src/desktop/ui/lib/pinyin`（剪贴板、插件市场在用） | 3.5 |

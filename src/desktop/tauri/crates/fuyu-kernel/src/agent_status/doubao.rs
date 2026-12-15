@@ -1,3 +1,5 @@
+#[cfg(any(windows, test))]
+use std::collections::HashMap;
 use std::{
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
@@ -16,6 +18,8 @@ pub const APP: &str = "doubao";
 const EXES: [&str; 2] = ["Doubao.exe", "doubao"];
 const TITLE_SUFFIXES: [&str; 4] = [" - 豆包", " — 豆包", " - Doubao", " — Doubao"];
 const HOST_NAME: &str = "豆包";
+const SNAPSHOT_CACHE_TTL_MS: i64 = 1_000;
+const ABSENT_CACHE_TTL_MS: i64 = 3_000;
 
 #[cfg(windows)]
 const WINDOW_TITLE_UNITS: usize = 512;
@@ -61,6 +65,30 @@ pub struct Tracker {
 }
 
 static TRACKER: Mutex<Tracker> = Mutex::new(Tracker { last: None });
+static SNAPSHOT_CACHE: Mutex<SnapshotCache> = Mutex::new(SnapshotCache::new());
+
+#[derive(Default)]
+struct SnapshotCache {
+    cached: Option<(i64, DoubaoSnapshot)>,
+}
+
+impl SnapshotCache {
+    const fn new() -> Self {
+        Self { cached: None }
+    }
+
+    fn get_or_read(&mut self, now: i64, read: impl FnOnce() -> DoubaoSnapshot) -> DoubaoSnapshot {
+        if let Some((captured_at, snapshot)) = &self.cached {
+            let ttl = if snapshot.process_running { SNAPSHOT_CACHE_TTL_MS } else { ABSENT_CACHE_TTL_MS };
+            if now >= *captured_at && now - *captured_at < ttl {
+                return snapshot.clone();
+            }
+        }
+        let fresh = read();
+        self.cached = Some((now, fresh.clone()));
+        fresh
+    }
+}
 
 pub fn prompt_files(_home_dir: &Path) -> Vec<PathBuf> {
     Vec::new()
@@ -207,40 +235,65 @@ pub fn pick_focus_window(windows: &[DoubaoWindow], wanted_title: Option<&str>) -
         .map(|(index, _)| index)
 }
 
+#[cfg(any(windows, test))]
+fn matches_doubao_exe_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty() && EXES.iter().any(|wanted| wanted.eq_ignore_ascii_case(trimmed))
+}
+
+#[cfg(any(windows, test))]
+fn collect_snapshot<FPath, FWindows>(
+    pid_names: &HashMap<u32, String>,
+    mut image_path: FPath,
+    enumerate_windows: FWindows,
+) -> DoubaoSnapshot
+where
+    FPath: FnMut(u32) -> Option<String>,
+    FWindows: FnOnce(&HashMap<u32, Option<String>>) -> Vec<DoubaoWindow>,
+{
+    let mut running_exe = None;
+    let mut doubao_pids = HashMap::new();
+    for (&pid, name) in pid_names {
+        if !matches_doubao_exe_name(name) {
+            continue;
+        }
+        let path = image_path(pid);
+        if is_doubao_process(path.as_deref(), Some(name.as_str())) {
+            if running_exe.is_none() {
+                running_exe = path.clone();
+            }
+            doubao_pids.insert(pid, path);
+        }
+    }
+    if doubao_pids.is_empty() {
+        return DoubaoSnapshot::default();
+    }
+    let windows = enumerate_windows(&doubao_pids);
+    DoubaoSnapshot { windows, process_running: true, running_exe }
+}
+
 #[cfg(windows)]
 fn read_snapshot() -> DoubaoSnapshot {
     use fuyu_platform::win32;
 
     let pid_names = win32::process::process_names_by_pid();
-    let mut process_running = false;
-    let mut running_exe = None;
-    for (&pid, name) in &pid_names {
-        let path = win32::process::image_path(pid);
-        if is_doubao_process(path.as_deref(), Some(name.as_str())) {
-            process_running = true;
-            if running_exe.is_none() {
-                running_exe = path;
+    collect_snapshot(&pid_names, win32::process::image_path, |doubao_pids| {
+        let mut windows = Vec::new();
+        let _ = win32::window::for_each_top_level_window(|hwnd| {
+            if win32::window::has_owner(hwnd) || win32::window::is_tool_or_no_activate(hwnd) {
+                return;
             }
-        }
-    }
-    let mut windows = Vec::new();
-    let _ = win32::window::for_each_top_level_window(|hwnd| {
-        if win32::window::has_owner(hwnd) || win32::window::is_tool_or_no_activate(hwnd) {
-            return;
-        }
-        let pid = win32::process::window_process_id(hwnd);
-        let path = win32::process::image_path(pid);
-        let fallback = pid_names.get(&pid).map(String::as_str);
-        if !is_doubao_process(path.as_deref(), fallback) {
-            return;
-        }
-        process_running = true;
-        let title = win32::window::window_text(hwnd, WINDOW_TITLE_UNITS);
-        let visible = win32::window::is_visible(hwnd);
-        let minimized = win32::window::is_minimized(hwnd);
-        windows.push(DoubaoWindow { pid, title, visible, minimized, exe_path: path });
-    });
-    DoubaoSnapshot { windows, process_running, running_exe }
+            let pid = win32::process::window_process_id(hwnd);
+            let Some(path) = doubao_pids.get(&pid) else {
+                return;
+            };
+            let title = win32::window::window_text(hwnd, WINDOW_TITLE_UNITS);
+            let visible = win32::window::is_visible(hwnd);
+            let minimized = win32::window::is_minimized(hwnd);
+            windows.push(DoubaoWindow { pid, title, visible, minimized, exe_path: path.clone() });
+        });
+        windows
+    })
 }
 
 #[cfg(not(windows))]
@@ -249,7 +302,10 @@ fn read_snapshot() -> DoubaoSnapshot {
 }
 
 fn sessions(now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
-    let snapshot = read_snapshot();
+    let snapshot = SNAPSHOT_CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_read(now, read_snapshot);
     let mut tracker = TRACKER.lock().unwrap_or_else(PoisonError::into_inner);
     tracker.reconcile(&snapshot, now, window_ms).into_iter().collect()
 }
@@ -258,6 +314,9 @@ fn sessions(now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
 pub fn app_running() -> bool {
     let pid_names = fuyu_platform::win32::process::process_names_by_pid();
     pid_names.iter().any(|(&pid, name)| {
+        if !matches_doubao_exe_name(name) {
+            return false;
+        }
         let path = fuyu_platform::win32::process::image_path(pid);
         is_doubao_process(path.as_deref(), Some(name.as_str()))
     })
@@ -273,6 +332,19 @@ fn find_and_focus_window(wanted_title: Option<&str>) -> Option<FocusedWindow> {
     use fuyu_platform::win32;
 
     let pid_names = win32::process::process_names_by_pid();
+    let mut doubao_pids = HashMap::new();
+    for (&pid, name) in &pid_names {
+        if !matches_doubao_exe_name(name) {
+            continue;
+        }
+        let path = win32::process::image_path(pid);
+        if is_doubao_process(path.as_deref(), Some(name.as_str())) {
+            doubao_pids.insert(pid, path);
+        }
+    }
+    if doubao_pids.is_empty() {
+        return None;
+    }
     let mut handles = Vec::new();
     let mut candidates = Vec::new();
     let _ = win32::window::for_each_top_level_window(|hwnd| {
@@ -280,16 +352,14 @@ fn find_and_focus_window(wanted_title: Option<&str>) -> Option<FocusedWindow> {
             return;
         }
         let pid = win32::process::window_process_id(hwnd);
-        let path = win32::process::image_path(pid);
-        let fallback = pid_names.get(&pid).map(String::as_str);
-        if !is_doubao_process(path.as_deref(), fallback) {
+        let Some(path) = doubao_pids.get(&pid) else {
             return;
-        }
+        };
         let title = win32::window::window_text(hwnd, WINDOW_TITLE_UNITS);
         let visible = win32::window::is_visible(hwnd);
         let minimized = win32::window::is_minimized(hwnd);
         handles.push((hwnd, pid));
-        candidates.push(DoubaoWindow { pid, title, visible, minimized, exe_path: path });
+        candidates.push(DoubaoWindow { pid, title, visible, minimized, exe_path: path.clone() });
     });
     let index = pick_focus_window(&candidates, wanted_title)?;
     let (hwnd, pid) = handles[index];

@@ -46,7 +46,7 @@ E36.1 第 4b 步（#291）。方案的决定 16：安装包不带 Node，先用�
 
 ### 测试
 
-`tests/download.rs` 用测试里起的本地 HTTP 服务，不联网：
+`crates/plugin-base/tests/download.rs` 用测试里起的本地 HTTP 服务，不联网：
 
 | 测试 | 证明 |
 |---|---|

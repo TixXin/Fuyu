@@ -66,12 +66,14 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
   const showCurationCallout = !plugin.official && (curationTier === "recommended" || curationTier === "verified") && Boolean(curationNote || reviewedBy);
   const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
   const requires = [latestEntry?.enginesFuyu ? copy.requiresFuyu(latestEntry.enginesFuyu) : null, ...Object.keys(details?.requires ?? {}).map(nameOf)].filter(Boolean).join(" · ");
+  const enhances = Object.keys(details?.enhances ?? {}).map(nameOf).filter(Boolean).join(" · ");
   const info: [string, string | null | undefined][] = [
     [copy.info.version, latest ? `v${latest}` : null],
     [copy.info.installs, installs !== null && installs > 0 ? formatInstallCount(installs, locale) : null],
     [copy.info.size, typeof size === "number" ? formatBytes(size) : null],
     [copy.info.updated, published?.slice(0, 10)],
     [copy.info.requires, requires || null],
+    [copy.info.enhances, enhances || null],
     [copy.info.platforms, details?.platforms.map((item) => copy.platforms[item] ?? item).join(" · ") || null],
     [copy.info.license, details?.license],
   ];

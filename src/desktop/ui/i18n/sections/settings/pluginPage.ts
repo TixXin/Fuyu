@@ -80,6 +80,7 @@ export type SettingsPluginPageText = {
     waitingOff: (name: string) => string;
     waitingStarting: (name: string) => string;
     waitingDown: (name: string) => string;
+    waitingUnreachable: (name: string) => string;
     waitingNobody: string;
     requires: (plugins: string) => string;
     requiresItem: (name: string, found: string | null, off: boolean) => string;
@@ -295,6 +296,19 @@ export type SettingsPluginPageText = {
     removeNoteFile: string;
     confirmRemove: string;
     removing: string;
+    dependents: {
+      disableTitle: (name: string) => string;
+      disableIntro: (name: string) => string;
+      requiredOnDisable: string;
+      enhancedOnDisable: string;
+      requiredOnUninstall: string;
+      enhancedOnUninstall: string;
+      alsoDisableRequired: (count: number) => string;
+      confirmDisable: string;
+      confirmDisableAll: string;
+      disabling: string;
+      offTag: string;
+    };
   };
   takeover: {
     title: string;
@@ -496,6 +510,7 @@ export const zhCN: SettingsPluginPageText = {
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
     waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试`,
     waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它`,
+    waitingUnreachable: (name) => `当前隔离模式下用不了「${name}」提供的这项服务`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
     requires: (plugins) => `要和${plugins}一起用`,
     requiresItem: (name, found, off) => (off ? `「${name}」（现在关着）` : found ? `「${name}」（装的 v${found} 不合适）` : `「${name}」（还没装）`),
@@ -711,6 +726,19 @@ export const zhCN: SettingsPluginPageText = {
     removeNoteFile: "只从 plugins.yml 删掉这条登记，不会删除插件文件夹。",
     confirmRemove: "移除",
     removing: "正在移除…",
+    dependents: {
+      disableTitle: (name) => `停用「${name}」？`,
+      disableIntro: (name) => `还有其他已启用的插件依赖「${name}」：`,
+      requiredOnDisable: "以下插件强依赖它，停用后会停止运行：",
+      enhancedOnDisable: "以下插件借助它提供增强功能，停用后照常运行但会少掉这部分功能：",
+      requiredOnUninstall: "以下插件强依赖它，卸载后将无法运行：",
+      enhancedOnUninstall: "以下插件借助它提供增强功能，卸载后照常运行但会少掉这部分功能：",
+      alsoDisableRequired: (count) => `同时停用受影响的 ${count} 个强依赖插件`,
+      confirmDisable: "仍然停用",
+      confirmDisableAll: "一并停用",
+      disabling: "正在停用…",
+      offTag: "已停用",
+    },
   },
   takeover: {
     title: "服务接管",
@@ -916,6 +944,7 @@ export const en: SettingsPluginPageText = {
     waitingOff: (name) => `Needs ${name}, which is turned off`,
     waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, try restarting Fuyu`,
     waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again`,
+    waitingUnreachable: (name) => `Can't use this service from ${name} in its current isolated mode`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
     requires: (plugins) => `Works together with ${plugins}`,
     requiresItem: (name, found, off) => (off ? `${name} (turned off)` : found ? `${name} (v${found} installed doesn't fit)` : `${name} (not installed)`),
@@ -1131,6 +1160,19 @@ export const en: SettingsPluginPageText = {
     removeNoteFile: "Only its entry in plugins.yml is removed; the plugin folder stays.",
     confirmRemove: "Remove",
     removing: "Removing…",
+    dependents: {
+      disableTitle: (name) => `Turn off "${name}"?`,
+      disableIntro: (name) => `Other enabled plugins depend on "${name}":`,
+      requiredOnDisable: "These plugins require it and will stop running:",
+      enhancedOnDisable: "These plugins enhance it and will keep running with fewer features:",
+      requiredOnUninstall: "These plugins require it and will not be able to run:",
+      enhancedOnUninstall: "These plugins enhance it and will keep running with fewer features:",
+      alsoDisableRequired: (count) => `Also turn off the ${count} affected required plugin${count === 1 ? "" : "s"}`,
+      confirmDisable: "Turn off anyway",
+      confirmDisableAll: "Turn off together",
+      disabling: "Turning off…",
+      offTag: "Off",
+    },
   },
   takeover: {
     title: "Service takeovers",

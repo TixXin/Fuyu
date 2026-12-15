@@ -10,6 +10,8 @@ use std::{
 
 use serde::Serialize;
 
+use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
+
 use super::{
     env::{self, windows_home_dir},
     notifications, remote_sessions, session_host, session_scan,
@@ -21,6 +23,7 @@ use super::{
 pub const HOST_CHANGED_EVENT: &str = "agents.changed";
 const IDLE_WATCH_EVERY: Duration = Duration::from_secs(3);
 const BUSY_WATCH_MS: i64 = 1_000;
+const SAVER_BUSY_WATCH_MS: i64 = 3_000;
 const IDLE_WATCH_MS: i64 = 3_000;
 const QUIET_WATCH_MS: i64 = 10_000;
 const QUIET_AFTER_MS: i64 = 60_000;
@@ -389,9 +392,12 @@ pub fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, wind
     observe(&AgentSessions { sessions, others });
 }
 
-fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64) -> i64 {
+fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64, power: PowerRuntimeState) -> i64 {
     if busy {
-        BUSY_WATCH_MS
+        match (power.mode, power.active) {
+            (PowerMode::Saver, false) => SAVER_BUSY_WATCH_MS,
+            _ => BUSY_WATCH_MS,
+        }
     } else if now.saturating_sub(last_active_ms) >= QUIET_AFTER_MS {
         QUIET_WATCH_MS
     } else {
@@ -400,10 +406,19 @@ fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64) -> i64 {
 }
 
 fn current_interval_ms(now: i64) -> i64 {
-    watch_interval_ms(BUSY.load(Ordering::Relaxed), LAST_ACTIVE_MS.load(Ordering::Relaxed), now)
+    watch_interval_ms(
+        BUSY.load(Ordering::Relaxed),
+        LAST_ACTIVE_MS.load(Ordering::Relaxed),
+        now,
+        power_mode::runtime_state(),
+    )
 }
 
 fn run_watcher(stop: &AtomicBool) {
+    let current_thread = thread::current();
+    let _power_wake = power_mode::on_change(move || {
+        current_thread.unpark();
+    });
     let mut status_last: Option<AgentStatusSnapshot> = None;
     let mut last_session_check_ms = 0_i64;
     while !stop.load(Ordering::SeqCst) {

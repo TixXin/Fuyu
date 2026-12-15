@@ -1,9 +1,10 @@
-import type { CollapsedCenterConflict, CollapsedEdgeResize, CollapsedHeightPreset, CollapsedTextAlign, CollapsedWidthMode, HoverHapticStrength, NotchWingAlign, PowerMode } from "./types";
+import type { CollapseMode, CollapsedCenterConflict, CollapsedEdgeResize, CollapsedHeightPreset, CollapsedTextAlign, CollapsedWidthMode, HoverHapticStrength, NotchWingAlign, PowerMode } from "./types";
 
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
 export const MESSAGE_NOTICES = ["line", "banner", "panel"] as const;
 export const EXPAND_START_PAGES = ["home", "last", "fixed", "active"] as const;
+export const COLLAPSE_MODES = ["leave", "outside", "manual"] as const satisfies readonly CollapseMode[];
 export const TUCK_STYLES = ["edge", "line", "hidden"] as const;
 export const TUCK_HINT_STYLES = ["none", "dot", "glow"] as const;
 export const TUCK_HINT_COLORS = ["contrast", "island", "custom"] as const;
@@ -67,7 +68,8 @@ export const COLLAPSED_WIDTH_MODES = ["auto", "fixed", "strip"] as const satisfi
 export const COLLAPSED_HEIGHT_PRESETS = ["compact", "standard", "tall"] as const satisfies readonly CollapsedHeightPreset[];
 export const COLLAPSED_HEIGHT_PX: Readonly<Record<CollapsedHeightPreset, number>> = { compact: 30, standard: 38, tall: 44 };
 export const MIN_NOTCH_WING_MAX = 100;
-export const MAX_NOTCH_WING_MAX = 170;
+export const AUTO_NOTCH_WING_MAX = 170;
+export const MAX_NOTCH_WING_MAX = Math.floor((MAX_PANEL_WIDTH - 240) / 2);
 export const DEFAULT_SHELF_ITEMS = 100;
 export const MIN_SHELF_ITEMS = 20;
 export const MAX_SHELF_ITEMS = 200;

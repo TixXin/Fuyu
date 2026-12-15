@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/todo-ring",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "type": "module",
   "description": "A ring shows how much of today's to-do list is done, with what's next listed beside it.",
   "keywords": [
@@ -22,10 +22,10 @@
     "fuyu": ">=0.3.10"
   },
   "scripts": {
-    "dev": "fuyu-plugin dev",
-    "build": "fuyu-plugin build",
-    "check": "fuyu-plugin check --market",
-    "package": "fuyu-plugin pack",
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs todo-ring",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/todo-ring/package",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/todo-ring/todo-ring.fuyu",
     "typecheck": "tsc",
     "lint": "eslint ."
   },

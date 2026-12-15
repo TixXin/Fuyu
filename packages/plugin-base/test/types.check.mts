@@ -268,4 +268,6 @@ void winCtx.services.provide;
 const uiLocale: "zh-CN" | "en" = uiUsePluginLocale(winCtx);
 const uiErr = new UiHostCallError("not-ready", "host away");
 const uiErrCode: string = uiErr.code;
-void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, uiLocale, uiErrCode];
+const enhanceActive: boolean | undefined = host.status()[0]?.enhances?.[0]?.active;
+const requiredRange: string | undefined = host.status()[0]?.requires?.["@fuyu/base"];
+void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, uiLocale, uiErrCode, enhanceActive, requiredRange];

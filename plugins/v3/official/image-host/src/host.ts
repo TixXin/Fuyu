@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
 import { clipboardV1, secretsV1 } from "@fuyu/plugin-services";
@@ -68,6 +68,7 @@ export function apply(ctx: Context) {
   let keys: SavedKeys = NO_KEYS;
   let busy = false;
   let state: HostState = { ...EMPTY_STATE, config, last };
+  let writeSeq = 0;
 
   function readStored() {
     try {
@@ -77,11 +78,28 @@ export function apply(ctx: Context) {
     }
   }
 
-  function save() {
+  function saveStrict(nextConfig: HostConfig, nextLast: LastUpload | null) {
+    mkdirSync(ctx.dataDir, { recursive: true });
+    const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
     try {
-      mkdirSync(ctx.dataDir, { recursive: true });
-      writeFileSync(file, `${JSON.stringify({ config, last }, null, 2)}\n`, "utf8");
-    } catch {}
+      writeFileSync(temp, `${JSON.stringify({ config: nextConfig, last: nextLast }, null, 2)}\n`, "utf8");
+      renameSync(temp, file);
+    } catch (error) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        void 0;
+      }
+      throw error;
+    }
+  }
+
+  function saveQuietly() {
+    try {
+      saveStrict(config, last);
+    } catch {
+      void 0;
+    }
   }
 
   function publish(error: ErrorInfo | null = state.error): HostState {
@@ -120,7 +138,7 @@ export function apply(ctx: Context) {
     await putObject(ctx.http.fetch, { config, keys: signing, key, body, now: new Date() });
     const url = publicUrl(config, key);
     last = { url, at: Date.now(), test };
-    save();
+    saveQuietly();
     return url;
   }
 
@@ -194,8 +212,9 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.state, () => loadKeys(state.error?.reason === "secrets" ? null : state.error));
   ctx.clients.handle(METHODS.setConfig, (params?: unknown) => {
-    config = normalizeConfig(params, config);
-    save();
+    const next = normalizeConfig(params, config);
+    saveStrict(next, last);
+    config = next;
     reportSetup();
     return publish(null);
   });

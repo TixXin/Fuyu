@@ -5,10 +5,10 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandCollapsedBar.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
-import { ActivityLine } from "../../../src/desktop/ui/features/local-api/activities/ActivityLine";
-import { ActivityNotice, ActivityNoticeActions } from "../../../src/desktop/ui/features/local-api/activities/ActivityNotice";
-import { lineActivity, noticeActivity } from "../../../src/desktop/ui/features/local-api/activities/activityModel";
-import { useLocalApiActivities } from "../../../src/desktop/ui/features/local-api/activities/useLocalApiActivities";
+import { ActivityLine } from "../../../src/desktop/ui/features/plugin-kernel/activities/ActivityLine";
+import { ActivityNotice, ActivityNoticeActions } from "../../../src/desktop/ui/features/plugin-kernel/activities/ActivityNotice";
+import { lineActivity, noticeActivity } from "../../../src/desktop/ui/features/plugin-kernel/activities/activityModel";
+import { useLocalApiActivities } from "../../../src/desktop/ui/features/plugin-kernel/activities/useLocalApiActivities";
 import "../../../src/desktop/ui/features/screenshot/ScreenshotNotice.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { autolandCommand } from "./autoland.mjs";
+import { bring } from "./bring.mjs";
 import { checkCommit } from "./checkCommit.mjs";
 import { checkPush } from "./checkPush.mjs";
 import { commitPart } from "./commitPart.mjs";
@@ -76,7 +77,8 @@ const HELP = [
   "      [--] <整个文件…>            这些文件整个带上，新增、删除、改名的两头都写（PowerShell 下裸 -- 会被吃掉，直接写文件或用 --file）",
   "      --dry-run                   只显示会提交什么",
   "  autoland [--dry-run] [--max-age <分钟>] [--max-commits <个数>]   推手的固定步骤：到门槛就 verify（需要时）、land、wait、关 issue、记 land-log，挂了写报警叫推手",
-  "      --install / --uninstall   装上或去掉每 30 分钟跑一次的定时任务（Mac 用 launchd，Windows 用计划任务）",
+  "      --install / --uninstall   装上或去掉每 10 分钟跑一次的定时任务（Mac 用 launchd，Windows 用计划任务）",
+  "  bring [<克隆目录>] [--dry-run]   把独立克隆里的提交搬回主工作区的本地 main，提交号不变；退出码 3 先在克隆里 pull --rebase，4 等别人提交，75 过一分钟再试",
   "  check-push、check-commit  git 钩子用",
   "",
   "任何命令带 --help 或 -h，以及不带参数的 land、commit-part，都只显示这份说明。",
@@ -136,6 +138,7 @@ const COMMANDS = {
   pending,
   verify: (args) => verifyCommand(args),
   autoland: (args) => autolandCommand(args),
+  bring: (args) => bring(args),
   "check-push": () => checkPush(),
   "check-commit": () => checkCommit(),
 };

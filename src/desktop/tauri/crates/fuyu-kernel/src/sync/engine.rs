@@ -1,11 +1,9 @@
 use std::{
     path::{Path, PathBuf},
     sync::{
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
-        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
     },
-    thread,
-    time::{Duration, Instant},
 };
 
 use fuyu_base::user_error::UserError;
@@ -21,24 +19,19 @@ use super::{
     config::{self, SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig},
     crypto::DataKey,
     device,
-    lan::{runtime::Wake as LanWake, store::LanBackend},
+    lan::store::LanBackend,
     layout::DeviceInfo,
     platform::SyncPlatform,
     round::{Clockwork, Options, Round, RoundResult},
     status::{EncryptionState, SyncPhase, SyncStatus},
-    webdav, Hlc,
+    webdav,
+    worker::WorkerState,
+    Hlc,
 };
 
-pub const STATUS_EVENT: &str = "sync-status-changed";
-const PUSH_DELAY: Duration = Duration::from_secs(5);
-const PULL_EVERY: Duration = Duration::from_secs(5 * 60);
-const STARTUP_PAUSE: Duration = Duration::from_secs(2);
-const STARTUP_WAIT: Duration = Duration::from_secs(60);
+pub use super::worker::{start_worker, Wake};
 
-pub enum Wake {
-    Changed,
-    Now,
-}
+pub const STATUS_EVENT: &str = "sync-status-changed";
 
 pub struct SyncServiceConfig {
     pub home: PathBuf,
@@ -48,19 +41,22 @@ pub struct SyncServiceConfig {
 }
 
 pub struct SyncService {
-    home: PathBuf,
+    pub(super) home: PathBuf,
     data_home: PathBuf,
     app_version: String,
     device_id_override: Option<String>,
     events: Arc<dyn EventSink>,
-    platform: Arc<dyn SyncPlatform>,
-    wake: Mutex<Sender<Wake>>,
+    pub(super) platform: Arc<dyn SyncPlatform>,
+    pub(super) worker: Mutex<WorkerState>,
+    pub(super) worker_bell: Condvar,
     status: Mutex<SyncStatus>,
+    credentials_checked: AtomicBool,
+    credentials_refresh: Mutex<()>,
     options: Mutex<Options>,
     run: Mutex<()>,
 }
 
-fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -121,46 +117,34 @@ pub fn resolve_webdav_password_for_saved(
     ))
 }
 
-pub fn start_worker(service: Arc<SyncService>, receiver: Receiver<Wake>) {
-    let spawned = thread::Builder::new()
-        .name("fuyu-sync".into())
-        .spawn(move || {
-            service.refresh_credential_flags();
-            thread::sleep(STARTUP_PAUSE);
-            service.platform.wait_until_decided(STARTUP_WAIT);
-            service.work(&receiver);
-        });
-    if let Err(error) = spawned {
-        eprintln!("could not start the sync thread: {error}");
-    }
-}
-
 impl SyncService {
     pub fn new(
         service_config: SyncServiceConfig,
         events: Arc<dyn EventSink>,
         platform: Arc<dyn SyncPlatform>,
-    ) -> (Arc<Self>, Receiver<Wake>) {
-        let (sender, receiver) = mpsc::channel();
+    ) -> Arc<Self> {
         let loaded = config::load(&service_config.home);
         let initial_device = service_config
             .device_id
             .clone()
             .or_else(|| device::id().ok());
+        let active = loaded.active_backend() != SyncBackendKind::Off;
         let status = SyncStatus::new(&loaded, initial_device, false, false);
-        let service = Arc::new(Self {
+        Arc::new(Self {
             home: service_config.home,
             data_home: service_config.data_home,
             app_version: service_config.app_version,
             device_id_override: service_config.device_id,
             events,
             platform,
-            wake: Mutex::new(sender),
+            worker: Mutex::new(WorkerState { desired: active, ..WorkerState::default() }),
+            worker_bell: Condvar::new(),
             status: Mutex::new(status),
+            credentials_checked: AtomicBool::new(false),
+            credentials_refresh: Mutex::new(()),
             options: Mutex::new(Options::default()),
             run: Mutex::new(()),
-        });
-        (service, receiver)
+        })
     }
 
     pub fn home_dir(&self) -> &Path {
@@ -182,17 +166,15 @@ impl SyncService {
         device::id()
     }
 
-    fn wake_callback(self: &Arc<Self>) -> LanWake {
-        let weak = Arc::downgrade(self);
-        Arc::new(move || {
-            if let Some(service) = weak.upgrade() {
-                service.wake(Wake::Now);
-            }
-        })
-    }
-
-    fn wake(&self, wake: Wake) {
-        let _ = guard(&self.wake).send(wake);
+    pub fn ensure_credential_flags(&self) {
+        if self.credentials_checked.load(Ordering::Acquire) {
+            return;
+        }
+        let _refreshing = guard(&self.credentials_refresh);
+        if self.credentials_checked.load(Ordering::Acquire) {
+            return;
+        }
+        self.refresh_credential_flags();
     }
 
     pub fn refresh_credential_flags(&self) {
@@ -204,26 +186,7 @@ impl SyncService {
             }
             status.encryption.has_local_key = has_enc;
         });
-    }
-
-    fn work(self: &Arc<Self>, receiver: &Receiver<Wake>) {
-        let mut push_at: Option<Instant> = None;
-        let mut pull_at = Instant::now();
-        loop {
-            let due = push_at.map_or(pull_at, |push_at| push_at.min(pull_at));
-            match receiver.recv_timeout(due.saturating_duration_since(Instant::now())) {
-                Ok(Wake::Changed) => {
-                    push_at = Some(Instant::now() + PUSH_DELAY);
-                    continue;
-                }
-                Ok(Wake::Now) => {}
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
-            }
-            self.round();
-            push_at = None;
-            pull_at = Instant::now() + PULL_EVERY;
-        }
+        self.credentials_checked.store(true, Ordering::Release);
     }
 
     pub fn set_encryption_summary(
@@ -286,6 +249,7 @@ impl SyncService {
         let has_pw = self.platform.has_webdav_password();
         let unlocked_key = self.platform.read_data_key().ok().flatten();
         let has_enc = unlocked_key.is_some();
+        self.credentials_checked.store(true, Ordering::Release);
         let active = config.active_backend();
         if active == SyncBackendKind::Off {
             self.update(|status| status.configure(&config, has_pw, has_enc));
@@ -458,18 +422,19 @@ impl SyncService {
         }
     }
 
-    pub fn notify_local_change(&self) {
+    pub fn notify_local_change(self: &Arc<Self>) {
         if guard(&self.status).phase != SyncPhase::Off {
             self.wake(Wake::Changed);
         }
     }
 
     pub fn status(&self) -> SyncStatus {
+        self.ensure_credential_flags();
         guard(&self.status).clone()
     }
 
     fn apply_saved_config(
-        &self,
+        self: &Arc<Self>,
         previous: &SyncConfig,
         next: SyncConfig,
     ) -> Result<SyncStatus, UserError> {
@@ -486,14 +451,13 @@ impl SyncService {
         let has_pw = self.platform.has_webdav_password();
         let has_enc = self.platform.has_data_key();
         let updated = self.update(|status| status.configure(&next, has_pw, has_enc));
-        if next.active_backend() != SyncBackendKind::Off {
-            self.wake(Wake::Now);
-        }
+        self.credentials_checked.store(true, Ordering::Release);
+        self.sync_worker_state(next.active_backend() != SyncBackendKind::Off);
         Ok(updated)
     }
 
     pub fn configure(
-        &self,
+        self: &Arc<Self>,
         folder: Option<String>,
         categories: Vec<SyncCategory>,
         optional_groups: Vec<String>,
@@ -557,7 +521,7 @@ impl SyncService {
     }
 
     pub fn configure_webdav(
-        &self,
+        self: &Arc<Self>,
         url: String,
         username: String,
         password: Option<String>,
@@ -639,7 +603,7 @@ impl SyncService {
         webdav::block_on(backend.test_connection())
     }
 
-    pub fn stop(&self, forget_webdav: bool) -> Result<SyncStatus, UserError> {
+    pub fn stop(self: &Arc<Self>, forget_webdav: bool) -> Result<SyncStatus, UserError> {
         let previous = config::load(&self.home);
         if forget_webdav {
             self.platform.delete_webdav_password()?;
@@ -665,11 +629,11 @@ impl SyncService {
         self.apply_saved_config(&previous, next)
     }
 
-    pub fn sync_now(&self) {
+    pub fn sync_now(self: &Arc<Self>) {
         self.wake(Wake::Now);
     }
 
-    pub fn confirm(&self) {
+    pub fn confirm(self: &Arc<Self>) {
         *guard(&self.options) = Options {
             allow_deletions: true,
             allow_reset: true,

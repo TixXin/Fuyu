@@ -30,7 +30,7 @@ export { PLUGIN_URI_OPEN, PLUGIN_URI_PREFIX, parsePluginUri } from "./uri.mjs";
 
 export const APP_HOST_EXTENSIONS = Object.freeze([
   Object.freeze({ name: "settingsOpener", create: () => new SettingsOpener() }),
-  Object.freeze({ name: "islandControl", create: () => new IslandControl() }),
+  Object.freeze({ name: "islandControl", create: ({ services }) => new IslandControl({ services }) }),
   Object.freeze({ name: "islandSurface", create: ({ services }) => new IslandSurface({ services }) }),
   Object.freeze({ name: "pluginActivities", create: ({ usage }) => new PluginActivities({ usage }) }),
   Object.freeze({ name: "pluginExtensions", create: ({ services, usage, activation }) => new PluginExtensions({ services, usage, activation }) }),

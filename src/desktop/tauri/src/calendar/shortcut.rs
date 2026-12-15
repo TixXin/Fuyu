@@ -25,17 +25,17 @@ struct Shortcut;
 impl Background for Shortcut {
     fn start(&self) -> Result<(), String> {
         let result = super::hotkey::start(shortcut_of(&builtins::config(PLUGIN_ID)));
-        super::background::wake();
+        super::background::start();
         result
     }
 
     fn stop(&self) {
         super::hotkey::stop();
-        super::background::wake();
+        super::background::stop();
     }
 
     fn running(&self) -> bool {
-        super::hotkey::running()
+        super::hotkey::running() || super::background::is_running()
     }
 
     fn configure(&self, config: &Map<String, Value>) {

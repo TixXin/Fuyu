@@ -1,6 +1,6 @@
 # 插件内核这条线（E88.3）：分步计划
 
-> 2026-12-03 起草。父任务 E88.3（#1387），方向和分工见 [路线图](roadmap.md)「E88.3 内核」。原来五项拆成 E88.3.1–E88.3.5，用户后来加的三项是 E88.3.6–E88.3.8（先后见「新加的三项插件接口」）；前一项的公共定义提交之后再做下一项；每一步做完勾在各子任务的「验收」里，这份只在定下做法或做法变了时改。
+> 状态：**已完成**（E88.3 已归档），留着当各项做法的说明。2026-12-03 起草。父任务 E88.3（#1387），方向和分工见 [路线图](roadmap.md)「E88.3 内核」。原来五项拆成 E88.3.1–E88.3.5，用户后来加的三项是 E88.3.6–E88.3.8（先后见「新加的三项插件接口」）；前一项的公共定义提交之后再做下一项；每一步做完勾在各子任务的「验收」里，这份只在定下做法或做法变了时改。
 
 ## 核实过的现状
 
@@ -176,7 +176,7 @@
 
 ## E122.16 分级故障域与资源隔离（2026-12-13）
 
-落实 [演进总计划](everything-plugin-plan.md) 拍板决策 4（审查报告 A4）与 [E119.23 规模实测](../../investigations/plugins/plugin-scale-and-workers.md) 结论，解决两处隔离缺口：
+落实 [演进总计划](../history/everything-plugin-plan.md) 拍板决策 4（审查报告 A4）与 [E119.23 规模实测](../../investigations/plugins/plugin-scale-and-workers.md) 结论，解决两处隔离缺口：
 
 1. **受限宿主（E88.3.3 第一版）缺口**：原先所有受限插件共用同一个受限宿主进程与同一组 `--allow-fs-read` / `--allow-fs-write` 参数，且在 Node 25+ 上直接传布尔标志 `--allow-net`（Node 原生 `--allow-net` 不支持按域名过滤），导致受限插件 A 可直接读写受限插件 B 的 `data/<B>` 目录，且绕过 `ctx.http.fetch` 调 `globalThis.fetch` / `node:http` / `node:net` 时不受 `fuyu.network` 约束；同时 Node `--permission` 原生路径前缀匹配不会拦截允许目录内既有软链接（含悬空软链接）向目录外穿透写入。
 2. **主宿主单进程共享故障域**：主宿主原先将全部内置插件与市场/开发/已信任第三方插件跑在同一个 192 MB Node 进程和同一条事件循环上，任一第三方插件同步死循环（`while (true) {}`）或堆内存溢出（OOM）都会卡死或击穿整个主宿主，连带打断所有内置核心功能。
@@ -241,7 +241,7 @@
 
 1. **清单公共定义**：
    - `@fuyu/plugin-manifest` 与 `package.schema.json` 新增可选字段 `fuyu.isolation?: "worker" | "process"`（默认 `"worker"`；取值不在枚举内或无 `fuyu.host` 却声明 `"process"` 时清单校验报错）。
-2. **按需独立进程看管（`src/desktop/tauri/src/plugin_kernel/isolated.rs`）**：
+2. **按需独立进程看管（`src/desktop/tauri/crates/fuyu-kernel/src/plugin_kernel/isolated.rs`）**：
    - 主宿主对非受限且声明 `isolation: "process"` 的第三方插件，仅在其处于需运行态（非 `disabled`、非 `dormant`、非 `auto-disabled`、非 `safe-mode`/`bisect`）时将其列入 `isolated` 名单（随 `ready.isolated` 与 `isolated` 通知报给 Rust）；休眠插件在 `Activation` 唤醒时才加入名单触发 Rust 拉起进程，经 `IdleUnload` 休眠或停用后移出名单由 Rust 立即关停子进程，平时零常驻进程开销。
    - Rust 为名单内每个插件拉起独立 `Supervisor`（`--tier process --plugin <id> --peer-port <port>`，环境变量传单插件绑定令牌，挂载 `containment::shared()` 作业对象确保随浮屿退出，老生代上限 192 MB）。
    - 独立进程复用主宿主多对等 `DomainHub` / `PeerHub` 全能力桥接（因属于主宿主信任域，保留主宿主第三方插件应有的服务提供、`replaces`、`ctx.process`、`ctx.windows` 等能力，但令牌严格锁死只能代表该插件自身 ID）。

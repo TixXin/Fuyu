@@ -1,8 +1,14 @@
+---
+status: active
+task: C5b
+last_reviewed: 2026-12-14
+---
+
 # 日历接入 Microsoft Graph 方案（C5b）
 
-> **实现状态（2026-12-11）**：代码已按下面的推荐做完（第 8 节五个问题都取了推荐项：PKCE 为主、内置 Client ID 且运行时环境变量可覆盖、保留 ICS 入口、首次自动同步全部子日历、删除只清本机凭据）。文件是 `src/desktop/tauri/src/calendar/graph_auth.rs`、`graph.rs`，用本机假服务器和假令牌端点测过授权码交换、刷新、轮换、失效、分页和映射。**还没做、等用户**：第 7 节的 Entra 应用注册和拿到公共 Client ID（构建时设 `FUYU_MS_GRAPH_CLIENT_ID`），以及用真实账号登录一次的实测；设备码兜底和「设置里让企业用户填自己的 Client ID」没做（原计划按反馈再补）。
+> **实现状态（2026-12-11）**：代码已按下面的推荐做完（第 8 节五个问题都取了推荐项：PKCE 为主、内置 Client ID 且运行时环境变量可覆盖、保留 ICS 入口、首次自动同步全部子日历、删除只清本机凭据）。文件是 `src/desktop/tauri/crates/fuyu-kernel/src/calendar/graph_auth.rs`、`graph.rs`，用本机假服务器和假令牌端点测过授权码交换、刷新、轮换、失效、分页和映射。**还没做、等用户**：第 7 节的 Entra 应用注册和拿到公共 Client ID（构建时设 `FUYU_MS_GRAPH_CLIENT_ID`），以及用真实账号登录一次的实测；设备码兜底和「设置里让企业用户填自己的 Client ID」没做（原计划按反馈再补）。
 
-本文档规划如何在现有日历模块（`src-tauri/src/calendar/` 与 `src/features/calendar/`）中新增 **Microsoft Graph** 日历来源，以支持新版 Outlook、个人 Microsoft 账户（Outlook.com / Hotmail）以及工作 / 学校 Microsoft 365 账户的只读同步，同时保持与现有 CalDAV / ICS 来源及多来源合并、子日历隐藏（C215）无缝并存。
+本文档规划如何在现有日历模块（`src/desktop/tauri/src/calendar/` 与 `src/desktop/ui/features/calendar/`）中新增 **Microsoft Graph** 日历来源，以支持新版 Outlook、个人 Microsoft 账户（Outlook.com / Hotmail）以及工作 / 学校 Microsoft 365 账户的只读同步，同时保持与现有 CalDAV / ICS 来源及多来源合并、子日历隐藏（C215）无缝并存。
 
 > 前置依赖：Microsoft Graph OAuth 需要在 Microsoft Entra（Azure）注册应用以获取公共客户端 `Client ID`。该步骤必须由项目维护者（用户本人）完成，本文档末尾给出逐步操作清单与待定事项。
 
@@ -72,7 +78,7 @@
 
 ### 4.1 持久化分工
 
-1. **非敏感元数据 → `calendar-sources.json`**（沿用 `src-tauri/src/calendar/sources.rs`）：
+1. **非敏感元数据 → `calendar-sources.json`**（沿用 `src/desktop/tauri/crates/fuyu-kernel/src/calendar/sources.rs`）：
    - `SourceKind` 新增 `MicrosoftGraph`（序列化为 `"microsoftGraph"`）；
    - `CalendarSource` 已有字段完全够用：`id`、`kind: SourceKind::MicrosoftGraph`、`name`、`url: ""`、`host: "graph.microsoft.com"`、`username`（存 `mail` 或 `userPrincipalName`）、`calendars: Vec<SubCalendar>`；
    - **不存** `access_token`、`refresh_token` 或 `id_token`。
@@ -94,7 +100,7 @@
 - 若响应带回新的 `refresh_token`（令牌轮换），静默调用 `sources::save_secret` 更新凭据库并同步更新 `REMEMBERED`。
 - 若刷新返回 `400 invalid_grant` / `interaction_required` / `consent_required`（密码修改、MFA 撤销、管理员收回授权等）：
   - 清除该来源的内存 `access_token`；
-  - 上报专用错误码 `calendar.graphReauth`（同时登记进 `src-tauri/src/user_error_codes.json` 与 `src/i18n/sections/errors.ts`）；
+  - 上报专用错误码 `calendar.graphReauth`（同时登记进 `src/desktop/tauri/crates/fuyu-base/src/user_error_codes.json` 与 `src/desktop/ui/i18n/sections/errors.ts`）；
   - 设置页该来源行显示「授权已过期」与「重新登录」按钮，**保留来源 ID、子日历隐藏设置（`hiddenCalendars`）和自定义颜色**，重新授权覆盖同一 `source.id` 的凭据即可恢复。
 - 所有 `reqwest` 错误一律 `.without_url()` 并经过 `UserError::redact` 抹除任何潜在令牌或查询串。
 
@@ -104,10 +110,10 @@
 
 ### 5.1 统一进入 `calendar/sync.rs` 调度
 
-- `src-tauri/src/calendar/mod.rs` 的 `read_source` 按 `source.kind` 分发：
+- `src/desktop/tauri/src/calendar/mod.rs` 的 `read_source` 按 `source.kind` 分发：
   - `SourceKind::Ics` → 现有 ICS 下载解析；
   - `SourceKind::Caldav` → 现有 CalDAV 同步；
-  - `SourceKind::MicrosoftGraph` → 新模块 `src-tauri/src/calendar/graph.rs`。
+  - `SourceKind::MicrosoftGraph` → 新模块 `src/desktop/tauri/crates/fuyu-kernel/src/calendar/graph.rs`。
 - 由此自动复用 `sync.rs` 的全部保障：
   - 同一轮并发读取、单飞合并（40 秒等待、15 分钟自动周期、10 分钟卡死作废、`calendar.syncing` 首次同步提示）；
   - `save_discovered` 自动落盘子日历清单与颜色（只需将 `sync.rs` 第 164 行判断扩展为 `matches!(source.kind, SourceKind::Caldav | SourceKind::MicrosoftGraph)`）；
@@ -135,7 +141,7 @@
 
 ### 5.3 与 C215（重复合并 & 子日历隐藏）的兼容性
 
-- **多来源重复合并（`src/features/calendar/dedup.ts`）**：
+- **多来源重复合并（`src/desktop/ui/features/calendar/dedup.ts`）**：
   - 当用户同时接入了「飞书 CalDAV」和「Microsoft Graph Outlook」，同一场会议分别来自两个来源时，前端 `prepareCalendarEvents` 会按标准化标题、起止时间、是否全天及地点规则自动合并为一条，并在日历页展示双色圆点与 `飞书 · 工作` 来源标签，保留 Teams / 飞书会议链接，会前倒计时与强提醒横幅只出一次。
   - 若同一会议既通过 ICS 订阅又通过 Graph 接入，因为 `uid` 均保留 `iCalUId`，甚至在 Rust `sync.rs` 的 `(uid, start_ms)` 去重阶段就能直接去重。
 - **隐藏某个子日历（`hiddenCalendars`）**：
@@ -147,16 +153,16 @@
 ## 6. 计划新增的模块与命令（待批准后实施）
 
 - Rust（均保持单文件 < 800 行，无 `unsafe`）：
-  - `src-tauri/src/calendar/graph_auth.rs`：PKCE 生成、本地 loopback 回调服务、token 交换与刷新、取消控制；
-  - `src-tauri/src/calendar/graph.rs`：`/me`、`/me/calendars`、`calendarView` 拉取与 `CalendarEvent` 映射（含纯函数解析单测，mock JSON 无需联网）；
-  - `src-tauri/src/calendar/mod.rs` 新增命令（登记进 `tauri_commands!`）：
+  - `src/desktop/tauri/crates/fuyu-kernel/src/calendar/graph_auth.rs`：PKCE 生成、本地 loopback 回调服务、token 交换与刷新、取消控制；
+  - `src/desktop/tauri/crates/fuyu-kernel/src/calendar/graph.rs`：`/me`、`/me/calendars`、`calendarView` 拉取与 `CalendarEvent` 映射（含纯函数解析单测，mock JSON 无需联网）；
+  - `src/desktop/tauri/src/calendar/mod.rs` 新增命令（登记进 `tauri_commands!`）：
     - `start_graph_calendar_auth`（可选传 `source_id` 用于过期后重新授权）
     - `cancel_graph_calendar_auth`
     - `graph_calendar_configured`（返回是否已配置有效 `client_id`，布尔值，不暴露敏感信息）
-  - `src-tauri/src/user_error_codes.json` 新增 `calendar.graphNotConfigured`、`calendar.graphAuthCancelled`、`calendar.graphAuthTimeout`、`calendar.graphReauth`、`calendar.graphConsentRequired`。
+  - `src/desktop/tauri/crates/fuyu-base/src/user_error_codes.json` 新增 `calendar.graphNotConfigured`、`calendar.graphAuthCancelled`、`calendar.graphAuthTimeout`、`calendar.graphReauth`、`calendar.graphConsentRequired`。
 - 前端：
-  - `src/features/calendar/api.ts` 封装上述 3 个命令，拓展 `CalendarSourceKind = "ics" | "caldav" | "microsoftGraph"`；
-  - `src/features/calendar/CalendarSourcesSection.tsx`：选「Outlook」时提供两个切换方式——「Microsoft 账号登录（推荐）」与「ICS 订阅链接（兼容旧用法）」；遇到 `calendar.graphReauth` 时在来源行内提供「重新登录」按钮。
+  - `src/desktop/ui/features/calendar/api.ts` 封装上述 3 个命令，拓展 `CalendarSourceKind = "ics" | "caldav" | "microsoftGraph"`；
+  - `src/desktop/ui/features/calendar/CalendarSourcesSection.tsx`：选「Outlook」时提供两个切换方式——「Microsoft 账号登录（推荐）」与「ICS 订阅链接（兼容旧用法）」；遇到 `calendar.graphReauth` 时在来源行内提供「重新登录」按钮。
 
 ---
 

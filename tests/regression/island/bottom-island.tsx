@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import "../../../src/desktop/ui/windows/island/topEdge";
+import { applyStageAlign } from "../../../src/desktop/ui/windows/island/topEdge";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { useIslandGlass } from "../../../src/desktop/ui/windows/island/useIslandGlass";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
@@ -176,6 +176,93 @@ async function runChecks() {
     await set({ tucked: false });
     dockTo("top");
     await settled(() => near(island().getBoundingClientRect().height, 38) && island().classList.contains("island--appearance-classic") && !island().classList.contains("island--tuck-edge"));
+
+    const stageRect = stage().getBoundingClientRect();
+    const workRight = stageRect.width - 14;
+    const workLeft = workRight - 1920;
+    const anchorX = workRight - 180 - stageRect.width / 2;
+    applyStageAlign({
+      anchorX,
+      anchorY: 0,
+      workLeft,
+      workTop: 0,
+      workWidth: 1920,
+      workHeight: 1040,
+      clampX: true,
+      clampY: false,
+    });
+    await settled(() => near(island().getBoundingClientRect().right, stageRect.left + workRight - 10));
+    const rightCollapsedBefore = island().getBoundingClientRect();
+    check(
+      near(rightCollapsedBefore.left, stageRect.left + workRight - 350) && near(rightCollapsedBefore.right, stageRect.left + workRight - 10),
+      "贴近屏幕右边的收起岛保持在原始偏移位置",
+    );
+
+    await set({ expanded: true });
+    const midExpandedLayerLeft = box(".island__expanded").left;
+    const midCollapsedLayerLeft = box(".island__collapsed").left;
+    check(
+      near(midExpandedLayerLeft, stageRect.left + workRight - 560) && near(midCollapsedLayerLeft, rightCollapsedBefore.left),
+      "贴右展开动画启动瞬间两层内容均钉在各自目标列，不随外壳横移闪烁",
+    );
+    await settled(() => near(island().getBoundingClientRect().width, 560) && near(island().getBoundingClientRect().height, 306));
+    const rightExpanded = island().getBoundingClientRect();
+    check(
+      near(rightExpanded.right, stageRect.left + workRight) && near(rightExpanded.left, stageRect.left + workRight - 560),
+      "贴右展开后面板右沿严格收在工作区右边界内，不超出屏幕",
+    );
+    check(
+      near(box(".island__expanded").left, rightExpanded.left) && near(box(".island__expanded").right, rightExpanded.right),
+      "贴右展开后内容层与面板外壳完全对齐",
+    );
+
+    await set({ expanded: false });
+    await settled(() => near(island().getBoundingClientRect().width, 340) && near(island().getBoundingClientRect().height, 38));
+    const rightCollapsedAfter = island().getBoundingClientRect();
+    check(
+      near(rightCollapsedAfter.left, rightCollapsedBefore.left) && near(rightCollapsedAfter.right, rightCollapsedBefore.right),
+      "收起后精确回到展开前的位置，收起态不跳",
+    );
+
+    stage().style.setProperty("--island-collapsed-scale", "0.89");
+    stage().style.setProperty("--island-expanded-scale", "0.91");
+    stage().style.setProperty("--island-scale", "0.91");
+    await set({ expanded: true });
+    const expectedZoomedW = Math.round(560 * 0.91);
+    const expectedZoomedH = Math.round(306 * 0.91);
+    await settled(() => near(island().getBoundingClientRect().width, expectedZoomedW) && near(island().getBoundingClientRect().height, expectedZoomedH));
+    const zoomedExpanded = island().getBoundingClientRect();
+    const zoomedLayer = box(".island__expanded");
+    check(
+      near(zoomedExpanded.right, stageRect.left + workRight) && near(zoomedLayer.left, zoomedExpanded.left) && near(zoomedLayer.right, zoomedExpanded.right),
+      "非 100% 岛缩放（0.89/0.91）下贴右展开外壳与 zoom 内容层仍严格收边对齐",
+    );
+    await set({ expanded: false });
+    stage().style.setProperty("--island-collapsed-scale", "1");
+    stage().style.setProperty("--island-expanded-scale", "1");
+    stage().style.setProperty("--island-scale", "1");
+    await settled(() => near(island().getBoundingClientRect().width, 340) && near(island().getBoundingClientRect().height, 38));
+
+    applyStageAlign({
+      anchorX: 0,
+      anchorY: 0,
+      workLeft: (stageRect.width - 480) / 2,
+      workTop: 0,
+      workWidth: 480,
+      workHeight: 260,
+      clampX: true,
+      clampY: false,
+    });
+    await set({ expanded: true });
+    await settled(() => near(island().getBoundingClientRect().width, 480) && near(island().getBoundingClientRect().height, 260));
+    check(
+      near(box(".island__expanded").width, 480) && near(box(".island__expanded").height, 260),
+      "面板请求宽高超过小屏或高缩放工作区时，外壳与内容层同步收缩进工作区",
+    );
+
+    applyStageAlign(null);
+    await set({ expanded: false });
+    await settled(() => near(island().getBoundingClientRect().width, 340) && near(island().getBoundingClientRect().left, stageRect.left + (stageRect.width - 340) / 2));
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

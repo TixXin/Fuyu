@@ -235,3 +235,39 @@ fn persisted_quota_state_and_window_subs_roundtrip_on_disk() {
     assert_eq!(loaded[0].agent, QuotaAgent::Claude);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn agent_background_runner_starts_on_enable_exits_on_disable_and_restarts() {
+    let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        predicate()
+    };
+
+    let dir = std::env::temp_dir().join(format!("fuyu-agent-runner-life-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    super::stop();
+    assert!(wait_until(&|| !super::is_running()));
+
+    super::init(dir.clone(), dir.clone());
+    assert!(!super::is_running());
+
+    super::start();
+    assert!(wait_until(&|| super::is_running()));
+
+    super::stop();
+    assert!(wait_until(&|| !super::is_running()));
+
+    super::start();
+    assert!(wait_until(&|| super::is_running()));
+
+    super::stop();
+    assert!(wait_until(&|| !super::is_running()));
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -119,7 +119,7 @@ export default function apply(ctx: Context) {
   function PomodoroCollapsed() {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = usePomodoro(ctx);
-    const now = useNow(Boolean(state.timer && state.timer.runningSince !== null), state.at);
+    const now = useNow(Boolean(state.settings.showInBar && state.phase && state.timer && state.timer.runningSince !== null), state.at);
     const running = isTicking(state.timer, now);
     const paused = isPaused(state.timer, now);
     if (!state.settings.showInBar || !state.timer || !state.phase || !(running || paused)) return null;

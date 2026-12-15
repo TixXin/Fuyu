@@ -67,6 +67,7 @@ export const ISSUE_CODES = Object.freeze({
   "undeclared-domain": "Add the host to fuyu.network, or remove the request.",
   "undeclared-slot": "Add the slot to fuyu.slots.",
   "undeclared-window": "Add the window to fuyu.client.",
+  "undeclared-seam": "Add the extension point to fuyu.inject.optional or fuyu.inject.required in package.json so the plugin starts in the main plugin host.",
   engines: "Lower engines.fuyu so the newest Fuyu fits: write what create-fuyu-plugin writes, or the oldest Fuyu with every interface you use. If a newer Fuyu is out, update fuyu-plugin first.",
   "engines-too-low": "Raise the lower bound of engines.fuyu to the version the message names, so no Fuyu without the interface can install the plugin; an injected service or ctx member can instead move to fuyu.inject.optional, with a check that it is there before use.",
   deprecated: "Switch to the interface the message names before Fuyu removes this one; services-and-slots.md says what changes.",

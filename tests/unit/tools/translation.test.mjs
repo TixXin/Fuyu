@@ -17,6 +17,7 @@ test("settings saved before providers existed keep DeepSeek and their shortcut a
     selectionShortcut: "Ctrl+Alt+T",
     pasteClipboardOnOpen: true,
     autoTranslate: false,
+    keepOpenWithContent: false,
     imageModels: [],
     reasoningEfforts: {},
     overrides: {},

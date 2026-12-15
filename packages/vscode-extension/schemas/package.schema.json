@@ -187,6 +187,17 @@
             "minLength": 1
           }
         },
+        "enhances": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^@[^/]+/[^/]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Optional foundation plugins this plugin enhances when installed and compatible"
+        },
         "provides": {
           "type": "array",
           "items": {

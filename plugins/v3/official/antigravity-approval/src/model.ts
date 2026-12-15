@@ -60,15 +60,33 @@ function modeOf(source: Record<string, unknown>, base: ApprovalMode): ApprovalMo
 }
 
 export function normalizeConfig(raw: unknown, base: ApprovalConfig = DEFAULT_CONFIG): ApprovalConfig {
-  const source = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const source = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const flag = (key: "skipReadOnly" | "followCliRules" | "allowCloudAi") => (typeof source[key] === "boolean" ? (source[key] as boolean) : base[key]);
   return {
     mode: modeOf(source, base.mode),
     skipReadOnly: flag("skipReadOnly"),
     followCliRules: flag("followCliRules"),
-    allowPrefixes: normalizePrefixes(source.allowPrefixes) ?? base.allowPrefixes,
+    allowPrefixes: normalizePrefixes(source.allowPrefixes) ?? [...base.allowPrefixes],
     allowCloudAi: flag("allowCloudAi"),
   };
+}
+
+export function errorReason(reason: unknown): string {
+  const raw = reason instanceof Error ? reason.message : String(reason ?? "");
+  return raw.trim() || "unknown error";
+}
+
+export async function commitConfigPatch(
+  call: (method: string, params?: unknown) => Promise<ApprovalState>,
+  before: ApprovalConfig,
+  patch: Partial<ApprovalConfig>,
+): Promise<{ ok: true; state: ApprovalState } | { ok: false; config: ApprovalConfig; error: string }> {
+  try {
+    const state = await call(METHODS.setConfig, patch);
+    return { ok: true, state };
+  } catch (reason) {
+    return { ok: false, config: before, error: errorReason(reason) };
+  }
 }
 
 export function remember(recent: RecentCall[], call: RecentCall): RecentCall[] {

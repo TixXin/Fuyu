@@ -7,7 +7,7 @@ const overlaySlot = defineSlot<object>("island.overlay/v1");
 
 function BannerOverlay() {
   const banner = messagesIsland.use()?.banner;
-  return banner ? <MessageBanner {...banner} /> : null;
+  return banner ? <MessageBanner key={banner.instance} {...banner} /> : null;
 }
 
 overlaySlot.add({ id: "messages.banner", component: BannerOverlay }, OWNER);

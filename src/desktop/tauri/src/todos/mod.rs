@@ -30,9 +30,8 @@ pub(crate) use shortcut::coexist_refresh;
 pub(crate) use worker::settings_changed;
 
 pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), String> {
-    shortcut::init(app);
     service::init(app)?;
-    worker::start();
+    shortcut::init(app);
     Ok(())
 }
 

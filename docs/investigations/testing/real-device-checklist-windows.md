@@ -114,11 +114,11 @@
 
 ## 插件
 
-- [x] [E36](/docs/tasks/E/E36.md) (#289) 正式包闲置内存（宿主 `node.exe` 私有工作集 37.8–38.0 MB < 40 MB 线）与冷启动（中位数 760 ms / 无干扰 688 ms，与 0.75 s 基线持平）（2026-12-07，`0.3.16-beta.10`，win-agy-6）
-- [x] [E36](/docs/tasks/E/E36.md) (#289) 第 2/3/5/6 阶段真岛核对：设置搜索、打包宿主/必需模块/计时器持久化/更新角标、脚手架生成与二分排查、已装 6 个官方 v3 插件深浅色展示（2026-12-07，`0.3.16-beta.10`，win-agy-6）
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 挪走本机 Node 测试断网/联网下载 `runtime/` 与重试、中途退出无残留；系统代理与错误 `HTTPS_PROXY` 检查更新表现（详见 [manual-checks.md](/docs/architecture/plugins/v3-progress/manual-checks.md)）
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 第 4 阶段服务替换与依赖等待（7 个接缝）、第 5 阶段手动安装 `.fuyu` 包与撤销名单
-- [ ] [E36](/docs/tasks/E/E36.md) (#289) 未装官方插件（`@fuyu/pomodoro`、`@fuyu/github-issues`）深浅色与功能验证、旧第 2 版数据迁移一次性提示与配置保留、本地接口令牌复制不进 Win+V 与浮屿剪贴板历史
+- [x] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 正式包闲置内存（宿主 `node.exe` 私有工作集 37.8–38.0 MB < 40 MB 线）与冷启动（中位数 760 ms / 无干扰 688 ms，与 0.75 s 基线持平）（2026-12-07，`0.3.16-beta.10`，win-agy-6）
+- [x] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 第 2/3/5/6 阶段真岛核对：设置搜索、打包宿主/必需模块/计时器持久化/更新角标、脚手架生成与二分排查、已装 6 个官方 v3 插件深浅色展示（2026-12-07，`0.3.16-beta.10`，win-agy-6）
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 挪走本机 Node 测试断网/联网下载 `runtime/` 与重试、中途退出无残留；系统代理与错误 `HTTPS_PROXY` 检查更新表现（详见 [manual-checks.md](/docs/architecture/plugins/v3-progress/manual-checks.md)）
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 第 4 阶段服务替换与依赖等待（7 个接缝）、第 5 阶段手动安装 `.fuyu` 包与撤销名单
+- [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 未装官方插件（`@fuyu/pomodoro`、`@fuyu/github-issues`）深浅色与功能验证、旧第 2 版数据迁移一次性提示与配置保留、本地接口令牌复制不进 Win+V 与浮屿剪贴板历史
 
 ## 怎么用
 

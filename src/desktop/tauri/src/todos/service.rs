@@ -192,10 +192,14 @@ pub(crate) fn start_worker() {
     }
 }
 
-pub(crate) fn wake_worker() {
+pub(crate) fn stop_worker() {
     if let Some(instance) = KERNEL.get() {
-        instance.todos().wake_worker();
+        instance.stop_workers();
     }
+}
+
+pub(crate) fn worker_running() -> bool {
+    KERNEL.get().is_some_and(|instance| instance.todos().worker_running())
 }
 
 pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
