@@ -39,8 +39,8 @@ export function useTrayMenuStatus() {
   const media = useCallback(async (command: TrayMediaCommand) => {
     const provider = getTrayMediaProvider();
     if (!provider) return;
-    const next = await settle(provider.command(command), "media");
-    if (next) setStatus((current) => ({ ...current, media: next }));
+    const done = await settle(provider.command(command).then((next) => ({ next })), "media");
+    if (done) setStatus((current) => ({ ...current, media: done.next }));
   }, []);
 
   const join = useCallback(async () => {
