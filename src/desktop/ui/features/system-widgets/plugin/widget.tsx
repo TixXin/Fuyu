@@ -15,4 +15,4 @@ const COMPONENTS: readonly [BuiltinWidget, ComponentType<IslandWidgetProps>][] =
   [LAUNCHER_WIDGET, LauncherWidget],
 ];
 
-for (const [widget, component] of COMPONENTS) widgetSlot.add({ ...widget, component });
+for (const [widget, component] of COMPONENTS) widgetSlot.add({ ...widget, component }, widget.owner);

@@ -1,4 +1,3 @@
-import { BUILTIN } from "@fuyu/plugin-base/client/slots";
 import { isCollapsedItemHidden } from "../../../lib/settings/collapsedItems";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { useCollapsedPlacements } from "../../../lib/settings/useCollapsedPlacements";
@@ -14,6 +13,7 @@ import {
   peripheralBatteryThresholdState,
   peripheralLowBatteryAlertState,
 } from "./islandState";
+import { OWNER } from "./owner.ts";
 
 type RunnerProps = {
   mode: string;
@@ -29,7 +29,7 @@ const LOW_ALERT: readonly IslandContribution[] = [{ kind: "alert", item: PERIPHE
 
 function ChipWatcher() {
   const { list } = usePeripheralBatteries();
-  useIslandContributions(BUILTIN, "peripheral-battery.chip", list.length > 0 ? CHIP : NONE);
+  useIslandContributions(OWNER, "peripheral-battery.chip", list.length > 0 ? CHIP : NONE);
   return null;
 }
 
@@ -42,7 +42,7 @@ function PeripheralBatteryRunner() {
 function LowBatteryWatcher({ threshold, show }: { threshold: number; show: boolean }) {
   const alert = usePeripheralLowBatteryAlert({ enabled: true, threshold, show });
   peripheralLowBatteryAlertState.useProvide(alert);
-  useIslandContributions(BUILTIN, "peripheral-battery.low-alert", alert ? LOW_ALERT : NONE);
+  useIslandContributions(OWNER, "peripheral-battery.low-alert", alert ? LOW_ALERT : NONE);
   return null;
 }
 
@@ -57,5 +57,5 @@ function PeripheralLowBatteryRunner({ mode, isTucked, quiet, settings }: RunnerP
   );
 }
 
-runnerSlot.add({ id: "peripheral-battery.chip", component: PeripheralBatteryRunner });
-runnerSlot.add({ id: "peripheral-battery.low-alert", component: PeripheralLowBatteryRunner });
+runnerSlot.add({ id: "peripheral-battery.chip", component: PeripheralBatteryRunner }, OWNER);
+runnerSlot.add({ id: "peripheral-battery.low-alert", component: PeripheralLowBatteryRunner }, OWNER);

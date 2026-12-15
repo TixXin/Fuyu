@@ -57,18 +57,34 @@ async function recordFinished() {
 }
 
 export function connectPomodoro() {
-  if (connected) return;
+  if (connected) return () => undefined;
   connected = true;
+  let cancelled = false;
+  let unlisten: (() => void) | null = null;
   void listenPomodoroFinished((round) => {
     if (round.announce) announce(round);
     void recordFinished().catch(logFailure);
   })
-    .then(recordFinished)
-    .then(() => {
-      const { endsAt, minutes } = currentDaily().pomodoro;
-      return endsAt === null ? undefined : reportPomodoro({ endsAt, minutes });
+    .then((stop) => {
+      if (cancelled) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+      return recordFinished().then(() => {
+        if (cancelled) return;
+        const { endsAt, minutes } = currentDaily().pomodoro;
+        return endsAt === null ? undefined : reportPomodoro({ endsAt, minutes });
+      });
     })
     .catch(logFailure);
+  return () => {
+    cancelled = true;
+    connected = false;
+    unlisten?.();
+    unlisten = null;
+    setFinished(null);
+  };
 }
 
 export function pomodoroLeft(now: number): number {

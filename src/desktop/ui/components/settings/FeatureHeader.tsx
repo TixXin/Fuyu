@@ -3,7 +3,7 @@ import { useTranslation } from "../../i18n";
 import { SettingsInfoHint } from "./SettingsInfoHint";
 import "./FeatureHeader.css";
 
-export type HeaderFeature = "todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "agents";
+export type HeaderFeature = "todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "agents" | "generalSync";
 
 export function FeatureHeader({ feature, icon: Icon }: {
   feature: HeaderFeature;
@@ -11,6 +11,7 @@ export function FeatureHeader({ feature, icon: Icon }: {
 }) {
   const settings = useTranslation().settings;
   const name = feature === "agents" ? settings.categories.entries.agents : settings.categories[feature];
+  const hint = feature === "generalSync" ? settings.pluginHost.builtinSummaries.sync : settings.overview.features[feature];
 
   return (
     <section className="settings-group">
@@ -20,7 +21,7 @@ export function FeatureHeader({ feature, icon: Icon }: {
           <div className="feature-header__text">
             <strong className="feature-header__name">
               {name}
-              <SettingsInfoHint content={settings.overview.features[feature]} />
+              <SettingsInfoHint content={hint} />
             </strong>
           </div>
         </div>

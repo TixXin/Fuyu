@@ -40,6 +40,7 @@ import {
   type DesktopMonitorInfo,
   type DesktopWidgetsStatus,
 } from "../types";
+import { OWNER } from "./owner.ts";
 import "./settings.css";
 
 const AUTO_MONITOR_VALUE = "__auto__";
@@ -300,7 +301,7 @@ function readPinSnapshot(): DesktopWidgetsPinSnapshot {
 }
 
 registerDesktopWidgetsBridge({
-  owner: "desktop-widgets",
+  owner: OWNER,
   subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
   snapshot: readPinSnapshot,
   pinWidget(widgetId) {
@@ -315,11 +316,11 @@ desktopFormRows.add({
   category: "desktopForms",
   order: 20,
   component: DesktopFormsWidgetsRow,
-});
+}, OWNER);
 
 settingsSections<{ onOpenDesktopWidgetMarket?: () => void }, "appearance">().add({
   id: "appearance.desktopWidgets",
   category: "appearance",
   order: 20,
   component: DesktopWidgetsSettingsSection,
-});
+}, OWNER);

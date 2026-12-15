@@ -4,4 +4,4 @@ import { PERIPHERAL_BATTERY_WIDGET } from "./widgets.ts";
 
 const widgetSlot = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1");
 
-widgetSlot.add({ ...PERIPHERAL_BATTERY_WIDGET, component: PeripheralBatteryWidget });
+widgetSlot.add({ ...PERIPHERAL_BATTERY_WIDGET, component: PeripheralBatteryWidget }, PERIPHERAL_BATTERY_WIDGET.owner);

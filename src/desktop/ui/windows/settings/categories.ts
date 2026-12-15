@@ -21,7 +21,7 @@ function shellCategories(items: Categories = categorySlot.items()): Categories {
   const present = new Set<string>(items.map((item) => item.id));
   const extras: Category[] = [];
   BUILTIN_CATEGORIES.forEach((builtin, index) => {
-    if (present.has(builtin.id) || !("feature" in builtin)) return;
+    if (present.has(builtin.id) || (!("feature" in builtin) && !("plugin" in builtin))) return;
     extras.push({
       ...builtin,
       id: builtin.id,
@@ -104,6 +104,10 @@ export function settingsGroups(items = registered()): SettingsGroupRow[] {
 
 export function featureOf(category: SettingsCategory): SettingsFeature | undefined {
   return find(category)?.feature as SettingsFeature | undefined;
+}
+
+export function pluginOf(category: SettingsCategory): string | undefined {
+  return find(category)?.plugin;
 }
 
 export function pagesOfFeaturesOff(on: Readonly<Record<SettingsFeature, boolean>>, items = registered()): ReadonlySet<SettingsCategory> {

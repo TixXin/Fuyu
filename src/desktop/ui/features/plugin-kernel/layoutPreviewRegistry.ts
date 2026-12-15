@@ -23,6 +23,7 @@ export type CollapsedLayoutItemsContributor = (context: {
 }) => readonly [string, string][];
 
 export type LayoutAvailabilityStore = {
+  readonly owner?: string;
   probe: () => void;
   subscribe: (listener: () => void) => () => void;
   available: () => boolean | null;
@@ -83,42 +84,46 @@ export function registerWidgetAvailability(widgetId: string, store: LayoutAvaila
   };
 }
 
-function allAvailabilityStores(): LayoutAvailabilityStore[] {
-  return [...new Set([...collapsedAvailability.values(), ...widgetAvailability.values()])];
+function storeEnabled(store: LayoutAvailabilityStore, isEnabled?: (owner: string) => boolean): boolean {
+  return !store.owner || !isEnabled || isEnabled(store.owner);
 }
 
-export function probeLayoutAvailability() {
-  for (const store of allAvailabilityStores()) store.probe();
+function allAvailabilityStores(isEnabled?: (owner: string) => boolean): LayoutAvailabilityStore[] {
+  return [...new Set([...collapsedAvailability.values(), ...widgetAvailability.values()])].filter((store) => storeEnabled(store, isEnabled));
 }
 
-export function subscribeLayoutAvailability(listener: () => void) {
-  const unsubs = allAvailabilityStores().map((store) => store.subscribe(listener));
+export function probeLayoutAvailability(isEnabled?: (owner: string) => boolean) {
+  for (const store of allAvailabilityStores(isEnabled)) store.probe();
+}
+
+export function subscribeLayoutAvailability(listener: () => void, isEnabled?: (owner: string) => boolean) {
+  const unsubs = allAvailabilityStores(isEnabled).map((store) => store.subscribe(listener));
   return () => {
     for (const unsub of unsubs) unsub();
   };
 }
 
-export function layoutAvailabilitySnapshot(): string {
+export function layoutAvailabilitySnapshot(isEnabled?: (owner: string) => boolean): string {
   const hiddenCollapsed = [...collapsedAvailability.entries()]
-    .filter(([, store]) => store.available() === false)
+    .filter(([, store]) => storeEnabled(store, isEnabled) && store.available() === false)
     .map(([id]) => id)
     .sort();
   const hiddenWidgets = [...widgetAvailability.entries()]
-    .filter(([, store]) => store.available() === false)
+    .filter(([, store]) => storeEnabled(store, isEnabled) && store.available() === false)
     .map(([id]) => id)
     .sort();
   return `${hiddenCollapsed.join(",")}|${hiddenWidgets.join(",")}`;
 }
 
-export function isCollapsedItemHiddenByAvailability(itemId: string): boolean {
+export function isCollapsedItemHiddenByAvailability(itemId: string, isEnabled?: (owner: string) => boolean): boolean {
   const store = collapsedAvailability.get(itemId);
-  return store ? store.available() === false : false;
+  return store && storeEnabled(store, isEnabled) ? store.available() === false : false;
 }
 
-export function filterUnavailableWidgetSizes(sizesOf: WidgetSizesOf): WidgetSizesOf {
+export function filterUnavailableWidgetSizes(sizesOf: WidgetSizesOf, isEnabled?: (owner: string) => boolean): WidgetSizesOf {
   return (widgetId) => {
     const store = widgetAvailability.get(widgetId);
-    if (store && store.available() === false) return null;
+    if (store && storeEnabled(store, isEnabled) && store.available() === false) return null;
     return sizesOf(widgetId);
   };
 }
