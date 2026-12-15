@@ -521,3 +521,98 @@ fn filters_headless_cli_runs_captures_turn_start_and_expires_stale_background() 
     assert_eq!(listed[1].turn_started_at, parse_timestamp_ms("2026-12-13T05:59:00Z"));
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn reuses_unchanged_directory_scan_and_updates_on_active_transcript_or_new_hook() {
+    let root = temp_dir("dir-reuse");
+    let app_dir = root.join("app");
+    let ag_dir = root.join(".gemini").join("antigravity");
+    fs::create_dir_all(ag_dir.join("annotations")).unwrap();
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+    let t0 = Instant::now();
+
+    let transcript = ag_dir.join("brain").join("live-1").join("logs").join("transcript_full.jsonl");
+    fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    let user_line = json!({ "type": "USER_INPUT", "content": "<USER_REQUEST>\nkeep head cached\n</USER_REQUEST>" }).to_string();
+    let first_reply = json!({ "type": "PLANNER_RESPONSE", "content": "First reply." }).to_string();
+    fs::write(&transcript, format!("{user_line}\n{first_reply}")).unwrap();
+    let transcript_mtime = SystemTime::now() - Duration::from_secs(5);
+    fs::File::options().write(true).open(&transcript).unwrap().set_modified(transcript_mtime).unwrap();
+
+    let live_body = json!({
+        "conversationId": "live-1",
+        "artifactDirectoryPath": ag_dir.join("brain").join("live-1").to_string_lossy(),
+        "transcriptPath": transcript.to_string_lossy(),
+        "cwd": "/work/fuyu",
+        "lastUserInput": "continue"
+    })
+    .to_string();
+    save(&app_dir, "running-live.json", &live_body, 1_000);
+    save(&app_dir, "stop-done.json", &INPUT.replace("c1", "done-1"), 2_000);
+
+    let mut cache = SessionCache::new();
+    let first = scan_sessions_at(&mut cache, &app_dir, Some(&root), true, now, 60 * 60 * 1000, t0);
+    assert_eq!(first.len(), 2);
+    assert_eq!(cache.dir_reads, 1);
+    let heads_after_first = head_reads_for(&transcript);
+    assert_eq!(heads_after_first, 1);
+
+    let second = scan_sessions_at(&mut cache, &app_dir, Some(&root), true, now + 500, 60 * 60 * 1000, t0 + Duration::from_millis(500));
+    assert_eq!(second.len(), 2);
+    assert_eq!(cache.dir_reads, 1, "unchanged directory must not call read_dir again");
+    assert_eq!(head_reads_for(&transcript), heads_after_first);
+
+    let second_reply = json!({ "type": "PLANNER_RESPONSE", "content": "Appended second reply with more bytes.\n\n✓" }).to_string();
+    fs::write(&transcript, format!("{user_line}\n{first_reply}\n{second_reply}")).unwrap();
+    fs::File::options().write(true).open(&transcript).unwrap().set_modified(transcript_mtime).unwrap();
+
+    let updated = scan_sessions_at(&mut cache, &app_dir, Some(&root), true, now + 1_000, 60 * 60 * 1000, t0 + Duration::from_secs(1));
+    let live = updated.iter().find(|s| s.session_id == "live-1").unwrap();
+    assert_eq!(live.title.as_deref(), Some("keep head cached"));
+    assert_eq!(live.last_message.as_deref(), Some("Appended second reply with more bytes."));
+    assert_eq!(head_reads_for(&transcript), heads_after_first, "appending to transcript must not re-read transcript head");
+
+    save(&app_dir, "stop-added.json", &INPUT.replace("c1", "added-1"), 500);
+    let with_new = scan_sessions_at(&mut cache, &app_dir, Some(&root), true, now + 1_500, 60 * 60 * 1000, t0 + Duration::from_millis(1_500));
+    assert_eq!(with_new.len(), 3);
+    assert!(with_new.iter().any(|s| s.session_id == "added-1"));
+
+    let stale = scan_sessions_at(
+        &mut cache,
+        &app_dir,
+        Some(&root),
+        true,
+        now + AGENT_RUNNING_STALE_AFTER_MS + 5_000,
+        60 * 60 * 1000,
+        t0 + Duration::from_secs(2),
+    );
+    let stale_live = stale.iter().find(|s| s.session_id == "live-1").unwrap();
+    assert_eq!(stale_live.phase, "stale");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn widens_window_rescans_and_caps_cached_directories() {
+    let root = temp_dir("dir-cap");
+    let app_dir = root.join("app");
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+    let t0 = Instant::now();
+    save(&app_dir, "stop-recent.json", &INPUT.replace("c1", "recent"), 10_000);
+    save(&app_dir, "stop-older.json", &INPUT.replace("c1", "older"), 3 * 60 * 60 * 1000);
+
+    let mut cache = SessionCache::new();
+    let narrow = scan_sessions_at(&mut cache, &app_dir, None, true, now, 60 * 60 * 1000, t0);
+    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow[0].session_id, "recent");
+
+    let wide = scan_sessions_at(&mut cache, &app_dir, None, true, now + 500, 24 * 60 * 60 * 1000, t0 + Duration::from_millis(500));
+    assert_eq!(wide.len(), 2);
+
+    for index in 0..(MAX_CACHED_DIRS + 3) {
+        let extra = root.join(format!("app-{index}"));
+        save(&extra, "stop-1.json", &INPUT.replace("c1", &format!("s-{index}")), 1_000);
+        let _ = scan_sessions_at(&mut cache, &extra, None, true, now + index as i64 * 100, 60_000, t0 + Duration::from_secs(1));
+    }
+    assert!(cache.dir_cache_len() <= MAX_CACHED_DIRS);
+    fs::remove_dir_all(&root).unwrap();
+}
