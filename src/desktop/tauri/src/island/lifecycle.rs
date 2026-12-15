@@ -154,6 +154,7 @@ pub(crate) fn open(app: &AppHandle) -> Result<WebviewWindow, String> {
     crate::tray::refresh_now(app);
     crate::companion_windows::refresh();
     crate::kernel::outlet::refresh();
+    crate::system::fullscreen::sync();
     Ok(window)
 }
 
@@ -224,6 +225,7 @@ fn close_window(app: &AppHandle, window: WebviewWindow) -> Result<(), String> {
         thread::sleep(GONE_POLL);
     }
     rest();
+    crate::system::fullscreen::sync();
     Ok(())
 }
 

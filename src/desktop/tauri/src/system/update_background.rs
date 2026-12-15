@@ -150,7 +150,7 @@ fn run_loop(app: AppHandle) {
                 agents_busy: tauri::async_runtime::block_on(agents_are_busy(&app)),
                 session_locked: crate::phone_push::is_session_locked(),
                 idle_seconds: crate::phone_push::get_user_idle_seconds(),
-                fullscreen_active: fullscreen::get_foreground_fullscreen().active(),
+                fullscreen_active: fullscreen::active_now(&app),
             };
             if let Some((version, target_channel)) = should_auto_install(&prefs, &snapshot, channel, check) {
                 match update_backup::create_from_settings_file(&app, &version) {
