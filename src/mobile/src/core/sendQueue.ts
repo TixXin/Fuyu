@@ -4,7 +4,7 @@ import { DEMO_DESKTOP_ID, type RpcEndpoint } from "./demo/index.ts";
 import { dropDesktopAttachmentSupport } from "./desktopAttachmentCaps.ts";
 import { LockStateTracker } from "./lockQueue.ts";
 import { Outbox, type OutboxEntry, type OutboxParams, type SendAnswer } from "./outbox.ts";
-import { cleanupOutboxAttachments, sourceFromOutboxAttachment } from "./outboxAttachmentFiles.ts";
+import { cleanupOutboxAttachments, pruneOrphanOutboxAttachments, sourceFromOutboxAttachment } from "./outboxAttachmentFiles.ts";
 import { readOutbox, writeOutbox } from "./outboxStore.ts";
 import { uploadSessionAttachment } from "./sessionAttachments.ts";
 import { isScreenLockedCaps, isUnlockSensitiveCaps, type ReplyCapabilities } from "../ui/session/replyState.ts";
@@ -158,7 +158,12 @@ let started = false;
 export function startSendQueue(): void {
   if (started) return;
   started = true;
-  void readOutbox().then((saved) => sendQueue.restore(saved));
+  void readOutbox()
+    .then((saved) => {
+      sendQueue.restore(saved);
+      pruneOrphanOutboxAttachments(sendQueue.entries());
+    })
+    .catch(() => undefined);
   syncLockListeners();
   connection.subscribe(() => {
     syncLockListeners();

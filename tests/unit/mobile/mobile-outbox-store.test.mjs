@@ -6,6 +6,10 @@ import {
   OUTBOX_AAD,
   OUTBOX_KEY_NAME,
 } from "../../../src/mobile/src/core/outboxPersistence.ts";
+import {
+  pruneOrphanStageFiles,
+  selectOrphanOutboxFileUris,
+} from "../../../src/mobile/src/core/outboxAttachmentPrune.ts";
 import { openCachePayload } from "../../../src/mobile/src/core/localCacheCrypto.ts";
 
 function makeMemoryBackend(options = {}) {
@@ -202,4 +206,55 @@ test("Outbox.submit awaits encrypted persistence so lock-queued prompts are dura
     restored.entries().map((item) => [item.params.text, item.state, item.params.allowForegroundFallback]),
     [["TOP_SECRET_LOCKED_PROMPT", "held", true]],
   );
+});
+
+test("Q-31: selectOrphanOutboxFileUris keeps queued and in-session staged files and refuses paths outside stage root", () => {
+  const stageRoot = "file:///var/mobile/Caches/fuyu-outbox-v1/files";
+  const entries = [
+    {
+      ...SAMPLE_ENTRIES[0],
+      attachments: [
+        {
+          id: "att-keep",
+          uri: `${stageRoot}/att-kept.jpg`,
+          name: "kept.jpg",
+          bytes: 1200,
+          mime: "image/jpeg",
+          kind: "image",
+        },
+      ],
+    },
+  ];
+  const existing = [
+    `${stageRoot}/att-kept.jpg`,
+    `${stageRoot}/att-orphan-1.png`,
+    `${stageRoot}/att-staging-now.pdf`,
+    `${stageRoot}-sibling/att-other.png`,
+    `${stageRoot}/../fuyu-outbox.enc`,
+    "file:///var/mobile/Documents/important.txt",
+    `${stageRoot}/att-orphan-2.txt`,
+  ];
+  const protectedUris = new Set([`${stageRoot}/att-staging-now.pdf`]);
+  const orphans = selectOrphanOutboxFileUris(stageRoot, existing, entries, protectedUris);
+  assert.deepEqual(orphans, [`${stageRoot}/att-orphan-1.png`, `${stageRoot}/att-orphan-2.txt`]);
+});
+
+test("Q-31: pruneOrphanStageFiles removes leftover copies even when outbox is empty and survives individual delete errors", () => {
+  const stageRoot = "file:///cache/fuyu-outbox-v1/files/";
+  const deleted = [];
+  const count = pruneOrphanStageFiles({
+    stageDirUri: stageRoot,
+    listFiles: () => [
+      `${stageRoot}att-locked.png`,
+      `${stageRoot}att-stale.jpg`,
+      "file:///cache/fuyu-outbox-v1/fuyu-outbox.enc",
+    ],
+    deleteFile: (uri) => {
+      if (uri.endsWith("att-locked.png")) throw new Error("EPERM");
+      deleted.push(uri);
+    },
+    entries: [],
+  });
+  assert.equal(count, 1);
+  assert.deepEqual(deleted, [`${stageRoot}att-stale.jpg`]);
 });

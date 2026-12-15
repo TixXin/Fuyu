@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import type { Source } from "./fileTransfer.ts";
 import { transferError } from "./fileTransfer.ts";
 import type { OutboxEntry } from "./outbox.ts";
+import { pruneOrphanStageFiles } from "./outboxAttachmentPrune.ts";
 import { OUTBOX_DIR_NAME } from "./outboxPersistence.ts";
 import { fileSource } from "./phoneFiles.ts";
 import type { DraftAttachment, OutboxAttachment } from "./sessionAttachments.ts";
@@ -10,6 +11,7 @@ import type { DraftAttachment, OutboxAttachment } from "./sessionAttachments.ts"
 const FILES_DIR = "files";
 const COPY_CHUNK = 512 * 1024;
 const SAFE_EXT = /^\.[a-z0-9]{1,10}$/i;
+const stagedThisSession = new Set<string>();
 
 function stageDir(): Directory {
   return new Directory(new Directory(Paths.cache, OUTBOX_DIR_NAME), FILES_DIR);
@@ -34,6 +36,7 @@ async function copyIntoStage(sourceUri: string, targetName: string): Promise<{ u
   const src = new File(sourceUri);
   if (!src.exists) throw transferError("LOCAL_FILE_MISSING", "attachment source file is missing");
   const dst = new File(dir, targetName);
+  stagedThisSession.add(dst.uri);
   if (dst.exists) dst.delete();
   dst.create();
   const from = src.open(FileMode.ReadOnly);
@@ -108,6 +111,7 @@ function cleanupStageUris(uris: readonly string[]): void {
   if (Platform.OS === "web") return;
   const rootUri = stageDir().uri;
   for (const uri of uris) {
+    stagedThisSession.delete(uri);
     if (!uri || !uri.startsWith(rootUri)) continue;
     try {
       const file = new File(uri);
@@ -124,6 +128,22 @@ export function cleanupOutboxAttachments(entries: readonly OutboxEntry[]): void 
     for (const att of entry.attachments ?? []) uris.push(att.uri);
   }
   cleanupStageUris(uris);
+}
+
+export function pruneOrphanOutboxAttachments(entries: readonly OutboxEntry[]): number {
+  if (Platform.OS === "web") return 0;
+  const dir = stageDir();
+  if (!dir.exists) return 0;
+  return pruneOrphanStageFiles({
+    stageDirUri: dir.uri,
+    listFiles: () => dir.list().filter((item): item is File => item instanceof File).map((item) => item.uri),
+    deleteFile: (uri) => {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    },
+    entries,
+    protectedUris: stagedThisSession,
+  });
 }
 
 export function sourceFromOutboxAttachment(att: OutboxAttachment, demo = false): Source {
