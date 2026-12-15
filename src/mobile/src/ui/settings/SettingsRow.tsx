@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { font, radius, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
+import { hapticTap } from "../haptics.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 
 export function SettingsGroup({ title, children }: { title?: string; children: ReactNode }) {
@@ -95,7 +96,10 @@ export function SettingsRow({
       accessibilityLabel={a11y}
       accessibilityState={{ disabled, busy }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        hapticTap();
+        onPress();
+      }}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.fill } : null, disabled ? styles.dim : null]}
     >
       {lead ?? (icon ? <SettingsIconBadge icon={icon} tone={danger ? "danger" : iconTone} /> : null)}

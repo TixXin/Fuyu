@@ -2,14 +2,24 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../fontScale.ts";
+import { hapticTap } from "../haptics.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useLayoutMetrics } from "../layout.ts";
+import { PulseDot } from "../PulseDot.tsx";
 
 function TopIcon({ name, label, palette, onPress }: { name: IconName; label: string; palette: Palette; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.topIcon}>
-      <Icon name={name} size={24} color={palette.text} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        hapticTap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.topIcon, pressed && styles.pressed]}
+    >
+      <Icon name={name} size={23} color={palette.text} />
     </Pressable>
   );
 }
@@ -37,7 +47,7 @@ export function StatusRow({ palette, label, tone, meta, onPress, hint }: { palet
   const color = tone === "ok" ? palette.success : tone === "warn" ? palette.wait : palette.textMuted;
   const pill = (
     <View style={[styles.status, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <View style={[styles.dot, { backgroundColor: tone === "muted" ? palette.subtle : color }]} />
+      <PulseDot color={tone === "muted" ? palette.subtle : color} size={6} active={tone === "ok"} />
       <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.statusText, { color }]}>
         {label}
       </Text>

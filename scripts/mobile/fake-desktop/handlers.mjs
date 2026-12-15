@@ -1,6 +1,7 @@
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { toolOutput } from "./live.mjs";
+import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 
 const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
@@ -9,7 +10,7 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100 };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" } };
   resetScenario(state, scenario);
   return state;
 }
@@ -107,9 +108,12 @@ export function createHandlers(state, events) {
     "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),
     "transcript.subscribe": () => ({ watching: true }),
     "transcript.unsubscribe": () => ({ watching: false }),
-    "control.capabilities": () => ({ canSendPrompt: !denied(), needsUnlock: false, canInterrupt: true, channel: "claude-cli", canSwitchEffort: true, effortOptions: ["low", "medium", "high"], permissionModes: ["default", "acceptEdits", "plan"] }),
-    "control.sendPrompt": ({ sessionId, text, clientId }) => {
+    "control.capabilities": () => replyCaps(state.reply, denied()),
+    "control.sendPrompt": (params) => {
+      const { sessionId, text, clientId } = params;
       if (denied()) return { accepted: false, errorCode: "DENIED", message: "not allowed" };
+      const refused = replyRefusal(state.reply, params);
+      if (refused) return refused;
       const key = clientId ?? `${sessionId}:${text}:${Date.now()}`;
       if (!sent.has(key)) {
         sent.set(key, { accepted: true });

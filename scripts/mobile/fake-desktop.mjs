@@ -12,6 +12,7 @@ import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
 import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
+import { REPLY_MODES } from "./fake-desktop/reply.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
 启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
@@ -28,6 +29,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
+  reply <cli|desktop|desktop-off|fail [错误码]>  会话回复走终端，还是装成 Claude 桌面版（拉前台、没开远控、报错）
   history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
   slow <毫秒>                每个请求都拖这么久，0 关掉
   fail <方法> [错误码] | off   指定方法报错
@@ -206,6 +208,12 @@ const commands = {
   append: (sessionId, ...words) => {
     events.appended(sessionId, appendMessage(state, sessionId, words.join(" ")));
     return "ok";
+  },
+  reply: (mode = "cli", code = "INPUT_NOT_EMPTY") => {
+    if (!REPLY_MODES.includes(mode)) return `没有这种回复方式：${mode}（${REPLY_MODES.join(" | ")}）`;
+    state.reply = { mode, code };
+    refresh();
+    return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
   },
   history: (mode = "on") => {
     state.history = mode !== "off";

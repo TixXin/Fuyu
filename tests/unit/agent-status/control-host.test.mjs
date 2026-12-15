@@ -8,6 +8,9 @@ import {
   provideControlService,
 } from "../../../src/desktop/ui/features/agent-status/host/controlHost.mjs";
 
+const BRIDGE = { plugin: "@fuyu/mobile-bridge" };
+const SOURCE = Symbol.for("fuyu.plugin-source");
+
 function fakeCtx(probes = new Map(), sendHandler = null) {
   const rustCalls = [];
   const emitted = [];
@@ -16,6 +19,7 @@ function fakeCtx(probes = new Map(), sendHandler = null) {
   let providedImpl = null;
 
   const ctx = {
+    loader: { entries: () => [{ options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market" } } }] },
     rust: {
       call: async (method, params) => {
         rustCalls.push({ method, params });
@@ -150,7 +154,7 @@ test("provideControlService routes L1 > L2 > L3, respects adapter priority, supp
   provideControlService(harness.ctx, registry);
   const impl = harness.getImpl();
 
-  const l1Caps = await impl.capabilities({ provider: "claudeCode", sessionId: "tmux-1" });
+  const l1Caps = await impl.capabilities({ provider: "claudeCode", sessionId: "tmux-1" }, BRIDGE);
   assert.deepEqual(l1Caps, {
     provider: "claudeCode",
     sessionId: "tmux-1",
@@ -163,12 +167,12 @@ test("provideControlService routes L1 > L2 > L3, respects adapter priority, supp
     channel: "tmux",
   });
 
-  const l3Caps = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" });
+  const l3Caps = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" }, BRIDGE);
   assert.equal(l3Caps.controlTier, "L3");
   assert.equal(l3Caps.canSendPrompt, false);
   assert.equal(l3Caps.needsUnlock, true);
 
-  const l3Send = await impl.sendPrompt({ provider: "antigravity", sessionId: "gui-1", text: "hello" });
+  const l3Send = await impl.sendPrompt({ provider: "antigravity", sessionId: "gui-1", text: "hello" }, BRIDGE);
   assert.equal(l3Send.accepted, false);
   assert.equal(l3Send.errorCode, "NO_CONTROL_CHANNEL");
 
@@ -198,7 +202,7 @@ test("provideControlService routes L1 > L2 > L3, respects adapter priority, supp
   assert.equal(harness.emitted.length, 2);
   assert.deepEqual(impl.listAdapters().adapters.map((a) => a.id), ["antigravity-ax", "low-priority"]);
 
-  const l2Caps = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" });
+  const l2Caps = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" }, BRIDGE);
   assert.deepEqual(l2Caps, {
     provider: "antigravity",
     sessionId: "gui-1",
@@ -217,16 +221,16 @@ test("provideControlService routes L1 > L2 > L3, respects adapter priority, supp
     sessionId: "gui-1",
     text: "continue implementation",
     effort: "high",
-  });
+  }, BRIDGE);
   assert.deepEqual(l2Send, { accepted: true, tierUsed: "L2", mode: "ax-background" });
   assert.deepEqual(adapterEvents, ["effort:high", "send:high:continue implementation"]);
 
-  const l1Send = await impl.sendPrompt({ provider: "claudeCode", sessionId: "tmux-1", text: "status" });
+  const l1Send = await impl.sendPrompt({ provider: "claudeCode", sessionId: "tmux-1", text: "status" }, BRIDGE);
   assert.deepEqual(l1Send, { accepted: true, tierUsed: "L1", mode: "tmux" });
 
   offHigh();
   offLow();
-  const afterDispose = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" });
+  const afterDispose = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" }, BRIDGE);
   assert.equal(afterDispose.controlTier, "L3");
   assert.equal(afterDispose.canSendPrompt, false);
   assert.ok(harness.providedSeams.has("agents.controls"));
@@ -271,7 +275,7 @@ test("L1 delivery failure falls back to L2 only when allowForegroundFallback is 
   provideControlService(harness.ctx, registry);
   const impl = harness.getImpl();
 
-  const strict = await impl.sendPrompt({ provider: "claudeCode", sessionId: "wez-1", text: "ping" });
+  const strict = await impl.sendPrompt({ provider: "claudeCode", sessionId: "wez-1", text: "ping" }, BRIDGE);
   assert.equal(strict.accepted, false);
   assert.equal(strict.errorCode, "DELIVERY_FAILED");
 
@@ -280,7 +284,7 @@ test("L1 delivery failure falls back to L2 only when allowForegroundFallback is 
     sessionId: "wez-1",
     text: "ping",
     allowForegroundFallback: true,
-  });
+  }, BRIDGE);
   assert.deepEqual(withFallback, { accepted: true, tierUsed: "L2", mode: "l2-fallback" });
 });
 
@@ -296,17 +300,17 @@ test("permission modes and stopping a turn reach Rust only in the safe forms", a
   provideControlService(harness.ctx, createControlAdapterRegistry());
   const impl = harness.getImpl();
 
-  const cli = await impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" });
+  const cli = await impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" }, BRIDGE);
   assert.deepEqual(cli.permissionModes, ["default", "acceptEdits", "plan"]);
   assert.equal(cli.canInterrupt, undefined);
-  const busy = await impl.capabilities({ provider: "claudeCode", sessionId: "tmux-busy" });
+  const busy = await impl.capabilities({ provider: "claudeCode", sessionId: "tmux-busy" }, BRIDGE);
   assert.equal(busy.canInterrupt, true);
   assert.equal(busy.permissionModes, undefined);
 
-  await impl.sendPrompt({ provider: "claudeCode", sessionId: "cli-1", text: "look", permissionMode: "plan" });
+  await impl.sendPrompt({ provider: "claudeCode", sessionId: "cli-1", text: "look", permissionMode: "plan" }, BRIDGE);
   assert.equal(harness.rustCalls.find((call) => call.method === "agents.control.sendL1").params.permissionMode, "plan");
 
-  assert.deepEqual(await impl.interrupt({ provider: "claudeCode", sessionId: "tmux-busy" }), { stopped: true, mode: "tmux" });
-  assert.deepEqual(await impl.interrupt({ provider: "claudeCode", sessionId: "cli-1" }), { stopped: false, errorCode: "NOT_RUNNING", message: "idle" });
-  await assert.rejects(() => impl.interrupt({ provider: "claudeCode", sessionId: "../x" }), { code: "bad-params" });
+  assert.deepEqual(await impl.interrupt({ provider: "claudeCode", sessionId: "tmux-busy" }, BRIDGE), { stopped: true, mode: "tmux" });
+  assert.deepEqual(await impl.interrupt({ provider: "claudeCode", sessionId: "cli-1" }, BRIDGE), { stopped: false, errorCode: "NOT_RUNNING", message: "idle" });
+  await assert.rejects(() => impl.interrupt({ provider: "claudeCode", sessionId: "../x" }, BRIDGE), { code: "bad-params" });
 });

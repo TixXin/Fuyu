@@ -335,7 +335,8 @@ fuyu-signature.json   签名，可选，见下文
 | 文件 | 只能读自己的包和数据目录（`ctx.dataDir`），只能写数据目录 |
 | 运行程序、worker、原生扩展、WASI | 被拦下，插件页的访问记录里写明「被拦下了」 |
 | 联网 | 只能访问 `fuyu.network` 声明的域名，其余拒绝（经网关，不能直连、不能监听端口），照样记进访问记录 |
-| 调浮屿和别的插件的服务、界面调宿主部分、命令和快捷键 | 照常，经主插件进程转过去 |
+| 调浮屿和别的插件的服务、界面调宿主部分、命令和快捷键 | 除下一行的敏感服务外照常，经主插件进程转过去 |
+| 敏感服务：AI 会话内容和控制（`agents.transcript/v1`、`agents.control/v1`）、审批、账号和密钥、截屏、模拟输入、桌面操控、窗口管理、读选中文字、系统通知、文件拖出、生物识别、调 MCP、鼠标监听、手机授权、岛上的状态行 | 调用和订阅事件都报错误码 `forbidden`；`ctx.services.get` 本身不报错，插件照样起得来。完整名单是 `packages/plugin-base/src/host/tiers.mjs` 的 `RESTRICTED_BLOCKED_SERVICES` |
 | `provides`、`replaces` | 不生效：受限的插件还不能给别人提供服务、替换内置功能 |
 | `ctx.secrets`、`ctx.windows`、`ctx.island`、`ctx.settings`、`ctx.activities`、`ctx.mcp` | 不给，调用时报错误码 `restricted` |
 

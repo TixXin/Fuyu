@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { font, radius, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
+import { hapticTap } from "../haptics.ts";
 import { SHEET_MAX_WIDTH } from "../layout.ts";
 import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
@@ -23,12 +24,45 @@ export function PickerSheet({ visible, title, onClose, returnFocusRef, children 
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const titleRef = useModalFocus(visible, returnFocusRef);
+  const slide = useRef(new Animated.Value(reduced ? 0 : 1)).current;
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    if (reduced) {
+      slide.setValue(0);
+      return undefined;
+    }
+    slide.setValue(1);
+    Animated.timing(slide, {
+      toValue: 0,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    return undefined;
+  }, [visible, reduced, slide]);
+
+  const translateY = slide.interpolate({ inputRange: [0, 1], outputRange: [0, 48] });
+  const close = () => {
+    hapticTap();
+    onClose();
+  };
 
   return (
-    <Modal visible={visible} transparent animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={reduced ? "none" : "fade"} onRequestClose={close}>
       <View accessibilityViewIsModal style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("settingsDone")} onPress={onClose} style={styles.scrim} />
-        <View style={[styles.sheet, { backgroundColor: palette.background, borderColor: palette.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("settingsDone")} onPress={close} style={styles.scrim} />
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: palette.background,
+              borderColor: palette.border,
+              paddingBottom: Math.max(insets.bottom, 16),
+              transform: [{ translateY }],
+            },
+          ]}
+        >
           <View style={[styles.handle, { backgroundColor: palette.border }]} />
           <View style={styles.head}>
             <Text ref={titleRef} accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={FONT_SCALE_TITLE} style={[styles.title, { color: palette.text }]}>
@@ -37,7 +71,7 @@ export function PickerSheet({ visible, title, onClose, returnFocusRef, children 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("settingsDone")}
-              onPress={onClose}
+              onPress={close}
               style={[styles.done, { backgroundColor: palette.surface, borderColor: palette.border }]}
             >
               <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.doneText, { color: palette.text }]}>
@@ -48,7 +82,7 @@ export function PickerSheet({ visible, title, onClose, returnFocusRef, children 
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
             {children}
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

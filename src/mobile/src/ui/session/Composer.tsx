@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_COMPACT_BODY } from "../fontScale.ts";
+import { hapticError, hapticSuccess, hapticWarn } from "../haptics.ts";
 import { announcePolite } from "../useStatusAnnouncements.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
@@ -34,6 +35,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
+  const [focused, setFocused] = useState(false);
   const selectionRef = useRef<TextSelection | null>(null);
 
   const insertVoiceText = useCallback((transcript: string) => {
@@ -80,12 +82,15 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
     const failure = next === "stop" ? await onStop?.() : next === "send" || next === "queue" ? await onSend(value.trim()) : null;
     setBusy(false);
     if (failure) {
+      hapticError();
       setProblem(failure);
       announcePolite(t("a11ySendFailed", { reason: failure }));
     } else if (next === "stop") {
+      hapticWarn();
       setStopSent(true);
       AccessibilityInfo.announceForAccessibility(t("composerStopSent"));
     } else {
+      hapticSuccess();
       setValue("");
       selectionRef.current = null;
     }
@@ -115,6 +120,8 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
         <TextInput
           value={value}
           onChangeText={setValue}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onSelectionChange={(event) => {
             selectionRef.current = event.nativeEvent.selection;
           }}
@@ -123,7 +130,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
           placeholder={placeholder}
           placeholderTextColor={palette.subtle}
           maxFontSizeMultiplier={FONT_SCALE_COMPACT_BODY}
-          style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }]}
+          style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: focused && !disabledText ? palette.ink : palette.border }]}
         />
         {showSecondaryMic ? (
           <VoiceTriggerButton

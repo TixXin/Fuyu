@@ -14,6 +14,7 @@ import { providerName } from "../src/ui/agents.ts";
 import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
 import { SESSION_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
+import { ToastBanner } from "../src/ui/ToastBanner.tsx";
 import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
 import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
@@ -51,8 +52,9 @@ import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
 import { useTranscript, type Transcript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
+import { replyNotice } from "../src/ui/session/desktopReply.ts";
 
-type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
+type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean; needsDesktopControl?: boolean };
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
 const NOOP = () => undefined;
@@ -129,6 +131,13 @@ export default function SessionScreen() {
   );
   const approvalKeys = useMemo(() => pinned.map((item) => item.key), [pinned]);
   const [bodyHeight, setBodyHeight] = useState(0);
+  const [copiedToast, setCopiedToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copiedToast) return undefined;
+    const timer = setTimeout(() => setCopiedToast(null), 1800);
+    return () => clearTimeout(timer);
+  }, [copiedToast]);
+  const showCopied = useCallback(() => setCopiedToast(t("sessionCopiedMessage")), [t]);
   const hasVisibleStream = Boolean(streamDraft && (streamDraft.text.trim().length > 0 || streamDraft.thinking.trim().length > 0));
   const streamKey =
     hasVisibleStream && streamDraft
@@ -214,7 +223,7 @@ export default function SessionScreen() {
   const queued = useSessionQueue(desktopId ?? "", provider, sessionId);
   const send = async (text: string): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
-    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted));
+    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted, caps));
     if (pinned.length > 0) Keyboard.dismiss();
     scroll.jumpToLatest();
     return null;
@@ -234,7 +243,8 @@ export default function SessionScreen() {
   };
 
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
-  const disabledText = caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
+  const notice = replyNotice(caps);
+  const disabledText = notice === "sessionNeedsDesktopControl" && !live.working ? t(notice) : caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
@@ -244,7 +254,7 @@ export default function SessionScreen() {
     computerName: computer?.paired.desktop.name || t("settingsComputer"),
     showComputer: snap.computers.length > 1 && Boolean(computer),
   });
-  const composerHint = !online ? t("outboxOfflineHint") : stopOutdated ? t("composerStopOldDesktop") : null;
+  const composerHint = !online ? t("outboxOfflineHint") : stopOutdated ? t("composerStopOldDesktop") : notice === "sessionBringsToFront" ? t(notice) : null;
 
   if (!provider || !sessionId) return <Redirect href="/" />;
   return (
@@ -293,6 +303,7 @@ export default function SessionScreen() {
                     <MessageView
                       message={item.message}
                       fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
+                      onCopied={showCopied}
                     />
                   )
                 }
@@ -328,6 +339,7 @@ export default function SessionScreen() {
               />
             </ToolOutputProvider>
             {scroll.showJump ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
+            <ToastBanner message={copiedToast} bottom={18} />
             <ConnectionBanner state={link} desktopId={desktopId} />
           </View>
         )}

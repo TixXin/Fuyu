@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { font, radius, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { hapticSelect } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 
 export type Choice<K extends string> = { key: K; title: string; hint?: string; disabled?: boolean; more?: boolean; lead?: ReactNode };
@@ -20,7 +21,10 @@ export function ChoiceCard<K extends string>({ choices, value, onChoose }: { cho
               accessibilityLabel={choice.hint ? `${choice.title}, ${choice.hint}` : choice.title}
               accessibilityState={{ checked: chosen, disabled: choice.disabled }}
               disabled={choice.disabled}
-              onPress={() => onChoose(choice.key)}
+              onPress={() => {
+                if (!chosen) hapticSelect();
+                onChoose(choice.key);
+              }}
               style={[styles.row, choice.disabled ? styles.dim : null]}
             >
               <View style={[styles.dot, { borderColor: chosen ? palette.ink : palette.subtle }]}>{chosen ? <View style={[styles.fill, { backgroundColor: palette.ink }]} /> : null}</View>

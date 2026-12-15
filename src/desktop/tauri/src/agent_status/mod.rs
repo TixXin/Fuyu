@@ -2,6 +2,7 @@
 pub(crate) mod approval_hotkeys;
 mod background;
 pub(crate) mod config_dirs;
+mod claude_desktop_send;
 mod control;
 pub(crate) mod git_state;
 mod host;

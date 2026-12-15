@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.21.0
+
+- 手机能回复 Claude 桌面版里的会话（只在 Mac 上）：需要先在设置里打开「允许远程控制桌面」。发消息时浮屿会把 Claude 窗口拉到前台、切到那条会话，核对输入框是空的、确实是这条会话后才粘贴并回车，再从会话记录确认 Claude 开始处理；任何一步对不上就不发，并告诉手机原因。剪贴板原来的内容会还原。开关开着时，老版手机 App 也能回复这类会话（手机桥替它表示同意拉前台）。没打开这个开关时，`control.capabilities` 对这类会话回 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机会写明去哪里打开。
+
+- The phone can reply to sessions running in the Claude desktop app (Mac only) once **Allow remote control of the desktop** is on. Fuyu brings Claude to the front, opens that session, checks the prompt box is empty and belongs to it, pastes and presses Return, then confirms in the session log that Claude started; if any step does not match, nothing is sent and the phone is told why. The clipboard is restored afterwards. With the switch on, older phone apps can reply to these sessions too (the bridge gives the consent on their behalf). With the switch off, `control.capabilities` answers `canSendPrompt: false` with `needsDesktopControl: true` for these sessions so the phone can say where to turn it on.
+
 ## 0.20.1
 
 - 连接、设备列表与提醒细节加固：配对二维码每次使用独立的一次性中继连接通道，配完、作废或 5 分钟到期后自动收起；吊销或取消配对某台手机后，电脑会平滑切换到新的中继通道，同时在过渡期（最长 30 天）继续招呼还没来得及同步的其余已配对手机，无论当时在线还是离线都不会失联，超过过渡期后回到同一 Wi‑Fi 也会自动同步。已配对设备列表现在显示每台手机的固定短编号，手机改名后电脑上仍保留配对时的原名记录；调用插件权限与审计服务 `mobile-grants/v1` 时同步传入不可变 `deviceId`，面板操作限速和包大小按当前这条请求的实际连接通道判定。发往锁屏提醒的命令与回复摘要会自动把常见密钥、令牌、`Authorization` 头和网址里的凭据打码成 `[REDACTED]`，打开手机 App 后查看审批或会话全文不受影响。新的中继通道先存好才会启用，存不进去就继续用原来的，重启后手机不会失联。电脑时间和中继差了 5 分钟以上时，设置里会直接写明「电脑时间不准」。同一网络里有人发来写坏的请求地址时，手机远控会直接拒绝，不再因此停用。老版手机 App、老版浮屿和已有的自建中继照常能用。

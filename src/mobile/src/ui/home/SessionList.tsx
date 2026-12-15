@@ -9,11 +9,15 @@ import { useFleetRpc } from "../../core/useFleetRpc.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useApprovals } from "../approvals/useApprovals.ts";
+import { hapticTap } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
+import { SkeletonCards } from "../SkeletonCards.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { buildComputerGroups } from "./computerGroups.ts";
 import { ComputerSections } from "./ComputerSections.tsx";
 import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resolveSingleHomeState, shouldShowSessionSearch } from "./homeState.ts";
+import { SessionFilterBar } from "./SessionFilterBar.tsx";
+import { applySessionFilter, countSessionFilters, shouldShowSessionFilters, type SessionFilter } from "./sessionFilters.ts";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
@@ -31,12 +35,15 @@ function useClock(): number {
 
 function SessionSearchBar({ palette, value, onChange }: { palette: Palette; value: string; onChange: (next: string) => void }) {
   const t = useText();
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <Icon name="search" size={16} color={palette.subtle} />
+    <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: focused ? palette.ink : palette.border }]}>
+      <Icon name="search" size={16} color={focused ? palette.text : palette.subtle} />
       <TextInput
         value={value}
         onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={t("sessionsSearchPlaceholder")}
         placeholderTextColor={palette.subtle}
         accessibilityLabel={t("sessionsSearchPlaceholder")}
@@ -45,7 +52,15 @@ function SessionSearchBar({ palette, value, onChange }: { palette: Palette; valu
         style={[styles.searchInput, { color: palette.text }]}
       />
       {value.length > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t("sessionsSearchClear")} onPress={() => onChange("")} style={styles.clearBtn}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("sessionsSearchClear")}
+          onPress={() => {
+            hapticTap();
+            onChange("");
+          }}
+          style={styles.clearBtn}
+        >
           <Icon name="close" size={15} color={palette.textMuted} />
         </Pressable>
       ) : null}
@@ -59,6 +74,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"]);
   const { list: approvalList, approvals, deciding, decide } = useApprovals();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<SessionFilter>("all");
   const now = useClock();
 
   useEffect(() => {
@@ -249,7 +265,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
       >
         {header}
         {singleState.kind === "loading" ? (
-          <StateNotice kind="loading" title={t("sessionsLoadingTitle")} body={t("sessionsLoadingBody")} />
+          <SkeletonCards count={4} />
         ) : singleState.kind === "outdated" ? (
           <StateNotice
             kind="outdated"
@@ -278,8 +294,11 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   }
 
   const showSearch = shouldShowSessionSearch(allSessions.length, query);
-  const visibleSessions = showSearch ? filterSessions(allSessions, query) : allSessions;
   const pending = pendingOf(only.id, allSessions);
+  const filterCounts = countSessionFilters(allSessions, pending);
+  const showFilters = shouldShowSessionFilters(filterCounts, filter);
+  const queriedSessions = showSearch ? filterSessions(allSessions, query) : allSessions;
+  const visibleSessions = applySessionFilter(queriedSessions, pending, filter);
   const fallbackCounts = pendingFromSessions(allSessions);
   const attentions = attentionMapOf(only.id);
   const sections = groupSessions(visibleSessions, pending);
@@ -297,6 +316,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
           />
         </View>
       ) : null}
+      {showFilters ? <SessionFilterBar palette={palette} value={filter} counts={filterCounts} onChange={setFilter} /> : null}
       {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
     </View>
   );
@@ -313,13 +333,23 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
       renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t(section.title)}</Text>}
       ItemSeparatorComponent={() => <View style={styles.gap} />}
       ListEmptyComponent={
-        <StateNotice
-          kind="empty"
-          icon="search"
-          title={t("sessionsSearchEmptyTitle")}
-          body={t("sessionsSearchEmptyBody")}
-          action={{ label: t("stateClearSearch"), onPress: clearSearch }}
-        />
+        query.trim().length > 0 ? (
+          <StateNotice
+            kind="empty"
+            icon="search"
+            title={t("sessionsSearchEmptyTitle")}
+            body={t("sessionsSearchEmptyBody")}
+            action={{ label: t("stateClearSearch"), onPress: clearSearch }}
+          />
+        ) : (
+          <StateNotice
+            kind="empty"
+            icon="chat"
+            title={t("sessionsFilterEmptyTitle")}
+            body={t("sessionsFilterEmptyBody")}
+            action={{ label: t("sessionsFilterReset"), onPress: () => setFilter("all") }}
+          />
+        )
       }
       renderItem={({ item }) => renderRow(only.id, online, false, fallbackCounts, attentions, item)}
     />

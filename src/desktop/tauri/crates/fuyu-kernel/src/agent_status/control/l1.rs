@@ -8,7 +8,7 @@ use std::{
 };
 
 use super::{
-    interrupt,
+    claude_desktop, interrupt,
     vscode_bridge::{self, VscodeBridgeTarget},
     ControlProbe, ControlSendResult,
 };
@@ -277,7 +277,7 @@ fn resolve_process_chain(
     Vec::new()
 }
 
-fn find_summary(
+pub(super) fn find_summary(
     home_dir: &Path,
     app_dir: &Path,
     agent_dir: &Path,
@@ -422,6 +422,7 @@ pub fn probe_in(
     let can_approve = can_approve_provider(provider);
     let l1 = resolve_l1_channel(home_dir, provider, session_id, &ctx);
     let gui = is_gui_session(provider, session_id, ctx.host_app.as_deref());
+    let screen_locked = platform::session::is_locked();
 
     match l1 {
         Some(channel) => {
@@ -445,6 +446,8 @@ pub fn probe_in(
                 title: ctx.title,
                 host_app: ctx.host_app,
                 running: ctx.running,
+                desktop_app: None,
+                screen_locked,
             }
         }
         None => ControlProbe {
@@ -460,10 +463,12 @@ pub fn probe_in(
             can_interrupt: interrupt::can_interrupt(provider, session_id, None, ctx.running),
             needs_unlock: gui,
             channel: None,
+            desktop_app: claude_desktop::desktop_app_in(home_dir, provider, session_id, ctx.remote),
             cwd: ctx.cwd,
             title: ctx.title,
             host_app: ctx.host_app,
             running: ctx.running,
+            screen_locked,
         },
     }
 }

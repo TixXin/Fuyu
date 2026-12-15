@@ -17,6 +17,7 @@ extern "C" {
     fn AXUIElementCopyAttributeValue(element: *const CFType, attribute: *const CFString, value: *mut *mut CFType) -> i32;
     fn AXUIElementSetAttributeValue(element: *const CFType, attribute: *const CFString, value: *const CFType) -> i32;
     fn AXUIElementPerformAction(element: *const CFType, action: *const CFString) -> i32;
+    fn AXUIElementGetTypeID() -> usize;
     fn AXValueGetTypeID() -> usize;
     fn AXValueGetValue(value: *const CFType, kind: u32, out: *mut core::ffi::c_void) -> u8;
     fn CFGetTypeID(cf: *const CFType) -> usize;
@@ -75,6 +76,26 @@ impl Element {
         };
         let array: &CFArray<CFType> = unsafe { array.cast_unchecked() };
         array.iter().map(Element).collect()
+    }
+
+    pub fn element(&self, name: &str) -> Option<Element> {
+        let value = attribute(&self.0, name)?;
+        (unsafe { CFGetTypeID(&*value) == AXUIElementGetTypeID() }).then(|| Element(value))
+    }
+
+    pub fn parent(&self) -> Option<Element> {
+        self.element("AXParent")
+    }
+
+    pub fn strings(&self, name: &str) -> Vec<String> {
+        let Some(value) = attribute(&self.0, name) else {
+            return Vec::new();
+        };
+        let Some(array) = value.downcast_ref::<CFArray>() else {
+            return Vec::new();
+        };
+        let array: &CFArray<CFType> = unsafe { array.cast_unchecked() };
+        array.iter().filter_map(|item| Some(item.downcast_ref::<CFString>()?.to_string())).collect()
     }
 
     pub fn children(&self) -> Vec<Element> {

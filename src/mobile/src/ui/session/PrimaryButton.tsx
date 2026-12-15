@@ -33,7 +33,7 @@ export function PrimaryButton({ action, busy, online = true, guarded = false, on
       accessibilityState={{ disabled: state.disabled, busy }}
       disabled={state.disabled}
       onPress={() => onPress(action)}
-      style={[styles.button, { backgroundColor, opacity }]}
+      style={({ pressed }) => [styles.button, { backgroundColor, opacity }, pressed && !state.disabled ? styles.pressed : null]}
     >
       {busy ? <ActivityIndicator color={palette.onInk} /> : <Icon name={look.icon} size={18} color={iconColor} />}
     </Pressable>
@@ -42,4 +42,5 @@ export function PrimaryButton({ action, busy, online = true, guarded = false, on
 
 const styles = StyleSheet.create({
   button: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  pressed: { transform: [{ scale: 0.92 }] },
 });

@@ -9,6 +9,7 @@ import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { onlineSummary } from "../home/computerGroups.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
+import { PulseDot } from "../PulseDot.tsx";
 
 type Props = {
   snap: ConnectionSnapshot;
@@ -65,7 +66,7 @@ export function SettingsHero({ snap, onExitDemo }: Props) {
           ) : null}
         </View>
         <View style={styles.statusRow}>
-          {paired ? <View style={[styles.dot, { backgroundColor: dot }]} /> : null}
+          {paired ? <PulseDot color={dot} size={7} active={online && !snap.demo} /> : null}
           <Text numberOfLines={2} style={[styles.status, { color: palette.textMuted }]}>
             {statusText}
           </Text>

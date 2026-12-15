@@ -6,8 +6,10 @@ import { AgentLogo } from "../AgentLogo.tsx";
 import { folderName, lightKey, lightMood, providerName } from "../agents.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
 import { FONT_SCALE_CAPSULE, isLargeFontScale } from "../fontScale.ts";
+import { hapticTap } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
+import { PulseDot } from "../PulseDot.tsx";
 import { useAgo } from "../useAgo.ts";
 import { wasBusyBeforeOffline } from "./computerGroups.ts";
 import { RowApproval } from "./RowApproval.tsx";
@@ -70,8 +72,13 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
           ? t("sessionsPending", { count: resolved.badge.count })
           : null;
   const reply = replyLine(item);
-  const open = () => router.push({ pathname: "/session", params: { desktopId, provider: item.provider, sessionId: item.sessionId, title, light } });
+  const open = () => {
+    hapticTap();
+    router.push({ pathname: "/session", params: { desktopId, provider: item.provider, sessionId: item.sessionId, title, light } });
+  };
   const ask = approval.ask;
+  const urgent = online && (light === "needs" || light === "yourTurn" || attention.total > 0);
+  const running = online && light === "working" && !urgent;
   const a11yLabel = [title, stateText, badgeText, place].filter(Boolean).join("，");
   const tail = badgeText ? (
     <View style={[styles.badge, large && styles.stacked, { backgroundColor: palette.wait }]}>
@@ -81,8 +88,24 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
     <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, large && styles.stacked, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
   );
   return (
-    <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, opacity: online ? 1 : 0.55 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel} onPress={open} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: palette.surface,
+          borderColor: urgent ? palette.wait : palette.border,
+          opacity: online ? 1 : 0.55,
+        },
+      ]}
+    >
+      {urgent ? <View style={[styles.accentStripe, { backgroundColor: palette.wait }]} /> : null}
+      {running ? <View style={[styles.accentStripe, { backgroundColor: palette.run }]} /> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}
+        onPress={open}
+        style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
+      >
         <View style={styles.avatar}>
           <Jellyfish mood={lightMood(light)} height={26} light={palette.scheme === "light"} still />
           <View style={[styles.brandBadge, { backgroundColor: palette.surface, borderColor: palette.surface }]}>
@@ -93,10 +116,13 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
           <Text numberOfLines={large ? 4 : 2} style={[styles.title, { color: palette.text }]}>
             {title}
           </Text>
-          <Text numberOfLines={large ? 5 : 2} style={[styles.meta, { color: palette.textMuted }]}>
-            {stateText ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{stateText} · </Text> : null}
-            {place}
-          </Text>
+          <View style={styles.metaRow}>
+            {running ? <PulseDot color={palette.run} size={6} active /> : null}
+            <Text numberOfLines={large ? 5 : 2} style={[styles.meta, { color: palette.textMuted }]}>
+              {stateText ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{stateText} · </Text> : null}
+              {place}
+            </Text>
+          </View>
           {reply ? (
             <Text numberOfLines={large ? 2 : 1} style={[styles.reply, { color: palette.textMuted }]}>
               {reply}
@@ -113,16 +139,19 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingLeft: 14, paddingRight: 10, paddingVertical: 12 },
+  card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", position: "relative" },
+  accentStripe: { position: "absolute", left: 0, top: 10, bottom: 10, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingLeft: 14, paddingRight: 10, paddingVertical: 12 },
+  rowPressed: { opacity: 0.78, transform: [{ scale: 0.988 }] },
   avatar: { position: "relative", paddingRight: 4, paddingBottom: 3 },
   brandBadge: { position: "absolute", right: 0, bottom: 0, borderRadius: 6, borderWidth: 1.5, overflow: "hidden" },
   main: { flex: 1, minWidth: 0 },
   title: { fontSize: 15, fontWeight: "600" },
-  meta: { fontSize: 12.5, marginTop: 2 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  meta: { flex: 1, fontSize: 12.5 },
   state: { fontWeight: "700" },
   reply: { fontSize: 13, marginTop: 3 },
-  time: { fontSize: 12 },
+  time: { fontSize: 12, fontVariant: ["tabular-nums"] },
   badge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, maxWidth: 120 },
   badgeText: { fontSize: 11.5, fontWeight: "700" },
   stacked: { alignSelf: "flex-start", marginTop: 6 },

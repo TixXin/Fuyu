@@ -7,6 +7,8 @@ export interface ControlSessionContext {
   title: string | null;
   hostApp: string | null;
   running: boolean;
+  desktopApp?: string | null;
+  screenLocked?: boolean;
 }
 
 export interface ControlAdapterMatch {
@@ -14,6 +16,7 @@ export interface ControlAdapterMatch {
   canSwitchEffort?: boolean;
   effortOptions?: string[];
   needsUnlock?: boolean;
+  bringsToFront?: boolean;
 }
 
 export interface ControlAdapterSendParams extends ControlSessionContext {

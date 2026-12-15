@@ -4,6 +4,8 @@ import { useConnection } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
+import { hapticSelect } from "../haptics.ts";
+import { PulseDot } from "../PulseDot.tsx";
 
 export function ComputerSwitcher() {
   const palette = useTheme();
@@ -22,7 +24,10 @@ export function ComputerSwitcher() {
             accessibilityRole="tab"
             accessibilityLabel={name}
             accessibilityState={{ selected }}
-            onPress={() => connection.focus(item.id)}
+            onPress={() => {
+              if (!selected) hapticSelect();
+              connection.focus(item.id);
+            }}
             style={({ pressed }) => [
               styles.chip,
               {
@@ -31,7 +36,7 @@ export function ComputerSwitcher() {
               },
             ]}
           >
-            <View style={[styles.dot, { backgroundColor: dot }]} />
+            <PulseDot color={dot} size={7} active={item.state === "online"} />
             <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.text, { color: selected ? palette.onInk : palette.text }]}>
               {name}
             </Text>

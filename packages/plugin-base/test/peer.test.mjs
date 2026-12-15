@@ -196,7 +196,7 @@ test("a plugin installed by hand runs in the restricted host, reaches services a
 
   const restricted = await startRestricted();
   const report = await call("plugin.call", { plugin: "@ann/hand", method: "report" });
-  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, tray: "restricted", uri: "restricted", secrets: "restricted", accounts: "restricted", heard: [] });
+  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, tray: "restricted", uri: "restricted", secrets: "forbidden", accounts: "forbidden", heard: [] });
   await eventually(
     async () => (await call("service.call", { service: "ann.echo/v1", method: "interest", params: {} }))?.events?.includes("pulsed"),
     "the main host provider to hear the restricted plugin's event subscription",

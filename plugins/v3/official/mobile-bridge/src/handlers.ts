@@ -96,6 +96,18 @@ export class TranscriptFanout {
   }
 }
 
+export function capabilitiesForPhone<T>(caps: T, controlAllowed: boolean): T {
+  const value = caps as { bringsToFront?: unknown; canSendPrompt?: unknown } | null;
+  if (controlAllowed || value?.bringsToFront !== true || value.canSendPrompt !== true) return caps;
+  return { ...caps, canSendPrompt: false, needsDesktopControl: true };
+}
+
+export async function foregroundAllowed(asked: boolean, controlAllowed: boolean, bringsToFront: () => Promise<boolean>): Promise<boolean> {
+  if (!controlAllowed) return false;
+  if (asked) return true;
+  return bringsToFront().catch(() => false);
+}
+
 export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}): Record<string, Handler> {
   const sendOnce = createSendOnce();
   const handlers: Record<string, Handler> = {
@@ -134,7 +146,7 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
     },
     "transcript.subscribe": (params: Params, { deviceId }) => fanout.subscribe(deviceId, sessionRef(params), text(params, "cursor", 512, true)),
     "transcript.unsubscribe": (params: Params, { deviceId }) => fanout.unsubscribe(deviceId, sessionRef(params)),
-    "control.capabilities": (params: Params) => services.control.capabilities(sessionRef(params)),
+    "control.capabilities": async (params: Params) => capabilitiesForPhone(await services.control.capabilities(sessionRef(params)), config().allowDesktopControl),
     "control.sendPrompt": (params: Params, { deviceId }) => {
       const ref = sessionRef(params);
       const prompt = text(params, "text", 32_768) as string;
@@ -142,8 +154,11 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       const model = text(params, "model", 128, true);
       const permissionMode = permissionModeOf(params);
       const clientId = text(params, "clientId", 64, true);
-      const foreground = bool(params, "allowForegroundFallback") === true && config().allowDesktopControl;
-      return sendOnce(deviceId, clientId, () => services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) }));
+      const asked = bool(params, "allowForegroundFallback") === true;
+      return sendOnce(deviceId, clientId, async () => {
+        const foreground = await foregroundAllowed(asked, config().allowDesktopControl, async () => (await services.control.capabilities(ref))?.bringsToFront === true);
+        return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) });
+      });
     },
     "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),
     "approvals.list": () => listApprovalsForPhone(services.approvals),

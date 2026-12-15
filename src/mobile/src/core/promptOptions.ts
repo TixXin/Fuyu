@@ -1,4 +1,5 @@
-export type PromptCaps = { channel?: string; canSwitchEffort?: boolean; effortOptions?: string[]; permissionModes?: string[] };
+export type PromptCaps = { channel?: string; canSwitchEffort?: boolean; effortOptions?: string[]; permissionModes?: string[]; bringsToFront?: boolean };
+export type PromptParams = { text: string } & Record<string, string | boolean>;
 export type PromptChoice = { effort?: string; model?: string; permission?: string };
 
 const PERMISSION_MODES = ["default", "acceptEdits", "plan"];
@@ -43,8 +44,15 @@ export function fitChoice(choice: PromptChoice, efforts: string[], models: strin
   };
 }
 
-export function promptParams(ref: { provider: string; sessionId: string }, text: string, choice: PromptChoice): Record<string, string> {
-  return { ...ref, text, ...(choice.effort ? { effort: choice.effort } : {}), ...(choice.model ? { model: choice.model } : {}), ...(choice.permission ? { permissionMode: choice.permission } : {}) };
+export function promptParams(ref: { provider: string; sessionId: string }, text: string, choice: PromptChoice, caps?: PromptCaps | null): PromptParams {
+  return {
+    ...ref,
+    text,
+    ...(choice.effort ? { effort: choice.effort } : {}),
+    ...(choice.model ? { model: choice.model } : {}),
+    ...(choice.permission ? { permissionMode: choice.permission } : {}),
+    ...(caps?.bringsToFront === true ? { allowForegroundFallback: true } : {}),
+  };
 }
 
 export function rememberedChoice(provider: string, sessionId: string): PromptChoice {

@@ -8,6 +8,7 @@ import { useRpc } from "../src/core/useRpc.ts";
 import { useLang, useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { FONT_SCALE_CAPSULE } from "../src/ui/fontScale.ts";
+import { hapticSuccess, hapticWarn } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
@@ -77,9 +78,12 @@ export default function TodosScreen() {
     const title = draft.trim();
     if (!title) return;
     setDraft("");
-    if (!(await call("todos.add", date && kind === "future" ? { title, date } : { title }))) setDraft(title);
+    const ok = await call("todos.add", date && kind === "future" ? { title, date } : { title });
+    if (ok) hapticSuccess();
+    else setDraft(title);
   };
   const toggle = async (todo: Todo) => {
+    hapticSuccess();
     setFlipped((current) => ({ ...current, [todo.id]: !todo.completed }));
     await call("todos.update", { id: todo.id, completed: !todo.completed });
     setFlipped((current) => {
@@ -88,11 +92,13 @@ export default function TodosScreen() {
       return next;
     });
   };
-  const remove = (todo: Todo) =>
+  const remove = (todo: Todo) => {
+    hapticWarn();
     Alert.alert(t("todosRemoveTitle"), todo.title, [
       { text: t("cancel"), style: "cancel" },
       { text: t("todosRemove"), style: "destructive", onPress: () => void call("todos.remove", { id: todo.id }) },
     ]);
+  };
 
   const metaOf = (todo: Todo) => {
     const due = todo.deadline ? t("todosDue", { date: formatTodoDeadline(todo.deadline, lang, today) }) : null;
