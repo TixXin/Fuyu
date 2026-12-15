@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { openCcConnectLink, type CcConnectFeishuSetup } from "../../../features/cc-connect/api";
+import { openCcConnectLink, type CcConnectFeishuSetup } from "../api";
 import { useErrorText, useTranslation } from "../../../i18n";
 import { visibilityInterval } from "../../../lib/useVisibilityInterval";
 import type { PushTarget } from "./targets";

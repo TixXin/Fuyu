@@ -93,7 +93,15 @@ function resolveUses(ctx, id, entry, status, declared, statuses) {
 function requiresOf(entry, status) {
   const requires = entry?.options?.[SOURCE]?.requires ?? {};
   const missing = status.blocked?.by === "requires" ? status.blocked.missing : [];
-  return Object.entries(requires).map(([plugin, range]) => ({ plugin, range, ready: !missing.some((item) => item.id === plugin) }));
+  return Object.entries(requires).map(([plugin, range]) => ({ plugin, range, required: true, ready: !missing.some((item) => item.id === plugin) }));
+}
+
+function enhancesOf(entry, status) {
+  if (Array.isArray(status.enhances) && status.enhances.length > 0) {
+    return status.enhances.map((item) => ({ plugin: item.id, range: item.range, required: false, ready: Boolean(item.active) }));
+  }
+  const enhances = entry?.options?.[SOURCE]?.enhances ?? {};
+  return Object.entries(enhances).map(([plugin, range]) => ({ plugin, range, required: false, ready: false }));
 }
 
 function waitingProblem(use, status, ctx, statuses, appVersion) {
@@ -243,16 +251,23 @@ export function diagnose(ctx, statusList, { appVersion = null, ignoredConfig = n
   const declared = declaredProviders(entries);
   const graph = plugins.map((status) => {
     const entry = entries.get(status.id);
-    return { status, entry, uses: resolveUses(ctx, status.id, entry, status, declared, statuses), requires: requiresOf(entry, status) };
+    return {
+      status,
+      entry,
+      uses: resolveUses(ctx, status.id, entry, status, declared, statuses),
+      requires: requiresOf(entry, status),
+      enhances: enhancesOf(entry, status),
+    };
   });
   const context = { ctx, statuses, appVersion };
-  return graph.map(({ status, entry, uses, requires }) => {
+  return graph.map(({ status, entry, uses, requires, enhances }) => {
     const usedBy = [
       ...graph.flatMap((other) => other.uses.filter((use) => use.provider === status.id).map((use) => ({ plugin: other.status.id, service: use.service, required: use.required }))),
-      ...graph.flatMap((other) => other.requires.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range }))),
+      ...graph.flatMap((other) => other.requires.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range, required: true }))),
+      ...graph.flatMap((other) => other.enhances.filter((item) => item.plugin === status.id).map((item) => ({ plugin: other.status.id, range: item.range, required: false }))),
     ];
     const problems = [...stateProblems(status, entry, uses, context), ...warnings(status, uses, ignoredConfig?.(status.id) ?? []), ...devEngineProblems(entry, appVersion)];
-    const result = { id: status.id, state: status.state, problems, uses: [...uses, ...requires], usedBy };
+    const result = { id: status.id, state: status.state, problems, uses: [...uses, ...requires, ...enhances], usedBy };
     for (const key of ["kind", "source", "displayName"]) if (status[key] !== undefined) result[key] = status[key];
     const version = entry?.options?.[SOURCE]?.version;
     if (typeof version === "string") result.version = version;

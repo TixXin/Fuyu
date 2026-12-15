@@ -1,7 +1,10 @@
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
-    sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
+    },
     time::Duration,
 };
 
@@ -40,6 +43,7 @@ const MAX_SLEEP_MS: u64 = 60_000;
 
 #[derive(Default)]
 struct Runtime {
+    home: Option<PathBuf>,
     snapshot: CalendarSnapshot,
     sources: Vec<CalendarSource>,
     last_refresh_at_ms: i64,
@@ -48,11 +52,43 @@ struct Runtime {
     persisted: PersistedState,
     cleared_when_disabled: bool,
     refresh_requested: bool,
+    desired: bool,
+    running: bool,
+    generation: u64,
     rung: bool,
 }
 
 static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
 static BELL: Condvar = Condvar::new();
+static SETTINGS_LISTENING: AtomicBool = AtomicBool::new(false);
+
+struct RunningGuard {
+    generation: u64,
+    armed: bool,
+}
+
+impl RunningGuard {
+    fn new(generation: u64) -> Self {
+        Self { generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut state = lock();
+        if state.generation == self.generation {
+            state.running = false;
+            BELL.notify_all();
+        }
+    }
+}
 
 fn runtime() -> &'static Mutex<Runtime> {
     RUNTIME.get_or_init(|| Mutex::new(Runtime::default()))
@@ -89,7 +125,72 @@ pub(crate) fn wake() {
     let mut state = lock();
     state.rung = true;
     drop(state);
-    BELL.notify_one();
+    BELL.notify_all();
+}
+
+pub(crate) fn is_running() -> bool {
+    lock().running
+}
+
+fn spawn_locked(mut state: MutexGuard<'static, Runtime>) {
+    if !state.desired || state.running {
+        drop(state);
+        BELL.notify_all();
+        return;
+    }
+    let Some(home) = state.home.clone() else {
+        drop(state);
+        return;
+    };
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    state.running = true;
+    drop(state);
+    let spawned = std::thread::Builder::new()
+        .name("fuyu-calendar".into())
+        .spawn(move || run_loop(&home, generation));
+    if let Err(error) = spawned {
+        let mut state = lock();
+        if state.generation == generation {
+            state.running = false;
+        }
+        drop(state);
+        eprintln!("calendar background worker did not start: {error}");
+    }
+}
+
+fn clear_disabled_state() {
+    let should_clear = {
+        let mut state = lock();
+        let was_cleared = state.cleared_when_disabled;
+        state.last_refresh_at_ms = 0;
+        state.cleared_when_disabled = true;
+        !was_cleared
+    };
+    if should_clear {
+        outlet::replace_source("calendar", Vec::new());
+        outlet::replace_source("calendar.health", Vec::new());
+    }
+}
+
+pub(crate) fn start() {
+    let mut state = lock();
+    state.desired = true;
+    state.rung = true;
+    spawn_locked(state);
+}
+
+pub(crate) fn stop() {
+    let running = {
+        let mut state = lock();
+        state.desired = false;
+        state.rung = true;
+        state.running
+    };
+    BELL.notify_all();
+    if !running {
+        clear_disabled_state();
+    }
 }
 
 pub(crate) fn notify_sources_changed() {
@@ -97,7 +198,7 @@ pub(crate) fn notify_sources_changed() {
     state.refresh_requested = true;
     state.rung = true;
     drop(state);
-    BELL.notify_one();
+    BELL.notify_all();
 }
 
 pub(crate) fn on_snapshot_updated(snapshot: &CalendarSnapshot, sources: &[CalendarSource]) {
@@ -107,7 +208,7 @@ pub(crate) fn on_snapshot_updated(snapshot: &CalendarSnapshot, sources: &[Calend
     state.last_refresh_at_ms = now_ms();
     state.rung = true;
     drop(state);
-    BELL.notify_one();
+    BELL.notify_all();
 }
 
 fn join_meeting(link: String, pause_media: bool) {
@@ -157,13 +258,14 @@ pub(crate) fn handle_reminder_action(app: &AppHandle, id: &str, action: Reminder
     }
 }
 
-fn run_loop(home: &Path) {
+fn run_loop(home: &Path, generation: u64) {
+    let mut guard = RunningGuard::new(generation);
     let refresh_every_ms = REFRESH_AFTER.as_millis() as i64;
     loop {
-        let enabled = builtins::is_enabled(PLUGIN_ID);
-        let (need_refresh, was_cleared) = {
+        let (enabled, need_refresh) = {
             let mut state = lock();
             state.rung = false;
+            let enabled = state.desired;
             let now = now_ms();
             let due = state.refresh_requested
                 || state.last_refresh_at_ms == 0
@@ -171,10 +273,25 @@ fn run_loop(home: &Path) {
             if enabled && due {
                 state.refresh_requested = false;
             }
-            (enabled && due, state.cleared_when_disabled)
+            (enabled, enabled && due)
         };
 
-        if enabled && need_refresh {
+        if !enabled {
+            clear_disabled_state();
+            let mut state = lock();
+            if state.desired {
+                continue;
+            }
+            if state.generation == generation {
+                state.running = false;
+            }
+            guard.disarm();
+            drop(state);
+            BELL.notify_all();
+            return;
+        }
+
+        if need_refresh {
             match sources::read(home) {
                 Ok(saved_sources) if saved_sources.is_empty() => {
                     let mut state = lock();
@@ -220,17 +337,13 @@ fn run_loop(home: &Path) {
                 (state.last_refresh_at_ms > 0).then_some(state.last_refresh_at_ms + refresh_every_ms),
             )
         };
-        let events = if enabled {
-            combined_events(&base_events, &prefs, locale, now)
-        } else {
-            Vec::new()
-        };
+        let events = combined_events(&base_events, &prefs, locale, now);
 
         let (eval, persisted_to_save) = {
             let mut state = lock();
             let Runtime { reminded_meetings, meeting_links, persisted, .. } = &mut *state;
             let ctx = EvalContext {
-                enabled,
+                enabled: true,
                 events: &events,
                 sources: &sources_clone,
                 health: &health_clone,
@@ -242,27 +355,15 @@ fn run_loop(home: &Path) {
             };
             let eval = evaluate_state(&ctx, reminded_meetings, meeting_links, persisted);
             let to_save = eval.persisted_changed.then(|| persisted.clone());
-            if enabled {
-                state.cleared_when_disabled = false;
-            } else {
-                state.last_refresh_at_ms = 0;
-                state.cleared_when_disabled = true;
-            }
+            state.cleared_when_disabled = false;
             (eval, to_save)
         };
 
-        if eval.clear_all {
-            if !was_cleared {
-                outlet::replace_source("calendar", Vec::new());
-                outlet::replace_source("calendar.health", Vec::new());
-            }
-        } else {
-            for id in &eval.dismiss {
-                outlet::act(id, ReminderAction::Dismiss);
-            }
-            for reminder in eval.push {
-                outlet::push(reminder);
-            }
+        for id in &eval.dismiss {
+            outlet::act(id, ReminderAction::Dismiss);
+        }
+        for reminder in eval.push {
+            outlet::push(reminder);
         }
         if let Some(saved) = persisted_to_save {
             if let Err(error) = save_state(home, &saved) {
@@ -270,14 +371,13 @@ fn run_loop(home: &Path) {
             }
         }
 
-        let wait_ms = if enabled {
-            let wake_at = next_wakeup_ms(&events, now, &prefs, next_refresh_at_ms, local_now);
-            (wake_at - now).clamp(MIN_SLEEP_MS as i64, MAX_SLEEP_MS as i64) as u64
-        } else {
-            MAX_SLEEP_MS
-        };
+        let wake_at = next_wakeup_ms(&events, now, &prefs, next_refresh_at_ms, local_now);
+        let wait_ms = (wake_at - now).clamp(MIN_SLEEP_MS as i64, MAX_SLEEP_MS as i64) as u64;
         let state = lock();
-        drop(BELL.wait_timeout_while(state, Duration::from_millis(wait_ms), |s| !s.rung).unwrap_or_else(PoisonError::into_inner));
+        drop(
+            BELL.wait_timeout_while(state, Duration::from_millis(wait_ms), |s| !s.rung && s.desired)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 }
 
@@ -286,14 +386,59 @@ pub(crate) fn init(app: &AppHandle) {
         return;
     };
     let initial = load_state(&home, &kernel::settings());
-    lock().persisted = initial;
-    kernel::on_settings(|_, change| {
-        if change.keys.contains(BackgroundSettings::KEY) || change.keys.contains(CALENDAR_PREFS_KEY) {
-            wake();
+    if !SETTINGS_LISTENING.swap(true, Ordering::SeqCst) {
+        kernel::on_settings(|_, change| {
+            if change.keys.contains(BackgroundSettings::KEY) || change.keys.contains(CALENDAR_PREFS_KEY) {
+                wake();
+            }
+        });
+    }
+    let mut state = lock();
+    state.persisted = initial;
+    state.home = Some(home);
+    spawn_locked(state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn wait_until(predicate: impl Fn() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-    });
-    let spawned = std::thread::Builder::new().name("fuyu-calendar".into()).spawn(move || run_loop(&home));
-    if let Err(error) = spawned {
-        eprintln!("calendar background worker did not start: {error}");
+        predicate()
+    }
+
+    #[test]
+    fn calendar_worker_starts_on_enable_exits_on_disable_and_restarts() {
+        let home = std::env::temp_dir().join(format!("fuyu-calendar-bg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        {
+            let mut state = lock();
+            state.home = Some(home.clone());
+            state.desired = false;
+            state.cleared_when_disabled = true;
+        }
+        assert!(!is_running());
+
+        start();
+        assert!(wait_until(is_running));
+
+        stop();
+        assert!(wait_until(|| !is_running()));
+
+        start();
+        assert!(wait_until(is_running));
+
+        stop();
+        assert!(wait_until(|| !is_running()));
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

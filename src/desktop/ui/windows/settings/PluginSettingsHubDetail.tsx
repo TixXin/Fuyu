@@ -5,12 +5,13 @@ import type { InstalledEntry } from "./pluginEntries";
 import { PluginSettingsTab } from "./PluginDetailTabs";
 import { PluginLogo } from "./PluginLogo";
 
-export function PluginSettingsHubDetail({ entry, stale, onBack, onAction, onOpenDetail }: {
+export function PluginSettingsHubDetail({ entry, stale, onBack, onAction, onOpenDetail, onRequestDisable }: {
   entry: InstalledEntry;
   stale: boolean;
   onBack: () => void;
   onAction: (action: RowAction) => void;
   onOpenDetail: () => void;
+  onRequestDisable?: (entry: InstalledEntry) => boolean;
 }) {
   const text = useTranslation().settings.pluginHost.page;
   const version = useVersionText(entry);
@@ -30,7 +31,7 @@ export function PluginSettingsHubDetail({ entry, stale, onBack, onAction, onOpen
           <h3>{entry.title}</h3>
           {meta ? <p title={meta}>{meta}</p> : null}
         </div>
-        <PluginEnableSwitch entry={entry} stale={stale} />
+        <PluginEnableSwitch entry={entry} stale={stale} onRequestDisable={onRequestDisable} />
       </header>
       {entry.enabled ? null : <p className="plugin-callout" data-hub-off>{text.hub.off}</p>}
       {safe ? <p className="plugin-callout plugin-callout--warn" data-hub-safe>{text.hub.safe}</p> : null}

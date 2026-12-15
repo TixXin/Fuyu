@@ -156,7 +156,7 @@ pub(crate) fn start(app: &AppHandle, home: PathBuf, data_home: PathBuf) {
         app_version: app.package_info().version.to_string(),
         device_id: None,
     };
-    let (service, receiver) = SyncService::new(
+    let service = SyncService::new(
         config,
         Arc::new(AppSyncEvents(app.clone())),
         Arc::new(ShellSyncPlatform { app: app.clone() }),
@@ -164,7 +164,7 @@ pub(crate) fn start(app: &AppHandle, home: PathBuf, data_home: PathBuf) {
     if SERVICE.set(Arc::clone(&service)).is_err() {
         return;
     }
-    fuyu_kernel::sync::engine::start_worker(service, receiver);
+    fuyu_kernel::sync::engine::start_worker(service);
 }
 
 pub(super) fn instance() -> Result<&'static Arc<SyncService>, UserError> {

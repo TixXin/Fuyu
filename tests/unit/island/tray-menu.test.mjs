@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults.ts";
-import { islandMenuLight, meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../../src/desktop/ui/windows/tray-menu/trayCard.ts";
+import { trayAgents } from "../../../src/desktop/ui/features/agent-status/plugin/trayCard.ts";
+import { nextMeeting } from "../../../src/desktop/ui/features/calendar/plugin/trayCard.ts";
+import { trayMedia } from "../../../src/desktop/ui/features/media/plugin/trayCard.ts";
+import { islandMenuLight, meetingStartsIn } from "../../../src/desktop/ui/windows/tray-menu/trayCard.ts";
 import { normalizeTrayMenuLayout } from "../../../src/desktop/ui/windows/tray-menu/storage.ts";
 import { cardActionTarget, cardCommandId, cardIsEmpty, parseTrayPluginCards, shownTrayCards, toggleTrayPluginCard, trayCardView } from "../../../src/desktop/ui/windows/tray-menu/pluginCards.ts";
 import { entryShown, shownFeatures, shownStatus } from "../../../src/desktop/ui/windows/tray-menu/builtinEntries.ts";

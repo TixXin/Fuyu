@@ -1,10 +1,13 @@
 import { useCallback, useState } from "react";
-import { listAgentSessions } from "../../features/agent-status/api";
-import { getCalendarEvents, openMeetingLink } from "../../features/calendar/api";
-import { prepareCalendarEvents } from "../../features/calendar/calendarPrefs";
-import { loadCalendarPrefs } from "../../features/calendar/storage";
-import { getMediaState, sendMediaCommand, type MediaCommand } from "../../features/media/api";
-import { nextMeeting, trayAgents, trayMedia, type TrayAgents, type TrayMedia, type TrayMeeting } from "./trayCard";
+import {
+  getTrayAgentsProvider,
+  getTrayMediaProvider,
+  getTrayMeetingProvider,
+  type TrayAgents,
+  type TrayMedia,
+  type TrayMediaCommand,
+  type TrayMeeting,
+} from "../../features/plugin-kernel/trayRegistry";
 
 type StatusData = { media: TrayMedia | null; meeting: TrayMeeting | null; agents: TrayAgents | null; now: number };
 
@@ -22,27 +25,28 @@ export function useTrayMenuStatus() {
 
   const refresh = useCallback(async () => {
     const now = Date.now();
-    const [media, calendar, sessions] = await Promise.all([
-      settle(getMediaState(undefined), "media"),
-      settle(getCalendarEvents(), "calendar"),
-      settle(listAgentSessions(), "agent sessions"),
+    const mediaProvider = getTrayMediaProvider();
+    const meetingProvider = getTrayMeetingProvider();
+    const agentsProvider = getTrayAgentsProvider();
+    const [media, meeting, agents] = await Promise.all([
+      mediaProvider ? settle(mediaProvider.read(), "media") : Promise.resolve(null),
+      meetingProvider ? settle(meetingProvider.read(now), "calendar") : Promise.resolve(null),
+      agentsProvider ? settle(agentsProvider.read(), "agent sessions") : Promise.resolve(null),
     ]);
-    setStatus({
-      media: media ? trayMedia(media) : null,
-      meeting: calendar ? nextMeeting(prepareCalendarEvents(calendar.events, loadCalendarPrefs()), now) : null,
-      agents: sessions ? trayAgents(sessions) : null,
-      now,
-    });
+    setStatus({ media, meeting, agents, now });
   }, []);
 
-  const media = useCallback(async (command: MediaCommand) => {
-    const next = await settle(sendMediaCommand(command, undefined), "media");
-    if (next) setStatus((current) => ({ ...current, media: trayMedia(next) }));
+  const media = useCallback(async (command: TrayMediaCommand) => {
+    const provider = getTrayMediaProvider();
+    if (!provider) return;
+    const done = await settle(provider.command(command).then((next) => ({ next })), "media");
+    if (done) setStatus((current) => ({ ...current, media: done.next }));
   }, []);
 
   const join = useCallback(async () => {
     const link = status.meeting?.link;
-    if (link) await settle(openMeetingLink(link), "the meeting link");
+    const provider = getTrayMeetingProvider();
+    if (link && provider) await settle(provider.join(link), "the meeting link");
   }, [status.meeting]);
 
   return { status, refresh, media, join };

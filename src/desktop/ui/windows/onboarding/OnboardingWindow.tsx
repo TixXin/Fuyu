@@ -2,24 +2,21 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IconButtonTooltip } from "../../components/IconButtonTooltip";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
-import { previewSamples } from "../../features/agent-status/reminder-settings/previewSamples";
 import { activeTone } from "../../lib/theme/themeMode";
 import type { IslandForm } from "../../lib/settings/types";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import { setBuiltinConfig, switchBuiltinPlugin } from "../../features/plugin-kernel/builtinSwitches";
+import { getOnboardingSetupStep, useOnboardingClipboard } from "../../features/plugin-kernel/onboardingRegistry";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
-import { useClipboardSettings } from "../../features/clipboard/useClipboardSettings";
 import { useTranslation } from "../../i18n";
 import { settingsWindowOpening } from "../settings/api";
 import { useIslandDockEdge } from "../settings/sections/useIslandDockEdge";
 import { useIslandTaskbar } from "../settings/sections/useIslandTaskbar";
 import type { MarketFocusTarget, SettingsFocusSection } from "../settings/storage";
 import { useLaunchAtStartup } from "../settings/useLaunchAtStartup";
-import { AgentCardsAct } from "./AgentCardsAct";
-import { AgentConnectAct } from "./AgentConnectAct";
 import { DirectorHud } from "./DirectorHud";
 import {
   clampIndex,
@@ -37,8 +34,7 @@ import { NO_ANSWER, enabledModules, moduleSwitchChanges, withModules, type Onboa
 import { useCardPlacement } from "./useCardPlacement";
 import { neededPermissions, PermissionsAct } from "./PermissionsAct";
 import { PlayAct } from "./PlayAct";
-import { PushAct } from "./push/PushAct";
-import { PUSH_STEPS } from "./push/plan";
+import "./pluginOnboarding";
 import { ReleaseAct } from "./ReleaseAct";
 import { ShapeAct } from "./ShapeAct";
 import { Spotlight } from "./Spotlight";
@@ -62,7 +58,7 @@ export function OnboardingWindow() {
   const [storedSettings, setSettings] = useIslandSettings();
   const plugins = useBuiltinPlugins();
   const settings = useSettingsWithBuiltinSwitches(storedSettings);
-  const [clipboard, updateClipboard] = useClipboardSettings();
+  const clipboard = useOnboardingClipboard();
   const [launchAtStartup, updateLaunchAtStartup] = useLaunchAtStartup();
   const [launch] = useState(() => consumeOnboardingLaunchMode());
   const [track, setTrack] = useState<OnboardingTrack>(() => launch.mode);
@@ -92,7 +88,9 @@ export function OnboardingWindow() {
   const currentStep = activeSetup ? setupSteps[currentSetupIndex] : activeWhatsNew ? whatsNewSteps[whatsNewIndex] : mainSteps[mainIndex];
   const lastMain = !activeSetup && !activeWhatsNew && currentStep.id === "release";
   const lastWhatsNew = activeWhatsNew && whatsNewIndex === whatsNewSteps.length - 1;
-  const lastSetup = activeSetup && currentSetupIndex === setupSteps.length - 1 && (currentStep.id !== "push" || pushStep >= PUSH_STEPS - 1);
+  const substeps = currentStep.substeps ?? 1;
+  const lastSetup = activeSetup && currentSetupIndex === setupSteps.length - 1 && (substeps <= 1 || pushStep >= substeps - 1);
+  const SetupStepComponent = activeSetup ? getOnboardingSetupStep(currentStep.id) : null;
 
   const spot = useIslandSpot();
   const safeInsets = useSafeInsets();
@@ -104,7 +102,6 @@ export function OnboardingWindow() {
   const cornerRef = useRef<HTMLDivElement | null>(null);
   const hitTargets = useMemo(() => [card, hudRef, cornerRef], []);
   const placement = useCardPlacement(card, `${track}:${currentStep.id}`, spot, viewport, currentStep.layout, activeSetup || currentStep.spotlight === "off", safeInsets);
-  const agentSamples = useMemo(() => previewSamples(t.settings.agentNotice.preview.sample), [t.settings.agentNotice.preview.sample]);
   const setIslandForm = useCallback((form: IslandForm) => setSettings((cur) => (cur.islandForm === form ? cur : { ...cur, islandForm: form })), [setSettings]);
   const director = useOnboardingDirector({
     autoPlay: Boolean(currentStep.autoDirector),
@@ -119,7 +116,7 @@ export function OnboardingWindow() {
     onSetIslandForm: setIslandForm,
     notifyTitle: text.director.notifyTitle,
     notifyBody: text.director.notifyBody,
-    agentSamples,
+    t,
   });
 
   useCardRect(
@@ -161,7 +158,7 @@ export function OnboardingWindow() {
 
   const forward = () => {
     if (activeSetup) {
-      if (currentStep.id === "push" && pushStep < PUSH_STEPS - 1) {
+      if (substeps > 1 && pushStep < substeps - 1) {
         setPushStep(pushStep + 1);
         return;
       }
@@ -184,7 +181,7 @@ export function OnboardingWindow() {
 
   const backward = () => {
     if (activeSetup) {
-      if (currentStep.id === "push" && pushStep > 0) {
+      if (substeps > 1 && pushStep > 0) {
         setPushStep(pushStep - 1);
         return;
       }
@@ -233,7 +230,7 @@ export function OnboardingWindow() {
         void setBuiltinConfig("messages", "mail", changes.mail).catch((error: unknown) => console.error("Could not switch the mail source", error));
       }
     }
-    if (next.has("clipboard") !== clipboard.enabled) void updateClipboard({ ...clipboard, enabled: next.has("clipboard") });
+    if (next.has("clipboard") !== clipboard.enabled) clipboard.setEnabled(next.has("clipboard"));
   };
 
   const openAgentSetup = () => {
@@ -341,7 +338,6 @@ export function OnboardingWindow() {
                 clipboard={clipboard}
                 islandOpen={spot?.expanded ?? false}
                 onSettingsChange={setSettings}
-                onClipboardChange={(next) => void updateClipboard(next)}
               />
             )}
             {currentStep.id === "release" && (
@@ -363,9 +359,7 @@ export function OnboardingWindow() {
             {currentStep.id === "whatsNewForms" && (
               <WhatsNewFormsAct fromVersion={launch.fromVersion} settings={settings} onSettingsChange={setSettings} onUserInteract={director.claimUserControl} onLeaveForSettings={leaveForSettings} onWingsPreview={director.setWingsPreview} />
             )}
-            {currentStep.id === "agentCards" && <AgentCardsAct settings={settings} onSettingsChange={setSettings} />}
-            {currentStep.id === "agentConnect" && <AgentConnectAct settings={settings} onSettingsChange={setSettings} />}
-            {currentStep.id === "push" && <PushAct step={pushStep} onSkip={() => exitSetup(true)} />}
+            {SetupStepComponent && <SetupStepComponent settings={settings} onSettingsChange={setSettings} pushStep={pushStep} onSkipPush={() => exitSetup(true)} />}
           </section>
           <footer className="onboarding__footer">
             {lastMain || lastWhatsNew ? (
@@ -381,7 +375,7 @@ export function OnboardingWindow() {
                   {text.back}
                 </button>
               )}
-              {currentStep.skippable && !(currentStep.id === "push" && pushStep >= PUSH_STEPS - 1) && (
+              {currentStep.skippable && !(substeps > 1 && pushStep >= substeps - 1) && (
                 <button className="onboarding__button onboarding__button--quiet" type="button" onClick={skipCurrentStep}>
                   {text.skipStep}
                 </button>

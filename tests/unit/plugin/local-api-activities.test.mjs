@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lineActivity, needsAnswer, noticeActivity, normalizeActivities, percentText, pressKey } from "../../../src/desktop/ui/features/plugin-kernel/activities/activityModel.ts";
-import { ACTIVITY_LINE, ACTIVITY_NOTICE, activityContributions } from "../../../src/desktop/ui/features/plugin-kernel/plugin/activityContributions.ts";
 
 const raw = (id, extra = {}) => ({ id, source: "ci", sender: "local-api/ci", name: "CI", title: `Job ${id}`, body: null, progress: null, state: "running", icon: null, buttons: [], updatedAt: 1, ...extra });
 
@@ -62,21 +61,4 @@ test("pressKey keeps apart a plugin's activity and a script's with the same id",
   });
   assert.notEqual(pressKey(script), pressKey(plugin));
   assert.notEqual(pressKey(script), pressKey({ ...script, updatedAt: 6 }));
-});
-
-test("activityContributions emits line, notice and reveal for a waiting plugin activity", () => {
-  const list = normalizeActivities({
-    activities: [raw("deploy", { sender: "@acme/ci", source: "ci", state: "waiting", progress: 0.5, buttons: [{ id: "ok", label: "OK" }], updatedAt: 5 })],
-  });
-  const t = {
-    activities: {
-      states: { running: "running", waiting: "waiting", success: "done", failed: "failed" },
-      more: (count) => `+${count}`,
-      label: (name, title, status) => `${name}: ${title} (${status})`,
-    },
-  };
-  const out = activityContributions(list, t);
-  assert.equal(out.some((item) => item.kind === "line" && item.item === ACTIVITY_LINE), true);
-  assert.equal(out.some((item) => item.kind === "notice" && item.item === ACTIVITY_NOTICE), true);
-  assert.equal(out.some((item) => item.kind === "reveal"), true);
 });

@@ -31,6 +31,8 @@ export interface InstalledEntry {
   setup?: PluginSetupNeed | null;
   signature?: InstalledPluginSignature | null;
   unreviewed?: boolean;
+  requires?: Record<string, string>;
+  enhances?: Record<string, string>;
 }
 
 export type PluginTrust = "restricted" | "trusted";
@@ -65,6 +67,19 @@ function sourceOf(plugin: PluginStatus, market: MarketCatalogPlugin | undefined)
   if (plugin.source === "manual") return "manual";
   if (plugin.source === "market") return market?.official || plugin.id.startsWith("@fuyu/") ? "official" : "market";
   return "local";
+}
+
+function dependencyMapOf(plugin: PluginStatus, installed: InstalledMarketPlugin | undefined): { requires?: Record<string, string>; enhances?: Record<string, string> } {
+  const requires = plugin.requires && Object.keys(plugin.requires).length > 0
+    ? plugin.requires
+    : installed?.requires && Object.keys(installed.requires).length > 0
+      ? installed.requires
+      : undefined;
+  const enhancesFromStatus = Array.isArray(plugin.enhances) && plugin.enhances.length > 0
+    ? Object.fromEntries(plugin.enhances.map((item) => [item.id, item.range]))
+    : undefined;
+  const enhances = enhancesFromStatus ?? (installed?.enhances && Object.keys(installed.enhances).length > 0 ? installed.enhances : undefined);
+  return { ...(requires ? { requires } : {}), ...(enhances ? { enhances } : {}) };
 }
 
 export function installedEntries(
@@ -116,6 +131,7 @@ export function installedEntries(
         setup: pluginSetupNeed(plugin, context.live, locale),
         signature: installed?.signature ?? null,
         unreviewed: plugin.source === "market" && Boolean(installed?.origin),
+        ...dependencyMapOf(plugin, installed),
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title, locale));

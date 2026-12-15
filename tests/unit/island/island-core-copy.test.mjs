@@ -10,7 +10,7 @@ import { settings as fullSettings } from "../../../src/desktop/ui/i18n/locales/s
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const FEATURES = join(ROOT, "src/desktop/ui/features");
 const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
-const SETTINGS_WINDOW_ONLY = /^settings\.tsx?$/;
+const SETTINGS_WINDOW_ONLY = /^(settings|onboarding)\.tsx?$/;
 
 const NON_SETTINGS_WINDOWS = [
   "src/desktop/ui/windows/island/IslandApp.tsx",

@@ -1,34 +1,114 @@
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc,
+use std::{
+    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
+    thread,
+    time::Duration,
 };
-use std::thread;
-use std::time::Duration;
 
 use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
-use super::{env, snapshot::AgentStatusSnapshot, PLUGIN_ID};
+use super::{env, snapshot::AgentStatusSnapshot};
 
 const STATUS_CHANGED_EVENT: &str = "agent-status-changed";
 const ACTIVE_CHECK: Duration = Duration::from_millis(200);
 const SMART_IDLE_CHECK: Duration = Duration::from_millis(500);
 const SAVER_IDLE_CHECK: Duration = Duration::from_millis(1000);
-const SWITCHED_OFF_CHECK: Duration = Duration::from_secs(1);
 
-static STARTED: AtomicBool = AtomicBool::new(false);
+type Reader = Arc<dyn Fn() -> Result<AgentStatusSnapshot, String> + Send + Sync>;
 
-pub fn is_running() -> bool {
-    STARTED.load(Ordering::Relaxed)
+#[derive(Default)]
+struct WatchState {
+    reader: Option<Reader>,
+    desired: bool,
+    running: bool,
+    generation: u64,
+    rung: bool,
 }
 
-pub fn ensure_started(read: impl Fn() -> Result<AgentStatusSnapshot, String> + Send + 'static) {
-    if STARTED.swap(true, Ordering::SeqCst) {
+static STATE: OnceLock<Mutex<WatchState>> = OnceLock::new();
+static BELL: Condvar = Condvar::new();
+
+fn lock() -> MutexGuard<'static, WatchState> {
+    STATE.get_or_init(|| Mutex::new(WatchState::default())).lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+struct WatchGuard {
+    generation: u64,
+    armed: bool,
+}
+
+impl WatchGuard {
+    fn new(generation: u64) -> Self {
+        Self { generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for WatchGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut state = lock();
+        if state.generation == self.generation {
+            state.running = false;
+            BELL.notify_all();
+        }
+    }
+}
+
+pub fn is_running() -> bool {
+    lock().running
+}
+
+fn spawn_locked(mut state: MutexGuard<'static, WatchState>) {
+    if !state.desired || state.running {
+        drop(state);
+        BELL.notify_all();
         return;
     }
-    let spawned = thread::Builder::new().name("agent-status-watch".into()).spawn(move || watch(&read));
+    let Some(reader) = state.reader.clone() else {
+        drop(state);
+        return;
+    };
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    state.running = true;
+    drop(state);
+    let spawned = thread::Builder::new().name("agent-status-watch".into()).spawn(move || watch(reader, generation));
     if spawned.is_err() {
-        STARTED.store(false, Ordering::SeqCst);
+        let mut state = lock();
+        if state.generation == generation {
+            state.running = false;
+        }
+        drop(state);
+        BELL.notify_all();
     }
+}
+
+pub fn ensure_started(read: impl Fn() -> Result<AgentStatusSnapshot, String> + Send + Sync + 'static) {
+    let mut state = lock();
+    if state.reader.is_none() {
+        state.reader = Some(Arc::new(read));
+    }
+    spawn_locked(state);
+}
+
+pub fn start() {
+    let mut state = lock();
+    state.desired = true;
+    state.rung = true;
+    spawn_locked(state);
+}
+
+pub fn stop() {
+    let mut state = lock();
+    state.desired = false;
+    state.rung = true;
+    drop(state);
+    BELL.notify_all();
 }
 
 pub fn has_active_agent(snapshot: &AgentStatusSnapshot) -> bool {
@@ -51,18 +131,28 @@ pub fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSn
     super::snapshot::snapshot_changed(last, next)
 }
 
-fn watch(read: &dyn Fn() -> Result<AgentStatusSnapshot, String>) {
-    let (wake_tx, wake_rx) = mpsc::channel::<()>();
-    let _power_wake = power_mode::on_change(move || {
-        let _ = wake_tx.send(());
+fn watch(read: Reader, generation: u64) {
+    let mut guard = WatchGuard::new(generation);
+    let _power_wake = power_mode::on_change(|| {
+        let mut state = lock();
+        state.rung = true;
+        drop(state);
+        BELL.notify_all();
     });
     let mut last: Option<AgentStatusSnapshot> = None;
     loop {
-        if !crate::builtins::is_enabled(PLUGIN_ID) {
-            last = None;
-            let _ = wake_rx.recv_timeout(SWITCHED_OFF_CHECK);
-            while wake_rx.try_recv().is_ok() {}
-            continue;
+        {
+            let mut state = lock();
+            state.rung = false;
+            if !state.desired {
+                if state.generation == generation {
+                    state.running = false;
+                }
+                guard.disarm();
+                drop(state);
+                BELL.notify_all();
+                return;
+            }
         }
         let mut active_agent = false;
         if let Ok(snapshot) = read() {
@@ -78,8 +168,11 @@ fn watch(read: &dyn Fn() -> Result<AgentStatusSnapshot, String>) {
             }
         }
         let wait = watch_interval(active_agent, power_mode::runtime_state());
-        let _ = wake_rx.recv_timeout(wait);
-        while wake_rx.try_recv().is_ok() {}
+        let state = lock();
+        drop(
+            BELL.wait_timeout_while(state, wait, |state| !state.rung && state.desired)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 }
 
@@ -110,5 +203,37 @@ mod tests {
         assert_eq!(watch_interval(false, expanded_smart), ACTIVE_CHECK);
         assert_eq!(watch_interval(false, collapsed_smart), SMART_IDLE_CHECK);
         assert_eq!(watch_interval(false, collapsed_saver), SAVER_IDLE_CHECK);
+    }
+
+    #[test]
+    fn status_watch_starts_only_when_enabled_exits_on_stop_and_restarts() {
+        let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            while std::time::Instant::now() < deadline {
+                if predicate() {
+                    return true;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            predicate()
+        };
+
+        stop();
+        assert!(wait_until(&|| !is_running()));
+
+        ensure_started(|| Ok(default_agent_status_snapshot("status.json".into())));
+        assert!(!is_running());
+
+        start();
+        assert!(wait_until(&|| is_running()));
+
+        stop();
+        assert!(wait_until(&|| !is_running()));
+
+        start();
+        assert!(wait_until(&|| is_running()));
+
+        stop();
+        assert!(wait_until(&|| !is_running()));
     }
 }

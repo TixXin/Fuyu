@@ -11,11 +11,11 @@ import { DEFAULT_SETTINGS, LEGACY_FALLBACKS, PANEL_WHEEL_SWITCH_MODIFIERS } from
 import {
   MAX_AUTO_TUCK_RETRACT_DELAY_MS, MAX_HOVER_COLLAPSE_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS, MAX_IDLE_DIM_OPACITY, MAX_SHELF_ITEMS, MAX_SIDE_HEIGHT,
   MIN_AUTO_TUCK_RETRACT_DELAY_MS, MIN_HOVER_COLLAPSE_DELAY_MS, MIN_HOVER_EXPAND_DELAY_MS, MIN_HOVER_SWITCH_DELAY_MS, MIN_IDLE_DIM_OPACITY, MIN_SHELF_ITEMS, MIN_SIDE_HEIGHT,
-  EXPAND_START_PAGES, JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
+  COLLAPSE_MODES, EXPAND_START_PAGES, JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
 } from "./settingsLimits.ts";
 import { PAGE_SWITCH_EFFECTS, PAGE_SWITCH_INDICATORS, PAGE_SWITCH_SPEEDS } from "../theme/pageSwitch.ts";
 import { normalizeTuckedHoverDelay, normalizeTuckLip, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE } from "./tuckLip.ts";
-import type { IslandSettings, LegacyIslandSettings } from "./types";
+import type { CollapseMode, IslandSettings, LegacyIslandSettings, PageCollapseModes } from "./types";
 
 function chosenIslandLayerShortcut(settings: LegacyIslandSettings | null | undefined) {
   if (settings?.islandLayerShortcutChosen !== true || typeof settings.islandLayerShortcut !== "string") return "";
@@ -31,7 +31,38 @@ function normalizeExpandStartPage(settings: LegacyIslandSettings | null | undefi
   return { expandStartPage, expandStartPageId, rememberLastPage: expandStartPage === "last" };
 }
 
+function normalizePageCollapseModes(raw: unknown): PageCollapseModes {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const result: PageCollapseModes = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    const id = key.trim();
+    if (!id || id.length > 80) continue;
+    if (value === "leave" || value === "outside" || value === "manual") {
+      result[id] = value;
+      count += 1;
+      if (count >= 64) break;
+    }
+  }
+  return result;
+}
+
+function normalizeCollapseSettings(
+  settings: LegacyIslandSettings | null | undefined,
+  expandTrigger: IslandSettings["expandTrigger"],
+  clickCollapseOnLeave: boolean,
+) {
+  const legacy: CollapseMode = expandTrigger === "hover" || clickCollapseOnLeave ? "leave" : "outside";
+  const collapseMode = oneOf(COLLAPSE_MODES, settings?.collapseMode, legacy);
+  return {
+    collapseMode,
+    pageCollapseModes: normalizePageCollapseModes(settings?.pageCollapseModes),
+  };
+}
+
 export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null | undefined) {
+  const expandTrigger: IslandSettings["expandTrigger"] = settings?.expandTrigger === "hover" ? "hover" : settings?.expandTrigger === "preview" ? "preview" : "click";
+  const clickCollapseOnLeave = settings?.clickCollapseOnLeave === true;
   return {
     idleDim: settings?.idleDim === true,
     idleDimSeconds: typeof settings?.idleDimSeconds === "number" && Number.isFinite(settings.idleDimSeconds)
@@ -73,11 +104,12 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     revealOnMessage: settings?.revealOnMessage !== false,
     messageNotice: oneOf(MESSAGE_NOTICES, settings?.messageNotice, LEGACY_FALLBACKS.messageNotice),
     messagePanelSeconds: oneOf(MESSAGE_PANEL_SECONDS, settings?.messagePanelSeconds, DEFAULT_SETTINGS.messagePanelSeconds),
-    expandTrigger: settings?.expandTrigger === "hover" ? "hover" : settings?.expandTrigger === "preview" ? "preview" : "click",
+    expandTrigger,
     previewAutoExpandMs: settings?.previewAutoExpandMs === 1000 || settings?.previewAutoExpandMs === 1500 || settings?.previewAutoExpandMs === 2500 ? settings.previewAutoExpandMs : 0,
+    ...normalizeCollapseSettings(settings, expandTrigger, clickCollapseOnLeave),
     ...normalizeHoverPreviewSettings(settings),
     ...normalizePeripheralBatterySettings(settings),
-    clickCollapseOnLeave: settings?.clickCollapseOnLeave === true,
+    clickCollapseOnLeave,
     hoverExpandDelayMs: typeof settings?.hoverExpandDelayMs === "number" && Number.isFinite(settings.hoverExpandDelayMs)
       ? clamp(Math.round(settings.hoverExpandDelayMs), MIN_HOVER_EXPAND_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS)
       : LEGACY_FALLBACKS.hoverExpandDelayMs,

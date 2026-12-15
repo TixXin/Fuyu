@@ -1,5 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import { openCcConnectLink } from "../../../features/cc-connect/api";
+import { openCcConnectLink } from "../api";
 import { useTranslation } from "../../../i18n";
 import { isPushPlatform, PUSH_PLATFORMS, type PushPlatform } from "./platforms";
 

@@ -285,7 +285,16 @@ export class PeerHub {
       const reported = this.statusOf(status.id);
       if (reported) {
         const undeclared = mergeUndeclared(status.undeclared, reported.undeclared);
-        return { ...reported, kind: status.kind, source: status.source, ...(undeclared ? { undeclared } : {}) };
+        const requires = status.requires ?? reported.requires;
+        const enhances = status.enhances ?? reported.enhances;
+        return {
+          ...reported,
+          kind: status.kind,
+          source: status.source,
+          ...(undeclared ? { undeclared } : {}),
+          ...(requires ? { requires } : {}),
+          ...(enhances ? { enhances } : {}),
+        };
       }
       const failed = this.failures.get(status.id) ?? this.failure;
       if (failed) {

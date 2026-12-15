@@ -40,6 +40,7 @@ export class Gate {
     this.seen = new WeakSet();
     this.told = new WeakMap();
     this.needing = new Set();
+    this.enhancesKey = "";
     this.rechecking = null;
     this.activation = activation;
     this.moves = null;
@@ -49,7 +50,11 @@ export class Gate {
   install(ctx) {
     this.ctx = ctx;
     const soon = () => {
-      if (!this.needing.size && !this.entries().some((entry) => Object.keys(entry.options?.[SOURCE]?.requires ?? {}).length)) return;
+      const hasDeps = this.entries().some((entry) => {
+        const meta = entry.options?.[SOURCE];
+        return Object.keys(meta?.requires ?? {}).length > 0 || Object.keys(meta?.enhances ?? {}).length > 0;
+      });
+      if (!this.needing.size && !hasDeps) return;
       this.rechecking ??= setImmediate(() => {
         this.rechecking = null;
         this.recheck();
@@ -115,9 +120,61 @@ export class Gate {
     });
   }
 
+  targetAvailable(target) {
+    if (!target || target.options.disabled === true) return false;
+    const { id, name } = target.options;
+    if (this.internal.has(name)) return false;
+    const meta = target.options[SOURCE];
+    if (!meta || meta.rejected) return false;
+    if (target.options[TIER] === "restricted") return false;
+    if (this.blocked.has(id)) return false;
+    if (this.safe && !SAFE_MODES[this.safe].includes(kindOf(target.options))) return false;
+    if (this.off.has(id) && kindOf(target.options) === "third-party") return false;
+    if (this.missing(target).length > 0) return false;
+    const fiber = target.innerFiber ?? target.outerFiber;
+    if (fiber && (fiber.state === 3 || fiber.state === 4)) return false;
+    return true;
+  }
+
+  enhances(entry) {
+    const declared = entry.options[SOURCE]?.enhances;
+    if (!declared || typeof declared !== "object") return [];
+    const pairs = Object.entries(declared);
+    if (pairs.length === 0) return [];
+    const all = this.entries();
+    return pairs.map(([id, range]) => {
+      const target = all.find((item) => item.options.id === id);
+      const meta = target?.options[SOURCE];
+      const found = meta && !meta.rejected && typeof meta.version === "string" ? meta.version : null;
+      const off = target?.options.disabled === true;
+      const active = Boolean(target && found && satisfies(found, range) && this.targetAvailable(target));
+      return { id, range, found, off, active };
+    });
+  }
+
+  dependents(targetId) {
+    const required = [];
+    const enhanced = [];
+    for (const entry of this.entries()) {
+      const id = entry.options.id;
+      if (!id || id === targetId || this.internal.has(entry.options.name)) continue;
+      const meta = entry.options[SOURCE];
+      if (!meta || meta.rejected) continue;
+      const enabled = entry.options.disabled !== true;
+      if (meta.requires && Object.hasOwn(meta.requires, targetId)) {
+        required.push({ id, range: meta.requires[targetId], enabled });
+      }
+      if (meta.enhances && Object.hasOwn(meta.enhances, targetId)) {
+        enhanced.push({ id, range: meta.enhances[targetId], enabled });
+      }
+    }
+    return { required, enhanced };
+  }
+
   recheck() {
     let changed = false;
-    for (const entry of this.entries()) {
+    const entries = this.entries();
+    for (const entry of entries) {
       const id = entry.options.id;
       const needs = this.verdict(entry)?.blocked?.by === "requires";
       const running = Boolean((entry.innerFiber ?? entry.outerFiber)?.uid);
@@ -133,6 +190,15 @@ export class Gate {
       if (!running && entry.options.disabled !== true && !this.verdict(entry)) {
         Promise.resolve(entry.update({}, false, true)).catch((error) => this.ctx.logger("gate").error(error));
       }
+    }
+    const nextEnhancesKey = JSON.stringify(
+      entries
+        .map((entry) => [entry.options.id, this.enhances(entry)])
+        .filter(([, list]) => list.length > 0),
+    );
+    if (nextEnhancesKey !== this.enhancesKey) {
+      this.enhancesKey = nextEnhancesKey;
+      changed = true;
     }
     if (changed) this.ctx?.emit("plugin-base/gate", null);
   }

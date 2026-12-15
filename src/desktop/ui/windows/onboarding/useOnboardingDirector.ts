@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { PreviewSamples } from "../../features/agent-status/reminder-settings/previewSamples";
+import type { Translations } from "../../i18n";
 import type { IslandDockEdge } from "../../lib/settings/api";
 import type { IslandForm } from "../../lib/settings/types";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
@@ -38,7 +38,7 @@ export function useOnboardingDirector({
   onSetIslandForm,
   notifyTitle,
   notifyBody,
-  agentSamples,
+  t,
 }: {
   autoPlay: boolean;
   skipInitialNotify?: boolean;
@@ -52,7 +52,7 @@ export function useOnboardingDirector({
   onSetIslandForm: (form: IslandForm) => void;
   notifyTitle: string;
   notifyBody: string;
-  agentSamples: PreviewSamples;
+  t: Translations;
 }) {
   const reducedMotion = useReducedMotion();
   const scenes = useMemo(
@@ -90,7 +90,7 @@ export function useOnboardingDirector({
     onSetIslandForm,
     notifyTitle,
     notifyBody,
-    agentSamples,
+    t,
   });
   useLayoutEffect(() => {
     envRef.current = {
@@ -101,7 +101,7 @@ export function useOnboardingDirector({
       onSetIslandForm,
       notifyTitle,
       notifyBody,
-      agentSamples,
+      t,
     };
   });
 

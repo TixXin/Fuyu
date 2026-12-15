@@ -14,6 +14,8 @@ import { usePluginGrants } from "./usePluginGrants";
 import { requestMarketView, requestPluginDetail, type PluginDetailTab } from "./pluginPageHandoff";
 import { SafeBanner } from "./PluginPageBanners";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
+import { PluginDisableConfirmModal } from "./PluginDisableConfirmModal";
+import { findPluginDependents, hasPluginDependents, type PluginDependents } from "./pluginDependents";
 import { PluginSettingsHubDetail } from "./PluginSettingsHubDetail";
 import { PluginSettingsHubList } from "./PluginSettingsHubList";
 import { pluginHubGroups, pluginHubSelection } from "./pluginSettingsHub";
@@ -43,6 +45,7 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
   const [picked, setPicked] = useState<string | null>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [disablePrompt, setDisablePrompt] = useState<{ entry: InstalledEntry; dependents: PluginDependents } | null>(null);
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
   const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime: "ready", builtins, hosted: hostOff ? null : view.plugins, missingGrants: missingGrantCounts(hostOff ? null : view.plugins, grantsOf) }, locale, sectionOwners);
   const selectedId = pluginHubSelection(entries, picked);
@@ -51,6 +54,12 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
   const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
   const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier) : [];
 
+  const requestDisable = (entry: InstalledEntry) => {
+    const dependents = findPluginDependents(entry.id, entries, "disable");
+    if (!hasPluginDependents(dependents)) return false;
+    setDisablePrompt({ entry, dependents });
+    return true;
+  };
   const openDetail = (id: string, tab: PluginDetailTab = "overview") => {
     requestPluginDetail(id, tab);
     onOpenPage?.("pluginsV3");
@@ -126,6 +135,7 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
               onBack={() => setShowDetail(false)}
               onAction={(action) => act(selected, action)}
               onOpenDetail={() => openDetail(selected.id)}
+              onRequestDisable={requestDisable}
             />
           ) : null}
         </div>
@@ -137,6 +147,7 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
       {live ? <SafeBanner view={view} onFindCulprit={() => onOpenPage?.("pluginDiagnostics")} /> : null}
       {actionError ? <p className="plugin-callout plugin-callout--bad" role="alert">{actionError}</p> : null}
       {body}
+      {disablePrompt ? <PluginDisableConfirmModal entry={disablePrompt.entry} dependents={disablePrompt.dependents} onClose={() => setDisablePrompt(null)} /> : null}
       {grantEntry && grantList.length > 0 ? (
         <PluginGrantPrompt
           pluginId={grantEntry.id}

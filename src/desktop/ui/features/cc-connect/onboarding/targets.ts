@@ -1,4 +1,3 @@
-import { getAgentRemoteHosts } from "../../../features/agent-status/api";
 import {
   addCcConnectProject,
   addCcConnectRemoteProject,
@@ -23,11 +22,12 @@ import {
   type CcConnectProject,
   type CcConnectSetupAgent,
   type CcConnectSetupPlatform,
-} from "../../../features/cc-connect/api";
-import { remotePath } from "../../../features/cc-connect/remotePaths";
-import { OWNER as CC_CONNECT_PLUGIN } from "../../../features/cc-connect/plugin/owner";
-import { getBuiltinPlugins } from "../../../features/plugin-kernel/api";
-import { setBuiltinConfig, switchBuiltinPlugin } from "../../../features/plugin-kernel/builtinSwitches";
+} from "../api";
+import { remotePath } from "../remotePaths";
+import { OWNER as CC_CONNECT_PLUGIN } from "../plugin/owner";
+import { getBuiltinPlugins } from "../../plugin-kernel/api";
+import { setBuiltinConfig, switchBuiltinPlugin } from "../../plugin-kernel/builtinSwitches";
+import { getOnboardingRemoteHosts } from "../../plugin-kernel/onboardingRegistry";
 
 export type PushAgent = CcConnectSetupAgent;
 
@@ -149,6 +149,7 @@ export function remoteTarget(host: string): PushTarget {
 }
 
 export async function listPushTargets(): Promise<PushTarget[]> {
-  const hosts = await getAgentRemoteHosts().catch(() => null);
+  const readHosts = getOnboardingRemoteHosts();
+  const hosts = readHosts ? await readHosts().catch(() => null) : null;
   return [localTarget(), ...(hosts ?? []).map((entry) => remoteTarget(entry.host))];
 }

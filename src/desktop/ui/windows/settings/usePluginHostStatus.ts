@@ -26,6 +26,7 @@ export interface PluginUsage {
 }
 
 export type RequiredPlugin = { id: string; range: string; found: string | null; off: boolean };
+export type EnhancedPlugin = { id: string; range: string; found: string | null; off: boolean; active: boolean };
 
 export interface PluginStatus {
   id: string;
@@ -40,6 +41,8 @@ export interface PluginStatus {
   provides?: string[];
   replaces?: string[];
   permissions?: string[];
+  requires?: Record<string, string>;
+  enhances?: EnhancedPlugin[];
   disabledServices?: string[];
   replacedServices?: { service: string; by: string }[];
   error?: string;

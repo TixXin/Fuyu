@@ -143,6 +143,12 @@ pub(crate) fn front_process() -> Option<String> {
     TRACKER.lock().unwrap_or_else(|poison| poison.into_inner()).current.as_ref().map(|app| app.process.clone())
 }
 
+pub(super) fn clear_current() -> bool {
+    let mut tracker = TRACKER.lock().unwrap_or_else(|poison| poison.into_inner());
+    tracker.front = None;
+    tracker.current.take().is_some()
+}
+
 #[tauri::command]
 pub fn get_foreground_app() -> Option<ForegroundApp> {
     TRACKER.lock().unwrap_or_else(|poison| poison.into_inner()).current.clone()

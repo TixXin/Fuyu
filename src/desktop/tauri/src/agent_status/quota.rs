@@ -4,7 +4,7 @@ use fuyu_kernel::agent_status::quota::{
     runner_io,
 };
 pub(crate) use fuyu_kernel::agent_status::{
-    quota::runner::{opens_on_body_click, reminder_action_label, settings_changed, wake},
+    quota::runner::{is_running, opens_on_body_click, reminder_action_label, settings_changed, start, stop, wake},
     tide,
 };
 pub(super) use fuyu_kernel::agent_status::{

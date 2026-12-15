@@ -55,10 +55,6 @@ fn forward(name: &str, params: Value) -> Result<Value, CommandError> {
     timers().table.call(name, params)
 }
 
-pub(super) fn start() {
-    timers().service.start();
-}
-
 pub(super) fn switch_breaks(on: bool) {
     timers().service.switch_breaks(on);
 }

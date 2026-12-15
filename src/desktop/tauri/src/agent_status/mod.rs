@@ -40,7 +40,7 @@ use snapshot::AgentStatusSnapshot;
 
 pub(crate) use notices::{
     handle_reminder_action, opens_on_body_click, reminder_action_label, settings_changed,
-    wake_runner,
+    start_workers, stop_workers, wake_runner, workers_running,
 };
 
 #[tauri::command]
@@ -90,7 +90,7 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
 
 pub fn init() {
     background::register();
-    if may_auto_change_hooks() {
+    if crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID) && may_auto_change_hooks() {
         std::thread::spawn(|| {
             if let Ok(home_dir) = windows_home_dir() {
                 if let Some(app_dir) = crate::home_dir::current()

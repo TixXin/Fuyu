@@ -2,12 +2,12 @@ import { Network } from "lucide-react";
 import { useState } from "react";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
-import { switchBuiltinPlugin } from "../../../features/plugin-kernel/builtinSwitches";
-import { useBuiltinEnabled } from "../../../features/plugin-kernel/useBuiltinPlugins";
-import type { SshTunnelHost } from "../../../features/ssh-tunnel/api";
-import { OWNER as SSH_TUNNEL_PLUGIN } from "../../../features/ssh-tunnel/plugin/owner";
-import { useSshTunnels } from "../../../features/ssh-tunnel/useSshTunnels";
+import { switchBuiltinPlugin } from "../../plugin-kernel/builtinSwitches";
+import { useBuiltinEnabled } from "../../plugin-kernel/useBuiltinPlugins";
 import { useErrorText, useTranslation } from "../../../i18n";
+import type { SshTunnelHost } from "../api";
+import { OWNER as SSH_TUNNEL_PLUGIN } from "../plugin/owner";
+import { useSshTunnels } from "../useSshTunnels";
 
 const DEFAULT_PORT = 37897;
 

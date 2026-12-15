@@ -67,13 +67,6 @@ export const ROW_NEEDS: readonly RowNeed[] = [
   },
   {
     page: "behavior",
-    rows: (s) => [s.expand.clickCollapseOnLeave],
-    parent: (s) => s.expand.trigger,
-    choice: (s) => s.expand.click,
-    met: (settings) => settings.expandTrigger !== "hover",
-  },
-  {
-    page: "behavior",
     rows: (s) => [s.expand.hoverDelay],
     parent: (s) => s.expand.trigger,
     choice: (s) => s.expand.hover,
@@ -82,8 +75,9 @@ export const ROW_NEEDS: readonly RowNeed[] = [
   {
     page: "behavior",
     rows: (s) => [s.expand.hoverCollapseDelay],
-    parent: (s) => s.expand.clickCollapseOnLeave,
-    met: (settings) => settings.expandTrigger === "hover" || settings.clickCollapseOnLeave,
+    parent: (s) => s.expand.collapseMode,
+    choice: (s) => s.expand.collapseModeOptions.leave,
+    met: (settings) => settings.collapseMode === "leave" || Object.values(settings.pageCollapseModes).includes("leave"),
   },
   {
     page: "behavior",

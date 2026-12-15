@@ -157,6 +157,8 @@ export type InstalledMarketPlugin = {
   icon?: string;
   reach?: InstalledPluginReach;
   signature?: InstalledPluginSignature | null;
+  requires?: Record<string, string>;
+  enhances?: Record<string, string>;
   /** The team source it was installed from, when it was not the official market. */
   origin?: MarketSourceRef & { state: MarketSourceState };
 };
@@ -367,6 +369,7 @@ export type MarketPluginDetails = {
   inject?: { required: string[]; optional: string[] };
   permissions?: string[];
   requires: Record<string, string>;
+  enhances?: Record<string, string>;
   versions: MarketPluginVersionSummary[];
 };
 

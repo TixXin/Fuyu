@@ -12,7 +12,7 @@ import { PACKAGES_SUBDIR } from "../../../../../../packages/plugin-cli/src/insta
 import { betaOf, betaView } from "./marketBeta.mjs";
 import { bundleViews } from "./marketBundles.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
-import { planRequiredDependencies } from "./marketDependencies.mjs";
+import { normalizeDependencyMap, planRequiredDependencies } from "./marketDependencies.mjs";
 import { originOf, pinMismatch, pinnedOrigin, sourceIdOfPlugin } from "./marketSourcePins.mjs";
 import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
 import { installedSignatureView } from "./marketPackageSignature.mjs";
@@ -139,6 +139,8 @@ export function readInstalledPackages(pluginsDir) {
         if (typeof parsed.name !== "string" || typeof parsed.version !== "string") continue;
         const yml = ymlMap.get(parsed.name);
         const fuyu = isObject(parsed.fuyu) ? parsed.fuyu : {};
+        const requires = normalizeDependencyMap(fuyu.requires);
+        const enhances = normalizeDependencyMap(fuyu.enhances);
         list.push({
           id: parsed.name,
           version: parsed.version,
@@ -154,6 +156,8 @@ export function readInstalledPackages(pluginsDir) {
           reach: packageReach(fuyu),
           replaces: yml?.replaces?.length ? yml.replaces : Array.isArray(fuyu.replaces) ? fuyu.replaces : [],
           capabilities: capabilitiesOf(fuyu),
+          ...(Object.keys(requires).length > 0 ? { requires } : {}),
+          ...(Object.keys(enhances).length > 0 ? { enhances } : {}),
         });
       } catch {
         continue;
@@ -360,7 +364,7 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
         : null,
     };
   });
-  const installed = installedRaw.map(({ id, version, source, enabled, displayName, description, icon, reach }) => {
+  const installed = installedRaw.map(({ id, version, source, enabled, displayName, description, icon, reach, requires, enhances }) => {
     const signature = installedSignatureView(state.manualSignatures, id, version, source);
     return {
       id,
@@ -373,6 +377,8 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       ...(icon !== undefined ? { icon } : {}),
       ...(reach !== undefined ? { reach } : {}),
       ...(signature ? { signature } : {}),
+      ...(requires ? { requires } : {}),
+      ...(enhances ? { enhances } : {}),
       ...(source === "market" && state.pluginSources[id] ? { origin: { ...state.pluginSources[id], state: sourceStateOf(catalog, state.pluginSources[id].id) } } : {}),
     };
   });

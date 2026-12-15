@@ -30,6 +30,8 @@ export type IslandMonitor = "primary" | "cursor" | "foreground";
 export type MenuBarPlacement = "notch" | "below";
 export type IslandForm = "auto" | "top" | "pill" | "notch";
 export type ExpandTrigger = "click" | "hover" | "preview";
+export type CollapseMode = "leave" | "outside" | "manual";
+export type PageCollapseModes = Record<string, CollapseMode>;
 export type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource };
 export type MinimizeAction = "tray" | "tuck";
 export type TuckedHoverAction = "reveal" | "expand";
@@ -148,6 +150,8 @@ export type IslandSettings = CalendarSettingValues &
   messagePanelSeconds: number;
   expandTrigger: ExpandTrigger;
   previewAutoExpandMs: number;
+  collapseMode: CollapseMode;
+  pageCollapseModes: PageCollapseModes;
   clickCollapseOnLeave: boolean;
   hoverExpandDelayMs: number;
   hoverCollapseDelayMs: number;

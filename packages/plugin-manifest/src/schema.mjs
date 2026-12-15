@@ -39,6 +39,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       client: { type: "object", additionalProperties: path },
       inject: { type: "object", properties: { required: list(), optional: list() } },
       requires: { type: "object", propertyNames: { pattern: "^@[^/]+/[^/]+$" }, additionalProperties: text },
+      enhances: { type: "object", propertyNames: { pattern: "^@[^/]+/[^/]+$" }, additionalProperties: text, description: "Optional foundation plugins this plugin enhances when installed and compatible" },
       provides: list(),
       replaces: list(),
       slots: list(),

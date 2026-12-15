@@ -9,7 +9,9 @@ import { PluginNoticeSwitch } from "./PluginNoticeSwitch";
 import { PluginSurfacePrefs } from "./PluginSurfacePrefs";
 import type { AccessReader } from "./PluginAccessRecord";
 import { PluginActivityTab, PluginCommandsTab, PluginOverviewExtras, PluginSettingsTab } from "./PluginDetailTabs";
+import { PluginDependentsList } from "./PluginDependentsList";
 import { PluginDiagnosisTab, type DiagnosisLinks } from "./PluginDiagnosisTab";
+import { findPluginDependents, hasPluginDependents } from "./pluginDependents";
 import { pluginTrustOf, type InstalledEntry } from "./pluginEntries";
 import { marketClient } from "./pluginMarketActions";
 import type { PluginDetailTab } from "./pluginPageHandoff";
@@ -24,7 +26,7 @@ const FOCUSABLE = "button:not(:disabled), input:not(:disabled), select:not(:disa
 const TABS: readonly PluginDetailTab[] = ["overview", "settings", "commands", "activity", "diagnosis"];
 const NO_LINKS: DiagnosisLinks = { plugins: [], market: null };
 
-export function PluginDetailModal({ entry, initialTab = "overview", startUninstall = false, stale, readAccess, diagnosis = NO_LINKS, onClose, onAction, onOpenShortcuts }: {
+export function PluginDetailModal({ entry, initialTab = "overview", startUninstall = false, stale, readAccess, diagnosis = NO_LINKS, onClose, onAction, onRequestDisable, onOpenShortcuts }: {
   entry: InstalledEntry;
   initialTab?: PluginDetailTab;
   startUninstall?: boolean;
@@ -33,6 +35,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
   diagnosis?: DiagnosisLinks;
   onClose: () => void;
   onAction: (action: RowAction) => void;
+  onRequestDisable?: (entry: InstalledEntry) => boolean;
   onOpenShortcuts?: () => void;
 }) {
   const t = useTranslation().settings.pluginHost;
@@ -44,6 +47,9 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
   const [tab, setTab] = useState<PluginDetailTab>(tabs.includes(initialTab) ? initialTab : "overview");
   const [confirming, setConfirming] = useState(startUninstall);
   const [removeData, setRemoveData] = useState(false);
+  const uninstallDependents = findPluginDependents(entry.id, diagnosis.plugins, "uninstall");
+  const stoppableRequired = uninstallDependents.required.filter((item) => item.enabled && item.managed);
+  const [disableRequired, setDisableRequired] = useState(stoppableRequired.length > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,9 +93,15 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
   const uninstall = () => {
     setBusy(true);
     setError(null);
-    void marketClient
-      .uninstall({ id: entry.id, removeData })
-      .then(onClose)
+    void (async () => {
+      await marketClient.uninstall({ id: entry.id, removeData });
+      if (disableRequired) {
+        for (const dep of stoppableRequired) {
+          await marketClient.setEnabled({ id: dep.id, enabled: false });
+        }
+      }
+      onClose();
+    })()
       .catch((failure: unknown) => setError(errorText(failure)))
       .finally(() => setBusy(false));
   };
@@ -137,7 +149,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
             </span>
           </div>
           <div className="plugin-dialog__head-actions">
-            <PluginEnableSwitch entry={entry} stale={stale} />
+            <PluginEnableSwitch entry={entry} stale={stale} onRequestDisable={onRequestDisable} />
             <button ref={closeRef} className="plugin-icon-btn" type="button" aria-label={text.detail.close} title={text.detail.close} disabled={busy} onClick={onClose}>
               <X size={15} strokeWidth={2.2} aria-hidden="true" />
             </button>
@@ -192,6 +204,13 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
               <Trash2 size={15} strokeWidth={2.2} aria-hidden="true" />
               <div>
                 <b>{dev ? text.detail.removePrompt(entry.title) : text.detail.uninstallPrompt(entry.title)}</b> {dev ? (entry.plugin.source === "dev" ? text.detail.removeNote : text.detail.removeNoteFile) : text.detail.uninstallNote}
+                {hasPluginDependents(uninstallDependents) ? <PluginDependentsList dependents={uninstallDependents} mode="uninstall" /> : null}
+                {stoppableRequired.length > 0 ? (
+                  <label className="plugin-check" data-uninstall-disable-required>
+                    <input type="checkbox" checked={disableRequired} disabled={busy} onChange={(event) => setDisableRequired(event.currentTarget.checked)} />
+                    <span>{text.detail.dependents.alsoDisableRequired(stoppableRequired.length)}</span>
+                  </label>
+                ) : null}
                 <label className="plugin-check">
                   <input type="checkbox" checked={removeData} disabled={busy} onChange={(event) => setRemoveData(event.currentTarget.checked)} />
                   <span>{text.detail.removeData}</span>

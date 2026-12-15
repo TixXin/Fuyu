@@ -1,5 +1,5 @@
 import { useCallback, useRef, type WheelEvent } from "react";
-import { Bell, Bot, Languages } from "lucide-react";
+import { Bell, Bot, ChevronUp, Languages } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { externalSlotProps, safeExternalCheck } from "../../features/plugin-kernel/externalSlotProps";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
@@ -43,6 +43,8 @@ type IslandHeaderProps = {
   agentStatusLabel: string;
   onPageChange: (page: IslandPage) => void;
   onCollapse: () => void;
+  showCollapseButton?: boolean;
+  allowBlankCollapse?: boolean;
   onPointerBlankClick?: () => void;
   onOpenSettings: (section?: "updates") => void;
   onOpenTranslator: (() => void) | null;
@@ -67,6 +69,8 @@ export function IslandHeader({
   agentStatusLabel,
   onPageChange,
   onCollapse,
+  showCollapseButton = false,
+  allowBlankCollapse = true,
   onPointerBlankClick,
   onOpenSettings,
   onOpenTranslator,
@@ -139,7 +143,7 @@ export function IslandHeader({
   });
   const notchVisibleCount = useNotchHeaderSplit(notchHeader, startRef, titleRef, dotsRef, moreElRef, tabMetrics, iconKey);
   const fitRefs = { header: headerRef, title: titleRef, row: dotsRef, more: moreElRef, actions: [leadActionsRef, actionsRef] };
-  const fitKey = [iconKey, showTitle, t.island.appName, ...dots.map((item) => pageLabel(item))].join("|");
+  const fitKey = [iconKey, showTitle, showCollapseButton, t.island.appName, ...dots.map((item) => pageLabel(item))].join("|");
   const fit = useHeaderTabFit(!notchHeader, fitRefs, tabMetrics, splitIndex, fitKey);
   const visibleCount = notchHeader ? notchVisibleCount : fit.visible;
   const compactTabs = !notchHeader && fit.compact;
@@ -305,7 +309,7 @@ export function IslandHeader({
       onPointerUp={cancelWindowDrag}
       onPointerCancel={cancelWindowDrag}
       onClick={(event) => {
-        if (didDragRef.current) return;
+        if (didDragRef.current || !allowBlankCollapse) return;
         if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
         if (event.detail > 0) (onPointerBlankClick ?? onCollapse)();
         else onCollapse();
@@ -370,6 +374,7 @@ export function IslandHeader({
         data-tooltip=""
         onClick={(event) => {
           event.stopPropagation();
+          if (!allowBlankCollapse) return;
           if (event.detail > 0) {
             if (didDragRef.current) return;
             (onPointerBlankClick ?? onCollapse)();
@@ -382,6 +387,11 @@ export function IslandHeader({
       <div ref={actionsRef} className="window-actions">
         {notchHeader && leadActions}
         <SlotView slot={headerSlot} props={buttons} select={(items) => items.filter((item) => TRAILING_HEADER_IDS.has(item.id) && isHeaderItemEnabled(item))} />
+        {showCollapseButton && (
+          <button className="icon-button island-collapse-button" type="button" aria-label={t.island.collapseIsland} onClick={(event) => { event.stopPropagation(); onCollapse(); }}>
+            <ChevronUp size={16} strokeWidth={1.6} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+        )}
       </div>
     </header>
   );

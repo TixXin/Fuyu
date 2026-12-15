@@ -101,8 +101,12 @@ function checkManifest(report, manifest, path) {
   }
   if (manifest.preview !== undefined) report.check(typeof manifest.preview === "boolean", `${path}.preview`, "must be true or false");
   if (manifest.requires !== undefined) {
-    const ok = isObject(manifest.requires) && Object.values(manifest.requires).every(isValidRange);
+    const ok = isObject(manifest.requires) && Object.entries(manifest.requires).every(([name, range]) => parseName(name) !== null && isValidRange(range));
     report.check(ok, `${path}.requires`, "must map plugin names to version ranges");
+  }
+  if (manifest.enhances !== undefined) {
+    const ok = isObject(manifest.enhances) && Object.entries(manifest.enhances).every(([name, range]) => parseName(name) !== null && isValidRange(range));
+    report.check(ok, `${path}.enhances`, "must map plugin names to version ranges");
   }
 }
 
