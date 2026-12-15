@@ -128,7 +128,10 @@ export interface AppManifest {
   isolation?: PluginIsolationMode;
   client?: Record<string, string>;
   inject?: { required?: string[]; optional?: string[] };
+  /** Hard dependencies: plugin names mapped to semver ranges; this plugin waits until every entry is installed, enabled, and compatible. */
   requires?: Record<string, string>;
+  /** Soft dependencies: foundation plugins this plugin enhances when installed, enabled, and compatible; runs normally without them. */
+  enhances?: Record<string, string>;
   provides?: string[];
   replaces?: string[];
   slots?: string[];

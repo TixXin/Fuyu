@@ -87,6 +87,19 @@ test("the app section: lists, requires, commands, screenshots, network, platform
   fails(withApp((app) => (app.slots = "island.page/v1")), "fuyu.slots:type");
   fails(withApp((app) => (app.requires = { weather: "^1" })), "requires.weather:name");
   fails(withApp((app) => (app.requires = { "@fuyu/location": "latest" })), "requires.@fuyu/location:range");
+  fails(withApp((app, pkg) => (app.requires = { [pkg.name]: "^1.0.0" })), "requires.@someone/fuyu-weather:self-dependency");
+  assert.equal(validateManifest(withApp((app) => (app.enhances = { "@fuyu/base-desktop-widgets": "^1.0.0" }))).ok, true);
+  fails(withApp((app) => (app.enhances = ["@fuyu/base-desktop-widgets"])), "enhances:type");
+  fails(withApp((app) => (app.enhances = { widgets: "^1" })), "enhances.widgets:name");
+  fails(withApp((app) => (app.enhances = { "@fuyu/base-desktop-widgets": "latest" })), "enhances.@fuyu/base-desktop-widgets:range");
+  fails(withApp((app, pkg) => (app.enhances = { [pkg.name]: "^1.0.0" })), "enhances.@someone/fuyu-weather:self-dependency");
+  const overlap = validateManifest(withApp((app) => {
+    app.requires = { "@fuyu/location": "^1.0.0" };
+    app.enhances = { "@fuyu/location": "^1.0.0" };
+  }));
+  assert.equal(overlap.ok, true);
+  assert.deepEqual(warningCodes(overlap), ["enhances.@fuyu/location:duplicate-dependency"]);
+  assert.equal(manifestSchema().properties.fuyu.properties.enhances.type, "object");
   fails(withApp((app) => app.commands.push({ ...app.commands[0] })), "fuyu.commands[1].id:duplicate");
   fails(withApp((app) => (app.commands = [{ id: "x" }])), "fuyu.commands[0].title:required");
   fails(withApp((app) => (app.screenshots = Array.from({ length: 7 }, () => ({ path: "a.png" })))), "fuyu.screenshots:too-many");

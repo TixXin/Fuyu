@@ -38,6 +38,17 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const nameRequiredPlugins = (ids: readonly string[] | undefined): Record<string, string> | undefined => {
+    if (!ids?.length || !catalog?.plugins) return undefined;
+    const byName = new Map(catalog.plugins.map((item) => [item.name, localized(item.displayName, locale, item.name)]));
+    const map: Record<string, string> = {};
+    for (const id of ids) {
+      const title = byName.get(id);
+      if (title) map[id] = title;
+    }
+    return Object.keys(map).length > 0 ? map : undefined;
+  };
+
   const offer = (plugin: MarketCatalogPlugin) => {
     const action = marketActionCandidate(plugin);
     if (!action) return;
@@ -61,6 +72,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
         fromVersion: isUpdate ? plugin.installedVersion : null,
         size: candidate.size,
         publishedAt: candidate.publishedAt,
+        requiredPluginNames: nameRequiredPlugins(candidate.confirmation.requiredPlugins),
       },
     });
   };
@@ -80,6 +92,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
         fileName,
         sha256: inspected.sha256,
         manualAllowed: catalog?.manualAllowed ?? false,
+        requiredPluginNames: nameRequiredPlugins(inspected.confirmation.requiredPlugins),
       },
     });
   };

@@ -34,6 +34,7 @@ export type ManifestSummary = {
   readonly keywords?: readonly string[];
   readonly preview?: boolean;
   readonly requires?: Readonly<Record<string, string>>;
+  readonly enhances?: Readonly<Record<string, string>>;
   readonly nodeApis: readonly string[];
   readonly network: readonly string[];
   readonly inject: { readonly required: readonly string[]; readonly optional: readonly string[] };

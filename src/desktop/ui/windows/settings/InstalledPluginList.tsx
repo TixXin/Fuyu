@@ -13,7 +13,7 @@ export function visibleFilters(counts: Record<InstalledFilter, number>): Install
   return FILTERS.filter((key) => key === "all" || counts[key] > 0);
 }
 
-export function InstalledPluginList({ entries, stale, query, filter, onQuery, onFilter, onOpen, onAction, onSearchMarket }: {
+export function InstalledPluginList({ entries, stale, query, filter, onQuery, onFilter, onOpen, onAction, onSearchMarket, onRequestDisable }: {
   entries: readonly InstalledEntry[];
   stale: boolean;
   query: string;
@@ -23,6 +23,7 @@ export function InstalledPluginList({ entries, stale, query, filter, onQuery, on
   onOpen: (entry: InstalledEntry, tab?: PluginDetailTab) => void;
   onAction: (entry: InstalledEntry, action: RowAction) => void;
   onSearchMarket: () => void;
+  onRequestDisable?: (entry: InstalledEntry) => boolean;
 }) {
   const text = useTranslation().settings.pluginHost.page;
   const counts = countEntries(entries);
@@ -70,6 +71,7 @@ export function InstalledPluginList({ entries, stale, query, filter, onQuery, on
               stale={stale}
               onOpen={(tab) => onOpen(entry, tab)}
               onAction={(action) => onAction(entry, action)}
+              onRequestDisable={onRequestDisable}
             />
           ))}
         </div>

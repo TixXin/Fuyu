@@ -8,6 +8,7 @@ import { ipc, locale, market, NORMAL, HOST } from "./pluginPageMocks";
 import { ICON_SVG, MARKET_BUNDLES, MARKET_PLUGINS, marketFixture, REMOTE_ICON, RSS_DETAILS, TOOLBOX_PACKAGE } from "./pluginMarketFixtures";
 import { checkDetailLead, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
 import { checkManualSignatureModals } from "./pluginMarketSignatureChecks";
+import { checkMarketDependents } from "./pluginMarketDependents";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { PluginHostConnector } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
@@ -374,7 +375,6 @@ try {
   const deep = await mount("deep", "deep", <PluginMarketPage connect={connect} />);
   check(await modal("[data-market-detail-modal='@fuyu/countdown']"), "A market request from another page opens straight on that plugin");
   await deep.unmount();
-
   requestMarketView({ query: "notes" });
   const handed = await mount("handed", "handed", <PluginMarketPage connect={connect} />);
   check(handed.stage.querySelector<HTMLInputElement>(".market-toolbar input")?.value === "notes" && cards(handed.stage, "results").length === 1, "A search handed over from the plugin page is filled in");
@@ -390,7 +390,7 @@ try {
   await click(side.stage.querySelector("[data-market-hit='@someone/notes']"));
   check(opened.includes("sidebar:pluginMarket") && await modal("[data-stage='settings-search'] [data-market-detail-modal='@someone/notes']"), "Clicking it goes to the market page and opens that plugin's detail, even when the market page is already showing");
   await side.unmount();
-
+  await checkMarketDependents({ check, click, press, settle, waitFor });
   check(!document.querySelector("[data-installed-toast]"), "No timed install toast remains on the page before snapshot");
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

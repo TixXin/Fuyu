@@ -58,14 +58,18 @@ test("each version field is checked", () => {
 
 test("the manifest summary is checked", () => {
   const entry = version("@someone/weather", author);
-  entry.manifest = { ...entry.manifest, displayName: { en: "x" }, nodeApis: "fs", inject: { required: [] }, commands: [{}], requires: { "@a/b": "nope" } };
+  entry.manifest = { ...entry.manifest, displayName: { en: "x" }, nodeApis: "fs", inject: { required: [] }, commands: [{}], requires: { "@a/b": "nope" }, enhances: { "@a/c": "nope" } };
   assert.deepEqual(paths(index([plugin({ author, versions: [entry] })])), [
     "plugins[0].versions[0].manifest.displayName",
     "plugins[0].versions[0].manifest.nodeApis",
     "plugins[0].versions[0].manifest.inject.optional",
     "plugins[0].versions[0].manifest.commands[0]",
     "plugins[0].versions[0].manifest.requires",
+    "plugins[0].versions[0].manifest.enhances",
   ]);
+  const good = version("@someone/weather", author);
+  good.manifest = { ...good.manifest, enhances: { "@fuyu/base-desktop-widgets": "^1.0.0" } };
+  assert.deepEqual(paths(index([plugin({ author, versions: [good] })])), []);
 });
 
 test("the declared abilities in the manifest summary are optional, and must be a list of strings when present", () => {

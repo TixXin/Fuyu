@@ -18,6 +18,7 @@ import { checkAttention } from "./pluginPageAttention";
 import { checkUpdates } from "./pluginPageUpdates";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
 import { checkNodeImport } from "./pluginPageNodeImport";
+import { checkDependents } from "./pluginPageDependents";
 import type { PluginDetailRequest } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
@@ -387,10 +388,9 @@ try {
   await checkRoster({ check, click, settle, within, text: t.banners.roster });
   await checkSources({ check, click, settle, within, text: TRANSLATIONS[locale].settings.pluginHost.marketPage.sources });
   await checkBarUsage({ check, click, press, settle, within, all, dialog, opened, text: t.bar, plain: STAGES.filter((item) => !item.bar).map((item) => item.key) });
-
+  await checkDependents({ check, click, press, settle });
   const spills = [...gallery.querySelectorAll<HTMLElement>(".gallery__stage--narrow :is(.plugin-bar, .plugin-bar__row, .plugin-bar__actions, .plugin-row, .plugin-banner, .plugin-page__toolbar, .plugin-note, .plugin-page__summary, .plugin-row__facts, .plugin-suggest__grid, .plugin-suggest__card)")].filter((element) => element.scrollWidth > element.clientWidth + 1);
   check(spills.length === 0, spills.length ? `Narrow: ${spills.map((element) => element.className).join(", ")} spill out sideways at 340 px` : "Narrow: nothing spills out sideways at 340 px");
-
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

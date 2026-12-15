@@ -146,7 +146,11 @@ export function PluginSetupNote({ setup, onOpenSettings, full = false }: { setup
   );
 }
 
-export function PluginEnableSwitch({ entry, stale }: { entry: InstalledEntry; stale: boolean }) {
+export function PluginEnableSwitch({ entry, stale, onRequestDisable }: {
+  entry: InstalledEntry;
+  stale: boolean;
+  onRequestDisable?: (entry: InstalledEntry) => boolean;
+}) {
   const text = useTranslation().settings.pluginHost.page;
   const { locale } = useLocale();
   const errorText = useErrorText();
@@ -162,6 +166,7 @@ export function PluginEnableSwitch({ entry, stale }: { entry: InstalledEntry; st
     return texts.length > 0 ? text.notes.revokedError(texts.join(locale === "en" ? "; " : "；")) : text.notes.revokedSwitch;
   };
   const toggle = (enabled: boolean) => {
+    if (!enabled && onRequestDisable?.(entry)) return;
     setBusy(true);
     setError(null);
     void marketClient
@@ -220,11 +225,12 @@ export function useOriginText(entry: InstalledEntry): { text: string; warn: bool
   return entry.publisher ? { text: entry.publisher, warn: false } : null;
 }
 
-export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
+export function InstalledPluginRow({ entry, stale, onOpen, onAction, onRequestDisable }: {
   entry: InstalledEntry;
   stale: boolean;
   onOpen: (tab?: "overview" | "settings") => void;
   onAction: (action: RowAction) => void;
+  onRequestDisable?: (entry: InstalledEntry) => boolean;
 }) {
   const text = useTranslation().settings.pluginHost.page;
   const { status } = entry;
@@ -274,7 +280,7 @@ export function InstalledPluginRow({ entry, stale, onOpen, onAction }: {
           </button>
         )}
         <PluginMenu label={text.moreActions} items={rowMenu(entry, stale, text, onAction)} />
-        <PluginEnableSwitch entry={entry} stale={stale} />
+        <PluginEnableSwitch entry={entry} stale={stale} onRequestDisable={onRequestDisable} />
       </div>
     </div>
   );

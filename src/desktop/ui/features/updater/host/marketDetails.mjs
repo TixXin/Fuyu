@@ -346,6 +346,7 @@ export async function getMarketPluginDetails(params, context) {
     inject: normalizeInject(entryManifest?.inject ?? localFuyu?.inject),
     permissions: normalizeStringArray(entryManifest?.permissions ?? localFuyu?.permissions),
     requires: normalizeRequires(entryManifest?.requires ?? localFuyu?.requires),
+    enhances: normalizeRequires(entryManifest?.enhances ?? localFuyu?.enhances),
     versions,
   };
 }

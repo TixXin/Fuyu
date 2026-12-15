@@ -126,6 +126,12 @@ export function pluginStatus(ctx, logs = [], { gate, usage, services, clients, u
       if (declaredReplaces.length > 0) extra.replaces = declaredReplaces;
       const declaredPermissions = entry.options[SOURCE]?.permissions ?? entry.options[SOURCE]?.declared?.permissions ?? [];
       if (declaredPermissions.length > 0) extra.permissions = declaredPermissions;
+      const declaredRequires = entry.options[SOURCE]?.requires;
+      if (declaredRequires && Object.keys(declaredRequires).length > 0) extra.requires = { ...declaredRequires };
+      const declaredEnhances = entry.options[SOURCE]?.enhances;
+      if (declaredEnhances && Object.keys(declaredEnhances).length > 0) {
+        extra.enhances = gate ? gate.enhances(entry) : Object.entries(declaredEnhances).map(([id, range]) => ({ id, range, found: null, off: false, active: false }));
+      }
       const replacedServices = declaredProvides
         .map((svc) => {
           const active = provided.find((item) => item.name === svc);

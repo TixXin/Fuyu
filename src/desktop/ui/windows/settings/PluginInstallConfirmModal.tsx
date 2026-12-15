@@ -33,6 +33,7 @@ export interface PendingPluginInstall {
   fromVersion?: string | null;
   size?: number | null;
   publishedAt?: string | null;
+  requiredPluginNames?: Record<string, string>;
 }
 
 const shortHash = (hash: string) => (hash.length > 12 ? `${hash.slice(0, 4)}…${hash.slice(-4)}` : hash);
@@ -80,6 +81,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   const progress = useInstallProgress(id, busy && fromMarket);
   const notes = useUpdateNotes(id, kind === "update" ? pending.fromVersion : null, version);
   const showsPublisher = fromMarket && !confirmation.official && !origin && Boolean(pending.publisher);
+  const requiredPlugins = confirmation.requiredPlugins ?? [];
   const joinList = (list: readonly string[]) => list.join(locale === "en" ? ", " : "、");
 
   return (
@@ -172,6 +174,27 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
           </div>
         ) : null}
         {fileBlocked ? null : <PluginCapabilities caps={confirmation} note={false} />}
+        {!fileBlocked && requiredPlugins.length > 0 ? (
+          <div className={fromMarket ? "plugin-callout plugin-callout--info" : "plugin-callout plugin-callout--warn"} data-callout={fromMarket ? "required-plugins" : "missing-required-plugins"}>
+            {fromMarket ? <Info size={15} strokeWidth={2.2} aria-hidden="true" /> : <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />}
+            <div>
+              <b>{fromMarket ? copy.requiredPluginsTitle : copy.fileRequiredPluginsTitle}</b>
+              <br />
+              {fromMarket ? copy.requiredPluginsBody : copy.fileRequiredPluginsBody}
+              <ul className="plugin-dependents__list" data-required-plugins-list>
+                {requiredPlugins.map((depId) => {
+                  const depName = pending.requiredPluginNames?.[depId] ?? depId;
+                  return (
+                    <li key={depId} className="plugin-dependents__item" data-required-plugin={depId}>
+                      <span className="plugin-dependents__name">{depName}</span>
+                      {depName !== depId ? <span className="plugin-dependents__meta">{depId}</span> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        ) : null}
         {restrictedByDefault ? (
           <section className="market-restricted" data-callout="restricted-preview">
             <div className="market-restricted__head">

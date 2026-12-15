@@ -296,6 +296,19 @@ export type SettingsPluginPageText = {
     removeNoteFile: string;
     confirmRemove: string;
     removing: string;
+    dependents: {
+      disableTitle: (name: string) => string;
+      disableIntro: (name: string) => string;
+      requiredOnDisable: string;
+      enhancedOnDisable: string;
+      requiredOnUninstall: string;
+      enhancedOnUninstall: string;
+      alsoDisableRequired: (count: number) => string;
+      confirmDisable: string;
+      confirmDisableAll: string;
+      disabling: string;
+      offTag: string;
+    };
   };
   takeover: {
     title: string;
@@ -713,6 +726,19 @@ export const zhCN: SettingsPluginPageText = {
     removeNoteFile: "只从 plugins.yml 删掉这条登记，不会删除插件文件夹。",
     confirmRemove: "移除",
     removing: "正在移除…",
+    dependents: {
+      disableTitle: (name) => `停用「${name}」？`,
+      disableIntro: (name) => `还有其他已启用的插件依赖「${name}」：`,
+      requiredOnDisable: "以下插件强依赖它，停用后会停止运行：",
+      enhancedOnDisable: "以下插件借助它提供增强功能，停用后照常运行但会少掉这部分功能：",
+      requiredOnUninstall: "以下插件强依赖它，卸载后将无法运行：",
+      enhancedOnUninstall: "以下插件借助它提供增强功能，卸载后照常运行但会少掉这部分功能：",
+      alsoDisableRequired: (count) => `同时停用受影响的 ${count} 个强依赖插件`,
+      confirmDisable: "仍然停用",
+      confirmDisableAll: "一并停用",
+      disabling: "正在停用…",
+      offTag: "已停用",
+    },
   },
   takeover: {
     title: "服务接管",
@@ -1134,6 +1160,19 @@ export const en: SettingsPluginPageText = {
     removeNoteFile: "Only its entry in plugins.yml is removed; the plugin folder stays.",
     confirmRemove: "Remove",
     removing: "Removing…",
+    dependents: {
+      disableTitle: (name) => `Turn off "${name}"?`,
+      disableIntro: (name) => `Other enabled plugins depend on "${name}":`,
+      requiredOnDisable: "These plugins require it and will stop running:",
+      enhancedOnDisable: "These plugins enhance it and will keep running with fewer features:",
+      requiredOnUninstall: "These plugins require it and will not be able to run:",
+      enhancedOnUninstall: "These plugins enhance it and will keep running with fewer features:",
+      alsoDisableRequired: (count) => `Also turn off the ${count} affected required plugin${count === 1 ? "" : "s"}`,
+      confirmDisable: "Turn off anyway",
+      confirmDisableAll: "Turn off together",
+      disabling: "Turning off…",
+      offTag: "Off",
+    },
   },
   takeover: {
     title: "Service takeovers",

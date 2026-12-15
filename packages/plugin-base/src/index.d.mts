@@ -9,7 +9,7 @@ import type { CommandActionEvent, CommandActionResult, CommandView, CommandViewP
 
 export { Context, Service } from "cordis";
 export type * from "./services.mjs";
-export type { RustApi, RustCallOptions } from "./host/index.mjs";
+export type { PluginEnhancementStatus, PluginRequirementMissing, RustApi, RustCallOptions } from "./host/index.mjs";
 export type { LocaleId, LocalizedText } from "./protocol.mjs";
 export type * from "./app/context.mjs";
 export type * from "./slot-props.mjs";

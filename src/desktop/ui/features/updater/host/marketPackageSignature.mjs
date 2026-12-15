@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { inspectPackage as inspectFuyuPackage, installPackage } from "../../../../../../packages/plugin-cli/src/installer.mjs";
 import { readPackage, verifyPackage } from "../../../../../../packages/plugin-manifest/src/index.mjs";
 import { isPublicKeyEntry } from "../../../../../../packages/plugin-market/src/index.mjs";
-import { decodeBase64, isKeyEndorsedBy, isObject, marketError, readState, readVerifiedCachedIndex, readYmlEntries, writeState } from "./marketStore.mjs";
+import { missingRequiredPlugins } from "./marketDependencies.mjs";
+import { decodeBase64, isKeyEndorsedBy, isObject, marketError, readInstalledPackages, readState, readVerifiedCachedIndex, readYmlEntries, writeState } from "./marketStore.mjs";
 
 const OFFICIAL_SCOPE = "@fuyu/";
 
@@ -176,6 +177,8 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
     const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
     const alreadyTrusted = signature.status !== "verified-market" && readYmlEntries(join(pluginsDir, "plugins.yml")).get(inspected.id)?.trusted === true;
+    const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
+    const missingRequired = missingRequiredPlugins(fuyu.requires, installedById);
     return {
       id: inspected.id,
       version: inspected.version,
@@ -187,6 +190,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
         official: signature.officialScope && signature.status === "verified-market",
         network: Array.isArray(fuyu.network) ? [...fuyu.network] : [],
         ...(alreadyTrusted ? { alreadyTrusted: true } : {}),
+        ...(missingRequired.length > 0 ? { requiredPlugins: missingRequired } : {}),
       },
     };
   };
