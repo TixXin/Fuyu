@@ -163,6 +163,21 @@ Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**
   - **看不到草稿**：普通终端不暴露输入行草稿，无法像 Claude 桌面版那样检查 `INPUT_NOT_EMPTY`；若用户在终端输入行里留着未发出的字，粘贴的内容会接在后面。
   - **仅 macOS**：Windows 上 `sendTerminal` 回 `UNSUPPORTED`，`probe` 不给终端 `desktopApp`。
 
+## 回复 Antigravity 桌面版的会话（L2，E113.19.28）
+
+Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.antigravity`，`antigravity_focus::Product::Desktop`）的会话属于 GUI 会话（L1 不给；Antigravity CLI 关闭后走 L1 `agy-cli`，运行在受支持终端里时走 L2 `fuyu.terminal`），由内置 agent-status 的 L2 适配器 `fuyu.antigravity-desktop` 接手，只在 macOS 上有。Antigravity IDE（`Product::Ide`）界面属 VS Code 类编辑器，暂不接入。
+
+- **能力**：会话在本机（非远程）、`provider` 为 `antigravity` 且 `antigravity_focus::session_product` 判定为 `Desktop` 时，`agents.control.probe` 在未命中 Claude 桌面版的前提下给 `desktopApp: "antigravity"`；`fuyu.antigravity-desktop` 匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.antigravity-desktop"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
+- **电脑上怎么送**（`agents.control.sendAntigravity`，Rust 在 `src/desktop/tauri/src/agent_status/antigravity_desktop_send.rs`，与 `claude_desktop_send.rs` / `terminal_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/antigravity_desktop.rs`，Mac 无障碍读取在 `agent_status/control/antigravity_desktop_ax.rs`）：
+  1. 屏幕锁着回 `SCREEN_LOCKED`；非本机 Antigravity 桌面版会话回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；Antigravity 桌面版未运行回 `APP_NOT_RUNNING`。
+  2. 把 Antigravity 调到前台，并复用 `antigravity_focus::select_session` 经无障碍树按 `/c/<会话 id>` 切到目标对话（找不到对应窗口或侧栏链接时回 `WRONG_SESSION`）。
+  3. 4 秒内用辅助功能（`AXManualAccessibility`）核对：前台是 Antigravity（`com.google.antigravity`）、焦点是消息输入框（`AXTextArea` 且 `AXDescription` 为 `Message input`）、焦点向上找到的 `AXWebArea` 的 `AXURL` 经 `antigravity_focus::conversation_url_matches` 对得上这条会话 id。4 秒内对不上分别回 `NOT_FRONT`、`NOT_IN_INPUT`、`WRONG_SESSION`；焦点不在输入框时，窗口里只有一个输入框才替它聚焦一次。输入框里已有草稿回 `INPUT_NOT_EMPTY`，不打字。
+  4. 暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；1.5 秒内核对输入框已落入这段文字（否则还原未被他人改动的剪贴板并回 `PASTE_FAILED`），随后还原未被改动的剪贴板。
+  5. 回车前再核对一次前台、输入框、URL 与文字，不对回 `FOCUS_LOST`（文字留在输入框里，不按回车）。
+  6. 回车后 12 秒内从该会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "antigravity-desktop"`，否则回 `DELIVERY_FAILED`。
+- **限制**：
+  - **仅 macOS 桌面版**：Windows 上 `sendAntigravity` 回 `UNSUPPORTED`，`probe` 不给 `desktopApp: "antigravity"`；Antigravity IDE（`Product::Ide`）暂不支持。
+
 ## 停下这一轮：`control.interrupt`
 
 参数 `{ provider, sessionId }`，返回 `{ stopped, mode?, errorCode?, message? }`。只停当前这一轮，不关会话：

@@ -173,3 +173,47 @@ fn plan_refuses_bad_text_or_missing_session() {
     assert_eq!(missing, Some(if supported() { "NO_DESKTOP_SESSION" } else { "UNSUPPORTED" }));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
+    let home = std::env::temp_dir().join(format!("fuyu-desktop-app-ctx-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&home);
+    let base = || l1::SessionContext {
+        cwd: None,
+        title: None,
+        host_app: None,
+        host_exe: None,
+        running: false,
+        chain: Vec::new(),
+        tty: None,
+        wezterm_pane_env: None,
+        remote: false,
+        antigravity_product: None,
+    };
+
+    let ag_desktop = l1::SessionContext {
+        antigravity_product: Some(super::super::super::antigravity_focus::Product::Desktop),
+        ..base()
+    };
+    let expected_ag = supported().then(|| "antigravity".to_string());
+    assert_eq!(desktop_app_from_ctx(&home, "antigravity", "conv-1", &ag_desktop), expected_ag);
+
+    let ag_ide = l1::SessionContext {
+        antigravity_product: Some(super::super::super::antigravity_focus::Product::Ide),
+        ..base()
+    };
+    assert_eq!(desktop_app_from_ctx(&home, "antigravity", "conv-1", &ag_ide), None);
+
+    let ag_cli_terminal = l1::SessionContext {
+        running: true,
+        chain: vec![42],
+        host_app: Some("Terminal".to_string()),
+        tty: Some("/dev/ttys005".to_string()),
+        antigravity_product: Some(super::super::super::antigravity_focus::Product::Cli),
+        ..base()
+    };
+    let expected_term = supported().then(|| "terminal".to_string());
+    assert_eq!(desktop_app_from_ctx(&home, "antigravity", "conv-1", &ag_cli_terminal), expected_term);
+
+    let _ = std::fs::remove_dir_all(&home);
+}

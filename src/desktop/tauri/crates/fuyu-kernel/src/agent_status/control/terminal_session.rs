@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use super::super::{sessions::AgentSessionSummary, window_focus};
-use super::{claude_desktop, l1, ControlDirs, ControlSendResult};
+use super::{antigravity_desktop, claude_desktop, l1, ControlDirs, ControlSendResult};
 
 pub const DESKTOP_APP: &str = "terminal";
 pub const MODE: &str = "terminal";
@@ -165,6 +165,7 @@ pub(super) fn desktop_app_from_ctx(
     ctx: &l1::SessionContext,
 ) -> Option<String> {
     claude_desktop::desktop_app_in(home, provider, session_id, ctx.remote)
+        .or_else(|| antigravity_desktop::desktop_app_from_product(provider, ctx.antigravity_product, ctx.remote))
         .or_else(|| terminal_target_from_ctx(ctx, false).map(|_| DESKTOP_APP.to_string()))
 }
 

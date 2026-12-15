@@ -1,5 +1,6 @@
 #[cfg_attr(target_os = "macos", path = "approval_hotkeys_macos.rs")]
 pub(crate) mod approval_hotkeys;
+mod antigravity_desktop_send;
 mod background;
 pub(crate) mod config_dirs;
 mod claude_desktop_send;

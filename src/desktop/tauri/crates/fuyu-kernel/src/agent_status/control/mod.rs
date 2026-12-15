@@ -3,6 +3,9 @@ use serde::Serialize;
 use super::host::HostServiceError;
 use super::transcript;
 
+pub mod antigravity_desktop;
+#[cfg(target_os = "macos")]
+pub mod antigravity_desktop_ax;
 pub mod claude_desktop;
 #[cfg(target_os = "macos")]
 pub mod claude_desktop_ax;
