@@ -112,6 +112,10 @@ pub fn latest() -> Option<Vec<PeripheralBattery>> {
     LATEST.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+pub fn clear() {
+    *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 pub struct Published;
 
 impl Drop for Published {

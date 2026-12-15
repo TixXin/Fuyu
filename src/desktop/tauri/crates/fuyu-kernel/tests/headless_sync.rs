@@ -497,6 +497,54 @@ fn sync_worker_stays_stopped_when_unconfigured_starts_on_configure_exits_on_stop
 }
 
 #[test]
+fn sync_worker_stops_and_resumes_with_plugin_switch() {
+    let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        predicate()
+    };
+
+    let root = temp_dir("worker-plugin-switch");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud dir");
+    let (table, service, _, _) = setup_node(&root, "plugin-sw", "devsw", empty_todos());
+
+    table
+        .call(
+            "set_sync_config",
+            json!({
+                "folder": folder.to_string_lossy(),
+                "categories": ["todos"],
+                "optionalGroups": []
+            }),
+        )
+        .expect("configure folder sync while plugin disabled");
+    assert!(!service.worker_running(), "sync worker must stay stopped while plugin switch is off");
+
+    service.enable_worker();
+    assert!(wait_until(&|| service.worker_running()), "enabling plugin switch should start configured sync worker");
+
+    service.disable_worker();
+    assert!(wait_until(&|| !service.worker_running()), "disabling plugin switch should stop sync worker");
+
+    service.sync_now();
+    service.notify_local_change();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(!service.worker_running(), "wakes must not respawn sync worker while plugin switch is off");
+
+    service.enable_worker();
+    assert!(wait_until(&|| service.worker_running()), "re-enabling plugin switch should restart sync worker");
+
+    service.disable_worker();
+    assert!(wait_until(&|| !service.worker_running()), "final disable should stop sync worker");
+}
+
+#[test]
 fn stopped_webdav_config_refreshes_credential_flags_lazily_on_status_read() {
     let root = temp_dir("stopped-webdav-credentials");
     let home = root.join("home");

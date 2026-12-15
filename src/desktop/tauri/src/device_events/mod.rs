@@ -47,6 +47,9 @@ impl DeviceEventsHost for ShellDeviceEventsHost {
 
 #[tauri::command]
 pub async fn get_peripheral_batteries(app: AppHandle) -> Vec<PeripheralBattery> {
+    if !crate::plugin_kernel::builtins::is_enabled(device_events::PERIPHERAL_BATTERY_PLUGIN_ID) {
+        return Vec::new();
+    }
     if let Some(list) = batteries::latest() {
         return list;
     }

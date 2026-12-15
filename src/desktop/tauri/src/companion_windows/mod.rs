@@ -41,7 +41,9 @@ fn reconcile(app: &AppHandle) {
     let settings = crate::kernel::settings();
     let inputs = Inputs {
         side_docks: settings.text(SIDE_DOCKS_KEY),
-        desktop_widgets: settings.text(DESKTOP_WIDGETS_KEY),
+        desktop_widgets: builtins::is_enabled(crate::desktop_widgets::PLUGIN_ID)
+            .then(|| settings.text(DESKTOP_WIDGETS_KEY))
+            .flatten(),
         island_side: island_side(),
         quiet: crate::kernel::shell::game_quiet(),
         taskbar_lyrics: builtins::is_enabled(crate::media_control::PLUGIN_ID) && crate::kernel::taskbar_lyrics_on(),

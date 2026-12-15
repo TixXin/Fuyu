@@ -295,10 +295,67 @@ mod windows_matching {
 }
 
 #[test]
-fn the_watcher_is_the_background_listed_for_device_events() {
+fn the_watcher_is_the_background_listed_for_device_events_and_peripheral_battery() {
     let catalog = crate::builtins::catalog();
-    let plugin = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("device-events is a built-in plugin");
-    assert_eq!(plugin.background.as_deref(), Some(&[super::WATCHER.to_owned()][..]));
+    for id in [super::PLUGIN_ID, super::PERIPHERAL_BATTERY_PLUGIN_ID] {
+        let plugin = catalog.iter().find(|plugin| plugin.id == id).expect("built-in plugin in catalog");
+        assert_eq!(plugin.background.as_deref(), Some(&[super::WATCHER.to_owned()][..]));
+    }
+}
+
+#[test]
+fn watcher_controller_runs_while_either_plugin_is_enabled_and_stops_when_both_are_off() {
+    use std::{
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc, PoisonError,
+        },
+        time::Duration,
+    };
+
+    use super::WatcherController;
+
+    let starts = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&starts);
+    let controller = WatcherController::with_runner("device-events-test", move |stop, _alerts, _batteries, waker_slot| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        *waker_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop.waker());
+        while !stop.wait(Duration::from_secs(30)) {}
+        *waker_slot.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    });
+
+    assert!(!controller.thread_running());
+    assert!(!controller.alerts_running());
+    assert!(!controller.batteries_running());
+
+    controller.set_alerts(true).expect("start alerts");
+    assert!(controller.thread_running());
+    assert!(controller.alerts_running());
+    assert!(!controller.batteries_running());
+
+    controller.set_batteries(true).expect("enable batteries on shared worker");
+    assert!(controller.thread_running());
+    assert!(controller.alerts_running());
+    assert!(controller.batteries_running());
+
+    controller.set_alerts(false).expect("disable alerts while batteries stay on");
+    assert!(controller.thread_running());
+    assert!(!controller.alerts_running());
+    assert!(controller.batteries_running());
+
+    controller.set_batteries(false).expect("disable batteries stops worker");
+    assert!(!controller.thread_running());
+    assert!(!controller.alerts_running());
+    assert!(!controller.batteries_running());
+    assert_eq!(starts.load(Ordering::SeqCst), 1);
+
+    controller.set_batteries(true).expect("restart with batteries only");
+    assert!(controller.thread_running());
+    assert!(!controller.alerts_running());
+    assert!(controller.batteries_running());
+    controller.set_batteries(false).expect("stop again");
+    assert!(!controller.thread_running());
+    assert_eq!(starts.load(Ordering::SeqCst), 2);
 }
 
 #[test]

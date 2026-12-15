@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, MutexGuard, PoisonError},
+    sync::{atomic::Ordering, Arc, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -61,6 +61,7 @@ impl Drop for WorkerGuard {
         let mut worker = guard(&self.service.worker);
         if worker.generation == self.generation {
             worker.running = false;
+            self.service.worker_active.store(false, Ordering::Release);
             self.service.worker_bell.notify_all();
         }
     }
@@ -72,7 +73,7 @@ pub fn start_worker(service: Arc<SyncService>) {
 
 impl SyncService {
     pub fn worker_running(&self) -> bool {
-        guard(&self.worker).running
+        self.worker_active.load(Ordering::Acquire)
     }
 
     pub fn enable_worker(self: &Arc<Self>) {
@@ -81,6 +82,15 @@ impl SyncService {
         worker.allowed = true;
         worker.desired = active;
         self.spawn_worker_locked(worker, true);
+    }
+
+    pub fn disable_worker(&self) {
+        let mut worker = guard(&self.worker);
+        worker.allowed = false;
+        worker.pending = None;
+        drop(worker);
+        self.worker_bell.notify_all();
+        self.platform.stop_lan();
     }
 
     fn spawn_worker_locked(self: &Arc<Self>, mut worker: MutexGuard<'_, WorkerState>, startup_pause: bool) {
@@ -92,6 +102,7 @@ impl SyncService {
         worker.generation = worker.generation.wrapping_add(1);
         let generation = worker.generation;
         worker.running = true;
+        self.worker_active.store(true, Ordering::Release);
         drop(worker);
         let service = Arc::clone(self);
         let spawned = thread::Builder::new()
@@ -101,6 +112,7 @@ impl SyncService {
             let mut worker = guard(&self.worker);
             if worker.generation == generation {
                 worker.running = false;
+                self.worker_active.store(false, Ordering::Release);
             }
             drop(worker);
             self.worker_bell.notify_all();
@@ -132,7 +144,7 @@ impl SyncService {
 
     pub(super) fn wake(self: &Arc<Self>, wake: Wake) {
         let mut worker = guard(&self.worker);
-        if !worker.desired {
+        if !worker.allowed || !worker.desired {
             return;
         }
         worker.pending = Some(merge_wake(worker.pending, wake));
@@ -140,11 +152,12 @@ impl SyncService {
     }
 
     fn finish_worker_if_stopped<'a>(&self, mut worker: MutexGuard<'a, WorkerState>, generation: u64, run_guard: &mut WorkerGuard) -> Option<MutexGuard<'a, WorkerState>> {
-        if worker.desired {
+        if worker.allowed && worker.desired {
             return Some(worker);
         }
         if worker.generation == generation {
             worker.running = false;
+            self.worker_active.store(false, Ordering::Release);
         }
         run_guard.disarm();
         drop(worker);
@@ -158,7 +171,7 @@ impl SyncService {
         if startup_pause {
             let (worker, _) = self
                 .worker_bell
-                .wait_timeout_while(guard(&self.worker), STARTUP_PAUSE, |w| w.desired && w.pending.is_none())
+                .wait_timeout_while(guard(&self.worker), STARTUP_PAUSE, |w| w.allowed && w.desired && w.pending.is_none())
                 .unwrap_or_else(PoisonError::into_inner);
             if self.finish_worker_if_stopped(worker, generation, &mut run_guard).is_none() {
                 return;
@@ -172,7 +185,7 @@ impl SyncService {
             let wait = due.saturating_duration_since(Instant::now());
             let (worker, _) = self
                 .worker_bell
-                .wait_timeout_while(guard(&self.worker), wait, |w| w.desired && w.pending.is_none())
+                .wait_timeout_while(guard(&self.worker), wait, |w| w.allowed && w.desired && w.pending.is_none())
                 .unwrap_or_else(PoisonError::into_inner);
             let Some(mut worker) = self.finish_worker_if_stopped(worker, generation, &mut run_guard) else {
                 return;

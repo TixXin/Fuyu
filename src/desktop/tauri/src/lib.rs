@@ -301,6 +301,7 @@ pub fn run() {
                 timer::init(app.handle());
                 calendar::init(app.handle());
                 claude_usage::init();
+                desktop_widgets::init(app.handle());
                 if let Err(error) = file_shelf::init(app.handle()) {
                     eprintln!("failed to initialize the file shelf: {error}");
                 }

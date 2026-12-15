@@ -7,10 +7,19 @@ mod tests;
 #[cfg(not(any(windows, target_os = "macos")))]
 mod unsupported;
 
+use std::{
+    sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
 use serde::Serialize;
 use tauri::{AppHandle, WebviewWindow};
 
-use crate::user_error::UserError;
+use crate::{
+    island,
+    plugin_kernel::builtins::{self, Background},
+    user_error::UserError,
+};
 use geometry::{CanvasFrame, CanvasFramePayload, DesktopCursorTarget, WidgetRect};
 use media::{DesktopMediaGrantInfo, DesktopMediaMode};
 
@@ -18,6 +27,35 @@ use media::{DesktopMediaGrantInfo, DesktopMediaMode};
 use runtime as imp;
 #[cfg(not(any(windows, target_os = "macos")))]
 use unsupported as imp;
+
+pub(crate) const PLUGIN_ID: &str = "desktop-widgets";
+const WINDOWS_BACKGROUND: &str = "windows";
+const OPEN_PAGE_EVENT: &str = "tray-menu-open-page";
+const ALLOWED_ISLAND_PAGES: [&str; 8] = ["todo", "calendar", "timer", "agent", "music", "search", "notes", "file-shelf"];
+static LAST_OPEN_PAGE_AT: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+
+struct WindowsBackground(AppHandle);
+
+impl Background for WindowsBackground {
+    fn start(&self) -> Result<(), String> {
+        crate::companion_windows::refresh();
+        Ok(())
+    }
+
+    fn stop(&self) {
+        imp::disable(&self.0);
+    }
+
+    fn running(&self) -> bool {
+        imp::worker_running()
+    }
+}
+
+pub(crate) fn init(app: &AppHandle) {
+    if let Err(error) = builtins::register(PLUGIN_ID, WINDOWS_BACKGROUND, Arc::new(WindowsBackground(app.clone()))) {
+        eprintln!("[plugins-v3] {error}");
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +87,9 @@ pub async fn set_desktop_widgets_enabled(
     monitor_key: Option<String>,
     monitor_keys: Option<Vec<String>>,
 ) -> Result<DesktopWidgetsStatus, UserError> {
+    if enabled && !builtins::is_enabled(PLUGIN_ID) {
+        return Ok(imp::status(&app));
+    }
     imp::set_enabled(app, enabled, monitor_key, monitor_keys)
 }
 
@@ -58,6 +99,9 @@ pub(crate) fn set_enabled(
     monitor_key: Option<String>,
     monitor_keys: Option<Vec<String>>,
 ) -> Result<(), UserError> {
+    if enabled && !builtins::is_enabled(PLUGIN_ID) {
+        return Ok(());
+    }
     imp::set_enabled(app, enabled, monitor_key, monitor_keys).map(drop)
 }
 
@@ -101,7 +145,26 @@ pub async fn set_desktop_widgets_interactive(window: WebviewWindow, interactive:
 
 #[tauri::command]
 pub async fn open_desktop_widget_island_page(app: AppHandle, page: String) {
-    imp::open_island_page(&app, page);
+    if !builtins::is_enabled(PLUGIN_ID) || !ALLOWED_ISLAND_PAGES.contains(&page.as_str()) {
+        return;
+    }
+    let now = Instant::now();
+    let allowed = LAST_OPEN_PAGE_AT
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .map(|mut guard| {
+            if guard.is_some_and(|prev| now.duration_since(prev) < Duration::from_millis(500)) {
+                false
+            } else {
+                *guard = Some(now);
+                true
+            }
+        })
+        .unwrap_or(true);
+    if !allowed {
+        return;
+    }
+    let _ = island::entry::open(&app, island::entry::Reveal::Show, OPEN_PAGE_EVENT, page);
 }
 
 #[tauri::command]

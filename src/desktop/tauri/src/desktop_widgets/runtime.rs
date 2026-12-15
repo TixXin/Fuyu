@@ -20,7 +20,7 @@ use super::{
     },
     DesktopMonitorInfo, DesktopWidgetsStatus,
 };
-use crate::{island, island::screen, user_error::UserError};
+use crate::{island::screen, user_error::UserError};
 
 #[cfg(windows)]
 use super::geometry::suspend_due;
@@ -28,7 +28,6 @@ use super::geometry::suspend_due;
 const VISIBILITY_EVENT: &str = "desktop-widgets-visibility";
 const FRAME_EVENT: &str = "desktop-widgets-frame";
 const MONITORS_CHANGED_EVENT: &str = "desktop-widgets-monitors-changed";
-const OPEN_PAGE_EVENT: &str = "tray-menu-open-page";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
 const ACTIVE_POLL_MS: u64 = 24;
 const IDLE_POLL_MS: u64 = 52;
@@ -764,30 +763,26 @@ pub(crate) fn set_interactive(label: &str, interactive: bool) {
     }
 }
 
-const ALLOWED_ISLAND_PAGES: [&str; 8] = ["todo", "calendar", "timer", "agent", "music", "search", "notes", "file-shelf"];
-static LAST_OPEN_PAGE_AT: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
-
-pub(crate) fn open_island_page(app: &AppHandle, page: String) {
-    if !ALLOWED_ISLAND_PAGES.contains(&page.as_str()) {
-        return;
-    }
-    let now = Instant::now();
-    let allowed = LAST_OPEN_PAGE_AT
-        .get_or_init(|| Mutex::new(None))
+pub(crate) fn disable(app: &AppHandle) {
+    WORKER_STOP.store(true, Ordering::SeqCst);
+    let labels: Vec<String> = state_lock()
         .lock()
         .map(|mut guard| {
-            if guard.is_some_and(|prev| now.duration_since(prev) < Duration::from_millis(500)) {
-                false
-            } else {
-                *guard = Some(now);
-                true
-            }
+            guard.enabled = false;
+            guard.slots.drain(..).map(|slot| slot.label).collect()
         })
-        .unwrap_or(true);
-    if !allowed {
-        return;
-    }
-    let _ = island::entry::open(app, island::entry::Reveal::Show, OPEN_PAGE_EVENT, page);
+        .unwrap_or_default();
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        for label in labels {
+            close_canvas_window(&handle, &label);
+        }
+        crate::plugin_kernel::plugin_windows::close_for_widget_instance(None);
+    });
+}
+
+pub(crate) fn worker_running() -> bool {
+    WORKER_RUNNING.load(Ordering::Acquire)
 }
 
 pub(crate) fn shutdown() {
