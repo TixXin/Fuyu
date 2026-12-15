@@ -6,6 +6,7 @@ import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useTranslation } from "../../i18n";
 import { layoutSideColumn, SIDE_COLUMN_MAX_HEIGHT, SIDE_ROW_HEIGHT, type SideColumnLayout } from "./sideColumn";
 import { setIslandSideColumn } from "./api";
+import { ensureIslandSideBuiltins } from "./slots/builtins";
 import { SIDE_GAUGES_ORDER, sideSlot, type SideRowContext } from "./slots/side";
 import { useWindowDragGesture } from "./useWindowDragGesture";
 import "./IslandSideColumn.css";
@@ -48,6 +49,10 @@ export function useSideColumnRows(context: SideRowContext, gauges: readonly { id
 export function IslandSideColumn({ label, hot, layout, probes = null, onOpen, onWindowDragStart }: IslandSideColumnProps) {
   const t = useTranslation();
   const { didDragRef, prepareWindowDrag, cancelWindowDrag } = useWindowDragGesture(false, onWindowDragStart);
+
+  useEffect(() => {
+    void ensureIslandSideBuiltins();
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;

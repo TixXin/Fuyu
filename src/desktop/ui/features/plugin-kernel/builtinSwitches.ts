@@ -3,12 +3,31 @@ import { getBuiltinPlugins, onBuiltinPluginsChanged, setBuiltinPluginConfig, set
 import { loadMigratedSwitches, saveMigratedSwitches } from "./storage.ts";
 
 type Listener = (plugins: readonly BuiltinPlugin[] | null) => void;
+type ReadyListener = () => void;
 
 let current: readonly BuiltinPlugin[] | null = null;
 let listening = false;
 let loading = false;
+let settled = false;
 let version = 0;
 const listeners = new Set<Listener>();
+const readyListeners = new Set<ReadyListener>();
+let readyWaiters: Array<(plugins: readonly BuiltinPlugin[] | null) => void> = [];
+
+function hasTauriBridge(): boolean {
+  if (typeof window === "undefined") return false;
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__;
+  return typeof internals?.invoke === "function";
+}
+
+function markSettled() {
+  if (settled) return;
+  settled = true;
+  const waiters = readyWaiters;
+  readyWaiters = [];
+  for (const resolve of waiters) resolve(current);
+  for (const listener of readyListeners) listener();
+}
 
 export function normalizeBuiltinPlugins(value: unknown): BuiltinPlugin[] | null {
   if (!Array.isArray(value)) return null;
@@ -38,6 +57,7 @@ function publish(value: unknown) {
   if (!next) return;
   version += 1;
   current = next;
+  markSettled();
   for (const listener of listeners) listener(next);
 }
 
@@ -56,6 +76,10 @@ export function builtinConfigBoolean(plugins: readonly BuiltinPlugin[] | null, i
 }
 
 export function startBuiltinSwitches() {
+  if (!hasTauriBridge()) {
+    markSettled();
+    return;
+  }
   if (!listening) {
     listening = true;
     void Promise.resolve()
@@ -71,8 +95,11 @@ export function startBuiltinSwitches() {
       .then(() => getBuiltinPlugins())
       .then((plugins) => {
         if (version === asked) publish(plugins);
+        markSettled();
       })
-      .catch(() => undefined)
+      .catch(() => {
+        markSettled();
+      })
       .finally(() => {
         loading = false;
       });
@@ -81,6 +108,26 @@ export function startBuiltinSwitches() {
 
 export function builtinPlugins(): readonly BuiltinPlugin[] | null {
   return current;
+}
+
+export function builtinSwitchesSettled(): boolean {
+  return settled;
+}
+
+export function subscribeBuiltinSwitchesReady(listener: ReadyListener): () => void {
+  startBuiltinSwitches();
+  readyListeners.add(listener);
+  return () => {
+    readyListeners.delete(listener);
+  };
+}
+
+export function whenBuiltinSwitchesReady(): Promise<readonly BuiltinPlugin[] | null> {
+  startBuiltinSwitches();
+  if (settled) return Promise.resolve(current);
+  return new Promise((resolve) => {
+    readyWaiters.push(resolve);
+  });
 }
 
 export function subscribeBuiltinPlugins(listener: Listener): () => void {

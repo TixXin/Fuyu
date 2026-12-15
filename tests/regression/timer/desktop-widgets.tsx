@@ -253,6 +253,7 @@ async function run() {
       "再次点击移屏按钮切回主屏",
     );
 
+    await until(() => Boolean(card("todos")?.querySelector(".todo-widget__add")));
     const addTodoBtn = card("todos")!.querySelector<HTMLButtonElement>(".todo-widget__add");
     check(Boolean(addTodoBtn), "待办卡片渲染真实内置组件及添加按钮");
     await act(async () => { addTodoBtn!.click(); });
