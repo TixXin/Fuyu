@@ -10,11 +10,17 @@ export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<
 
 export type AgentStartedAlert = "everyTurn" | "newSession" | "off" | "hidden";
 
-export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, };
+export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsageWallet>, credits?: AgentUsageCredits, };
+
+export type AgentUsageCredits = { today: number, sevenDay: number, total: number, totalTokens: number, sessions: number, };
+
+export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, balance?: AgentUsageBalance, };
+
+export type AgentUsageWallet = { currency: string, total: string, toppedUp?: string, granted?: string, };
 
 export type AgentUsageWindow = { name: string, used: number, resetsAt: number | null, };
 
-export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, };
+export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, extra?: { [key in string]: AgentUsageReport }, };
 
 export type AgentWatch = { watching: boolean, };
 

@@ -55,6 +55,19 @@ fn cache() -> &'static Mutex<Option<(i64, HoverUsage)>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+pub(super) fn cached() -> Option<HoverUsage> {
+    cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|(_, usage)| usage.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(usage: Option<HoverUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|item| (now_ms(), item));
+}
+
 pub(super) async fn read(refresh: bool) -> HoverUsage {
     let now = now_ms();
     if let Some((asked_at, cached)) = cache().lock().unwrap_or_else(PoisonError::into_inner).clone() {

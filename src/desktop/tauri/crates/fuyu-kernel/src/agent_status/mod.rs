@@ -45,6 +45,7 @@ pub mod hermes;
 pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
+pub mod host_usage;
 #[cfg(test)]
 mod idle_probe;
 pub mod kimi_code;

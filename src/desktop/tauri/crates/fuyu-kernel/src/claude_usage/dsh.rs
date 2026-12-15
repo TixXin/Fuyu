@@ -46,6 +46,23 @@ fn cache() -> &'static Mutex<Option<CachedEntry>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+pub(super) fn cached() -> Option<HoverUsage> {
+    cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|entry| entry.usage.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(usage: Option<HoverUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|item| CachedEntry {
+        key_hash: [0; 32],
+        asked_at: now_ms(),
+        usage: item,
+    });
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

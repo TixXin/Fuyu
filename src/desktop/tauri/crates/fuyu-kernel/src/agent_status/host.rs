@@ -17,7 +17,10 @@ use super::{
     notifications, remote_sessions, session_host, session_scan,
     sessions::AgentSessionSummary,
     snapshot::{self, AgentStatusSnapshot},
-    usage,
+};
+pub use super::host_usage::{
+    cached_extra_usages, report_cached_usage, report_hover_usage, report_usage, AgentUsageBalance,
+    AgentUsageCredits, AgentUsageReport, AgentUsageWallet, AgentUsageWindow, AgentUsages,
 };
 
 pub const HOST_CHANGED_EVENT: &str = "agents.changed";
@@ -91,38 +94,6 @@ pub struct AgentReportEntry {
 pub struct AgentSessions {
     pub sessions: Vec<AgentSessionEntry>,
     pub others: Vec<AgentReportEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsageWindow {
-    pub name: String,
-    pub used: f64,
-    #[cfg_attr(feature = "ts-rs", ts(type = "number | null"))]
-    pub resets_at: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsageReport {
-    #[cfg_attr(feature = "ts-rs", ts(type = "number | null"))]
-    pub updated_at: Option<i64>,
-    pub five_hour: Option<AgentUsageWindow>,
-    pub seven_day: Option<AgentUsageWindow>,
-    pub models: Vec<AgentUsageWindow>,
-    pub plan: Option<String>,
-    pub source: String,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsages {
-    pub claude: Option<AgentUsageReport>,
-    pub codex: Option<AgentUsageReport>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -564,22 +535,6 @@ pub fn watcher_stop_flag() -> Option<std::sync::Weak<AtomicBool>> {
 
 pub fn label<T: Serialize>(value: &T) -> String {
     serde_json::to_value(value).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
-}
-
-fn window(window: usage::UsageWindow) -> AgentUsageWindow {
-    AgentUsageWindow { name: window.name, used: window.used, resets_at: window.resets_at }
-}
-
-pub fn report_usage<E>(usage: usage::AgentUsage<E>, error_label: impl FnOnce(E) -> String) -> AgentUsageReport {
-    AgentUsageReport {
-        updated_at: usage.updated_at,
-        five_hour: usage.five_hour.map(window),
-        seven_day: usage.seven_day.map(window),
-        models: usage.models.into_iter().map(window).collect(),
-        plan: usage.plan,
-        source: label(&usage.source),
-        error: usage.error.map(error_label),
-    }
 }
 
 pub fn sessions_for_host_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {

@@ -57,6 +57,19 @@ fn cache() -> &'static Mutex<Option<(i64, AgentUsage)>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+pub(super) fn cached() -> Option<AgentUsage> {
+    cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|(_, usage)| usage.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(usage: Option<AgentUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|item| (now_ms(), item));
+}
+
 pub(super) async fn read(refresh: bool) -> AgentUsage {
     let now = now_ms();
     let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).clone();

@@ -127,31 +127,36 @@ export function apply(ctx) {
 
   const mergeUsage = async (base) => {
     const entries = seam.list().filter((entry) => entry.invoke && entry.data?.hasUsage === true);
-    const claude = base?.claude ?? null;
-    const codex = base?.codex ?? null;
-    if (!entries.length) return { claude, codex };
-    let nextClaude = claude;
-    let nextCodex = codex;
+    let nextClaude = base?.claude ?? null;
+    let nextCodex = base?.codex ?? null;
     const extra = {};
-    await Promise.all(
-      entries.map(async (entry) => {
-        const prov = providerOf(entry);
-        try {
-          const report = normalizeUsageReport(await entry.invoke({ op: "usage" }));
-          if (prov === "claude" || prov === "claudeCode") {
-            if (report) nextClaude = report;
-          } else if (prov === "codex") {
-            if (report) nextCodex = report;
-          } else {
-            extra[prov] = report;
+    if (isObject(base?.extra)) {
+      for (const [key, value] of Object.entries(base.extra)) {
+        const report = normalizeUsageReport(value);
+        if (report) extra[key] = report;
+      }
+    }
+    if (entries.length) {
+      await Promise.all(
+        entries.map(async (entry) => {
+          const prov = providerOf(entry);
+          try {
+            const report = normalizeUsageReport(await entry.invoke({ op: "usage" }));
+            if (prov === "claude" || prov === "claudeCode") {
+              if (report) nextClaude = report;
+            } else if (prov === "codex") {
+              if (report) nextCodex = report;
+            } else {
+              extra[prov] = report;
+            }
+          } catch {
+            if (prov !== "claude" && prov !== "claudeCode" && prov !== "codex") {
+              extra[prov] = null;
+            }
           }
-        } catch {
-          if (prov !== "claude" && prov !== "claudeCode" && prov !== "codex") {
-            extra[prov] = null;
-          }
-        }
-      }),
-    );
+        }),
+      );
+    }
     return Object.keys(extra).length > 0 ? { claude: nextClaude, codex: nextCodex, extra } : { claude: nextClaude, codex: nextCodex };
   };
 

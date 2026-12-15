@@ -51,8 +51,53 @@ export function normalizeReportEntry(report, fallbackId = "") {
 const usageWindow = (window) =>
   isObject(window) ? { name: String(window.name ?? ""), used: number(window.used) ?? 0, resetsAt: number(window.resetsAt) } : null;
 
+const usageWallet = (wallet) => {
+  if (!isObject(wallet)) return null;
+  const currency = text(wallet.currency);
+  const total = text(wallet.total);
+  if (!currency || !total) return null;
+  const toppedUp = text(wallet.toppedUp);
+  const granted = text(wallet.granted);
+  return {
+    currency,
+    total,
+    ...(toppedUp ? { toppedUp } : {}),
+    ...(granted ? { granted } : {}),
+  };
+};
+
+const usageCredits = (credits) => {
+  if (!isObject(credits)) return null;
+  const today = number(credits.today);
+  const sevenDay = number(credits.sevenDay);
+  const total = number(credits.total);
+  const totalTokens = number(credits.totalTokens);
+  const sessions = number(credits.sessions);
+  if (today === null || sevenDay === null || total === null) return null;
+  return {
+    today,
+    sevenDay,
+    total,
+    totalTokens: totalTokens ?? 0,
+    sessions: sessions ?? 0,
+  };
+};
+
+const usageBalance = (balance) => {
+  if (!isObject(balance)) return undefined;
+  const wallets = Array.isArray(balance.wallets) ? balance.wallets.map(usageWallet).filter(Boolean) : [];
+  const credits = usageCredits(balance.credits);
+  if (wallets.length === 0 && !credits) return undefined;
+  return {
+    ...(typeof balance.available === "boolean" ? { available: balance.available } : {}),
+    ...(wallets.length > 0 ? { wallets } : {}),
+    ...(credits ? { credits } : {}),
+  };
+};
+
 export function normalizeUsageReport(usage) {
   if (!isObject(usage)) return null;
+  const balance = usageBalance(usage.balance);
   return {
     updatedAt: number(usage.updatedAt),
     fiveHour: usageWindow(usage.fiveHour),
@@ -61,6 +106,7 @@ export function normalizeUsageReport(usage) {
     plan: text(usage.plan),
     source: text(usage.source) ?? "hud",
     error: text(usage.error?.kind ?? usage.error),
+    ...(balance ? { balance } : {}),
   };
 }
 
@@ -173,30 +219,35 @@ export function createAgentSourceRegistry() {
 
     async mergeUsage(base) {
       const entries = [...sources.values()].filter((entry) => entry.usage);
-      const claude = base?.claude ?? null;
-      const codex = base?.codex ?? null;
-      if (!entries.length) return { claude, codex };
-      let nextClaude = claude;
-      let nextCodex = codex;
+      let nextClaude = base?.claude ?? null;
+      let nextCodex = base?.codex ?? null;
       const extra = {};
-      await Promise.all(
-        entries.map(async (entry) => {
-          try {
-            const report = normalizeUsageReport(await entry.usage());
-            if (entry.provider === "claude" || entry.provider === "claudeCode") {
-              if (report) nextClaude = report;
-            } else if (entry.provider === "codex") {
-              if (report) nextCodex = report;
-            } else {
-              extra[entry.provider] = report;
+      if (isObject(base?.extra)) {
+        for (const [key, value] of Object.entries(base.extra)) {
+          const report = normalizeUsageReport(value);
+          if (report) extra[key] = report;
+        }
+      }
+      if (entries.length) {
+        await Promise.all(
+          entries.map(async (entry) => {
+            try {
+              const report = normalizeUsageReport(await entry.usage());
+              if (entry.provider === "claude" || entry.provider === "claudeCode") {
+                if (report) nextClaude = report;
+              } else if (entry.provider === "codex") {
+                if (report) nextCodex = report;
+              } else {
+                extra[entry.provider] = report;
+              }
+            } catch {
+              if (entry.provider !== "claude" && entry.provider !== "claudeCode" && entry.provider !== "codex") {
+                extra[entry.provider] = null;
+              }
             }
-          } catch {
-            if (entry.provider !== "claude" && entry.provider !== "claudeCode" && entry.provider !== "codex") {
-              extra[entry.provider] = null;
-            }
-          }
-        }),
-      );
+          }),
+        );
+      }
       return Object.keys(extra).length > 0 ? { claude: nextClaude, codex: nextCodex, extra } : { claude: nextClaude, codex: nextCodex };
     },
 
