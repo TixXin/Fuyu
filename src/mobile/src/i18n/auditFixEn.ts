@@ -1,4 +1,5 @@
 import type { auditFixZh } from "./auditFixZh.ts";
+import { diagCopyEn } from "./diagCopyEn.ts";
 
 export const auditFixEn: Record<keyof typeof auditFixZh, string> = {
   unpairConfirmOnline: "This removes the pairing on both this phone and the computer. To connect again, confirm on the computer or scan a new pairing code.",
@@ -59,4 +60,5 @@ export const auditFixEn: Record<keyof typeof auditFixZh, string> = {
   auditOldBridge: "Phone remote on the computer is too old. Update it to 0.6.0 or later to view activity history.",
   auditLoading: "Loading activity…",
   clipLoading: "Loading clipboard…",
+  ...diagCopyEn,
 };
