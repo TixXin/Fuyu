@@ -13,7 +13,11 @@ pub(crate) mod reply_marker;
 pub(crate) mod sound_packs;
 mod transcript;
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use serde_json::json;
 use tauri::{AppHandle, Manager};
@@ -88,29 +92,50 @@ pub fn clear_agent_status(app: AppHandle, provider: String) -> Result<AgentStatu
     fuyu_kernel::agent_status::clear_agent_status_in(&app_dir, &provider)
 }
 
+static HOOKS_REPAIRED: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn repair_hooks_once(repaired: &AtomicBool, allowed: bool, run: impl FnOnce()) -> bool {
+    if !allowed || repaired.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    run();
+    true
+}
+
+fn run_hook_repairs() {
+    if let Ok(home_dir) = windows_home_dir() {
+        if let Some(app_dir) = crate::home_dir::current()
+            .map(Path::to_path_buf)
+            .or_else(crate::home_dir::real_home)
+        {
+            if let Err(error) = restore_hooks_after_reinstall(&app_dir, &home_dir) {
+                eprintln!("failed to restore hooks after reinstall: {error}");
+            }
+            if let Err(error) = claude_code::upgrade_exec_form_hooks(&app_dir, &home_dir) {
+                eprintln!("failed to rewrite the Claude Code hooks: {error}");
+            }
+        }
+        if let Err(error) = cursor::remove_legacy_approval_hooks(&home_dir) {
+            eprintln!("failed to remove legacy Cursor approval hooks: {error}");
+        }
+    }
+    reply_marker::upgrade_installed();
+}
+
+pub(super) fn ensure_hooks_repaired() {
+    repair_hooks_once(&HOOKS_REPAIRED, may_auto_change_hooks(), || {
+        if let Err(error) = std::thread::Builder::new()
+            .name("fuyu-agent-hooks-repair".into())
+            .spawn(run_hook_repairs)
+        {
+            HOOKS_REPAIRED.store(false, Ordering::SeqCst);
+            eprintln!("failed to start hook repair thread: {error}");
+        }
+    });
+}
+
 pub fn init() {
     background::register();
-    if crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID) && may_auto_change_hooks() {
-        std::thread::spawn(|| {
-            if let Ok(home_dir) = windows_home_dir() {
-                if let Some(app_dir) = crate::home_dir::current()
-                    .map(Path::to_path_buf)
-                    .or_else(crate::home_dir::real_home)
-                {
-                    if let Err(error) = restore_hooks_after_reinstall(&app_dir, &home_dir) {
-                        eprintln!("failed to restore hooks after reinstall: {error}");
-                    }
-                    if let Err(error) = claude_code::upgrade_exec_form_hooks(&app_dir, &home_dir) {
-                        eprintln!("failed to rewrite the Claude Code hooks: {error}");
-                    }
-                }
-                if let Err(error) = cursor::remove_legacy_approval_hooks(&home_dir) {
-                    eprintln!("failed to remove legacy Cursor approval hooks: {error}");
-                }
-            }
-            reply_marker::upgrade_installed();
-        });
-    }
 }
 
 pub(crate) fn start_background(app: &AppHandle) {
