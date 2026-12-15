@@ -38,11 +38,12 @@ function present(stack) {
       break;
     }
   }
+  const { rankSeq: _rankSeq, ...visible } = top;
   return {
-    ...top,
+    ...visible,
     order,
     replaces: [...new Set(stack.slice(0, -1).map((entry) => entry.owner))],
-    rank: { external: source.external, owner: source.owner, seq: source.seq },
+    rank: { external: source.external, owner: source.owner, seq: source.rankSeq },
   };
 }
 
@@ -128,8 +129,18 @@ export function createSlots(definitions = {}) {
       const stack = bucket.get(item.id) ?? [];
       const before = groupsOf(rule, stack);
       const granted = Object.freeze(Array.isArray(permissions) ? permissions.filter((value) => typeof value === "string") : []);
-      const entry = { ...item, order: explicitOrder(item), owner, seq: ++seq, external: Boolean(external), permissions: granted };
       const own = stack.findIndex((other) => other.owner === owner);
+      const prev = own >= 0 ? stack[own] : null;
+      const nextSeq = ++seq;
+      const entry = {
+        ...item,
+        order: explicitOrder(item),
+        owner,
+        seq: nextSeq,
+        rankSeq: prev ? prev.rankSeq : nextSeq,
+        external: Boolean(external),
+        permissions: granted,
+      };
       if (own >= 0) stack[own] = entry;
       else stack.push(entry);
       bucket.set(item.id, stack);
