@@ -105,6 +105,47 @@ fn a_session_without_a_task_type_is_still_listed() {
 }
 
 #[test]
+fn tool_call_steps_keep_a_zcode_session_running_until_the_final_reply() {
+    let dir = temp_dir("tool-calls");
+    let db = dir.join("db.sqlite");
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(SCHEMA).unwrap();
+    let now = now();
+    session(&conn, "s_mid", "排查提醒问题", "generated", "interactive", now - 5_000);
+    message(&conn, "s_mid", "m1", now - 5_000, json!({ "role": "user", "time": { "created": now - 5_000 }, "agent": "build" }));
+    part(&conn, "m1", "s_mid", "p1", now - 5_000, json!({ "type": "text", "text": "帮我排查一下" }));
+    message(
+        &conn,
+        "s_mid",
+        "m2",
+        now - 4_000,
+        json!({ "role": "assistant", "finish": "tool-calls", "time": { "created": now - 4_000, "completed": now - 3_000 }, "modelId": "glm-5" }),
+    );
+    part(&conn, "m2", "s_mid", "p2", now - 4_000, json!({ "type": "text", "text": "先检查一下配置。" }));
+    part(&conn, "m2", "s_mid", "p3", now - 4_000, json!({ "type": "tool", "tool": "read", "callID": "c1", "state": { "status": "completed", "input": { "filePath": "/w/a.rs" } } }));
+
+    let mid = sessions(&db, now, 60 * 60 * 1000);
+    assert_eq!(mid.len(), 1);
+    assert_eq!(mid[0].phase, "running");
+
+    message(
+        &conn,
+        "s_mid",
+        "m3",
+        now - 2_000,
+        json!({ "role": "assistant", "finish": "stop", "time": { "created": now - 2_000, "completed": now - 1_000 }, "modelId": "glm-5" }),
+    );
+    part(&conn, "m3", "s_mid", "p4", now - 2_000, json!({ "type": "text", "text": "已经修好了。\n✓" }));
+    conn.execute("UPDATE session SET time_updated = ?1 WHERE id = 's_mid'", [now - 1_000]).unwrap();
+
+    let done = sessions(&db, now, 60 * 60 * 1000);
+    assert_eq!(done.len(), 1);
+    assert_eq!((done[0].phase, done[0].last_message.as_deref(), done[0].reply_marker), ("completed", Some("已经修好了。"), Some("done")));
+    drop(conn);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn finds_the_database_by_env_or_default() {
     let home = Path::new("/home/dev");
     let none = |_: &str| None;
