@@ -45,7 +45,7 @@ export function graphLines(diagnosis, states) {
   for (const use of diagnosis.uses) lines.push(`    ${useName(use).padEnd(width)}  ${providerText(use, states)}`);
   lines.push("  used by");
   if (diagnosis.usedBy.length === 0) lines.push("    nobody");
-  for (const user of diagnosis.usedBy) lines.push(`    ${user.plugin}  ${user.service ? `through ${user.service}${user.required === false ? " (optional)" : ""}` : `requires ${user.range}`}`);
+  for (const user of diagnosis.usedBy) lines.push(`    ${user.plugin}  ${user.service ? `through ${user.service}${user.required === false ? " (optional)" : ""}` : `${user.required === false ? "enhances" : "requires"} ${user.range}`}`);
   return lines;
 }
 

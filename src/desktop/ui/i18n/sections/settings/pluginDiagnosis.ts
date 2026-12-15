@@ -16,6 +16,7 @@ export type SettingsPluginDiagnosisText = {
   fromApp: string;
   nobody: string;
   requires: (range: string) => string;
+  enhances: (range: string) => string;
   through: (service: string) => string;
   open: (title: string) => string;
   fixLine: (fix: string) => string;
@@ -41,6 +42,7 @@ export const zhCN: SettingsPluginDiagnosisText = {
   fromApp: "浮屿",
   nobody: "没有提供方",
   requires: (range) => `要求 ${range}`,
+  enhances: (range) => `可增强 ${range}`,
   through: (service) => `通过 ${service}`,
   open: (title) => `打开 ${title} 的诊断`,
   fixLine: (fix) => `怎么办：${fix}`,
@@ -105,6 +107,7 @@ export const en: SettingsPluginDiagnosisText = {
   fromApp: "Fuyu",
   nobody: "nobody provides it",
   requires: (range) => `needs ${range}`,
+  enhances: (range) => `enhances ${range}`,
   through: (service) => `through ${service}`,
   open: (title) => `Open the diagnosis of ${title}`,
   fixLine: (fix) => `What to do: ${fix}`,

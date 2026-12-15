@@ -116,9 +116,9 @@ export function PluginDiagnosisTab({ entry, stale, links }: { entry: InstalledEn
       {diagnosis?.usedBy.length ? (
         <div className="plugin-card plugin-detail__rows" data-diagnosis-used-by>
           {diagnosis.usedBy.map((user) => (
-            <div key={`${user.plugin}:${user.service ?? user.range}`} className="plugin-detail__row plugin-why__row">
+            <div key={`${user.plugin}:${user.service ?? user.range}:${user.required === false ? "soft" : "hard"}`} className="plugin-detail__row plugin-why__row">
               <span className="plugin-detail__row-title"><PluginLink id={user.plugin} links={links} text={text} /></span>
-              <span className="plugin-why__sub plugin-why__mono">{user.service ? text.through(user.service) : text.requires(user.range ?? "*")}</span>
+              <span className="plugin-why__sub plugin-why__mono">{user.service ? text.through(user.service) : user.required === false ? text.enhances(user.range ?? "*") : text.requires(user.range ?? "*")}</span>
             </div>
           ))}
         </div>
