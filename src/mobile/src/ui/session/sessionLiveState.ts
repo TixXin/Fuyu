@@ -4,6 +4,7 @@ export type SessionLiveSource = {
   cwd?: string | null;
   remoteHost?: string | null;
   turnStartedAt?: number;
+  lastReply?: string | null;
 };
 
 export type SessionLive = {
@@ -13,6 +14,7 @@ export type SessionLive = {
   turnStartedAt?: number;
   cwd: string | null;
   remoteHost: string | null;
+  lastReply: string | null;
 };
 
 export function resolveSessionLive(input: {
@@ -31,6 +33,7 @@ export function resolveSessionLive(input: {
     working,
     cwd: entry?.cwd ?? null,
     remoteHost: entry?.remoteHost ?? null,
+    lastReply: entry?.lastReply ?? null,
     ...(working && typeof entry?.turnStartedAt === "number" ? { turnStartedAt: entry.turnStartedAt } : {}),
   };
 }

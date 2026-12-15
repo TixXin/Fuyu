@@ -6,6 +6,7 @@ import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
+import { exhaustedQuotaSession, exhaustedQuotaTranscript, fakeUsage } from "./usage.mjs";
 
 const BRIDGE_MANIFEST = new URL("../../../plugins/v3/official/mobile-bridge/package.json", import.meta.url);
 
@@ -20,13 +21,13 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
+const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
 const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", sentLog: [], attachmentsLog: [] };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [] };
   resetScenario(state, scenario);
   return state;
 }
@@ -42,6 +43,7 @@ export function resetScenario(state, scenario) {
   state.clips = [];
   state.clipsInitialized = false;
   state.transcripts.clear();
+  state.usageMode = scenario === "empty" ? "empty" : "normal";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
   if (scenario === "old") state.approvals = state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item));
@@ -58,6 +60,7 @@ function sessionsOf(state) {
   const now = Date.now();
   if (state.scenario === "empty") return [];
   const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
+  if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
@@ -74,7 +77,7 @@ function transcriptOf(state, sessionId) {
   const cached = state.transcripts.get(sessionId);
   if (cached) return cached;
   const now = Date.now();
-  let list = sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
+  let list = sessionId === "s-quota" ? exhaustedQuotaTranscript(now) : sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);
@@ -131,6 +134,7 @@ export function createHandlers(state, events) {
       features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments"],
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
+    "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
     "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),

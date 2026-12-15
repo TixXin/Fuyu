@@ -1,5 +1,6 @@
 import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
 import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { createUsageMonitor, readUsageForPhone, type QuotaAlertEvent } from "./agentUsage.ts";
 import { createAttendance } from "./attendance.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
@@ -47,6 +48,7 @@ export interface Runtime {
   rename(): void;
   syncKeepAwake(): void;
   pushRegistered(): number;
+  onQuotaAlert(listener: (event: QuotaAlertEvent) => void): () => void;
   stop(): Promise<void>;
 }
 
@@ -105,6 +107,13 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   };
 
   const attendance = createAttendance((params) => services.approvals.attend(params), () => gateway.activeSessions().length);
+  const usageMonitor = createUsageMonitor({
+    read: () => readUsageForPhone(services.agents),
+    emitUsageChanged: (data) => void current?.emit("agents.usageChanged", data),
+    emitQuotaAlert: (event) => void current?.emit("agents.quotaAlert", event),
+    active: () => (current?.activeSessions().length ?? 0) > 0,
+    schedule: options.schedule,
+  });
 
   const gateway: DesktopGateway = new DesktopGateway({
     identity: options.identity,
@@ -114,7 +123,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       ...hub.handlers(),
       ...pushHandlers(notifier),
       ...unpairHandlers(notifier, rotateAfterUnpair),
-    }, options.versions, options.attachments),
+    }, options.versions, options.attachments, (answer) => usageMonitor.observe(answer)),
     welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
@@ -125,6 +134,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       void notifier.backfill();
       syncKeepAwake();
       void attendance.sync();
+      usageMonitor.sync();
       const active = new Set(sessions.map((session) => session.deviceId));
       void fanout.keepOnly(active);
       hub.keepOnly(active);
@@ -179,6 +189,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     services.approvals.on("arrived", (data) => void notifier.approvalArrived(data)),
     services.approvals.on("closed", (data) => void notifier.approvalClosed(data)),
     services.agents.on("changed", () => void notifier.agentsChanged()),
+    services.agents.on("changed", () => usageMonitor.nudge()),
   ];
   hub.gateway = gateway;
 
@@ -219,9 +230,11 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     rename: () => announcer?.rename(options.desktopName()),
     syncKeepAwake,
     pushRegistered: () => notifier.registered(),
+    onQuotaAlert: (listener) => usageMonitor.onQuotaAlert(listener),
     async stop() {
       gateway.cancelPairing();
       notifier.stop();
+      usageMonitor.stop();
       if (hub.gateway === gateway) hub.gateway = null;
       hub.keepOnly(new Set());
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));

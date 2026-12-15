@@ -14,6 +14,7 @@ import { addApproval, appendBlocks, appendMessage, createHandlers, createState, 
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 import { REPLY_MODES } from "./fake-desktop/reply.mjs";
 import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
+import { quotaAlertForMode, USAGE_MODES } from "./fake-desktop/usage.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
 启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
@@ -33,6 +34,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
   slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
+  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完并附带停下的会话、empty 隐藏空壳）
   lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
   sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
   attachments               查看假电脑收到的会话附件列表与落盘路径
@@ -237,6 +239,16 @@ const commands = {
     state.slashMode = mode;
     refresh();
     return `斜杠命令模式 ${mode}`;
+  },
+  usage: (mode = "normal") => {
+    if (!USAGE_MODES.includes(mode)) return `没有这种额度模式：${mode}（${USAGE_MODES.join(" | ")}）`;
+    state.usageMode = mode;
+    const now = Date.now();
+    void gateway.emit("agents.usageChanged", { readAt: now });
+    const alert = quotaAlertForMode(mode, now);
+    if (alert) void gateway.emit("agents.quotaAlert", alert);
+    void gateway.emit("agents.changed", {});
+    return `AI 额度模式 ${mode}${alert ? `（已推 ${alert.level} 事件）` : ""}`;
   },
   "clip-grant": (level = "write") => {
     const levels = ["none", "read", "write", "control"];

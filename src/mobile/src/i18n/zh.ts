@@ -19,6 +19,7 @@ import { todosZh } from "./todosZh.ts";
 import { diagnosticsModeZh } from "./diagnosticsModeZh.ts";
 import { clipboardCoreZh } from "./clipboardCoreZh.ts";
 import { computerCoreZh } from "./computerCoreZh.ts";
+import { usageZh } from "./usageZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -147,6 +148,7 @@ export const zh = {
   ...a11yZh,
   ...updateZh,
   ...questionZh,
+  ...usageZh,
 };
 
 export type TextKey = keyof typeof zh;

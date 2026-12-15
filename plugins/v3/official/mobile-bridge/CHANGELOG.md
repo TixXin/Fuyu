@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.28.0
+
+- 支持手机端查看 AI 用量与额度，并推送额度快用完 / 已用完事件：新增可选只读方法 `agents.usage`（转发电脑端 `agents/v1.usage()`，规范化 5 小时 / 每周 / 模型已用比例与刷新时间，过滤过期窗口与无数据代理空壳），新增可选事件 `agents.usageChanged` 与 `agents.quotaAlert`（达到 80% 发 `low`、100% 发 `exhausted`，按重置周期去重，供后续 E113.19.23 推送分类接入）。老版浮屿缺少该方法时自动返回空清单，老版手机 App 忽略新方法与事件，双方照常工作。
+
+- View AI quota and usage on the phone with low/exhausted events: added optional read-only `agents.usage` (forwarding desktop `agents/v1.usage()` with normalized 5-hour / weekly / model percentages and reset times while dropping expired windows and agents without data) plus optional `agents.usageChanged` and `agents.quotaAlert` events (`low` at 80%, `exhausted` at 100%, deduplicated per reset window for upcoming push-category alerts). Older Fuyu builds return an empty list and older phone apps ignore the new method and events.
+
 ## 0.27.0
 
 - 支持手机端输入框斜杠命令清单：新增可选方法 `control.slashCommands({ provider, sessionId })`，按会话调用电脑端 `agents.control/v1.slashCommands` 返回该代理可用的命令名与一句说明（目前支持 Claude Code 的内置常用命令及项目与用户 `.claude/commands` 下自定义命令的名称与首行说明，跳过符号链接且不读正文；其他代理返回空清单）。老版浮屿不支持该方法时自动回退为空清单，老版手机 App 忽略新方法，双方照常工作。

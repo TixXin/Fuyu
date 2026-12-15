@@ -411,6 +411,42 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
   - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和首行说明；其余代理不扫盘，直接返回空清单。
   - 自定义命令扫描跳过所有符号链接（文件与目录），`realpath` 校验严格限定在 `.claude/commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取 frontmatter `description` 或首行标题，**绝不读取或回传文件正文**。
 
+## AI 用量与额度：`agents.usage` 与 `agents.quotaAlert`（E113.19.30）
+
+手机桥新增可选只读方法 `agents.usage` 及可选事件 `agents.usageChanged`、`agents.quotaAlert`，将电脑端现有 `agents/v1` 的用量与额度数据透传给手机，供电脑页「AI 额度」卡片、会话页头部提醒及后续推送分类（E113.19.23）使用。数字一律来自电脑端，手机不自己估算。
+
+### 读取各代理额度：`agents.usage`（可选）
+
+- **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `agents.usage`。老版电脑没有该方法时，手机不调用、电脑页不显示「AI 额度」卡片、会话页不显示额度提示；新版手机桥连着缺少 `agents.usage` 的老版浮屿时自动回退为空清单；老版手机 App 不调用该方法并忽略新事件，双方完全兼容。
+- **返回**：`{ agents: PhoneAgentUsage[], readAt: number }`。每项 `PhoneAgentUsage`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`codex` 保持 `codex`，接缝 `extra` 保留合法标识） |
+| `updatedAt` | number \| null | 电脑端最近采集时间（毫秒时间戳） |
+| `fiveHour` | `{ name, used, resetsAt } \| null` | 5 小时窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`）；跨过 `resetsAt` 的过期窗口自动过滤 |
+| `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间；同样过滤过期窗口 |
+| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池时的窗口列表，无数据时省略 |
+| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus`），无值时省略 |
+| `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
+
+- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models` 的代理直接省略，不下发空壳。
+- **当前电脑端覆盖范围**：直接读取桌面 `agents/v1.usage()`，目前涵盖 Claude Code、Codex 以及通过 `agents.sources/v1` 注册的插件来源；桌面界面经独立 Tauri 命令读取的 Antigravity、Cursor、GLM、Kimi 尚未接入 `agents/v1`，待桌面端补齐服务后手机端无需变更协议即可自动显示。
+
+### 变化通知与额度提醒事件：`agents.usageChanged`、`agents.quotaAlert`（可选）
+
+- **监控策略**：手机桥仅在有手机在线连接或存在内部告警订阅者（供 E113.19.23 推送分类接入 `runtime.onQuotaAlert`）时，结合 `agents.changed`（最短 30 秒节流）与 60 秒轮询拉取 `agents/v1.usage()`；无连接且无订阅者时停止定时器。
+- **`agents.usageChanged`**：`{ readAt: number }`，当轮询检测到任意代理的用量窗口变化时推送，手机端自动刷新电脑页与会话页。
+- **`agents.quotaAlert`**：`{ provider, level: "low" | "exhausted", window: "fiveHour" | "sevenDay" | "model", windowName?, used, resetsAt, at }`：
+  - 达到或超过 **80%** 发一次 `"low"`，达到 **100%** 发一次 `"exhausted"`；
+  - 首次启动采集建立基线不重复播报旧状态，同一重置周期内每档最多触发一次；进入下一个重置周期（`resetsAt` 变化超过 60 秒）或回落到 **75%** 以下后重新武装。
+
+### 手机端展示与「因额度用完停下」判断
+
+- **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 且至少有一家代理有有效窗口时显示「AI 额度」宽卡；点开可查看全部代理详情与手动刷新。
+- **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
+- **额度用完停下提示**：由于电脑端 `AgentSessionEntry` 暂无独立 `stopReason` 字段（仅上报 `light: "failed"`），手机仅在会话为 `failed` 且同时满足「电脑端用量显示该代理存在未过期且 `used >= 100` 的窗口」或「最近一条错误消息明确命中额度/限流报错」时，展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」，不编造时间）；无足够依据时保持普通失败表现，不误判。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

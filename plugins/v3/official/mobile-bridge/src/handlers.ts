@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemContextV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
+import { readUsageForPhone, type PhoneUsageAnswer } from "./agentUsage.ts";
 import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
 import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
@@ -142,6 +143,7 @@ export function createHandlers(
   extra: Record<string, Handler> = {},
   versions: BridgeVersions = {},
   attachments?: SessionAttachmentStore,
+  onUsage?: (answer: PhoneUsageAnswer) => void,
 ): Record<string, Handler> {
   const sendOnce = createSendOnce();
   const attachmentHandlers: Record<string, Handler> = attachments
@@ -168,6 +170,11 @@ export function createHandlers(
     "agents.sessions": async () => {
       const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
       return withPendingApprovals(answer, pending?.approvals ?? []);
+    },
+    "agents.usage": async () => {
+      const answer = await readUsageForPhone(services.agents);
+      onUsage?.(answer);
+      return answer;
     },
     "appearance.get": () => services.appearance.get(),
     "transcript.tail": (params: Params) => {

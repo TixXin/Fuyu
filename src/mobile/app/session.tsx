@@ -30,20 +30,8 @@ import { pairTools } from "../src/ui/session/pairTools.ts";
 import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
-import {
-  formatSessionSubtitle,
-  isOutdatedMethodError,
-  latestMessageSeq,
-  resolveEarlierFooterState,
-  resolveSessionBodyState,
-  resolveSessionTitle,
-  shouldHideStopForOldDesktop,
-} from "../src/ui/session/sessionControl.ts";
-import {
-  filterMessagesForViewport,
-  selectStreamDraftForViewport,
-  selectWorkingForViewport,
-} from "../src/ui/session/sessionScroll.ts";
+import { formatSessionSubtitle, isOutdatedMethodError, latestMessageSeq, resolveEarlierFooterState, resolveSessionBodyState, resolveSessionTitle, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
+import { filterMessagesForViewport, selectStreamDraftForViewport, selectWorkingForViewport } from "../src/ui/session/sessionScroll.ts";
 import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
 import { supportsToolOutputMethod } from "../src/ui/session/toolOutput.ts";
 import { shouldDropStaleDraft, STREAM_STALE_MS } from "../src/ui/session/transcriptStream.ts";
@@ -56,6 +44,7 @@ import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
 import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
+import { useSessionUsage } from "../src/ui/usage/useSessionUsage.tsx";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
 const NOOP = () => undefined;
@@ -247,6 +236,7 @@ export default function SessionScreen() {
 
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
   const agent = providerName(provider);
+  const quota = useSessionUsage({ desktopId, online, about: about.data, provider, agent, light: live.light, lastReply: live.lastReply, messages });
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
     agent,
@@ -268,7 +258,8 @@ export default function SessionScreen() {
         pagedHistory={supportsEarlierPaging(about.data)}
         onSync={setTranscript}
       />
-      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} />
+      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={quota.headerRight} />
+      {quota.banner ? <View style={styles.column}>{quota.banner}</View> : null}
       {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
@@ -380,6 +371,7 @@ export default function SessionScreen() {
           onSend={send}
         />
       </View>
+      {quota.modal}
     </KeyboardAvoidingView>
   );
 }

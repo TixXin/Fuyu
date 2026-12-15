@@ -19,6 +19,7 @@ import { todosEn } from "./todosEn.ts";
 import { diagnosticsModeEn } from "./diagnosticsModeEn.ts";
 import { clipboardCoreEn } from "./clipboardCoreEn.ts";
 import { computerCoreEn } from "./computerCoreEn.ts";
+import { usageEn } from "./usageEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -148,4 +149,5 @@ export const en: Record<TextKey, string> = {
   ...a11yEn,
   ...updateEn,
   ...questionEn,
+  ...usageEn,
 };
