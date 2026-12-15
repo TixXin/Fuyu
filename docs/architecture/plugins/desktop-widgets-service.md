@@ -1,0 +1,213 @@
+---
+status: active
+last_reviewed: 2026-12-15
+---
+
+# 桌面组件逻辑与渲染分离及 `fuyu.desktop-widgets/v1` 服务设计
+
+> 状态：**实施中**（E125.6 / issue [#2087](https://github.com/TixXin/fuyu/issues/2087)，「极简主体改造」阶段 1 第 6 步）。
+>
+> 相关文档：[极简主体改造计划](../micro-shell-plan.md)（阶段 1.6、决策 2B / 3C）、[极简主体与基础插件调研](../../research/plugin/micro-shell-and-foundation-plugins.md)（第 3.2、3.4、4.1–4.5 节）、[桌面组件容器设计](desktop-widget-container.md)（E116）、[无头内核计划](../headless-kernel-plan.md)（E113.11）。
+
+## 一、现状与职责边界（决策 2B）
+
+桌面组件目前已作为内置插件 `desktop-widgets` 登记在 `src/desktop/ui/features/builtins.json` 与 Rust `desktop_widgets::init` 的 `builtins::register("desktop-widgets", "windows", ...)` 中（E125.2），但代码仍混有两类职责：
+
+1. **主体画布渲染器（留主体）**：
+   - Rust 侧 `src/desktop/tauri/src/desktop_widgets/` 与 `companion_windows/`：每块活跃显示器一个桌面底层透明 WebView 窗口（`desktop-widgets-0..N`）、Windows `WorkerW` / `SHELLDLL_DefView` 挂载与 macOS 桌面层 `NSPanel`、24 FPS 鼠标命中穿透矩形、全屏遮挡自动休眠。
+   - 前端侧 `src/desktop/ui/windows/desktop-widgets/`：画布 React 树、8 向缩放手柄 DOM 交互、拖拽跟手变换、毛玻璃/图片背景渲染、插槽组件挂载。
+2. **实例数据、布局算法与公开服务（归逻辑层与 `desktop-widgets` 插件宿主）**：
+   - 实例清单归一化、ID 分配、显示器归属分配、外观与配置校验、无重叠空位查找、碰撞/缩放/吸附纯几何计算（不依赖任何 DOM、`window` 或 `localStorage`，其中每帧拖拽/缩放要算的 `arrange`、`resize`、`bounds`、`frame` 作为纯模块供画布渲染与宿主服务共享）。
+   - 公开实验服务 `fuyu.desktop-widgets/v1`（挂在内置插件 `desktop-widgets` 的 `host/index.mjs` 上）与设置页分区（`features/desktop-widgets/plugin/settings.tsx`）。
+
+阶段 1 先在仓库内把「不依赖 DOM 的纯逻辑模块」与「WebView 本地缓存 / 画布渲染」拆清边界，使 Node 插件宿主中的 `fuyu.desktop-widgets/v1` 只依赖纯逻辑层与 Rust 内核接口，不引入任何浏览器全局对象。
+
+---
+
+## 二、实例清单存储与唯一写入方
+
+### 1. 现状：数据存在哪
+
+实例清单和全局画布设置存放在键 `fuyu-desktop-widgets`（`DesktopWidgetsSettings`：`{ enabled, monitorKey, locked, opacity, widgets: DesktopWidgetItem[] }`）中，原本存在两份副本：
+
+- 窗口侧：`features/desktop-widgets/storage.ts` 直接读写 `window.localStorage["fuyu-desktop-widgets"]`，以同窗 `CustomEvent("fuyu:desktop-widgets")` 与跨窗口 `StorageEvent` 通知 React 重渲染。
+- 内核侧：各窗口启动 `connectSettingsClient()` 后，将 `localStorage` 改动以 300ms 防抖经 `save_settings_changes` 写入 `<fuyuHome>/settings.json` 的 `keys["fuyu-desktop-widgets"]`，同时更新内核内存 `fuyu_kernel::settings::SettingsHub` 并触发 `companion_windows::refresh()` 起停画布窗口。
+
+### 2. 方案选择：为什么把权威写入方收口到 Rust 内核协调器
+
+宿主（Node）里的服务读写布局有两条候选路径：
+
+| 方案 | 做法 | 结论与原因 |
+|---|---|---|
+| A. 经 Rust 命令/事件转发给持有布局的窗口 | Node 宿主调 Rust，Rust 发事件给某个前端窗口改 `localStorage` 并回传结果 | **不选**。① 岛窗口关闭（无头模式 E113.11）且桌面画布窗口未打开（例如 `enabled: false`、或当前 0 张活跃卡片尚未建画布窗口）时，没有任何存活的 WebView 窗口能应答 `status` / `list` / `add` / `update` / `remove`；② 多屏下同时存在 `desktop-widgets-0..N` 与 `settings` 等多个窗口，显示器插拔导致窗口销毁重建时会丢请求，且双端各自写 `localStorage` 后经 300ms 顶层字段合并会互相覆盖 `widgets` 数组。 |
+| B. **Rust 内核协调器作为唯一持久化写入方，窗口订阅渲染并经同一入口提交** | `<fuyuHome>/settings.json`（连同内存 `SettingsHub`）中的 `fuyu-desktop-widgets` 为唯一权威源，所有写操作在 Rust 侧同一把锁内串行提交 | **采用**。① 严格保证**同一份数据只有一个写入方**；② 岛关着、画布窗口没开时，内核直接从 `SettingsHub` / `settings.json` 与 `available_monitors()` 应答全部读写；③ 0 张卡时插件调 `add()` 写入第 1 张卡，内核 `settings_saved` 立即触发 `companion_windows::refresh()` 自动拉起画布窗口。 |
+
+### 3. 单一写入方的数据流
+
+1. **权威读写协调器（Rust）**：
+   - 读取时优先取内核 `SettingsHub` / `<fuyuHome>/settings.json` 中的 `fuyu-desktop-widgets`（文件尚未创建时返回默认空/初始配置）。
+   - 写入时统一走持有 `settings_file::lock()` 的原子更新函数：校验可选的 `before` 基线（CAS 乐观并发控制）-> 写入 `settings.json` -> 调用 `kernel::settings_saved` 与 `kernel::announce`（驱动 `companion_windows::refresh()` 与同步标记）-> 向所有打开的 WebView 窗口广播 `desktop-widgets-settings-changed` -> 向插件宿主推送 `desktopWidgets.changed`（携带前后 JSON 快照）。
+2. **Node 宿主服务（`fuyu.desktop-widgets/v1`）**：
+   - `status()` / `list()` 调 Rust `#[host_service("desktopWidgets.state")]` 获取权威设置 JSON、显示器列表和画布运行状态，用纯逻辑模块解析与按权限过滤。
+   - `add()` / `update()` / `remove()` 读取当前 `desktopWidgets.state`，在纯逻辑模块中完成校验与新快照计算，再调 `#[host_service("desktopWidgets.mutate")]` 带 `before` 基线原子提交；若并发窗口刚好改过布局导致 `conflict`，宿主自动拿最新快照重算并重试（最多 3 次），不丢任何一方的改动。
+3. **前端窗口（画布 `DesktopWidgetsApp` 与设置页 `settings.tsx`）**：
+   - Tauri 运行态下，`saveDesktopWidgetsSettings` / `updateDesktopWidgetsSettings` 经 Tauri 命令 `save_desktop_widgets_settings` 提交给同一个 Rust 协调器；窗口监听 `desktop-widgets-settings-changed` 事件，以「镜像回填」方式同步本地 `localStorage["fuyu-desktop-widgets"]` 与内存状态（因 `localStorage` 与 `settings.json` 已一致，`settingsClient` 不会再发起重复的 300ms 回写）。
+   - 用户在画布上点「移除」删卡、拖拽落点或边缘缩放松手时，提交经 Rust 协调器落盘并推送 `desktopWidgets.changed` 到 Node 宿主，宿主对比前后实例集合立即向归属插件（及拥有 `"desktop:layout"` 的插件）发出 `instanceRemoved` / `instanceChanged` / `instanceAdded`。
+   - 纯前端浏览器回归页（`mockIPC` 未接入真实后端时）：`save_desktop_widgets_settings` 返回空值时自动保留本地 `localStorage` 更新，确保现有回归页与快照零变化。
+
+---
+
+## 三、显示器 ID 与 `system-control/v1` 对齐
+
+`system-control/v1` 的 `displays()`（`plugin_kernel/system_control_power.rs`）枚举 `app.available_monitors()`，按原始物理像素生成 ID：
+
+```text
+{index}:{physWidth}x{physHeight}@{physX},{physY}
+```
+
+而 `desktop_widgets` 内部持久化的 `monitorKey`（`desktop_widgets/runtime.rs`）使用 `island::screen::{monitor_origin, monitor_size}` 生成：
+
+```text
+{origin.x},{origin.y}:{size.width}x{size.height}
+```
+
+注意：**在 macOS 上，`island::screen` 会把 `monitor.position()` 和 `monitor.size()` 除以 `scale_factor` 换算为逻辑点（points）**，而在 Windows 上保留物理像素。因此在 Retina 屏（如 2x）下，`monitorKey` 是逻辑尺寸（如 `0,0:1512x982`），`system-control/v1` 的 `display.id` 是物理尺寸（如 `0:3024x1964@0,0`），**绝不能在 TypeScript 侧靠字符串拆分硬转**。
+
+对齐做法：
+
+1. 在 Rust 侧抽出公共的显示器描述符构造函数，与 `systemControl.displays` 对同一个 `tauri::Monitor` 生成完全一致的 `DesktopDisplay`（`id`、`name`、`primary`、`bounds`、`workArea`、`scaleFactor`），同时附带内部映射字段 `monitorKey` 以及画布工作区逻辑宽高（`logicalWorkWidth`、`logicalWorkHeight`，与 `desktop_widgets/geometry.rs` 算法完全同源）。
+2. `fuyu.desktop-widgets/v1` 对外暴露的 `status().displays`、`instance.display`、`add({ display })`、`update({ display })` 全部使用这同一个 `display.id`，插件从 `system-control/v1` 的 `displays()` 拿到的 `id` 可原样传给 `fuyu.desktop-widgets/v1`。
+3. 当某张卡片绑定的旧显示器当前已拔出（不在当前连接的 `available_monitors()` 中）时：读取实例列表保留确定性的离线标识（原 `monitorKey`），画布渲染与 `status()` 仍按主屏回退规则工作，不篡改用户持久化的副屏归属；调用 `add` / `update` 传入未知 `display` 时抛 `bad-params`。
+
+---
+
+## 四、权限模型与决策 3C 四项守卫
+
+### 1. 权限分级与实例隔离
+
+| 操作 | 默认（不声明 `"desktop:layout"`） | 声明 `"desktop:layout"`（仅非受限宿主生效） |
+|---|---|---|
+| `status()` | 允许（返回画布开关、锁定态与显示器几何） | 同左 |
+| `list()` | **仅返回 `ownerPlugin === 调用方插件` 的实例** | 返回桌面上全部实例（含内置与其他插件） |
+| `add()` | 只能放置本插件拥有的 `widgetId`；**单插件最多 8 个实例**；**首次 `add` 需用户同意一次**；**放不下回 `no-space` 绝不挤走已有卡片** | 同左（`add` 始终只能放自己插件的组件） |
+| `update()` | 仅能修改本插件实例（动他人实例抛 `forbidden`）；`locked === true` 时传 `bounds` 或 `display` 拒绝并回 `{ updated: false, reason: "locked" }`，改 `config` / `hidden` 允许 | 可修改任意插件实例；`locked === true` 时同样遵守用户锁定保护，拒绝改 `bounds` / `display` |
+| `remove()` | 仅能删除本插件实例（删他人实例抛 `forbidden`） | 可删除任意实例 |
+| `instanceAdded` / `instanceRemoved` / `instanceChanged` | **仅收到 `ownerPlugin === 调用方插件` 的事件** | 收到全部实例的生命周期事件 |
+
+与既有 `"desktop:bounds"` 的边界：`"desktop:bounds"` 继续管画布内单个组件渲染期调用 `props.requestBounds(patch)` 自适应微调（每实例 10 秒 10 次限速）；`fuyu.desktop-widgets/v1` 管插件宿主侧的实例增删改查。
+
+### 2. 首次 `add` 的一次性用户同意
+
+- **授权持久化**：存放在 `<fuyuHome>/desktop-widgets-plugin-grants.json`（`{ version: 1, grants: { <pluginId>: <grantedAtMs> } }`），插件卸载时在 `marketProvider.mjs` 中调 `desktopWidgets.clearGrant` 自动清理。
+- **与现有授权弹层对齐**：
+  1. **设置页授权弹层与详情页管理**：扩展设置页现有的 `PluginGrantPrompt`（`pluginGrantNeeds.ts` / `usePluginGrants.ts`）与插件详情页的 `PluginDesktopWidgetsGrantGroup`（对应 Tauri 命令 `get_plugin_desktop_widget_grants`、`set_plugin_desktop_widget_grant`、`revoke_plugin_desktop_widget_grants` 与事件 `desktop-widgets-plugin-grants-changed`，仅 `settings` 窗口可授予、`main` / `desktop-widgets*` 可撤销、`plugin-window-*` 拒绝）。注入了 `fuyu.desktop-widgets/v1` 的插件可在安装后弹层或插件详情页直接授权或随时撤权。
+  2. **运行时首次 `add()` 即时询问**：若插件调用 `add()` 时（已通过 `unknown-widget` 与 8 个上限预检）尚未在授权表中获准，Rust 侧 `desktopWidgets.ensureAddGrant` 触发一次性中英文授权确认（无界面测试环境可注入拒绝/允许策略，默认未授权则拒绝）；用户同意后写入同一张 `desktop-widgets-plugin-grants.json` 并广播 `desktop-widgets-plugin-grants-changed`，后续 `add()` 直接放行；用户拒绝则返回 `{ placed: false, reason: "denied" }`。
+
+### 3. 受限宿主（`restricted`）与 `worker` 隔离池拦截
+
+- 调用方身份与清单权限一律从主宿主 `ctx.loader` 的插件登记项（`SOURCE.declared` 与 `TIER`）读取，**绝不信任调用参数自报，绝不因包名以 `@fuyu/` 开头（官方插件）而跳过任何检查，也不设置「只给内置插件」的免检捷径**。
+- 跑在 `worker` 故障隔离池或 `restricted` 受限宿主里的插件调用 `fuyu.desktop-widgets/v1` 与订阅事件，同样走完整的实验接口校验（`fuyu.experimental` 必须含 `"fuyu.desktop-widgets/v1"`）、归属隔离、8 个实例上限与首次 `add` 授权检查。
+- 受限宿主（`tier === "restricted"`）**禁用 `"desktop:layout"` 跨插件能力**：即便手动安装的未信任插件在 `package.json` 写了 `"desktop:layout"`，宿主也不赋予跨插件查看/修改/删卡/事件订阅权限（跨插件 `update` / `remove` 一律抛 `forbidden`，`list` 与事件只见自身实例）；同时受限宿主中的插件无法绕过用户授权静默 `add()`（在用户未信任/未授权前 `add()` 返回 `{ placed: false, reason: "denied" }`）。
+- 宿主 `Services.emit(event, data, targetPlugin)` 定向单播补强为同时覆盖主宿主、`worker` 池与 `restricted` 对端，确保无 `"desktop:layout"` 的其他插件在任何宿主层级都不会旁听到别人的实例事件。
+
+### 4. 访问记录与审核规则
+
+- **访问记录**：所有方法调用（`status`、`list`、`add`、`update`、`remove`）和事件订阅（`on(instanceAdded)` 等）均通过 `Services` 的 `onUse` 回调自动记入 `AccessRecord`（`plugins-v3/access.json` 的 `services["fuyu.desktop-widgets/v1"]`）。
+- **CLI 与市场审核规则**：
+  - `packages/plugin-base/src/app/interfaces.mjs` 将 `"fuyu.desktop-widgets/v1"` 登记为 `{ kind: "service", since: "0.3.18-beta.3", experimental: true }`（自动进入 `EXPERIMENTAL_SERVICES`，未声明 `fuyu.experimental` 时运行时报 `experimental-required`，`fuyu-plugin check` 报错提示补上，`@fuyu/plugin-review` 按实验接口标红阻止直接上架市场）。
+  - `packages/plugin-manifest` 的 `PERMISSIONS` 新增 `"desktop:layout"`。
+  - `packages/plugin-cli`（`fuyu-plugin check`）新增源码使用 `desktopWidgetsV1` / `"fuyu.desktop-widgets/v1"` 时对 `fuyu.inject` 的静态检查（不强制要求声明 `"desktop:layout"`，因为只操作自身实例无需该权限）。
+  - `@fuyu/plugin-review` 将 `"desktop:layout"` 列入敏感权限黄标提示。
+
+---
+
+## 五、阶段 1 接口范围与「以后」（阶段 2）
+
+### 1. 阶段 1 实现的接口（实验）
+
+服务名：`"fuyu.desktop-widgets/v1"`，SDK 导出：`desktopWidgetsV1`。
+
+```ts
+export type DesktopWidgetSize = "s" | "m" | "l" | "w" | "xl";
+export type DesktopWidgetChrome = "glass" | "frameless";
+
+export interface DesktopWidgetBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DesktopDisplay {
+  id: string;
+  name: string | null;
+  primary: boolean;
+  bounds: DesktopWidgetBounds;
+  workArea: DesktopWidgetBounds;
+  scaleFactor: number;
+}
+
+export interface DesktopWidgetInstance {
+  instanceId: string;
+  widgetId: string;
+  ownerPlugin: string;
+  display: string;
+  size: DesktopWidgetSize;
+  bounds: DesktopWidgetBounds;
+  chrome: DesktopWidgetChrome;
+  locked: boolean;
+  hidden: boolean;
+  config: Record<string, unknown>;
+}
+
+export interface DesktopWidgetsStatusResult {
+  supported: boolean;
+  enabled: boolean;
+  locked: boolean;
+  displays: DesktopDisplay[];
+}
+
+export type DesktopWidgetAddFailureReason = "limit" | "no-space" | "denied" | "unknown-widget";
+
+export type DesktopWidgetAddResult =
+  | { placed: true; instance: DesktopWidgetInstance }
+  | { placed: false; reason: DesktopWidgetAddFailureReason };
+
+export type DesktopWidgetUpdateFailureReason = "locked" | "not-found" | "no-space";
+
+export interface DesktopWidgetUpdateResult {
+  updated: boolean;
+  reason?: DesktopWidgetUpdateFailureReason;
+  instance?: DesktopWidgetInstance;
+}
+```
+
+方法与事件清单：
+
+- `status(): Promise<DesktopWidgetsStatusResult>`
+- `list(): Promise<{ instances: DesktopWidgetInstance[] }>`
+- `add(params: { widgetId: string; size?: DesktopWidgetSize; display?: string; position?: { x: number; y: number }; dimensions?: { width: number; height: number }; config?: Record<string, unknown>; chrome?: DesktopWidgetChrome }): Promise<DesktopWidgetAddResult>`
+- `update(params: { instanceId: string; bounds?: Partial<DesktopWidgetBounds>; display?: string; config?: Record<string, unknown>; hidden?: boolean }): Promise<DesktopWidgetUpdateResult>`
+- `remove(params: { instanceId: string }): Promise<{ removed: boolean }>`
+- 事件 `instanceAdded`: `{ instance: DesktopWidgetInstance }`
+- 事件 `instanceRemoved`: `{ instanceId: string; widgetId: string; ownerPlugin: string }`
+- 事件 `instanceChanged`: `{ instance: DesktopWidgetInstance; change: "bounds" | "display" | "config" | "visibility" }`
+
+### 2. 与调研 4.3 草案的细微说明
+
+1. **`DesktopDisplay` 字段定型**：草案中仅写出类型名 `DesktopDisplay` 并约定与 `system-control/v1` 共用 ID，本文明确其完整字段与 `system-control/v1` 的 `SystemDisplay` 完全同构（`id`、`name`、`primary`、`bounds`、`workArea`、`scaleFactor`）。
+2. **`update()` 增加可选 `reason` 与越权错误码**：在兼容草案 `{ updated: boolean; instance?: DesktopWidgetInstance }` 的前提下，当因布局锁定（`"locked"`）、实例不存在（`"not-found"`）或目标位置与现有卡片重叠无空间（`"no-space"`）未更新时，附加可选 `reason` 方便插件分支处理；而无 `"desktop:layout"` 权限试图修改或删除他人实例时，与平台其余服务一致统一抛 `forbidden` 服务错误。
+3. **存储项增量 `hidden?: boolean`**：`fuyu-desktop-widgets` 的 `DesktopWidgetItem` 新增可选布尔字段 `hidden`（默认 `false` 不落冗余字段，旧数据无缝直读）；`hidden: true` 的实例保留在清单中（`list()` 可见），但不参与画布 DOM 渲染、点击穿透矩形计算、防重叠占位及 `companion_windows` 的活跃卡片计数。
+
+### 3. 明确留到「以后」（阶段 2）的内容
+
+以下草案条目与耦合不在阶段 1（E125.6）实施，留待阶段 2 及视图 IR 就绪后推进：
+
+1. **纯数据流推卡接口**：`setView({ instanceId, view })` 与 `push({ instanceId, data })`（依赖纯数据视图 IR 定型）。
+2. **布局预设能力**：`presets()`、`savePreset()`、`applyPreset()`、`exportPreset()`（归阶段 2 桌面布局管理能力）。
+3. **全局环境事件**：`displaysChanged`、`stateChanged`（阶段 1 按需调 `status()` 读取）。
+4. **调研 4.4 末尾不阻塞本服务的其余 4 条硬耦合**：
+   - 桌面内置待办卡片直接 import `features/todos/store.ts`（待 `todos` 拆为独立插件时改走 `todos/v1`）；
+   - `DesktopWidgetsRunners.tsx` 直接挂载天气、系统状态、电量、待办 4 张内置卡片 runner 及 `BUILTINS` 开关桥（待各内置卡片迁出主体时按需加载）；
+   - 点击内置卡片跳回岛硬编码 4 个页名 `"todo" | "calendar" | "timer" | "agent"`（待统一迁至命令 ID / `intents/v1`）；
+   - 内置天气桌面卡片与 `@fuyu/weather` 双挂（待阶段 2 并回 `@fuyu/weather`）。
