@@ -391,6 +391,26 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
   - 手机端回答走「批准前验证」（面容 / 指纹），沿用「看全问题与选项再答」、800 ms 防误触；标题、问题、选项与说明作为不可信内容全部经不可见字符显式标记处理。
   - 老版电脑不下发 `questions` 且 `canDecide: false`，新版手机自动退回「请在电脑上回答」；老版手机忽略 `questions`，照常显示「请在电脑上回答」。
 
+## 输入栏快捷回复与斜杠命令：`control.slashCommands`（E113.19.31）
+
+手机在可回复的会话输入栏上方展示单行横滑快捷回复条，并在输入框开头输入 `/` 时弹出该会话可用的斜杠命令清单（仅在电脑端有数据时显示）。
+
+### 手机端快捷回复本机存储
+
+- 快捷回复存在 App 文档目录 `Paths.document/fuyu-quick-replies-v1.json`（Web 端用 `localStorage` 键 `fuyu.quickReplies.v1`），不走网络也不依赖电脑端；重装前不丢失。
+- 未自定义前按界面语言提供默认项（中文：`继续`、`重试`、`解释一下你的思路`、`先停下等我确认`；英文：`Continue`、`Retry`、`Explain your reasoning`、`Pause and wait for my confirmation`）；用户可在「设置 → 快捷回复」或输入栏快捷条末尾入口增、删、改、排序或恢复默认。
+- 演示模式下的修改仅留内存，退出演示后自动恢复用户原有列表，不污染真实数据。
+
+### 斜杠命令清单：`control.slashCommands`（可选）
+
+- **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `control.slashCommands`。老版电脑没有该方法时，手机不调用、输入 `/` 不弹清单；新版手机桥连着老版浮屿（桌面 `agents.control/v1` 尚无 `slashCommands` 方法）时自动回退为空清单；老版手机 App 不调用该方法，双方完全兼容。
+- **参数与校验**：`{ provider, sessionId }`（只接受合法会话标识，手机传入的额外字段如 `cwd` / 路径一律忽略或拒绝，由电脑端通过已核验会话的 `agents.control.probe` 获取本机工作目录）。
+- **返回**：`{ provider, sessionId, commands: AgentSlashCommand[] }`，每项 `{ name, description, descriptions?: { "zh-CN", en }, source?: "builtin" | "project" | "user" }`。
+- **电脑端来源与安全边界**（`src/desktop/ui/features/agent-status/host/slashCommands.mjs`）：
+  - 调用方与 `agents.control/v1` 其余控制方法同受 `desktopControlAllowed` 授权把关，窗口调用、受限宿主与未授权插件一律拒绝（`forbidden`）。
+  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和首行说明；其余代理不扫盘，直接返回空清单。
+  - 自定义命令扫描跳过所有符号链接（文件与目录），`realpath` 校验严格限定在 `.claude/commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取 frontmatter `description` 或首行标题，**绝不读取或回传文件正文**。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

@@ -367,6 +367,8 @@ export default function SessionScreen() {
           working={live.working}
           stopOutdated={stopOutdated}
           agent={agent}
+          provider={provider}
+          sessionId={sessionId}
           sessionKey={sessionKey}
           caps={caps}
           capsError={capsError}

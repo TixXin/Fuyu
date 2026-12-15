@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { insertQuickReplyAtSelection, type QuickReplyItem } from "../../core/quickReplies.ts";
 import type { DraftAttachment } from "../../core/sessionAttachments.ts";
-import { useText } from "../../i18n/useText.ts";
+import { applySlashCommand, detectSlashQuery, filterSlashCommands, type SlashCommandItem } from "../../core/slashCommands.ts";
+import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { hapticError, hapticSuccess, hapticWarn } from "../haptics.ts";
@@ -11,6 +13,8 @@ import { announcePolite } from "../useStatusAnnouncements.ts";
 import { AttachmentStrip } from "./AttachmentStrip.tsx";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
+import { QuickReplyBar } from "./QuickReplyBar.tsx";
+import { SlashCommandMenu } from "./SlashCommandMenu.tsx";
 import { useStopGuard } from "./useStopGuard.ts";
 import { useVoiceInput } from "./useVoiceInput.ts";
 import { VoiceBar } from "./VoiceBar.tsx";
@@ -26,6 +30,9 @@ type Props = {
   lockedQueue?: boolean;
   lockedAction?: { label: string; busy?: boolean; onPress: () => void } | null;
   accessory?: ReactNode;
+  quickReplies?: readonly QuickReplyItem[];
+  onManageQuickReplies?: () => void;
+  slashCommands?: readonly SlashCommandItem[];
   canAttach?: boolean;
   attachments?: readonly DraftAttachment[];
   onAttachPress?: () => void;
@@ -46,6 +53,9 @@ export function Composer({
   lockedQueue = false,
   lockedAction = null,
   accessory,
+  quickReplies = [],
+  onManageQuickReplies,
+  slashCommands = [],
   canAttach = false,
   attachments = [],
   onAttachPress,
@@ -59,21 +69,87 @@ export function Composer({
 }: Props) {
   const palette = useTheme();
   const t = useText();
+  const lang = useLang();
   const insets = useSafeAreaInsets();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [selection, setSelection] = useState<TextSelection | null>(null);
+  const [dismissedSlash, setDismissedSlash] = useState(false);
   const selectionRef = useRef<TextSelection | null>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const handleChangeText = useCallback((next: string) => {
+    setValue(next);
+    setDismissedSlash(false);
+  }, []);
 
   const insertVoiceText = useCallback((transcript: string) => {
+    setDismissedSlash(false);
     setValue((prev) => {
       const next = insertTranscriptAtSelection(prev, selectionRef.current, transcript);
-      selectionRef.current = { start: next.cursor, end: next.cursor };
+      const cursor = { start: next.cursor, end: next.cursor };
+      selectionRef.current = cursor;
+      setSelection(cursor);
       return next.text;
     });
   }, []);
+
+  const insertQuickReply = useCallback((replyText: string) => {
+    setDismissedSlash(false);
+    setValue((prev) => {
+      const next = insertQuickReplyAtSelection(prev, selectionRef.current, replyText);
+      const cursor = { start: next.cursor, end: next.cursor };
+      selectionRef.current = cursor;
+      setSelection(cursor);
+      return next.text;
+    });
+    inputRef.current?.focus();
+  }, []);
+
+  const quickSend = useCallback(
+    async (replyText: string) => {
+      const clean = replyText.trim();
+      if (busy || !clean || disabledText) return;
+      setBusy(true);
+      setProblem(null);
+      setStopSent(false);
+      const failure = await onSend(clean);
+      setBusy(false);
+      if (failure) {
+        hapticError();
+        setProblem(failure);
+        announcePolite(t("a11ySendFailed", { reason: failure }));
+      } else {
+        hapticSuccess();
+        announcePolite(t("quickReplySent"));
+      }
+    },
+    [busy, disabledText, onSend, t],
+  );
+
+  const slashMatch = useMemo(() => (disabledText ? null : detectSlashQuery(value, selection)), [disabledText, value, selection]);
+  const filteredSlash = useMemo(
+    () => (slashMatch && !dismissedSlash ? filterSlashCommands(slashCommands, slashMatch.query, lang) : []),
+    [slashMatch, dismissedSlash, slashCommands, lang],
+  );
+  const showSlashMenu = !disabledText && filteredSlash.length > 0;
+
+  const selectSlashCommand = useCallback(
+    (cmd: SlashCommandItem) => {
+      if (!slashMatch) return;
+      const next = applySlashCommand(value, slashMatch, cmd.name);
+      const cursor = { start: next.cursor, end: next.cursor };
+      selectionRef.current = cursor;
+      setSelection(cursor);
+      setValue(next.text);
+      setDismissedSlash(false);
+      inputRef.current?.focus();
+    },
+    [slashMatch, value],
+  );
 
   const voice = useVoiceInput({
     sessionKey,
@@ -97,6 +173,8 @@ export function Composer({
   useEffect(() => {
     setProblem(null);
     setStopSent(false);
+    setDismissedSlash(false);
+    setSelection(null);
     selectionRef.current = null;
   }, [sessionKey]);
 
@@ -123,7 +201,9 @@ export function Composer({
     } else {
       hapticSuccess();
       setValue("");
+      setSelection(null);
       selectionRef.current = null;
+      setDismissedSlash(false);
     }
   };
 
@@ -134,6 +214,13 @@ export function Composer({
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: palette.background, borderTopColor: palette.border }]}>
+      {showSlashMenu ? (
+        <SlashCommandMenu
+          commands={filteredSlash}
+          onSelect={selectSlashCommand}
+          onDismiss={() => setDismissedSlash(true)}
+        />
+      ) : null}
       {voice.available ? (
         <VoiceBar
           state={voice.state}
@@ -169,6 +256,15 @@ export function Composer({
         </View>
       ) : null}
       {disabledText ? null : accessory}
+      {!disabledText && !showSlashMenu && quickReplies.length > 0 ? (
+        <QuickReplyBar
+          items={quickReplies}
+          disabled={busy}
+          onInsert={insertQuickReply}
+          onQuickSend={(text) => void quickSend(text)}
+          onManage={onManageQuickReplies}
+        />
+      ) : null}
       {!disabledText && hasAttachments && onPreviewAttachment && onRemoveAttachment ? (
         <AttachmentStrip items={attachments} disabled={busy} onPreview={onPreviewAttachment} onRemove={onRemoveAttachment} />
       ) : null}
@@ -188,12 +284,14 @@ export function Composer({
           </Pressable>
         ) : null}
         <TextInput
+          ref={inputRef}
           value={value}
-          onChangeText={setValue}
+          onChangeText={handleChangeText}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onSelectionChange={(event) => {
             selectionRef.current = event.nativeEvent.selection;
+            setSelection(event.nativeEvent.selection);
           }}
           editable={!disabledText}
           multiline

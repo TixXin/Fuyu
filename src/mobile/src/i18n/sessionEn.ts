@@ -1,4 +1,5 @@
 import { attachmentEn } from "./attachmentEn.ts";
+import { quickReplyEn } from "./quickReplyEn.ts";
 import { replyReasonEn } from "./replyReasonEn.ts";
 
 export const sessionEn = {
@@ -120,4 +121,5 @@ export const sessionEn = {
   replyErrBadText: "This message contains control characters that can't be sent to a terminal",
   ...replyReasonEn,
   ...attachmentEn,
+  ...quickReplyEn,
 };

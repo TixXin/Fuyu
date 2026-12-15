@@ -113,3 +113,18 @@ export interface MobileApprovalDecideAnswer {
   id: number;
   decision: MobileApprovalDecision;
 }
+
+export type AgentSlashCommandSource = "builtin" | "project" | "user";
+
+export interface AgentSlashCommand {
+  name: string;
+  description: string;
+  descriptions?: { "zh-CN": string; en: string };
+  source?: AgentSlashCommandSource;
+}
+
+export interface AgentSlashCommandsAnswer {
+  provider: string;
+  sessionId: string;
+  commands: AgentSlashCommand[];
+}

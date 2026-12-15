@@ -1,7 +1,8 @@
 import type { AgentsChanged, AgentSessions } from "@fuyu/plugin-services";
 import { createRunnerStore } from "../../plugin-kernel/runnerStore.ts";
 import type { AgentSessionSummary, ExternalAgentStatus } from "../api";
-import { createAgentsFeed, reportEntry, sessionEntry } from "../host/index.mjs";
+import { createAgentsFeed } from "../host/agentsFeed.mjs";
+import { reportEntry, sessionEntry } from "../host/answers.mjs";
 import { agentSources } from "../host/sources.mjs";
 import { sessionLight } from "../sessionLight.ts";
 import { sessionKey } from "../unseen.ts";

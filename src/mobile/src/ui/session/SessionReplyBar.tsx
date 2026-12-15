@@ -2,8 +2,9 @@ import { router } from "expo-router";
 import { useCallback, type ReactNode } from "react";
 import type { LinkKind } from "../../core/client.ts";
 import { connection } from "../../core/connection.ts";
+import { useQuickReplies } from "../../core/quickRepliesStore.ts";
 import { canShowAttachmentEntry, type DraftAttachment } from "../../core/sessionAttachments.ts";
-import { useText } from "../../i18n/useText.ts";
+import { useLang, useText } from "../../i18n/useText.ts";
 import { announcePolite } from "../useStatusAnnouncements.ts";
 import { AttachmentPermissionModal, AttachmentPickerSheet } from "./AttachmentPickerSheet.tsx";
 import { AttachmentPreviewModal } from "./AttachmentStrip.tsx";
@@ -13,6 +14,7 @@ import { ReplyBlockedCard } from "./ReplyBlockedCard.tsx";
 import { resolveReplyAvailability, type ReplyActionKind } from "./replyState.ts";
 import type { SessionCaps } from "./useReplyCapabilities.ts";
 import { useSessionAttachments } from "./useSessionAttachments.ts";
+import { useSlashCommands } from "./useSlashCommands.ts";
 
 type Props = {
   desktopId: string | null;
@@ -22,6 +24,8 @@ type Props = {
   working: boolean;
   stopOutdated: boolean;
   agent: string;
+  provider: string;
+  sessionId: string;
   sessionKey: string;
   caps: SessionCaps | null;
   capsError: string | null;
@@ -41,6 +45,8 @@ export function SessionReplyBar({
   working,
   stopOutdated,
   agent,
+  provider,
+  sessionId,
   sessionKey,
   caps,
   capsError,
@@ -52,9 +58,20 @@ export function SessionReplyBar({
   onSend,
 }: Props) {
   const t = useText();
+  const lang = useLang();
   const notice = replyNotice(caps);
   const availability = resolveReplyAvailability({ online, working, caps, capsError, about, demo });
   const attach = useSessionAttachments({ desktopId, sessionKey, linkKind, about });
+  const { items: quickReplies } = useQuickReplies(lang);
+  const legacyDisabledText = availability.block?.kind === "legacy-cannot-reply" ? t(availability.block.titleKey) : null;
+  const slashCommands = useSlashCommands({
+    desktopId,
+    online,
+    provider,
+    sessionId,
+    about,
+    canCompose: availability.canCompose && !legacyDisabledText,
+  });
 
   const handleAction = useCallback(
     (kind: ReplyActionKind) => {
@@ -85,7 +102,6 @@ export function SessionReplyBar({
     return <ReplyBlockedCard block={availability.block} agent={agent} checking={capsChecking} onAction={handleAction} />;
   }
 
-  const legacyDisabledText = availability.block?.kind === "legacy-cannot-reply" ? t(availability.block.titleKey) : null;
   const canAttach = canShowAttachmentEntry({
     online,
     demo,
@@ -122,6 +138,9 @@ export function SessionReplyBar({
         lockedQueue={online && availability.screenLocked}
         lockedAction={lockedAction}
         accessory={accessory}
+        quickReplies={availability.canCompose && !legacyDisabledText ? quickReplies : []}
+        onManageQuickReplies={() => router.push("/quick-replies")}
+        slashCommands={slashCommands}
         canAttach={canAttach}
         attachments={attach.items}
         onAttachPress={attach.openPicker}

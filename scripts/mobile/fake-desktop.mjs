@@ -13,6 +13,7 @@ import { SCENARIOS } from "./fake-desktop/data.mjs";
 import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 import { REPLY_MODES } from "./fake-desktop/reply.mjs";
+import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
 启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
@@ -31,6 +32,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
+  slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
   lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
   sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
   attachments               查看假电脑收到的会话附件列表与落盘路径
@@ -229,6 +231,12 @@ const commands = {
     else if (wasLocked) void gateway.emit("desktop.lock", { locked: false });
     refresh();
     return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
+  },
+  slash: (mode = "default") => {
+    if (!SLASH_MODES.includes(mode)) return `没有这种斜杠命令模式：${mode}（${SLASH_MODES.join(" | ")}）`;
+    state.slashMode = mode;
+    refresh();
+    return `斜杠命令模式 ${mode}`;
   },
   "clip-grant": (level = "write") => {
     const levels = ["none", "read", "write", "control"];

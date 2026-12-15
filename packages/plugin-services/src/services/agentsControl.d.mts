@@ -53,6 +53,21 @@ export interface AgentInterruptResult {
   message?: string;
 }
 
+export type AgentSlashCommandSource = "builtin" | "project" | "user";
+
+export interface AgentSlashCommand {
+  name: string;
+  description: string;
+  descriptions?: { "zh-CN": string; en: string };
+  source: AgentSlashCommandSource;
+}
+
+export interface AgentSlashCommandsResult {
+  provider: string;
+  sessionId: string;
+  commands: AgentSlashCommand[];
+}
+
 export interface AgentControlAdapterInfo {
   id: string;
   provider: string;
@@ -73,6 +88,7 @@ export interface AgentsControlV1Methods {
   capabilities(params: AgentControlCapabilitiesParams): AgentControlCapabilities;
   sendPrompt(params: AgentSendPromptParams): AgentSendPromptResult;
   interrupt(params: AgentControlCapabilitiesParams): AgentInterruptResult;
+  slashCommands(params: AgentControlCapabilitiesParams): AgentSlashCommandsResult;
   listAdapters(): AgentControlAdaptersList;
 }
 

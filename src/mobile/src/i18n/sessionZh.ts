@@ -1,4 +1,5 @@
 import { attachmentZh } from "./attachmentZh.ts";
+import { quickReplyZh } from "./quickReplyZh.ts";
 import { replyReasonZh } from "./replyReasonZh.ts";
 
 export const sessionZh = {
@@ -120,4 +121,5 @@ export const sessionZh = {
   replyErrBadText: "消息里含有控制字符，不能发到终端里",
   ...replyReasonZh,
   ...attachmentZh,
+  ...quickReplyZh,
 };

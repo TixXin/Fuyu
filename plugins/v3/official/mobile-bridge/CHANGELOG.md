@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.27.0
+
+- 支持手机端输入框斜杠命令清单：新增可选方法 `control.slashCommands({ provider, sessionId })`，按会话调用电脑端 `agents.control/v1.slashCommands` 返回该代理可用的命令名与一句说明（目前支持 Claude Code 的内置常用命令及项目与用户 `.claude/commands` 下自定义命令的名称与首行说明，跳过符号链接且不读正文；其他代理返回空清单）。老版浮屿不支持该方法时自动回退为空清单，老版手机 App 忽略新方法，双方照常工作。
+
+- Slash command list for the mobile composer: added optional `control.slashCommands({ provider, sessionId })` forwarding to desktop `agents.control/v1.slashCommands` (currently returns Claude Code built-in commands plus project and user `.claude/commands` names and first-line descriptions without reading file bodies or following symlinks; other agents return an empty list). Older Fuyu builds gracefully return an empty list and older phone apps ignore the new method.
+
 ## 0.26.0
 
 - 支持在手机会话输入栏发送图片、截图和文件给电脑端代理：新增分块上传方法 `control.uploadStart` / `control.uploadChunk` / `control.uploadDone` / `control.uploadCancel`（并在 `desktop.about.features` 声明 `control.attachments`），文件按会话哈希分目录落盘到插件数据目录的 `session-attachments/`，由电脑端重新生成安全文件名、限制单文件（直连 20 MiB / 中继 5 MiB）与单会话 50 MiB / 全局 200 MiB 配额、每 15 分钟清理超过 24 小时的过期文件；`control.sendPrompt` 新增可选 `attachments` 引用，核对设备与会话归属后将电脑端绝对路径按行附加到 prompt 末尾。老版手机 App 与老版浮屿照常工作。

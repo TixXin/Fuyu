@@ -6,6 +6,7 @@ import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
 import { ATTACHMENT_MAX_PER_PROMPT, composePromptWithAttachments, type SessionAttachmentStore } from "./sessionAttachments.ts";
+import { listSlashCommandsForPhone } from "./slashCommands.ts";
 import { toolOutputLimit } from "./toolOutput.ts";
 import type { BridgeVersions } from "./versionInfo.ts";
 
@@ -231,6 +232,7 @@ export function createHandlers(
       });
     },
     "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),
+    "control.slashCommands": (params: Params) => listSlashCommandsForPhone(services.control, sessionRef(params)),
     "approvals.list": () => listApprovalsForPhone(services.approvals),
     "approvals.decide": (params: Params) => decideApprovalForPhone(services.approvals, params),
     "todos.list": (params: Params) => {

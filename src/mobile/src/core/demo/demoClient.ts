@@ -1,5 +1,6 @@
 import type { AgentSessionEntry, MobileApprovalItem } from "../client.ts";
 import { createDemoSurfaces, type DemoSurfacesController } from "./demoSurfaces.ts";
+import { demoSlashCommandsFor } from "./demoSlashCommands.ts";
 import { createDemoTodos, type DemoTodosController } from "./demoTodos.ts";
 import { buildEnFixtures } from "./fixturesEn.ts";
 import { buildZhFixtures } from "./fixturesZh.ts";
@@ -13,6 +14,7 @@ const SUPPORTED_METHODS = [
   "control.capabilities",
   "control.interrupt",
   "control.sendPrompt",
+  "control.slashCommands",
   "desktop.about",
   "device.unpair",
   "surfaces.audit",
@@ -165,6 +167,8 @@ export class DemoClient implements RpcEndpoint {
         return this.handleSendPrompt(params);
       case "control.interrupt":
         return this.handleInterrupt(params);
+      case "control.slashCommands":
+        return demoSlashCommandsFor(params);
       case "approvals.list":
         return { approvals: this.approvals.map((item) => ({ ...item })) };
       case "approvals.decide":
