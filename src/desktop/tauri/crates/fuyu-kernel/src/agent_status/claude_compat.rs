@@ -401,6 +401,7 @@ fn read_session(spec: &Compat, path: &Path, modified: i64) -> Option<(AgentSessi
         context_percent: None,
         remote_host: None,
         parent_id: None,
+        failure_reason: parsed.failure_reason,
     };
     Some((summary, state))
 }

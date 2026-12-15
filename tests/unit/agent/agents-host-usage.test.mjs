@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { startHost } from "@fuyu/plugin-base/host";
 import { agentsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { usageReport } from "../../../src/desktop/ui/features/agent-status/host/index.mjs";
+import { changeKey, sessionEntry, usageReport } from "../../../src/desktop/ui/features/agent-status/host/index.mjs";
 import { createAgentSourceRegistry } from "../../../src/desktop/ui/features/agent-status/host/sources.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -168,4 +168,22 @@ test("agents/v1.usage forwards Rust extra providers and keeps them alongside plu
   const registry = createAgentSourceRegistry();
   const merged = await registry.mergeUsage({ claude: null, codex: null, extra: rustExtra });
   assert.deepEqual(Object.keys(merged.extra ?? {}).sort(), ["antigravity", "cursor", "dsh"]);
+});
+
+test("sessionEntry and changeKey handle optional failureReason only for failed sessions", () => {
+  const base = {
+    provider: "claudeCode",
+    sessionId: "s1",
+    cwd: "/work",
+    title: "Run tests",
+    phase: "failed",
+    updatedAt: 5,
+  };
+  assert.equal(sessionEntry({ ...base, failureReason: "quota" }, { listed: true, unseen: false, light: "failed" }).failureReason, "quota");
+  assert.equal("failureReason" in sessionEntry({ ...base, failureReason: "bogus" }, { listed: true, unseen: false, light: "failed" }), false);
+  assert.equal("failureReason" in sessionEntry({ ...base, phase: "completed", failureReason: "quota" }, { listed: true, unseen: false, light: "done" }), false);
+  assert.notEqual(
+    changeKey({ sessions: [{ ...base, light: "failed" }], others: [] }),
+    changeKey({ sessions: [{ ...base, light: "failed", failureReason: "network" }], others: [] }),
+  );
 });

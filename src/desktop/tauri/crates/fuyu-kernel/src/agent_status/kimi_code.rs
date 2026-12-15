@@ -147,6 +147,7 @@ pub fn summary(session_id: String, state: &Value, mut tail: SessionTail, updated
         parent_id: None,
         context_tokens: tail.context_tokens,
         context_percent: None,
+        failure_reason: tail.failure_reason,
     }
 }
 
@@ -164,6 +165,10 @@ pub fn parse_wire_tail(tail: &str) -> SessionTail {
                     Some("failed") => TurnState::Failed,
                     _ => TurnState::Done,
                 };
+                if result.state == TurnState::Failed {
+                    let detail = record["message"].as_str().or_else(|| record["errorCode"].as_str());
+                    result.failure_reason = super::failure_reason::classify_error_value(&record["error"], detail);
+                }
             }
             "turn.cancel" if result.state == TurnState::Unknown && record["target"] != "queued" => {
                 result.state = TurnState::Done;

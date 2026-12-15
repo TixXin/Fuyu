@@ -159,6 +159,7 @@ pub fn summary(
         parent_id: None,
         context_tokens: None,
         context_percent: None,
+        failure_reason: tail.failure_reason,
     }
 }
 

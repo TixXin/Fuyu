@@ -36,6 +36,7 @@ fn summary(phase: &'static str, closed: bool, remote_host: Option<&str>) -> Agen
         parent_id: None,
         context_tokens: None,
         context_percent: None,
+        failure_reason: None,
     }
 }
 

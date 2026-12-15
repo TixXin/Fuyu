@@ -1,4 +1,5 @@
 const PROVIDER_ID = /^[a-zA-Z][a-zA-Z0-9._-]{0,62}$/;
+const FAILURE_REASONS = new Set(["quota", "rateLimit", "network", "stopped", "other"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
@@ -21,14 +22,18 @@ function sourceError(code, message, data) {
 export function normalizeSessionEntry(session, fallbackProvider = "") {
   const provider = String(session?.provider || fallbackProvider || "");
   const sessionId = String(session?.sessionId ?? "");
+  const phase = String(session?.phase ?? "completed");
+  const light = text(session?.light) ?? (session?.phase === "running" ? "working" : "done");
+  const rawReason = text(session?.failureReason);
+  const failureReason = (phase === "failed" || light === "failed") && rawReason && FAILURE_REASONS.has(rawReason) ? rawReason : null;
   return {
     key: typeof session?.key === "string" && session.key ? session.key : `${provider}:${sessionId}`,
     provider,
     sessionId,
     title: text(session?.title),
     cwd: text(session?.cwd),
-    phase: String(session?.phase ?? "completed"),
-    light: text(session?.light) ?? (session?.phase === "running" ? "working" : "done"),
+    phase,
+    light,
     updatedAt: number(session?.updatedAt) ?? 0,
     remoteHost: text(session?.remoteHost),
     listed: session?.listed !== false,
@@ -36,6 +41,7 @@ export function normalizeSessionEntry(session, fallbackProvider = "") {
     ...(session?.compacting === true ? { compacting: true } : {}),
     ...(oneLine(session?.lastReply ?? session?.lastMessage) ? { lastReply: oneLine(session?.lastReply ?? session?.lastMessage) } : {}),
     ...(number(session?.turnStartedAt) !== null ? { turnStartedAt: session.turnStartedAt } : {}),
+    ...(failureReason ? { failureReason } : {}),
   };
 }
 

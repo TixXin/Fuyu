@@ -4,7 +4,7 @@ export type AgentRemoteHosts = { hosts: Array<RemoteHostStatus>, };
 
 export type AgentReportEntry = { id: string, name: string, phase: string, updatedAt: number, };
 
-export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, };
+export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, failureReason?: SessionFailureReason, };
 
 export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<AgentReportEntry>, };
 
@@ -343,6 +343,8 @@ export type SessionAllow = { id: string, kind: SessionAllowKind, summary: Sessio
 export type SessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
 
 export type SessionAllowSummary = { "zh-CN": string, en: string, };
+
+export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
 
 export type ShellIntegrationStatus = { supported: boolean, active: boolean, extensions: Array<string>, };
 

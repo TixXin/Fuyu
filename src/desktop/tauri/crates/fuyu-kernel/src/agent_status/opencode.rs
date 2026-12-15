@@ -343,6 +343,7 @@ struct Turn {
     todos: Option<TodoProgress>,
     seen_assistant: bool,
     seen_todos: bool,
+    failure_reason: Option<super::failure_reason::SessionFailureReason>,
 }
 
 impl Turn {
@@ -429,7 +430,11 @@ fn v2_messages(conn: &Connection, session: &str, has_parts: bool) -> rusqlite::R
                     tools = v2_part_tools(conn, &id)?;
                 }
                 if state.is_none() {
-                    state = Some(assistant_state(&data, &tools));
+                    let next_state = assistant_state(&data, &tools);
+                    if next_state == TurnState::Failed {
+                        turn.failure_reason = super::failure_reason::classify_error_value(&data["error"], None);
+                    }
+                    state = Some(next_state);
                 }
                 turn.take_assistant(&data, &tools);
             }
@@ -494,7 +499,11 @@ fn v1_messages(conn: &Connection, session: &str, has_parts: bool, main_only: boo
                 }
                 let tools: Vec<Value> = parts.into_iter().filter(|part| part["type"] == "tool").collect();
                 if state.is_none() {
-                    state = Some(assistant_state(&data, &tools));
+                    let next_state = assistant_state(&data, &tools);
+                    if next_state == TurnState::Failed {
+                        turn.failure_reason = super::failure_reason::classify_error_value(&data["error"], None);
+                    }
+                    state = Some(next_state);
                 }
                 turn.take_assistant(&data, &tools);
             }
@@ -590,6 +599,7 @@ fn summary(row: &SessionRow, turn: &Turn, updated: i64, state: TurnState) -> Age
         parent_id: None,
         context_tokens: turn.tokens,
         context_percent: None,
+        failure_reason: (state == TurnState::Failed).then_some(turn.failure_reason).flatten(),
     }
 }
 

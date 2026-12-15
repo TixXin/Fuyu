@@ -179,6 +179,9 @@ fn settle(
     } else {
         session_phase(state, now - summary.updated_at, stale_after_ms)
     };
+    if summary.phase != "failed" {
+        summary.failure_reason = None;
+    }
     expire_stale_background(summary, now, stale_after_ms);
 }
 
@@ -485,6 +488,7 @@ fn summary_from(
         context_percent: parsed.context_percent,
         remote_host: None,
         parent_id: None,
+        failure_reason: parsed.failure_reason,
     }
 }
 

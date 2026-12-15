@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::failure_reason::{classify_error_value, SessionFailureReason};
 use super::session_host::SessionHost;
 use super::session_mode::{claude_permission_mode, claude_subagent_calls, claude_tool_results, codex_permission_mode};
 use super::background_tasks::{ended_tasks, started_tasks};
@@ -43,6 +44,8 @@ pub struct AgentSessionSummary {
     pub context_percent: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_reason: Option<SessionFailureReason>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -80,6 +83,7 @@ pub struct SessionTail {
     todos_seen: bool,
     pub context_tokens: Option<u64>,
     pub context_percent: Option<u8>,
+    pub failure_reason: Option<SessionFailureReason>,
 }
 
 impl SessionTail {
@@ -94,6 +98,9 @@ impl SessionTail {
         if !matches!(self.state, TurnState::Working | TurnState::AwaitingUser) {
             self.current_tool = None;
             self.subagents = 0;
+        }
+        if self.state != TurnState::Failed {
+            self.failure_reason = None;
         }
         self
     }
@@ -285,6 +292,10 @@ pub fn parse_claude_tail(tail: &str) -> SessionTail {
         }
         if result.state == TurnState::Unknown {
             result.state = claude_turn_state(kind, &record);
+            if result.state == TurnState::Failed {
+                let fallback = text_blocks(&message["content"]);
+                result.failure_reason = classify_error_value(&record, fallback.as_deref());
+            }
         }
         if kind == "user" {
             if result.last_prompt.is_none() {
@@ -447,6 +458,9 @@ pub fn parse_codex_tail(tail: &str) -> SessionTail {
                 _ if is_user_item => TurnState::Working,
                 _ => TurnState::Unknown,
             };
+            if result.state == TurnState::Failed {
+                result.failure_reason = classify_error_value(&payload["error"], payload["last_agent_message"].as_str());
+            }
         }
     }
     result.settle()

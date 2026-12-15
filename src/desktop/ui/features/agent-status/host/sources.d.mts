@@ -1,4 +1,4 @@
-import type { AgentFocus, AgentReportEntry, AgentSessionEntry, AgentSessions, AgentUsageReport, AgentsUsageResult } from "@fuyu/plugin-services";
+import type { AgentFocus, AgentReportEntry, AgentSessionEntry, AgentSessions, AgentUsageReport, AgentsUsageResult, SessionFailureReason } from "@fuyu/plugin-services";
 
 export type CustomAgentSessionInput = {
   key?: string;
@@ -13,6 +13,7 @@ export type CustomAgentSessionInput = {
   listed?: boolean;
   unseen?: boolean;
   compacting?: boolean;
+  failureReason?: SessionFailureReason;
 };
 
 export type CustomAgentSourceSpec = {

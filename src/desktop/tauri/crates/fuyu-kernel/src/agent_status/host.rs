@@ -14,6 +14,7 @@ use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
 use super::{
     env::{self, windows_home_dir},
+    failure_reason::SessionFailureReason,
     notifications, remote_sessions, session_host, session_scan,
     sessions::AgentSessionSummary,
     snapshot::{self, AgentStatusSnapshot},
@@ -75,6 +76,9 @@ pub struct AgentSessionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional, type = "number"))]
     pub turn_started_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub failure_reason: Option<SessionFailureReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -129,6 +133,7 @@ struct SessionDigest {
     compacting: Option<bool>,
     last_reply: Option<String>,
     turn_started_at: Option<i64>,
+    failure_reason: Option<SessionFailureReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -264,6 +269,7 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
         compacting: session.compacting.then_some(true),
         last_reply: session.last_message.as_deref().and_then(one_line),
         turn_started_at: session.turn_started_at,
+        failure_reason: (session.phase == "failed").then_some(session.failure_reason).flatten(),
     }
 }
 
@@ -306,6 +312,7 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
                 compacting: session.compacting,
                 last_reply: session.last_reply.clone(),
                 turn_started_at: session.turn_started_at,
+                failure_reason: session.failure_reason,
             })
             .collect(),
         others: answer

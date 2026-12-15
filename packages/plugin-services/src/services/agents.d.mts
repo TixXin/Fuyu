@@ -14,6 +14,7 @@ export type {
   AgentUsageWallet,
   AgentUsageWindow,
   RemoteHostStatus,
+  SessionFailureReason,
 } from "../generated/rust.mjs";
 
 export type AgentsUsageResult = Omit<AgentUsages, "extra"> & {
