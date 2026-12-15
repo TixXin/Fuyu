@@ -91,6 +91,14 @@ impl Runtime {
         self.clock.advance(settings, step, presence).into_iter().map(|item| breaks::reminder_of(item, locale)).collect()
     }
 
+    fn clear_breaks(&mut self) -> bool {
+        self.clock.clear();
+        self.last_tick = None;
+        let had_shown = !self.shown.is_empty();
+        self.shown.clear();
+        had_shown
+    }
+
     fn sync_desired(&mut self) -> bool {
         self.desired = self.breaks_on || self.pomodoro.ends_at().is_some();
         self.desired
@@ -208,6 +216,7 @@ impl TimerService {
             }
             runtime.sync_desired();
             let wait = runtime.next_wait(now);
+            let pushed_breaks = changed.as_ref().is_some_and(|reminders| !reminders.is_empty());
             drop(runtime);
             if let Some(reminders) = changed {
                 self.env.reminders.replace_source(breaks::SOURCE, reminders);
@@ -217,6 +226,15 @@ impl TimerService {
             }
             let mut runtime = self.lock();
             if !runtime.desired {
+                let need_clear = runtime.clear_breaks() || pushed_breaks;
+                if need_clear {
+                    drop(runtime);
+                    self.env.reminders.replace_source(breaks::SOURCE, Vec::new());
+                    runtime = self.lock();
+                    if runtime.desired {
+                        continue;
+                    }
+                }
                 if runtime.generation == generation {
                     runtime.running = false;
                 }
@@ -252,21 +270,17 @@ impl TimerService {
     pub fn switch_breaks(self: &Arc<Self>, on: bool) {
         let mut runtime = self.lock();
         runtime.breaks_on = on;
+        if !on {
+            runtime.clock.clear();
+            runtime.last_tick = None;
+        }
         let desired = runtime.sync_desired();
         runtime.rung = true;
         if desired {
             self.spawn_locked(runtime);
             return;
         }
-        let clear_now = if !runtime.running {
-            runtime.clock.clear();
-            runtime.last_tick = None;
-            let had_shown = !runtime.shown.is_empty();
-            runtime.shown.clear();
-            had_shown
-        } else {
-            false
-        };
+        let clear_now = if !runtime.running { runtime.clear_breaks() } else { false };
         drop(runtime);
         self.bell.notify_all();
         if clear_now {

@@ -1,7 +1,7 @@
 use std::{
     sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, PoisonError,
     },
     time::{Duration, Instant},
 };
@@ -12,11 +12,11 @@ use super::{register, TimerHost, TimerService, POMODORO_FINISHED_EVENT};
 use crate::{
     commands::CommandTable,
     events::RecordedEvents,
-    reminders::RecordedReminders,
+    reminders::{RecordedReminders, Reminder, ReminderSink},
     runtime::KernelEnv,
     settings::MemorySettings,
     timer::{
-        breaks::Presence,
+        breaks::{self, Presence},
         pomodoro::{self, Pomodoro, PomodoroRound},
         texts::POMODORO_SOURCE,
     },
@@ -181,5 +181,71 @@ fn start_resumes_persisted_pomodoro_only_when_a_round_is_running() {
     assert!(wait_until(|| resumed.finished_pomodoros().iter().any(|round| round.ends_at == ends_at)));
     assert!(wait_until(|| !resumed.worker_running()));
     assert_eq!(played.load(Ordering::SeqCst), 1);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+struct DisableOnBreakReminders {
+    service: Mutex<Option<Arc<TimerService>>>,
+    triggered: AtomicBool,
+    current_breaks: Mutex<Vec<Reminder>>,
+}
+
+impl DisableOnBreakReminders {
+    fn new() -> Self {
+        Self {
+            service: Mutex::new(None),
+            triggered: AtomicBool::new(false),
+            current_breaks: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn attach(&self, service: Arc<TimerService>) {
+        *self.service.lock().unwrap_or_else(PoisonError::into_inner) = Some(service);
+    }
+
+    fn breaks(&self) -> Vec<Reminder> {
+        self.current_breaks.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+impl ReminderSink for DisableOnBreakReminders {
+    fn push(&self, _reminder: Reminder) {}
+
+    fn replace_source(&self, source: &str, reminders: Vec<Reminder>) {
+        if source != breaks::SOURCE {
+            return;
+        }
+        let non_empty = !reminders.is_empty();
+        *self.current_breaks.lock().unwrap_or_else(PoisonError::into_inner) = reminders;
+        if non_empty && !self.triggered.swap(true, Ordering::SeqCst) {
+            if let Some(service) = self.service.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+                service.switch_breaks(false);
+            }
+        }
+    }
+}
+
+#[test]
+fn disabling_breaks_mid_iteration_clears_reminders_progress_and_last_tick() {
+    let home = temp_home("mid-iteration-disable");
+    let settings = Arc::new(MemorySettings::new());
+    settings.set(
+        breaks::SETTINGS_KEY,
+        r#"{"enabled":true,"items":[{"id":"eyes","icon":"eye","minutes":1,"enabled":true}]}"#,
+    );
+    let reminders = Arc::new(DisableOnBreakReminders::new());
+    let env = KernelEnv::headless(Arc::new(RecordedEvents::default()), settings, Arc::clone(&reminders) as _);
+    let (host, _) = Host::new(home.clone());
+    let service = TimerService::new(env, host);
+    reminders.attach(Arc::clone(&service));
+
+    service.lock().last_tick = Some(chrono::Utc::now().timestamp_millis() - 60_000);
+    service.switch_breaks(true);
+    assert!(wait_until(|| reminders.triggered.load(Ordering::SeqCst)));
+    assert!(wait_until(|| !service.worker_running()));
+
+    assert!(reminders.breaks().is_empty(), "break reminders must be cleared when disabled mid-iteration");
+    assert!(service.break_progress().is_empty(), "break progress must be cleared on disable");
+    assert!(service.lock().last_tick.is_none(), "last_tick must be cleared on disable");
     let _ = std::fs::remove_dir_all(&home);
 }
