@@ -255,11 +255,17 @@ struct SessionHead {
 
 struct SessionCache {
     sessions: Option<HashMap<PathBuf, CachedSession>>,
+    #[cfg(test)]
+    head_scans: usize,
 }
 
 impl SessionCache {
     const fn new() -> Self {
-        Self { sessions: None }
+        Self {
+            sessions: None,
+            #[cfg(test)]
+            head_scans: 0,
+        }
     }
 
     fn summary(
@@ -294,8 +300,11 @@ impl SessionCache {
             .filter(|cached| cached.summary.title_source == Some(TITLE_FROM_RENAME))
             .and_then(|cached| cached.summary.title.clone());
         let known_head = cached_entry
-            .map(|cached| cached.head.clone())
-            .filter(|head| head.first_prompt.is_some());
+            .filter(|cached| {
+                metadata.len() >= cached.stamp.0
+                    && (cached.head.first_prompt.is_some() || cached.stamp.0 >= HEAD_BYTES)
+            })
+            .map(|cached| cached.head.clone());
         let tail = read_tail(path)?;
         let mut host = None;
         let (mut parsed, session_id, cwd) = if provider == "codex" {
@@ -315,7 +324,13 @@ impl SessionCache {
             })?;
             (parsed, id, None)
         };
-        let head = known_head.unwrap_or_else(|| scan_head(path, provider));
+        let head = known_head.unwrap_or_else(|| {
+            #[cfg(test)]
+            {
+                self.head_scans += 1;
+            }
+            scan_head(path, provider)
+        });
         let cwd = cwd
             .or_else(|| head.first_cwd.clone())
             .or_else(|| parsed.cwd.take());
@@ -629,5 +644,41 @@ mod tests {
         assert!(!map.contains_key(&home.join("s-000.jsonl")));
         assert!(!map.contains_key(&home.join("s-009.jsonl")));
         assert!(map.contains_key(&home.join("s-010.jsonl")));
+    }
+
+    #[test]
+    fn reuses_four_mb_head_when_appending_and_rescans_when_truncated() {
+        let dir = std::env::temp_dir().join(format!("fuyu-session-head-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("big.jsonl");
+        let pad = "a".repeat(1024);
+        let line = format!(r#"{{"type":"assistant","sessionId":"s1","message":{{"stop_reason":"end_turn","content":[{{"type":"text","text":"{pad}"}}]}}}}"#);
+        let count = (HEAD_BYTES as usize / (line.len() + 1)) + 2;
+        let mut body = String::with_capacity(count * (line.len() + 1));
+        for _ in 0..count {
+            body.push_str(&line);
+            body.push('\n');
+        }
+        fs::write(&path, &body).unwrap();
+        let mut cache = SessionCache::new();
+        let t0 = 1_770_000_000_000;
+        let first = cache.summary("claudeCode", &path, t0, None, t0).unwrap();
+        assert_eq!(first.0.title, None);
+        assert_eq!(cache.head_scans, 1);
+
+        body.push_str(&line);
+        body.push('\n');
+        fs::write(&path, &body).unwrap();
+        let second = cache.summary("claudeCode", &path, t0 + 1_000, None, t0 + 1_000).unwrap();
+        assert_eq!(second.0.title, None);
+        assert_eq!(cache.head_scans, 1, "appending past 4 MB must not rescan the head");
+
+        let user = r#"{"type":"user","sessionId":"s1","message":{"role":"user","content":"new prompt after rewrite"}}"#;
+        fs::write(&path, format!("{user}\n")).unwrap();
+        let rewritten = cache.summary("claudeCode", &path, t0 + 2_000, None, t0 + 2_000).unwrap();
+        assert_eq!(rewritten.0.title.as_deref(), Some("new prompt after rewrite"));
+        assert_eq!(cache.head_scans, 2, "truncating and rewriting must rescan the head");
+        fs::remove_dir_all(&dir).ok();
     }
 }
