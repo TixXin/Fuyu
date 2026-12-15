@@ -1,4 +1,4 @@
-import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
@@ -16,7 +16,6 @@ import { SESSION_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useLoadingTimeout } from "../src/ui/StateNotice.tsx";
 import { ToastBanner } from "../src/ui/ToastBanner.tsx";
 import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
-import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
 import { ChangesCard } from "../src/ui/session/ChangesCard.tsx";
@@ -52,9 +51,8 @@ import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
 import { useTranscript, type Transcript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
-import { replyNotice } from "../src/ui/session/desktopReply.ts";
-
-type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean; needsDesktopControl?: boolean };
+import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
+import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
 const NOOP = () => undefined;
@@ -116,14 +114,21 @@ export default function SessionScreen() {
   const canFetchFull = supportsToolOutputMethod(about.data);
   const { messages, problem, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier, streamDraft, streamedIds, clearStreamDraft } = transcript;
   const earlierFooter = resolveEarlierFooterState({ canLoadEarlier, loadingEarlier, earlierLimited });
-  const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
+  const live = useSessionLive(desktopId, provider, sessionId, light);
+  const { caps, capsError, checking: capsChecking, recheck: recheckCaps } = useReplyCapabilities({
+    online,
+    desktopId,
+    epoch: computer?.epoch ?? 0,
+    provider,
+    sessionId,
+    working: live.working,
+  });
   const efforts = useMemo(() => effortChoices(caps), [caps]);
   const models = useMemo(() => modelChoices(caps, (messages ?? []).map((item) => item.model)), [caps, messages]);
   const permissions = useMemo(() => permissionChoices(caps), [caps]);
   const seenModel = useMemo(() => [...(messages ?? [])].reverse().find((item) => item.model)?.model, [messages]);
   const fitted = fitChoice(choice, efforts, models, permissions);
-  const live = useSessionLive(desktopId, provider, sessionId, light);
   const { approvals, deciding, decide } = useApprovals();
   const pinned = useMemo(
     () => approvals.filter((item) => item.desktopId === desktopId && item.sessionId === sessionId),
@@ -206,20 +211,6 @@ export default function SessionScreen() {
     rememberChoice(provider, sessionId, next);
   };
 
-  useEffect(() => {
-    const client = connection.rpcFor(desktopId);
-    if (!online || !client) return undefined;
-    let alive = true;
-    const ref = { provider, sessionId };
-    client
-      .request<Caps>("control.capabilities", ref)
-      .then((result) => alive && setCaps(result))
-      .catch(() => alive && setCaps(null));
-    return () => {
-      alive = false;
-    };
-  }, [online, desktopId, provider, sessionId, live.working]);
-
   const queued = useSessionQueue(desktopId ?? "", provider, sessionId);
   const send = async (text: string): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
@@ -243,8 +234,6 @@ export default function SessionScreen() {
   };
 
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
-  const notice = replyNotice(caps);
-  const disabledText = notice === "sessionNeedsDesktopControl" && !live.working ? t(notice) : caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
@@ -254,7 +243,6 @@ export default function SessionScreen() {
     computerName: computer?.paired.desktop.name || t("settingsComputer"),
     showComputer: snap.computers.length > 1 && Boolean(computer),
   });
-  const composerHint = !online ? t("outboxOfflineHint") : stopOutdated ? t("composerStopOldDesktop") : notice === "sessionBringsToFront" ? t(notice) : null;
 
   if (!provider || !sessionId) return <Redirect href="/" />;
   return (
@@ -358,14 +346,20 @@ export default function SessionScreen() {
       </View>
       <View style={styles.column}><OutboxList entries={queued} online={online} /></View>
       <View onLayout={scroll.onComposerLayout} style={styles.column}>
-        <Composer
-          placeholder={t("sessionReplyTo", { agent })}
-          disabledText={disabledText}
-          hint={composerHint}
-          accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
-          working={live.working}
+        <SessionReplyBar
+          desktopId={desktopId}
           online={online}
+          demo={snap.demo}
+          working={live.working}
+          stopOutdated={stopOutdated}
+          agent={agent}
           sessionKey={sessionKey}
+          caps={caps}
+          capsError={capsError}
+          capsChecking={capsChecking}
+          about={about.data}
+          accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
+          onRecheck={recheckCaps}
           onStop={caps?.canInterrupt && !stopOutdated ? stop : undefined}
           onSend={send}
         />

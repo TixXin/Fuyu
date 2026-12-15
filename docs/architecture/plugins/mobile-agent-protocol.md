@@ -137,6 +137,25 @@ interface TranscriptStreamEvent {
 - 队列写在 App 的文档目录里（`fuyu-outbox.json`）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
 - 每条消息记着当时配对的电脑，换了电脑不会发到另一台上。
 
+## 不能回复的原因码与锁屏排队补发（E113.19.27）
+
+`control.capabilities` 新增可选字段 `reasonCode`（不出现时不写 `null`），与已有错误码对齐，便于手机向用户说明具体原因和下一步操作；老版电脑没有该字段且没有 `needsDesktopControl` / `needsUnlock` 时，手机退回原有提示「这个会话不支持从手机回复」。
+
+| `reasonCode` | 含义 | 来源 | 手机端表现 |
+|---|---|---|---|
+| `DESKTOP_CONTROL_NOT_GRANTED` | 未开「允许远程控制桌面」或调用方未获控制授权 | 手机桥 `capabilitiesForPhone`（`allowDesktopControl` 关闭，保留 `needsDesktopControl: true` 兼容老 App）或 `controlHost` `lockedCapabilities` | 禁输，提示去电脑「设置 → 插件 → 手机远控」打开，附「重新检查」按钮 |
+| `UNSUPPORTED` | 该代理、远程会话或当前平台暂不支持手机直接回复 | Rust `probe_in`（GUI 代理无适配器、远程 SSH、非 CLI 续接代理等） | 禁输，提示在电脑上直接回复，并可跳「查看电脑桌面」 |
+| `NO_ACCESSIBILITY` | macOS 上缺少辅助功能权限 | Rust `probe_in`（命中 macOS 桌面/终端 L2 目标：Claude 桌面版、Antigravity 桌面版或系统终端/iTerm2/Ghostty，但未获辅助功能授权） | 禁输，提示去电脑「系统设置 → 隐私与安全性 → 辅助功能」勾选浮屿，附「重新检查」按钮 |
+| `NEEDS_IDE_EXTENSION` | 会话运行在 VS Code / Cursor / Windsurf 等编辑器终端里，但未安装或未连上浮屿扩展 | Rust `probe_in`（编辑器终端进程且 `vscode_bridge::probe` 未命中） | 禁输，提示去电脑浮屿「设置 → 编辑器与标记 → 编辑器扩展」安装，附「重新检查」按钮 |
+| `NO_CONTROL_CHANNEL` | 支持的 CLI 代理（Claude Code / Codex / Antigravity CLI）运行在无静默/桌面通道的终端或缺少续接条件 | Rust `probe_in` | 禁输，提示在电脑上直接回复或换用支持遥控的终端，附「重新检查」按钮 |
+| `SCREEN_LOCKED` | 电脑锁屏中（仅需前台解锁的 L2 会话；L1 终端/CLI 不受锁屏影响） | `controlHost`（L2 适配器命中且 `needsUnlock: true` 且 `screenLocked: true`）；老版电脑只给 `canSendPrompt: true, needsUnlock: true` 时同样按锁屏处理 | **输入框保持可用**；发出的消息进待发队列并标明「电脑解锁后自动发」，提供「检查是否已解锁」按钮 |
+| `DESKTOP_TOO_OLD`（以及 `UNKNOWN_METHOD` / 缺 `control.sendPrompt`） | 电脑端浮屿或手机远控插件版本太旧 | 手机桥缺少 `agents.control/v1` 服务，或 `desktop.about.methods` 缺少 `control.sendPrompt` / `control.capabilities` 返回方法不存在 | 禁输，提示去电脑浮屿「设置 → 关于」更新，附「查看电脑状态」按钮 |
+
+**锁屏事件与解锁自动补发**：
+
+- 手机桥可选注入 `system-context/v1`，订阅 `lock` 事件并向手机推送可选事件 `desktop.lock`（`{ locked: boolean }`）。老版手机忽略未知事件；连着没有 `system-context/v1` 的老版浮屿时手机桥不报错，手机在重连或 `control.capabilities` 变为解锁时同样触发补发。
+- 锁屏期间发出的消息沿用现有 `Outbox` 与 `fuyu-outbox.json` 存储，不新增明文存储；由每条消息固定的 `clientId` 配合手机桥 `sendOnce` 保证每条最多执行一次。电脑解锁后按进队顺序逐条发送，失败项留在队列中显示具体错误，可重试或删除；App 被杀掉重开后队列仍在（按现有 Outbox 恢复约定变为待确认，防止隔很久自动发出过期指令）。
+
 ## 谁能发指令、停下一轮（E113.19.16）
 
 `agents.control/v1` 是公开服务，发指令等于替用户在终端里打字、让代理改仓库，所以 `controlHost` 按调用方插件把关（宿主填的 `caller`，不看请求字段），规则在 `host/desktopControlGate.mjs`，L1、L2 一样：

@@ -28,6 +28,7 @@ export const inject = {
   "agents.control/v1": { required: false },
   "approvals/v1": { required: false },
   "todos/v1": { required: false },
+  "system-context/v1": { required: false },
   "system-control/v1": { required: false },
   "appearance/v1": { required: false },
   "clipboard/v1": { required: false },

@@ -12,6 +12,7 @@ function statusKey(entry: OutboxEntry, online: boolean): TextKey {
   if (entry.state === "held") return "outboxHeld";
   if (entry.state === "failed") return "outboxFailed";
   if (!online) return "outboxWaiting";
+  if (sendQueue.waitsForUnlock(entry)) return "outboxWaitUnlock";
   return sendQueue.waitsForTurn(entry) ? "outboxAfterTurn" : "outboxQueued";
 }
 
@@ -33,7 +34,7 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
               <Text numberOfLines={2} style={[styles.text, { color: palette.text }]}>
                 {entry.params.text}
               </Text>
-              <Text numberOfLines={2} style={[styles.note, { color: entry.state === "failed" ? palette.danger : palette.textMuted }]}>
+              <Text style={[styles.note, { color: entry.state === "failed" ? palette.danger : palette.textMuted }]}>
                 {note}
               </Text>
             </View>

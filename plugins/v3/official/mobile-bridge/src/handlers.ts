@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
+import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemContextV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
 import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
@@ -18,6 +18,7 @@ export function bridgeServices(ctx: Context) {
     control: ctx.services.get(agentsControlV1),
     approvals: ctx.services.get(approvalsV1),
     todos: ctx.services.get(todosV1),
+    context: ctx.services.get(systemContextV1),
     system: ctx.services.get(systemControlV1),
     appearance: ctx.services.get(appearanceV1),
   };
@@ -100,7 +101,7 @@ export class TranscriptFanout {
 export function capabilitiesForPhone<T>(caps: T, controlAllowed: boolean): T {
   const value = caps as { bringsToFront?: unknown; canSendPrompt?: unknown } | null;
   if (controlAllowed || value?.bringsToFront !== true || value.canSendPrompt !== true) return caps;
-  return { ...caps, canSendPrompt: false, needsDesktopControl: true };
+  return { ...caps, canSendPrompt: false, needsDesktopControl: true, reasonCode: "DESKTOP_CONTROL_NOT_GRANTED" };
 }
 
 export async function foregroundAllowed(asked: boolean, controlAllowed: boolean, bringsToFront: () => Promise<boolean>): Promise<boolean> {
@@ -149,7 +150,23 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
     },
     "transcript.subscribe": (params: Params, { deviceId }) => fanout.subscribe(deviceId, sessionRef(params), text(params, "cursor", 512, true)),
     "transcript.unsubscribe": (params: Params, { deviceId }) => fanout.unsubscribe(deviceId, sessionRef(params)),
-    "control.capabilities": async (params: Params) => capabilitiesForPhone(await services.control.capabilities(sessionRef(params)), config().allowDesktopControl),
+    "control.capabilities": async (params: Params) => {
+      const ref = sessionRef(params);
+      if (!services.control) {
+        return {
+          provider: ref.provider,
+          sessionId: ref.sessionId,
+          controlTier: "L3",
+          canReadHistory: false,
+          canApprove: false,
+          canSendPrompt: false,
+          canSwitchEffort: false,
+          needsUnlock: false,
+          reasonCode: "DESKTOP_TOO_OLD",
+        };
+      }
+      return capabilitiesForPhone(await services.control.capabilities(ref), config().allowDesktopControl);
+    },
     "control.sendPrompt": (params: Params, { deviceId }) => {
       const ref = sessionRef(params);
       const prompt = text(params, "text", 32_768) as string;
@@ -203,7 +220,19 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
       if (watchers.size) void gateway.emit("transcript.appended", data, (session) => watchers.has(session.deviceId));
     }),
     onStream(services, gateway, fanout),
+    onLock(services, gateway),
   ];
+}
+
+function onLock(services: BridgeServices, gateway: DesktopGateway): () => unknown {
+  try {
+    if (!services.context) return () => undefined;
+    return services.context.on("lock", (data) => {
+      void gateway.emit("desktop.lock", { locked: data?.locked === true });
+    });
+  } catch {
+    return () => undefined;
+  }
 }
 
 function onStream(services: BridgeServices, gateway: DesktopGateway, fanout: TranscriptFanout): () => unknown {

@@ -30,7 +30,9 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
-  reply <cli|desktop|desktop-off|fail [错误码]>  会话回复走终端，还是装成 Claude 桌面版（拉前台、没开远控、报错）
+  reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
+  lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
+  sent                      查看假电脑实际收到的回复记录（按顺序）
   clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
   clip-list                 查看当前假电脑的剪贴板历史（含收藏状态与发来的图片）
   history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
@@ -220,7 +222,10 @@ const commands = {
   },
   reply: (mode = "cli", code = "INPUT_NOT_EMPTY") => {
     if (!REPLY_MODES.includes(mode)) return `没有这种回复方式：${mode}（${REPLY_MODES.join(" | ")}）`;
+    const wasLocked = state.reply.mode === "locked";
     state.reply = { mode, code };
+    if (mode === "locked") void gateway.emit("desktop.lock", { locked: true });
+    else if (wasLocked) void gateway.emit("desktop.lock", { locked: false });
     refresh();
     return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
   },
@@ -246,6 +251,22 @@ const commands = {
     if (!items.length) return "剪贴板尚未初始化或为空";
     return items.map((item) => `${item.id} ${item.favorite ? "★" : "☆"} [${item.kind}] ${item.kind === "image" ? `${item.image?.width}x${item.image?.height} (${item.image?.bytes}B)` : item.text.slice(0, 40)}`).join("\n");
   },
+  lock: (mode = "on") => {
+    if (mode !== "on" && mode !== "off") return "用法：lock <on|off>";
+    if (mode === "on") {
+      if (state.reply.mode !== "locked") state.unlockedReply = { ...state.reply };
+      state.reply = { mode: "locked" };
+      void gateway.emit("desktop.lock", { locked: true });
+      refresh();
+      return "电脑已锁屏（已推 desktop.lock）";
+    }
+    state.reply = state.unlockedReply ? { ...state.unlockedReply } : { mode: "desktop" };
+    state.unlockedReply = null;
+    void gateway.emit("desktop.lock", { locked: false });
+    refresh();
+    return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
+  },
+  sent: () => (state.sentLog.length ? state.sentLog.map((item, index) => `${index + 1}. [${item.sessionId}] ${item.text}`).join("\n") : "还没有收到回复"),
   history: (mode = "on") => {
     state.history = mode !== "off";
     return state.history ? "能翻更早的" : "只给最近 200 条（断开重连后生效）";

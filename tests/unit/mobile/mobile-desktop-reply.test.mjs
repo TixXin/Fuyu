@@ -16,13 +16,18 @@ test("a session that brings Claude forward says so, and asks for desktop control
 test("the bridge only lets the phone reply through Claude when desktop control is allowed", () => {
   const caps = { controlTier: "L2", canSendPrompt: true, bringsToFront: true };
   assert.deepEqual(capabilitiesForPhone(caps, true), caps);
-  assert.deepEqual(capabilitiesForPhone(caps, false), { ...caps, canSendPrompt: false, needsDesktopControl: true });
+  assert.deepEqual(capabilitiesForPhone(caps, false), {
+    ...caps,
+    canSendPrompt: false,
+    needsDesktopControl: true,
+    reasonCode: "DESKTOP_CONTROL_NOT_GRANTED",
+  });
   const terminal = { controlTier: "L1", canSendPrompt: true };
   assert.equal(capabilitiesForPhone(terminal, false), terminal);
 });
 
 test("every desktop refusal code has phone text in both languages", () => {
-  for (const code of ["SCREEN_LOCKED", "NO_ACCESSIBILITY", "APP_NOT_RUNNING", "NO_DESKTOP_SESSION", "SESSION_BUSY", "NOT_FRONT", "WRONG_SESSION", "NOT_IN_INPUT", "INPUT_NOT_EMPTY", "PASTE_FAILED", "FOCUS_LOST", "DELIVERY_FAILED", "FOREGROUND_NOT_ALLOWED", "DESKTOP_CONTROL_NOT_GRANTED", "UNSUPPORTED", "BAD_TEXT"]) {
+  for (const code of ["SCREEN_LOCKED", "NO_ACCESSIBILITY", "APP_NOT_RUNNING", "NO_DESKTOP_SESSION", "SESSION_BUSY", "NOT_FRONT", "WRONG_SESSION", "NOT_IN_INPUT", "INPUT_NOT_EMPTY", "PASTE_FAILED", "FOCUS_LOST", "DELIVERY_FAILED", "FOREGROUND_NOT_ALLOWED", "DESKTOP_CONTROL_NOT_GRANTED", "UNSUPPORTED", "BAD_TEXT", "NEEDS_IDE_EXTENSION", "NO_CONTROL_CHANNEL", "DESKTOP_TOO_OLD"]) {
     const key = replyErrorKey(code);
     assert.ok(key, code);
     assert.ok(zh[key] && en[key], code);

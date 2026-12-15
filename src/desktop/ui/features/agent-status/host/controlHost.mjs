@@ -117,6 +117,11 @@ function publicCapabilities(probe, matched) {
     };
   }
   if (matched) {
+    const reasonCode = typeof matched.reasonCode === "string" && matched.reasonCode
+      ? matched.reasonCode
+      : matched.needsUnlock === true && probe.screenLocked === true
+        ? "SCREEN_LOCKED"
+        : null;
     return {
       provider: probe.provider,
       sessionId: probe.sessionId,
@@ -130,8 +135,16 @@ function publicCapabilities(probe, matched) {
       needsUnlock: matched.needsUnlock === true,
       adapterId: matched.adapter.id,
       ...(matched.bringsToFront === true ? { bringsToFront: true } : {}),
+      ...(reasonCode ? { reasonCode } : {}),
     };
   }
+  const fallbackReason = typeof probe.reasonCode === "string" && probe.reasonCode
+    ? probe.reasonCode
+    : probe.desktopApp === "terminal"
+      ? "NO_CONTROL_CHANNEL"
+      : probe.desktopApp
+        ? "UNSUPPORTED"
+        : null;
   return {
     provider: probe.provider,
     sessionId: probe.sessionId,
@@ -142,13 +155,21 @@ function publicCapabilities(probe, matched) {
     canSwitchEffort: false,
     ...interrupt,
     needsUnlock: probe.needsUnlock === true,
+    ...(fallbackReason ? { reasonCode: fallbackReason } : {}),
   };
 }
 
 const NOT_GRANTED_MESSAGE = "only the phone remote, or a plugin granted computer control, may prompt or stop AI sessions";
 
 function lockedCapabilities(probe) {
-  return publicCapabilities({ ...probe, controlTier: "L3", canSendPrompt: false, canInterrupt: false }, null);
+  return publicCapabilities({
+    ...probe,
+    controlTier: "L3",
+    canSendPrompt: false,
+    canInterrupt: false,
+    needsUnlock: false,
+    reasonCode: DESKTOP_CONTROL_NOT_GRANTED,
+  }, null);
 }
 
 export function provideControlService(ctx, explicitRegistry = null) {
@@ -177,6 +198,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
         running: probe.running === true,
         desktopApp: probe.desktopApp ?? null,
         screenLocked: probe.screenLocked === true,
+        ...(typeof probe.reasonCode === "string" && probe.reasonCode ? { reasonCode: probe.reasonCode } : {}),
       },
     };
   };

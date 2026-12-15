@@ -96,7 +96,7 @@ export type ContextSnapshot = { app: ContextApp | null, idle: ContextIdle, locke
 
 export type ControlInterruptResult = { stopped: boolean, mode?: string, errorCode?: string, message?: string, };
 
-export type ControlProbe = { provider: string, sessionId: string, controlTier: string, canReadHistory: boolean, canApprove: boolean, canSendPrompt: boolean, canSwitchEffort: boolean, effortOptions?: Array<string>, permissionModes?: Array<string>, canInterrupt: boolean, needsUnlock: boolean, channel?: string, cwd?: string, title?: string, hostApp?: string, running: boolean, desktopApp?: string, screenLocked: boolean, };
+export type ControlProbe = { provider: string, sessionId: string, controlTier: string, canReadHistory: boolean, canApprove: boolean, canSendPrompt: boolean, canSwitchEffort: boolean, effortOptions?: Array<string>, permissionModes?: Array<string>, canInterrupt: boolean, needsUnlock: boolean, channel?: string, cwd?: string, title?: string, hostApp?: string, running: boolean, desktopApp?: string, screenLocked: boolean, reasonCode?: string, };
 
 export type ControlSendResult = { accepted: boolean, tierUsed: string | null, mode?: string, errorCode?: string, message?: string, };
 

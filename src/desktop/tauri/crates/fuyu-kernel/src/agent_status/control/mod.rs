@@ -101,6 +101,9 @@ pub struct ControlProbe {
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub desktop_app: Option<String>,
     pub screen_locked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub reason_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

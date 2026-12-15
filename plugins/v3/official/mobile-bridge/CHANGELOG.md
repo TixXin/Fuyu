@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.25.0
+
+- 不能从手机回复时会给出具体原因码，电脑锁屏或解锁时会通知手机自动补发排队消息。`control.capabilities` 新增可选字段 `reasonCode`（「允许远程控制桌面」关着时给 `DESKTOP_CONTROL_NOT_GRANTED`，也会原样透传桌面端给出的 `SCREEN_LOCKED`、`NO_ACCESSIBILITY`、`NEEDS_IDE_EXTENSION`、`UNSUPPORTED`、`NO_CONTROL_CHANNEL` 等原因码；宿主机缺少控制服务时给 `DESKTOP_TOO_OLD`）。可选订阅 `system-context/v1` 的 `lock` 事件，向已连接手机转发 `desktop.lock`（`{ locked }`），让锁屏期间排队的消息在电脑解锁后立即按顺序补发。老版手机 App 和老版浮屿照常工作。
+
+- Sessions that cannot take phone replies now carry a structured `reasonCode`, and lock/unlock changes are forwarded so queued messages send automatically on unlock. `control.capabilities` adds optional `reasonCode` (`DESKTOP_CONTROL_NOT_GRANTED` when **Allow remote control of the desktop** is off, passing through desktop reasons such as `SCREEN_LOCKED`, `NO_ACCESSIBILITY`, `NEEDS_IDE_EXTENSION`, `UNSUPPORTED`, and `NO_CONTROL_CHANNEL`, or `DESKTOP_TOO_OLD` if the host lacks the control service). Optionally subscribes to `system-context/v1` `lock` events and emits `desktop.lock` (`{ locked }`) to connected phones. Older phone apps and older Fuyu builds continue to work as before.
+
 ## 0.24.1
 
 - 剪贴板发图配合电脑端大图等比缩小：`imagePut` / `imagePutDone` 允许单边超过 4096 像素（上限 16384 像素且总像素不超过 6400 万，防止解压炸弹）的 PNG/JPEG 交给新版浮屿电脑端 `clipboard/v1.copyImage` 自动等比缩小到长边 ≤ 4096 像素并回传实际写入尺寸；老版电脑端或老版手机 App 照常使用。

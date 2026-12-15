@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
-import { FONT_SCALE_COMPACT_BODY } from "../fontScale.ts";
+import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { hapticError, hapticSuccess, hapticWarn } from "../haptics.ts";
 import { announcePolite } from "../useStatusAnnouncements.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
@@ -19,6 +19,8 @@ type Props = {
   placeholder: string;
   disabledText: string | null;
   hint?: string | null;
+  lockedQueue?: boolean;
+  lockedAction?: { label: string; busy?: boolean; onPress: () => void } | null;
   accessory?: ReactNode;
   working?: boolean;
   online?: boolean;
@@ -27,7 +29,7 @@ type Props = {
   onSend: (text: string) => Promise<string | null>;
 };
 
-export function Composer({ placeholder, disabledText, hint = null, accessory, working = false, online = true, sessionKey = "", onStop, onSend }: Props) {
+export function Composer({ placeholder, disabledText, hint = null, lockedQueue = false, lockedAction = null, accessory, working = false, online = true, sessionKey = "", onStop, onSend }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -114,7 +116,28 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
           onToggleLocale={voice.onToggleLocale}
         />
       ) : null}
-      {note ? <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{note}</Text> : null}
+      {note ? (
+        <View style={styles.noteRow}>
+          <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{note}</Text>
+          {lockedAction && !problem && !disabledText ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={lockedAction.label}
+              accessibilityState={{ disabled: lockedAction.busy === true, busy: lockedAction.busy === true }}
+              disabled={lockedAction.busy === true}
+              onPress={lockedAction.onPress}
+              style={({ pressed }) => [
+                styles.noteBtn,
+                { borderColor: palette.border, backgroundColor: palette.surface, opacity: lockedAction.busy ? 0.55 : pressed ? 0.75 : 1 },
+              ]}
+            >
+              <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.noteBtnText, { color: palette.text }]}>
+                {lockedAction.label}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {disabledText ? null : accessory}
       <View style={styles.row}>
         <TextInput
@@ -155,7 +178,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
             onTapToggle={voice.onTapToggle}
           />
         ) : (
-          <PrimaryButton action={action} busy={busy} online={online} guarded={stopGuarded} onPress={(next) => void press(next)} />
+          <PrimaryButton action={action} busy={busy} online={online} guarded={stopGuarded} lockedQueue={lockedQueue} onPress={(next) => void press(next)} />
         )}
       </View>
       {voice.available ? (
@@ -167,7 +190,10 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, wo
 
 const styles = StyleSheet.create({
   wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingTop: 10, gap: 6 },
-  note: { fontSize: 12.5, lineHeight: 17, paddingHorizontal: 4 },
+  noteRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 4 },
+  note: { flex: 1, flexShrink: 1, minWidth: 160, fontSize: 12.5, lineHeight: 17 },
+  noteBtn: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
+  noteBtnText: { fontSize: 12.5, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 15 },
 });

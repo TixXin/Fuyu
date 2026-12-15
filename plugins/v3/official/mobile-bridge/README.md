@@ -20,7 +20,7 @@
 | 能力 | 说明 |
 |---|---|
 | 看会话 | 电脑上各家 AI Agent 的会话列表和对话历史，新消息实时推过去 |
-| 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入 |
+| 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入；无法回复时向手机说明原因，电脑锁屏期间的消息会在解锁后按顺序自动补发 |
 | 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限（想在支持按会话放行的代理上选「本会话都允许」，需在插件详情明确切到「允许按会话放行和拒绝」这一档，并每次确认放行范围）。电脑上关掉岛窗口后，只有手机连着、权限含允许时审批才等手机，否则立刻交回终端 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
 | 水母画风 | 手机 App 选「跟随电脑」时，水母和岛上的画风一样，岛上换了手机跟着换（要浮屿 0.3.17-beta.5 起，「主题市场」开着） |
@@ -94,7 +94,7 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 | Feature | Notes |
 |---|---|
 | Sessions | The session lists and histories of the AI agents on this computer, with new messages pushed live |
-| Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel |
+| Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel; reports clear reasons when a session cannot take replies, and forwards lock/unlock status so messages queued while locked send automatically once unlocked |
 | Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first (to use "Allow for session" on agents whose hooks natively support narrow session-scoped rules, switch the grant explicitly to "allow for session and deny" and confirm the scope each time). With the island closed on the computer, approvals wait for the phone only while it is connected and the permission includes allowing; otherwise they go back to the terminal at once |
 | Todos | List, add, tick and delete, kept in sync with the island |
 | Jellyfish look | With **Match computer** picked in the phone app, its jellyfish uses the island's look and follows when you change it (needs Fuyu 0.3.17-beta.5 or later with the theme market on) |

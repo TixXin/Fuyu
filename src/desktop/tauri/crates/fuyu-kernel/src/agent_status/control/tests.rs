@@ -221,12 +221,14 @@ fn probe_reports_honest_l3_capabilities_for_gui_and_transcript_sessions() {
     assert!(!desktop_probe.can_switch_effort);
     assert!(desktop_probe.needs_unlock);
     assert_eq!(desktop_probe.channel, None);
+    assert_eq!(desktop_probe.reason_code.as_deref(), Some("UNSUPPORTED"));
 
     let cursor_probe = l1::probe_in(&home, &app_dir, &agent_dir, "cursor", "cur-session-1");
     assert_eq!(cursor_probe.control_tier, "L3");
     assert!(!cursor_probe.can_approve);
     assert!(!cursor_probe.can_send_prompt);
     assert!(cursor_probe.needs_unlock);
+    assert_eq!(cursor_probe.reason_code.as_deref(), Some("UNSUPPORTED"));
 
     let rejected = l1::send_l1_in(
         l1::ControlDirs {
@@ -473,4 +475,24 @@ fn interrupts_tracked_agy_cli_child_process() {
     assert_eq!(result.mode.as_deref(), Some("cli"));
     assert!(!interrupt::tracked("antigravity", "conv-stop"));
     let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn classifies_l3_reason_codes_for_editors_unsupported_agents_and_plain_terminals() {
+    assert_eq!(l1::l3_reason_code("claudeCode", "cli-1", Some("Visual Studio Code"), None, true, false, None), "NEEDS_IDE_EXTENSION");
+    assert_eq!(l1::l3_reason_code("codex", "thread-1", Some("Cursor"), None, true, false, None), "NEEDS_IDE_EXTENSION");
+    assert_eq!(l1::l3_reason_code("claudeCode", "cli-1", None, Some("/Applications/Windsurf.app/Contents/MacOS/Windsurf"), true, false, None), "NEEDS_IDE_EXTENSION");
+    assert_eq!(l1::l3_reason_code("antigravity", "ag-cli-1", Some("Visual Studio Code"), None, true, false, Some(Product::Cli)), "NEEDS_IDE_EXTENSION");
+    assert_eq!(l1::l3_reason_code("cursor", "cur-1", Some("Cursor"), None, true, false, None), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("antigravity", "ag-1", Some("Antigravity"), None, true, false, Some(Product::Desktop)), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("antigravity", "ag-ide-1", Some("Antigravity"), None, true, false, Some(Product::Ide)), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("antigravity", "ag-unk-1", None, None, false, false, None), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("claudeCode", "local_1", Some("Claude"), None, true, false, None), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("opencode", "oc-1", Some("WezTerm"), None, false, false, None), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("claudeCode", "cli-1", Some("Visual Studio Code"), None, true, true, None), "UNSUPPORTED");
+    assert_eq!(l1::l3_reason_code("claudeCode", "cli-1", Some("Terminal"), None, true, false, None), "NO_CONTROL_CHANNEL");
+    assert_eq!(l1::l3_reason_code("codex", "thread-1", Some("WindowsTerminal"), None, true, false, None), "NO_CONTROL_CHANNEL");
+    assert_eq!(l1::l3_reason_code("antigravity", "ag-cli-2", Some("WindowsTerminal"), None, true, false, Some(Product::Cli)), "NO_CONTROL_CHANNEL");
+    assert_eq!(l1::l3_reason_code("antigravity", "ag-cli-3", None, None, false, false, Some(Product::Cli)), "NO_CONTROL_CHANNEL");
+    assert_eq!(l1::l3_reason_code("claudeCode", "cli-1", None, None, false, false, None), "NO_CONTROL_CHANNEL");
 }
