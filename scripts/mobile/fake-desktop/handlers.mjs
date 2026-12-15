@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
+import { createFakeAttachments } from "./attachments.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createSurfaces } from "./surfaces.mjs";
@@ -18,13 +19,13 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
+const OLD_MISSING = ["appearance.get", "control.interrupt", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
 const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, sentLog: [] };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, sentLog: [], attachmentsLog: [] };
   resetScenario(state, scenario);
   return state;
 }
@@ -112,6 +113,7 @@ function tail(state, { sessionId, limit: asked = 50, cursor, before }) {
 
 export function createHandlers(state, events) {
   const surfaces = createSurfaces(state, events);
+  const attachments = createFakeAttachments(state);
   const sent = new Map();
   const denied = () => state.scenario === "no-permission";
   const day = () => localDay();
@@ -125,7 +127,7 @@ export function createHandlers(state, events) {
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),
-      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream"],
+      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments"],
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
@@ -134,18 +136,28 @@ export function createHandlers(state, events) {
     "transcript.subscribe": () => ({ watching: true }),
     "transcript.unsubscribe": () => ({ watching: false }),
     "control.capabilities": () => replyCaps(state.reply, denied(), { oldScenario: state.scenario === "old" }),
-    "control.sendPrompt": (params) => {
-      const { sessionId, text, clientId } = params;
+    "control.uploadStart": (params, context) => attachments.start(params, context),
+    "control.uploadChunk": (params, context) => attachments.chunk(params, context),
+    "control.uploadDone": (params, context) => attachments.done(params, context),
+    "control.uploadCancel": (params, context) => attachments.cancel(params, context),
+    "control.sendPrompt": (params, context) => {
+      const { provider, sessionId, text = "", clientId, attachments: attRefs } = params;
       if (denied()) return { accepted: false, errorCode: "DENIED", message: "not allowed" };
       const refused = replyRefusal(state.reply, params);
       if (refused) return refused;
-      const key = clientId ?? `${sessionId}:${text}:${Date.now()}`;
+      const resolved = Array.isArray(attRefs) && attRefs.length > 0
+        ? attachments.resolveForPrompt(context.deviceId, { provider, sessionId }, attRefs)
+        : [];
+      const fullText = resolved.length
+        ? (text.trim() ? `${text.trim()}\n\n${resolved.map((item) => item.path).join("\n")}` : resolved.map((item) => item.path).join("\n"))
+        : text;
+      const key = clientId ?? `${sessionId}:${fullText}:${Date.now()}`;
       if (!sent.has(key)) {
         sent.set(key, { accepted: true });
-        state.sentLog.push({ sessionId, text, clientId: clientId ?? null, at: Date.now() });
-        console.log(`[sendPrompt] #${state.sentLog.length} ${sessionId} (${clientId ?? "no-id"}): ${text.slice(0, 60)}`);
-        events.appended(sessionId, appendMessage(state, sessionId, text, "user"));
-        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${text.slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
+        state.sentLog.push({ sessionId, text: fullText, attachments: resolved.map((item) => ({ name: item.name, path: item.path, bytes: item.bytes })), clientId: clientId ?? null, at: Date.now() });
+        console.log(`[sendPrompt] #${state.sentLog.length} ${sessionId} (${clientId ?? "no-id"}): ${fullText.slice(0, 80)}`);
+        events.appended(sessionId, appendMessage(state, sessionId, fullText, "user"));
+        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${fullText.slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
       }
       return sent.get(key);
     },

@@ -32,7 +32,8 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
   lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
-  sent                      查看假电脑实际收到的回复记录（按顺序）
+  sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
+  attachments               查看假电脑收到的会话附件列表与落盘路径
   clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
   clip-list                 查看当前假电脑的剪贴板历史（含收藏状态与发来的图片）
   history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
@@ -266,7 +267,16 @@ const commands = {
     refresh();
     return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
   },
-  sent: () => (state.sentLog.length ? state.sentLog.map((item, index) => `${index + 1}. [${item.sessionId}] ${item.text}`).join("\n") : "还没有收到回复"),
+  sent: () =>
+    state.sentLog.length
+      ? state.sentLog
+          .map((item, index) => `${index + 1}. [${item.sessionId}]${item.attachments?.length ? ` (+${item.attachments.length} 附件)` : ""} ${item.text}`)
+          .join("\n")
+      : "还没有收到回复",
+  attachments: () =>
+    state.attachmentsLog.length
+      ? state.attachmentsLog.map((item, index) => `${index + 1}. [${item.sessionId}] ${item.name} (${item.bytes}B) -> ${item.path}`).join("\n")
+      : "还没有收到附件",
   history: (mode = "on") => {
     state.history = mode !== "off";
     return state.history ? "能翻更早的" : "只给最近 200 条（断开重连后生效）";

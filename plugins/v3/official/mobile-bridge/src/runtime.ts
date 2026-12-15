@@ -8,6 +8,7 @@ import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
 import { createRelayPool, type RelayPool } from "./relayPool.ts";
 import type { RoomController } from "./roomState.ts";
+import type { SessionAttachmentStore } from "./sessionAttachments.ts";
 import type { SurfaceHub } from "./surfaces.ts";
 import { unpairHandlers } from "./unpairHandler.ts";
 import type { BridgeVersions } from "./versionInfo.ts";
@@ -23,6 +24,7 @@ export interface RuntimeOptions {
   accessCode: string | null;
   services: BridgeServices;
   hub: SurfaceHub;
+  attachments?: SessionAttachmentStore;
   schedule: Schedule;
   fetchImpl?: typeof fetch;
   host?: string;
@@ -112,7 +114,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       ...hub.handlers(),
       ...pushHandlers(notifier),
       ...unpairHandlers(notifier, rotateAfterUnpair),
-    }, options.versions),
+    }, options.versions, options.attachments),
     welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),

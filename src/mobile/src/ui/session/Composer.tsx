@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { DraftAttachment } from "../../core/sessionAttachments.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL } from "../fontScale.ts";
 import { hapticError, hapticSuccess, hapticWarn } from "../haptics.ts";
+import { Icon } from "../Icon.tsx";
 import { announcePolite } from "../useStatusAnnouncements.ts";
+import { AttachmentStrip } from "./AttachmentStrip.tsx";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
 import { useStopGuard } from "./useStopGuard.ts";
@@ -19,9 +22,15 @@ type Props = {
   placeholder: string;
   disabledText: string | null;
   hint?: string | null;
+  attachmentProblem?: string | null;
   lockedQueue?: boolean;
   lockedAction?: { label: string; busy?: boolean; onPress: () => void } | null;
   accessory?: ReactNode;
+  canAttach?: boolean;
+  attachments?: readonly DraftAttachment[];
+  onAttachPress?: () => void;
+  onRemoveAttachment?: (id: string) => void;
+  onPreviewAttachment?: (item: DraftAttachment) => void;
   working?: boolean;
   online?: boolean;
   sessionKey?: string;
@@ -29,7 +38,25 @@ type Props = {
   onSend: (text: string) => Promise<string | null>;
 };
 
-export function Composer({ placeholder, disabledText, hint = null, lockedQueue = false, lockedAction = null, accessory, working = false, online = true, sessionKey = "", onStop, onSend }: Props) {
+export function Composer({
+  placeholder,
+  disabledText,
+  hint = null,
+  attachmentProblem = null,
+  lockedQueue = false,
+  lockedAction = null,
+  accessory,
+  canAttach = false,
+  attachments = [],
+  onAttachPress,
+  onRemoveAttachment,
+  onPreviewAttachment,
+  working = false,
+  online = true,
+  sessionKey = "",
+  onStop,
+  onSend,
+}: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -55,8 +82,10 @@ export function Composer({ placeholder, disabledText, hint = null, lockedQueue =
   });
 
   const hasText = value.trim().length > 0;
+  const hasAttachments = attachments.length > 0;
   const action = primaryAction({
     hasText,
+    hasAttachments,
     working,
     canStop: Boolean(onStop),
     canVoice: voice.available,
@@ -99,8 +128,9 @@ export function Composer({ placeholder, disabledText, hint = null, lockedQueue =
   };
 
   const stopNotice = stopSent && working && online ? t("composerStopSent") : null;
-  const note = problem ?? disabledText ?? stopNotice ?? (action === "queue" ? t("composerQueueHint") : hint);
-  const showSecondaryMic = voice.available && !disabledText && hasText;
+  const activeProblem = problem ?? attachmentProblem;
+  const note = activeProblem ?? disabledText ?? stopNotice ?? (action === "queue" ? t("composerQueueHint") : hint);
+  const showSecondaryMic = voice.available && !disabledText && (hasText || hasAttachments);
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: palette.background, borderTopColor: palette.border }]}>
@@ -118,8 +148,8 @@ export function Composer({ placeholder, disabledText, hint = null, lockedQueue =
       ) : null}
       {note ? (
         <View style={styles.noteRow}>
-          <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{note}</Text>
-          {lockedAction && !problem && !disabledText ? (
+          <Text style={[styles.note, { color: activeProblem ? palette.danger : palette.textMuted }]}>{note}</Text>
+          {lockedAction && !activeProblem && !disabledText ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={lockedAction.label}
@@ -139,7 +169,24 @@ export function Composer({ placeholder, disabledText, hint = null, lockedQueue =
         </View>
       ) : null}
       {disabledText ? null : accessory}
+      {!disabledText && hasAttachments && onPreviewAttachment && onRemoveAttachment ? (
+        <AttachmentStrip items={attachments} disabled={busy} onPreview={onPreviewAttachment} onRemove={onRemoveAttachment} />
+      ) : null}
       <View style={styles.row}>
+        {canAttach && !disabledText && onAttachPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("attachAdd")}
+            disabled={busy}
+            onPress={onAttachPress}
+            style={({ pressed }) => [
+              styles.attachBtn,
+              { backgroundColor: palette.surface, borderColor: palette.border, opacity: busy ? 0.5 : pressed ? 0.72 : 1 },
+            ]}
+          >
+            <Icon name="plus" size={20} color={palette.text} />
+          </Pressable>
+        ) : null}
         <TextInput
           value={value}
           onChangeText={setValue}
@@ -195,5 +242,6 @@ const styles = StyleSheet.create({
   noteBtn: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   noteBtnText: { fontSize: 12.5, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  attachBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 15 },
 });

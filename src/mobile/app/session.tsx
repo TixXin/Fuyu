@@ -2,9 +2,11 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
+import { stageOutboxAttachments } from "../src/core/outboxAttachmentFiles.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { normalizeSessionParams } from "../src/core/routeParams.ts";
 import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
+import type { DraftAttachment } from "../src/core/sessionAttachments.ts";
 import { supportsEarlierPaging } from "../src/core/transcriptSync.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useRpc } from "../src/core/useRpc.ts";
@@ -214,9 +216,17 @@ export default function SessionScreen() {
   };
 
   const queued = useSessionQueue(desktopId ?? "", provider, sessionId);
-  const send = async (text: string): Promise<string | null> => {
+  const send = async (text: string, attachments: readonly DraftAttachment[] = []): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
-    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted, caps));
+    let staged = undefined;
+    if (attachments.length) {
+      try {
+        staged = await stageOutboxAttachments(attachments, snap.demo);
+      } catch {
+        return t("attachPickFailed");
+      }
+    }
+    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted, caps), staged);
     if (pinned.length > 0) Keyboard.dismiss();
     scroll.jumpToLatest();
     return null;
@@ -352,6 +362,7 @@ export default function SessionScreen() {
         <SessionReplyBar
           desktopId={desktopId}
           online={online}
+          linkKind={linkKind}
           demo={snap.demo}
           working={live.working}
           stopOutdated={stopOutdated}

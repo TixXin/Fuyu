@@ -156,6 +156,44 @@ interface TranscriptStreamEvent {
 - 手机桥可选注入 `system-context/v1`，订阅 `lock` 事件并向手机推送可选事件 `desktop.lock`（`{ locked: boolean }`）。老版手机忽略未知事件；连着没有 `system-context/v1` 的老版浮屿时手机桥不报错，手机在重连或 `control.capabilities` 变为解锁时同样触发补发。
 - 锁屏期间发出的消息沿用现有 `Outbox` 与加密待发队列存储（`Paths.cache/fuyu-outbox-v1/fuyu-outbox.enc`），不写明文；由每条消息固定的 `clientId` 配合手机桥 `sendOnce` 保证每条最多执行一次。电脑解锁后按进队顺序逐条发送，失败项留在队列中显示具体错误，可重试或删除；App 被杀掉重开后队列仍在（按现有 Outbox 恢复约定变为待确认，防止隔很久自动发出过期指令）。
 
+## 会话里发图片、截图和文件（E113.19.19）
+
+手机会话输入栏在当前会话可回复且电脑端支持附件能力时，左侧显示「＋」入口（相册、拍照、文件）。选好后在输入栏上方展示横向缩略图条，可预览、可删；支持纯附件（无文字）发送；断网或电脑锁屏时附件副本（暂存在不进系统备份的 `Paths.cache/fuyu-outbox-v1/files/`）与文字一起进入加密待发队列，重连或解锁后先上传附件再发 prompt，发完或取消即删本地副本。
+
+### 能力判断与兼容
+
+- `desktop.about` 在新版手机桥的 `methods` 中暴露 `control.uploadStart`、`control.uploadChunk`、`control.uploadDone`、`control.uploadCancel`，并在 `features` 中附带 `"control.attachments"`。
+- 老版电脑缺少这 4 个方法时，手机输入栏隐藏「＋」入口；老版手机不调用上传方法也不在 `control.sendPrompt` 中传 `attachments`，双方完全兼容。
+- 手机会按电脑记住最近一次在线时拿到的附件支持状态，避免连着新版电脑时刚断网就隐藏离线发附件入口；连着老版电脑或未确认支持时始终隐藏。
+
+### 分块上传方法与安全边界
+
+沿用手机远控现有的端到端加密通道（与 `builtin:file-shelf` 相同的 64 KiB 分块和节流规则，无需打开文件中转站权限，权限与 `control.sendPrompt` 一致）：
+
+| 方法 | 参数 | 返回 / 规则 |
+|---|---|---|
+| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；校验 `provider` / `sessionId` 合法字符、单文件上限、每设备并发上限（3）与磁盘配额 |
+| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
+| `control.uploadDone` | `{ upload }` | 原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
+| `control.uploadCancel` | `{ upload }` | 核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
+
+### 电脑端临时目录、命名、配额与清理
+
+- **位置**：插件数据目录下的 `session-attachments/`（`<家目录>/plugins-v3/data/@fuyu/mobile-bridge/session-attachments/`），按会话分目录：`s-<SHA-256("session-attachments|" + provider + "\0" + sessionId) 前 32 位十六进制>/`。
+- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅保留 `/^\.[a-z0-9]{1,10}$/i` 小写扩展名或已知 MIME 扩展名），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
+- **大小与数量上限**：
+  - 单文件上限：局域网 / Tailscale 直连 **20 MiB**，中继 **5 MiB**（超限回 `TOO_LARGE`）；
+  - 单条消息最多 **5 个**附件（超限回 `BAD_PARAMS`）；
+  - 单会话临时目录上限 **50 MiB**，全电脑所有会话临时附件总上限 **200 MiB**（超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
+- **清理周期**：附件保留 **24 小时**，手机桥每 **15 分钟**自动清理过期文件与空会话目录；未完成的分块上传超过 **60 秒**无活跃自动中止删 `.part-*`，启动与停机时一并清理残留 `.part-*`。
+
+### `control.sendPrompt` 附件引用与代理通道
+
+- `control.sendPrompt` 新增可选字段 `attachments?: { id: string; name?: string }[]`（最多 5 项）。带有非空 `attachments` 时允许 `text` 为空字符串；不带 `attachments` 时 `text` 仍须非空。
+- 手机只能传服务端签发的不透明 `id`（绝不接受手机传入的电脑端路径）。手机桥核对每个 `id` 均属于当前 `deviceId` 且与目标 `(provider, sessionId)` 一致、且对应文件仍在受管目录内（否则回 `ATTACHMENT_NOT_FOUND` 或 `ATTACHMENT_EXPIRED`）。
+- **各代理通道实测结论**：当前电脑端 `agents.control/v1` 的全部 L1（`tmux`、`wezterm`、`vscode`、`claude-cli`、`codex-cli`、`agy-cli`）与 L2（`claude-desktop`、`antigravity-desktop`、`terminal`）通道均只接受纯文本 `text`，不直接接收结构化图片参数。因此手机桥在核对归属后，将电脑端绝对路径按一行一个附加到 prompt 末尾（有文字时以空行分隔，无文字时仅路径行），由各代理按路径读取图片或文件内容；拼接后总字节数仍受 32 KiB 限制。
+- **图片压缩与 HEIC**：手机端相册/拍照经 `expo-image-picker` 的 `Compatible` 模式自动将 HEIC 转为 JPEG 并以 `quality: 0.8` 压缩去 EXIF；手机端当前未安装 `expo-image-manipulator` 原生模块，像素级缩放到长边 ≤ 2048 的钩子已预留（`preparePickedAttachment`），待后续重编原生包安装缩图模块后接入。
+
 ## 谁能发指令、停下一轮（E113.19.16）
 
 `agents.control/v1` 是公开服务，发指令等于替用户在终端里打字、让代理改仓库，所以 `controlHost` 按调用方插件把关（宿主填的 `caller`，不看请求字段），规则在 `host/desktopControlGate.mjs`，L1、L2 一样：

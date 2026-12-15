@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.26.0
+
+- 支持在手机会话输入栏发送图片、截图和文件给电脑端代理：新增分块上传方法 `control.uploadStart` / `control.uploadChunk` / `control.uploadDone` / `control.uploadCancel`（并在 `desktop.about.features` 声明 `control.attachments`），文件按会话哈希分目录落盘到插件数据目录的 `session-attachments/`，由电脑端重新生成安全文件名、限制单文件（直连 20 MiB / 中继 5 MiB）与单会话 50 MiB / 全局 200 MiB 配额、每 15 分钟清理超过 24 小时的过期文件；`control.sendPrompt` 新增可选 `attachments` 引用，核对设备与会话归属后将电脑端绝对路径按行附加到 prompt 末尾。老版手机 App 与老版浮屿照常工作。
+
+- Send images, screenshots, and files to agents from the phone session composer: added chunked upload methods `control.uploadStart`, `control.uploadChunk`, `control.uploadDone`, and `control.uploadCancel` (advertised via `control.attachments` in `desktop.about.features`), storing files under per-session hashed subdirectories in the plugin's `session-attachments/` data folder with computer-generated safe filenames, per-file limits (20 MiB direct / 5 MiB relay), 50 MiB per-session / 200 MiB total quotas, and 24-hour TTL cleanup every 15 minutes; `control.sendPrompt` accepts optional `attachments` references, verifies device and session ownership, and appends absolute desktop paths line by line. Older phone apps and older Fuyu builds continue to work as before.
+
 ## 0.25.1
 
 - AI 提问的锁屏推送正文现在直接显示第一道问题本身（优先读取归一后的 `questions` 第一题，也兼容老版浮屿从 `toolInput.questions` 读取，并照常对密钥类内容脱敏），没有问题文本时提示「点开回答」，不再只显示 `AskUserQuestion`。老版手机 App 和老版浮屿照常工作。

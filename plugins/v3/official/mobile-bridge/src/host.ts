@@ -1,4 +1,5 @@
 import { hostname } from "node:os";
+import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { defineService } from "@fuyu/plugin-base/services";
 import { messagesV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
@@ -12,6 +13,7 @@ import { bindLocale } from "./locale.ts";
 import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
 import { ensureRoomController, type RoomController } from "./roomState.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
+import { ATTACHMENT_SWEEP_MS, SessionAttachmentStore } from "./sessionAttachments.ts";
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
 import { bridgeVersions } from "./versionInfo.ts";
@@ -58,11 +60,16 @@ export function apply(ctx: Context) {
   const clipboard = ctx.services.get(clipboardExtendedV1) as unknown as ClipboardClient;
   const originals = clipboardOriginals(clipboard);
   const uploads = clipboardUploads(clipboard);
+  const attachments = new SessionAttachmentStore(join(ctx.dataDir, "session-attachments"));
   hub.addBuiltin(clipboardSurface(clipboard, originals, uploads));
   const offOriginals = ctx.setInterval(() => {
     originals.sweep();
     uploads.sweep();
+    attachments.sweepUploads();
   }, 15_000);
+  const offAttachments = ctx.setInterval(() => {
+    attachments.sweep();
+  }, ATTACHMENT_SWEEP_MS);
   const offBuiltins = addBuiltinSurfaces(ctx, hub);
   provideFuyuMobile(ctx, hub);
   const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
@@ -156,6 +163,7 @@ export function apply(ctx: Context) {
       accessCode,
       services,
       hub,
+      attachments,
       schedule: (fn, ms) => ctx.setTimeout(fn, ms),
       saveDevices,
       askToPair: (request) => prompt.ask(request),
@@ -262,8 +270,10 @@ export function apply(ctx: Context) {
   ctx.effect(() => () => {
     void offClipboard();
     offOriginals();
+    offAttachments();
     originals.stop();
     uploads.stop();
+    attachments.stop();
     void offBuiltins();
     void offGrants?.();
     void stop();

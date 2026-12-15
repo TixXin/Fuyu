@@ -2,14 +2,15 @@ import type { Context } from "@fuyu/plugin-base";
 import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemContextV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
-import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
+import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
+import { ATTACHMENT_MAX_PER_PROMPT, composePromptWithAttachments, type SessionAttachmentStore } from "./sessionAttachments.ts";
 import { toolOutputLimit } from "./toolOutput.ts";
 import type { BridgeVersions } from "./versionInfo.ts";
 
 export const BRIDGE_VERSION = 1;
-export const BRIDGE_FEATURES = ["transcript.before", "transcript.stream"] as const;
+export const BRIDGE_FEATURES = ["transcript.before", "transcript.stream", "control.attachments"] as const;
 
 export function bridgeServices(ctx: Context) {
   return {
@@ -45,6 +46,28 @@ function permissionModeOf(params: Params): (typeof PERMISSION_MODES)[number] | u
   const mode = PERMISSION_MODES.find((item) => item === value);
   if (!mode) throw Object.assign(new Error("permissionMode must be default, acceptEdits or plan"), { code: "BAD_PARAMS" });
   return mode;
+}
+
+function attachmentRefsOf(params: Params): { id: string }[] {
+  const value = params.attachments;
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ParamError("attachments must be an array");
+  if (value.length > ATTACHMENT_MAX_PER_PROMPT) throw new ParamError(`at most ${ATTACHMENT_MAX_PER_PROMPT} attachments per prompt`);
+  const out: { id: string }[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new ParamError("each attachment must be an object");
+    const id = text(item as Params, "id", 128) as string;
+    out.push({ id });
+  }
+  return out;
+}
+
+function promptTextOf(params: Params, hasAttachments: boolean): string {
+  const value = params.text;
+  if (typeof value !== "string") throw new ParamError("text must be a string");
+  if (value.length > 32_768) throw new ParamError("text must be at most 32768 characters");
+  if (!hasAttachments && value.trim().length === 0) throw new ParamError("text must be non-empty");
+  return value;
 }
 
 function keyOf(ref: Ref): string {
@@ -110,10 +133,27 @@ export async function foregroundAllowed(asked: boolean, controlAllowed: boolean,
   return bringsToFront().catch(() => false);
 }
 
-export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}, versions: BridgeVersions = {}): Record<string, Handler> {
+export function createHandlers(
+  services: BridgeServices,
+  fanout: TranscriptFanout,
+  config: () => BridgeConfig,
+  desktopName: () => string,
+  extra: Record<string, Handler> = {},
+  versions: BridgeVersions = {},
+  attachments?: SessionAttachmentStore,
+): Record<string, Handler> {
   const sendOnce = createSendOnce();
+  const attachmentHandlers: Record<string, Handler> = attachments
+    ? {
+        "control.uploadStart": (params: Params, caller) => attachments.start(params, caller),
+        "control.uploadChunk": (params: Params, caller) => attachments.chunk(params, caller),
+        "control.uploadDone": (params: Params, caller) => attachments.done(params, caller),
+        "control.uploadCancel": (params: Params, caller) => attachments.cancel(params, caller),
+      }
+    : {};
   const handlers: Record<string, Handler> = {
     ...extra,
+    ...attachmentHandlers,
     "desktop.about": () => ({
       name: desktopName(),
       protocol: BRIDGE_VERSION,
@@ -122,7 +162,7 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       controlAllowed: config().allowDesktopControl,
       keepAwake: config().keepAwake,
       methods: Object.keys(handlers).sort(),
-      features: [...BRIDGE_FEATURES],
+      features: attachments ? [...BRIDGE_FEATURES] : BRIDGE_FEATURES.filter((item) => item !== "control.attachments"),
     }),
     "agents.sessions": async () => {
       const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
@@ -169,12 +209,22 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
     },
     "control.sendPrompt": (params: Params, { deviceId }) => {
       const ref = sessionRef(params);
-      const prompt = text(params, "text", 32_768) as string;
+      const attachmentRefs = attachmentRefsOf(params);
+      const rawPrompt = promptTextOf(params, attachmentRefs.length > 0);
       const effort = text(params, "effort", 32, true);
       const model = text(params, "model", 128, true);
       const permissionMode = permissionModeOf(params);
       const clientId = text(params, "clientId", 64, true);
       const asked = bool(params, "allowForegroundFallback") === true;
+      let prompt = rawPrompt;
+      if (attachmentRefs.length > 0) {
+        if (!attachments) throw Object.assign(new Error("attachments are not enabled on this desktop"), { code: "UNSUPPORTED" });
+        const resolved = attachments.resolveForPrompt(deviceId, ref, attachmentRefs);
+        prompt = composePromptWithAttachments(rawPrompt, resolved.map((item) => item.path));
+        if (new TextEncoder().encode(prompt).byteLength > 32_768) {
+          throw new ParamError("prompt with attachment paths exceeds 32768 bytes");
+        }
+      }
       return sendOnce(deviceId, clientId, async () => {
         const foreground = await foregroundAllowed(asked, config().allowDesktopControl, async () => (await services.control.capabilities(ref))?.bringsToFront === true);
         return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) });

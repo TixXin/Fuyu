@@ -1,3 +1,4 @@
+import { attachmentZh } from "./attachmentZh.ts";
 import { replyReasonZh } from "./replyReasonZh.ts";
 
 export const sessionZh = {
@@ -118,4 +119,5 @@ export const sessionZh = {
   replyErrNotGranted: "电脑没让手机远控在这个窗口里输入，什么也没输入。在电脑上检查手机远控插件和「允许远程控制桌面」",
   replyErrBadText: "消息里含有控制字符，不能发到终端里",
   ...replyReasonZh,
+  ...attachmentZh,
 };

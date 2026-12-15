@@ -8,14 +8,17 @@ declare module "node:fs" {
   export function closeSync(fd: number): void;
   export function writeSync(fd: number, data: Uint8Array): number;
   export function readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: number): number;
-  export function statSync(path: string): { size: number; isDirectory(): boolean };
+  export function statSync(path: string): { size: number; isDirectory(): boolean; mtimeMs: number };
   export function readdirSync(path: string): string[];
-  export function rmSync(path: string, options?: { force?: boolean }): void;
+  export function rmSync(path: string, options?: { force?: boolean; recursive?: boolean }): void;
+  export function rmdirSync(path: string): void;
 }
 
 declare module "node:path" {
+  export const sep: string;
   export function dirname(path: string): string;
   export function join(...paths: string[]): string;
+  export function resolve(...paths: string[]): string;
 }
 
 declare module "node:url" {

@@ -320,7 +320,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(about.controlAllowed, false);
     assert.ok(about.methods.includes("approvals.decide"));
     assert.ok(about.methods.includes("appearance.get"));
-    assert.deepEqual(about.features, ["transcript.before", "transcript.stream"]);
+    assert.deepEqual(about.features, ["transcript.before", "transcript.stream", "control.attachments"]);
     assert.deepEqual(await phone.request("appearance.get"), { jellyfishStyle: "neon", at: 1 });
     const looked = new Promise((resolve) => phone.on("appearance.changed", resolve));
     appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });
