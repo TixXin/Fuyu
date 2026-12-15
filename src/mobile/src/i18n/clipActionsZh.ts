@@ -7,7 +7,7 @@ export const clipActionsZh = {
   clipSendingImage: "正在发图片 {percent}%",
   clipSentImage: "图片已放进电脑剪贴板",
   clipImageTooLarge: "图片超过当前网络的传输上限（最大 {max}）。换一张小一点的图片，或连到和电脑同一个网络再发。",
-  clipImageTooWide: "图片分辨率太大，单边不能超过 4096 像素。请换一张小一点的图片，或先裁小再发。",
+  clipImageTooWide: "这张图片分辨率太高，暂时发不了。请换一张小一点的图片，或先裁小再发。",
   clipImageUnsupportedFormat: "这张图片的格式暂时发不了，请换一张普通照片再试。",
   clipImageEmpty: "没读到这张图片的内容，请重新选择一张。",
   clipImageInvalid: "电脑没认出这张图片，请换一张再试。",

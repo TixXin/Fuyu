@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import { test } from "node:test";
 import { DIRECT_ORIGINAL_BYTES, RELAY_ORIGINAL_BYTES, clipboardSurface } from "../../../plugins/v3/official/mobile-bridge/src/clipboardSurface.ts";
+import { MAX_UPLOAD_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_SIDE } from "../../../plugins/v3/official/mobile-bridge/src/imageInspect.ts";
 import { CHUNK_BYTES, IDLE_MS, MAX_PER_DEVICE, RELAY_PACE_MS } from "../../../plugins/v3/official/mobile-bridge/src/shelfTransfer.ts";
 import { SurfaceHub } from "../../../plugins/v3/official/mobile-bridge/src/surfaces.ts";
 import { createHandlers as createFakeHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
 import { sendFile } from "../../../src/mobile/src/core/fileTransfer.ts";
 import {
   CLIP_IMAGE_DIRECT_MAX_BYTES,
+  CLIP_IMAGE_MAX_PIXELS,
   CLIP_IMAGE_MAX_SIDE,
   CLIP_IMAGE_RELAY_MAX_BYTES,
   CLIP_IMAGE_SEND_METHODS,
@@ -18,6 +20,8 @@ import {
   readImageHeaderDimensions,
   validatePickedImage,
 } from "../../../src/mobile/src/core/clipboardImage.ts";
+import { clipActionsEn } from "../../../src/mobile/src/i18n/clipActionsEn.ts";
+import { clipActionsZh } from "../../../src/mobile/src/i18n/clipActionsZh.ts";
 
 function makePng(width, height) {
   const ihdr = Buffer.alloc(13);
@@ -82,7 +86,12 @@ function createGrantStub() {
   };
 }
 
-test("mobile clipboard image validation enforces formats, size caps and 4096px max side", () => {
+test("mobile clipboard image validation enforces formats, size caps and matches bridge decode limits", () => {
+  assert.equal(CLIP_IMAGE_MAX_SIDE, MAX_UPLOAD_IMAGE_SIDE);
+  assert.equal(CLIP_IMAGE_MAX_PIXELS, MAX_UPLOAD_IMAGE_PIXELS);
+  assert.equal(clipActionsZh.clipImageTooWide.includes("4096"), false);
+  assert.equal(clipActionsEn.clipImageTooWide.includes("4096"), false);
+
   assert.equal(clipboardImageLimit(null, "lan"), CLIP_IMAGE_DIRECT_MAX_BYTES);
   assert.equal(clipboardImageLimit(null, "tailscale"), CLIP_IMAGE_DIRECT_MAX_BYTES);
   assert.equal(clipboardImageLimit(null, "relay"), CLIP_IMAGE_RELAY_MAX_BYTES);
@@ -97,11 +106,14 @@ test("mobile clipboard image validation enforces formats, size caps and 4096px m
   assert.equal(normalizePickedImageMime("image/webp", "photo.webp", "file:///photo.webp"), null);
 
   assert.deepEqual(validatePickedImage({ mime: "image/png", bytes: 1024, width: 1920, height: 1080 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: true, mime: "image/png" });
+  assert.deepEqual(validatePickedImage({ mime: "image/jpeg", bytes: 2048, width: 5712, height: 4284 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: true, mime: "image/jpeg" });
+  assert.deepEqual(validatePickedImage({ mime: "image/jpeg", bytes: 2048, width: 8064, height: 6048 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: true, mime: "image/jpeg" });
   assert.deepEqual(validatePickedImage({ mime: "image/heic", bytes: 1024, width: 800, height: 600 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: false, reason: "unsupportedFormat" });
   assert.deepEqual(validatePickedImage({ mime: "image/jpeg", bytes: 0, width: 800, height: 600 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: false, reason: "empty" });
   assert.deepEqual(validatePickedImage({ mime: "image/jpeg", bytes: CLIP_IMAGE_RELAY_MAX_BYTES + 1, width: 800, height: 600 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: false, reason: "tooLarge" });
   assert.deepEqual(validatePickedImage({ mime: "image/jpeg", bytes: 1024, width: CLIP_IMAGE_MAX_SIDE + 1, height: 600 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: false, reason: "tooWide" });
   assert.deepEqual(validatePickedImage({ mime: "image/png", bytes: 1024, width: 600, height: CLIP_IMAGE_MAX_SIDE + 1 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: false, reason: "tooWide" });
+  assert.deepEqual(validatePickedImage({ mime: "image/png", bytes: 1024, width: 10_000, height: 10_000 }, CLIP_IMAGE_RELAY_MAX_BYTES), { ok: false, reason: "tooWide" });
 
   assert.deepEqual(readImageHeaderDimensions(makePng(1234, 567)), { width: 1234, height: 567, mime: "image/png" });
   assert.deepEqual(readImageHeaderDimensions(makeJpeg(800, 600)), { width: 800, height: 600, mime: "image/jpeg" });
