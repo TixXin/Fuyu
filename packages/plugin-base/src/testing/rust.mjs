@@ -12,6 +12,7 @@ export class FakeRust {
     this.handlers = new Map();
     this.calls = [];
     this.secrets = new Map();
+    this.biometricsGrants = new Set();
     this.hotkeys = [];
     this.extra = () => undefined;
   }
@@ -55,6 +56,13 @@ export class FakeRust {
         map.delete(params.name);
         return listed(map);
       }
+      case "pluginKernel.biometricsPermissions":
+        return { granted: this.biometricsGrants.has(plugin) };
+      case "pluginKernel.biometricsAvailable":
+        return { available: false, kind: null, label: null, devicePasscodeFallback: false };
+      case "pluginKernel.biometricsAuthenticate":
+        if (!this.biometricsGrants.has(plugin)) throw serviceError("permission-denied", "biometrics/v1: user has not granted biometric verification");
+        return { verified: false, error: "unavailable" };
       case "pluginKernel.windowOpen":
       case "pluginKernel.windowControl":
         return null;

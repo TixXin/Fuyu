@@ -42,6 +42,13 @@ const SYSTEM_SERVICES = [
     read: "drag:files",
     readLabel: "start native OS file drags",
   },
+  {
+    service: "biometrics/v1",
+    symbol: "biometricsV1",
+    code: "biometrics",
+    read: "biometrics:authenticate",
+    readLabel: "prompt for native biometric verification",
+  },
 ];
 
 export const SYSTEM_SERVICE_NAMES = Object.freeze(SYSTEM_SERVICES.map((entry) => entry.service));

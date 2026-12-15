@@ -371,6 +371,43 @@ export type AccountsEvents = {
 
 export declare const accountsV1: ServiceDefinition<AccountsMethods, AccountsEvents, {}>;
 
+export type BiometricsKind = "touch-id" | "face-id" | "optic-id";
+
+export type BiometricsFailureCode = "cancelled" | "unavailable" | "not-enrolled" | "lockout" | "failed";
+
+export interface BiometricsPermissions {
+  declared: boolean;
+  granted: boolean;
+}
+
+export interface BiometricsAvailability {
+  available: boolean;
+  kind: BiometricsKind | null;
+  label: string | null;
+  devicePasscodeFallback: boolean;
+}
+
+export interface BiometricsResult {
+  verified: boolean;
+  error: BiometricsFailureCode | null;
+}
+
+export type BiometricsMethods = {
+  /** Check whether `"biometrics:authenticate"` is declared in `fuyu.permissions` and granted by the user in plugin details. */
+  permissions(): BiometricsPermissions;
+  /** Probe whether native biometric authentication is available on this device (macOS Touch ID / Face ID / Optic ID; false on Windows). */
+  available(): BiometricsAvailability;
+  /**
+   * Prompt for native biometric verification (`Plugin <id> (<display name>): <reason>`). Requires `"biometrics:authenticate"` in
+   * `fuyu.permissions` and an explicit user grant in plugin details. Revocation invalidates an outstanding request.
+   * Use a reason of 1–120 characters. A rate-limited call reports the remaining delay in `error.data.retryAfterMs`.
+   */
+  authenticate(params: { reason: string; allowDevicePasscode?: boolean }): BiometricsResult;
+};
+
+export declare const BIOMETRICS_TIMEOUT_SECONDS: number;
+export declare const biometricsV1: ServiceDefinition<BiometricsMethods, {}, {}>;
+
 export type PluginWindowRules = {
   disallowAlwaysOnTop: boolean;
   disallowClickThrough: boolean;

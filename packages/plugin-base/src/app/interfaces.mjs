@@ -12,6 +12,7 @@ export const APP_INTERFACES = Object.freeze({
   "appearance/v1": entry("service", "0.3.17-beta.5"),
   "approvals/v1": entry("service", "0.3.17-beta.1"),
   "ask/v1": entry("service", "0.3.15-beta.3"),
+  "biometrics/v1": entry("service", NEXT),
   "calendar/v1": entry("service", BASE),
   "capture/v1": entry("service", NEXT),
   "clipboard/v1": entry("service", BASE),
