@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
+import { ActHeading } from "../../../components/onboarding/ActHeading";
 import { useTranslation } from "../../../i18n";
-import { ActHeading } from "../ActHeading";
 import { ConnectStep } from "./ConnectStep";
 import { InstallStep } from "./InstallStep";
 import { chosenProjects, planProjects, PUSH_STEPS, type PlannedProject } from "./plan";

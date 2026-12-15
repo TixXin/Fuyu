@@ -1,6 +1,6 @@
 import { Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { allowFromValid, openCcConnectLink, type CcConnectBotCheck } from "../../../features/cc-connect/api";
+import { allowFromValid, openCcConnectLink, type CcConnectBotCheck } from "../api";
 import { useErrorText, useTranslation } from "../../../i18n";
 import { FeishuScan } from "./FeishuScan";
 import type { PlannedProject } from "./plan";

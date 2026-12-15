@@ -1,8 +1,8 @@
 import { Check, Download, Monitor, Server } from "lucide-react";
 import { useState } from "react";
+import { getOnboardingPushInstallExtras } from "../../plugin-kernel/onboardingRegistry";
 import { useErrorText, useTranslation } from "../../../i18n";
 import type { TargetEntry } from "./plan";
-import { PushTunnels } from "./PushTunnels";
 import type { PushTargets } from "./usePushTargets";
 
 export function InstallStep({ targets }: { targets: PushTargets }) {
@@ -10,6 +10,8 @@ export function InstallStep({ targets }: { targets: PushTargets }) {
   const errorText = useErrorText();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const remoteHosts = targets.entries.flatMap(({ target }) => (target.remote && target.label ? [target.label] : []));
+  const extras = getOnboardingPushInstallExtras();
 
   const install = async ({ target }: TargetEntry) => {
     setBusy(target.id);
@@ -54,7 +56,7 @@ export function InstallStep({ targets }: { targets: PushTargets }) {
           );
         })}
       </ul>
-      <PushTunnels hosts={targets.entries.flatMap(({ target }) => (target.remote && target.label ? [target.label] : []))} />
+      {extras.map(([id, Extra]) => <Extra key={id} hosts={remoteHosts} />)}
     </>
   );
 }

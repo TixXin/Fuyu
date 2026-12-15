@@ -1,6 +1,5 @@
-import { requestAgentTestNotice } from "../../features/agent-status/api";
-import type { PreviewSamples } from "../../features/agent-status/reminder-settings/previewSamples";
-import { testNoticeRequest } from "../../features/agent-status/testNotice";
+import { getOnboardingAgentNotice } from "../../features/plugin-kernel/onboardingRegistry";
+import type { Translations } from "../../i18n";
 import { dockIslandTo, type IslandDockEdge } from "../../lib/settings/api";
 import { loadIslandPages, saveIslandPages, type IslandPagesLayout } from "../../lib/settings/islandPages";
 import { applySideDockSplitPreset, loadSideDocks, saveSideDocks, type SideDocksSettings } from "../../lib/settings/sideDocks";
@@ -19,7 +18,7 @@ export type DirectorDispatchEnv = {
   onSetIslandForm: (form: IslandForm) => void;
   notifyTitle: string;
   notifyBody: string;
-  agentSamples: PreviewSamples;
+  t: Translations;
 };
 
 export type SavedSideDocksSnapshot = {
@@ -264,8 +263,10 @@ export function runDirectorScene(
       state.expectedExpanded = null;
       state.lastCommandAt = Date.now();
       state.lastKind = "agentNotice";
-      const req = testNoticeRequest(action.event, getEnv().agentSamples, state.noticeSeq);
-      void requestAgentTestNotice(req).catch((error: unknown) => console.error("Failed to trigger agent demo notice", error));
+      const dispatch = getOnboardingAgentNotice();
+      if (dispatch) {
+        void Promise.resolve(dispatch(action.event, state.noticeSeq, getEnv().t)).catch((error: unknown) => console.error("Failed to trigger agent demo notice", error));
+      }
     };
     if (needsPrep) {
       state.expectedExpanded = null;

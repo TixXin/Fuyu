@@ -1,4 +1,4 @@
-import type { PreviewEvent } from "../../features/agent-status/reminder-settings/previewEvents";
+import type { OnboardingAgentNoticeEvent } from "../../features/plugin-kernel/onboardingRegistry.ts";
 import type { IslandDockEdge } from "../../lib/settings/api";
 import type { IslandForm } from "../../lib/settings/types";
 import type { IslandPage } from "../island/types";
@@ -38,7 +38,7 @@ export type DirectorSceneAction =
   | { kind: "dock"; target: "left" | "right" | "bottom" | "taskbar" }
   | { kind: "tuck" }
   | { kind: "collapse" }
-  | { kind: "agentNotice"; event: PreviewEvent }
+  | { kind: "agentNotice"; event: OnboardingAgentNoticeEvent }
   | { kind: "expand"; page: IslandPage }
   | { kind: "sideSplit" }
   | { kind: "sideWing"; edge: "left" | "right" };

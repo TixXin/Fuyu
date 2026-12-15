@@ -1,4 +1,4 @@
-import type { CcConnectSetupPlatform } from "../../../features/cc-connect/api";
+import type { CcConnectSetupPlatform } from "../api";
 import type { OnboardingPushPlatform } from "../../../i18n/sections/onboarding-push";
 
 export type PushPlatform = CcConnectSetupPlatform;

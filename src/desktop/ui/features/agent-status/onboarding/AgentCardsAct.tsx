@@ -1,10 +1,10 @@
-import { SettingsGroup } from "../../components/settings/SettingsGroup";
-import { SettingsRow } from "../../components/settings/SettingsRow";
-import { SettingsSelect } from "../../components/settings/SettingsSelect";
-import { AGENT_ARCHIVE_MOTIONS, AGENT_CARD_EFFECTS, AGENT_SESSION_VIEWS, DEFAULT_AGENT_SETTINGS, type AgentSessionView } from "../../features/agent-status/agentSettings";
-import type { IslandSettings } from "../../lib/settings/types";
-import { useTranslation } from "../../i18n";
-import { ActHeading } from "./ActHeading";
+import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsRow } from "../../../components/settings/SettingsRow";
+import { SettingsSelect } from "../../../components/settings/SettingsSelect";
+import { ActHeading } from "../../../components/onboarding/ActHeading";
+import { AGENT_ARCHIVE_MOTIONS, AGENT_CARD_EFFECTS, AGENT_SESSION_VIEWS, DEFAULT_AGENT_SETTINGS, type AgentSessionView } from "../agentSettings";
+import type { IslandSettings } from "../../../lib/settings/types";
+import { useTranslation } from "../../../i18n";
 import "./AgentCardsAct.css";
 
 function LayoutThumb({ view }: { view: AgentSessionView }) {
