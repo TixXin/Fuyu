@@ -14,6 +14,7 @@ import {
   setCollapseHold,
   subscribeCollapseHold,
 } from "../../../src/desktop/ui/lib/island-collapse-hold/store.ts";
+import { collapseModeForTrigger } from "../../../src/desktop/ui/lib/settings/collapseModeForTrigger.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { normalizeTranslationSettings } from "../../../src/desktop/ui/lib/ai-services/storage.ts";
 
@@ -126,9 +127,14 @@ test("collapseMode, per-page overrides, and holdOpen govern leave, blur, blank c
   assert.equal(resolvePageCollapseMode("outside", overrides, "calendar"), "outside");
 
   assert.equal(shouldCollapseOnLeave({ collapseMode: "leave", pageCollapseModes: overrides, page: "calendar", openedByHover: false, quiet: false, hasOpenPopup: false }), true);
-  assert.equal(shouldCollapseOnLeave({ collapseMode: "outside", pageCollapseModes: overrides, page: "calendar", openedByHover: true, quiet: false, hasOpenPopup: false }), false);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "outside", pageCollapseModes: overrides, page: "calendar", openedByHover: true, quiet: false, hasOpenPopup: false }), true);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "outside", pageCollapseModes: overrides, page: "calendar", openedByHover: false, quiet: false, hasOpenPopup: false }), false);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "outside", pageCollapseModes: overrides, page: "calendar", openedByHover: false, quiet: false, hasOpenPopup: false, islandFocused: false }), true);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "outside", pageCollapseModes: overrides, page: "calendar", openedByHover: false, quiet: false, hasOpenPopup: false, islandFocused: true }), false);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "manual", pageCollapseModes: overrides, page: "calendar", openedByHover: false, quiet: false, hasOpenPopup: false, islandFocused: false }), false);
   assert.equal(shouldCollapseOnLeave({ collapseMode: "manual", pageCollapseModes: overrides, page: "calendar", openedByHover: true, quiet: false, hasOpenPopup: false }), false);
-  assert.equal(shouldCollapseOnLeave({ collapseMode: "leave", pageCollapseModes: overrides, page: "todos", openedByHover: true, quiet: false, hasOpenPopup: false }), false);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "leave", pageCollapseModes: overrides, page: "todos", openedByHover: true, quiet: false, hasOpenPopup: false }), true);
+  assert.equal(shouldCollapseOnLeave({ collapseMode: "leave", pageCollapseModes: overrides, page: "todos", openedByHover: false, quiet: false, hasOpenPopup: false }), false);
   assert.equal(shouldCollapseOnLeave({ collapseMode: "manual", pageCollapseModes: overrides, page: "music", openedByHover: false, quiet: false, hasOpenPopup: false }), true);
   assert.equal(shouldCollapseOnLeave({ collapseMode: "leave", pageCollapseModes: {}, page: "translation", openedByHover: false, quiet: false, hasOpenPopup: false, holdOpen: true }), false);
 
@@ -169,4 +175,15 @@ test("collapse hold store scopes holds to their page and releases cleanly when c
     unsub();
     resetCollapseHolds();
   }
+});
+
+test("switching the expand trigger keeps the collapse behavior each trigger had before collapse modes existed", () => {
+  assert.equal(collapseModeForTrigger("outside", "click", "hover"), "leave");
+  assert.equal(collapseModeForTrigger("leave", "hover", "click"), "outside");
+  assert.equal(collapseModeForTrigger("leave", "hover", "preview"), "outside");
+  assert.equal(collapseModeForTrigger("leave", "click", "preview"), "leave");
+  assert.equal(collapseModeForTrigger("outside", "preview", "click"), "outside");
+  assert.equal(collapseModeForTrigger("manual", "click", "hover"), "manual");
+  assert.equal(collapseModeForTrigger("manual", "hover", "click"), "manual");
+  assert.equal(collapseModeForTrigger("leave", "hover", "hover"), "leave");
 });

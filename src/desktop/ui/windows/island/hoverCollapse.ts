@@ -22,6 +22,7 @@ export function shouldCollapseOnLeave({
   quiet,
   hasOpenPopup,
   holdOpen = false,
+  islandFocused = true,
 }: {
   expandTrigger?: ExpandTrigger;
   clickCollapseOnLeave?: boolean;
@@ -32,10 +33,12 @@ export function shouldCollapseOnLeave({
   quiet: boolean;
   hasOpenPopup: boolean;
   holdOpen?: boolean;
+  islandFocused?: boolean;
 }): boolean {
   if (hasOpenPopup || quiet || holdOpen) return false;
   if (collapseMode !== undefined) {
-    return resolvePageCollapseMode(collapseMode, pageCollapseModes, page) === "leave";
+    const effective = resolvePageCollapseMode(collapseMode, pageCollapseModes, page);
+    return effective === "leave" || (effective === "outside" && (openedByHover || !islandFocused));
   }
   return expandTrigger === "hover" || clickCollapseOnLeave || openedByHover;
 }

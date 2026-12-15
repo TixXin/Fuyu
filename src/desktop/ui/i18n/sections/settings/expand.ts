@@ -209,7 +209,7 @@ export const zhCN: SettingsExpandText = {
   clickCollapseOnLeave: "鼠标移开后自动收起",
   clickCollapseOnLeaveHint: "点开面板看完后，鼠标移出就自动收起，不用再点外部",
   collapseMode: "收起方式",
-  collapseModeHint: "控制展开后的岛什么时候自动收起；选「只点收起按钮或快捷键」时，展开后的页头右上角会显示收起按钮，按 Esc 或展开快捷键也能收起",
+  collapseModeHint: "控制展开后的岛什么时候自动收起；选「点岛外才收起」时，悬停展开后没点过岛的，鼠标离开仍会收起；选「只点收起按钮或快捷键」时，展开后的页头右上角会显示收起按钮，按 Esc 或展开快捷键也能收起",
   collapseModeOptions: {
     leave: "鼠标离开就收起",
     outside: "点岛外才收起",
@@ -452,7 +452,7 @@ export const en: SettingsExpandText = {
   clickCollapseOnLeave: "Close when pointer leaves",
   clickCollapseOnLeaveHint: "Closes the panel after the pointer leaves, without clicking outside",
   collapseMode: "Close the island by",
-  collapseModeHint: "Choose when the open island closes on its own. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it",
+  collapseModeHint: "Choose when the open island closes on its own. With When clicking outside, an island opened by hover that you never clicked still closes when the pointer leaves. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it",
   collapseModeOptions: {
     leave: "When pointer leaves",
     outside: "When clicking outside",

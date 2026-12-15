@@ -19,6 +19,7 @@ import {
   MIN_HOVER_EXPAND_DELAY_MS,
   MIN_HOVER_SWITCH_DELAY_MS,
 } from "../../../lib/settings/settings";
+import { collapseModeForTrigger } from "../../../lib/settings/collapseModeForTrigger";
 import { COLLAPSE_MODES } from "../../../lib/settings/settingsLimits";
 import { PANEL_WHEEL_SWITCH_MODIFIERS } from "../../../lib/settings/settingsDefaults";
 import { IslandGlyph } from "../../../components/settings/IslandGlyph";
@@ -53,7 +54,10 @@ export function ExpandSettingsSection({
             { value: "hover", label: expand.hover, hint: expand.hoverHint, art: <IslandGlyph state="expanded" pointer /> },
             { value: "preview", label: expand.preview, hint: expand.previewHint, art: <IslandGlyph state="collapsed" pointer /> },
           ]}
-          onChange={(expandTrigger) => update({ expandTrigger })}
+          onChange={(expandTrigger) => {
+            const collapseMode = collapseModeForTrigger(settings.collapseMode, settings.expandTrigger, expandTrigger);
+            update({ expandTrigger, collapseMode, clickCollapseOnLeave: collapseMode === "leave" });
+          }}
         />
       </SettingsRow>
       {(settings.expandTrigger === "hover" || settings.expandTrigger === "preview") && (
