@@ -1,5 +1,6 @@
 import { registerBackupSwitches, type BuiltinSwitchSnapshot } from "../../lib/settings-backup/storage.ts";
 import { getBuiltinPlugins, onBuiltinPluginsChanged, setBuiltinPluginConfig, setBuiltinPluginEnabled, type BuiltinConfigValue, type BuiltinPlugin } from "./api.ts";
+import { waitWithTimeout } from "./builtinSlotLoader.ts";
 import { loadCachedBuiltinSwitches, loadMigratedSwitches, saveCachedBuiltinSwitches, saveMigratedSwitches } from "./storage.ts";
 
 type Listener = (plugins: readonly BuiltinPlugin[] | null) => void;
@@ -15,7 +16,6 @@ let version = 0;
 const listeners = new Set<Listener>();
 const readyListeners = new Set<ReadyListener>();
 let readyWaiters: Array<(plugins: readonly BuiltinPlugin[] | null) => void> = [];
-let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
 function hasTauriBridge(): boolean {
   if (typeof window === "undefined") return false;
@@ -23,15 +23,7 @@ function hasTauriBridge(): boolean {
   return typeof internals?.invoke === "function";
 }
 
-function clearSettleTimer() {
-  if (settleTimer !== null) {
-    clearTimeout(settleTimer);
-    settleTimer = null;
-  }
-}
-
 function markSettled() {
-  clearSettleTimer();
   if (settled) return;
   settled = true;
   const waiters = readyWaiters;
@@ -145,20 +137,17 @@ export function subscribeBuiltinSwitchesReady(listener: ReadyListener): () => vo
   };
 }
 
-export function whenBuiltinSwitchesReady(
+export async function whenBuiltinSwitchesReady(
   timeoutMs = BUILTIN_SWITCHES_TIMEOUT_MS,
 ): Promise<readonly BuiltinPlugin[] | null> {
   startBuiltinSwitches();
-  if (settled) return Promise.resolve(current);
-  return new Promise((resolve) => {
+  if (settled) return current;
+  const pending = new Promise<readonly BuiltinPlugin[] | null>((resolve) => {
     readyWaiters.push(resolve);
-    if (settleTimer === null && Number.isFinite(timeoutMs) && timeoutMs >= 0) {
-      settleTimer = setTimeout(() => {
-        settleTimer = null;
-        markSettled();
-      }, timeoutMs);
-    }
   });
+  const { value, timedOut } = await waitWithTimeout(pending, timeoutMs, null);
+  if (timedOut) markSettled();
+  return value;
 }
 
 export function subscribeBuiltinPlugins(listener: Listener): () => void {

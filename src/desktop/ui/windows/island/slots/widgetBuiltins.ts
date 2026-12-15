@@ -35,7 +35,7 @@ export function registerBuiltinWidgets(): void {
       const owner = meta.owner === BUILTIN ? null : meta.owner;
       const LazyWidget = createLazySlotComponent(
         owner,
-        () => widgetLoader.loadRoot(root, builtinPlugins(), builtinSwitchesSettled()),
+        () => widgetLoader.loadRoot(root, builtinPlugins(), builtinSwitchesSettled(), cachedBuiltinSwitches()),
         { isLoaded: () => widgetLoader.hasLoaded(root) },
       );
       widgetSlot.add({ ...meta, component: LazyWidget }, meta.owner);
@@ -65,7 +65,7 @@ export async function ensureWidgetsForIds(widgetIds: readonly string[]): Promise
     }
     await whenBuiltinSwitchesReady();
   }
-  await widgetLoader.sync(builtinPlugins(), builtinSwitchesSettled(), roots);
+  await widgetLoader.sync(builtinPlugins(), builtinSwitchesSettled(), roots, cachedBuiltinSwitches());
 }
 
 registerBuiltinWidgets();

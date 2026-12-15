@@ -1,6 +1,6 @@
 import { createCatalogModuleLoader, createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
 import { rootOfPluginPath } from "../../../features/plugin-kernel/builtinSlotLoader";
-import { builtinPlugins, builtinSwitchesSettled } from "../../../features/plugin-kernel/builtinSwitches";
+import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
 import type { IslandPageMeta } from "../../../features/plugin-kernel/slots";
 import type { IslandFeatures } from "../features";
 import type { BuiltinPage } from "../types";
@@ -31,7 +31,7 @@ export function registerBuiltinPages(): void {
     const owner = ownerForFeatureRoot(root);
     const LazyPage = createLazySlotComponent(
       owner,
-      () => islandLoader.loadRoot(root, builtinPlugins(), builtinSwitchesSettled()),
+      () => islandLoader.loadRoot(root, builtinPlugins(), builtinSwitchesSettled(), cachedBuiltinSwitches()),
       { isLoaded: () => islandLoader.hasLoaded(root) },
     );
     pageSlot.add({ ...module.islandPage, component: LazyPage }, owner ?? undefined);

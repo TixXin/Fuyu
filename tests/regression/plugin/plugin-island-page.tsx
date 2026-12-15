@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import { prewarmHomePanelWidgets } from "../../../src/desktop/ui/windows/island/slots/builtins";
+import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
+import { widgetLoader } from "../../../src/desktop/ui/windows/island/slots/widgetBuiltins";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { IslandPages } from "../../../src/desktop/ui/windows/island/IslandPages";
 import { useCustomPanelPages } from "../../../src/desktop/ui/windows/island/custom-panels/useCustomPanelPages";
@@ -57,28 +58,19 @@ const noop = () => {};
 
 let goTo: (page: IslandPage) => void = noop;
 let setHeaderIcons: (icons: { layout: IslandPagesLayout | null; legacy: boolean }) => void = noop;
+let setCollapsedHome: (page: IslandPage) => void = noop;
 const opened: IslandPage[] = [];
-const openFromBar = (page: IslandPage) => {
-  opened.push(page);
-  goTo(page);
-};
+const openFromBar = (page: IslandPage) => { opened.push(page); goTo(page); };
 const warnings: string[] = [];
 const warn = console.warn;
-console.warn = (...args: unknown[]) => {
-  warnings.push(args.map(String).join(" "));
-  warn(...args);
-};
+console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); warn(...args); };
 
-function CustomPanelPages() {
-  useCustomPanelPages();
-  return null;
-}
+function CustomPanelPages() { useCustomPanelPages(); return null; }
 
 function Expanded() {
   const [page, setPage] = useState<IslandPage>("todo");
   const [icons, setIcons] = useState<{ layout: IslandPagesLayout | null; legacy: boolean }>({ layout: null, legacy: false });
-  goTo = setPage;
-  setHeaderIcons = setIcons;
+  goTo = setPage; setHeaderIcons = setIcons;
   const features = icons.layout ? withPageLayout(FEATURES, icons.layout) : FEATURES;
   return <div className="stage stage--expanded">
     <CustomPanelPages />
@@ -94,12 +86,14 @@ function Expanded() {
 }
 
 function Collapsed() {
+  const [homePage, setHomePage] = useState<IslandPage>("todo");
+  setCollapsedHome = setHomePage;
   useFixtureLines({ todoTitle: "整理下周的发布说明" });
   const slots = useCollapsedGauges(false);
   const width = useCollapsedWidth({ barText: true, noticeText: null, showTitle: false, widthExtra: 0, peeking: false, slots });
   return <div className="stage stage--collapsed" style={{ "--collapsed-island-width": `${width}px` } as CSSProperties}>
     <IslandShell
-      mode="collapsed" page="todo" isTucked={false} isDetached={true} showTitle={false}
+      mode="collapsed" page="todo" homePage={homePage} isTucked={false} isDetached={true} showTitle={false}
       showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled" features={FEATURES} collapsedSlots={slots}
       onOpenPage={openFromBar} onPageChange={noop} onWindowDragStart={noop} onCollapse={noop}
       onResetPosition={noop} minimizesToTray onMinimize={noop} onOpenSettings={noop} onOpenTranslator={noop} onTuck={noop} onReveal={noop}
@@ -146,9 +140,7 @@ const pointer = (type: string, target: EventTarget, x = 20, y = 20) =>
 async function checkPanelEditing() {
   const panel = () => expandedRoot.querySelector<HTMLElement>(".custom-panel");
   await act(async () => expandedRoot.querySelector<HTMLButtonElement>(".custom-panel__edit")!.click());
-  check(panel()?.classList.contains("custom-panel--editing") && panel()?.dataset.windowDrag === "false" && expandedRoot.querySelectorAll(".custom-panel__remove").length === 3
-    && expandedRoot.querySelectorAll(".custom-panel__strip").length === 3 && expandedRoot.querySelector(".custom-panel__edit")?.getAttribute("aria-pressed") === "true"
-    && expandedRoot.querySelector(".custom-panel__dock .custom-panel__picker"), "点布局按钮进入编辑模式：面板不再拖岛，每个组件有 × 和标签条，底部常驻组件栏");
+  check(panel()?.classList.contains("custom-panel--editing") && panel()?.dataset.windowDrag === "false" && expandedRoot.querySelectorAll(".custom-panel__remove").length === 3 && expandedRoot.querySelectorAll(".custom-panel__strip").length === 3 && expandedRoot.querySelector(".custom-panel__edit")?.getAttribute("aria-pressed") === "true" && expandedRoot.querySelector(".custom-panel__dock .custom-panel__picker"), "点布局按钮进入编辑模式：面板不再拖岛，每个组件有 × 和标签条，底部常驻组件栏");
   const shield = expandedRoot.querySelector<HTMLElement>(".custom-panel__cell[data-widget='next-meeting'] .custom-panel__shield")!;
   await act(async () => { pointer("pointerdown", shield); pointer("pointerup", window); });
   check(storedItems()?.items.find((item) => item.widget === "next-meeting")?.size === "l", "网格面板里点一下组件，换到它的下一档大小");
@@ -193,7 +185,13 @@ async function checkCustomPanel() {
   const allDots = [...expandedRoot.querySelectorAll<HTMLElement>(".island__header-start .dot-button")];
   const firstPlugin = allDots.findIndex((button) => button.classList.contains("dot-button--plugin"));
   check(dot && /^首页/.test(dot.getAttribute("aria-label") ?? "") && allDots.indexOf(dot) === 0 && allDots.indexOf(dot) < firstPlugin, `Fuyu 页面排在页头第一个，名字是「首页」（${dot?.getAttribute("aria-label")}）`);
-  await prewarmHomePanelWidgets();
+  const collapsedIsland = collapsedRoot.querySelector<HTMLElement>(".island")!;
+  await settle(() => !collapsedIsland.classList.contains("island--preparing"));
+  await act(async () => setCollapsedHome("panel:fuyu"));
+  check(!widgetLoader.hasLoaded("todos") && !widgetLoader.hasLoaded("calendar"), "展开预热前首页小组件块尚未加载");
+  await act(async () => { collapsedIsland.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
+  check(await settle(() => widgetLoader.hasLoaded("todos") && widgetLoader.hasLoaded("calendar")), "悬停收起态岛屿触发展开预热并加载首页小组件");
+  await act(async () => { collapsedIsland.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })); });
   await act(async () => dot!.click());
   await frame();
   const cells = [...expandedRoot.querySelectorAll<HTMLElement>(".custom-panel__cell")];
@@ -297,10 +295,7 @@ async function runChecks() {
   await act(async () => goTo("more-9"));
   await frame();
   await checkHeaderMoreMenu(headerHelpers(header));
-  await act(async () => {
-    for (const remove of extra) remove();
-    goTo("todo");
-  });
+  await act(async () => { for (const remove of extra) remove(); goTo("todo"); });
   await checkHeaderTabFit(headerHelpers(header));
 
   const bar = () => collapsedRoot.querySelector<HTMLElement>(".island__collapsed")!;
@@ -386,6 +381,7 @@ async function runChecks() {
 }
 
 try {
+  await ensureIslandBuiltins();
   await act(async () => {
     createRoot(expandedRoot).render(<StrictMode><Expanded /></StrictMode>);
     createRoot(collapsedRoot).render(<StrictMode><Collapsed /></StrictMode>);

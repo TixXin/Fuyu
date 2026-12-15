@@ -1,6 +1,11 @@
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
 import { createCatalogModuleLoader, createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
-import { builtinPlugins, builtinSwitchesSettled, whenBuiltinSwitchesReady } from "../../../features/plugin-kernel/builtinSwitches";
+import {
+  builtinPlugins,
+  builtinSwitchesSettled,
+  cachedBuiltinSwitches,
+  whenBuiltinSwitchesReady,
+} from "../../../features/plugin-kernel/builtinSwitches";
 import { defineSlot } from "../../../features/plugin-kernel/slots";
 import { RUNNER_REGS_BY_ROOT, runnerOwnersByRoot } from "./runnerManifest";
 
@@ -26,7 +31,7 @@ export function registerBuiltinRunners(roots?: ReadonlySet<string>): void {
         () =>
           owner === null
             ? runnerLoader.loadRoot(record.root, null, true)
-            : runnerLoader.loadRoot(record.root, builtinPlugins(), builtinSwitchesSettled()),
+            : runnerLoader.loadRoot(record.root, builtinPlugins(), builtinSwitchesSettled(), cachedBuiltinSwitches()),
         { isLoaded: () => runnerLoader.hasLoaded(record.root) },
       );
       runnerSlot.add({ id: reg.id, component: LazyRunner }, owner ?? BUILTIN);
@@ -38,5 +43,5 @@ export async function ensureFeatureRunners(roots: ReadonlySet<string>): Promise<
   if (roots.size === 0) return;
   registerBuiltinRunners(roots);
   await whenBuiltinSwitchesReady();
-  await runnerLoader.sync(builtinPlugins(), builtinSwitchesSettled(), roots);
+  await runnerLoader.sync(builtinPlugins(), builtinSwitchesSettled(), roots, cachedBuiltinSwitches());
 }

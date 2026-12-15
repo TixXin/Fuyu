@@ -10,17 +10,17 @@ import {
   whenBuiltinSwitchesReady,
 } from "./builtinSwitches";
 import {
+  DEFAULT_BUILTIN_RETRY_DELAYS_MS,
   createBuiltinModuleLoader,
   createLazyRetryController,
+  createWatchedBuiltinLoaderWith,
   ownerMapFromCatalog,
   shouldLoadBuiltinFeature,
   type BuiltinModuleLoader,
   type BuiltinModuleMap,
-  type BuiltinSwitchCache,
+  type WatchedBuiltinLoader,
 } from "./builtinSlotLoader";
 import { useBuiltinPlugins } from "./useBuiltinPlugins";
-
-const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000];
 
 export const BUILTIN_OWNER_BY_ROOT: ReadonlyMap<string, string> = ownerMapFromCatalog(catalog.plugins);
 
@@ -47,50 +47,20 @@ export function createCatalogModuleLoader(
   });
 }
 
+const LIVE_BUILTIN_SWITCHES = {
+  builtinPlugins,
+  builtinSwitchesSettled,
+  cachedBuiltinSwitches,
+  subscribeBuiltinPlugins,
+  subscribeBuiltinSwitchesReady,
+  whenBuiltinSwitchesReady,
+};
+
 export function createWatchedBuiltinLoader(
   loaders: readonly BuiltinModuleLoader[],
   roots?: () => ReadonlySet<string> | undefined,
-): {
-  ensure(options?: { useCacheBeforeReady?: boolean }): Promise<void>;
-  refresh(cached?: BuiltinSwitchCache | null): Promise<void>;
-} {
-  let watching = false;
-  const syncNow = (cached?: BuiltinSwitchCache | null) => {
-    const plugins = builtinPlugins();
-    const settled = builtinSwitchesSettled();
-    const filter = roots?.();
-    return Promise.all(loaders.map((loader) => loader.sync(plugins, settled, filter, cached))).then(() => undefined);
-  };
-  const startWatch = () => {
-    if (watching) return;
-    watching = true;
-    subscribeBuiltinPlugins(() => {
-      void syncNow();
-    });
-    subscribeBuiltinSwitchesReady(() => {
-      void syncNow();
-    });
-  };
-  return {
-    async ensure(options) {
-      startWatch();
-      if (options?.useCacheBeforeReady && builtinPlugins() === null && !builtinSwitchesSettled()) {
-        const cached = cachedBuiltinSwitches();
-        if (cached) {
-          void whenBuiltinSwitchesReady();
-          await syncNow(cached);
-          return;
-        }
-      }
-      await syncNow();
-      await whenBuiltinSwitchesReady();
-      await syncNow();
-    },
-    refresh(cached) {
-      startWatch();
-      return syncNow(cached);
-    },
-  };
+): WatchedBuiltinLoader {
+  return createWatchedBuiltinLoaderWith(loaders, LIVE_BUILTIN_SWITCHES, { roots });
 }
 
 export interface LazySlotOptions<Props extends object> {
@@ -105,7 +75,7 @@ export function createLazySlotComponent<Props extends object>(
   options?: LazySlotOptions<Props>,
 ): (props: Props) => null {
   const gatedOwner = owner === BUILTIN ? null : owner;
-  const retryDelays = options?.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+  const retryDelays = options?.retryDelaysMs ?? DEFAULT_BUILTIN_RETRY_DELAYS_MS;
   const controller = createLazyRetryController(load, {
     isLoaded: options?.isLoaded,
     onError: (error) => {
@@ -116,8 +86,9 @@ export function createLazySlotComponent<Props extends object>(
   return function LazyBuiltinSlot(props: Props) {
     const plugins = useBuiltinPlugins();
     const settled = useBuiltinSwitchesSettled();
+    const cached = plugins === null ? cachedBuiltinSwitches() : null;
     const allowed =
-      shouldLoadBuiltinFeature(gatedOwner, plugins, settled) &&
+      shouldLoadBuiltinFeature(gatedOwner, plugins, settled, cached) &&
       (options?.shouldLoad ? options.shouldLoad(props) : true);
 
     useEffect(() => {

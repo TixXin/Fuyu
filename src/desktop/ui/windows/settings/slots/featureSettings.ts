@@ -3,7 +3,7 @@ import {
   createLazySlotComponent,
   createWatchedBuiltinLoader,
 } from "../../../features/plugin-kernel/LazyBuiltinSlot";
-import { builtinPlugins, builtinSwitchesSettled } from "../../../features/plugin-kernel/builtinSwitches";
+import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
 import { addSettingsCategory, type SettingsCategory } from "../../../features/plugin-kernel/settingsCategories";
 import { islandItemStyleId, islandItemStyles, settingsRunners, settingsSections } from "../../../features/plugin-kernel/settingsSlots";
 import {
@@ -31,7 +31,7 @@ function lazySettingsFor(root: string, owner: string | null) {
     () =>
       owner === null
         ? settingsLoader.loadRoot(root, null, true)
-        : settingsLoader.loadRoot(root, builtinPlugins(), builtinSwitchesSettled()),
+        : settingsLoader.loadRoot(root, builtinPlugins(), builtinSwitchesSettled(), cachedBuiltinSwitches()),
     { isLoaded: () => settingsLoader.hasLoaded(root) },
   );
 }

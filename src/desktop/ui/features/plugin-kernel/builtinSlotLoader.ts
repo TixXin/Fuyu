@@ -1,5 +1,6 @@
 import type { BuiltinPlugin } from "./api.ts";
-import { isBuiltinEnabled } from "./builtinSwitches.ts";
+
+export const DEFAULT_BUILTIN_RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000];
 
 export interface BuiltinCatalogEntry {
   readonly id: string;
@@ -24,7 +25,7 @@ export interface BuiltinModuleLoader {
     settled: boolean,
     roots?: ReadonlySet<string>,
     cachedSwitches?: BuiltinSwitchCache | null,
-  ): Promise<void>;
+  ): Promise<boolean>;
   loadRoot(
     root: string,
     plugins: readonly BuiltinPlugin[] | null,
@@ -55,9 +56,9 @@ export function shouldLoadBuiltinFeature(
   cachedSwitches?: BuiltinSwitchCache | null,
 ): boolean {
   if (owner === null) return true;
-  if (plugins !== null) return isBuiltinEnabled(plugins, owner, true);
-  if (settled) return true;
+  if (plugins !== null) return plugins.find((plugin) => plugin.id === owner)?.enabled ?? true;
   if (cachedSwitches) return cachedSwitches[owner] !== false;
+  if (settled) return true;
   return false;
 }
 
@@ -124,13 +125,14 @@ export function createBuiltinModuleLoader(
   return {
     records,
     async sync(plugins, settled, roots, cachedSwitches) {
-      const tasks: Promise<void>[] = [];
+      const wanted: BuiltinModuleRecord[] = [];
       for (const record of records) {
         if (roots && !roots.has(record.root)) continue;
         if (!shouldLoadBuiltinModule(record.owners, plugins, settled, cachedSwitches)) continue;
-        tasks.push(trigger(record));
+        wanted.push(record);
       }
-      if (tasks.length > 0) await Promise.all(tasks);
+      if (wanted.length > 0) await Promise.all(wanted.map((record) => trigger(record)));
+      return wanted.every((record) => loaded.has(record.root));
     },
     async loadRoot(root, plugins, settled, cachedSwitches) {
       const record = byRoot.get(root);
@@ -230,4 +232,144 @@ export function waitWithTimeout<T>(
       },
     );
   });
+}
+
+export interface BuiltinSwitchesSource {
+  builtinPlugins(): readonly BuiltinPlugin[] | null;
+  builtinSwitchesSettled(): boolean;
+  cachedBuiltinSwitches(): BuiltinSwitchCache | null;
+  subscribeBuiltinPlugins(listener: (plugins: readonly BuiltinPlugin[] | null) => void): () => void;
+  subscribeBuiltinSwitchesReady(listener: () => void): () => void;
+  whenBuiltinSwitchesReady(): Promise<readonly BuiltinPlugin[] | null>;
+}
+
+export interface WatchedBuiltinLoaderOptions {
+  roots?: () => ReadonlySet<string> | undefined;
+  retryDelaysMs?: readonly number[];
+  addWakeListener?: (handler: () => void) => () => void;
+}
+
+export interface WatchedBuiltinLoader {
+  ensure(options?: { useCacheBeforeReady?: boolean }): Promise<void>;
+  refresh(cached?: BuiltinSwitchCache | null): Promise<void>;
+  dispose(): void;
+}
+
+function defaultWakeListener(handler: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener("focus", handler);
+  window.addEventListener("online", handler);
+  return () => {
+    window.removeEventListener("focus", handler);
+    window.removeEventListener("online", handler);
+  };
+}
+
+export function createWatchedBuiltinLoaderWith(
+  loaders: readonly BuiltinModuleLoader[],
+  switches: BuiltinSwitchesSource,
+  options?: WatchedBuiltinLoaderOptions,
+): WatchedBuiltinLoader {
+  const retryDelays = options?.retryDelaysMs ?? DEFAULT_BUILTIN_RETRY_DELAYS_MS;
+  const addWakeListener = options?.addWakeListener ?? defaultWakeListener;
+  let watching = false;
+  let disposed = false;
+  let hasFailed = false;
+  let attemptIndex = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const unsubscribers: Array<() => void> = [];
+
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const syncNow = async (cachedOverride?: BuiltinSwitchCache | null): Promise<void> => {
+    if (disposed) return;
+    const plugins = switches.builtinPlugins();
+    const settled = switches.builtinSwitchesSettled();
+    const cached =
+      plugins === null ? (cachedOverride !== undefined ? cachedOverride : switches.cachedBuiltinSwitches()) : null;
+    const filter = options?.roots?.();
+    const outcomes = await Promise.all(loaders.map((loader) => loader.sync(plugins, settled, filter, cached)));
+    if (disposed) return;
+    if (outcomes.every(Boolean)) {
+      hasFailed = false;
+      attemptIndex = 0;
+      clearRetry();
+      return;
+    }
+    hasFailed = true;
+    if (retryTimer === null) {
+      const delay = retryDelays[attemptIndex];
+      if (delay !== undefined) {
+        attemptIndex += 1;
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          void syncNow();
+        }, delay);
+      }
+    }
+  };
+
+  const startWatch = () => {
+    if (watching || disposed) return;
+    watching = true;
+    let subscribing = true;
+    unsubscribers.push(
+      switches.subscribeBuiltinPlugins(() => {
+        if (subscribing) return;
+        clearRetry();
+        attemptIndex = 0;
+        void syncNow();
+      }),
+    );
+    subscribing = false;
+    unsubscribers.push(
+      switches.subscribeBuiltinSwitchesReady(() => {
+        if (switches.builtinPlugins() !== null) return;
+        void syncNow();
+      }),
+    );
+    unsubscribers.push(
+      addWakeListener(() => {
+        if (disposed || !hasFailed) return;
+        clearRetry();
+        attemptIndex = 0;
+        void syncNow();
+      }),
+    );
+  };
+
+  return {
+    async ensure(ensureOptions) {
+      startWatch();
+      if (switches.builtinSwitchesSettled()) {
+        await syncNow();
+        return;
+      }
+      if (ensureOptions?.useCacheBeforeReady && switches.builtinPlugins() === null) {
+        const cached = switches.cachedBuiltinSwitches();
+        if (cached) {
+          void switches.whenBuiltinSwitchesReady();
+          await syncNow(cached);
+          return;
+        }
+      }
+      await syncNow();
+      await switches.whenBuiltinSwitchesReady();
+      await syncNow();
+    },
+    refresh(cached) {
+      startWatch();
+      return syncNow(cached);
+    },
+    dispose() {
+      disposed = true;
+      clearRetry();
+      for (const unsub of unsubscribers.splice(0)) unsub();
+    },
+  };
 }

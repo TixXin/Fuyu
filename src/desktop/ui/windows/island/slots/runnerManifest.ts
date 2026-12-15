@@ -64,6 +64,29 @@ export const LINE_MODULE_OWNERS_BY_ROOT: ReadonlyMap<string, readonly (string | 
   ["plugin-kernel", ["messages"]],
 ]);
 
+export interface TiedSlotOrderEntry {
+  readonly slot: "island.collapsed/v1" | "island.notice/v1";
+  readonly id: string;
+  readonly order: number;
+  readonly root: string;
+  readonly owner: string;
+}
+
+export const TIED_SLOT_ORDER: readonly TiedSlotOrderEntry[] = [
+  { slot: "island.collapsed/v1", id: "usage:claudeCode", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "usage:codex", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "usage:antigravity", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "usage:glm", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "usage:kimi", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "usage:cursor", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "usage:hover", order: 70, root: "claude-usage", owner: "claude-usage" },
+  { slot: "island.collapsed/v1", id: "timer", order: 70, root: "timer", owner: "timer" },
+  { slot: "island.notice/v1", id: "voice", order: 20, root: "voice-input", owner: "voice-input" },
+  { slot: "island.notice/v1", id: "local-api.activity", order: 40, root: "plugin-kernel", owner: "messages" },
+  { slot: "island.notice/v1", id: "screenshot", order: 40, root: "screenshot", owner: "screenshot" },
+  { slot: "island.notice/v1", id: "reminder", order: 60, root: "timer", owner: "timer" },
+];
+
 export const DESKTOP_WIDGET_RUNNERS: Readonly<Record<string, readonly string[]>> = {
   todos: ["todos.runner"],
   "next-meeting": ["calendar.runner"],
