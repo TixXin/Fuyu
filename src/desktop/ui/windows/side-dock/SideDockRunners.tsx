@@ -2,6 +2,7 @@ import { memo, useMemo, type Dispatch, type SetStateAction } from "react";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
+import { useWindowPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
 import type { IslandSettings } from "../../lib/settings/types";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
@@ -69,6 +70,8 @@ export const SideDockRunners = memo(function SideDockRunners({
   onCollapse,
   onReveal,
 }: SideDockRunnersProps) {
+  useWindowPowerMode(settings.powerMode, expanded);
+
   const neededIds = useMemo(() => {
     const ids = new Set<string>();
     for (const pageId of pageIds) {

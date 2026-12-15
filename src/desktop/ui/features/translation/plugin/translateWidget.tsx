@@ -56,7 +56,7 @@ export function TranslateWidget() {
     runIslandAction(result.kind === "done" || source ? "translation.open-peek" : "translation.open");
   };
   return (
-    <WidgetFrame icon={Languages} title={text.widgets.translate} aside={<>{direction}<WidgetOpenButton label={text.content.openTranslator} onOpen={openTranslator} /></>} className="translate-widget" flash={flash}>
+    <WidgetFrame icon={Languages} title={text.widgets.translate} aside={<><span className="translate-widget__direction" data-tooltip={direction}>{direction}</span><WidgetOpenButton label={text.content.openTranslator} onOpen={openTranslator} /></>} className="translate-widget" flash={flash}>
       <div className="translate-widget__field">
         <input
           className="translate-widget__input"

@@ -1,8 +1,9 @@
 import { useErrorText, useTranslation } from "../../i18n";
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { ArrowLeftRight, ArrowRight, Check, Clipboard, Copy, Grip, Languages, LoaderCircle, Settings2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideTranslationWindow, listenTranslationWindowOpened, readTranslationClipboard, setTranslationShortcut } from "../../features/translation/api";
+import { LanguageMenu, type LanguageOption } from "../../features/translation/LanguageMenu";
 import {
   TRANSLATION_LANGUAGES,
   changeSourceLanguage,
@@ -54,6 +55,14 @@ export function TranslationWindow() {
   const inputLength = Array.from(input).length;
   const { source, target } = parseDirection(settings.direction);
   const swapped = swapDirection(settings.direction);
+  const sourceOptions = useMemo<LanguageOption<SourceLanguage>[]>(() => [
+    { value: "auto", label: t.translator.auto },
+    ...TRANSLATION_LANGUAGES.map((code) => ({ value: code, label: t.translator.languages[code] })),
+  ], [t.translator]);
+  const targetOptions = useMemo<LanguageOption<TargetLanguage>[]>(() => [
+    { value: "auto", label: t.translator.bilingual },
+    ...TRANSLATION_LANGUAGES.map((code) => ({ value: code, label: t.translator.languages[code] })),
+  ], [t.translator]);
   const effective = resolvePurposeEngine(settings, "translate");
   const { hasSecret, error: engineError, providerLabel: providerTitle, defaultModel } = useTranslatorEngines(effective.provider, true, secretCheck, settings.customBaseUrl);
 
@@ -202,18 +211,16 @@ export function TranslationWindow() {
 
         <div className="translation-window__toolbar">
           <div className="translation-window__languages">
-            <select
+            <LanguageMenu
               id="translation-direction"
-              aria-label={t.translator.sourceLanguage}
+              buttonClassName="translation-window__lang"
+              ariaLabel={t.translator.sourceLanguage}
               value={source}
+              options={sourceOptions}
               disabled={isLoading}
-              onChange={(event) => setSettings((current) => ({ ...current, direction: changeSourceLanguage(current.direction, event.target.value as SourceLanguage) }))}
-            >
-              <option value="auto">{t.translator.auto}</option>
-              {TRANSLATION_LANGUAGES.map((code) => (
-                <option key={code} value={code}>{t.translator.languages[code]}</option>
-              ))}
-            </select>
+              menuWidth={196}
+              onChange={(next) => setSettings((current) => ({ ...current, direction: changeSourceLanguage(current.direction, next) }))}
+            />
             <button
               type="button"
               className="translation-window__swap"
@@ -223,18 +230,16 @@ export function TranslationWindow() {
             >
               {swapped ? <ArrowLeftRight size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
             </button>
-            <select
+            <LanguageMenu
               id="translation-target"
-              aria-label={t.translator.targetLanguage}
+              buttonClassName="translation-window__lang"
+              ariaLabel={t.translator.targetLanguage}
               value={target}
+              options={targetOptions}
               disabled={isLoading}
-              onChange={(event) => setSettings((current) => ({ ...current, direction: changeTargetLanguage(current.direction, event.target.value as TargetLanguage) }))}
-            >
-              <option value="auto">{t.translator.bilingual}</option>
-              {TRANSLATION_LANGUAGES.map((code) => (
-                <option key={code} value={code}>{t.translator.languages[code]}</option>
-              ))}
-            </select>
+              menuWidth={196}
+              onChange={(next) => setSettings((current) => ({ ...current, direction: changeTargetLanguage(current.direction, next) }))}
+            />
           </div>
           <span className="translation-window__provider">{providerLabel}</span>
         </div>

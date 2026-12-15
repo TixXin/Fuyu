@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent } from "react";
 import { ArrowLeftRight, ArrowRight, Check, Clipboard, Copy, X } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { readTranslationClipboard } from "./api";
@@ -12,6 +12,7 @@ import {
   type SourceLanguage,
   type TargetLanguage,
 } from "../../lib/ai-services/languages";
+import { LanguageMenu, type LanguageOption } from "./LanguageMenu";
 import { resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { takeTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { useAutoTranslate } from "./useAutoTranslate";
@@ -107,6 +108,14 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     inputRef.current?.focus({ preventScroll: true });
   };
   const setDirection = (direction: Direction) => setSettings((current) => ({ ...current, direction }));
+  const sourceOptions = useMemo<LanguageOption<SourceLanguage>[]>(() => [
+    { value: "auto", label: text.dirAuto },
+    ...TRANSLATION_LANGUAGES.map((code) => ({ value: code, label: text.languages[code] })),
+  ], [text]);
+  const targetOptions = useMemo<LanguageOption<TargetLanguage>[]>(() => [
+    { value: "auto", label: text.autoTarget },
+    ...TRANSLATION_LANGUAGES.map((code) => ({ value: code, label: text.languages[code] })),
+  ], [text]);
   const count = [...input].length;
   const hasContent = Boolean(input || output);
 
@@ -114,18 +123,14 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     <div className="translation-panel">
       <div className="translation-panel__bar">
         <div className="translation-panel__languages">
-          <select
-            className="translation-panel__lang"
-            aria-label={text.sourceLanguage}
+          <LanguageMenu
+            buttonClassName="translation-panel__lang"
+            ariaLabel={text.sourceLanguage}
             value={source}
+            options={sourceOptions}
             disabled={isLoading}
-            onChange={(event) => setDirection(changeSourceLanguage(settings.direction, event.target.value as SourceLanguage))}
-          >
-            <option value="auto">{text.dirAuto}</option>
-            {TRANSLATION_LANGUAGES.map((code) => (
-              <option key={code} value={code}>{text.languages[code]}</option>
-            ))}
-          </select>
+            onChange={(next) => setDirection(changeSourceLanguage(settings.direction, next))}
+          />
           <button
             type="button"
             className="translation-panel__swap"
@@ -136,18 +141,14 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
           >
             {swapped ? <ArrowLeftRight size={13} aria-hidden="true" /> : <ArrowRight size={13} aria-hidden="true" />}
           </button>
-          <select
-            className="translation-panel__lang"
-            aria-label={text.targetLanguage}
+          <LanguageMenu
+            buttonClassName="translation-panel__lang"
+            ariaLabel={text.targetLanguage}
             value={target}
+            options={targetOptions}
             disabled={isLoading}
-            onChange={(event) => setDirection(changeTargetLanguage(settings.direction, event.target.value as TargetLanguage))}
-          >
-            <option value="auto">{text.autoTarget}</option>
-            {TRANSLATION_LANGUAGES.map((code) => (
-              <option key={code} value={code}>{text.languages[code]}</option>
-            ))}
-          </select>
+            onChange={(next) => setDirection(changeTargetLanguage(settings.direction, next))}
+          />
         </div>
         {settings.direction === "auto" && <span className="translation-panel__hint">{text.autoHint}</span>}
         <button type="button" className={`translation-panel__provider${hasSecret ? "" : " translation-panel__provider--no-key"}`} onClick={onOpenSettings} title={text.serviceSettings}>

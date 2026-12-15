@@ -1,0 +1,16 @@
+.translation-lang-trigger__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.translation-lang-trigger__caret {
+  flex: 0 0 auto;
+  opacity: 0.72;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+[aria-expanded="true"] > .translation-lang-trigger__caret {
+  transform: rotate(180deg);
+}
