@@ -45,6 +45,8 @@ export type OcrPermission = "ocr:read";
 
 export type DragPermission = "drag:files";
 
+export type BiometricsPermission = "biometrics:authenticate";
+
 export type PluginPermission =
   | "approvals:read"
   | "approvals:decide"
@@ -62,7 +64,8 @@ export type PluginPermission =
   | ClipboardPermission
   | CapturePermission
   | OcrPermission
-  | DragPermission;
+  | DragPermission
+  | BiometricsPermission;
 
 export type MobileSurfaceLevelName = "read" | "write" | "control";
 
@@ -228,6 +231,7 @@ export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
 export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
 export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];
 export declare const DESKTOP_PERMISSIONS: readonly DesktopWidgetPermission[];
+export declare const BIOMETRICS_PERMISSIONS: readonly BiometricsPermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MOBILE_LEVELS: readonly MobileSurfaceLevelName[];

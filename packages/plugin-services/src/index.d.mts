@@ -8,6 +8,7 @@ export * from "./services/ai.mjs";
 export * from "./services/appearance.mjs";
 export * from "./services/approvals.mjs";
 export * from "./services/ask.mjs";
+export * from "./services/biometrics.mjs";
 export * from "./services/calendar.mjs";
 export * from "./services/capture.mjs";
 export * from "./services/clipboard.mjs";
@@ -61,6 +62,7 @@ export declare const SERVICES: readonly [
   "appearance/v1",
   "approvals/v1",
   "ask/v1",
+  "biometrics/v1",
   "calendar/v1",
   "capture/v1",
   "clipboard/v1",

@@ -22,7 +22,7 @@ test("restrictedCapabilitiesOf reports only capabilities blocked in the restrict
   const items = restrictedCapabilitiesOf({
     replaces: ["translator/v1"],
     provides: ["translator/v1", "acme.helper/v1"],
-    permissions: ["system:audio", "approvals:decide", "network:fetch", "system:read"],
+    permissions: ["system:audio", "approvals:decide", "biometrics:authenticate", "network:fetch", "system:read"],
     slots: ["island.page/v1", "plugin-window.view/v1", "tray.card/v1"],
     inject: { required: ["windows", "secrets/v1", "process"], optional: ["accounts/v1", "tray", "logger"] },
     binaries: ["helper-bin"],
@@ -32,7 +32,7 @@ test("restrictedCapabilitiesOf reports only capabilities blocked in the restrict
   assert.deepEqual(items, [
     { kind: "replaces", detail: ["translator/v1"] },
     { kind: "provides", detail: ["acme.helper/v1"] },
-    { kind: "permissions", detail: ["system:audio", "approvals:decide"] },
+    { kind: "permissions", detail: ["system:audio", "approvals:decide", "biometrics:authenticate"] },
     { kind: "windows", detail: ["plugin-window.view/v1", "tray.card/v1", "windows", "tray"] },
     { kind: "binaries", detail: ["helper-bin"] },
     { kind: "secrets", detail: ["secrets/v1", "accounts/v1"] },

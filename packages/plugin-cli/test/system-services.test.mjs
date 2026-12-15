@@ -20,8 +20,9 @@ test("moving windows through windows.manage/v1 asks for windows:write on top of 
 });
 
 test("no third-party plugin may replace the new system services", () => {
-  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1"]);
-  assert.deepEqual(run("", { replaces: ["windows.manage/v1", "capture/v1", "ocr/v1", "drag/v1", "weather/v1"] }).errors, [
+  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1"]);
+  assert.deepEqual(run("", { replaces: ["windows.manage/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "weather/v1"] }).errors, [
+    "non-replaceable",
     "non-replaceable",
     "non-replaceable",
     "non-replaceable",
@@ -29,13 +30,16 @@ test("no third-party plugin may replace the new system services", () => {
   ]);
 });
 
-test("capture/v1, ocr/v1 and drag/v1 require injection and permission declaration", () => {
+test("capture/v1, ocr/v1, drag/v1 and biometrics/v1 require injection and permission declaration", () => {
   assert.deepEqual(run("ctx.services.get(captureV1).displays()"), { errors: ["capture-inject", "capture-permission"], warnings: [] });
   assert.deepEqual(run("ctx.services.get(captureV1).displays()", { inject: ["capture/v1"], permissions: ["capture:screen"] }), { errors: [], warnings: [] });
   assert.deepEqual(run("ctx.services.get(ocrV1).recognize({ path })"), { errors: ["ocr-inject", "ocr-permission"], warnings: [] });
   assert.deepEqual(run("ctx.services.get(ocrV1).recognize({ path })", { inject: ["ocr/v1"], permissions: ["ocr:read"] }), { errors: [], warnings: [] });
   assert.deepEqual(run("ctx.services.get(dragV1).start({ paths })"), { errors: ["drag-inject", "drag-permission"], warnings: [] });
   assert.deepEqual(run("ctx.services.get(dragV1).start({ paths })", { inject: ["drag/v1"], permissions: ["drag:files"] }), { errors: [], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(biometricsV1).authenticate({ reason: 'Unlock' })"), { errors: ["biometrics-inject", "biometrics-permission"], warnings: [] });
+  assert.deepEqual(run("", { inject: ["biometrics/v1"] }), { errors: ["biometrics-permission"], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(biometricsV1).authenticate({ reason: 'Unlock' })", { inject: ["biometrics/v1"], permissions: ["biometrics:authenticate"] }), { errors: [], warnings: [] });
 });
 
 test("aboveFullscreen in ctx.windows requires windows:above-fullscreen permission", () => {
