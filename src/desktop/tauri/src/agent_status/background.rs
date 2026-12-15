@@ -32,17 +32,17 @@ struct Hotkeys;
 impl Background for Hotkeys {
     fn start(&self) -> Result<(), String> {
         approval_hotkeys::start();
-        super::wake_runner();
+        super::start_workers();
         Ok(())
     }
 
     fn stop(&self) {
         approval_hotkeys::stop();
-        super::wake_runner();
+        super::stop_workers();
     }
 
     fn running(&self) -> bool {
-        approval_hotkeys::running()
+        approval_hotkeys::running() || super::workers_running()
     }
 }
 

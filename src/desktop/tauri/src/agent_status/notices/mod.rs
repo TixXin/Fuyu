@@ -21,7 +21,7 @@ use crate::{
         settings::{Stored, AGENT_SESSION_FILTERS_KEY},
         Locale,
     },
-    plugin_kernel::{builtins, sound_service},
+    plugin_kernel::sound_service,
 };
 
 use super::{
@@ -29,7 +29,6 @@ use super::{
     quota::{self, is_away, AgentPushSettings, AgentSoundSettings, AGENT_PUSH_STORAGE_KEY, AGENT_SOUNDS_STORAGE_KEY},
     sessions::AgentSessionSummary,
     snapshot::current_unix_millis,
-    PLUGIN_ID,
 };
 use fuyu_kernel::agent_status::notices::{
     attention::{Attention, SeenTurns},
@@ -52,7 +51,12 @@ const FED_FOR_MS: i64 = 5000;
 const SHORTEST_MS: i64 = 100;
 
 struct Desk {
+    app: Option<AppHandle>,
     home: Option<PathBuf>,
+    agent_dir: Option<PathBuf>,
+    desired: bool,
+    running: bool,
+    generation: u64,
     attention: Attention,
     fed: Option<(Vec<AgentSessionSummary>, i64)>,
     window_ms: i64,
@@ -60,8 +64,48 @@ struct Desk {
     rung: bool,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { home: None, attention: Attention::new(0), fed: None, window_ms: 0, rescan: false, rung: false });
+static DESK: Mutex<Desk> = Mutex::new(Desk {
+    app: None,
+    home: None,
+    agent_dir: None,
+    desired: false,
+    running: false,
+    generation: 0,
+    attention: Attention::new(0),
+    fed: None,
+    window_ms: 0,
+    rescan: false,
+    rung: false,
+});
 static BELL: Condvar = Condvar::new();
+
+struct RunningGuard {
+    generation: u64,
+    armed: bool,
+}
+
+impl RunningGuard {
+    fn new(generation: u64) -> Self {
+        Self { generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut desk = desk();
+        if desk.generation == self.generation {
+            desk.running = false;
+            BELL.notify_all();
+        }
+    }
+}
 
 fn desk() -> MutexGuard<'static, Desk> {
     DESK.lock().unwrap_or_else(PoisonError::into_inner)
@@ -70,7 +114,58 @@ fn desk() -> MutexGuard<'static, Desk> {
 fn ring(mut desk: MutexGuard<'static, Desk>) {
     desk.rung = true;
     drop(desk);
-    BELL.notify_one();
+    BELL.notify_all();
+}
+
+fn spawn_locked(mut state: MutexGuard<'static, Desk>) {
+    if !state.desired || state.running {
+        drop(state);
+        BELL.notify_all();
+        return;
+    }
+    let (Some(app), Some(home), Some(agent_dir)) = (state.app.clone(), state.home.clone(), state.agent_dir.clone()) else {
+        drop(state);
+        return;
+    };
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    state.running = true;
+    drop(state);
+    let spawned = std::thread::Builder::new()
+        .name("fuyu-agent-notices".into())
+        .spawn(move || run(&app, &home, &agent_dir, generation));
+    if let Err(error) = spawned {
+        let mut state = desk();
+        if state.generation == generation {
+            state.running = false;
+        }
+        drop(state);
+        BELL.notify_all();
+        eprintln!("agent session notices could not start: {error}");
+    }
+}
+
+pub(crate) fn start_workers() {
+    quota::start();
+    fuyu_kernel::agent_status::status_watch::start();
+    let mut desk = desk();
+    desk.desired = true;
+    desk.rung = true;
+    spawn_locked(desk);
+}
+
+pub(crate) fn stop_workers() {
+    quota::stop();
+    fuyu_kernel::agent_status::status_watch::stop();
+    let mut desk = desk();
+    desk.desired = false;
+    desk.rung = true;
+    drop(desk);
+    BELL.notify_all();
+}
+
+pub(crate) fn workers_running() -> bool {
+    quota::is_running() || desk().running || fuyu_kernel::agent_status::status_watch::is_running()
 }
 
 pub(super) fn wake() {
@@ -235,7 +330,8 @@ fn page_reads(island_open: bool, fed_at: i64, now: i64) -> bool {
     island_open && now - fed_at < FED_FOR_MS
 }
 
-fn run(app: &AppHandle, home: &Path, agent_dir: &Path) {
+fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
+    let mut run_guard = RunningGuard::new(generation);
     let mut watch = Watch::default();
     let mut scanned: Vec<AgentSessionSummary> = Vec::new();
     let mut read_at = 0;
@@ -246,13 +342,12 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path) {
         let settings = kernel::settings();
         let background = settings.read::<BackgroundSettings>();
         let window_ms = i64::from(background.agent_session_hours.clamp(1, 24)) * 60 * 60_000;
-        let enabled = builtins::is_enabled(PLUGIN_ID);
         let now = current_unix_millis();
-        let (fed, rescan, attention) = {
+        let (enabled, fed, rescan, attention) = {
             let mut desk = desk();
             desk.rung = false;
             desk.window_ms = window_ms;
-            (desk.fed.take(), std::mem::take(&mut desk.rescan), desk.attention.clone())
+            (desk.desired, desk.fed.take(), std::mem::take(&mut desk.rescan), desk.attention.clone())
         };
         let busy = scanned.iter().any(|session| matches!(session.phase, "running" | "waiting"));
         let every = if busy { BUSY_MS } else if now - active_at >= RESTS_AFTER_MS { RESTING_MS } else { IDLE_MS };
@@ -295,17 +390,25 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path) {
         let unseen = !attention.unseen_keys(&sessions).is_empty();
         LAST_LIST.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&sessions);
 
-        let desk = desk();
-        if desk.rung {
-            continue;
-        }
+        let mut desk = desk();
         if !enabled {
-            drop(BELL.wait_while(desk, |desk| !desk.rung).unwrap_or_else(PoisonError::into_inner));
+            if desk.desired {
+                continue;
+            }
+            if desk.generation == generation {
+                desk.running = false;
+            }
+            run_guard.disarm();
+            drop(desk);
+            BELL.notify_all();
+            return;
+        }
+        if desk.rung {
             continue;
         }
         let next_read = read_at + if page_reads(island_open, fed_at, now) { FED_FOR_MS } else { every };
         let wait = (next_read - current_unix_millis()).min(if unseen { FRONT_MS } else { RESTING_MS }).max(SHORTEST_MS);
-        drop(BELL.wait_timeout_while(desk, Duration::from_millis(wait.unsigned_abs()), |desk| !desk.rung).unwrap_or_else(PoisonError::into_inner));
+        drop(BELL.wait_timeout_while(desk, Duration::from_millis(wait.unsigned_abs()), |desk| !desk.rung && desk.desired).unwrap_or_else(PoisonError::into_inner));
     }
 }
 
@@ -313,21 +416,16 @@ pub(super) fn init(app: &AppHandle) {
     quota::init(app);
     let Ok(home) = crate::home_dir::fuyu_home(app.path()) else { return };
     let agent_dir = crate::home_dir::agent_home(app.path()).unwrap_or_else(|_| home.clone());
-    {
-        let mut desk = desk();
-        if desk.home.is_some() {
-            return;
-        }
+    let mut desk = desk();
+    if desk.home.is_none() {
         let now = current_unix_millis();
         let earlier = std::mem::replace(&mut desk.attention, Attention::load(&home, now));
         desk.attention.join(earlier);
-        desk.home = Some(home.clone());
+        desk.app = Some(app.clone());
+        desk.home = Some(home);
+        desk.agent_dir = Some(agent_dir);
     }
-    let app = app.clone();
-    let spawned = std::thread::Builder::new().name("fuyu-agent-notices".into()).spawn(move || run(&app, &home, &agent_dir));
-    if let Err(error) = spawned {
-        eprintln!("agent session notices could not start: {error}");
-    }
+    spawn_locked(desk);
 }
 
 #[tauri::command]

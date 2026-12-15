@@ -21,7 +21,7 @@ use crate::{
 
 use super::super::{
     env::windows_home_dir, harness, host, per_agent_hooks, read_agent_hooks_state_in, read_agent_status_in,
-    session_scan, PLUGIN_ID,
+    session_scan,
 };
 use super::{
     alerts::{
@@ -62,8 +62,14 @@ const MIN_SLEEP_MS: u64 = 250;
 const MAX_SLEEP_MS: u64 = 60_000;
 const MAX_STORED_TARGETS: usize = 128;
 
+#[derive(Default)]
 struct Runtime {
     home: Option<PathBuf>,
+    agent_dir: Option<PathBuf>,
+    loaded: bool,
+    desired: bool,
+    running: bool,
+    generation: u64,
     quota: QuotaState,
     early: EarlyResetState,
     persisted: PersistedQuotaState,
@@ -82,33 +88,36 @@ struct Runtime {
     rung: bool,
 }
 
-impl Default for Runtime {
-    fn default() -> Self {
-        Self {
-            home: None,
-            quota: QuotaState::default(),
-            early: EarlyResetState::default(),
-            persisted: PersistedQuotaState::default(),
-            subs: Vec::new(),
-            tide: None,
-            tried_hooks: HashSet::new(),
-            targets: HashMap::new(),
-            booted_at_ms: 0,
-            last_usage_ms: 0,
-            last_sub_ms: 0,
-            last_reset_feed_ms: 0,
-            last_hook_ms: 0,
-            last_tide_ms: 0,
-            last_keep_awake: None,
-            was_enabled: true,
-            rung: false,
-        }
+static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
+static BELL: Condvar = Condvar::new();
+
+struct RunningGuard {
+    generation: u64,
+    armed: bool,
+}
+
+impl RunningGuard {
+    fn new(generation: u64) -> Self {
+        Self { generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
     }
 }
 
-static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
-static BELL: Condvar = Condvar::new();
-static STARTED: OnceLock<()> = OnceLock::new();
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut state = lock();
+        if state.generation == self.generation {
+            state.running = false;
+            BELL.notify_all();
+        }
+    }
+}
 
 fn runtime() -> &'static Mutex<Runtime> {
     RUNTIME.get_or_init(|| Mutex::new(Runtime::default()))
@@ -342,10 +351,60 @@ fn next_wait_ms(
     Some(Duration::from_millis(wait))
 }
 
-fn run_loop(fuyu_home: &Path, agent_dir: &Path) {
+fn clear_disabled_effects(keep_display: bool) {
+    outlet::replace_source(QUOTA_REMINDER_SOURCE, Vec::new());
+    let need_release = {
+        let mut state = lock();
+        let release = state.last_keep_awake.is_some_and(|(active, _)| active);
+        state.last_keep_awake = Some((false, keep_display));
+        release
+    };
+    if need_release {
+        let _ = keep_awake_service::global().set_agent_policy(false, keep_display);
+    }
+}
+
+fn spawn_locked(mut state: MutexGuard<'static, Runtime>) {
+    if !state.desired || state.running {
+        drop(state);
+        BELL.notify_all();
+        return;
+    }
+    let (Some(fuyu_home), Some(agent_dir)) = (state.home.clone(), state.agent_dir.clone()) else {
+        drop(state);
+        return;
+    };
+    if !state.loaded {
+        let now = now_ms();
+        let (today, _) = local_day_and_slot(now);
+        state.booted_at_ms = now;
+        state.persisted = load_quota_state(&fuyu_home);
+        state.subs = load_window_subs(&fuyu_home);
+        state.tide = Some(load_tide(&fuyu_home, &today));
+        state.loaded = true;
+    }
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    state.running = true;
+    drop(state);
+    let spawned = std::thread::Builder::new()
+        .name("fuyu-agent-background".into())
+        .spawn(move || run_loop(&fuyu_home, &agent_dir, generation));
+    if let Err(error) = spawned {
+        let mut state = lock();
+        if state.generation == generation {
+            state.running = false;
+        }
+        drop(state);
+        BELL.notify_all();
+        eprintln!("agent background runner could not start: {error}");
+    }
+}
+
+fn run_loop(fuyu_home: &Path, agent_dir: &Path, generation: u64) {
+    let mut run_guard = RunningGuard::new(generation);
     loop {
         let now = now_ms();
-        let enabled = builtins::is_enabled(PLUGIN_ID);
         let saved = settings::try_global().map(|hub| hub.settings()).unwrap_or_default();
         let bg = saved.read::<BackgroundSettings>();
         let reset_settings = OfficialResetSettings::from_raw(saved.text(OFFICIAL_RESET_STORAGE_KEY));
@@ -355,9 +414,10 @@ fn run_loop(fuyu_home: &Path, agent_dir: &Path) {
         let reset_interval_ms = i64::from(reset_settings.interval_minutes.max(5)) * 60_000;
         let auto_hooks_on = bg.agent_hooks_auto_install || bg.agent_hooks_auto_update;
 
-        let (need_usage, need_subs, need_reset_feed, need_hooks, was_enabled) = {
+        let (enabled, need_usage, need_subs, need_reset_feed, need_hooks, was_enabled) = {
             let mut state = lock();
             state.rung = false;
+            let enabled = state.desired;
             let was = state.was_enabled;
             state.was_enabled = enabled;
             let need_usage = enabled && (state.last_usage_ms == 0 || now - state.last_usage_ms >= USAGE_POLL_MS);
@@ -372,25 +432,24 @@ fn run_loop(fuyu_home: &Path, agent_dir: &Path) {
                 } else {
                     now - state.last_hook_ms >= HOOK_CHECK_EVERY_MS
                 };
-            (need_usage, need_subs, need_reset_feed, need_hooks, was)
+            (enabled, need_usage, need_subs, need_reset_feed, need_hooks, was)
         };
 
         if !enabled {
             if was_enabled {
-                outlet::replace_source(QUOTA_REMINDER_SOURCE, Vec::new());
-                let mut state = lock();
-                let need_release = state.last_keep_awake.is_some_and(|(active, _)| active);
-                state.last_keep_awake = Some((false, bg.agent_keep_awake_display));
-                drop(state);
-                if need_release {
-                    let _ = keep_awake_service::global().set_agent_policy(false, bg.agent_keep_awake_display);
-                }
+                clear_disabled_effects(bg.agent_keep_awake_display);
             }
-            let guard = lock();
-            if !guard.rung {
-                drop(BELL.wait(guard).unwrap_or_else(PoisonError::into_inner));
+            let mut state = lock();
+            if state.desired {
+                continue;
             }
-            continue;
+            if state.generation == generation {
+                state.running = false;
+            }
+            run_guard.disarm();
+            drop(state);
+            BELL.notify_all();
+            return;
         }
 
         if let Ok(home_dir) = windows_home_dir() {
@@ -497,7 +556,7 @@ fn run_loop(fuyu_home: &Path, agent_dir: &Path) {
         }
 
         let guard = lock();
-        if guard.rung {
+        if guard.rung || !guard.desired {
             continue;
         }
         let has_subs = !guard.subs.is_empty();
@@ -511,8 +570,8 @@ fn run_loop(fuyu_home: &Path, agent_dir: &Path) {
             &guard,
         );
         match wait {
-            Some(duration) => drop(BELL.wait_timeout_while(guard, duration, |state| !state.rung).unwrap_or_else(PoisonError::into_inner)),
-            None => drop(BELL.wait_while(guard, |state| !state.rung).unwrap_or_else(PoisonError::into_inner)),
+            Some(duration) => drop(BELL.wait_timeout_while(guard, duration, |state| !state.rung && state.desired).unwrap_or_else(PoisonError::into_inner)),
+            None => drop(BELL.wait_while(guard, |state| !state.rung && state.desired).unwrap_or_else(PoisonError::into_inner)),
         }
     }
 }
@@ -521,7 +580,40 @@ pub fn wake() {
     let mut state = lock();
     state.rung = true;
     drop(state);
-    BELL.notify_one();
+    BELL.notify_all();
+}
+
+pub fn start() {
+    let mut state = lock();
+    state.desired = true;
+    state.rung = true;
+    spawn_locked(state);
+}
+
+pub fn stop() {
+    let (running, was_enabled) = {
+        let mut state = lock();
+        state.desired = false;
+        state.rung = true;
+        let running = state.running;
+        let was_enabled = if running {
+            state.was_enabled
+        } else {
+            std::mem::replace(&mut state.was_enabled, false)
+        };
+        (running, was_enabled)
+    };
+    BELL.notify_all();
+    if !running && was_enabled {
+        let keep_display = settings::try_global()
+            .map(|hub| hub.settings().read::<BackgroundSettings>().agent_keep_awake_display)
+            .unwrap_or(false);
+        clear_disabled_effects(keep_display);
+    }
+}
+
+pub fn is_running() -> bool {
+    lock().running
 }
 
 pub fn settings_changed(keys: &BTreeSet<&'static str>) {
@@ -535,30 +627,10 @@ pub fn settings_changed(keys: &BTreeSet<&'static str>) {
 }
 
 pub fn init(fuyu_home: PathBuf, agent_dir: PathBuf) {
-    let mut should_spawn = false;
-    STARTED.get_or_init(|| {
-        should_spawn = true;
-    });
-    if !should_spawn {
-        wake();
-        return;
-    }
-    let now = now_ms();
-    let (today, _) = local_day_and_slot(now);
-    {
-        let mut state = lock();
-        state.home = Some(fuyu_home.clone());
-        state.booted_at_ms = now;
-        state.persisted = load_quota_state(&fuyu_home);
-        state.subs = load_window_subs(&fuyu_home);
-        state.tide = Some(load_tide(&fuyu_home, &today));
-    }
-    let spawned = std::thread::Builder::new()
-        .name("fuyu-agent-background".into())
-        .spawn(move || run_loop(&fuyu_home, &agent_dir));
-    if let Err(error) = spawned {
-        eprintln!("agent background runner could not start: {error}");
-    }
+    let mut state = lock();
+    state.home = Some(fuyu_home);
+    state.agent_dir = Some(agent_dir);
+    spawn_locked(state);
 }
 
 pub fn today_tide(home: &Path) -> TideDay {
