@@ -1,4 +1,4 @@
-import { clampDesktopWidgetPosition } from "./layout.ts";
+import { clampDesktopWidgetPosition } from "./model.ts";
 import type { DesktopMonitorInfo, DesktopWidgetItem, DesktopWidgetsSettings } from "./types.ts";
 
 export function resolveWidgetMonitorKey(

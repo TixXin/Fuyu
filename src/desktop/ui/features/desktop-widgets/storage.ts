@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { normalizeDesktopWidgetsSettings } from "./layout";
-import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "./types";
+import { normalizeDesktopWidgetsSettings, parseDesktopWidgetsSettings } from "./model.ts";
+import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "./types.ts";
 
 const CHANGE_EVENT = "fuyu-desktop-widgets-changed";
 
 export function loadDesktopWidgetsSettings(): DesktopWidgetsSettings {
   try {
-    const raw = window.localStorage.getItem(DESKTOP_WIDGETS_STORAGE_KEY);
-    if (!raw) return normalizeDesktopWidgetsSettings(null);
-    return normalizeDesktopWidgetsSettings(JSON.parse(raw));
+    return parseDesktopWidgetsSettings(window.localStorage.getItem(DESKTOP_WIDGETS_STORAGE_KEY));
   } catch {
     return normalizeDesktopWidgetsSettings(null);
   }

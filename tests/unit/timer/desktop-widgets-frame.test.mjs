@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  isPointOutsideViewport,
-  resolveCrossMonitorDrop,
-  resolveResizeStageOffset,
-  stagePointFromClient,
-} from "../../../src/desktop/ui/features/desktop-widgets/dragCoords.ts";
-import {
   desiredCanvasFrame,
   frameContains,
   parseCanvasFrameState,
   planCanvasFrame,
-} from "../../../src/desktop/ui/features/desktop-widgets/frame.ts";
+} from "../../../src/desktop/ui/windows/desktop-widgets/canvasFrame.ts";
+import {
+  isPointOutsideViewport,
+  resolveCrossMonitorDrop,
+  resolveResizeStageOffset,
+  stagePointFromClient,
+} from "../../../src/desktop/ui/windows/desktop-widgets/dragCoords.ts";
 
 const work = { width: 1920, height: 1040 };
 const card = { x: 400, y: 300, width: 320, height: 176 };

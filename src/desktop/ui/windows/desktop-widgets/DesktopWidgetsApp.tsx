@@ -16,9 +16,9 @@ import {
   listenDesktopWidgetsVisibility,
   openDesktopWidgetIslandPage,
   setDesktopWidgetRects,
-} from "../../features/desktop-widgets/api";
-import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "../../features/desktop-widgets/dragCoords";
-import type { CanvasFrame } from "../../features/desktop-widgets/frame";
+} from "./canvasApi";
+import type { CanvasFrame } from "./canvasFrame";
+import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "./dragCoords";
 import {
   addDesktopWidgetInstance,
   clampDesktopWidgetPosition,
