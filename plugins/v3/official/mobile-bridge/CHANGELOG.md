@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.22.1
+
+- 诊断信息带版本号：`desktop.about` 新增可选字段 `desktopVersion`（浮屿电脑端版本）和 `bridgeVersion`（手机远控插件版本），供手机端连接诊断页复制问题排查信息时读取；老版手机 App 忽略新字段，照常使用。
+
+- Version metadata for diagnostics: `desktop.about` now returns optional `desktopVersion` (Fuyu desktop version) and `bridgeVersion` (Phone remote plugin version) for the mobile diagnostics copy action; older phone apps ignore the extra fields and keep working as before.
+
 ## 0.22.0
 
 - 手机上可以直接回答 AI 提问：当电脑上的 Claude Code、OpenCode、MiMo 或 ZCode 提出选项问题时，手机桥会把每题的标题、问题、选项与说明、单选/多选和是否允许自填透传给手机；手机提交回答（`approvals.decide` 的 `decision: "answer"` 与 `answers`）后走电脑端原有回答路径回写，并与「允许」同受插件授权档位、限速与审计约束。没有归一结构或连着老版浮屿时不下发结构，手机自动退回「请在电脑上回答」；老版手机 App 照常能用。

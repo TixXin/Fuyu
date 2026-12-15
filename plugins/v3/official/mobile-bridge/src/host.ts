@@ -13,6 +13,7 @@ import { ensureRoomController, type RoomController } from "./roomState.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
+import { bridgeVersions } from "./versionInfo.ts";
 
 export const name = "@fuyu/mobile-bridge";
 export const inject = {
@@ -141,6 +142,7 @@ export function apply(ctx: Context) {
       devices: book.devices,
       config: () => config,
       desktopName,
+      versions: bridgeVersions(),
       accessCode,
       services,
       hub,

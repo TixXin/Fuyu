@@ -10,6 +10,7 @@ import { createRelayPool, type RelayPool } from "./relayPool.ts";
 import type { RoomController } from "./roomState.ts";
 import type { SurfaceHub } from "./surfaces.ts";
 import { unpairHandlers } from "./unpairHandler.ts";
+import type { BridgeVersions } from "./versionInfo.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
@@ -18,6 +19,7 @@ export interface RuntimeOptions {
   devices: PairedDevice[];
   config: () => BridgeConfig;
   desktopName: () => string;
+  versions?: BridgeVersions;
   accessCode: string | null;
   services: BridgeServices;
   hub: SurfaceHub;
@@ -110,7 +112,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       ...hub.handlers(),
       ...pushHandlers(notifier),
       ...unpairHandlers(notifier, rotateAfterUnpair),
-    }),
+    }, options.versions),
     welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),

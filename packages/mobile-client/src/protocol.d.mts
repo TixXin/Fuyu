@@ -1,3 +1,14 @@
+export interface DesktopAboutAnswer {
+  name: string;
+  protocol: number;
+  desktopVersion?: string;
+  bridgeVersion?: string;
+  controlAllowed: boolean;
+  keepAwake: boolean;
+  methods: string[];
+  features?: string[];
+}
+
 export interface AgentSessionEntry {
   key: string;
   provider: string;

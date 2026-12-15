@@ -4,6 +4,23 @@
 
 **兼容规则**：新字段一律可选，拿不到就不出现（不写 `null`）。老手机不认识的字段直接忽略；新手机遇到老电脑时，字段都不在，界面照旧显示。
 
+## 电脑信息：`desktop.about`
+
+返回 `{ name, protocol, desktopVersion?, bridgeVersion?, controlAllowed, keepAwake, methods, features? }`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `name` | string | 电脑显示名 |
+| `protocol` | number | 协议版本号（目前为 `1`） |
+| `desktopVersion?` | string | 可选，浮屿电脑端版本号（从插件宿主启动参数 `--app-version` 读取，读不到时省略） |
+| `bridgeVersion?` | string | 可选，手机远控插件（`@fuyu/mobile-bridge`）版本号（来自 `package.json`，读不到时省略） |
+| `controlAllowed` | boolean | 是否开启「允许远程控制桌面」 |
+| `keepAwake` | boolean | 是否开启「手机连着时不让电脑休眠」 |
+| `methods` | string[] | 当前手机桥支持的方法名列表（排序） |
+| `features?` | string[] | 可选能力标记（如 `transcript.before`、`transcript.stream`） |
+
+老版手机 App 忽略 `desktopVersion` 与 `bridgeVersion`；新版手机诊断页遇到老版电脑（缺少这两个字段）时退回 `unknown`。
+
 ## 会话列表：`agents.sessions`
 
 返回 `{ sessions, others }`，和桌面的 `agents/v1` `sessions()` 一样（见 [v3-services.md](v3-services.md)「agents/v1」），手机桥另外按会话数了待审批。每项：
