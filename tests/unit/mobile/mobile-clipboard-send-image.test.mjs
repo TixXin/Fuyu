@@ -211,7 +211,8 @@ test("clipboard image upload rejects untrusted payloads, cross-device access, li
 
   await assert.rejects(call("imagePut", { mime: "image/heic", bytes: 100 }), (err) => err.code === "BAD_PARAMS");
   await assert.rejects(call("imagePut", { mime: "image/png", bytes: 0 }), (err) => err.code === "BAD_PARAMS");
-  await assert.rejects(call("imagePut", { mime: "image/png", bytes: 100, width: 4097, height: 100 }), (err) => err.code === "BAD_PARAMS");
+  await assert.rejects(call("imagePut", { mime: "image/png", bytes: 100, width: 16385, height: 100 }), (err) => err.code === "BAD_PARAMS");
+  await assert.rejects(call("imagePut", { mime: "image/png", bytes: 100, width: 10000, height: 10000 }), (err) => err.code === "BAD_PARAMS");
   await assert.rejects(call("imagePut", { mime: "image/png", bytes: RELAY_ORIGINAL_BYTES + 1 }, "phone-a", "relay"), (err) => err.code === "TOO_LARGE");
   await assert.rejects(call("imagePut", { mime: "image/png", bytes: DIRECT_ORIGINAL_BYTES + 1 }, "phone-a", "lan"), (err) => err.code === "TOO_LARGE");
 
@@ -220,7 +221,7 @@ test("clipboard image upload rejects untrusted payloads, cross-device access, li
   await call("imagePutChunk", { upload: badStart.upload, index: 0, data: spoofed.toString("base64url") });
   await assert.rejects(call("imagePutDone", { upload: badStart.upload }), (err) => err.code === "BAD_PARAMS");
 
-  const hugeDimPng = makePng(5000, 100);
+  const hugeDimPng = makePng(20000, 100);
   const wideStart = await call("imagePut", { mime: "image/png", bytes: hugeDimPng.length });
   await call("imagePutChunk", { upload: wideStart.upload, index: 0, data: hugeDimPng.toString("base64url") });
   await assert.rejects(call("imagePutDone", { upload: wideStart.upload }), (err) => err.code === "BAD_PARAMS");

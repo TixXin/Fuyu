@@ -144,6 +144,7 @@ interface TranscriptStreamEvent {
 - **放行**：手机远控 `@fuyu/mobile-bridge` 的宿主部分（来源是市场、开发或内置，不在受限宿主里）；声明了 `computer:control` 又在电脑上拿到「能控制电脑」授权（`systemControl.grantStatus` 的 `computer`）的插件宿主部分。
 - **别的调用方**（没授权的插件、手动安装的受限插件、窗口部分、浮屿自己的窗口、没有调用方）：`sendPrompt` 回 `accepted: false`、`DESKTOP_CONTROL_NOT_GRANTED`，`interrupt` 回 `stopped: false` 和同一个码，都不调 Rust 的 `sendL1` / `sendDesktop` / `interrupt`，也不碰第三方适配器；`capabilities` 照常探测，但回 L3、`canSendPrompt: false`、不报 `canInterrupt` 和 `channel`。`listAdapters` 只读，不把关。
 - **接缝上的适配器**（`agents.controls/v1`）：只有登记它的插件（接缝条目的 `plugin`）同样放行时才参与匹配，所以没授权的插件登记 `provider: "*"` 也拿不到发给别的会话的提示词。旧入口 `agents.controls` 登记的算在宿主 `agents` 名下，不参与匹配。
+- **剪贴板写操作沿用同一把关思路**（`clipboard/v1` 的 `copyImage` / `setFavorite` / `remove`，E113.19.35，规则在 `src/desktop/ui/features/clipboard/host/writeGate.mjs`）：仅放行内置插件、市场/开发/内置来源的 `@fuyu/mobile-bridge` 宿主，或声明 `computer:control` 且已获授权的第三方插件宿主；受限宿主、窗口调用和未授权调用方一律拒（未声明回 `permission-undeclared`，其余回 `forbidden`，不调 Rust）。
 - 岛自己的界面不经过这个服务，不受影响。
 
 ## 回复 Claude 桌面版的会话（L2，E113.19.15）

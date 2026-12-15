@@ -38,6 +38,9 @@ function fakeClipboard() {
       },
       copyText: async () => ({ ok: true }),
       pasteText: async () => ({ ok: true }),
+      copyImage: async () => ({ ok: true, id: "img-1", width: 1, height: 1 }),
+      setFavorite: async ({ id, favorite }) => ({ ok: true, id, favorite }),
+      remove: async ({ id }) => ({ ok: true, id }),
     },
   };
 }

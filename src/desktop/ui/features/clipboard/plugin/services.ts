@@ -3,7 +3,18 @@ import { windowServices } from "../../plugin-kernel/services";
 import { isNativeError } from "../../../i18n/nativeError";
 import { copyMessageText } from "../../../lib/api";
 import { addClipboardHistoryText, getClipboardImage, getClipboardTexts, listenClipboardHistoryChanged, pasteClipboardText } from "../api";
-import { copyParamsOf, fromRust, imageParamsOf, imagesOf, includeRichOf, limitOf, pasteParamsOf, serviceImage, serviceTexts } from "../host/index.mjs";
+import {
+  copyParamsOf,
+  fromRust,
+  imageParamsOf,
+  imagesOf,
+  includeRichOf,
+  limitOf,
+  pasteParamsOf,
+  serviceImage,
+  serviceTexts,
+  windowWriteForbidden,
+} from "../host/index.mjs";
 import { OWNER } from "./owner.ts";
 
 function failed(error: unknown): never {
@@ -30,6 +41,15 @@ const provider = windowServices.provide(clipboardV1, {
     const { text, enter } = pasteParamsOf(params);
     await pasteClipboardText(text, enter).catch(failed);
     return { ok: true as const };
+  },
+  copyImage: async () => {
+    throw windowWriteForbidden("copyImage");
+  },
+  setFavorite: async () => {
+    throw windowWriteForbidden("setFavorite");
+  },
+  remove: async () => {
+    throw windowWriteForbidden("remove");
   },
 }, { owner: OWNER });
 

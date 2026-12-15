@@ -7,6 +7,8 @@ export interface InspectedImage {
 }
 
 export const MAX_IMAGE_SIDE = 4096;
+export const MAX_UPLOAD_IMAGE_SIDE = 16_384;
+export const MAX_UPLOAD_IMAGE_PIXELS = 64_000_000;
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -60,10 +62,16 @@ function inspectJpeg(bytes: Uint8Array): InspectedImage | null {
   return null;
 }
 
-export function inspectImageBytes(bytes: Uint8Array, expectedMime: AllowedImageMime, maxSide = MAX_IMAGE_SIDE): InspectedImage | null {
+export function inspectImageBytes(
+  bytes: Uint8Array,
+  expectedMime: AllowedImageMime,
+  maxSide = MAX_IMAGE_SIDE,
+  maxPixels = MAX_UPLOAD_IMAGE_PIXELS,
+): InspectedImage | null {
   const inspected = expectedMime === "image/png" ? inspectPng(bytes) : inspectJpeg(bytes);
   if (!inspected) return null;
   if (inspected.width > maxSide || inspected.height > maxSide) return null;
+  if (inspected.width * inspected.height > maxPixels) return null;
   return inspected;
 }
 

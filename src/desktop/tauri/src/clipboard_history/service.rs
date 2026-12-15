@@ -172,9 +172,14 @@ impl ClipboardHistoryService {
     }
 
     pub(super) fn insert_capture(&self, capture: ClipboardCapture, source: Option<ClipboardSource>, masked: bool) -> Result<(), String> {
+        self.insert_capture_id(capture, source, masked).map(|_| ())
+    }
+
+    pub(super) fn insert_capture_id(&self, capture: ClipboardCapture, source: Option<ClipboardSource>, masked: bool) -> Result<Option<String>, String> {
         let inserted = self.core.insert_capture(capture, source, masked)?;
+        let id = inserted.as_ref().map(|entry| entry.id.clone());
         self.follow_up(inserted);
-        Ok(())
+        Ok(id)
     }
 
     fn follow_up(&self, inserted: Option<Inserted>) {

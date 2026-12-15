@@ -1,14 +1,18 @@
 use fuyu_kernel::clipboard_history::history::HistoryCore;
+use fuyu_kernel::clipboard_history::plugin_write::{
+    decode_copy_image, entry_id_of, ClipboardCopiedImage, ClipboardFavoriteResult, ClipboardRemoved,
+};
 use plugin_base::{host_service, ServeError};
 use serde::Serialize;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     OnceLock,
 };
+use std::time::Duration;
 use tauri::AppHandle;
 
 use super::plugin_view::{image_of, max_bytes_of, size_of, text_items_with_rich, ClipboardImage, ClipboardText, DEFAULT_LIMIT, MAX_LIMIT};
-use super::{actions, history, popup, switched_on, ClipboardHistoryItem};
+use super::{actions, clipboard_io, history, popup, service, suspend_clipboard_capture, switched_on, ClipboardHistoryItem};
 
 type Paste = Box<dyn Fn(&str, bool) -> Result<(), String> + Send + Sync>;
 
@@ -75,6 +79,21 @@ fn paste_text_of(on: bool, text: String) -> Result<String, ServeError> {
     Ok(text)
 }
 
+fn set_favorite_of(on: bool, id: &str) -> Result<&str, ServeError> {
+    active(on)?;
+    entry_id_of("clipboard.setFavorite", id)
+}
+
+fn remove_of(on: bool, id: &str) -> Result<&str, ServeError> {
+    active(on)?;
+    entry_id_of("clipboard.remove", id)
+}
+
+fn copy_image_active(on: bool, data: &str, mime: &str) -> Result<fuyu_kernel::clipboard_history::plugin_write::DecodedCopyImage, ServeError> {
+    active(on)?;
+    decode_copy_image(data, mime)
+}
+
 pub(super) fn limit_of(limit: Option<u32>) -> Result<usize, ServeError> {
     match limit.map(usize::try_from) {
         None => Ok(DEFAULT_LIMIT),
@@ -132,6 +151,60 @@ fn paste_text_for_host(text: String, enter: Option<bool>) -> Result<ClipboardDon
     Ok(DONE)
 }
 
+#[host_service("clipboard.copyImage", timeout_ms = 30_000)]
+async fn copy_image_for_host(
+    data: String,
+    mime: String,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<ClipboardCopiedImage, ServeError> {
+    let _ = (width, height);
+    let on = switched_on();
+    let decoded = tauri::async_runtime::spawn_blocking(move || copy_image_active(on, &data, &mime))
+        .await
+        .map_err(|error| ServeError::new("failed", format!("Failed to join clipboard image decode task: {error}")))??;
+    let out_w = decoded.width;
+    let out_h = decoded.height;
+    let hash = decoded.hash;
+    let rgba = decoded.rgba;
+    let id = tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, ServeError> {
+        suspend_clipboard_capture(Duration::from_millis(800));
+        clipboard_io::write_clipboard_image(out_w as usize, out_h as usize, &rgba)
+            .map_err(|error| ServeError::new("failed", error))?;
+        let svc = service().map_err(|error| ServeError::new("failed", error))?;
+        let capture = clipboard_io::ClipboardCapture::Image {
+            hash: hash.clone(),
+            width: out_w as usize,
+            height: out_h as usize,
+            rgba: rgba.into_raw(),
+        };
+        match svc.insert_capture_id(capture, None, false) {
+            Ok(Some(id)) => Ok(Some(id)),
+            Ok(None) => Ok(svc.core.find_id_by_hash(&hash)),
+            Err(_) => Ok(None),
+        }
+    })
+    .await
+    .map_err(|error| ServeError::new("failed", format!("Failed to join clipboard image copy task: {error}")))??;
+    Ok(ClipboardCopiedImage { ok: true, id, width: out_w, height: out_h })
+}
+
+#[host_service("clipboard.setFavorite")]
+fn set_favorite_for_host(id: String, favorite: bool) -> Result<ClipboardFavoriteResult, ServeError> {
+    set_favorite_of(switched_on(), &id)?;
+    let core = history().map_err(|error| ServeError::new("failed", error))?;
+    core.set_favorite_for_plugin(&id, favorite)?;
+    Ok(ClipboardFavoriteResult { ok: true, id, favorite })
+}
+
+#[host_service("clipboard.remove")]
+fn remove_for_host(id: String) -> Result<ClipboardRemoved, ServeError> {
+    remove_of(switched_on(), &id)?;
+    let core = history().map_err(|error| ServeError::new("failed", error))?;
+    core.remove_for_plugin(&id)?;
+    Ok(ClipboardRemoved { ok: true, id })
+}
+
 #[tauri::command]
 pub fn get_clipboard_texts(limit: Option<u32>, images: Option<bool>, include_rich: Option<bool>) -> Result<ClipboardTexts, String> {
     texts(limit, images.unwrap_or(false), include_rich.unwrap_or(false)).map_err(|error| error.to_string())
@@ -144,7 +217,7 @@ pub async fn get_clipboard_image(id: String, size: Option<String>, max_bytes: Op
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_text_of, limit_of, paste_text_of, DEFAULT_LIMIT, MAX_LIMIT};
+    use super::{copy_image_active, copy_text_of, limit_of, paste_text_of, remove_of, set_favorite_of, DEFAULT_LIMIT, MAX_LIMIT};
     use plugin_base::ServeError;
 
     fn code<T>(result: Result<T, ServeError>) -> Option<String> {
@@ -165,6 +238,9 @@ mod tests {
         assert_eq!(code(copy_text_of(false, "hello".into())).as_deref(), Some("inactive"));
         assert_eq!(code(paste_text_of(false, "hello".into())).as_deref(), Some("inactive"));
         assert_eq!(code(copy_text_of(false, String::new())).as_deref(), Some("inactive"));
+        assert_eq!(code(copy_image_active(false, "AA==", "image/png")).as_deref(), Some("inactive"));
+        assert_eq!(code(set_favorite_of(false, "c-1")).as_deref(), Some("inactive"));
+        assert_eq!(code(remove_of(false, "c-1")).as_deref(), Some("inactive"));
     }
 
     #[test]
@@ -184,10 +260,27 @@ mod tests {
     }
 
     #[test]
+    fn write_ids_are_checked_before_touching_history() {
+        assert_eq!(set_favorite_of(true, "c-1").ok(), Some("c-1"));
+        assert_eq!(remove_of(true, "c-1").ok(), Some("c-1"));
+        assert_eq!(code(set_favorite_of(true, " ")).as_deref(), Some("bad-params"));
+        assert_eq!(code(remove_of(true, "")).as_deref(), Some("bad-params"));
+    }
+
+    #[test]
     fn the_host_methods_are_registered_with_the_plugin_host() {
         let serve = plugin_base::Serve::registered().unwrap_or_default();
         let names = serve.names();
-        for method in ["clipboard.history", "clipboard.image", "clipboard.copyText", "clipboard.pasteText", "clipboard.watch"] {
+        for method in [
+            "clipboard.history",
+            "clipboard.image",
+            "clipboard.copyText",
+            "clipboard.pasteText",
+            "clipboard.copyImage",
+            "clipboard.setFavorite",
+            "clipboard.remove",
+            "clipboard.watch",
+        ] {
             assert!(names.contains(&method), "{method} is not registered");
         }
     }

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.24.1
+
+- 剪贴板发图配合电脑端大图等比缩小：`imagePut` / `imagePutDone` 允许单边超过 4096 像素（上限 16384 像素且总像素不超过 6400 万，防止解压炸弹）的 PNG/JPEG 交给新版浮屿电脑端 `clipboard/v1.copyImage` 自动等比缩小到长边 ≤ 4096 像素并回传实际写入尺寸；老版电脑端或老版手机 App 照常使用。
+
+- Proportional downscaling handoff for large clipboard photos: `imagePut` / `imagePutDone` now accepts PNG/JPEG images over 4096 px per side (capped at 16384 px and 64 megapixels against decompression bombs) so desktop `clipboard/v1.copyImage` scales the longest side down to ≤ 4096 px and returns the stored dimensions; older desktops and older phone apps keep working as before.
+
 ## 0.24.0
 
 - 剪贴板支持单条收藏、取消收藏与删除：`builtin:clipboard` 面板新增可写档方法 `setFavorite({ id, favorite })` 与 `remove({ id })`，并转发桌面 `clipboard/v1` 的 `changed` 事件以便电脑端收藏或删除后手机端同步刷新。只读档位下协议层拒绝写操作并记审计；敏感或不存在的条目返回 `NOT_FOUND`；电脑端 `clipboard/v1` 尚未提供对应方法时返回 `UNSUPPORTED`，老版手机 App 照常使用。

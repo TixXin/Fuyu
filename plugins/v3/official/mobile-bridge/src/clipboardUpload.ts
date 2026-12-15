@@ -1,5 +1,5 @@
 import { fromBase64Url, randomBytes, toBase64Url } from "../../../../../packages/mobile-client/src/index.mjs";
-import { inspectImageBytes, MAX_IMAGE_SIDE, toBase64, type AllowedImageMime } from "./imageInspect.ts";
+import { inspectImageBytes, MAX_UPLOAD_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_SIDE, toBase64, type AllowedImageMime } from "./imageInspect.ts";
 import { integer, text } from "./model.ts";
 import { CHUNK_BYTES, IDLE_MS, MAX_PER_DEVICE, paceFor } from "./shelfTransfer.ts";
 import { surfaceError, type SurfaceCaller } from "./surfaces.ts";
@@ -10,7 +10,12 @@ const ALLOWED_MIMES: readonly AllowedImageMime[] = ["image/png", "image/jpeg"];
 const UNSUPPORTED_CODES = new Set(["no-method", "unsupported", "not-ready", "unknown-method"]);
 const UNAVAILABLE_CODES = new Set(["inactive", "peer-gone"]);
 
-export type CopyImageFn = (params: { data: string; mime: AllowedImageMime; width: number; height: number }) => Promise<{ ok?: boolean; id?: string }>;
+export type CopyImageFn = (params: {
+  data: string;
+  mime: AllowedImageMime;
+  width: number;
+  height: number;
+}) => Promise<{ ok?: boolean; id?: string; width?: number; height?: number }>;
 
 interface ImageUpload {
   id: string;
@@ -75,10 +80,11 @@ export class ClipboardImageUploads {
   start(params: Params, caller: SurfaceCaller) {
     const mime = mimeOf(params);
     const bytes = integer(params, "bytes", 1, Number.MAX_SAFE_INTEGER) as number;
-    const width = integer(params, "width", 1, MAX_IMAGE_SIDE, true);
-    const height = integer(params, "height", 1, MAX_IMAGE_SIDE, true);
-    void width;
-    void height;
+    const width = integer(params, "width", 1, MAX_UPLOAD_IMAGE_SIDE, true);
+    const height = integer(params, "height", 1, MAX_UPLOAD_IMAGE_SIDE, true);
+    if (width !== undefined && height !== undefined && width * height > MAX_UPLOAD_IMAGE_PIXELS) {
+      throw surfaceError("BAD_PARAMS", "image dimensions exceed the upload decode limit");
+    }
     const limit = this.limit(caller.link);
     if (bytes > limit) throw tooLarge(limit);
     if (this.count(caller.deviceId) >= MAX_PER_DEVICE) throw busy();
@@ -109,12 +115,14 @@ export class ClipboardImageUploads {
     const item = this.find(params, caller);
     if (item.received !== item.bytes) throw surfaceError("BAD_PARAMS", `only ${item.received} of ${item.bytes} bytes arrived`);
     this.open.delete(item.id);
-    const inspected = inspectImageBytes(item.buffer, item.mime, MAX_IMAGE_SIDE);
-    if (!inspected) throw surfaceError("BAD_PARAMS", "uploaded data must be a valid PNG or JPEG up to 4096 pixels per side");
+    const inspected = inspectImageBytes(item.buffer, item.mime, MAX_UPLOAD_IMAGE_SIDE, MAX_UPLOAD_IMAGE_PIXELS);
+    if (!inspected) throw surfaceError("BAD_PARAMS", "uploaded data must be a valid PNG or JPEG within the decode limit");
     if (!this.copyImage) throw surfaceError("UNSUPPORTED", "this Fuyu version does not support sending images to the clipboard yet");
     try {
       const result = await this.copyImage({ data: toBase64(item.buffer), mime: inspected.mime, width: inspected.width, height: inspected.height });
-      return { ok: true, ...(typeof result?.id === "string" && result.id ? { id: result.id } : {}), width: inspected.width, height: inspected.height, bytes: item.bytes };
+      const width = typeof result?.width === "number" && Number.isInteger(result.width) && result.width > 0 ? result.width : inspected.width;
+      const height = typeof result?.height === "number" && Number.isInteger(result.height) && result.height > 0 ? result.height : inspected.height;
+      return { ok: true, ...(typeof result?.id === "string" && result.id ? { id: result.id } : {}), width, height, bytes: item.bytes };
     } catch (error) {
       throw translateCopyError(error);
     }

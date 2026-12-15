@@ -84,6 +84,9 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
         pasted.push(params);
         return { ok: true };
       },
+      copyImage: async () => ({ ok: true, id: "img-1", width: 1, height: 1 }),
+      setFavorite: async ({ id, favorite }) => ({ ok: true, id, favorite }),
+      remove: async ({ id }) => ({ ok: true, id }),
     });
     host.ctx.services.provide(messagesV1, {
       sources: async () => ({ sources: [] }),
@@ -230,6 +233,9 @@ test("the phone clipboard skips sensitive entries, checks each level and caps im
         return { ok: true };
       },
       pasteText: async () => ({ ok: true }),
+      copyImage: async () => ({ ok: true, id: "img-1", width: 1, height: 1 }),
+      setFavorite: async ({ id, favorite }) => ({ ok: true, id, favorite }),
+      remove: async ({ id }) => ({ ok: true, id }),
     });
     await host.settle();
     assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "running"));
