@@ -427,7 +427,8 @@
               "clipboard:rich",
               "capture:screen",
               "ocr:read",
-              "drag:files"
+              "drag:files",
+              "biometrics:authenticate"
             ]
           },
           "uniqueItems": true

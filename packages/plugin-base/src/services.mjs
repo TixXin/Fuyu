@@ -78,7 +78,7 @@ export const accountsV1 = defineService("accounts/v1", {
 export const BIOMETRICS_TIMEOUT_SECONDS = 60;
 
 export const biometricsV1 = defineService("biometrics/v1", {
-  methods: { available: true, authenticate: { timeoutMs: (BIOMETRICS_TIMEOUT_SECONDS + 5) * 1000 } },
+  methods: { permissions: true, available: true, authenticate: { timeoutMs: (BIOMETRICS_TIMEOUT_SECONDS + 5) * 1000 } },
 });
 
 export const pluginWindowsV1 = defineService("plugin-windows/v1", {

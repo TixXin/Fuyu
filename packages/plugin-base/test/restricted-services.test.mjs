@@ -31,6 +31,7 @@ test("secrets/v1 and accounts/v1 reject restricted peer callers with code restri
     ["accounts/v1", "signOut", {}],
     ["accounts/v1", "request", { url: "https://example.com" }],
     ["accounts/v1", "signIn", { provider: { authorizeUrl: "https://example.com/auth", exchangeUrl: "https://example.com/tok", clientId: "x" } }],
+    ["biometrics/v1", "permissions", {}],
     ["biometrics/v1", "available", {}],
     ["biometrics/v1", "authenticate", { reason: "Unlock vault" }],
   ]) {

@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles" | "biometrics";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -506,6 +506,7 @@ export const zhCN: SettingsPluginMarketText = {
       screenCapture: "看窗口位置、截取屏幕画面",
       ocr: "识别图片里的文字和二维码",
       dragFiles: "把文件拖到其他应用",
+      biometrics: "调系统 Touch ID 验证本人",
       mcpServers: "调用你允许的 MCP 服务器",
     },
     moduleHint: (list) => `用到的 Node 模块：${list}`,
@@ -903,6 +904,7 @@ export const en: SettingsPluginMarketText = {
       screenCapture: "see where windows are and capture the screen",
       ocr: "recognize text and QR codes from images",
       dragFiles: "drag files to other apps",
+      biometrics: "confirm it is you with Touch ID",
       mcpServers: "call the MCP servers you allow",
     },
     moduleHint: (list) => `Node modules it uses: ${list}`,

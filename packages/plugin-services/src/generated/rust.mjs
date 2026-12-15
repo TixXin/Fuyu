@@ -78,6 +78,7 @@ export const RUST_METHODS = Object.freeze([
   "pluginKernel.activityRemove",
   "pluginKernel.biometricsAuthenticate",
   "pluginKernel.biometricsAvailable",
+  "pluginKernel.biometricsPermissions",
   "pluginKernel.secretClear",
   "pluginKernel.secretGet",
   "pluginKernel.secretList",

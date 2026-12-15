@@ -32,6 +32,7 @@ export const CLIPBOARD_PERMISSIONS = ["clipboard:rich"];
 export const CAPTURE_PERMISSIONS = ["capture:screen"];
 export const OCR_PERMISSIONS = ["ocr:read"];
 export const DRAG_PERMISSIONS = ["drag:files"];
+export const BIOMETRICS_PERMISSIONS = ["biometrics:authenticate"];
 export const PERMISSIONS = [
   "approvals:read",
   "approvals:decide",
@@ -50,6 +51,7 @@ export const PERMISSIONS = [
   ...CAPTURE_PERMISSIONS,
   ...OCR_PERMISSIONS,
   ...DRAG_PERMISSIONS,
+  ...BIOMETRICS_PERMISSIONS,
 ];
 export const MAX_SCREENSHOTS = 6;
 export const MOBILE_LEVELS = ["read", "write", "control"];

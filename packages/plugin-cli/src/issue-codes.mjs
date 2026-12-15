@@ -108,6 +108,8 @@ export const ISSUE_CODES = Object.freeze({
   "ocr-permission": 'Add "ocr:read" to fuyu.permissions to run local OCR or QR decoding via ocr/v1.',
   "drag-inject": 'Add "drag/v1" to fuyu.inject.required or fuyu.inject.optional.',
   "drag-permission": 'Add "drag:files" to fuyu.permissions to start native OS file drags via drag/v1; the user still has to switch it on in settings.',
+  "biometrics-inject": 'Add "biometrics/v1" to fuyu.inject.required or fuyu.inject.optional.',
+  "biometrics-permission": 'Add "biometrics:authenticate" to fuyu.permissions to prompt for native biometric verification via biometrics/v1; the user still has to switch it on in settings.',
   "binary-name": 'Name the binary in lowercase letters, digits and "-", starting with a letter, and not after a runtime such as python.',
   "binary-source": "Publish the program in a release of the plugin's own repository and set source to https://github.com/<owner>/<repo>/releases/download/<tag>/.",
   "binary-target": "Key each target as win32-x64, win32-arm64, darwin-arm64, darwin-x64, linux-x64 or linux-arm64, and list at least one.",

@@ -11,7 +11,7 @@ import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
-import { checkSystemServices } from "./systemServices.mjs";
+import { SYSTEM_SERVICE_NAMES, checkSystemServices } from "./systemServices.mjs";
 import { checkCommandViews } from "./commandViews.mjs";
 import { checkProcess } from "./processCheck.mjs";
 import { checkKeyBindings } from "./lint/keys.mjs";
@@ -188,7 +188,7 @@ function checkPrivilegedServices(dir, pkg, appKey) {
   const warnings = [];
   const replaces = Array.isArray(app.replaces) ? app.replaces : [];
   replaces.forEach((name, index) => {
-    if (NON_REPLACEABLE.has(name)) {
+    if (NON_REPLACEABLE.has(name) && !SYSTEM_SERVICE_NAMES.includes(name)) {
       errors.push({
         path: `${appKey}.replaces[${index}]`,
         code: "non-replaceable",

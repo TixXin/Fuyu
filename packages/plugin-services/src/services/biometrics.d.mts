@@ -5,7 +5,8 @@ export {
   type BiometricsFailureCode,
   type BiometricsKind,
   type BiometricsMethods,
+  type BiometricsPermissions,
   type BiometricsResult,
 } from "@fuyu/plugin-base/services";
-/** @since 0.3.17-beta.3 */
+/** @since 0.3.18-beta.1 */
 export declare const biometricsV1: typeof declared;
