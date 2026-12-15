@@ -3,7 +3,10 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex, PoisonError,
+    },
 };
 
 use serde_json::{json, Value};
@@ -16,7 +19,7 @@ use fuyu_kernel::{
         categories::{todos as todos_cat, Category},
         clock::Hlc,
         commands::{register as register_sync_commands, COMMAND_NAMES},
-        config::{SyncCategory, SyncConfig},
+        config::{self as sync_config, SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig},
         crypto::DataKey,
         engine::{SyncService, SyncServiceConfig, STATUS_EVENT},
         layout::Doc,
@@ -60,6 +63,8 @@ struct MemorySyncPlatform {
     todos: Arc<Mutex<Value>>,
     webdav_password: Mutex<Option<String>>,
     data_key: Mutex<Option<DataKey>>,
+    password_reads: AtomicUsize,
+    key_reads: AtomicUsize,
     copied_recovery: Mutex<Option<String>>,
     saved_recovery_dir: PathBuf,
 }
@@ -70,9 +75,19 @@ impl MemorySyncPlatform {
             todos: Arc::new(Mutex::new(initial_todos)),
             webdav_password: Mutex::new(None),
             data_key: Mutex::new(None),
+            password_reads: AtomicUsize::new(0),
+            key_reads: AtomicUsize::new(0),
             copied_recovery: Mutex::new(None),
             saved_recovery_dir,
         }
+    }
+
+    fn password_reads(&self) -> usize {
+        self.password_reads.load(Ordering::SeqCst)
+    }
+
+    fn key_reads(&self) -> usize {
+        self.key_reads.load(Ordering::SeqCst)
     }
 
     fn clear_data_key(&self) {
@@ -102,6 +117,7 @@ impl SyncPlatform for MemorySyncPlatform {
     }
 
     fn read_webdav_password(&self) -> Result<Option<String>, UserError> {
+        self.password_reads.fetch_add(1, Ordering::SeqCst);
         Ok(self
             .webdav_password
             .lock()
@@ -126,6 +142,7 @@ impl SyncPlatform for MemorySyncPlatform {
     }
 
     fn read_data_key(&self) -> Result<Option<DataKey>, UserError> {
+        self.key_reads.fetch_add(1, Ordering::SeqCst);
         Ok(self
             .data_key
             .lock()
@@ -477,4 +494,65 @@ fn sync_worker_stays_stopped_when_unconfigured_starts_on_configure_exits_on_stop
         .call("stop_sync", json!({ "forgetWebdav": false }))
         .expect("stop sync again");
     assert!(wait_until(&|| !service.worker_running()), "sync worker should exit again");
+}
+
+#[test]
+fn stopped_webdav_config_refreshes_credential_flags_lazily_on_status_read() {
+    let root = temp_dir("stopped-webdav-credentials");
+    let home = root.join("home");
+    let data_home = root.join("data");
+    fs::create_dir_all(&home).expect("home dir");
+    fs::create_dir_all(&data_home).expect("data dir");
+
+    let saved = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Off),
+        folder: None,
+        webdav: Some(WebdavConfig {
+            url: "https://dav.example.com/fuyu/".into(),
+            username: "alice".into(),
+        }),
+        categories: vec![SyncCategory::Todos],
+        optional_groups: Vec::new(),
+        plugin_secrets: false,
+    }
+    .normalized();
+    sync_config::save(&home, &saved).expect("save stopped webdav config");
+
+    let events = Arc::new(RecordedEvents::default());
+    let platform = Arc::new(MemorySyncPlatform::new(home.clone(), empty_todos()));
+    platform.save_webdav_password("app-secret").expect("save webdav password");
+    platform.save_data_key(&DataKey::generate().expect("key")).expect("save data key");
+
+    let service = SyncService::new(
+        SyncServiceConfig {
+            home,
+            data_home,
+            app_version: "0.3.18-test".into(),
+            device_id: Some("devcred".into()),
+        },
+        events,
+        Arc::clone(&platform) as _,
+    );
+    let mut table = CommandTable::new();
+    register_sync_commands(&mut table, Arc::clone(&service)).expect("register sync commands");
+
+    fuyu_kernel::sync::engine::start_worker(Arc::clone(&service));
+    assert!(!service.worker_running());
+    assert_eq!(platform.password_reads(), 0);
+    assert_eq!(platform.key_reads(), 0);
+
+    let first = table.call("get_sync_status", json!({})).expect("first status");
+    assert_eq!(first["phase"], "off");
+    assert_eq!(first["webdav"]["url"], "https://dav.example.com/fuyu/");
+    assert_eq!(first["webdav"]["hasPassword"], true);
+    assert_eq!(first["encryption"]["hasLocalKey"], true);
+    assert_eq!(platform.password_reads(), 1);
+    assert_eq!(platform.key_reads(), 1);
+
+    let second = table.call("get_sync_status", json!({})).expect("second status");
+    assert_eq!(second["webdav"]["hasPassword"], true);
+    assert_eq!(second["encryption"]["hasLocalKey"], true);
+    assert_eq!(platform.password_reads(), 1);
+    assert_eq!(platform.key_reads(), 1);
 }

@@ -1,6 +1,9 @@
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+    },
 };
 
 use fuyu_base::user_error::UserError;
@@ -47,6 +50,8 @@ pub struct SyncService {
     pub(super) worker: Mutex<WorkerState>,
     pub(super) worker_bell: Condvar,
     status: Mutex<SyncStatus>,
+    credentials_checked: AtomicBool,
+    credentials_refresh: Mutex<()>,
     options: Mutex<Options>,
     run: Mutex<()>,
 }
@@ -135,6 +140,8 @@ impl SyncService {
             worker: Mutex::new(WorkerState { desired: active, ..WorkerState::default() }),
             worker_bell: Condvar::new(),
             status: Mutex::new(status),
+            credentials_checked: AtomicBool::new(false),
+            credentials_refresh: Mutex::new(()),
             options: Mutex::new(Options::default()),
             run: Mutex::new(()),
         })
@@ -159,6 +166,17 @@ impl SyncService {
         device::id()
     }
 
+    pub fn ensure_credential_flags(&self) {
+        if self.credentials_checked.load(Ordering::Acquire) {
+            return;
+        }
+        let _refreshing = guard(&self.credentials_refresh);
+        if self.credentials_checked.load(Ordering::Acquire) {
+            return;
+        }
+        self.refresh_credential_flags();
+    }
+
     pub fn refresh_credential_flags(&self) {
         let has_pw = self.platform.has_webdav_password();
         let has_enc = self.platform.has_data_key();
@@ -168,6 +186,7 @@ impl SyncService {
             }
             status.encryption.has_local_key = has_enc;
         });
+        self.credentials_checked.store(true, Ordering::Release);
     }
 
     pub fn set_encryption_summary(
@@ -230,6 +249,7 @@ impl SyncService {
         let has_pw = self.platform.has_webdav_password();
         let unlocked_key = self.platform.read_data_key().ok().flatten();
         let has_enc = unlocked_key.is_some();
+        self.credentials_checked.store(true, Ordering::Release);
         let active = config.active_backend();
         if active == SyncBackendKind::Off {
             self.update(|status| status.configure(&config, has_pw, has_enc));
@@ -409,6 +429,7 @@ impl SyncService {
     }
 
     pub fn status(&self) -> SyncStatus {
+        self.ensure_credential_flags();
         guard(&self.status).clone()
     }
 
@@ -430,6 +451,7 @@ impl SyncService {
         let has_pw = self.platform.has_webdav_password();
         let has_enc = self.platform.has_data_key();
         let updated = self.update(|status| status.configure(&next, has_pw, has_enc));
+        self.credentials_checked.store(true, Ordering::Release);
         self.sync_worker_state(next.active_backend() != SyncBackendKind::Off);
         Ok(updated)
     }
