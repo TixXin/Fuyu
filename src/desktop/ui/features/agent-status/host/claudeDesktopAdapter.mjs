@@ -39,7 +39,7 @@ export function createClaudeDesktopAdapter(callRust) {
 
 export async function matchBuiltinAdapter(adapters, session) {
   for (const adapter of adapters) {
-    if (adapter.provider !== session.provider) continue;
+    if (adapter.provider !== "*" && adapter.provider !== session.provider) continue;
     const outcome = await adapter.match(session);
     if (outcome && outcome.matched === true) {
       return {

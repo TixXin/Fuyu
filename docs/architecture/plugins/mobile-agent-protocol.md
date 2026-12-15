@@ -4,6 +4,23 @@
 
 **兼容规则**：新字段一律可选，拿不到就不出现（不写 `null`）。老手机不认识的字段直接忽略；新手机遇到老电脑时，字段都不在，界面照旧显示。
 
+## 电脑信息：`desktop.about`
+
+返回 `{ name, protocol, desktopVersion?, bridgeVersion?, controlAllowed, keepAwake, methods, features? }`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `name` | string | 电脑显示名 |
+| `protocol` | number | 协议版本号（目前为 `1`） |
+| `desktopVersion?` | string | 可选，浮屿电脑端版本号（从插件宿主启动参数 `--app-version` 读取，读不到时省略） |
+| `bridgeVersion?` | string | 可选，手机远控插件（`@fuyu/mobile-bridge`）版本号（来自 `package.json`，读不到时省略） |
+| `controlAllowed` | boolean | 是否开启「允许远程控制桌面」 |
+| `keepAwake` | boolean | 是否开启「手机连着时不让电脑休眠」 |
+| `methods` | string[] | 当前手机桥支持的方法名列表（排序） |
+| `features?` | string[] | 可选能力标记（如 `transcript.before`、`transcript.stream`） |
+
+老版手机 App 忽略 `desktopVersion` 与 `bridgeVersion`；新版手机诊断页遇到老版电脑（缺少这两个字段）时退回 `unknown`。
+
 ## 会话列表：`agents.sessions`
 
 返回 `{ sessions, others }`，和桌面的 `agents/v1` `sessions()` 一样（见 [v3-services.md](v3-services.md)「agents/v1」），手机桥另外按会话数了待审批。每项：
@@ -106,7 +123,7 @@ interface TranscriptStreamEvent {
 
 参数 `{ provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
 
-**权限模式**：`permissionMode` 只能是 `default`、`acceptEdits`、`plan`，没有「跳过权限」（`bypassPermissions`），手机桥和电脑都会拒绝别的值。目前只有 `claude-cli` 通道用它（作为 `claude --resume … --permission-mode <模式>`），所以 `control.capabilities` 只在这个通道返回 `permissionModes`；别的通道收到了也不用。手机只在拿到 `permissionModes` 时显示权限模式，换模式要再确认一次，从下一条消息起生效。
+**权限模式**：`permissionMode` 只能是 `default`、`acceptEdits`、`plan`，没有「跳过权限」（`bypassPermissions`），手机桥和电脑都会拒绝别的值。目前 `claude-cli`（`--permission-mode <模式>`）和 `agy-cli`（`acceptEdits` → `--mode accept-edits`、`plan` → `--mode plan`、`default` 不传）通道支持它，所以 `control.capabilities` 只在这两条通道返回 `permissionModes`；别的通道收到了也不用。手机只在拿到 `permissionModes` 时显示权限模式，换模式要再确认一次，从下一条消息起生效。
 
 **Agent 在跑时发的消息**：手机把 `agents.sessions` 里 `light` 是 `working` 的会话记下来，这时发的消息留在队列里（界面写「等这一轮结束再发」），等这个会话不再是 `working` 再发；别的会话不受影响。
 
@@ -147,11 +164,42 @@ Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由�
 - **手机上的错误文案**：手机把上面的错误码翻成中英文（`src/mobile/src/ui/session/desktopReply.ts`），排队里那条显示「没发出去 · <原因>」；不认识的码照旧显示电脑给的 `message`。
 - **还没做**：Windows（UI Automation 找输入框）没做，那边 `sendDesktop` 回 `UNSUPPORTED`、`probe` 不给 `desktopApp`；Antigravity、WorkBuddy、Cursor 等其他桌面 App 往后排。
 
+## 回复普通终端里的会话（L2，E113.19.28）
+
+Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**正在跑**，且跑在系统「终端」（Terminal）、iTerm2 或 Ghostty 里、没有 L1 静默通道（不在 tmux / WezTerm / VS Code 里）时，由内置 agent-status 的 L2 适配器 `fuyu.terminal` 接手，只在 macOS 上有。
+
+- **支持的终端**：系统「终端」（`Terminal.app`）、iTerm2、Ghostty（三者均可通过 AppleScript 按 tty 切换标签并读取最前窗口当前选中标签/终端的 tty：Terminal 读 `tty of selected tab of front window`，iTerm2 读 `tty of current session of current window`，Ghostty 读 `tty of focused terminal of selected tab of front window`）。其他终端不支持。
+- **能力**：会话在本机（非远程）、进程链非空（正在跑）、没有 L1 通道、宿主程序为上述三种终端之一且拿得到合法 `/dev/tty…` 时，`agents.control.probe` 在没有命中 Claude 桌面版的前提下给 `desktopApp: "terminal"`；`fuyu.terminal`（`provider: "*"`）匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.terminal"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
+- **安全与控制字符**：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行。
+- **电脑上怎么送**（`agents.control.sendTerminal`，Rust 在 `src/desktop/tauri/src/agent_status/terminal_send.rs`，与 `claude_desktop_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/terminal_session.rs`）：
+  1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
+  2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。
+  3. 暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后再次核对前台与选中 tty，不对则还原剪贴板（若未被他人改动）并回 `FOCUS_LOST`，**不按回车**；核对通过再按回车，随后还原未被改动的剪贴板。
+  4. 回车后 12 秒内按对应 `provider` 从会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "terminal"`，否则回 `DELIVERY_FAILED`。
+- **限制**：
+  - **看不到草稿**：普通终端不暴露输入行草稿，无法像 Claude 桌面版那样检查 `INPUT_NOT_EMPTY`；若用户在终端输入行里留着未发出的字，粘贴的内容会接在后面。
+  - **仅 macOS**：Windows 上 `sendTerminal` 回 `UNSUPPORTED`，`probe` 不给终端 `desktopApp`。
+
+## 回复 Antigravity 桌面版的会话（L2，E113.19.28）
+
+Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.antigravity`，`antigravity_focus::Product::Desktop`）的会话属于 GUI 会话（L1 不给；Antigravity CLI 关闭后走 L1 `agy-cli`，运行在受支持终端里时走 L2 `fuyu.terminal`），由内置 agent-status 的 L2 适配器 `fuyu.antigravity-desktop` 接手，只在 macOS 上有。Antigravity IDE（`Product::Ide`）界面属 VS Code 类编辑器，暂不接入。
+
+- **能力**：会话在本机（非远程）、`provider` 为 `antigravity` 且 `antigravity_focus::session_product` 判定为 `Desktop` 时，`agents.control.probe` 在未命中 Claude 桌面版的前提下给 `desktopApp: "antigravity"`；`fuyu.antigravity-desktop` 匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.antigravity-desktop"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
+- **电脑上怎么送**（`agents.control.sendAntigravity`，Rust 在 `src/desktop/tauri/src/agent_status/antigravity_desktop_send.rs`，与 `claude_desktop_send.rs` / `terminal_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/antigravity_desktop.rs`，Mac 无障碍读取在 `agent_status/control/antigravity_desktop_ax.rs`）：
+  1. 屏幕锁着回 `SCREEN_LOCKED`；非本机 Antigravity 桌面版会话回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；Antigravity 桌面版未运行回 `APP_NOT_RUNNING`。
+  2. 把 Antigravity 调到前台，并复用 `antigravity_focus::select_session` 经无障碍树按 `/c/<会话 id>` 切到目标对话（找不到对应窗口或侧栏链接时回 `WRONG_SESSION`）。
+  3. 4 秒内用辅助功能（`AXManualAccessibility`）核对：前台是 Antigravity（`com.google.antigravity`）、焦点是消息输入框（`AXTextArea` 且 `AXDescription` 为 `Message input`）、焦点向上找到的 `AXWebArea` 的 `AXURL` 经 `antigravity_focus::conversation_url_matches` 对得上这条会话 id。4 秒内对不上分别回 `NOT_FRONT`、`NOT_IN_INPUT`、`WRONG_SESSION`；焦点不在输入框时，窗口里只有一个输入框才替它聚焦一次。输入框里已有草稿回 `INPUT_NOT_EMPTY`，不打字。
+  4. 暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；1.5 秒内核对输入框已落入这段文字（否则还原未被他人改动的剪贴板并回 `PASTE_FAILED`），随后还原未被改动的剪贴板。
+  5. 回车前再核对一次前台、输入框、URL 与文字，不对回 `FOCUS_LOST`（文字留在输入框里，不按回车）。
+  6. 回车后 12 秒内从该会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "antigravity-desktop"`，否则回 `DELIVERY_FAILED`。
+- **限制**：
+  - **仅 macOS 桌面版**：Windows 上 `sendAntigravity` 回 `UNSUPPORTED`，`probe` 不给 `desktopApp: "antigravity"`；Antigravity IDE（`Product::Ide`）暂不支持。
+
 ## 停下这一轮：`control.interrupt`
 
 参数 `{ provider, sessionId }`，返回 `{ stopped, mode?, errorCode?, message? }`。只停当前这一轮，不关会话：
 
-- 手机经 `claude-cli` / `codex-cli` 通道起的那次运行（电脑记着它起的子进程）：结束这个进程（Windows 上连子进程一起），`mode` 是 `cli`。
+- 手机经 `claude-cli` / `codex-cli` / `agy-cli` 通道起的那次运行（电脑记着它起的子进程）：结束这个进程（Windows 上连子进程一起），`mode` 是 `cli`。
 - 在 tmux / WezTerm 里正在跑的会话：往那个窗格发一个 Esc，`mode` 是 `tmux` / `wezterm`。
 - 会话没在跑回 `NOT_RUNNING`，没有能停的通道回 `NO_INTERRUPT_CHANNEL`，发不出去回 `DELIVERY_FAILED`。
 
@@ -250,6 +298,32 @@ Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由�
 | **Cursor**（`cursor`） | **不支持，不给** | 无 `PermissionRequest`，`canDecide` 恒为 `false` | 钩子放行后仍需在 Cursor 窗口确认，不支持手机远程批准 | 不适用 | 官方文档 <https://cursor.com/docs/hooks>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs`（`can_approve_provider`）、`host.rs` |
 | **Antigravity**（`antigravity`） | **不支持，不给** | 原生仅 `PreToolUse`；由 `@fuyu/antigravity-approval` 经 `approvals/v1` `submit` 逐条提交单次请求 | `submit` 仅返回单次 `"allow"` \| `"deny"` \| `"ask"`，原生钩子无会话级规则回包 | 不适用（不替代理自己记状态放行） | 官方文档 <https://antigravity.google/docs/hooks/>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/submit.rs`、`plugins/v3/official/antigravity-approval/src/host.ts` |
 | **Kimi Code / Grok CLI / 其他仅状态代理**（`kimiCode`、`grok` 等） | **不支持，不给** | 未接入审批队列（`PermissionRequest` 为只读通知或无此事件，`PreToolUse` 不能代批） | 不进入 `approvals/v1` | 不适用 | 本仓 `docs/research/agent/agent-harnesses.md`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
+
+## 手机上直接回答 AI 提问：`approvals.list` / `approvals.decide`（E113.19.26）
+
+已归一的 AI 提问（目前为 Claude Code、OpenCode、MiMo、ZCode 四家经 `AskUserQuestion` / 问题钩子上报的 `kind: "question"` 请求）由电脑端附上可选字段 `questions`，并置 `canDecide: true`；没有归一的代理或结构不完整时，不附带 `questions` 且 `canDecide: false`，手机退回「这类提问请在电脑上回答」。
+
+### 待审项字段：`ApprovalItem.questions?`
+
+每题：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `question` | string | 问题正文（同一条请求内不重复，最长 4000 字符） |
+| `header?` | string | 可选短标题（最长 200 字符） |
+| `multiSelect` | boolean | 是否多选；多选答案按选项顺序用 `", "` 拼成一条字符串 |
+| `allowCustom` | boolean | 是否允许自定义输入一句；OpenCode / MiMo 显式传 `custom: false` 时为 `false`，否则为 `true` |
+| `options` | `{ label: string; description?: string }[]` | 候选项列表（最多 32 项）；`allowCustom: false` 时至少有一项 |
+
+### 提交回答：`approvals.decide`
+
+- 参数：`{ id, decision: "answer", answers: Record<string, string> }`（不得同时传 `message` 或 `sessionAllowId`）。
+- 电脑端校验：`answers` 必须覆盖每一题的 `question`、不得含多余键或空值；`allowCustom: false` 的题目只接受选项标签（多选时为合法标签按 `", "` 拼接），`allowCustom: true` 的自定义文本滤除控制字符并限制 2000 字符内。
+- 回写路径：直接走电脑端内核已有的 `Queue::decide` + `question_reply`，与在桌面岛上点选或输入完全同一条路径（Claude Code / ZCode 回 `PreToolUse` `updatedInput.answers`，OpenCode / MiMo 回 `{ answers: string[][] }`）。
+- 授权、安全与兼容：
+  - 回答与「允许」同级：须插件已获 `"allow-and-deny"` 或 `"allow-session-and-deny"` 授权，`"deny-only"` 与未授权返回 `not-permitted` / `permission-denied` 并记审计；受同一套 10 秒 5 次限速约束；岛关闭时已报到且获授权的插件同样接住提问。
+  - 手机端回答走「批准前验证」（面容 / 指纹），沿用「看全问题与选项再答」、800 ms 防误触；标题、问题、选项与说明作为不可信内容全部经不可见字符显式标记处理。
+  - 老版电脑不下发 `questions` 且 `canDecide: false`，新版手机自动退回「请在电脑上回答」；老版手机忽略 `questions`，照常显示「请在电脑上回答」。
 
 ## 类型
 

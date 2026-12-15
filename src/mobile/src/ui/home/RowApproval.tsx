@@ -1,9 +1,13 @@
+import { useMemo } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import type { Approval } from "../approvals/ApprovalCard.tsx";
 import { ApprovalMeasure } from "../approvals/ApprovalMeasure.tsx";
 import { INLINE_LINES } from "../approvals/approvalGate.ts";
+import { QuestionForm } from "../approvals/QuestionForm.tsx";
+import { readQuestions } from "../approvals/questionModel.ts";
+import type { ApprovalDecisionChoice, DecideOptions } from "../approvals/sessionAllow.ts";
 import { useApprovalView } from "../approvals/useApprovalView.ts";
 import { useTapGuard } from "../approvals/useTapGuard.ts";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
@@ -15,16 +19,45 @@ const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const FONT = 12;
 const INSET = 10;
 
-type Props = { item: Approval; more: number; busy: boolean; disabled: boolean; onDecide: (decision: "allow" | "deny") => void; onOpen: () => void };
+type Props = {
+  item: Approval;
+  more: number;
+  busy: boolean;
+  disabled: boolean;
+  onDecide: (decision: ApprovalDecisionChoice, options?: DecideOptions) => void;
+  onOpen: () => void;
+};
 
 export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Props) {
   const palette = useTheme();
   const t = useText();
   const layout = useLayoutMetrics();
+  const parsedQuestions = useMemo(
+    () => (item.kind === "question" && item.canDecide ? readQuestions(item.questions) : null),
+    [item.kind, item.canDecide, item.questions],
+  );
   const view = useApprovalView(item, INLINE_LINES, FONT, INSET, true);
   const guard = useTapGuard(view.tapKey, busy);
   const locked = busy || disabled;
   const held = locked || !guard.ready;
+  if (parsedQuestions) {
+    return (
+      <View style={[styles.wrap, { borderTopColor: palette.border }]}>
+        <Text numberOfLines={item.remoteHost ? 3 : 1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tool, { color: palette.textMuted }]}>
+          {[more > 0 ? t("rowApproveMore", { n: more }) : t("approvalQuestion"), item.remoteHost].filter(Boolean).join(" · ")}
+        </Text>
+        <QuestionForm
+          item={item}
+          questions={parsedQuestions}
+          limit={INLINE_LINES}
+          inline
+          busy={busy}
+          disabled={disabled}
+          onAnswer={(answers) => onDecide("answer", { answers })}
+        />
+      </View>
+    );
+  }
   const { detail } = view;
   const risky = detail.fields.filter((field) => field.risky);
   const gate = view.gate;

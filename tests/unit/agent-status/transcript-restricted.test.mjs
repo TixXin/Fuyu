@@ -81,7 +81,7 @@ async function hosts() {
 
 const SESSION = { provider: "claudeCode", sessionId: "a1" };
 
-test("a plugin in the restricted host cannot read an agent transcript, while a main-host plugin still can", async () => {
+test("neither a plugin in the restricted host nor a main-host plugin the user has not granted can read an agent transcript", async () => {
   const { rust, mainHost, restrictedHost, peerHub } = await hosts();
 
   let spyRead = null;
@@ -115,8 +115,8 @@ test("a plugin in the restricted host cannot read an agent transcript, while a m
 
   let mainClient = null;
   await mainHost.ctx.plugin({ name: "reader", apply: (ctx) => void (mainClient = ctx.services.get(agentsTranscriptV1)) });
-  const read = await mainClient.tail(SESSION);
-  assert.equal(read.messages[0].text, SECRET_PROMPT);
+  await assert.rejects(mainClient.tail(SESSION), { code: "forbidden" });
+  assert.deepEqual(rust.asked("agents.transcript.tail"), []);
 });
 
 test("an app window may still read and follow a transcript", async () => {

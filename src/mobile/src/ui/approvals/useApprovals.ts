@@ -40,7 +40,7 @@ export function useApprovals(): Approvals {
   const runDecide = async (item: TaggedApproval, decision: ApprovalDecisionChoice, options?: DecideOptions) => {
     const client = connection.rpcFor(item.desktopId);
     if (!client) return;
-    const live = decision === "allowSession" ? approvalsRef.current.find((entry) => entry.key === item.key) : item;
+    const live = decision === "allowSession" || decision === "answer" ? approvalsRef.current.find((entry) => entry.key === item.key) : item;
     const built = buildDecideRequest(live, decision, options);
     if (!built.ok) {
       Alert.alert(t("approvalFailed"), t(built.errorKey));
@@ -52,7 +52,7 @@ export function useApprovals(): Approvals {
       await fleet.reload();
     } catch (failure) {
       const code = errorCode(failure);
-      const key = approvalErrorKey(code) ?? errorKey(code);
+      const key = approvalErrorKey(code, decision) ?? errorKey(code);
       Alert.alert(t("approvalFailed"), key ? t(key) : undefined);
     } finally {
       setDeciding((current) => {
@@ -69,7 +69,8 @@ export function useApprovals(): Approvals {
     isDemo: () => demoRef.current,
     isGraceValid: () => biometricApproval.isGraceValid(),
     markVerified: () => biometricApproval.markVerified(),
-    authenticate: () => biometricApproval.authenticate(t("biometricPromptApprove"), t("cancel")),
+    authenticate: (_target, decision) =>
+      biometricApproval.authenticate(t(decision === "answer" ? "biometricPromptAnswer" : "biometricPromptApprove"), t("cancel")),
     isStillCurrent: (target) =>
       approvalsRef.current.some((entry) => entry.key === target.key && entry.id === target.id && entry.desktopId === target.desktopId),
   });

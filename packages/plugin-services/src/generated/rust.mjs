@@ -1,8 +1,10 @@
 export const RUST_METHODS = Object.freeze([
   "agents.control.interrupt",
   "agents.control.probe",
+  "agents.control.sendAntigravity",
   "agents.control.sendDesktop",
   "agents.control.sendL1",
+  "agents.control.sendTerminal",
   "agents.focus",
   "agents.remoteHosts",
   "agents.sessions",

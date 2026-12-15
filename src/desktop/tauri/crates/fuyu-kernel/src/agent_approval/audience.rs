@@ -41,11 +41,13 @@ impl Attendants {
     }
 
     pub(super) fn can_answer(&self, kind: Kind, grants: &GrantStore) -> bool {
-        kind == Kind::Permission
-            && self
-                .plugins
-                .iter()
-                .any(|plugin| grants.level_of(plugin).is_some_and(|level| level.allows(Decision::Allow)))
+        let required = match kind {
+            Kind::Permission => Decision::Allow,
+            Kind::Question => Decision::Answer,
+        };
+        self.plugins
+            .iter()
+            .any(|plugin| grants.level_of(plugin).is_some_and(|level| level.allows(required)))
     }
 }
 

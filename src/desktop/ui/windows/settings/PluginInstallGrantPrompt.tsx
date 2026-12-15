@@ -10,7 +10,7 @@ export function PluginInstallGrantPrompt({ plugin, title, onOpenDetails }: { plu
   const grantsOf = usePluginGrants(eligible);
   const [closed, setClosed] = useState(false);
   if (!eligible || !grantsOf || closed) return null;
-  const needs = grantNeeds(plugin.permissions, grantsOf(plugin.id), plugin.tier);
+  const needs = grantNeeds(plugin.permissions, grantsOf(plugin.id), plugin.tier, plugin.id);
   if (needs.length === 0) return null;
   return (
     <PluginGrantPrompt

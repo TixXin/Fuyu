@@ -315,8 +315,6 @@ fn v1_tool_call_steps_stay_working_until_the_turn_stops() {
     message("msg_1", NOW - 25_000, json!({"role": "user", "time": {"created": NOW - 25_000}}));
     part("prt_1", "msg_1", json!({"type": "text", "text": "check the build"}));
 
-    // Step finished streaming tool calls with time.completed set and tool already completed:
-    // the turn is still waiting for the next assistant step, not done.
     message(
         "msg_2",
         NOW - 24_000,
@@ -326,11 +324,9 @@ fn v1_tool_call_steps_stay_working_until_the_turn_stops() {
     part("prt_3", "msg_2", json!({"type": "tool", "callID": "c1", "tool": "bash", "state": {"status": "completed", "input": {"command": "cargo test"}}}));
     assert_eq!(rows_of(&path, "ses_tc").state, TurnState::Working);
 
-    // An error on a tool-calls step still marks the turn failed.
     conn.execute("UPDATE message SET data = json_set(data, '$.error', json('{\"name\":\"APIError\"}')) WHERE id = 'msg_2'", []).unwrap();
     assert_eq!(rows_of(&path, "ses_tc").state, TurnState::Failed);
 
-    // Even without finish="tool-calls", an active tool part keeps the turn working and exposes current_tool.
     message(
         "msg_3",
         NOW - 22_000,
@@ -341,7 +337,6 @@ fn v1_tool_call_steps_stay_working_until_the_turn_stops() {
     assert_eq!(running.state, TurnState::Working);
     assert_eq!(running.summary.current_tool.as_ref().map(|tool| tool.name.as_str()), Some("read"));
 
-    // Final assistant message with finish="stop" completes the turn.
     message(
         "msg_4",
         NOW - 20_000,

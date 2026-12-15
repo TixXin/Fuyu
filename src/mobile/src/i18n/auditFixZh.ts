@@ -1,3 +1,5 @@
+import { diagCopyZh } from "./diagCopyZh.ts";
+
 export const auditFixZh = {
   unpairConfirmOnline: "会从这台手机和电脑上一起移除配对。之后要连，需要在电脑上重新确认或扫码。",
   unpairConfirmOffline: "电脑现在没连上。会先从这台手机移除，等下次连上电脑时自动删掉电脑那边的配对；也可以随时去电脑的「手机远控」里手动移除。",
@@ -57,4 +59,5 @@ export const auditFixZh = {
   auditOldBridge: "电脑上的「手机远控」版本太旧，升到 0.6.0 以上才能查看操作记录。",
   auditLoading: "正在读取操作记录…",
   clipLoading: "正在读取剪贴板…",
+  ...diagCopyZh,
 };

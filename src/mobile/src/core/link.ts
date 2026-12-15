@@ -1,4 +1,5 @@
 import { candidatesFor, MobileClient, orderCandidates, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
+import { diagnosticErrors } from "./diagnosticErrors.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import type { PairedDesktop } from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
@@ -129,6 +130,7 @@ export class DesktopLink {
       this.client = null;
       this.markSeen();
       const closedCode = errorCode(err);
+      if (err != null) diagnosticErrors.record(closedCode);
       this.patch({ state: "offline", kind: null, ...(relayErrorKey(closedCode) ? { error: closedCode } : {}) });
       this.scheduleRetry();
     });
@@ -160,6 +162,7 @@ export class DesktopLink {
       if (this.closed || (client && this.client !== client)) return;
       this.client = null;
       const code = errorCode(error);
+      diagnosticErrors.record(code);
       this.patch({ state: "offline", kind: null, error: code });
       if (code !== "DENIED" && code !== "NOT_PAIRED") this.scheduleRetry();
     }

@@ -22,7 +22,7 @@ test("the bridge only lets the phone reply through Claude when desktop control i
 });
 
 test("every desktop refusal code has phone text in both languages", () => {
-  for (const code of ["SCREEN_LOCKED", "NO_ACCESSIBILITY", "APP_NOT_RUNNING", "NO_DESKTOP_SESSION", "SESSION_BUSY", "NOT_FRONT", "WRONG_SESSION", "NOT_IN_INPUT", "INPUT_NOT_EMPTY", "PASTE_FAILED", "FOCUS_LOST", "DELIVERY_FAILED", "FOREGROUND_NOT_ALLOWED", "DESKTOP_CONTROL_NOT_GRANTED", "UNSUPPORTED"]) {
+  for (const code of ["SCREEN_LOCKED", "NO_ACCESSIBILITY", "APP_NOT_RUNNING", "NO_DESKTOP_SESSION", "SESSION_BUSY", "NOT_FRONT", "WRONG_SESSION", "NOT_IN_INPUT", "INPUT_NOT_EMPTY", "PASTE_FAILED", "FOCUS_LOST", "DELIVERY_FAILED", "FOREGROUND_NOT_ALLOWED", "DESKTOP_CONTROL_NOT_GRANTED", "UNSUPPORTED", "BAD_TEXT"]) {
     const key = replyErrorKey(code);
     assert.ok(key, code);
     assert.ok(zh[key] && en[key], code);

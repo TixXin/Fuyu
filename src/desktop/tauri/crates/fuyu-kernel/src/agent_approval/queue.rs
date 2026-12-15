@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use super::{
     decision::{Activity, Agent, Answers, Decision, HookInput, Kind, Settled},
+    question::{extract_questions, HostApprovalQuestion},
     session_allow::{extract_session_allow, Asked, SessionAllow},
 };
 
@@ -26,6 +27,8 @@ pub struct ApprovalRequest {
     pub submitted_by: Option<SubmittedBy>,
     #[serde(skip)]
     pub(super) session_allow: Option<SessionAllow>,
+    #[serde(skip)]
+    pub(super) questions: Option<Vec<HostApprovalQuestion>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -90,6 +93,16 @@ impl Outcome {
             session_allow_id,
         }
     }
+
+    pub fn plugin_answered(answers: Answers, plugin_id: String, display_name: String) -> Self {
+        Self {
+            decision: Decision::Answer,
+            message: None,
+            answers: Some(answers),
+            decided_by: DecidedBy::Plugin { plugin_id, display_name },
+            session_allow_id: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +162,7 @@ impl Queue {
             cwd: input.cwd.as_deref(),
             suggestions: input.permission_suggestions.as_ref(),
         });
+        let questions = extract_questions(agent, kind, &input.tool_input);
         let request = ApprovalRequest {
             id: self.last_id,
             agent,
@@ -163,6 +177,7 @@ impl Queue {
             remote_host: input.remote_host,
             submitted_by,
             session_allow,
+            questions,
         };
         let shown = !self.entries.iter().any(|entry| same_session(&entry.request, &request));
         self.entries.push(Entry { request: request.clone(), outcome: None, elsewhere: false });

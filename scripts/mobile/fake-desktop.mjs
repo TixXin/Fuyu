@@ -24,6 +24,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   scenario <场景>            换场景（手机会收到刷新事件）
   approve [种类]              来一条新审批（pair 是同一会话连着两条）
                             ${APPROVAL_KINDS.join(" | ")}
+  last-answers              查看最近一次从手机收到的提问回答
   close-approval            电脑上处理掉最早一条
   append <sessionId> <文字>   往会话里追加一条回复
   output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
@@ -168,10 +169,14 @@ const commands = {
   approve: (kind = "command") => {
     if (!APPROVAL_KINDS.includes(kind)) return `没有这种审批：${kind}（${APPROVAL_KINDS.join(" | ")}）`;
     const items = addApproval(state, kind);
-    for (const item of items) void gateway.emit("approvals.arrived", item);
+    for (const item of items) {
+      const payload = state.scenario === "old" && item.kind === "question" ? (({ questions: _q, ...rest }) => ({ ...rest, canDecide: false }))(item) : item;
+      void gateway.emit("approvals.arrived", payload);
+    }
     void gateway.emit("agents.changed", { approvals: true });
     return `新审批 ${items.map((item) => `#${item.id} ${item.toolName}`).join("、")}`;
   },
+  "last-answers": () => (state.lastAnswers ? JSON.stringify(state.lastAnswers, null, 2) : "还没有收到提问回答"),
   output: (mode) => {
     if (!OUTPUT_MODES.includes(mode)) return `没有这种输出：${mode}（${OUTPUT_MODES.join(" | ")}）`;
     state.outputMode = mode;

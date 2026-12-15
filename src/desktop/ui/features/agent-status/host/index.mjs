@@ -4,6 +4,7 @@ import { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./a
 import { provideApprovalsService } from "./approvalsHost.mjs";
 import { provideControlService } from "./controlHost.mjs";
 import { normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
+import { isRestrictedCaller } from "./transcriptGate.mjs";
 import { provideTranscriptService } from "./transcriptHost.mjs";
 
 export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed };
@@ -24,6 +25,8 @@ const nextWatchSeq = () => (lastWatchSeq = Math.max(lastWatchSeq + 1, Math.floor
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
+const withoutContent = (session) => ({ ...session, title: null, cwd: null, ...("lastReply" in session ? { lastReply: null } : {}) });
+const withoutTitles = (result) => ({ ...result, sessions: result.sessions.map(withoutContent) });
 const providerOf = (entry) => (typeof entry?.data?.provider === "string" && entry.data.provider ? entry.data.provider : entry.id);
 
 function agentsError(code, message, data) {
@@ -206,7 +209,10 @@ export function apply(ctx) {
   const readSessions = async () => mergeSessions(await call("sessions", null));
 
   const provider = ctx.services.provide(agentsV1, {
-    sessions: () => readSessions(),
+    sessions: async (_params, caller) => {
+      const result = await readSessions();
+      return isRestrictedCaller(ctx, caller) ? withoutTitles(result) : result;
+    },
     usage: async () => mergeUsage(await call("usage", null)),
     focus: async (params) => {
       const normalized = focusParams(params);

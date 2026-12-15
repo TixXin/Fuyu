@@ -8,6 +8,7 @@ import { readJson, removeKey, writeJson } from "./storage.ts";
 export const PAIRED_LIST_KEY = "fuyu.paired.v2";
 export const PAIRED_LEGACY_KEY = "fuyu.paired.v1";
 export const PENDING_UNPAIR_KEY = "fuyu.pending-unpair.v1";
+export const FOCUS_KEY = "fuyu.focus.v1";
 
 const UNPAIR_TIMEOUT_MS = 5000;
 const UNPAIR_RETRY_MS = [1000, 3000, 8000, 15000, 30000];
@@ -104,6 +105,24 @@ export async function readPairedList(): Promise<PairedDesktop[]> {
 export async function writePairedList(list: readonly PairedDesktop[]): Promise<void> {
   await writeJson(PAIRED_LIST_KEY, list);
   void syncPushKeys(list);
+}
+
+export function resolveInitialFocus(list: readonly PairedDesktop[], storedId: unknown): string | null {
+  if (typeof storedId === "string" && list.some((item) => item.desktop.id === storedId)) return storedId;
+  return list[0]?.desktop.id ?? null;
+}
+
+export async function readFocusId(): Promise<string | null> {
+  const raw = await readJson<unknown>(FOCUS_KEY);
+  return typeof raw === "string" && raw ? raw : null;
+}
+
+export async function writeFocusId(id: string | null): Promise<void> {
+  if (!id) {
+    await removeKey(FOCUS_KEY);
+    return;
+  }
+  await writeJson(FOCUS_KEY, id);
 }
 
 export async function readPendingUnpairs(pairedIds?: ReadonlySet<string>): Promise<PendingUnpair[]> {

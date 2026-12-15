@@ -32,6 +32,7 @@ pub enum SystemControlScope {
     CaptureScreen,
     DragFiles,
     Biometrics,
+    AgentsTranscript,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

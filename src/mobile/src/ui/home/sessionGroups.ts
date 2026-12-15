@@ -1,4 +1,5 @@
 import type { TextKey } from "../../i18n/zh.ts";
+import { readQuestions } from "../approvals/questionModel.ts";
 
 export type GroupId = "needs" | "running" | "other";
 type Groupable = { sessionId: string; light: string; updatedAt: number };
@@ -25,13 +26,15 @@ export function groupSessions<T extends Groupable>(sessions: T[], pending: Map<s
   return ORDER.map((id) => ({ id, title: TITLES[id], data: [...(buckets.get(id) ?? [])].sort((a, b) => b.updatedAt - a.updatedAt) })).filter((section) => section.data.length > 0);
 }
 
-type Decidable = { sessionId: string; kind: string; canDecide: boolean; receivedAt: number };
+type Decidable = { sessionId: string; kind: string; canDecide: boolean; receivedAt: number; questions?: unknown };
 
 export function inlineApprovals<T extends Decidable>(approvals: readonly T[]): Map<string, { item: T; more: number }> {
   const out = new Map<string, { item: T; more: number }>();
   const totals = pendingBySession(approvals);
   for (const item of approvals) {
-    if (item.kind !== "permission" || !item.canDecide) continue;
+    if (!item.canDecide) continue;
+    const ok = item.kind === "permission" || (item.kind === "question" && readQuestions(item.questions) !== null);
+    if (!ok) continue;
     const current = out.get(item.sessionId);
     if (!current || item.receivedAt < current.item.receivedAt) out.set(item.sessionId, { item, more: (totals.get(item.sessionId) ?? 1) - 1 });
   }

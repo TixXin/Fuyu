@@ -3,11 +3,15 @@ use serde::Serialize;
 use super::host::HostServiceError;
 use super::transcript;
 
+pub mod antigravity_desktop;
+#[cfg(target_os = "macos")]
+pub mod antigravity_desktop_ax;
 pub mod claude_desktop;
 #[cfg(target_os = "macos")]
 pub mod claude_desktop_ax;
 mod interrupt;
 mod l1;
+pub mod terminal_session;
 mod vscode_bridge;
 
 pub use interrupt::{interrupt_in, ControlInterruptResult};
@@ -17,6 +21,49 @@ pub use l1::{probe_in, send_l1_in, ControlDirs};
 mod tests;
 
 pub(super) const MAX_PROMPT_BYTES: usize = 32 * 1024;
+const MATCH_CHARS: usize = 120;
+const TAIL_AFTER: usize = 20;
+
+pub(super) fn latest_cursor_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Option<String> {
+    transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, session_id, Some(1), None)
+        .ok()
+        .filter(|tail| tail.mode == "full")
+        .and_then(|tail| tail.next_cursor)
+}
+
+pub fn turn_started_in(dirs: &ControlDirs, provider: &str, session_id: &str, cursor: &str, text: &str) -> bool {
+    transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, session_id, Some(TAIL_AFTER), Some(cursor))
+        .is_ok_and(|tail| turn_started(&tail.messages, text))
+}
+
+pub fn turn_started(messages: &[transcript::TranscriptMessage], text: &str) -> bool {
+    let wanted = fingerprint(text);
+    !wanted.is_empty()
+        && messages
+            .iter()
+            .filter(|message| message.role == "user")
+            .any(|message| collapse(&message_text(message)).contains(&wanted))
+}
+
+fn message_text(message: &transcript::TranscriptMessage) -> String {
+    message
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            transcript::TranscriptBlock::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub(super) fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn fingerprint(text: &str) -> String {
+    collapse(text).chars().take(MATCH_CHARS).collect::<String>().trim_end().to_string()
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]

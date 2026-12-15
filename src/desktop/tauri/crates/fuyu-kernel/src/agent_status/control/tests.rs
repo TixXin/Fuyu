@@ -10,7 +10,7 @@ use std::{
 use serde_json::{json, Value};
 
 use super::*;
-use crate::agent_status::{tmux, wezterm};
+use crate::agent_status::{antigravity_focus::Product, tmux, wezterm};
 
 fn unique_temp_dir(label: &str) -> std::path::PathBuf {
     let nanos = SystemTime::now()
@@ -309,5 +309,168 @@ fn stops_a_run_the_phone_started_and_forgets_it_afterwards() {
     assert!(result.stopped);
     assert_eq!(result.mode.as_deref(), Some("cli"));
     assert!(!interrupt::tracked("codex", "thread-stop"));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn builds_safe_agy_resume_args_and_rejects_bad_flags() {
+    let full = l1::build_agy_resume_args(
+        "conv-123",
+        "check tests\r\n",
+        Some("XHIGH"),
+        Some("gemini-2.5-pro"),
+        Some("acceptEdits"),
+    )
+    .unwrap();
+    assert_eq!(
+        full,
+        vec![
+            "--conversation",
+            "conv-123",
+            "--output-format",
+            "stream-json",
+            "--mode",
+            "accept-edits",
+            "--model",
+            "gemini-2.5-pro",
+            "--effort",
+            "xhigh",
+            "-p=check tests",
+        ]
+    );
+
+    let plan = l1::build_agy_resume_args("conv-123", "plan only", Some("none"), None, Some("plan")).unwrap();
+    assert_eq!(
+        plan,
+        vec![
+            "--conversation",
+            "conv-123",
+            "--output-format",
+            "stream-json",
+            "--mode",
+            "plan",
+            "--effort",
+            "none",
+            "-p=plan only",
+        ]
+    );
+
+    let default_mode = l1::build_agy_resume_args("conv-123", "- item 1\n- item 2", None, None, Some("default")).unwrap();
+    assert_eq!(
+        default_mode,
+        vec![
+            "--conversation",
+            "conv-123",
+            "--output-format",
+            "stream-json",
+            "-p=- item 1\n- item 2",
+        ]
+    );
+
+    let flag_like = l1::build_agy_resume_args("conv-123", "--output-format", None, None, None).unwrap();
+    assert_eq!(flag_like.last().map(String::as_str), Some("-p=--output-format"));
+
+    assert_eq!(l1::build_agy_resume_args("-bad-id", "hi", None, None, None), Err("INVALID_SESSION"));
+    assert_eq!(l1::build_agy_resume_args("../escape", "hi", None, None, None), Err("INVALID_SESSION"));
+    assert_eq!(l1::build_agy_resume_args("conv-123", "   ", None, None, None), Err("EMPTY_PROMPT"));
+    assert_eq!(l1::build_agy_resume_args("conv-123", "hi", Some("-high"), None, None), Err("INVALID_EFFORT"));
+    assert_eq!(l1::build_agy_resume_args("conv-123", "hi", Some("ultra"), None, None), Err("INVALID_EFFORT"));
+    assert_eq!(l1::build_agy_resume_args("conv-123", "hi", None, Some("--evil"), None), Err("INVALID_MODEL"));
+    assert_eq!(l1::build_agy_resume_args("conv-123", "hi", None, None, Some("bypassPermissions")), Err("INVALID_PERMISSION_MODE"));
+    assert_eq!(l1::allowed_efforts_for_channel("agy-cli"), &["none", "low", "medium", "high", "xhigh", "max"]);
+}
+
+#[test]
+fn resolves_agy_cli_only_for_closed_cli_antigravity_sessions_not_ide_or_desktop() {
+    let dir = unique_temp_dir("agy-l1");
+    let cwd = dir.join("repo");
+    fs::create_dir_all(&cwd).unwrap();
+    let fake_cli = dir.join("agy");
+    let find_cli = |_: &std::path::Path, name: &str| (name == "agy").then(|| fake_cli.clone());
+    let base_ctx = |product: Option<Product>, running: bool, host_app: Option<&str>| l1::SessionContext {
+        cwd: Some(cwd.to_string_lossy().into_owned()),
+        title: Some("Agy CLI test".to_string()),
+        host_app: host_app.map(str::to_string),
+        host_exe: None,
+        running,
+        chain: Vec::new(),
+        tty: None,
+        wezterm_pane_env: None,
+        remote: false,
+        antigravity_product: product,
+    };
+
+    let cli_channel = l1::resolve_l1_channel_with(&dir, "antigravity", "conv-cli-1", &base_ctx(Some(Product::Cli), false, Some("Terminal")), find_cli)
+        .expect("closed agy CLI session should get agy-cli channel");
+    assert_eq!(cli_channel.name(), "agy-cli");
+    assert_eq!(
+        cli_channel.effort_options().unwrap(),
+        vec!["none", "low", "medium", "high", "xhigh", "max"]
+    );
+    assert_eq!(
+        cli_channel.permission_modes().unwrap(),
+        vec!["default", "acceptEdits", "plan"]
+    );
+
+    assert!(l1::resolve_l1_channel_with(&dir, "antigravity", "conv-ide-1", &base_ctx(Some(Product::Ide), false, None), find_cli).is_none());
+    assert!(l1::resolve_l1_channel_with(&dir, "antigravity", "conv-desk-1", &base_ctx(Some(Product::Desktop), false, None), find_cli).is_none());
+    assert!(l1::resolve_l1_channel_with(&dir, "antigravity", "conv-unk-1", &base_ctx(None, false, None), find_cli).is_none());
+    assert!(l1::resolve_l1_channel_with(&dir, "antigravity", "conv-run-1", &base_ctx(Some(Product::Cli), true, Some("Terminal")), find_cli).is_none());
+    assert!(l1::resolve_l1_channel_with(&dir, "antigravity", "conv-gui-1", &base_ctx(Some(Product::Cli), false, Some("Antigravity")), find_cli).is_none());
+    assert!(l1::resolve_l1_channel_with(&dir, "antigravity", "conv-nocli", &base_ctx(Some(Product::Cli), false, None), |_, _| None).is_none());
+
+    let ag_dir = dir.join("agent-antigravity");
+    fs::create_dir_all(&ag_dir).unwrap();
+    fs::write(
+        ag_dir.join("stop-cli.json"),
+        json!({
+            "conversationId": "conv-disk-cli",
+            "cwd": cwd.to_string_lossy(),
+            "transcriptPath": "/Users/demo/.gemini/antigravity-cli/brain/conv-disk-cli/.system_generated/logs/transcript.jsonl"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        ag_dir.join("stop-desk.json"),
+        json!({
+            "conversationId": "conv-disk-desk",
+            "cwd": cwd.to_string_lossy(),
+            "transcriptPath": "/Users/demo/.gemini/antigravity/brain/conv-disk-desk/.system_generated/logs/transcript.jsonl"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let ctx_cli = l1::resolve_context(&dir, &dir, &dir, "antigravity", "conv-disk-cli");
+    assert_eq!(ctx_cli.antigravity_product, Some(Product::Cli));
+    let ctx_desk = l1::resolve_context(&dir, &dir, &dir, "antigravity", "conv-disk-desk");
+    assert_eq!(ctx_desk.antigravity_product, Some(Product::Desktop));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn interrupts_tracked_agy_cli_child_process() {
+    let home = unique_temp_dir("interrupt-agy");
+    let child = if cfg!(windows) {
+        std::process::Command::new("cmd").args(["/C", "ping -n 30 127.0.0.1 >NUL"]).spawn().unwrap()
+    } else {
+        std::process::Command::new("sleep").arg("30").spawn().unwrap()
+    };
+    interrupt::track("antigravity", "conv-stop", child);
+    assert!(interrupt::can_interrupt("antigravity", "conv-stop", None, false));
+    let result = interrupt::interrupt_in(
+        l1::ControlDirs {
+            home: &home,
+            app: &home,
+            agent: &home,
+        },
+        "antigravity",
+        "conv-stop",
+    );
+    assert!(result.stopped);
+    assert_eq!(result.mode.as_deref(), Some("cli"));
+    assert!(!interrupt::tracked("antigravity", "conv-stop"));
     let _ = fs::remove_dir_all(&home);
 }

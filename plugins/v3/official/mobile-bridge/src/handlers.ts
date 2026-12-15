@@ -6,6 +6,7 @@ import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
 import { toolOutputLimit } from "./toolOutput.ts";
+import type { BridgeVersions } from "./versionInfo.ts";
 
 export const BRIDGE_VERSION = 1;
 export const BRIDGE_FEATURES = ["transcript.before", "transcript.stream"] as const;
@@ -108,13 +109,15 @@ export async function foregroundAllowed(asked: boolean, controlAllowed: boolean,
   return bringsToFront().catch(() => false);
 }
 
-export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}): Record<string, Handler> {
+export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}, versions: BridgeVersions = {}): Record<string, Handler> {
   const sendOnce = createSendOnce();
   const handlers: Record<string, Handler> = {
     ...extra,
     "desktop.about": () => ({
       name: desktopName(),
       protocol: BRIDGE_VERSION,
+      ...(versions.desktopVersion ? { desktopVersion: versions.desktopVersion } : {}),
+      ...(versions.bridgeVersion ? { bridgeVersion: versions.bridgeVersion } : {}),
       controlAllowed: config().allowDesktopControl,
       keepAwake: config().keepAwake,
       methods: Object.keys(handlers).sort(),

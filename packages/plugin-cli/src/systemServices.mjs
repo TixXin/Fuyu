@@ -49,6 +49,13 @@ const SYSTEM_SERVICES = [
     read: "biometrics:authenticate",
     readLabel: "prompt for native biometric verification",
   },
+  {
+    service: "agents.transcript/v1",
+    symbol: "agentsTranscriptV1",
+    code: "agents-transcript",
+    read: "agents:transcript",
+    readLabel: "read AI agent conversations",
+  },
 ];
 
 export const SYSTEM_SERVICE_NAMES = Object.freeze(SYSTEM_SERVICES.map((entry) => entry.service));

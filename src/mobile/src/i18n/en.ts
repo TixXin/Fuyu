@@ -13,6 +13,7 @@ import { voiceEn } from "./voiceEn.ts";
 import { demoEn } from "./demoEn.ts";
 import { a11yEn } from "./a11yEn.ts";
 import { updateEn } from "./updateEn.ts";
+import { questionEn } from "./questionEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -393,4 +394,5 @@ export const en: Record<TextKey, string> = {
   ...demoEn,
   ...a11yEn,
   ...updateEn,
+  ...questionEn,
 };

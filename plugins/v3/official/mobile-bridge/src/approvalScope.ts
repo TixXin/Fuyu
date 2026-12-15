@@ -1,4 +1,5 @@
 import type { ApprovalDecideParams, ApprovalDecideResult, ApprovalItem, ApprovalList, ApprovalPermissionStatus, ApprovalSessionAllow, ApprovalSessionAllowKind } from "@fuyu/plugin-services";
+import { parsePhoneAnswers, validQuestions } from "./approvalQuestion.ts";
 import { integer, ParamError, text } from "./model.ts";
 
 const ALLOWED_KINDS = new Set<ApprovalSessionAllowKind>(["commandPrefix", "commandExact", "path", "tool", "acceptEdits"]);
@@ -59,7 +60,15 @@ export async function canAllowSession(approvals: Pick<ApprovalsBridgeClient, "pe
 }
 
 export function stripOrNormalizeApproval<T extends Record<string, unknown>>(item: T, allowSession: boolean): T {
-  const { sessionAllow, ...rest } = item;
+  const { sessionAllow, questions, ...rest } = item;
+  if (rest.kind === "question") {
+    const parsedQuestions = rest.canDecide === true ? validQuestions(questions) : null;
+    return {
+      ...rest,
+      canDecide: parsedQuestions !== null,
+      ...(parsedQuestions ? { questions: parsedQuestions } : {}),
+    } as unknown as T;
+  }
   if (!allowSession) return rest as T;
   const valid = validSessionAllow(sessionAllow);
   return (valid ? { ...rest, sessionAllow: valid } : rest) as T;
@@ -94,9 +103,20 @@ function mapApprovalError(error: unknown, fallbackNotPermitted = false): never {
 export async function decideApprovalForPhone(approvals: ApprovalsBridgeClient, params: Record<string, unknown>): Promise<ApprovalDecideResult> {
   const id = integer(params, "id", 0, Number.MAX_SAFE_INTEGER) as number;
   const decision = params.decision;
-  if (decision !== "allow" && decision !== "deny" && decision !== "allowSession") {
-    throw new ParamError("decision must be allow, deny or allowSession");
+  if (decision !== "allow" && decision !== "deny" && decision !== "allowSession" && decision !== "answer") {
+    throw new ParamError("decision must be allow, deny, allowSession or answer");
   }
+  if (decision === "answer") {
+    if (params.message !== undefined) throw new ParamError("message is not accepted when decision is answer");
+    if (params.sessionAllowId !== undefined) throw new ParamError("sessionAllowId is only valid for allowSession");
+    const answers = parsePhoneAnswers(params.answers);
+    try {
+      return await approvals.decide({ id, decision: "answer", answers });
+    } catch (error) {
+      mapApprovalError(error);
+    }
+  }
+  if (params.answers !== undefined) throw new ParamError("answers is only valid for answer");
   const message = text(params, "message", 2000, true);
   if (decision !== "allowSession") {
     if (params.sessionAllowId !== undefined) throw new ParamError("sessionAllowId is only valid for allowSession");

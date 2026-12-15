@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { connection, errorCode } from "../src/core/connection.ts";
 import { dayKind, shiftDate } from "../src/core/todoDays.ts";
@@ -7,6 +7,7 @@ import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useRpc } from "../src/core/useRpc.ts";
 import { useLang, useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
+import { ComputerSwitcher } from "../src/ui/computer/ComputerSwitcher.tsx";
 import { FONT_SCALE_CAPSULE } from "../src/ui/fontScale.ts";
 import { hapticSuccess, hapticWarn } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
@@ -24,7 +25,9 @@ export default function TodosScreen() {
   const t = useText();
   const lang = useLang();
   const palette = useTheme();
-  const online = useConnection().state === "online";
+  const snap = useConnection();
+  const online = snap.state === "online";
+  const focusId = snap.focusId;
   const aboutMethods = useAboutMethods(online);
   const dayLabel = useDayLabel();
   const [today, setToday] = useState<string | null>(null);
@@ -37,13 +40,19 @@ export default function TodosScreen() {
   if (!today && !date && day.data) setToday(day.data.date);
   const [draft, setDraft] = useState("");
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setToday(null);
+    setOffset(0);
+    setFlipped({});
+    setDraft("");
+  }, [focusId]);
   const source = kind === "future" ? (shown?.scheduled ?? []).map((todo) => ({ ...todo, completed: false })) : (shown?.todos ?? []);
   const all = source.map((todo) => (todo.id in flipped ? { ...todo, completed: flipped[todo.id] } : todo));
   const todos = [...all.filter((todo) => !todo.completed), ...all.filter((todo) => todo.completed)];
   const open = todos.filter((todo) => !todo.completed).length;
   const pastNoRecord = kind === "past" && !shown && day.error === "NOT_FOUND";
   const effectiveError = pastNoRecord ? null : day.error;
-  const timedOut = useLoadTimeout(online && !shown && !pastNoRecord && !effectiveError, `${date ?? "today"}:${retryTick}`);
+  const timedOut = useLoadTimeout(online && !shown && !pastNoRecord && !effectiveError, `${focusId ?? ""}:${date ?? "today"}:${retryTick}`);
   const screenKind = resolveScreenState({
     online,
     hasData: Boolean(shown) || pastNoRecord,
@@ -110,6 +119,7 @@ export default function TodosScreen() {
 
   return (
     <Screen title={t("tabTodos")} onBack={back} right={count ? <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.count, { color: palette.textMuted }]}>{count}</Text> : null}>
+      <ComputerSwitcher />
       {today ? (
         <DayBar
           today={today}

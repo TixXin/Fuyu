@@ -42,6 +42,12 @@ test("missing grants are counted per plugin once the grants are known", () => {
   assert.deepEqual(grantNeeds(DECLARED, NO_GRANTS, "restricted"), []);
 });
 
+test("reading AI conversations needs the user, except for the phone remote, which Fuyu lets through on its own", () => {
+  assert.deepEqual(grantNeeds(["agents:transcript"], NO_GRANTS, null, "@ann/notes"), [{ kind: "system", scope: "agents-transcript" }]);
+  assert.deepEqual(grantNeeds(["agents:transcript"], { ...NO_GRANTS, system: ["agents-transcript"] }, null, "@ann/notes"), []);
+  assert.deepEqual(grantNeeds(["agents:transcript", "computer:control"], NO_GRANTS, null, "@fuyu/mobile-bridge"), [{ kind: "system", scope: "computer" }]);
+});
+
 const live = { live: true, runtime: "ready", builtins: [] };
 const plugin = (more = {}) => ({ id: "lin-dev/volume", name: "Volume", state: "running", kind: "third-party", source: "market", ...more });
 

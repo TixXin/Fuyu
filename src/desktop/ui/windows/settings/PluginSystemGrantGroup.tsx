@@ -12,7 +12,7 @@ import {
   type SystemControlScope,
 } from "../../features/plugin-kernel/api";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
-import { SYSTEM_SCOPES, systemScopePermission } from "./pluginGrantNeeds";
+import { SYSTEM_SCOPES, systemScopePermission, systemScopesFor } from "./pluginGrantNeeds";
 import type { PluginStatus } from "./usePluginHostStatus";
 import "./PluginsSettingsPage.css";
 import "./PluginDetailModal.css";
@@ -30,7 +30,7 @@ export function PluginSystemGrantGroup({ plugin, title }: { plugin: PluginStatus
 
   const permissions = plugin.permissions ?? [];
   const declaresRead = permissions.includes("system:read") || permissions.includes("computer:read");
-  const declaredScopes = SYSTEM_SCOPES.filter((scope) => permissions.includes(systemScopePermission(scope)));
+  const declaredScopes = systemScopesFor(plugin.id).filter((scope) => permissions.includes(systemScopePermission(scope)));
   const grantedSet = new Set<SystemControlScope>(grant?.scopes ?? []);
   const visibleScopes = SYSTEM_SCOPES.filter((scope) => declaredScopes.includes(scope) || grantedSet.has(scope));
 

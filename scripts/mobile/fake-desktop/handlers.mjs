@@ -10,7 +10,7 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" } };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" } };
   resetScenario(state, scenario);
   return state;
 }
@@ -26,6 +26,7 @@ export function resetScenario(state, scenario) {
   state.transcripts.clear();
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
+  if (scenario === "old") state.approvals = state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item));
   if (scenario === "no-permission") state.approvals = state.approvals.map((item) => ({ ...item, canDecide: false }));
 }
 
@@ -101,7 +102,15 @@ export function createHandlers(state, events) {
   const todos = (date) => ({ date: date ?? day(), todos: !date || date === day() ? state.todos : [], activeTodoId: null });
 
   const handlers = {
-    "desktop.about": () => ({ name: state.name, protocol: 1, controlAllowed: !denied(), keepAwake: state.awake, methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(), features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream"] }),
+    "desktop.about": () => ({
+      name: state.name,
+      protocol: 1,
+      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", bridgeVersion: "0.22.2" }),
+      controlAllowed: !denied(),
+      keepAwake: state.awake,
+      methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),
+      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream"],
+    }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
@@ -123,16 +132,36 @@ export function createHandlers(state, events) {
       return sent.get(key);
     },
     "control.interrupt": () => ({ stopped: true, mode: "soft" }),
-    "approvals.list": () => ({ approvals: state.approvals }),
-    "approvals.decide": ({ id, decision, message, sessionAllowId }) => {
+    "approvals.list": () => ({
+      approvals: state.scenario === "old"
+        ? state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item))
+        : state.approvals,
+    }),
+    "approvals.decide": ({ id, decision, message, sessionAllowId, answers }) => {
       if (denied()) throw fail("DENIED");
       const index = state.approvals.findIndex((item) => item.id === id);
       if (index < 0) throw fail("NOT_FOUND", "already handled");
-      if (decision === "allowSession" && state.approvals[index].sessionAllow?.id !== sessionAllowId) throw fail("SCOPE_MISMATCH");
+      const target = state.approvals[index];
+      if (decision === "allowSession" && target.sessionAllow?.id !== sessionAllowId) throw fail("SCOPE_MISMATCH");
+      if (decision === "answer") {
+        if (state.scenario === "old" || target.kind !== "question" || !target.canDecide || !Array.isArray(target.questions)) {
+          throw fail("UNSUPPORTED_KIND", "cannot answer");
+        }
+        if (!answers || typeof answers !== "object" || Array.isArray(answers) || Object.keys(answers).length === 0) {
+          throw fail("BAD_PARAMS", "missing answers");
+        }
+      }
       const [item] = state.approvals.splice(index, 1);
-      console.log(`[approval] ${decision} #${id} ${item.toolName}${message ? ` (${message})` : ""}`);
+      if (decision === "answer") {
+        state.lastAnswers = { id, agent: item.agent, sessionId: item.sessionId, answers };
+        console.log(`[approval] answer #${id} ${JSON.stringify(answers)}`);
+        const summary = Object.entries(answers).map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n\n");
+        events.appended(item.sessionId, appendMessage(state, item.sessionId, `已收到手机回答：\n${summary}`));
+      } else {
+        console.log(`[approval] ${decision} #${id} ${item.toolName}${message ? ` (${message})` : ""}`);
+      }
       setTimeout(() => events.closed(id), 50);
-      return { ok: true };
+      return { accepted: true, id, decision };
     },
     "todos.list": ({ date }) => todos(date),
     "todos.add": ({ title, date }) => {

@@ -283,6 +283,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["ocr:read", "声明了本地 OCR 与二维码识别权限（ocr:read），可对传入图片或本地图片路径运行文字与二维码识别", "ocr-read"],
     ["drag:files", "声明了原生文件拖出权限（drag:files），用户打开后可从当前窗口向系统其他应用发起文件拖拽；插件说明里要写明为什么需要它", "drag-files"],
     ["biometrics:authenticate", "声明了系统生物识别验证权限（biometrics:authenticate），用户打开后可唤起 Touch ID / 系统密码验证框；插件说明里要写明为什么需要它", "biometrics-authenticate"],
+    ["agents:transcript", "声明了读取 AI 会话内容权限（agents:transcript），用户打开后可读本机 AI 编程助手的完整对话（提问、回复、命令和输出）；插件说明里要写明为什么需要它", "agents-transcript"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {

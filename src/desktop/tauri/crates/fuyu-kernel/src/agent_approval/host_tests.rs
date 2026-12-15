@@ -12,6 +12,7 @@ use super::{
 use crate::agent_approval::{
     decision::{Agent, Decision, HookInput, Kind},
     grants::{ApprovalGrantLevel, GrantStore, PluginApprovalAuditOutcome},
+    question::{HostApprovalQuestion, HostApprovalQuestionOption},
     queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome},
     server::{listen, new_shared, ApprovalEvent},
     session_allow::{SessionAllow, SessionAllowKind, SessionAllowSummary},
@@ -66,6 +67,7 @@ fn host_approval_item_hides_internal_fields_and_sets_can_decide_rules() {
         remote_host: Some("prod".into()),
         submitted_by: None,
         session_allow: Some(scoped.clone()),
+        questions: None,
     };
     let item = HostApprovalItem::from_request(&request);
     assert!(item.can_decide);
@@ -86,10 +88,24 @@ fn host_approval_item_hides_internal_fields_and_sets_can_decide_rules() {
     assert!(!cursor_item.can_decide);
     assert!(cursor_item.session_allow.is_none());
 
-    let question = ApprovalRequest { kind: Kind::Question, ..request };
-    let question_item = HostApprovalItem::from_request(&question);
-    assert!(!question_item.can_decide);
-    assert!(question_item.session_allow.is_none());
+    let question_unparsed = ApprovalRequest { kind: Kind::Question, ..request.clone() };
+    let unparsed_item = HostApprovalItem::from_request(&question_unparsed);
+    assert!(!unparsed_item.can_decide);
+    assert!(unparsed_item.session_allow.is_none());
+    assert!(unparsed_item.questions.is_none());
+
+    let structured = vec![HostApprovalQuestion {
+        question: "Next?".into(),
+        header: Some("Step".into()),
+        multi_select: false,
+        allow_custom: true,
+        options: vec![HostApprovalQuestionOption { label: "Ship".into(), description: Some("Now".into()) }],
+    }];
+    let question_ready = ApprovalRequest { kind: Kind::Question, questions: Some(structured.clone()), ..request };
+    let ready_item = HostApprovalItem::from_request(&question_ready);
+    assert!(ready_item.can_decide);
+    assert!(ready_item.session_allow.is_none());
+    assert_eq!(ready_item.questions, Some(structured));
 }
 
 #[test]
@@ -111,6 +127,7 @@ fn decide_enforces_grants_two_tier_levels_rate_limit_duplicates_and_kinds() {
                 decision,
                 message,
                 session_allow_id: None,
+                answers: None,
                 now_ms,
             },
         )
@@ -179,6 +196,7 @@ fn host_watching_gates_event_forwarding_respects_seq_and_stops_on_disconnect() {
         remote_host: None,
         submitted_by: None,
         session_allow: None,
+        questions: None,
     };
     notify_event(&ApprovalEvent::Requested(req.clone()));
     TEST_EVENTS.with(|events| assert!(events.borrow().is_empty()));
@@ -304,6 +322,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             decision: "allowSession",
             message: None,
             session_allow_id: Some("rule:Bash(git add *)".into()),
+            answers: None,
             now_ms: 1_100,
         },
     )
@@ -325,6 +344,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             decision: "allowSession",
             message: None,
             session_allow_id: None,
+            answers: None,
             now_ms: 1_250,
         },
     )
@@ -341,6 +361,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             decision: "allow",
             message: None,
             session_allow_id: Some("rule:Bash(git add *)".into()),
+            answers: None,
             now_ms: 1_260,
         },
     )
@@ -357,6 +378,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             decision: "allowSession",
             message: None,
             session_allow_id: Some("rule:Bash(cargo test *)".into()),
+            answers: None,
             now_ms: 1_300,
         },
     )
@@ -379,6 +401,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             decision: "allowSession",
             message: None,
             session_allow_id: Some("rule:Bash(git add *)".into()),
+            answers: None,
             now_ms: 1_350,
         },
     )
@@ -396,6 +419,7 @@ fn session_allow_enforces_third_tier_grant_keeps_request_waiting_on_scope_mismat
             decision: "allowSession",
             message: None,
             session_allow_id: Some("rule:Bash(git add *)".into()),
+            answers: None,
             now_ms: 1_400,
         },
     )
@@ -457,6 +481,7 @@ fn concurrent_decide_attempts_on_the_same_request_succeed_at_most_once() {
                         decision: "allowSession",
                         message: None,
                         session_allow_id: Some("rule:Bash(git add *)".into()),
+                        answers: None,
                         now_ms: 20_000 + round * 10_000,
                     },
                 )
@@ -483,6 +508,7 @@ fn concurrent_decide_attempts_on_the_same_request_succeed_at_most_once() {
                         decision: "deny",
                         message: None,
                         session_allow_id: None,
+                        answers: None,
                         now_ms: 20_001 + round * 10_000,
                     },
                 )
@@ -531,6 +557,7 @@ fn a_request_settled_in_the_terminal_takes_no_late_answer() {
                 decision,
                 message: None,
                 session_allow_id: (decision == "allowSession").then(|| "rule:Bash(git add *)".into()),
+                answers: None,
                 now_ms: 2,
             },
         )
@@ -560,6 +587,7 @@ fn the_audit_shortens_long_commands_and_unmatched_scopes() {
                 decision: "allowSession",
                 message: None,
                 session_allow_id: Some(scope),
+                answers: None,
                 now_ms,
             },
         );

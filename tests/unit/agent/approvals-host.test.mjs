@@ -216,6 +216,11 @@ test("approvals/v1 enforces manifest permissions, host-only decide, restricted b
   await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allowSession", sessionAllowId: "   " }), { code: "bad-params" });
   await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allow", sessionAllowId: "rule:Bash(npm test:*)" }), { code: "bad-params" });
   await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "deny", message: "a".repeat(501) }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "answer" }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "answer", answers: {} }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "answer", answers: { "Q?": "   " } }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "answer", message: "no", answers: { "Q?": "A" } }), { code: "bad-params" });
+  await assert.rejects(apis["@ann/decider"].service.decide({ id: 42, decision: "allow", answers: { "Q?": "A" } }), { code: "bad-params" });
 
   const decided = await apis["@ann/decider"].service.decide({ id: 42, decision: "deny", message: "blocked by policy" });
   assert.deepEqual(decided, { accepted: true, id: 42, decision: "deny" });
@@ -225,6 +230,12 @@ test("approvals/v1 enforces manifest permissions, host-only decide, restricted b
     sessionAllowId: "rule:Bash(npm test:*)",
   });
   assert.deepEqual(sessionDecided, { accepted: true, id: 42, decision: "allowSession" });
+  const answerDecided = await apis["@ann/decider"].service.decide({
+    id: 43,
+    decision: "answer",
+    answers: { "Which route?": "Keep old" },
+  });
+  assert.deepEqual(answerDecided, { accepted: true, id: 43, decision: "answer" });
   assert.deepEqual(rust.asked("approvals.decide"), [
     { pluginId: "@ann/decider", displayName: "自动守卫", id: 42, decision: "deny", message: "blocked by policy" },
     {
@@ -234,6 +245,14 @@ test("approvals/v1 enforces manifest permissions, host-only decide, restricted b
       decision: "allowSession",
       message: null,
       sessionAllowId: "rule:Bash(npm test:*)",
+    },
+    {
+      pluginId: "@ann/decider",
+      displayName: "自动守卫",
+      id: 43,
+      decision: "answer",
+      message: null,
+      answers: { "Which route?": "Keep old" },
     },
   ]);
   decideError = Object.assign(new Error("scope changed"), { code: "scope-mismatch" });

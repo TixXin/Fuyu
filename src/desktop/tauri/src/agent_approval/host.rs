@@ -4,7 +4,7 @@ use fuyu_kernel::agent_approval::{
         HostApprovalDecideResult, HostApprovalGrantClear, HostApprovalGrantStatus, HostApprovalList,
         HostApprovalWatch,
     },
-    ApprovalServeError,
+    Answers, ApprovalServeError,
 };
 use plugin_base::{host_service, ServeError};
 
@@ -25,8 +25,9 @@ fn decide_for_host(
     decision: String,
     message: Option<String>,
     session_allow_id: Option<String>,
+    answers: Option<Answers>,
 ) -> Result<HostApprovalDecideResult, ServeError> {
-    host_decide(&plugin_id, &display_name, id, &decision, message, session_allow_id).map_err(to_serve_error)
+    host_decide(&plugin_id, &display_name, id, &decision, message, session_allow_id, answers).map_err(to_serve_error)
 }
 
 #[host_service("approvals.watch")]

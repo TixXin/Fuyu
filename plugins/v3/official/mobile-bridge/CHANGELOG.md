@@ -1,5 +1,23 @@
 # 更新记录 · Changelog
 
+## 0.22.2
+
+- 清单声明「读取 AI 会话内容」权限（`agents:transcript`）：浮屿从这一版起要求第三方插件声明并经用户授权才能读 AI 会话全文；手机远控照旧直接可用，不用另外授权，插件详情里会列出它会读 AI 会话。
+
+- The manifest now declares the **Read AI conversations** permission (`agents:transcript`). Fuyu now requires third-party plugins to declare it and get the user's approval before reading full AI conversations; the phone remote keeps working without a separate approval, and its plugin details now list that it reads AI conversations.
+
+## 0.22.1
+
+- 诊断信息带版本号：`desktop.about` 新增可选字段 `desktopVersion`（浮屿电脑端版本）和 `bridgeVersion`（手机远控插件版本），供手机端连接诊断页复制问题排查信息时读取；老版手机 App 忽略新字段，照常使用。
+
+- Version metadata for diagnostics: `desktop.about` now returns optional `desktopVersion` (Fuyu desktop version) and `bridgeVersion` (Phone remote plugin version) for the mobile diagnostics copy action; older phone apps ignore the extra fields and keep working as before.
+
+## 0.22.0
+
+- 手机上可以直接回答 AI 提问：当电脑上的 Claude Code、OpenCode、MiMo 或 ZCode 提出选项问题时，手机桥会把每题的标题、问题、选项与说明、单选/多选和是否允许自填透传给手机；手机提交回答（`approvals.decide` 的 `decision: "answer"` 与 `answers`）后走电脑端原有回答路径回写，并与「允许」同受插件授权档位、限速与审计约束。没有归一结构或连着老版浮屿时不下发结构，手机自动退回「请在电脑上回答」；老版手机 App 照常能用。
+
+- Answer AI questions directly from your phone: when Claude Code, OpenCode, MiMo, or ZCode asks a structured question on the computer, the bridge forwards each question's header, prompt, options and descriptions, single/multi-select mode, and custom-answer support; submitting `decision: "answer"` with `answers` over `approvals.decide` routes through the desktop's existing answer path under the same approval grant level, rate limit, and audit checks as allowing a command. Older Fuyu builds or unnormalized agents omit the structure and fall back to answering on the computer, and older phone apps keep working as before.
+
 ## 0.21.0
 
 - 手机能回复 Claude 桌面版里的会话（只在 Mac 上）：需要先在设置里打开「允许远程控制桌面」。发消息时浮屿会把 Claude 窗口拉到前台、切到那条会话，核对输入框是空的、确实是这条会话后才粘贴并回车，再从会话记录确认 Claude 开始处理；任何一步对不上就不发，并告诉手机原因。剪贴板原来的内容会还原。开关开着时，老版手机 App 也能回复这类会话（手机桥替它表示同意拉前台）。没打开这个开关时，`control.capabilities` 对这类会话回 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机会写明去哪里打开。

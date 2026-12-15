@@ -3,7 +3,7 @@ import { DEMO_DESKTOP_ID, DemoSession, type DemoLang, type RpcEndpoint } from ".
 import { setDemoMode } from "./demoGuard.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { candidatesOf, DesktopLink, errorCode, mergeEndpoints, type LinkHost, type LinkState } from "./link.ts";
-import { PendingUnpairQueue, readPairedList, readPendingUnpairs, requestRemoteUnpair, writePairedList, type PairedDesktop, type UnpairOutcome } from "./pairStore.ts";
+import { PendingUnpairQueue, readFocusId, readPairedList, readPendingUnpairs, requestRemoteUnpair, resolveInitialFocus, writeFocusId, writePairedList, type PairedDesktop, type UnpairOutcome } from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
 import { DEFAULT_LINK, readLinkSettings, type LinkSettings } from "./selfHost.ts";
 import { readJson, writeJson } from "./storage.ts";
@@ -125,19 +125,20 @@ export class Connection {
 
   private save() {
     const list = [...this.links.values()].map((link) => link.paired);
-    this.saving = this.saving.then(() => writePairedList(list)).catch(() => undefined);
+    const focus = this.focusId;
+    this.saving = this.saving.then(() => Promise.all([writePairedList(list), writeFocusId(focus)]).then(() => undefined)).catch(() => undefined);
   }
 
   load(): Promise<void> {
     this.loading ??= (async () => {
-      const [list, device, link] = await Promise.all([readPairedList(), ensureDevice(), readJson<unknown>(LINK_KEY), resumeLog.load()]);
+      const [list, device, link, savedFocus] = await Promise.all([readPairedList(), ensureDevice(), readJson<unknown>(LINK_KEY), readFocusId(), resumeLog.load()]);
       const pairedIds = new Set(list.map((item) => item.desktop.id));
       const pending = await readPendingUnpairs(pairedIds);
       this.deviceName = device.name;
       this.linkSettings = readLinkSettings(link);
       for (const paired of list) this.links.set(paired.desktop.id, new DesktopLink(this.host, paired));
       this.pendingUnpairs.load(pending);
-      this.focusId = list[0]?.desktop.id ?? null;
+      this.focusId = resolveInitialFocus(list, savedFocus);
       this.loaded = true;
       this.publish();
       if (!this.demo.active) {
@@ -179,6 +180,7 @@ export class Connection {
     if (this.demo.active || !this.links.has(id) || this.focusId === id) return;
     this.focusId = id;
     this.publish();
+    this.saving = this.saving.then(() => writeFocusId(id)).catch(() => undefined);
   }
 
   async pair(code: string): Promise<boolean> {

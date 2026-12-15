@@ -4,6 +4,7 @@ import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { AgentLogo } from "../AgentLogo.tsx";
 import { folderName, lightKey, lightMood, providerName } from "../agents.ts";
+import type { ApprovalDecisionChoice, DecideOptions } from "../approvals/sessionAllow.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
 import { FONT_SCALE_CAPSULE, isLargeFontScale } from "../fontScale.ts";
 import { hapticTap } from "../haptics.ts";
@@ -17,7 +18,11 @@ import { replyLine, resolveSessionRowLabel, runningMinutes, type SessionAttentio
 
 export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number };
 
-export type RowApprovalProps = { ask: { item: TaggedApproval; more: number } | undefined; deciding: Set<string>; onDecide: (item: TaggedApproval, decision: "allow" | "deny") => void };
+export type RowApprovalProps = {
+  ask: { item: TaggedApproval; more: number } | undefined;
+  deciding: Set<string>;
+  onDecide: (item: TaggedApproval, decision: ApprovalDecisionChoice, options?: DecideOptions) => void;
+};
 
 type Props = {
   palette: Palette;
@@ -133,7 +138,7 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
         {large ? null : tail}
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>
-      {ask ? <RowApproval item={ask.item} more={ask.more} busy={approval.deciding.has(ask.item.key)} disabled={!online} onDecide={(decision) => approval.onDecide(ask.item, decision)} onOpen={open} /> : null}
+      {ask ? <RowApproval item={ask.item} more={ask.more} busy={approval.deciding.has(ask.item.key)} disabled={!online} onDecide={(decision, options) => approval.onDecide(ask.item, decision, options)} onOpen={open} /> : null}
     </View>
   );
 }

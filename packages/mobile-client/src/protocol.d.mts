@@ -1,3 +1,14 @@
+export interface DesktopAboutAnswer {
+  name: string;
+  protocol: number;
+  desktopVersion?: string;
+  bridgeVersion?: string;
+  controlAllowed: boolean;
+  keepAwake: boolean;
+  methods: string[];
+  features?: string[];
+}
+
 export interface AgentSessionEntry {
   key: string;
   provider: string;
@@ -45,9 +56,22 @@ export interface ToolOutputAnswer {
   truncated: boolean;
 }
 
-export type MobileApprovalDecision = "allow" | "deny" | "allowSession";
+export type MobileApprovalDecision = "allow" | "deny" | "allowSession" | "answer";
 
 export type MobileApprovalSessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
+
+export interface MobileApprovalQuestionOption {
+  label: string;
+  description?: string;
+}
+
+export interface MobileApprovalQuestion {
+  question: string;
+  header?: string;
+  multiSelect: boolean;
+  allowCustom: boolean;
+  options: MobileApprovalQuestionOption[];
+}
 
 export interface MobileApprovalSessionAllow {
   id: string;
@@ -68,6 +92,7 @@ export interface MobileApprovalItem {
   remoteHost?: string;
   canDecide: boolean;
   sessionAllow?: MobileApprovalSessionAllow;
+  questions?: MobileApprovalQuestion[];
 }
 
 export interface MobileApprovalsListAnswer {
@@ -80,6 +105,7 @@ export interface MobileApprovalDecideParams {
   decision: MobileApprovalDecision;
   message?: string;
   sessionAllowId?: string;
+  answers?: Record<string, string>;
 }
 
 export interface MobileApprovalDecideAnswer {

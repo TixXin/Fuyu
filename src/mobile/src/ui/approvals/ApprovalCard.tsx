@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -15,6 +15,8 @@ import { useAgo } from "../useAgo.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { CARD_LINES } from "./approvalGate.ts";
 import { ApprovalBody, CARD_FONT, CARD_INSET } from "./ApprovalBody.tsx";
+import { QuestionForm } from "./QuestionForm.tsx";
+import { buildQuestionViewModel, readQuestions, type ApprovalQuestion } from "./questionModel.ts";
 import { useApprovalView } from "./useApprovalView.ts";
 import { useTapGuard } from "./useTapGuard.ts";
 import {
@@ -38,6 +40,7 @@ export type Approval = {
   remoteHost?: string;
   canDecide: boolean;
   sessionAllow?: SessionAllow;
+  questions?: ApprovalQuestion[];
 };
 
 const KEYS = ["command", "file_path", "path", "url", "pattern", "query", "description", "prompt", "question"];
@@ -77,6 +80,11 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
   const tool = item.toolName;
   const place = [computer, providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const question = item.kind === "question";
+  const parsedQuestions = useMemo(() => (question ? readQuestions(item.questions) : null), [question, item.questions]);
+  const readOnlyQuestionModel = useMemo(
+    () => (parsedQuestions && !item.canDecide ? buildQuestionViewModel(parsedQuestions, { toolInput: item.toolInput, item }) : null),
+    [parsedQuestions, item],
+  );
   const locked = busy || disabled || !item.canDecide;
   const [reason, setReason] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
@@ -125,7 +133,39 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         </View>
         <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, { color: palette.subtle }]}>{ago(item.receivedAt)}</Text>
       </View>
-      {question ? (
+      {question && parsedQuestions && item.canDecide ? (
+        <QuestionForm
+          item={item}
+          questions={parsedQuestions}
+          limit={CARD_LINES}
+          busy={busy}
+          disabled={disabled}
+          onAnswer={(answers) => onDecide("answer", { answers })}
+          onNoteFocus={onNoteFocus}
+        />
+      ) : question && readOnlyQuestionModel ? (
+        <View style={[styles.code, { backgroundColor: palette.group }]}>
+          <Text numberOfLines={whole ? undefined : 8} selectable style={[styles.questionText, { color: palette.text }]}>
+            {readOnlyQuestionModel.fullText}
+          </Text>
+          {readOnlyQuestionModel.invisible ? <Text style={[styles.noticeBody, { color: palette.wait }]}>{t("approvalInvisible")}</Text> : null}
+          {readOnlyQuestionModel.fullText.split("\n").length > 8 || readOnlyQuestionModel.fullText.length > 320 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={whole ? t("sessionShowLess") : t("approvalShowAll")}
+              hitSlop={8}
+              onPress={() => {
+                hapticTap();
+                animateLayout(reduced);
+                setWhole(!whole);
+              }}
+              style={styles.more}
+            >
+              <Text style={[styles.moreText, { color: palette.textMuted }]}>{whole ? t("sessionShowLess") : t("approvalShowAll")}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : question ? (
         <View style={[styles.code, { backgroundColor: palette.group }]}>
           <Text numberOfLines={whole ? undefined : 8} selectable style={[styles.questionText, { color: palette.text }]}>
             {body}
@@ -149,7 +189,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
       ) : (
         <ApprovalBody view={view} />
       )}
-      {question ? (
+      {question && parsedQuestions && item.canDecide ? null : question && !parsedQuestions ? (
         <View style={[styles.noticeBox, { backgroundColor: palette.group, borderColor: palette.border }]}>
           <Icon name="chat" size={16} color={palette.textMuted} />
           <Text style={[styles.noticeBody, { color: palette.textMuted }]}>{t("approvalQuestionBody")}</Text>
