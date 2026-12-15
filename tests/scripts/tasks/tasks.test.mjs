@@ -241,6 +241,7 @@ test("parseArgs treats --commit as a boolean flag except for done where it colle
   assert.deepEqual(parseArgs(["--commit", "F1", "--as", "s"], "claim"), { _: ["F1"], commit: true, as: "s" });
   assert.deepEqual(parseArgs(["F1", "下一步", "--commit"], "note"), { _: ["F1", "下一步"], commit: true });
   assert.deepEqual(parseArgs(["F1", "--commit", "feat: a", "--commit", "fix: b"], "done"), { _: ["F1"], commit: ["feat: a", "fix: b"] });
+  assert.deepEqual(parseArgs(["F1", "--no-labels", "--title", "新任务"], "add"), { _: ["F1"], commit: false, "no-labels": true, title: "新任务" });
 });
 
 test("claim, add --claim and note skip standalone commits by default and commit only when --commit is passed", () => {

@@ -7,11 +7,11 @@ import {
   CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatTask, isPlaceholderTask,
   isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
-import { syncTaskIssues } from "../issues/labelSync.mjs";
 import { thisMachine } from "../mq/machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
 import { createFileExclusive, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
+import { syncLabelsForTaskAction } from "./taskLabels.mjs";
 import { hostReminders, landingProblems, orphanLines, orphanPlaceholders } from "./taskLanding.mjs";
 import {
   checkTasks, findTask, git, load, nowText, readAll, readGroups, save, staleOf, taskOnMain, taskPath, todayText, tryGit,
@@ -20,7 +20,7 @@ import {
 export { checkTasks } from "./taskRepo.mjs";
 export { staleReason } from "./taskRepo.mjs";
 
-const FLAGS = ["--all", "--json", "--takeover", "--no-commit", "--claim", "--force"];
+const FLAGS = ["--all", "--json", "--takeover", "--no-commit", "--claim", "--force", "--no-labels"];
 const VALUE_COMMIT_COMMANDS = new Set(["done"]);
 
 export function parseArgs(argv, command = "") {
@@ -144,7 +144,7 @@ function isLocalPlaceholder(file) {
 
 async function add(root, options) {
   let [id = ""] = options._;
-  if (!(isTaskId(id) || /^[A-Z]$/.test(id)) || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim] [--commit]");
+  if (!(isTaskId(id) || /^[A-Z]$/.test(id)) || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim] [--commit] [--no-labels]");
   checkPrefix(root, id);
   if (options.parent && !findTask(root, options.parent)) throw new Error(`没有父任务 ${options.parent}`);
   const depends = splitList(options.depends);
@@ -289,8 +289,8 @@ function landing(root) {
   return problems.length ? 1 : 0;
 }
 
-function withLabels(root, options, code) {
-  if (code === 0) syncTaskIssues(root, options._);
+function withLabels(root, action, options, code) {
+  if (code === 0) syncLabelsForTaskAction(root, action, options);
   return code;
 }
 
@@ -316,15 +316,15 @@ async function main(argv) {
     case "show":
       return show(root, options._[0]);
     case "claim":
-      return withLabels(root, options, await claim(root, options));
+      return withLabels(root, action, options, await claim(root, options));
     case "add":
-      return withLabels(root, options, await add(root, options));
+      return withLabels(root, action, options, await add(root, options));
     case "id":
       return pickId(root, options);
     case "done":
-      return withLabels(root, options, close(root, options, "已完成"));
+      return withLabels(root, action, options, close(root, options, "已完成"));
     case "drop":
-      return withLabels(root, options, close(root, options, "不做"));
+      return withLabels(root, action, options, close(root, options, "不做"));
     case "note": {
       const [id, ...words] = options._;
       const task = load(root, id);
@@ -338,7 +338,7 @@ async function main(argv) {
       return 0;
     }
     case "release":
-      return withLabels(root, options, release(root, options));
+      return withLabels(root, action, options, release(root, options));
     case "stale": {
       const list = readAll(root).filter((task) => stale(task));
       for (const task of list) console.log(`${task.fields.id}  ${task.fields.owner}：${stale(task)}`);
