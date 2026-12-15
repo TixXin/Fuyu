@@ -31,7 +31,7 @@ import { useIslandHover } from "./useIslandHover";
 import { useIslandPopup } from "./useIslandPopup";
 import { editGrowWidth, PANEL_EDIT_GROW, usePanelEditing } from "./custom-panels/panelEditing";
 import { COLLAPSED_HEIGHT_PX } from "../../lib/settings/settingsLimits";
-import { COLLAPSED_ISLAND_HEIGHT, POPUP_ISLAND_WIDTH, grownCollapsedHeight, maxExpandedIslandHeight, panelIslandWidth } from "./layout";
+import { COLLAPSED_ISLAND_HEIGHT, MIN_COLLAPSED_ISLAND_WIDTH, POPUP_ISLAND_WIDTH, grownCollapsedHeight, maxExpandedIslandHeight, panelIslandWidth } from "./layout";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
 import { islandMotionVariables } from "../../lib/theme/islandMotion";
@@ -56,13 +56,13 @@ import { sideColumnTarget } from "./sideColumn";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
 import { useAutoIslandForm } from "./autoIslandForm";
-import { hasNotchDrop, notchBarWidth, notchExpandedExtra, notchFittedWidth, notchLook, notchPanelWidth, useIslandNotch, useNotchDropSync, useNotchTextRow, useNotchWingNeed } from "./notch";
+import { NOTCH_WING, hasNotchDrop, notchBarWidth, notchExpandedExtra, notchFittedWidth, notchLook, notchPanelWidth, useIslandNotch, useNotchDropSync, useNotchTextRow, useNotchWingNeed } from "./notch";
 import { anyNotchText } from "./notchText";
 import { useNotchTextModes } from "../../lib/settings/collapsedText";
 import "./IslandApp.css";
 import { PluginSlot } from "../../features/plugin-kernel/PluginSlot";
 import { runIslandAction, useIslandContributed, useSettleIslandContributions } from "../../features/plugin-kernel/useIslandContributions";
-import { useCollapsedBarCap, useCollapsedWidth } from "./useCollapsedWidth";
+import { useCollapsedBarCap, useCollapsedWidth, useNotchWingCap } from "./useCollapsedWidth";
 import { effectiveIslandOpacity } from "./idleDim";
 import { useIdleDim } from "./useIdleDim";
 import { overlaySlot } from "./slots/overlay";
@@ -133,19 +133,23 @@ export function IslandApp() {
   const notchRow = useNotchTextRow();
   const grow = barMode === "collapsed" && !isTucked && notch === null && side === null ? summaryGrow : null;
   const effectiveWidthMode = notch || onTaskbar.docked ? "auto" : settings.collapsedWidthMode;
+  const notchWingCap = useNotchWingCap(settings.collapsedScale, notch?.width);
+  const notchWingLimit = notch ? Math.min(settings.notchWingMax, notchWingCap) : settings.notchWingMax;
+  const notchWingNeed = useNotchWingNeed();
+  const activeNotchWing = notch ? Math.max(notchWingLimit, notchWingNeed ?? 0) : 0;
   const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked, effectiveWidthMode);
+  const widthCap = notch ? Math.max(barCap, MIN_COLLAPSED_ISLAND_WIDTH + activeNotchWing - NOTCH_WING + 4) : barCap;
   const textWidth = useCollapsedWidth({
-    barText, showTitle: settings.showTitle, widthExtra: settings.collapsedWidthExtra,
+    barText, showTitle: settings.showTitle, widthExtra: notch ? 0 : settings.collapsedWidthExtra,
     widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
     noticeText: noticeMeasure(notices) ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
-    slots: collapsedSlots, cap: barCap, growWidth: grow?.width ?? 0,
+    slots: collapsedSlots, cap: widthCap, growWidth: grow?.width ?? 0,
   });
   const baseCollapsedHeight = notch || onTaskbar.docked ? COLLAPSED_ISLAND_HEIGHT : COLLAPSED_HEIGHT_PX[settings.collapsedHeightPreset];
   const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, grow?.height ?? baseCollapsedHeight), baseCollapsedHeight);
   const fullTopStrip = !notch && !onTaskbar.docked && side === null && settings.collapsedWidthMode === "strip" && settings.collapsedStripPercent >= 99 && islandMarginY(settings, autoForm) === 0;
-  const notchWingNeed = useNotchWingNeed();
-  const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, Math.max(settings.notchWingMax, notchWingNeed ?? 0)), barStays && mode === "expanded");
+  const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
   useIslandTucking({ settings, navigation });
 
   const { features, openEnabledPage } = useIslandFeatures({
@@ -171,7 +175,7 @@ export function IslandApp() {
   const pageIslandHeight = fuyuPage && !hasOpenPopup ? pageSize.height : getExpandedIslandHeight({ maxPanelHeight: pageSize.height, panel: popups.get(page), popup: hasOpenPopup });
   const editGrowHeight = panelEditing && !hasOpenPopup ? PANEL_EDIT_GROW.height : 0;
   const baseExpandedHeight = Math.min(maxExpandedIslandHeight(settings.expandedScale), pageIslandHeight + editGrowHeight + notchExpandedExtra(notch, settings.expandedScale, hasOpenPopup));
-  const resizeModel = useIslandResize(settings, setSettings, page, pageSize, notch !== null, onTaskbar.docked, { active: popupResizable, width: basePopupWidth ?? POPUP_ISLAND_WIDTH, height: baseExpandedHeight, remember: settings.agentNoticeRememberSize });
+  const resizeModel = useIslandResize(settings, setSettings, page, pageSize, notch !== null, onTaskbar.docked, { active: popupResizable, width: basePopupWidth ?? POPUP_ISLAND_WIDTH, height: baseExpandedHeight, remember: settings.agentNoticeRememberSize }, notchWingCap);
   const customPopupWidth = popupResizable && resizeModel.popupOverride.width !== null ? panelIslandWidth(resizeModel.popupOverride.width, settings.expandedScale) : basePopupWidth;
   const { popup, expandedIslandWidth: popupWidth } = useIslandPopup(mode, hasOpenPopup, null, panelIslandWidth(panelWidth + editGrow, settings.expandedScale), openPopup?.wide === true, customPopupWidth);
   const expandedIslandWidth = notchPanelWidth(popupWidth, notch, settings.expandedScale, popup);
@@ -314,7 +318,7 @@ export function IslandApp() {
     showTitle: settings.showTitle,
     showCollapsedText: barText,
     overflowMore: settings.collapsedOverflowMore,
-    notchWingMax: settings.notchWingMax,
+    notchWingMax: notchWingLimit,
     notchWingAlign: settings.notchWingAlign,
     barCap,
     collapsedWidthPx: collapsedIslandWidth,

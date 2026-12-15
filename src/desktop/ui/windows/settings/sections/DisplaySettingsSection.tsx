@@ -5,9 +5,10 @@ import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRo
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settingsDefaults";
-import { MAX_NOTCH_WING_MAX, MIN_NOTCH_WING_MAX } from "../../../lib/settings/settingsLimits";
+import { MIN_NOTCH_WING_MAX } from "../../../lib/settings/settingsLimits";
 import type { IslandSettings } from "../../../lib/settings/types";
-import { useIslandNotchShown } from "../useIslandNotchShown";
+import { maxNotchWingWidth } from "../../island/layout";
+import { useIslandNotchInfo } from "../useIslandNotchShown";
 import { NotchSettings } from "./notch/NotchSettings";
 import { NotchTextRows } from "./NotchTextRows";
 import { TextOrderRows } from "./TextOrderRows";
@@ -20,7 +21,9 @@ export function DisplaySettingsSection({
   onSettingsChange: (settings: IslandSettings) => void;
 }) {
   const t = useTranslation();
-  const notchShown = useIslandNotchShown();
+  const notch = useIslandNotchInfo();
+  const notchShown = notch !== null;
+  const notchWingMaxLimit = Math.max(settings.notchWingMax, maxNotchWingWidth(settings.collapsedScale, { notchWidth: notch?.width }));
   const lyricsOff = !settings.musicEnabled || !settings.lyricsOnIsland;
 
   const notchGroups = (
@@ -55,7 +58,7 @@ export function DisplaySettingsSection({
             hint={t.settings.layout.notchWingMaxHint}
             value={settings.notchWingMax}
             min={MIN_NOTCH_WING_MAX}
-            max={MAX_NOTCH_WING_MAX}
+            max={notchWingMaxLimit}
             step={2}
             format={(value) => `${value} px`}
             defaultValue={DEFAULT_SETTINGS.notchWingMax}

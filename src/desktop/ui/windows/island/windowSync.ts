@@ -7,6 +7,7 @@ const GEOMETRY_KEYS = [
   "collapsedScale",
   "expandedScale",
   "collapsedWidthExtra",
+  "notchWingMax",
   "panelWidth",
   "maxPanelHeight",
   "islandCornerRadius",

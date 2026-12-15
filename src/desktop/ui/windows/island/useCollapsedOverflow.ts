@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { collapsedFit } from "./collapsedFitStore";
 import { balancedLanes, fitCollapsedZones, isUnbalanced, leastWing, NOTCH_SIDE_LEAST, resolveUnitWidth, type OverflowSide } from "./collapsedOverflow";
 import { NOTCH_WING, reportNotchWing } from "./notch";
-import { MAX_NOTCH_WING_MAX } from "../../lib/settings/settingsLimits";
+import { AUTO_NOTCH_WING_MAX } from "../../lib/settings/settingsLimits";
 
 export type OverflowUnit = { key: string; ids: readonly string[]; movable?: boolean; keep?: boolean };
 export type CollapsedOverflowState = { fitting: boolean; shelved: ReadonlySet<string>; moved: ReadonlySet<string>; chip: OverflowSide | null; wing: number | null };
@@ -130,12 +130,12 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
 const sameState = (a: CollapsedOverflowState, b: CollapsedOverflowState) =>
   a.fitting === b.fitting && a.chip === b.chip && a.wing === b.wing && sameSet(a.shelved, b.shelved) && sameSet(a.moved, b.moved);
 
-export function useOverflowHold(fitting: boolean, id = HOLD_ID) {
+export function useOverflowHold(fitting: boolean, id = HOLD_ID, width = HOLD_WIDTH) {
   useEffect(() => {
     if (!fitting) return;
-    collapsedFit.hold(id, HOLD_WIDTH);
+    collapsedFit.hold(id, width);
     return () => collapsedFit.drop(id);
-  }, [fitting, id]);
+  }, [fitting, id, width]);
 }
 
 export type CollapsedOverflowOptions = { auto: boolean; forceChip: boolean; maxWing: number };
@@ -202,7 +202,7 @@ export function useCollapsedOverflow(
       const sized = { left: units.left.map((unit) => widths.get(unit.key) ?? 0), right: units.right.map((unit) => widths.get(unit.key) ?? 0) };
       const reserved = { left: measured.left.reserved, right: measured.right.reserved };
       const least = leastWing(balancedLanes(sized.left, sized.right, NOTCH_SIDE_LEAST), reserved, measured.left.gap, chipWidth, NOTCH_SIDE_LEAST, forceChip);
-      const wing = Math.min(Math.max(maxWing, MAX_NOTCH_WING_MAX), Math.max(maxWing, Math.ceil(least)));
+      const wing = Math.max(maxWing, Math.min(AUTO_NOTCH_WING_MAX, Math.ceil(least)));
       const zone = (side: OverflowSide) => ({
         widths: sized[side],
         capacity: wing - reserved[side],
@@ -235,7 +235,7 @@ export function useCollapsedOverflow(
     };
   }, [enabled, active, signature, state, leftRef, rightRef, auto, forceChip, maxWing]);
 
-  useOverflowHold(state.fitting);
+  useOverflowHold(state.fitting, HOLD_ID, Math.max(HOLD_WIDTH, maxWing + 4));
 
   useEffect(() => {
     reportNotchWing(state.wing);
