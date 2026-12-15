@@ -1643,7 +1643,7 @@
         "title": "Use the Home size for all pages",
         "description": "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes."
       },
-      "since": "next"
+      "since": "0.3.18-beta.2"
     },
     {
       "page": "appearance",
@@ -2033,7 +2033,7 @@
         "title": "Close the island by",
         "description": "Choose when the open island closes on its own. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it"
       },
-      "since": "next"
+      "since": "0.3.18-beta.2"
     },
     {
       "page": "behavior",
@@ -6004,7 +6004,7 @@
         "title": "Keep island open with content",
         "description": "While the island translation page has source text or a translation, moving the pointer away or clicking outside will not close it; clearing restores the normal closing rule."
       },
-      "since": "next"
+      "since": "0.3.18-beta.2"
     },
     {
       "page": "translation",
