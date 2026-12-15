@@ -64,14 +64,15 @@ export function AttachmentStrip({ items, disabled = false, onPreview, onRemove }
             accessibilityRole="button"
             accessibilityLabel={t("attachRemove", { name: item.name })}
             disabled={disabled}
-            hitSlop={10}
             onPress={() => {
               hapticTap();
               onRemove(item.id);
             }}
-            style={({ pressed }) => [styles.removeBtn, { backgroundColor: palette.ink, opacity: pressed ? 0.75 : 1 }]}
+            style={({ pressed }) => [styles.removeBtn, pressed && styles.pressed]}
           >
-            <Icon name="close" size={14} color={palette.onInk} />
+            <View style={[styles.removeBadge, { backgroundColor: palette.ink }]}>
+              <Icon name="close" size={14} color={palette.onInk} />
+            </View>
           </Pressable>
         </View>
       ))}
@@ -156,14 +157,15 @@ export function AttachmentPreviewModal({ item, onClose, onRemove }: PreviewModal
 }
 
 const styles = StyleSheet.create({
-  strip: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4, paddingHorizontal: 2 },
+  strip: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 10, paddingBottom: 4, paddingLeft: 2, paddingRight: 10 },
   card: { position: "relative", borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, overflow: "visible" },
   previewArea: { borderRadius: 13, overflow: "hidden", minWidth: 68, minHeight: 68 },
   thumb: { width: 68, height: 68, borderRadius: 13 },
   fileBox: { width: 120, height: 68, borderRadius: 13, paddingHorizontal: 8, paddingVertical: 6, justifyContent: "space-between" },
   fileName: { fontSize: 11.5, fontWeight: "600", lineHeight: 14 },
   fileSize: { fontSize: 10.5 },
-  removeBtn: { position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  removeBtn: { position: "absolute", top: -16, right: -16, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  removeBadge: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   pressed: { opacity: 0.72 },
   modalRoot: { flex: 1 },
   modalHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
