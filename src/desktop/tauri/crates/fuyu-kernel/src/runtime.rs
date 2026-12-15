@@ -252,4 +252,8 @@ impl Kernel {
     pub fn start_workers(&self) {
         todo_worker::start(Arc::clone(&self.todos));
     }
+
+    pub fn stop_workers(&self) {
+        todo_worker::stop(&self.todos);
+    }
 }
