@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -11,7 +11,7 @@ import { useLocale, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { registerDesktopWidgetsBridge, type DesktopWidgetsPinSnapshot } from "../../plugin-kernel/desktopWidgetsBridge";
 import { dormantDesktopWidgets, useDormantSlots, wakePluginClient } from "../../plugin-kernel/dormantSlots";
-import { desktopFormRows, settingsSections } from "../../plugin-kernel/settingsSlots";
+import { desktopFormRows, settingsRunners, settingsSections } from "../../plugin-kernel/settingsSlots";
 import { localizedTitle } from "../../plugin-kernel/slotTitle";
 import {
   getDesktopWidgetsStatus,
@@ -300,16 +300,25 @@ function readPinSnapshot(): DesktopWidgetsPinSnapshot {
   return cachedPinSnapshot;
 }
 
-registerDesktopWidgetsBridge({
-  owner: OWNER,
-  subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
-  snapshot: readPinSnapshot,
-  pinWidget(widgetId) {
-    const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true);
-    const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
-    void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
-  },
-});
+export function registerDesktopWidgetsSettingsBridge(): () => void {
+  return registerDesktopWidgetsBridge({
+    owner: OWNER,
+    subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
+    snapshot: readPinSnapshot,
+    pinWidget(widgetId) {
+      const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true);
+      const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
+      void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+    },
+  });
+}
+
+function DesktopWidgetsBridgeRunner() {
+  useLayoutEffect(() => registerDesktopWidgetsSettingsBridge(), []);
+  return null;
+}
+
+settingsRunners.add({ id: "desktop-widgets.bridge", component: DesktopWidgetsBridgeRunner }, OWNER);
 
 desktopFormRows.add({
   id: "desktopForms.desktopWidgets",

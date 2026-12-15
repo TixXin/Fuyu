@@ -3,7 +3,7 @@ import path from "node:path";
 
 const ISLAND_SLOT_FILES = ["island.tsx", "runners.tsx", "line.tsx", "side.tsx", "overlay.tsx"];
 const SEPARATE_ISLAND_ROOTS = new Set(["media"]);
-const PAGE_ONLY_SETTINGS_ROOTS = new Set(["actions", "ai-services", "file-shelf", "media"]);
+const PAGE_ONLY_SETTINGS_ROOTS = new Set(["actions", "ai-services", "file-shelf", "media", "sync"]);
 
 const VIRTUAL_ISLAND_INDEX = "virtual:fuyu-island-bundles";
 const VIRTUAL_ISLAND_DEFAULT = "virtual:fuyu-island-default";
@@ -139,6 +139,7 @@ export function collectStartupLucideIconGroups(root = process.cwd()) {
     }
     if (defaultOff.has(feature) && feature !== "center-pattern") continue;
     if (SEPARATE_ISLAND_ROOTS.has(feature)) continue;
+    if (!ISLAND_SLOT_FILES.some((file) => existsSync(path.join(featuresRoot, feature, "plugin", file)))) continue;
     walkTsFiles(path.join(featuresRoot, feature), (full, name) => {
       const rel = toPosix(path.relative(uiRoot, full));
       if (

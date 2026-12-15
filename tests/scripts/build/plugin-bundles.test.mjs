@@ -33,6 +33,12 @@ test("pluginBundlesPlugin groups default-ON island slots and keeps defaultOff an
 
   assert.equal(preloaded.includes("center-pattern"), true);
   assert.equal(preloaded.includes("todos"), true);
+  assert.equal(preloaded.includes("daily-widgets"), true);
+  assert.equal(preloaded.includes("system-widgets"), true);
+  assert.equal(preloaded.includes("peripheral-battery"), true);
+  assert.equal(preloaded.includes("desktop-widgets"), false);
+  assert.equal(preloaded.includes("sync"), false);
+  assert.equal(preloaded.includes("island-bridge"), false);
   assert.equal(preloaded.includes("media"), false);
   for (const root of defaultOffRoots) {
     if (root === "center-pattern") continue;
@@ -56,7 +62,7 @@ test("pluginBundlesPlugin groups shared default-ON settings and isolates default
   const defaultCode = plugin.load(defaultId);
 
   assert.equal(indexCode.includes("virtual:fuyu-settings-default"), true);
-  for (const root of ["actions", "ai-services", "file-shelf", "media", "claude-usage", "cc-connect", "local-api"]) {
+  for (const root of ["actions", "ai-services", "file-shelf", "media", "sync", "claude-usage", "cc-connect", "local-api"]) {
     assert.equal(defaultCode.includes(`/features/${root}/plugin/settings.tsx`), false, `${root} settings must stay separate`);
     assert.equal(indexCode.includes(`virtual:fuyu-settings-bundle/${root}`), true, `${root} settings must route to its own bundle`);
   }

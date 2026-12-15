@@ -37,10 +37,9 @@ test("rootOfPluginPath extracts feature directory names across posix and windows
 });
 
 test("ownerMapFromCatalog maps feature roots to their builtins.json plugin ids", () => {
-  assert.equal(ownerByRoot.get("agent-status"), "agents");
-  assert.equal(ownerByRoot.get("media"), "music");
-  assert.equal(ownerByRoot.get("todos"), "todos");
-  assert.equal(ownerByRoot.get("daily-widgets"), undefined);
+  assert.deepEqual([ownerByRoot.get("agent-status"), ownerByRoot.get("media"), ownerByRoot.get("todos")], ["agents", "music", "todos"]);
+  for (const id of ["desktop-widgets", "daily-widgets", "system-widgets", "peripheral-battery", "sync"]) assert.equal(ownerByRoot.get(id), id);
+  assert.equal(ownerByRoot.get("plugin-kernel"), undefined);
 });
 
 test("shouldLoadBuiltinFeature handles switches, local cache, settled fallback, and core modules", () => {

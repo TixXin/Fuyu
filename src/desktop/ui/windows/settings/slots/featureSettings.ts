@@ -5,7 +5,7 @@ import {
   createWatchedBuiltinLoader,
 } from "../../../features/plugin-kernel/LazyBuiltinSlot";
 import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
-import { addSettingsCategory, type SettingsCategory } from "../../../features/plugin-kernel/settingsCategories";
+import { addSettingsCategory } from "../../../features/plugin-kernel/settingsCategories";
 import { islandItemStyleId, islandItemStyles, settingsRunners, settingsSections } from "../../../features/plugin-kernel/settingsSlots";
 import {
   PAGE_ONLY_SETTINGS_ROOTS,
@@ -14,6 +14,7 @@ import {
   SETTINGS_SECTION_REGISTRATIONS,
   SETTINGS_STYLE_REGISTRATIONS,
   settingsOwnersByRoot,
+  type SettingsSectionSlotCategory,
 } from "./settingsManifest";
 
 export const settingsLoader = createCatalogModuleLoader(settingsFeatureModules, "settings", settingsOwnersByRoot());
@@ -22,7 +23,7 @@ const sharedRoots = new Set(
   settingsLoader.records.map((record) => record.root).filter((root) => !PAGE_ONLY_SETTINGS_ROOTS.has(root)),
 );
 
-const anySettingsSections = settingsSections<object, SettingsCategory>();
+const anySettingsSections = settingsSections<object, SettingsSectionSlotCategory>();
 let registered = false;
 
 function lazySettingsFor(root: string, owner: string | null) {

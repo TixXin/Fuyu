@@ -6,9 +6,11 @@ export interface SettingsCategoryRegistration {
   readonly owner: string | null;
 }
 
+export type SettingsSectionSlotCategory = SettingsCategory | "desktopForms" | "systemAlerts";
+
 export interface SettingsSectionRegistration {
   readonly id: string;
-  readonly category: SettingsCategory;
+  readonly category: SettingsSectionSlotCategory;
   readonly order: number;
   readonly root: string;
   readonly owner: string | null;
@@ -32,6 +34,7 @@ export const PAGE_ONLY_SETTINGS_ROOTS: ReadonlySet<string> = new Set([
   "ai-services",
   "file-shelf",
   "media",
+  "sync",
 ]);
 
 export const SETTINGS_CATEGORY_REGISTRATIONS: readonly SettingsCategoryRegistration[] = [
@@ -61,6 +64,7 @@ export const SETTINGS_CATEGORY_REGISTRATIONS: readonly SettingsCategoryRegistrat
   { id: "messagesIm", root: "messages", owner: "messages" },
   { id: "screenshot", root: "screenshot", owner: "screenshot" },
   { id: "screenshotRecord", root: "screenshot", owner: "screenshot" },
+  { id: "generalSync", root: "sync", owner: "sync" },
   { id: "timer", root: "timer", owner: "timer" },
   { id: "timerAlerts", root: "timer", owner: "timer" },
   { id: "todos", root: "todos", owner: "todos" },
@@ -75,8 +79,10 @@ export const SETTINGS_SECTION_REGISTRATIONS: readonly SettingsSectionRegistratio
   { id: "calendar.shortcuts", category: "calendar", order: 40, root: "calendar", owner: "calendar" },
   { id: "agentAlerts.ccConnect", category: "agentPush", order: 30, root: "cc-connect", owner: "cc-connect" },
   { id: "agents.usage", category: "agentRings", order: 40, root: "claude-usage", owner: "claude-usage" },
-  { id: "appearance.desktopWidgets", category: "appearance", order: 20, root: "desktop-widgets", owner: null },
+  { id: "desktopForms.desktopWidgets", category: "desktopForms", order: 20, root: "desktop-widgets", owner: "desktop-widgets" },
+  { id: "appearance.desktopWidgets", category: "appearance", order: 20, root: "desktop-widgets", owner: "desktop-widgets" },
   { id: "generalApi.localApi", category: "generalApi", order: 10, root: "local-api", owner: "local-api" },
+  { id: "systemAlerts.peripheralBattery", category: "systemAlerts", order: 20, root: "peripheral-battery", owner: "peripheral-battery" },
   { id: "behavior.collapsed-gestures", category: "behavior", order: 20, root: "plugin-kernel", owner: null },
   { id: "agents.session-ring", category: "agentRings", order: 45, root: "session-ring", owner: "session-ring" },
   { id: "agentRemote.ssh-tunnel", category: "agentRemote", order: 20, root: "ssh-tunnel", owner: "ssh-tunnel" },
@@ -91,8 +97,8 @@ export const SETTINGS_STYLE_REGISTRATIONS: readonly SettingsStyleRegistration[] 
   { item: "center", order: 10, root: "center-pattern", owner: "center-pattern" },
   { item: "usage:", order: 10, root: "claude-usage", owner: "claude-usage" },
   { item: "session-count", order: 10, root: "session-ring", owner: "session-ring" },
-  { item: "battery", order: 10, root: "system-widgets", owner: null },
-  { item: "bar-clock", order: 9, root: "system-widgets", owner: null },
+  { item: "battery", order: 10, root: "system-widgets", owner: "system-widgets" },
+  { item: "bar-clock", order: 9, root: "system-widgets", owner: "system-widgets" },
   { item: "todos-count", order: 10, root: "todos", owner: "todos" },
 ];
 
@@ -100,6 +106,7 @@ export const SETTINGS_RUNNER_REGISTRATIONS: readonly SettingsRunnerRegistration[
   { id: "agent-status.shortcut-owners", root: "agent-status", owner: "agents" },
   { id: "calendar.shortcut-owners", root: "calendar", owner: "calendar" },
   { id: "clipboard.shortcut-owners", root: "clipboard", owner: "clipboard" },
+  { id: "desktop-widgets.bridge", root: "desktop-widgets", owner: "desktop-widgets" },
   { id: "messages.controllers", root: "messages", owner: "messages" },
   { id: "screenshot.shortcut-owners", root: "screenshot", owner: "screenshot" },
   { id: "timer.shortcut-owners", root: "timer", owner: "timer" },
