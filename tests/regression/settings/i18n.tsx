@@ -5,6 +5,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
 import { TranslationWindow } from "../../../src/desktop/ui/windows/translation/TranslationWindow";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { ensureSettingsBuiltins } from "../../../src/desktop/ui/windows/settings/slots/featureSettings";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY, preloadI18n, TRANSLATIONS, useLocale } from "../../../src/desktop/ui/i18n";
 
@@ -173,7 +174,7 @@ else if (translation) {
     check(document.querySelector(".first-hint__text")?.textContent?.includes("检测到 1 个旧版插件") === true, "Island old-plugin migration notice renders without settings slice");
     await click(".first-hint__action:last-child");
     v2MigrationIslandPending = false;
-    await preloadI18n("zh-CN", "settings");
+    await Promise.all([preloadI18n("zh-CN", "settings"), ensureSettingsBuiltins()]);
     await act(async () => { toggleExtraUi({ settings: true }); });
     await click(".island__open-button");
     await waitForSelector(LANGUAGE_TRIGGER);

@@ -1,5 +1,5 @@
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
-import { createCatalogModuleLoader, createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
+import { createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
 import {
   builtinPlugins,
   builtinSwitchesSettled,
@@ -7,13 +7,14 @@ import {
   whenBuiltinSwitchesReady,
 } from "../../../features/plugin-kernel/builtinSwitches";
 import { defineSlot } from "../../../features/plugin-kernel/slots";
-import { RUNNER_REGS_BY_ROOT, runnerOwnersByRoot } from "./runnerManifest";
+import { runnerLoader, runnerModules } from "./pluginFiles";
+import { RUNNER_REGS_BY_ROOT } from "./runnerManifest";
+
+export { runnerLoader, runnerModules };
 
 type RunnerStubProps = Record<string, unknown>;
 
 const runnerSlot = defineSlot<RunnerStubProps>("island.runner/v1");
-export const runnerModules = import.meta.glob("../../../features/*/plugin/runners.tsx");
-export const runnerLoader = createCatalogModuleLoader(runnerModules, "runner", runnerOwnersByRoot());
 
 const registeredRoots = new Set<string>();
 
@@ -21,6 +22,7 @@ export function registerBuiltinRunners(roots?: ReadonlySet<string>): void {
   for (const record of runnerLoader.records) {
     if (roots && !roots.has(record.root)) continue;
     if (registeredRoots.has(record.root)) continue;
+    if (!(record.root in RUNNER_REGS_BY_ROOT)) continue;
     registeredRoots.add(record.root);
     const defaultOwner = ownerForFeatureRoot(record.root);
     const regs = RUNNER_REGS_BY_ROOT[record.root] ?? [{ id: `${record.root}.runner`, owner: defaultOwner }];

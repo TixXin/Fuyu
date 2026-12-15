@@ -1,14 +1,31 @@
+import { islandFeatureModules } from "virtual:fuyu-island-bundles";
 import { createCatalogModuleLoader } from "../../../features/plugin-kernel/LazyBuiltinSlot";
-import { islandLoader, islandModules } from "./pageBuiltins";
-import { runnerLoader, runnerModules } from "./runnerBuiltins";
-import { LINE_MODULE_OWNERS_BY_ROOT } from "./runnerManifest";
+import { ISLAND_MODULE_OWNERS_BY_ROOT, LINE_MODULE_OWNERS_BY_ROOT, runnerOwnersByRoot } from "./runnerManifest";
 
-export { islandLoader, islandModules, runnerLoader, runnerModules };
+function mergedOwnersByRoot(): ReadonlyMap<string, readonly (string | null)[]> {
+  const result = new Map<string, (string | null)[]>();
+  const add = (root: string, owners: readonly (string | null)[]) => {
+    const list = result.get(root) ?? [];
+    for (const owner of owners) {
+      if (!list.includes(owner)) list.push(owner);
+    }
+    result.set(root, list);
+  };
+  for (const [root, owners] of runnerOwnersByRoot()) add(root, owners);
+  for (const [root, owners] of ISLAND_MODULE_OWNERS_BY_ROOT) add(root, owners);
+  for (const [root, owners] of LINE_MODULE_OWNERS_BY_ROOT) add(root, owners);
+  return result;
+}
 
-export const lineModules = import.meta.glob("../../../features/*/plugin/line.tsx");
-export const sideModules = import.meta.glob("../../../features/*/plugin/side.tsx");
-export const overlayModules = import.meta.glob("../../../features/*/plugin/overlay.tsx");
-
-export const lineLoader = createCatalogModuleLoader(lineModules, "line", LINE_MODULE_OWNERS_BY_ROOT);
-export const sideLoader = createCatalogModuleLoader(sideModules, "side");
-export const overlayLoader = createCatalogModuleLoader(overlayModules, "overlay");
+export const islandFeatureLoader = createCatalogModuleLoader(
+  islandFeatureModules,
+  "island-feature",
+  mergedOwnersByRoot(),
+);
+export const islandModules = islandFeatureModules;
+export const runnerModules = islandFeatureModules;
+export const islandLoader = islandFeatureLoader;
+export const runnerLoader = islandFeatureLoader;
+export const lineLoader = islandFeatureLoader;
+export const sideLoader = islandFeatureLoader;
+export const overlayLoader = islandFeatureLoader;

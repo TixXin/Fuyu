@@ -1,28 +1,15 @@
+import { preloadedIslandRoots } from "virtual:fuyu-island-bundles";
 import { createWatchedBuiltinLoader } from "../../../features/plugin-kernel/LazyBuiltinSlot";
-import { windowSlots } from "../../../features/plugin-kernel/slots";
 import { fuyuPanel, loadCustomPanels } from "../../../lib/settings/customPanels";
 import "../IslandSummary.css";
-import "./pageBuiltins";
+import "./reserveIslandSlots";
+import "virtual:fuyu-island-default";
+import { islandFeatureLoader } from "./pluginFiles";
 import { ensureWidgetsForIds } from "./widgetBuiltins";
-import { registerBuiltinRunners } from "./runnerBuiltins";
-import { TIED_SLOT_ORDER } from "./runnerManifest";
-import { islandLoader, lineLoader, overlayLoader, runnerLoader, sideLoader } from "./pluginFiles";
 
-let tiedOrderReserved = false;
+islandFeatureLoader.markLoaded(preloadedIslandRoots);
 
-function reserveTiedSlotOrder(): void {
-  if (tiedOrderReserved) return;
-  tiedOrderReserved = true;
-  const registry = windowSlots("island");
-  for (const entry of TIED_SLOT_ORDER) {
-    registry.reserve(entry.slot, entry.id, entry.owner);
-  }
-}
-
-registerBuiltinRunners();
-reserveTiedSlotOrder();
-
-const islandWatcher = createWatchedBuiltinLoader([islandLoader, runnerLoader, lineLoader, overlayLoader, sideLoader]);
+const islandWatcher = createWatchedBuiltinLoader([islandFeatureLoader]);
 
 export function ensureIslandBuiltins(options?: { useCacheBeforeReady?: boolean }): Promise<void> {
   return islandWatcher.ensure(options);

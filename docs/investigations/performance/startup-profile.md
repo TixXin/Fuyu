@@ -79,3 +79,46 @@
 1. **`first_frame`（459 ms）→ `island.window_shown`（724 ms）之间约 265 ms 的显示延迟**：主岛在完成 React 首帧后仍需等待若干异步布局测量与 `syncSettingsFile` 附近的状态稳定才调用 `show_island_without_focus`，后续可单独剖析 `IslandApp` 首次 `syncWindowSize` / 显隐触发时机。
 2. **主岛前端 chunk 体积**：构建产物中 `useIslandWidgets`（439 kB）与 `IslandApp`（180 kB）在首屏即加载，将展开态重型面板（如音乐/日历/搜索详情）进一步拆离折叠态首帧可再降 JS 解析耗时。
 3. **`notifications.init` 内部细拆**：实测该分组在后台仍消耗 57–83 ms（波动 1–115 ms），主要来自初始化时探查本机通知源/邮件状态；已在后台线程不阻塞首帧，后续如做内存与唤醒优化可进一步细化分段。
+
+## 6. E125.1 按窗口/开关懒加载与主岛分块收口后的真实启动回归实测（2026-12-15）
+
+> 对应任务：[E125.1](https://github.com/TixXin/Fuyu/issues/2082)（`agy-e125-1d`）  
+> 实测环境：`winrel`（桌面会话 1，通过交互式计划任务 `FuyuAiTestRun` 启动），Windows 11，WebView2 真实进程  
+> 对照构建：A = `origin/main`（`bae72692b`，`fuyu-A.exe`，95.71 MB），B = E125.1 分块收口版（`fuyu-B.exe`，95.78 MB）；两者 Rust 源码完全一致，仅替换内嵌生产 `src/desktop/ui/dist/` 并用 `cargo build --bin fuyu --features tauri/custom-protocol` 复用同一 `agents` 目标缓存增量链接。
+
+### 6.1 隔离与采集口径
+
+- 与第 2 节一致：每轮运行均使用独立临时 `FUYU_HOME`、`APPDATA`、`FUYU_DEV_LANE=9`、`FUYU_STARTUP_TRACE=1`，预置 `%APPDATA%\com.tixxin.fuyu.lane-9\dev-copy.json`（`{"credentials":true,"data":true}`）防止拷贝生产数据与凭据；全程未触碰宿主生产浮屿进程与数据，测后删除全部临时目录并核对 `cmdkey /list` 中 `lane-9` 凭据数为 **0**。
+- **热启系列**：复用经暖机（B 跑 1 次并停留 6.5 秒确保 `localStorage` 落盘，随后 A 跑 1 次预热系统文件缓存）初始化的隔离 `WEBVIEW2_USER_DATA_FOLDER`，7 轮交替执行 A → B；全部 14 次运行均记录 `frontend.main.sync_settings_file_deferred`（确认 `localStorage` 生效）。
+- **冷启系列**：使用另一份已初始化 WebView2 配置文件的隔离目录，每次启动前清空其 `Local Storage\leveldb`（无 `fuyu-builtin-switches-cache` 与 `fuyu-settings`），7 轮交替执行 A → B；全部 14 次运行均记录 `frontend.main.sync_settings_file` 阻塞阶段。
+- 每次启动按 `--user-data-dir` 标记精准清理测试专属的 `msedgewebview2.exe` 进程树后再进入下一轮，避免跨轮文件锁与 CPU 干扰。
+
+### 6.2 热启 7 轮交替 A/B 实测（单位：`ms`，自 `rust.run_start` 起算）
+
+| 指标 / 里程碑 | A (`origin/main` `bae72692b`) | B (E125.1 分块收口版) | 中位数变化 (B − A) |
+|---|---:|---:|---:|
+| `frontend.main.script_start` | 487.0 (avg 472.7, 404.0–560.0) | 432.0 (avg 460.9, 422.0–615.0) | -55.0 ms |
+| `frontend.main.react_render` | 589.0 (avg 572.4, 490.0–662.0) | 536.0 (avg 571.6, 516.0–747.0) | -53.0 ms |
+| **`frontend.main.first_frame`** | **612.0** (avg 613.0, 496.0–688.0) | **575.0** (avg 614.4, 537.0–798.0) | **-37.0 ms (-6.0%)** |
+| **`island.window_shown`** | **964.6** (avg 1005.3, 846.8–1381.6) | **774.0** (avg 806.3, 708.4–987.4) | **-190.6 ms (-19.8%)** |
+| `frontend.main.data_ready` | 957.0 (avg 952.3, 713.0–1109.0) | 839.0 (avg 881.1, 802.0–1087.0) | -118.0 ms (-12.3%) |
+| `frontend.main.preload_builtin_slots`（阶段耗时） | *改前无* | 99.7 (avg 99.3, 83.8–120.2) | 与 `load_window` (94.4 ms) / `load_window_services` (95.7 ms) 并行 |
+
+### 6.3 冷启 7 轮交替 A/B 实测（无 `fuyu-builtin-switches-cache`，单位：`ms`）
+
+| 指标 / 里程碑 | A (`origin/main` `bae72692b`) | B (E125.1 分块收口版) | 中位数变化 (B − A) |
+|---|---:|---:|---:|
+| `frontend.main.script_start` | 430.0 (avg 1438.7*, 423.0–7442.0) | 421.0 (avg 436.4, 398.0–509.0) | -9.0 ms |
+| `frontend.main.react_render` | 555.0 (avg 1749.0*, 517.0–8947.0) | 550.0 (avg 553.0, 508.0–638.0) | -5.0 ms |
+| **`frontend.main.first_frame`** | **606.0** (avg 1817.1*, 565.0–9035.0) | **590.0** (avg 599.0, 547.0–678.0) | **-16.0 ms (-2.6%)** |
+| **`island.window_shown`** | **944.6** (avg 2166.9*, 891.6–9503.9) | **818.5** (avg 832.3, 787.5–940.0) | **-126.1 ms (-13.3%)** |
+| `frontend.main.data_ready` | 606.0 (avg 1817.7*, 566.0–9036.0) | 591.0 (avg 599.4, 548.0–679.0) | -15.0 ms (-2.5%) |
+| `frontend.main.preload_builtin_slots`（阶段耗时） | *改前无* | 95.0 (avg 100.7, 83.1–122.8) | 与 `sync_settings_file` (101.7 ms) / `load_window_services` (100.0 ms) 并行 |
+
+> `*` 冷启第 7 轮 A 组出现 1 次系统调度尖峰（`script_start=7442 ms`）拉高 A 组均值；中位数不受离群点影响。即便剔除该轮后，6 轮 A 组均值（`first_frame 609.0 ms`、`island.window_shown 943.7 ms`）仍慢于 B 组 7 轮均值（`599.0 ms` / `832.3 ms`）。
+
+### 6.4 结论与分析
+
+- **主岛首帧不变慢且小幅提速**：将默认开启的岛插槽合并进 `virtual:fuyu-island-default` 并将纯叶子图标/工具模块收拢后，主岛首帧前 JS 请求数从 491 压回 **213**（低于改前 219），WebView2 上 `preload_builtin_slots`（95–100 ms）与 `load_window` / `load_window_services` / `sync_settings_file` 完全重叠，不增加关键路径长度；热启 `first_frame` 中位数快 **37.0 ms**，冷启快 **16.0 ms**。
+- **`island.window_shown` 显著提前（-190.6 ms 热启 / -126.1 ms 冷启）**：跳过全部 10 个 `defaultOff` 功能与未展开的 `widget.tsx` 挂载计算后，主岛首帧后到首次布局稳定并调用 `show_island_without_focus` 的时间明显缩短（第 5 节指出的 `first_frame → window_shown` 间隙由 ~340–353 ms 降至 ~199–229 ms）。
+- macOS WKWebView 本轮未测，列入真机抽查清单。
