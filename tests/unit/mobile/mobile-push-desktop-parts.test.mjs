@@ -10,7 +10,8 @@ import { normalizeConfig } from "../../../plugins/v3/official/mobile-bridge/src/
 import { createPushQueue, MAX_WAITING, RETRY_DELAYS_MS } from "../../../plugins/v3/official/mobile-bridge/src/pushQueue.ts";
 import { readRegisterParams } from "../../../plugins/v3/official/mobile-bridge/src/pushRecord.ts";
 import { isAway, transition } from "../../../plugins/v3/official/mobile-bridge/src/pushNotifier.ts";
-import { approvalNotice } from "../../../plugins/v3/official/mobile-bridge/src/pushText.ts";
+import { approvalNotice, sessionNotice } from "../../../plugins/v3/official/mobile-bridge/src/pushText.ts";
+import { AGENTS as DESKTOP_AGENTS } from "../../../src/desktop/ui/features/agent-status/agents.ts";
 import { readBook, writeBook } from "../../../plugins/v3/official/mobile-bridge/src/store.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-push-parts-"));
@@ -184,4 +185,30 @@ test("question approval lock-screen pushes show the first question text, redact 
   );
   assert.equal(emptyZh.body, "点开回答");
   assert.equal(emptyEn.body, "Tap to answer");
+});
+
+test("Q-28: push titles resolve every desktop agent provider from the shared desktop agent list plus legacy aliases", () => {
+  for (const [provider, info] of Object.entries(DESKTOP_AGENTS)) {
+    const notice = approvalNotice(
+      { id: 101, kind: "permission", agent: provider, sessionId: "s-1", toolName: "Bash", toolInput: {} },
+      "Studio",
+      "zh",
+    );
+    assert.equal(notice.title, `Studio · ${info.label} 等你批准`, `provider ${provider}`);
+  }
+  const sessionMimo = sessionNotice(
+    "done",
+    { provider: "mimo", sessionId: "s-mimo", title: null },
+    "Studio",
+    "en",
+  );
+  assert.equal(sessionMimo.title, "Studio · MiMo Code finished this turn");
+  for (const [alias, expected] of [["claude", "Claude Code"], ["claude-code", "Claude Code"], ["agy", "Antigravity"], ["gemini", "Gemini"], ["deepseek", "DeepSeek"]]) {
+    const notice = approvalNotice(
+      { id: 102, kind: "permission", agent: alias, sessionId: "s-2", toolName: "Bash", toolInput: {} },
+      "Studio",
+      "en",
+    );
+    assert.equal(notice.title, `Studio · ${expected} needs your approval`, `alias ${alias}`);
+  }
 });

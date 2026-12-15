@@ -1,4 +1,5 @@
 import type { PushOpen } from "../../../../../packages/mobile-client/src/index.mjs";
+import { AGENTS as DESKTOP_AGENTS } from "../../../../../src/desktop/ui/features/agent-status/agents.ts";
 import { redactPushText } from "./pushRedact.ts";
 
 export type NoticeKind = "approval" | "attention" | "done" | "error" | "closed";
@@ -27,7 +28,13 @@ interface SessionLike {
   lastReply?: string;
 }
 
-const AGENTS: Record<string, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", cursor: "Cursor", gemini: "Gemini", deepseek: "DeepSeek" };
+const AGENT_ALIASES: Record<string, string> = {
+  claude: DESKTOP_AGENTS.claudeCode.label,
+  "claude-code": DESKTOP_AGENTS.claudeCode.label,
+  agy: DESKTOP_AGENTS.antigravity.label,
+  deepseek: "DeepSeek",
+  gemini: "Gemini",
+};
 const DETAIL_KEYS = ["command", "file_path", "path", "url", "pattern", "description", "prompt", "question"];
 
 function cut(text: string, max: number): string {
@@ -35,8 +42,10 @@ function cut(text: string, max: number): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
 
-function agentName(provider: string): string {
-  return AGENTS[provider] ?? provider;
+export function agentName(provider: string): string {
+  const known = DESKTOP_AGENTS[provider as keyof typeof DESKTOP_AGENTS];
+  if (known) return known.label;
+  return AGENT_ALIASES[provider] ?? provider;
 }
 
 function firstQuestion(list: unknown): string {
