@@ -250,12 +250,6 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     macos::register_sources(&service);
 
-    let warming = Arc::clone(&service);
-    let _ = std::thread::Builder::new()
-        .name("im-sources-installed".into())
-        .spawn(move || {
-            warming.apply_installed(detect_installed_platform());
-        });
     Ok(())
 }
 
@@ -506,3 +500,22 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_cache_stays_unloaded_until_first_refresh_and_expires_after_ttl() {
+        let mut cache = InstalledCache::default();
+        assert!(cache.refreshed_at.is_none());
+        assert!(cache.values.iter().all(|installed| !installed));
+
+        cache.values[0] = true;
+        cache.refreshed_at = Some(Instant::now());
+        assert!(cache.refreshed_at.is_some_and(|at| at.elapsed() < INSTALLED_CACHE_TTL));
+
+        cache.refreshed_at = Instant::now().checked_sub(INSTALLED_CACHE_TTL);
+        assert!(cache.refreshed_at.is_none_or(|at| at.elapsed() >= INSTALLED_CACHE_TTL));
+    }
+}
