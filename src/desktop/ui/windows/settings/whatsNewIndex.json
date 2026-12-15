@@ -135,7 +135,7 @@
     },
     {
       "page": "appearance",
-      "since": "next",
+      "since": "0.3.18-beta.2",
       "zh-CN": {
         "group": "展开的面板",
         "title": "所有页面跟随首页尺寸"
@@ -159,7 +159,7 @@
     },
     {
       "page": "behavior",
-      "since": "next",
+      "since": "0.3.18-beta.2",
       "zh-CN": {
         "group": "展开",
         "title": "收起方式"
@@ -579,7 +579,7 @@
     },
     {
       "page": "translation",
-      "since": "next",
+      "since": "0.3.18-beta.2",
       "zh-CN": {
         "group": "使用",
         "title": "有翻译内容时不自动收起"
