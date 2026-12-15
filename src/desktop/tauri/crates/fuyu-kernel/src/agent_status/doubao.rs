@@ -19,6 +19,7 @@ const EXES: [&str; 2] = ["Doubao.exe", "doubao"];
 const TITLE_SUFFIXES: [&str; 4] = [" - 豆包", " — 豆包", " - Doubao", " — Doubao"];
 const HOST_NAME: &str = "豆包";
 const SNAPSHOT_CACHE_TTL_MS: i64 = 1_000;
+const ABSENT_CACHE_TTL_MS: i64 = 3_000;
 
 #[cfg(windows)]
 const WINDOW_TITLE_UNITS: usize = 512;
@@ -78,12 +79,13 @@ impl SnapshotCache {
 
     fn get_or_read(&mut self, now: i64, read: impl FnOnce() -> DoubaoSnapshot) -> DoubaoSnapshot {
         if let Some((captured_at, snapshot)) = &self.cached {
-            if now >= *captured_at && now - *captured_at < SNAPSHOT_CACHE_TTL_MS {
+            let ttl = if snapshot.process_running { SNAPSHOT_CACHE_TTL_MS } else { ABSENT_CACHE_TTL_MS };
+            if now >= *captured_at && now - *captured_at < ttl {
                 return snapshot.clone();
             }
         }
         let fresh = read();
-        self.cached = fresh.process_running.then(|| (now, fresh.clone()));
+        self.cached = Some((now, fresh.clone()));
         fresh
     }
 }

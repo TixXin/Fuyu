@@ -207,7 +207,14 @@ fn caches_running_window_snapshot_for_one_second_and_clears_when_exited() {
     assert!(!exited.process_running);
     assert_eq!(reads, 3);
 
-    let restarted = cache.get_or_read(t0 + 2 * SNAPSHOT_CACHE_TTL_MS + 100, || {
+    let still_absent = cache.get_or_read(t0 + 2 * SNAPSHOT_CACHE_TTL_MS + ABSENT_CACHE_TTL_MS - 1, || {
+        reads += 1;
+        running("任务 C - 豆包")
+    });
+    assert!(!still_absent.process_running);
+    assert_eq!(reads, 3);
+
+    let restarted = cache.get_or_read(t0 + 2 * SNAPSHOT_CACHE_TTL_MS + ABSENT_CACHE_TTL_MS, || {
         reads += 1;
         running("任务 C - 豆包")
     });
