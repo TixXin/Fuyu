@@ -1,10 +1,11 @@
 import { useState, type Ref } from "react";
 import { Timer } from "lucide-react";
-import { DELAY_SECONDS } from "../../features/screenshot/settings";
+import { getTrayScreenshotDelays } from "../../features/plugin-kernel/trayRegistry";
 import { useTranslation } from "../../i18n";
 import { handleCardKeys, markCardPointer } from "./cardKeys";
 import { CompactLayout } from "./CompactLayout";
 import { EntryLayout } from "./EntryLayout";
+import "./pluginTray";
 import { StatusLayout } from "./StatusLayout";
 import type { TrayMenuLayout } from "./storage";
 import type { TrayCardProps } from "./types";
@@ -21,6 +22,7 @@ export function TrayMenuCard({
 }: TrayCardProps & { layout: TrayMenuLayout; light: boolean; ref?: Ref<HTMLDivElement> }) {
   const text = useTranslation().trayMenu;
   const [delayOpen, setDelayOpen] = useState(false);
+  const delaySeconds = getTrayScreenshotDelays();
   const Layout = LAYOUTS[layout];
   return (
     <div
@@ -41,8 +43,8 @@ export function TrayMenuCard({
         handleCardKeys(event, () => props.handlers.onAction("close"));
       }}
     >
-      <Layout {...props} onScreenshotDelayMenu={() => setDelayOpen((open) => !open)} />
-      {delayOpen && (
+      <Layout {...props} onScreenshotDelayMenu={delaySeconds.length > 0 ? () => setDelayOpen((open) => !open) : undefined} />
+      {delayOpen && delaySeconds.length > 0 && (
         <div
           className="tray-card__delay-bar"
           role="menu"
@@ -54,7 +56,7 @@ export function TrayMenuCard({
             <span>{text.screenshotDelay}</span>
           </span>
           <div className="tray-card__delay-options">
-            {DELAY_SECONDS.map((seconds) => (
+            {delaySeconds.map((seconds) => (
               <button
                 key={seconds}
                 type="button"
