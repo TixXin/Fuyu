@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { WidgetSizesOf } from "../../lib/settings/customPanels.ts";
 import type { IslandSettings } from "../../lib/settings/types.ts";
 import type { ShortcutTakenBy } from "../../lib/shortcut/conflicts.ts";
 import type { SettingsCategory, SettingsGroup } from "./settingsCategories.ts";
@@ -125,7 +126,15 @@ export interface NoticeSourceProps {
   onShowPage(page: SettingsCategory): void;
 }
 
+export interface SystemAlertRowProps {
+  settings: IslandSettings;
+  onSettingsChange?: (settings: IslandSettings) => void;
+  widgetSizesOf?: WidgetSizesOf;
+}
+
 export const noticeSources = settingsSections<NoticeSourceProps, "noticeCenter">();
 export const islandItemStyles = settingsSections<IslandItemStyleProps, "islandLayout">();
 export const islandPlacementLinks = settingsSections<IslandPlacementLinkProps, "islandPlacementLink">();
 export const shortcutReferences = settingsSections<ShortcutsSectionProps, "shortcutsReference">();
+export const systemAlertRows = settingsSections<SystemAlertRowProps, "systemAlerts">();
+export const desktopFormRows = settingsSections<object, "desktopForms">();
