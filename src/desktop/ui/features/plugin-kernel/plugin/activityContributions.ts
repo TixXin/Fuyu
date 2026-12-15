@@ -1,5 +1,5 @@
 import type { Translations } from "../../../i18n";
-import { LINE_PRIORITY, type IslandContribution } from "../../plugin-kernel/islandContributions.ts";
+import { LINE_PRIORITY, type IslandContribution } from "../islandContributions.ts";
 import { lineActivity, noticeActivity, percentText, type LocalApiActivity } from "../activities/activityModel.ts";
 
 export const ACTIVITY_LINE = "local-api.activity";

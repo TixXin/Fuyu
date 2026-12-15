@@ -1,9 +1,8 @@
-import { defineSlot, type IslandNoticeMeta } from "../../plugin-kernel/slots";
+import { defineSlot, type IslandNoticeMeta } from "../slots";
 import { ActivityNotice, ActivityNoticeActions } from "../activities/ActivityNotice";
 import { noticeActivity } from "../activities/activityModel.ts";
 import { ACTIVITY_NOTICE } from "./activityContributions.ts";
-import { activitiesIsland } from "./islandState";
-import { ACTIVITIES_OWNER } from "./owner.ts";
+import { ACTIVITIES_OWNER, activitiesIsland } from "./activitiesState";
 
 const noticeSlot = defineSlot<object, IslandNoticeMeta<object>>("island.notice/v1");
 

@@ -1,9 +1,8 @@
-import { defineSlot } from "../../plugin-kernel/slots";
+import { defineSlot } from "../slots";
 import { ActivityLine } from "../activities/ActivityLine";
 import { lineActivity } from "../activities/activityModel.ts";
 import { ACTIVITY_LINE } from "./activityContributions.ts";
-import { activitiesIsland } from "./islandState";
-import { ACTIVITIES_OWNER } from "./owner.ts";
+import { ACTIVITIES_OWNER, activitiesIsland } from "./activitiesState";
 
 const lineSlot = defineSlot<object>("island.line/v1");
 
