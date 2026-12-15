@@ -188,7 +188,7 @@ fn setup_node(
     fs::create_dir_all(&data_home).expect("data dir");
     let events = Arc::new(RecordedEvents::default());
     let platform = Arc::new(MemorySyncPlatform::new(home.clone(), initial_todos));
-    let (service, _rx) = SyncService::new(
+    let service = SyncService::new(
         SyncServiceConfig {
             home,
             data_home,
@@ -417,4 +417,64 @@ fn headless_sync_validation_and_unstarted_lan_errors() {
     table
         .call("confirm_sync_deletions", json!({}))
         .expect("confirm deletions");
+}
+
+#[test]
+fn sync_worker_stays_stopped_when_unconfigured_starts_on_configure_exits_on_stop_and_restarts() {
+    let wait_until = |predicate: &dyn Fn() -> bool| -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        predicate()
+    };
+
+    let root = temp_dir("worker-lifecycle");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud dir");
+    let (table, service, _, _) = setup_node(&root, "worker", "devw", empty_todos());
+
+    fuyu_kernel::sync::engine::start_worker(Arc::clone(&service));
+    assert!(!service.worker_running(), "sync worker must not start while backend is Off");
+
+    table
+        .call(
+            "set_sync_config",
+            json!({
+                "folder": folder.to_string_lossy(),
+                "categories": ["todos"],
+                "optionalGroups": []
+            }),
+        )
+        .expect("configure folder sync");
+    assert!(wait_until(&|| service.worker_running()), "sync worker should start once configured");
+    assert!(
+        wait_until(&|| service.status().last_sync_at.is_some()),
+        "sync worker should complete an initial round"
+    );
+
+    table
+        .call("stop_sync", json!({ "forgetWebdav": false }))
+        .expect("stop sync");
+    assert!(wait_until(&|| !service.worker_running()), "sync worker should exit when stopped");
+
+    table
+        .call(
+            "set_sync_config",
+            json!({
+                "folder": folder.to_string_lossy(),
+                "categories": ["todos"],
+                "optionalGroups": []
+            }),
+        )
+        .expect("reconfigure folder sync");
+    assert!(wait_until(&|| service.worker_running()), "sync worker should restart when reconfigured");
+
+    table
+        .call("stop_sync", json!({ "forgetWebdav": false }))
+        .expect("stop sync again");
+    assert!(wait_until(&|| !service.worker_running()), "sync worker should exit again");
 }

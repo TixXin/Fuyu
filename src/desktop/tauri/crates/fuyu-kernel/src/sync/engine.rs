@@ -1,9 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
-        Arc, Mutex, MutexGuard, PoisonError,
-    },
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -35,9 +32,55 @@ const PULL_EVERY: Duration = Duration::from_secs(5 * 60);
 const STARTUP_PAUSE: Duration = Duration::from_secs(2);
 const STARTUP_WAIT: Duration = Duration::from_secs(60);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
     Changed,
     Now,
+}
+
+#[derive(Default)]
+struct WorkerState {
+    allowed: bool,
+    desired: bool,
+    running: bool,
+    generation: u64,
+    pending: Option<Wake>,
+}
+
+fn merge_wake(current: Option<Wake>, next: Wake) -> Wake {
+    match (current, next) {
+        (Some(Wake::Now), _) | (_, Wake::Now) => Wake::Now,
+        _ => Wake::Changed,
+    }
+}
+
+struct WorkerGuard {
+    service: Arc<SyncService>,
+    generation: u64,
+    armed: bool,
+}
+
+impl WorkerGuard {
+    fn new(service: &Arc<SyncService>, generation: u64) -> Self {
+        Self { service: Arc::clone(service), generation, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut worker = guard(&self.service.worker);
+        if worker.generation == self.generation {
+            worker.running = false;
+            self.service.worker_bell.notify_all();
+        }
+    }
 }
 
 pub struct SyncServiceConfig {
@@ -54,7 +97,8 @@ pub struct SyncService {
     device_id_override: Option<String>,
     events: Arc<dyn EventSink>,
     platform: Arc<dyn SyncPlatform>,
-    wake: Mutex<Sender<Wake>>,
+    worker: Mutex<WorkerState>,
+    worker_bell: Condvar,
     status: Mutex<SyncStatus>,
     options: Mutex<Options>,
     run: Mutex<()>,
@@ -121,18 +165,8 @@ pub fn resolve_webdav_password_for_saved(
     ))
 }
 
-pub fn start_worker(service: Arc<SyncService>, receiver: Receiver<Wake>) {
-    let spawned = thread::Builder::new()
-        .name("fuyu-sync".into())
-        .spawn(move || {
-            service.refresh_credential_flags();
-            thread::sleep(STARTUP_PAUSE);
-            service.platform.wait_until_decided(STARTUP_WAIT);
-            service.work(&receiver);
-        });
-    if let Err(error) = spawned {
-        eprintln!("could not start the sync thread: {error}");
-    }
+pub fn start_worker(service: Arc<SyncService>) {
+    service.enable_worker();
 }
 
 impl SyncService {
@@ -140,27 +174,77 @@ impl SyncService {
         service_config: SyncServiceConfig,
         events: Arc<dyn EventSink>,
         platform: Arc<dyn SyncPlatform>,
-    ) -> (Arc<Self>, Receiver<Wake>) {
-        let (sender, receiver) = mpsc::channel();
+    ) -> Arc<Self> {
         let loaded = config::load(&service_config.home);
         let initial_device = service_config
             .device_id
             .clone()
             .or_else(|| device::id().ok());
+        let active = loaded.active_backend() != SyncBackendKind::Off;
         let status = SyncStatus::new(&loaded, initial_device, false, false);
-        let service = Arc::new(Self {
+        Arc::new(Self {
             home: service_config.home,
             data_home: service_config.data_home,
             app_version: service_config.app_version,
             device_id_override: service_config.device_id,
             events,
             platform,
-            wake: Mutex::new(sender),
+            worker: Mutex::new(WorkerState { desired: active, ..WorkerState::default() }),
+            worker_bell: Condvar::new(),
             status: Mutex::new(status),
             options: Mutex::new(Options::default()),
             run: Mutex::new(()),
-        });
-        (service, receiver)
+        })
+    }
+
+    pub fn worker_running(&self) -> bool {
+        guard(&self.worker).running
+    }
+
+    pub fn enable_worker(self: &Arc<Self>) {
+        let active = config::load(&self.home).active_backend() != SyncBackendKind::Off;
+        let mut worker = guard(&self.worker);
+        worker.allowed = true;
+        worker.desired = active;
+        self.spawn_worker_locked(worker, true);
+    }
+
+    fn spawn_worker_locked(self: &Arc<Self>, mut worker: MutexGuard<'_, WorkerState>, startup_pause: bool) {
+        if !worker.allowed || !worker.desired || worker.running {
+            drop(worker);
+            self.worker_bell.notify_all();
+            return;
+        }
+        worker.generation = worker.generation.wrapping_add(1);
+        let generation = worker.generation;
+        worker.running = true;
+        drop(worker);
+        let service = Arc::clone(self);
+        let spawned = thread::Builder::new()
+            .name("fuyu-sync".into())
+            .spawn(move || service.work(generation, startup_pause));
+        if let Err(error) = spawned {
+            let mut worker = guard(&self.worker);
+            if worker.generation == generation {
+                worker.running = false;
+            }
+            drop(worker);
+            self.worker_bell.notify_all();
+            eprintln!("could not start the sync thread: {error}");
+        }
+    }
+
+    fn sync_worker_state(self: &Arc<Self>, active: bool) {
+        let mut worker = guard(&self.worker);
+        worker.desired = active;
+        if active {
+            worker.pending = Some(merge_wake(worker.pending, Wake::Now));
+            self.spawn_worker_locked(worker, false);
+        } else {
+            worker.pending = None;
+            drop(worker);
+            self.worker_bell.notify_all();
+        }
     }
 
     pub fn home_dir(&self) -> &Path {
@@ -191,8 +275,13 @@ impl SyncService {
         })
     }
 
-    fn wake(&self, wake: Wake) {
-        let _ = guard(&self.wake).send(wake);
+    fn wake(self: &Arc<Self>, wake: Wake) {
+        let mut worker = guard(&self.worker);
+        if !worker.desired {
+            return;
+        }
+        worker.pending = Some(merge_wake(worker.pending, wake));
+        self.spawn_worker_locked(worker, false);
     }
 
     pub fn refresh_credential_flags(&self) {
@@ -206,19 +295,49 @@ impl SyncService {
         });
     }
 
-    fn work(self: &Arc<Self>, receiver: &Receiver<Wake>) {
+    fn finish_worker_if_stopped<'a>(&self, mut worker: MutexGuard<'a, WorkerState>, generation: u64, run_guard: &mut WorkerGuard) -> Option<MutexGuard<'a, WorkerState>> {
+        if worker.desired {
+            return Some(worker);
+        }
+        if worker.generation == generation {
+            worker.running = false;
+        }
+        run_guard.disarm();
+        drop(worker);
+        self.worker_bell.notify_all();
+        None
+    }
+
+    fn work(self: &Arc<Self>, generation: u64, startup_pause: bool) {
+        let mut run_guard = WorkerGuard::new(self, generation);
+        self.refresh_credential_flags();
+        if startup_pause {
+            let (worker, _) = self
+                .worker_bell
+                .wait_timeout_while(guard(&self.worker), STARTUP_PAUSE, |w| w.desired && w.pending.is_none())
+                .unwrap_or_else(PoisonError::into_inner);
+            if self.finish_worker_if_stopped(worker, generation, &mut run_guard).is_none() {
+                return;
+            }
+            self.platform.wait_until_decided(STARTUP_WAIT);
+        }
         let mut push_at: Option<Instant> = None;
         let mut pull_at = Instant::now();
         loop {
             let due = push_at.map_or(pull_at, |push_at| push_at.min(pull_at));
-            match receiver.recv_timeout(due.saturating_duration_since(Instant::now())) {
-                Ok(Wake::Changed) => {
-                    push_at = Some(Instant::now() + PUSH_DELAY);
-                    continue;
-                }
-                Ok(Wake::Now) => {}
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
+            let wait = due.saturating_duration_since(Instant::now());
+            let (worker, _) = self
+                .worker_bell
+                .wait_timeout_while(guard(&self.worker), wait, |w| w.desired && w.pending.is_none())
+                .unwrap_or_else(PoisonError::into_inner);
+            let Some(mut worker) = self.finish_worker_if_stopped(worker, generation, &mut run_guard) else {
+                return;
+            };
+            let woken = worker.pending.take();
+            drop(worker);
+            if woken == Some(Wake::Changed) {
+                push_at = Some(Instant::now() + PUSH_DELAY);
+                continue;
             }
             self.round();
             push_at = None;
@@ -458,7 +577,7 @@ impl SyncService {
         }
     }
 
-    pub fn notify_local_change(&self) {
+    pub fn notify_local_change(self: &Arc<Self>) {
         if guard(&self.status).phase != SyncPhase::Off {
             self.wake(Wake::Changed);
         }
@@ -469,7 +588,7 @@ impl SyncService {
     }
 
     fn apply_saved_config(
-        &self,
+        self: &Arc<Self>,
         previous: &SyncConfig,
         next: SyncConfig,
     ) -> Result<SyncStatus, UserError> {
@@ -486,14 +605,12 @@ impl SyncService {
         let has_pw = self.platform.has_webdav_password();
         let has_enc = self.platform.has_data_key();
         let updated = self.update(|status| status.configure(&next, has_pw, has_enc));
-        if next.active_backend() != SyncBackendKind::Off {
-            self.wake(Wake::Now);
-        }
+        self.sync_worker_state(next.active_backend() != SyncBackendKind::Off);
         Ok(updated)
     }
 
     pub fn configure(
-        &self,
+        self: &Arc<Self>,
         folder: Option<String>,
         categories: Vec<SyncCategory>,
         optional_groups: Vec<String>,
@@ -557,7 +674,7 @@ impl SyncService {
     }
 
     pub fn configure_webdav(
-        &self,
+        self: &Arc<Self>,
         url: String,
         username: String,
         password: Option<String>,
@@ -639,7 +756,7 @@ impl SyncService {
         webdav::block_on(backend.test_connection())
     }
 
-    pub fn stop(&self, forget_webdav: bool) -> Result<SyncStatus, UserError> {
+    pub fn stop(self: &Arc<Self>, forget_webdav: bool) -> Result<SyncStatus, UserError> {
         let previous = config::load(&self.home);
         if forget_webdav {
             self.platform.delete_webdav_password()?;
@@ -665,11 +782,11 @@ impl SyncService {
         self.apply_saved_config(&previous, next)
     }
 
-    pub fn sync_now(&self) {
+    pub fn sync_now(self: &Arc<Self>) {
         self.wake(Wake::Now);
     }
 
-    pub fn confirm(&self) {
+    pub fn confirm(self: &Arc<Self>) {
         *guard(&self.options) = Options {
             allow_deletions: true,
             allow_reset: true,
