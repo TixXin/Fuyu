@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isPlaceholderTask, parseTask } from "../../../scripts/tasks/taskFile.mjs";
-import { idsInPaths, idsInTitles, nextId, recentClosedSince, reserveNextId, runGit, usedIds, verifyIssueTitleId } from "../../../scripts/tasks/taskIds.mjs";
+import { idsInPaths, idsInTitles, nextId, parseAddTarget, recentClosedSince, reserveNextId, runGit, usedIds, verifyIssueTitleId } from "../../../scripts/tasks/taskIds.mjs";
 import { checkTasks } from "../../../scripts/tasks/taskRepo.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -271,4 +271,55 @@ test("verifyIssueTitleId enforces matching [id] in issue titles, warns on untagg
   await verifyIssueTitleId("F81", 1689, { gh: ghDown, warn: (line) => warnings.push(line) });
   assert.equal(warnings.length, 2);
   assert.match(warnings[1], /读不到 issue #1689 标题（找不到命令），跳过编号一致性校验/);
+});
+
+test("tasks add <parent>.next picks the next unused child id including archived tasks and sets parent", async () => {
+  const base = mkdtempSync(path.join(os.tmpdir(), "task-cli-next-"));
+  try {
+    const r = repo(base);
+    r.run("init", "-q", "-b", "main");
+    mkdirSync(path.join(base, "docs/tasks/B"), { recursive: true });
+    mkdirSync(path.join(base, "docs/tasks/0-archive/B"), { recursive: true });
+    writeFileSync(path.join(base, "docs/tasks/README.md"), README);
+    writeFileSync(path.join(base, "docs/tasks/B/B6.md"), task("B6"));
+    writeFileSync(path.join(base, "docs/tasks/B/B6.2.md"), "---\nid: B6.2\ntitle: 父任务\nstatus: 进行中\nparent: B6\n---\n");
+    writeFileSync(path.join(base, "docs/tasks/B/B6.2.1.md"), "---\nid: B6.2.1\ntitle: 子一\nstatus: 待做\nparent: B6.2\n---\n");
+    writeFileSync(path.join(base, "docs/tasks/0-archive/B/B6.2.2.md"), "---\nid: B6.2.2\ntitle: 已归档子二\nstatus: 已完成\nparent: B6.2\ndone: 2026-12-15\n---\n\n## 提交\n\n- `fix(b): done`\n");
+    r.run("add", ".");
+    r.run("commit", "-qm", "init");
+
+    const env = {
+      ...process.env,
+      GH_CONFIG_DIR: path.join(base, ".gh-empty"),
+      GH_TOKEN: "",
+      GITHUB_TOKEN: "",
+      PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}`,
+    };
+    const runCli = (args) => execFileAsync(process.execPath, [TASKS_SCRIPT, ...args], { cwd: base, env, encoding: "utf8" });
+
+    const out = await runCli(["add", "B6.2.next", "--title", "自动子三", "--no-labels"]);
+    assert.match(out.stdout, /docs\/tasks\/B\/B6\.2\.3\.md/);
+    const created = parseTask(readFileSync(path.join(base, "docs/tasks/B/B6.2.3.md"), "utf8"));
+    assert.equal(created.fields.id, "B6.2.3");
+    assert.equal(created.fields.parent, "B6.2");
+
+    const concurrent = await Promise.all([
+      runCli(["add", "B6.2.next", "--title", "并发一", "--parent", "B6.2", "--no-labels"]),
+      runCli(["add", "B6.2.next", "--title", "并发二", "--no-labels"]),
+    ]);
+    const files = concurrent.map((res) => /docs\/tasks\/B\/(B6\.2\.\d+)\.md/.exec(res.stdout)?.[1]).sort();
+    assert.deepEqual(files, ["B6.2.4", "B6.2.5"]);
+
+    await assert.rejects(() => runCli(["add", "B6.2.1", "--title", "重复子任务", "--no-labels"]), /已经存在.*B6\.2\.next/);
+    await assert.rejects(() => runCli(["add", "B99.next", "--title", "无父", "--no-labels"]), /没有父任务 B99/);
+    await assert.rejects(() => runCli(["add", "B6.2.next", "--parent", "B6", "--title", "父冲突", "--no-labels"]), /和 --parent B6 不一致/);
+    assert.deepEqual(parseAddTarget("E"), { mode: "group", prefix: "E" });
+    assert.deepEqual(parseAddTarget("E113.19.next"), { mode: "child", prefix: "E113.19" });
+    assert.deepEqual(parseAddTarget("E113.19.38"), { mode: "exact", id: "E113.19.38" });
+    assert.equal(parseAddTarget("E.next"), null);
+    assert.equal(parseAddTarget(".next"), null);
+    assert.deepEqual(checkTasks(base), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
