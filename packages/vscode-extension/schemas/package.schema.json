@@ -439,7 +439,8 @@
               "capture:screen",
               "ocr:read",
               "drag:files",
-              "biometrics:authenticate"
+              "biometrics:authenticate",
+              "agents:transcript"
             ]
           },
           "uniqueItems": true

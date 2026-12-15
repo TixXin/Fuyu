@@ -4,9 +4,9 @@ export const DESKTOP_CONTROL_NOT_GRANTED = "DESKTOP_CONTROL_NOT_GRANTED";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
-const GATEWAY_SOURCES = new Set(["market", "dev", "builtin"]);
+export const GATEWAY_SOURCES = new Set(["market", "dev", "builtin"]);
 
-function declaredPermissions(entry) {
+export function declaredPermissions(entry) {
   const meta = entry.options?.[SOURCE];
   if (Array.isArray(meta?.declared?.permissions)) return meta.declared.permissions;
   return Array.isArray(entry.options?.permissions) ? entry.options.permissions : [];

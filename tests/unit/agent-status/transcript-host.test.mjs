@@ -18,6 +18,7 @@ function fakeCtx() {
   let interestCallback = null;
 
   const ctx = {
+    loader: { entries: () => ["@fuyu/a", "@fuyu/b"].map((id) => ({ options: { id, [Symbol.for("fuyu.plugin-source")]: { source: "builtin" } } })) },
     rust: {
       call: async (method, params) => {
         rustCalls.push({ method, params });
@@ -44,7 +45,8 @@ function fakeCtx() {
         assert.equal(def, agentsTranscriptV1);
         providedImpl = impl;
         return {
-          emit: (event, data) => emitted.push({ event, data }),
+          emit: (event, data) => emitted.push({ event, data, broadcast: true }),
+          emitOwn: (event, data, owner) => emitted.push({ event, data, owner }),
           onInterest: (cb) => {
             interestCallback = cb;
           },
@@ -85,7 +87,7 @@ test("normalizeTailParams validates provider, sessionId, limit, and cursor", () 
   assert.throws(() => normalizeUnsubscribeParams({ provider: "codex", sessionId: "a/b" }), { code: "bad-params" });
 });
 
-test("provideTranscriptService deduplicates multi-caller subscriptions, pauses without interest, forwards events, and cleans up", async () => {
+test("provideTranscriptService deduplicates multi-caller subscriptions, pauses without interest, sends events to each subscriber, and cleans up", async () => {
   const harness = fakeCtx();
   provideTranscriptService(harness.ctx);
   const impl = harness.getImpl();
@@ -109,9 +111,11 @@ test("provideTranscriptService deduplicates multi-caller subscriptions, pauses w
     messages: [{ id: "m5", seq: 5, role: "assistant", blocks: [{ kind: "text", text: "hi" }] }],
     nextCursor: "5",
   });
-  assert.equal(harness.emitted.length, 1);
-  assert.equal(harness.emitted[0].event, "appended");
-  assert.equal(harness.emitted[0].data.nextCursor, "5");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(harness.emitted.map(({ event, owner, data }) => ({ event, owner, nextCursor: data.nextCursor })), [
+    { event: "appended", owner: "@fuyu/a", nextCursor: "5" },
+    { event: "appended", owner: "@fuyu/b", nextCursor: "5" },
+  ]);
 
   await impl.unsubscribe({ provider: "claudeCode", sessionId: "s1" }, { plugin: "@fuyu/b" });
   assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, [{ provider: "claudeCode", sessionId: "s1", cursor: "10" }]);
@@ -121,7 +125,7 @@ test("provideTranscriptService deduplicates multi-caller subscriptions, pauses w
   assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, []);
 });
 
-test("stream events from Rust reach service listeners and keep the watch alive on their own", async () => {
+test("stream events from Rust reach the subscriber and keep the watch alive on their own", async () => {
   const harness = fakeCtx();
   provideTranscriptService(harness.ctx);
   const impl = harness.getImpl();
@@ -130,7 +134,8 @@ test("stream events from Rust reach service listeners and keep the watch alive o
   assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, [{ provider: "claudeCode", sessionId: "s1" }]);
   harness.rustListeners.get("agents.transcript.stream")({ provider: "claudeCode", sessionId: "s1", streamId: "a", phase: "delta", seq: 1, text: "hi", mode: "replace" });
   harness.rustListeners.get("agents.transcript.stream")("not an object");
-  assert.deepEqual(harness.emitted, [{ event: "stream", data: { provider: "claudeCode", sessionId: "s1", streamId: "a", phase: "delta", seq: 1, text: "hi", mode: "replace" } }]);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(harness.emitted, [{ event: "stream", owner: "@fuyu/a", data: { provider: "claudeCode", sessionId: "s1", streamId: "a", phase: "delta", seq: 1, text: "hi", mode: "replace" } }]);
   harness.setInterest([]);
   assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, []);
 });

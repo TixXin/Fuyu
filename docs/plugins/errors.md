@@ -504,6 +504,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `biometrics/v1`，但 `fuyu.permissions` 没声明 `"biometrics:authenticate"`。发起系统生物识别验证需要它；插件初次使用需在详情里开启「生物识别验证」。仅受信任的插件宿主可发起认证，未授权时请提供口令等其他方式。
 
+### `agents-transcript-inject`
+
+源码用到了 `agentsTranscriptV1` / `"agents.transcript/v1"`，但 `fuyu.inject` 里没声明。把 `"agents.transcript/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `agents-transcript-permission`
+
+注入或使用了 `agents.transcript/v1`，但 `fuyu.permissions` 没声明 `"agents:transcript"`。读 AI 会话全文需要它；装好后默认关，要用户在插件详情里打开「读取 AI 会话内容」。没声明时调用回 `permission-undeclared`，声明了没打开回 `forbidden`。
+
 ### `process-experimental`
 
 写了 `fuyu.binaries` 或 `fuyu.runtimes`，或者源码调用了 `ctx.process`，但 `fuyu.experimental` 里没有 `"process"`。`ctx.process` 现在是实验接口，市场暂不收，转正后去掉这一条。

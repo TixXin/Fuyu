@@ -35,6 +35,7 @@ pub(crate) struct HostSystemGrantStatus {
     pub(super) computer: bool,
     pub(super) radio: bool,
     pub(super) input: bool,
+    pub(super) transcript: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -164,8 +165,9 @@ pub fn get_plugin_system_audit(
 #[host_service("systemControl.grantStatus")]
 fn host_grant_status(plugin_id: String) -> Result<HostSystemGrantStatus, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
-    let [audio, display, power, apps, computer, radio, input] = with_grants(|store| store.scopes_of(plugin_id));
-    Ok(HostSystemGrantStatus { audio, display, power, apps, computer, radio, input })
+    let ([audio, display, power, apps, computer, radio, input], transcript) =
+        with_grants(|store| (store.scopes_of(plugin_id), store.has_scope(plugin_id, SystemControlScope::AgentsTranscript)));
+    Ok(HostSystemGrantStatus { audio, display, power, apps, computer, radio, input, transcript })
 }
 
 #[host_service("systemControl.clearGrant")]

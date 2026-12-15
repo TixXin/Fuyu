@@ -1,7 +1,7 @@
 import type { MarketRevocation } from "@fuyu/plugin-services";
 import type { PointerScope, SystemControlScope } from "../../features/plugin-kernel/api";
 
-export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files", "biometrics"];
+export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files", "biometrics", "agents-transcript"];
 export const POINTER_SCOPES: readonly PointerScope[] = ["region", "global"];
 
 const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
@@ -12,9 +12,17 @@ const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
   "capture-screen": "capture:screen",
   "drag-files": "drag:files",
   biometrics: "biometrics:authenticate",
+  "agents-transcript": "agents:transcript",
 };
 
 export const systemScopePermission = (scope: SystemControlScope): string => SYSTEM_PERMISSIONS[scope] ?? `system:${scope}`;
+
+const ALWAYS_ALLOWED: Readonly<Record<string, readonly SystemControlScope[]>> = { "@fuyu/mobile-bridge": ["agents-transcript"] };
+
+export function systemScopesFor(pluginId?: string | null): readonly SystemControlScope[] {
+  const skip = (pluginId && ALWAYS_ALLOWED[pluginId]) || [];
+  return SYSTEM_SCOPES.filter((scope) => !skip.includes(scope));
+}
 
 export type GrantNeed =
   | { kind: "system"; scope: SystemControlScope }
@@ -35,11 +43,12 @@ export function grantNeeds(
   permissions: readonly string[] | null | undefined,
   grants: PluginGrants = NO_GRANTS,
   tier?: string | null,
+  pluginId?: string | null,
 ): GrantNeed[] {
   if (tier === "restricted") return [];
   const declared = new Set(permissions ?? []);
   const needs: GrantNeed[] = [];
-  for (const scope of SYSTEM_SCOPES) {
+  for (const scope of systemScopesFor(pluginId)) {
     if (declared.has(systemScopePermission(scope)) && !grants.system.includes(scope)) needs.push({ kind: "system", scope });
   }
   for (const scope of POINTER_SCOPES) {
@@ -71,7 +80,7 @@ export function grantRequests(
   if (!grantsOf) return [];
   return entries
     .filter((entry) => entry.enabled && entry.revocation?.level !== "disable")
-    .map((entry) => ({ id: entry.id, title: entry.title, needs: grantNeeds(entry.plugin.permissions, grantsOf(entry.id), entry.plugin.tier), restart: entry.status.label === "failed", ...(entry.revocation ? { warning: entry.revocation.reasons } : {}) }))
+    .map((entry) => ({ id: entry.id, title: entry.title, needs: grantNeeds(entry.plugin.permissions, grantsOf(entry.id), entry.plugin.tier, entry.id), restart: entry.status.label === "failed", ...(entry.revocation ? { warning: entry.revocation.reasons } : {}) }))
     .filter((request) => request.needs.some(grantableHere));
 }
 
@@ -80,5 +89,5 @@ export function missingGrantCounts(
   grantsOf: ((pluginId: string) => PluginGrants) | null,
 ): ReadonlyMap<string, number> | null {
   if (!plugins || !grantsOf) return null;
-  return new Map(plugins.map((plugin) => [plugin.id, grantNeeds(plugin.permissions, grantsOf(plugin.id), plugin.tier).length]));
+  return new Map(plugins.map((plugin) => [plugin.id, grantNeeds(plugin.permissions, grantsOf(plugin.id), plugin.tier, plugin.id).length]));
 }

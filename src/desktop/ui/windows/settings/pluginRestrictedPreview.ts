@@ -33,6 +33,7 @@ const RESTRICTED_PERMISSIONS = new Set([
   "capture:screen",
   "drag:files",
   "biometrics:authenticate",
+  "agents:transcript",
 ]);
 
 const RESTRICTED_SECRETS = new Set(["secrets/v1", "accounts/v1"]);

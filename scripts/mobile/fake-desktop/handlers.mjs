@@ -105,7 +105,7 @@ export function createHandlers(state, events) {
     "desktop.about": () => ({
       name: state.name,
       protocol: 1,
-      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", bridgeVersion: "0.22.1" }),
+      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", bridgeVersion: "0.22.2" }),
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),

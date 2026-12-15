@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.22.2
+
+- 清单声明「读取 AI 会话内容」权限（`agents:transcript`）：浮屿从这一版起要求第三方插件声明并经用户授权才能读 AI 会话全文；手机远控照旧直接可用，不用另外授权，插件详情里会列出它会读 AI 会话。
+
+- The manifest now declares the **Read AI conversations** permission (`agents:transcript`). Fuyu now requires third-party plugins to declare it and get the user's approval before reading full AI conversations; the phone remote keeps working without a separate approval, and its plugin details now list that it reads AI conversations.
+
 ## 0.22.1
 
 - 诊断信息带版本号：`desktop.about` 新增可选字段 `desktopVersion`（浮屿电脑端版本）和 `bridgeVersion`（手机远控插件版本），供手机端连接诊断页复制问题排查信息时读取；老版手机 App 忽略新字段，照常使用。
