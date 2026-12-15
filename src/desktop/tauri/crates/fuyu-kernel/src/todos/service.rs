@@ -2,7 +2,10 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
-    sync::{Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Condvar, Mutex, MutexGuard, PoisonError,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -74,6 +77,7 @@ pub struct TodoService {
     recurrence: Mutex<RecurrenceConfig>,
     decided: Condvar,
     worker: Mutex<WorkerState>,
+    worker_alive: AtomicBool,
     worker_bell: Condvar,
 }
 
@@ -106,6 +110,7 @@ impl TodoService {
             recurrence: Mutex::new(RecurrenceConfig::default()),
             decided: Condvar::new(),
             worker: Mutex::new(WorkerState::default()),
+            worker_alive: AtomicBool::new(false),
             worker_bell: Condvar::new(),
         }
     }
@@ -553,7 +558,7 @@ impl TodoService {
     }
 
     pub fn worker_running(&self) -> bool {
-        lock(&self.worker).running
+        self.worker_alive.load(Ordering::SeqCst)
     }
 
     pub fn settings_changed(&self, keys: &BTreeSet<&'static str>) {
@@ -577,6 +582,7 @@ impl TodoService {
         worker.generation = worker.generation.wrapping_add(1);
         let generation = worker.generation;
         worker.running = true;
+        self.worker_alive.store(true, Ordering::SeqCst);
         Some(generation)
     }
 
@@ -594,6 +600,7 @@ impl TodoService {
         let mut worker = lock(&self.worker);
         if worker.generation == generation {
             worker.running = false;
+            self.worker_alive.store(false, Ordering::SeqCst);
         }
         drop(worker);
         self.worker_bell.notify_all();
@@ -612,6 +619,7 @@ impl TodoService {
         }
         if worker.generation == generation {
             worker.running = false;
+            self.worker_alive.store(false, Ordering::SeqCst);
         }
         drop(worker);
         self.worker_bell.notify_all();
