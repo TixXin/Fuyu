@@ -102,6 +102,12 @@ export function capabilitiesForPhone<T>(caps: T, controlAllowed: boolean): T {
   return { ...caps, canSendPrompt: false, needsDesktopControl: true };
 }
 
+export async function foregroundAllowed(asked: boolean, controlAllowed: boolean, bringsToFront: () => Promise<boolean>): Promise<boolean> {
+  if (!controlAllowed) return false;
+  if (asked) return true;
+  return bringsToFront().catch(() => false);
+}
+
 export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}): Record<string, Handler> {
   const sendOnce = createSendOnce();
   const handlers: Record<string, Handler> = {
@@ -148,8 +154,11 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       const model = text(params, "model", 128, true);
       const permissionMode = permissionModeOf(params);
       const clientId = text(params, "clientId", 64, true);
-      const foreground = bool(params, "allowForegroundFallback") === true && config().allowDesktopControl;
-      return sendOnce(deviceId, clientId, () => services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) }));
+      const asked = bool(params, "allowForegroundFallback") === true;
+      return sendOnce(deviceId, clientId, async () => {
+        const foreground = await foregroundAllowed(asked, config().allowDesktopControl, async () => (await services.control.capabilities(ref))?.bringsToFront === true);
+        return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) });
+      });
     },
     "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),
     "approvals.list": () => listApprovalsForPhone(services.approvals),

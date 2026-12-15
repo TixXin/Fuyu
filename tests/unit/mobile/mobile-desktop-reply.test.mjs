@@ -4,7 +4,7 @@ import { zh } from "../../../src/mobile/src/i18n/zh.ts";
 import { en } from "../../../src/mobile/src/i18n/en.ts";
 import { replyErrorKey, replyNotice } from "../../../src/mobile/src/ui/session/desktopReply.ts";
 import { Outbox } from "../../../src/mobile/src/core/outbox.ts";
-import { capabilitiesForPhone } from "../../../plugins/v3/official/mobile-bridge/src/handlers.ts";
+import { capabilitiesForPhone, foregroundAllowed } from "../../../plugins/v3/official/mobile-bridge/src/handlers.ts";
 
 test("a session that brings Claude forward says so, and asks for desktop control when it is off", () => {
   assert.equal(replyNotice({ canSendPrompt: true, bringsToFront: true }), "sessionBringsToFront");
@@ -40,4 +40,17 @@ test("a refused message keeps the desktop's code so the phone can explain it, an
   assert.equal(failed.params.allowForegroundFallback, true);
   await outbox.retry("m1");
   assert.deepEqual(outbox.entries(), []);
+});
+
+test("with desktop control on, an older phone that never asks still reaches Claude; with it off nothing does", async () => {
+  let looked = 0;
+  const desktop = async () => ((looked += 1), true);
+  assert.equal(await foregroundAllowed(false, true, desktop), true);
+  assert.equal(await foregroundAllowed(true, true, desktop), true);
+  assert.equal(looked, 1);
+  assert.equal(await foregroundAllowed(true, false, desktop), false);
+  assert.equal(await foregroundAllowed(false, false, desktop), false);
+  assert.equal(looked, 1);
+  assert.equal(await foregroundAllowed(false, true, async () => false), false);
+  assert.equal(await foregroundAllowed(false, true, async () => Promise.reject(new Error("probe failed"))), false);
 });

@@ -2,9 +2,9 @@
 
 ## 0.21.0
 
-- 手机能回复 Claude 桌面版里的会话（只在 Mac 上）：需要先在设置里打开「允许远程控制桌面」。发消息时浮屿会把 Claude 窗口拉到前台、切到那条会话，核对输入框是空的、确实是这条会话后才粘贴并回车，再从会话记录确认 Claude 开始处理；任何一步对不上就不发，并告诉手机原因。剪贴板原来的内容会还原。没打开这个开关时，`control.capabilities` 对这类会话回 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机会写明去哪里打开。
+- 手机能回复 Claude 桌面版里的会话（只在 Mac 上）：需要先在设置里打开「允许远程控制桌面」。发消息时浮屿会把 Claude 窗口拉到前台、切到那条会话，核对输入框是空的、确实是这条会话后才粘贴并回车，再从会话记录确认 Claude 开始处理；任何一步对不上就不发，并告诉手机原因。剪贴板原来的内容会还原。开关开着时，老版手机 App 也能回复这类会话（手机桥替它表示同意拉前台）。没打开这个开关时，`control.capabilities` 对这类会话回 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机会写明去哪里打开。
 
-- The phone can reply to sessions running in the Claude desktop app (Mac only) once **Allow remote control of the desktop** is on. Fuyu brings Claude to the front, opens that session, checks the prompt box is empty and belongs to it, pastes and presses Return, then confirms in the session log that Claude started; if any step does not match, nothing is sent and the phone is told why. The clipboard is restored afterwards. With the switch off, `control.capabilities` answers `canSendPrompt: false` with `needsDesktopControl: true` for these sessions so the phone can say where to turn it on.
+- The phone can reply to sessions running in the Claude desktop app (Mac only) once **Allow remote control of the desktop** is on. Fuyu brings Claude to the front, opens that session, checks the prompt box is empty and belongs to it, pastes and presses Return, then confirms in the session log that Claude started; if any step does not match, nothing is sent and the phone is told why. The clipboard is restored afterwards. With the switch on, older phone apps can reply to these sessions too (the bridge gives the consent on their behalf). With the switch off, `control.capabilities` answers `canSendPrompt: false` with `needsDesktopControl: true` for these sessions so the phone can say where to turn it on.
 
 ## 0.20.1
 
