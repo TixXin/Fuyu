@@ -6,9 +6,7 @@ import { ACTIONS_CATEGORY } from "../../features/actions/settings/market/actionM
 import { ActionMarketDetail } from "../../features/actions/settings/market/ActionMarketDetail";
 import { ActionMarketSection } from "../../features/actions/settings/market/ActionMarketSection";
 import { requestIslandPluginPage } from "../../features/plugin-kernel/api";
-import { setDesktopWidgetsEnabled } from "../../features/desktop-widgets/api";
-import { requestedMonitorKeys, toggleDesktopWidget } from "../../features/desktop-widgets/layout";
-import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
+import { useDesktopWidgetsBridge } from "../../features/plugin-kernel/desktopWidgetsBridge";
 import { useLocale, useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
 import { PluginBundleModal } from "./PluginBundleModal";
@@ -67,7 +65,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   const [bundleIds, setBundleIds] = useState<readonly string[]>(initialBundles);
   const [actionId, setActionId] = useState<string | null>(null);
   const [packageError, setPackageError] = useState<string | null>(null);
-  const desktopWidgets = useDesktopWidgetsSettings();
+  const desktopWidgets = useDesktopWidgetsBridge();
   useEffect(() => {
     if (!followRequests) return;
     return onMarketViewRequest(() => {
@@ -142,15 +140,10 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     return found ? localized(found.displayName, locale, id) : id;
   };
   const islandPages = new Set((snapshot?.installed ?? []).filter((item) => item.enabled && pluginPlaces(item.reach, null).includes("page")).map((item) => item.id));
-  const desktopWidgetIds = new Set(desktopWidgets.settings.widgets.map((item) => item.id));
+  const desktopWidgetIds = new Set(desktopWidgets.widgetIds);
   const targetWidgetIdFor = (plugin: MarketCatalogPlugin) => (plugin.name === "@fuyu/weather" ? "weather" : plugin.name);
   const pinPluginToDesktop = (plugin: MarketCatalogPlugin) => {
-    const widgetId = targetWidgetIdFor(plugin);
-    const next = desktopWidgets.save((current) => {
-      const toggled = toggleDesktopWidget(current, widgetId, true);
-      return { ...toggled, enabled: true };
-    });
-    void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+    desktopWidgets.pinWidget(targetWidgetIdFor(plugin));
     if (onOpenPage) onOpenPage("appearance");
   };
   const handlers = {
@@ -168,8 +161,8 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     onGoUpdate: onOpenPage ? () => onOpenPage("about") : undefined,
     canOpenOnIsland: (plugin: MarketCatalogPlugin) => plugin.enabled && !plugin.revoked && islandPages.has(plugin.name),
     onOpenOnIsland: (plugin: MarketCatalogPlugin) => void requestIslandPluginPage(plugin.name).catch((error: unknown) => console.error(`Failed to open ${plugin.name} on the island`, error)),
-    canAddToDesktop: (plugin: MarketCatalogPlugin) => plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
-    isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.settings.enabled && desktopWidgetIds.has(targetWidgetIdFor(plugin)),
+    canAddToDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.available && plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
+    isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.enabled && desktopWidgetIds.has(targetWidgetIdFor(plugin)),
     onAddToDesktop: pinPluginToDesktop,
   };
   const pickSurface = (next: PluginMarketSurface) => {

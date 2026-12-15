@@ -9,8 +9,9 @@ import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRo
 import { useFlash } from "../../../components/settings/useFlash";
 import { useLocale, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
+import { registerDesktopWidgetsBridge, type DesktopWidgetsPinSnapshot } from "../../plugin-kernel/desktopWidgetsBridge";
 import { dormantDesktopWidgets, useDormantSlots, wakePluginClient } from "../../plugin-kernel/dormantSlots";
-import { settingsSections } from "../../plugin-kernel/settingsSlots";
+import { desktopFormRows, settingsSections } from "../../plugin-kernel/settingsSlots";
 import { localizedTitle } from "../../plugin-kernel/slotTitle";
 import {
   getDesktopWidgetsStatus,
@@ -28,7 +29,12 @@ import {
   resetDesktopWidgetLayout,
   toggleDesktopWidget,
 } from "../layout";
-import { useDesktopWidgetsSettings } from "../storage";
+import {
+  loadDesktopWidgetsSettings,
+  saveDesktopWidgetsSettings,
+  subscribeDesktopWidgetsSettings,
+  useDesktopWidgetsSettings,
+} from "../storage";
 import {
   STARTER_DESKTOP_WIDGETS,
   type DesktopMonitorInfo,
@@ -263,6 +269,53 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
     </div>
   );
 }
+
+function DesktopFormsWidgetsRow() {
+  const text = useTranslation().settings.desktopForms;
+  const { settings: widgets, save: saveWidgets } = useDesktopWidgetsSettings();
+  return (
+    <SettingsToggleRow
+      title={text.widgets}
+      description={widgets.enabled && widgets.widgets.length === 0 ? text.widgetsEmpty : undefined}
+      checked={widgets.enabled}
+      onChange={(enabled) => saveWidgets((current) => ({ ...current, enabled }))}
+    />
+  );
+}
+
+let cachedPinSnapshot: DesktopWidgetsPinSnapshot = { enabled: false, widgetIds: [] };
+
+function readPinSnapshot(): DesktopWidgetsPinSnapshot {
+  const settings = loadDesktopWidgetsSettings();
+  const widgetIds = settings.widgets.map((item) => item.id);
+  if (
+    cachedPinSnapshot.enabled === settings.enabled
+    && cachedPinSnapshot.widgetIds.length === widgetIds.length
+    && cachedPinSnapshot.widgetIds.every((id, index) => id === widgetIds[index])
+  ) {
+    return cachedPinSnapshot;
+  }
+  cachedPinSnapshot = { enabled: settings.enabled, widgetIds };
+  return cachedPinSnapshot;
+}
+
+registerDesktopWidgetsBridge({
+  owner: "desktop-widgets",
+  subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
+  snapshot: readPinSnapshot,
+  pinWidget(widgetId) {
+    const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true);
+    const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
+    void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+  },
+});
+
+desktopFormRows.add({
+  id: "desktopForms.desktopWidgets",
+  category: "desktopForms",
+  order: 20,
+  component: DesktopFormsWidgetsRow,
+});
 
 settingsSections<{ onOpenDesktopWidgetMarket?: () => void }, "appearance">().add({
   id: "appearance.desktopWidgets",
