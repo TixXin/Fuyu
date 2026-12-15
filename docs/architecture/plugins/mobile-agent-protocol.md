@@ -31,10 +31,11 @@
 | `lastReply?` | string | 最后一条助手回复，压成一行，最多 120 个字符（超出时第 120 个字是 `…`） | 桌面扫描会话时算的最后一条回复（Rust `last_message`，原本截到 200 字） |
 | `turnStartedAt?` | number（毫秒） | 当前这一轮（没在跑时是上一轮）开始的时间，即最后一条用户消息的时间 | Rust `turn_started_at`；大多数代理都有，第三方来源可以自己给 |
 | `pendingApprovals?` | number | 这个会话等你处理的审批数，没有时不出现 | 手机桥把 `approvals/v1` 的 `list()` 按 `(agent, sessionId)` 分组数出来；读不到审批时不给 |
+| `failureReason?` | `"quota" \| "rateLimit" \| "network" \| "stopped" \| "other"` | 可选，会话失败时的原因码（E113.19.39）；只在 `phase` 为 `failed` 且能从各家会话记录判断出来时出现，无法判断或老版电脑不出现 | 桌面 `agents/v1`（`failure_reason.rs`），手机桥原样透传 |
 
 手机上「运行 N 分钟」只在 `light` 是 `working` 且有 `turnStartedAt` 时显示，不足一分钟算 1 分钟。
 
-**变化通知**：`lastReply`、`turnStartedAt` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这两个字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
+**变化通知**：`lastReply`、`turnStartedAt`、`failureReason` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这些字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
 
 **没给的：改动行数。** 桌面端只读分支和未推送数（`git_state.rs`），没有 diff 统计；按会话目录跑 `git diff` 会把同一仓库里别的会话、手工改动都算进来，数字不对应这个会话，所以不给。以后能从会话记录按轮累计（例如 Claude Code 每次改文件的行级补丁）时再加 `changedLines?`。
 
@@ -422,16 +423,17 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`codex` 保持 `codex`，接缝 `extra` 保留合法标识） |
+| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`kimi` 归一为 `kimiCode`，`codex`、`antigravity`、`cursor`、`glm`、`workbuddy`、`dsh`、`openrouter`、`newapi`、`sub2api` 与接缝 `extra` 保留合法标识） |
 | `updatedAt` | number \| null | 电脑端最近采集时间（毫秒时间戳） |
 | `fiveHour` | `{ name, used, resetsAt } \| null` | 5 小时窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`）；跨过 `resetsAt` 的过期窗口自动过滤 |
 | `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间；同样过滤过期窗口 |
-| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池时的窗口列表，无数据时省略 |
-| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus`），无值时省略 |
+| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池或计费周期窗口列表（如 `month`、`3p5h`、`3p7d`、`cursorAuto`、`cursorApi`、`mcpMonth`），无数据时省略 |
+| `balance?` | `{ available?, wallets?, credits? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`；无有效余额或积分时省略 |
+| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro`），无值时省略 |
 | `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
 
-- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models` 的代理直接省略，不下发空壳。
-- **当前电脑端覆盖范围**：直接读取桌面 `agents/v1.usage()`，目前涵盖 Claude Code、Codex 以及通过 `agents.sources/v1` 注册的插件来源；桌面界面经独立 Tauri 命令读取的 Antigravity、Cursor、GLM、Kimi 尚未接入 `agents/v1`，待桌面端补齐服务后手机端无需变更协议即可自动显示。
+- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models`、又无有效 `balance` 的代理直接省略，不下发空壳。
+- **电脑端覆盖范围**（E113.19.39 补齐）：直接读取桌面 `agents/v1.usage()`，涵盖 Claude Code、Codex、已缓存数据的 Antigravity、Cursor、GLM、Kimi、WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 以及通过 `agents.sources/v1` 注册的插件来源。桌面端只复用岛上已有的内存缓存，不新增轮询线程、不发起联网请求、不读写钥匙串或凭据；没有缓存数据的代理不下发。
 
 ### 变化通知与额度提醒事件：`agents.usageChanged`、`agents.quotaAlert`（可选）
 
@@ -445,7 +447,13 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 - **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 且至少有一家代理有有效窗口时显示「AI 额度」宽卡；点开可查看全部代理详情与手动刷新。
 - **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
-- **额度用完停下提示**：由于电脑端 `AgentSessionEntry` 暂无独立 `stopReason` 字段（仅上报 `light: "failed"`），手机仅在会话为 `failed` 且同时满足「电脑端用量显示该代理存在未过期且 `used >= 100` 的窗口」或「最近一条错误消息明确命中额度/限流报错」时，展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」，不编造时间）；无足够依据时保持普通失败表现，不误判。
+- **失败原因与额度用完停下提示**（E113.19.39 升级）：会话为 `failed` 时，手机优先读取电脑端 `AgentSessionEntry.failureReason`：
+  - `"quota"`：明确展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」；余额类耗尽时写「账户余额已用完」），可点开查看额度详情；
+  - `"rateLimit"`：展示「请求太频繁，X 点后再试 / 暂时停下了」，可查看额度详情；
+  - `"network"`：展示「网络连接中断，这一轮停下了」，提示检查电脑网络后发消息重试；
+  - `"stopped"`：展示「这一轮已手动停止」，提示直接发下一条消息继续；
+  - `"other"`：保持普通失败表现，不误报成额度用完。
+  - 连着没有 `failureReason` 的老版电脑（或该次失败无法判断原因）时，退回 E113.19.30 的判断：仅当电脑端用量显示该代理有未过期且 `used >= 100` 的窗口、余额已耗尽，或末条报错明确命中额度关键词时才提示额度用完，其余保持普通失败表现。
 
 ## 推送分类、按会话静音与正在看会话过滤（E113.19.23）
 

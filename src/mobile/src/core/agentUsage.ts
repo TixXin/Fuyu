@@ -1,3 +1,33 @@
+import {
+  cleanUsageBalance,
+  formatCreditNumber,
+  formatWalletAmount,
+  isBalanceDepleted,
+  parseFailureReason,
+  windowLabelKey,
+  type SessionFailureReason,
+  type SessionStopNotice,
+  type UsageBalance,
+  type UsageCredits,
+  type UsageWallet,
+  type UsageWindowLabelKey,
+} from "./agentUsageExtra.ts";
+
+export {
+  cleanUsageBalance,
+  formatCreditNumber,
+  formatWalletAmount,
+  isBalanceDepleted,
+  parseFailureReason,
+  windowLabelKey,
+  type SessionFailureReason,
+  type SessionStopNotice,
+  type UsageBalance,
+  type UsageCredits,
+  type UsageWallet,
+  type UsageWindowLabelKey,
+};
+
 export const QUOTA_WARN_PERCENT = 80;
 export const QUOTA_EXHAUSTED_PERCENT = 100;
 export const USAGE_STALE_MS = 15 * 60_000;
@@ -14,6 +44,7 @@ export type AgentUsageItem = {
   fiveHour: UsageWindow | null;
   sevenDay: UsageWindow | null;
   models?: UsageWindow[];
+  balance?: UsageBalance;
   plan?: string;
   stale?: boolean;
 };
@@ -55,9 +86,15 @@ const PROVIDER_ALIAS: Record<string, string> = {
   antigravity: "antigravity",
   agy: "antigravity",
   cursor: "cursor",
+  glm: "glm",
   kimi: "kimiCode",
   kimicode: "kimiCode",
   "kimi-code": "kimiCode",
+  workbuddy: "workbuddy",
+  dsh: "dsh",
+  openrouter: "openrouter",
+  newapi: "newapi",
+  sub2api: "sub2api",
 };
 
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -114,7 +151,8 @@ function cleanAgentItem(raw: unknown, now: number): AgentUsageItem | null {
   const models = Array.isArray(raw.models)
     ? raw.models.map((item) => cleanWindow(item, updatedAt, now)).filter((item): item is UsageWindow => item !== null)
     : [];
-  if (!fiveHour && !sevenDay && models.length === 0) return null;
+  const balance = cleanUsageBalance(raw.balance);
+  if (!fiveHour && !sevenDay && models.length === 0 && !balance) return null;
   const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim().slice(0, 48) : undefined;
   const stale = raw.stale === true || (updatedAt !== null && now - updatedAt > USAGE_STALE_MS);
   return {
@@ -123,6 +161,7 @@ function cleanAgentItem(raw: unknown, now: number): AgentUsageItem | null {
     fiveHour,
     sevenDay,
     ...(models.length > 0 ? { models } : {}),
+    ...(balance ? { balance } : {}),
     ...(plan ? { plan } : {}),
     ...(stale ? { stale: true } : {}),
   };
@@ -255,12 +294,15 @@ export function detectSessionQuotaStop(input: {
   light: string | null | undefined;
   provider: string;
   usage: AgentUsageItem | null | undefined;
+  failureReason?: string | null;
   lastErrorText?: string | null;
   lastReply?: string | null;
   now?: number;
 }): SessionQuotaStop | null {
   if (input.light !== "failed") return null;
   const now = input.now ?? Date.now();
+  const reason = parseFailureReason(input.failureReason);
+  if (reason && reason !== "quota") return null;
   const entries = input.usage
     ? usageWindowEntries(input.usage).filter((entry) => entry.resetsAt === null || entry.resetsAt > now)
     : [];
@@ -279,7 +321,7 @@ export function detectSessionQuotaStop(input: {
       fromUsage: true,
     };
   }
-  if (isQuotaErrorText(input.lastErrorText) || isQuotaErrorText(input.lastReply)) {
+  if (reason === "quota" || isBalanceDepleted(input.usage) || isQuotaErrorText(input.lastErrorText) || isQuotaErrorText(input.lastReply)) {
     const top = tightestUsageWindow(input.usage);
     const resetsAt = top && (top.resetsAt === null || top.resetsAt > now) ? top.resetsAt : null;
     return {
@@ -287,8 +329,44 @@ export function detectSessionQuotaStop(input: {
       provider: canonicalUsageProvider(input.provider),
       resetsAt,
       used: top?.used ?? null,
-      fromUsage: false,
+      fromUsage: isBalanceDepleted(input.usage),
     };
   }
   return null;
+}
+
+export function detectSessionStopNotice(input: {
+  light: string | null | undefined;
+  provider: string;
+  usage: AgentUsageItem | null | undefined;
+  failureReason?: string | null;
+  lastErrorText?: string | null;
+  lastReply?: string | null;
+  now?: number;
+}): SessionStopNotice | null {
+  if (input.light !== "failed") return null;
+  const now = input.now ?? Date.now();
+  const provider = canonicalUsageProvider(input.provider);
+  const reason = parseFailureReason(input.failureReason);
+  const top = tightestUsageWindow(input.usage);
+  const activeReset = top && (top.resetsAt === null || top.resetsAt > now) ? top.resetsAt : null;
+  if (reason === "rateLimit") {
+    return { kind: "rateLimit", provider, resetsAt: activeReset, fromReason: true };
+  }
+  if (reason === "network") {
+    return { kind: "network", provider, resetsAt: null, fromReason: true };
+  }
+  if (reason === "stopped") {
+    return { kind: "stopped", provider, resetsAt: null, fromReason: true };
+  }
+  if (reason === "other") return null;
+  const quotaStop = detectSessionQuotaStop(input);
+  if (!quotaStop) return null;
+  return {
+    kind: "quota",
+    provider: quotaStop.provider,
+    resetsAt: quotaStop.resetsAt,
+    balanceDepleted: isBalanceDepleted(input.usage),
+    fromReason: reason === "quota",
+  };
 }

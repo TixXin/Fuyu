@@ -9,6 +9,8 @@ export interface DesktopAboutAnswer {
   features?: string[];
 }
 
+export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
+
 export interface AgentSessionEntry {
   key: string;
   provider: string;
@@ -25,6 +27,7 @@ export interface AgentSessionEntry {
   lastReply?: string;
   turnStartedAt?: number;
   pendingApprovals?: number;
+  failureReason?: SessionFailureReason;
 }
 
 export interface AgentSessionsAnswer {
@@ -182,4 +185,64 @@ export interface SessionGitDiffAnswer {
   totalLines: number;
   truncated?: boolean;
   sizeBytes?: number;
+}
+
+export interface PhoneUsageWindow {
+  name: string;
+  used: number;
+  resetsAt: number | null;
+}
+
+export interface PhoneUsageWallet {
+  currency: string;
+  total: string;
+  toppedUp?: string;
+  granted?: string;
+}
+
+export interface PhoneUsageCredits {
+  today: number;
+  sevenDay: number;
+  total: number;
+  totalTokens: number;
+  sessions: number;
+}
+
+export interface PhoneUsageBalance {
+  available?: boolean;
+  wallets?: PhoneUsageWallet[];
+  credits?: PhoneUsageCredits;
+}
+
+export interface PhoneAgentUsage {
+  provider: string;
+  updatedAt: number | null;
+  fiveHour: PhoneUsageWindow | null;
+  sevenDay: PhoneUsageWindow | null;
+  models?: PhoneUsageWindow[];
+  balance?: PhoneUsageBalance;
+  plan?: string;
+  stale?: boolean;
+}
+
+export interface PhoneUsageAnswer {
+  agents: PhoneAgentUsage[];
+  readAt: number;
+}
+
+export interface AgentsUsageChangedEvent {
+  readAt: number;
+}
+
+export type QuotaAlertLevel = "low" | "exhausted";
+export type QuotaWindowKind = "fiveHour" | "sevenDay" | "model";
+
+export interface QuotaAlertEvent {
+  provider: string;
+  level: QuotaAlertLevel;
+  window: QuotaWindowKind;
+  windowName?: string;
+  used: number;
+  resetsAt: number | null;
+  at: number;
 }

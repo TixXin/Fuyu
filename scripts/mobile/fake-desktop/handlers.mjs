@@ -8,7 +8,7 @@ import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
-import { exhaustedQuotaSession, exhaustedQuotaTranscript, fakeUsage } from "./usage.mjs";
+import { exhaustedQuotaSession, failureReasonSessions, failureReasonTranscript, fakeUsage } from "./usage.mjs";
 
 const BRIDGE_MANIFEST = new URL("../../../plugins/v3/official/mobile-bridge/package.json", import.meta.url);
 
@@ -64,6 +64,7 @@ function sessionsOf(state) {
   if (state.scenario === "empty") return [];
   const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
   if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
+  if (state.usageMode === "reasons") list.unshift(...failureReasonSessions(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
@@ -72,6 +73,7 @@ function sessionsOf(state) {
     delete next.pendingApprovals;
     delete next.lastReply;
     delete next.turnStartedAt;
+    delete next.failureReason;
     return next;
   });
 }
@@ -80,7 +82,8 @@ function transcriptOf(state, sessionId) {
   const cached = state.transcripts.get(sessionId);
   if (cached) return cached;
   const now = Date.now();
-  let list = sessionId === "s-quota" ? exhaustedQuotaTranscript(now) : sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
+  const reasonTranscript = failureReasonTranscript(sessionId, now);
+  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);

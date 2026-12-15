@@ -36,7 +36,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
   slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
-  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完并附带停下的会话、empty 隐藏空壳）
+  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完、multi 多代理与余额、reasons 各种失败原因码、empty 隐藏空壳）
   git <${GIT_MODES.join("|")}>     切换会话仓库改动状态（normal 含正常/敏感/二进制/超大与非仓库会话，clean 无改动，nonrepo 全非仓库，many 超 200 文件）
   push-state                查看手机上报的四类推送开关、静音会话和正在看的会话
   push-event <${PUSH_EVENT_KINDS.join("|")}> [sessionId]  模拟四类推送事件（含额度用完）并检查拦截或加密投递

@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
-import { formatResetClock, formatUsagePercent, type QuotaWindowEntry, type UsageLevel } from "../../core/agentUsage.ts";
+import { formatResetClock, formatUsagePercent, windowLabelKey, type QuotaWindowEntry, type UsageLevel } from "../../core/agentUsage.ts";
 import { useLang, useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
@@ -20,12 +20,15 @@ type Props = {
 export function UsageBarRow({ entry, palette, now, compact = false }: Props) {
   const t = useText();
   const lang = useLang();
+  const modelKey = entry.kind === "model" ? windowLabelKey(entry.name) : null;
   const label =
     entry.kind === "fiveHour"
       ? t("usageFiveHour")
       : entry.kind === "sevenDay"
         ? t("usageWeekly")
-        : entry.name || t("usageTitle");
+        : modelKey
+          ? t(modelKey)
+          : entry.name || t("usageTitle");
   const percent = formatUsagePercent(entry.used);
   const resetClock = formatResetClock(entry.resetsAt, now, lang);
   const resetText = resetClock ? t("usageResetsAt", { time: resetClock }) : null;

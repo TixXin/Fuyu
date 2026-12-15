@@ -242,7 +242,7 @@ export default function SessionScreen() {
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
   const agent = providerName(provider);
   const changes = useSessionChanges({ desktopId, online, about: about.data, provider, sessionId, title: sessionTitle, working: live.working });
-  const quota = useSessionUsage({ desktopId, online, about: about.data, provider, agent, light: live.light, lastReply: live.lastReply, messages });
+  const quota = useSessionUsage({ desktopId, online, about: about.data, provider, agent, light: live.light, failureReason: live.failureReason, lastReply: live.lastReply, messages });
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({
     agent,

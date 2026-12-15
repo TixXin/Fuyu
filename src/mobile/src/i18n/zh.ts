@@ -22,6 +22,7 @@ import { computerCoreZh } from "./computerCoreZh.ts";
 import { usageZh } from "./usageZh.ts";
 import { pushCategoriesZh } from "./pushCategoriesZh.ts";
 import { sessionDiffZh } from "./sessionDiffZh.ts";
+import { usageExtraZh } from "./usageExtraZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -153,6 +154,7 @@ export const zh = {
   ...questionZh,
   ...usageZh,
   ...sessionDiffZh,
+  ...usageExtraZh,
 };
 
 export type TextKey = keyof typeof zh;

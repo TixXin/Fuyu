@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.31.0
+
+- 透传电脑端其余代理用量、余额数据与会话失败原因码：`agents.usage` 支持透传桌面 `agents/v1` 新增缓存的 Antigravity、Cursor、GLM、Kimi 窗口用量以及 WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 的可选 `balance` 余额结构（含钱包余额与积分消耗，无数据时照旧省略空壳，余额变化同样触发 `agents.usageChanged`）；`agents.sessions` 原样透传桌面新增的可选 `failureReason` 字段（`quota` / `rateLimit` / `network` / `stopped` / `other`）。老版浮屿和老版手机 App 均照常工作。
+
+- Forward additional desktop usage providers, balance data, and session failure reasons: `agents.usage` now forwards cached Antigravity, Cursor, GLM, and Kimi quota windows plus optional `balance` wallets/credits for WorkBuddy, DeepSeek Harness, OpenRouter, New API, and Sub2API (still omitting empty shells and emitting `agents.usageChanged` on balance updates); `agents.sessions` passes through the optional `failureReason` (`quota`, `rateLimit`, `network`, `stopped`, `other`) when present. Older Fuyu builds and older phone apps continue working seamlessly.
+
 ## 0.30.0
 
 - 支持在手机会话页只读查看当前仓库的文件改动与红绿对照（E113.19.32）：
