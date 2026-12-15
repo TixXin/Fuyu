@@ -59,3 +59,37 @@ test("Section Uninstall runs --uninstall-cleanup after CheckIfAppIsRunning and b
   assert.match(cleanupBlock, /\$\{AndIf\} \$ReinstallMode <> 1/);
   assert.match(cleanupBlock, /\$\{If\} \$DeleteAppDataCheckboxState = 1/);
 });
+
+test("Section Install cleans leftover bin\\*.old and routes only bin\\fuyu.exe through InstallBusyFile", () => {
+  const installStart = template.indexOf("Section Install\n");
+  const installEnd = template.indexOf("\nSectionEnd", installStart);
+  assert.ok(installStart >= 0 && installEnd > installStart);
+  const section = template.slice(installStart, installEnd);
+
+  const checkRunning = section.indexOf('!insertmacro CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"');
+  const cleanupOld = section.indexOf('!insertmacro CleanupOldBusyFiles "$INSTDIR\\bin"');
+  const installResource = section.indexOf('!insertmacro InstallResource "{{this.[1]}}" "{{no-escape @key}}"');
+
+  assert.ok(checkRunning >= 0);
+  assert.ok(cleanupOld > checkRunning, "expected CleanupOldBusyFiles after CheckIfAppIsRunning");
+  assert.ok(installResource > cleanupOld, "expected InstallResource after CleanupOldBusyFiles");
+
+  assert.match(template, /!macro InstallResource target src[\s\S]*?!if "\$\{target\}" == "bin\\fuyu\.exe"[\s\S]*?!insertmacro InstallBusyFile[\s\S]*?!else[\s\S]*?File \/a "\/oname=\$\{target\}" "\$\{src\}"[\s\S]*?!macroend/);
+});
+
+test("Section Uninstall cleans bin\\*.old, routes bin\\fuyu.exe through UninstallResource, and uses RMDir /REBOOTOK for $INSTDIR", () => {
+  const uninstallStart = template.indexOf("Section Uninstall\n");
+  const uninstallEnd = template.indexOf("\nSectionEnd", uninstallStart);
+  assert.ok(uninstallStart >= 0 && uninstallEnd > uninstallStart);
+  const section = template.slice(uninstallStart, uninstallEnd);
+
+  const deleteBinary = section.indexOf('Delete "$INSTDIR\\${MAINBINARYNAME}.exe"');
+  const cleanupOld = section.indexOf('!insertmacro CleanupOldBusyFilesOnUninstall "$INSTDIR\\bin"');
+  const uninstallResource = section.indexOf('!insertmacro UninstallResource "{{this.[1]}}"');
+  const rmInstDir = section.indexOf('RMDir /REBOOTOK "$INSTDIR"');
+
+  assert.ok(deleteBinary >= 0);
+  assert.ok(cleanupOld > deleteBinary, "expected CleanupOldBusyFilesOnUninstall after deleting main binary");
+  assert.ok(uninstallResource > cleanupOld, "expected UninstallResource after CleanupOldBusyFilesOnUninstall");
+  assert.ok(rmInstDir > uninstallResource, "expected RMDir /REBOOTOK for $INSTDIR after resource deletion");
+});
