@@ -39,10 +39,12 @@ use fuyu_kernel::agent_status::notices::{
 };
 
 use fuyu_kernel::system::agent_notifications::OPENED_EVENT;
+use fuyu_kernel::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
 const ALERTS_EVENT: &str = "agent-alerts";
 const SEEN_EVENT: &str = "agent-seen-turns-changed";
 const BUSY_MS: i64 = 1000;
+const SAVER_BUSY_MS: i64 = 3000;
 const IDLE_MS: i64 = 3000;
 const RESTING_MS: i64 = 10_000;
 const RESTS_AFTER_MS: i64 = 5 * 60_000;
@@ -330,8 +332,21 @@ fn page_reads(island_open: bool, fed_at: i64, now: i64) -> bool {
     island_open && now - fed_at < FED_FOR_MS
 }
 
+fn busy_interval_ms(power: PowerRuntimeState) -> i64 {
+    match (power.mode, power.active) {
+        (PowerMode::Saver, false) => SAVER_BUSY_MS,
+        _ => BUSY_MS,
+    }
+}
+
 fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
     let mut run_guard = RunningGuard::new(generation);
+    let _power_wake = power_mode::on_change(|| {
+        let mut desk = desk();
+        desk.rung = true;
+        drop(desk);
+        BELL.notify_all();
+    });
     let mut watch = Watch::default();
     let mut scanned: Vec<AgentSessionSummary> = Vec::new();
     let mut read_at = 0;
@@ -350,7 +365,13 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
             (desk.desired, desk.fed.take(), std::mem::take(&mut desk.rescan), desk.attention.clone())
         };
         let busy = scanned.iter().any(|session| matches!(session.phase, "running" | "waiting"));
-        let every = if busy { BUSY_MS } else if now - active_at >= RESTS_AFTER_MS { RESTING_MS } else { IDLE_MS };
+        let every = if busy {
+            busy_interval_ms(power_mode::runtime_state())
+        } else if now - active_at >= RESTS_AFTER_MS {
+            RESTING_MS
+        } else {
+            IDLE_MS
+        };
         let island_open = entry::is_open(app);
         if std::mem::replace(&mut island_was_open, island_open) && !island_open {
             approval_hotkeys::set_agent_approval_hotkeys(app.clone(), Vec::new());

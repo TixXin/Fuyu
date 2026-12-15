@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
@@ -16,6 +16,7 @@ use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{HookEnv, ScanRoots};
 use super::hooks_state::{hook_entries_state, HookInstallState};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
+use super::session_files::{modified_ms, ListedFile, TreeListing};
 use super::session_records;
 use super::session_scan::{pick_title, read_tail};
 use super::sessions::{parse_claude_tail, parse_timestamp_ms, session_phase, AgentSessionSummary, SessionTail, TurnState};
@@ -290,29 +291,78 @@ struct Cached {
     state: TurnState,
 }
 
+const MAX_TREE_ROOTS: usize = 64;
+
 static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+static TREES: Mutex<Option<HashMap<PathBuf, TreeListing>>> = Mutex::new(None);
+
+fn recent_session_files(spec: &Compat, home_dir: &Path, now: i64, window_ms: i64) -> Vec<PathBuf> {
+    let mut trees = TREES.lock().unwrap_or_else(PoisonError::into_inner);
+    let trees = trees.get_or_insert_with(HashMap::new);
+    let mut files = Vec::new();
+    for home in present_homes(spec, home_dir) {
+        let projects = home.join("projects");
+        if !projects.is_dir() {
+            continue;
+        }
+        if !trees.contains_key(&projects) && trees.len() >= MAX_TREE_ROOTS {
+            trees.clear();
+        }
+        let tree = trees.entry(projects.clone()).or_default();
+        let chats = spec.chats;
+        files.extend(
+            tree.recent_with(&projects, |root| list_projects(root, chats), now, window_ms)
+                .into_iter()
+                .map(|(path, _)| path),
+        );
+    }
+    files
+}
+
+fn list_projects(projects: &Path, chats: Option<&str>) -> Vec<ListedFile> {
+    let mut files = Vec::new();
+    for project in dir_paths(projects) {
+        let dir = match chats {
+            Some(chats) => project.join(chats),
+            None => project,
+        };
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !is_session_file(&path) {
+                continue;
+            }
+            let listed = entry.metadata().ok().filter(|metadata| !metadata.file_type().is_symlink());
+            if let Some(modified) = modified_ms(&path, listed) {
+                files.push((path, modified));
+            }
+        }
+    }
+    files
+}
 
 pub fn sessions(spec: &Compat, roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
     let Some(app_dir) = roots.local_app_dir else {
         return Vec::new();
     };
+    let files = recent_session_files(spec, roots.home_dir, now, window_ms);
+    let file_set: HashSet<&PathBuf> = files.iter().collect();
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = cache.get_or_insert_with(HashMap::new);
-    let files = session_files(spec, roots.home_dir);
-    cache.retain(|path, cached| cached.summary.provider != spec.provider || files.contains(path));
+    cache.retain(|path, cached| cached.summary.provider != spec.provider || file_set.contains(path));
     let mut listed = Vec::new();
-    for path in files {
-        let Ok(metadata) = fs::metadata(&path) else { continue };
+    for path in &files {
+        let Ok(metadata) = fs::metadata(path) else { continue };
         let Some(modified) = metadata.modified().ok().and_then(system_time_to_unix_millis) else { continue };
         if now - modified > window_ms {
             continue;
         }
         let stamp = (metadata.len(), metadata.modified().ok());
-        if cache.get(&path).is_none_or(|cached| cached.stamp != stamp) {
-            let Some((summary, state)) = read_session(spec, &path, modified) else { continue };
+        if cache.get(path).is_none_or(|cached| cached.stamp != stamp) {
+            let Some((summary, state)) = read_session(spec, path, modified) else { continue };
             cache.insert(path.clone(), Cached { stamp, summary, state });
         }
-        let Some(cached) = cache.get(&path) else { continue };
+        let Some(cached) = cache.get(path) else { continue };
         let mut summary = cached.summary.clone();
         summary.closed = session_records::read(app_dir, &summary.session_id).is_some_and(|record| record.has_ended());
         summary.phase = if summary.closed && cached.state == TurnState::Working {

@@ -117,5 +117,9 @@ fn lists_only_subagents_that_are_still_running() {
     let later = now + 31 * 60 * 1000;
     assert!(running(&dir, later, &mut cache, &mut Vec::new()).is_empty());
     assert!(running(&root.join("missing"), now, &mut cache, &mut Vec::new()).is_empty());
+
+    // When a running subagent's meta file flips to finished, the meta cache invalidates on size/mtime change.
+    fs::write(dir.join("agent-ab303ab2ac73a8d7b.meta.json"), FINISHED_META).unwrap();
+    assert!(running(&dir, now, &mut cache, &mut Vec::new()).is_empty());
     let _ = fs::remove_dir_all(&root);
 }
