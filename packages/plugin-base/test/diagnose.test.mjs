@@ -102,7 +102,7 @@ test("engines that leave out this Fuyu, a missing package and a missing required
   assert.equal(explainProblem(host.diagnose("@ann/future").problems[0]).message, "Needs Fuyu >=0.9.0; this is Fuyu 0.6.0.");
   assert.equal(host.diagnose("@ann/gone").problems[0].code, "package-missing");
   assert.deepEqual(codes(host.diagnose("@ann/needs")), [{ code: "required-plugin-missing", plugin: "@ann/helper", range: "^1.0.0" }]);
-  assert.deepEqual(host.diagnose("@ann/needs").uses, [{ plugin: "@ann/helper", range: "^1.0.0", ready: false }]);
+  assert.deepEqual(host.diagnose("@ann/needs").uses, [{ plugin: "@ann/helper", range: "^1.0.0", required: true, ready: false }]);
 });
 
 test("start failures are sorted by what threw: permissions, experimental services, configuration and service names", () => {
