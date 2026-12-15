@@ -4,13 +4,14 @@ import { router } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { diagnosticErrors } from "../src/core/diagnosticErrors.ts";
-import { buildDemoDiagnosticsInput, extractDesktopVersion, formatDiagnosticsReport } from "../src/core/diagnosticsReport.ts";
+import { buildDemoDiagnosticsInput, buildDiagnosticsInputForComputer, formatDiagnosticsReport } from "../src/core/diagnosticsReport.ts";
 import { resumeLog, type ResumeSample } from "../src/core/resumeLog.ts";
 import { linkKey, useConnection } from "../src/core/useConnection.ts";
 import { useRpc } from "../src/core/useRpc.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
+import { ComputerSwitcher } from "../src/ui/computer/ComputerSwitcher.tsx";
 import { isLargeFontScale } from "../src/ui/fontScale.ts";
 import { hapticError, hapticSuccess } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
@@ -41,6 +42,10 @@ export default function DiagnosticsScreen() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    setCopied(false);
+  }, [snap.focusId]);
+
+  useEffect(() => {
     if (!copied) return undefined;
     const timer = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(timer);
@@ -50,22 +55,13 @@ export default function DiagnosticsScreen() {
     const appVersion = Constants.expoConfig?.version ?? null;
     const input = snap.demo
       ? buildDemoDiagnosticsInput(appVersion, Platform.OS)
-      : (() => {
-          const { protocolVersion, desktopVersion } = extractDesktopVersion(about.data);
-          const errors = recentErrors.length ? recentErrors : snap.error ? [{ code: snap.error, at: null }] : [];
-          return {
-            state: snap.state,
-            link: snap.link,
-            linkMode: snap.linkSettings.mode,
-            latencyMs: snap.latencyMs,
-            protocolVersion,
-            appVersion,
-            desktopVersion,
-            platform: Platform.OS,
-            recentErrors: errors,
-            knownNames: [snap.deviceName, ...snap.computers.map((item) => item.paired.desktop.name)],
-          };
-        })();
+      : buildDiagnosticsInputForComputer({
+          snap,
+          about: about.data,
+          recentErrors,
+          appVersion,
+          platform: Platform.OS,
+        });
     try {
       await Clipboard.setStringAsync(formatDiagnosticsReport(input));
       hapticSuccess();
@@ -84,6 +80,7 @@ export default function DiagnosticsScreen() {
 
   return (
     <Screen title={t("diagTitle")} onBack={() => router.back()}>
+      <ComputerSwitcher />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("diagCurrent")}</Text>
         <View style={card}>

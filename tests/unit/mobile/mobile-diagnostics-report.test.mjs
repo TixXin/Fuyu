@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildDemoDiagnosticsInput,
+  buildDiagnosticsInputForComputer,
   extractDesktopVersion,
   formatDiagnosticsReport,
   sanitizeDiagnosticText,
@@ -141,4 +142,45 @@ test("DiagnosticErrorLog caps history, sanitizes codes, and isolates demo mode",
   assert.equal(log.snapshot().some((entry) => entry.code === "DEMO_ERR"), false);
   log.clear();
   assert.deepEqual(log.snapshot(), []);
+});
+
+test("buildDiagnosticsInputForComputer follows focused computer and redacts all paired computer names", () => {
+  const computers = [
+    { id: "desk-a", state: "online", link: "lan", latencyMs: 14, error: null, paired: { desktop: { name: "Office Mac Studio" } } },
+    { id: "desk-b", state: "offline", link: null, latencyMs: null, error: "NO_LINK", paired: { desktop: { name: "Home Gaming PC" } } },
+  ];
+  const baseSnap = {
+    state: "online",
+    link: "lan",
+    latencyMs: 14,
+    error: null,
+    deviceName: "My Pocket Phone",
+    linkSettings: { mode: "auto" },
+    computers,
+  };
+
+  const reportA = formatDiagnosticsReport(buildDiagnosticsInputForComputer({
+    snap: { ...baseSnap, focusId: "desk-a" },
+    about: { protocol: 1, desktopVersion: "0.3.18" },
+    recentErrors: [],
+    appVersion: "0.2.0",
+    platform: "ios",
+  }));
+  assert.match(reportA, /Connection: online \(LAN\)/);
+  assert.match(reportA, /Latency: 14 ms/);
+  assert.match(reportA, /Desktop version: 0\.3\.18/);
+
+  const reportB = formatDiagnosticsReport(buildDiagnosticsInputForComputer({
+    snap: { ...baseSnap, focusId: "desk-b", state: "offline", link: null, latencyMs: null, error: "NO_LINK" },
+    about: null,
+    recentErrors: [{ code: "Office Mac Studio failed talking to Home Gaming PC", at: Date.UTC(2026, 11, 15, 20, 0, 0) }],
+    appVersion: "0.2.0",
+    platform: "ios",
+  }));
+  assert.match(reportB, /Connection: offline/);
+  assert.match(reportB, /Latency: unknown/);
+  assert.match(reportB, /Desktop version: unknown/);
+  assert.equal(reportB.includes("Office Mac Studio"), false);
+  assert.equal(reportB.includes("Home Gaming PC"), false);
+  assert.equal(reportB.includes("My Pocket Phone"), false);
 });

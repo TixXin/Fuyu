@@ -107,6 +107,51 @@ function formatUtc(at: number | null): string {
   return new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+export function buildDiagnosticsInputForComputer(options: {
+  snap: {
+    state: LinkState;
+    link: LinkKind | null;
+    latencyMs: number | null;
+    error: string | null;
+    deviceName: string | null;
+    linkSettings: { mode: LinkMode };
+    focusId: string | null;
+    computers: readonly {
+      id: string;
+      state: LinkState;
+      link: LinkKind | null;
+      latencyMs: number | null;
+      error: string | null;
+      paired: { desktop: { name?: string | null } };
+    }[];
+  };
+  about: unknown;
+  recentErrors: readonly DiagnosticErrorEntry[];
+  appVersion: string | null;
+  platform?: string | null;
+}): DiagnosticReportInput {
+  const { snap, about, recentErrors, appVersion, platform } = options;
+  const focused = snap.focusId ? snap.computers.find((item) => item.id === snap.focusId) ?? null : null;
+  const state = focused ? focused.state : snap.state;
+  const link = focused ? focused.link : snap.link;
+  const latencyMs = focused ? focused.latencyMs : snap.latencyMs;
+  const activeError = focused ? focused.error : snap.error;
+  const { protocolVersion, desktopVersion } = extractDesktopVersion(about);
+  const errors = recentErrors.length ? recentErrors : activeError ? [{ code: activeError, at: null }] : [];
+  return {
+    state,
+    link,
+    linkMode: snap.linkSettings.mode,
+    latencyMs,
+    protocolVersion,
+    appVersion,
+    desktopVersion,
+    platform: platform ?? null,
+    recentErrors: errors,
+    knownNames: [snap.deviceName, ...snap.computers.map((item) => item.paired.desktop.name)],
+  };
+}
+
 export function buildDemoDiagnosticsInput(
   appVersion: string | null,
   platform?: string | null,
