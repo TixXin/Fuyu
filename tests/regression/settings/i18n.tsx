@@ -229,18 +229,44 @@ else if (translation) {
     check(document.querySelector("[role='alert']")?.textContent?.includes("Enter source text"), "Translation validation follows the interface language");
     const iconButtons = [...document.querySelectorAll<HTMLButtonElement>(".translation-window__actions button, .translation-window__copy")];
     check(iconButtons.length === 3 && iconButtons.every((btn) => Boolean(btn.getAttribute("aria-label"))), "Translation window icon buttons expose localized aria-labels");
-    const directionSelect = document.querySelector<HTMLSelectElement>("#translation-direction")!;
-    directionSelect.focus();
+    check(document.querySelectorAll(".translation-window select").length === 0, "Translation window uses custom language menus instead of native selects");
+    const directionTrigger = document.querySelector<HTMLButtonElement>("#translation-direction")!;
+    directionTrigger.focus();
     const tabOutsideInput = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
     window.dispatchEvent(tabOutsideInput);
     check(!tabOutsideInput.defaultPrevented, "Tab navigation outside the translation input is not hijacked");
 
+    await act(async () => { directionTrigger.click(); });
+    const sourceMenu = await waitFor(() => document.querySelector<HTMLElement>(".row-menu[role='menu']"), "translation source menu");
+    const windowBox = document.querySelector(".translation-window")!.getBoundingClientRect();
+    const sourceMenuBox = sourceMenu.getBoundingClientRect();
+    check(
+      sourceMenuBox.left >= windowBox.left - 0.5
+        && sourceMenuBox.right <= windowBox.right + 0.5
+        && sourceMenuBox.bottom <= windowBox.bottom + 0.5,
+      "Translation window language list stays inside the window bounds",
+    );
+    const englishOption = sourceMenu.querySelector<HTMLButtonElement>("[data-menu-item='en']")!;
+    await act(async () => { englishOption.click(); });
+    const targetTrigger = document.querySelector<HTMLButtonElement>("#translation-target")!;
+    check(
+      targetTrigger.textContent?.includes("Chinese") === true
+        && targetTrigger.getAttribute("aria-label")?.includes("Chinese") === true,
+      "Changing translation source updates target language selection",
+    );
+
+    const hiddenBeforeMenuEsc = translationHidden;
+    await act(async () => { targetTrigger.click(); });
+    await waitFor(() => document.querySelector(".row-menu[role='menu']"), "translation target menu");
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(directionSelect, "en");
-      directionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
-    const targetSelect = document.querySelector<HTMLSelectElement>("#translation-target")!;
-    check(targetSelect.value === "zh" && targetSelect.selectedOptions[0]?.textContent === "Chinese", "Changing translation source updates target language selection");
+    check(
+      !document.querySelector(".row-menu[role='menu']")
+        && document.activeElement === targetTrigger
+        && translationHidden === hiddenBeforeMenuEsc,
+      "Pressing Escape closes the language list without hiding the translation window",
+    );
 
     const sourceInput = document.querySelector<HTMLTextAreaElement>("#translation-input")!;
     const setSourceText = async (value: string) => {

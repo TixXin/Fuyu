@@ -147,10 +147,12 @@ function macEntry(entry: SettingsSearchEntry): SettingsSearchEntry {
 
 export function visibleSearchEntries(
   entries: readonly SettingsSearchEntry[],
-  { mac, topInset }: { mac: boolean; topInset: boolean },
+  { mac, topInset, hidden }: { mac: boolean; topInset: boolean; hidden?: ReadonlySet<SettingsCategory> },
 ): readonly SettingsSearchEntry[] {
-  if (mac) return entries.filter((entry) => entry.os !== "windows").map(macEntry);
-  return entries.filter((entry) => entry.os !== "mac" && (topInset || entry.page !== "appearance" || entry.en.title !== enPosition.topBar));
+  const base = mac
+    ? entries.filter((entry) => entry.os !== "windows").map(macEntry)
+    : entries.filter((entry) => entry.os !== "mac" && (topInset || entry.page !== "appearance" || entry.en.title !== enPosition.topBar));
+  return hidden && hidden.size > 0 ? base.filter((entry) => !hidden.has(entry.page)) : base;
 }
 
 export function isTitleHit(hit: SettingsRowHit | undefined, query: string) {

@@ -1,14 +1,14 @@
 import { AlarmClock, Droplets, Flame, Globe, Hourglass, PartyPopper, Repeat, StickyNote, Sun, Sunrise, Target } from "lucide-react";
-import { BUILTIN } from "@fuyu/plugin-base/client/slots";
 import type { DailyWidgetsText } from "../../../i18n/sections/dailyWidgets";
 import type { BuiltinWidget } from "../../plugin-kernel/widgetCatalog";
+import { OWNER } from "./owner.ts";
 
 type Name = keyof DailyWidgetsText["names"];
 
 const daily = (id: string, icon: BuiltinWidget["icon"], sizes: BuiltinWidget["sizes"], order: number, name: Name): BuiltinWidget => ({
   id,
   icon,
-  owner: BUILTIN,
+  owner: OWNER,
   group: "daily",
   sizes,
   order,

@@ -157,3 +157,13 @@ fn frame_round_trips_through_physical_pixels_on_a_scaled_negative_origin_monitor
     assert_eq!((payload.work_width, payload.work_height), (2048.0, 1120.0));
     assert_eq!((payload.work_x, payload.work_y), (-2048.0, 0.0));
 }
+
+#[test]
+fn desktop_widgets_declares_windows_background_in_builtins_catalog() {
+    let catalog = fuyu_kernel::builtins::catalog();
+    let plugin = catalog
+        .iter()
+        .find(|plugin| plugin.id == super::PLUGIN_ID)
+        .expect("desktop-widgets is a built-in plugin");
+    assert_eq!(plugin.background.as_deref(), Some(&[super::WINDOWS_BACKGROUND.to_owned()][..]));
+}

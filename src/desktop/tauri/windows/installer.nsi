@@ -1,9 +1,11 @@
 ; Fuyu: Tauri's NSIS template from tauri-cli v2.12.4 (crates/tauri-bundler/src/bundle/windows/nsis/
 ; installer.nsi), changed so the shortcuts carry the app's Chinese name instead of the product name
-; Fuyu (old Fuyu.lnk shortcuts are renamed on update and removed on uninstall) and so a real
-; uninstall runs --uninstall-cleanup before deleting the binary or $APPDATA. Every change is marked
-; "Fuyu:". When @tauri-apps/cli is upgraded, copy that version's template and redo them
-; (tests/scripts/nsis-template.test.mjs fails until the version above matches).
+; Fuyu (old Fuyu.lnk shortcuts are renamed on update and removed on uninstall), so a real uninstall
+; runs --uninstall-cleanup before deleting the binary or $APPDATA, and so bin\fuyu.exe can be
+; replaced or uninstalled even while an external MCP client keeps it running (rename to *.old and
+; clean leftovers). Every change is marked "Fuyu:". When @tauri-apps/cli is upgraded, copy that
+; version's template and redo them (tests/scripts/build/nsis-template.test.mjs fails until the
+; version above matches).
 
 Unicode true
 ManifestDPIAware true
@@ -112,6 +114,134 @@ Name "${PRODUCTNAME}"
     Delete "${dir}\${PRODUCTNAME}.lnk"
   ${EndIf}
 !macroend
+
+; Fuyu: busy-file-macros start
+; Fuyu: remove leftover rotated .old binaries in bin\ once earlier processes have exited.
+!macro CleanupOldBusyFiles dir
+  ClearErrors
+  Delete "${dir}\*.old"
+  ClearErrors
+!macroend
+
+; Fuyu: clear a possibly running helper executable out of the way before overwriting or removing
+; it. Delete directly when unlocked so no .old file is left behind; when locked by an external
+; process (such as an AI client holding bin\fuyu.exe mcp), rotate to an unused *.old path without
+; using /REBOOTOK (leftovers are cleaned on the next install, uninstall, or Fuyu startup).
+!macro MoveBusyFileAside path
+  Push $R0
+  Push $R1
+
+  ${If} ${FileExists} "${path}"
+    ClearErrors
+    Delete "${path}"
+  ${EndIf}
+
+  ${If} ${FileExists} "${path}"
+    StrCpy $R0 0
+    ${DoWhile} $R0 <= 64
+      ${If} $R0 = 0
+        StrCpy $R1 "${path}.old"
+      ${Else}
+        StrCpy $R1 "${path}.$R0.old"
+      ${EndIf}
+      ${If} ${FileExists} "$R1"
+        ClearErrors
+        Delete "$R1"
+      ${EndIf}
+      ${IfNot} ${FileExists} "$R1"
+        ClearErrors
+        Rename "${path}" "$R1"
+        ${IfNot} ${Errors}
+        ${AndIfNot} ${FileExists} "${path}"
+          ClearErrors
+          Delete "$R1"
+          ClearErrors
+          ${ExitDo}
+        ${EndIf}
+      ${EndIf}
+      IntOp $R0 $R0 + 1
+    ${Loop}
+  ${EndIf}
+
+  ClearErrors
+  Pop $R1
+  Pop $R0
+!macroend
+
+; Fuyu: install a helper executable that external processes may keep running. Retry briefly when
+; moving aside fails (for example, a transient AV lock without FILE_SHARE_DELETE). If it still
+; cannot be replaced in passive or silent mode, log and skip it so remaining resources, the
+; uninstaller, registry version and app relaunch still complete cleanly; in interactive GUI mode
+; fall through to File's standard retry/ignore dialog.
+!macro InstallBusyFile target src
+  Push $R2
+  !insertmacro MoveBusyFileAside "$INSTDIR\${target}"
+  StrCpy $R2 0
+  ${DoWhile} $R2 < 3
+    ${IfNot} ${FileExists} "$INSTDIR\${target}"
+      ${ExitDo}
+    ${EndIf}
+    Sleep 250
+    !insertmacro MoveBusyFileAside "$INSTDIR\${target}"
+    IntOp $R2 $R2 + 1
+  ${Loop}
+  StrCpy $R2 0
+  ${If} ${FileExists} "$INSTDIR\${target}"
+    ${If} $PassiveMode = 1
+    ${OrIf} ${Silent}
+      DetailPrint "Could not replace locked $INSTDIR\${target}; skipping and keeping existing file"
+      StrCpy $R2 1
+    ${EndIf}
+  ${EndIf}
+  ${If} $R2 = 0
+    File /a "/oname=${target}" "${src}"
+  ${EndIf}
+  Pop $R2
+!macroend
+
+; Fuyu: fail at compile time if a bundled .exe resource no longer matches the explicit busy-file
+; path so path-format changes cannot silently fall back to plain File/Delete.
+!macro AssertNotUnhandledExe target
+  !ifdef _FUYU_UNHANDLED_EXE
+    !undef _FUYU_UNHANDLED_EXE
+  !endif
+  !searchparse /ignorecase /noerrors "|${target}|!" ".exe|" _FUYU_UNHANDLED_EXE "!"
+  !ifdef _FUYU_UNHANDLED_EXE
+    !undef _FUYU_UNHANDLED_EXE
+    !error "Unhandled .exe resource '${target}': update InstallResource and UninstallResource in installer.nsi"
+  !endif
+!macroend
+
+; Fuyu: only executables that external processes can keep locked across updates go through
+; rename-before-write; every other bundled resource uses plain File.
+!macro InstallResource target src
+  !if "${target}" == "bin\fuyu.exe"
+    !insertmacro InstallBusyFile "bin\fuyu.exe" "${src}"
+  !else if "${target}" == "bin/fuyu.exe"
+    !insertmacro InstallBusyFile "bin\fuyu.exe" "${src}"
+  !else
+    !insertmacro AssertNotUnhandledExe "${target}"
+    File /a "/oname=${target}" "${src}"
+  !endif
+!macroend
+
+; Fuyu: remove a possibly running helper executable on uninstall by moving it aside when locked
+; without /REBOOTOK; the uninstaller finishes cleanly and leaves any still-locked .old behind.
+!macro UninstallBusyFile path
+  !insertmacro MoveBusyFileAside "${path}"
+!macroend
+
+!macro UninstallResource target
+  !if "${target}" == "bin\fuyu.exe"
+    !insertmacro UninstallBusyFile "$INSTDIR\bin\fuyu.exe"
+  !else if "${target}" == "bin/fuyu.exe"
+    !insertmacro UninstallBusyFile "$INSTDIR\bin\fuyu.exe"
+  !else
+    !insertmacro AssertNotUnhandledExe "${target}"
+    Delete "$INSTDIR\${target}"
+  !endif
+!macroend
+; Fuyu: busy-file-macros end
 
 BrandingText "${COPYRIGHT}"
 OutFile "${OUTFILE}"
@@ -731,6 +861,9 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  ; Fuyu: remove leftover bin\*.old files from earlier updates once their old processes have exited.
+  !insertmacro CleanupOldBusyFiles "$INSTDIR\bin"
+
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
 
@@ -739,7 +872,8 @@ Section Install
     CreateDirectory "$INSTDIR\\{{this}}"
   {{/each}}
   {{#each resources}}
-    File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
+    ; Fuyu: rename-before-write for bin\fuyu.exe; plain File for all other resources.
+    !insertmacro InstallResource "{{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
 
   ; Copy external binaries
@@ -890,9 +1024,13 @@ Section Uninstall
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
 
+  ; Fuyu: clean leftover bin\*.old files before removing resources and bin\.
+  !insertmacro CleanupOldBusyFiles "$INSTDIR\bin"
+
   ; Delete resources
   {{#each resources}}
-    Delete "$INSTDIR\\{{this.[1]}}"
+    ; Fuyu: tolerate locked bin\fuyu.exe during uninstall without erroring out.
+    !insertmacro UninstallResource "{{this.[1]}}"
   {{/each}}
 
   ; Delete external binaries

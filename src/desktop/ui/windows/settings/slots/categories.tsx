@@ -14,7 +14,6 @@ const AppearanceSettingsPage = lazy(() => import("../AppearanceSettingsPage").th
 const BehaviorSettingsPage = lazy(() => import("../BehaviorSettingsPage").then((m) => ({ default: m.BehaviorSettingsPage })));
 const ThemeSettingsPage = lazy(() => import("../ThemeSettingsPage").then((m) => ({ default: m.ThemeSettingsPage })));
 const GeneralSettingsPage = lazy(() => import("../GeneralSettingsPage").then((m) => ({ default: m.GeneralSettingsPage })));
-const SyncSettingsPage = lazy(() => import("../SyncSettingsPage").then((m) => ({ default: m.SyncSettingsPage })));
 const OverviewSettingsPage = lazy(() => import("../OverviewSettingsPage").then((m) => ({ default: m.OverviewSettingsPage })));
 const ChangedSettingsPage = lazy(() => import("../changed/ChangedSettingsPage").then((m) => ({ default: m.ChangedSettingsPage })));
 const NoticeCenterPage = lazy(() => import("../notice-center/NoticeCenterPage").then((m) => ({ default: m.NoticeCenterPage })));
@@ -101,7 +100,6 @@ const PAGES: Partial<Record<SettingsCategory, Page>> = {
   general: general("general"),
   generalNetwork: general("generalNetwork"),
   generalData: general("generalData"),
-  generalSync: () => <SyncSettingsPage />,
   generalApi: ({ onOpenPage }) => <SlotView slot={localApiSections} group="generalApi" props={{ onOpenPage }} />,
   behavior: behavior("behavior"),
   behaviorMotion: behavior("behaviorMotion"),

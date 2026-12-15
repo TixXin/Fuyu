@@ -23,6 +23,7 @@ export function useDevIslandActions(handlers: Handlers) {
   });
 
   useEffect(() => {
+    // eslint-disable-next-line no-restricted-syntax
     if (!import.meta.env.DEV) return;
     let unlisten: (() => void) | null = null;
     let cancelled = false;

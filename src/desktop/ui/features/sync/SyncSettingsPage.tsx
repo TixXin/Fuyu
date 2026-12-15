@@ -1,16 +1,16 @@
 import { useState } from "react";
-import { SyncBackendSection } from "../../features/sync/SyncBackendSection";
-import { SyncCategoriesSection } from "../../features/sync/SyncCategoriesSection";
-import { SyncDevicesSection } from "../../features/sync/SyncDevicesSection";
-import { SyncEncryptionSection } from "../../features/sync/SyncEncryptionSection";
-import { SyncHelpSection } from "../../features/sync/SyncHelpSection";
-import { SyncOptionalSection } from "../../features/sync/SyncOptionalSection";
-import { SyncSetupGuide } from "../../features/sync/SyncSetupGuide";
-import { SyncStatusSection } from "../../features/sync/SyncStatusSection";
-import { SYNC_SECURITY_SECTIONS, type SyncBackendId } from "../../features/sync/syncBackends";
-import { activeSyncBackend, isSyncActive } from "../../features/sync/syncState";
-import { useSyncSettings } from "../../features/sync/useSyncSettings";
-import "../../features/sync/SyncSettings.css";
+import { SyncBackendSection } from "./SyncBackendSection";
+import { SyncCategoriesSection } from "./SyncCategoriesSection";
+import { SyncDevicesSection } from "./SyncDevicesSection";
+import { SyncEncryptionSection } from "./SyncEncryptionSection";
+import { SyncHelpSection } from "./SyncHelpSection";
+import { SyncOptionalSection } from "./SyncOptionalSection";
+import { SyncSetupGuide } from "./SyncSetupGuide";
+import { SyncStatusSection } from "./SyncStatusSection";
+import { SYNC_SECURITY_SECTIONS, type SyncBackendId } from "./syncBackends";
+import { activeSyncBackend, isSyncActive } from "./syncState";
+import { useSyncSettings } from "./useSyncSettings";
+import "./SyncSettings.css";
 
 export function SyncSettingsPage() {
   const sync = useSyncSettings();

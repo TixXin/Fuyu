@@ -89,6 +89,8 @@ async fn agents_are_busy(app: &AppHandle) -> bool {
 }
 
 fn run_loop(app: AppHandle) {
+    #[cfg(windows)]
+    cleanup_old_cli_binaries();
     let current_version = app.package_info().version.to_string();
     let mut download_tried: HashSet<String> = HashSet::new();
     let mut backup_failed: Option<String> = None;
@@ -189,5 +191,111 @@ pub(crate) fn init(app: &AppHandle) {
     let spawned = std::thread::Builder::new().name("fuyu-update-bg".into()).spawn(move || run_loop(app));
     if let Err(error) = spawned {
         eprintln!("[updater] background update thread could not start: {error}");
+    }
+}
+
+#[cfg(any(windows, test))]
+fn is_old_bin_artifact(name: &std::ffi::OsStr) -> bool {
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    name.len() > 4 && name.to_ascii_lowercase().ends_with(".old")
+}
+
+#[cfg(any(windows, test))]
+fn cleanup_old_bin_files(bin_dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(bin_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_file() && is_old_bin_artifact(&entry.file_name()) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+#[cfg(windows)]
+fn cleanup_old_cli_binaries() {
+    if super::msix::is_packaged() {
+        return;
+    }
+    let Some(bin_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("bin")))
+    else {
+        return;
+    };
+    cleanup_old_bin_files(&bin_dir);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cleanup_old_bin_files;
+    use std::{fs, path::PathBuf};
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "fuyu-update-bg-cleanup-{label}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn cleanup_old_bin_files_removes_only_regular_old_files() {
+        let bin = temp_dir("regular");
+        fs::write(bin.join("fuyu.exe"), b"current").unwrap();
+        fs::write(bin.join("fuyu.exe.old"), b"old0").unwrap();
+        fs::write(bin.join("fuyu.exe.1.old"), b"old1").unwrap();
+        fs::write(bin.join("FUYU.EXE.2.OLD"), b"old2").unwrap();
+        fs::write(bin.join(".old"), b"dotfile").unwrap();
+        fs::write(bin.join("notes.txt"), b"keep").unwrap();
+        fs::create_dir_all(bin.join("nested.old")).unwrap();
+
+        cleanup_old_bin_files(&bin);
+
+        assert!(bin.join("fuyu.exe").is_file());
+        assert!(bin.join(".old").is_file());
+        assert!(bin.join("notes.txt").is_file());
+        assert!(bin.join("nested.old").is_dir());
+        assert!(!bin.join("fuyu.exe.old").exists());
+        assert!(!bin.join("fuyu.exe.1.old").exists());
+        assert!(!bin.join("FUYU.EXE.2.OLD").exists());
+
+        cleanup_old_bin_files(&bin.join("does-not-exist"));
+        let _ = fs::remove_dir_all(&bin);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cleanup_old_bin_files_skips_locked_entry_and_cleans_others() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let bin = temp_dir("locked");
+        let locked_path = bin.join("fuyu.exe.old");
+        let stale_path = bin.join("fuyu.exe.1.old");
+        fs::write(&locked_path, b"locked").unwrap();
+        fs::write(&stale_path, b"stale").unwrap();
+
+        let _handle = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&locked_path)
+            .unwrap();
+
+        cleanup_old_bin_files(&bin);
+
+        assert!(locked_path.is_file());
+        assert!(!stale_path.exists());
+
+        drop(_handle);
+        cleanup_old_bin_files(&bin);
+        assert!(!locked_path.exists());
+        let _ = fs::remove_dir_all(&bin);
     }
 }

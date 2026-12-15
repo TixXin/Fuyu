@@ -160,6 +160,7 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
           ) : null}
           <SearchBox
             available={available}
+            hidden={hidden}
             onOpen={(next, title) => {
               setOverviewAt(null);
               onRowOpen(next, title);

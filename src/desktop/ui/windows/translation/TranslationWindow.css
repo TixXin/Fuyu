@@ -12,6 +12,8 @@
   --translation-muted: #b0afb9;
   --translation-border: rgba(255, 255, 255, 0.1);
   --translation-accent: #b9dfcd;
+  --popover-fill: #2c2d34;
+  --overlay-rgb: 240, 240, 243;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -42,6 +44,8 @@
   --translation-accent: #1f8a5b;
   --translation-wash: rgba(24, 24, 30, 0.04);
   --translation-scrollbar: rgba(24, 24, 30, 0.24);
+  --popover-fill: rgba(252, 252, 254, 0.97);
+  --overlay-rgb: 24, 24, 30;
   box-shadow: 0 10px 32px rgba(30, 40, 60, 0.14);
   color-scheme: light;
 }
@@ -177,17 +181,32 @@
     color var(--motion-base) var(--motion-ease),
     border-color var(--motion-base) var(--motion-ease);
 }
-.translation-window select {
+.translation-window__lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
-  max-width: 155px;
-  margin-left: -8px;
-  padding-left: 7px;
+  max-width: 184px;
+  min-height: 30px;
+  padding: 5px 8px 5px 9px;
+  color: var(--translation-text);
   background: transparent;
-  border-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
   font-size: 13px;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-base) var(--motion-ease),
+    color var(--motion-base) var(--motion-ease),
+    border-color var(--motion-base) var(--motion-ease);
 }
-.translation-window select:hover { background: var(--translation-control); }
-.translation-window select option { background: var(--translation-surface); }
+.translation-window__languages > .translation-window__lang:first-child {
+  margin-left: -8px;
+}
+.translation-window__lang:not(:disabled):hover,
+.translation-window__lang[aria-expanded="true"] {
+  background: var(--translation-control);
+}
 
 .translation-window__content {
   display: grid;

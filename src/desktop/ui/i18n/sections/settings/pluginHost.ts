@@ -40,6 +40,11 @@ export type BuiltinPluginName =
   | "text-actions"
   | "actions"
   | "theme-market"
+  | "desktop-widgets"
+  | "daily-widgets"
+  | "system-widgets"
+  | "peripheral-battery"
+  | "sync"
   | "updater";
 
 export type SettingsPluginHostText = {
@@ -174,6 +179,7 @@ export type SettingsPluginHostText = {
       "windows-write": { title: string; description: string };
       "capture-screen": { title: string; description: string };
       "drag-files": { title: string; description: string };
+      biometrics: { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -231,6 +237,11 @@ export const zhCN: SettingsPluginHostText = {
     "text-actions": "选中文字后按快捷键，岛上弹出翻译、解释、总结、改写、存为待办、搜索等动作，插件也能加动作；默认关，提供 text-actions/v1 服务",
     actions: "运行你建的「动作」：不写代码的步骤文件，出现在剪贴板 Ctrl+K、划词动作条和快捷键里；提供 actions/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
+    "desktop-widgets": "在桌面壁纸层摆放多屏小组件画布，支持外观与背景媒体",
+    "daily-widgets": "今日、番茄钟、打卡、习惯、喝水、便签、倒数日、世界时钟、日出日落与年进度小组件",
+    "system-widgets": "CPU 与内存、电池、网速、快捷启动小组件，以及收起条上的时钟与电量",
+    "peripheral-battery": "收起条与面板上的蓝牙外设电量显示及低电量提醒",
+    sync: "通过本地文件夹、WebDAV 或局域网在多台设备间同步待办、剪贴板与设置",
     updater: "后台检查版本更新与应用内安装",
   },
   builtinOffNotes: {
@@ -266,6 +277,11 @@ export const zhCN: SettingsPluginHostText = {
     "text-actions": "划词动作条",
     actions: "动作",
     "theme-market": "主题市场",
+    "desktop-widgets": "桌面组件",
+    "daily-widgets": "日常小组件",
+    "system-widgets": "系统小组件",
+    "peripheral-battery": "外设电量",
+    sync: "数据同步",
     updater: "自动更新",
   },
   memoryShort: "内存",
@@ -438,6 +454,10 @@ export const zhCN: SettingsPluginHostText = {
         title: "把文件拖到其他应用",
         description: "让你从插件里拖出文件，放进其他应用或文件夹，一次最多 20 个。",
       },
+      biometrics: {
+        title: "生物识别验证（Touch ID）",
+        description: "系统通过指纹或登录密码确认身份。验证框会标明插件 ID 和名称，插件只收到验证结果。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -495,6 +515,11 @@ export const en: SettingsPluginHostText = {
     "text-actions": "Select text and press a shortcut for translate, explain, summarize, rewrite, save as to-do, search and actions from plugins on the island; off by default, provides text-actions/v1",
     actions: "Runs your actions: step files without code, in clipboard Ctrl+K, the selection bar and shortcuts; provides actions/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
+    "desktop-widgets": "Place multi-monitor widget canvases on the desktop layer with custom styles and backdrops",
+    "daily-widgets": "Today, pomodoro, streak, focus stats, habits, water, notes, countdowns, world clock, sun and year progress widgets",
+    "system-widgets": "CPU, memory, battery, network and quick launcher widgets plus collapsed bar clock and battery",
+    "peripheral-battery": "Bluetooth peripheral battery readouts on the bar and panel with low-battery alerts",
+    sync: "Sync to-dos, clipboard items and settings across devices via folder, WebDAV or LAN",
     updater: "Background update checks and in-app installation",
   },
   builtinOffNotes: {
@@ -530,6 +555,11 @@ export const en: SettingsPluginHostText = {
     "text-actions": "Selection actions",
     actions: "Actions",
     "theme-market": "Theme market",
+    "desktop-widgets": "Desktop widgets",
+    "daily-widgets": "Daily widgets",
+    "system-widgets": "System widgets",
+    "peripheral-battery": "Peripheral battery",
+    sync: "Sync",
     updater: "Updates",
   },
   memoryShort: "Memory",
@@ -701,6 +731,10 @@ export const en: SettingsPluginHostText = {
       "drag-files": {
         title: "Drag files to other apps",
         description: "Lets you drag files out of the plugin into other apps or folders, up to 20 at a time.",
+      },
+      biometrics: {
+        title: "Biometric verification (Touch ID)",
+        description: "The system verifies your fingerprint or login password and shows the plugin ID and name. The plugin receives only the result.",
       },
     },
   },

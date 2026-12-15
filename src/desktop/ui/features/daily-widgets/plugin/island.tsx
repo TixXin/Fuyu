@@ -3,6 +3,7 @@ import { useTranslation } from "../../../i18n";
 import { defineSlot, type IslandNoticeMeta } from "../../plugin-kernel/slots";
 import { dismissFinishedPomodoro, startPomodoro, useFinishedPomodoro } from "../pomodoro.ts";
 import { POMODORO_NOTICE } from "./notice.ts";
+import { OWNER } from "./owner.ts";
 import "../../../components/notice/IslandNotice.css";
 
 const noticeSlot = defineSlot<object, IslandNoticeMeta<object>>("island.notice/v1");
@@ -37,4 +38,4 @@ function PomodoroNoticeActions() {
   );
 }
 
-noticeSlot.add({ id: POMODORO_NOTICE, order: 32, component: PomodoroNotice, actions: PomodoroNoticeActions });
+noticeSlot.add({ id: POMODORO_NOTICE, order: 32, component: PomodoroNotice, actions: PomodoroNoticeActions }, OWNER);

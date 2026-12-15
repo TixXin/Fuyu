@@ -1,3 +1,19 @@
+.translate-widget .island-widget__aside {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 72%;
+}
+
+.translate-widget__direction {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .translate-widget__field {
   display: flex;
   flex: none;

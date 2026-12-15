@@ -39,7 +39,8 @@ test("layoutPreviewRegistry registers and cleans up glyphs, items and availabili
   const disposeGlyph = registerCollapsedPreviewGlyph("test-prefix:", (id) => (id === "test-prefix:a" ? "glyph-a" : null));
   const disposeItems = registerCollapsedLayoutItems("test-plugin", () => [["test-item", "Test Item"]]);
   let available = false;
-  const store = { probe: () => undefined, subscribe: () => () => undefined, available: () => available };
+  let probes = 0;
+  const store = { owner: "system-widgets", probe: () => { probes += 1; }, subscribe: () => () => undefined, available: () => available };
   const disposeCollapsed = registerCollapsedItemAvailability("battery-test", store);
   const disposeWidget = registerWidgetAvailability("battery-widget", store);
   try {
@@ -47,9 +48,13 @@ test("layoutPreviewRegistry registers and cleans up glyphs, items and availabili
     assert.equal(renderCollapsedPreviewGlyph("unknown"), null);
     assert.deepEqual(collectCollapsedLayoutItems(null, {}), [["test-item", "Test Item"]]);
     assert.equal(isCollapsedItemHiddenByAvailability("battery-test"), true);
+    assert.equal(isCollapsedItemHiddenByAvailability("battery-test", () => false), false);
     const filtered = filterUnavailableWidgetSizes((id) => (id === "battery-widget" ? ["s", "m"] : ["s"]));
     assert.equal(filtered("battery-widget"), null);
     assert.deepEqual(filtered("other"), ["s"]);
+    const filteredDisabled = filterUnavailableWidgetSizes((id) => (id === "battery-widget" ? ["s", "m"] : ["s"]), () => false);
+    assert.deepEqual(filteredDisabled("battery-widget"), ["s", "m"]);
+    assert.equal(probes, 0);
     available = true;
     assert.equal(isCollapsedItemHiddenByAvailability("battery-test"), false);
     assert.deepEqual(filtered("battery-widget"), ["s", "m"]);

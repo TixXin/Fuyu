@@ -10,7 +10,8 @@ export type FinishedPomodoro = { minutes: number; at: number };
 
 let finished: FinishedPomodoro | null = null;
 let announcedAt = 0;
-let connected = false;
+let connectionCount = 0;
+let disconnectActive: (() => void) | null = null;
 const finishedListeners = new Set<() => void>();
 
 function setFinished(next: FinishedPomodoro | null) {
@@ -57,18 +58,45 @@ async function recordFinished() {
 }
 
 export function connectPomodoro() {
-  if (connected) return;
-  connected = true;
-  void listenPomodoroFinished((round) => {
-    if (round.announce) announce(round);
-    void recordFinished().catch(logFailure);
-  })
-    .then(recordFinished)
-    .then(() => {
-      const { endsAt, minutes } = currentDaily().pomodoro;
-      return endsAt === null ? undefined : reportPomodoro({ endsAt, minutes });
+  connectionCount += 1;
+  if (connectionCount === 1) {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    void listenPomodoroFinished((round) => {
+      if (cancelled) return;
+      if (round.announce) announce(round);
+      void recordFinished().catch(logFailure);
     })
-    .catch(logFailure);
+      .then((stop) => {
+        if (cancelled) {
+          stop();
+          return;
+        }
+        unlisten = stop;
+        return recordFinished().then(() => {
+          if (cancelled) return;
+          const { endsAt, minutes } = currentDaily().pomodoro;
+          return endsAt === null ? undefined : reportPomodoro({ endsAt, minutes });
+        });
+      })
+      .catch(logFailure);
+    disconnectActive = () => {
+      cancelled = true;
+      unlisten?.();
+      unlisten = null;
+      setFinished(null);
+    };
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    connectionCount = Math.max(0, connectionCount - 1);
+    if (connectionCount === 0) {
+      disconnectActive?.();
+      disconnectActive = null;
+    }
+  };
 }
 
 export function pomodoroLeft(now: number): number {

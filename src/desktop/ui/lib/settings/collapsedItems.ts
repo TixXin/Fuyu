@@ -23,6 +23,9 @@ const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["bar-clock", "battery", 
 
 export const COLLAPSED_ITEM_PLUGINS: Readonly<Record<string, string>> = {
   center: "center-pattern",
+  "bar-clock": "system-widgets",
+  battery: "system-widgets",
+  "peripheral-battery": "peripheral-battery",
   mail: "messages",
   update: "updater",
   "device-use": "device-use",

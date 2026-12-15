@@ -50,6 +50,6 @@ export function useFeatureSwitches(
       agents: plugin("agents"),
     };
     const on = Object.fromEntries(Object.entries(switches).map(([feature, value]) => [feature, value.on])) as Record<SettingsFeature, boolean>;
-    return { switches, hiddenPages: pagesOfFeaturesOff(on) };
+    return { switches, hiddenPages: pagesOfFeaturesOff(on, undefined, (id) => isBuiltinEnabled(plugins, id)) };
   }, [plugins, settings, voice, updateVoice]);
 }

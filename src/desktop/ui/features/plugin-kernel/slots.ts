@@ -170,6 +170,7 @@ export interface SettingsCategoryMeta<Context = unknown, Group extends string = 
   tabOf?: Category;
   available?: (context: Context) => boolean;
   feature?: string;
+  plugin?: string;
   aliases?: readonly string[];
 }
 

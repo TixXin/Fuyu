@@ -1,6 +1,6 @@
 import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
-import { DEV_ISLAND_ACTION_EVENT } from "../../../src/desktop/ui/features/island-bridge/api";
+import { DEV_ISLAND_ACTION_EVENT } from "../../../src/desktop/ui/features/plugin-kernel/island-bridge/api";
 import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 import { settingsCategories } from "../../../src/desktop/ui/windows/settings/categories";
 import { openSettingsPageId, settingsPageSteps } from "../settings/settingsPageSteps";

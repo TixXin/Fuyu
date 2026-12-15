@@ -97,18 +97,42 @@ export async function loadRestrictedGuard({ restricted, dir, dataRoot, onlyPlugi
   });
 }
 
-export async function installMainCredentials({ isSubHost, restricted, ctx, services, rpc, pluginConfig, SOURCE }) {
+export async function installMainCredentials({ isSubHost, restricted, ctx, services, rpc, pluginConfig, SOURCE, TIER, getLocale = () => "zh-CN" }) {
   if (restricted || isSubHost) return;
-  const [{ PluginSecrets }, { PluginAccounts }] = await Promise.all([import("./secrets.mjs"), import("./accounts.mjs")]);
+  const [{ PluginSecrets }, { PluginAccounts }, { PluginBiometrics }] = await Promise.all([
+    import("./secrets.mjs"),
+    import("./accounts.mjs"),
+    import("./biometrics.mjs"),
+  ]);
   const secrets = new PluginSecrets({ services });
   secrets.install(ctx);
   if (rpc) secrets.attach(rpc);
   pluginConfig.secrets = secrets;
+  const entryOf = (plugin) => [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options?.id === plugin) ?? null;
   const networkOf = (plugin) => {
-    const meta = [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options.id === plugin)?.options?.[SOURCE];
+    const meta = entryOf(plugin)?.options?.[SOURCE];
     return meta && meta.source !== "builtin" ? (meta.declared?.network ?? []) : null;
   };
   const accounts = new PluginAccounts({ services, networkOf });
   accounts.install(ctx);
   if (rpc) accounts.attach(rpc);
+  const pluginOf = (plugin) => {
+    const entry = entryOf(plugin);
+    if (!entry) return null;
+    const meta = entry.options?.[SOURCE] ?? null;
+    const permissions = Array.isArray(meta?.declared?.permissions)
+      ? meta.declared.permissions
+      : Array.isArray(entry.options?.permissions)
+        ? entry.options.permissions
+        : [];
+    return {
+      restricted: Boolean(TIER && entry.options?.[TIER] === "restricted"),
+      builtin: meta?.source === "builtin",
+      permissions,
+      displayName: meta?.displayName ?? null,
+    };
+  };
+  const biometrics = new PluginBiometrics({ services, pluginOf, getLocale });
+  biometrics.install(ctx);
+  if (rpc) biometrics.attach(rpc);
 }

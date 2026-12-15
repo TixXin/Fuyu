@@ -2,6 +2,7 @@ import { defineSlot, type IslandCollapsedMeta } from "../../plugin-kernel/slots"
 import { BATTERY_CHIP_WIDTH, BatteryChip } from "../BatteryChip";
 import { CLOCK_CHIP_WIDTH, ClockChip } from "../ClockChip";
 import { BATTERY_HINT, BATTERY_ITEM, CLOCK_ITEM } from "./islandState";
+import { OWNER } from "./owner.ts";
 
 type GaugeContext = { hints: ReadonlySet<string> };
 type BarContext = { onOpenPage?: (page: string) => void };
@@ -18,7 +19,7 @@ gaugeSlot.add({
   label: (t) => t.islandWidgets.widgets.battery,
   shown: ({ hints }) => hints.has(BATTERY_HINT),
   component: BatteryChip,
-});
+}, OWNER);
 
 function IslandClockItem({ onOpenPage }: BarContext) {
   return <ClockChip onOpenPage={onOpenPage ? () => onOpenPage("calendar") : undefined} />;
@@ -31,4 +32,4 @@ barSlot.add({
   hideable: true,
   label: (t) => t.settings.collapsedItems.item.clock,
   component: IslandClockItem,
-});
+}, OWNER);

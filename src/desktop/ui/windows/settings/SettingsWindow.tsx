@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, settingsCategoryFor, type SettingsCategory } from "./categories";
+import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, pluginOf, settingsCategoryFor, type SettingsCategory } from "./categories";
 import { ChangedSettingsButton } from "./changed/ChangedSettingsButton";
 import { ChangedSettingsContext } from "./changed/changedContext";
 import { useChangedSettings, useRecentSettings } from "./changed/useChangedSettings";
@@ -26,6 +26,8 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { ResetAppearanceButton } from "./sections/ResetAppearanceButton";
 import { useSettingPresets } from "../../lib/settings/useSettingPresets";
+import { isBuiltinEnabled, switchBuiltinPlugin } from "../../features/plugin-kernel/builtinSwitches";
+import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
 import { useLocale, useTranslation } from "../../i18n";
 import { activeTone } from "../../lib/theme/themeMode";
@@ -80,8 +82,11 @@ export function SettingsWindow() {
   const available = useCallback((page: SettingsCategory) => isCategoryAvailable(page, unsupported, isMacOS), [unsupported]);
   const category = available(chosenCategory) ? chosenCategory : DEFAULT_SETTINGS_CATEGORY;
   const features = useFeatureSwitches(settings, setSettings);
+  const builtinPlugins = useBuiltinPlugins();
+  const categoryPlugin = pluginOf(category);
+  const offPlugin = categoryPlugin && !isBuiltinEnabled(builtinPlugins, categoryPlugin) ? categoryPlugin : undefined;
   const offFeature = features.hiddenPages.has(category) ? featureOf(category) : undefined;
-  const page = offFeature ? null : category;
+  const page = offFeature || offPlugin ? null : category;
   const whatsNew = useSettingsWhatsNew(page, features.hiddenPages, unsupported, isMacOS);
   const resetWhatsNewSession = whatsNew.resetSession;
   const changed = useChangedSettings({ settings, recent: recentSettings, page, hidden: features.hiddenPages, available });
@@ -242,13 +247,19 @@ export function SettingsWindow() {
           onDismiss={activeLayout.dismissGuardNotice}
         />
         <RecentCrashBanner />
-        {offFeature && (
+        {offFeature ? (
           <FeatureOffPage
             feature={offFeature}
             onEnable={() => features.switches[offFeature].set(true)}
             onOpenOverview={() => changeCategory("overview")}
           />
-        )}
+        ) : offPlugin && category === "generalSync" ? (
+          <FeatureOffPage
+            feature="generalSync"
+            onEnable={() => void switchBuiltinPlugin(offPlugin, true).catch((error: unknown) => console.error(`Could not switch the ${offPlugin} plugin`, error))}
+            onOpenOverview={() => changeCategory("overview")}
+          />
+        ) : null}
         <Suspense fallback={null}>
           <SlotView
             slot={categorySlot}

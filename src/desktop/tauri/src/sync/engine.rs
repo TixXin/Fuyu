@@ -15,7 +15,13 @@ use fuyu_kernel::{
     },
 };
 
-use crate::{plugin_kernel::secrets::SystemVault, user_error::UserError};
+use crate::{
+    plugin_kernel::{
+        builtins::{self, Background},
+        secrets::SystemVault,
+    },
+    user_error::UserError,
+};
 
 use super::{
     categories::{
@@ -28,7 +34,27 @@ use super::{
     webdav,
 };
 
+pub(crate) const PLUGIN_ID: &str = "sync";
+const WORKER_BACKGROUND: &str = "worker";
+
 static SERVICE: OnceLock<Arc<SyncService>> = OnceLock::new();
+
+struct SyncBackground(Arc<SyncService>);
+
+impl Background for SyncBackground {
+    fn start(&self) -> Result<(), String> {
+        self.0.enable_worker();
+        Ok(())
+    }
+
+    fn stop(&self) {
+        self.0.disable_worker();
+    }
+
+    fn running(&self) -> bool {
+        self.0.worker_running()
+    }
+}
 
 struct AppSyncEvents(AppHandle);
 
@@ -164,7 +190,9 @@ pub(crate) fn start(app: &AppHandle, home: PathBuf, data_home: PathBuf) {
     if SERVICE.set(Arc::clone(&service)).is_err() {
         return;
     }
-    fuyu_kernel::sync::engine::start_worker(service);
+    if let Err(error) = builtins::register(PLUGIN_ID, WORKER_BACKGROUND, Arc::new(SyncBackground(service))) {
+        eprintln!("[plugins-v3] {error}");
+    }
 }
 
 pub(super) fn instance() -> Result<&'static Arc<SyncService>, UserError> {

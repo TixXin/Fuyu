@@ -2,12 +2,9 @@ import { BatteryMedium } from "lucide-react";
 import { SettingsIconTitle } from "../../components/settings/SettingsIconTitle";
 import { SettingsSliderRow } from "../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
-import { PERIPHERAL_BATTERY_ITEM } from "../../features/peripheral-battery/plugin/islandState";
-import { PERIPHERAL_BATTERY_WIDGET } from "../../features/peripheral-battery/plugin/widgets";
-import { skipMissingBattery, useHasBattery } from "../../features/system-widgets/batteryPresence";
 import { useTranslation } from "../../i18n";
 import { arrangeCollapsedItems, isCollapsedItemHidden, setCollapsedItemHidden } from "../../lib/settings/collapsedItems";
-import { addPanelItem, fuyuPanel, fuyuPanels, removePanelItem } from "../../lib/settings/customPanels";
+import { addPanelItem, fuyuPanel, fuyuPanels, removePanelItem, type WidgetSizesOf } from "../../lib/settings/customPanels";
 import {
   DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD,
   MAX_PERIPHERAL_LOW_BATTERY_THRESHOLD,
@@ -18,27 +15,25 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
 import { useCustomPanels } from "../../lib/settings/useCustomPanels";
 import { isMacOS } from "../../lib/platform";
-import { useWidgetLibrary } from "./island-layout/useWidgetLibrary";
+import { PERIPHERAL_BATTERY_ITEM } from "./plugin/islandState";
+import { PERIPHERAL_BATTERY_WIDGET } from "./plugin/widgets";
 
 const WIDGET = PERIPHERAL_BATTERY_WIDGET.id;
 
 export function PeripheralBatteryRows({
   settings,
   onSettingsChange,
+  widgetSizesOf,
 }: {
   settings: IslandSettings;
   onSettingsChange?: (settings: IslandSettings) => void;
+  widgetSizesOf?: WidgetSizesOf;
 }) {
   const t = useTranslation().settings;
   const text = t.deviceAlerts;
   const { panels, save: savePanels } = useCustomPanels();
   const { placements, save: savePlacements } = useCollapsedPlacements();
-  const library = useWidgetLibrary();
-  const sizesOf = skipMissingBattery((id: string) => {
-    const widget = library.find(id);
-    return widget?.available ? widget.sizes : null;
-  }, useHasBattery());
-  const panel = fuyuPanel(panels, library.widgets.length > 0 ? sizesOf : undefined);
+  const panel = fuyuPanel(panels, widgetSizesOf);
   const onPanel = panel.items.some((item) => item.widget === WIDGET);
   const onBar = !isCollapsedItemHidden(placements, PERIPHERAL_BATTERY_ITEM);
 
