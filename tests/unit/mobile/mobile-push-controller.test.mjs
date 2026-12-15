@@ -102,7 +102,11 @@ test("with alerts on, connecting registers the computer once with the system tok
   await settle();
   const register = calls("push.register");
   assert.equal(register.length, 1);
-  assert.deepEqual(register[0], { id: "desk-aaaaaa", method: "push.register", params: { platform: "apns", token: "tok-abcdefgh-1234", environment: "sandbox", language: "zh", kinds: ["approval", "done", "error"] } });
+  assert.deepEqual(register[0], {
+    id: "desk-aaaaaa",
+    method: "push.register",
+    params: { platform: "apns", token: "tok-abcdefgh-1234", environment: "sandbox", language: "zh", kinds: ["approval", "attention", "done", "error"], mutedSessions: [], prefsVersion: 2 },
+  });
   assert.deepEqual(calls("push.presence").map((item) => [item.id, item.params.foreground]), [["desk-aaaaaa", true]]);
   assert.equal(controller.getState().statuses["desk-aaaaaa"].state, "registered");
   assert.equal(controller.getState().statuses["desk-bbbbbb"].state, "offline");
@@ -176,8 +180,8 @@ test("a new token or a changed switch registers again, and one computer refusing
   await settle();
   assert.deepEqual(calls("push.register").slice(-2).map((item) => item.params.token), ["tok-rotated-5678", "tok-rotated-5678"]);
   await controller.setKind("desk-aaaaaa", "done", false);
-  assert.deepEqual(calls("push.register").at(-1).params.kinds, ["approval", "error"]);
-  assert.deepEqual(controller.getState().prefs.kinds["desk-aaaaaa"], { approval: true, done: false, error: true });
+  assert.deepEqual(calls("push.register").at(-1).params.kinds, ["approval", "attention", "error"]);
+  assert.deepEqual(controller.getState().prefs.kinds["desk-aaaaaa"], { approval: true, attention: true, done: false, error: true });
 });
 
 test("turning alerts off unregisters online computers and the offline ones the next time they connect", async () => {
@@ -316,10 +320,11 @@ test("no-gateway computers retry when returning to foreground or refreshing noti
 
 test("stored alert settings survive damage and default to everything on for a new computer", async () => {
   const { readPrefs, switchesOf, kindsOf } = await import("../../../src/mobile/src/push/prefs.ts");
-  assert.deepEqual(readPrefs(null), { enabled: false, keepAlive: false, promptDismissed: false, sawApproval: false, kinds: {}, pendingUnregister: [] });
-  const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, pendingUnregister: ["k", 3] });
-  assert.deepEqual(prefs.kinds.x, { approval: true, done: false, error: true });
+  assert.deepEqual(readPrefs(null), { enabled: false, keepAlive: false, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, pendingUnregister: [] });
+  const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, mutedSessions: { x: [{ provider: "claudeCode", sessionId: "s-1" }, { provider: "../bad", sessionId: "s-2" }] }, pendingUnregister: ["k", 3] });
+  assert.deepEqual(prefs.kinds.x, { approval: true, attention: true, done: false, error: true });
+  assert.deepEqual(prefs.mutedSessions.x, [{ provider: "claudeCode", sessionId: "s-1" }]);
   assert.deepEqual(prefs.pendingUnregister, ["k"]);
-  assert.deepEqual(kindsOf(prefs, "x"), ["approval", "error"]);
-  assert.deepEqual(switchesOf(prefs, "unknown"), { approval: true, done: true, error: true });
+  assert.deepEqual(kindsOf(prefs, "x"), ["approval", "attention", "error"]);
+  assert.deepEqual(switchesOf(prefs, "unknown"), { approval: true, attention: true, done: true, error: true });
 });

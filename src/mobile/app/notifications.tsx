@@ -4,7 +4,7 @@ import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } fro
 import { useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { pushController } from "../src/push/index.ts";
-import { switchesOf } from "../src/push/prefs.ts";
+import { mutedSessionsOf, switchesOf } from "../src/push/prefs.ts";
 import { usePushState } from "../src/push/usePushState.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
@@ -68,8 +68,10 @@ export default function NotificationsScreen() {
                   enabled={enabled && state.token !== "none"}
                   status={state.statuses[computer.id]}
                   switches={switchesOf(state.prefs, computer.id)}
+                  mutedCount={mutedSessionsOf(state.prefs, computer.id).length}
                   onKind={(kind, on) => void pushController.setKind(computer.id, kind, on)}
                   onRetry={() => void pushController.retry(computer.id)}
+                  onClearMuted={() => void pushController.clearMutedSessions(computer.id)}
                 />
               ))
             ) : (

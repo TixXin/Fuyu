@@ -52,7 +52,7 @@
 
 ## 锁屏提醒
 
-App 被系统关掉、或者在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，三类提醒可以在手机上分别关。手机开着 App 时不发；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
+App 被系统关掉、或者在后台时，电脑上来了审批、会话等你回复、这一轮做完、出错或额度用完，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，四类提醒可在手机上按电脑分别开关，也可以在会话页单独静音某条会话。手机正在前台看的那条会话不重复提醒；同一会话短时间内的多次状态变化会自动合并，不连响；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
 
 提醒的标题和正文用配对时的密钥加密，且摘要里的常见密钥、令牌、`Authorization` 头和网址凭据会先打码成 `[REDACTED]`（打开手机 App 看全文不受影响）；网关、苹果和谷歌只看得到固定文案「电脑上有事等你处理」；会话名、命令、路径和电脑名都在密文里。电脑只存网关发的凭据，不存手机的推送令牌；取消配对时登记一起删掉，网关上的凭据也作废。协议见 `docs/architecture/plugins/mobile-push.md`。
 
@@ -126,7 +126,7 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 
 ## Lock screen alerts
 
-When the app has been closed by the system or is in the background, approvals, finished turns and errors on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the three kinds can be turned off on the phone. Nothing is sent while the app is open; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
+When the app has been closed by the system or is in the background, approvals, sessions waiting for your reply, finished turns, errors, and quota-exhausted alerts on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the four categories can be toggled per computer on the phone, or individual sessions can be muted from the session view. The session currently open in the foreground is suppressed; rapid status changes in the same session are coalesced so the phone does not buzz repeatedly; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
 
 Titles and bodies are encrypted with the pairing keys, with common API keys, tokens, `Authorization` headers and URL credentials in the preview masked as `[REDACTED]` (full text inside the app is unaffected); the gateway, Apple and Google only see the fixed text "Something on your computer needs you", while session names, commands, paths and the computer's name stay inside the ciphertext. The computer keeps the gateway's grant, not the phone's push token; unpairing deletes the registration and voids the grant at the gateway. The protocol is in `docs/architecture/plugins/mobile-push.md`.
 

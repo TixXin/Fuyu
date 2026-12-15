@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 0.29.0
+
+- 推送分类扩为四类（等你批准、等你回复、任务完成、出错或额度用完），新增按会话静音、正在看的会话不重复提醒与短时间状态变化合并：
+  - `push.register` 支持四类 `kinds`（`approval` / `attention` / `done` / `error`）及可选 `mutedSessions`、`prefsVersion`；新增轻量方法 `push.setPrefs` 同步开关与静音名单（不重签推送网关凭据）；`push.presence` 新增可选 `viewing` 上报手机当前正在看的会话；
+  - 接入 `Runtime.onQuotaAlert`，仅在有已注册且开启 `error` 推送的手机时监听额度用完（`exhausted`）事件并发送加密提醒（无此类设备时零空转）；
+  - 同一会话 1.5 秒内的多次状态变化合并为最新一条，15 秒冷却期内使用不透明随机 `collapseId` 静默更新不连响；所有推送继续走端到端加密与盲服务器固定文案；
+  - 修复推送标题里代理名映射不全露出内部标识的问题（Q-28），直接与电脑端共用代理显示名列表。老版手机 App 与老版电脑端照常兼容。
+
+- Four push alert categories (approval, waiting for reply, finished, error / quota reached), per-session mute, active-session suppression, and burst coalescing:
+  - `push.register` now supports all four `kinds` (`approval`, `attention`, `done`, `error`) plus optional `mutedSessions` and `prefsVersion`; added lightweight `push.setPrefs` to sync switches and muted sessions without re-granting at the push gateway; `push.presence` accepts optional `viewing` for the session currently open on the phone;
+  - Wired `Runtime.onQuotaAlert` so `exhausted` quota alerts send encrypted `error` pushes (only subscribed while at least one registered phone has `error` enabled, zero idle polling otherwise);
+  - Coalesces rapid per-session transitions within 1.5 s and downgrades repeat alerts within a 15 s cooldown to silent updates under an opaque random `collapseId`, keeping all content end-to-end encrypted behind fixed server copy;
+  - Fixed missing provider display names in push titles (Q-28) by sharing the desktop agent name registry. Older phone apps and older desktops remain fully compatible.
+
 ## 0.28.0
 
 - 支持手机端查看 AI 用量与额度，并推送额度快用完 / 已用完事件：新增可选只读方法 `agents.usage`（转发电脑端 `agents/v1.usage()`，规范化 5 小时 / 每周 / 模型已用比例与刷新时间，过滤过期窗口与无数据代理空壳），新增可选事件 `agents.usageChanged` 与 `agents.quotaAlert`（达到 80% 发 `low`、100% 发 `exhausted`，按重置周期去重，供后续 E113.19.23 推送分类接入）。老版浮屿缺少该方法时自动返回空清单，老版手机 App 忽略新方法与事件，双方照常工作。

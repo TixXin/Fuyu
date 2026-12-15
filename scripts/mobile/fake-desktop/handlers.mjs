@@ -4,6 +4,7 @@ import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { createFakeAttachments } from "./attachments.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
+import { createFakePush } from "./push.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 import { exhaustedQuotaSession, exhaustedQuotaTranscript, fakeUsage } from "./usage.mjs";
@@ -21,13 +22,13 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
-const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [] };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
 }
@@ -223,12 +224,11 @@ export function createHandlers(state, events) {
       afterReply(() => gateway.revokeSelf(session));
       return { unpaired: true };
     },
-    "push.register": ({ platform, environment, language, kinds }) => {
-      console.log(`[push] register ${platform} ${environment} ${language} ${kinds?.join(",")}`);
-      return state.failing.get("push.register") === "NO_GATEWAY" ? { registered: false, reason: "NO_GATEWAY" } : { registered: true, expiresAt: Date.now() + PUSH_TTL_MS };
-    },
-    "push.unregister": () => ({ registered: false }),
-    "push.presence": () => ({ ok: true }),
+    "push.register": (params, context) => state.push.register(context?.deviceId, params),
+    "push.setPrefs": (params, context) => state.push.setPrefs(context?.deviceId, params),
+    "push.unregister": (_params, context) => state.push.unregister(context?.deviceId),
+    "push.status": (_params, context) => state.push.status(context?.deviceId),
+    "push.presence": (params, context) => state.push.presence(context?.deviceId, params),
     "surfaces.list": () => surfaces.list(),
     "surfaces.call": (params) => surfaces.call(params),
     "surfaces.subscribe": () => ({ ok: true }),

@@ -30,6 +30,7 @@ import { pairTools } from "../src/ui/session/pairTools.ts";
 import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
+import { SessionMuteButton } from "../src/ui/session/SessionMuteButton.tsx";
 import { formatSessionSubtitle, isOutdatedMethodError, latestMessageSeq, resolveEarlierFooterState, resolveSessionBodyState, resolveSessionTitle, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
 import { filterMessagesForViewport, selectStreamDraftForViewport, selectWorkingForViewport } from "../src/ui/session/sessionScroll.ts";
 import { StreamingBubble } from "../src/ui/session/StreamingBubble.tsx";
@@ -44,6 +45,7 @@ import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
 import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
+import { useSessionPushState } from "../src/ui/session/useSessionPushState.ts";
 import { useSessionUsage } from "../src/ui/usage/useSessionUsage.tsx";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
@@ -129,13 +131,15 @@ export default function SessionScreen() {
   );
   const approvalKeys = useMemo(() => pinned.map((item) => item.key), [pinned]);
   const [bodyHeight, setBodyHeight] = useState(0);
-  const [copiedToast, setCopiedToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
-    if (!copiedToast) return undefined;
-    const timer = setTimeout(() => setCopiedToast(null), 1800);
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 1800);
     return () => clearTimeout(timer);
-  }, [copiedToast]);
-  const showCopied = useCallback(() => setCopiedToast(t("sessionCopiedMessage")), [t]);
+  }, [toast]);
+  const showCopied = useCallback(() => setToast(t("sessionCopiedMessage")), [t]);
+  const sessionPush = useSessionPushState({ desktopId, provider, sessionId, demo: snap.demo });
+  const onToggleMute = useCallback(() => setToast(t(sessionPush.toggleMute() ? "sessionMutedToast" : "sessionUnmutedToast")), [sessionPush, t]);
   const hasVisibleStream = Boolean(streamDraft && (streamDraft.text.trim().length > 0 || streamDraft.thinking.trim().length > 0));
   const streamKey =
     hasVisibleStream && streamDraft
@@ -258,7 +262,7 @@ export default function SessionScreen() {
         pagedHistory={supportsEarlierPaging(about.data)}
         onSync={setTranscript}
       />
-      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={quota.headerRight} />
+      <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={<View style={styles.headerActions}>{quota.headerRight}<SessionMuteButton muted={sessionPush.muted} onToggle={onToggleMute} /></View>} />
       {quota.banner ? <View style={styles.column}>{quota.banner}</View> : null}
       {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
@@ -331,7 +335,7 @@ export default function SessionScreen() {
               />
             </ToolOutputProvider>
             {scroll.showJump ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
-            <ToastBanner message={copiedToast} bottom={18} />
+            <ToastBanner message={toast} bottom={18} />
             <ConnectionBanner state={link} desktopId={desktopId} />
           </View>
         )}
@@ -378,6 +382,7 @@ export default function SessionScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 4 },
   column: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   body: { flex: 1, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   listPane: { flex: 1, minHeight: 0 },

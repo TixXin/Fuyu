@@ -107,7 +107,7 @@ test("a phone's push registration survives a restart, and a damaged one is dropp
 });
 
 test("register params are checked before anything reaches the gateway", () => {
-  assert.deepEqual(readRegisterParams({ platform: "fcm", token: "tok:".padEnd(40, "x") }), { platform: "fcm", token: "tok:".padEnd(40, "x"), environment: "production", language: "en", kinds: ["approval", "done", "error"] });
+  assert.deepEqual(readRegisterParams({ platform: "fcm", token: "tok:".padEnd(40, "x") }), { platform: "fcm", token: "tok:".padEnd(40, "x"), environment: "production", language: "en", kinds: ["approval", "attention", "done", "error"] });
   assert.deepEqual(readRegisterParams({ platform: "apns", token: "a".repeat(64), environment: "sandbox", language: "zh-CN", kinds: ["done", "spam"] }).kinds, ["done"]);
   for (const bad of [{ platform: "apns", token: "short" }, { platform: "apns", token: "a b c d e f g h" }, { platform: "apns", token: "a".repeat(64), environment: "dev" }, { platform: "apns", token: "a".repeat(64), kinds: "approval" }]) {
     assert.throws(() => readRegisterParams(bad), { code: "BAD_PARAMS" });

@@ -447,6 +447,35 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
 - **额度用完停下提示**：由于电脑端 `AgentSessionEntry` 暂无独立 `stopReason` 字段（仅上报 `light: "failed"`），手机仅在会话为 `failed` 且同时满足「电脑端用量显示该代理存在未过期且 `used >= 100` 的窗口」或「最近一条错误消息明确命中额度/限流报错」时，展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」，不编造时间）；无足够依据时保持普通失败表现，不误判。
 
+## 推送分类、按会话静音与正在看会话过滤（E113.19.23）
+
+推送在原有「要审批（`approval`）」之外补齐「等你回复（`attention`，`working -> yourTurn`）」「任务完成（`done`，`working -> done`）」「出错中断（`error`，进入 `failed` 或电脑端 `Runtime.onQuotaAlert` 触发的 `exhausted` 额度用完事件）」共四类，全部沿用同一套端到端加密（`sealPush`）与盲服务器固定文案（`fuyu.push.title` / `fuyu.push.body`），服务器和推送通道看不到会话标题、代理名、正文或真实会话标识。
+
+### 事实来源与同步：`push.register` / `push.setPrefs`
+
+- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
+- **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
+  - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
+  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重）；
+  - `prefsVersion?`：新版手机传 `2`，用于区分「用户显式关掉 `attention`」与「老版手机不认识 `attention`」。
+- **`push.setPrefs`（可选轻量更新）**：参数 `{ kinds?, mutedSessions?, prefsVersion? }`（至少给一项，只修改当前加密信道所属 `deviceId` 自己的记录，不访问外部推送网关、不重签 grant），用于在会话页切换静音或恢复静音时即时同步给电脑端。
+- **零空转额度监听**：手机桥仅在至少有一台已注册推送且开启 `error` 分类的手机时订阅 `Runtime.onQuotaAlert`（仅对 `level: "exhausted"` 推送 E113.19.30 文案的加密通知，80% `low` 不触发中断推送）；无此类设备时自动取消订阅。
+
+### 正在看的会话不重复提醒：`push.presence`
+
+- 参数：`{ foreground: boolean, viewing?: { provider: string; sessionId: string } | null }`。
+- `foreground: false`（切后台）时电脑端自动清除该连接的 `viewing`；`foreground: true` 且带具体 `viewing`（正在会话页看某条会话）时，电脑端仅抑制该会话本身（`claude` / `claudeCode` 等别名归一匹配）的锁屏提醒，其余会话仍可正常推送，同时手机前台通知策略仅对非当前会话放行顶部横幅、对当前会话保持静默并自动清理该会话旧通知；`foreground: true` 且不带 `viewing`（或 `viewing: null`，例如首页、审批页或老版手机）时保持原有全局前台抑制。
+
+### 状态合并与防连响
+
+- 同一条会话的状态推送（`attention` / `done` / `error`）先进入 **1.5 秒**发送前合并窗口，短时间内连续变化只保留最新状态发出；若窗口内会话恢复 `working` 或新到同会话审批，直接取消该条待发缓冲。
+- 每条会话在电脑端内存中分配不透明随机 `collapseId`（绝不含明文 `provider` 或 `sessionId`）；同一会话在 **15 秒**冷却期内再次推送时复用该 `collapseId` 并将唤醒类型降为 `"update"`（原地静默替换，不连响）。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版 `push.register` 白名单忽略未知分类 `"attention"` 与多余字段 `mutedSessions` / `prefsVersion`；老版 `push.presence` 忽略 `viewing`；老版没有 `push.setPrefs` 时返回 `UNKNOWN_METHOD`，手机静默忽略不报错。
+- **老版手机连新版电脑**：老版手机注册时未传 `prefsVersion: 2` 且开启 `done` 时，电脑端自动将 `attention` 跟随 `done` 推送；老版手机不传 `viewing` 时保持原全前台抑制行为。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

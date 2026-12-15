@@ -20,6 +20,7 @@ import { diagnosticsModeZh } from "./diagnosticsModeZh.ts";
 import { clipboardCoreZh } from "./clipboardCoreZh.ts";
 import { computerCoreZh } from "./computerCoreZh.ts";
 import { usageZh } from "./usageZh.ts";
+import { pushCategoriesZh } from "./pushCategoriesZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -144,6 +145,7 @@ export const zh = {
   ...sessionPolishZh,
   ...voiceZh,
   ...pushZh,
+  ...pushCategoriesZh,
   ...demoZh,
   ...a11yZh,
   ...updateZh,

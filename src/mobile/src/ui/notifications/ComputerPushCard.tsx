@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import type { TextKey } from "../../i18n/zh.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { RegStatus } from "../../push/registrar.ts";
 import { PUSH_KIND_NAMES, type KindSwitches, type PushKindName } from "../../push/prefs.ts";
@@ -7,29 +8,74 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { SwitchRow } from "./SwitchRow.tsx";
 import { canRetry, statusKey } from "./status.ts";
 
-const KIND_KEYS = { approval: "pushKindApproval", done: "pushKindDone", error: "pushKindError" } as const;
+const KIND_COPY: Record<PushKindName, { title: TextKey; hint: TextKey }> = {
+  approval: { title: "pushKindApproval", hint: "pushKindApprovalHint" },
+  attention: { title: "pushKindAttention", hint: "pushKindAttentionHint" },
+  done: { title: "pushKindDoneTitle", hint: "pushKindDoneHint" },
+  error: { title: "pushKindErrorTitle", hint: "pushKindErrorHint" },
+};
 
-export function ComputerPushCard({ name, enabled, status, switches, onKind, onRetry }: { name: string; enabled: boolean; status: RegStatus | undefined; switches: KindSwitches; onKind: (kind: PushKindName, on: boolean) => void; onRetry: () => void }) {
+export function ComputerPushCard({
+  name,
+  enabled,
+  status,
+  switches,
+  mutedCount = 0,
+  onKind,
+  onRetry,
+  onClearMuted,
+}: {
+  name: string;
+  enabled: boolean;
+  status: RegStatus | undefined;
+  switches: KindSwitches;
+  mutedCount?: number;
+  onKind: (kind: PushKindName, on: boolean) => void;
+  onRetry: () => void;
+  onClearMuted?: () => void;
+}) {
   const palette = useTheme();
   const t = useText();
   const key = statusKey(status, enabled);
   const date = status?.expiresAt ? new Date(status.expiresAt).toLocaleDateString() : "";
+  const mutedLabel = mutedCount === 1 ? t("pushMutedSessionsOne") : t("pushMutedSessionsCount", { count: mutedCount });
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+      <Text numberOfLines={2} style={[styles.name, { color: palette.text }]}>
         {name}
       </Text>
       <View style={styles.statusRow}>
         <Text style={[styles.status, { color: status?.state === "failed" || status?.state === "rejected" ? palette.danger : palette.textMuted }]}>{t(key, { date })}</Text>
         {enabled && canRetry(status) ? (
-          <Pressable accessibilityLabel={`${name}，${t("pushRetry")}`} accessibilityRole="button" onPress={onRetry} style={styles.retry}>
+          <Pressable accessibilityLabel={`${name}，${t("pushRetry")}`} accessibilityRole="button" onPress={onRetry} style={styles.action}>
             <Text style={{ color: palette.text, fontSize: font.body, fontWeight: "600" }}>{t("pushRetry")}</Text>
           </Pressable>
         ) : null}
       </View>
       {PUSH_KIND_NAMES.map((kind) => (
-        <SwitchRow key={kind} title={t(KIND_KEYS[kind])} accessibilityLabel={`${name}，${t(KIND_KEYS[kind])}`} value={switches[kind]} disabled={!enabled} onChange={(on) => onKind(kind, on)} />
+        <SwitchRow
+          key={kind}
+          title={t(KIND_COPY[kind].title)}
+          hint={t(KIND_COPY[kind].hint)}
+          accessibilityLabel={`${name}，${t(KIND_COPY[kind].title)}`}
+          value={switches[kind]}
+          disabled={!enabled}
+          onChange={(on) => onKind(kind, on)}
+        />
       ))}
+      {mutedCount > 0 && onClearMuted ? (
+        <View style={[styles.mutedRow, { borderTopColor: palette.border }]}>
+          <Text style={[styles.mutedText, { color: palette.textMuted }]}>{mutedLabel}</Text>
+          <Pressable
+            accessibilityLabel={t("pushClearMutedA11y", { computer: name })}
+            accessibilityRole="button"
+            onPress={onClearMuted}
+            style={styles.action}
+          >
+            <Text style={{ color: palette.accent, fontSize: font.body, fontWeight: "600" }}>{t("pushClearMuted")}</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -37,7 +83,9 @@ export function ComputerPushCard({ name, enabled, status, switches, onKind, onRe
 const styles = StyleSheet.create({
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.xs },
   name: { fontSize: font.title, fontWeight: "600" },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.xs },
-  status: { flex: 1, fontSize: font.caption, lineHeight: 17 },
-  retry: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm },
+  statusRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md, marginBottom: space.xs },
+  status: { flex: 1, minWidth: 160, fontSize: font.caption, lineHeight: 17 },
+  mutedRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm, marginTop: space.xs, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  mutedText: { fontSize: font.caption, lineHeight: 18 },
+  action: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm },
 });
