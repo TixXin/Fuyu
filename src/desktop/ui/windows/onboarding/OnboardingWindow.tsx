@@ -359,14 +359,7 @@ export function OnboardingWindow() {
             {currentStep.id === "whatsNewForms" && (
               <WhatsNewFormsAct fromVersion={launch.fromVersion} settings={settings} onSettingsChange={setSettings} onUserInteract={director.claimUserControl} onLeaveForSettings={leaveForSettings} onWingsPreview={director.setWingsPreview} />
             )}
-            {SetupStepComponent && (
-              <SetupStepComponent
-                settings={settings}
-                onSettingsChange={setSettings}
-                pushStep={pushStep}
-                onSkipPush={() => exitSetup(true)}
-              />
-            )}
+            {SetupStepComponent && <SetupStepComponent settings={settings} onSettingsChange={setSettings} pushStep={pushStep} onSkipPush={() => exitSetup(true)} />}
           </section>
           <footer className="onboarding__footer">
             {lastMain || lastWhatsNew ? (
