@@ -38,6 +38,7 @@ export class Outbox {
   private list: OutboxEntry[] = [];
   private listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
+  private saving: Promise<void> = Promise.resolve();
   private again = false;
   private readonly deps: OutboxDeps;
 
@@ -79,8 +80,14 @@ export class Outbox {
     const entry: OutboxEntry = { id, desktopId, provider: ref.provider, sessionId: ref.sessionId, params: { ...params, provider: ref.provider, sessionId: ref.sessionId, clientId: id }, createdAt: (this.deps.now ?? Date.now)(), state: "queued" };
     this.list = [...this.list, entry];
     this.changed();
+    await this.saving;
     await this.flush();
+    await this.saving;
     return this.list.find((item) => item.id === id) ?? null;
+  }
+
+  waitSaved(): Promise<void> {
+    return this.saving;
   }
 
   confirm(id: string): Promise<void> {
@@ -192,7 +199,14 @@ export class Outbox {
   }
 
   private changed() {
-    this.deps.save(this.list.map((entry) => (entry.state === "sending" ? { ...entry, state: "queued" } : entry)));
+    const snapshot = this.list.map((entry) => (entry.state === "sending" ? { ...entry, state: "queued" as const } : entry));
+    let pending: Promise<void>;
+    try {
+      pending = Promise.resolve(this.deps.save(snapshot)).then(() => undefined, () => undefined);
+    } catch {
+      pending = Promise.resolve();
+    }
+    this.saving = this.saving.then(() => pending, () => pending);
     for (const listener of this.listeners) listener();
   }
 }
