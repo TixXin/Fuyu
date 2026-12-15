@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createHandlers, TranscriptFanout } from "../../../plugins/v3/official/mobile-bridge/src/handlers.ts";
 import { bridgeVersions, parseDesktopVersion, readBridgeVersion } from "../../../plugins/v3/official/mobile-bridge/src/versionInfo.ts";
-import { createHandlers as createFakeHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
+import { createHandlers as createFakeHandlers, createState, readFakeBridgeVersion } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
 import { extractDesktopVersion, formatDiagnosticsReport } from "../../../src/mobile/src/core/diagnosticsReport.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("../../../plugins/v3/official/mobile-bridge/package.json", import.meta.url), "utf8"));
@@ -82,6 +84,19 @@ test("desktop.about includes optional desktopVersion and bridgeVersion when prov
   assert.equal("desktopVersion" in onlyBridge, false);
   assert.equal(onlyBridge.bridgeVersion, "0.22.1");
   assert.deepEqual(extractDesktopVersion(onlyBridge), { protocolVersion: 1, desktopVersion: "0.22.1" });
+});
+
+test("readFakeBridgeVersion reads mobile-bridge package.json dynamically and handles missing files", () => {
+  assert.equal(readFakeBridgeVersion(), pkg.version);
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-fake-bridge-ver-"));
+  try {
+    const manifest = join(dir, "package.json");
+    writeFileSync(manifest, JSON.stringify({ version: "9.8.7" }), "utf8");
+    assert.equal(readFakeBridgeVersion(manifest), "9.8.7");
+    assert.equal(readFakeBridgeVersion(join(dir, "missing.json")), undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("fake-desktop returns version fields in normal scenario and omits them in old scenario", async () => {

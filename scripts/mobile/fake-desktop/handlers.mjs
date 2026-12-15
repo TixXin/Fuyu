@@ -1,8 +1,22 @@
+import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createSurfaces } from "./surfaces.mjs";
+
+const BRIDGE_MANIFEST = new URL("../../../plugins/v3/official/mobile-bridge/package.json", import.meta.url);
+
+export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
+  try {
+    const parsed = JSON.parse(readFileSync(manifestPath, "utf8"));
+    return typeof parsed?.version === "string" && parsed.version.trim() ? parsed.version.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
 const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
 const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -107,7 +121,7 @@ export function createHandlers(state, events) {
     "desktop.about": () => ({
       name: state.name,
       protocol: 1,
-      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", bridgeVersion: "0.25.0" }),
+      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", ...(FAKE_BRIDGE_VERSION ? { bridgeVersion: FAKE_BRIDGE_VERSION } : {}) }),
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),
