@@ -4,10 +4,18 @@ use std::{
     io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
-    time::SystemTime,
+    time::{Instant, SystemTime},
 };
 
 use serde_json::Value;
+
+#[path = "antigravity_cache.rs"]
+mod cache;
+use cache::{
+    dir_mtime, file_stamp, CachedSessionItem, DirCheck, SessionCache, Stamp, TranscriptTail,
+};
+#[cfg(test)]
+use cache::{CachedEntry, MAX_CACHED_DIRS, MAX_CACHED_FILES, SESSION_CACHE_TTL_MS};
 
 use super::antigravity_plugin;
 use super::antigravity_statusline::{self, StatuslineContext};
@@ -26,13 +34,9 @@ const SAVED_DIR: &str = "agent-antigravity";
 const DATA_DIRS: [&str; 3] = ["antigravity", "antigravity-ide", "antigravity-cli"];
 pub const QUESTION_TOOL: &str = "ask_question";
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
-const MAX_CACHED_FILES: usize = 128;
-const SESSION_CACHE_TTL_MS: i64 = 10 * 60 * 1000;
 const HEAD_READ_BYTES: u64 = 512 * 1024;
 const HEAD_READ_LINES: usize = 16;
 const EFFORTS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
-
-type Stamp = (u64, Option<SystemTime>);
 
 static SESSION_CACHE: Mutex<SessionCache> = Mutex::new(SessionCache::new());
 
@@ -57,6 +61,7 @@ struct Saved {
     state: TurnState,
     input: HookInput,
     path: PathBuf,
+    stamp: Stamp,
 }
 
 #[derive(Clone)]
@@ -70,152 +75,6 @@ struct HookInput {
     brain_dir: Option<PathBuf>,
     transcript_path: Option<PathBuf>,
     tool: Option<ToolCall>,
-}
-
-struct CachedEntry<T> {
-    stamp: Stamp,
-    value: T,
-    last_seen_ms: i64,
-}
-
-#[derive(Clone, Default)]
-struct TranscriptTail {
-    last_message: Option<String>,
-    reply_marker: Option<&'static str>,
-    reply_asks: bool,
-    running_tool: Option<ToolCall>,
-    turn_started_at: Option<i64>,
-    context_tokens: Option<u64>,
-    context_model: Option<String>,
-}
-
-#[derive(Default)]
-struct TranscriptEntry {
-    head: Option<Option<HeadKind>>,
-    tail: Option<TranscriptTail>,
-}
-
-struct SessionCache {
-    hooks: Option<HashMap<PathBuf, CachedEntry<Option<HookInput>>>>,
-    annotations: Option<HashMap<PathBuf, CachedEntry<Annotation>>>,
-    transcripts: Option<HashMap<PathBuf, CachedEntry<TranscriptEntry>>>,
-}
-
-impl SessionCache {
-    const fn new() -> Self {
-        Self { hooks: None, annotations: None, transcripts: None }
-    }
-
-    fn hook_input(&mut self, path: &Path, stamp: Stamp, now: i64) -> Option<HookInput> {
-        load_cached(&mut self.hooks, path, stamp, now, read_hook_input).flatten()
-    }
-
-    fn annotation(&mut self, path: &Path, now: i64) -> Option<Annotation> {
-        let Some(stamp) = file_stamp(path) else {
-            if let Some(entries) = &mut self.annotations {
-                entries.remove(path);
-            }
-            return None;
-        };
-        load_cached(&mut self.annotations, path, stamp, now, |p| {
-            fs::read_to_string(p).ok().map(|text| parse_annotation(&text))
-        })
-    }
-
-    fn transcript_entry(&mut self, path: &Path, stamp: Stamp, now: i64) -> &mut TranscriptEntry {
-        let entries = self.transcripts.get_or_insert_with(HashMap::new);
-        let cached = entries.entry(path.to_path_buf()).or_insert_with(|| CachedEntry {
-            stamp,
-            value: TranscriptEntry::default(),
-            last_seen_ms: now,
-        });
-        if cached.stamp != stamp {
-            cached.stamp = stamp;
-            cached.value = TranscriptEntry::default();
-        }
-        cached.last_seen_ms = now;
-        &mut cached.value
-    }
-
-    fn transcript_head(&mut self, path: &Path, now: i64) -> Option<HeadKind> {
-        let Some((resolved, stamp)) = resolve_head_transcript(path) else {
-            if let Some(entries) = &mut self.transcripts {
-                entries.remove(path);
-                entries.remove(&path.with_file_name("transcript.jsonl"));
-            }
-            return None;
-        };
-        let entry = self.transcript_entry(&resolved, stamp, now);
-        if let Some(head) = &entry.head {
-            return head.clone();
-        }
-        let head = read_transcript_head(&resolved)?;
-        entry.head = Some(head.clone());
-        head
-    }
-
-    fn transcript_tail(&mut self, path: &Path, now: i64) -> Option<TranscriptTail> {
-        let Some(stamp) = file_stamp(path) else {
-            if let Some(entries) = &mut self.transcripts {
-                entries.remove(path);
-            }
-            return None;
-        };
-        Some(
-            self.transcript_entry(path, stamp, now)
-                .tail
-                .get_or_insert_with(|| read_transcript_tail(path))
-                .clone(),
-        )
-    }
-
-    fn prune(&mut self, saved_dir: &Path, seen_hooks: &HashSet<PathBuf>, now: i64) {
-        let hook_limit = MAX_CACHED_FILES + seen_hooks.len();
-        prune_map(&mut self.hooks, now, hook_limit, |path| path.parent() != Some(saved_dir) || seen_hooks.contains(path));
-        prune_map(&mut self.annotations, now, MAX_CACHED_FILES, |_| true);
-        prune_map(&mut self.transcripts, now, MAX_CACHED_FILES, |_| true);
-    }
-}
-
-fn load_cached<T: Clone>(
-    map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>,
-    path: &Path,
-    stamp: Stamp,
-    now: i64,
-    read: impl FnOnce(&Path) -> Option<T>,
-) -> Option<T> {
-    let entries = map.get_or_insert_with(HashMap::new);
-    if let Some(cached) = entries.get_mut(path).filter(|cached| cached.stamp == stamp) {
-        cached.last_seen_ms = now;
-        return Some(cached.value.clone());
-    }
-    let value = read(path)?;
-    entries.insert(path.to_path_buf(), CachedEntry { stamp, value: value.clone(), last_seen_ms: now });
-    Some(value)
-}
-
-fn prune_map<T>(map: &mut Option<HashMap<PathBuf, CachedEntry<T>>>, now: i64, limit: usize, keep: impl Fn(&Path) -> bool) {
-    let Some(entries) = map else {
-        return;
-    };
-    for cached in entries.values_mut() {
-        if cached.last_seen_ms > now {
-            cached.last_seen_ms = now;
-        }
-    }
-    entries.retain(|path, cached| keep(path) && now.saturating_sub(cached.last_seen_ms) <= SESSION_CACHE_TTL_MS);
-    if entries.len() > limit {
-        let mut order: Vec<(PathBuf, i64)> = entries.iter().map(|(path, cached)| (path.clone(), cached.last_seen_ms)).collect();
-        order.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
-        for (path, _) in order.into_iter().take(entries.len() - limit) {
-            entries.remove(&path);
-        }
-    }
-}
-
-fn file_stamp(path: &Path) -> Option<Stamp> {
-    let meta = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
-    Some((meta.len(), meta.modified().ok()))
 }
 
 fn read_hook_input(path: &Path) -> Option<Option<HookInput>> {
@@ -267,8 +126,60 @@ fn scan_sessions(
     now: i64,
     window_ms: i64,
 ) -> Vec<AgentSessionSummary> {
+    scan_sessions_at(cache, app_dir, home_dir, local, now, window_ms, Instant::now())
+}
+
+fn scan_sessions_at(
+    cache: &mut SessionCache,
+    app_dir: &Path,
+    home_dir: Option<&Path>,
+    local: bool,
+    now: i64,
+    window_ms: i64,
+    at: Instant,
+) -> Vec<AgentSessionSummary> {
     let saved_dir = app_dir.join(SAVED_DIR);
     let may_discard = super::may_change_hook_files();
+    let dir_key = (app_dir.to_path_buf(), home_dir.map(Path::to_path_buf), local);
+    let Some(saved_dir_mtime) = fs::metadata(&saved_dir).ok().filter(fs::Metadata::is_dir).map(|meta| meta.modified().ok()) else {
+        if let Some(dirs) = &mut cache.dirs {
+            dirs.remove(&dir_key);
+        }
+        cache.prune(&saved_dir, &HashSet::new(), now);
+        return Vec::new();
+    };
+    let statusline_path = local.then(|| app_dir.join(antigravity_statusline::SNAPSHOT_FILE_NAME));
+    let check = DirCheck {
+        saved_dir: &saved_dir,
+        saved_dir_mtime,
+        statusline_path: statusline_path.as_deref(),
+        may_discard,
+        now,
+        window_ms,
+        at,
+    };
+    let mut existing = cache.dirs.as_mut().and_then(|dirs| dirs.remove(&dir_key));
+    if let Some(mut entry) = existing.take() {
+        if entry.can_reuse(&check) {
+            entry.last_seen_ms = now;
+            let seen_hooks = cache.touch_reused(&entry, now);
+            let sessions = materialize_cached(&entry.items, now, window_ms);
+            cache.dirs.get_or_insert_with(HashMap::new).insert(dir_key, entry);
+            cache.prune(&saved_dir, &seen_hooks, now);
+            return sessions;
+        }
+        existing = Some(entry);
+    }
+
+    let is_new_entry = existing.is_none();
+    let mut dir_entry = existing.unwrap_or_default();
+    if is_new_entry {
+        let _ = dir_entry.take_watch_changed(&saved_dir, at);
+    }
+    #[cfg(test)]
+    {
+        cache.dir_reads += 1;
+    }
     let mut seen_hooks: HashSet<PathBuf> = HashSet::new();
     let mut newest: HashMap<String, Saved> = HashMap::new();
     let discard = |path: &Path, seen: &mut HashSet<PathBuf>| {
@@ -291,69 +202,172 @@ fn scan_sessions(
             continue;
         }
         let Ok(modified) = meta.modified() else { continue };
-        let Some(at) = system_time_to_unix_millis(modified) else { continue };
-        if now - at > MAX_AGE_MS {
+        let Some(file_at) = system_time_to_unix_millis(modified) else { continue };
+        if now - file_at > MAX_AGE_MS {
             discard(&path, &mut seen_hooks);
             continue;
         }
+        let stamp = (meta.len(), Some(modified));
         seen_hooks.insert(path.clone());
-        let Some(input) = cache.hook_input(&path, (meta.len(), Some(modified)), now) else { continue };
+        let Some(input) = cache.hook_input(&path, stamp, now) else { continue };
         let id = input.conversation_id.clone();
         match newest.get(&id) {
-            Some(known) if known.at > at => discard(&path, &mut seen_hooks),
+            Some(known) if known.at > file_at => discard(&path, &mut seen_hooks),
             _ => {
-                if let Some(older) = newest.insert(id, Saved { at, state, input, path }) {
+                if let Some(older) = newest.insert(id, Saved { at: file_at, state, input, path, stamp }) {
                     discard(&older.path, &mut seen_hooks);
                 }
             }
         }
     }
-    let statusline = local.then(|| antigravity_statusline::read_context_snapshot(app_dir)).flatten();
-    let sessions = newest
-        .into_iter()
-        .filter(|(_, saved)| now - saved.at <= window_ms)
-        .filter_map(|(id, saved)| summary(cache, id, &saved, home_dir, local, statusline.as_ref(), now))
+    let (statusline, statusline_stamp) = if local {
+        cache.statusline(app_dir, now)
+    } else {
+        (None, None)
+    };
+    let mut annotation_dir_set: Vec<PathBuf> = Vec::new();
+    if let Some(home) = home_dir {
+        let gemini = if local { gemini_dir(home) } else { home.join(".gemini") };
+        for name in DATA_DIRS {
+            let dir = gemini.join(name).join("annotations");
+            if !annotation_dir_set.contains(&dir) {
+                annotation_dir_set.push(dir);
+            }
+        }
+    }
+    for saved in newest.values() {
+        if local {
+            if let Some(dir) = &saved.input.brain_dir {
+                let candidate = dir.join("annotations");
+                if !annotation_dir_set.contains(&candidate) {
+                    annotation_dir_set.push(candidate);
+                }
+            }
+        }
+    }
+    let annotation_dirs: Vec<(PathBuf, Option<SystemTime>)> = annotation_dir_set
+        .iter()
+        .map(|dir| (dir.clone(), dir_mtime(dir)))
         .collect();
+    let existing_annotation_dirs: HashSet<PathBuf> = annotation_dirs
+        .iter()
+        .filter(|(_, mtime)| mtime.is_some())
+        .map(|(dir, _)| dir.clone())
+        .collect();
+
+    let ctx = BuildContext {
+        home_dir,
+        local,
+        existing_annotation_dirs: &existing_annotation_dirs,
+        statusline: statusline.as_ref(),
+        now,
+    };
+    let mut items = Vec::new();
+    for (id, saved) in newest {
+        if now - saved.at > window_ms {
+            continue;
+        }
+        items.push(build_cached_item(cache, id, &saved, &ctx));
+    }
+    let sessions = materialize_cached(&items, now, window_ms);
+    dir_entry.saved_dir_mtime = saved_dir_mtime;
+    dir_entry.annotation_dirs = annotation_dirs;
+    dir_entry.statusline_stamp = statusline_stamp;
+    dir_entry.window_ms = window_ms;
+    dir_entry.may_discard = may_discard;
+    dir_entry.listed_at = Some(at);
+    dir_entry.last_seen_ms = now;
+    dir_entry.seen_hooks = seen_hooks.iter().cloned().collect();
+    dir_entry.items = items;
+    cache.dirs.get_or_insert_with(HashMap::new).insert(dir_key, dir_entry);
     cache.prune(&saved_dir, &seen_hooks, now);
     sessions
 }
 
-fn summary(
+fn materialize_cached(items: &[CachedSessionItem], now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
+    items
+        .iter()
+        .filter(|item| now - item.at <= window_ms)
+        .filter_map(|item| {
+            let mut summary = item.summary.clone()?;
+            summary.phase = session_phase(item.state, now - item.at, AGENT_RUNNING_STALE_AFTER_MS);
+            expire_stale_background(&mut summary, now, AGENT_RUNNING_STALE_AFTER_MS);
+            Some(summary)
+        })
+        .collect()
+}
+
+struct BuildContext<'a> {
+    home_dir: Option<&'a Path>,
+    local: bool,
+    existing_annotation_dirs: &'a HashSet<PathBuf>,
+    statusline: Option<&'a StatuslineContext>,
+    now: i64,
+}
+
+fn build_cached_item(
     cache: &mut SessionCache,
     session_id: String,
     saved: &Saved,
-    home_dir: Option<&Path>,
-    local: bool,
-    statusline: Option<&StatuslineContext>,
-    now: i64,
-) -> Option<AgentSessionSummary> {
+    ctx: &BuildContext<'_>,
+) -> CachedSessionItem {
     let input = &saved.input;
-    let annotation = read_annotation(cache, input, &session_id, home_dir, local, now);
+    let (annotation, annotation_path, annotation_stamp) = read_annotation(
+        cache,
+        input,
+        &session_id,
+        ctx.home_dir,
+        ctx.local,
+        ctx.existing_annotation_dirs,
+        ctx.now,
+    );
+    let transcript = resolve_transcript_path(input, &session_id, ctx.home_dir, ctx.local);
     if annotation.archived || is_headless_cli(input, &annotation) {
-        return None;
+        return CachedSessionItem {
+            at: saved.at,
+            state: saved.state,
+            hook_path: saved.path.clone(),
+            hook_stamp: saved.stamp,
+            annotation_path,
+            annotation_stamp,
+            transcript_path: transcript.clone(),
+            transcript_stamp: transcript.as_deref().and_then(file_stamp),
+            summary: None,
+        };
     }
-    let transcript = resolve_transcript_path(input, &session_id, home_dir, local);
     let first_prompt = if annotation.title.is_some() {
         None
     } else {
-        match transcript.as_deref().and_then(|path| cache.transcript_head(path, now)) {
-            Some(HeadKind::Subagent) => return None,
+        match transcript.as_deref().and_then(|path| cache.transcript_head(path, ctx.now)) {
+            Some(HeadKind::Subagent) => {
+                return CachedSessionItem {
+                    at: saved.at,
+                    state: saved.state,
+                    hook_path: saved.path.clone(),
+                    hook_stamp: saved.stamp,
+                    annotation_path,
+                    annotation_stamp,
+                    transcript_path: transcript.clone(),
+                    transcript_stamp: transcript.as_deref().and_then(file_stamp),
+                    summary: None,
+                };
+            }
             Some(HeadKind::Prompt(first)) => first,
             None => input.prompt.clone(),
         }
     };
     let (title, title_source) = pick_title(None, annotation.title, first_prompt, input.cwd.as_deref().and_then(folder_title));
-    let tail = transcript
-        .as_deref()
-        .and_then(|path| cache.transcript_tail(path, now))
-        .unwrap_or_default();
-    let matched = statusline.filter(|snap| snap.session_id == session_id);
+    let (tail, transcript_stamp) = match transcript.as_deref().and_then(|path| cache.transcript_tail(path, ctx.now)) {
+        Some((tail, stamp)) => (tail, Some(stamp)),
+        None => (TranscriptTail::default(), None),
+    };
+    let matched = ctx.statusline.filter(|snap| snap.session_id == session_id);
     let context_tokens = tail.context_tokens.or_else(|| matched.and_then(|snap| snap.current_tokens));
     let context_window = matched
         .map(|snap| snap.window_size)
         .or_else(|| tail.context_model.as_deref().or(input.raw_model.as_deref()).and_then(antigravity_window));
     let context_percent = context_tokens.zip(context_window).and_then(|(tokens, window)| antigravity_percent(tokens, window));
-    let mut summary = AgentSessionSummary {
+    let summary = AgentSessionSummary {
         provider: PROVIDER,
         session_id,
         cwd: input.cwd.clone(),
@@ -361,7 +375,7 @@ fn summary(
         title_source,
         model: input.model.clone(),
         effort: input.effort.clone(),
-        phase: session_phase(saved.state, now - saved.at, AGENT_RUNNING_STALE_AFTER_MS),
+        phase: "completed",
         last_message: tail.last_message,
         reply_marker: tail.reply_marker,
         reply_asks: tail.reply_asks,
@@ -385,8 +399,17 @@ fn summary(
         context_tokens,
         context_percent,
     };
-    expire_stale_background(&mut summary, now, AGENT_RUNNING_STALE_AFTER_MS);
-    Some(summary)
+    CachedSessionItem {
+        at: saved.at,
+        state: saved.state,
+        hook_path: saved.path.clone(),
+        hook_stamp: saved.stamp,
+        annotation_path,
+        annotation_stamp,
+        transcript_path: transcript,
+        transcript_stamp,
+        summary: Some(summary),
+    }
 }
 
 #[derive(Clone, Default)]
@@ -440,30 +463,38 @@ fn read_annotation(
     session_id: &str,
     home_dir: Option<&Path>,
     local: bool,
+    existing_annotation_dirs: &HashSet<PathBuf>,
     now: i64,
-) -> Annotation {
+) -> (Annotation, Option<PathBuf>, Option<Stamp>) {
     if !valid_session_id(session_id) {
-        return Annotation::default();
+        return (Annotation::default(), None, None);
     }
     let file_name = format!("{session_id}.pbtxt");
     let mut dirs = Vec::new();
     if local {
         if let Some(dir) = &input.brain_dir {
-            dirs.push(dir.clone());
+            dirs.push(dir.join("annotations"));
         }
     }
     if let Some(home) = home_dir {
         let gemini = if local { gemini_dir(home) } else { home.join(".gemini") };
         for name in DATA_DIRS {
-            let dir = gemini.join(name);
+            let dir = gemini.join(name).join("annotations");
             if !dirs.contains(&dir) {
                 dirs.push(dir);
             }
         }
     }
-    dirs.into_iter()
-        .find_map(|dir| cache.annotation(&dir.join("annotations").join(&file_name), now))
-        .unwrap_or_default()
+    for dir in dirs {
+        if !existing_annotation_dirs.contains(&dir) {
+            continue;
+        }
+        let path = dir.join(&file_name);
+        if let Some((annotation, stamp)) = cache.annotation(&path, now) {
+            return (annotation, Some(path), Some(stamp));
+        }
+    }
+    (Annotation::default(), None, None)
 }
 
 fn parse_annotation(text: &str) -> Annotation {
