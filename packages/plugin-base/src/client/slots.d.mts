@@ -33,6 +33,7 @@ export interface SlotAddOptions {
 
 export interface SlotRegistry {
   define(name: string, rule?: SlotRule): void;
+  reserve(name: string, id: string, owner?: string): void;
   add(name: string, item: SlotItemInput, owner?: string, options?: SlotAddOptions): () => void;
   items(name: string, group?: string): SlotItem[];
   setDisabledOwners(owners: Iterable<string>): void;
