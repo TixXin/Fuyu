@@ -62,30 +62,6 @@
       }
     },
     {
-      "page": "generalApi",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "权限",
-        "title": "允许实时活动"
-      },
-      "en": {
-        "group": "Access",
-        "title": "Allow live activities"
-      }
-    },
-    {
-      "page": "generalApi",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "给 AI 工具用（MCP）",
-        "title": "fuyu 命令"
-      },
-      "en": {
-        "group": "For AI tools (MCP)",
-        "title": "fuyu command"
-      }
-    },
-    {
       "page": "themeStyle",
       "since": "0.3.17",
       "zh-CN": {
@@ -95,18 +71,6 @@
       "en": {
         "group": "Font",
         "title": "Installed fonts"
-      }
-    },
-    {
-      "page": "islandPanel",
-      "since": "0.3.15-beta.1",
-      "zh-CN": {
-        "group": "页签名称与图标 · 首页",
-        "title": "名称"
-      },
-      "en": {
-        "group": "Tab name and icon · Home",
-        "title": "Name"
       }
     },
     {
@@ -411,18 +375,6 @@
     },
     {
       "page": "behaviorAlerts",
-      "since": "0.3.15-beta.2",
-      "zh-CN": {
-        "group": "在岛上提示",
-        "title": "外设电量放到展开的面板"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Device batteries on the open panel"
-      }
-    },
-    {
-      "page": "behaviorAlerts",
       "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "在岛上提示",
@@ -467,18 +419,6 @@
       "en": {
         "group": "More chat apps",
         "title": "LINE"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "其他应用的通知",
-        "title": "在岛上显示"
-      },
-      "en": {
-        "group": "Other apps' notifications",
-        "title": "Show on the island"
       }
     },
     {
@@ -551,18 +491,6 @@
       "en": {
         "group": "After capturing",
         "title": "Save as"
-      }
-    },
-    {
-      "page": "screenshot",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "截图问 AI",
-        "title": "选区工具栏显示「问 AI」"
-      },
-      "en": {
-        "group": "Ask AI about a screenshot",
-        "title": "Show Ask AI on the selection toolbar"
       }
     },
     {
@@ -683,42 +611,6 @@
       "en": {
         "group": "Keep awake",
         "title": "Manual timed lock"
-      }
-    },
-    {
-      "page": "agentRings",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "花费估算与预算",
-        "title": "现在的花费"
-      },
-      "en": {
-        "group": "Spend estimate and budget",
-        "title": "Spent so far"
-      }
-    },
-    {
-      "page": "agentRings",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "花费估算与预算",
-        "title": "每日预算"
-      },
-      "en": {
-        "group": "Spend estimate and budget",
-        "title": "Daily budget"
-      }
-    },
-    {
-      "page": "agentRings",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "花费估算与预算",
-        "title": "每周预算"
-      },
-      "en": {
-        "group": "Spend estimate and budget",
-        "title": "Weekly budget"
       }
     },
     {
