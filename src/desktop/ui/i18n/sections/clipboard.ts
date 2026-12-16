@@ -18,6 +18,8 @@ export type ClipboardText = {
   confirmClear: string;
   clearHistory: string;
   segments: string;
+  scrollTabsPrev: string;
+  scrollTabsNext: string;
   all: string;
   favorites: string;
   searchPlaceholder: string;
@@ -125,6 +127,8 @@ export const zhCN: ClipboardText = {
   confirmClear: "确认清空",
   clearHistory: "清空剪贴板历史",
   segments: "剪贴板栏目",
+  scrollTabsPrev: "向左滚动栏目",
+  scrollTabsNext: "向右滚动栏目",
   all: "全部",
   favorites: "收藏",
   searchPlaceholder: "搜索内容、备注或 #标签",
@@ -233,6 +237,8 @@ export const en: ClipboardText = {
   confirmClear: "Confirm clear",
   clearHistory: "Clear clipboard history",
   segments: "Clipboard tabs",
+  scrollTabsPrev: "Scroll tabs left",
+  scrollTabsNext: "Scroll tabs right",
   all: "All",
   favorites: "Starred",
   searchPlaceholder: "Search content, notes or #tags",
