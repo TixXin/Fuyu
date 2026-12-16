@@ -4,12 +4,15 @@ export const GIT_DIFF_MAX_LINES = 400;
 export const GIT_MAX_FILE_BYTES = 512 * 1024;
 export const GIT_MAX_DIFF_BYTES = 1024 * 1024;
 export const GIT_MAX_STATUS_BYTES = 2 * 1024 * 1024;
+export const GIT_MAX_CONFIG_BYTES = 256 * 1024;
+export const GIT_MAX_FILTER_NAMES = 64;
+export const GIT_FILTER_NAME_MAX_LEN = 128;
 export const GIT_TIMEOUT_MS = 5_000;
 export const GIT_BINARY_PROBE_BYTES = 8 * 1024;
 
 export type GitFileStatus = "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "unmerged";
-export type GitDiffReason = "sensitive" | "binary" | "too-large" | "not-changed" | "not-repo" | "not-found";
-export type ReadOnlyGitSubcommand = "rev-parse" | "status" | "diff";
+export type GitDiffReason = "sensitive" | "binary" | "too-large" | "filtered" | "not-changed" | "not-repo" | "not-found";
+export type ReadOnlyGitSubcommand = "rev-parse" | "status" | "diff" | "config" | "check-attr";
 
 export interface GitChangedFile {
   path: string;
@@ -22,6 +25,7 @@ export interface GitChangedFile {
   binary?: boolean;
   sensitive?: boolean;
   tooLarge?: boolean;
+  filtered?: boolean;
   sizeBytes?: number;
 }
 
@@ -62,7 +66,8 @@ export interface SessionGitDiffAnswer {
   sizeBytes?: number;
 }
 
-const ALLOWED_SUBCOMMANDS = new Set<string>(["rev-parse", "status", "diff"]);
+const ALLOWED_SUBCOMMANDS = new Set<string>(["rev-parse", "status", "diff", "config", "check-attr"]);
+const SAFE_FILTER_NAME = /^[A-Za-z0-9._-]+$/;
 const SAFE_BASE_ENV = [
   "PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC",
   "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
@@ -158,6 +163,18 @@ export function isSensitiveFilePath(repoRelPath: string): boolean {
   return false;
 }
 
+export function validateGitFilterName(raw: string): string {
+  if (
+    typeof raw !== "string" ||
+    raw.length === 0 ||
+    raw.length > GIT_FILTER_NAME_MAX_LEN ||
+    !SAFE_FILTER_NAME.test(raw)
+  ) {
+    throw gitError("FORBIDDEN", "invalid git filter name");
+  }
+  return raw;
+}
+
 export function sanitizeGitEnv(source: Record<string, string | undefined>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of SAFE_BASE_ENV) {
@@ -167,12 +184,17 @@ export function sanitizeGitEnv(source: Record<string, string | undefined>): Reco
   out.GIT_TERMINAL_PROMPT = "0";
   out.GIT_OPTIONAL_LOCKS = "0";
   out.GIT_CONFIG_NOSYSTEM = "1";
+  out.GIT_ATTR_NOSYSTEM = "1";
   out.GIT_PAGER = "cat";
   out.NO_COLOR = "1";
   return out;
 }
 
-export function buildReadOnlyGitArgs(subcommand: ReadOnlyGitSubcommand, rest: readonly string[]): string[] {
+export function buildReadOnlyGitArgs(
+  subcommand: ReadOnlyGitSubcommand,
+  rest: readonly string[],
+  options: { disabledFilters?: readonly string[] } = {},
+): string[] {
   if (!ALLOWED_SUBCOMMANDS.has(subcommand)) {
     throw gitError("FORBIDDEN", `git subcommand ${String(subcommand)} is not allowed`);
   }
@@ -183,13 +205,36 @@ export function buildReadOnlyGitArgs(subcommand: ReadOnlyGitSubcommand, rest: re
     "-c", "core.untrackedCache=false",
     "-c", "core.quotepath=false",
     "-c", "core.pager=cat",
+    "-c", "core.editor=",
+    "-c", "core.sshCommand=",
+    "-c", "core.askPass=",
+    "-c", "core.attributesFile=",
     "-c", "diff.external=",
     "-c", "diff.mnemonicPrefix=false",
+    "-c", "diff.ignoreSubmodules=all",
+    "-c", "status.submoduleSummary=false",
     "-c", "color.ui=never",
     "-c", "credential.helper=",
   ];
-  if (subcommand === "diff") {
-    return [...prefix, "diff", "--no-ext-diff", "--no-textconv", ...rest];
+  const filters = options.disabledFilters ?? [];
+  if (filters.length > GIT_MAX_FILTER_NAMES) {
+    throw gitError("FORBIDDEN", "too many git filters configured");
   }
-  return [...prefix, subcommand, ...rest];
+  const filterArgs: string[] = [];
+  for (const rawName of filters) {
+    const name = validateGitFilterName(rawName);
+    filterArgs.push(
+      "-c", `filter.${name}.clean=`,
+      "-c", `filter.${name}.smudge=`,
+      "-c", `filter.${name}.process=`,
+      "-c", `filter.${name}.required=false`,
+    );
+  }
+  if (subcommand === "diff") {
+    return [...prefix, ...filterArgs, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", ...rest];
+  }
+  if (subcommand === "status") {
+    return [...prefix, ...filterArgs, "status", "--ignore-submodules=all", ...rest];
+  }
+  return [...prefix, ...filterArgs, subcommand, ...rest];
 }

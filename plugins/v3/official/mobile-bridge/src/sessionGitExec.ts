@@ -2,10 +2,12 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
-import { looksLikeBinaryBytes } from "./sessionGitParse.ts";
+import { looksLikeBinaryBytes, parseCheckAttrFilterZ, parseFilterConfigNamesZ } from "./sessionGitParse.ts";
 import {
   GIT_BINARY_PROBE_BYTES,
+  GIT_MAX_CONFIG_BYTES,
   GIT_MAX_FILE_BYTES,
+  GIT_MAX_STATUS_BYTES,
   GIT_TIMEOUT_MS,
   buildReadOnlyGitArgs,
   gitError,
@@ -28,7 +30,7 @@ export type GitRunner = (
   cwd: string,
   subcommand: ReadOnlyGitSubcommand,
   args: readonly string[],
-  options: { maxBytes: number; timeoutMs: number },
+  options: { maxBytes: number; timeoutMs: number; disabledFilters?: readonly string[] },
 ) => Promise<GitCommandOutcome>;
 
 export interface GitSessionLookup {
@@ -140,9 +142,9 @@ export function defaultGitRunner(
   cwd: string,
   subcommand: ReadOnlyGitSubcommand,
   rest: readonly string[],
-  options: { maxBytes: number; timeoutMs: number },
+  options: { maxBytes: number; timeoutMs: number; disabledFilters?: readonly string[] },
 ): Promise<GitCommandOutcome> {
-  const args = buildReadOnlyGitArgs(subcommand, rest);
+  const args = buildReadOnlyGitArgs(subcommand, rest, { disabledFilters: options.disabledFilters });
   return new Promise((resolveRun) => {
     const outChunks: Uint8Array[] = [];
     const errChunks: Uint8Array[] = [];
@@ -270,10 +272,71 @@ export async function resolveSessionRepo(
   return { cwdReal, repoRootReal };
 }
 
-export async function readDetachedSha(repoRootReal: string, runner: GitRunner): Promise<string> {
+export async function discoverDisabledFilters(
+  repoRootReal: string,
+  runner: GitRunner,
+): Promise<{ ok: true; names: string[] } | { ok: false }> {
+  const res = await runner(
+    repoRootReal,
+    "config",
+    ["--includes", "--name-only", "--null", "--get-regexp", "^filter\\."],
+    { maxBytes: GIT_MAX_CONFIG_BYTES, timeoutMs: GIT_TIMEOUT_MS },
+  );
+  if (res.missing || res.timedOut || res.truncated) return { ok: false };
+  if (res.code === 1) {
+    return res.stderr.trim() === "" ? { ok: true, names: [] } : { ok: false };
+  }
+  if (res.code !== 0) return { ok: false };
+  return parseFilterConfigNamesZ(res.stdout);
+}
+
+const CHECK_ATTR_CHUNK_PATHS = 40;
+const CHECK_ATTR_CHUNK_CHARS = 8_000;
+
+export async function detectFilteredPaths(
+  repoRootReal: string,
+  relPaths: readonly string[],
+  disabledFilters: readonly string[],
+  runner: GitRunner,
+): Promise<{ ok: true; filtered: Set<string> } | { ok: false }> {
+  const filtered = new Set<string>();
+  if (relPaths.length === 0) return { ok: true, filtered };
+  let chunk: string[] = [];
+  let chars = 0;
+  const flush = async (): Promise<boolean> => {
+    if (chunk.length === 0) return true;
+    const batch = chunk;
+    chunk = [];
+    chars = 0;
+    const res = await runner(repoRootReal, "check-attr", ["-z", "filter", "--", ...batch], {
+      maxBytes: GIT_MAX_STATUS_BYTES,
+      timeoutMs: GIT_TIMEOUT_MS,
+      disabledFilters,
+    });
+    if (!res.ok || res.truncated) return false;
+    for (const item of parseCheckAttrFilterZ(res.stdout)) filtered.add(item);
+    return true;
+  };
+  for (const path of relPaths) {
+    if (chunk.length >= CHECK_ATTR_CHUNK_PATHS || chars + path.length > CHECK_ATTR_CHUNK_CHARS) {
+      if (!(await flush())) return { ok: false };
+    }
+    chunk.push(path);
+    chars += path.length + 1;
+  }
+  if (!(await flush())) return { ok: false };
+  return { ok: true, filtered };
+}
+
+export async function readDetachedSha(
+  repoRootReal: string,
+  runner: GitRunner,
+  disabledFilters: readonly string[] = [],
+): Promise<string> {
   const res = await runner(repoRootReal, "rev-parse", ["--short", "HEAD"], {
     maxBytes: 256,
     timeoutMs: GIT_TIMEOUT_MS,
+    disabledFilters,
   });
   const sha = res.ok ? res.stdout.trim() : "";
   return sha || "HEAD";

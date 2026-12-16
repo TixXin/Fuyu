@@ -181,9 +181,10 @@ jobs:
           printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > src/desktop/ui/dist/index.html
 
       - name: Rust tests
-        run: |
-          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
-          cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
+        run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+
+      - name: Rust doc tests
+        run: cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
 
       - name: comctl32 imports
         run: cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
@@ -221,9 +222,10 @@ jobs:
         run: mkdir -p src/desktop/ui/dist
 
       - name: Rust tests
-        run: |
-          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
-          cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
+        run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+
+      - name: Rust doc tests
+        run: cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
 
       - name: Clippy
         run: cargo clippy --manifest-path src/desktop/tauri/Cargo.toml --all-targets -- -D warnings

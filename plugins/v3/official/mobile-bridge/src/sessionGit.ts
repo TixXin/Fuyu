@@ -3,6 +3,8 @@ import { integer, sessionRef } from "./model.ts";
 import {
   assertPathInsideRepo,
   defaultGitRunner,
+  detectFilteredPaths,
+  discoverDisabledFilters,
   inspectLocalFile,
   readDetachedSha,
   readProbeBytes,
@@ -54,25 +56,29 @@ export async function readSessionGitStatus(
   if (!resolved) return empty;
   const { repoRootReal } = resolved;
 
+  const filterScan = await discoverDisabledFilters(repoRootReal, runner);
+  if (!filterScan.ok) return empty;
+  const disabledFilters = filterScan.names;
+
   const statusRes = await runner(repoRootReal, "status", ["--porcelain=v1", "-b", "-z", "--untracked-files=all"], {
     maxBytes: GIT_MAX_STATUS_BYTES,
     timeoutMs: GIT_TIMEOUT_MS,
+    disabledFilters,
   });
   if (!statusRes.ok) return empty;
   const parsed = parsePorcelainZ(statusRes.stdout);
-  const branch = parsed.detached ? await readDetachedSha(repoRootReal, runner) : parsed.branch;
+  const branch = parsed.detached ? await readDetachedSha(repoRootReal, runner, disabledFilters) : parsed.branch;
 
   const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z"] : ["HEAD", "--numstat", "-z"];
   const numstatRes = await runner(repoRootReal, "diff", numstatArgs, {
     maxBytes: GIT_MAX_STATUS_BYTES,
     timeoutMs: GIT_TIMEOUT_MS,
+    disabledFilters,
   });
   const numstats = numstatRes.ok ? parseNumstatZ(numstatRes.stdout) : new Map();
 
-  const files: GitChangedFile[] = [];
+  const candidates: { item: (typeof parsed.entries)[number]; local: Extract<ReturnType<typeof inspectLocalFile>, { ok: true }> }[] = [];
   let validCount = 0;
-  let totalAdded = 0;
-  let totalRemoved = 0;
 
   for (const item of parsed.entries) {
     try {
@@ -84,15 +90,32 @@ export async function readSessionGitStatus(
     const local = inspectLocalFile(repoRootReal, item.path, item.status);
     if (!local.ok) continue;
     validCount += 1;
-    if (files.length >= GIT_MAX_FILES) continue;
+    if (candidates.length >= GIT_MAX_FILES) continue;
+    candidates.push({ item, local });
+  }
 
+  const attrScan = await detectFilteredPaths(
+    repoRootReal,
+    candidates.map((c) => c.item.path),
+    disabledFilters,
+    runner,
+  );
+  if (!attrScan.ok) return empty;
+  const filteredPaths = attrScan.filtered;
+
+  const files: GitChangedFile[] = [];
+  let totalAdded = 0;
+  let totalRemoved = 0;
+
+  for (const { item, local } of candidates) {
     const sensitive = isSensitiveFilePath(item.path) || (item.oldPath ? isSensitiveFilePath(item.oldPath) : false);
+    const filtered = filteredPaths.has(item.path);
     const stat = numstats.get(item.path);
     const binary = Boolean(stat?.binary || local.binary);
     let added: number | null = stat ? stat.added : null;
     let removed: number | null = stat ? stat.removed : null;
 
-    if (item.status === "untracked" && local.exists) {
+    if (item.status === "untracked" && local.exists && !filtered) {
       if (local.tooLarge || local.binary) {
         added = null;
         removed = null;
@@ -106,7 +129,7 @@ export async function readSessionGitStatus(
         }
       }
     }
-    if (binary) {
+    if (binary || filtered) {
       added = null;
       removed = null;
     }
@@ -124,6 +147,7 @@ export async function readSessionGitStatus(
       ...(binary ? { binary: true } : {}),
       ...(sensitive ? { sensitive: true } : {}),
       ...(local.tooLarge ? { tooLarge: true } : {}),
+      ...(filtered ? { filtered: true } : {}),
       ...(typeof local.sizeBytes === "number" ? { sizeBytes: local.sizeBytes } : {}),
     });
   }
@@ -177,28 +201,46 @@ export async function readSessionGitDiff(
   if (!resolved) return blockedAnswer(ref, relPath, "not-repo");
   const { repoRootReal } = resolved;
 
+  const filterScan = await discoverDisabledFilters(repoRootReal, runner);
+  if (!filterScan.ok) throw gitError("GIT_FAILED", "could not inspect repository filter configuration");
+  const disabledFilters = filterScan.names;
+
   const checked = assertPathInsideRepo(repoRootReal, relPath, { allowDeletedLeaf: true });
 
   const statusRes = await runner(repoRootReal, "status", ["--porcelain=v1", "-b", "-z", "--untracked-files=all"], {
     maxBytes: GIT_MAX_STATUS_BYTES,
     timeoutMs: GIT_TIMEOUT_MS,
+    disabledFilters,
   });
   if (!statusRes.ok) throw gitError("GIT_FAILED", "could not inspect repository status");
   const parsed = parsePorcelainZ(statusRes.stdout);
   const entry = parsed.entries.find((item) => item.path === relPath);
   if (!entry) throw gitError("FORBIDDEN", "file is not modified in git");
 
-  const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z", "--", relPath] : ["HEAD", "--numstat", "-z", "--", relPath];
-  const numstatRes = entry.status === "untracked"
-    ? null
-    : await runner(repoRootReal, "diff", numstatArgs, { maxBytes: 16_384, timeoutMs: GIT_TIMEOUT_MS });
-  const stat = numstatRes?.ok ? parseNumstatZ(numstatRes.stdout).get(relPath) : undefined;
+  const attrScan = await detectFilteredPaths(repoRootReal, [relPath], disabledFilters, runner);
+  if (!attrScan.ok) throw gitError("GIT_FAILED", "could not inspect git attributes");
+  const filtered = attrScan.filtered.has(relPath);
 
   const sensitive = isSensitiveFilePath(relPath) || (entry.oldPath ? isSensitiveFilePath(entry.oldPath) : false);
+  if (filtered && !sensitive) {
+    return blockedAnswer(ref, relPath, "filtered", {
+      status: entry.status,
+      added: null,
+      removed: null,
+      ...(typeof checked.sizeBytes === "number" ? { sizeBytes: checked.sizeBytes } : {}),
+    });
+  }
+
+  const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z", "--", relPath] : ["HEAD", "--numstat", "-z", "--", relPath];
+  const numstatRes = entry.status === "untracked" || filtered
+    ? null
+    : await runner(repoRootReal, "diff", numstatArgs, { maxBytes: 16_384, timeoutMs: GIT_TIMEOUT_MS, disabledFilters });
+  const stat = numstatRes?.ok ? parseNumstatZ(numstatRes.stdout).get(relPath) : undefined;
+
   if (sensitive) {
-    let added = stat?.added ?? null;
-    let removed = stat?.removed ?? null;
-    if (entry.status === "untracked" && checked.exists && (checked.sizeBytes ?? 0) <= GIT_MAX_FILE_BYTES) {
+    let added = filtered ? null : (stat?.added ?? null);
+    let removed = filtered ? null : (stat?.removed ?? null);
+    if (!filtered && entry.status === "untracked" && checked.exists && (checked.sizeBytes ?? 0) <= GIT_MAX_FILE_BYTES) {
       try {
         added = countLinesInText(readFileSync(checked.fullPath, "utf8"));
         removed = 0;
@@ -258,6 +300,7 @@ export async function readSessionGitDiff(
   const diffRes = await runner(repoRootReal, "diff", diffArgs, {
     maxBytes: GIT_MAX_DIFF_BYTES,
     timeoutMs: GIT_TIMEOUT_MS,
+    disabledFilters,
   });
   if (!diffRes.ok) {
     throw gitError("GIT_FAILED", diffRes.timedOut ? "git diff timed out" : "could not read git diff");

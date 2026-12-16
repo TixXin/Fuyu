@@ -75,7 +75,6 @@ fn lists_recent_threads_without_archived_or_subagents() {
     assert_eq!(threads[0].updated_at, 2_000_000);
     assert_eq!(threads[0].first_prompt.as_deref(), Some("run tests"));
 
-    // Boundary check for ceiling-seconds conversion when updated_at_ms is NULL (b has updated_at=2000 -> 2_000_000ms)
     let exact: Vec<_> = read_threads(&db, 2_000_000).unwrap().unwrap().into_iter().map(|t| t.id).collect();
     assert_eq!(exact, ["b"]);
     let just_past = read_threads(&db, 2_000_001).unwrap().unwrap();

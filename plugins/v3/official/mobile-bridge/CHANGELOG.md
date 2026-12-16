@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.31.1
+
+- 加固手机只读查看 Git 改动（`git.status` / `git.diff`）的外部命令防护（E113.19.32）：
+  - 在调用 `git status` / `git diff` 前以同一套只读安全参数枚举所有生效过滤器（含本地、工作树、全局如 `git-lfs` 及 `include`/`includeIf` 引入的配置），严格校验过滤器名后逐一禁用 `clean` / `smudge` / `process` 并设 `required=false`（配置异常或非法过滤器名直接 fail-closed）；
+  - 补齐 `core.attributesFile=`、`core.sshCommand=`、`core.editor=`、`core.askPass=`、`diff.ignoreSubmodules=all`、`status.submoduleSummary=false`、`--ignore-submodules=all` 与 `GIT_ATTR_NOSYSTEM=1`，防止外部属性文件或子模块内过滤器被触发；
+  - 对带 `filter` 属性的文件仅返回文件名与可选标记 `filtered: true` / `blocked: "filtered"`（不传正文、不计失真增删行数）。老版手机 App 忽略新增可选字段并安全退回空内容提示，照常工作。
+
+- Harden read-only Git inspection (`git.status` / `git.diff`) against repository-configured command execution (E113.19.32):
+  - Enumerates all active Git filters (local, worktree, global such as `git-lfs`, and `include`/`includeIf` configs) under the same read-only safety flags, strictly validates filter names (failing closed on config errors or unsafe names), and overrides `clean`, `smudge`, `process`, and `required=false` on every `status`/`diff` call;
+  - Adds `core.attributesFile=`, `core.sshCommand=`, `core.editor=`, `core.askPass=`, `diff.ignoreSubmodules=all`, `status.submoduleSummary=false`, `--ignore-submodules=all`, and `GIT_ATTR_NOSYSTEM=1` to block external attributes files and submodule recursion;
+  - Marks filtered files with optional `filtered: true` in `git.status` and returns `blocked: "filtered"` with empty diff lines in `git.diff` instead of raw unfiltered content. Older phone apps ignore the new optional fields and fall back safely.
+
 ## 0.31.0
 
 - 透传电脑端其余代理用量、余额数据与会话失败原因码：`agents.usage` 支持透传桌面 `agents/v1` 新增缓存的 Antigravity、Cursor、GLM、Kimi 窗口用量以及 WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 的可选 `balance` 余额结构（含钱包余额与积分消耗，无数据时照旧省略空壳，余额变化同样触发 `agents.usageChanged`）；`agents.sessions` 原样透传桌面新增的可选 `failureReason` 字段（`quota` / `rateLimit` / `network` / `stopped` / `other`）。老版浮屿和老版手机 App 均照常工作。
