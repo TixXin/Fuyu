@@ -34,6 +34,7 @@ type DesktopCache = HashMap<PathBuf, (SystemTime, Option<DesktopSession>)>;
 
 struct CachedRoots {
     checked_at: Instant,
+    packages_mtime: Option<SystemTime>,
     roots: Vec<PathBuf>,
 }
 
@@ -51,10 +52,22 @@ pub fn app_dir(home_dir: &Path) -> PathBuf {
     base.join("Claude")
 }
 
+fn packages_dir(home_dir: &Path) -> PathBuf {
+    home_dir.join("AppData").join("Local").join("Packages")
+}
+
+fn packages_mtime(home_dir: &Path) -> Option<SystemTime> {
+    if cfg!(any(windows, test, feature = "test-support")) {
+        fs::metadata(packages_dir(home_dir)).ok().and_then(|meta| meta.modified().ok())
+    } else {
+        None
+    }
+}
+
 fn scan_session_roots(home_dir: &Path) -> Vec<PathBuf> {
     let mut roots = vec![app_dir(home_dir).join(SESSIONS_DIR)];
     if cfg!(any(windows, test, feature = "test-support")) {
-        let packages = fs::read_dir(home_dir.join("AppData").join("Local").join("Packages"));
+        let packages = fs::read_dir(packages_dir(home_dir));
         roots.extend(
             packages
                 .into_iter()
@@ -70,10 +83,11 @@ fn scan_session_roots(home_dir: &Path) -> Vec<PathBuf> {
 
 fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
     let now = Instant::now();
+    let mtime = packages_mtime(home_dir);
     let mut guard = ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
     let map = guard.get_or_insert_with(HashMap::new);
     if let Some(cached) = map.get(home_dir) {
-        if now.saturating_duration_since(cached.checked_at) < ROOTS_TTL {
+        if cached.packages_mtime == mtime && now.saturating_duration_since(cached.checked_at) < ROOTS_TTL {
             return cached.roots.clone();
         }
     }
@@ -81,7 +95,7 @@ fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
     if !map.contains_key(home_dir) && map.len() >= MAX_CACHED_HOMES {
         map.clear();
     }
-    map.insert(home_dir.to_path_buf(), CachedRoots { checked_at: now, roots: roots.clone() });
+    map.insert(home_dir.to_path_buf(), CachedRoots { checked_at: now, packages_mtime: mtime, roots: roots.clone() });
     roots
 }
 

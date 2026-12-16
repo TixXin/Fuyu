@@ -191,7 +191,6 @@ mod tests {
         snapshot.status_path = "other.json".into();
         assert!(snapshot_changed(Some(&first), &snapshot));
 
-        // Heartbeat updated_at ticks while an agent stays running on the same task must not re-fire scans.
         let mut running_a = default_agent_status_snapshot("status.json".into());
         running_a.agents.get_mut("claudeCode").unwrap().phase = "running".into();
         running_a.agents.get_mut("claudeCode").unwrap().updated_at = 1_000;
@@ -199,7 +198,6 @@ mod tests {
         running_b.agents.get_mut("claudeCode").unwrap().updated_at = 2_000;
         assert!(!snapshot_changed(Some(&running_a), &running_b));
 
-        // Changing phase or task_id (or a new completion timestamp) still reports a change.
         let mut done_a = running_a.clone();
         done_a.agents.get_mut("claudeCode").unwrap().phase = "completed".into();
         assert!(snapshot_changed(Some(&running_a), &done_a));

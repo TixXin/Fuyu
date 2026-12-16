@@ -293,8 +293,19 @@ struct Cached {
 
 const MAX_TREE_ROOTS: usize = 64;
 
+type TreeKey = (PathBuf, Option<&'static str>);
+
 static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
-static TREES: Mutex<Option<HashMap<PathBuf, TreeListing>>> = Mutex::new(None);
+static TREES: Mutex<Option<HashMap<TreeKey, TreeListing>>> = Mutex::new(None);
+
+pub fn clear_cache() {
+    if let Some(cache) = CACHE.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        cache.clear();
+    }
+    if let Some(trees) = TREES.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        trees.clear();
+    }
+}
 
 fn recent_session_files(spec: &Compat, home_dir: &Path, now: i64, window_ms: i64) -> Vec<PathBuf> {
     let mut trees = TREES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -305,11 +316,12 @@ fn recent_session_files(spec: &Compat, home_dir: &Path, now: i64, window_ms: i64
         if !projects.is_dir() {
             continue;
         }
-        if !trees.contains_key(&projects) && trees.len() >= MAX_TREE_ROOTS {
+        let chats = spec.chats;
+        let key = (projects.clone(), chats);
+        if !trees.contains_key(&key) && trees.len() >= MAX_TREE_ROOTS {
             trees.clear();
         }
-        let tree = trees.entry(projects.clone()).or_default();
-        let chats = spec.chats;
+        let tree = trees.entry(key).or_default();
         files.extend(
             tree.recent_with(&projects, |root| list_projects(root, chats), now, window_ms)
                 .into_iter()
