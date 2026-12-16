@@ -376,8 +376,7 @@
         "group": "Access",
         "title": "Allow live activities",
         "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "generalApi",
@@ -390,8 +389,7 @@
         "group": "For AI tools (MCP)",
         "title": "fuyu command",
         "description": "For other tools that support MCP, use this path as the command and mcp as the argument."
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "islandLayout",
@@ -1428,8 +1426,7 @@
         "group": "Tab name and icon · Home",
         "title": "Name",
         "description": "What this page is called on its tab, in the side docks and in the More menu. Up to 16 characters; leave it empty for the default \"Home\""
-      },
-      "since": "0.3.15-beta.1"
+      }
     },
     {
       "page": "islandPanel",
@@ -3726,8 +3723,7 @@
         "group": "Shown on the island",
         "title": "Device batteries on the open panel",
         "description": "Keeps the battery of connected devices on the Fuyu page of the open panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
-      },
-      "since": "0.3.15-beta.2"
+      }
     },
     {
       "page": "behaviorAlerts",
@@ -4745,8 +4741,7 @@
         "group": "Other apps' notifications",
         "title": "Show on the island",
         "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "messagesIm",
@@ -5821,8 +5816,7 @@
         "group": "Ask AI about a screenshot",
         "title": "Show Ask AI on the selection toolbar",
         "description": "Nothing is sent until you click it. The model set in Settings > AI services answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "screenshot",
@@ -6680,8 +6674,7 @@
         "group": "Spend estimate and budget",
         "title": "Spent so far",
         "description": "No price for these models, so they are left out: gpt-9-preview"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "agentRings",
@@ -6694,8 +6687,7 @@
         "group": "Spend estimate and budget",
         "title": "Daily budget",
         "description": "Alert once on the island when today's spend goes over; 0 turns it off"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "agentRings",
@@ -6708,8 +6700,7 @@
         "group": "Spend estimate and budget",
         "title": "Weekly budget",
         "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "agentRings",
