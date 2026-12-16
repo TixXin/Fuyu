@@ -36,6 +36,56 @@ pub type AgentUsage = crate::agent_status::usage::AgentUsage<UsageError>;
 pub async fn antigravity_usage(refresh: bool) -> AgentUsage {
     antigravity::read(refresh).await
 }
+
+pub fn cached_antigravity_usage() -> Option<AgentUsage> {
+    antigravity::cached()
+}
+
+pub fn cached_cursor_usage() -> Option<AgentUsage> {
+    cursor::cached()
+}
+
+pub fn cached_plan_usage(provider: plan::PlanProvider) -> Option<AgentUsage> {
+    plan::cached(provider)
+}
+
+pub fn cached_hover_usage(provider: &str) -> Option<HoverUsage> {
+    match provider {
+        "workbuddy" => workbuddy::cached(),
+        "dsh" => dsh::cached(),
+        "openrouter" => relay::cached(relay::RelayProvider::OpenRouter),
+        "newapi" => relay::cached(relay::RelayProvider::NewApi),
+        "sub2api" => relay::cached(relay::RelayProvider::Sub2Api),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct ExtraUsageCaches {
+    pub antigravity: Option<AgentUsage>,
+    pub cursor: Option<AgentUsage>,
+    pub glm: Option<AgentUsage>,
+    pub kimi: Option<AgentUsage>,
+    pub workbuddy: Option<HoverUsage>,
+    pub dsh: Option<HoverUsage>,
+    pub openrouter: Option<HoverUsage>,
+    pub newapi: Option<HoverUsage>,
+    pub sub2api: Option<HoverUsage>,
+}
+
+#[cfg(test)]
+pub(crate) fn set_extra_caches_for_test(caches: ExtraUsageCaches) {
+    antigravity::set_cache_for_test(caches.antigravity);
+    cursor::set_cache_for_test(caches.cursor);
+    plan::set_cache_for_test(plan::PlanProvider::Glm, caches.glm);
+    plan::set_cache_for_test(plan::PlanProvider::Kimi, caches.kimi);
+    workbuddy::set_cache_for_test(caches.workbuddy);
+    dsh::set_cache_for_test(caches.dsh);
+    relay::set_cache_for_test(relay::RelayProvider::OpenRouter, caches.openrouter);
+    relay::set_cache_for_test(relay::RelayProvider::NewApi, caches.newapi);
+    relay::set_cache_for_test(relay::RelayProvider::Sub2Api, caches.sub2api);
+}
 pub use background::init;
 pub use cached::read as cached_usage;
 pub use fallback::usage as fallback_usage;

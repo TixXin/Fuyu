@@ -338,6 +338,27 @@ fn cache() -> &'static Mutex<HashMap<PlanProvider, Cached>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(super) fn cached(provider: PlanProvider) -> Option<AgentUsage> {
+    cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&provider)
+        .map(|(_, _, usage)| usage.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(provider: PlanProvider, usage: Option<AgentUsage>) {
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    match usage {
+        Some(item) => {
+            guard.insert(provider, (now_ms(), None, item));
+        }
+        None => {
+            guard.remove(&provider);
+        }
+    }
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }

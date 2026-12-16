@@ -8,10 +8,41 @@ declare module "node:fs" {
   export function closeSync(fd: number): void;
   export function writeSync(fd: number, data: Uint8Array): number;
   export function readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: number): number;
-  export function statSync(path: string): { size: number; isDirectory(): boolean; mtimeMs: number };
+  export function statSync(path: string): { size: number; isDirectory(): boolean; isFile(): boolean; mtimeMs: number };
+  export function lstatSync(path: string): { size: number; isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean; mtimeMs: number };
+  export function realpathSync(path: string): string;
+  export function readlinkSync(path: string): string;
   export function readdirSync(path: string): string[];
   export function rmSync(path: string, options?: { force?: boolean; recursive?: boolean }): void;
   export function rmdirSync(path: string): void;
+}
+
+declare module "node:child_process" {
+  export interface ChildReadable {
+    on(event: "data", listener: (chunk: Uint8Array) => void): void;
+    on(event: "error", listener: (error: Error) => void): void;
+  }
+  export interface ChildProcess {
+    stdout: ChildReadable | null;
+    stderr: ChildReadable | null;
+    exitCode: number | null;
+    signalCode: string | null;
+    kill(signal?: string): boolean;
+    on(event: "error", listener: (error: Error & { code?: string }) => void): void;
+    on(event: "close", listener: (code: number | null, signal: string | null) => void): void;
+  }
+  export function spawn(
+    command: string,
+    args: readonly string[],
+    options: {
+      cwd?: string;
+      env?: Record<string, string>;
+      shell?: false;
+      windowsHide?: boolean;
+      stdio?: ["ignore", "pipe", "pipe"];
+      timeout?: number;
+    },
+  ): ChildProcess;
 }
 
 declare module "node:path" {

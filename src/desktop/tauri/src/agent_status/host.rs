@@ -8,8 +8,9 @@ pub(crate) use fuyu_kernel::agent_status::host::{
 };
 pub(super) use fuyu_kernel::agent_status::host::{local_and_remote, notify_changed};
 use fuyu_kernel::agent_status::host::{
-    dirs as kernel_dirs, is_watching, label, on_host_disconnected, report_usage, session_window_ms,
-    sessions_for_host_in, set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
+    cached_extra_usages, dirs as kernel_dirs, is_watching, label, on_host_disconnected, report_usage,
+    session_window_ms, sessions_for_host_in, set_watching_for_connection, switched_on as kernel_switched_on,
+    HostServiceError,
 };
 
 use super::{codex_usage, focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
@@ -67,7 +68,8 @@ async fn usage_for_host() -> Result<AgentUsages, ServeError> {
         .map_err(|error| ServeError::new("failed", error))?
         .map(|usage| report_usage(usage, |error| label(&error.kind)));
     let codex = codex_usage::read_usage(&home_dir).map(|usage| report_usage(usage, |()| String::new()));
-    Ok(AgentUsages { claude, codex })
+    let extra = cached_extra_usages();
+    Ok(AgentUsages { claude, codex, extra })
 }
 
 #[host_service("agents.focus")]

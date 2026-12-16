@@ -100,6 +100,7 @@ fn summary_from(thread: &Thread, tail: SessionTail) -> AgentSessionSummary {
         context_percent: None,
         remote_host: None,
         parent_id: None,
+        failure_reason: tail.failure_reason,
     }
 }
 

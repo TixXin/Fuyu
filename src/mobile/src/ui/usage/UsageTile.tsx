@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { tightestUsageWindow, usageWindowEntries } from "../../core/agentUsage.ts";
+import { isBalanceDepleted, tightestUsageWindow, usageWindowEntries } from "../../core/agentUsage.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { AgentLogo } from "../AgentLogo.tsx";
@@ -8,6 +8,7 @@ import { providerName } from "../agents.ts";
 import { Tile } from "../computer/Tile.tsx";
 import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
 import { hapticTap } from "../haptics.ts";
+import { UsageBalanceRow } from "./UsageBalanceRow.tsx";
 import { levelColor, UsageBarRow } from "./UsageBarRow.tsx";
 import { UsageDetailModal } from "./UsageDetailModal.tsx";
 import { useAgentUsage } from "./useAgentUsage.ts";
@@ -43,12 +44,21 @@ export function UsageTile({ palette, online, about }: Props) {
           {data.agents.map((item, index) => {
             const entries = usageWindowEntries(item);
             const top = tightestUsageWindow(item);
+            const depletedBalance = isBalanceDepleted(item);
             const statusLabel =
               top?.level === "exhausted"
                 ? t("usageStatusExhausted")
-                : top?.level === "warn"
-                  ? t("usageStatusLow")
-                  : null;
+                : depletedBalance
+                  ? t("usageBalanceDepleted")
+                  : top?.level === "warn"
+                    ? t("usageStatusLow")
+                    : null;
+            const badgeBg =
+              top?.level === "exhausted" || depletedBalance
+                ? palette.danger
+                : top
+                  ? levelColor(top.level, palette)
+                  : palette.danger;
             return (
               <View
                 key={item.provider}
@@ -65,8 +75,8 @@ export function UsageTile({ palette, online, about }: Props) {
                       {item.plan}
                     </Text>
                   ) : null}
-                  {statusLabel && top ? (
-                    <View style={[styles.badge, { backgroundColor: levelColor(top.level, palette) }]}>
+                  {statusLabel ? (
+                    <View style={[styles.badge, { backgroundColor: badgeBg }]}>
                       <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.badgeText, { color: palette.onInk }]}>
                         {statusLabel}
                       </Text>
@@ -77,6 +87,7 @@ export function UsageTile({ palette, online, about }: Props) {
                   {entries.map((entry) => (
                     <UsageBarRow key={entry.key} entry={entry} palette={palette} now={now} compact />
                   ))}
+                  {item.balance ? <UsageBalanceRow balance={item.balance} palette={palette} compact /> : null}
                 </View>
               </View>
             );

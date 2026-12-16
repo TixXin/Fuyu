@@ -5,6 +5,7 @@ export type SessionLiveSource = {
   remoteHost?: string | null;
   turnStartedAt?: number;
   lastReply?: string | null;
+  failureReason?: string | null;
 };
 
 export type SessionLive = {
@@ -15,6 +16,7 @@ export type SessionLive = {
   cwd: string | null;
   remoteHost: string | null;
   lastReply: string | null;
+  failureReason?: string | null;
 };
 
 export function resolveSessionLive(input: {
@@ -35,5 +37,6 @@ export function resolveSessionLive(input: {
     remoteHost: entry?.remoteHost ?? null,
     lastReply: entry?.lastReply ?? null,
     ...(working && typeof entry?.turnStartedAt === "number" ? { turnStartedAt: entry.turnStartedAt } : {}),
+    ...(light === "failed" && typeof entry?.failureReason === "string" && entry.failureReason ? { failureReason: entry.failureReason } : {}),
   };
 }

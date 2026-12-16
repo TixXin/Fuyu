@@ -4,17 +4,23 @@ export type AgentRemoteHosts = { hosts: Array<RemoteHostStatus>, };
 
 export type AgentReportEntry = { id: string, name: string, phase: string, updatedAt: number, };
 
-export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, };
+export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, failureReason?: SessionFailureReason, };
 
 export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<AgentReportEntry>, };
 
 export type AgentStartedAlert = "everyTurn" | "newSession" | "off" | "hidden";
 
-export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, };
+export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsageWallet>, credits?: AgentUsageCredits, };
+
+export type AgentUsageCredits = { today: number, sevenDay: number, total: number, totalTokens: number, sessions: number, };
+
+export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, balance?: AgentUsageBalance, };
+
+export type AgentUsageWallet = { currency: string, total: string, toppedUp?: string, granted?: string, };
 
 export type AgentUsageWindow = { name: string, used: number, resetsAt: number | null, };
 
-export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, };
+export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, extra?: { [key in string]: AgentUsageReport }, };
 
 export type AgentWatch = { watching: boolean, };
 
@@ -337,6 +343,8 @@ export type SessionAllow = { id: string, kind: SessionAllowKind, summary: Sessio
 export type SessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
 
 export type SessionAllowSummary = { "zh-CN": string, en: string, };
+
+export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
 
 export type ShellIntegrationStatus = { supported: boolean, active: boolean, extensions: Array<string>, };
 

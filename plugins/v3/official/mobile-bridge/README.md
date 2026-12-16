@@ -19,7 +19,7 @@
 
 | 能力 | 说明 |
 |---|---|
-| 看会话 | 电脑上各家 AI Agent 的会话列表和对话历史，新消息实时推过去 |
+| 看会话 | 电脑上各家 AI Agent 的会话列表、对话历史与当前仓库的只读文件改动对照（分支、文件清单、增删行数、红绿对照；敏感密钥文件不传正文），新消息实时推过去 |
 | 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入；无法回复时向手机说明原因，电脑锁屏期间的消息会在解锁后按顺序自动补发 |
 | 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限（想在支持按会话放行的代理上选「本会话都允许」，需在插件详情明确切到「允许按会话放行和拒绝」这一档，并每次确认放行范围）。电脑上关掉岛窗口后，只有手机连着、权限含允许时审批才等手机，否则立刻交回终端 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
@@ -52,7 +52,7 @@
 
 ## 锁屏提醒
 
-App 被系统关掉、或者在后台时，电脑上来了审批、会话做完或出错，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，三类提醒可以在手机上分别关。手机开着 App 时不发；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
+App 被系统关掉、或者在后台时，电脑上来了审批、会话等你回复、这一轮做完、出错或额度用完，手机锁屏上会有提醒。要先在「推送网关」填一个地址（自托管中继打开推送的方法见 `packages/mobile-relay/README.md`「推送网关」），手机下次连上电脑会自动登记，四类提醒可在手机上按电脑分别开关，也可以在会话页单独静音某条会话。手机正在前台看的那条会话不重复提醒；同一会话短时间内的多次状态变化会自动合并，不连响；同一条审批只提醒一次，在电脑上处理掉后锁屏上那条会换成「已处理」。
 
 提醒的标题和正文用配对时的密钥加密，且摘要里的常见密钥、令牌、`Authorization` 头和网址凭据会先打码成 `[REDACTED]`（打开手机 App 看全文不受影响）；网关、苹果和谷歌只看得到固定文案「电脑上有事等你处理」；会话名、命令、路径和电脑名都在密文里。电脑只存网关发的凭据，不存手机的推送令牌；取消配对时登记一起删掉，网关上的凭据也作废。协议见 `docs/architecture/plugins/mobile-push.md`。
 
@@ -68,7 +68,7 @@ App 被系统关掉、或者在后台时，电脑上来了审批、会话做完�
 - 关着时什么都不跑：不开端口、不联网、没有后台计时。
 - 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
 - 打开「让同一 Wi‑Fi 下的手机找到这台电脑」时，用 mDNS（UDP 5353 组播，只在本地网络）回答手机的查找，广播里有电脑名、设备编号和公钥，不含会话内容；关掉就不再广播。
-- 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务，不另外读文件。
+- 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务；查看会话改动时仅在电脑端已知的本地会话仓库内通过 `child_process` 参数数组调用只读 `git`（不经 shell、禁用外置工具和钩子、过滤密钥文件，构建时自动登记 `fuyu.nodeApis`）。
 - 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里；登记了推送的手机另存一张网关凭据和一个随机盐。
 - 填了推送网关时，手机登记推送和每条提醒各向网关发一次 HTTPS 请求，没有常驻连接和后台计时；发不出去最多再试两次。
 
@@ -93,7 +93,7 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 
 | Feature | Notes |
 |---|---|
-| Sessions | The session lists and histories of the AI agents on this computer, with new messages pushed live |
+| Sessions | The session lists, histories, and read-only repository file diffs (branch, changed files, line counts, and paginated diffs with secret files withheld) of the AI agents on this computer, with new messages pushed live |
 | Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel; reports clear reasons when a session cannot take replies, and forwards lock/unlock status so messages queued while locked send automatically once unlocked |
 | Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first (to use "Allow for session" on agents whose hooks natively support narrow session-scoped rules, switch the grant explicitly to "allow for session and deny" and confirm the scope each time). With the island closed on the computer, approvals wait for the phone only while it is connected and the permission includes allowing; otherwise they go back to the terminal at once |
 | Todos | List, add, tick and delete, kept in sync with the island |
@@ -126,7 +126,7 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 
 ## Lock screen alerts
 
-When the app has been closed by the system or is in the background, approvals, finished turns and errors on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the three kinds can be turned off on the phone. Nothing is sent while the app is open; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
+When the app has been closed by the system or is in the background, approvals, sessions waiting for your reply, finished turns, errors, and quota-exhausted alerts on the computer show up on the phone's lock screen. Enter an address under **Push gateway** first (to turn push on in a self-hosted relay, see "Push Gateway" in `packages/mobile-relay/README.md`); phones register the next time they connect, and each of the four categories can be toggled per computer on the phone, or individual sessions can be muted from the session view. The session currently open in the foreground is suppressed; rapid status changes in the same session are coalesced so the phone does not buzz repeatedly; each approval alerts once, and once it is handled on the computer the lock screen entry is replaced with "handled".
 
 Titles and bodies are encrypted with the pairing keys, with common API keys, tokens, `Authorization` headers and URL credentials in the preview masked as `[REDACTED]` (full text inside the app is unaffected); the gateway, Apple and Google only see the fixed text "Something on your computer needs you", while session names, commands, paths and the computer's name stay inside the ciphertext. The computer keeps the gateway's grant, not the phone's push token; unpairing deletes the registration and voids the grant at the gateway. The protocol is in `docs/architecture/plugins/mobile-push.md`.
 
@@ -142,6 +142,6 @@ Titles and bodies are encrypted with the pairing keys, with common API keys, tok
 - While off nothing runs: no port, no network, no background timers.
 - While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
 - With **Let phones on the same Wi-Fi find this computer** on, it answers phones' lookups over mDNS (UDP 5353 multicast, local network only). The announcement carries the computer's name, device id and public key, never session content; turn it off to stop announcing.
-- It reads Fuyu's own agent session, history, approval, todo and island look services, no other files.
+- It reads Fuyu's own agent session, history, approval, todo and island look services; when viewing session changes, it runs read-only `git` commands via `child_process` argument arrays (no shell, external tools and hooks disabled, secret files withheld, auto-declared in `fuyu.nodeApis`) strictly inside the session's known local repository.
 - Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`); a phone registered for push adds a gateway grant and a random salt.
 - With a push gateway set, registering a phone and each alert make one HTTPS request to the gateway; there is no standing connection or background timer, and a failed send is retried at most twice.

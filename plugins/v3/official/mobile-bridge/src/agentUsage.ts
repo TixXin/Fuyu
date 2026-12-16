@@ -1,4 +1,13 @@
+import {
+  balanceDigest,
+  cleanBalance,
+  type PhoneUsageBalance,
+  type PhoneUsageCredits,
+  type PhoneUsageWallet,
+} from "./agentUsageBalance.ts";
 import type { Schedule } from "./pushQueue.ts";
+
+export type { PhoneUsageBalance, PhoneUsageCredits, PhoneUsageWallet };
 
 export const USAGE_STALE_MS = 15 * 60_000;
 export const QUOTA_WARN_PERCENT = 80;
@@ -23,6 +32,7 @@ export interface PhoneAgentUsage {
   fiveHour: PhoneUsageWindow | null;
   sevenDay: PhoneUsageWindow | null;
   models?: PhoneUsageWindow[];
+  balance?: PhoneUsageBalance;
   plan?: string;
   stale?: boolean;
 }
@@ -75,6 +85,7 @@ function normalizeProvider(raw: string): string | null {
   const clean = raw.trim();
   if (!clean || !PROVIDER_ID.test(clean)) return null;
   if (clean === "claude" || clean === "claudeCode") return "claudeCode";
+  if (clean === "kimi" || clean === "kimiCode") return "kimiCode";
   return clean;
 }
 
@@ -86,7 +97,8 @@ function cleanAgentReport(provider: string, raw: unknown, now: number): PhoneAge
   const models = Array.isArray(raw.models)
     ? raw.models.map((item) => cleanWindow(item, updatedAt, now)).filter((item): item is PhoneUsageWindow => item !== null)
     : [];
-  if (!fiveHour && !sevenDay && models.length === 0) return null;
+  const balance = cleanBalance(raw.balance);
+  if (!fiveHour && !sevenDay && models.length === 0 && !balance) return null;
   const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim().slice(0, 48) : undefined;
   const stale = updatedAt !== null && now - updatedAt > USAGE_STALE_MS;
   return {
@@ -95,6 +107,7 @@ function cleanAgentReport(provider: string, raw: unknown, now: number): PhoneAge
     fiveHour,
     sevenDay,
     ...(models.length > 0 ? { models } : {}),
+    ...(balance ? { balance } : {}),
     ...(plan ? { plan } : {}),
     ...(stale ? { stale: true } : {}),
   };
@@ -141,6 +154,7 @@ export function usageDigest(answer: PhoneUsageAnswer): string {
       item.fiveHour ? [item.fiveHour.used, item.fiveHour.resetsAt] : null,
       item.sevenDay ? [item.sevenDay.used, item.sevenDay.resetsAt] : null,
       (item.models ?? []).map((model) => [model.name, model.used, model.resetsAt]),
+      balanceDigest(item.balance),
     ]),
   );
 }

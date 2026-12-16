@@ -97,6 +97,13 @@ pub fn parse_tail(tail: &str) -> SessionTail {
         }
         if result.state == TurnState::Unknown {
             result.state = turn_state(kind, &record);
+            if result.state == TurnState::Failed {
+                let fallback = output_text(&record["content"]);
+                result.failure_reason = super::failure_reason::classify_error_value(
+                    &record["providerData"]["error"],
+                    fallback.as_deref(),
+                );
+            }
         }
         if result.last_prompt.is_none() {
             if let Some(prompt) = query_in(&record) {

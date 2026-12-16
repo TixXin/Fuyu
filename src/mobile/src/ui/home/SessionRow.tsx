@@ -17,7 +17,7 @@ import { wasBusyBeforeOffline } from "./computerGroups.ts";
 import { RowApproval } from "./RowApproval.tsx";
 import { replyLine, resolveSessionRowLabel, runningMinutes, type SessionAttention } from "./sessionMeta.ts";
 
-export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number };
+export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number; failureReason?: string };
 
 export type RowApprovalProps = {
   ask: { item: TaggedApproval; more: number } | undefined;

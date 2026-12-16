@@ -1,4 +1,6 @@
-import type { PushOpen } from "../../../../../packages/mobile-client/src/index.mjs";
+import type { PushOpen, PushSessionRef } from "../../../../../packages/mobile-client/src/index.mjs";
+import { AGENTS as DESKTOP_AGENTS } from "../../../../../src/desktop/ui/features/agent-status/agents.ts";
+import type { QuotaAlertEvent } from "./agentUsage.ts";
 import { redactPushText } from "./pushRedact.ts";
 
 export type NoticeKind = "approval" | "attention" | "done" | "error" | "closed";
@@ -27,7 +29,13 @@ interface SessionLike {
   lastReply?: string;
 }
 
-const AGENTS: Record<string, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", cursor: "Cursor", gemini: "Gemini", deepseek: "DeepSeek" };
+const AGENT_ALIASES: Record<string, string> = {
+  claude: DESKTOP_AGENTS.claudeCode.label,
+  "claude-code": DESKTOP_AGENTS.claudeCode.label,
+  agy: DESKTOP_AGENTS.antigravity.label,
+  deepseek: "DeepSeek",
+  gemini: "Gemini",
+};
 const DETAIL_KEYS = ["command", "file_path", "path", "url", "pattern", "description", "prompt", "question"];
 
 function cut(text: string, max: number): string {
@@ -35,8 +43,10 @@ function cut(text: string, max: number): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
 
-function agentName(provider: string): string {
-  return AGENTS[provider] ?? provider;
+export function agentName(provider: string): string {
+  const known = DESKTOP_AGENTS[provider as keyof typeof DESKTOP_AGENTS];
+  if (known) return known.label;
+  return AGENT_ALIASES[provider] ?? provider;
 }
 
 function firstQuestion(list: unknown): string {
@@ -82,11 +92,28 @@ export function approvalNotice(approval: ApprovalLike, desktop: string, language
   };
 }
 
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function formatQuotaResetClock(resetsAt: number | null, now: number, language: "zh" | "en"): string | null {
+  if (typeof resetsAt !== "number" || !Number.isFinite(resetsAt) || resetsAt <= now) return null;
+  const target = new Date(resetsAt);
+  const current = new Date(now);
+  const clock = `${pad2(target.getHours())}:${pad2(target.getMinutes())}`;
+  const sameDay = target.getFullYear() === current.getFullYear() && target.getMonth() === current.getMonth() && target.getDate() === current.getDate();
+  if (sameDay) return clock;
+  if (language === "zh") return `${target.getMonth() + 1}月${target.getDate()}日 ${clock}`;
+  return `${MONTHS_EN[target.getMonth()]} ${target.getDate()} ${clock}`;
+}
+
 export function sessionNotice(kind: "attention" | "done" | "error", session: SessionLike, desktop: string, language: "zh" | "en"): Notice {
   const safeTitle = session.title ? redactPushText(session.title) : "";
   const name = cut(safeTitle || agentName(session.provider), 40);
-  const zh = { attention: "等你回话", done: "这一轮做完了", error: "出错了" }[kind];
-  const en = { attention: "is waiting for you", done: "finished this turn", error: "ran into an error" }[kind];
+  const zh = { attention: "等你回复", done: "这一轮做完了", error: "出错了" }[kind];
+  const en = { attention: "is waiting for your reply", done: "finished this turn", error: "ran into an error" }[kind];
   const fallback = language === "zh" ? "点开看看" : "Tap to see";
   const reply = session.lastReply ? redactPushText(session.lastReply) : "";
   return {
@@ -94,6 +121,27 @@ export function sessionNotice(kind: "attention" | "done" | "error", session: Ses
     title: heading(desktop, language === "zh" ? `${name} ${zh}` : `${name} ${en}`),
     body: cut(reply || fallback, 240) || fallback,
     open: { screen: "session", provider: session.provider, sessionId: session.sessionId },
+  };
+}
+
+export function quotaAlertNotice(
+  alert: QuotaAlertEvent,
+  desktop: string,
+  language: "zh" | "en",
+  targetSession?: PushSessionRef | null,
+  now = Date.now(),
+): Notice {
+  const agent = agentName(alert.provider);
+  const clock = formatQuotaResetClock(alert.resetsAt, now, language);
+  const title = heading(desktop, language === "zh" ? `${agent} 额度用完` : `${agent} quota reached`);
+  const body = language === "zh"
+    ? (clock ? `额度用完，${clock} 刷新。等刷新后再继续就行。` : "额度用完，等待刷新。等刷新后再继续就行。")
+    : (clock ? `Quota reached, resets ${clock}. Continue after it resets.` : "Quota reached, waiting for reset. Continue after it resets.");
+  return {
+    kind: "error",
+    title,
+    body: cut(body, 240),
+    open: targetSession ? { screen: "session", provider: targetSession.provider, sessionId: targetSession.sessionId } : { screen: "home" },
   };
 }
 

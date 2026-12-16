@@ -7,13 +7,17 @@ export type {
   AgentReportEntry,
   AgentSessionEntry,
   AgentSessions,
+  AgentUsageBalance,
+  AgentUsageCredits,
   AgentUsageReport,
   AgentUsages,
+  AgentUsageWallet,
   AgentUsageWindow,
   RemoteHostStatus,
+  SessionFailureReason,
 } from "../generated/rust.mjs";
 
-export type AgentsUsageResult = AgentUsages & {
+export type AgentsUsageResult = Omit<AgentUsages, "extra"> & {
   extra?: Record<string, AgentUsageReport | null>;
 };
 

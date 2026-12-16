@@ -599,6 +599,27 @@ fn cache() -> &'static Mutex<HashMap<RelayProvider, (i64, HoverUsage)>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(super) fn cached(provider: RelayProvider) -> Option<HoverUsage> {
+    cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&provider)
+        .map(|(_, usage)| usage.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(provider: RelayProvider, usage: Option<HoverUsage>) {
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    match usage {
+        Some(item) => {
+            guard.insert(provider, (chrono::Utc::now().timestamp_millis(), item));
+        }
+        None => {
+            guard.remove(&provider);
+        }
+    }
+}
+
 fn empty(provider: RelayProvider, failure: Option<UsageError>) -> HoverUsage {
     HoverUsage { provider: provider.id().to_string(), updated_at: None, source: Some("api".to_string()), available: None, credits: None, wallets: Vec::new(), plan: None, error: failure }
 }

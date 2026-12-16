@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { createFakeAttachments } from "./attachments.mjs";
+import { fakeGitDiff, fakeGitStatus } from "./git.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
+import { createFakePush } from "./push.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
-import { exhaustedQuotaSession, exhaustedQuotaTranscript, fakeUsage } from "./usage.mjs";
+import { exhaustedQuotaSession, failureReasonSessions, failureReasonTranscript, fakeUsage } from "./usage.mjs";
 
 const BRIDGE_MANIFEST = new URL("../../../plugins/v3/official/mobile-bridge/package.json", import.meta.url);
 
@@ -21,13 +23,13 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.unregister", "push.presence"];
-const PUSH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "git.diff", "git.status", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [] };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
 }
@@ -44,6 +46,7 @@ export function resetScenario(state, scenario) {
   state.clipsInitialized = false;
   state.transcripts.clear();
   state.usageMode = scenario === "empty" ? "empty" : "normal";
+  state.gitMode = scenario === "empty" ? "clean" : "normal";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
   if (scenario === "old") state.approvals = state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item));
@@ -61,6 +64,7 @@ function sessionsOf(state) {
   if (state.scenario === "empty") return [];
   const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
   if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
+  if (state.usageMode === "reasons") list.unshift(...failureReasonSessions(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
@@ -69,6 +73,7 @@ function sessionsOf(state) {
     delete next.pendingApprovals;
     delete next.lastReply;
     delete next.turnStartedAt;
+    delete next.failureReason;
     return next;
   });
 }
@@ -77,7 +82,8 @@ function transcriptOf(state, sessionId) {
   const cached = state.transcripts.get(sessionId);
   if (cached) return cached;
   const now = Date.now();
-  let list = sessionId === "s-quota" ? exhaustedQuotaTranscript(now) : sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now);
+  const reasonTranscript = failureReasonTranscript(sessionId, now);
+  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);
@@ -135,6 +141,8 @@ export function createHandlers(state, events) {
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
+    "git.status": (params) => fakeGitStatus(state.gitMode, params),
+    "git.diff": (params) => fakeGitDiff(state.gitMode, params),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
     "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),
@@ -223,12 +231,11 @@ export function createHandlers(state, events) {
       afterReply(() => gateway.revokeSelf(session));
       return { unpaired: true };
     },
-    "push.register": ({ platform, environment, language, kinds }) => {
-      console.log(`[push] register ${platform} ${environment} ${language} ${kinds?.join(",")}`);
-      return state.failing.get("push.register") === "NO_GATEWAY" ? { registered: false, reason: "NO_GATEWAY" } : { registered: true, expiresAt: Date.now() + PUSH_TTL_MS };
-    },
-    "push.unregister": () => ({ registered: false }),
-    "push.presence": () => ({ ok: true }),
+    "push.register": (params, context) => state.push.register(context?.deviceId, params),
+    "push.setPrefs": (params, context) => state.push.setPrefs(context?.deviceId, params),
+    "push.unregister": (_params, context) => state.push.unregister(context?.deviceId),
+    "push.status": (_params, context) => state.push.status(context?.deviceId),
+    "push.presence": (params, context) => state.push.presence(context?.deviceId, params),
     "surfaces.list": () => surfaces.list(),
     "surfaces.call": (params) => surfaces.call(params),
     "surfaces.subscribe": () => ({ ok: true }),

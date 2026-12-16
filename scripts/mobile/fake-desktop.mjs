@@ -13,7 +13,9 @@ import { SCENARIOS } from "./fake-desktop/data.mjs";
 import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 import { REPLY_MODES } from "./fake-desktop/reply.mjs";
+import { buildFakePushEvent, formatPushResults, PUSH_EVENT_KINDS } from "./fake-desktop/push.mjs";
 import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
+import { GIT_MODES } from "./fake-desktop/git.mjs";
 import { quotaAlertForMode, USAGE_MODES } from "./fake-desktop/usage.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
@@ -34,7 +36,12 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
   slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
-  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完并附带停下的会话、empty 隐藏空壳）
+  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完、multi 多代理与余额、reasons 各种失败原因码、empty 隐藏空壳）
+  git <${GIT_MODES.join("|")}>     切换会话仓库改动状态（normal 含正常/敏感/二进制/超大与非仓库会话，clean 无改动，nonrepo 全非仓库，many 超 200 文件）
+  push-state                查看手机上报的四类推送开关、静音会话和正在看的会话
+  push-event <${PUSH_EVENT_KINDS.join("|")}> [sessionId]  模拟四类推送事件（含额度用完）并检查拦截或加密投递
+  push-burst [sessionId]    模拟同一会话短时间多次状态变化合并为一条
+  push-log                  查看最近的推送投递与拦截记录
   lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
   sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
   attachments               查看假电脑收到的会话附件列表与落盘路径
@@ -249,6 +256,28 @@ const commands = {
     if (alert) void gateway.emit("agents.quotaAlert", alert);
     void gateway.emit("agents.changed", {});
     return `AI 额度模式 ${mode}${alert ? `（已推 ${alert.level} 事件）` : ""}`;
+  },
+  git: (mode = "normal") => {
+    if (!GIT_MODES.includes(mode)) return `没有这种改动模式：${mode}（${GIT_MODES.join(" | ")}）`;
+    state.gitMode = mode;
+    void gateway.emit("agents.changed", {});
+    return `仓库改动模式 ${mode}`;
+  },
+  "push-state": () => state.push.formatState(),
+  "push-log": () => state.push.formatLog(),
+  "push-event": (kind = "attention", sessionId) => {
+    if (!PUSH_EVENT_KINDS.includes(kind)) return `没有这种推送事件：${kind}（${PUSH_EVENT_KINDS.join(" | ")}）`;
+    const sid = sessionId ?? { approval: "s-need", attention: "s-ask", done: "s-done", error: "s-fail", quota: "s-quota" }[kind];
+    const provider = kind === "quota" ? "claudeCode" : providerOf(sid);
+    if (kind === "approval") commands.approve("command");
+    else if (kind === "quota") commands.usage("exhausted");
+    else void gateway.emit("agents.changed", {});
+    return formatPushResults(state.push.simulateEvent(buildFakePushEvent(kind, desktop.name, provider, sid)));
+  },
+  "push-burst": (sessionId = "s-run") => {
+    const event = { ...buildFakePushEvent("error", desktop.name, providerOf(sessionId), sessionId), coalesced: 3 };
+    void gateway.emit("agents.changed", {});
+    return formatPushResults(state.push.simulateEvent(event));
   },
   "clip-grant": (level = "write") => {
     const levels = ["none", "read", "write", "control"];

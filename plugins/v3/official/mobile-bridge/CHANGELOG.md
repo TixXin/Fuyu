@@ -1,5 +1,39 @@
 # 更新记录 · Changelog
 
+## 0.31.0
+
+- 透传电脑端其余代理用量、余额数据与会话失败原因码：`agents.usage` 支持透传桌面 `agents/v1` 新增缓存的 Antigravity、Cursor、GLM、Kimi 窗口用量以及 WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 的可选 `balance` 余额结构（含钱包余额与积分消耗，无数据时照旧省略空壳，余额变化同样触发 `agents.usageChanged`）；`agents.sessions` 原样透传桌面新增的可选 `failureReason` 字段（`quota` / `rateLimit` / `network` / `stopped` / `other`）。老版浮屿和老版手机 App 均照常工作。
+
+- Forward additional desktop usage providers, balance data, and session failure reasons: `agents.usage` now forwards cached Antigravity, Cursor, GLM, and Kimi quota windows plus optional `balance` wallets/credits for WorkBuddy, DeepSeek Harness, OpenRouter, New API, and Sub2API (still omitting empty shells and emitting `agents.usageChanged` on balance updates); `agents.sessions` passes through the optional `failureReason` (`quota`, `rateLimit`, `network`, `stopped`, `other`) when present. Older Fuyu builds and older phone apps continue working seamlessly.
+
+## 0.30.0
+
+- 支持在手机会话页只读查看当前仓库的文件改动与红绿对照（E113.19.32）：
+  - 新增可选只读方法 `git.status({ provider, sessionId })` 与 `git.diff({ provider, sessionId, path, cursor?, maxLines? })`（只读档位可用，不提供提交、推送、还原）；
+  - 严格仅由电脑端从 `agents/v1.sessions()` 解析已知本地会话目录（忽略手机传入目录，远程会话返回非仓库），拒绝绝对路径、`..`、反斜杠、空字节、符号链接跳出仓库及未改动文件；
+  - 使用 `node:child_process` 参数数组（不经 shell）固定调用只读 `git` 子命令，始终禁用外置 diff、textconv、钩子与 fsmonitor 并清理环境变量，设 5 秒超时与输出字节上限；
+  - 对 `.env`、私钥、证书与密钥配置文件仅返回文件名和增删行数（`blocked: "sensitive"`，不传正文），二进制与超过 512 KiB 的超大文件返回明确标记，普通文本改动按行分段返回。老版手机 App 与老版电脑端照常兼容。
+
+- Read-only repository changes and diff viewer for phone sessions (E113.19.32):
+  - Added optional read-only methods `git.status({ provider, sessionId })` and `git.diff({ provider, sessionId, path, cursor?, maxLines? })` (available at read-only level, no commit/push/revert);
+  - Resolves session working directories strictly on the desktop via `agents/v1.sessions()` (ignoring phone-supplied paths and treating remote sessions as non-repos), rejecting absolute paths, `..`, backslashes, NUL bytes, symlinks escaping the repo root, and untouched files;
+  - Invokes fixed read-only `git` subcommands via `node:child_process` argument arrays without a shell, always disabling ext-diff, textconv, hooks, and fsmonitor with a sanitized environment, 5 s timeout, and strict output caps;
+  - Withholds contents of `.env`, private keys, certificates, and secret config files (`blocked: "sensitive"`, returning only path and line counts), flags binary and oversized (> 512 KiB) files, and paginates text diffs by line range. Older phone apps and older desktops remain fully compatible.
+
+## 0.29.0
+
+- 推送分类扩为四类（等你批准、等你回复、任务完成、出错或额度用完），新增按会话静音、正在看的会话不重复提醒与短时间状态变化合并：
+  - `push.register` 支持四类 `kinds`（`approval` / `attention` / `done` / `error`）及可选 `mutedSessions`、`prefsVersion`；新增轻量方法 `push.setPrefs` 同步开关与静音名单（不重签推送网关凭据）；`push.presence` 新增可选 `viewing` 上报手机当前正在看的会话；
+  - 接入 `Runtime.onQuotaAlert`，仅在有已注册且开启 `error` 推送的手机时监听额度用完（`exhausted`）事件并发送加密提醒（无此类设备时零空转）；
+  - 同一会话 1.5 秒内的多次状态变化合并为最新一条，15 秒冷却期内使用不透明随机 `collapseId` 静默更新不连响；所有推送继续走端到端加密与盲服务器固定文案；
+  - 修复推送标题里代理名映射不全露出内部标识的问题（Q-28），直接与电脑端共用代理显示名列表。老版手机 App 与老版电脑端照常兼容。
+
+- Four push alert categories (approval, waiting for reply, finished, error / quota reached), per-session mute, active-session suppression, and burst coalescing:
+  - `push.register` now supports all four `kinds` (`approval`, `attention`, `done`, `error`) plus optional `mutedSessions` and `prefsVersion`; added lightweight `push.setPrefs` to sync switches and muted sessions without re-granting at the push gateway; `push.presence` accepts optional `viewing` for the session currently open on the phone;
+  - Wired `Runtime.onQuotaAlert` so `exhausted` quota alerts send encrypted `error` pushes (only subscribed while at least one registered phone has `error` enabled, zero idle polling otherwise);
+  - Coalesces rapid per-session transitions within 1.5 s and downgrades repeat alerts within a 15 s cooldown to silent updates under an opaque random `collapseId`, keeping all content end-to-end encrypted behind fixed server copy;
+  - Fixed missing provider display names in push titles (Q-28) by sharing the desktop agent name registry. Older phone apps and older desktops remain fully compatible.
+
 ## 0.28.0
 
 - 支持手机端查看 AI 用量与额度，并推送额度快用完 / 已用完事件：新增可选只读方法 `agents.usage`（转发电脑端 `agents/v1.usage()`，规范化 5 小时 / 每周 / 模型已用比例与刷新时间，过滤过期窗口与无数据代理空壳），新增可选事件 `agents.usageChanged` 与 `agents.quotaAlert`（达到 80% 发 `low`、100% 发 `exhausted`，按重置周期去重，供后续 E113.19.23 推送分类接入）。老版浮屿缺少该方法时自动返回空清单，老版手机 App 忽略新方法与事件，双方照常工作。

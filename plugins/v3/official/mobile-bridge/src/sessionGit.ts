@@ -1,0 +1,284 @@
+import { readFileSync } from "node:fs";
+import { integer, sessionRef } from "./model.ts";
+import {
+  assertPathInsideRepo,
+  defaultGitRunner,
+  inspectLocalFile,
+  readDetachedSha,
+  readProbeBytes,
+  resolveSessionRepo,
+  type GitRunner,
+  type GitSessionLookup,
+} from "./sessionGitExec.ts";
+import {
+  countLinesInText,
+  looksLikeBinaryBytes,
+  parseNumstatZ,
+  parsePorcelainZ,
+  parseUnifiedDiff,
+  sliceDiffLines,
+} from "./sessionGitParse.ts";
+import {
+  GIT_DIFF_DEFAULT_LINES,
+  GIT_DIFF_MAX_LINES,
+  GIT_MAX_DIFF_BYTES,
+  GIT_MAX_FILE_BYTES,
+  GIT_MAX_FILES,
+  GIT_MAX_STATUS_BYTES,
+  GIT_TIMEOUT_MS,
+  gitError,
+  isSensitiveFilePath,
+  validateRelativeRepoPath,
+  type GitChangedFile,
+  type GitDiffLine,
+  type SessionGitDiffAnswer,
+  type SessionGitStatusAnswer,
+} from "./sessionGitRules.ts";
+
+export async function readSessionGitStatus(
+  services: GitSessionLookup,
+  params: Record<string, unknown>,
+  runner: GitRunner = defaultGitRunner,
+): Promise<SessionGitStatusAnswer> {
+  const ref = sessionRef(params);
+  const empty: SessionGitStatusAnswer = {
+    provider: ref.provider,
+    sessionId: ref.sessionId,
+    isGitRepo: false,
+    files: [],
+    totalFiles: 0,
+    totalAdded: 0,
+    totalRemoved: 0,
+  };
+  const resolved = await resolveSessionRepo(services, ref, runner);
+  if (!resolved) return empty;
+  const { repoRootReal } = resolved;
+
+  const statusRes = await runner(repoRootReal, "status", ["--porcelain=v1", "-b", "-z", "--untracked-files=all"], {
+    maxBytes: GIT_MAX_STATUS_BYTES,
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  if (!statusRes.ok) return empty;
+  const parsed = parsePorcelainZ(statusRes.stdout);
+  const branch = parsed.detached ? await readDetachedSha(repoRootReal, runner) : parsed.branch;
+
+  const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z"] : ["HEAD", "--numstat", "-z"];
+  const numstatRes = await runner(repoRootReal, "diff", numstatArgs, {
+    maxBytes: GIT_MAX_STATUS_BYTES,
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  const numstats = numstatRes.ok ? parseNumstatZ(numstatRes.stdout) : new Map();
+
+  const files: GitChangedFile[] = [];
+  let validCount = 0;
+  let totalAdded = 0;
+  let totalRemoved = 0;
+
+  for (const item of parsed.entries) {
+    try {
+      validateRelativeRepoPath(item.path);
+      if (item.oldPath) validateRelativeRepoPath(item.oldPath);
+    } catch {
+      continue;
+    }
+    const local = inspectLocalFile(repoRootReal, item.path, item.status);
+    if (!local.ok) continue;
+    validCount += 1;
+    if (files.length >= GIT_MAX_FILES) continue;
+
+    const sensitive = isSensitiveFilePath(item.path) || (item.oldPath ? isSensitiveFilePath(item.oldPath) : false);
+    const stat = numstats.get(item.path);
+    const binary = Boolean(stat?.binary || local.binary);
+    let added: number | null = stat ? stat.added : null;
+    let removed: number | null = stat ? stat.removed : null;
+
+    if (item.status === "untracked" && local.exists) {
+      if (local.tooLarge || local.binary) {
+        added = null;
+        removed = null;
+      } else {
+        try {
+          added = countLinesInText(readFileSync(local.fullPath, "utf8"));
+          removed = 0;
+        } catch {
+          added = null;
+          removed = null;
+        }
+      }
+    }
+    if (binary) {
+      added = null;
+      removed = null;
+    }
+    if (typeof added === "number") totalAdded += added;
+    if (typeof removed === "number") totalRemoved += removed;
+
+    files.push({
+      path: item.path,
+      ...(item.oldPath ? { oldPath: item.oldPath } : {}),
+      status: item.status,
+      ...(item.staged ? { staged: true } : {}),
+      ...(item.unstaged ? { unstaged: true } : {}),
+      added,
+      removed,
+      ...(binary ? { binary: true } : {}),
+      ...(sensitive ? { sensitive: true } : {}),
+      ...(local.tooLarge ? { tooLarge: true } : {}),
+      ...(typeof local.sizeBytes === "number" ? { sizeBytes: local.sizeBytes } : {}),
+    });
+  }
+
+  const truncated = statusRes.truncated || validCount > GIT_MAX_FILES;
+  return {
+    provider: ref.provider,
+    sessionId: ref.sessionId,
+    isGitRepo: true,
+    ...(branch ? { branch } : {}),
+    ...(parsed.detached ? { detached: true } : {}),
+    files,
+    totalFiles: validCount,
+    ...(truncated ? { truncated: true } : {}),
+    totalAdded,
+    totalRemoved,
+  };
+}
+
+function blockedAnswer(
+  ref: { provider: string; sessionId: string },
+  path: string,
+  blocked: NonNullable<SessionGitDiffAnswer["blocked"]>,
+  extra: Partial<SessionGitDiffAnswer> = {},
+): SessionGitDiffAnswer {
+  return {
+    provider: ref.provider,
+    sessionId: ref.sessionId,
+    path,
+    blocked,
+    lines: [],
+    cursor: 0,
+    nextCursor: null,
+    hasMore: false,
+    totalLines: 0,
+    ...extra,
+  };
+}
+
+export async function readSessionGitDiff(
+  services: GitSessionLookup,
+  params: Record<string, unknown>,
+  runner: GitRunner = defaultGitRunner,
+): Promise<SessionGitDiffAnswer> {
+  const ref = sessionRef(params);
+  const relPath = validateRelativeRepoPath(params.path);
+  const cursor = integer(params, "cursor", 0, 1_000_000, true) ?? 0;
+  const maxLines = integer(params, "maxLines", 1, GIT_DIFF_MAX_LINES, true) ?? GIT_DIFF_DEFAULT_LINES;
+
+  const resolved = await resolveSessionRepo(services, ref, runner);
+  if (!resolved) return blockedAnswer(ref, relPath, "not-repo");
+  const { repoRootReal } = resolved;
+
+  const checked = assertPathInsideRepo(repoRootReal, relPath, { allowDeletedLeaf: true });
+
+  const statusRes = await runner(repoRootReal, "status", ["--porcelain=v1", "-b", "-z", "--untracked-files=all"], {
+    maxBytes: GIT_MAX_STATUS_BYTES,
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  if (!statusRes.ok) throw gitError("GIT_FAILED", "could not inspect repository status");
+  const parsed = parsePorcelainZ(statusRes.stdout);
+  const entry = parsed.entries.find((item) => item.path === relPath);
+  if (!entry) throw gitError("FORBIDDEN", "file is not modified in git");
+
+  const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z", "--", relPath] : ["HEAD", "--numstat", "-z", "--", relPath];
+  const numstatRes = entry.status === "untracked"
+    ? null
+    : await runner(repoRootReal, "diff", numstatArgs, { maxBytes: 16_384, timeoutMs: GIT_TIMEOUT_MS });
+  const stat = numstatRes?.ok ? parseNumstatZ(numstatRes.stdout).get(relPath) : undefined;
+
+  const sensitive = isSensitiveFilePath(relPath) || (entry.oldPath ? isSensitiveFilePath(entry.oldPath) : false);
+  if (sensitive) {
+    let added = stat?.added ?? null;
+    let removed = stat?.removed ?? null;
+    if (entry.status === "untracked" && checked.exists && (checked.sizeBytes ?? 0) <= GIT_MAX_FILE_BYTES) {
+      try {
+        added = countLinesInText(readFileSync(checked.fullPath, "utf8"));
+        removed = 0;
+      } catch {
+        added = null;
+        removed = null;
+      }
+    }
+    return blockedAnswer(ref, relPath, "sensitive", { status: entry.status, added, removed });
+  }
+
+  if (checked.exists && (checked.sizeBytes ?? 0) > GIT_MAX_FILE_BYTES) {
+    return blockedAnswer(ref, relPath, "too-large", {
+      status: entry.status,
+      added: stat?.added ?? null,
+      removed: stat?.removed ?? null,
+      sizeBytes: checked.sizeBytes,
+    });
+  }
+
+  if (entry.status === "untracked") {
+    if (!checked.exists) return blockedAnswer(ref, relPath, "not-found", { status: entry.status });
+    if ((checked.sizeBytes ?? 0) > 0 && looksLikeBinaryBytes(readProbeBytes(checked.fullPath))) {
+      return blockedAnswer(ref, relPath, "binary", {
+        status: entry.status,
+        added: null,
+        removed: null,
+        sizeBytes: checked.sizeBytes,
+      });
+    }
+    const content = readFileSync(checked.fullPath, "utf8").replace(/\r\n/g, "\n");
+    const rawLines = content.length === 0 ? [] : content.endsWith("\n") ? content.slice(0, -1).split("\n") : content.split("\n");
+    const diffLines: GitDiffLine[] = rawLines.map((line, idx) => ({ kind: "add", text: line, newLine: idx + 1 }));
+    return {
+      provider: ref.provider,
+      sessionId: ref.sessionId,
+      path: relPath,
+      status: entry.status,
+      added: diffLines.length,
+      removed: 0,
+      ...sliceDiffLines(diffLines, cursor, maxLines),
+    };
+  }
+
+  if (stat?.binary) {
+    return blockedAnswer(ref, relPath, "binary", {
+      status: entry.status,
+      added: null,
+      removed: null,
+      sizeBytes: checked.sizeBytes,
+    });
+  }
+
+  const diffArgs = parsed.unborn
+    ? ["--cached", "--unified=3", "--", relPath]
+    : ["HEAD", "--unified=3", "--", relPath];
+  const diffRes = await runner(repoRootReal, "diff", diffArgs, {
+    maxBytes: GIT_MAX_DIFF_BYTES,
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  if (!diffRes.ok) {
+    throw gitError("GIT_FAILED", diffRes.timedOut ? "git diff timed out" : "could not read git diff");
+  }
+  const { lines: parsedLines, binary } = parseUnifiedDiff(diffRes.stdout);
+  if (binary) {
+    return blockedAnswer(ref, relPath, "binary", {
+      status: entry.status,
+      added: null,
+      removed: null,
+      sizeBytes: checked.sizeBytes,
+    });
+  }
+  return {
+    provider: ref.provider,
+    sessionId: ref.sessionId,
+    path: relPath,
+    status: entry.status,
+    added: stat?.added ?? null,
+    removed: stat?.removed ?? null,
+    ...sliceDiffLines(parsedLines, cursor, maxLines),
+    ...(diffRes.truncated ? { truncated: true } : {}),
+  };
+}

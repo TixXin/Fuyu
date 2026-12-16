@@ -1,5 +1,5 @@
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { canonicalUsageProvider, tightestUsageWindow, usageWindowEntries, type AgentUsageItem } from "../../core/agentUsage.ts";
+import { canonicalUsageProvider, isBalanceDepleted, tightestUsageWindow, usageWindowEntries, type AgentUsageItem } from "../../core/agentUsage.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { AgentLogo } from "../AgentLogo.tsx";
@@ -11,6 +11,7 @@ import { MODAL_MAX_WIDTH } from "../layout.ts";
 import { useAgo } from "../useAgo.ts";
 import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
+import { UsageBalanceRow } from "./UsageBalanceRow.tsx";
 import { levelColor, UsageBarRow } from "./UsageBarRow.tsx";
 
 type Props = {
@@ -87,12 +88,21 @@ export function UsageDetailModal({
               ordered.map((item) => {
                 const entries = usageWindowEntries(item);
                 const top = tightestUsageWindow(item);
+                const depletedBalance = isBalanceDepleted(item);
                 const statusLabel =
                   top?.level === "exhausted"
                     ? t("usageStatusExhausted")
-                    : top?.level === "warn"
-                      ? t("usageStatusLow")
-                      : null;
+                    : depletedBalance
+                      ? t("usageBalanceDepleted")
+                      : top?.level === "warn"
+                        ? t("usageStatusLow")
+                        : null;
+                const badgeBg =
+                  top?.level === "exhausted" || depletedBalance
+                    ? palette.danger
+                    : top
+                      ? levelColor(top.level, palette)
+                      : palette.danger;
                 return (
                   <View key={item.provider} style={[styles.agentCard, { backgroundColor: palette.group, borderColor: palette.border }]}>
                     <View style={styles.agentHead}>
@@ -103,8 +113,8 @@ export function UsageDetailModal({
                           {item.plan}
                         </Text>
                       ) : null}
-                      {statusLabel && top ? (
-                        <View style={[styles.badge, { backgroundColor: levelColor(top.level, palette) }]}>
+                      {statusLabel ? (
+                        <View style={[styles.badge, { backgroundColor: badgeBg }]}>
                           <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.badgeText, { color: palette.onInk }]}>
                             {statusLabel}
                           </Text>
@@ -115,6 +125,7 @@ export function UsageDetailModal({
                       {entries.map((entry) => (
                         <UsageBarRow key={entry.key} entry={entry} palette={palette} now={now} />
                       ))}
+                      {item.balance ? <UsageBalanceRow balance={item.balance} palette={palette} /> : null}
                     </View>
                     {item.stale ? (
                       <Text style={[styles.meta, { color: palette.wait }]}>{t("usageStaleHint")}</Text>

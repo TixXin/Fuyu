@@ -33,6 +33,7 @@ fn summary(phase: &'static str) -> AgentSessionSummary {
         parent_id: None,
         context_tokens: None,
         context_percent: None,
+        failure_reason: None,
     }
 }
 
@@ -77,6 +78,32 @@ fn a_new_reply_or_turn_counts_as_a_change_for_the_phone() {
     assert!(record_change(&mut seen, digest_of(&at("two", 1))));
     assert!(record_change(&mut seen, digest_of(&at("two", 2))));
     assert!(!record_change(&mut seen, digest_of(&at("two", 2))));
+}
+
+#[test]
+fn failure_reason_only_serializes_for_failed_sessions_and_triggers_digest_changes() {
+    let ok_json = serde_json::to_value(entry(AgentSessionSummary {
+        failure_reason: Some(SessionFailureReason::Quota),
+        ..summary("completed")
+    }))
+    .unwrap_or_default();
+    assert!(ok_json.get("failureReason").is_none());
+
+    let unknown_failed = serde_json::to_value(entry(summary("failed"))).unwrap_or_default();
+    assert!(unknown_failed.get("failureReason").is_none());
+
+    let quota_failed = entry(AgentSessionSummary {
+        failure_reason: Some(SessionFailureReason::Quota),
+        ..summary("failed")
+    });
+    assert_eq!(serde_json::to_value(&quota_failed).unwrap_or_default().get("failureReason"), Some(&json!("quota")));
+
+    let mut seen = None;
+    let first = AgentSessions { sessions: vec![entry(summary("failed"))], others: vec![] };
+    let second = AgentSessions { sessions: vec![quota_failed], others: vec![] };
+    assert!(!record_change(&mut seen, digest_of(&first)));
+    assert!(record_change(&mut seen, digest_of(&second)));
+    assert!(!record_change(&mut seen, digest_of(&second)));
 }
 
 #[test]

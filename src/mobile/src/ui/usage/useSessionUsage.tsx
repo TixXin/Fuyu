@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
-  detectSessionQuotaStop,
+  detectSessionStopNotice,
   findProviderUsage,
   latestTranscriptErrorText,
   shouldShowSessionUsageBadge,
@@ -24,6 +24,7 @@ export function useSessionUsage(input: {
   provider: string;
   agent: string;
   light: string | null | undefined;
+  failureReason?: string | null;
   lastReply?: string | null;
   messages: readonly Message[] | null;
 }): SessionUsageUi {
@@ -32,26 +33,27 @@ export function useSessionUsage(input: {
   const providerUsage = useMemo(() => findProviderUsage(data, input.provider), [data, input.provider]);
   const badge = useMemo(() => shouldShowSessionUsageBadge(providerUsage), [providerUsage]);
   const lastErrorText = useMemo(() => latestTranscriptErrorText(input.messages), [input.messages]);
-  const stop = useMemo(
+  const notice = useMemo(
     () =>
-      detectSessionQuotaStop({
+      detectSessionStopNotice({
         light: input.light,
         provider: input.provider,
         usage: providerUsage,
+        failureReason: input.failureReason,
         lastErrorText,
         lastReply: input.lastReply,
       }),
-    [input.light, input.provider, providerUsage, lastErrorText, input.lastReply],
+    [input.light, input.provider, providerUsage, input.failureReason, lastErrorText, input.lastReply],
   );
   const agents = data?.agents ?? [];
   const openDetail = () => setOpen(true);
 
   return {
     headerRight: badge ? <SessionQuotaBadge agent={input.agent} badge={badge} onPress={openDetail} /> : null,
-    banner: stop ? (
+    banner: notice ? (
       <SessionQuotaBanner
         agent={input.agent}
-        stop={stop}
+        notice={notice}
         onViewDetail={agents.length > 0 ? openDetail : undefined}
       />
     ) : null,

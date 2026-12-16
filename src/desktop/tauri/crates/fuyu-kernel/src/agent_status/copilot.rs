@@ -155,6 +155,7 @@ pub fn summary(
         parent_id: None,
         context_tokens: tail.context_tokens,
         context_percent: None,
+        failure_reason: tail.failure_reason,
     }
 }
 
@@ -191,7 +192,10 @@ pub fn parse_events_tail(tail: &str) -> EventsTail {
                     }
                 }
             }
-            "session.error" if result.state == TurnState::Unknown => result.state = TurnState::Failed,
+            "session.error" if result.state == TurnState::Unknown => {
+                result.state = TurnState::Failed;
+                result.inner.failure_reason = super::failure_reason::classify_error_value(data, None);
+            }
             "assistant.message" => read_message(&mut result, data),
             "tool.execution_start" | "tool.execution_complete" | "assistant.turn_start" if result.state == TurnState::Unknown => {
                 result.state = TurnState::Working;

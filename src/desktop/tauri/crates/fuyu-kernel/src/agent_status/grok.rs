@@ -199,6 +199,7 @@ fn read_session(dir: &Path, updated_at: i64) -> Option<(AgentSessionSummary, Tur
         context_percent: None,
         remote_host: None,
         parent_id: None,
+        failure_reason: (tail.state == TurnState::Failed).then_some(tail.failure_reason).flatten(),
     };
     Some((summary, tail.state))
 }
@@ -210,6 +211,7 @@ pub struct Progress {
     pub tool: Option<String>,
     pub model: Option<String>,
     pub child: bool,
+    pub failure_reason: Option<super::failure_reason::SessionFailureReason>,
 }
 
 pub fn parse_events(tail: &str) -> Progress {
@@ -227,6 +229,10 @@ pub fn parse_events(tail: &str) -> Progress {
                 }
                 _ => TurnState::Unknown,
             };
+            if progress.state == TurnState::Failed {
+                let detail = event["message"].as_str().or_else(|| event["reason"].as_str());
+                progress.failure_reason = super::failure_reason::classify_error_value(&event["error"], detail);
+            }
         }
         match kind {
             "tool_completed" if progress.tool.is_none() => tool_done = true,

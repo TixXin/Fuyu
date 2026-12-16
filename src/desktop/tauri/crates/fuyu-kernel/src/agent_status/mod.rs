@@ -36,6 +36,7 @@ pub mod editor_extension;
 pub mod editor_terminal;
 pub mod env;
 pub mod external;
+pub mod failure_reason;
 pub mod focus;
 pub mod focus_log;
 pub mod git_state;
@@ -45,6 +46,7 @@ pub mod hermes;
 pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
+pub mod host_usage;
 #[cfg(test)]
 mod idle_probe;
 pub mod kimi_code;

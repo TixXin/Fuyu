@@ -61,7 +61,11 @@ async function setup({ gatewayUrl = relay.base, sessions = [], pending } = {}) {
     accessCode: () => null,
     sessions: async () => ({ sessions: state.sessions }),
     ...(pending ? { pending: async () => (state.pending instanceof Error ? Promise.reject(state.pending) : state.pending) } : {}),
-    schedule: () => () => undefined,
+    schedule: (fn, ms) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
+    coalesceMs: 0,
     fetchImpl,
   });
   const handlers = pushHandlers(notifier);

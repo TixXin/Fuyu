@@ -31,10 +31,11 @@
 | `lastReply?` | string | 最后一条助手回复，压成一行，最多 120 个字符（超出时第 120 个字是 `…`） | 桌面扫描会话时算的最后一条回复（Rust `last_message`，原本截到 200 字） |
 | `turnStartedAt?` | number（毫秒） | 当前这一轮（没在跑时是上一轮）开始的时间，即最后一条用户消息的时间 | Rust `turn_started_at`；大多数代理都有，第三方来源可以自己给 |
 | `pendingApprovals?` | number | 这个会话等你处理的审批数，没有时不出现 | 手机桥把 `approvals/v1` 的 `list()` 按 `(agent, sessionId)` 分组数出来；读不到审批时不给 |
+| `failureReason?` | `"quota" \| "rateLimit" \| "network" \| "stopped" \| "other"` | 可选，会话失败时的原因码（E113.19.39）；只在 `phase` 为 `failed` 且能从各家会话记录判断出来时出现，无法判断或老版电脑不出现 | 桌面 `agents/v1`（`failure_reason.rs`），手机桥原样透传 |
 
 手机上「运行 N 分钟」只在 `light` 是 `working` 且有 `turnStartedAt` 时显示，不足一分钟算 1 分钟。
 
-**变化通知**：`lastReply`、`turnStartedAt` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这两个字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
+**变化通知**：`lastReply`、`turnStartedAt`、`failureReason` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这些字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
 
 **没给的：改动行数。** 桌面端只读分支和未推送数（`git_state.rs`），没有 diff 统计；按会话目录跑 `git diff` 会把同一仓库里别的会话、手工改动都算进来，数字不对应这个会话，所以不给。以后能从会话记录按轮累计（例如 Claude Code 每次改文件的行级补丁）时再加 `changedLines?`。
 
@@ -422,16 +423,17 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`codex` 保持 `codex`，接缝 `extra` 保留合法标识） |
+| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`kimi` 归一为 `kimiCode`，`codex`、`antigravity`、`cursor`、`glm`、`workbuddy`、`dsh`、`openrouter`、`newapi`、`sub2api` 与接缝 `extra` 保留合法标识） |
 | `updatedAt` | number \| null | 电脑端最近采集时间（毫秒时间戳） |
 | `fiveHour` | `{ name, used, resetsAt } \| null` | 5 小时窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`）；跨过 `resetsAt` 的过期窗口自动过滤 |
 | `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间；同样过滤过期窗口 |
-| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池时的窗口列表，无数据时省略 |
-| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus`），无值时省略 |
+| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池或计费周期窗口列表（如 `month`、`3p5h`、`3p7d`、`cursorAuto`、`cursorApi`、`mcpMonth`），无数据时省略 |
+| `balance?` | `{ available?, wallets?, credits? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`；无有效余额或积分时省略 |
+| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro`），无值时省略 |
 | `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
 
-- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models` 的代理直接省略，不下发空壳。
-- **当前电脑端覆盖范围**：直接读取桌面 `agents/v1.usage()`，目前涵盖 Claude Code、Codex 以及通过 `agents.sources/v1` 注册的插件来源；桌面界面经独立 Tauri 命令读取的 Antigravity、Cursor、GLM、Kimi 尚未接入 `agents/v1`，待桌面端补齐服务后手机端无需变更协议即可自动显示。
+- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models`、又无有效 `balance` 的代理直接省略，不下发空壳。
+- **电脑端覆盖范围**（E113.19.39 补齐）：直接读取桌面 `agents/v1.usage()`，涵盖 Claude Code、Codex、已缓存数据的 Antigravity、Cursor、GLM、Kimi、WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 以及通过 `agents.sources/v1` 注册的插件来源。桌面端只复用岛上已有的内存缓存，不新增轮询线程、不发起联网请求、不读写钥匙串或凭据；没有缓存数据的代理不下发。
 
 ### 变化通知与额度提醒事件：`agents.usageChanged`、`agents.quotaAlert`（可选）
 
@@ -445,7 +447,66 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 - **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 且至少有一家代理有有效窗口时显示「AI 额度」宽卡；点开可查看全部代理详情与手动刷新。
 - **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
-- **额度用完停下提示**：由于电脑端 `AgentSessionEntry` 暂无独立 `stopReason` 字段（仅上报 `light: "failed"`），手机仅在会话为 `failed` 且同时满足「电脑端用量显示该代理存在未过期且 `used >= 100` 的窗口」或「最近一条错误消息明确命中额度/限流报错」时，展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」，不编造时间）；无足够依据时保持普通失败表现，不误判。
+- **失败原因与额度用完停下提示**（E113.19.39 升级）：会话为 `failed` 时，手机优先读取电脑端 `AgentSessionEntry.failureReason`：
+  - `"quota"`：明确展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」；余额类耗尽时写「账户余额已用完」），可点开查看额度详情；
+  - `"rateLimit"`：展示「请求太频繁，X 点后再试 / 暂时停下了」，可查看额度详情；
+  - `"network"`：展示「网络连接中断，这一轮停下了」，提示检查电脑网络后发消息重试；
+  - `"stopped"`：展示「这一轮已手动停止」，提示直接发下一条消息继续；
+  - `"other"`：保持普通失败表现，不误报成额度用完。
+  - 连着没有 `failureReason` 的老版电脑（或该次失败无法判断原因）时，退回 E113.19.30 的判断：仅当电脑端用量显示该代理有未过期且 `used >= 100` 的窗口、余额已耗尽，或末条报错明确命中额度关键词时才提示额度用完，其余保持普通失败表现。
+
+## 推送分类、按会话静音与正在看会话过滤（E113.19.23）
+
+推送在原有「要审批（`approval`）」之外补齐「等你回复（`attention`，`working -> yourTurn`）」「任务完成（`done`，`working -> done`）」「出错中断（`error`，进入 `failed` 或电脑端 `Runtime.onQuotaAlert` 触发的 `exhausted` 额度用完事件）」共四类，全部沿用同一套端到端加密（`sealPush`）与盲服务器固定文案（`fuyu.push.title` / `fuyu.push.body`），服务器和推送通道看不到会话标题、代理名、正文或真实会话标识。
+
+### 事实来源与同步：`push.register` / `push.setPrefs`
+
+- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
+- **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
+  - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
+  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重）；
+  - `prefsVersion?`：新版手机传 `2`，用于区分「用户显式关掉 `attention`」与「老版手机不认识 `attention`」。
+- **`push.setPrefs`（可选轻量更新）**：参数 `{ kinds?, mutedSessions?, prefsVersion? }`（至少给一项，只修改当前加密信道所属 `deviceId` 自己的记录，不访问外部推送网关、不重签 grant），用于在会话页切换静音或恢复静音时即时同步给电脑端。
+- **零空转额度监听**：手机桥仅在至少有一台已注册推送且开启 `error` 分类的手机时订阅 `Runtime.onQuotaAlert`（仅对 `level: "exhausted"` 推送 E113.19.30 文案的加密通知，80% `low` 不触发中断推送）；无此类设备时自动取消订阅。
+
+### 正在看的会话不重复提醒：`push.presence`
+
+- 参数：`{ foreground: boolean, viewing?: { provider: string; sessionId: string } | null }`。
+- `foreground: false`（切后台）时电脑端自动清除该连接的 `viewing`；`foreground: true` 且带具体 `viewing`（正在会话页看某条会话）时，电脑端仅抑制该会话本身（`claude` / `claudeCode` 等别名归一匹配）的锁屏提醒，其余会话仍可正常推送，同时手机前台通知策略仅对非当前会话放行顶部横幅、对当前会话保持静默并自动清理该会话旧通知；`foreground: true` 且不带 `viewing`（或 `viewing: null`，例如首页、审批页或老版手机）时保持原有全局前台抑制。
+
+### 状态合并与防连响
+
+- 同一条会话的状态推送（`attention` / `done` / `error`）先进入 **1.5 秒**发送前合并窗口，短时间内连续变化只保留最新状态发出；若窗口内会话恢复 `working` 或新到同会话审批，直接取消该条待发缓冲。
+- 每条会话在电脑端内存中分配不透明随机 `collapseId`（绝不含明文 `provider` 或 `sessionId`）；同一会话在 **15 秒**冷却期内再次推送时复用该 `collapseId` 并将唤醒类型降为 `"update"`（原地静默替换，不连响）。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版 `push.register` 白名单忽略未知分类 `"attention"` 与多余字段 `mutedSessions` / `prefsVersion`；老版 `push.presence` 忽略 `viewing`；老版没有 `push.setPrefs` 时返回 `UNKNOWN_METHOD`，手机静默忽略不报错。
+- **老版手机连新版电脑**：老版手机注册时未传 `prefsVersion: 2` 且开启 `done` 时，电脑端自动将 `attention` 跟随 `done` 推送；老版手机不传 `viewing` 时保持原全前台抑制行为。
+
+## 查看会话所在仓库的只读改动：`git.status` / `git.diff`（E113.19.32）
+
+手机会话页头部在电脑支持且当前会话所在目录是 Git 仓库并有未提交改动时显示「改动」入口，用于只读查看分支名、改动文件清单、增删行数和逐文件的红绿对照（不提供提交、推送、还原，只读授权档位即可查看）。
+
+### 方法与参数
+
+| 方法 | 参数 | 返回 / 规则 |
+|---|---|---|
+| `git.status` | `{ provider, sessionId }` | 返回 `{ provider, sessionId, isGitRepo, branch?, detached?, files, totalFiles, truncated?, totalAdded, totalRemoved }`；非 Git 仓库、找不到会话或远程 SSH 会话时返回 `isGitRepo: false` 与空列表 |
+| `git.diff` | `{ provider, sessionId, path, cursor?, maxLines? }` | `path` 为仓库内相对 POSIX 路径；`cursor` 为 0 起行偏移（默认 `0`），`maxLines` 为单段行数（默认 `200`，上限 `400`）；返回 `{ provider, sessionId, path, status?, added?, removed?, blocked?, lines, cursor, nextCursor, hasMore, totalLines, truncated?, sizeBytes? }` |
+
+每项 `files[i]` 包含 `{ path, oldPath?, status, staged?, unstaged?, added, removed, binary?, sensitive?, tooLarge?, sizeBytes? }`；`status` 取 `modified` / `added` / `deleted` / `renamed` / `copied` / `untracked` / `unmerged`；`lines[i]` 为 `{ kind: "add" \| "del" \| "context" \| "hunk" \| "meta", text, oldLine?, newLine? }`。
+
+### 安全边界与上限
+
+- **目录仅由电脑端决定**：电脑端严格按 `(provider, sessionId)` 从 `agents/v1.sessions()` 查出本地会话目录（忽略手机传来的任何路径参数；`remoteHost` 非空的远程会话一律返回 `isGitRepo: false`）。
+- **路径与符号链接限制**：`path` 拒绝绝对路径、Windows 盘符、反斜杠、`..`/`.` 路径段、控制字符、空字节、前导 `-` 及 `.git/` 内部文件；逐段校验 `lstat` / `realpath`，任何符号链接或解析路径跳出仓库根目录（`rev-parse --show-toplevel` 的真实路径）一律拒绝（`BAD_PARAMS` / `FORBIDDEN`）；仅允许读取当前 `git status` 认为有改动的文件，仓库内未改动文件一律回 `FORBIDDEN`。
+- **只读子进程隔离**：手机桥使用 `node:child_process` 的参数数组（`shell: false`）调用固定只读子命令（`rev-parse`、`status`、`diff`），始终附加 `--no-pager`、`-c core.hooksPath=`、`-c core.fsmonitor=false`、`-c diff.external=`、`-c color.ui=never` 与 `--no-ext-diff` / `--no-textconv`，并剥离会改变行为的 `GIT_*`、`LD_*`、`DYLD_*`、`NODE_OPTIONS` 等环境变量；单次命令超时 **5 秒**，状态输出上限 **2 MiB**（最多列出 **200** 个文件），单文件 diff 输出上限 **1 MiB**。
+- **敏感、二进制与超大文件**：`.env` / `.env.*`、私钥与证书（`.pem` / `.key` / `.p8` / `.p12` / `.pfx` / `.crt` / `.jks` / `id_rsa` / `.npmrc` 等）及含密钥词的配置/数据文件只给文件名和增删行数、`sensitive: true`，`git.diff` 返回 `blocked: "sensitive"` 且 `lines: []`，手机端提示「这个文件可能含密钥，没有显示内容」；二进制文件返回 `blocked: "binary"`；工作区单文件超过 **512 KiB** 返回 `blocked: "too-large"` 并带 `sizeBytes`。
+
+### 双向兼容
+
+- 新版手机桥在 `desktop.about.methods` 列出 `git.status` 与 `git.diff`。老版电脑缺少这两个方法时，手机端隐藏「改动」入口且不发起调用；老版手机 App 忽略这两个新方法，双方照常工作。
 
 ## 类型
 

@@ -1,6 +1,19 @@
 import { planCleanup } from "./cleanup.ts";
+import { sameViewingTarget, viewingParamFor, type ViewingTarget } from "./foregroundPolicy.ts";
 import { createPendingWatch, type PendingItem } from "./pendingWatch.ts";
-import { kindsOf, type KindSwitches, type PrefsStore, type PushKindName, type PushPrefs } from "./prefs.ts";
+import {
+  allKinds,
+  isSessionMutedInPrefs,
+  kindsOf,
+  mutedSessionsOf,
+  switchesOf,
+  withMutedSession,
+  withoutMutedSessions,
+  type MutedSessionRef,
+  type PrefsStore,
+  type PushKindName,
+  type PushPrefs,
+} from "./prefs.ts";
 import { createRegistrar, type RegStatus } from "./registrar.ts";
 import type { Permission, PushSystem } from "./systemTypes.ts";
 
@@ -42,6 +55,7 @@ export type PushState = {
 const UNREGISTER_WAIT_MS = 2500;
 const KEEP_SETTLE_MS = 500;
 const RENEW_CHECK_MS = 6 * 60 * 60 * 1000;
+const PREFS_VERSION_V2 = 2;
 
 export function createPushController(deps: ControllerDeps) {
   const { connection, system, prefs, app } = deps;
@@ -54,6 +68,7 @@ export function createPushController(deps: ControllerDeps) {
   let token: string | null = null;
   let tokenState: PushState["token"] = "unknown";
   let stopToken: (() => void) | null = null;
+  let viewing: ViewingTarget | null = null;
   let snap: PushState;
 
   const online = (id: string) => connection.computers().some((item) => item.id === id && item.state === "online");
@@ -88,18 +103,43 @@ export function createPushController(deps: ControllerDeps) {
 
   function configure() {
     if (!system || !prefs.get().enabled || !token) return registrar.configure(null);
-    registrar.configure({ platform: system.platform, token, environment: system.environment, language: system.language(), kinds: (id) => kindsOf(prefs.get(), id) });
+    registrar.configure({
+      platform: system.platform,
+      token,
+      environment: system.environment,
+      language: system.language(),
+      kinds: (id) => kindsOf(prefs.get(), id),
+      mutedSessions: (id) => mutedSessionsOf(prefs.get(), id),
+      prefsVersion: PREFS_VERSION_V2,
+    });
   }
 
-  function presence(id: string, foreground: boolean) {
-    if (prefs.get().enabled) void rpc(id, "push.presence", { foreground }).catch(() => undefined);
+  function presence(id: string, foreground: boolean, explicitClear = false) {
+    if (!prefs.get().enabled) return;
+    if (!foreground) {
+      void rpc(id, "push.presence", { foreground: false }).catch(() => undefined);
+      return;
+    }
+    const active = viewingParamFor(viewing, id);
+    const params: Record<string, unknown> = active ? { foreground: true, viewing: active } : explicitClear ? { foreground: true, viewing: null } : { foreground: true };
+    void rpc(id, "push.presence", params).catch(() => undefined);
+  }
+
+  function syncPrefs(desktopId: string) {
+    if (isDemo() || !online(desktopId)) return Promise.resolve();
+    const current = prefs.get();
+    return rpc(desktopId, "push.setPrefs", {
+      kinds: kindsOf(current, desktopId),
+      mutedSessions: mutedSessionsOf(current, desktopId),
+      prefsVersion: PREFS_VERSION_V2,
+    }).catch(() => undefined);
   }
 
   async function cleanup() {
     if (!system || !prefs.get().enabled || app.state() !== "active") return;
     const computers = connection.computers();
     const known = watch.idsFor(computers.filter((item) => item.state === "online").map((item) => item.id));
-    const plan = planCleanup(await system.presented().catch(() => []), { known, paired: computers.map((item) => item.id) }, system.platform === "fcm");
+    const plan = planCleanup(await system.presented().catch(() => []), { known, paired: computers.map((item) => item.id) }, system.platform === "fcm", viewing);
     if (plan.dismissAll) await system.dismissAll().catch(() => undefined);
     else if (plan.dismiss.length) await system.dismiss(plan.dismiss);
     if (plan.badge !== null) await system.setBadge(plan.badge);
@@ -113,9 +153,10 @@ export function createPushController(deps: ControllerDeps) {
     if (!result) return;
     const active = app.state() === "active";
     if (active && result.all.length && !prefs.get().sawApproval) void prefs.update({ sawApproval: true });
-    if (!active && result.added.length && keepAliveRunning() && system) {
+    if (!active && result.added.length && keepAliveRunning() && system && switchesOf(current, id).approval) {
       const name = connection.computers().find((item) => item.id === id)?.name ?? "";
       for (const item of result.added) {
+        if (item.agent && item.sessionId && isSessionMutedInPrefs(current, id, item.agent, item.sessionId)) continue;
         const text = deps.localText(system.language(), name, item);
         await system.showLocal({ ...text, data: { desktopId: id, screen: "approval", approvalId: String(item.id), ...(item.agent && item.sessionId ? { provider: item.agent, sessionId: item.sessionId } : {}) } }).catch(() => undefined);
       }
@@ -134,6 +175,7 @@ export function createPushController(deps: ControllerDeps) {
     presence(id, app.state() === "active");
     if (registrar.isConfigured()) void registrar.sync(id, true);
     else if (prefs.get().pendingUnregister.includes(id)) void rpc(id, "push.unregister").catch(() => undefined).then(() => prefs.update((current) => ({ pendingUnregister: current.pendingUnregister.filter((item) => item !== id) })));
+    else if (mutedSessionsOf(prefs.get(), id).length > 0) void syncPrefs(id);
     void refreshPending(id);
   }
 
@@ -230,6 +272,7 @@ export function createPushController(deps: ControllerDeps) {
 
   const api = {
     getState: () => snap,
+    currentViewing: () => viewing,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -288,8 +331,42 @@ export function createPushController(deps: ControllerDeps) {
     },
     async setKind(desktopId: string, kind: PushKindName, on: boolean): Promise<void> {
       if (isDemo()) return;
-      await prefs.update((current) => ({ kinds: { ...current.kinds, [desktopId]: { ...(current.kinds[desktopId] ?? ({ approval: true, done: true, error: true } satisfies KindSwitches)), [kind]: on } } }));
+      await prefs.update((current) => ({ kinds: { ...current.kinds, [desktopId]: { ...(current.kinds[desktopId] ?? allKinds()), [kind]: on } } }));
       if (registrar.isConfigured()) await registrar.sync(desktopId, true);
+      else await syncPrefs(desktopId);
+    },
+    async setSessionMuted(desktopId: string, ref: MutedSessionRef, muted: boolean): Promise<void> {
+      if (isDemo() || !desktopId) return;
+      await prefs.update((current) => withMutedSession(current, desktopId, ref, muted));
+      await syncPrefs(desktopId);
+    },
+    async clearMutedSessions(desktopId: string): Promise<void> {
+      if (isDemo() || !desktopId) return;
+      await prefs.update((current) => withoutMutedSessions(current, desktopId));
+      await syncPrefs(desktopId);
+    },
+    isSessionMuted(desktopId: string | null | undefined, provider: string, sessionId: string): boolean {
+      return isSessionMutedInPrefs(prefs.get(), desktopId, provider, sessionId);
+    },
+    setViewing(target: ViewingTarget): void {
+      if (isDemo() || !target.desktopId || !target.provider || !target.sessionId) return;
+      if (sameViewingTarget(viewing, target)) return;
+      const previous = viewing;
+      viewing = target;
+      if (app.state() === "active") {
+        if (previous && previous.desktopId !== target.desktopId && online(previous.desktopId)) {
+          presence(previous.desktopId, true, true);
+        }
+        if (online(target.desktopId)) presence(target.desktopId, true);
+        void cleanup();
+      }
+    },
+    clearViewing(target: ViewingTarget): void {
+      if (!sameViewingTarget(viewing, target)) return;
+      viewing = null;
+      if (app.state() === "active" && online(target.desktopId)) {
+        presence(target.desktopId, true, true);
+      }
     },
     async setKeepAlive(on: boolean): Promise<EnableResult> {
       if (isDemo() || !deps.keepAlive) return "unavailable";

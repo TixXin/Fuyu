@@ -21,6 +21,32 @@ export function demoAgentUsage(now: number): AgentUsageData {
         fiveHour: { name: "5-hour", used: 34, resetsAt: now + 4 * HOUR },
         sevenDay: { name: "Weekly", used: 48, resetsAt: now + 4 * DAY },
       },
+      {
+        provider: "antigravity",
+        updatedAt: now - 4 * 60_000,
+        plan: "AI Pro",
+        fiveHour: { name: "", used: 42, resetsAt: now + 3 * HOUR },
+        sevenDay: null,
+        models: [{ name: "3p5h", used: 81, resetsAt: now + 2 * HOUR }],
+      },
+      {
+        provider: "cursor",
+        updatedAt: now - 5 * 60_000,
+        plan: "Pro",
+        fiveHour: null,
+        sevenDay: null,
+        models: [{ name: "month", used: 56, resetsAt: now + 12 * DAY }],
+      },
+      {
+        provider: "dsh",
+        updatedAt: now - 5 * 60_000,
+        fiveHour: null,
+        sevenDay: null,
+        balance: {
+          available: true,
+          wallets: [{ currency: "CNY", total: "36.80", toppedUp: "30.00", granted: "6.80" }],
+        },
+      },
     ],
   };
 }

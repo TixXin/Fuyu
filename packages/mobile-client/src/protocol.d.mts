@@ -9,6 +9,8 @@ export interface DesktopAboutAnswer {
   features?: string[];
 }
 
+export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
+
 export interface AgentSessionEntry {
   key: string;
   provider: string;
@@ -25,6 +27,7 @@ export interface AgentSessionEntry {
   lastReply?: string;
   turnStartedAt?: number;
   pendingApprovals?: number;
+  failureReason?: SessionFailureReason;
 }
 
 export interface AgentSessionsAnswer {
@@ -127,4 +130,119 @@ export interface AgentSlashCommandsAnswer {
   provider: string;
   sessionId: string;
   commands: AgentSlashCommand[];
+}
+
+export type GitFileStatus = "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "unmerged";
+
+export type GitDiffReason = "sensitive" | "binary" | "too-large" | "not-changed" | "not-repo" | "not-found";
+
+export interface GitChangedFile {
+  path: string;
+  oldPath?: string;
+  status: GitFileStatus;
+  staged?: boolean;
+  unstaged?: boolean;
+  added: number | null;
+  removed: number | null;
+  binary?: boolean;
+  sensitive?: boolean;
+  tooLarge?: boolean;
+  sizeBytes?: number;
+}
+
+export interface SessionGitStatusAnswer {
+  provider: string;
+  sessionId: string;
+  isGitRepo: boolean;
+  branch?: string;
+  detached?: boolean;
+  files: GitChangedFile[];
+  totalFiles: number;
+  truncated?: boolean;
+  totalAdded: number;
+  totalRemoved: number;
+}
+
+export interface GitDiffLine {
+  kind: "add" | "del" | "context" | "hunk" | "meta";
+  text: string;
+  oldLine?: number;
+  newLine?: number;
+}
+
+export interface SessionGitDiffAnswer {
+  provider: string;
+  sessionId: string;
+  path: string;
+  status?: GitFileStatus;
+  added?: number | null;
+  removed?: number | null;
+  blocked?: GitDiffReason;
+  lines: GitDiffLine[];
+  cursor: number;
+  nextCursor: number | null;
+  hasMore: boolean;
+  totalLines: number;
+  truncated?: boolean;
+  sizeBytes?: number;
+}
+
+export interface PhoneUsageWindow {
+  name: string;
+  used: number;
+  resetsAt: number | null;
+}
+
+export interface PhoneUsageWallet {
+  currency: string;
+  total: string;
+  toppedUp?: string;
+  granted?: string;
+}
+
+export interface PhoneUsageCredits {
+  today: number;
+  sevenDay: number;
+  total: number;
+  totalTokens: number;
+  sessions: number;
+}
+
+export interface PhoneUsageBalance {
+  available?: boolean;
+  wallets?: PhoneUsageWallet[];
+  credits?: PhoneUsageCredits;
+}
+
+export interface PhoneAgentUsage {
+  provider: string;
+  updatedAt: number | null;
+  fiveHour: PhoneUsageWindow | null;
+  sevenDay: PhoneUsageWindow | null;
+  models?: PhoneUsageWindow[];
+  balance?: PhoneUsageBalance;
+  plan?: string;
+  stale?: boolean;
+}
+
+export interface PhoneUsageAnswer {
+  agents: PhoneAgentUsage[];
+  readAt: number;
+}
+
+export interface AgentsUsageChangedEvent {
+  readAt: number;
+}
+
+export type QuotaAlertLevel = "low" | "exhausted";
+export type QuotaWindowKind = "fiveHour" | "sevenDay" | "model";
+
+export interface QuotaAlertEvent {
+  provider: string;
+  level: QuotaAlertLevel;
+  window: QuotaWindowKind;
+  windowName?: string;
+  used: number;
+  resetsAt: number | null;
+  at: number;
 }
