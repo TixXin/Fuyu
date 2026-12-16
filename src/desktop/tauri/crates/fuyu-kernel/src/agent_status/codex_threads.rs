@@ -6,7 +6,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 use super::session_host::codex_host;
@@ -164,12 +164,18 @@ fn read_threads(db: &Path, since: i64) -> rusqlite::Result<Option<Vec<Thread>>> 
     if !["id", "rollout_path", "updated_at"].iter().all(|name| columns.contains(*name)) {
         return Ok(None);
     }
-    let updated = if columns.contains("updated_at_ms") {
+    let has_updated_ms = columns.contains("updated_at_ms");
+    let since_secs = since.saturating_add(999).div_euclid(1000);
+    let updated = if has_updated_ms {
         "COALESCE(updated_at_ms, updated_at * 1000)"
     } else {
         "updated_at * 1000"
     };
-    let mut filters = vec![format!("{updated} >= ?1")];
+    let mut filters = vec![if has_updated_ms {
+        "(updated_at_ms >= ?1 OR (updated_at_ms IS NULL AND updated_at >= ?2))".to_string()
+    } else {
+        "updated_at >= ?2".to_string()
+    }];
     if columns.contains("archived") {
         filters.push("archived = 0".to_string());
     }
@@ -179,8 +185,9 @@ fn read_threads(db: &Path, since: i64) -> rusqlite::Result<Option<Vec<Thread>>> 
     if columns.contains("source") {
         filters.push("source NOT LIKE '{\"subagent\"%'".to_string());
     }
+    let order = if has_updated_ms { updated } else { "updated_at" };
     let sql = format!(
-        "SELECT id, rollout_path, {updated}, {}, {}, {}, {}, {}, {} FROM threads WHERE {} ORDER BY {updated} DESC LIMIT 200",
+        "SELECT id, rollout_path, {updated}, {}, {}, {}, {}, {}, {} FROM threads WHERE {} ORDER BY {order} DESC LIMIT 200",
         column(&columns, "cwd"),
         column(&columns, "name"),
         column(&columns, "first_user_message"),
@@ -190,7 +197,7 @@ fn read_threads(db: &Path, since: i64) -> rusqlite::Result<Option<Vec<Thread>>> 
         filters.join(" AND "),
     );
     let mut statement = conn.prepare(&sql)?;
-    let rows = statement.query_map([since], |row| {
+    let rows = statement.query_map(params![since, since_secs], |row| {
         Ok(Thread {
             id: row.get(0)?,
             rollout: row.get::<_, Option<String>>(1)?.filter(|path| !path.is_empty()).map(PathBuf::from),

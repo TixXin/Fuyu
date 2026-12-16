@@ -347,3 +347,44 @@ fn v1_tool_call_steps_stay_working_until_the_turn_stops() {
     assert_eq!(done.state, TurnState::Done);
     assert_eq!((done.summary.last_message.as_deref(), done.summary.reply_marker), (Some("All tests pass."), Some("done")));
 }
+
+#[test]
+fn incremental_session_cache_reuses_unchanged_done_sessions_but_refreshes_working_and_edited_ones() {
+    let (path, conn) = database("incremental", V1_SCHEMA);
+    for (id, title) in [("ses_done", "Finished"), ("ses_work", "Active")] {
+        conn.execute(
+            "INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated) VALUES (?1, 'prj', 's', '/w', ?2, '1.19.5', ?3, ?3)",
+            params![id, title, NOW - 20_000],
+        )
+        .unwrap();
+    }
+    conn.execute("INSERT INTO message VALUES ('m_d1', 'ses_done', ?1, ?1, ?2)", params![NOW - 20_000, json!({"role": "user", "time": {"created": NOW - 20_000}}).to_string()]).unwrap();
+    conn.execute("INSERT INTO message VALUES ('m_d2', 'ses_done', ?1, ?1, ?2)", params![NOW - 19_000, json!({"role": "assistant", "finish": "stop", "time": {"created": NOW - 19_000, "completed": NOW - 18_000}}).to_string()]).unwrap();
+    conn.execute("INSERT INTO part VALUES ('p_d2', 'm_d2', 'ses_done', ?1, ?1, ?2)", params![NOW - 18_000, json!({"type": "text", "text": "Original reply"}).to_string()]).unwrap();
+
+    conn.execute("INSERT INTO message VALUES ('m_w1', 'ses_work', ?1, ?1, ?2)", params![NOW - 15_000, json!({"role": "user", "time": {"created": NOW - 15_000}}).to_string()]).unwrap();
+    conn.execute("INSERT INTO message VALUES ('m_w2', 'ses_work', ?1, ?1, ?2)", params![NOW - 14_000, json!({"role": "assistant", "time": {"created": NOW - 14_000}}).to_string()]).unwrap();
+    conn.execute("INSERT INTO part VALUES ('p_w2', 'm_w2', 'ses_work', ?1, ?1, ?2)", params![NOW - 14_000, json!({"type": "text", "text": "Step 1"}).to_string()]).unwrap();
+
+    let (first_rows, cache) = read_database_with_cache(&path, NOW - 3_600_000, None).unwrap();
+    assert_eq!(first_rows.len(), 2);
+
+    // Mutate part of the already-Done session WITHOUT changing session.time_updated or message.time_updated:
+    // the cache should reuse the previous Stored row (proving parts were NOT re-read).
+    conn.execute("UPDATE part SET data = ?1 WHERE id = 'p_d2'", [json!({"type": "text", "text": "Sneaky edit"}).to_string()]).unwrap();
+    // Mutate part of the Working session WITHOUT changing timestamps:
+    // working sessions must always refresh so streaming updates are never missed.
+    conn.execute("UPDATE part SET data = ?1 WHERE id = 'p_w2'", [json!({"type": "text", "text": "Step 2"}).to_string()]).unwrap();
+
+    let (second_rows, cache2) = read_database_with_cache(&path, NOW - 3_600_000, Some(&cache)).unwrap();
+    let done_row = second_rows.iter().find(|r| r.summary.session_id == "ses_done").unwrap();
+    let work_row = second_rows.iter().find(|r| r.summary.session_id == "ses_work").unwrap();
+    assert_eq!(done_row.summary.last_message.as_deref(), Some("Original reply"));
+    assert_eq!(work_row.summary.last_message.as_deref(), Some("Step 2"));
+
+    // Once message.time_updated advances on ses_done, the cache must invalidate and pick up the update.
+    conn.execute("UPDATE message SET time_updated = ?1 WHERE id = 'm_d2'", [NOW - 10_000]).unwrap();
+    let (third_rows, _) = read_database_with_cache(&path, NOW - 3_600_000, Some(&cache2)).unwrap();
+    let done_row = third_rows.iter().find(|r| r.summary.session_id == "ses_done").unwrap();
+    assert_eq!(done_row.summary.last_message.as_deref(), Some("Sneaky edit"));
+}
