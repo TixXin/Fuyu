@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2125 | 10 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 40 分 | autoland 验证挂后推手重跑合入 | `settings/i18n` 整套回归超时、`devlog` 偶发，单独重跑过 | `settings/i18n` 仍待修 |
+| 2026-12-15 | Mac | — | 10 | 约 42 分 | 14 分 | 1 | mq:verify 6597a9dbb 没过：verify、regression；这一批到 6597a9dbb，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T23-54-25-946Z-6597a9dbb.log | autoland |
 | 2026-12-15 | Mac | #2124 | 25 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 1 小时 | 手机附件、斜杠命令、会话流和配额合入（总管审过给上限 `4f1b37b7c`） | `settings/i18n` 整套回归和 CI 分片超时、单独重跑过；`devlog`、`dev-source-map` 偶发 | `settings/i18n` 连着多批挂，该派人修 |
 | 2026-12-15 | Mac | — | 25 | 约 1 小时 15 分 | 13 分 | 1 | mq:verify 4f1b37b7c 没过：verify、regression、ci；这一批到 4f1b37b7c，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-15T23-11-25-895Z-4f1b37b7c.log | autoland |
 | 2026-12-15 | Mac | #2123 | 16 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 1 小时 30 分 | 手机终端/Antigravity 回复和剪贴板写接口合入（总管审过给上限 `41c312a78`） | `rust-macos` 排不上机器多次，一次挂 `dsh::reuses_unchanged_directory_and_re_parses_when_length_changes_at_same_mtime`（三次重试都挂，重跑过）；`verify` 首轮挂 `tier-moves`、`devlog` | `dsh` 这条 macOS 时间戳测试已三批出现，该派人修 |
