@@ -143,7 +143,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   const desktopWidgetIds = new Set(desktopWidgets.widgetIds);
   const targetWidgetIdFor = (plugin: MarketCatalogPlugin) => (plugin.name === "@fuyu/weather" ? "weather" : plugin.name);
   const pinPluginToDesktop = (plugin: MarketCatalogPlugin) => {
-    desktopWidgets.pinWidget(targetWidgetIdFor(plugin));
+    desktopWidgets.pinWidget(targetWidgetIdFor(plugin), plugin.name);
     if (onOpenPage) onOpenPage("appearance");
   };
   const handlers = {
@@ -281,7 +281,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
       {shownError ? <p className="plugin-callout plugin-callout--bad" role="alert">{shownError}</p> : null}
       {body}
       {file.input}
-      {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} curated={isCuratedPlugin(detailPlugin, bundledNames)} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} /> : null}
+      {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} curated={isCuratedPlugin(detailPlugin, bundledNames)} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} canAddToDesktop={handlers.canAddToDesktop} isOnDesktop={handlers.isOnDesktop} onAddToDesktop={handlers.onAddToDesktop} /> : null}
       {openBundle ? <PluginBundleModal key={openBundle.id} bundle={openBundle} ids={pickedBundles.map((bundle) => bundle.id)} plugins={plugins} onClose={() => setBundleIds([])} onInstalled={onReload} /> : null}
       {actionId ? <ActionMarketDetail key={actionId} id={actionId} available={snapshot?.actionsAvailable !== false} onChanged={onReload} onClose={() => setActionId(null)} /> : null}
       {flow.modal}

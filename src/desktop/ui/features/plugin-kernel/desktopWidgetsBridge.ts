@@ -11,7 +11,7 @@ export type DesktopWidgetsBridge = {
   readonly owner: string;
   readonly subscribe: (listener: () => void) => () => void;
   readonly snapshot: () => DesktopWidgetsPinSnapshot;
-  readonly pinWidget: (widgetId: string) => void;
+  readonly pinWidget: (widgetId: string, pluginId?: string) => void;
 };
 
 const EMPTY: DesktopWidgetsPinSnapshot = { enabled: false, widgetIds: [] };
@@ -43,7 +43,7 @@ export function useDesktopWidgetsBridge(): {
   available: boolean;
   enabled: boolean;
   widgetIds: readonly string[];
-  pinWidget: (widgetId: string) => void;
+  pinWidget: (widgetId: string, pluginId?: string) => void;
 } {
   const bridge = useSyncExternalStore(subscribeRegistry, () => registered);
   const plugins = useBuiltinPlugins();
@@ -56,8 +56,8 @@ export function useDesktopWidgetsBridge(): {
     available: active,
     enabled: active && snap.enabled,
     widgetIds: active ? snap.widgetIds : EMPTY.widgetIds,
-    pinWidget: (widgetId: string) => {
-      if (active && bridge) bridge.pinWidget(widgetId);
+    pinWidget: (widgetId: string, pluginId?: string) => {
+      if (active && bridge) bridge.pinWidget(widgetId, pluginId);
     },
   };
 }
