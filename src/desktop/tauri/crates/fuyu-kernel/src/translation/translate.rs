@@ -27,18 +27,32 @@ fn language_name(code: &str) -> Option<&'static str> {
     }
 }
 
+fn is_han(ch: char) -> bool {
+    matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+}
+
+fn auto_target_language(text: &str) -> &'static str {
+    let mut han: usize = 0;
+    let mut other_letters: usize = 0;
+    for ch in text.chars() {
+        if is_han(ch) {
+            han += 1;
+        } else if ch.is_alphabetic() {
+            other_letters += 1;
+        }
+    }
+    if han > 0 && han.saturating_mul(3) >= other_letters {
+        "English"
+    } else {
+        "Simplified Chinese"
+    }
+}
+
 pub fn build_instruction(direction: &str, text: &str) -> Result<String, UserError> {
     let prompt = match direction {
         "zh-en" => "Translate the user's text into English.".to_owned(),
         "en-zh" => "Translate the user's text into Simplified Chinese.".to_owned(),
-        "auto" => {
-            let language = if text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)) {
-                "English"
-            } else {
-                "Simplified Chinese"
-            };
-            format!("Translate the user's text into {language}.")
-        }
+        "auto" => format!("Translate the user's text into {}.", auto_target_language(text)),
         _ => {
             let Some((source, target)) = direction.split_once('-') else {
                 return Err(UserError::new("translation.direction", "Unsupported translation direction."));
@@ -96,6 +110,28 @@ mod tests {
         assert!(build_instruction("auto-fr", "hello").unwrap().starts_with("Translate the user's text into French."));
         assert!(build_instruction("ko-en", "안녕하세요").unwrap().starts_with("Translate the user's text from Korean into English."));
         assert!(build_instruction("zh-zht", "简体").unwrap().starts_with("Translate the user's text from Simplified Chinese into Traditional Chinese."));
+    }
+
+    #[test]
+    fn auto_direction_uses_han_share_for_mixed_text() {
+        assert!(build_instruction("auto", "文件\nThe quick brown fox jumps over the lazy dog.")
+            .unwrap()
+            .starts_with("Translate the user's text into Simplified Chinese."));
+        assert!(build_instruction("auto", "Error: failed to connect to server 一")
+            .unwrap()
+            .starts_with("Translate the user's text into Simplified Chinese."));
+        assert!(build_instruction("auto", "设置\nEnable automatic updates")
+            .unwrap()
+            .starts_with("Translate the user's text into Simplified Chinese."));
+        assert!(build_instruction("auto", "用 React 和 TypeScript 开发插件")
+            .unwrap()
+            .starts_with("Translate the user's text into English."));
+        assert!(build_instruction("auto", "打开 Settings 页面")
+            .unwrap()
+            .starts_with("Translate the user's text into English."));
+        assert!(build_instruction("auto", "12345")
+            .unwrap()
+            .starts_with("Translate the user's text into Simplified Chinese."));
     }
 
     #[test]
