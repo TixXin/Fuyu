@@ -1,6 +1,8 @@
 import {
   GIT_BINARY_PROBE_BYTES,
   GIT_DIFF_MAX_LINES,
+  GIT_MAX_FILTER_NAMES,
+  validateGitFilterName,
   type GitDiffLine,
   type GitFileStatus,
 } from "./sessionGitRules.ts";
@@ -206,4 +208,40 @@ export function countLinesInText(content: string): number {
   const normalized = content.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
   return normalized.endsWith("\n") ? lines.length - 1 : lines.length;
+}
+
+export function parseFilterConfigNamesZ(stdout: string): { ok: true; names: string[] } | { ok: false } {
+  const names = new Set<string>();
+  const tokens = stdout.split("\u0000");
+  for (const token of tokens) {
+    if (!token) continue;
+    const firstDot = token.indexOf(".");
+    const lastDot = token.lastIndexOf(".");
+    if (firstDot <= 0 || lastDot <= firstDot) continue;
+    if (token.slice(0, firstDot).toLowerCase() !== "filter") continue;
+    const name = token.slice(firstDot + 1, lastDot);
+    try {
+      validateGitFilterName(name);
+    } catch {
+      return { ok: false };
+    }
+    names.add(name);
+    if (names.size > GIT_MAX_FILTER_NAMES) return { ok: false };
+  }
+  return { ok: true, names: Array.from(names).sort() };
+}
+
+export function parseCheckAttrFilterZ(stdout: string): Set<string> {
+  const filtered = new Set<string>();
+  const tokens = stdout.split("\u0000");
+  for (let i = 0; i + 2 < tokens.length; i += 3) {
+    const filePath = tokens[i];
+    const attr = tokens[i + 1];
+    const value = tokens[i + 2];
+    if (!filePath || attr !== "filter") continue;
+    if (value && value !== "unspecified" && value !== "unset") {
+      filtered.add(filePath);
+    }
+  }
+  return filtered;
 }
