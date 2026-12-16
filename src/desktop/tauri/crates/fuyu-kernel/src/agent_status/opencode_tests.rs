@@ -369,11 +369,7 @@ fn incremental_session_cache_reuses_unchanged_done_sessions_but_refreshes_workin
     let (first_rows, cache) = read_database_with_cache(&path, NOW - 3_600_000, None).unwrap();
     assert_eq!(first_rows.len(), 2);
 
-    // Mutate part of the already-Done session WITHOUT changing session.time_updated or message.time_updated:
-    // the cache should reuse the previous Stored row (proving parts were NOT re-read).
     conn.execute("UPDATE part SET data = ?1 WHERE id = 'p_d2'", [json!({"type": "text", "text": "Sneaky edit"}).to_string()]).unwrap();
-    // Mutate part of the Working session WITHOUT changing timestamps:
-    // working sessions must always refresh so streaming updates are never missed.
     conn.execute("UPDATE part SET data = ?1 WHERE id = 'p_w2'", [json!({"type": "text", "text": "Step 2"}).to_string()]).unwrap();
 
     let (second_rows, cache2) = read_database_with_cache(&path, NOW - 3_600_000, Some(&cache)).unwrap();
@@ -382,7 +378,6 @@ fn incremental_session_cache_reuses_unchanged_done_sessions_but_refreshes_workin
     assert_eq!(done_row.summary.last_message.as_deref(), Some("Original reply"));
     assert_eq!(work_row.summary.last_message.as_deref(), Some("Step 2"));
 
-    // Once message.time_updated advances on ses_done, the cache must invalidate and pick up the update.
     conn.execute("UPDATE message SET time_updated = ?1 WHERE id = 'm_d2'", [NOW - 10_000]).unwrap();
     let (third_rows, _) = read_database_with_cache(&path, NOW - 3_600_000, Some(&cache2)).unwrap();
     let done_row = third_rows.iter().find(|r| r.summary.session_id == "ses_done").unwrap();
