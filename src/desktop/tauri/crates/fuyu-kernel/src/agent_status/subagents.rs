@@ -45,7 +45,7 @@ pub struct ListedSession {
     pub subagent_list: Vec<Subagent>,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Meta {
     pub description: Option<String>,
     pub agent_type: Option<String>,
@@ -61,7 +61,45 @@ struct Cached {
     started_at: Option<i64>,
 }
 
+struct CachedMeta {
+    modified: SystemTime,
+    len: u64,
+    meta: Option<Meta>,
+}
+
+const MAX_CACHED_META: usize = 1024;
+const MAX_CACHED_TRANSCRIPTS: usize = 256;
+
 static TRANSCRIPTS: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+static METAS: Mutex<Option<HashMap<PathBuf, CachedMeta>>> = Mutex::new(None);
+static TRANSCRIPT_PATHS: Mutex<Option<HashMap<(PathBuf, String), PathBuf>>> = Mutex::new(None);
+
+fn cached_claude_transcript(home_dir: &Path, session_id: &str) -> Option<PathBuf> {
+    let key = (home_dir.to_path_buf(), session_id.to_string());
+    {
+        let cache = TRANSCRIPT_PATHS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(path) = cache.as_ref().and_then(|map| map.get(&key)) {
+            if path.is_file() {
+                return Some(path.clone());
+            }
+        }
+    }
+    let found = claude_transcript(home_dir, session_id);
+    let mut cache = TRANSCRIPT_PATHS.lock().unwrap_or_else(PoisonError::into_inner);
+    let map = cache.get_or_insert_with(HashMap::new);
+    match &found {
+        Some(path) => {
+            if !map.contains_key(&key) && map.len() >= MAX_CACHED_TRANSCRIPTS {
+                map.clear();
+            }
+            map.insert(key, path.clone());
+        }
+        None => {
+            map.remove(&key);
+        }
+    }
+    found
+}
 
 pub fn with_subagents(home_dir: &Path, sessions: Vec<AgentSessionSummary>, now: i64) -> Vec<ListedSession> {
     let mut cache = TRANSCRIPTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -71,7 +109,7 @@ pub fn with_subagents(home_dir: &Path, sessions: Vec<AgentSessionSummary>, now: 
         .into_iter()
         .map(|summary| {
             let subagent_list = if may_have_subagents(&summary) {
-                claude_transcript(home_dir, &summary.session_id)
+                cached_claude_transcript(home_dir, &summary.session_id)
                     .map(|transcript| running(&subagents_dir(&transcript), now, cache, &mut kept))
                     .unwrap_or_default()
             } else {
@@ -99,13 +137,31 @@ fn running(dir: &Path, now: i64, cache: &mut HashMap<PathBuf, Cached>, kept: &mu
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
+    let mut meta_cache = METAS.lock().unwrap_or_else(PoisonError::into_inner);
+    let meta_cache = meta_cache.get_or_insert_with(HashMap::new);
     let mut list = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(id) = name.to_str().and_then(|name| name.strip_prefix("agent-")?.strip_suffix(".meta.json")) else {
             continue;
         };
-        let Some(meta) = read_meta(&entry.path()) else { continue };
+        let meta_path = entry.path();
+        let meta_stat = entry.metadata().ok().and_then(|m| m.modified().ok().map(|modified| (modified, m.len())));
+        let meta = match meta_stat {
+            Some((modified, len)) => match meta_cache.get(&meta_path) {
+                Some(cached) if cached.modified == modified && cached.len == len => cached.meta.clone(),
+                _ => {
+                    let parsed = read_meta(&meta_path);
+                    if !meta_cache.contains_key(&meta_path) && meta_cache.len() >= MAX_CACHED_META {
+                        meta_cache.clear();
+                    }
+                    meta_cache.insert(meta_path, CachedMeta { modified, len, meta: parsed.clone() });
+                    parsed
+                }
+            },
+            None => read_meta(&meta_path),
+        };
+        let Some(meta) = meta else { continue };
         if meta.ended {
             continue;
         }

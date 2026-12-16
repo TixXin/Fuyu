@@ -286,6 +286,7 @@ pub fn validate_override(provider: &str, raw: Option<&str>, home_dir: &Path) -> 
 fn invalidate_scan_caches() {
     super::session_scan::clear_cache();
     super::session_files::clear_cache();
+    super::claude_compat::clear_cache();
 }
 
 pub fn get_in(fuyu_home: Option<&Path>) -> Result<Vec<AgentConfigDirEntry>, UserError> {
