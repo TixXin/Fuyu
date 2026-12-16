@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-15 | Mac | #2127 | 4 | 0 分 | 34 分 | 3 | `0.3.18-beta.4` 清理过期 `0.3.15-beta.*` `since` 后暴露 `onboarding.tsx` 硬编码旧区间真挂，主工作区修到 `0.3.18-beta.1..2`（`63cd7b671`）重开 PR；`verify`/`regression` 仍各抖一次 `devlog.test.mjs`/`settings/i18n.html`，重跑全过，CI 全绿，双端预构建命中 `pnpm release` 3 分钟发布 | `onboarding.tsx` 已切至新区间（未来 3 个小版本安全）；`settings/i18n` 与 `devlog` 仍待修 |
 | 2026-12-15 | Mac | #2126 | 4 | 约 3 小时 44 分 | 21 分 | 2 | 首轮 `verify` 挂 `devlog.test.mjs`、`regression` 挂 `settings/i18n.html`（winrel 并发偶发），`--only verify,regression --pages settings/i18n` 重跑全过；`ci` 与 `exe` 首轮全过 | 已拆 `ci.yml` Windows `Rust tests`/`Rust doc tests` 消除假绿；`settings/i18n` 与 `devlog` 仍待修 |
 | 2026-12-16 | Mac | — | 3 | 约 19 分 | 13 分 | 1 | mq:verify 52894aa6f 没过：verify、regression；这一批到 52894aa6f，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-16T00-38-34-298Z-52894aa6f.log | autoland |
 | 2026-12-15 | Mac | #2125 | 10 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 40 分 | autoland 验证挂后推手重跑合入 | `settings/i18n` 整套回归超时、`devlog` 偶发，单独重跑过 | `settings/i18n` 仍待修 |
