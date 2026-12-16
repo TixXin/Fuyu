@@ -3,6 +3,7 @@ import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { readUsageForPhone, type PhoneUsageAnswer } from "./agentUsage.ts";
 import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
+import { forwardKeepAwake, readKeepAwakeStatus } from "./keepAwakeBridge.ts";
 import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
@@ -158,16 +159,20 @@ export function createHandlers(
   const handlers: Record<string, Handler> = {
     ...extra,
     ...attachmentHandlers,
-    "desktop.about": () => ({
-      name: desktopName(),
-      protocol: BRIDGE_VERSION,
-      ...(versions.desktopVersion ? { desktopVersion: versions.desktopVersion } : {}),
-      ...(versions.bridgeVersion ? { bridgeVersion: versions.bridgeVersion } : {}),
-      controlAllowed: config().allowDesktopControl,
-      keepAwake: config().keepAwake,
-      methods: Object.keys(handlers).sort(),
-      features: attachments ? [...BRIDGE_FEATURES] : BRIDGE_FEATURES.filter((item) => item !== "control.attachments"),
-    }),
+    "desktop.about": async () => {
+      const keepAwakeStatus = await readKeepAwakeStatus(services.system);
+      return {
+        name: desktopName(),
+        protocol: BRIDGE_VERSION,
+        ...(versions.desktopVersion ? { desktopVersion: versions.desktopVersion } : {}),
+        ...(versions.bridgeVersion ? { bridgeVersion: versions.bridgeVersion } : {}),
+        controlAllowed: config().allowDesktopControl,
+        keepAwake: config().keepAwake,
+        ...(keepAwakeStatus ? { keepAwakeActive: keepAwakeStatus.active } : {}),
+        methods: Object.keys(handlers).sort(),
+        features: attachments ? [...BRIDGE_FEATURES] : BRIDGE_FEATURES.filter((item) => item !== "control.attachments"),
+      };
+    },
     "agents.sessions": async () => {
       const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
       return withPendingApprovals(answer, pending?.approvals ?? []);
@@ -283,6 +288,7 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
     }),
     onStream(services, gateway, fanout),
     onLock(services, gateway),
+    forwardKeepAwake(services.system, gateway),
   ];
 }
 

@@ -1,4 +1,5 @@
 import { decodeJson, encodeJson } from "./encoding.mjs";
+import { decodeWakeTargets, encodeWakeTargets } from "./wake.mjs";
 
 export const PAIRING_PREFIX = "fuyu-pair:1:";
 export const PAIRING_TTL_MS = 5 * 60 * 1000;
@@ -39,12 +40,14 @@ function readRelay(relay) {
   return out;
 }
 
-export function encodePairing({ desktop, endpoints, token, expiresAt }) {
+export function encodePairing({ desktop, endpoints, token, expiresAt, wake }) {
   const body = { v: 1, id: desktop.id, pk: desktop.publicKey, nm: desktop.name ?? "", lan: endpoints.lan ?? [], ts: endpoints.tailscale ?? [], tk: token, exp: expiresAt };
   if (endpoints.relay) {
     body.rl = { u: endpoints.relay.url, r: endpoints.relay.room };
     if (endpoints.relay.accessCode) body.rl.a = endpoints.relay.accessCode;
   }
+  const encodedWake = encodeWakeTargets(wake);
+  if (encodedWake.length > 0) body.wk = encodedWake;
   return PAIRING_PREFIX + encodeJson(body);
 }
 
@@ -66,11 +69,13 @@ export function decodePairing(text, now = Date.now()) {
   if (body.exp <= now) throw new PairingError("EXPIRED", "pairing code has expired");
   const endpoints = readEndpoints(body);
   if (!endpoints.lan.length && !endpoints.tailscale.length && !endpoints.relay) throw new PairingError("NO_ENDPOINT", "pairing code has no address to connect to");
+  const wake = decodeWakeTargets(body.wk);
   return {
     desktop: { id: body.id, publicKey: body.pk, name: typeof body.nm === "string" ? body.nm.slice(0, 64) : "" },
     endpoints,
     token: body.tk,
     expiresAt: body.exp,
+    ...(wake.length > 0 ? { wake } : {}),
   };
 }
 

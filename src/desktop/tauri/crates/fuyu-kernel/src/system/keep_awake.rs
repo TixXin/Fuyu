@@ -4,8 +4,52 @@ use serde::{Deserialize, Serialize};
 
 pub use fuyu_platform::platform::KeepAwakeLevel;
 
+use crate::background::AgentKeepAwakeScope;
+
 pub const KEEP_AWAKE_CHANGED_EVENT: &str = "keep-awake-changed";
 const MAX_MANUAL_MINUTES: u32 = 24 * 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentAwakePolicy {
+    pub enabled: bool,
+    pub scope: AgentKeepAwakeScope,
+    pub allow_on_battery: bool,
+    pub keep_display: bool,
+}
+
+impl Default for AgentAwakePolicy {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            scope: AgentKeepAwakeScope::MobileConnected,
+            allow_on_battery: false,
+            keep_display: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AgentAwakeContext {
+    pub agent_busy: bool,
+    pub phone_connected: bool,
+    pub on_battery: bool,
+}
+
+pub fn should_keep_awake_for_agent_policy(
+    policy: AgentAwakePolicy,
+    context: AgentAwakeContext,
+) -> bool {
+    if !policy.enabled || !context.agent_busy {
+        return false;
+    }
+    if context.on_battery && !policy.allow_on_battery {
+        return false;
+    }
+    match policy.scope {
+        AgentKeepAwakeScope::MobileConnected => context.phone_connected,
+        AgentKeepAwakeScope::Always => true,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +87,8 @@ pub trait AwakeBackend {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeepAwakeCore {
     agent_active: bool,
+    policy: AgentAwakePolicy,
+    context: AgentAwakeContext,
     manual: Option<ManualLock>,
     plugin_holds: BTreeMap<String, bool>,
     keep_display: bool,
@@ -55,6 +101,8 @@ impl Default for KeepAwakeCore {
     fn default() -> Self {
         Self {
             agent_active: false,
+            policy: AgentAwakePolicy::default(),
+            context: AgentAwakeContext::default(),
             manual: None,
             plugin_holds: BTreeMap::new(),
             keep_display: false,
@@ -181,6 +229,40 @@ impl KeepAwakeCore {
         Ok(())
     }
 
+    pub fn sync_agent_state(
+        &mut self,
+        backend: &dyn AwakeBackend,
+        policy: Option<AgentAwakePolicy>,
+        agent_busy: Option<bool>,
+        phone_connected: Option<bool>,
+        on_battery: Option<bool>,
+        now_ms: u64,
+    ) -> Result<(KeepAwakeSnapshot, bool), String> {
+        let prev_core = self.clone();
+        let prev_snapshot = self.snapshot(now_ms);
+        self.prune_expired(now_ms);
+        if let Some(next_policy) = policy {
+            self.policy = next_policy;
+        }
+        if let Some(busy) = agent_busy {
+            self.context.agent_busy = busy;
+        }
+        if let Some(connected) = phone_connected {
+            self.context.phone_connected = connected;
+        }
+        if let Some(battery) = on_battery {
+            self.context.on_battery = battery;
+        }
+        self.agent_active = should_keep_awake_for_agent_policy(self.policy, self.context);
+        self.keep_display = self.policy.keep_display;
+        if let Err(error) = self.commit(backend, now_ms) {
+            *self = prev_core;
+            return Err(error);
+        }
+        let next_snapshot = self.snapshot(now_ms);
+        Ok((next_snapshot.clone(), next_snapshot != prev_snapshot))
+    }
+
     pub fn set_policy(
         &mut self,
         backend: &dyn AwakeBackend,
@@ -243,6 +325,8 @@ impl KeepAwakeCore {
     pub fn shutdown(&mut self, backend: &dyn AwakeBackend) {
         self.stopped = true;
         self.agent_active = false;
+        self.context.agent_busy = false;
+        self.context.phone_connected = false;
         self.manual = None;
         self.plugin_holds.clear();
         if self.applied != KeepAwakeLevel::Off {
@@ -253,95 +337,5 @@ impl KeepAwakeCore {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-
-    use super::*;
-
-    struct MockBackend {
-        calls: RefCell<Vec<KeepAwakeLevel>>,
-        fail_next: RefCell<bool>,
-    }
-
-    impl MockBackend {
-        fn new() -> Self {
-            Self { calls: RefCell::new(Vec::new()), fail_next: RefCell::new(false) }
-        }
-    }
-
-    impl AwakeBackend for MockBackend {
-        fn apply(&self, level: KeepAwakeLevel) -> Result<(), String> {
-            if self.fail_next.replace(false) {
-                return Err("mock failure".to_string());
-            }
-            self.calls.borrow_mut().push(level);
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn merges_agent_and_manual_locks_without_duplicate_os_calls() {
-        let backend = MockBackend::new();
-        let mut core = KeepAwakeCore::default();
-
-        let (s1, changed) = core.set_policy(&backend, true, false, 1_000).unwrap();
-        assert!(changed && s1.active && s1.agent_active && !s1.manual_active);
-
-        let (s2, changed) = core.set_manual(&backend, true, None, 2_000).unwrap();
-        assert!(changed && s2.active && s2.agent_active && s2.manual_active);
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::System]);
-
-        let (s3, changed) = core.set_policy(&backend, false, false, 3_000).unwrap();
-        assert!(changed && s3.active && !s3.agent_active && s3.manual_active);
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::System]);
-
-        let (s4, changed) = core.set_manual(&backend, false, None, 4_000).unwrap();
-        assert!(changed && !s4.active && !s4.manual_active);
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::System, KeepAwakeLevel::Off]);
-    }
-
-    #[test]
-    fn expires_timed_manual_lock_while_respecting_agent_lock() {
-        let backend = MockBackend::new();
-        let mut core = KeepAwakeCore::default();
-
-        let (s1, _) = core.set_manual(&backend, true, Some(30), 10_000).unwrap();
-        assert_eq!(s1.manual_expires_at, Some(10_000 + 30 * 60_000));
-
-        let (s2, changed) = core.expire(&backend, 10_000 + 30 * 60_000).unwrap();
-        assert!(changed && !s2.active && !s2.manual_active && s2.manual_expires_at.is_none());
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::System, KeepAwakeLevel::Off]);
-
-        core.set_policy(&backend, true, false, 2_000_000).unwrap();
-        core.set_manual(&backend, true, Some(60), 2_000_000).unwrap();
-        let (s3, changed) = core.expire(&backend, 2_000_000 + 60 * 60_000).unwrap();
-        assert!(changed && s3.active && s3.agent_active && !s3.manual_active);
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::System, KeepAwakeLevel::Off, KeepAwakeLevel::System]);
-    }
-
-    #[test]
-    fn switches_between_system_and_display_and_rolls_back_on_error() {
-        let backend = MockBackend::new();
-        let mut core = KeepAwakeCore::default();
-
-        let (s1, _) = core.set_policy(&backend, false, true, 1_000).unwrap();
-        assert!(!s1.active && s1.keep_display);
-        assert!(backend.calls.borrow().is_empty());
-
-        let (s2, _) = core.set_manual(&backend, true, None, 2_000).unwrap();
-        assert!(s2.active && s2.keep_display);
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::Display]);
-
-        let (s3, _) = core.set_policy(&backend, false, false, 3_000).unwrap();
-        assert!(s3.active && !s3.keep_display);
-        assert_eq!(*backend.calls.borrow(), vec![KeepAwakeLevel::Display, KeepAwakeLevel::System]);
-
-        *backend.fail_next.borrow_mut() = true;
-        assert!(core.set_policy(&backend, false, true, 4_000).is_err());
-        assert!(!core.snapshot(4_000).keep_display);
-
-        core.shutdown(&backend);
-        assert!(!core.snapshot(5_000).active);
-        assert_eq!(backend.calls.borrow().last(), Some(&KeepAwakeLevel::Off));
-    }
-}
+#[path = "keep_awake_tests.rs"]
+mod tests;

@@ -136,7 +136,15 @@ export class DemoClient implements RpcEndpoint {
   private handle(method: string, params: Record<string, unknown>): unknown {
     switch (method) {
       case "desktop.about":
-        return { name: this.fixtures.desktopName, protocol: 1, controlAllowed: true, keepAwake: this.surfaces.keepAwake(), methods: [...SUPPORTED_METHODS], features: ["transcript.before"] };
+        return {
+          name: this.fixtures.desktopName,
+          protocol: 1,
+          controlAllowed: true,
+          keepAwake: this.surfaces.keepAwake(),
+          keepAwakeActive: this.surfaces.keepAwake() || this.sessions.some((item) => item.light === "working" || item.light === "needs"),
+          methods: [...SUPPORTED_METHODS],
+          features: ["transcript.before"],
+        };
       case "agents.sessions":
         return { sessions: this.sessions.map((item) => ({ ...item })), others: [] };
       case "agents.usage":

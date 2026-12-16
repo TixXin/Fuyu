@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.32.0
+
+- 上报电脑端实际防休眠状态并下发局域网唤醒准备字段（E113.19.33）：
+  - `desktop.about` 新增可选字段 `keepAwakeActive`（读取桌面 `system-control/v1.keepAwakeStatus()`），并订阅 `system-control/v1` 的 `keepAwake` 变化事件去重推送可选事件 `desktop.keepAwake`（`{ active, agentActive?, manualActive? }`），让手机电脑页实时显示「保持唤醒中」标记；
+  - 配对码（可选 `wk`）与握手 `welcome`（可选 `wake`）附带电脑私有局域网网卡的 MAC 与定向广播 IPv4（最多 4 项，过滤回环与虚拟网卡），供手机保存并为后续原生包接入局域网唤醒做准备；
+  - 澄清设置里「手机连着时不让电脑休眠」与电脑端「设置 → AI Agent → 防休眠」的关系。老版手机 App 与老版浮屿照常兼容。
+
+- Report live desktop keep-awake status and share Wake-on-LAN targets (E113.19.33):
+  - `desktop.about` now includes optional `keepAwakeActive` (read from `system-control/v1.keepAwakeStatus()`) and forwards deduplicated optional `desktop.keepAwake` events (`{ active, agentActive?, manualActive? }`) when `system-control/v1` reports keep-awake changes, enabling the "Staying awake" badge on the mobile Computer tab;
+  - Pairing codes (optional `wk`) and handshake `welcome` payloads (optional `wake`) include up to 4 validated LAN NIC `{ mac, broadcast }` targets (excluding loopback/virtual adapters) so the phone can store them for future native Wake-on-LAN support;
+  - Clarified the difference between the bridge's always-while-connected switch and desktop Settings → AI Agent → Keep awake. Older phone apps and older Fuyu builds remain fully compatible.
+
 ## 0.31.1
 
 - 加固手机只读查看 Git 改动（`git.status` / `git.diff`）的外部命令防护（E113.19.32）：

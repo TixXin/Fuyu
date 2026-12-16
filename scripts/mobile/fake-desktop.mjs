@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { connectDesktopRelay, createIdentity, DesktopGateway, encodePairing, loadIdentity, toBase64Url, randomBytes } from "../../packages/mobile-client/src/index.mjs";
 import { lanAddresses, startAnnouncer, startDirectServer } from "../../packages/mobile-client/src/node/index.mjs";
+import { fakeWelcomePayload, runAwakeCommand } from "./fake-desktop/awake.mjs";
 import { createRelayServer } from "../../packages/mobile-relay/src/relay.mjs";
 import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
@@ -43,6 +44,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   push-burst [sessionId]    模拟同一会话短时间多次状态变化合并为一条
   push-log                  查看最近的推送投递与拦截记录
   lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
+  awake <on|off>            模拟电脑端保持唤醒状态（推 desktop.keepAwake 事件，电脑页显示/隐藏小标记）
   sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
   attachments               查看假电脑收到的会话附件列表与落盘路径
   clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
@@ -115,6 +117,7 @@ const gateway = new DesktopGateway({
   identity,
   desktop,
   devices,
+  welcome: () => fakeWelcomePayload(state),
   onDevicesChanged: (list) => {
     devices = list.map(({ link, ...device }) => device);
     persist();
@@ -136,6 +139,7 @@ const events = {
   todos: () => void gateway.emit("todos.changed", {}),
   clipboardCaptured: (item) => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { id: item.id, kind: item.kind, copiedAt: item.copiedAt, bytes: item.image?.bytes ?? 0, item } }),
   clipboardChanged: () => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: Date.now() } }),
+  keepAwake: (payload) => void gateway.emit("desktop.keepAwake", payload),
 };
 
 function providerOf(sessionId) {
@@ -168,7 +172,7 @@ function refresh() {
 function pairingCode() {
   const { token, expiresAt } = gateway.createPairingToken();
   const lan = [`ws://127.0.0.1:${port}/ws`, ...(values.lan ? lanAddresses().map((address) => `ws://${address}:${port}/ws`) : [])];
-  return encodePairing({ desktop: { id: desktop.id, publicKey: identity.publicKey, name: desktop.name }, endpoints: { lan, relay: relayUrl ? { url: relayUrl, room } : null }, token, expiresAt });
+  return encodePairing({ desktop: { id: desktop.id, publicKey: identity.publicKey, name: desktop.name }, endpoints: { lan, relay: relayUrl ? { url: relayUrl, room } : null }, token, expiresAt, ...fakeWelcomePayload(state) });
 }
 
 const commands = {
@@ -316,6 +320,7 @@ const commands = {
     refresh();
     return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
   },
+  awake: (mode = "on") => runAwakeCommand(state, events, mode),
   sent: () =>
     state.sentLog.length
       ? state.sentLog

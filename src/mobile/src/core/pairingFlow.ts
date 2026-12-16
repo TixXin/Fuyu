@@ -1,4 +1,4 @@
-import { decodePairing, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType } from "./client.ts";
+import { decodePairing, mergeWakeTargets, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType, type WakeTarget } from "./client.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import { candidatesOf, errorCode, mergeEndpoints } from "./link.ts";
 import type { PairedDesktop, PendingUnpairQueue } from "./pairStore.ts";
@@ -38,7 +38,7 @@ export class PairingController {
       this.host.publish();
       return false;
     }
-    return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token });
+    return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token }, null, parsed.wake);
   }
 
   async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
@@ -74,7 +74,7 @@ export class PairingController {
     return true;
   }
 
-  private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean }, checkCode: string | null = null): Promise<boolean> {
+  private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean }, checkCode: string | null = null, initialWake?: WakeTarget[]): Promise<boolean> {
     if (this.pairing) return false;
     const attempt = ++this.attempt;
     this.pairing = true;
@@ -96,9 +96,11 @@ export class PairingController {
         return false;
       }
       const desktop = desktopOf(target, result.welcome);
+      const wake = mergeWakeTargets(initialWake, result.welcome);
       const paired: PairedDesktop = {
         desktop, endpoints: mergeEndpoints(endpoints, result.welcome), pairedAt: Date.now(),
         onboarded: this.host.hasOnboarded(), lastLink: { kind: result.kind, url: result.url, network: this.host.network() },
+        ...(wake ? { wake } : {}),
       };
       if (this.host.pendingUnpairs.delete(desktop.id)) this.host.pendingUnpairs.save();
       this.end();

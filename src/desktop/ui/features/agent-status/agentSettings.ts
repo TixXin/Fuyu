@@ -23,6 +23,7 @@ export type AgentUsageShow = "used" | "remaining";
 export type AgentUsageLayout = "strip" | "chips" | "rings" | "tiles" | "lead" | "ruler" | "table";
 export type AgentUsageRingStyle = "dualArc" | "multiArc" | "concentric" | "withNumber" | "hoverExpand" | "dockTray";
 export type AgentEmptyStyle = "sleep" | "standby" | "recent" | "quota" | "tide" | "minimal";
+export type AgentKeepAwakeScope = "mobileConnected" | "always";
 
 export const AGENT_HOST_DISPLAYS: readonly AgentHostDisplay[] = ["both", "icon", "name", "off"];
 export const AGENT_SESSION_VIEWS: readonly AgentSessionView[] = ["focused", "split", "bento", "projects", "minimal"];
@@ -47,6 +48,7 @@ export const AGENT_USAGE_SHOWS: readonly AgentUsageShow[] = ["used", "remaining"
 export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips", "rings", "tiles", "lead", "ruler", "table"];
 export const AGENT_USAGE_RING_STYLES: readonly AgentUsageRingStyle[] = ["dualArc", "multiArc", "concentric", "withNumber", "hoverExpand", "dockTray"];
 export const AGENT_EMPTY_STYLES: readonly AgentEmptyStyle[] = ["sleep", "standby", "recent", "quota", "tide", "minimal"];
+export const AGENT_KEEP_AWAKE_SCOPES: readonly AgentKeepAwakeScope[] = ["mobileConnected", "always"];
 export const AGENT_NOTICE_MESSAGE_LINES = [4, 6, 8, 12, 0] as const;
 export const AGENT_NOTICE_HOVER_LINES = [12, 16, 24, 36, 0] as const;
 export const AGENT_NOTICE_COMMAND_LINES = [1, 2, 3, 5] as const;
@@ -127,6 +129,8 @@ export type AgentSettingValues = {
   agentHooksAutoInstall: boolean;
   agentHooksAutoUpdate: boolean;
   agentKeepAwake: boolean;
+  agentKeepAwakeScope: AgentKeepAwakeScope;
+  agentKeepAwakeOnBattery: boolean;
   agentKeepAwakeDisplay: boolean;
 };
 
@@ -190,7 +194,9 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentNoticeShortcuts: true,
   agentHooksAutoInstall: true,
   agentHooksAutoUpdate: true,
-  agentKeepAwake: false,
+  agentKeepAwake: true,
+  agentKeepAwakeScope: "mobileConnected",
+  agentKeepAwakeOnBattery: false,
   agentKeepAwakeDisplay: false,
 };
 
@@ -204,6 +210,8 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
   const legacyWaiting = settings?.agentAlertWaiting !== false;
   const agentAlertApproval = typeof settings?.agentAlertApproval === "boolean" ? settings.agentAlertApproval : legacyWaiting;
   const agentAlertQuestion = typeof settings?.agentAlertQuestion === "boolean" ? settings.agentAlertQuestion : legacyWaiting;
+  const agentKeepAwake = settings?.agentKeepAwake !== false;
+  const legacyKeepAwakeAlways = settings?.agentKeepAwake === true && settings?.agentKeepAwakeScope === undefined;
   return {
     agentHostDisplay: AGENT_HOST_DISPLAYS.includes(settings?.agentHostDisplay as AgentHostDisplay)
       ? (settings?.agentHostDisplay as AgentHostDisplay)
@@ -219,7 +227,13 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentHideClosed: settings?.agentHideClosed !== false,
     agentHooksAutoInstall: settings?.agentHooksAutoInstall !== false,
     agentHooksAutoUpdate: settings?.agentHooksAutoUpdate !== false,
-    agentKeepAwake: settings?.agentKeepAwake === true,
+    agentKeepAwake,
+    agentKeepAwakeScope: oneOf(
+      AGENT_KEEP_AWAKE_SCOPES,
+      settings?.agentKeepAwakeScope,
+      legacyKeepAwakeAlways ? "always" : DEFAULT_AGENT_SETTINGS.agentKeepAwakeScope,
+    ),
+    agentKeepAwakeOnBattery: settings?.agentKeepAwakeOnBattery === true,
     agentKeepAwakeDisplay: settings?.agentKeepAwakeDisplay === true,
     agentShowElapsed: settings?.agentShowElapsed === true,
     agentShowModel: settings?.agentShowModel !== false,

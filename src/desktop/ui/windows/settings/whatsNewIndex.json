@@ -579,14 +579,14 @@
     },
     {
       "page": "agents",
-      "since": "0.3.16-beta.12",
+      "since": "next",
       "zh-CN": {
         "group": "防休眠",
-        "title": "有 Agent 运行或等待时自动防休眠"
+        "title": "有代理运行时保持电脑唤醒"
       },
       "en": {
         "group": "Keep awake",
-        "title": "Prevent sleep while an Agent is active"
+        "title": "Keep computer awake while an agent is running"
       }
     },
     {

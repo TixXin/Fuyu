@@ -38,6 +38,15 @@ pub struct GameModeApp {
     action: GameModeAction,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum AgentKeepAwakeScope {
+    #[default]
+    MobileConnected,
+    Always,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -57,6 +66,8 @@ pub struct BackgroundSettings {
     pub agent_hooks_auto_install: bool,
     pub agent_hooks_auto_update: bool,
     pub agent_keep_awake: bool,
+    pub agent_keep_awake_scope: AgentKeepAwakeScope,
+    pub agent_keep_awake_on_battery: bool,
     pub agent_keep_awake_display: bool,
     pub calendar_remind_minutes: u32,
     pub calendar_show_title: bool,
@@ -115,7 +126,9 @@ impl Default for BackgroundSettings {
             agent_hidden_providers: Vec::new(),
             agent_hooks_auto_install: true,
             agent_hooks_auto_update: true,
-            agent_keep_awake: false,
+            agent_keep_awake: true,
+            agent_keep_awake_scope: AgentKeepAwakeScope::MobileConnected,
+            agent_keep_awake_on_battery: false,
             agent_keep_awake_display: false,
             calendar_remind_minutes: 10,
             calendar_show_title: true,

@@ -508,6 +508,21 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 - 新版手机桥在 `desktop.about.methods` 列出 `git.status` 与 `git.diff`。老版电脑缺少这两个方法时，手机端隐藏「改动」入口且不发起调用；老版手机 App 忽略这两个新方法以及新增可选字段 `filtered` / `blocked: "filtered"`（`lines` 为空时安全退回空改动提示），双方照常工作。
 
+## 代理运行时防休眠、状态标记与唤醒地址准备（E113.19.33）
+
+电脑端复用 `fuyu-kernel` 的 `system::keep_awake`（C243）实现：仅当代理会话处于活跃态（`running` / `waiting` / `approval`）且满足范围策略（默认「有手机连着时」，可在设置 → AI Agent → 防休眠切换为「只要有代理在跑」），且供电满足电池策略（笔记本用电池时默认不阻止，可在设置里开启「用电池时也保持唤醒」）时阻止系统睡眠（默认允许屏幕熄灭）。全程事件驱动，不新增轮询：代理状态由会话扫描同步，手机连接态复用审批在场登记（`@fuyu/mobile-bridge` 的 `approvals/v1 attend`），电源状态复用 `device_events` / `system_context` 的现有电源读取。浮屿正常退出或进程异常崩溃时，Windows `SetThreadExecutionState` 随线程释放、macOS `IOPMAssertion` 由 `powerd` 随进程回收，不会残留防休眠锁。
+
+### 协议字段与事件
+
+- **配对码（可选 `wk`）与握手 `welcome`（可选 `wake`）**：电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`），供后续原生包接入局域网唤醒（E113.19.29）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新。
+- **`desktop.about.keepAwakeActive?: boolean`**：新版手机桥从 `system-control/v1.keepAwakeStatus()` 读取当前实际防休眠状态并附在 `desktop.about` 中；老版 `keepAwake` 字段继续表示手机桥自己的手动开关。
+- **`desktop.keepAwake`（可选事件）**：载荷 `{ active: boolean, agentActive?: boolean, manualActive?: boolean }`。手机桥订阅 `system-control/v1` 的 `changed` 事件（仅响应 `kind === "keepAwake"`），状态变化时去重推送。手机电脑页在线且 `active === true` 时显示「保持唤醒中」标记；离线时提示「电脑可能睡眠或关机了」并指引去电脑端「设置 › AI Agent › 防休眠」查看。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版没有 `wk` / `welcome.wake` 时手机跳过保存；老版没有 `keepAwakeActive` 与 `desktop.keepAwake` 时，手机退回读 `builtin:system` 的 `keepAwake` 或 `desktop.about.keepAwake`，离线提示照常工作。
+- **老版手机连新版电脑**：老版忽略配对码中的 `wk`、握手中的 `wake`、`desktop.about.keepAwakeActive` 以及未知事件 `desktop.keepAwake`，一切照常。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

@@ -62,6 +62,8 @@ export const AGENT_FIELDS: readonly SettingField[] = [
   toggle("agentHooksAutoInstall", "agents", (s) => s.agent.hooks.autoInstall),
   toggle("agentHooksAutoUpdate", "agents", (s) => s.agent.hooks.autoUpdate),
   toggle("agentKeepAwake", "agents", (s) => s.agent.keepAwake.autoToggle),
+  choice("agentKeepAwakeScope", "agents", (s) => s.agent.keepAwake.scopeTitle, (s) => s.agent.keepAwake.scopeOptions),
+  toggle("agentKeepAwakeOnBattery", "agents", (s) => s.agent.keepAwake.batteryToggle),
   toggle("agentKeepAwakeDisplay", "agents", (s) => s.agent.keepAwake.displayToggle),
   toggle("agentAlertApproval", "agentApprovals", (s) => s.agentNotice.autoExpand.approval),
   toggle("agentAlertQuestion", "agentApprovals", (s) => s.agentNotice.autoExpand.question),

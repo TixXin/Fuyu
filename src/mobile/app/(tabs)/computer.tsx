@@ -9,6 +9,7 @@ import { useTheme } from "../../src/theme/useTheme.ts";
 import { ActionsTile } from "../../src/ui/computer/ActionsTile.tsx";
 import { ComputerSwitcher } from "../../src/ui/computer/ComputerSwitcher.tsx";
 import { resolveComputerViewState } from "../../src/ui/computer/computerState.ts";
+import { KeepAwakeBadge } from "../../src/ui/computer/KeepAwakeBadge.tsx";
 import { MediaTile } from "../../src/ui/computer/MediaTile.tsx";
 import { PluginCard } from "../../src/ui/computer/PluginCard.tsx";
 import { ShelfTile } from "../../src/ui/computer/ShelfTile.tsx";
@@ -29,7 +30,7 @@ export default function ComputerScreen() {
   const t = useText();
   const palette = useTheme();
   const snap = useConnection();
-  const { surfaces, about, error, timedOut, refreshing, reload, online, connecting } = useSurfaces();
+  const { surfaces, about, keepAwakeActive, error, timedOut, refreshing, reload, online, connecting } = useSurfaces();
   const find = (key: keyof typeof BUILTINS) => findSurface(surfaces, BUILTINS[key]);
   const [media, system, timers, files, actions, desktop] = (["media", "system", "timers", "files", "actions", "desktop"] as const).map(find);
   const plugins = (surfaces ?? []).filter((item) => !isBuiltin(item.plugin));
@@ -83,7 +84,7 @@ export default function ComputerScreen() {
         <StateNotice
           kind="offline"
           title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
-          body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineBody")}
+          body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineSleepBody")}
           action={{ label: t("stateReconnect"), onPress: reconnect }}
         />
       );
@@ -124,10 +125,11 @@ export default function ComputerScreen() {
               compact
               kind="offline"
               title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
-              body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineBanner")}
+              body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineSleepBanner")}
               action={{ label: t("stateReconnect"), onPress: reconnect }}
             />
           ) : null}
+          {online && keepAwakeActive ? <KeepAwakeBadge palette={palette} /> : null}
           {view.refreshError ? (
             <StateNotice
               compact
