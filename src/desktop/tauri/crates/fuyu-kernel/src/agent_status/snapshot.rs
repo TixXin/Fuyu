@@ -168,9 +168,25 @@ pub fn system_time_to_unix_millis(time: SystemTime) -> Option<i64> {
         .ok()
 }
 
+fn task_status_changed(prev: &AgentTaskStatus, next: &AgentTaskStatus) -> bool {
+    if prev.phase == "running" && next.phase == "running" && prev.task_id == next.task_id {
+        return false;
+    }
+    prev != next
+}
+
 pub fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSnapshot) -> bool {
     match last {
         None => true,
-        Some(prev) => prev.agents != next.agents || prev.status_path != next.status_path || prev.others != next.others,
+        Some(prev) => {
+            prev.status_path != next.status_path
+                || prev.others != next.others
+                || prev.agents.len() != next.agents.len()
+                || prev
+                    .agents
+                    .iter()
+                    .zip(next.agents.iter())
+                    .any(|((pk, pv), (nk, nv))| pk != nk || task_status_changed(pv, nv))
+        }
     }
 }

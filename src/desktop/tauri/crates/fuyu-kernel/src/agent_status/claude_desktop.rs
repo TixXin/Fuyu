@@ -3,7 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 
 use serde_json::Value;
@@ -27,9 +27,19 @@ pub struct DesktopSession {
     pub parent_id: Option<String>,
 }
 
+const ROOTS_TTL: Duration = Duration::from_secs(30);
+const MAX_CACHED_HOMES: usize = 16;
+
 type DesktopCache = HashMap<PathBuf, (SystemTime, Option<DesktopSession>)>;
 
+struct CachedRoots {
+    checked_at: Instant,
+    packages_mtime: Option<SystemTime>,
+    roots: Vec<PathBuf>,
+}
+
 static CACHE: Mutex<Option<DesktopCache>> = Mutex::new(None);
+static ROOTS: Mutex<Option<HashMap<PathBuf, CachedRoots>>> = Mutex::new(None);
 
 pub fn app_dir(home_dir: &Path) -> PathBuf {
     let base = if cfg!(target_os = "macos") {
@@ -42,10 +52,22 @@ pub fn app_dir(home_dir: &Path) -> PathBuf {
     base.join("Claude")
 }
 
-fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
+fn packages_dir(home_dir: &Path) -> PathBuf {
+    home_dir.join("AppData").join("Local").join("Packages")
+}
+
+fn packages_mtime(home_dir: &Path) -> Option<SystemTime> {
+    if cfg!(any(windows, test, feature = "test-support")) {
+        fs::metadata(packages_dir(home_dir)).ok().and_then(|meta| meta.modified().ok())
+    } else {
+        None
+    }
+}
+
+fn scan_session_roots(home_dir: &Path) -> Vec<PathBuf> {
     let mut roots = vec![app_dir(home_dir).join(SESSIONS_DIR)];
     if cfg!(any(windows, test, feature = "test-support")) {
-        let packages = fs::read_dir(home_dir.join("AppData").join("Local").join("Packages"));
+        let packages = fs::read_dir(packages_dir(home_dir));
         roots.extend(
             packages
                 .into_iter()
@@ -56,6 +78,24 @@ fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
                 .map(|package| package.join("LocalCache").join("Roaming").join("Claude").join(SESSIONS_DIR)),
         );
     }
+    roots
+}
+
+fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
+    let now = Instant::now();
+    let mtime = packages_mtime(home_dir);
+    let mut guard = ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let map = guard.get_or_insert_with(HashMap::new);
+    if let Some(cached) = map.get(home_dir) {
+        if cached.packages_mtime == mtime && now.saturating_duration_since(cached.checked_at) < ROOTS_TTL {
+            return cached.roots.clone();
+        }
+    }
+    let roots = scan_session_roots(home_dir);
+    if !map.contains_key(home_dir) && map.len() >= MAX_CACHED_HOMES {
+        map.clear();
+    }
+    map.insert(home_dir.to_path_buf(), CachedRoots { checked_at: now, packages_mtime: mtime, roots: roots.clone() });
     roots
 }
 

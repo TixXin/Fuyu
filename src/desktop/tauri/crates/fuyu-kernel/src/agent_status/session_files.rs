@@ -26,9 +26,19 @@ pub struct TreeListing {
 }
 
 impl TreeListing {
-    fn recent(&mut self, root: &Path, list: Lister, now: i64, window_ms: i64) -> Vec<ListedFile> {
+    pub(super) fn recent_with(
+        &mut self,
+        root: &Path,
+        list: impl Fn(&Path) -> Vec<ListedFile>,
+        now: i64,
+        window_ms: i64,
+    ) -> Vec<ListedFile> {
         let changed = self.take_changed(root);
-        self.refresh(changed, Instant::now(), root, list, now, window_ms)
+        self.refresh_with(changed, Instant::now(), root, list, now, window_ms)
+    }
+
+    fn recent(&mut self, root: &Path, list: Lister, now: i64, window_ms: i64) -> Vec<ListedFile> {
+        self.recent_with(root, list, now, window_ms)
     }
 
     fn take_changed(&mut self, root: &Path) -> bool {
@@ -50,6 +60,18 @@ impl TreeListing {
         at: Instant,
         root: &Path,
         list: Lister,
+        now: i64,
+        window_ms: i64,
+    ) -> Vec<ListedFile> {
+        self.refresh_with(changed, at, root, list, now, window_ms)
+    }
+
+    fn refresh_with(
+        &mut self,
+        changed: bool,
+        at: Instant,
+        root: &Path,
+        list: impl Fn(&Path) -> Vec<ListedFile>,
         now: i64,
         window_ms: i64,
     ) -> Vec<ListedFile> {
