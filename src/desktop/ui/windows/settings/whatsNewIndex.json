@@ -579,7 +579,7 @@
     },
     {
       "page": "agents",
-      "since": "next",
+      "since": "0.3.18",
       "zh-CN": {
         "group": "防休眠",
         "title": "有代理运行时保持电脑唤醒"
