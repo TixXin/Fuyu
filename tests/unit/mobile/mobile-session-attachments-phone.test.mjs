@@ -228,7 +228,7 @@ test("fake-desktop receives uploaded attachments, blocks traversal, supports off
   await waitFor(() => phone.snapshot().state === "offline");
 
   await outbox.submit(
-    { desktopId: desktop.id, provider: "claudeCode", sessionId: "s-run" },
+    { desktopId: desktop.id, provider: "claudeCode", sessionId: "s-need" },
     { text: "Fix this layout bug" },
     [{ id: "d-1", uri: "file:///staged/shot.jpg", name: "../../evil-shot.jpg", bytes: imageBytes.length, mime: "image/jpeg", kind: "image" }],
   );
@@ -247,11 +247,17 @@ test("fake-desktop receives uploaded attachments, blocks traversal, supports off
   assert.equal(state.sentLog[0].text, `Fix this layout bug\n\n${landed.path}`);
   assert.equal(cleaned.length, 1, "staged attachment cleanup runs after delivery");
 
+  state.scenario = "no-permission";
+  await assert.rejects(
+    phone.rpc.request("control.uploadStart", { provider: "claudeCode", sessionId: "s-need", name: "a.jpg", bytes: 4 }),
+    (error) => error.code === "DESKTOP_CONTROL_NOT_GRANTED",
+  );
+
   state.scenario = "old";
   const oldAbout = await phone.rpc.request("desktop.about");
   assert.equal(supportsSessionAttachments(oldAbout), false);
   await assert.rejects(
-    phone.rpc.request("control.uploadStart", { provider: "claudeCode", sessionId: "s-run", name: "a.jpg", bytes: 4 }),
+    phone.rpc.request("control.uploadStart", { provider: "claudeCode", sessionId: "s-need", name: "a.jpg", bytes: 4 }),
     (error) => error.code === "UNKNOWN_METHOD",
   );
 });

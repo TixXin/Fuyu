@@ -229,7 +229,7 @@ test("handlers wire upload methods and append desktop paths into control.sendPro
   const store = new SessionAttachmentStore(root);
   const sentPrompts = [];
   const services = {
-    agents: { sessions: async () => ({ sessions: [], others: [] }), on: () => () => undefined },
+    agents: { sessions: async () => ({ sessions: [{ provider: "claudeCode", sessionId: "s-1" }], others: [] }), on: () => () => undefined },
     transcript: { tail: async () => ({ messages: [] }), toolOutput: async () => ({ found: false }), subscribe: async () => undefined, unsubscribe: async () => undefined, on: () => () => undefined },
     control: {
       capabilities: async () => ({ canSendPrompt: true, bringsToFront: false }),
@@ -246,7 +246,7 @@ test("handlers wire upload methods and append desktop paths into control.sendPro
     appearance: { get: async () => ({}), on: () => () => undefined },
   };
   const fanout = new TranscriptFanout(services);
-  const handlers = createHandlers(services, fanout, () => DEFAULT_CONFIG, () => "Test Mac", {}, {}, store);
+  const handlers = createHandlers(services, fanout, () => ({ ...DEFAULT_CONFIG, allowDesktopControl: true }), () => "Test Mac", {}, {}, store);
 
   const about = await handlers["desktop.about"]({}, callerOf("phone-a"));
   assert.ok(about.methods.includes("control.uploadStart"));

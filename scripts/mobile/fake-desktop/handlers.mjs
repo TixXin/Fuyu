@@ -150,10 +150,24 @@ export function createHandlers(state, events) {
     "transcript.subscribe": () => ({ watching: true }),
     "transcript.unsubscribe": () => ({ watching: false }),
     "control.capabilities": () => replyCaps(state.reply, denied(), { oldScenario: state.scenario === "old" }),
-    "control.uploadStart": (params, context) => attachments.start(params, context),
-    "control.uploadChunk": (params, context) => attachments.chunk(params, context),
-    "control.uploadDone": (params, context) => attachments.done(params, context),
-    "control.uploadCancel": (params, context) => attachments.cancel(params, context),
+    "control.uploadStart": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      const known = sessionsOf(state).some((item) => item.provider === params?.provider && item.sessionId === params?.sessionId);
+      if (!known) throw fail("NOT_FOUND", "session not found");
+      return attachments.start(params, context);
+    },
+    "control.uploadChunk": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      return attachments.chunk(params, context);
+    },
+    "control.uploadDone": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      return attachments.done(params, context);
+    },
+    "control.uploadCancel": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      return attachments.cancel(params, context);
+    },
     "control.sendPrompt": (params, context) => {
       const { provider, sessionId, text = "", clientId, attachments: attRefs } = params;
       if (denied()) return { accepted: false, errorCode: "DENIED", message: "not allowed" };

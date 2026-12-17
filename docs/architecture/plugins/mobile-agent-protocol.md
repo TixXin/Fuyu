@@ -181,10 +181,10 @@ interface TranscriptStreamEvent {
 
 | 方法 | 参数 | 返回 / 规则 |
 |---|---|---|
-| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；校验 `provider` / `sessionId` 合法字符、单文件上限、每设备并发上限（3）与磁盘配额 |
-| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
-| `control.uploadDone` | `{ upload }` | 原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
-| `control.uploadCancel` | `{ upload }` | 核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
+| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；先过电脑端「允许远程控制桌面」与 `agents.control/v1` 授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`），校验 `provider` / `sessionId` 为电脑端当前已知会话（否则回 `NOT_FOUND`），并核对单文件上限、单设备并发未完成上传上限（3，含并行占位与 0 字节文件）与字节/文件数磁盘配额 |
+| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
+| `control.uploadDone` | `{ upload }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
+| `control.uploadCancel` | `{ upload }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
 
 ### 电脑端临时目录、命名、配额与清理
 
@@ -193,7 +193,7 @@ interface TranscriptStreamEvent {
 - **大小与数量上限**：
   - 单文件上限：局域网 / Tailscale 直连 **20 MiB**，中继 **5 MiB**（超限回 `TOO_LARGE`）；
   - 单条消息最多 **5 个**附件（超限回 `BAD_PARAMS`）；
-  - 单会话临时目录上限 **50 MiB**，全电脑所有会话临时附件总上限 **200 MiB**（超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
+  - 单会话临时目录上限 **50 MiB** / **50 个文件**，全电脑所有会话临时附件总上限 **200 MiB** / **200 个文件**（0 字节文件同样计入，超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
 - **清理周期**：附件保留 **24 小时**，手机桥每 **15 分钟**自动清理过期文件与空会话目录；未完成的分块上传超过 **60 秒**无活跃自动中止删 `.part-*`，启动与停机时一并清理残留 `.part-*`。
 
 ### `control.sendPrompt` 附件引用与代理通道

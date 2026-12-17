@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.32.3
+
+- 加固会话附件上传授权、会话核验与并发/数量配额（Q-56）：
+  - `control.uploadStart` / `control.uploadChunk` / `control.uploadDone` / `control.uploadCancel` 四个方法均须先通过电脑端「允许远程控制桌面」授权校验（与 `control.sendPrompt` 同一道判断），未开启时拒绝并返回既有原因码 `DESKTOP_CONTROL_NOT_GRANTED`；
+  - `control.uploadStart` 在建目录和落盘前先核验目标 `(provider, sessionId)` 为电脑端当前已知会话（不存在时回 `NOT_FOUND`）；
+  - 并发预占位堵住并行 `uploadStart` 绕过单设备未完成上传上限（3 个，0 字节同样计数）的竞态，并为单会话（50 个）与全电脑（200 个）补齐文件个数配额，0 字节文件同样计入配额。老版手机 App 与老版电脑端照常兼容。
+
+- Harden session attachment upload authorization, session validation, and quotas (Q-56):
+  - All four `control.upload*` methods now enforce the desktop "Allow remote control of the desktop" authorization gate (sharing the same check and `DESKTOP_CONTROL_NOT_GRANTED` error code as `control.sendPrompt`);
+  - `control.uploadStart` verifies that `(provider, sessionId)` exists in the desktop's active `agents.sessions()` list before touching disk (returning `NOT_FOUND` otherwise);
+  - Synchronously reserves per-device pending upload slots before async hashing to prevent parallel starts (including 0-byte uploads) from bypassing the 3-upload limit, and counts 0-byte files toward per-session (50 files) and total (200 files) attachment quotas. Older phone apps and desktops remain compatible.
+
 ## 0.32.2
 
 - 收紧手机只读查看会话改动（`git.status` / `git.diff`）的读取范围（E113.19.32）：
@@ -16,7 +28,7 @@
   - Literal paths: every call that takes a path uses `--literal-pathspecs`, paths may not start with `:` or contain a `.git` segment, and file names with `*` or `[ab]` can no longer widen a diff;
   - Repository root: only the first `.git` directory found above the session directory counts, `--absolute-git-dir` must equal `<root>/.git` and `core.worktree` must be unset; sessions inside `git worktree` checkouts and submodules (where `.git` is a file) and repositories with a redirected worktree no longer show the Changes entry (deliberate trade-off);
   - Windows: git is launched by an absolute path resolved from `PATH` (empty, relative and in-repository entries are ignored) with the system temp folder as its working directory plus `git -C`, so a `git.exe` planted in a repository is never run; without git the feature is unavailable;
-  - The sensitive-name list now also covers `.kube/config`, `.docker/config.json`, `*.tfstate*`, `*.tfvars`, `.yarnrc.yml`, private-key names such as `id_rsa` / `id_ed25519` with any suffix, and `.bak` / `.old` style backups. Older phone apps show an empty-content notice for the unknown `blocked: "symlink"` and keep working.
+  - The sensitive-name list now also covers `.kube/config`, `.docker/config.json`, `*.tfstate*`, `.tfvars`, `.yarnrc.yml`, private-key names such as `id_rsa` / `id_ed25519` with any suffix, and `.bak` / `.old` style backups. Older phone apps show an empty-content notice for the unknown `blocked: "symlink"` and keep working.
 
 ## 0.32.1
 
