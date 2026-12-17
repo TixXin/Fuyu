@@ -1,0 +1,18 @@
+import { useLayoutEffect, useRef } from "react";
+import { announceShift } from "./shiftClock.ts";
+import { shiftTrigger, type ShiftSnapshot } from "./orderShift.ts";
+
+export function useShiftWatch(keys: readonly string[], extra = ""): void {
+  const last = useRef<ShiftSnapshot | null>(null);
+  const signature = keys.join("\u0001");
+  useLayoutEffect(() => {
+    const next = { keys, extra };
+    if (shiftTrigger(last.current, next)) announceShift();
+    last.current = next;
+  }, [signature, extra]);
+}
+
+export function ShiftWatch({ keys, extra }: { keys: readonly string[]; extra?: string }) {
+  useShiftWatch(keys, extra);
+  return null;
+}

@@ -20,6 +20,8 @@ import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resol
 import { SessionFilterBar } from "./SessionFilterBar.tsx";
 import { applySessionFilter, countMultiComputerFilters, countSessionFilters, filterComputerGroups, shouldShowSessionFilters, type SessionFilter } from "./sessionFilters.ts";
 import { sessionFilterStore } from "./sessionFilterStore.ts";
+import { ShiftWatch } from "../approvals/ShiftWatch.tsx";
+import { announceShift } from "../approvals/shiftClock.ts";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
@@ -331,6 +333,10 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   });
   const listHeader = (
     <View>
+      <ShiftWatch
+        keys={sections.flatMap((section) => [section.title, ...section.data.map((item) => item.key)])}
+        extra={[showFilters, showSearch, singleState.refreshError, singleSyncedAt !== null].join(":")}
+      />
       {header}
       {singleSyncedAt !== null ? <CacheSyncBanner syncedAt={singleSyncedAt} /> : null}
       {singleState.refreshError ? (
@@ -351,6 +357,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
 
   return (
     <SectionList
+      onContentSizeChange={announceShift}
       sections={sections}
       keyExtractor={(item) => item.key}
       contentContainerStyle={styles.list}

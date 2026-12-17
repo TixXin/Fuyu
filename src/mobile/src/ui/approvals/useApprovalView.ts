@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useWindowDimensions, type LayoutChangeEvent, type TextLayoutEvent } from "react-native";
 import type { Approval } from "./ApprovalCard.tsx";
 import { approvalDetail, detailText, type ApprovalDetail } from "./approvalDetail.ts";
-import { approvalGate, estimateLines, fits, hiddenLines, type Gate } from "./approvalGate.ts";
+import { approvalGate, approvalTapKey, estimateLines, fits, hiddenLines, type Gate } from "./approvalGate.ts";
 
 export type ApprovalView = {
   identity: string;
@@ -38,7 +38,7 @@ export function useApprovalView(item: Approval, limit: number, fontSize: number,
   const expanded = open === identity;
   return {
     identity,
-    tapKey: `${identity}\u0000${expanded ? "open" : "shut"}\u0000${text}`,
+    tapKey: approvalTapKey(identity, expanded, text),
     detail,
     text,
     fit,

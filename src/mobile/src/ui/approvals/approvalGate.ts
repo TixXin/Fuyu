@@ -55,7 +55,8 @@ export function followKey(previous: TapGuard | null, key: string, now: number): 
 
 export function tapWait(guard: TapGuard, key: string, now: number, lastTap: number, shiftedAt = 0): number {
   if (guard.key !== key) return TAP_GAP_MS;
-  return Math.max(0, guard.since + TAP_GAP_MS - now, lastTap + TAP_GAP_MS - now, shiftedAt > 0 ? shiftedAt + TAP_GAP_MS - now : 0);
+  const left = (from: number) => Math.min(TAP_GAP_MS, from + TAP_GAP_MS - now);
+  return Math.max(0, left(guard.since), left(lastTap), shiftedAt > 0 ? left(shiftedAt) : 0);
 }
 
 export function canTap(guard: TapGuard, key: string, now: number, lastTap: number, busy: boolean, shiftedAt = 0): boolean {
@@ -67,5 +68,9 @@ export function placeMoved(previous: number | null, next: number): boolean {
 }
 
 export function noteShift(current: number, now: number): number {
-  return Math.max(current, now);
+  return current > now + TAP_GAP_MS ? now : Math.max(current, now);
+}
+
+export function approvalTapKey(identity: string, expanded: boolean, text: string): string {
+  return `${identity}\u0000${expanded ? "open" : "shut"}\u0000${text}`;
 }

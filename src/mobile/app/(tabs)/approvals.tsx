@@ -9,6 +9,8 @@ import { ApprovalCard } from "../../src/ui/approvals/ApprovalCard.tsx";
 import { resolveApprovalsState } from "../../src/ui/approvals/approvalsState.ts";
 import type { TaggedApproval } from "../../src/ui/approvals/taggedApprovals.ts";
 import { useApprovalKeyboard } from "../../src/ui/approvals/useApprovalKeyboard.ts";
+import { ShiftWatch } from "../../src/ui/approvals/ShiftWatch.tsx";
+import { announceShift } from "../../src/ui/approvals/shiftClock.ts";
 import { useApprovals } from "../../src/ui/approvals/useApprovals.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { StateNotice } from "../../src/ui/StateNotice.tsx";
@@ -143,8 +145,10 @@ export default function ApprovalsScreen() {
           onLayout={keyboard.onContainerLayout}
           style={[styles.listWrap, { paddingBottom: keyboard.inset }]}
         >
+          <ShiftWatch keys={approvals.map((item) => item.key)} extra={`${view.banner?.type ?? ""}:${keyboard.inset}`} />
           <FlatList
             ref={keyboard.listRef}
+            onContentSizeChange={announceShift}
             data={approvals}
             keyExtractor={(item) => item.key}
             keyboardShouldPersistTaps="handled"

@@ -3,6 +3,9 @@ import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } fro
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { ApprovalCard } from "../approvals/ApprovalCard.tsx";
+import { ShiftWatch } from "../approvals/ShiftWatch.tsx";
+import { announceShift } from "../approvals/shiftClock.ts";
+import { useWindowShift } from "../approvals/useWindowShift.ts";
 import type { ApprovalDecisionChoice, DecideOptions } from "../approvals/sessionAllow.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_CONTROL } from "../fontScale.ts";
@@ -36,6 +39,8 @@ export function PinnedApprovalsTray({
   const t = useText();
   const reducedMotion = useReducedMotion();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const wrapRef = useRef<View>(null);
+  const measureWindow = useWindowShift(wrapRef);
   const viewportHeight = useRef(0);
   const cardBoxes = useRef(new Map<string, { y: number; height: number }>());
   const [noteKey, setNoteKey] = useState<string | null>(null);
@@ -83,7 +88,8 @@ export function PinnedApprovalsTray({
   const pendingLabel = t("sessionsPending", { count: items.length });
 
   return (
-    <View style={[styles.wrap, { backgroundColor: palette.background, borderTopColor: palette.border }]}>
+    <View ref={wrapRef} onLayout={measureWindow} style={[styles.wrap, { backgroundColor: palette.background, borderTopColor: palette.border }]}>
+      <ShiftWatch keys={items.map((item) => item.key)} extra={`${expanded}:${bodyHeight}:${keyboardOpen}`} />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -122,7 +128,10 @@ export function PinnedApprovalsTray({
             viewportHeight.current = event.nativeEvent.layout.height;
             reveal();
           }}
-          onContentSizeChange={reveal}
+          onContentSizeChange={() => {
+            announceShift();
+            reveal();
+          }}
         >
           {items.map((item) => (
             <View

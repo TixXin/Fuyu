@@ -5,6 +5,8 @@ import { relayErrorNotice } from "../../core/selfHost.ts";
 import { linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { ShiftWatch } from "../approvals/ShiftWatch.tsx";
+import { announceShift } from "../approvals/shiftClock.ts";
 import { Icon } from "../Icon.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { useAgo } from "../useAgo.ts";
@@ -86,14 +88,21 @@ function ComputerHeader({ palette, group, showRevokedCard, showRelayCard, onRepa
 export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, hidePerSectionRelay = false, onRepair, renderRow }: Props) {
   const t = useText();
   const sections = groups.map((group) => ({ key: group.computer.id, group, data: group.sessions }));
+  const shiftKeys = sections.flatMap((section) => [section.key, ...section.data.map((item, index) => `${item.key}:${index}`)]);
   return (
     <SectionList
+      onContentSizeChange={announceShift}
       sections={sections}
       keyExtractor={(item, index) => `${item.key}:${index}`}
       contentContainerStyle={styles.list}
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={header}
+      ListHeaderComponent={
+        <>
+          <ShiftWatch keys={shiftKeys} />
+          {header}
+        </>
+      }
       ListEmptyComponent={emptyComponent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.textMuted} />}
       renderSectionHeader={({ section }) => <ComputerHeader palette={palette} group={section.group} showRevokedCard={!hidePerSectionRevoked} showRelayCard={!hidePerSectionRelay} onRepair={onRepair} />}

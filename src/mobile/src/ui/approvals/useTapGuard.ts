@@ -1,15 +1,17 @@
-import { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import type { LayoutChangeEvent } from "react-native";
-import { canTap, followKey, noteShift, placeMoved, tapWait, type TapGuard } from "./approvalGate.ts";
+import { canTap, followKey, placeMoved, tapWait, type TapGuard } from "./approvalGate.ts";
+import { announceShift, readShift, subscribeShift } from "./shiftClock.ts";
 
 let lastTap = 0;
-let shiftedAt = 0;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
+  const stop = subscribeShift(listener);
   return () => {
     listeners.delete(listener);
+    stop();
   };
 }
 
@@ -17,21 +19,12 @@ function readLastTap(): number {
   return lastTap;
 }
 
-function readShift(): number {
-  return shiftedAt;
-}
-
-function announceShift(): void {
-  shiftedAt = noteShift(shiftedAt, Date.now());
-  for (const listener of listeners) listener();
-}
-
 export function useTapGuard(key: string, busy: boolean) {
   const last = useSyncExternalStore(subscribe, readLastTap);
   const shifted = useSyncExternalStore(subscribe, readShift);
   const guard = useRef<TapGuard | null>(null);
   const place = useRef<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     announceShift();
     return announceShift;
   }, []);
@@ -48,7 +41,7 @@ export function useTapGuard(key: string, busy: boolean) {
   }, [key, since, last, shifted]);
   const tap = (run: () => void) => {
     const at = Date.now();
-    if (!guard.current || !canTap(guard.current, key, at, lastTap, busy, shiftedAt)) return;
+    if (!guard.current || !canTap(guard.current, key, at, lastTap, busy, readShift())) return;
     lastTap = at;
     for (const listener of listeners) listener();
     run();
