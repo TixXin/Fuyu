@@ -21,6 +21,8 @@ const CLOUD_TIMEOUT: Duration = Duration::from_secs(8);
 const CACHE_MS: i64 = 60_000;
 const REFRESH_GAP_MS: i64 = 10_000;
 const MAX_TOKEN_FILE_BYTES: u64 = 64 * 1024;
+const GEMINI_5H: &str = "gemini5h";
+const GEMINI_7D: &str = "gemini7d";
 const THIRD_PARTY_5H: &str = "3p5h";
 const THIRD_PARTY_7D: &str = "3p7d";
 const CLOUD_BASES: [&str; 2] = [
@@ -496,8 +498,8 @@ pub(super) fn parse_quota_summary(text: &str, now: i64) -> Option<QuotaWindows> 
                 continue;
             };
             let (slot, name) = match bucket["bucketId"].as_str() {
-                Some("gemini-5h") => (&mut out.five_hour, ""),
-                Some("gemini-weekly") => (&mut out.seven_day, ""),
+                Some("gemini-5h") => (&mut out.five_hour, GEMINI_5H),
+                Some("gemini-weekly") => (&mut out.seven_day, GEMINI_7D),
                 Some("3p-5h") => (&mut third_party_5h, THIRD_PARTY_5H),
                 Some("3p-weekly") => (&mut third_party_7d, THIRD_PARTY_7D),
                 _ => match bucket["window"].as_str() {
@@ -546,7 +548,7 @@ fn pool_model_configs<'a>(configs: impl Iterator<Item = (&'a str, &'a Value)>, n
     }
     let mut out = QuotaWindows::default();
     if let Some((remaining, reset)) = gemini {
-        out.five_hour = window("", remaining, reset);
+        out.five_hour = window(GEMINI_5H, remaining, reset);
     }
     if let Some((remaining, reset)) = third_party {
         let target = window(THIRD_PARTY_5H, remaining, reset);

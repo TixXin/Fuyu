@@ -1,3 +1,9 @@
+export interface PhoneUsagePrefs {
+  warnPercent: number;
+  show: "used" | "remaining";
+  hidden?: string[];
+}
+
 export interface PhoneUsageWallet {
   currency: string;
   total: string;
@@ -75,6 +81,41 @@ export function cleanBalance(raw: unknown): PhoneUsageBalance | undefined {
     ...(typeof raw.available === "boolean" ? { available: raw.available } : {}),
     ...(wallets.length > 0 ? { wallets } : {}),
     ...(credits ? { credits } : {}),
+  };
+}
+
+export function cleanUsageError(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "noCredentials" || trimmed === "noSessions" || trimmed === "customEndpoint") return undefined;
+  return trimmed.slice(0, 48);
+}
+
+export function cleanUsagePrefs(
+  raw: unknown,
+  normalizeProvider: (provider: string) => string | null,
+  defaultWarnPercent: number,
+): PhoneUsagePrefs | undefined {
+  if (!isRecord(raw)) return undefined;
+  const warnRaw = typeof raw.warnPercent === "number" && Number.isFinite(raw.warnPercent) ? raw.warnPercent : null;
+  const warnPercent = warnRaw !== null ? Math.min(99, Math.max(50, Math.round(warnRaw))) : defaultWarnPercent;
+  const show = raw.show === "remaining" ? "remaining" : "used";
+  const hidden: string[] = [];
+  if (Array.isArray(raw.hidden)) {
+    const seen = new Set<string>();
+    for (const item of raw.hidden) {
+      if (typeof item !== "string") continue;
+      const normalized = normalizeProvider(item);
+      if (normalized && !seen.has(normalized)) {
+        seen.add(normalized);
+        hidden.push(normalized);
+      }
+    }
+  }
+  return {
+    warnPercent,
+    show,
+    ...(hidden.length > 0 ? { hidden } : {}),
   };
 }
 

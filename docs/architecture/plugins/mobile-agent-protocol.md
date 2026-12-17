@@ -419,21 +419,23 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 ### 读取各代理额度：`agents.usage`（可选）
 
 - **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `agents.usage`。老版电脑没有该方法时，手机不调用、电脑页不显示「AI 额度」卡片、会话页不显示额度提示；新版手机桥连着缺少 `agents.usage` 的老版浮屿时自动回退为空清单；老版手机 App 不调用该方法并忽略新事件，双方完全兼容。
-- **返回**：`{ agents: PhoneAgentUsage[], readAt: number }`。每项 `PhoneAgentUsage`：
+- **参数**：无参或可选 `{ refresh?: boolean }`（`refresh: true` 时透传给电脑端 `agents/v1.usage({ refresh: true })` 触发真实刷新；老版电脑端拒绝参数时手机端自动回退为无参重试）。
+- **返回**：`{ agents: PhoneAgentUsage[], readAt: number, prefs?: { warnPercent: number, show: "used" | "remaining", hidden?: string[] } }`。每项 `PhoneAgentUsage`：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`kimi` 归一为 `kimiCode`，`codex`、`antigravity`、`cursor`、`glm`、`workbuddy`、`dsh`、`openrouter`、`newapi`、`sub2api` 与接缝 `extra` 保留合法标识） |
 | `updatedAt` | number \| null | 电脑端最近采集时间（毫秒时间戳） |
-| `fiveHour` | `{ name, used, resetsAt } \| null` | 5 小时窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`）；跨过 `resetsAt` 的过期窗口自动过滤 |
-| `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间；同样过滤过期窗口 |
+| `fiveHour` | `{ name, used, resetsAt } \| null` | 短周期窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`；如 `gemini5h`、`day`）；跨过 `resetsAt` 的过期窗口自动过滤 |
+| `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间（如 `gemini7d`）；同样过滤过期窗口 |
 | `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池或计费周期窗口列表（如 `month`、`3p5h`、`3p7d`、`cursorAuto`、`cursorApi`、`mcpMonth`），无数据时省略 |
 | `balance?` | `{ available?, wallets?, credits? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`；无有效余额或积分时省略 |
-| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro`），无值时省略 |
+| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro` / WorkBuddy `free` 等），无值时省略 |
 | `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
+| `error?` | string | 可选，可操作的读取错误码（如 `tokenExpired`、`loginRequired`、`rateLimited`、`network`），未安装/未配置类错误（`noCredentials`、`noSessions`、`customEndpoint`）不下发 |
 
-- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models`、又无有效 `balance` 的代理直接省略，不下发空壳。
-- **电脑端覆盖范围**（E113.19.39 补齐）：直接读取桌面 `agents/v1.usage()`，涵盖 Claude Code、Codex、已缓存数据的 Antigravity、Cursor、GLM、Kimi、WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 以及通过 `agents.sources/v1` 注册的插件来源。桌面端只复用岛上已有的内存缓存，不新增轮询线程、不发起联网请求、不读写钥匙串或凭据；没有缓存数据的代理不下发。
+- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models`、又无有效 `balance`、又无可操作 `error` 的代理直接省略，不下发空壳。
+- **电脑端覆盖范围**：直接读取桌面 `agents/v1.usage(params?)`，涵盖 Claude Code、Codex（遵循桌面 `codexOfficialUsage` 合并本地与 OAuth 用量）、Antigravity、Cursor、GLM、Kimi、WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 以及通过 `agents.sources/v1` 注册的插件来源；支持 `{ refresh: true }` 强制刷新，并下发电脑端预警阈值、已用/剩余显示口径与桌面隐藏代理偏好。
 
 ### 变化通知与额度提醒事件：`agents.usageChanged`、`agents.quotaAlert`（可选）
 
@@ -445,7 +447,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ### 手机端展示与「因额度用完停下」判断
 
-- **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 且至少有一家代理有有效窗口时显示「AI 额度」宽卡；点开可查看全部代理详情与手动刷新。
+- **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 时显示「AI 额度」宽卡（卡片展示精简摘要，下拉刷新会联动强制刷新）；点开详情可查看全部窗口、余额明细、真实手动刷新，以及在「显示设置」里勾选要显示的 AI 代理与切换已用/剩余口径（持久化在手机本地 `fuyu.usagePrefs.v1`）。
 - **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
 - **失败原因与额度用完停下提示**（E113.19.39 升级）：会话为 `failed` 时，手机优先读取电脑端 `AgentSessionEntry.failureReason`：
   - `"quota"`：明确展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」；余额类耗尽时写「账户余额已用完」），可点开查看额度详情；

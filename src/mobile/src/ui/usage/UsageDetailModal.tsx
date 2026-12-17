@@ -1,5 +1,18 @@
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { canonicalUsageProvider, isBalanceDepleted, tightestUsageWindow, usageWindowEntries, type AgentUsageItem } from "../../core/agentUsage.ts";
+import {
+  canonicalUsageProvider,
+  hasExhaustedModelWindow,
+  isBalanceDepleted,
+  planLabelKey,
+  QUOTA_WARN_PERCENT,
+  tightestUsageWindow,
+  usageErrorLabelKey,
+  usageWindowEntries,
+  type AgentUsageItem,
+  type DesktopUsagePrefs,
+} from "../../core/agentUsage.ts";
+import { mobileUsagePrefs, resolveVisibleUsageAgents } from "../../core/usagePrefs.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { AgentLogo } from "../AgentLogo.tsx";
@@ -13,12 +26,17 @@ import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { UsageBalanceRow } from "./UsageBalanceRow.tsx";
 import { levelColor, UsageBarRow } from "./UsageBarRow.tsx";
+import { UsageFilterPanel } from "./UsageFilterPanel.tsx";
+import { useNowTick } from "./useAgentUsage.ts";
 
 type Props = {
   open: boolean;
   agents: readonly AgentUsageItem[];
+  desktopPrefs?: DesktopUsagePrefs;
   focusProvider?: string;
+  initialShowFilter?: boolean;
   refreshing?: boolean;
+  refreshError?: string | null;
   onRefresh?: () => void;
   onClose: () => void;
   returnFocusRef?: FocusTargetRef;
@@ -27,8 +45,11 @@ type Props = {
 export function UsageDetailModal({
   open,
   agents,
+  desktopPrefs,
   focusProvider,
+  initialShowFilter = false,
   refreshing = false,
+  refreshError = null,
   onRefresh,
   onClose,
   returnFocusRef,
@@ -38,11 +59,21 @@ export function UsageDetailModal({
   const ago = useAgo();
   const reduced = useReducedMotion();
   const titleRef = useModalFocus(open, returnFocusRef);
-  const now = Date.now();
+  const now = useNowTick(open);
+  const prefs = mobileUsagePrefs.useValue();
+  const { visible, hiddenSet, hiddenCount, showMode } = resolveVisibleUsageAgents(agents, prefs, desktopPrefs);
+  const [filterOpen, setFilterOpen] = useState(initialShowFilter);
+
+  useEffect(() => {
+    if (open) setFilterOpen(initialShowFilter || (agents.length > 0 && visible.length === 0));
+  }, [open, initialShowFilter, agents.length, visible.length]);
+
+  const warnPercent = desktopPrefs?.warnPercent ?? QUOTA_WARN_PERCENT;
   const focusKey = focusProvider ? canonicalUsageProvider(focusProvider) : null;
+  const displayList = focusKey ? agents : visible;
   const ordered = focusKey
-    ? [...agents].sort((a, b) => Number(canonicalUsageProvider(b.provider) === focusKey) - Number(canonicalUsageProvider(a.provider) === focusKey))
-    : agents;
+    ? [...displayList].sort((a, b) => Number(canonicalUsageProvider(b.provider) === focusKey) - Number(canonicalUsageProvider(a.provider) === focusKey))
+    : displayList;
 
   return (
     <Modal visible={open} transparent animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
@@ -54,6 +85,40 @@ export function UsageDetailModal({
               {t("usageDetailTitle")}
             </Text>
             <View style={styles.headActions}>
+              {agents.length > 0 && !focusKey ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("usageFilterA11y")}
+                  accessibilityState={{ expanded: filterOpen }}
+                  onPress={() => {
+                    hapticTap();
+                    setFilterOpen((prev) => !prev);
+                  }}
+                  style={({ pressed }) => [
+                    styles.filterPill,
+                    {
+                      backgroundColor: filterOpen || hiddenCount > 0 || prefs.show !== "auto" ? palette.ink : palette.fill,
+                    },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Icon
+                    name="list"
+                    size={14}
+                    color={filterOpen || hiddenCount > 0 || prefs.show !== "auto" ? palette.onInk : palette.text}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={FONT_SCALE_CAPSULE}
+                    style={[
+                      styles.filterPillText,
+                      { color: filterOpen || hiddenCount > 0 || prefs.show !== "auto" ? palette.onInk : palette.text },
+                    ]}
+                  >
+                    {t("usageFilter")}
+                  </Text>
+                </Pressable>
+              ) : null}
               {onRefresh ? (
                 <Pressable
                   accessibilityRole="button"
@@ -81,36 +146,60 @@ export function UsageDetailModal({
               </Pressable>
             </View>
           </View>
+          {refreshError ? (
+            <View style={[styles.errorBanner, { backgroundColor: palette.fill, borderColor: palette.wait }]}>
+              <Text style={[styles.errorBannerText, { color: palette.wait }]}>{t("usageRefreshFailed")}</Text>
+            </View>
+          ) : null}
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
+            {filterOpen && agents.length > 0 && !focusKey ? (
+              <UsageFilterPanel
+                agents={agents}
+                prefs={prefs}
+                hiddenSet={hiddenSet}
+                desktopPrefs={desktopPrefs}
+                palette={palette}
+              />
+            ) : null}
             {ordered.length === 0 ? (
-              <Text style={[styles.empty, { color: palette.textMuted }]}>{t("usageEmptyDetail")}</Text>
+              <Text style={[styles.empty, { color: palette.textMuted }]}>
+                {agents.length > 0 ? t("usageFilterAllHidden", { count: agents.length }) : t("usageEmptyDetail")}
+              </Text>
             ) : (
               ordered.map((item) => {
-                const entries = usageWindowEntries(item);
-                const top = tightestUsageWindow(item);
+                const entries = usageWindowEntries(item, warnPercent, now);
+                const top = tightestUsageWindow(item, warnPercent, now);
+                const partialExhausted = hasExhaustedModelWindow(item, warnPercent, now);
                 const depletedBalance = isBalanceDepleted(item);
+                const errorKey = usageErrorLabelKey(item.error);
+                const planKey = planLabelKey(item.provider, item.plan);
+                const planText = planKey ? t(planKey) : item.plan;
                 const statusLabel =
                   top?.level === "exhausted"
                     ? t("usageStatusExhausted")
                     : depletedBalance
                       ? t("usageBalanceDepleted")
-                      : top?.level === "warn"
-                        ? t("usageStatusLow")
-                        : null;
+                      : partialExhausted
+                        ? t("usageStatusPartialExhausted")
+                        : top?.level === "warn"
+                          ? t("usageStatusLow")
+                          : entries.length === 0 && !item.balance && errorKey
+                            ? t("usageStatusError")
+                            : null;
                 const badgeBg =
-                  top?.level === "exhausted" || depletedBalance
+                  top?.level === "exhausted" || depletedBalance || (entries.length === 0 && !item.balance && errorKey)
                     ? palette.danger
-                    : top
-                      ? levelColor(top.level, palette)
-                      : palette.danger;
+                    : partialExhausted || top?.level === "warn"
+                      ? palette.wait
+                      : palette.run;
                 return (
                   <View key={item.provider} style={[styles.agentCard, { backgroundColor: palette.group, borderColor: palette.border }]}>
                     <View style={styles.agentHead}>
                       <AgentLogo provider={item.provider} size={18} />
                       <Text style={[styles.agentName, { color: palette.text }]}>{providerName(item.provider)}</Text>
-                      {item.plan ? (
+                      {planText ? (
                         <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.plan, { color: palette.textMuted }]}>
-                          {item.plan}
+                          {planText}
                         </Text>
                       ) : null}
                       {statusLabel ? (
@@ -123,9 +212,12 @@ export function UsageDetailModal({
                     </View>
                     <View style={styles.rows}>
                       {entries.map((entry) => (
-                        <UsageBarRow key={entry.key} entry={entry} palette={palette} now={now} />
+                        <UsageBarRow key={entry.key} entry={entry} palette={palette} now={now} show={showMode} />
                       ))}
                       {item.balance ? <UsageBalanceRow balance={item.balance} palette={palette} /> : null}
+                      {errorKey ? (
+                        <Text style={[styles.meta, { color: palette.danger }]}>{t(errorKey)}</Text>
+                      ) : null}
                     </View>
                     {item.stale ? (
                       <Text style={[styles.meta, { color: palette.wait }]}>{t("usageStaleHint")}</Text>
@@ -136,6 +228,18 @@ export function UsageDetailModal({
                 );
               })
             )}
+            {!focusKey && hiddenCount > 0 && ordered.length > 0 && !filterOpen ? (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.hiddenNoteBtn}
+                onPress={() => {
+                  hapticTap();
+                  setFilterOpen(true);
+                }}
+              >
+                <Text style={[styles.hiddenNote, { color: palette.subtle }]}>{t("usageFilterHiddenNote", { count: hiddenCount })}</Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
           <Pressable
             accessibilityRole="button"
@@ -155,11 +259,15 @@ export function UsageDetailModal({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end", alignItems: "center", padding: 12, backgroundColor: "rgba(0,0,0,0.35)" },
-  card: { width: "100%", maxWidth: MODAL_MAX_WIDTH, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 10, maxHeight: "82%" },
+  card: { width: "100%", maxWidth: MODAL_MAX_WIDTH, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 10, maxHeight: "84%" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   title: { flex: 1, fontSize: 19, fontWeight: "800" },
-  headActions: { flexDirection: "row", alignItems: "center" },
+  headActions: { flexDirection: "row", alignItems: "center", gap: 2 },
+  filterPill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: 44, borderRadius: 12, paddingHorizontal: 10, marginRight: 2 },
+  filterPillText: { fontSize: 12.5, fontWeight: "700" },
   iconBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  errorBanner: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  errorBannerText: { fontSize: 12.5, fontWeight: "600" },
   body: { flexGrow: 0 },
   bodyInner: { gap: 12, paddingVertical: 4 },
   empty: { fontSize: 14, lineHeight: 20, paddingVertical: 12 },
@@ -171,6 +279,8 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11.5, fontWeight: "700" },
   rows: { gap: 10 },
   meta: { fontSize: 12, lineHeight: 16 },
+  hiddenNoteBtn: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  hiddenNote: { fontSize: 12, textAlign: "center", paddingVertical: 4 },
   done: { minHeight: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", marginTop: 2 },
   doneText: { fontSize: 15, fontWeight: "700" },
   pressed: { opacity: 0.72 },

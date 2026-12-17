@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { router } from "expo-router";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
@@ -43,7 +44,11 @@ export default function ComputerScreen() {
       : t("pairedOffline");
   const relayNotice = !online && !connecting ? relayErrorNotice(snap.error) : null;
   const view = resolveComputerViewState({ online, connecting, surfaces, error, timedOut, about });
-  const retry = () => void reload();
+  const [usageRefreshToken, setUsageRefreshToken] = useState(0);
+  const retry = () => {
+    setUsageRefreshToken((count) => count + 1);
+    void reload();
+  };
   const reconnect = () => void connection.reconnect();
   const multi = snap.computers.length > 1;
   const title = multi ? t("tabComputer") : snap.paired?.desktop.name || t("tabComputer");
@@ -167,7 +172,7 @@ export default function ComputerScreen() {
             />
           ) : null}
           <View style={[styles.grid, !online && styles.faded]} pointerEvents={online ? "auto" : "none"}>
-            <UsageTile palette={palette} online={online} about={about} />
+            <UsageTile palette={palette} online={online} about={about} refreshToken={usageRefreshToken} />
             <TodosTile palette={palette} online={online} />
             {media ? <MediaTile info={media} palette={palette} /> : null}
             {system ? <SystemTile info={system} palette={palette} /> : null}

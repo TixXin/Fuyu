@@ -7,13 +7,16 @@ pub(crate) use fuyu_kernel::agent_status::host::{
     AgentFocus, AgentRemoteHosts, AgentSessions, AgentUsages, AgentWatch,
 };
 pub(super) use fuyu_kernel::agent_status::host::{local_and_remote, notify_changed};
-use fuyu_kernel::agent_status::host::{
-    cached_extra_usages, dirs as kernel_dirs, is_watching, label, on_host_disconnected, report_usage,
-    session_window_ms, sessions_for_host_in, set_watching_for_connection, switched_on as kernel_switched_on,
-    HostServiceError,
+use fuyu_kernel::agent_status::{
+    codex_oauth_usage,
+    host::{
+        dirs as kernel_dirs, is_watching, label, on_host_disconnected, read_extra_usages,
+        read_usage_prefs, report_usage, session_window_ms, sessions_for_host_in,
+        set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
+    },
 };
 
-use super::{codex_usage, focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
+use super::{focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
 use crate::system::windows_home_dir;
 
 pub(super) fn to_serve_error(error: HostServiceError) -> ServeError {
@@ -67,17 +70,33 @@ fn watch_for_host(call: &plugin_base::Call, watching: bool, seq: Option<u64>) ->
 }
 
 #[host_service("agents.usage", timeout_ms = 60000)]
-async fn usage_for_host() -> Result<AgentUsages, ServeError> {
+async fn usage_for_host(refresh: Option<bool>) -> Result<AgentUsages, ServeError> {
     switched_on()?;
+    let force = refresh.unwrap_or(false);
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let agent_dir = dirs().ok().map(|(_, agent_dir)| agent_dir);
-    let claude = merged_usage::claude_usage(&home_dir, agent_dir.as_deref())
+    let (prefs, ask_codex_openai) = read_usage_prefs();
+    if force {
+        let _ = fuyu_kernel::claude_usage::refresh_claude_usage().await;
+    }
+    let claude_home = home_dir.clone();
+    let claude_dir = agent_dir.clone();
+    let claude_task = tauri::async_runtime::spawn(async move { merged_usage::claude_usage(&claude_home, claude_dir.as_deref()).await });
+    let codex_task = tauri::async_runtime::spawn(async move { codex_oauth_usage::read_merged(&home_dir, ask_codex_openai, force).await });
+    let extra_task = tauri::async_runtime::spawn(read_extra_usages(force));
+    let claude = claude_task
         .await
+        .map_err(|error| ServeError::new("failed", error.to_string()))?
         .map_err(|error| ServeError::new("failed", error))?
         .map(|usage| report_usage(usage, |error| label(&error.kind)));
-    let codex = codex_usage::read_usage(&home_dir).map(|usage| report_usage(usage, |()| String::new()));
-    let extra = cached_extra_usages();
-    Ok(AgentUsages { claude, codex, extra })
+    let codex = codex_task
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+        .map(|usage| report_usage(usage, |()| String::new()));
+    let extra = extra_task.await.ok().flatten();
+    Ok(AgentUsages { claude, codex, extra, prefs: Some(prefs) })
 }
 
 #[host_service("agents.focus")]

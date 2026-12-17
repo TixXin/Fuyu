@@ -357,6 +357,7 @@ export type {
   PhoneUsageAnswer,
   PhoneUsageBalance,
   PhoneUsageCredits,
+  PhoneUsagePrefs,
   PhoneUsageWallet,
   PhoneUsageWindow,
   QuotaAlertEvent,

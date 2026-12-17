@@ -1,3 +1,11 @@
+export type UsageShowMode = "used" | "remaining";
+
+export type DesktopUsagePrefs = {
+  warnPercent: number;
+  show: UsageShowMode;
+  hidden: string[];
+};
+
 export type UsageWallet = {
   currency: string;
   total: string;
@@ -22,12 +30,36 @@ export type UsageBalance = {
 export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
 
 export type UsageWindowLabelKey =
+  | "usageWindowDay"
   | "usageWindowMonth"
+  | "usageWindowGemini5h"
+  | "usageWindowGemini7d"
   | "usageWindowThirdParty5h"
   | "usageWindowThirdParty7d"
   | "usageWindowCursorAuto"
   | "usageWindowCursorApi"
   | "usageWindowMcpMonth";
+
+export type UsagePlanLabelKey =
+  | "usagePlanFree"
+  | "usagePlanProTrial"
+  | "usagePlanPro"
+  | "usagePlanYouth"
+  | "usagePlanAdvanced"
+  | "usagePlanFlagship"
+  | "usagePlanBuddyOneVip"
+  | "usagePlanUltimate"
+  | "usagePlanExclusive"
+  | "usagePlanEnterprise";
+
+export type UsageErrorLabelKey =
+  | "usageErrorTokenExpired"
+  | "usageErrorLoginRequired"
+  | "usageErrorForbidden"
+  | "usageErrorRateLimited"
+  | "usageErrorNetwork"
+  | "usageErrorEndpointChanged"
+  | "usageErrorGeneric";
 
 export type SessionStopNotice =
   | {
@@ -59,12 +91,38 @@ export type SessionStopNotice =
 const FAILURE_REASON_SET = new Set<SessionFailureReason>(["quota", "rateLimit", "network", "stopped", "other"]);
 
 const WINDOW_LABELS: Record<string, UsageWindowLabelKey> = {
+  day: "usageWindowDay",
   month: "usageWindowMonth",
+  gemini5h: "usageWindowGemini5h",
+  gemini7d: "usageWindowGemini7d",
   "3p5h": "usageWindowThirdParty5h",
   "3p7d": "usageWindowThirdParty7d",
   cursorauto: "usageWindowCursorAuto",
   cursorapi: "usageWindowCursorApi",
   mcpmonth: "usageWindowMcpMonth",
+};
+
+const WORKBUDDY_PLAN_LABELS: Record<string, UsagePlanLabelKey> = {
+  free: "usagePlanFree",
+  pro_trial: "usagePlanProTrial",
+  pro: "usagePlanPro",
+  youth: "usagePlanYouth",
+  advanced: "usagePlanAdvanced",
+  flagship: "usagePlanFlagship",
+  buddyonevip: "usagePlanBuddyOneVip",
+  ultimate: "usagePlanUltimate",
+  exclusive: "usagePlanExclusive",
+  enterprise: "usagePlanEnterprise",
+};
+
+const USAGE_ERROR_LABELS: Record<string, UsageErrorLabelKey> = {
+  tokenexpired: "usageErrorTokenExpired",
+  loginrequired: "usageErrorLoginRequired",
+  forbidden: "usageErrorForbidden",
+  ratelimited: "usageErrorRateLimited",
+  network: "usageErrorNetwork",
+  noproxy: "usageErrorNetwork",
+  endpointchanged: "usageErrorEndpointChanged",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -142,7 +200,9 @@ export function isBalanceDepleted(item: { balance?: UsageBalance } | null | unde
 }
 
 export function formatWalletAmount(currency: string, total: string): string {
-  const clean = total.trim();
+  const trimmed = total.trim();
+  const match = /^(-?\d+)\.(\d{3,})$/.exec(trimmed);
+  const clean = match ? `${match[1]}.${match[2].slice(0, 2)}` : trimmed;
   const upper = currency.trim().toUpperCase();
   if (upper === "CNY" || upper === "RMB") return `¥${clean}`;
   if (upper === "USD") return `$${clean}`;
@@ -158,6 +218,46 @@ export function formatCreditNumber(value: number): string {
 export function windowLabelKey(name: string): UsageWindowLabelKey | null {
   const normalized = name.trim().toLowerCase();
   return WINDOW_LABELS[normalized] ?? null;
+}
+
+export function planLabelKey(provider: string, plan: string | undefined): UsagePlanLabelKey | null {
+  if (!plan) return null;
+  if (provider.trim().toLowerCase() !== "workbuddy") return null;
+  return WORKBUDDY_PLAN_LABELS[plan.trim().toLowerCase()] ?? null;
+}
+
+export function usageErrorLabelKey(code: string | undefined): UsageErrorLabelKey | null {
+  if (!code || !code.trim()) return null;
+  return USAGE_ERROR_LABELS[code.trim().toLowerCase()] ?? "usageErrorGeneric";
+}
+
+export function shownUsagePercent(used: number, show: "used" | "remaining" = "used"): number {
+  const clamped = Math.min(100, Math.max(0, Number.isFinite(used) ? used : 0));
+  return show === "remaining" ? Math.max(0, Math.round((100 - clamped) * 10) / 10) : clamped;
+}
+
+export function cleanDesktopPrefs(
+  raw: unknown,
+  canonicalProvider: (provider: string) => string,
+  defaultWarnPercent: number,
+): DesktopUsagePrefs | undefined {
+  if (!isRecord(raw)) return undefined;
+  const warnRaw = typeof raw.warnPercent === "number" && Number.isFinite(raw.warnPercent) ? raw.warnPercent : null;
+  const warnPercent = warnRaw !== null ? Math.min(99, Math.max(50, Math.round(warnRaw))) : defaultWarnPercent;
+  const show: UsageShowMode = raw.show === "remaining" ? "remaining" : "used";
+  const hidden: string[] = [];
+  if (Array.isArray(raw.hidden)) {
+    const seen = new Set<string>();
+    for (const item of raw.hidden) {
+      if (typeof item !== "string") continue;
+      const canonical = canonicalProvider(item);
+      if (canonical && !seen.has(canonical)) {
+        seen.add(canonical);
+        hidden.push(canonical);
+      }
+    }
+  }
+  return { warnPercent, show, hidden };
 }
 
 export function shouldShowHeaderQuotaBadge(badge: unknown, notice: SessionStopNotice | null | undefined): boolean {

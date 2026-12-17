@@ -1,10 +1,16 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::Serialize;
+use serde_json::Value;
 
-use crate::claude_usage::{self, plan::PlanProvider, DshWallet, HoverUsage, WorkbuddyCredits};
+use crate::{
+    background::BackgroundSettings,
+    builtins,
+    claude_usage::{self, plan::PlanProvider, DshWallet, HoverUsage, UsageError, UsageErrorKind, WorkbuddyCredits, PLUGIN_ID as CLAUDE_USAGE_PLUGIN},
+    settings::{self, Stored},
+};
 
-use super::{host::label, usage};
+use super::{host::label, quota::prefs::{OfficialResetSettings, OFFICIAL_RESET_STORAGE_KEY}, usage};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
@@ -75,6 +81,16 @@ pub struct AgentUsageReport {
     pub balance: Option<AgentUsageBalance>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUsagePrefs {
+    pub warn_percent: u32,
+    pub show: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -84,6 +100,9 @@ pub struct AgentUsages {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub extra: Option<BTreeMap<String, AgentUsageReport>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub prefs: Option<AgentUsagePrefs>,
 }
 
 fn window(window: usage::UsageWindow) -> AgentUsageWindow {
@@ -186,6 +205,200 @@ pub fn cached_extra_usages() -> Option<BTreeMap<String, AgentUsageReport>> {
         }
     }
     (!extra.is_empty()).then_some(extra)
+}
+
+fn is_surfaceable_error(error: Option<&UsageError>) -> bool {
+    error.is_some_and(|err| {
+        !matches!(
+            err.kind,
+            UsageErrorKind::NoCredentials | UsageErrorKind::NoSessions | UsageErrorKind::CustomEndpoint
+        )
+    })
+}
+
+fn report_fetched_usage(usage: usage::AgentUsage<UsageError>) -> Option<AgentUsageReport> {
+    if has_usage_windows(&usage) || is_surfaceable_error(usage.error.as_ref()) {
+        Some(report_usage(usage, |error| label(&error.kind)))
+    } else {
+        None
+    }
+}
+
+fn report_fetched_hover(hover: HoverUsage) -> Option<AgentUsageReport> {
+    if let Some(report) = report_hover_usage(hover.clone()) {
+        return Some(report);
+    }
+    if is_surfaceable_error(hover.error.as_ref()) {
+        return Some(AgentUsageReport {
+            updated_at: hover.updated_at,
+            five_hour: None,
+            seven_day: None,
+            models: Vec::new(),
+            plan: hover.plan,
+            source: hover.source.unwrap_or(hover.provider),
+            error: hover.error.map(|error| label(&error.kind)),
+            balance: None,
+        });
+    }
+    None
+}
+
+fn canonical_provider_id(raw: &str) -> String {
+    match raw.trim() {
+        "claude" | "claude-code" => "claudeCode".to_string(),
+        "kimi" | "kimi-code" => "kimiCode".to_string(),
+        "agy" => "antigravity".to_string(),
+        other => other.to_string(),
+    }
+}
+
+pub fn read_usage_prefs() -> (AgentUsagePrefs, bool) {
+    let saved = settings::try_global().map(|hub| hub.settings()).unwrap_or_default();
+    let bg = saved.read::<BackgroundSettings>();
+    let reset = OfficialResetSettings::from_raw(saved.text(OFFICIAL_RESET_STORAGE_KEY));
+    let raw_settings = saved
+        .text(BackgroundSettings::KEY)
+        .and_then(|text| serde_json::from_str::<Value>(text).ok());
+    let show = raw_settings
+        .as_ref()
+        .and_then(|v| v.get("agentUsageShow"))
+        .and_then(Value::as_str)
+        .filter(|value| matches!(*value, "used" | "remaining"))
+        .unwrap_or("used")
+        .to_string();
+    let mut hidden_set: HashSet<String> = HashSet::new();
+    let mut hidden = Vec::new();
+    let mut push_hidden = |raw: &str| {
+        if matches!(raw, "fiveHour" | "sevenDay" | "models") {
+            return;
+        }
+        let id = canonical_provider_id(raw);
+        if !id.is_empty() && hidden_set.insert(id.clone()) {
+            hidden.push(id);
+        }
+    };
+    for provider in &bg.agent_hidden_providers {
+        push_hidden(provider);
+    }
+    if let Some(items) = raw_settings
+        .as_ref()
+        .and_then(|v| v.get("agentUsageHidden"))
+        .and_then(Value::as_array)
+    {
+        for item in items {
+            if let Some(name) = item.as_str() {
+                push_hidden(name);
+            }
+        }
+    }
+    let warn_percent = bg.agent_quota_alert_percent.clamp(50, 99);
+    (AgentUsagePrefs { warn_percent, show, hidden }, reset.codex_official_usage)
+}
+
+fn plugin_provider_enabled(config: &serde_json::Map<String, Value>, id: &str) -> bool {
+    config.get(id).and_then(Value::as_bool) == Some(true)
+}
+
+pub async fn read_extra_usages(refresh: bool) -> Option<BTreeMap<String, AgentUsageReport>> {
+    let config = builtins::config(CLAUDE_USAGE_PLUGIN);
+    let cursor_enabled = plugin_provider_enabled(&config, "cursor");
+    let glm_enabled = plugin_provider_enabled(&config, "glm");
+    let kimi_enabled = plugin_provider_enabled(&config, "kimi");
+
+    let ag_task = tokio::spawn(async move {
+        let cached = claude_usage::cached_antigravity_usage();
+        let usage = if refresh || cached.is_none() {
+            Some(claude_usage::antigravity_usage(refresh).await)
+        } else {
+            cached
+        };
+        usage.and_then(report_fetched_usage)
+    });
+    let cursor_task = tokio::spawn(async move {
+        let cached = claude_usage::cached_cursor_usage();
+        let usage = if cached.is_some() && !refresh {
+            cached
+        } else if cached.is_some() || cursor_enabled {
+            claude_usage::get_cursor_usage(refresh).await.ok()
+        } else {
+            None
+        };
+        usage.and_then(report_fetched_usage)
+    });
+    let glm_task = tokio::spawn(read_plan_extra("glm", PlanProvider::Glm, glm_enabled, refresh));
+    let kimi_task = tokio::spawn(read_plan_extra("kimi", PlanProvider::Kimi, kimi_enabled, refresh));
+    let wb_task = tokio::spawn(read_local_hover_extra("workbuddy", refresh));
+    let dsh_task = tokio::spawn(read_local_hover_extra("dsh", refresh));
+    let or_task = tokio::spawn(read_relay_extra("openrouter", refresh));
+    let newapi_task = tokio::spawn(read_relay_extra("newapi", refresh));
+    let sub2api_task = tokio::spawn(read_relay_extra("sub2api", refresh));
+
+    let results = [
+        ("antigravity", ag_task.await.ok().flatten()),
+        ("cursor", cursor_task.await.ok().flatten()),
+        ("glm", glm_task.await.ok().flatten()),
+        ("kimi", kimi_task.await.ok().flatten()),
+        ("workbuddy", wb_task.await.ok().flatten()),
+        ("dsh", dsh_task.await.ok().flatten()),
+        ("openrouter", or_task.await.ok().flatten()),
+        ("newapi", newapi_task.await.ok().flatten()),
+        ("sub2api", sub2api_task.await.ok().flatten()),
+    ];
+
+    let mut extra = BTreeMap::new();
+    for (key, report) in results {
+        if let Some(report) = report {
+            extra.insert(key.to_string(), report);
+        }
+    }
+    (!extra.is_empty()).then_some(extra)
+}
+
+async fn read_plan_extra(key: &'static str, provider: PlanProvider, enabled: bool, refresh: bool) -> Option<AgentUsageReport> {
+    let cached = claude_usage::cached_plan_usage(provider);
+    let usage = if cached.is_some() && !refresh {
+        cached
+    } else {
+        let should_check = cached.is_some()
+            || enabled
+            || claude_usage::has_plan_config_key(key.to_string()).await.unwrap_or(false)
+            || claude_usage::has_plan_key(key.to_string()).await.unwrap_or(false);
+        if should_check {
+            claude_usage::get_plan_usage(key.to_string(), refresh).await.ok()
+        } else {
+            None
+        }
+    };
+    usage.and_then(report_fetched_usage)
+}
+
+async fn read_local_hover_extra(provider: &'static str, refresh: bool) -> Option<AgentUsageReport> {
+    let cached = claude_usage::cached_hover_usage(provider);
+    let hover = if cached.is_some() && !refresh {
+        cached
+    } else {
+        claude_usage::get_hover_usage(provider.to_string(), refresh).await.ok()
+    };
+    hover.and_then(report_fetched_hover)
+}
+
+async fn read_relay_extra(key: &'static str, refresh: bool) -> Option<AgentUsageReport> {
+    let cached = claude_usage::cached_hover_usage(key);
+    let hover = if cached.is_some() && !refresh {
+        cached
+    } else {
+        let has_saved = cached.is_some()
+            || claude_usage::get_relay_key(key.to_string())
+                .await
+                .ok()
+                .is_some_and(|state| state.saved);
+        if has_saved {
+            claude_usage::get_hover_usage(key.to_string(), refresh).await.ok()
+        } else {
+            None
+        }
+    };
+    hover.and_then(report_fetched_hover)
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2136 | 6 | 约 1 小时 9 分 | 7 分 | 0 | 无 | autoland |
 | 2026-12-17 | Mac | #2135 | 12 | 无（`--unverified`，CI 把关；无 Rust、无要审路径） | 约 1 小时 | 手机阶段 2 验收修复批；总管改好六个归档任务的完成提交标题后推 | 先前 autoland 挂在推前任务检查（六个任务标题指向不存在的提交，`52ea9880d` 修）；PR CI 的 `plugin/builtins-off?only=screenshot` 超时、重跑又挂 `settings/i18n`（老抖动），第三次重跑过 | `settings/i18n`、`builtins-off` 并发下超时，需要作者修 |
 | 2026-12-17 | Mac | — | 10 | 约 1 小时 | 0 分 | 0 | mq:land 没推上去（冲突或推前检查没过）：land；这一批到 56009b7db，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T07-12-57-454Z-56009b7db.log | autoland |
 | 2026-12-17 | Mac | #2134 | 7 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 1 小时 | 「等总管审」第二批，总管审过上限 `7b164320e`，推手补编译修复后推 | autoland 首轮 `rust-macos` 编不过：`paste_submit.rs` 的 macOS 辅助函数 `pub(super)` 调不到（E0603，补 `674c66562`）；补丁压在最新 HEAD，`--upto` 带进了没点名的两个 Rust 内核提交（Q-90、Q-76），已告知总管 | 在 Mac 上才编的代码，作者提交前没法在 winrel 上发现；给上限后补丁要先确认 `--upto` 不会多带提交 |

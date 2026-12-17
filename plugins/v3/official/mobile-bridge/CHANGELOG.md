@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.33.0
+
+- AI 额度支持真刷新、电脑端偏好同步与更精确的窗口提示：`agents.usage` 接受可选 `{ refresh: true }` 参数透传电脑端强制刷新，返回可选 `prefs`（预警阈值、已用/剩余显示口径、桌面隐藏代理清单）与代理级 `error` 错误码；额度预警按电脑端阈值判断，额度用完推送正文带上具体窗口或模型名称。老版电脑与老版手机 App 照常兼容。
+
+- Real refresh, desktop preference sync, and window-specific alerts for AI usage: `agents.usage` now accepts optional `{ refresh: true }`, forwards optional desktop `prefs` (`warnPercent`, `show`, `hidden`) and provider-level `error` codes, aligns quota alert thresholds with desktop settings, and includes the specific window or model name in quota-exhausted push bodies. Older desktops and phone apps remain compatible.
+
 ## 0.32.7
 
 - 剪贴板远控删除保护收藏条目（Q-66）：电脑端 `clipboard/v1` 的 `remove` 遇到收藏条目返回 `favorite`，手机桥转为明确的 `FAVORITE_PROTECTED` 错误码并提示先取消收藏后再删除（仅限制插件/手机通道，电脑岛上自己的删除行为不变）；老版电脑与老版手机 App 照常兼容。

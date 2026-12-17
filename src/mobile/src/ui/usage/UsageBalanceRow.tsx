@@ -23,7 +23,8 @@ export function UsageBalanceRow({ balance, palette, compact = false }: Props) {
   return (
     <View style={compact ? styles.compactWrap : styles.wrap}>
       {wallets.map((wallet, index) => {
-        const showBreakdown = !compact && wallet.toppedUp && wallet.granted && (Number(wallet.toppedUp) > 0 || Number(wallet.granted) > 0);
+        const grantedNum = Number(wallet.granted ?? "0");
+        const showBreakdown = !compact && Boolean(wallet.toppedUp || wallet.granted) && Number.isFinite(grantedNum) && grantedNum > 0;
         return (
           <View key={`${wallet.currency}:${index}`} style={styles.walletBlock}>
             <View style={styles.topRow}>

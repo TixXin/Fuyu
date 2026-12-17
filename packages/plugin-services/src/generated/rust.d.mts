@@ -16,13 +16,15 @@ export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsag
 
 export type AgentUsageCredits = { today: number, sevenDay: number, total: number, totalTokens: number, sessions: number, };
 
+export type AgentUsagePrefs = { warnPercent: number, show: string, hidden?: Array<string>, };
+
 export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, balance?: AgentUsageBalance, };
 
 export type AgentUsageWallet = { currency: string, total: string, toppedUp?: string, granted?: string, };
 
 export type AgentUsageWindow = { name: string, used: number, resetsAt: number | null, };
 
-export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, extra?: { [key in string]: AgentUsageReport }, };
+export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, extra?: { [key in string]: AgentUsageReport }, prefs?: AgentUsagePrefs, };
 
 export type AgentWatch = { watching: boolean, };
 
@@ -393,7 +395,7 @@ export type RustMethods = {
   "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null; before?: string | null }; result: TranscriptTail };
   "agents.transcript.toolOutput": { params: { provider: string; sessionId: string; callId: string; maxBytes?: number | null }; result: ToolOutput };
   "agents.transcript.watch": { params: { subscriptions: Array<TranscriptWatchEntry> }; result: TranscriptWatch };
-  "agents.usage": { params: Record<string, never> | null; result: AgentUsages };
+  "agents.usage": { params: { refresh?: boolean | null }; result: AgentUsages };
   "agents.watch": { params: { watching: boolean; seq?: number | null }; result: AgentWatch };
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
   "app.platformSupport": { params: Record<string, never> | null; result: PlatformSupport };

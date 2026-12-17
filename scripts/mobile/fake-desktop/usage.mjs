@@ -9,6 +9,7 @@ export function fakeUsage(mode, now = Date.now()) {
   if (mode === "multi" || mode === "reasons") {
     return {
       readAt: now,
+      prefs: { warnPercent: 80, show: "used" },
       agents: [
         {
           provider: "claudeCode",
@@ -28,11 +29,11 @@ export function fakeUsage(mode, now = Date.now()) {
           provider: "antigravity",
           updatedAt: now - 2 * MINUTE,
           plan: "AI Pro",
-          fiveHour: { name: "", used: 42, resetsAt: now + 3 * HOUR },
-          sevenDay: null,
+          fiveHour: { name: "gemini5h", used: 42, resetsAt: now + 3 * HOUR },
+          sevenDay: { name: "gemini7d", used: 68, resetsAt: now + 4 * DAY },
           models: [
             { name: "3p5h", used: 84, resetsAt: now + 2 * HOUR },
-            { name: "3p7d", used: 55, resetsAt: now + 4 * DAY },
+            { name: "3p7d", used: 100, resetsAt: now + 4 * DAY },
           ],
         },
         {

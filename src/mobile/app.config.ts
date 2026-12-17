@@ -36,6 +36,9 @@ const release = {
   androidVersionCode: 1,
 };
 
+const isWebBuild = process.argv.some((arg) => arg === "web" || arg === "--web" || arg === "--platform=web");
+const webBaseUrl = process.env.FUYU_WEB_BASE_URL ?? (isWebBuild ? "/remote" : undefined);
+
 const config: ExpoConfig = {
   name: "Fuyu",
   slug: "fuyu-mobile",
@@ -98,7 +101,7 @@ const config: ExpoConfig = {
     output: "single",
   },
   experiments: {
-    baseUrl: process.env.FUYU_WEB_BASE_URL ?? "/remote",
+    ...(webBaseUrl ? { baseUrl: webBaseUrl } : {}),
     typedRoutes: true,
   },
   plugins: [

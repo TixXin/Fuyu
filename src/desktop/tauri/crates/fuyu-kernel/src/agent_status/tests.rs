@@ -1802,6 +1802,16 @@ fn codex_usage_comes_from_the_newest_token_count_with_a_window() {
     let usage = parse_rollout(&swapped).unwrap();
     assert_eq!((usage.five_hour.unwrap().used, usage.seven_day.unwrap().used), (5.0, 40.0));
 
+    let monthly = count(at, json!({
+        "secondary": { "used_percent": 6.0, "window_minutes": 43200, "resets_in_seconds": 1_728_000 },
+        "plan_type": "go"
+    }));
+    let monthly_usage = parse_rollout(&monthly).unwrap();
+    assert_eq!(monthly_usage.seven_day, None);
+    assert_eq!(monthly_usage.models.len(), 1);
+    assert_eq!(monthly_usage.models[0].name, "month");
+    assert_eq!(monthly_usage.models[0].used, 6.0);
+
     let empty = count("2026-11-07T04:00:00Z", json!({ "limit_id": "premium", "primary": null, "secondary": null, "plan_type": "pro" }));
     let mixed = [full.clone(), empty.clone(), line(json!({ "type": "event_msg", "payload": { "type": "agent_message" } }))].concat();
     assert_eq!(parse_rollout(&mixed).unwrap().updated_at, Some(at_ms));

@@ -14,7 +14,9 @@ use super::usage::{AgentUsage, UsageSource, UsageWindow};
 const TAIL_BYTES: u64 = 256 * 1024;
 const MAX_DAYS: usize = 7;
 const MAX_FILES: usize = 20;
+const SHORT_MINUTES: i64 = 6 * 60;
 const DAY_MINUTES: i64 = 24 * 60;
+const MONTH_MINUTES: i64 = 10 * 24 * 60;
 
 pub fn codex_home(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(super::codex::PROVIDER)
@@ -107,12 +109,33 @@ pub fn parse_rollout(text: &str) -> Option<AgentUsage> {
             reset_credits: Vec::new(),
         };
         for (slot, fallback_five_hours) in [("primary", true), ("secondary", false)] {
-            let Some((minutes, limit)) = window(&limits[slot], at_ms) else { continue };
-            let five_hours = minutes.map_or(fallback_five_hours, |minutes| minutes <= DAY_MINUTES);
-            let target = if five_hours { &mut usage.five_hour } else { &mut usage.seven_day };
-            target.get_or_insert(limit);
+            let Some((minutes, mut limit)) = window(&limits[slot], at_ms) else { continue };
+            match minutes {
+                Some(m) if m > MONTH_MINUTES => {
+                    limit.name = "month".to_string();
+                    usage.models.push(limit);
+                }
+                Some(m) if m > DAY_MINUTES => {
+                    usage.seven_day.get_or_insert(limit);
+                }
+                Some(m) if m > SHORT_MINUTES => {
+                    limit.name = "day".to_string();
+                    if usage.five_hour.is_none() {
+                        usage.five_hour = Some(limit);
+                    } else {
+                        usage.models.push(limit);
+                    }
+                }
+                Some(_) => {
+                    usage.five_hour.get_or_insert(limit);
+                }
+                None => {
+                    let target = if fallback_five_hours { &mut usage.five_hour } else { &mut usage.seven_day };
+                    target.get_or_insert(limit);
+                }
+            }
         }
-        (usage.five_hour.is_some() || usage.seven_day.is_some()).then_some(usage)
+        (usage.five_hour.is_some() || usage.seven_day.is_some() || !usage.models.is_empty()).then_some(usage)
     })
 }
 
