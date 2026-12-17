@@ -14,6 +14,7 @@ mod custom_fonts;
 #[cfg_attr(not(windows), path = "coexist/unsupported.rs")]
 mod coexist;
 mod computer_control;
+mod cursor_rest;
 mod dev_lane;
 mod desktop_forms;
 mod desktop_widgets;

@@ -28,12 +28,22 @@ use crate::{
 #[cfg(windows)]
 use cache::AppInfoCache;
 #[cfg(windows)]
+use fuyu_kernel::plugin_kernel::worker::Waker;
+#[cfg(windows)]
 use router::Dispatcher;
 
 #[cfg(windows)]
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 #[cfg(windows)]
-const WAIT_SLICE: Duration = Duration::from_millis(200);
+static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
+
+#[cfg(windows)]
+fn mark_dirty() {
+    hub().dirty.store(true, Ordering::Release);
+    if let Some(waker) = WAKER.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        waker.wake();
+    }
+}
 
 #[cfg(windows)]
 struct ToastHub {
@@ -68,6 +78,7 @@ fn now_ms() -> i64 {
 
 #[cfg(windows)]
 fn run_loop(stop: crate::plugin_kernel::worker::Stop) {
+    *WAKER.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop.waker());
     let mut last_poll: Option<Instant> = None;
     loop {
         let should_poll = hub().dirty.swap(false, Ordering::AcqRel)
@@ -76,7 +87,8 @@ fn run_loop(stop: crate::plugin_kernel::worker::Stop) {
             last_poll = Some(Instant::now());
             tick_once();
         }
-        if stop.wait(WAIT_SLICE) {
+        let wait = last_poll.map_or(Duration::ZERO, |at| POLL_INTERVAL.saturating_sub(at.elapsed()));
+        if stop.wait(wait) {
             return;
         }
     }
@@ -146,7 +158,7 @@ pub(crate) fn set_enabled(source: &'static str, enabled: bool) {
         .set_enabled(source, enabled);
     if any_enabled {
         if newly_enabled {
-            hub.dirty.store(true, Ordering::Release);
+            mark_dirty();
         }
         if let Err(error) = hub.worker.start() {
             eprintln!("failed to start toast-notifications worker: {error}");
@@ -169,8 +181,8 @@ pub(crate) fn request_poll() {
         .unwrap_or_else(PoisonError::into_inner)
         .any_enabled();
     if any_enabled {
-        hub.dirty.store(true, Ordering::Release);
         let _ = hub.worker.start();
+        mark_dirty();
     }
 }
 
