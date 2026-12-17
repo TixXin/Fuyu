@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { editsTranscript } from "../../../scripts/mobile/fake-desktop/edits.mjs";
-import { editsBigTranscript } from "../../../scripts/mobile/fake-desktop/editsBig.mjs";
+import { editsBigTranscript, HIDDEN_BIDI, HIDDEN_ZERO_WIDTH } from "../../../scripts/mobile/fake-desktop/editsBig.mjs";
 import { pairTools } from "../../../src/mobile/src/ui/session/pairTools.ts";
 import { buildTurns } from "../../../src/mobile/src/ui/session/turns.ts";
 import { LEGACY_EDIT_ROUTES, SESSION_EDIT_FILE_ROUTE, SESSION_EDITS_ROUTE } from "../../../src/mobile/src/ui/session/editsRoutes.ts";
+import { escapeHidden } from "../../../src/mobile/src/ui/session/editsPath.ts";
 import { scopeSegmentColors } from "../../../src/mobile/src/ui/session/editsScopeStyle.ts";
 import { collectSessionEdits, defaultEditScope, entryEdits, shouldShowEditsEntry } from "../../../src/mobile/src/ui/session/sessionEdits.ts";
 import { dark, light } from "../../../src/mobile/src/theme/tokens.ts";
@@ -68,13 +69,20 @@ const luminance = (rgb) => {
 };
 const ratio = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
-test("both range segments read at 4.5:1 or better in light and dark, selected or not", () => {
+test("both range segments read at 4.5:1 and keep a 3:1 border in light and dark, selected or not", () => {
   for (const palette of [light, dark]) {
     for (const selected of [true, false]) {
       const look = scopeSegmentColors(palette, selected);
       const under = flatten(look.backgroundColor, parse(palette.background).rgb);
       const text = flatten(look.color, under);
       assert.ok(ratio(text, under) >= 4.5, `${palette.scheme} ${selected ? "selected" : "unselected"}: ${ratio(text, under).toFixed(2)}`);
+    }
+  }
+  for (const palette of [light, dark]) {
+    for (const selected of [true, false]) {
+      const border = flatten(scopeSegmentColors(palette, selected).borderColor, parse(palette.background).rgb);
+      const background = parse(palette.background).rgb;
+      assert.ok(ratio(border, background) >= 3, `${palette.scheme} ${selected ? "selected" : "unselected"} border: ${ratio(border, background).toFixed(2)}`);
     }
   }
   assert.notEqual(scopeSegmentColors(dark, true).backgroundColor, scopeSegmentColors(dark, false).backgroundColor);
@@ -108,5 +116,7 @@ test("the fake desktop's heavy edits session has a 50-edit file, two long paths 
   assert.ok(big.edits.every((item) => item.lines.length === 400 || item.lines.length === 800));
   assert.deepEqual(all.files.filter((file) => file.path.length === 1024).map((file) => file.name), ["safe.ts", "evil.sh"]);
   const entry = entryEdits(messages);
-  assert.deepEqual([entry.scope, entry.edits.files.length, all.files.length], ["last", 1, 5]);
+  assert.deepEqual([entry.scope, entry.edits.files.length, all.files.length], ["last", 1, 7]);
+  const hidden = all.files.filter((file) => file.path === HIDDEN_ZERO_WIDTH || file.path === HIDDEN_BIDI);
+  assert.deepEqual(hidden.map((file) => escapeHidden(file.name)), ["zero\u27e6U+200B\u27e7width.rs", "evil\u27e6U+202E\u27e7txt.rs"]);
 });

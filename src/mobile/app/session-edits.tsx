@@ -12,11 +12,11 @@ import { hapticTap } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { Screen } from "../src/ui/Screen.tsx";
-import { shownDir, shownName, shownPath, spokenPath } from "../src/ui/session/editsPath.ts";
+import { shownDir, shownName, shownPath, spokenRow } from "../src/ui/session/editsPath.ts";
 import { SESSION_EDIT_FILE_ROUTE } from "../src/ui/session/editsRoutes.ts";
 import { scopeSegmentColors } from "../src/ui/session/editsScopeStyle.ts";
-import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
-import { collectSessionEdits, SESSION_EDITS_ENABLED, defaultEditScope, EDIT_FILES_MAX, type EditedFile, type EditScope } from "../src/ui/session/sessionEdits.ts";
+import { useEditsTarget } from "../src/ui/session/editsStore.ts";
+import { collectSessionEdits, SESSION_EDITS_ENABLED, defaultEditScope, EDIT_FILES_MAX, EDIT_PER_FILE_MAX, type EditedFile, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
@@ -26,8 +26,7 @@ export default function SessionEditsScreen() {
   const layout = useLayoutMetrics();
   const { desktopId: paramDesktopId, provider, sessionId } = normalizeSessionParams(useLocalSearchParams());
   const snap = useConnection();
-  const desktopId = computerOf(snap, paramDesktopId)?.id ?? null;
-  const snapshot = useEditsSnapshot(editsKey(desktopId, provider, sessionId));
+  const { desktopId, snapshot } = useEditsTarget(paramDesktopId, computerOf(snap, paramDesktopId)?.id ?? null, provider, sessionId);
   const messages = snapshot?.messages ?? null;
   const last = useMemo(() => collectSessionEdits(messages, "last", false), [messages]);
   const all = useMemo(() => collectSessionEdits(messages, "all", false), [messages]);
@@ -52,7 +51,7 @@ export default function SessionEditsScreen() {
           hapticTap();
           setPicked(value);
         }}
-        style={({ pressed }) => [styles.scopeBtn, { backgroundColor: look.backgroundColor, borderColor: palette.border }, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.scopeBtn, { backgroundColor: look.backgroundColor, borderColor: look.borderColor }, pressed && styles.pressed]}
       >
         <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.scopeText, { color: look.color, fontWeight: look.fontWeight }]}>
           {label}
@@ -64,7 +63,7 @@ export default function SessionEditsScreen() {
   const renderFile = ({ item }: { item: EditedFile }) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("editsFileRowA11y", { path: spokenPath(item.path, item.tag), edits: item.editCount, added: item.added, removed: item.removed })}
+      accessibilityLabel={`${t("editsFileRowA11y", { path: spokenRow(item.path, item.name, item.tag), edits: item.editCount, added: item.added, removed: item.removed })}${item.moreEdits ? `. ${t("editsRowMore", { count: EDIT_PER_FILE_MAX })}` : ""}`}
       onPress={() => {
         hapticTap();
         router.push({ pathname: SESSION_EDIT_FILE_ROUTE, params: { desktopId: desktopId ?? "", provider, sessionId, file: item.id, scope } });
@@ -77,7 +76,7 @@ export default function SessionEditsScreen() {
         </Text>
         {item.movedFrom ? (
           <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.wait }]}>
-            {t("editsMovedFrom", { path: shownPath(item.movedFrom) })}
+            {t("editsMovedFrom", { path: shownPath(item.movedFrom, item.movedFromTag) })}
           </Text>
         ) : null}
         {item.dir ? (
@@ -93,6 +92,13 @@ export default function SessionEditsScreen() {
           <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.metaText, { color: palette.textMuted }]}>
             {t("editsFileCount", { count: item.editCount })}
           </Text>
+          {item.moreEdits ? (
+            <View style={[styles.tag, { backgroundColor: palette.group, borderColor: palette.border }]}>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tagText, { color: palette.textMuted }]}>
+                {t("editsRowMore", { count: EDIT_PER_FILE_MAX })}
+              </Text>
+            </View>
+          ) : null}
           {item.truncated ? (
             <View style={[styles.tag, { backgroundColor: palette.group, borderColor: palette.border }]}>
               <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tagText, { color: palette.textMuted }]}>
@@ -188,7 +194,7 @@ const styles = StyleSheet.create({
   listNarrow: { paddingHorizontal: 14 },
   headWrap: { gap: 10, marginBottom: 4 },
   scopeRow: { flexDirection: "row", gap: 8 },
-  scopeBtn: { flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  scopeBtn: { flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
   scopeText: { fontSize: 14 },
   summary: { fontFamily: MONO, fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },
   note: { fontSize: 12.5, lineHeight: 18 },

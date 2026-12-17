@@ -142,6 +142,13 @@ export function spokenPath(path: string, tag = ""): string {
   return tagged(escapeHidden(path), tag);
 }
 
+export const EDIT_SPOKEN_PATH_MAX = 120;
+
+export function spokenRow(path: string, name: string, tag = ""): string {
+  if (tag || path.length > EDIT_SPOKEN_PATH_MAX) return tagged(escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN)), tag);
+  return escapeHidden(path);
+}
+
 export function pathId(path: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;

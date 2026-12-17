@@ -14,6 +14,7 @@ export type EditSummary = {
   tag: string;
   full?: string;
   from?: string;
+  fromTag?: string;
   op?: PatchOp;
   added: number;
   removed: number;
@@ -124,9 +125,10 @@ function build(edit: Record<string, unknown>, toolName: string): EditSummary[] {
       const source: EditSummary["source"] = { kind: "patch", body: part.body, format: part.format };
       const { added, removed } = scanPatch(source, 0);
       const from = part.from ? clipEditPath(part.from) : "";
+      const fromTag = part.from ? pathTag(part.from) : "";
       const truncated = part.truncated || (patch.cut && index === parts.length - 1);
       const full = fullEditPath(part.path);
-      return [{ path: partPath, key: partKey, tag: pathTag(part.path), ...(full ? { full } : {}), ...(from ? { from } : {}), op: part.op, added, removed, truncated, source }];
+      return [{ path: partPath, key: partKey, tag: pathTag(part.path), ...(full ? { full } : {}), ...(from ? { from, ...(fromTag ? { fromTag } : {}) } : {}), op: part.op, added, removed, truncated, source }];
     });
   }
   if (!path) return [];

@@ -26,13 +26,13 @@ export function useSessionEdits({ desktopId, provider, sessionId, title, message
 
   useEffect(() => {
     if (!SESSION_EDITS_ENABLED) return undefined;
-    const retained = retainEdits(key);
+    const retained = retainEdits(key, { desktopId: desktopId ?? "", provider, sessionId });
     holder.current = retained;
     return () => {
       retained.release();
       if (holder.current === retained) holder.current = null;
     };
-  }, [key]);
+  }, [key, desktopId, provider, sessionId]);
 
   useEffect(() => {
     if (!SESSION_EDITS_ENABLED) return;

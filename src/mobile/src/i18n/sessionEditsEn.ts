@@ -22,6 +22,7 @@ export const sessionEditsEn: Record<keyof typeof sessionEditsZh, string> = {
   editsNotLoadedTitle: "Conversation not loaded yet",
   editsNotLoadedBody: "Go back to the session and open this again once the conversation has loaded.",
   editsMoreFiles: "Too many files. Showing the first {count}.",
+  editsRowMore: "Showing the first {count}",
   editsMoreEdits: "This file has many edits. Showing the first {count}.",
   editsToolNote: "Only what the agent wrote with its edit tools is shown. Changes made from the command line are not here.",
   editsTruncated: "Long content, truncated",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
-import { editPathKey, escapeHidden, fullEditPath, pathTag, shownName, shownPath, splitEditPath, spokenPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
+import { editPathKey, escapeHidden, fullEditPath, pathTag, shownName, shownPath, splitEditPath, spokenPath, spokenRow } from "../../../src/mobile/src/ui/session/editsPath.ts";
 import { FILE_LIST_RENDER, firstScreenLines, mountedLinesCap } from "../../../src/mobile/src/ui/session/editsFileList.ts";
 import { collectSessionEdits, EDIT_PER_FILE_MAX, EDIT_TOTAL_LINES_MAX } from "../../../src/mobile/src/ui/session/sessionEdits.ts";
 
@@ -156,4 +156,31 @@ test("short paths get no tag and no full-path line", () => {
   assert.equal(pathTag("/a/b.ts"), "");
   assert.equal(fullEditPath("/a/b.ts"), "");
   assert.equal(fullEditPath("x".repeat(9000)).length, 8192);
+});
+
+test("the screen-reader label of a long path row reads the cut name with its tag, not the whole path", () => {
+  const path = `/${"d".repeat(8000)}/${"n".repeat(300)}.ts`;
+  const result = collectSessionEdits([user("go"), said(edit(path, "a", "b"))], "all");
+  const file = result.files[0];
+  const spoken = spokenRow(file.path, file.name, file.tag);
+  assert.ok(spoken.length <= 80 + 8);
+  assert.ok(spoken.endsWith(` \u00b7${file.tag}`));
+  assert.ok(!spoken.includes("d".repeat(50)));
+  assert.equal(spokenRow("/a/b.ts", "b.ts", ""), "/a/b.ts");
+  const mid = `/${"x".repeat(200)}/y.ts`;
+  assert.equal(spokenRow(mid, "y.ts", ""), "y.ts");
+  assert.equal(spokenRow(`/a/${code(0x200b)}b.ts`, "b.ts", ""), "/a/\u27e6U+200B\u27e7b.ts");
+});
+
+test("the moved-from line of a Codex rename carries a tag when the old path was cut", () => {
+  const oldPath = `/${"q".repeat(1500)}/old.ts`;
+  const patch = `*** Update File: ${oldPath}\n*** Move to: /new.ts\n@@\n-a\n+b`;
+  const result = collectSessionEdits([user("go"), said({ kind: "tool", name: "apply_patch", edit: { path: "x", patch } })], "all");
+  const file = result.files[0];
+  assert.match(file.movedFromTag, /^[0-9a-f]{6}$/);
+  assert.equal(file.edits[0].fromTag, file.movedFromTag);
+  assert.equal(file.tag, "");
+  const near = collectSessionEdits([user("go"), said({ kind: "tool", name: "apply_patch", edit: { path: "x", patch: "*** Update File: /a.ts\n*** Move to: /b.ts\n@@\n-a\n+b" } })], "all").files[0];
+  assert.equal(near.movedFromTag, undefined);
+  assert.notEqual(shownPath(file.movedFrom, file.movedFromTag), shownPath(file.movedFrom));
 });
