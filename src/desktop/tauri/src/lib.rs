@@ -468,6 +468,7 @@ pub fn run() {
                     wechat_reminders::shutdown();
                     desktop_widgets::shutdown();
                     system::keep_awake::shutdown();
+                    device_use::shutdown();
                 }
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Opened { urls } => {

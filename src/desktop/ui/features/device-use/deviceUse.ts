@@ -7,3 +7,7 @@ export function sameDeviceUse(a: DeviceUse, b: DeviceUse) {
 export function devicesInUse(deviceUse: DeviceUse): DeviceKind[] {
   return (["camera", "microphone"] as const).filter((device) => deviceUse[device].length > 0);
 }
+
+export function normalizeDeviceUse(reply: DeviceUse | null | undefined, empty: DeviceUse): DeviceUse {
+  return Array.isArray(reply?.camera) && Array.isArray(reply?.microphone) ? reply : empty;
+}
