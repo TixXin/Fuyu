@@ -1,13 +1,16 @@
 use std::{
-    fs::File,
+    fs::{self, File},
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 #[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use super::{
     line_parser::{LineOutcome, LineParser},
@@ -19,16 +22,82 @@ const OVERSIZED_SKIP_CHUNK_BYTES: usize = 64 * 1024;
 const MAX_POLL_STEPS: usize = 8;
 const OVERSIZED_LINE_PLACEHOLDER: &str = "[Message omitted: line exceeds 4 MB]";
 const SEED_TAIL_BYTES: u64 = 64 * 1024;
+const HEAD_FINGERPRINT_BYTES: usize = 256;
 
 #[cfg(test)]
 static BYTES_READ_FOR_TEST: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct FileIdentity {
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+    head_len: usize,
+    head_hash: [u8; 32],
+}
+
 pub(super) struct TailState {
     pub(super) path: PathBuf,
     pub(super) offset: u64,
+    pub(super) identity: FileIdentity,
     pub(super) parser: LineParser,
     pub(super) skipping_oversized_line: bool,
     pub(super) stalled_at_len: Option<u64>,
+}
+
+fn hash_bytes(bytes: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hasher.finalize().into()
+}
+
+fn read_head(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    if limit == 0 {
+        return Some(Vec::new());
+    }
+    let file = File::open(path).ok()?;
+    let mut buf = Vec::with_capacity(limit);
+    file.take(limit as u64).read_to_end(&mut buf).ok()?;
+    Some(buf)
+}
+
+pub(super) fn capture_file_identity(path: &Path, meta: &fs::Metadata) -> Option<FileIdentity> {
+    let want = usize::try_from(meta.len().min(HEAD_FINGERPRINT_BYTES as u64)).unwrap_or(HEAD_FINGERPRINT_BYTES);
+    let head = read_head(path, want)?;
+    Some(FileIdentity {
+        #[cfg(unix)]
+        dev: meta.dev(),
+        #[cfg(unix)]
+        ino: meta.ino(),
+        head_len: head.len(),
+        head_hash: hash_bytes(&head),
+    })
+}
+
+pub(super) fn verify_same_file(tail: &mut TailState, meta: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    if meta.dev() != tail.identity.dev || meta.ino() != tail.identity.ino {
+        return false;
+    }
+    if meta.len() < tail.identity.head_len as u64 {
+        return false;
+    }
+    let want = usize::try_from(meta.len().min(HEAD_FINGERPRINT_BYTES as u64)).unwrap_or(HEAD_FINGERPRINT_BYTES);
+    let Some(head) = read_head(&tail.path, want) else {
+        return false;
+    };
+    if head.len() < tail.identity.head_len {
+        return false;
+    }
+    if hash_bytes(&head[..tail.identity.head_len]) != tail.identity.head_hash {
+        return false;
+    }
+    if head.len() > tail.identity.head_len {
+        tail.identity.head_len = head.len();
+        tail.identity.head_hash = hash_bytes(&head);
+    }
+    true
 }
 
 enum IncrementalStep {

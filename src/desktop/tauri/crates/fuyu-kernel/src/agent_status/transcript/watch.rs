@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -16,7 +18,7 @@ use super::{
     locate::{self, LocatedTranscript},
     paging,
     stream::{self, StreamRelay, TranscriptStreamEvent, HOST_STREAM_EVENT},
-    watch_tail::{compute_initial_offset, poll_tail_steps, TailState},
+    watch_tail::{capture_file_identity, compute_initial_offset, poll_tail_steps, verify_same_file, TailState},
     TranscriptAppended, TranscriptBlock, TranscriptWatchEntry, DEFAULT_LIMIT,
 };
 use crate::agent_status::env::windows_home_dir;
@@ -26,9 +28,25 @@ const MAX_SUBSCRIPTIONS: usize = 32;
 pub(super) const ACTIVE_POLL_INTERVAL: Duration = Duration::from_millis(50);
 pub(super) const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(500);
 const ACTIVE_HOLD_DURATION: Duration = Duration::from_secs(5);
+const LOCATE_BACKOFF_INITIAL: Duration = Duration::from_secs(1);
+const LOCATE_BACKOFF_MAX: Duration = Duration::from_secs(30);
+#[cfg(not(test))]
+const PANIC_RESTART_INITIAL: Duration = Duration::from_millis(500);
+#[cfg(not(test))]
+const PANIC_RESTART_MAX: Duration = Duration::from_secs(8);
 
 type SubKey = (String, String);
-type FileStamp = (PathBuf, u64, Option<SystemTime>);
+
+#[derive(Clone, PartialEq, Eq)]
+struct FileStamp {
+    path: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
 
 #[derive(Default)]
 struct TailSession {
@@ -37,6 +55,8 @@ struct TailSession {
     last_seq: u64,
     tail: Option<TailState>,
     stream: Option<StreamRelay>,
+    locate_misses: u32,
+    next_locate_at: Option<Instant>,
 }
 
 pub(super) struct PollBatch {
@@ -45,6 +65,7 @@ pub(super) struct PollBatch {
 }
 
 struct WatcherHandle {
+    id: u64,
     stop: Arc<AtomicBool>,
     alive: Arc<AtomicBool>,
     thread: thread::Thread,
@@ -56,14 +77,56 @@ struct WatchState {
     hooked: HashSet<u64>,
     watcher: Option<WatcherHandle>,
     active_until: Option<Instant>,
+    next_watcher_id: u64,
+    consecutive_panics: u32,
 }
 
-struct AliveGuard(Arc<AtomicBool>);
+struct AliveGuard {
+    id: u64,
+    stop: Arc<AtomicBool>,
+    alive: Arc<AtomicBool>,
+}
 
 impl Drop for AliveGuard {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        self.alive.store(false, Ordering::SeqCst);
+        if self.stop.load(Ordering::SeqCst) {
+            return;
+        }
+        with_state(|state| {
+            let is_current = state.watcher.as_ref().is_some_and(|handle| handle.id == self.id);
+            if !is_current {
+                return;
+            }
+            state.watcher = None;
+            if state.by_connection.is_empty() {
+                return;
+            }
+            let delay = panic_restart_delay(state.consecutive_panics);
+            state.consecutive_panics = state.consecutive_panics.saturating_add(1);
+            start_watcher_with_delay(state, delay);
+        });
     }
+}
+
+#[cfg(test)]
+fn panic_restart_delay(_panics: u32) -> Duration {
+    Duration::from_millis(20)
+}
+
+#[cfg(not(test))]
+fn panic_restart_delay(panics: u32) -> Duration {
+    let shift = panics.min(4);
+    PANIC_RESTART_INITIAL
+        .saturating_mul(1u32 << shift)
+        .min(PANIC_RESTART_MAX)
+}
+
+fn locate_backoff(misses: u32) -> Duration {
+    let shift = misses.min(5);
+    LOCATE_BACKOFF_INITIAL
+        .saturating_mul(1u32 << shift)
+        .min(LOCATE_BACKOFF_MAX)
 }
 
 static STATE: Mutex<Option<WatchState>> = Mutex::new(None);
@@ -73,6 +136,10 @@ static STREAM_NONCE: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(test)]
 static LAST_WATCHER_ALIVE: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+#[cfg(test)]
+static INJECT_PANIC_ONCE: AtomicBool = AtomicBool::new(false);
+#[cfg(test)]
+static LOCATE_CALLS_FOR_TEST: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn subscription_epoch(provider: &str, session_id: &str) -> Option<u64> {
     let key = (provider.to_string(), session_id.to_string());
@@ -135,10 +202,16 @@ pub fn set_subscriptions(
             stop_watcher(state);
         } else {
             state.active_until = Some(Instant::now() + ACTIVE_HOLD_DURATION);
-            if let Some(handle) = &state.watcher {
+            let needs_start = state
+                .watcher
+                .as_ref()
+                .is_none_or(|handle| !handle.alive.load(Ordering::SeqCst));
+            if needs_start {
+                state.watcher = None;
+                state.consecutive_panics = 0;
+                start_watcher_with_delay(state, Duration::ZERO);
+            } else if let Some(handle) = &state.watcher {
                 handle.thread.unpark();
-            } else {
-                start_watcher(state);
             }
         }
         result = (u32::try_from(merged.len()).unwrap_or(u32::MAX), needs_hook);
@@ -147,6 +220,8 @@ pub fn set_subscriptions(
         tails.retain(|key, _| merged.contains_key(key));
         for (key, cursor) in &merged {
             let session = tails.entry(key.clone()).or_default();
+            session.locate_misses = 0;
+            session.next_locate_at = None;
             if let Some(c) = cursor {
                 if session.last_seq == 0 {
                     session.last_seq = *c;
@@ -191,20 +266,23 @@ fn merged_keys(state: &WatchState) -> HashMap<SubKey, Option<u64>> {
     merged
 }
 
-fn start_watcher(state: &mut WatchState) {
+fn start_watcher_with_delay(state: &mut WatchState, start_delay: Duration) {
+    state.next_watcher_id = state.next_watcher_id.wrapping_add(1).max(1);
+    let id = state.next_watcher_id;
     let stop = Arc::new(AtomicBool::new(false));
     let alive = Arc::new(AtomicBool::new(true));
     let stop_flag = Arc::clone(&stop);
     let alive_flag = Arc::clone(&alive);
     let handle = thread::Builder::new()
         .name("fuyu-transcript-watch".to_string())
-        .spawn(move || watch_loop(stop_flag, alive_flag));
+        .spawn(move || watch_loop(id, stop_flag, alive_flag, start_delay));
     if let Ok(join) = handle {
         #[cfg(test)]
         {
             *LAST_WATCHER_ALIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&alive));
         }
         state.watcher = Some(WatcherHandle {
+            id,
             stop,
             alive,
             thread: join.thread().clone(),
@@ -215,6 +293,7 @@ fn start_watcher(state: &mut WatchState) {
 }
 
 fn stop_watcher(state: &mut WatchState) {
+    state.consecutive_panics = 0;
     if let Some(handle) = state.watcher.take() {
         handle.stop.store(true, Ordering::SeqCst);
         handle.thread.unpark();
@@ -239,9 +318,20 @@ fn note_activity(now: Instant) {
     });
 }
 
-fn watch_loop(stop: Arc<AtomicBool>, alive: Arc<AtomicBool>) {
-    let _guard = AliveGuard(alive);
+fn watch_loop(id: u64, stop: Arc<AtomicBool>, alive: Arc<AtomicBool>, start_delay: Duration) {
+    let _guard = AliveGuard {
+        id,
+        stop: Arc::clone(&stop),
+        alive,
+    };
+    if !start_delay.is_zero() && !stop.load(Ordering::SeqCst) {
+        thread::park_timeout(start_delay);
+    }
     while !stop.load(Ordering::SeqCst) {
+        #[cfg(test)]
+        if INJECT_PANIC_ONCE.swap(false, Ordering::SeqCst) {
+            panic!("injected watcher panic for test");
+        }
         if let (Ok(home_dir), Ok((_, agent_dir))) = (windows_home_dir(), dirs()) {
             let batch = poll_once_events(&home_dir, &agent_dir);
             for event in batch.streams {
@@ -255,6 +345,11 @@ fn watch_loop(stop: Arc<AtomicBool>, alive: Arc<AtomicBool>) {
                 }
             }
         }
+        with_state(|state| {
+            if state.watcher.as_ref().is_some_and(|handle| handle.id == id) {
+                state.consecutive_panics = 0;
+            }
+        });
         if stop.load(Ordering::SeqCst) {
             break;
         }
@@ -268,6 +363,10 @@ pub(super) fn poll_once(home_dir: &Path, agent_dir: &Path) -> Vec<TranscriptAppe
 }
 
 pub(super) fn poll_once_events(home_dir: &Path, agent_dir: &Path) -> PollBatch {
+    poll_once_events_at(home_dir, agent_dir, Instant::now())
+}
+
+pub(super) fn poll_once_events_at(home_dir: &Path, agent_dir: &Path, now: Instant) -> PollBatch {
     let keys: Vec<(SubKey, Option<u64>)> = with_state(|state| merged_keys(state).into_iter().collect());
     let sub_epoch = Some(EPOCH.load(Ordering::SeqCst));
     let now_ms = unix_now_ms();
@@ -285,7 +384,7 @@ pub(super) fn poll_once_events(home_dir: &Path, agent_dir: &Path) -> PollBatch {
             }
             item
         });
-        let changed = poll_session(home_dir, agent_dir, &key, &mut session, now_ms, sub_epoch, &mut streams, &mut appended);
+        let changed = poll_session(home_dir, agent_dir, &key, &mut session, now, now_ms, sub_epoch, &mut streams, &mut appended);
         if changed {
             activity = true;
         }
@@ -298,7 +397,7 @@ pub(super) fn poll_once_events(home_dir: &Path, agent_dir: &Path) -> PollBatch {
     }
 
     if activity {
-        note_activity(Instant::now());
+        note_activity(now);
     }
     PollBatch { streams, appended }
 }
@@ -309,75 +408,82 @@ fn poll_session(
     agent_dir: &Path,
     key: &SubKey,
     session: &mut TailSession,
+    now: Instant,
     now_ms: u64,
     sub_epoch: Option<u64>,
     streams: &mut Vec<TranscriptStreamEvent>,
     appended: &mut Vec<TranscriptAppended>,
 ) -> bool {
-    let located = match resolve_located(home_dir, agent_dir, key, session) {
+    let located = match resolve_located(home_dir, agent_dir, key, session, now) {
         Some(found) => found,
         None => return false,
     };
-    let Some(stamp) = file_stamp(&located.path) else {
+    let Some((meta, stamp)) = file_meta_and_stamp(&located.path) else {
         session.located = None;
         session.tail = None;
         return false;
     };
-    let file_len = stamp.1;
+    let file_len = stamp.len;
+    let mut replaced = false;
 
     if let Some(tail) = session.tail.as_mut() {
-        if tail.path == located.path && file_len >= tail.offset {
+        let same_path_and_len = tail.path == located.path && file_len >= tail.offset;
+        if same_path_and_len {
             let at_eof_or_stalled = file_len == tail.offset || tail.stalled_at_len == Some(file_len);
             if at_eof_or_stalled && session.stamp.as_ref() == Some(&stamp) {
                 return false;
             }
-            if file_len == tail.offset {
-                tail.stalled_at_len = None;
-                session.stamp = Some(stamp);
-                return false;
-            }
-            let mut next_seq = session.last_seq;
-            let mut outcomes = Vec::new();
-            let Some(progressed) = poll_tail_steps(tail, file_len, now_ms, &mut next_seq, &mut outcomes) else {
-                return false;
-            };
-            if !progressed {
-                session.stamp = Some(stamp);
-                return false;
-            }
-            session.last_seq = session.last_seq.max(next_seq);
-            let mut messages = Vec::new();
-            for outcome in outcomes {
-                apply_stream_outcome(key, session, &outcome, now_ms, sub_epoch, streams);
-                if let Some(message) = outcome.message {
-                    session.last_seq = session.last_seq.max(message.seq);
-                    messages.push(message);
+            if verify_same_file(tail, &meta) {
+                if file_len == tail.offset {
+                    tail.stalled_at_len = None;
+                    session.stamp = Some(stamp);
+                    return false;
                 }
+                let mut next_seq = session.last_seq;
+                let mut outcomes = Vec::new();
+                let Some(progressed) = poll_tail_steps(tail, file_len, now_ms, &mut next_seq, &mut outcomes) else {
+                    return false;
+                };
+                if !progressed {
+                    session.stamp = Some(stamp);
+                    return false;
+                }
+                session.last_seq = session.last_seq.max(next_seq);
+                let mut messages = Vec::new();
+                for outcome in outcomes {
+                    apply_stream_outcome(key, session, &outcome, now_ms, sub_epoch, streams);
+                    if let Some(message) = outcome.message {
+                        session.last_seq = session.last_seq.max(message.seq);
+                        messages.push(message);
+                    }
+                }
+                if let Some(tail) = session.tail.as_mut() {
+                    tail.parser.set_seq(session.last_seq);
+                }
+                session.stamp = Some(stamp);
+                if !messages.is_empty() {
+                    let next_cursor = Some(messages.last().map_or(session.last_seq, |item| item.seq).to_string());
+                    appended.push(TranscriptAppended {
+                        provider: key.0.clone(),
+                        session_id: key.1.clone(),
+                        messages,
+                        next_cursor,
+                    });
+                }
+                return true;
             }
-            if let Some(tail) = session.tail.as_mut() {
-                tail.parser.set_seq(session.last_seq);
-            }
-            session.stamp = Some(stamp);
-            if !messages.is_empty() {
-                let next_cursor = Some(messages.last().map_or(session.last_seq, |item| item.seq).to_string());
-                appended.push(TranscriptAppended {
-                    provider: key.0.clone(),
-                    session_id: key.1.clone(),
-                    messages,
-                    next_cursor,
-                });
-            }
-            return true;
         }
         session.tail = None;
         session.stream = None;
+        session.last_seq = 0;
+        replaced = true;
     }
 
-    if session.stamp.as_ref() == Some(&stamp) {
+    if !replaced && session.stamp.as_ref() == Some(&stamp) {
         return false;
     }
 
-    let initial = session.stamp.is_none() && session.last_seq == 0;
+    let initial = !replaced && session.stamp.is_none() && session.last_seq == 0;
     let prev_seq = session.last_seq;
     let window = if initial { paging::Window::Latest } else { paging::Window::After(prev_seq) };
     let Some(page) = paging::read_page(&located, window, if initial { 1 } else { DEFAULT_LIMIT }) else {
@@ -389,14 +495,17 @@ fn poll_session(
 
     if let Some(mut parser) = LineParser::new(located.format, session.last_seq) {
         if let Some((offset, seed_text)) = compute_initial_offset(&located.path, file_len) {
-            parser.seed_from_tail(&seed_text);
-            session.tail = Some(TailState {
-                path: located.path.clone(),
-                offset,
-                parser,
-                skipping_oversized_line: false,
-                stalled_at_len: None,
-            });
+            if let Some(identity) = capture_file_identity(&located.path, &meta) {
+                parser.seed_from_tail(&seed_text);
+                session.tail = Some(TailState {
+                    path: located.path.clone(),
+                    offset,
+                    identity,
+                    parser,
+                    skipping_oversized_line: false,
+                    stalled_at_len: None,
+                });
+            }
         }
     }
 
@@ -428,17 +537,37 @@ fn resolve_located(
     agent_dir: &Path,
     key: &SubKey,
     session: &mut TailSession,
+    now: Instant,
 ) -> Option<LocatedTranscript> {
     if let Some(existing) = &session.located {
         if existing.path.is_file() {
+            session.locate_misses = 0;
+            session.next_locate_at = None;
             return Some(existing.clone());
         }
         session.located = None;
         session.tail = None;
+        session.stream = None;
     }
-    let found = locate::locate_transcript(home_dir, agent_dir, &key.0, &key.1)?;
-    session.located = Some(found.clone());
-    Some(found)
+    if session.next_locate_at.is_some_and(|until| now < until) {
+        return None;
+    }
+    #[cfg(test)]
+    LOCATE_CALLS_FOR_TEST.fetch_add(1, Ordering::Relaxed);
+    match locate::locate_transcript(home_dir, agent_dir, &key.0, &key.1) {
+        Some(found) => {
+            session.located = Some(found.clone());
+            session.locate_misses = 0;
+            session.next_locate_at = None;
+            Some(found)
+        }
+        None => {
+            let delay = locate_backoff(session.locate_misses);
+            session.locate_misses = session.locate_misses.saturating_add(1);
+            session.next_locate_at = Some(now + delay);
+            None
+        }
+    }
 }
 
 fn apply_stream_outcome(
@@ -538,9 +667,18 @@ fn unix_now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn file_stamp(path: &Path) -> Option<FileStamp> {
+fn file_meta_and_stamp(path: &Path) -> Option<(fs::Metadata, FileStamp)> {
     let meta = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
-    Some((path.to_path_buf(), meta.len(), meta.modified().ok()))
+    let stamp = FileStamp {
+        path: path.to_path_buf(),
+        len: meta.len(),
+        modified: meta.modified().ok(),
+        #[cfg(unix)]
+        dev: meta.dev(),
+        #[cfg(unix)]
+        ino: meta.ino(),
+    };
+    Some((meta, stamp))
 }
 
 #[cfg(test)]
@@ -557,12 +695,32 @@ pub(super) fn is_watcher_running_for_test() -> bool {
 }
 
 #[cfg(test)]
+pub(super) fn current_watcher_id_for_test() -> Option<u64> {
+    with_state(|state| state.watcher.as_ref().map(|handle| handle.id))
+}
+
+#[cfg(test)]
+pub(super) fn inject_watcher_panic_for_test() {
+    INJECT_PANIC_ONCE.store(true, Ordering::SeqCst);
+    with_state(|state| {
+        if let Some(handle) = &state.watcher {
+            handle.thread.unpark();
+        }
+    });
+}
+
+#[cfg(test)]
 pub(super) fn is_watcher_thread_alive_for_test() -> bool {
     LAST_WATCHER_ALIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|flag| flag.load(Ordering::SeqCst))
+}
+
+#[cfg(test)]
+pub(super) fn current_watcher_alive_flag_for_test() -> Option<Arc<AtomicBool>> {
+    with_state(|state| state.watcher.as_ref().map(|handle| Arc::clone(&handle.alive)))
 }
 
 #[cfg(test)]
@@ -578,12 +736,23 @@ pub(super) fn take_bytes_read_for_test() -> u64 {
 }
 
 #[cfg(test)]
+pub(super) fn take_locate_calls_for_test() -> u64 {
+    LOCATE_CALLS_FOR_TEST.swap(0, Ordering::SeqCst)
+}
+
+#[cfg(test)]
 pub(super) fn tracked_tail_count_for_test() -> usize {
     with_tails(|tails| tails.len())
 }
 
 #[cfg(test)]
+pub(super) fn stop_watcher_for_test() {
+    with_state(stop_watcher);
+}
+
+#[cfg(test)]
 pub(super) fn reset_for_test() {
+    INJECT_PANIC_ONCE.store(false, Ordering::SeqCst);
     with_state(|state| {
         stop_watcher(state);
         state.by_connection.clear();
@@ -592,4 +761,5 @@ pub(super) fn reset_for_test() {
     });
     with_tails(|tails| tails.clear());
     super::watch_tail::reset_bytes_read_for_test();
+    LOCATE_CALLS_FOR_TEST.store(0, Ordering::SeqCst);
 }
