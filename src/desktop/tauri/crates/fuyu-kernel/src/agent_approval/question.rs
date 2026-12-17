@@ -28,6 +28,9 @@ pub struct HostApprovalQuestionOption {
 #[serde(rename_all = "camelCase")]
 pub struct HostApprovalQuestion {
     pub question: String,
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts-rs", ts(skip))]
+    pub(super) raw_question: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub header: Option<String>,
@@ -36,12 +39,13 @@ pub struct HostApprovalQuestion {
     pub options: Vec<HostApprovalQuestionOption>,
 }
 
-fn non_empty_text(value: &Value, key: &str, max_chars: usize) -> Option<String> {
-    let trimmed = value.get(key)?.as_str()?.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > max_chars {
+fn question_texts(value: &Value, max_chars: usize) -> Option<(String, String)> {
+    let raw = value.get("question")?.as_str()?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || raw.chars().count() > max_chars {
         return None;
     }
-    Some(trimmed.to_owned())
+    Some((raw.to_owned(), trimmed.to_owned()))
 }
 
 fn parse_option(value: &Value) -> Option<HostApprovalQuestionOption> {
@@ -61,7 +65,7 @@ fn parse_option(value: &Value) -> Option<HostApprovalQuestionOption> {
 
 fn parse_question(value: &Value) -> Option<HostApprovalQuestion> {
     let obj = value.as_object()?;
-    let question = non_empty_text(value, "question", MAX_QUESTION_CHARS)?;
+    let (raw_question, question) = question_texts(value, MAX_QUESTION_CHARS)?;
     let header = obj
         .get("header")
         .and_then(Value::as_str)
@@ -91,7 +95,7 @@ fn parse_question(value: &Value) -> Option<HostApprovalQuestion> {
     if !allow_custom && options.is_empty() {
         return None;
     }
-    Some(HostApprovalQuestion { question, header, multi_select, allow_custom, options })
+    Some(HostApprovalQuestion { question, raw_question, header, multi_select, allow_custom, options })
 }
 
 pub(super) fn extract_questions(agent: Agent, kind: Kind, tool_input: &Value) -> Option<Vec<HostApprovalQuestion>> {
@@ -155,18 +159,25 @@ pub(super) fn validate_answers(questions: &[HostApprovalQuestion], raw: &Answers
     }
     let mut cleaned = Answers::new();
     for question in questions {
-        let Some(value) = raw.get(&question.question) else {
+        let Some(value) = raw.get(&question.question).or_else(|| {
+            (!question.raw_question.is_empty()).then(|| raw.get(&question.raw_question)).flatten()
+        }) else {
             return Err("Every question must have an answer.");
+        };
+        let key = if question.raw_question.is_empty() {
+            question.question.clone()
+        } else {
+            question.raw_question.clone()
         };
         if value.chars().count() > MAX_ANSWER_CHARS {
             return Err("An answer exceeds the maximum length.");
         }
         if question.options.iter().any(|opt| opt.label == *value) {
-            cleaned.insert(question.question.clone(), value.clone());
+            cleaned.insert(key, value.clone());
             continue;
         }
         if let Some(joined) = match_multi_options(question, value) {
-            cleaned.insert(question.question.clone(), joined);
+            cleaned.insert(key, joined);
             continue;
         }
         if !question.allow_custom {
@@ -176,7 +187,7 @@ pub(super) fn validate_answers(questions: &[HostApprovalQuestion], raw: &Answers
         if custom.is_empty() {
             return Err("Answers cannot be empty.");
         }
-        cleaned.insert(question.question.clone(), custom);
+        cleaned.insert(key, custom);
     }
     Ok(cleaned)
 }
