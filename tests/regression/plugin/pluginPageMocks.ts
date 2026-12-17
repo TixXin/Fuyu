@@ -40,6 +40,7 @@ export const ipc = {
   importNodeError: null as unknown,
   systemGrants: [] as { pluginId: string; scopes: string[]; updatedAt: number }[],
   refuseGrantFor: null as string | null,
+  approvalGrantsFail: false,
 };
 
 const migration = () => ({
@@ -80,6 +81,7 @@ mockIPC((command, payload) => {
     if (args.pluginId === ipc.refuseGrantFor) throw new Error("the grant file is read-only");
     return { pluginId: args.pluginId, scopes: [args.scope], updatedAt: 1 };
   }
+  if (command === "get_plugin_approval_grants" && ipc.approvalGrantsFail) throw new Error("the approvals file is unreadable");
   if (command === "set_plugin_approval_grant") return (ipc.calls.push(`approval:${String(args.pluginId)}=${String(args.level)}`), { pluginId: args.pluginId, level: args.level, updatedAt: 1 });
   if (command === "exit_plugin_safe_mode") return (ipc.calls.push("leave-safe"), true);
   if (command === "get_plugin_host_connection") return { enabled: true, port: 1, token: "t", generation: 1, safeMode: null, node: ipc.node };

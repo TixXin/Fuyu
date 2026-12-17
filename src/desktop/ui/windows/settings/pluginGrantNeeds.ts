@@ -41,6 +41,7 @@ export interface PluginGrants {
   pointer: readonly PointerScope[];
   selection: boolean;
   approvals: boolean;
+  approvalsUnknown?: boolean;
 }
 
 export const NO_GRANTS: PluginGrants = { system: [], pointer: [], selection: false, approvals: false };
@@ -62,7 +63,7 @@ export function grantNeeds(
     if (declared.has(`pointer:${scope}`) && !grants.pointer.includes(scope)) needs.push({ kind: "pointer", scope });
   }
   if (declared.has("selection:read") && !grants.selection) needs.push({ kind: "selection" });
-  if (declared.has("approvals:decide") && !grants.approvals) needs.push(isPhoneRemote(pluginId, source) ? { kind: "approvals", level: MOBILE_BRIDGE_APPROVAL_LEVEL } : { kind: "approvals" });
+  if (declared.has("approvals:decide") && !grants.approvals && !grants.approvalsUnknown) needs.push(isPhoneRemote(pluginId, source) ? { kind: "approvals", level: MOBILE_BRIDGE_APPROVAL_LEVEL } : { kind: "approvals" });
   return needs;
 }
 

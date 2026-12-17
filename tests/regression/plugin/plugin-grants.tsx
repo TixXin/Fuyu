@@ -136,6 +136,17 @@ try {
   await close();
 
   ipc.calls.length = 0;
+  ipc.approvalGrantsFail = true;
+  close = await show([PHONE]);
+  await click(await until(() => stage.querySelector("[data-plugin='@fuyu/mobile-bridge'] [data-row-action='grant']"), "the phone remote row"));
+  check(!prompt()?.querySelector("[data-grant-need='approvals']") && prompt()?.querySelectorAll("[data-grant-need]").length === 4, "When the existing approval levels cannot be read, the approvals item is not offered, so a lower level cannot be raised by mistake");
+  await click(prompt()?.querySelector("[data-action='grant-allow']"));
+  await until(() => !prompt(), "the prompt to close");
+  check(!ipc.calls.some((call) => call.startsWith("approval:")), "and allowing the rest writes no approval level");
+  ipc.approvalGrantsFail = false;
+  await close();
+
+  ipc.calls.length = 0;
   market.calls.length = 0;
   close = await show([WEATHER, FAILED]);
   const first = await until(prompt, "the prompt for a plugin that could not start");

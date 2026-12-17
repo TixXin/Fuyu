@@ -51,8 +51,9 @@ function watch<K extends Kind>(
 
 export const grantApprovalLevel = setPluginApprovalGrant;
 
-export function pluginGrantsOf(lists: GrantLists, pluginId: string): PluginGrants {
+export function pluginGrantsOf(lists: GrantLists, pluginId: string, approvalsUnknown = false): PluginGrants {
   return {
+    ...(approvalsUnknown ? { approvalsUnknown } : {}),
     system: lists.system?.find((item) => item.pluginId === pluginId)?.scopes ?? NO_GRANTS.system,
     pointer: lists.pointer?.find((item) => item.pluginId === pluginId)?.scopes ?? NO_GRANTS.pointer,
     selection: Boolean(lists.selection?.some((item) => item.pluginId === pluginId)),
@@ -62,6 +63,7 @@ export function pluginGrantsOf(lists: GrantLists, pluginId: string): PluginGrant
 
 export function usePluginGrants(active: boolean): ((pluginId: string) => PluginGrants) | null {
   const [lists, setLists] = useState<GrantLists>(EMPTY);
+  const [approvalsUnknown, setApprovalsUnknown] = useState(false);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -72,7 +74,13 @@ export function usePluginGrants(active: boolean): ((pluginId: string) => PluginG
       watch("system", getPluginSystemGrants, listenPluginSystemGrantsChanged, set, alive),
       watch("pointer", getPluginPointerGrants, listenPluginPointerGrantsChanged, set, alive),
       watch("selection", getPluginSelectionGrants, listenPluginSelectionGrantsChanged, set, alive),
-      watch("approvals", getPluginApprovalGrants, listenPluginApprovalGrantsChanged, set, alive),
+      watch(
+        "approvals",
+        () => getPluginApprovalGrants().then((items) => (alive() && setApprovalsUnknown(false), items), (failure: unknown) => (alive() && setApprovalsUnknown(true), Promise.reject(failure))),
+        (handler) => listenPluginApprovalGrantsChanged((items) => (alive() && Array.isArray(items) && setApprovalsUnknown(false), handler(items))),
+        set,
+        alive,
+      ),
     ];
     return () => {
       live = false;
@@ -81,5 +89,5 @@ export function usePluginGrants(active: boolean): ((pluginId: string) => PluginG
   }, [active]);
 
   const ready = lists.system !== null && lists.pointer !== null && lists.selection !== null && lists.approvals !== null;
-  return useMemo(() => (active && ready ? (pluginId: string) => pluginGrantsOf(lists, pluginId) : null), [active, ready, lists]);
+  return useMemo(() => (active && ready ? (pluginId: string) => pluginGrantsOf(lists, pluginId, approvalsUnknown) : null), [active, ready, lists, approvalsUnknown]);
 }

@@ -137,3 +137,9 @@ test("the all-at-once dialog never carries the phone remote's approvals, they ar
   assert.ok(request.needs.length === 4 && request.needs.every((need) => need.kind === "system"));
   assert.deepEqual(grantRequests([{ ...entry, plugin: { permissions: ["approvals:decide"], source: "market" } }], () => NO_GRANTS), []);
 });
+
+test("when the existing approval levels could not be read, the approvals item is left out so a lower level is never raised by mistake", () => {
+  const unknown = { ...NO_GRANTS, approvalsUnknown: true };
+  assert.deepEqual(grantNeeds(BRIDGE, unknown, null, BRIDGE_ID, "market").map((need) => need.kind), ["system", "system", "system", "system"]);
+  assert.deepEqual(grantNeeds(["approvals:decide"], unknown, null, BRIDGE_ID, "market"), []);
+});
