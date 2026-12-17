@@ -6328,7 +6328,7 @@
         "title": "Keep computer awake while an agent is running",
         "description": "Prevents system sleep while any AI agent is running, waiting for your reply, or waiting for approval (the screen can still turn off), and releases automatically once idle."
       },
-      "since": "next"
+      "since": "0.3.18"
     },
     {
       "page": "agents",
