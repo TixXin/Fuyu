@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: implemented
 task: E113.19.56
 last_reviewed: 2026-12-17
 ---
 
 # 手机会话页显示代理的待办清单
 
-状态：第一期已实现，尚未经模拟器验收（见第 11 节）。任务见 [E113.19.56](../tasks/E/E113.19.56.md)。做法参照「本次编辑」那次的思路（[mobile-session-changes-redesign.md](mobile-session-changes-redesign.md)）：只在手机端把已经收到的会话块归并出结果，不加新协议；电脑端的补充写成第二期可选项。
+状态：第一期已实现并在模拟器验收过，第二期见问题单 Q-139（见第 11 节）。任务见 [E113.19.56](../tasks/0-archive/E/E113.19.56.md)。做法参照「本次编辑」那次的思路（[mobile-session-changes-redesign.md](mobile-session-changes-redesign.md)）：只在手机端把已经收到的会话块归并出结果，不加新协议；电脑端的补充写成第二期可选项。
 
 ## 0. 结论
 
