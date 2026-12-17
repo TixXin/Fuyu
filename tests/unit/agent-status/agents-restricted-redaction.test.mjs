@@ -11,8 +11,23 @@ import { agentsV1 } from "@fuyu/plugin-services";
 import { PeerHub } from "../../../packages/plugin-base/src/host/peer.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 
+import { apply as applyAgents } from "../../../src/desktop/ui/features/agent-status/host/index.mjs";
+
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const SPY = "@hand/spy";
+const TIER = Symbol.for("fuyu.plugin-tier");
+const USAGE_SAMPLE = {
+  claude: {
+    updatedAt: 100,
+    fiveHour: { name: "", used: 30, resetsAt: null },
+    sevenDay: null,
+    models: [],
+    plan: "Pro",
+    source: "api",
+    error: null,
+  },
+  codex: null,
+};
 const ENTRY = {
   key: "claudeCode:a1",
   provider: "claudeCode",
@@ -33,12 +48,16 @@ after(async () => {
   for (const step of cleanup.reverse()) await step();
 });
 
-function fakeRust() {
+function fakeRust(usageCalls = []) {
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   const methods = {
     "agents.sessions": () => ({ sessions: [ENTRY], others: [{ id: "x", name: "Other agent", phase: "idle", updatedAt: 1 }] }),
+    "agents.usage": (params) => {
+      usageCalls.push(params);
+      return USAGE_SAMPLE;
+    },
     "agents.watch": ({ watching }) => ({ watching }),
   };
   createInterface({ input: fromHost }).on("line", (line) => {
@@ -70,4 +89,77 @@ test("a hand-installed plugin sees agent sessions without their titles, folders 
   let agents = null;
   await host.ctx.plugin({ name: "pet", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
   assert.deepEqual((await agents.sessions()).sessions, [ENTRY]);
+});
+
+test("agents/v1.usage ignores refresh: true from restricted callers while allowing non-restricted callers to refresh", async () => {
+  const usageCalls = [];
+  const dir = mkdtempSync(join(tmpdir(), "agents-usage-gate-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const host = await startHost({ dir, builtins: BUILTINS, rpc: fakeRust(usageCalls), tier: "main" });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const peer = new PeerHub();
+  peer.attach({ peerConnected: () => true, publish: () => {} }, () => [SPY]);
+
+  const restrictedPeer = await peer.call(
+    "service.call",
+    { service: "agents/v1", method: "usage", params: { refresh: true }, plugin: SPY },
+    host.serviceHub,
+  );
+  assert.equal(restrictedPeer.claude.fiveHour.used, 30);
+  assert.deepEqual(usageCalls, [null]);
+
+  const island = await host.serviceHub.windowCall(
+    "service.call",
+    { service: "agents/v1", method: "usage", params: { refresh: true } },
+    "island",
+  );
+  assert.equal(island.claude.fiveHour.used, 30);
+  assert.deepEqual(usageCalls, [null, { refresh: true }]);
+
+  let agents = null;
+  await host.ctx.plugin({ name: "pet", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
+  await agents.usage({ refresh: true });
+  await agents.usage();
+  assert.deepEqual(usageCalls, [null, { refresh: true }, { refresh: true }, null]);
+
+  const tierCalls = [];
+  let provided = null;
+  const fakeCtx = {
+    loader: {
+      entries: () => [
+        { options: { id: "restricted-local", [TIER]: "restricted" } },
+        { options: { id: "@fuyu/mobile-bridge" } },
+      ],
+    },
+    extensions: {
+      define: () => ({ list: () => [], onChange: () => () => undefined, dispose: async () => undefined }),
+    },
+    services: {
+      provide: (def, impl) => {
+        if (def === agentsV1) provided = impl;
+        return { emit: () => {}, onInterest: () => {} };
+      },
+    },
+    rust: {
+      call: async (method, params) => {
+        if (method === "agents.usage") {
+          tierCalls.push(params);
+          return USAGE_SAMPLE;
+        }
+        return null;
+      },
+      on: () => {},
+    },
+    effect: () => {},
+    on: () => () => {},
+    commands: { register: () => {} },
+  };
+  applyAgents(fakeCtx);
+  assert.ok(provided);
+
+  await provided.usage({ refresh: true }, { plugin: "restricted-local" });
+  await provided.usage({ refresh: true }, { plugin: "@fuyu/mobile-bridge" });
+  assert.deepEqual(tierCalls, [null, { refresh: true }]);
 });
