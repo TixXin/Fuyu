@@ -187,8 +187,8 @@ export function apply(ctx) {
       const result = await readSessions();
       return isRestrictedCaller(ctx, caller) ? withoutTitles(result) : result;
     },
-    usage: async (params) => {
-      const rustParams = isObject(params) && params.refresh === true ? { refresh: true } : null;
+    usage: async (params, caller) => {
+      const rustParams = isObject(params) && params.refresh === true && !isRestrictedCaller(ctx, caller) ? { refresh: true } : null;
       return mergeUsage(await call("usage", rustParams));
     },
     focus: async (params) => {

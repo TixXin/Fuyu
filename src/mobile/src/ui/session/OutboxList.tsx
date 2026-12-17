@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { OutboxEntry } from "../../core/outbox.ts";
-import { sendQueue } from "../../core/sendQueue.ts";
+import { sendQueue, stopAndSend } from "../../core/sendQueue.ts";
 import { attachmentErrorKey } from "../../core/sessionAttachments.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { TextKey } from "../../i18n/zh.ts";
@@ -14,7 +14,9 @@ function statusKey(entry: OutboxEntry, online: boolean): TextKey {
   if (entry.state === "failed") return "outboxFailed";
   if (!online) return "outboxWaiting";
   if (sendQueue.waitsForUnlock(entry)) return "outboxWaitUnlock";
-  return sendQueue.waitsForTurn(entry) ? "outboxAfterTurn" : "outboxQueued";
+  if (!sendQueue.waitsForTurn(entry)) return "outboxQueued";
+  if (entry.stopping) return "outboxStopping";
+  return entry.stopFailed ? "outboxStopFailed" : "outboxAfterTurn";
 }
 
 function problemKeyOf(entry: OutboxEntry): TextKey | null {
@@ -30,7 +32,9 @@ function problemKeyOf(entry: OutboxEntry): TextKey | null {
   return null;
 }
 
-export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online: boolean }) {
+export type OutboxCaps = { canSteer?: boolean; canInterrupt?: boolean } | null | undefined;
+
+export function OutboxList({ entries, online, caps }: { entries: OutboxEntry[]; online: boolean; caps?: OutboxCaps }) {
   const palette = useTheme();
   const t = useText();
   if (!entries.length) return null;
@@ -51,6 +55,13 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
         const statusText = t(statusKey(entry, online));
         const baseNote = attTag && entry.params.text.trim() ? `${attTag} · ${statusText}` : statusText;
         const note = entry.state === "failed" && problem && problem !== "FAILED" ? `${baseNote} · ${problem}` : baseNote;
+        const waiting = online && entry.state === "queued" && sendQueue.waitsForTurn(entry) && !sendQueue.waitsForUnlock(entry) && !entry.stopping;
+        const nowActions = waiting
+          ? [
+              ...(caps?.canSteer ? [{ key: "steer", label: t("outboxSteerNow"), run: () => void sendQueue.steer(entry.id) }] : []),
+              ...(caps?.canInterrupt ? [{ key: "stop", label: t("outboxStopAndSend"), run: () => void stopAndSend(entry) }] : []),
+            ]
+          : [];
         return (
           <View key={entry.id} style={[styles.row, { backgroundColor: palette.surface, borderColor: entry.state === "failed" ? palette.danger : palette.border }]}>
             <View style={styles.main}>
@@ -60,6 +71,15 @@ export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online
               <Text style={[styles.note, { color: entry.state === "failed" ? palette.danger : palette.textMuted }]}>
                 {note}
               </Text>
+              {nowActions.length ? (
+                <View style={styles.nowRow}>
+                  {nowActions.map((item) => (
+                    <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={snippet ? `${item.label}：${snippet}` : item.label} onPress={item.run} style={[styles.nowBtn, { borderColor: palette.border, backgroundColor: palette.background }]}>
+                      <Text style={[styles.nowText, { color: palette.text }]}>{item.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
             {entry.state === "sending" ? <ActivityIndicator color={palette.textMuted} /> : null}
             {action ? (
@@ -88,4 +108,7 @@ const styles = StyleSheet.create({
   action: { minHeight: 44, minWidth: 44, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   actionText: { fontSize: 12.5, fontWeight: "700" },
   cancelBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  nowRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  nowBtn: { minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  nowText: { fontSize: 12.5, fontWeight: "600" },
 });

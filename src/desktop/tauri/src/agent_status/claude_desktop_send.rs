@@ -6,27 +6,27 @@ use super::host::{dirs, switched_on, to_serve_error};
 use crate::system::windows_home_dir;
 
 #[host_service("agents.control.sendDesktop", timeout_ms = 25000)]
-pub(crate) fn send_desktop(provider: String, session_id: String, text: String) -> Result<ControlSendResult, ServeError> {
+pub(crate) fn send_desktop(provider: String, session_id: String, text: String, steer: Option<bool>) -> Result<ControlSendResult, ServeError> {
     switched_on()?;
     validate_send_inputs("agents.control.sendDesktop", &provider, &session_id, &text, None, None, None).map_err(to_serve_error)?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let dirs = ControlDirs { home: &home_dir, app: &app_dir, agent: &agent_dir };
-    Ok(deliver(&dirs, &provider, &session_id, &text))
+    Ok(deliver(&dirs, &provider, &session_id, &text, steer.unwrap_or(false)))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn deliver(_dirs: &ControlDirs, _provider: &str, _session_id: &str, _text: &str) -> ControlSendResult {
+fn deliver(_dirs: &ControlDirs, _provider: &str, _session_id: &str, _text: &str, _steer: bool) -> ControlSendResult {
     claude_desktop::rejected("UNSUPPORTED")
 }
 
 #[cfg(target_os = "macos")]
-fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> ControlSendResult {
+fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> ControlSendResult {
     let Some(_guard) = super::control::try_lock_desktop_send() else {
         return claude_desktop::rejected("SESSION_BUSY");
     };
-    match macos::deliver(dirs, provider, session_id, text) {
-        Ok(()) => ControlSendResult::accepted_l2(claude_desktop::MODE),
+    match macos::deliver(dirs, provider, session_id, text, steer) {
+        Ok(mode) => ControlSendResult::accepted_l2(mode),
         Err(code) => claude_desktop::rejected(code),
     }
 }
@@ -55,11 +55,11 @@ mod macos {
     const TURN_POLL: Duration = Duration::from_millis(300);
     const SETTLE: Duration = Duration::from_millis(150);
 
-    pub(super) fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> Result<(), &'static str> {
+    pub(super) fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> Result<&'static str, &'static str> {
         if session::is_locked() {
             return Err("SCREEN_LOCKED");
         }
-        let plan = claude_desktop::plan_in(dirs, provider, session_id)?;
+        let plan = claude_desktop::plan_in(dirs, provider, session_id, steer)?;
         if !ax::trusted() || !input::can_post_keys() {
             return Err("NO_ACCESSIBILITY");
         }
@@ -70,13 +70,18 @@ mod macos {
         }
         paste_submit::macos::paste_and_submit(
             text,
+            plan.busy,
             |pasted| paste_submit::macos::wait_until_landed(POLL, PASTE_WAIT, || ax::read_view(pid).holds(pasted)),
             || {
                 let view = ax::read_view(pid);
                 super::verify_composer_view(&view, plan.target.title.as_deref(), text)
             },
         )?;
-        wait_for_turn(dirs, &plan, text)
+        if plan.busy {
+            paste_submit::macos::wait_until_landed(POLL, PASTE_WAIT, || ax::read_view(pid).is_blank()).map_err(|_| "DELIVERY_FAILED")?;
+            return Ok(claude_desktop::QUEUED_MODE);
+        }
+        wait_for_turn(dirs, &plan, text).map(|()| claude_desktop::MODE)
     }
 
     fn open_session(pid: i32, plan: &DesktopPlan) -> Result<ComposerView, &'static str> {

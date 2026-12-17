@@ -1,10 +1,11 @@
 import { connection } from "./connection.ts";
 import { isDemoMode } from "./demoGuard.ts";
-import { createLocalCache, type CachedSessionSnapshot } from "./localCacheEngine.ts";
+import { createLocalCache, type CachedSessionSnapshot, type CachedUsageSnapshot } from "./localCacheEngine.ts";
 import { LOCAL_CACHE_SUPPORTED, nativeCacheFiles, nativeCacheKeys } from "./localCacheStore.ts";
+import { mobileUsagePrefs } from "./usagePrefs.ts";
 
 export { LOCAL_CACHE_SUPPORTED } from "./localCacheStore.ts";
-export type { CachedClipboardSnapshot, CachedSessionSnapshot, CachedTranscriptSnapshot, LocalCacheStats } from "./localCacheEngine.ts";
+export type { CachedClipboardSnapshot, CachedSessionSnapshot, CachedTranscriptSnapshot, CachedUsageSnapshot, LocalCacheStats } from "./localCacheEngine.ts";
 
 type MinimalSession = {
   provider: string;
@@ -22,18 +23,26 @@ const engine = createLocalCache({
 });
 
 const sessionMemory = new Map<string, CachedSessionSnapshot<MinimalSession>>();
+const usageMemory = new Map<string, CachedUsageSnapshot<unknown>>();
 
 function rememberSessions<S>(desktopId: string, snap: CachedSessionSnapshot<S>): void {
   if (isDemoMode()) return;
   sessionMemory.set(desktopId, snap as CachedSessionSnapshot<MinimalSession>);
 }
 
+function rememberUsage<U>(desktopId: string, snap: CachedUsageSnapshot<U>): void {
+  if (isDemoMode()) return;
+  usageMemory.set(desktopId, snap);
+}
+
 engine.onCleared(() => {
   sessionMemory.clear();
+  usageMemory.clear();
 });
 
 engine.onDesktopCleared((desktopId) => {
   sessionMemory.delete(desktopId);
+  usageMemory.delete(desktopId);
 });
 
 export const localCache = {
@@ -68,6 +77,24 @@ export const localCache = {
     return snap.sessions.find((item) => item.provider === provider && item.sessionId === sessionId) ?? null;
   },
 
+  async readUsage<U = unknown>(desktopId: string): Promise<CachedUsageSnapshot<U> | null> {
+    if (isDemoMode()) return null;
+    const snap = await engine.readUsage<U>(desktopId);
+    if (snap) rememberUsage(desktopId, snap);
+    return snap;
+  },
+
+  async saveUsage<U = unknown>(desktopId: string, payload: U): Promise<void> {
+    if (isDemoMode()) return;
+    rememberUsage(desktopId, { syncedAt: Date.now(), payload });
+    await engine.saveUsage(desktopId, payload);
+  },
+
+  cachedUsage<U = unknown>(desktopId: string | null): CachedUsageSnapshot<U> | null {
+    if (!desktopId || isDemoMode()) return null;
+    return (usageMemory.get(desktopId) as CachedUsageSnapshot<U> | undefined) ?? null;
+  },
+
   clearAll(): Promise<void> {
     if (isDemoMode()) return Promise.resolve();
     const ids = connection.snapshot().computers.map((item) => item.id);
@@ -82,5 +109,6 @@ export function startLocalCache(): void {
   started = true;
   connection.onForget((id) => {
     void localCache.clearDesktop(id);
+    void mobileUsagePrefs.forgetDesktop(id);
   });
 }

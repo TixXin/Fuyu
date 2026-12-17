@@ -22,6 +22,7 @@ export interface AgentControlCapabilities {
   channel?: string;
   adapterId?: string;
   bringsToFront?: boolean;
+  canSteer?: boolean;
   needsDesktopControl?: boolean;
   reasonCode?: string;
 }
@@ -36,6 +37,7 @@ export interface AgentSendPromptParams {
   model?: string;
   permissionMode?: AgentPermissionMode;
   allowForegroundFallback?: boolean;
+  steer?: boolean;
 }
 
 export interface AgentSendPromptResult {

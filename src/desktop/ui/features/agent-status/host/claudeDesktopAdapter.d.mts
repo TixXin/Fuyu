@@ -8,7 +8,7 @@ export interface BuiltinControlAdapter {
   priority: number;
   needsUnlock: boolean;
   switchEffort: null;
-  match(session: ControlSessionContext): false | { matched: true; needsUnlock: boolean; bringsToFront: boolean };
+  match(session: ControlSessionContext): false | { matched: true; needsUnlock: boolean; bringsToFront: boolean; canSteer?: boolean; reasonCode?: string };
   sendPrompt(params: ControlAdapterSendParams): Promise<ControlAdapterSendOutcome>;
 }
 
@@ -16,4 +16,4 @@ export declare function createClaudeDesktopAdapter(callRust: (method: string, pa
 export declare function matchBuiltinAdapter(
   adapters: readonly BuiltinControlAdapter[],
   session: ControlSessionContext,
-): Promise<{ adapter: BuiltinControlAdapter; canSwitchEffort: false; effortOptions: undefined; needsUnlock: boolean; bringsToFront: boolean } | null>;
+): Promise<{ adapter: BuiltinControlAdapter; canSwitchEffort: false; effortOptions: undefined; needsUnlock: boolean; bringsToFront: boolean; canSteer: boolean; reasonCode?: string } | null>;

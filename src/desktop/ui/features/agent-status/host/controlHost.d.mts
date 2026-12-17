@@ -26,6 +26,7 @@ export interface ControlAdapterSendParams extends ControlSessionContext {
   effort: string | null;
   model: string | null;
   allowForegroundFallback: boolean;
+  steer?: boolean;
 }
 
 export interface ControlAdapterSendOutcome {
@@ -67,6 +68,7 @@ export declare function normalizeSendPromptParams(params: unknown): {
   effort: string | null;
   model: string | null;
   allowForegroundFallback: boolean;
+  steer: boolean;
 };
 export declare function createControlAdapterRegistry(): ControlAdapterRegistry;
 export declare function provideControlService(ctx: unknown, registry?: ControlAdapterRegistry): unknown;

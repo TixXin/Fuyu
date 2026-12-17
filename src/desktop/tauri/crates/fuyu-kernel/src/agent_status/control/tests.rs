@@ -400,6 +400,8 @@ fn resolves_agy_cli_only_for_closed_cli_antigravity_sessions_not_ide_or_desktop(
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: product,
+        phase: None,
+        closed: false,
     };
 
     let cli_channel = l1::resolve_l1_channel_with(&dir, "antigravity", "conv-cli-1", &base_ctx(Some(Product::Cli), false, Some("Terminal")), find_cli)
@@ -600,6 +602,8 @@ fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        phase: None,
+        closed: false,
     };
     let dir = unique_temp_dir("l1-bad-text");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -630,6 +634,13 @@ fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
         assert!(!res.accepted);
         assert_eq!(res.error_code.as_deref(), Some("BAD_TEXT"));
         assert_eq!(validate_terminal_text(bad), terminal_session::validate_text(bad));
+    }
+    let waiting = l1::SessionContext { phase: Some("waiting"), ..ctx.clone() };
+    let refused = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &waiting, "claudeCode", "yes go", None, None, None);
+    assert_eq!(refused.error_code.as_deref(), Some("SESSION_BUSY"));
+    for open in [l1::SessionContext { phase: Some("running"), ..ctx.clone() }, l1::SessionContext { phase: Some("waiting"), closed: true, ..ctx.clone() }] {
+        let tried = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &open, "claudeCode", "yes go", None, None, None);
+        assert_ne!(tried.error_code.as_deref(), Some("SESSION_BUSY"));
     }
     for ok in ["你好\n第二行\t测试", "完成 🎉🚀👨‍👩‍👧‍👦", "line 1\nline 2\n"] {
         assert_eq!(validate_terminal_text(ok), Ok(()));

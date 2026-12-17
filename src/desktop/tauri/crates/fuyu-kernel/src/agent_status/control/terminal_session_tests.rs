@@ -87,12 +87,16 @@ fn rejects_control_characters_other_than_newline_and_tab() {
 
 #[test]
 fn refuses_busy_sessions_and_remote_sessions() {
-    assert_eq!(check_summary_ready(Some(&summary("running", false, None))), Err("SESSION_BUSY"));
-    assert_eq!(check_summary_ready(Some(&summary("waiting", false, None))), Err("SESSION_BUSY"));
-    assert_eq!(check_summary_ready(Some(&summary("running", true, None))), Ok(()));
-    assert_eq!(check_summary_ready(Some(&summary("completed", false, None))), Ok(()));
-    assert_eq!(check_summary_ready(Some(&summary("completed", false, Some("prod")))), Err("NO_DESKTOP_SESSION"));
-    assert_eq!(check_summary_ready(None), Ok(()));
+    assert_eq!(check_summary_ready(Some(&summary("running", false, None)), false), Err("SESSION_BUSY"));
+    assert_eq!(check_summary_ready(Some(&summary("waiting", false, None)), false), Err("SESSION_BUSY"));
+    assert_eq!(check_summary_ready(Some(&summary("running", true, None)), false), Ok(false));
+    assert_eq!(check_summary_ready(Some(&summary("completed", false, None)), false), Ok(false));
+    assert_eq!(check_summary_ready(Some(&summary("completed", false, Some("prod"))), false), Err("NO_DESKTOP_SESSION"));
+    assert_eq!(check_summary_ready(None, false), Ok(false));
+    assert_eq!(check_summary_ready(Some(&summary("running", false, None)), true), Ok(true));
+    assert_eq!(check_summary_ready(Some(&summary("waiting", false, None)), true), Err("SESSION_BUSY"));
+    let agy = AgentSessionSummary { provider: "antigravity", ..summary("running", false, None) };
+    assert_eq!(check_summary_ready(Some(&agy), true), Err("SESSION_BUSY"));
 }
 
 #[test]
@@ -168,9 +172,9 @@ fn plan_refuses_bad_text_or_missing_session() {
     let home = std::env::temp_dir().join(format!("fuyu-terminal-plan-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&home);
     let dirs = ControlDirs { home: &home, app: &home, agent: &home };
-    let bad = plan_in(&dirs, "codex", "missing", "hi\x1b[2J").err();
+    let bad = plan_in(&dirs, "codex", "missing", "hi\x1b[2J", false).err();
     assert_eq!(bad, Some(if supported() { "BAD_TEXT" } else { "UNSUPPORTED" }));
-    let missing = plan_in(&dirs, "codex", "missing", "hello").err();
+    let missing = plan_in(&dirs, "codex", "missing", "hello", false).err();
     assert_eq!(missing, Some(if supported() { "NO_DESKTOP_SESSION" } else { "UNSUPPORTED" }));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -190,6 +194,8 @@ fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        phase: None,
+        closed: false,
     };
 
     let ag_desktop = l1::SessionContext {

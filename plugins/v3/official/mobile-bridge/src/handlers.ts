@@ -276,6 +276,7 @@ export function createHandlers(
       const permissionMode = permissionModeOf(params);
       const clientId = text(params, "clientId", 64, true);
       const asked = bool(params, "allowForegroundFallback") === true;
+      const steer = bool(params, "steer") === true;
       let prompt = rawPrompt;
       if (attachmentRefs.length > 0) {
         if (!attachments) throw Object.assign(new Error("attachments are not enabled on this desktop"), { code: "UNSUPPORTED" });
@@ -287,7 +288,7 @@ export function createHandlers(
       }
       return sendOnce(deviceId, clientId, async () => {
         const foreground = await foregroundAllowed(asked, config().allowDesktopControl, async () => (await services.control.capabilities(ref))?.bringsToFront === true);
-        return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) });
+        return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(steer ? { steer: true } : {}), ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) });
       });
     },
     "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),

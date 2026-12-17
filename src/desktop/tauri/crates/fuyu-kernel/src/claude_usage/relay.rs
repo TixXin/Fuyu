@@ -64,11 +64,11 @@ pub struct RelayKeyState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub(super) struct Stored {
-    pub(super) key: String,
-    pub(super) url: Option<String>,
+pub(crate) struct Stored {
+    pub(crate) key: String,
+    pub(crate) url: Option<String>,
     #[serde(default)]
-    pub(super) refresh_token: Option<String>,
+    pub(crate) refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -398,7 +398,7 @@ fn serialize_stored(stored: &Stored) -> String {
     }
 }
 
-pub(super) fn read_stored_from(store: &impl SecretStore, provider: RelayProvider) -> Result<Option<Stored>, UserError> {
+pub(crate) fn read_stored_from(store: &impl SecretStore, provider: RelayProvider) -> Result<Option<Stored>, UserError> {
     let Some(text) = read_chunked(store, provider.id())? else {
         return Ok(None);
     };
@@ -409,17 +409,22 @@ pub(super) fn write_stored_to(store: &impl SecretStore, provider: RelayProvider,
     write_chunked(store, provider.id(), &serialize_stored(stored), MAX_CHUNK_UTF16_BYTES)
 }
 
+pub(crate) fn read_stored_with(provider: RelayProvider, now: i64, read_secret: impl FnOnce() -> Result<Option<Stored>, UserError>) -> Result<Option<Stored>, UserError> {
+    super::read_cached_secret(cache(), provider, now, |slot| (slot.generation, slot.missing_key_at), |slot, missing| slot.missing_key_at = missing, read_secret)
+}
+
 fn read_stored(provider: RelayProvider) -> Result<Option<Stored>, UserError> {
-    read_stored_from(&HookStore::default_service(), provider)
+    read_stored_with(provider, chrono::Utc::now().timestamp_millis(), || read_stored_from(&HookStore::default_service(), provider))
+}
+
+pub(crate) fn key_state_with(provider: RelayProvider, now: i64, read_secret: impl FnOnce() -> Result<Option<Stored>, UserError>) -> Result<RelayKeyState, UserError> {
+    let stored = read_stored_with(provider, now, read_secret)?;
+    let has_refresh = stored.as_ref().and_then(|item| item.refresh_token.as_deref()).is_some_and(|token| !token.is_empty());
+    Ok(RelayKeyState { saved: stored.is_some(), url: stored.and_then(|stored| stored.url), has_refresh })
 }
 
 pub fn key_state(provider: RelayProvider) -> Result<RelayKeyState, UserError> {
-    let stored = read_stored(provider)?;
-    let has_refresh = stored
-        .as_ref()
-        .and_then(|item| item.refresh_token.as_deref())
-        .is_some_and(|token| !token.is_empty());
-    Ok(RelayKeyState { saved: stored.is_some(), url: stored.and_then(|stored| stored.url), has_refresh })
+    key_state_with(provider, chrono::Utc::now().timestamp_millis(), || read_stored_from(&HookStore::default_service(), provider))
 }
 
 pub fn save_key_in(
@@ -457,16 +462,15 @@ pub fn save_key_in(
     Ok(true)
 }
 
-pub fn save_key(
-    provider: RelayProvider,
-    key: &str,
-    url: Option<&str>,
-    refresh_token: Option<&str>,
-) -> Result<bool, UserError> {
+pub(crate) fn save_key_with(store: &impl SecretStore, provider: RelayProvider, key: &str, url: Option<&str>, refresh_token: Option<&str>) -> Result<bool, UserError> {
     invalidate_cache(provider);
-    let saved = save_key_in(&HookStore::default_service(), provider, key, url, refresh_token)?;
+    let saved = save_key_in(store, provider, key, url, refresh_token)?;
     invalidate_cache(provider);
     Ok(saved)
+}
+
+pub fn save_key(provider: RelayProvider, key: &str, url: Option<&str>, refresh_token: Option<&str>) -> Result<bool, UserError> {
+    save_key_with(&HookStore::default_service(), provider, key, url, refresh_token)
 }
 
 fn client(proxy: Option<reqwest::Proxy>) -> Result<reqwest::Client, UsageError> {
@@ -611,6 +615,7 @@ struct CachedEntry {
 struct ProviderCache {
     generation: u64,
     entry: Option<CachedEntry>,
+    missing_key_at: Option<i64>,
 }
 
 fn cache() -> &'static Mutex<HashMap<RelayProvider, ProviderCache>> {
@@ -623,6 +628,7 @@ fn invalidate_cache(provider: RelayProvider) {
     let slot = guard.entry(provider).or_default();
     slot.generation = slot.generation.wrapping_add(1);
     slot.entry = None;
+    slot.missing_key_at = None;
 }
 
 pub(super) fn cached_with(
@@ -673,6 +679,7 @@ pub(super) fn set_cache_entry_for_test(
     let slot = guard.entry(provider).or_default();
     slot.generation = slot.generation.wrapping_add(1);
     slot.entry = usage.map(|usage| CachedEntry { asked_at, key_hash, usage });
+    slot.missing_key_at = None;
 }
 
 fn empty(provider: RelayProvider, failure: Option<UsageError>) -> HoverUsage {

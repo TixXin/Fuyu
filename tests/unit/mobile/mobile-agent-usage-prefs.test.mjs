@@ -9,6 +9,7 @@ import {
   planLabelKey,
   readAgentUsage,
   shownUsagePercent,
+  staleReasonLabelKey,
   tightestUsageWindow,
   usageErrorLabelKey,
   windowLabelKey,
@@ -16,7 +17,10 @@ import {
 import {
   DEFAULT_MOBILE_USAGE_PREFS,
   normalizeMobileUsagePrefs,
+  pruneUsageDesktopPref,
+  resetUsagePrefsForDesktop,
   resolveVisibleUsageAgents,
+  toggleUsagePinPref,
   toggleUsageProviderPref,
 } from "../../../src/mobile/src/core/usagePrefsModel.ts";
 
@@ -216,6 +220,120 @@ test("mobile usage prioritizes primary windows, localizes WorkBuddy plans and Ge
   assert.deepEqual(normalizeMobileUsagePrefs({ customized: true, hidden: ["claude", "claudeCode"], show: "remaining" }), {
     customized: true,
     hidden: ["claudeCode"],
+    pinned: [],
     show: "remaining",
+    sort: "default",
+    byDesktop: {},
   });
+});
+
+test("bridge emits staleReason for Codex local-only and hud/statusline sources", async () => {
+  const now = 1_800_000_000_000;
+  const staleAt = now - 40 * 60_000;
+  const answer = await readUsageForPhone(
+    {
+      usage: async () => ({
+        claude: {
+          updatedAt: staleAt,
+          fiveHour: { name: "", used: 10, resetsAt: now + HOUR },
+          sevenDay: null,
+          models: [],
+          plan: null,
+          source: "hud",
+          error: null,
+        },
+        codex: {
+          updatedAt: staleAt,
+          fiveHour: null,
+          sevenDay: { name: "", used: 6, resetsAt: now + 5 * DAY },
+          models: [],
+          plan: "Go",
+          source: "codex",
+          error: null,
+        },
+        prefs: { warnPercent: 80, show: "used", codexOfficialUsage: false },
+      }),
+    },
+    () => now,
+  );
+
+  assert.equal(answer.prefs?.codexOfficialUsage, false);
+  const parsed = readAgentUsage(answer, now);
+  const claude = parsed.agents.find((item) => item.provider === "claudeCode");
+  const codex = parsed.agents.find((item) => item.provider === "codex");
+  assert.equal(claude?.stale, true);
+  assert.equal(claude?.staleReason, "hud");
+  assert.equal(codex?.stale, true);
+  assert.equal(codex?.staleReason, "codexLocalOnly");
+  assert.equal(staleReasonLabelKey(codex?.staleReason), "usageStaleCodexLocalOnly");
+  assert.equal(staleReasonLabelKey(claude?.staleReason), "usageStaleHud");
+  assert.equal(staleReasonLabelKey("statusline"), "usageStaleStatusline");
+  assert.equal(staleReasonLabelKey(undefined), "usageStaleHint");
+});
+
+test("multi-desktop usage prefs isolate hidden and pinned agents and support tightest sorting", () => {
+  const now = 1_800_000_000_000;
+  const resetAt = now + 2 * HOUR;
+  const agents = [
+    {
+      provider: "claudeCode",
+      updatedAt: now,
+      fiveHour: { name: "", used: 12, resetsAt: resetAt },
+      sevenDay: null,
+    },
+    {
+      provider: "codex",
+      updatedAt: now,
+      fiveHour: { name: "", used: 86, resetsAt: resetAt },
+      sevenDay: null,
+    },
+    {
+      provider: "antigravity",
+      updatedAt: now,
+      fiveHour: { name: "gemini5h", used: 50, resetsAt: resetAt },
+      sevenDay: null,
+      models: [{ name: "3p7d", used: 100, resetsAt: resetAt }],
+    },
+    {
+      provider: "dsh",
+      updatedAt: now,
+      fiveHour: null,
+      sevenDay: null,
+      balance: { available: false, wallets: [{ currency: "CNY", total: "0.00" }] },
+    },
+  ];
+
+  let prefs = toggleUsageProviderPref(DEFAULT_MOBILE_USAGE_PREFS, "codex", agents, undefined, "mac-1");
+  prefs = toggleUsagePinPref(prefs, "claudeCode", agents, undefined, "mac-1");
+  prefs = { ...prefs, sort: "tightest" };
+
+  const macResolved = resolveVisibleUsageAgents(agents, prefs, undefined, { desktopId: "mac-1", now });
+  assert.deepEqual(
+    macResolved.visible.map((item) => item.provider),
+    ["claudeCode", "dsh", "antigravity"],
+  );
+  assert.equal(macResolved.pinnedSet.has("claudeCode"), true);
+
+  const winResolved = resolveVisibleUsageAgents(agents, prefs, undefined, { desktopId: "win-2", now });
+  assert.deepEqual(
+    winResolved.visible.map((item) => item.provider),
+    ["dsh", "antigravity", "codex", "claudeCode"],
+  );
+  assert.equal(winResolved.pinnedSet.size, 0);
+
+  const unpinnedMac = toggleUsagePinPref(prefs, "claudeCode", agents, undefined, "mac-1");
+  assert.equal(resolveVisibleUsageAgents(agents, unpinnedMac, undefined, { desktopId: "mac-1", now }).pinnedSet.size, 0);
+
+  const pinnedHidden = toggleUsagePinPref(prefs, "codex", agents, undefined, "mac-1");
+  assert.deepEqual(
+    resolveVisibleUsageAgents(agents, pinnedHidden, undefined, { desktopId: "mac-1", now }).visible.map((item) => item.provider),
+    ["claudeCode", "codex", "dsh", "antigravity"],
+  );
+
+  const resetMac = resetUsagePrefsForDesktop(prefs, "mac-1");
+  assert.equal(resetMac.sort, "default");
+  assert.equal(Object.prototype.hasOwnProperty.call(resetMac.byDesktop, "mac-1"), false);
+
+  const pruned = pruneUsageDesktopPref(prefs, "mac-1");
+  assert.equal(Object.prototype.hasOwnProperty.call(pruned.byDesktop, "mac-1"), false);
 });

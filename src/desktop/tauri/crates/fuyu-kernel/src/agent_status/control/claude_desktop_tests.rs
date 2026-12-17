@@ -84,8 +84,8 @@ fn plan_refuses_sessions_that_are_not_in_the_desktop_app() {
     let _ = std::fs::create_dir_all(&home);
     let dirs = ControlDirs { home: &home, app: &home, agent: &home };
     let expected = if supported() { "NO_DESKTOP_SESSION" } else { "UNSUPPORTED" };
-    assert_eq!(plan_in(&dirs, "claudeCode", "terminal-only").err(), Some(expected));
-    assert_eq!(plan_in(&dirs, "codex", "anything").err(), Some(expected));
+    assert_eq!(plan_in(&dirs, "claudeCode", "terminal-only", false).err(), Some(expected));
+    assert_eq!(plan_in(&dirs, "codex", "anything", false).err(), Some(expected));
     assert_eq!(desktop_app_in(&home, "claudeCode", "terminal-only", false), None);
     let _ = std::fs::remove_dir_all(&home);
 }

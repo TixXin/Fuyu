@@ -13,7 +13,9 @@ const MAX_PROMPT_BYTES = 32 * 1024;
 const EFFORT_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
 const MODEL_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/;
 const CAPABILITIES_FIELDS = new Set(["provider", "sessionId"]);
-const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "permissionMode", "allowForegroundFallback"]);
+const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "permissionMode", "allowForegroundFallback", "steer"]);
+const STEER_CHANNELS = new Set(["tmux", "wezterm", "vscode"]);
+const STEER_PROVIDERS = new Set(["claudeCode", "codex"]);
 const PERMISSION_MODES = new Set(["default", "acceptEdits", "plan"]);
 const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-ready"]);
 
@@ -55,7 +57,7 @@ export function normalizeCapabilitiesParams(params) {
 
 export function normalizeSendPromptParams(params) {
   if (!isObject(params) || !Object.keys(params).every((key) => SEND_FIELDS.has(key))) {
-    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback? }");
+    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, steer? }");
   }
   const provider = typeof params.provider === "string" ? params.provider.trim() : "";
   const sessionId = typeof params.sessionId === "string" ? params.sessionId.trim() : "";
@@ -90,6 +92,9 @@ export function normalizeSendPromptParams(params) {
   if (params.allowForegroundFallback !== undefined && typeof params.allowForegroundFallback !== "boolean") {
     throw controlError("bad-params", "agents.control/v1 sendPrompt allowForegroundFallback must be a boolean");
   }
+  if (params.steer !== undefined && typeof params.steer !== "boolean") {
+    throw controlError("bad-params", "agents.control/v1 sendPrompt steer must be a boolean");
+  }
   return {
     provider,
     sessionId,
@@ -98,6 +103,7 @@ export function normalizeSendPromptParams(params) {
     model,
     permissionMode,
     allowForegroundFallback: params.allowForegroundFallback === true,
+    steer: params.steer === true,
   };
 }
 
@@ -117,6 +123,7 @@ function publicCapabilities(probe, matched) {
       ...interrupt,
       needsUnlock: false,
       ...(probe.channel ? { channel: probe.channel } : {}),
+      ...(STEER_CHANNELS.has(probe.channel) && STEER_PROVIDERS.has(probe.provider) ? { canSteer: true } : {}),
     };
   }
   if (matched) {
@@ -138,6 +145,7 @@ function publicCapabilities(probe, matched) {
       needsUnlock: matched.needsUnlock === true,
       adapterId: matched.adapter.id,
       ...(matched.bringsToFront === true ? { bringsToFront: true } : {}),
+      ...(matched.canSteer === true ? { canSteer: true } : {}),
       ...(reasonCode ? { reasonCode } : {}),
     };
   }
@@ -289,6 +297,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
           effort: normalized.effort,
           model: normalized.model,
           allowForegroundFallback: normalized.allowForegroundFallback,
+          steer: normalized.steer,
         });
         if (outcome?.accepted === true) {
           return {

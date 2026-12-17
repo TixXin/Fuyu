@@ -181,6 +181,21 @@ export function startSendQueue(): void {
   });
 }
 
+export const STOP_WAIT_MS = 20_000;
+
+export async function stopAndSend(entry: OutboxEntry, schedule: (run: () => void, ms: number) => unknown = setTimeout): Promise<void> {
+  const client = connection.rpcFor(entry.desktopId);
+  if (!client || entry.state !== "queued") return;
+  sendQueue.markStopping(entry.id);
+  schedule(() => sendQueue.stopTimedOut(entry.id), STOP_WAIT_MS);
+  try {
+    const answer = await client.request<{ stopped?: boolean }>("control.interrupt", { provider: entry.provider, sessionId: entry.sessionId });
+    if (answer?.stopped !== true) sendQueue.stopTimedOut(entry.id);
+  } catch {
+    sendQueue.stopTimedOut(entry.id);
+  }
+}
+
 export function useSessionQueue(desktopId: string, provider: string, sessionId: string): OutboxEntry[] {
   const all = useSyncExternalStore(sendQueue.subscribe, sendQueue.entries);
   return all.filter((entry) => entry.desktopId === desktopId && entry.provider === provider && entry.sessionId === sessionId);

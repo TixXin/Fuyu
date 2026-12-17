@@ -5,6 +5,7 @@ use super::{antigravity_desktop, claude_desktop, l1, ControlDirs, ControlSendRes
 
 pub const DESKTOP_APP: &str = "terminal";
 pub const MODE: &str = "terminal";
+pub const QUEUED_MODE: &str = "terminal-queued";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalTarget {
@@ -16,6 +17,7 @@ pub struct TerminalTarget {
 pub struct TerminalPlan {
     pub target: TerminalTarget,
     pub cursor: String,
+    pub busy: bool,
 }
 
 pub fn supported() -> bool {
@@ -91,16 +93,14 @@ pub fn check_terminal(front_app: Option<&str>, selected_tty: Option<&str>, targe
     Ok(())
 }
 
-fn check_summary_ready(summary: Option<&AgentSessionSummary>) -> Result<(), &'static str> {
-    if let Some(summary) = summary {
-        if summary.remote_host.is_some() {
-            return Err("NO_DESKTOP_SESSION");
-        }
-        if !summary.closed && matches!(summary.phase, "running" | "waiting") {
-            return Err("SESSION_BUSY");
-        }
+fn check_summary_ready(summary: Option<&AgentSessionSummary>, steer: bool) -> Result<bool, &'static str> {
+    let Some(summary) = summary else {
+        return Ok(false);
+    };
+    if summary.remote_host.is_some() {
+        return Err("NO_DESKTOP_SESSION");
     }
-    Ok(())
+    super::busy_for(summary.phase, summary.closed, steer && super::STEER_PROVIDERS.contains(&summary.provider))
 }
 
 fn resolve_target_fields(
@@ -163,16 +163,16 @@ pub(super) fn desktop_app_from_ctx(
         .or_else(|| terminal_target_from_ctx(ctx, false).map(|_| DESKTOP_APP.to_string()))
 }
 
-pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> Result<TerminalPlan, &'static str> {
+pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> Result<TerminalPlan, &'static str> {
     if !supported() {
         return Err("UNSUPPORTED");
     }
     validate_text(text)?;
     let target = terminal_target_in(dirs, provider, session_id).ok_or("NO_DESKTOP_SESSION")?;
     let summary = l1::find_summary(dirs.home, dirs.app, dirs.agent, provider, session_id);
-    check_summary_ready(summary.as_ref())?;
+    let busy = check_summary_ready(summary.as_ref(), steer)?;
     let cursor = super::latest_cursor_in(dirs, provider, session_id).ok_or("NO_TRANSCRIPT")?;
-    Ok(TerminalPlan { target, cursor })
+    Ok(TerminalPlan { target, cursor, busy })
 }
 
 pub fn turn_started_in(dirs: &ControlDirs, provider: &str, session_id: &str, cursor: &str, text: &str) -> bool {

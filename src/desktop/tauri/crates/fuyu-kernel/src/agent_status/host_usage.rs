@@ -89,6 +89,9 @@ pub struct AgentUsagePrefs {
     pub show: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub codex_official_usage: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -292,7 +295,15 @@ pub fn read_usage_prefs() -> (AgentUsagePrefs, bool) {
         }
     }
     let warn_percent = bg.agent_quota_alert_percent.clamp(50, 99);
-    (AgentUsagePrefs { warn_percent, show, hidden }, reset.codex_official_usage)
+    (
+        AgentUsagePrefs {
+            warn_percent,
+            show,
+            hidden,
+            codex_official_usage: Some(reset.codex_official_usage),
+        },
+        reset.codex_official_usage,
+    )
 }
 
 fn plugin_provider_enabled(config: &serde_json::Map<String, Value>, id: &str) -> bool {
@@ -354,22 +365,46 @@ pub async fn read_extra_usages(refresh: bool) -> Option<BTreeMap<String, AgentUs
     (!extra.is_empty()).then_some(extra)
 }
 
-async fn read_plan_extra(key: &'static str, provider: PlanProvider, enabled: bool, refresh: bool) -> Option<AgentUsageReport> {
+async fn read_plan_extra_with<HC, HcFut, HK, HkFut, F, FFut>(
+    provider: PlanProvider,
+    enabled: bool,
+    refresh: bool,
+    has_config_key: HC,
+    has_saved_key: HK,
+    fetch_usage: F,
+) -> Option<AgentUsageReport>
+where
+    HC: FnOnce() -> HcFut,
+    HcFut: std::future::Future<Output = bool>,
+    HK: FnOnce() -> HkFut,
+    HkFut: std::future::Future<Output = bool>,
+    F: FnOnce() -> FFut,
+    FFut: std::future::Future<Output = Option<claude_usage::AgentUsage>>,
+{
     let cached = claude_usage::cached_plan_usage(provider);
     let usage = if cached.is_some() && !refresh {
         cached
     } else {
-        let should_check = cached.is_some()
-            || enabled
-            || claude_usage::has_plan_config_key(key.to_string()).await.unwrap_or(false)
-            || claude_usage::has_plan_key(key.to_string()).await.unwrap_or(false);
+        let should_check = cached.is_some() || enabled || has_config_key().await || has_saved_key().await;
         if should_check {
-            claude_usage::get_plan_usage(key.to_string(), refresh).await.ok()
+            fetch_usage().await
         } else {
             None
         }
     };
     usage.and_then(report_fetched_usage)
+}
+
+async fn read_plan_extra(key: &'static str, provider: PlanProvider, enabled: bool, refresh: bool) -> Option<AgentUsageReport> {
+    read_plan_extra_with(
+        provider,
+        enabled,
+        refresh,
+        || async move { claude_usage::has_plan_config_key(key.to_string()).await.unwrap_or(false) },
+        || async move { claude_usage::has_plan_key(key.to_string()).await.unwrap_or(false) },
+        || async move { claude_usage::get_plan_usage(key.to_string(), refresh).await.ok() },
+    )
+    .await
 }
 
 async fn read_local_hover_extra(provider: &'static str, refresh: bool) -> Option<AgentUsageReport> {
@@ -382,23 +417,45 @@ async fn read_local_hover_extra(provider: &'static str, refresh: bool) -> Option
     hover.and_then(report_fetched_hover)
 }
 
-async fn read_relay_extra(key: &'static str, refresh: bool) -> Option<AgentUsageReport> {
+async fn read_relay_extra_with<HK, HkFut, F, FFut>(
+    key: &'static str,
+    refresh: bool,
+    has_saved_key: HK,
+    fetch_hover: F,
+) -> Option<AgentUsageReport>
+where
+    HK: FnOnce() -> HkFut,
+    HkFut: std::future::Future<Output = bool>,
+    F: FnOnce() -> FFut,
+    FFut: std::future::Future<Output = Option<HoverUsage>>,
+{
     let cached = claude_usage::cached_hover_usage(key);
     let hover = if cached.is_some() && !refresh {
         cached
     } else {
-        let has_saved = cached.is_some()
-            || claude_usage::get_relay_key(key.to_string())
-                .await
-                .ok()
-                .is_some_and(|state| state.saved);
+        let has_saved = cached.is_some() || has_saved_key().await;
         if has_saved {
-            claude_usage::get_hover_usage(key.to_string(), refresh).await.ok()
+            fetch_hover().await
         } else {
             None
         }
     };
     hover.and_then(report_fetched_hover)
+}
+
+async fn read_relay_extra(key: &'static str, refresh: bool) -> Option<AgentUsageReport> {
+    read_relay_extra_with(
+        key,
+        refresh,
+        || async move {
+            claude_usage::get_relay_key(key.to_string())
+                .await
+                .ok()
+                .is_some_and(|state| state.saved)
+        },
+        || async move { claude_usage::get_hover_usage(key.to_string(), refresh).await.ok() },
+    )
+    .await
 }
 
 #[cfg(test)]

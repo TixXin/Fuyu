@@ -51,6 +51,7 @@ export default function ComputerScreen() {
   };
   const reconnect = () => void connection.reconnect();
   const multi = snap.computers.length > 1;
+  const desktopId = snap.paired?.desktop.id ?? null;
   const title = multi ? t("tabComputer") : snap.paired?.desktop.name || t("tabComputer");
   const openComputers = () => {
     if (snap.demo) {
@@ -117,6 +118,11 @@ export default function ComputerScreen() {
       {view.kind !== "ready" ? (
         <ScrollView contentContainerStyle={styles.fill} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} tintColor={palette.textMuted} />}>
           {renderNonReady()}
+          {desktopId ? (
+            <View style={styles.offlineUsage}>
+              <UsageTile palette={palette} online={false} about={about} desktopId={desktopId} />
+            </View>
+          ) : null}
           <View style={styles.offlineSettings}>
             <SettingsGroup title={t("pcSettingsSection")}>
               <SettingsRow icon="laptop" title={t("computersManage")} value={String(snap.computers.length)} onPress={openComputers} />
@@ -171,8 +177,8 @@ export default function ComputerScreen() {
               action={{ label: t("stateRefresh"), onPress: retry, tone: "secondary", busy: refreshing }}
             />
           ) : null}
+          <UsageTile palette={palette} online={online} about={about} desktopId={desktopId} refreshToken={usageRefreshToken} />
           <View style={[styles.grid, !online && styles.faded]} pointerEvents={online ? "auto" : "none"}>
-            <UsageTile palette={palette} online={online} about={about} refreshToken={usageRefreshToken} />
             <TodosTile palette={palette} online={online} />
             {media ? <MediaTile info={media} palette={palette} /> : null}
             {system ? <SystemTile info={system} palette={palette} /> : null}
@@ -214,6 +220,7 @@ const styles = StyleSheet.create({
   fill: { flexGrow: 1, paddingBottom: 24 },
   body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32, gap: 12 },
   skeletonWrap: { paddingHorizontal: 16 },
+  offlineUsage: { paddingHorizontal: 16, marginTop: 8 },
   offlineSettings: { paddingHorizontal: 16, marginTop: 8 },
   settingsWrap: { marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },

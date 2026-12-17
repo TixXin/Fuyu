@@ -1,15 +1,48 @@
-use std::sync::{Mutex, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
+};
 
+use fuyu_base::user_error::UserError;
 use serde_json::json;
 
 use crate::{
     agent_status::usage::{AgentUsage, UsageSource, UsageWindow},
-    claude_usage::{self, DshWallet, HoverUsage, UsageError, UsageErrorKind, WorkbuddyCredits},
+    claude_usage::{
+        self,
+        plan::{self, PlanProvider},
+        relay::{self, RelayProvider, SecretStore},
+        DshWallet, HoverUsage, UsageError, UsageErrorKind, WorkbuddyCredits,
+    },
 };
 
 use super::*;
 
-static CACHE_TEST_LOCK: Mutex<()> = Mutex::new(());
+#[derive(Default)]
+struct CountingRelayStore {
+    entries: Mutex<HashMap<String, String>>,
+    reads: AtomicUsize,
+}
+
+impl SecretStore for CountingRelayStore {
+    fn get(&self, account: &str) -> Result<Option<String>, UserError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(self.entries.lock().unwrap().get(account).cloned())
+    }
+
+    fn set(&self, account: &str, value: &str) -> Result<(), UserError> {
+        self.entries.lock().unwrap().insert(account.to_string(), value.to_string());
+        Ok(())
+    }
+
+    fn delete(&self, account: &str) -> Result<(), UserError> {
+        self.entries.lock().unwrap().remove(account);
+        Ok(())
+    }
+}
 
 fn sample_window(name: &str, used: f64, resets_at: Option<i64>) -> UsageWindow {
     UsageWindow {
@@ -47,7 +80,7 @@ fn sample_hover(provider: &str, source: &str, available: Option<bool>, wallets: 
 
 #[test]
 fn empty_shells_and_error_only_caches_are_omitted_from_extra_usages() {
-    let _guard = CACHE_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = claude_usage::cache_test_lock();
     let error_only = AgentUsage {
         updated_at: None,
         five_hour: None,
@@ -93,7 +126,7 @@ fn empty_shells_and_error_only_caches_are_omitted_from_extra_usages() {
 
 #[test]
 fn cached_extra_usages_collects_all_window_and_balance_providers_without_network() {
-    let _guard = CACHE_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = claude_usage::cache_test_lock();
     let wallet = |currency: &str, total: &str| DshWallet {
         currency: currency.into(),
         total: total.into(),
@@ -185,7 +218,7 @@ fn cached_extra_usages_collects_all_window_and_balance_providers_without_network
 
 #[test]
 fn stale_and_credential_errored_caches_are_omitted_from_extra_usages() {
-    let _guard = CACHE_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = claude_usage::cache_test_lock();
     let now_ms = chrono::Utc::now().timestamp_millis();
     let stale_at = now_ms - 30 * 60_000;
     let wallet = |currency: &str, total: &str| DshWallet {
@@ -232,4 +265,241 @@ fn stale_and_credential_errored_caches_are_omitted_from_extra_usages() {
         extra.is_none(),
         "stale or credential-errored caches must not be returned by agents/v1.usage(), got {extra:?}"
     );
+}
+
+#[test]
+fn usage_prefs_serializes_codex_official_usage_flag() {
+    let prefs = AgentUsagePrefs {
+        warn_percent: 85,
+        show: "remaining".into(),
+        hidden: vec!["workbuddy".into()],
+        codex_official_usage: Some(false),
+    };
+    assert_eq!(
+        serde_json::to_value(prefs).unwrap(),
+        json!({
+            "warnPercent": 85,
+            "show": "remaining",
+            "hidden": ["workbuddy"],
+            "codexOfficialUsage": false
+        })
+    );
+}
+
+#[test]
+fn read_extra_usages_caches_missing_plan_and_relay_keys_and_recovers_after_save() {
+    let _guard = claude_usage::cache_test_lock();
+    claude_usage::set_extra_caches_for_test(claude_usage::ExtraUsageCaches::default());
+    let now = chrono::Utc::now().timestamp_millis();
+
+    for (provider, source) in [(PlanProvider::Glm, UsageSource::Glm), (PlanProvider::Kimi, UsageSource::Kimi)] {
+        let stored: Mutex<Option<String>> = Mutex::new(None);
+        let secret_reads = AtomicUsize::new(0);
+        let fetches = AtomicUsize::new(0);
+        let read_secret = || {
+            secret_reads.fetch_add(1, Ordering::SeqCst);
+            Ok(stored.lock().unwrap().clone())
+        };
+
+        let first = claude_usage::block_on(read_plan_extra_with(
+            provider,
+            false,
+            false,
+            || async { false },
+            || async { plan::has_key_with(provider, now, read_secret).unwrap_or(false) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_usage(source, Some(sample_window("", 25.0, None)), Vec::new(), None))
+            },
+        ));
+        assert!(first.is_none());
+        assert_eq!(secret_reads.load(Ordering::SeqCst), 1);
+        assert_eq!(fetches.load(Ordering::SeqCst), 0);
+
+        let second = claude_usage::block_on(read_plan_extra_with(
+            provider,
+            false,
+            false,
+            || async { false },
+            || async { plan::has_key_with(provider, now + 5_000, read_secret).unwrap_or(false) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_usage(source, Some(sample_window("", 25.0, None)), Vec::new(), None))
+            },
+        ));
+        assert!(second.is_none());
+        assert_eq!(secret_reads.load(Ordering::SeqCst), 1);
+        assert_eq!(fetches.load(Ordering::SeqCst), 0);
+
+        assert!(plan::save_key_with(
+            provider,
+            "sk-fresh-plan",
+            (provider == PlanProvider::Glm).then_some("bigmodel"),
+            read_secret,
+            |secret| {
+                *stored.lock().unwrap() = Some(secret.to_string());
+                Ok(())
+            },
+            || {
+                *stored.lock().unwrap() = None;
+                Ok(())
+            },
+        )
+        .unwrap());
+
+        let after_save = claude_usage::block_on(read_plan_extra_with(
+            provider,
+            false,
+            false,
+            || async { false },
+            || async { plan::has_key_with(provider, now + 6_000, read_secret).unwrap_or(false) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_usage(source, Some(sample_window("", 25.0, None)), Vec::new(), None))
+            },
+        ));
+        assert_eq!(after_save.and_then(|report| report.five_hour).map(|w| w.used), Some(25.0));
+        assert_eq!(secret_reads.load(Ordering::SeqCst), 2);
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        assert!(!plan::save_key_with(
+            provider,
+            "",
+            None,
+            read_secret,
+            |secret| {
+                *stored.lock().unwrap() = Some(secret.to_string());
+                Ok(())
+            },
+            || {
+                *stored.lock().unwrap() = None;
+                Ok(())
+            },
+        )
+        .unwrap());
+
+        let after_delete = claude_usage::block_on(read_plan_extra_with(
+            provider,
+            false,
+            false,
+            || async { false },
+            || async { plan::has_key_with(provider, now + 7_000, read_secret).unwrap_or(false) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_usage(source, Some(sample_window("", 25.0, None)), Vec::new(), None))
+            },
+        ));
+        assert!(after_delete.is_none());
+        assert_eq!(secret_reads.load(Ordering::SeqCst), 3);
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        let cached_missing_again = claude_usage::block_on(read_plan_extra_with(
+            provider,
+            false,
+            false,
+            || async { false },
+            || async { plan::has_key_with(provider, now + 8_000, read_secret).unwrap_or(false) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_usage(source, Some(sample_window("", 25.0, None)), Vec::new(), None))
+            },
+        ));
+        assert!(cached_missing_again.is_none());
+        assert_eq!(secret_reads.load(Ordering::SeqCst), 3);
+    }
+
+    let relay_cases = [
+        ("openrouter", RelayProvider::OpenRouter, "sk-or-fresh", None),
+        ("newapi", RelayProvider::NewApi, "sk-newapi-fresh", Some("https://relay.example.com")),
+        ("sub2api", RelayProvider::Sub2Api, "sk-sub2api-fresh", Some("https://sub.example.com")),
+    ];
+    let wallet = || DshWallet {
+        currency: "USD".into(),
+        total: "12.00".into(),
+        topped_up: "12.00".into(),
+        granted: "0.00".into(),
+    };
+    for (key, provider, secret, url) in relay_cases {
+        let store = CountingRelayStore::default();
+        let fetches = AtomicUsize::new(0);
+        let read_secret = || relay::read_stored_from(&store, provider);
+
+        let first = claude_usage::block_on(read_relay_extra_with(
+            key,
+            false,
+            || async { relay::key_state_with(provider, now, read_secret).ok().is_some_and(|state| state.saved) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_hover(key, "api", Some(true), vec![wallet()], None))
+            },
+        ));
+        assert!(first.is_none());
+        assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(fetches.load(Ordering::SeqCst), 0);
+
+        let second = claude_usage::block_on(read_relay_extra_with(
+            key,
+            false,
+            || async { relay::key_state_with(provider, now + 5_000, read_secret).ok().is_some_and(|state| state.saved) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_hover(key, "api", Some(true), vec![wallet()], None))
+            },
+        ));
+        assert!(second.is_none());
+        assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(fetches.load(Ordering::SeqCst), 0);
+
+        assert!(relay::save_key_with(&store, provider, secret, url, None).unwrap());
+        let reads_after_save = store.reads.load(Ordering::SeqCst);
+
+        let after_save = claude_usage::block_on(read_relay_extra_with(
+            key,
+            false,
+            || async { relay::key_state_with(provider, now + 6_000, read_secret).ok().is_some_and(|state| state.saved) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_hover(key, "api", Some(true), vec![wallet()], None))
+            },
+        ));
+        assert_eq!(
+            after_save
+                .and_then(|report| report.balance)
+                .and_then(|balance| balance.wallets)
+                .map(|wallets| wallets[0].total.clone()),
+            Some("12.00".to_string())
+        );
+        assert_eq!(store.reads.load(Ordering::SeqCst), reads_after_save + 1);
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        assert!(!relay::save_key_with(&store, provider, "", None, None).unwrap());
+        let reads_after_delete = store.reads.load(Ordering::SeqCst);
+
+        let after_delete = claude_usage::block_on(read_relay_extra_with(
+            key,
+            false,
+            || async { relay::key_state_with(provider, now + 7_000, read_secret).ok().is_some_and(|state| state.saved) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_hover(key, "api", Some(true), vec![wallet()], None))
+            },
+        ));
+        assert!(after_delete.is_none());
+        assert_eq!(store.reads.load(Ordering::SeqCst), reads_after_delete + 1);
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        let cached_missing_again = claude_usage::block_on(read_relay_extra_with(
+            key,
+            false,
+            || async { relay::key_state_with(provider, now + 8_000, read_secret).ok().is_some_and(|state| state.saved) },
+            || async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Some(sample_hover(key, "api", Some(true), vec![wallet()], None))
+            },
+        ));
+        assert!(cached_missing_again.is_none());
+        assert_eq!(store.reads.load(Ordering::SeqCst), reads_after_delete + 1);
+    }
+
+    claude_usage::set_extra_caches_for_test(claude_usage::ExtraUsageCaches::default());
 }

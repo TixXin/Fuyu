@@ -13,6 +13,8 @@ export type OutboxEntry = {
   state: OutboxState;
   problem?: string;
   problemCode?: string;
+  stopping?: boolean;
+  stopFailed?: boolean;
 };
 export type SendAnswer = { accepted?: boolean; message?: string; errorCode?: string };
 export type OutboxSender = (params: OutboxParams, entry: OutboxEntry) => Promise<SendAnswer>;
@@ -184,8 +186,33 @@ export class Outbox {
     return task;
   }
 
-  waitsForTurn(entry: Pick<OutboxEntry, "desktopId" | "provider" | "sessionId">): boolean {
+  waitsForTurn(entry: Pick<OutboxEntry, "desktopId" | "provider" | "sessionId"> & { params?: OutboxParams }): boolean {
+    if (entry.params?.steer === true) return false;
     return this.deps.busy?.(entry.desktopId, entry.provider, entry.sessionId) === true;
+  }
+
+  steer(id: string): Promise<void> {
+    const target = this.list.find((item) => item.id === id);
+    if (!target || target.state !== "queued") return Promise.resolve();
+    const upTo = this.list.indexOf(target);
+    const ids = this.list
+      .filter((item, at) => at <= upTo && item.state === "queued" && item.desktopId === target.desktopId && item.provider === target.provider && item.sessionId === target.sessionId)
+      .map((item) => item.id);
+    for (const each of ids) {
+      const entry = this.list.find((item) => item.id === each);
+      if (entry) this.patch(each, { params: { ...entry.params, steer: true }, stopping: undefined, stopFailed: undefined });
+    }
+    return this.flush(target.desktopId);
+  }
+
+  markStopping(id: string): void {
+    const entry = this.list.find((item) => item.id === id);
+    if (entry?.state === "queued") this.patch(id, { stopping: true, stopFailed: undefined });
+  }
+
+  stopTimedOut(id: string): void {
+    const entry = this.list.find((item) => item.id === id);
+    if (entry?.state === "queued" && entry.stopping && this.waitsForTurn(entry)) this.patch(id, { stopping: undefined, stopFailed: true });
   }
 
   waitsForUnlock(entry: Pick<OutboxEntry, "desktopId" | "provider" | "sessionId">): boolean {
@@ -251,6 +278,8 @@ export class Outbox {
       const next = { ...entry, ...change };
       if (next.problem === undefined) delete next.problem;
       if (next.problemCode === undefined) delete next.problemCode;
+      if (next.stopping === undefined) delete next.stopping;
+      if (next.stopFailed === undefined) delete next.stopFailed;
       return next;
     });
     this.changed();

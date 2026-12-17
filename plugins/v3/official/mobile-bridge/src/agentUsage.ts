@@ -38,6 +38,7 @@ export interface PhoneAgentUsage {
   balance?: PhoneUsageBalance;
   plan?: string;
   stale?: boolean;
+  staleReason?: string;
   error?: string;
 }
 
@@ -94,7 +95,19 @@ function normalizeProvider(raw: string): string | null {
   return clean;
 }
 
-function cleanAgentReport(provider: string, raw: unknown, now: number): PhoneAgentUsage | null {
+function resolveStaleReason(provider: string, raw: Record<string, unknown>, codexOfficialUsage?: boolean): string | undefined {
+  const source = typeof raw.source === "string" ? raw.source.trim().toLowerCase() : "";
+  if (provider === "codex") {
+    return codexOfficialUsage === false ? "codexLocalOnly" : "codex";
+  }
+  if (provider === "claudeCode") {
+    if (source === "hud") return "hud";
+    if (source === "statusline") return "statusline";
+  }
+  return undefined;
+}
+
+function cleanAgentReport(provider: string, raw: unknown, now: number, codexOfficialUsage?: boolean): PhoneAgentUsage | null {
   if (!isRecord(raw)) return null;
   const updatedAt = finiteNumber(raw.updatedAt);
   const fiveHour = cleanWindow(raw.fiveHour, updatedAt, now);
@@ -107,6 +120,7 @@ function cleanAgentReport(provider: string, raw: unknown, now: number): PhoneAge
   if (!fiveHour && !sevenDay && models.length === 0 && !balance && !error) return null;
   const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim().slice(0, 48) : undefined;
   const stale = updatedAt !== null && now - updatedAt > USAGE_STALE_MS;
+  const staleReason = stale ? resolveStaleReason(provider, raw, codexOfficialUsage) : undefined;
   return {
     provider,
     updatedAt,
@@ -116,17 +130,19 @@ function cleanAgentReport(provider: string, raw: unknown, now: number): PhoneAge
     ...(balance ? { balance } : {}),
     ...(plan ? { plan } : {}),
     ...(stale ? { stale: true } : {}),
+    ...(staleReason ? { staleReason } : {}),
     ...(error ? { error } : {}),
   };
 }
 
 export function normalizeUsageForPhone(raw: unknown, now = Date.now()): PhoneUsageAnswer {
   if (!isRecord(raw)) return { agents: [], readAt: now };
+  const prefs = cleanUsagePrefs(raw.prefs, normalizeProvider, QUOTA_WARN_PERCENT);
   const byProvider = new Map<string, PhoneAgentUsage>();
   const add = (key: string, report: unknown) => {
     const provider = normalizeProvider(key);
     if (!provider) return;
-    const cleaned = cleanAgentReport(provider, report, now);
+    const cleaned = cleanAgentReport(provider, report, now, prefs?.codexOfficialUsage);
     if (cleaned) byProvider.set(provider, cleaned);
   };
   add("claudeCode", raw.claude);
@@ -134,7 +150,6 @@ export function normalizeUsageForPhone(raw: unknown, now = Date.now()): PhoneUsa
   if (isRecord(raw.extra)) {
     for (const [key, report] of Object.entries(raw.extra)) add(key, report);
   }
-  const prefs = cleanUsagePrefs(raw.prefs, normalizeProvider, QUOTA_WARN_PERCENT);
   return { agents: [...byProvider.values()], readAt: now, ...(prefs ? { prefs } : {}) };
 }
 
@@ -163,13 +178,14 @@ export function usageDigest(answer: PhoneUsageAnswer): string {
       item.updatedAt,
       item.plan ?? null,
       item.stale === true,
+      item.staleReason ?? null,
       item.error ?? null,
       item.fiveHour ? [item.fiveHour.name, item.fiveHour.used, item.fiveHour.resetsAt] : null,
       item.sevenDay ? [item.sevenDay.name, item.sevenDay.used, item.sevenDay.resetsAt] : null,
       (item.models ?? []).map((model) => [model.name, model.used, model.resetsAt]),
       balanceDigest(item.balance),
     ]),
-    answer.prefs ? [answer.prefs.warnPercent, answer.prefs.show, answer.prefs.hidden ?? []] : null,
+    answer.prefs ? [answer.prefs.warnPercent, answer.prefs.show, answer.prefs.hidden ?? [], answer.prefs.codexOfficialUsage ?? null] : null,
   ]);
 }
 

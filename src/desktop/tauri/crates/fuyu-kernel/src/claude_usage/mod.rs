@@ -19,6 +19,42 @@ mod cache_tests;
 mod tests;
 
 pub(super) const MAX_CACHED_AGE_MS: i64 = 15 * 60_000;
+pub(crate) const MISSING_KEY_CACHE_MS: i64 = 5 * 60_000;
+
+pub(super) fn read_cached_secret<K, T, C, F>(
+    cache: &Mutex<std::collections::HashMap<K, C>>,
+    key: K,
+    now: i64,
+    get_state: impl Fn(&C) -> (u64, Option<i64>),
+    set_missing: impl Fn(&mut C, Option<i64>),
+    read_secret: F,
+) -> Result<Option<T>, fuyu_base::user_error::UserError>
+where
+    K: Eq + std::hash::Hash + Copy,
+    C: Default,
+    F: FnOnce() -> Result<Option<T>, fuyu_base::user_error::UserError>,
+{
+    let generation = {
+        let guard = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        match guard.get(&key) {
+            Some(slot) => {
+                let (generation, missing_at) = get_state(slot);
+                if missing_at.is_some_and(|at| now >= at && now.saturating_sub(at) < MISSING_KEY_CACHE_MS) {
+                    return Ok(None);
+                }
+                generation
+            }
+            None => 0,
+        }
+    };
+    let value = read_secret()?;
+    let mut guard = cache.lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(key).or_default();
+    if get_state(slot).0 == generation {
+        set_missing(slot, value.is_none().then_some(now));
+    }
+    Ok(value)
+}
 
 pub(super) fn sha256_parts(parts: &[&[u8]]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
@@ -115,6 +151,12 @@ pub(crate) struct ExtraUsageCaches {
     pub openrouter: Option<HoverUsage>,
     pub newapi: Option<HoverUsage>,
     pub sub2api: Option<HoverUsage>,
+}
+
+#[cfg(test)]
+pub(crate) fn cache_test_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

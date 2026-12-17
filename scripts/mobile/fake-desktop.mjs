@@ -36,6 +36,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
+  steer <on|off> [ok|fail]  代理在跑时能不能「现在插话」，以及「停下」成不成功（成功后那条会话变成完成）
   slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
   usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完、multi 多代理与余额、reasons 各种失败原因码、empty 隐藏空壳）
   git <off|on|${GIT_MODES.join("|")}>  开关或切换会话仓库改动查看（默认 off，与真电脑端一致）
@@ -137,6 +138,7 @@ const events = {
     void gateway.emit("agents.changed", { approvals: true });
   },
   todos: () => void gateway.emit("todos.changed", {}),
+  sessions: () => void gateway.emit("agents.changed", {}),
   clipboardCaptured: (item) => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { id: item.id, kind: item.kind, copiedAt: item.copiedAt, bytes: item.image?.bytes ?? 0, item } }),
   clipboardChanged: () => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: Date.now() } }),
   keepAwake: (payload) => void gateway.emit("desktop.keepAwake", payload),
@@ -245,6 +247,7 @@ const commands = {
     refresh();
     return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
   },
+  steer: (mode = "on", stop = "ok") => ((state.steer = { on: mode !== "off", stop: stop === "fail" ? "fail" : "ok" }), state.stopped.clear(), refresh(), `插话 ${state.steer.on ? "开" : "关"} · 停下${state.steer.stop === "fail" ? "失败" : "成功"}`),
   slash: (mode = "default") => {
     if (!SLASH_MODES.includes(mode)) return `没有这种斜杠命令模式：${mode}（${SLASH_MODES.join(" | ")}）`;
     state.slashMode = mode;

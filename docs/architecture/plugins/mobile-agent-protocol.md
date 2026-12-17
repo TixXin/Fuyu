@@ -136,6 +136,10 @@ interface TranscriptStreamEvent {
 
 **Agent 在跑时发的消息**：手机把 `agents.sessions` 里 `light` 是 `working` 的会话记下来，这时发的消息留在队列里（界面写「等这一轮结束再发」），等这个会话不再是 `working` 再发；别的会话不受影响。
 
+**马上发出（E113.19.45）**：代理在跑时排着的消息上有两个按钮。
+- 「现在插话」：只在 `control.capabilities` 给 `canSteer: true` 时出现（老版电脑不给，就不出现）。点了以后这一条和同一会话里排在它前面的消息带上 `steer: true`，不等这一轮结束就发出，顺序不变。电脑收到后把消息送进代理自己的输入队列，这一轮不停：Claude 桌面版按 ⌘⏎，跑在终端里的 Claude Code、Codex 照常回车（它们自己会排队），成功的 `mode` 带 `-queued`。代理在等你批准或回答问题时仍回 `SESSION_BUSY`，免得这条消息被当成对授权框的回答。目前给 `canSteer` 的：Claude 桌面版；tmux、WezTerm、VS Code 终端，以及系统终端、iTerm2、Ghostty 里的 Claude Code、Codex。Antigravity 和别家没核实，不给。
+- 「停下并发送」：只在 `canInterrupt` 时出现。先发 `control.interrupt` 停下这一轮，消息留在队列里，标「正在停下这一轮，停下就发」；会话不再是 `working` 时照常自动发出。停不下（`stopped` 不是 `true` 或出错）或 20 秒内还在跑，改标「没能停下这一轮」，消息不丢，仍等这一轮结束。
+
 **幂等 id**：`clientId` 可选，最长 64 个字符，由手机给每条消息生成一次，重发时不变。手机桥按「哪台手机 + `clientId`」记住最近处理过的消息（最多 500 条、24 小时）：同一个 id 再来，不再执行，直接回上次的结果；还在执行时再来，等同一个结果。只有 `accepted: true` 的才记住，没被接受或出错的允许原 id 重试（那次并没有执行）。不带 `clientId` 的老手机照旧每次都执行。手机桥重启后记录清空。
 
 **手机端排队**（`src/mobile/src/core/outbox.ts`）：
@@ -420,7 +424,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 - **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `agents.usage`。老版电脑没有该方法时，手机不调用、电脑页不显示「AI 额度」卡片、会话页不显示额度提示；新版手机桥连着缺少 `agents.usage` 的老版浮屿时自动回退为空清单；老版手机 App 不调用该方法并忽略新事件，双方完全兼容。
 - **参数**：无参或可选 `{ refresh?: boolean }`（`refresh: true` 时透传给电脑端 `agents/v1.usage({ refresh: true })` 触发真实刷新；老版电脑端拒绝参数时手机端自动回退为无参重试）。
-- **返回**：`{ agents: PhoneAgentUsage[], readAt: number, prefs?: { warnPercent: number, show: "used" | "remaining", hidden?: string[] } }`。每项 `PhoneAgentUsage`：
+- **返回**：`{ agents: PhoneAgentUsage[], readAt: number, prefs?: { warnPercent: number, show: "used" | "remaining", hidden?: string[], codexOfficialUsage?: boolean } }`。每项 `PhoneAgentUsage`：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -432,6 +436,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 | `balance?` | `{ available?, wallets?, credits? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`；无有效余额或积分时省略 |
 | `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro` / WorkBuddy `free` 等），无值时省略 |
 | `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
+| `staleReason?` | string | 可选，仅在 `stale` 为 `true` 时附带原因码（`codexLocalOnly` / `codex` / `hud` / `statusline`），让手机端给出针对性指引 |
 | `error?` | string | 可选，可操作的读取错误码（如 `tokenExpired`、`loginRequired`、`rateLimited`、`network`），未安装/未配置类错误（`noCredentials`、`noSessions`、`customEndpoint`）不下发 |
 
 - **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models`、又无有效 `balance`、又无可操作 `error` 的代理直接省略，不下发空壳。
@@ -447,8 +452,8 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ### 手机端展示与「因额度用完停下」判断
 
-- **电脑页**：仅在 `desktop.about.methods` 含 `agents.usage` 时显示「AI 额度」宽卡（卡片展示精简摘要，下拉刷新会联动强制刷新）；点开详情可查看全部窗口、余额明细、真实手动刷新，以及在「显示设置」里勾选要显示的 AI 代理与切换已用/剩余口径（持久化在手机本地 `fuyu.usagePrefs.v1`）。
-- **会话页头部**：当前会话代理最紧窗口已用比例达到或超过 80% 时，头部右侧显示 44 pt 点按热区的提示胶囊，点开查看详情。
+- **电脑页**：在 `desktop.about.methods` 含 `agents.usage`（或本地存在加密缓存快照）时显示「AI 额度」宽卡（卡片展示精简摘要，下拉刷新会联动强制刷新，离线/冷启动时展示上次加密缓存并标明缓存时间）；点开详情可查看全部窗口、余额明细、WorkBuddy 积分说明、针对性过时指引、真实手动刷新，以及在「显示设置」里按电脑独立勾选与置顶 AI 代理、切换默认/最紧迫排序和已用/剩余口径（持久化在手机本地 `fuyu.usagePrefs.v1`）。
+- **会话页头部**：当前会话代理最紧窗口已用比例达到或超过阈值时，头部右侧显示 44 pt 点按热区的提示胶囊（自动跟随已用/剩余口径），点开查看详情并可直接切换百分比口径。
 - **失败原因与额度用完停下提示**（E113.19.39 升级）：会话为 `failed` 时，手机优先读取电脑端 `AgentSessionEntry.failureReason`：
   - `"quota"`：明确展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」；余额类耗尽时写「账户余额已用完」），可点开查看额度详情；
   - `"rateLimit"`：展示「请求太频繁，X 点后再试 / 暂时停下了」，可查看额度详情；

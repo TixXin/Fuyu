@@ -122,4 +122,8 @@ export const sessionZh = {
   ...replyReasonZh,
   ...attachmentZh,
   ...quickReplyZh,
+  outboxSteerNow: "现在插话",
+  outboxStopAndSend: "停下并发送",
+  outboxStopping: "正在停下这一轮，停下就发",
+  outboxStopFailed: "没能停下这一轮，消息还在排队，等这一轮结束再发",
 };

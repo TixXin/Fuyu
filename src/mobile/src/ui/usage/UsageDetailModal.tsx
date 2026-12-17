@@ -6,6 +6,7 @@ import {
   isBalanceDepleted,
   planLabelKey,
   QUOTA_WARN_PERCENT,
+  staleReasonLabelKey,
   tightestUsageWindow,
   usageErrorLabelKey,
   usageWindowEntries,
@@ -25,15 +26,18 @@ import { useAgo } from "../useAgo.ts";
 import { useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { UsageBalanceRow } from "./UsageBalanceRow.tsx";
-import { levelColor, UsageBarRow } from "./UsageBarRow.tsx";
+import { UsageBarRow } from "./UsageBarRow.tsx";
 import { UsageFilterPanel } from "./UsageFilterPanel.tsx";
 import { useNowTick } from "./useAgentUsage.ts";
 
 type Props = {
   open: boolean;
   agents: readonly AgentUsageItem[];
+  desktopId?: string | null;
   desktopPrefs?: DesktopUsagePrefs;
   focusProvider?: string;
+  fromCache?: boolean;
+  cachedAt?: number | null;
   initialShowFilter?: boolean;
   refreshing?: boolean;
   refreshError?: string | null;
@@ -45,8 +49,11 @@ type Props = {
 export function UsageDetailModal({
   open,
   agents,
+  desktopId,
   desktopPrefs,
   focusProvider,
+  fromCache = false,
+  cachedAt = null,
   initialShowFilter = false,
   refreshing = false,
   refreshError = null,
@@ -61,12 +68,17 @@ export function UsageDetailModal({
   const titleRef = useModalFocus(open, returnFocusRef);
   const now = useNowTick(open);
   const prefs = mobileUsagePrefs.useValue();
-  const { visible, hiddenSet, hiddenCount, showMode } = resolveVisibleUsageAgents(agents, prefs, desktopPrefs);
+  const { visible, hiddenSet, hiddenCount, pinnedSet, showMode, sortMode, hasCustom } = resolveVisibleUsageAgents(
+    agents,
+    prefs,
+    desktopPrefs,
+    { desktopId, now },
+  );
   const [filterOpen, setFilterOpen] = useState(initialShowFilter);
 
   useEffect(() => {
-    if (open) setFilterOpen(initialShowFilter || (agents.length > 0 && visible.length === 0));
-  }, [open, initialShowFilter, agents.length, visible.length]);
+    if (open) setFilterOpen(initialShowFilter || (!focusProvider && agents.length > 0 && visible.length === 0));
+  }, [open, initialShowFilter, focusProvider, agents.length, visible.length]);
 
   const warnPercent = desktopPrefs?.warnPercent ?? QUOTA_WARN_PERCENT;
   const focusKey = focusProvider ? canonicalUsageProvider(focusProvider) : null;
@@ -74,6 +86,7 @@ export function UsageDetailModal({
   const ordered = focusKey
     ? [...displayList].sort((a, b) => Number(canonicalUsageProvider(b.provider) === focusKey) - Number(canonicalUsageProvider(a.provider) === focusKey))
     : displayList;
+  const filterHighlighted = filterOpen || (focusKey ? prefs.show !== "auto" : hasCustom);
 
   return (
     <Modal visible={open} transparent animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
@@ -85,7 +98,7 @@ export function UsageDetailModal({
               {t("usageDetailTitle")}
             </Text>
             <View style={styles.headActions}>
-              {agents.length > 0 && !focusKey ? (
+              {agents.length > 0 ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t("usageFilterA11y")}
@@ -96,24 +109,15 @@ export function UsageDetailModal({
                   }}
                   style={({ pressed }) => [
                     styles.filterPill,
-                    {
-                      backgroundColor: filterOpen || hiddenCount > 0 || prefs.show !== "auto" ? palette.ink : palette.fill,
-                    },
+                    { backgroundColor: filterHighlighted ? palette.ink : palette.fill },
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Icon
-                    name="list"
-                    size={14}
-                    color={filterOpen || hiddenCount > 0 || prefs.show !== "auto" ? palette.onInk : palette.text}
-                  />
+                  <Icon name="list" size={14} color={filterHighlighted ? palette.onInk : palette.text} />
                   <Text
                     numberOfLines={1}
                     maxFontSizeMultiplier={FONT_SCALE_CAPSULE}
-                    style={[
-                      styles.filterPillText,
-                      { color: filterOpen || hiddenCount > 0 || prefs.show !== "auto" ? palette.onInk : palette.text },
-                    ]}
+                    style={[styles.filterPillText, { color: filterHighlighted ? palette.onInk : palette.text }]}
                   >
                     {t("usageFilter")}
                   </Text>
@@ -146,18 +150,28 @@ export function UsageDetailModal({
               </Pressable>
             </View>
           </View>
+          {fromCache && cachedAt ? (
+            <View style={[styles.banner, { backgroundColor: palette.fill, borderColor: palette.border }]}>
+              <Text style={[styles.bannerText, { color: palette.textMuted }]}>{t("usageCachedBanner", { ago: ago(cachedAt) })}</Text>
+            </View>
+          ) : null}
           {refreshError ? (
-            <View style={[styles.errorBanner, { backgroundColor: palette.fill, borderColor: palette.wait }]}>
-              <Text style={[styles.errorBannerText, { color: palette.wait }]}>{t("usageRefreshFailed")}</Text>
+            <View style={[styles.banner, { backgroundColor: palette.fill, borderColor: palette.wait }]}>
+              <Text style={[styles.bannerText, { color: palette.wait }]}>{t("usageRefreshFailed")}</Text>
             </View>
           ) : null}
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
-            {filterOpen && agents.length > 0 && !focusKey ? (
+            {filterOpen && agents.length > 0 ? (
               <UsageFilterPanel
                 agents={agents}
                 prefs={prefs}
                 hiddenSet={hiddenSet}
+                pinnedSet={pinnedSet}
+                sortMode={sortMode}
+                hasCustom={hasCustom}
+                desktopId={desktopId}
                 desktopPrefs={desktopPrefs}
+                showOnlyMode={Boolean(focusKey)}
                 palette={palette}
               />
             ) : null}
@@ -174,6 +188,7 @@ export function UsageDetailModal({
                 const errorKey = usageErrorLabelKey(item.error);
                 const planKey = planLabelKey(item.provider, item.plan);
                 const planText = planKey ? t(planKey) : item.plan;
+                const pinned = !focusKey && pinnedSet.has(canonicalUsageProvider(item.provider));
                 const statusLabel =
                   top?.level === "exhausted"
                     ? t("usageStatusExhausted")
@@ -197,6 +212,7 @@ export function UsageDetailModal({
                     <View style={styles.agentHead}>
                       <AgentLogo provider={item.provider} size={18} />
                       <Text style={[styles.agentName, { color: palette.text }]}>{providerName(item.provider)}</Text>
+                      {pinned ? <Icon name="starFilled" size={12} color={palette.wait} /> : null}
                       {planText ? (
                         <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.plan, { color: palette.textMuted }]}>
                           {planText}
@@ -214,13 +230,13 @@ export function UsageDetailModal({
                       {entries.map((entry) => (
                         <UsageBarRow key={entry.key} entry={entry} palette={palette} now={now} show={showMode} />
                       ))}
-                      {item.balance ? <UsageBalanceRow balance={item.balance} palette={palette} /> : null}
+                      {item.balance ? <UsageBalanceRow balance={item.balance} provider={item.provider} palette={palette} /> : null}
                       {errorKey ? (
                         <Text style={[styles.meta, { color: palette.danger }]}>{t(errorKey)}</Text>
                       ) : null}
                     </View>
                     {item.stale ? (
-                      <Text style={[styles.meta, { color: palette.wait }]}>{t("usageStaleHint")}</Text>
+                      <Text style={[styles.meta, { color: palette.wait }]}>{t(staleReasonLabelKey(item.staleReason))}</Text>
                     ) : item.updatedAt !== null ? (
                       <Text style={[styles.meta, { color: palette.subtle }]}>{t("usageUpdatedAgo", { ago: ago(item.updatedAt) })}</Text>
                     ) : null}
@@ -266,8 +282,8 @@ const styles = StyleSheet.create({
   filterPill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: 44, borderRadius: 12, paddingHorizontal: 10, marginRight: 2 },
   filterPillText: { fontSize: 12.5, fontWeight: "700" },
   iconBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  errorBanner: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
-  errorBannerText: { fontSize: 12.5, fontWeight: "600" },
+  banner: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  bannerText: { fontSize: 12.5, fontWeight: "600", lineHeight: 17 },
   body: { flexGrow: 0 },
   bodyInner: { gap: 12, paddingVertical: 4 },
   empty: { fontSize: 14, lineHeight: 20, paddingVertical: 12 },

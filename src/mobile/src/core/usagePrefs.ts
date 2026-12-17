@@ -3,22 +3,36 @@ import { isDemoMode, onDemoModeChange } from "./demoGuard.ts";
 import { readJsonNow, writeJson } from "./storage.ts";
 import {
   DEFAULT_MOBILE_USAGE_PREFS,
+  desktopFilterOf,
   isInactiveZeroCredits,
   normalizeMobileUsagePrefs,
+  pruneUsageDesktopPref,
+  resetUsagePrefsForDesktop,
   resolveVisibleUsageAgents,
+  toggleUsagePinPref,
   toggleUsageProviderPref,
+  type DesktopAgentFilterPrefs,
   type MobileUsagePrefs,
+  type ResolveUsageAgentsOptions,
   type UsageShowChoice,
+  type UsageSortMode,
 } from "./usagePrefsModel.ts";
 
 export {
   DEFAULT_MOBILE_USAGE_PREFS,
+  desktopFilterOf,
   isInactiveZeroCredits,
   normalizeMobileUsagePrefs,
+  pruneUsageDesktopPref,
+  resetUsagePrefsForDesktop,
   resolveVisibleUsageAgents,
+  toggleUsagePinPref,
   toggleUsageProviderPref,
+  type DesktopAgentFilterPrefs,
   type MobileUsagePrefs,
+  type ResolveUsageAgentsOptions,
   type UsageShowChoice,
+  type UsageSortMode,
 };
 
 const STORAGE_KEY = "fuyu.usagePrefs.v1";
@@ -66,9 +80,19 @@ async function set(next: MobileUsagePrefs): Promise<void> {
   await writeJson(STORAGE_KEY, clean);
 }
 
+async function forgetDesktop(desktopId: string): Promise<void> {
+  const current = readReal();
+  const next = pruneUsageDesktopPref(current, desktopId);
+  if (next === current) return;
+  cached = next;
+  emit();
+  await writeJson(STORAGE_KEY, next);
+}
+
 export const mobileUsagePrefs = {
   get,
   set,
+  forgetDesktop,
   subscribe,
   useValue: () => useSyncExternalStore(subscribe, get, get),
 };

@@ -2,6 +2,7 @@ export interface PhoneUsagePrefs {
   warnPercent: number;
   show: "used" | "remaining";
   hidden?: string[];
+  codexOfficialUsage?: boolean;
 }
 
 export interface PhoneUsageWallet {
@@ -116,6 +117,7 @@ export function cleanUsagePrefs(
     warnPercent,
     show,
     ...(hidden.length > 0 ? { hidden } : {}),
+    ...(typeof raw.codexOfficialUsage === "boolean" ? { codexOfficialUsage: raw.codexOfficialUsage } : {}),
   };
 }
 
