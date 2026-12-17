@@ -11,6 +11,7 @@ import { advanceHoverSpring, hoverNearness, hoverSettled, islandHoverShape, type
 import type { IslandBounce, IslandHover } from "../../lib/settings/types";
 
 const SETTLE_AFTER_CLOSE_MS = 700;
+const FAR_MARGIN = 1.5;
 
 function devicePixel() {
   const ratio = window.devicePixelRatio;
@@ -88,8 +89,18 @@ export function useHoverGrow(ref: RefObject<HTMLElement | null>, active: boolean
       frame = requestAnimationFrame(step);
     };
 
+    const farAway = () => {
+      if (!pointer || amount.value > 0.001) return false;
+      const rect = element.getBoundingClientRect();
+      const reach = range * scale * FAR_MARGIN;
+      const dx = Math.max(0, Math.abs(pointer.x - (rect.left + rect.width / 2)) - rect.width / 2);
+      const dy = Math.max(0, rect.top - pointer.y, pointer.y - rect.bottom);
+      return Math.hypot(dx, dy) > reach;
+    };
+
     const wake = () => {
       if (frame) return;
+      if (farAway()) return;
       scale = islandScale(element);
       frame = requestAnimationFrame(step);
     };

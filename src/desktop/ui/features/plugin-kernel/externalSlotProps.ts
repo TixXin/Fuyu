@@ -19,6 +19,8 @@ export function externalSlotProps(slot: SlotName, props: unknown): unknown {
   switch (slot) {
     case "island.header/v1":
       return isRecord(props) && typeof props.page === "string" ? { page: props.page } : EMPTY_PROPS;
+    case "island.collapsed/v1":
+      return isRecord(props) && typeof props.paused === "boolean" ? { paused: props.paused } : EMPTY_PROPS;
     case "island.collapsed-center/v1":
       return {
         paused: isRecord(props) ? Boolean(props.paused) : false,
@@ -36,7 +38,6 @@ export function externalSlotProps(slot: SlotName, props: unknown): unknown {
     case "settings.layout/v1":
       return props ?? EMPTY_PROPS;
     case "island.page/v1":
-    case "island.collapsed/v1":
     case "island.alert/v1":
     case "island.notice/v1":
     case "island.line/v1":

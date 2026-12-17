@@ -44,7 +44,7 @@ impl Default for Timing {
     fn default() -> Self {
         Self {
             ready_within: Duration::from_secs(60),
-            ping_every: Duration::from_secs(2),
+            ping_every: Duration::from_secs(5),
             ping_timeout: Duration::from_secs(3),
             ping_misses: 3,
             first_backoff: Duration::from_millis(250),
@@ -608,7 +608,7 @@ mod tests {
     #[test]
     fn default_heartbeat_requires_consecutive_misses_and_allows_brief_stalls() {
         let timing = Timing::default();
-        assert_eq!(timing.ping_every, Duration::from_secs(2));
+        assert_eq!(timing.ping_every, Duration::from_secs(5));
         assert_eq!(timing.ping_timeout, Duration::from_secs(3));
         assert_eq!(timing.ping_misses, 3);
     }

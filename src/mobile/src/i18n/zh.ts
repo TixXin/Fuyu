@@ -21,7 +21,7 @@ import { clipboardCoreZh } from "./clipboardCoreZh.ts";
 import { computerCoreZh } from "./computerCoreZh.ts";
 import { usageZh } from "./usageZh.ts";
 import { pushCategoriesZh } from "./pushCategoriesZh.ts";
-import { sessionDiffZh } from "./sessionDiffZh.ts";
+import { sessionEditsZh } from "./sessionEditsZh.ts";
 import { usageExtraZh } from "./usageExtraZh.ts";
 import { keepAwakeZh } from "./keepAwakeZh.ts";
 import { failureReasonZh } from "./failureReasonZh.ts";
@@ -155,7 +155,7 @@ export const zh = {
   ...updateZh,
   ...questionZh,
   ...usageZh,
-  ...sessionDiffZh,
+  ...sessionEditsZh,
   ...usageExtraZh,
   ...keepAwakeZh,
   ...failureReasonZh,

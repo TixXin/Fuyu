@@ -74,7 +74,7 @@ pub fn session_dirs(home: &Path) -> BTreeSet<PathBuf> {
 
 fn children(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir)
-        .map(|entries| entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect())
+        .map(|entries| entries.flatten().filter(super::session_files::is_dir_entry).map(|entry| entry.path()).collect())
         .unwrap_or_default()
 }
 

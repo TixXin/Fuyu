@@ -1,18 +1,9 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { computerOf, connection } from "../src/core/connection.ts";
+import { computerOf } from "../src/core/connection.ts";
 import { normalizeSessionParams } from "../src/core/routeParams.ts";
-import {
-  normalizeGitStatus,
-  splitFilePath,
-  statusLabelKey,
-  supportsGitChanges,
-  type GitChangedFile,
-  type SessionGitStatus,
-} from "../src/core/sessionGit.ts";
 import { useConnection } from "../src/core/useConnection.ts";
-import { useRpc } from "../src/core/useRpc.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { radius } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
@@ -21,299 +12,197 @@ import { hapticTap } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { Screen } from "../src/ui/Screen.tsx";
+import { escapeHidden, shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
+import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
+import { collectSessionEdits, SESSION_EDITS_ENABLED, defaultEditScope, EDIT_FILES_MAX, type EditedFile, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-export default function SessionChangesScreen() {
+export default function SessionEditsScreen() {
   const palette = useTheme();
   const t = useText();
   const layout = useLayoutMetrics();
   const { desktopId: paramDesktopId, provider, sessionId } = normalizeSessionParams(useLocalSearchParams());
   const snap = useConnection();
-  const computer = computerOf(snap, paramDesktopId);
-  const desktopId = computer?.id ?? null;
-  const online = computer?.state === "online";
-  const about = useRpc<{ methods?: string[] }>("desktop.about", undefined, [], online, desktopId);
-  const supported = supportsGitChanges(about.data);
-  const [status, setStatus] = useState<SessionGitStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const seqRef = useRef(0);
+  const desktopId = computerOf(snap, paramDesktopId)?.id ?? null;
+  const snapshot = useEditsSnapshot(editsKey(desktopId, provider, sessionId));
+  const messages = snapshot?.messages ?? null;
+  const last = useMemo(() => collectSessionEdits(messages, "last", false), [messages]);
+  const all = useMemo(() => collectSessionEdits(messages, "all", false), [messages]);
+  const [picked, setPicked] = useState<EditScope | null>(null);
+  const scope = picked ?? defaultEditScope(last, all);
 
-  const load = useCallback(async () => {
-    if (!online || !desktopId || !supported || !provider || !sessionId) {
-      setLoading(false);
-      return;
-    }
-    const client = connection.rpcFor(desktopId);
-    if (!client) {
-      setLoading(false);
-      return;
-    }
-    const seq = ++seqRef.current;
-    setLoading(true);
-    setError(false);
-    try {
-      const raw = await client.request("git.status", { provider, sessionId });
-      if (seqRef.current !== seq) return;
-      const parsed = normalizeGitStatus(raw);
-      setStatus(parsed);
-      setError(!parsed);
-    } catch {
-      if (seqRef.current !== seq) return;
-      setError(true);
-    } finally {
-      if (seqRef.current === seq) setLoading(false);
-    }
-  }, [online, desktopId, supported, provider, sessionId]);
+  if (!SESSION_EDITS_ENABLED || !provider || !sessionId) return <Redirect href="/" />;
 
-  useEffect(() => {
-    if (online && about.data) void load();
-    else if (!online) setLoading(false);
-  }, [online, about.data, load]);
+  const shown = scope === "last" ? last : all;
+  const earlierState = snapshot?.loadingEarlier ? "loading" : snapshot?.canLoadEarlier ? "button" : snapshot?.earlierLimited ? "old-desktop" : "none";
 
-  if (!provider || !sessionId) return <Redirect href="/" />;
-
-  const statusTone = (kind: GitChangedFile["status"]) => {
-    if (kind === "added" || kind === "untracked") return palette.success;
-    if (kind === "deleted" || kind === "unmerged") return palette.danger;
-    if (kind === "renamed" || kind === "copied") return palette.run;
-    return palette.wait;
-  };
-
-  const renderFile = ({ item }: { item: GitChangedFile }) => {
-    const { name, dir } = splitFilePath(item.path);
-    const stLabel = t(statusLabelKey(item.status));
-    const detailParts: string[] = [];
-    if (item.sensitive) detailParts.push(t("changesTagSensitive"));
-    if (item.binary) detailParts.push(t("changesTagBinary"));
-    if (item.tooLarge) detailParts.push(t("changesTagTooLarge"));
-    if (typeof item.added === "number" || typeof item.removed === "number") {
-      detailParts.push(t("changesFileLinesA11y", { added: item.added ?? 0, removed: item.removed ?? 0 }));
-    }
-    const a11y = t("changesFileRowA11y", {
-      path: item.path,
-      status: stLabel,
-      detail: detailParts.join("，") || stLabel,
-    });
-    const tone = statusTone(item.status);
+  const scopeButton = (value: EditScope, label: string, a11y: string) => {
+    const on = scope === value;
     return (
       <Pressable
+        key={value}
         accessibilityRole="button"
         accessibilityLabel={a11y}
+        accessibilityState={{ selected: on }}
         onPress={() => {
           hapticTap();
-          router.push({
-            pathname: "/session-diff",
-            params: {
-              desktopId: desktopId ?? "",
-              provider,
-              sessionId,
-              path: item.path,
-              status: item.status,
-              ...(typeof item.added === "number" ? { added: String(item.added) } : {}),
-              ...(typeof item.removed === "number" ? { removed: String(item.removed) } : {}),
-            },
-          });
+          setPicked(value);
         }}
-        style={({ pressed }) => [
-          styles.fileRow,
-          { backgroundColor: palette.surface, borderColor: palette.border },
-          pressed && styles.pressed,
-        ]}
+        style={({ pressed }) => [styles.scopeBtn, { backgroundColor: on ? palette.fill : "transparent", borderColor: palette.border }, pressed && styles.pressed]}
       >
-        <View style={styles.fileMain}>
-          <View style={styles.fileTop}>
-            <View style={[styles.statusBadge, { borderColor: tone }]}>
-              <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.statusText, { color: tone }]}>
-                {stLabel}
-              </Text>
-            </View>
-            <Text numberOfLines={1} style={[styles.fileName, { color: palette.text }]}>
-              {name}
-            </Text>
-          </View>
-          {dir ? (
-            <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.textMuted }]}>
-              {dir}
-            </Text>
-          ) : null}
-          {item.oldPath ? (
-            <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.subtle }]}>
-              {t("changesRenamedFrom", { path: item.oldPath })}
-            </Text>
-          ) : null}
-          <View style={[styles.metaRow, layout.singleColumn ? styles.metaWrap : null]}>
-            {typeof item.added === "number" || typeof item.removed === "number" ? (
-              <Text style={styles.counts}>
-                <Text style={{ color: palette.success }}>{`+${item.added ?? 0}`}</Text>
-                <Text style={{ color: palette.danger }}>{` −${item.removed ?? 0}`}</Text>
-              </Text>
-            ) : null}
-            {item.sensitive ? (
-              <View style={[styles.tag, { backgroundColor: palette.group, borderColor: palette.wait }]}>
-                <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tagText, { color: palette.wait }]}>
-                  {t("changesTagSensitive")}
-                </Text>
-              </View>
-            ) : null}
-            {item.binary ? (
-              <View style={[styles.tag, { backgroundColor: palette.group, borderColor: palette.border }]}>
-                <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tagText, { color: palette.textMuted }]}>
-                  {t("changesTagBinary")}
-                </Text>
-              </View>
-            ) : null}
-            {item.tooLarge ? (
-              <View style={[styles.tag, { backgroundColor: palette.group, borderColor: palette.border }]}>
-                <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tagText, { color: palette.textMuted }]}>
-                  {t("changesTagTooLarge")}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-        <Icon name="right" size={18} color={palette.subtle} />
+        <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.scopeText, { color: on ? palette.text : palette.textMuted }]}>
+          {label}
+        </Text>
       </Pressable>
     );
   };
 
-  const refreshBtn = (
+  const renderFile = ({ item }: { item: EditedFile }) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("changesRefreshA11y")}
-      disabled={loading || !online}
+      accessibilityLabel={t("editsFileRowA11y", { path: `${escapeHidden(item.path)}${item.cut ? "\u2026" : ""}`, edits: item.editCount, added: item.added, removed: item.removed })}
       onPress={() => {
         hapticTap();
-        void load();
+        router.push({ pathname: "/session-diff", params: { desktopId: desktopId ?? "", provider, sessionId, file: item.id, scope } });
       }}
-      style={({ pressed }) => [styles.iconBtn, (pressed || loading) && styles.pressed]}
+      style={({ pressed }) => [styles.fileRow, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && styles.pressed]}
     >
-      <Icon name="refresh" size={20} color={online ? palette.text : palette.subtle} />
+      <View style={styles.fileMain}>
+        <Text numberOfLines={1} style={[styles.fileName, { color: palette.text }]}>
+          {shownName(item.name, item.cut)}
+        </Text>
+        {item.movedFrom ? (
+          <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.wait }]}>
+            {t("editsMovedFrom", { path: shownPath(item.movedFrom) })}
+          </Text>
+        ) : null}
+        {item.dir ? (
+          <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.textMuted }]}>
+            {shownDir(item.dir)}
+          </Text>
+        ) : null}
+        <View style={[styles.metaRow, layout.singleColumn ? styles.metaWrap : null]}>
+          <Text style={styles.counts}>
+            <Text style={{ color: palette.success }}>{`+${item.added}`}</Text>
+            <Text style={{ color: palette.danger }}>{` −${item.removed}`}</Text>
+          </Text>
+          <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.metaText, { color: palette.textMuted }]}>
+            {t("editsFileCount", { count: item.editCount })}
+          </Text>
+          {item.truncated ? (
+            <View style={[styles.tag, { backgroundColor: palette.group, borderColor: palette.border }]}>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tagText, { color: palette.textMuted }]}>
+                {t("editsTruncated")}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+      <Icon name="right" size={18} color={palette.subtle} />
     </Pressable>
   );
 
-  const renderNotice = (title: string, body: string, retry?: boolean) => (
-    <View style={styles.center}>
-      <View style={[styles.noticeCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <Text style={[styles.noticeTitle, { color: palette.text }]}>{title}</Text>
-        <Text style={[styles.noticeBody, { color: palette.textMuted }]}>{body}</Text>
-        {retry ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("stateRetry")}
-            onPress={() => {
-              hapticTap();
-              void load();
-            }}
-            style={({ pressed }) => [styles.retryBtn, { backgroundColor: palette.fill }, pressed && styles.pressed]}
-          >
-            <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.retryText, { color: palette.text }]}>
-              {t("stateRetry")}
-            </Text>
-          </Pressable>
-        ) : null}
+  const earlier =
+    earlierState === "button" || earlierState === "loading" ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={earlierState === "loading" ? t("editsLoadingEarlier") : t("editsLoadEarlier")}
+        accessibilityState={{ disabled: earlierState === "loading", busy: earlierState === "loading" }}
+        disabled={earlierState === "loading"}
+        onPress={() => {
+          hapticTap();
+          snapshot?.loadEarlier();
+        }}
+        style={({ pressed }) => [styles.earlierBtn, { backgroundColor: palette.fill, borderColor: palette.border }, pressed && styles.pressed]}
+      >
+        {earlierState === "loading" ? (
+          <ActivityIndicator size="small" color={palette.text} />
+        ) : (
+          <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.earlierText, { color: palette.text }]}>
+            {t("editsLoadEarlier")}
+          </Text>
+        )}
+      </Pressable>
+    ) : earlierState === "old-desktop" ? (
+      <Text style={[styles.note, { color: palette.textMuted }]}>{t("sessionEarlierOldDesktop")}</Text>
+    ) : null;
+
+  const header = (
+    <View style={styles.headWrap}>
+      <View accessibilityRole="tablist" accessibilityLabel={t("editsScopeA11y")} style={styles.scopeRow}>
+        {scopeButton("last", t("editsScopeLast"), t("editsScopeLastA11y"))}
+        {scopeButton("all", t("editsScopeAll"), t("editsScopeAllA11y"))}
       </View>
+      {shown.files.length > 0 ? (
+        <Text style={[styles.summary, { color: palette.textMuted }]}>
+          {t("editsSummary", { files: shown.files.length, edits: shown.editCount, added: shown.added, removed: shown.removed })}
+        </Text>
+      ) : null}
+      <Text style={[styles.note, { color: palette.subtle }]}>{t("editsLoadedOnly")}</Text>
+      {earlier}
+      {shown.moreFiles ? <Text style={[styles.note, { color: palette.wait }]}>{t("editsMoreFiles", { count: EDIT_FILES_MAX })}</Text> : null}
+    </View>
+  );
+
+  const empty = (
+    <View style={[styles.emptyCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <Text style={[styles.emptyTitle, { color: palette.text }]}>
+        {scope === "last" ? t("editsEmptyLastTitle") : t("editsEmptyAllTitle")}
+      </Text>
+      <Text style={[styles.emptyBody, { color: palette.textMuted }]}>{scope === "last" ? t("editsEmptyLastBody") : t("editsEmptyAllBody")}</Text>
     </View>
   );
 
   return (
-    <Screen title={t("changesScreenTitle")} onBack={() => router.back()} right={refreshBtn} maxWidth={SESSION_MAX_WIDTH}>
-      {!online && !status ? (
-        renderNotice(t("changesOfflineTitle"), t("changesOfflineBody"), true)
-      ) : about.data && !supported ? (
-        renderNotice(t("changesOldDesktopTitle"), t("changesOldDesktopBody"))
-      ) : loading && !status ? (
+    <Screen title={t("editsScreenTitle")} onBack={() => router.back()} maxWidth={SESSION_MAX_WIDTH}>
+      {!messages ? (
         <View style={styles.center}>
-          <ActivityIndicator size="small" color={palette.textMuted} />
+          <View style={[styles.emptyCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={[styles.emptyTitle, { color: palette.text }]}>{t("editsNotLoadedTitle")}</Text>
+            <Text style={[styles.emptyBody, { color: palette.textMuted }]}>{t("editsNotLoadedBody")}</Text>
+          </View>
         </View>
-      ) : error && !status ? (
-        renderNotice(t("changesScreenTitle"), t("changesLoadFailed"), true)
-      ) : status && !status.isGitRepo ? (
-        renderNotice(t("changesNotRepoTitle"), t("changesNotRepoBody"))
-      ) : status && status.files.length === 0 ? (
-        renderNotice(t("changesEmptyTitle"), t("changesEmptyBody"))
-      ) : status ? (
+      ) : (
         <FlatList
-          data={status.files}
-          keyExtractor={(item) => item.path}
+          data={shown.files}
+          keyExtractor={(item) => item.id}
           renderItem={renderFile}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          ListFooterComponent={<Text style={[styles.note, styles.footNote, { color: palette.subtle }]}>{t("editsToolNote")}</Text>}
           contentContainerStyle={[styles.list, layout.narrow ? styles.listNarrow : null]}
-          ListHeaderComponent={
-            <View style={styles.summaryWrap}>
-              <View style={[styles.summaryCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                {status.branch ? (
-                  <View style={styles.branchRow}>
-                    <Icon name="branch" size={15} color={palette.textMuted} />
-                    <Text selectable numberOfLines={2} style={[styles.branchText, { color: palette.text }]}>
-                      {status.detached
-                        ? t("changesDetachedLabel", { branch: status.branch })
-                        : t("changesBranchLabel", { branch: status.branch })}
-                    </Text>
-                  </View>
-                ) : null}
-                <Text style={[styles.summaryText, { color: palette.textMuted }]}>
-                  {t("changesSummary", {
-                    files: status.totalFiles,
-                    added: status.totalAdded,
-                    removed: status.totalRemoved,
-                  })}
-                </Text>
-                <Text style={[styles.readOnlyText, { color: palette.subtle }]}>{t("changesReadOnlyNote")}</Text>
-              </View>
-              {status.truncated ? (
-                <View style={[styles.warnBanner, { backgroundColor: palette.group, borderColor: palette.border }]}>
-                  <Text style={[styles.warnText, { color: palette.textMuted }]}>
-                    {t("changesListTruncated", { shown: status.files.length, total: status.totalFiles })}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          }
         />
-      ) : null}
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  iconBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   pressed: { opacity: 0.65 },
   center: { flex: 1, justifyContent: "center", padding: 20 },
-  noticeCard: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 10 },
-  noticeTitle: { fontSize: 16, fontWeight: "700" },
-  noticeBody: { fontSize: 14, lineHeight: 20 },
-  retryBtn: { minHeight: 44, borderRadius: radius.pill, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", alignSelf: "flex-start", marginTop: 4 },
-  retryText: { fontSize: 14, fontWeight: "600" },
   list: { paddingHorizontal: 20, paddingBottom: 28, gap: 10 },
   listNarrow: { paddingHorizontal: 14 },
-  summaryWrap: { gap: 10, marginBottom: 4 },
-  summaryCard: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 6 },
-  branchRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  branchText: { flex: 1, fontFamily: MONO, fontSize: 13.5, fontWeight: "700" },
-  summaryText: { fontFamily: MONO, fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  readOnlyText: { fontSize: 12, lineHeight: 17 },
-  warnBanner: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: 12 },
-  warnText: { fontSize: 12.5, lineHeight: 18 },
-  fileRow: {
-    minHeight: 56,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
+  headWrap: { gap: 10, marginBottom: 4 },
+  scopeRow: { flexDirection: "row", gap: 8 },
+  scopeBtn: { flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  scopeText: { fontSize: 14, fontWeight: "700" },
+  summary: { fontFamily: MONO, fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  note: { fontSize: 12.5, lineHeight: 18 },
+  footNote: { textAlign: "center", paddingTop: 8 },
+  earlierBtn: { minHeight: 44, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10, alignItems: "center", justifyContent: "center" },
+  earlierText: { fontSize: 14, fontWeight: "600", textAlign: "center" },
+  emptyCard: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 8 },
+  emptyTitle: { fontSize: 16, fontWeight: "700" },
+  emptyBody: { fontSize: 14, lineHeight: 20 },
+  fileRow: { minHeight: 56, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   fileMain: { flex: 1, minWidth: 0, gap: 4 },
-  fileTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  statusBadge: { borderRadius: 6, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
-  statusText: { fontSize: 11, fontWeight: "700" },
-  fileName: { flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 13.5, fontWeight: "700" },
+  fileName: { fontFamily: MONO, fontSize: 13.5, fontWeight: "700" },
   fileDir: { fontFamily: MONO, fontSize: 11.5 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
   metaWrap: { flexWrap: "wrap" },
   counts: { fontFamily: MONO, fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  metaText: { fontSize: 12 },
   tag: { borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 6, paddingVertical: 2 },
   tagText: { fontSize: 11, fontWeight: "600" },
 });

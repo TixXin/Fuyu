@@ -36,7 +36,7 @@ pub struct Subagent {
     pub depth: u32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListedSession {
     #[serde(flatten)]

@@ -20,8 +20,8 @@ use crate::{
 };
 
 use super::super::{
-    env::windows_home_dir, harness, host, per_agent_hooks, read_agent_hooks_state_in, read_agent_status_in,
-    session_scan,
+    env::windows_home_dir, harness, per_agent_hooks, read_agent_hooks_state_in, read_agent_status_in,
+    scan_hub, session_scan,
 };
 use super::{
     alerts::{
@@ -56,6 +56,7 @@ pub const OFFICIAL_RESET_FEED_UPDATED_EVENT: &str = "official-reset-feed-updated
 const USAGE_POLL_MS: i64 = 30_000;
 const SUB_POLL_MS: i64 = 15_000;
 const KEEP_AWAKE_TIDE_MS: i64 = 30_000;
+const SCAN_MAX_AGE_MS: i64 = 20_000;
 const FIRST_HOOK_CHECK_MS: i64 = 20_000;
 const HOOK_CHECK_EVERY_MS: i64 = 10 * 60_000;
 const MIN_SLEEP_MS: u64 = 250;
@@ -204,7 +205,14 @@ fn sync_keep_awake_and_tide(
     now: i64,
 ) {
     let sessions = if enabled {
-        host::local_and_remote(home_dir, fuyu_home, agent_dir, session_scan::ACTIVE_WINDOW_MS)
+        let window_ms = (i64::from(bg.agent_session_hours.clamp(1, 24)) * 60 * 60_000).max(session_scan::ACTIVE_WINDOW_MS);
+        let scanned = scan_hub::read(home_dir, fuyu_home, agent_dir, window_ms, SCAN_MAX_AGE_MS).scanned;
+        scanned
+            .raw
+            .iter()
+            .filter(|session| scanned.at - session.updated_at <= session_scan::ACTIVE_WINDOW_MS)
+            .cloned()
+            .collect()
     } else {
         Vec::new()
     };

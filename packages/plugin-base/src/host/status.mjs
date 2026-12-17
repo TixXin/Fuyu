@@ -149,7 +149,7 @@ export function pluginStatus(ctx, logs = [], { gate, usage, services, clients, u
     });
 }
 
-export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra, subscribe } = {}) {
+export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, tickWhen = null, gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra, subscribe } = {}) {
   const read = () => pluginStatus(ctx, logs, { gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra });
   let last = JSON.stringify(read());
   let timer = null;
@@ -165,7 +165,7 @@ export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, gat
     timer ??= setTimeout(check, delayMs);
   };
   const off = [ctx.on("internal/status", schedule), ctx.on("internal/plugin", schedule), ctx.on("loader/entry-init", schedule), ctx.on("plugin-base/gate", schedule), ...(subscribe?.(schedule) ?? [])];
-  const tick = tickMs > 0 ? setInterval(schedule, tickMs) : null;
+  const tick = tickMs > 0 ? setInterval(() => (!tickWhen || tickWhen()) && schedule(), tickMs) : null;
   tick?.unref?.();
   return () => {
     clearTimeout(timer);

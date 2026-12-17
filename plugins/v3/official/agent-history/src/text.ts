@@ -1,0 +1,69 @@
+import { currentLocale, onLocaleChange } from "./locale.ts";
+
+const en = {
+  title: "Session history",
+  searchPlaceholder: "Search title, folder or host",
+  allAgents: "All agents",
+  empty: "No sessions recorded yet. Sessions the island sees from now on will show up here.",
+  off: "Recording is off. Turn it on in the plugin settings.",
+  noMatch: "Nothing matches",
+  settingsTip: "Settings",
+  today: "Today",
+  yesterday: "Yesterday",
+  remote: "Remote",
+  untitled: "Untitled session",
+  focusMiss: "That session is no longer open.",
+  focusFail: "Couldn't jump to the session.",
+  count: (n: number) => (n === 1 ? "1 session" : `${n} sessions`),
+  setTitle: "Recording",
+  retention: "Keep history for",
+  retentionOff: "Off",
+  retentionDays: (n: number) => `${n} days`,
+  retentionHint: "Older records are deleted automatically. Off stops recording and clears what was recorded.",
+  scopeTitle: "What to record",
+  agentsLabel: "Agents",
+  agentsHint: "Untick an agent to stop recording its sessions.",
+  includeRemote: "Record remote (SSH) sessions",
+  recordTitle: "Record session titles",
+  recordTitleHint: "Titles can contain sensitive text. Turning this off also removes titles already recorded.",
+  note: "Only sessions the island saw while Fuyu was running are recorded, and nothing extra is scanned.",
+};
+
+const zhCN: typeof en = {
+  title: "会话历史",
+  searchPlaceholder: "搜索标题、目录或主机",
+  allAgents: "全部代理",
+  empty: "还没有记录。从现在起岛上看到的会话会出现在这里。",
+  off: "记录已关闭，在插件设置里打开。",
+  noMatch: "没有匹配的会话",
+  settingsTip: "设置",
+  today: "今天",
+  yesterday: "昨天",
+  remote: "远程",
+  untitled: "未命名会话",
+  focusMiss: "这个会话已经不在打开状态。",
+  focusFail: "没能跳到这个会话。",
+  count: (n: number) => `${n} 个会话`,
+  setTitle: "记录",
+  retention: "历史保留",
+  retentionOff: "关",
+  retentionDays: (n: number) => `${n} 天`,
+  retentionHint: "到期的记录会自动删除。选「关」会停止记录并清掉已有记录。",
+  scopeTitle: "记录范围",
+  agentsLabel: "代理",
+  agentsHint: "取消勾选的代理，它的会话不再记录。",
+  includeRemote: "记录远程（SSH）会话",
+  recordTitle: "记录会话标题",
+  recordTitleHint: "标题可能含敏感内容。关掉后，已记录的标题也会一并清除。",
+  note: "只记录浮屿运行期间岛上看到的会话，不会额外扫描。",
+};
+
+const pick = () => (currentLocale() === "zh-CN" ? zhCN : en);
+
+export let text = pick();
+
+onLocaleChange(() => {
+  text = pick();
+});
+
+export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };

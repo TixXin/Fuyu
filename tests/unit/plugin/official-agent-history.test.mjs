@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { check } from "../../../packages/plugin-cli/src/index.mjs";
+import { apply } from "../../../plugins/v3/official/agent-history/src/host.ts";
+import {
+  DEFAULT_SETTINGS,
+  METHODS,
+  cutoffDay,
+  dayKey,
+  groupByDay,
+  matchesQuery,
+  normalizeSettings,
+} from "../../../plugins/v3/official/agent-history/src/model.ts";
+
+const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/agent-history", import.meta.url));
+const scratch = mkdtempSync(join(tmpdir(), "fuyu-agent-history-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+let counter = 0;
+
+function setup({ sessions, settings } = {}) {
+  const dataDir = join(scratch, `case-${counter++}`);
+  mkdirSync(dataDir, { recursive: true });
+  if (settings) writeFileSync(join(dataDir, "config.json"), JSON.stringify(settings), "utf8");
+  const handlers = new Map();
+  const timers = [];
+  const listeners = [];
+  const state = { sessions: sessions ?? [], focused: [], subscribed: 0, unsubscribed: 0 };
+  const agents = {
+    on: (event, fn) => {
+      assert.equal(event, "changed");
+      listeners.push(fn);
+      state.subscribed += 1;
+      return () => {
+        state.unsubscribed += 1;
+        listeners.splice(listeners.indexOf(fn), 1);
+      };
+    },
+    sessions: async () => ({ sessions: state.sessions, others: [] }),
+    focus: async (params) => {
+      state.focused.push(params);
+      return { found: true };
+    },
+  };
+  const ctx = {
+    dataDir,
+    clients: { handle: (method, fn) => handlers.set(method, fn), publish: () => {} },
+    services: { get: () => agents },
+    setTimeout: (fn) => {
+      timers.push(fn);
+      return () => {};
+    },
+    setInterval: () => async () => {},
+  };
+  apply(ctx);
+  const runTimers = async () => {
+    while (timers.length) {
+      timers.shift()();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  return { dataDir, state, listeners, timers, runTimers, call: (method, params) => handlers.get(method)(params) };
+}
+
+const entry = (id, extra = {}) => ({
+  key: `claudeCode:${id}`,
+  provider: "claudeCode",
+  sessionId: id,
+  title: `Title ${id}`,
+  cwd: "work/app",
+  phase: "done",
+  light: "green",
+  updatedAt: Date.now() - 60_000,
+  remoteHost: null,
+  listed: true,
+  unseen: false,
+  ...extra,
+});
+
+const files = (dataDir) => (existsSync(join(dataDir, "history")) ? readdirSync(join(dataDir, "history")).sort() : []);
+
+test("settings normalize: retention must be one of the options, extra keys dropped", () => {
+  assert.equal(DEFAULT_SETTINGS.retentionDays, 7);
+  assert.equal(normalizeSettings({ retentionDays: 30 }).retentionDays, 30);
+  assert.equal(normalizeSettings({ retentionDays: 5 }).retentionDays, 7);
+  assert.equal(normalizeSettings({ retentionDays: 0 }).retentionDays, 0);
+  assert.deepEqual(normalizeSettings({ excludedProviders: ["codex", "codex", 3] }).excludedProviders, ["codex"]);
+  assert.equal(normalizeSettings({ recordTitle: "no" }).recordTitle, true);
+});
+
+test("day helpers group newest day first and search title, folder and host", () => {
+  const now = Date.parse("2026-12-17T10:00:00");
+  assert.equal(dayKey(now), "2026-12-17");
+  assert.equal(cutoffDay(now, 3), "2026-12-15");
+  const rec = (day, updatedAt, title) => ({ day, key: title, provider: "codex", sessionId: title, title, cwd: "work/Alpha", phase: "", remoteHost: "box", firstSeen: 0, updatedAt });
+  const groups = groupByDay([rec("2026-12-15", 1, "a"), rec("2026-12-17", 2, "b"), rec("2026-12-17", 3, "c")]);
+  assert.deepEqual(groups.map((g) => g.day), ["2026-12-17", "2026-12-15"]);
+  assert.deepEqual(groups[0].records.map((r) => r.title), ["c", "b"]);
+  assert.equal(matchesQuery(rec("d", 1, "Fix"), "alpha"), true);
+  assert.equal(matchesQuery(rec("d", 1, "Fix"), "box"), true);
+  assert.equal(matchesQuery(rec("d", 1, "Fix"), "zzz"), false);
+});
+
+test("host: change push is coalesced, records are written once per day and deduplicated", async () => {
+  const h = setup({ sessions: [entry("a"), entry("b")] });
+  await h.runTimers();
+  assert.equal(h.state.subscribed, 1);
+  h.listeners[0]();
+  h.listeners[0]();
+  assert.equal(h.timers.length, 1);
+  await h.runTimers();
+  const [file] = files(h.dataDir);
+  assert.equal(files(h.dataDir).length, 1);
+  assert.match(file, /^\d{4}-\d{2}-\d{2}\.jsonl$/);
+  const lines = readFileSync(join(h.dataDir, "history", file), "utf8").trim().split("\n");
+  assert.equal(lines.length, 2);
+  h.state.sessions = [entry("a", { phase: "running", updatedAt: Date.now() }), entry("b")];
+  h.listeners[0]();
+  await h.runTimers();
+  const after = readFileSync(join(h.dataDir, "history", file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(after.length, 2);
+  assert.equal(after.find((r) => r.sessionId === "a").phase, "running");
+  const state = await h.call(METHODS.getState);
+  assert.equal(state.records.length, 2);
+});
+
+test("host: scope settings skip excluded agents and remote sessions", async () => {
+  const h = setup({
+    sessions: [entry("a"), entry("b", { provider: "codex", key: "codex:b" }), entry("c", { remoteHost: "box" })],
+    settings: { excludedProviders: ["codex"], includeRemote: false },
+  });
+  await h.runTimers();
+  const state = await h.call(METHODS.getState);
+  assert.deepEqual(state.records.map((r) => r.sessionId), ["a"]);
+});
+
+test("host: with recording title off no title is written, and turning it off scrubs old titles", async () => {
+  const h = setup({ sessions: [entry("a")] });
+  await h.runTimers();
+  const [file] = files(h.dataDir);
+  assert.match(readFileSync(join(h.dataDir, "history", file), "utf8"), /Title a/);
+  await h.call(METHODS.setSettings, { recordTitle: false });
+  assert.doesNotMatch(readFileSync(join(h.dataDir, "history", file), "utf8"), /Title a/);
+  h.state.sessions = [entry("z", { title: "Secret z" })];
+  h.listeners[0]();
+  await h.runTimers();
+  assert.doesNotMatch(readFileSync(join(h.dataDir, "history", file), "utf8"), /Secret z/);
+});
+
+test("host: expired day files are removed, retention off clears everything and unsubscribes", async () => {
+  const h = setup({ sessions: [entry("a")] });
+  mkdirSync(join(h.dataDir, "history"), { recursive: true });
+  writeFileSync(join(h.dataDir, "history", "2020-01-01.jsonl"), "", "utf8");
+  await h.runTimers();
+  await h.call(METHODS.setSettings, { retentionDays: 3 });
+  assert.equal(files(h.dataDir).includes("2020-01-01.jsonl"), false);
+  assert.equal(files(h.dataDir).length, 1);
+  await h.call(METHODS.setSettings, { retentionDays: 0 });
+  assert.equal(files(h.dataDir).length, 0);
+  assert.equal(h.state.unsubscribed, 1);
+  assert.equal(h.listeners.length, 0);
+  await h.call(METHODS.setSettings, { retentionDays: 7 });
+  assert.equal(h.state.subscribed, 2);
+});
+
+test("host: focus forwards the session to agents.focus", async () => {
+  const h = setup();
+  const answer = await h.call(METHODS.focus, { provider: "codex", sessionId: "s1", cwd: "work/app", title: "T" });
+  assert.deepEqual(answer, { found: true });
+  assert.deepEqual(h.state.focused[0], { provider: "codex", sessionId: "s1", cwd: "work/app", title: "T" });
+  assert.deepEqual(await h.call(METHODS.focus, {}), { found: false });
+});
+
+test("package passes the official check", async () => {
+  const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+});

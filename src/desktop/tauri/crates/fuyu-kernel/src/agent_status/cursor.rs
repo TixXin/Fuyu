@@ -350,10 +350,10 @@ fn transcript_files(cursor_home: &Path) -> Vec<(String, PathBuf)> {
             continue;
         };
         for session in sessions.flatten() {
-            let dir = session.path();
-            if !dir.is_dir() {
+            if !super::session_files::is_dir_entry(&session) {
                 continue;
             }
+            let dir = session.path();
             let name = session.file_name().to_string_lossy().into_owned();
             let file = dir.join(format!("{name}.jsonl"));
             if file.is_file() {
@@ -742,7 +742,7 @@ pub fn resolve_workspace(root: &Path, dashed: &str) -> Option<PathBuf> {
 fn longest_child(dir: &Path, rest: &str) -> Option<String> {
     let mut best: Option<String> = None;
     for entry in fs::read_dir(dir).ok()?.flatten() {
-        if !entry.path().is_dir() {
+        if !super::session_files::is_dir_entry(&entry) {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();

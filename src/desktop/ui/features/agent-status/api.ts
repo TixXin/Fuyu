@@ -148,6 +148,12 @@ export function getAgentHostIcon(path: string) {
   return invoke<string | null>("get_agent_host_icon", { path });
 }
 
+const AGENT_SESSIONS_CHANGED_EVENT = "agent-sessions-changed";
+
+export function listenAgentSessionsChanged(onChange: () => void) {
+  return listen<{ windowMs: number }>(AGENT_SESSIONS_CHANGED_EVENT, () => onChange());
+}
+
 export function listAgentSessions(windowHours?: number) {
   return invoke<AgentSessionSummary[]>("list_agent_sessions", { windowHours });
 }

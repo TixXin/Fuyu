@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
 import { useTranslation } from "../../i18n";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { panelInterval } from "../../components/island-widget/panelAwake";
 import { DialLayout } from "./layouts/DialLayout";
 import { GridLayout } from "./layouts/GridLayout";
 import { HubLayout } from "./layouts/HubLayout";
@@ -29,7 +29,7 @@ function useNow(running: boolean, fast: boolean) {
   useEffect(() => {
     setNow(Date.now());
     if (!running) return;
-    return visibilityInterval(() => setNow(Date.now()), fast ? FAST_TICK_MS : TICK_MS);
+    return panelInterval(() => setNow(Date.now()), fast ? FAST_TICK_MS : TICK_MS);
   }, [running, fast]);
   return now;
 }

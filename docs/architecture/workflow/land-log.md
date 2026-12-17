@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2145 | 8 | 有（`verify`、回归页、`build:exe` + CI） | 约 1.5 小时 | Rust 测试搬文件加空闲 CPU 测量模块和一批文档（总管看过 `idle_probe.rs`） | `verify` 前三轮每轮挂的不同（`dev-source-map`、`devlog`、`compat`、手机握手、git 安全、`main.test`），都是 winrel 上慢，第四轮全过 | winrel 上重测试越来越抖，建议排查负载 |
+| 2026-12-17 | Mac | — | 8 | 约 1 小时 39 分 | 18 分 | 1 | mq:verify fd001e719 没过：verify；这一批到 fd001e719，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T11-47-03-714Z-fd001e719.log | autoland |
 | 2026-12-17 | Mac | #2139 | 7 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 2 小时 | 手机插话、额度离线缓存等，含 Mac 专属 Rust，总管审过上限 `68e4dd850` | `rust-macos` 两次被 Mac 机器排不到取消；回归页 `screenshot-overlay`、`plugin-detail-settings` 120 秒超时（重跑过）；`verify` 首轮挂 `tier-moves`、`devlog`、git 安全用例；`mq:verify --only ci` 之后记录只剩 `ci`、前几项丢了，要完整重验 | 手动重跑 CI 后，要整套 `mq:verify` 一遍才能 land，不要只跑 `--only ci` |
 | 2026-12-17 | Mac | — | 13 | 约 1 小时 14 分 | 10 分 | 1 | mq:verify 018e54bf4 没过：verify、ci；这一批到 018e54bf4，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T10-46-21-434Z-018e54bf4.log | autoland |
 | 2026-12-17 | Mac | #2138 | 4 | 有（`verify`、回归页、`build:exe` + CI） | 约 1.5 小时 | AI 用量管线改造，总管审过上限 `f864085fd` | `settings/i18n` 回归页老抖动（本地和 CI 各一次）；`verify` 轮流挂手机握手 `direct-hardening`、`dev-source-map`、`devlog`（winrel 上慢，单独跑过），第三轮全过 | 手机握手测试在 winrel 上超时，`settings/i18n` 仍需修 |

@@ -21,7 +21,7 @@ import { clipboardCoreEn } from "./clipboardCoreEn.ts";
 import { computerCoreEn } from "./computerCoreEn.ts";
 import { usageEn } from "./usageEn.ts";
 import { pushCategoriesEn } from "./pushCategoriesEn.ts";
-import { sessionDiffEn } from "./sessionDiffEn.ts";
+import { sessionEditsEn } from "./sessionEditsEn.ts";
 import { usageExtraEn } from "./usageExtraEn.ts";
 import { keepAwakeEn } from "./keepAwakeEn.ts";
 import { failureReasonEn } from "./failureReasonEn.ts";
@@ -156,7 +156,7 @@ export const en: Record<TextKey, string> = {
   ...updateEn,
   ...questionEn,
   ...usageEn,
-  ...sessionDiffEn,
+  ...sessionEditsEn,
   ...usageExtraEn,
   ...keepAwakeEn,
   ...failureReasonEn,

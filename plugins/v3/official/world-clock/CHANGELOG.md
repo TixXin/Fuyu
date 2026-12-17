@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.2
+
+- 不在收起条显示时，世界时钟的收起条组件不再走秒计时。
+
+- The collapsed bar chip no longer ticks while it is not shown in the bar.
+
 ## 1.3.1
 
 - 保存城市列表与显示设置时改为经临时文件原子替换写入 `world-clock.json`；写入失败时不再静默吞掉错误或改动当前状态，并将原因返回给界面展示。

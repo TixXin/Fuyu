@@ -31,6 +31,9 @@ pub(crate) const HOVER_EVENT: &str = "side-dock-hover";
 pub(crate) const PREVIEW_EVENT: &str = "side-dock-preview";
 
 const IDLE_POLL_MS: u64 = 36;
+const RESTING_POLL_MS: u64 = 120;
+const HIDDEN_PARK_MS: u64 = 500;
+const EMPTY_PARK_SECS: u64 = 30;
 const ACTIVE_POLL_MS: u64 = 20;
 const MONITOR_CHECK_INTERVAL_TICKS: u32 = 55;
 
@@ -83,6 +86,13 @@ struct EdgeRuntime {
 }
 
 static WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
+static WATCHER_THREAD: OnceLock<thread::Thread> = OnceLock::new();
+
+fn wake_watcher() {
+    if let Some(thread) = WATCHER_THREAD.get() {
+        thread.unpark();
+    }
+}
 static RUNTIME_STATE: OnceLock<Mutex<HashMap<SideDockEdge, EdgeRuntime>>> = OnceLock::new();
 
 fn runtime_map() -> &'static Mutex<HashMap<SideDockEdge, EdgeRuntime>> {
@@ -125,6 +135,7 @@ fn upsert_edge_runtime(
                 ignoring: false,
             });
     }
+    wake_watcher();
 }
 
 fn set_edge_visible(edge: SideDockEdge, visible: bool) {
@@ -136,6 +147,7 @@ fn set_edge_visible(edge: SideDockEdge, visible: bool) {
             }
         }
     }
+    wake_watcher();
 }
 
 fn set_edge_placement(edge: SideDockEdge, work: ScreenRect, rect: EdgeWindowRect) {
@@ -159,19 +171,23 @@ fn ensure_hover_watcher(app: &AppHandle) {
     }
     let handle = app.clone();
     let _ = thread::Builder::new().name("side-dock-hover".into()).spawn(move || {
+        let _ = WATCHER_THREAD.set(thread::current());
         let mut tick: u32 = 0;
+        let mut rest = crate::cursor_rest::CursorRest::default();
         loop {
             let entries: Vec<(SideDockEdge, EdgeRuntime)> = runtime_map()
                 .lock()
                 .map(|map| map.iter().map(|(&k, &v)| (k, v)).collect())
                 .unwrap_or_default();
             if entries.is_empty() {
-                thread::sleep(Duration::from_millis(120));
+                thread::park_timeout(Duration::from_secs(EMPTY_PARK_SECS));
                 continue;
             }
             tick = tick.wrapping_add(1);
             let check_monitors = tick.is_multiple_of(MONITOR_CHECK_INTERVAL_TICKS);
             let cursor = screen::cursor_position();
+            let resting = rest.observe(cursor);
+            let any_visible = entries.iter().any(|(_, state)| state.visible);
             let mut any_active = false;
             for (edge, state) in entries {
                 let Some(window) = handle.get_webview_window(edge.label()) else {
@@ -253,7 +269,13 @@ fn ensure_hover_watcher(app: &AppHandle) {
                     }
                 }
             }
-            thread::sleep(Duration::from_millis(if any_active { ACTIVE_POLL_MS } else { IDLE_POLL_MS }));
+            let wait = match (any_active, any_visible, resting) {
+                (true, _, _) => ACTIVE_POLL_MS,
+                (false, false, _) => HIDDEN_PARK_MS,
+                (false, true, true) => RESTING_POLL_MS,
+                (false, true, false) => IDLE_POLL_MS,
+            };
+            thread::park_timeout(Duration::from_millis(wait));
         }
     });
 }

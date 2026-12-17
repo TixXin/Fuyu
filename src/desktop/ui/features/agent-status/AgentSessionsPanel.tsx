@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { panelInterval } from "../../components/island-widget/panelAwake";
 import { ArchivedNotice } from "./ArchivedNotice";
 import { EditorExtensionHint } from "./EditorExtensionHint";
 import { useEditorExtensionHint } from "./useEditorExtensionHint";
@@ -194,7 +194,7 @@ export function AgentSessionsPanel({
     keepSubagents(new Set(listed.filter((session) => listedSubagents(session).length > 0).map(sessionKey)));
   }, [listed, keepSubagents]);
 
-  useEffect(() => visibilityInterval(() => setNow(Date.now()), AGE_REFRESH_MS), []);
+  useEffect(() => panelInterval(() => setNow(Date.now()), AGE_REFRESH_MS), []);
 
   useEffect(() => {
     if (!rowNotice) return;

@@ -6,12 +6,12 @@ use plugin_base::{host_service, ServeError};
 pub(crate) use fuyu_kernel::agent_status::host::{
     AgentFocus, AgentRemoteHosts, AgentSessions, AgentUsages, AgentWatch,
 };
-pub(super) use fuyu_kernel::agent_status::host::{local_and_remote, notify_changed};
+pub(super) use fuyu_kernel::agent_status::host::{notify_changed, session_window_ms, SHARED_MAX_AGE_MS};
 use fuyu_kernel::agent_status::{
     codex_oauth_usage,
     host::{
         dirs as kernel_dirs, is_watching, label, on_host_disconnected, read_extra_usages,
-        read_usage_prefs, report_usage, session_window_ms, sessions_for_host_in,
+        read_usage_prefs, report_usage, sessions_for_host_shared,
         set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
     },
 };
@@ -38,7 +38,6 @@ pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Pat
     let busy = raw_sessions.iter().any(|session| matches!(session.phase, "running" | "waiting"))
         || fuyu_kernel::agent_approval::has_pending();
     crate::system::keep_awake::sync_agent_busy(busy);
-    super::notices::feed(raw_sessions, window_ms);
     fuyu_kernel::agent_status::host::observe_scan(raw_sessions, agent_dir, window_ms);
 }
 
@@ -47,7 +46,7 @@ fn sessions_for_host() -> Result<AgentSessions, ServeError> {
     switched_on()?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    let snapshot = sessions_for_host_in(&home_dir, &app_dir, &agent_dir, session_window_ms());
+    let snapshot = sessions_for_host_shared(&home_dir, &app_dir, &agent_dir, session_window_ms());
     let busy = snapshot.sessions.iter().any(|session| matches!(session.phase.as_str(), "running" | "waiting"))
         || snapshot.others.iter().any(|other| matches!(other.phase.as_str(), "running" | "waiting"))
         || fuyu_kernel::agent_approval::has_pending();

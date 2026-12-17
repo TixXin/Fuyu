@@ -69,7 +69,7 @@ App 被系统关掉、或者在后台时，电脑上来了审批、会话等你�
 - 关着时什么都不跑：不开端口、不联网、没有后台计时。
 - 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
 - 打开「让同一 Wi‑Fi 下的手机找到这台电脑」时，用 mDNS（UDP 5353 组播，只在本地网络）回答手机的查找，广播里有电脑名、设备编号和公钥，不含会话内容；关掉就不再广播。
-- 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务；查看会话改动时仅在电脑端已知的本地会话仓库内通过 `child_process` 参数数组调用只读 `git`（不经 shell、禁用外置工具和钩子、过滤密钥文件，构建时自动登记 `fuyu.nodeApis`）。
+- 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务。手机上的「本次编辑」只用手机里已加载的会话记录整理，不在电脑上运行 `git`、不启动任何进程，也不按会话目录去读文件。
 - 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里；登记了推送的手机另存一张网关凭据和一个随机盐。
 - 填了推送网关时，手机登记推送和每条提醒各向网关发一次 HTTPS 请求，没有常驻连接和后台计时；发不出去最多再试两次。
 
@@ -144,6 +144,6 @@ Titles and bodies are encrypted with the pairing keys, with common API keys, tok
 - While off nothing runs: no port, no network, no background timers.
 - While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
 - With **Let phones on the same Wi-Fi find this computer** on, it answers phones' lookups over mDNS (UDP 5353 multicast, local network only). The announcement carries the computer's name, device id and public key, never session content; turn it off to stop announcing.
-- It reads Fuyu's own agent session, history, approval, todo and island look services; when viewing session changes, it runs read-only `git` commands via `child_process` argument arrays (no shell, external tools and hooks disabled, secret files withheld, auto-declared in `fuyu.nodeApis`) strictly inside the session's known local repository.
+- It reads Fuyu's own agent session, history, approval, todo and island look services. The phone's "Edits in this session" view is built on the phone from the conversation it has already loaded; this plugin does not run `git`, start any process, or read files from the session folder for it.
 - Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`); a phone registered for push adds a gateway grant and a random salt.
 - With a push gateway set, registering a phone and each alert make one HTTPS request to the gateway; there is no standing connection or background timer, and a failed send is retried at most twice.
