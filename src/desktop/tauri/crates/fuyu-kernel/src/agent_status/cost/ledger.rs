@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     fs::{self, File},
-    io::{BufRead, BufReader, Seek, SeekFrom},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -11,6 +11,8 @@ use ruzstd::decoding::StreamingDecoder;
 use super::entries::{claude_entry, codex_entry, ClaudeState, CodexState, Entry};
 
 const MAX_DEPTH: usize = 8;
+const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+pub(super) const MAX_ARCHIVE_LINE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -69,13 +71,30 @@ pub(super) fn jsonl_files(root: &Path, since_ms: i64, compressed: bool) -> Vec<P
     found
 }
 
-fn read_lines(mut reader: impl BufRead, kind: Kind, ledger: &mut FileLedger, take_last: bool) -> std::io::Result<u64> {
+pub(super) fn read_capped_line(reader: &mut impl BufRead, bytes: &mut Vec<u8>, cap: u64) -> std::io::Result<usize> {
+    let mut read = reader.by_ref().take(cap).read_until(b'\n', bytes)?;
+    if bytes.last() != Some(&b'\n') && read as u64 == cap {
+        bytes.clear();
+        let mut rest = Vec::new();
+        loop {
+            rest.clear();
+            let more = reader.by_ref().take(64 * 1024).read_until(b'\n', &mut rest)?;
+            read += more;
+            if more == 0 || rest.last() == Some(&b'\n') {
+                break;
+            }
+        }
+    }
+    Ok(read)
+}
+
+fn read_lines(mut reader: impl BufRead, kind: Kind, ledger: &mut FileLedger, compressed: bool) -> std::io::Result<u64> {
     let mut consumed = 0;
     let mut bytes = Vec::new();
     loop {
         bytes.clear();
-        let read = reader.read_until(b'\n', &mut bytes)?;
-        if read == 0 || (bytes.last() != Some(&b'\n') && !take_last) {
+        let read = if compressed { read_capped_line(&mut reader, &mut bytes, MAX_ARCHIVE_LINE_BYTES)? } else { reader.read_until(b'\n', &mut bytes)? };
+        if read == 0 || (bytes.last() != Some(&b'\n') && !compressed) {
             break;
         }
         consumed += read as u64;
@@ -100,8 +119,9 @@ fn read_from(path: &Path, kind: Kind, ledger: &mut FileLedger) -> std::io::Resul
         return Ok(());
     }
     if compressed {
-        let decoder = StreamingDecoder::new(file).map_err(|error| std::io::Error::other(error.to_string()))?;
-        read_lines(BufReader::new(decoder), kind, ledger, true)?;
+        if let Ok(decoder) = StreamingDecoder::new(file) {
+            let _ = read_lines(BufReader::new(decoder.take(MAX_ARCHIVE_BYTES)), kind, ledger, true);
+        }
         ledger.offset = length;
         return Ok(());
     }
