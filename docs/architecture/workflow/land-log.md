@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2138 | 4 | 有（`verify`、回归页、`build:exe` + CI） | 约 1.5 小时 | AI 用量管线改造，总管审过上限 `f864085fd` | `settings/i18n` 回归页老抖动（本地和 CI 各一次）；`verify` 轮流挂手机握手 `direct-hardening`、`dev-source-map`、`devlog`（winrel 上慢，单独跑过），第三轮全过 | 手机握手测试在 winrel 上超时，`settings/i18n` 仍需修 |
+| 2026-12-17 | Mac | — | 4 | 约 45 分 | 15 分 | 1 | mq:verify f864085fd 没过：verify、regression、ci；这一批到 f864085fd，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T09-30-42-089Z-f864085fd.log | autoland |
 | 2026-12-17 | Mac | #2136 | 6 | 约 1 小时 9 分 | 7 分 | 0 | 无 | autoland |
 | 2026-12-17 | Mac | #2135 | 12 | 无（`--unverified`，CI 把关；无 Rust、无要审路径） | 约 1 小时 | 手机阶段 2 验收修复批；总管改好六个归档任务的完成提交标题后推 | 先前 autoland 挂在推前任务检查（六个任务标题指向不存在的提交，`52ea9880d` 修）；PR CI 的 `plugin/builtins-off?only=screenshot` 超时、重跑又挂 `settings/i18n`（老抖动），第三次重跑过 | `settings/i18n`、`builtins-off` 并发下超时，需要作者修 |
 | 2026-12-17 | Mac | — | 10 | 约 1 小时 | 0 分 | 0 | mq:land 没推上去（冲突或推前检查没过）：land；这一批到 56009b7db，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T07-12-57-454Z-56009b7db.log | autoland |
