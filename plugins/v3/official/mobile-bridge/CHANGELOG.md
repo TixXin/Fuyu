@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.35.3
+
+- 三处低风险加固。附件：存储空间满时只会回收上传这台手机自己的旧附件，不再删别的手机的；附件文件和目录只有本机当前用户能读（Windows 沿用用户目录自带的权限）。配对码：不再把电脑网卡的 MAC 地址和广播地址写进二维码和配对码，这些信息只在配对成功后经加密通道下发，老配对码照常能用。会话实时更新：每台手机最多同时订阅 8 个会话，超过时回收这台手机最久没用的一个，一台手机不会再占满全部名额。老版电脑与老版手机 App 照常兼容。
+
+- Three low-risk hardenings. Attachments: when storage is full only the uploading phone's own old attachments are reclaimed, never another phone's, and attachment files and folders are readable only by the current user (Windows keeps the permissions of the user's own profile folder). Pairing code: the computer's network card MAC and broadcast addresses are no longer written into the QR and pairing code; they are sent only over the encrypted channel after pairing, and older codes still work. Live conversation updates: each phone can follow at most 8 sessions at once and the least recently used one is released when it asks for more, so one phone can no longer take every slot. Older computers and phone apps remain compatible.
+
 ## 0.35.2
 
 - 堵住一个审批绕过：电脑把某台手机的审批权限设成「只能拒绝」或「不能审批」（或读不到这个设置）时，手机不能再用「自动接受编辑」续聊让 Claude 不经批准直接改文件。这种情况下手机桥会拒绝带「自动接受编辑」的发送，手机上的权限模式里也不再出现这一项；能批准的两档照常，「默认」「计划」不受影响。老版手机 App 仍可能发出这个请求，会收到「电脑没有让手机批准改动」的提示；老版电脑与新版手机 App 照常兼容。
