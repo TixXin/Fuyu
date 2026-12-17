@@ -1,12 +1,12 @@
 ---
-status: accepted
+status: implemented
 task: E113.19.42
 last_reviewed: 2026-12-17
 ---
 
 # 手机上「查看改动」的重新设计
 
-状态：已实现，等独立复审后打开。电脑端的 `git.status` / `git.diff` 已随手机桥 0.35.0 整体删除；手机端「本次编辑」代码已就绪，但入口由单一开关 `SESSION_EDITS_ENABLED`（`src/mobile/src/ui/session/sessionEdits.ts`，现为 `false`）控制，复审通过后把它改成 `true` 即打开，不需要改别处。
+状态：已实现并打开（2026-12-17）。电脑端的 `git.status` / `git.diff` 已随手机桥 0.35.0 整体删除；手机端「本次编辑」经三轮独立复审（结论见[问题单](../investigations/mobile/phase2-issues.md) Q-108、Q-109）和 iOS 模拟器验收后，把开关 `SESSION_EDITS_ENABLED`（`src/mobile/src/ui/session/sessionEdits.ts`）改成了 `true`。要关掉只改这一处。
 
 ## 为什么重做
 

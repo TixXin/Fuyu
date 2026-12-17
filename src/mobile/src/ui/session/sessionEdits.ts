@@ -6,7 +6,7 @@ import type { Message, ToolEdit } from "./MessageView.tsx";
 import { cleanTranscriptMessages } from "./messageClean.ts";
 import { startsTurn } from "./turns.ts";
 
-export const SESSION_EDITS_ENABLED = false;
+export const SESSION_EDITS_ENABLED = true;
 export const EDIT_FILES_MAX = 200;
 export const EDIT_PER_FILE_MAX = 50;
 export const EDIT_TOTAL_LINES_MAX = 20_000;

@@ -2,7 +2,7 @@ import type { sessionEditsZh } from "./sessionEditsZh.ts";
 
 export const sessionEditsEn: Record<keyof typeof sessionEditsZh, string> = {
   editsButton: "Edits {count}",
-  editsButtonA11y: "View edits in this session, {count} files",
+  editsButtonA11y: "View edits in this session, files: {count}",
   editsScreenTitle: "Edits in this session",
   editsScopeA11y: "What to show",
   editsScopeLast: "Last round",
@@ -12,9 +12,9 @@ export const sessionEditsEn: Record<keyof typeof sessionEditsZh, string> = {
   editsLoadedOnly: "Only the conversation loaded on this phone is counted.",
   editsLoadEarlier: "Load earlier conversation",
   editsLoadingEarlier: "Loading earlier conversation…",
-  editsSummary: "{files} files · {edits} edits · +{added} −{removed}",
-  editsFileCount: "{count} edits",
-  editsFileRowA11y: "{path}, {edits} edits, {added} lines added, {removed} lines removed",
+  editsSummary: "Files {files} · Edits {edits} · +{added} −{removed}",
+  editsFileCount: "Edits: {count}",
+  editsFileRowA11y: "{path}, edits: {edits}, lines added: {added}, lines removed: {removed}",
   editsEmptyLastTitle: "No edits in the last round",
   editsEmptyLastBody: "The agent hasn't changed any file with its edit tools yet. Switch to the whole chat, or load earlier conversation.",
   editsEmptyAllTitle: "No edits in the loaded conversation",
