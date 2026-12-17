@@ -13,12 +13,13 @@ fn insert_cached(cache: &mut SessionCache, path: PathBuf, id: &str, last_seen_ms
             state: TurnState::Done,
             head: SessionHead::default(),
             last_seen_ms,
+            read_at_ms: 0,
         },
     );
 }
 
 #[test]
-fn session_cache_prunes_deleted_local_unlisted_and_stale_remote_entries() {
+fn session_cache_prunes_deleted_local_and_stale_remote_entries() {
     let mut cache = SessionCache::new();
     let home = PathBuf::from("/local/home");
     let remote = PathBuf::from("/app/remote-sessions/devbox");
@@ -46,7 +47,7 @@ fn session_cache_prunes_deleted_local_unlisted_and_stale_remote_entries() {
     cache.prune(&home, &scanned, &listed, t0 + SESSION_CACHE_TTL_MS + 1, 0);
     let map = cache.sessions.as_ref().expect("cache map");
     assert!(map.contains_key(&top_path));
-    assert!(!map.contains_key(&extra_path));
+    assert!(map.contains_key(&extra_path), "a file still in the scan stays cached even when it is not listed");
     assert!(!map.contains_key(&remote_path));
 }
 
@@ -120,5 +121,66 @@ fn reuses_four_mb_head_when_appending_and_rescans_when_truncated() {
     let rewritten = cache.summary("claudeCode", &path, t0 + 2_000, None, t0 + 2_000).unwrap();
     assert_eq!(rewritten.0.title.as_deref(), Some("new prompt after rewrite"));
     assert_eq!(cache.head_scans, 2, "truncating and rewriting must rescan the head");
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn two_hundred_files_in_window_are_not_reread_on_later_scans() {
+    let dir = std::env::temp_dir().join(format!("fuyu-session-many-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let user = r#"{"type":"user","sessionId":"s","message":{"role":"user","content":"hello"}}"#;
+    let paths: Vec<PathBuf> = (0..200)
+        .map(|index| {
+            let path = dir.join(format!("s-{index:03}.jsonl"));
+            fs::write(&path, format!("{user}\n")).unwrap();
+            path
+        })
+        .collect();
+    let scanned: HashSet<PathBuf> = paths.iter().cloned().collect();
+    let mut cache = SessionCache::new();
+    let t0 = 1_770_000_000_000;
+    for round in 0..3 {
+        let now = t0 + round * (SESSION_CACHE_TTL_MS + 1);
+        for path in &paths {
+            cache.summary("claudeCode", path, now, None, now).unwrap();
+        }
+        cache.prune(&dir, &scanned, &[], now, 0);
+        assert_eq!(cache.head_scans, 200, "round {round} must reuse every cached file");
+    }
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn files_past_the_parse_limit_keep_only_the_newest_and_waiting_ones() {
+    let files: Vec<SessionFile> = (0..MAX_PARSED_FILES + 5)
+        .map(|index| ("claudeCode", PathBuf::from(format!("/h/s-{index:05}.jsonl")), index as i64))
+        .collect();
+    let waiting = WaitingNotifications::from([("s-00001".to_string(), 1)]);
+    let kept = newest_files(files, &waiting);
+    let names: HashSet<String> = kept.iter().map(|(_, path, _)| path.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(kept.len(), MAX_PARSED_FILES + 1);
+    assert!(names.contains("s-00001"));
+    assert!(!names.contains("s-00000"));
+    assert!(names.contains(&format!("s-{:05}", MAX_PARSED_FILES + 4)));
+}
+
+#[test]
+fn a_file_settled_before_it_was_read_is_reused_without_a_stat() {
+    let dir = std::env::temp_dir().join(format!("fuyu-session-settled-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settled.jsonl");
+    let user = r#"{"type":"user","sessionId":"s","message":{"role":"user","content":"first"}}"#;
+    fs::write(&path, format!("{user}\n")).unwrap();
+    let mut cache = SessionCache::new();
+    let modified = 1_770_000_000_000;
+    let read_at = modified + SETTLED_BEFORE_READ_MS;
+    cache.summary("claudeCode", &path, modified, None, read_at).unwrap();
+    fs::write(&path, "").unwrap();
+    let reused = cache.summary("claudeCode", &path, modified, None, read_at + 1_000).unwrap();
+    assert_eq!(reused.0.title.as_deref(), Some("first"));
+    let changed = cache.summary("claudeCode", &path, modified + 5_000, None, read_at + 2_000);
+    assert!(changed.is_none_or(|(summary, _)| summary.title.as_deref() != Some("first")));
     fs::remove_dir_all(&dir).ok();
 }
