@@ -353,6 +353,7 @@ export default function SessionScreen() {
           deciding={deciding}
           online={online}
           bodyHeight={bodyHeight}
+          plan={{ messages, working: live.working, earlier: earlierFooter, onLoadEarlier: loadEarlier }}
           onLayout={scroll.onTrayLayout}
           onDecide={(item, decision, options) => void decide(item, decision, options)}
         />

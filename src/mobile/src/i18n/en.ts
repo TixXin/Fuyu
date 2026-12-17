@@ -25,6 +25,7 @@ import { computerCoreEn } from "./computerCoreEn.ts";
 import { usageEn } from "./usageEn.ts";
 import { pushCategoriesEn } from "./pushCategoriesEn.ts";
 import { sessionEditsEn } from "./sessionEditsEn.ts";
+import { planEn } from "./planEn.ts";
 import { usageExtraEn } from "./usageExtraEn.ts";
 import { keepAwakeEn } from "./keepAwakeEn.ts";
 import { failureReasonEn } from "./failureReasonEn.ts";
@@ -163,6 +164,7 @@ export const en: Record<TextKey, string> = {
   ...questionEn,
   ...usageEn,
   ...sessionEditsEn,
+  ...planEn,
   ...usageExtraEn,
   ...keepAwakeEn,
   ...failureReasonEn,

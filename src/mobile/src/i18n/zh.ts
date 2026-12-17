@@ -25,6 +25,7 @@ import { computerCoreZh } from "./computerCoreZh.ts";
 import { usageZh } from "./usageZh.ts";
 import { pushCategoriesZh } from "./pushCategoriesZh.ts";
 import { sessionEditsZh } from "./sessionEditsZh.ts";
+import { planZh } from "./planZh.ts";
 import { usageExtraZh } from "./usageExtraZh.ts";
 import { keepAwakeZh } from "./keepAwakeZh.ts";
 import { failureReasonZh } from "./failureReasonZh.ts";
@@ -162,6 +163,7 @@ export const zh = {
   ...questionZh,
   ...usageZh,
   ...sessionEditsZh,
+  ...planZh,
   ...usageExtraZh,
   ...keepAwakeZh,
   ...failureReasonZh,
