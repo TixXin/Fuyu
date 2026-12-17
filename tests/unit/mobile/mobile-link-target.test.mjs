@@ -65,10 +65,28 @@ test("a trailing ideographic full stop is just a trailing dot", () => {
   assert.equal(check.host, new URL("https://example.com。").hostname.replace(/\.$/, ""));
 });
 
-test("direction controls and zero width characters are refused anywhere in the address", () => {
-  for (const raw of ["https://evil.com/‮moc.elgoog", "https://exa­mple.com", "https://exa​mple.com", "mailto:‮moc.x@a.com", "https://a.com/⁦x"]) {
+test("direction controls and invisible characters in the host or a mail address are refused", () => {
+  for (const raw of ["https://exa\u00admple.com", "https://exa\u200bmple.com", "https://exa\u034fmple.com", "https://google\ufe0f.com", "mailto:\u202emoc.x@a.com", "https://\u202eevil.com/"]) {
     assert.deepEqual(inspectLink(raw), { kind: "blocked", reason: "invalid" }, JSON.stringify(raw));
   }
+});
+
+test("invisible characters in the path or query are allowed but shown as visible markers", () => {
+  const persian = inspectLink("https://fa.wikipedia.org/wiki/می\u200cخواهم");
+  assert.equal(persian.kind, "web");
+  assert.match(persian.shown, /U\+200C/);
+  const emoji = inspectLink("https://example.com/a?q=\u{1F468}\u200d\u{1F469}");
+  assert.equal(emoji.kind, "web");
+  assert.match(emoji.shown, /U\+200D/);
+  const flip = inspectLink("https://evil.com/\u202emoc.elgoog");
+  assert.equal(flip.kind, "web");
+  assert.doesNotMatch(flip.shown, /\u202e/);
+  assert.equal(flip.url, "https://evil.com/\u202emoc.elgoog");
+});
+
+test("a link that normalizes to ascii still shows the normalized host in the full address", () => {
+  assert.equal(inspectLink("https://google.com。evil.com/x").shown, "https://google.com.evil.com/x");
+  assert.equal(inspectLink("https://ｇｏｏｇｌｅ.com/").shown, "https://google.com/");
 });
 
 test("the full address shows the same host as the real destination, in punycode", () => {

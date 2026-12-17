@@ -6,7 +6,9 @@ export type LinkCheck =
 const URL_MAX = 2048;
 const HOST_MAX = 253;
 const WEB = /^(https?):\/\/([^/?#\\]*)/i;
-const BAD_CHAR = /[\u0000-\u0020\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const BAD_CHAR = /[\u0000-\u0020\u007f-\u009f\u2028\u2029]/;
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
+const INVISIBLE_ALL = /\p{Default_Ignorable_Code_Point}/gu;
 const ASCII_HOST = /^[a-z0-9._-]+$/;
 const BASE = 36;
 
@@ -85,15 +87,18 @@ export function inspectLink(raw: unknown): LinkCheck {
   if (url.length > URL_MAX) return { kind: "blocked", reason: "invalid" };
   if (/^mailto:/i.test(url)) {
     const address = url.slice(7).split("?")[0];
-    return address && !BAD_CHAR.test(address) && address.length <= 254 ? { kind: "mail", address } : { kind: "blocked", reason: "invalid" };
+    return address && !BAD_CHAR.test(address) && !INVISIBLE.test(address) && address.length <= 254 ? { kind: "mail", address } : { kind: "blocked", reason: "invalid" };
   }
   const match = WEB.exec(url);
   if (!match) return { kind: "blocked", reason: "scheme" };
   if (BAD_CHAR.test(url) || url.includes("\\")) return { kind: "blocked", reason: "invalid" };
   const authority = match[2];
+  if (INVISIBLE.test(authority)) return { kind: "blocked", reason: "invalid" };
   if (authority.includes("@")) return { kind: "blocked", reason: "credentials" };
   const host = hostOf(authority);
   if (!host) return { kind: "blocked", reason: "invalid" };
-  const shown = host.unicode ? `${url.slice(0, match[1].length + 3)}${host.host}${url.slice(match[0].length)}` : undefined;
+  const rest = url.slice(match[0].length).replace(INVISIBLE_ALL, (char) => `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`);
+  const display = `${url.slice(0, match[1].length + 3)}${host.host}${rest}`;
+  const shown = host.host !== authority.toLowerCase() || rest !== url.slice(match[0].length) ? display : undefined;
   return { kind: "web", scheme: match[1].toLowerCase() as "http" | "https", host: host.host, unicode: host.unicode, url, ...(shown ? { shown } : {}) };
 }
