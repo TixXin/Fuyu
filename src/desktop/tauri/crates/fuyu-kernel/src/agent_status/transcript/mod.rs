@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::host::{local_and_remote, HostServiceError};
 
 mod clean;
+mod codex_failure;
 mod codex_parser;
 mod line_parser;
 mod locate;

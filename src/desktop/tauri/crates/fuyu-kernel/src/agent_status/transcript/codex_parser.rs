@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::{
     super::sessions::codex_message_content_text,
     clean::{clean_assistant_text, clean_user_text},
+    codex_failure,
     line_parser::{LineOutcome, TurnEnd},
     parsers::{format_tool_input, format_tool_result, make_thinking, non_empty_str, timestamp_of},
     redact_secrets, tool_detail, ResultDetail, TranscriptBlock, TranscriptMessage,
@@ -192,7 +193,7 @@ impl CodexParserState {
                     call_id,
                     name: non_empty_str(&payload["name"]),
                     output,
-                    is_error: payload["is_error"].as_bool().unwrap_or(false),
+                    is_error: codex_failure::call_failed(payload),
                     truncated,
                     detail,
                 });

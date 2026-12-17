@@ -364,6 +364,33 @@ fn apply_patch_calls_carry_the_patch_and_its_file() {
 }
 
 #[test]
+fn a_codex_patch_the_tool_rejected_comes_back_as_an_error_result_and_a_good_one_does_not() {
+    let patch = "*** Begin Patch\n*** Update File: src/a.rs\n@@\n-old\n+new\n*** End Patch";
+    let call = |id: &str| serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":id,"input":patch}}).to_string();
+    let output = |id: &str, text: &str| serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":id,"output":text}}).to_string();
+    let lines = [
+        call("bad"),
+        output("bad", "apply_patch verification failed: Failed to find expected lines in src/a.rs"),
+        call("good"),
+        output("good", "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM src/a.rs"),
+        call("shell"),
+        output("shell", "Exit code: 1\nWall time: 0 seconds\nOutput:\ntests failed"),
+    ];
+    let failed: Vec<(Option<String>, bool)> = parsers::parse_codex_jsonl(&lines.join("\n"))
+        .iter()
+        .flat_map(|message| message.blocks.iter())
+        .filter_map(|block| match block {
+            TranscriptBlock::ToolResult { call_id, is_error, .. } => Some((call_id.clone(), *is_error)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        failed,
+        vec![(Some("bad".to_string()), true), (Some("good".to_string()), false), (Some("shell".to_string()), false)]
+    );
+}
+
+#[test]
 fn tool_output_returns_the_whole_result_up_to_the_asked_size_and_reports_missing_calls() {
     let root = temp_dir("tool-output");
     let home = root.join("home");
