@@ -1,6 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf } from "../src/core/connection.ts";
 import { firstParam, normalizeSessionParams } from "../src/core/routeParams.ts";
@@ -12,19 +12,13 @@ import { FONT_SCALE_CAPSULE, FONT_SCALE_TITLE } from "../src/ui/fontScale.ts";
 import { hapticTap } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
-import { DiffLines } from "../src/ui/session/DiffLines.tsx";
+import { EditCard } from "../src/ui/session/EditCard.tsx";
+import { FILE_LIST_RENDER } from "../src/ui/session/editsFileList.ts";
 import { shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
 import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
 import { collectSessionEdits, SESSION_EDITS_ENABLED, EDIT_PER_FILE_MAX, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
-
-function clock(timestamp: number | undefined): string | null {
-  if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp <= 0) return null;
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return null;
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
 
 export default function SessionEditFileScreen() {
   const palette = useTheme();
@@ -79,65 +73,45 @@ export default function SessionEditFileScreen() {
           ) : null}
         </View>
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, layout.narrow ? styles.bodyNarrow : null, { paddingBottom: insets.bottom + 24 }]}>
-        {!file ? (
-          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Text style={[styles.cardTitle, { color: palette.text }]}>{t("editsFileGoneTitle")}</Text>
-            <Text style={[styles.cardBody, { color: palette.textMuted }]}>{t("editsFileGoneBody")}</Text>
-          </View>
-        ) : (
-          <>
-            <Text selectable style={[styles.fullPath, { color: palette.textMuted }]}>
-              {shownPath(file.path)}
-            </Text>
-            <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.hint, { color: palette.textMuted }]}>
-              {t("editsHorizontalHint")}
-            </Text>
-            {file.edits.map((edit, index) => {
-              const time = clock(edit.timestamp);
-              return (
-                <View key={edit.id} style={[styles.editCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                  <View style={styles.editHead}>
-                    <Text accessibilityRole="header" style={[styles.editTitle, { color: palette.text }]}>
-                      {time ? t("editsOrdinalTime", { n: index + 1, time }) : t("editsOrdinal", { n: index + 1 })}
-                    </Text>
-                    <Text style={styles.headCounts}>
-                      <Text style={{ color: palette.success }}>{`+${edit.added}`}</Text>
-                      <Text style={{ color: palette.danger }}>{` −${edit.removed}`}</Text>
-                    </Text>
-                  </View>
-                  {edit.from ? (
-                    <Text selectable style={[styles.opText, { color: palette.wait }]}>
-                      {t("editsMoveLine", { from: shownPath(edit.from), to: shownPath(file.path) })}
-                    </Text>
-                  ) : null}
-                  {edit.op ? (
-                    edit.op === "update" ? null : (
-                      <Text style={[styles.opText, { color: edit.op === "add" ? palette.success : palette.danger }]}>
-                        {edit.op === "add" ? t("editsOpAdd") : t("editsOpDelete")}
-                      </Text>
-                    )
-                  ) : null}
-                  {edit.lines.length > 0 ? (
-                    <ScrollView horizontal nestedScrollEnabled style={[styles.diff, { backgroundColor: palette.group }]} contentContainerStyle={styles.diffInner}>
-                      <DiffLines lines={edit.lines} />
-                    </ScrollView>
-                  ) : edit.hidden === 0 ? (
-                    <Text style={[styles.cardBody, { color: palette.textMuted }]}>{t("editsEmptyEdit")}</Text>
-                  ) : null}
-                  {edit.hidden > 0 ? <Text style={[styles.note, { color: palette.textMuted }]}>{t("editsHiddenLines", { count: edit.hidden })}</Text> : null}
-                  {edit.truncated ? (
-                    <Text style={[styles.note, { color: palette.wait }]}>{t("editsTruncated")}</Text>
-                  ) : null}
-                </View>
-              );
-            })}
-            {file.moreEdits ? <Text style={[styles.note, { color: palette.wait }]}>{t("editsMoreEdits", { count: EDIT_PER_FILE_MAX })}</Text> : null}
-            {file.truncated ? <Text style={[styles.note, { color: palette.textMuted }]}>{t("editsFileTruncatedNote")}</Text> : null}
-            <Text style={[styles.note, styles.foot, { color: palette.subtle }]}>{t("editsToolNote")}</Text>
-          </>
-        )}
-      </ScrollView>
+      <FlatList
+        style={styles.scroll}
+        data={file?.edits ?? []}
+        keyExtractor={(edit) => edit.id}
+        renderItem={({ item, index }) => <EditCard edit={item} index={index} path={file?.path ?? ""} />}
+        initialNumToRender={FILE_LIST_RENDER.initialNumToRender}
+        maxToRenderPerBatch={FILE_LIST_RENDER.maxToRenderPerBatch}
+        windowSize={FILE_LIST_RENDER.windowSize}
+        contentContainerStyle={[styles.body, layout.narrow ? styles.bodyNarrow : null, { paddingBottom: insets.bottom + 24 }]}
+        ListHeaderComponent={
+          file ? (
+            <View style={styles.listHead}>
+              <Text selectable style={[styles.fullPath, { color: palette.textMuted }]}>
+                {shownPath(file.path)}
+              </Text>
+              <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.hint, { color: palette.textMuted }]}>
+                {t("editsHorizontalHint")}
+              </Text>
+            </View>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          file ? undefined : (
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Text style={[styles.cardTitle, { color: palette.text }]}>{t("editsFileGoneTitle")}</Text>
+              <Text style={[styles.cardBody, { color: palette.textMuted }]}>{t("editsFileGoneBody")}</Text>
+            </View>
+          )
+        }
+        ListFooterComponent={
+          file ? (
+            <View style={styles.listFoot}>
+              {file.moreEdits ? <Text style={[styles.note, { color: palette.wait }]}>{t("editsMoreEdits", { count: EDIT_PER_FILE_MAX })}</Text> : null}
+              {file.truncated ? <Text style={[styles.note, { color: palette.textMuted }]}>{t("editsFileTruncatedNote")}</Text> : null}
+              <Text style={[styles.note, styles.foot, { color: palette.subtle }]}>{t("editsToolNote")}</Text>
+            </View>
+          ) : undefined
+        }
+      />
     </View>
   );
 }
@@ -155,17 +129,13 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   body: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center", padding: 16, gap: 12 },
   bodyNarrow: { paddingHorizontal: 12 },
+  listHead: { gap: 12 },
+  listFoot: { gap: 12 },
   hint: { fontSize: 12, paddingHorizontal: 4 },
   fullPath: { fontFamily: MONO, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 },
   card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 8 },
   cardTitle: { fontSize: 16, fontWeight: "700" },
   cardBody: { fontSize: 14, lineHeight: 20 },
-  editCard: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
-  editHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  editTitle: { flex: 1, fontSize: 13.5, fontWeight: "700" },
-  opText: { fontSize: 12.5, fontWeight: "700" },
-  diff: { borderRadius: 8 },
-  diffInner: { padding: 8 },
   note: { fontSize: 12.5, lineHeight: 18 },
   foot: { textAlign: "center", paddingTop: 4 },
 });

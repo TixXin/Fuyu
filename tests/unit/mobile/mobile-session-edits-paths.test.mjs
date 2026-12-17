@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
 import { editPathKey, escapeHidden, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
+import { FILE_LIST_RENDER, firstScreenLines, mountedLinesCap } from "../../../src/mobile/src/ui/session/editsFileList.ts";
 import { collectSessionEdits, EDIT_PER_FILE_MAX, EDIT_TOTAL_LINES_MAX } from "../../../src/mobile/src/ui/session/sessionEdits.ts";
 
 const PDI = String.fromCharCode(0x2069);
@@ -102,4 +103,17 @@ test("a long folder keeps the file name apart from it in both the list and the m
   assert.equal(result.files[0].name, "new.ts");
   assert.ok(result.files[0].movedFrom.endsWith("/old.ts") && result.files[0].movedFrom.length <= 1024);
   assert.ok(splitEditPath(result.files[0].path).dir.length > 0);
+});
+
+test("a file with fifty edits of four hundred lines mounts only a few edits at a time", () => {
+  const body = `${"line of text\n".repeat(399)}end`;
+  const edits = Array.from({ length: 60 }, (_, index) => edit("/big.ts", `${body}${index}`, `${body}x${index}`));
+  const file = collectSessionEdits([user("go"), said(...edits)], "all", true).files[0];
+  assert.equal(file.edits.length, EDIT_PER_FILE_MAX);
+  assert.equal(file.moreEdits, true);
+  assert.ok(file.edits.every((item) => item.lines.length === EDIT_LINES_KEPT));
+  const everything = file.edits.reduce((sum, item) => sum + item.lines.length, 0);
+  assert.equal(everything, 50 * EDIT_LINES_KEPT);
+  assert.equal(firstScreenLines(file.edits), FILE_LIST_RENDER.initialNumToRender * EDIT_LINES_KEPT);
+  assert.ok(mountedLinesCap(file.edits) * 3 < everything);
 });
