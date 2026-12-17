@@ -107,8 +107,12 @@ function phone() {
   return fail(phones.length ? `连着 ${phones.length} 台手机，用 --device <UDID> 指定` : "没有找到已配对的 iPhone：插上手机或让它和 Mac 在同一个 Wi‑Fi");
 }
 
+function hasIdentity(label) {
+  return read("security", ["find-identity", "-v", "-p", "codesigning"]).includes(label);
+}
+
 function requireIdentity(label) {
-  if (!read("security", ["find-identity", "-v", "-p", "codesigning"]).includes(label)) {
+  if (!hasIdentity(label)) {
     fail(`钥匙串里没有 ${label} 证书。这个脚本不新建证书，先在 Xcode → Settings → Accounts 里处理。`);
   }
 }
@@ -188,7 +192,7 @@ function runAppStoreFlow() {
     console.log(`  输出归档: ${archivePath}`);
     console.log(`  导出目录: ${exportDir}`);
     console.log("  步骤:");
-    console.log("    1. 检查钥匙串 Apple Distribution 证书（不新建证书、不读口令）");
+    console.log("    1. 看钥匙串有没有 Apple Distribution 证书；没有就由 Xcode 自动签名处理（不读口令）");
     console.log(`    2. ${shouldBump ? `更新 src/mobile/app.config.ts 的 iosBuildNumber 为 ${nextBuild}` : "保持 iosBuildNumber 不变"}`);
     console.log("    3. 运行 npx expo prebuild --platform ios --clean（注入 FUYU_IOS_BUILD_NUMBER 与 FUYU_APPLE_TEAM_ID）");
     console.log("    4. 运行 xcodebuild archive（Release / generic/platform=iOS / 同步主 App 与 FuyuNotify 扩展版本与构建号）");
@@ -199,7 +203,7 @@ function runAppStoreFlow() {
   }
 
   if (process.platform !== "darwin") fail("iOS 归档只能在 Mac 上执行");
-  requireIdentity("Apple Distribution");
+  if (!hasIdentity("Apple Distribution")) console.log("钥匙串里没有 Apple Distribution 证书：交给 Xcode 自动签名（-allowProvisioningUpdates）用账号里的发布证书，导出后照常校验签名。");
 
   if (shouldBump) {
     const bumped = bumpMobileBuildNumber(appConfigText, "ios", explicitBuild);
@@ -260,8 +264,13 @@ function runAppStoreFlow() {
   const ipaFile = readdirSync(exportDir).find((name) => name.endsWith(".ipa"));
   if (!ipaFile) fail(`导出目录里找不到 .ipa: ${exportDir}`);
   const ipaPath = join(exportDir, ipaFile);
-  const archivedApp = join(archivePath, "Products/Applications/Fuyu.app");
-  verifyAppStoreProduct(archivedApp, ipaPath, current.version, nextBuild, current.supportsTablet === true);
+  const unpacked = mkdtempSync(join(tmpdir(), "fuyu-ipa-"));
+  try {
+    run("unzip", ["-q", ipaPath, "-d", unpacked], { env });
+    verifyAppStoreProduct(join(unpacked, "Payload/Fuyu.app"), ipaPath, current.version, nextBuild, current.supportsTablet === true);
+  } finally {
+    rmSync(unpacked, { recursive: true, force: true });
+  }
   console.log(`校验通过，App Store IPA: ${ipaPath}`);
 
   if (!values.upload) {
