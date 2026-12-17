@@ -76,12 +76,27 @@ export function Composer({
   const [problem, setProblem] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [inputKey, setInputKey] = useState(0);
+  const focusedRef = useRef(false);
+  const refocusRef = useRef(false);
+  const sentRef = useRef<{ text: string; at: number; handled: boolean } | null>(null);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [dismissedSlash, setDismissedSlash] = useState(false);
   const selectionRef = useRef<TextSelection | null>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const handleChangeText = useCallback((next: string) => {
+    const sent = sentRef.current;
+    if (sent && next.replace(/\s/g, "") === sent.text.replace(/\s/g, "") && Date.now() - sent.at < 800) {
+      if (!sent.handled) {
+        sent.handled = true;
+        refocusRef.current = focusedRef.current;
+        setValue("");
+        setInputKey((k) => k + 1);
+      }
+      return;
+    }
+    sentRef.current = null;
     setValue(next);
     setDismissedSlash(false);
   }, []);
@@ -179,12 +194,19 @@ export function Composer({
   }, [sessionKey]);
 
   useEffect(() => {
+    if (inputKey === 0 || !refocusRef.current) return;
+    refocusRef.current = false;
+    inputRef.current?.focus();
+  }, [inputKey]);
+
+  useEffect(() => {
     if (!working || !online) setStopSent(false);
   }, [working, online]);
 
   const press = async (next: PrimaryAction) => {
     if (busy) return;
     if (next === "stop" && (!online || stopGuarded)) return;
+    const typed = value;
     setBusy(true);
     setProblem(null);
     if (next !== "stop") setStopSent(false);
@@ -201,6 +223,7 @@ export function Composer({
     } else {
       hapticSuccess();
       setValue("");
+      sentRef.current = typed ? { text: typed, at: Date.now(), handled: false } : null;
       setSelection(null);
       selectionRef.current = null;
       setDismissedSlash(false);
@@ -284,11 +307,18 @@ export function Composer({
           </Pressable>
         ) : null}
         <TextInput
+          key={inputKey}
           ref={inputRef}
           value={value}
           onChangeText={handleChangeText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            focusedRef.current = true;
+            setFocused(true);
+          }}
+          onBlur={() => {
+            focusedRef.current = false;
+            setFocused(false);
+          }}
           onSelectionChange={(event) => {
             selectionRef.current = event.nativeEvent.selection;
             setSelection(event.nativeEvent.selection);
