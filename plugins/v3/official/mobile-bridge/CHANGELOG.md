@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.36.0
+
+- 默认值变化（用户已确认）：「开启手机远控」「允许远程控制桌面」「手机连着时不让电脑休眠」三项默认从关改成开。新装、或装了但从没动过设置的电脑，更新后这三项都是开的，插件一装好就监听局域网并等待配对；启动失败（比如端口被占用）只在设置页状态行显示原因，不影响插件本身。已经动过设置的用户不受影响：配置文件里已有的值一律当作你的选择保持原样（含旧默认写进去的「关」），只补上一个 `configVersion` 标记，且只迁移一次；老文件里缺这三项之一的，按旧默认（关）处理。官方托管中继和推送的默认不变。设置页的说明文字同步改成「默认开」。默认开启后会更常在插件启动、重载的同时开始监听，因此顺带修了两个竞争：插件在启动过程中被卸载或重载时，旧实例不再留下仍在监听的端口；手机正在配对握手的瞬间，配对房间不会被误关。
+
+- Default change (confirmed by the user): "Turn on phone remote", "Allow remote control of the desktop" and "Keep the computer awake while a phone is connected" now default to on instead of off. A new install, or one that never had its settings touched, gets all three on after the update, so the plugin starts listening on the LAN for pairing as soon as it is installed; a failed start (for example a busy port) only shows its reason in the settings status line and does not break the plugin. People who have changed any setting are unaffected: every value already in their config file is kept as their choice (including an "off" written there as the old default), and only a `configVersion` marker is added, once; an old file missing one of the three is read with the old default (off). The hosted relay and push defaults are unchanged. The settings hints now say "On by default". Because the bridge now starts listening more often while the plugin is loading or reloading, two races were fixed along the way: a plugin unloaded or reloaded mid-start no longer leaves its old port bound, and a pairing room is no longer closed while a phone's pairing handshake is being answered.
+
 ## 0.35.3
 
 - 三处低风险加固。附件：存储空间满时只会回收上传这台手机自己的旧附件，不再删别的手机的；附件文件和目录只有本机当前用户能读（Windows 沿用用户目录自带的权限）。配对码：不再把电脑网卡的 MAC 地址和广播地址写进二维码和配对码，这些信息只在配对成功后经加密通道下发，老配对码照常能用。会话实时更新：每台手机最多同时订阅 8 个会话，超过时回收这台手机最久没用的一个，一台手机不会再占满全部名额。老版电脑与老版手机 App 照常兼容。

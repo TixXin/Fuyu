@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, connect as tcpConnect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,16 +83,14 @@ async function until(check, timeoutMs = 5000) {
   return null;
 }
 
-test("mobile-bridge config: off by default, junk ignored, relay needs a ws address", () => {
-  assert.equal(DEFAULT_CONFIG.enabled, false);
-  assert.equal(DEFAULT_CONFIG.allowDesktopControl, false);
-  assert.equal(DEFAULT_CONFIG.keepAwake, false);
+test("mobile-bridge config: on by default, junk ignored, relay needs a ws address", () => {
+  assert.deepEqual([DEFAULT_CONFIG.enabled, DEFAULT_CONFIG.allowDesktopControl, DEFAULT_CONFIG.keepAwake], [true, true, true]);
   assert.equal(DEFAULT_CONFIG.relayMode, "off");
   const config = normalizeConfig({ port: 80, relayMode: "official", relayUrl: "https://x.example.com", enabled: "yes", desktopName: ` ${"n".repeat(80)} ` });
   assert.equal(config.port, DEFAULT_CONFIG.port);
   assert.equal(config.relayMode, "off");
   assert.equal(config.relayUrl, "");
-  assert.equal(config.enabled, false);
+  assert.equal(config.enabled, true);
   assert.equal(config.desktopName.length, 64);
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws?room=1" }).relayUrl, "");
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws" }).relayUrl, "wss://relay.example.com/ws");
@@ -221,6 +219,8 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
   const awake = [];
   const decided = [];
   const attending = [];
+  mkdirSync(join(hostDir, "data", "@fuyu", "mobile-bridge"), { recursive: true });
+  writeFileSync(join(hostDir, "data", "@fuyu", "mobile-bridge", "config.json"), JSON.stringify({ configVersion: 1, enabled: false, allowDesktopControl: false, keepAwake: false }));
   const host = await startHost({ dir: hostDir, appVersion: "0.4.0", rpc: rust.rpc });
   try {
     host.ctx.services.provide(todosV1, {

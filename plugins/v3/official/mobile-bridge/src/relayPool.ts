@@ -175,7 +175,7 @@ export function createRelayPool(options: {
       if (options.rooms.confirm(sessions)) sync();
       if (pairingEntry && pairingOpening === 0 && !options.gateway.hasPendingPairingTokens()) {
         const pairLinkId = `relay:pair:${pairingEntry.room}`;
-        if (!sessions.some((session) => session.link.id === pairLinkId)) closePairingRoom();
+        if (!options.gateway.hasHelloInFlight(pairLinkId) && !sessions.some((session) => session.link.id === pairLinkId)) closePairingRoom();
       }
     },
     async openPairingRoom() {

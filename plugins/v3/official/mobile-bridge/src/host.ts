@@ -82,6 +82,7 @@ export function apply(ctx: Context) {
   let print: string | null = null;
   let hasAccessCode = false;
   let chain: Promise<unknown> = Promise.resolve();
+  let disposed = false;
 
   const desktopName = () => config.desktopName || hostname().replace(/\.local$/, "").slice(0, 64) || "Fuyu";
 
@@ -176,7 +177,7 @@ export function apply(ctx: Context) {
     chain = chain.then(async () => {
       await stop();
       error = null;
-      if (config.enabled) {
+      if (config.enabled && !disposed) {
         try {
           await start();
         } catch (failure) {
@@ -276,7 +277,8 @@ export function apply(ctx: Context) {
     attachments.stop();
     void offBuiltins();
     void offGrants?.();
-    void stop();
+    disposed = true;
+    void chain.then(() => stop()).catch(() => undefined);
   });
 
   if (config.enabled) void restart();

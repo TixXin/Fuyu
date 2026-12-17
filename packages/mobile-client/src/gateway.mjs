@@ -21,6 +21,7 @@ export class DesktopGateway {
     this.now = now;
     this.onDevicesChanged = onDevicesChanged;
     this.onSessionsChanged = onSessionsChanged;
+    this.hellos = new Map();
     this.onPairRequest = onPairRequest;
     this.maxSeenNonces = Math.max(1, maxSeenNonces);
     this.pairBackoffMs = Array.isArray(pairBackoffMs) && pairBackoffMs.length > 0 ? pairBackoffMs : DEFAULT_PAIR_BACKOFF_MS;
@@ -47,6 +48,16 @@ export class DesktopGateway {
   cancelPairing() {
     this.tokens.clear();
   }
+
+  trackHello(linkId) {
+    this.hellos.set(linkId, (this.hellos.get(linkId) ?? 0) + 1);
+    return () => {
+      const left = (this.hellos.get(linkId) ?? 1) - 1;
+      return left > 0 ? this.hellos.set(linkId, left) : this.hellos.delete(linkId);
+    };
+  }
+
+  hasHelloInFlight(linkId) { return this.hellos.has(linkId); }
 
   hasPendingPairingTokens() {
     this.pruneTokens();
@@ -312,6 +323,10 @@ export class DesktopGateway {
   }
 
   async handleHello(link, envelope) {
+    await this.acceptHelloOn(link, envelope).finally(this.trackHello(link.id));
+  }
+
+  async acceptHelloOn(link, envelope) {
     let result;
     try {
       result = await acceptHello({

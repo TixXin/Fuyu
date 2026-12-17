@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { createIdentity, loadIdentity, randomBytes, toBase64Url, type Identity, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
 import { hostedAvailable } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
-import { DEFAULT_CONFIG, normalizeConfig, type BridgeConfig } from "./model.ts";
+import { DEFAULT_CONFIG, LEGACY_DEFAULT_FLAGS, normalizeConfig, type BridgeConfig } from "./model.ts";
 import { readRegistration } from "./pushRecord.ts";
 
 export const CONFIG_FILE = "config.json";
@@ -39,17 +39,29 @@ function writeJson(dir: string, file: string, value: unknown): void {
   renameSync(`${path}.tmp`, path);
 }
 
+export const CONFIG_VERSION = 1;
+
 export function readConfig(dir: string): BridgeConfig {
   const stored = readJson(dir, CONFIG_FILE);
-  if (stored && typeof stored === "object" && !Array.isArray(stored) && !("pushMode" in stored)) {
-    const url = (stored as { pushGatewayUrl?: unknown }).pushGatewayUrl;
-    return normalizeConfig({ ...stored, pushMode: typeof url === "string" && url.trim() !== "" ? "custom" : hostedAvailable() ? "off" : "custom" }, DEFAULT_CONFIG);
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return normalizeConfig(null, DEFAULT_CONFIG);
+  const record = stored as Record<string, unknown>;
+  const versioned = typeof record.configVersion === "number";
+  const base = versioned ? DEFAULT_CONFIG : { ...DEFAULT_CONFIG, ...LEGACY_DEFAULT_FLAGS };
+  const url = record.pushGatewayUrl;
+  const input = "pushMode" in record ? record : { ...record, pushMode: typeof url === "string" && url.trim() !== "" ? "custom" : hostedAvailable() ? "off" : "custom" };
+  const config = normalizeConfig(input, base);
+  if (!versioned) {
+    try {
+      writeConfig(dir, config);
+    } catch {
+      return config;
+    }
   }
-  return normalizeConfig(stored, DEFAULT_CONFIG);
+  return config;
 }
 
 export function writeConfig(dir: string, config: BridgeConfig): void {
-  writeJson(dir, CONFIG_FILE, config);
+  writeJson(dir, CONFIG_FILE, { configVersion: CONFIG_VERSION, ...config });
 }
 
 function newId(prefix: string, bytes: number): string {
