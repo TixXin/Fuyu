@@ -7,18 +7,16 @@ import { Icon } from "../Icon.tsx";
 
 type Props = {
   count: number;
-  added: number;
-  removed: number;
   onPress: () => void;
 };
 
-export function SessionChangesButton({ count, added, removed, onPress }: Props) {
+export function SessionEditsButton({ count, onPress }: Props) {
   const palette = useTheme();
   const t = useText();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("sessionChangesButtonA11y", { count, added, removed })}
+      accessibilityLabel={t("editsButtonA11y", { count })}
       onPress={() => {
         hapticTap();
         onPress();
@@ -28,7 +26,7 @@ export function SessionChangesButton({ count, added, removed, onPress }: Props) 
       <View style={[styles.pill, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <Icon name="diff" size={12} color={palette.text} />
         <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_BADGE} style={[styles.text, { color: palette.text }]}>
-          {t("sessionChangesButton", { count })}
+          {t("editsButton", { count })}
         </Text>
       </View>
     </Pressable>
@@ -45,7 +43,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 8,
     paddingVertical: 5,
-    maxWidth: 110,
+    maxWidth: 140,
   },
   text: { fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
   pressed: { opacity: 0.7 },

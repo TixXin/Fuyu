@@ -1,6 +1,5 @@
 import type { AgentSessionEntry, MobileApprovalItem } from "../client.ts";
 import { createDemoSurfaces, type DemoSurfacesController } from "./demoSurfaces.ts";
-import { demoGitDiff, demoGitStatus } from "./demoGit.ts";
 import { demoSlashCommandsFor } from "./demoSlashCommands.ts";
 import { createDemoTodos, type DemoTodosController } from "./demoTodos.ts";
 import { demoAgentUsage } from "./demoUsage.ts";
@@ -13,7 +12,6 @@ const SUPPORTED_METHODS = [
   "agents.sessions", "agents.usage", "approvals.decide", "approvals.list",
   "control.capabilities", "control.interrupt", "control.sendPrompt", "control.slashCommands",
   "desktop.about", "device.unpair",
-  "git.diff", "git.status",
   "surfaces.audit", "surfaces.call", "surfaces.list", "surfaces.revoke", "surfaces.subscribe", "surfaces.unsubscribe",
   "todos.add", "todos.list", "todos.remove", "todos.update",
   "transcript.subscribe", "transcript.tail", "transcript.toolOutput", "transcript.unsubscribe",
@@ -149,10 +147,6 @@ export class DemoClient implements RpcEndpoint {
         return { sessions: this.sessions.map((item) => ({ ...item })), others: [] };
       case "agents.usage":
         return demoAgentUsage(this.now());
-      case "git.status":
-        return demoGitStatus(params);
-      case "git.diff":
-        return demoGitDiff(params);
       case "transcript.tail":
         return this.handleTail(params);
       case "transcript.toolOutput":

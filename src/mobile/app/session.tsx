@@ -47,7 +47,7 @@ import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
 import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
 import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
 import { useSessionPushState } from "../src/ui/session/useSessionPushState.ts";
-import { useSessionChanges } from "../src/ui/session/useSessionChanges.tsx";
+import { useSessionEdits } from "../src/ui/session/useSessionEdits.tsx";
 import { useSessionUsage } from "../src/ui/usage/useSessionUsage.tsx";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
@@ -243,7 +243,7 @@ export default function SessionScreen() {
 
   const sessionTitle = resolveSessionTitle(title, live.title, t("sessionsUntitled"));
   const agent = providerName(provider);
-  const changes = useSessionChanges({ desktopId, online, about: about.data, provider, sessionId, title: sessionTitle, working: live.working });
+  const changes = useSessionEdits({ desktopId, provider, sessionId, title: sessionTitle, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier });
   const quota = useSessionUsage({ desktopId, online, about: about.data, provider, agent, light: live.light, failureReason: live.failureReason, lastReply: live.lastReply, messages });
   const stopOutdated = shouldHideStopForOldDesktop({ online, working: live.working, canInterrupt: Boolean(caps?.canInterrupt), about: about.data });
   const subtitle = formatSessionSubtitle({

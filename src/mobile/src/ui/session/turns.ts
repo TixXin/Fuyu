@@ -27,7 +27,7 @@ type Item = { block: Block; message: Message };
 
 const WORK_KINDS = new Set<Block["kind"]>(["tool", "toolUse", "toolResult", "thinking"]);
 
-function startsTurn(message: Message): boolean {
+export function startsTurn(message: Message): boolean {
   return message.role === "user" && message.blocks.some((block) => block.kind === "text" && block.text.trim().length > 0);
 }
 
