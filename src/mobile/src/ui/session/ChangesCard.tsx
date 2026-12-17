@@ -50,7 +50,7 @@ function FileSection({ steps, file }: { steps: readonly Block[]; file: FileChang
     <View style={[styles.file, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.fileHead}>
         <Text selectable style={[styles.path, { color: palette.text }]}>
-          {shownPath(file.path)}
+          {shownPath(file.path, file.tag)}
         </Text>
         <Nums added={file.added} removed={file.removed} />
       </View>
@@ -120,7 +120,7 @@ export function ChangesCard({ files, steps }: { files: FileChange[]; steps: read
         {files.map((file) => (
           <View key={file.id} style={styles.line}>
             <Text numberOfLines={1} ellipsizeMode="head" style={[styles.linePath, { color: palette.textMuted }]}>
-              {shownPath(shortPath(file.path))}
+              {shownPath(shortPath(file.path), file.tag)}
             </Text>
             <Nums added={file.added} removed={file.removed} />
             <Bar added={file.added} removed={file.removed} />

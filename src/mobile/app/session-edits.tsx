@@ -12,7 +12,7 @@ import { hapticTap } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { Screen } from "../src/ui/Screen.tsx";
-import { escapeHidden, shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
+import { shownDir, shownName, shownPath, spokenPath } from "../src/ui/session/editsPath.ts";
 import { SESSION_EDIT_FILE_ROUTE } from "../src/ui/session/editsRoutes.ts";
 import { scopeSegmentColors } from "../src/ui/session/editsScopeStyle.ts";
 import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
@@ -64,7 +64,7 @@ export default function SessionEditsScreen() {
   const renderFile = ({ item }: { item: EditedFile }) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("editsFileRowA11y", { path: escapeHidden(item.path), edits: item.editCount, added: item.added, removed: item.removed })}
+      accessibilityLabel={t("editsFileRowA11y", { path: spokenPath(item.path, item.tag), edits: item.editCount, added: item.added, removed: item.removed })}
       onPress={() => {
         hapticTap();
         router.push({ pathname: SESSION_EDIT_FILE_ROUTE, params: { desktopId: desktopId ?? "", provider, sessionId, file: item.id, scope } });
@@ -73,7 +73,7 @@ export default function SessionEditsScreen() {
     >
       <View style={styles.fileMain}>
         <Text numberOfLines={1} style={[styles.fileName, { color: palette.text }]}>
-          {shownName(item.name)}
+          {shownName(item.name, item.tag)}
         </Text>
         {item.movedFrom ? (
           <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.wait }]}>

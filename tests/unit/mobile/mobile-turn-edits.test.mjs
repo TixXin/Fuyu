@@ -95,3 +95,28 @@ test("opening one file of the card expands only that file, even after many big f
   assert.deepEqual(detail.map((edit) => edit.lines.length), [400]);
   assert.equal(expandFileChange(steps, files[0])[0].lines.length > 0, true);
 });
+
+test("calls without structured edit data keep a bounded detail view: 400 lines an edit and 50 edits a file", () => {
+  const input = JSON.stringify({ file_path: "/a/old.ts", old_string: "x\n".repeat(900), new_string: "y\n".repeat(900) });
+  const calls = Array.from({ length: 60 }, (_, index) => ({ kind: "tool", name: "Edit", input, result: done(`o${index}`) }));
+  const files = fileChanges(calls);
+  assert.equal(files.length, 1);
+  assert.equal(files[0].editCount, 60);
+  const detail = expandFileChange(calls, files[0]);
+  assert.equal(detail.length, 50);
+  assert.ok(detail.every((edit) => edit.lines.length === 400 && edit.hidden > 0));
+  assert.equal(detail.reduce((sum, edit) => sum + edit.lines.length, 0), 50 * 400);
+  const few = expandFileChange(calls.slice(0, 10), fileChanges(calls.slice(0, 10))[0]);
+  assert.deepEqual(few.map((edit) => edit.lines.length), Array(10).fill(400));
+});
+
+test("a long path on the card carries the same tag as in the list", () => {
+  const path = `/${"d".repeat(1200)}/x.ts`;
+  const messages = conversation({ use: use("c1", "Edit", { path, oldText: "a", newText: "b" }) });
+  const card = cardOf(messages).files[0];
+  const list = collectSessionEdits(messages, "all", false).files[0];
+  assert.match(card.tag, /^[0-9a-f]{6}$/);
+  assert.equal(card.tag, list.tag);
+  const legacy = fileChanges([{ kind: "tool", name: "Edit", input: JSON.stringify({ file_path: path, old_string: "a", new_string: "b" }), result: done("l") }]);
+  assert.equal(legacy[0].tag, list.tag);
+});

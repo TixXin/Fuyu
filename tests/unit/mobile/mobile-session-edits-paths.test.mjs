@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
-import { editPathKey, escapeHidden, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
+import { editPathKey, escapeHidden, fullEditPath, pathTag, shownName, shownPath, splitEditPath, spokenPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
 import { FILE_LIST_RENDER, firstScreenLines, mountedLinesCap } from "../../../src/mobile/src/ui/session/editsFileList.ts";
 import { collectSessionEdits, EDIT_PER_FILE_MAX, EDIT_TOTAL_LINES_MAX } from "../../../src/mobile/src/ui/session/sessionEdits.ts";
 
@@ -116,4 +116,44 @@ test("a file with fifty edits of four hundred lines mounts only a few edits at a
   assert.equal(everything, 50 * EDIT_LINES_KEPT);
   assert.equal(firstScreenLines(file.edits), FILE_LIST_RENDER.initialNumToRender * EDIT_LINES_KEPT);
   assert.ok(mountedLinesCap(file.edits) * 3 < everything);
+});
+
+test("two long paths that differ only by one character in the middle are told apart by a short tag and the full path", () => {
+  const side = (mid) => `/${"a".repeat(600)}${mid}${"b".repeat(600)}/x.ts`;
+  const result = collectSessionEdits([user("go"), said(edit(side("1"), "a", "b"), edit(side("2"), "a", "b"))], "all");
+  assert.equal(result.files.length, 2);
+  const [one, two] = result.files;
+  assert.equal(one.path, two.path);
+  assert.equal(one.name, "x.ts");
+  assert.match(one.tag, /^[0-9a-f]{6}$/);
+  assert.notEqual(one.tag, two.tag);
+  assert.notEqual(shownName(one.name, one.tag), shownName(two.name, two.tag));
+  assert.notEqual(shownPath(one.path, one.tag), shownPath(two.path, two.tag));
+  assert.notEqual(spokenPath(one.path, one.tag), spokenPath(two.path, two.tag));
+  assert.ok(one.full.includes("1b") && two.full.includes("2b") && one.full.length <= 8192);
+  assert.ok(shownName(one.name, one.tag).endsWith(` ·${one.tag}${PDI}`));
+});
+
+test("a literal path with an ellipsis is told apart from a path that was really cut", () => {
+  const literal = `${"a".repeat(511)}…${"b".repeat(512)}`;
+  const longer = `${"a".repeat(511)}XYZ${"b".repeat(512)}`;
+  assert.equal(literal.length, 1024);
+  const result = collectSessionEdits([user("go"), said(edit(`/${literal}`.slice(1), "a", "b"), edit(longer, "a", "b"))], "all");
+  assert.equal(result.files.length, 2);
+  const [real, cut] = result.files;
+  assert.equal(real.path, literal);
+  assert.equal(cut.path, literal);
+  assert.equal(real.tag, "");
+  assert.match(cut.tag, /^[0-9a-f]{6}$/);
+  assert.notEqual(shownPath(real.path, real.tag), shownPath(cut.path, cut.tag));
+  assert.equal(real.full, undefined);
+});
+
+test("short paths get no tag and no full-path line", () => {
+  const result = collectSessionEdits([user("go"), said(edit("/a/b.ts", "a", "b"))], "all");
+  assert.deepEqual([result.files[0].tag, result.files[0].full], ["", undefined]);
+  assert.equal(shownName("b.ts", ""), `${String.fromCharCode(0x2068)}b.ts${PDI}`);
+  assert.equal(pathTag("/a/b.ts"), "");
+  assert.equal(fullEditPath("/a/b.ts"), "");
+  assert.equal(fullEditPath("x".repeat(9000)).length, 8192);
 });

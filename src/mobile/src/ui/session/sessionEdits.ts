@@ -29,6 +29,8 @@ export type SessionEdit = {
 export type EditedFile = {
   id: string;
   path: string;
+  tag: string;
+  full?: string;
   movedFrom?: string;
   name: string;
   dir: string;
@@ -139,7 +141,7 @@ export function mergeEdits(batches: readonly EditBatch[], calls: ReadonlyMap<str
           let id = pathId(piece.key);
           for (let n = 1; ids.has(id); n += 1) id = `${pathId(piece.key)}-${n}`;
           ids.add(id);
-          file = { id, path: piece.path, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
+          file = { id, path: piece.path, tag: piece.tag, ...(piece.full ? { full: piece.full } : {}), name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
           files.set(piece.key, file);
         }
         const added = exact ? (call?.added as number) : piece.added;

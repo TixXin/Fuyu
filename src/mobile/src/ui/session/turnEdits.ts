@@ -1,13 +1,14 @@
 import { blockDiff, toolCounts, type DiffLine } from "./diffView.ts";
-import { clipEditPath, splitEditPath } from "./editsPath.ts";
-import { summarizeEdit } from "./editsScan.ts";
+import { clipEditPath, pathTag, splitEditPath } from "./editsPath.ts";
+import { EDIT_LINES_KEPT, summarizeEdit } from "./editsScan.ts";
 import type { Block, ToolBlock } from "./MessageView.tsx";
-import { blockItems, mergeEdits, type CallResult } from "./sessionEdits.ts";
+import { blockItems, EDIT_PER_FILE_MAX, mergeEdits, type CallResult } from "./sessionEdits.ts";
 import { toolLabel } from "./toolLabel.ts";
 
 export type FileChange = {
   id: string;
   path: string;
+  tag: string;
   name: string;
   dir: string;
   added: number;
@@ -37,13 +38,13 @@ function callsOf(results: readonly { callId: string; result: CallResult }[]): Ma
   return new Map(results.map((entry) => [entry.callId, entry.result]));
 }
 
-function legacySteps(steps: readonly Block[]): { path: string; step: ToolBlock }[] {
-  const found: { path: string; step: ToolBlock }[] = [];
+function legacySteps(steps: readonly Block[]): { path: string; tag: string; step: ToolBlock }[] {
+  const found: { path: string; tag: string; step: ToolBlock }[] = [];
   for (const step of steps) {
     if (step.kind !== "tool" || step.result?.isError) continue;
     if (step.edit && summarizeEdit(step.edit, step.name).length > 0) continue;
     const path = editPath(step);
-    if (path) found.push({ path: clipEditPath(path), step });
+    if (path) found.push({ path: clipEditPath(path), tag: pathTag(path), step });
   }
   return found;
 }
@@ -54,6 +55,7 @@ export function fileChanges(steps: readonly Block[]): FileChange[] {
   const files: FileChange[] = merged.files.map((file) => ({
     id: file.id,
     path: file.path,
+    tag: file.tag,
     name: file.name,
     dir: file.dir,
     added: file.added,
@@ -62,11 +64,11 @@ export function fileChanges(steps: readonly Block[]): FileChange[] {
     legacy: [],
   }));
   const byPath = new Map(files.map((file) => [file.path, file]));
-  for (const { path, step } of legacySteps(steps)) {
+  for (const { path, tag, step } of legacySteps(steps)) {
     let file = byPath.get(path);
     if (!file) {
       const { name, dir } = splitEditPath(path);
-      file = { id: `${LEGACY_PREFIX}${path}`, path, name, dir, added: 0, removed: 0, editCount: 0, legacy: [] };
+      file = { id: `${LEGACY_PREFIX}${path}`, path, tag, name, dir, added: 0, removed: 0, editCount: 0, legacy: [] };
       byPath.set(path, file);
       files.push(file);
     }
@@ -88,10 +90,16 @@ export function expandFileChange(steps: readonly Block[], file: FileChange): Fil
       edits.push({ id: edit.id, lines: edit.lines, hidden: edit.hidden, added: edit.added, removed: edit.removed });
     }
   }
-  file.legacy.forEach((step, index) => {
-    const lines = blockDiff(step) ?? [];
+  file.legacy.slice(0, Math.max(0, EDIT_PER_FILE_MAX - edits.length)).forEach((step, index) => {
+    const all = blockDiff(step) ?? [];
     const counts = toolCounts(step);
-    edits.push({ id: `legacy:${index}`, lines, hidden: 0, added: counts?.added ?? 0, removed: counts?.removed ?? 0 });
+    edits.push({
+      id: `legacy:${index}`,
+      lines: all.length > EDIT_LINES_KEPT ? all.slice(0, EDIT_LINES_KEPT) : all,
+      hidden: Math.max(0, all.length - EDIT_LINES_KEPT),
+      added: counts?.added ?? 0,
+      removed: counts?.removed ?? 0,
+    });
   });
   return edits;
 }

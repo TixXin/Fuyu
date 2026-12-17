@@ -37,7 +37,7 @@ export default function SessionEditFileScreen() {
 
   if (!SESSION_EDITS_ENABLED || !provider || !sessionId || !fileId) return <Redirect href="/" />;
 
-  const name = file ? shownName(file.name) : t("editsScreenTitle");
+  const name = file ? shownName(file.name, file.tag) : t("editsScreenTitle");
   const dir = file ? file.dir : "";
 
   return (
@@ -86,8 +86,18 @@ export default function SessionEditFileScreen() {
           file ? (
             <View style={styles.listHead}>
               <Text selectable style={[styles.fullPath, { color: palette.textMuted }]}>
-                {shownPath(file.path)}
+                {shownPath(file.path, file.tag)}
               </Text>
+              {file.full ? (
+                <>
+                  <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.hint, { color: palette.textMuted }]}>
+                    {t("editsFullPathLabel")}
+                  </Text>
+                  <Text selectable style={[styles.fullPath, { color: palette.textMuted }]}>
+                    {shownPath(file.full)}
+                  </Text>
+                </>
+              ) : null}
               <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.hint, { color: palette.textMuted }]}>
                 {t("editsHorizontalHint")}
               </Text>

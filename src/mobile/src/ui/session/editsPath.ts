@@ -116,16 +116,30 @@ export function splitEditPath(path: string): { name: string; dir: string } {
 
 const isolate = (text: string): string => `${FSI}${text}${PDI}`;
 
-export function shownName(name: string): string {
-  return isolate(escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN)));
+const tagged = (text: string, tag: string): string => (tag ? `${text} \u00b7${tag}` : text);
+
+export function pathTag(raw: unknown): string {
+  return typeof raw === "string" && raw.length > EDIT_PATH_MAX ? pathId(raw).slice(0, 6) : "";
+}
+
+export function fullEditPath(raw: unknown): string {
+  return typeof raw === "string" && raw.length > EDIT_PATH_MAX ? cutAt(raw, EDIT_KEY_MAX) : "";
+}
+
+export function shownName(name: string, tag = ""): string {
+  return isolate(tagged(escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN)), tag));
 }
 
 export function shownDir(dir: string): string {
   return isolate(escapeHidden(middleTruncate(dir, EDIT_DIR_SHOWN)));
 }
 
-export function shownPath(path: string): string {
-  return isolate(escapeHidden(path));
+export function shownPath(path: string, tag = ""): string {
+  return isolate(tagged(escapeHidden(path), tag));
+}
+
+export function spokenPath(path: string, tag = ""): string {
+  return tagged(escapeHidden(path), tag);
 }
 
 export function pathId(path: string): string {
