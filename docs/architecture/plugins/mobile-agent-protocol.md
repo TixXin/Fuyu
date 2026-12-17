@@ -222,7 +222,7 @@ interface TranscriptStreamEvent {
 Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由内置 agent-status 的 L2 适配器 `fuyu.claude-desktop` 接手，只在 macOS 上有。
 
 - **能力**：电脑能把这条会话对上桌面版的记录（`claude-code-sessions/…/local_<id>.json`，按钩子 id 找 `cliSessionId`）时，`agents.control.probe` 多给 `desktopApp: "claude"`，`control.capabilities` 回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.claude-desktop"`，不给强度、模型和权限模式；屏幕锁着时 `needsUnlock: true`。
-- **要打开「允许远程控制桌面」**：手机桥的 `allowDesktopControl` 关着时，`control.capabilities` 把带 `bringsToFront` 的结果改成 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机在输入框处写明去哪里打开；`control.sendPrompt` 的 `allowForegroundFallback` 照旧只有这个开关开着才传到电脑。
+- **「允许远程控制桌面」**：2026-12-17 起默认开（用户定，原来默认关，要用户亲手打开）。老用户：手机桥 `config.json` 多了可选字段 `configVersion`，有配置文件的老用户保留已存的值（缺这一项的按旧默认关），没有配置文件（装了没点过设置）的更新后是开。手机桥的 `allowDesktopControl` 关着时（用户关掉，或老配置里本来就是关），`control.capabilities` 把带 `bringsToFront` 的结果改成 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机在输入框处写明去哪里打开；`control.sendPrompt` 的 `allowForegroundFallback` 照旧只有这个开关开着才传到电脑。
 - **只认两种调用方**：和所有会话一样，见上一节「谁能发指令、停下一轮」。手机远控的「允许远程控制桌面」开关仍由手机桥把关：关着时它不传 `allowForegroundFallback`。
 - **手机要显式同意拉前台**：手机看到 `bringsToFront` 时，在输入框上方写「发出后会把电脑上的 Claude 窗口拉到前台」，发消息时带 `allowForegroundFallback: true`；没带的老版 App（看不到这句提示）在「允许远程控制桌面」开着时由手机桥替它补上：桥先查一次 `capabilities`，是 `bringsToFront` 的会话就传 `allowForegroundFallback: true`，因为这个开关本身就是用户的同意；开关关着时谁都不传。电脑这边收到不带的请求，适配器回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
 - **电脑上怎么送**（`agents.control.sendDesktop`，Rust 在 `src/desktop/tauri/src/agent_status/claude_desktop_send.rs`，判断都在内核 `agent_status/control/claude_desktop.rs`）：
@@ -335,8 +335,8 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - `approvals/v1` 的 `ApprovalGrantLevel` 保留原有两档含义不变，新增第三档 `"allow-session-and-deny"`：
   - `"deny-only"`：只允许 `"deny"`；
   - `"allow-and-deny"`：只允许 `"allow"` 与 `"deny"`，调用 `"allowSession"` 回 `not-permitted`（手机桥映射为 `NOT_PERMITTED`）并记入审计；**存量已授过权的用户停留在原档位，不会自动多出按会话放行能力**；
-  - `"allow-session-and-deny"`：由用户在电脑「插件详情 › 概览」明确切换到这一档后，才允许调用 `"allowSession"`。
-- 手机桥在 `approvals.list` 返回与 `approvals.arrived` 推送前读取 `approvals.permission()`：当 `decideGrant !== "allow-session-and-deny"`（包括连着没有该能力的老版浮屿，或用户尚未打开第三档）时，手机桥剥离 `sessionAllow`，手机界面不显示该选项。
+  - `"allow-session-and-deny"`：由用户在电脑「插件详情 › 概览」明确切换到这一档后，才允许调用 `"allowSession"`；2026-12-17 起用户定，装完后的「允许」框里「手机可以批准 AI 代理的操作」默认勾选（对应这一档，只对 `@fuyu/mobile-bridge` 且来源是市场、开发或内置的插件列出，可取消勾选），用户点「允许选中的 N 项」即授予，原来审批不在安装弹窗里、要在详情里手动选；设置页的批量「一键允许全部」不带审批。存量已授过权的用户仍停在原档位，不自动升级。
+- 手机桥在 `approvals.list` 返回与 `approvals.arrived` 推送前读取 `approvals.permission()`：当 `decideGrant !== "allow-session-and-deny"`（包括连着没有该能力的老版浮屿，或用户尚未授予第三档，包括没点「允许」框的新装用户）时，手机桥剥离 `sessionAllow`，手机界面不显示该选项。
 - 电脑端审计记录（`PluginApprovalAuditEntry`）写明 `decision: "allowSession"` 与放行范围（`scope`；精确命令和手机传来但对不上的范围超过 32 个字时，只留开头加一段哈希，不把整条命令记下来）。
 
 ### 手机界面的确认约定
@@ -468,7 +468,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ### 事实来源与同步：`push.register` / `push.setPrefs`
 
-- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
+- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；2026-12-17 起新装的总开关和保持连接默认开，数据多可选字段 `version`，详见 [mobile-push.md](mobile-push.md)；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
 - **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
   - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
   - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重；静音仅抑制 `attention` / `done` / `error` 三类，始终放行会卡住代理的 `approval` 推送，除非用户显式关闭该电脑的「等你批准」总开关）；

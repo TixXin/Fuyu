@@ -58,11 +58,11 @@
 
 | Google Play 数据类别 | 收集（Collected） | 分享（Shared） | 临时处理（Processed ephemerally） | 是否必选（Required / Optional） | 用途（Purpose） | 代码依据 |
 |---|---|---|---|---|---|---|
-| **Device or other IDs**（FCM 推送令牌、随机设备 ID） | **是** | **否** | **是**（原始令牌仅单次请求驻留内存；按令牌 SHA-256 哈希的每日限流桶仅存内存最多 48 小时；磁盘作废文件仅存 12 字节随机凭据编号与到期时间，不含令牌或 IP） | **可选（Users can choose）**（不开启锁屏推送、或仅使用局域网直连 / 自托管中继时不向官方发送） | **App functionality**（应用功能）、**Fraud prevention, security, and compliance**（按 IP/设备限流防滥用） | `packages/mobile-relay/src/pushGateway.mjs`、`revokedStore.mjs`、`rateLimit.mjs`、`src/mobile/app/notifications.tsx` |
+| **Device or other IDs**（FCM 推送令牌、随机设备 ID） | **是** | **否** | **是**（原始令牌仅单次请求驻留内存；按令牌 SHA-256 哈希的每日限流桶仅存内存最多 48 小时；磁盘作废文件仅存 12 字节随机凭据编号与到期时间，不含令牌或 IP） | **可选（Users can choose）**（2026-12-17 起新装的 App 提醒默认开，用户定，原来默认关；但推送令牌只有在你在系统弹窗里允许通知、且配对的电脑配置了官方托管推送网关时才会发出，拒绝通知、在设置里关掉提醒、或仅使用局域网直连 / 自托管中继时不向官方发送；现在官方托管推送网关还没有启用） | **App functionality**（应用功能）、**Fraud prevention, security, and compliance**（按 IP/设备限流防滥用） | `packages/mobile-relay/src/pushGateway.mjs`、`revokedStore.mjs`、`rateLimit.mjs`、`src/mobile/app/notifications.tsx` |
 | **Messages / Photos & videos / Files & docs / Audio** | **否** | **否** | — | — | — | 全部在用户手机与自己电脑之间端到端加密直传或盲转发，官方不可读也不保存；在线语音识别需用户明确同意后由系统语音服务处理（`VoiceConsentModal.tsx`） |
 | **App activity / App info & performance / Personal info / Financial / Location / Contacts** | **否** | **否** | — | — | — | `src/mobile/package.json` 无统计、广告、崩溃上报或定位 SDK |
 
-> **Android 前台服务说明（Play Console 审核表单补充）**：`src/mobile/modules/fuyu-push/android/src/main/AndroidManifest.xml` 声明了 `FOREGROUND_SERVICE` 与 `FOREGROUND_SERVICE_CONNECTED_DEVICE`（`FuyuKeepAliveService`）。在 Google Play 提交时，前台服务权限申报中如实填写用途：**可选的「保持连接」模式（默认关闭），供无谷歌推送服务或需要实时审批提醒的用户维持与自己配对电脑的端到端加密连接**，并附操作录屏即可。
+> **Android 前台服务说明（Play Console 审核表单补充）**：`src/mobile/modules/fuyu-push/android/src/main/AndroidManifest.xml` 声明了 `FOREGROUND_SERVICE` 与 `FOREGROUND_SERVICE_CONNECTED_DEVICE`（`FuyuKeepAliveService`）。在 Google Play 提交时，前台服务权限申报中如实填写用途：**「保持连接」模式（2026-12-17 起新装默认开，用户定，原来默认关；只在安卓上有，配对至少一台电脑且 App 在前台时才启动，会在通知栏常驻一条通知，设置里可随时关；已经设置过的老用户不变），供无谷歌推送服务或需要实时审批提醒的用户维持与自己配对电脑的端到端加密连接**，并附操作录屏。提交时前台服务申报、数据安全表和商店说明按新默认如实填写，不再写「默认关闭」。
 
 ---
 

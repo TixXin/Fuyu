@@ -34,21 +34,22 @@
 | 建议分类 | — | — | — | 主分类：效率（Productivity）；副分类：开发者工具（Developer Tools） |
 | 建议年龄分级 | — | — | — | 4+（无受限内容） |
 
-### 2. 中文完整描述（App Store / Google Play 上限 4000 字符，当前 705 字符）
+### 2. 中文完整描述（App Store / Google Play 上限 4000 字符，当前 914 字符）
 
 ```text
 浮屿（Fuyu）是开源桌面效率工具「浮屿」的官方配套手机 App，让你离开工位时也能安全查看并操作自己电脑上的工作流。
 
 【核心功能】
 • AI 会话与实时进度：随时查看电脑上正在运行的本地编程助手会话，支持 Markdown、代码块、工具调用记录、查看完整输出、翻看更早消息、语音或文字续发消息，以及一键停止当前任务。
-• 清晰可控的操作审批：当电脑上的工具请求执行命令或修改文件时，手机上完整展示命令全文与代码改动差异，长命令需展开全文后才能批准，支持单次允许、可以按会话放行一部分操作（需在电脑上开启）或附言拒绝。
+• 清晰可控的操作审批：当电脑上的工具请求执行命令或修改文件时，手机上完整展示命令全文与代码改动差异，长命令需展开全文后才能批准，支持单次允许、可以按会话放行一部分操作（装好电脑端插件后，在弹出的「允许」框里勾选「手机可以批准 AI 代理的操作」并点允许，之后可在电脑上收回）或附言拒绝。
 • 电脑工具箱与双向剪贴板：与电脑同步待办事项；双向收发剪贴板文字与图片（敏感密码条目自动过滤不传）；在手机与电脑文件架之间互传照片和文件；远程控制媒体播放、音量、亮度、防休眠、计时器、快捷动作与插件卡片；支持按需查看电脑窗口快照（受保护应用自动屏蔽）。
 • 多电脑管理：可同时配对多台电脑，在线状态与待处理事项一目了然。
 
 【端到端加密与隐私优先】
 • 无需注册账号，不投放广告，不含任何第三方统计 SDK。
 • 手机与电脑之间的所有业务数据均采用端到端加密（ECDH P-256 + AES-256-GCM），优先通过同一 Wi‑Fi 局域网直连，也支持通过自托管开源中继跨网连接。
-• 隐私权限只能在电脑端授予，手机端只能随时撤销，所有写操作均留本地审计记录。
+• 隐私权限只能在电脑端授予，手机端只能随时撤销，所有写操作均留本地审计记录。装好电脑端插件后，上面这些远控功能默认开启；审批、看屏幕点击输入、不休眠、调音量、调亮度这五项授权在电脑上的「允许」框里默认勾选，可逐项取消，点允许才生效，之后随时可以在电脑上关闭。
+• 新装的手机 App 默认开启提醒（系统通知权限仍由你在系统弹窗里决定）和安卓的「保持连接」（配对电脑后会常驻一条通知），都可以在设置里关闭。
 
 【先体验再配对】
 首次打开即可在首页点击「先看看演示」，在完全离线的内置演示模式中浏览全部主要功能。正式连接需配合 Windows 10/11 或 macOS 15+ 电脑上的免费开源桌面端浮屿及「手机远控」插件使用。
@@ -84,21 +85,22 @@
 | Suggested Categories | — | — | — | Primary: Productivity; Secondary: Developer Tools |
 | Suggested Age Rating | — | — | — | 4+ |
 
-### 2. English Description (Apple / Google Play Limit 4,000 chars, Current 2,030 chars)
+### 2. English Description (Apple / Google Play Limit 4,000 chars, Current 2,807 chars)
 
 ```text
 Fuyu is the open-source mobile companion for the Fuyu desktop app, letting you stay on top of your computer's AI coding sessions, approvals, and daily utilities when you step away from your desk.
 
 KEY FEATURES
 • Live AI Sessions: Browse active sessions running on your computer with Markdown, syntax-styled code blocks, collapsible tool cards, full tool output viewing, paged history loading, text or voice follow-ups, and one-tap stop.
-• Safe Approvals: Review full shell commands and color-coded file diffs before approving. Long commands require expanding the full text before unlocking approval. Approve once, optionally allow part of a session's actions (when enabled on your computer), or deny with a note.
+• Safe Approvals: Review full shell commands and color-coded file diffs before approving. Long commands require expanding the full text before unlocking approval. Approve once, optionally allow part of a session's actions (after you install the computer plugin, tick "The phone can approve AI agent actions" in the allow prompt and tap Allow; you can revoke it on your computer), or deny with a note.
 • Computer Controls & Clipboard: Sync todos with your desktop island; copy and send text or images via bidirectional clipboard (sensitive entries like passwords are never sent); move photos and files to and from your computer's File shelf; control media playback, volume, brightness, keep-awake, timers, actions, and plugin cards; inspect on-demand Desktop view snapshots (protected apps are automatically restricted).
 • Multi-Computer Support: Pair multiple computers and monitor online status and waiting approvals in one place.
 
 END-TO-END ENCRYPTED & PRIVATE BY DESIGN
 • No account required, no ads, and zero third-party analytics SDKs.
 • Every session, approval, clipboard item, file transfer, and screen snapshot is end-to-end encrypted (ECDH P-256 + AES-256-GCM) directly between your phone and your own computer over local Wi-Fi or your self-hosted open-source relay.
-• Permissions can only be granted on your computer; the phone can revoke access anytime, and write actions keep a local audit trail.
+• Permissions can only be granted on your computer; the phone can revoke access anytime, and write actions keep a local audit trail. After you install the computer plugin, these remote features are on by default, with five permissions (approving actions, seeing the screen and clicking or typing, keeping the computer awake, volume, brightness) pre-ticked on your computer's allow prompt, each can be unticked, and nothing takes effect until you tap Allow; you can switch them off on your computer at any time.
+• On a new install the app's alerts (the system notification permission is still your choice in the system prompt) and, on Android, Keep connected (it keeps one notification in the status bar once a computer is paired) are on by default; both can be turned off in settings.
 
 TRY IT OFFLINE FIRST
 Tap “Try interactive demo” on the welcome screen to explore every main feature offline with built-in sample data—no computer setup required. Pairing with a real computer requires the free, open-source Fuyu desktop app (Windows 10/11 or macOS 15+) with the Phone remote plugin installed.
@@ -138,14 +140,14 @@ Initial release of the Fuyu mobile companion:
 >
 > App Store Connect 的「Sign-in required」选项应取消勾选（本应用无账号体系）；若平台仍需填写说明，请粘贴下方英文版（面向中文审核团队可附中文版）。
 
-### 中文版（供审核备注 / TestFlight 内测说明，App Store 上限 4000 字符，当前 1146 字符）
+### 中文版（供审核备注 / TestFlight 内测说明，App Store 上限 4000 字符，当前 1255 字符）
 
 ```text
 本应用无需注册账号，审核时也不需要安装电脑端软件或连接任何真实电脑。请使用内置的完全离线「演示模式」体验全部主要功能：
 
 1. 进入演示模式：
    打开 App 后，在未配对首页底部点击「先看看演示」（也可进入「设置 › 工具 › 进入演示模式」）。
-   进入后页面顶部会常驻「这是演示，不是你的电脑」横幅及「退出」按钮。演示模式完全在手机本地内存运行，不联网、不请求相机或通知权限。
+   进入后页面顶部会常驻「这是演示，不是你的电脑」横幅及「退出」按钮。演示模式完全在手机本地内存运行，不联网、不请求相机或通知权限。（真实使用时，提醒和安卓「保持连接」新装默认开启，但系统通知权限只在配对电脑并第一次看到待批审批后，通过说明卡请求，点「打开提醒」才会弹系统框；演示模式里不会出现。）
 
 2. 浏览会话列表：
    底部「会话」标签页有 5 种状态的示例会话（等你批准、等你回答、运行中、已完成、出错了）。
@@ -160,7 +162,7 @@ Initial release of the Fuyu mobile companion:
 4. 体验审批安全门禁与裁决：
    切换到底部「审批」标签页（或点击会话内审批卡）：
    - 命令审批（Bash）和改文件审批（Edit）默认按钮都是「看全文再批准」，展开完整命令或红绿代码差异后才出现批准按钮。
-   - 改文件审批展开后可「拒绝」「允许一次」，或经二次确认选「本会话都允许」（真实使用时这一项需先在电脑上开启；演示里直接可见）。
+   - 改文件审批展开后可「拒绝」「允许一次」，或经二次确认选「本会话都允许」（真实使用时这一项要先在电脑端装完插件后的「允许」框里勾选并点允许，之后可在电脑上收回；演示里直接可见）。
    - 「有问题要你回答」卡：示例提问，可直接作答。
    批准或拒绝后，审批列表、底栏角标与会话状态会即时更新。
 
@@ -176,14 +178,14 @@ Initial release of the Fuyu mobile companion:
    在「设置 › 语言」可在中英文间实时切换；点击顶部横幅的「退出」（或「设置 › 工具 › 退出演示模式」）即可返回未配对首页。
 ```
 
-### English Version (Paste into App Store Connect Review Notes, Limit 4,000 chars, Current 3,123 chars)
+### English Version (Paste into App Store Connect Review Notes, Limit 4,000 chars, Current 3,557 chars)
 
 ```text
 No user account, desktop installation, or external server is required to review this app. Please use the built-in offline Demo Mode to test all core features with bundled sample data:
 
 1. Enter Demo Mode:
    Launch the app and tap “Try interactive demo” at the bottom of the welcome screen (also available under Settings › Tools › Try demo mode).
-   A persistent top banner (“Demo mode · not your computer” with an “Exit” button) remains visible throughout. Demo mode runs 100% locally in memory with no network traffic and does not trigger camera or notification permission prompts.
+   A persistent top banner (“Demo mode · not your computer” with an “Exit” button) remains visible throughout. Demo mode runs 100% locally in memory with no network traffic and does not trigger camera or notification permission prompts. (In real use, alerts and Android Keep connected are on by default on a new install, but the system notification permission is requested only through an explanation card after a computer is paired and the first pending approval is seen, and the system prompt appears only when you tap “Turn on alerts”; none of this appears in demo mode.)
 
 2. Explore the Sessions List:
    The Sessions tab shows five sample sessions covering every state (Needs approval, Needs answer, Running, Done, Failed).
@@ -198,7 +200,7 @@ No user account, desktop installation, or external server is required to review 
 4. Test Approvals & Safety Gates:
    Open the Approvals tab (or use inline cards inside a session):
    - Both the shell command (Bash) and the file edit (Edit) approvals start locked behind “See all to approve”; the approve buttons appear only after the full command or the color-coded diff is expanded.
-   - After expanding the file edit you can deny, tap “Allow once”, or, after a confirmation prompt, allow the rest of the session (“Allow for this session?”). In real use this last option must first be enabled on the computer; the demo shows it directly.
+   - After expanding the file edit you can deny, tap “Allow once”, or, after a confirmation prompt, allow the rest of the session (“Allow for this session?”). In real use this last option needs you to tick it and tap Allow on the prompt shown on the computer after installing the plugin, and you can revoke it there later; the demo shows it directly.
    - “A question for you” card: a sample question that can be answered in place.
    Approving or denying immediately updates the list, tab badge, and session status.
 
