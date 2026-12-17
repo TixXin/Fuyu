@@ -93,8 +93,8 @@ export class Outbox {
     const removed = this.list.filter((entry) => entry.desktopId === desktopId);
     if (!removed.length) return;
     this.list = this.list.filter((entry) => entry.desktopId !== desktopId);
-    this.changed();
     this.deps.cleanup?.(removed);
+    this.changed();
   }
 
   restore(saved: unknown): void {
@@ -149,8 +149,8 @@ export class Outbox {
     const entry = this.list.find((item) => item.id === id);
     if (!entry || entry.state === "sending") return false;
     this.list = this.list.filter((item) => item.id !== id);
-    this.changed();
     this.deps.cleanup?.([entry]);
+    this.changed();
     void this.flush();
     return true;
   }
@@ -252,8 +252,8 @@ export class Outbox {
     const removed = this.list.find((entry) => entry.id === id);
     if (!removed) return;
     this.list = this.list.filter((entry) => entry.id !== id);
-    this.changed();
     this.deps.cleanup?.([removed]);
+    this.changed();
   }
 
   private changed() {

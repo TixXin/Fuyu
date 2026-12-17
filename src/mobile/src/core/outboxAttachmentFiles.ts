@@ -1,17 +1,28 @@
-import { Directory, File, FileMode } from "expo-file-system";
+import { Directory, File, FileMode, type FileHandle } from "expo-file-system";
 import { Platform } from "react-native";
 import type { Source } from "./fileTransfer.ts";
 import { transferError } from "./fileTransfer.ts";
 import type { OutboxEntry } from "./outbox.ts";
+import {
+  createDecryptedAttachmentSource,
+  encryptAttachmentStream,
+  type RawByteReader,
+  type RawByteWriter,
+} from "./outboxAttachmentCrypto.ts";
 import { pruneOrphanStageFiles } from "./outboxAttachmentPrune.ts";
 import { OUTBOX_FILES_DIR } from "./outboxMigration.ts";
-import { legacyCacheOutboxDir, outboxRootDir } from "./outboxStore.ts";
-import { fileSource } from "./phoneFiles.ts";
+import {
+  ensureOutboxKey,
+  legacyCacheOutboxDir,
+  outboxRootDir,
+  readOutboxKey,
+  setOutboxKeyGuard,
+} from "./outboxStore.ts";
 import type { DraftAttachment, OutboxAttachment } from "./sessionAttachments.ts";
 
-const COPY_CHUNK = 512 * 1024;
-const SAFE_EXT = /^\.[a-z0-9]{1,10}$/i;
 const stagedThisSession = new Set<string>();
+
+setOutboxKeyGuard(() => stagedThisSession.size === 0);
 
 function stageDir(): Directory {
   return new Directory(outboxRootDir(), OUTBOX_FILES_DIR);
@@ -24,39 +35,86 @@ function allowedStageRoots(): string[] {
   return roots;
 }
 
-function safeExt(name: string): string {
-  const leaf = name.split(/[\\/]/).pop() ?? "";
-  const dot = leaf.lastIndexOf(".");
-  if (dot <= 0) return "";
-  const ext = leaf.slice(dot);
-  return SAFE_EXT.test(ext) ? ext.toLowerCase() : "";
-}
-
 function randomToken(): string {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(8));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function copyIntoStage(sourceUri: string, targetName: string): Promise<{ uri: string; bytes: number }> {
+function fileByteReader(file: File): RawByteReader {
+  let handle: FileHandle | null = null;
+  return {
+    bytes: file.size ?? 0,
+    async read(offset, length) {
+      handle ??= file.open(FileMode.ReadOnly);
+      handle.offset = offset;
+      return handle.readBytes(length);
+    },
+    close() {
+      try {
+        handle?.close();
+      } catch {
+        return;
+      }
+      handle = null;
+    },
+  };
+}
+
+function fileByteWriter(file: File): RawByteWriter {
+  const handle = file.open(FileMode.WriteOnly);
+  let open = true;
+  return {
+    async write(bytes) {
+      await handle.writeBytes(bytes);
+    },
+    close() {
+      if (!open) return;
+      open = false;
+      try {
+        handle.close();
+      } catch {
+        return;
+      }
+    },
+  };
+}
+
+async function encryptIntoStage(
+  attachmentId: string,
+  sourceUri: string,
+  targetName: string,
+  keyBase64Url: string,
+): Promise<{ uri: string; bytes: number }> {
   const dir = stageDir();
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   const src = new File(sourceUri);
   if (!src.exists) throw transferError("LOCAL_FILE_MISSING", "attachment source file is missing");
   const dst = new File(dir, targetName);
+  const tmp = new File(dir, `.tmp-${targetName}`);
   stagedThisSession.add(dst.uri);
-  if (dst.exists) dst.delete();
-  dst.create();
-  const from = src.open(FileMode.ReadOnly);
-  const to = dst.open(FileMode.WriteOnly);
-  let total = 0;
+  if (tmp.exists) tmp.delete();
+  tmp.create({ intermediates: true, overwrite: true });
+  const reader = fileByteReader(src);
+  const writer = fileByteWriter(tmp);
+  let plainBytes = 0;
   try {
-    for (;;) {
-      const chunk = await from.readBytes(COPY_CHUNK);
-      if (!chunk.length) break;
-      await to.writeBytes(chunk);
-      total += chunk.length;
-    }
+    const res = await encryptAttachmentStream({
+      attachmentId,
+      keyBase64Url,
+      source: reader,
+      sink: writer,
+    });
+    plainBytes = res.plainBytes;
+    writer.close?.();
+    await tmp.move(dst, { overwrite: true });
   } catch (error) {
+    stagedThisSession.delete(dst.uri);
+    writer.close?.();
+    try {
+      if (tmp.exists) tmp.delete();
+    } catch {
+      undefined;
+    }
     try {
       if (dst.exists) dst.delete();
     } catch {
@@ -64,18 +122,9 @@ async function copyIntoStage(sourceUri: string, targetName: string): Promise<{ u
     }
     throw error;
   } finally {
-    try {
-      from.close();
-    } catch {
-      undefined;
-    }
-    try {
-      to.close();
-    } catch {
-      undefined;
-    }
+    reader.close?.();
   }
-  return { uri: dst.uri, bytes: total };
+  return { uri: dst.uri, bytes: plainBytes };
 }
 
 export async function stageOutboxAttachments(
@@ -93,11 +142,13 @@ export async function stageOutboxAttachments(
       kind: item.kind,
     }));
   }
+  const key = await ensureOutboxKey();
+  if (!key) throw transferError("FAILED", "outbox encryption key is unavailable");
   const staged: OutboxAttachment[] = [];
   try {
     for (const item of drafts) {
-      const fileName = `att-${randomToken()}${safeExt(item.name)}`;
-      const copied = await copyIntoStage(item.uri, fileName);
+      const fileName = `att-${randomToken()}.enc`;
+      const copied = await encryptIntoStage(item.id, item.uri, fileName, key);
       staged.push({
         id: item.id,
         uri: copied.uri,
@@ -153,7 +204,7 @@ export function pruneOrphanOutboxAttachments(entries: readonly OutboxEntry[]): n
   });
 }
 
-export function sourceFromOutboxAttachment(att: OutboxAttachment, demo = false): Source {
+export async function sourceFromOutboxAttachment(att: OutboxAttachment, demo = false): Promise<Source> {
   if (demo || Platform.OS === "web") {
     const sample = new TextEncoder().encode(`demo:${att.name}`);
     return {
@@ -164,5 +215,12 @@ export function sourceFromOutboxAttachment(att: OutboxAttachment, demo = false):
   }
   const file = new File(att.uri);
   if (!file.exists) throw transferError("LOCAL_FILE_MISSING", "attachment file is missing on device");
-  return fileSource(file, att.name);
+  const key = await readOutboxKey();
+  return createDecryptedAttachmentSource({
+    attachmentId: att.id,
+    name: att.name,
+    keyBase64Url: key,
+    raw: fileByteReader(file),
+    allowLegacyPlaintext: true,
+  });
 }

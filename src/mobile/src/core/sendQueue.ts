@@ -35,7 +35,7 @@ async function deliverEntry(
       refs.push({ id: att.uploadedId, name: att.name });
       continue;
     }
-    const source = sourceFromOutboxAttachment(att, isDemo);
+    const source = await sourceFromOutboxAttachment(att, isDemo);
     const uploaded = await uploadSessionAttachment(
       call,
       { provider: entry.provider, sessionId: entry.sessionId },
