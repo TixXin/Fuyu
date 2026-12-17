@@ -21,7 +21,7 @@ fn sample_window(name: &str, used: f64, resets_at: Option<i64>) -> UsageWindow {
 
 fn sample_usage(source: UsageSource, five_hour: Option<UsageWindow>, models: Vec<UsageWindow>, plan: Option<&str>) -> AgentUsage<UsageError> {
     AgentUsage {
-        updated_at: Some(1_800_000_000_000),
+        updated_at: Some(chrono::Utc::now().timestamp_millis()),
         five_hour,
         seven_day: None,
         models,
@@ -35,7 +35,7 @@ fn sample_usage(source: UsageSource, five_hour: Option<UsageWindow>, models: Vec
 fn sample_hover(provider: &str, source: &str, available: Option<bool>, wallets: Vec<DshWallet>, credits: Option<WorkbuddyCredits>) -> HoverUsage {
     HoverUsage {
         provider: provider.to_string(),
-        updated_at: Some(1_800_000_000_000),
+        updated_at: Some(chrono::Utc::now().timestamp_millis()),
         source: Some(source.to_string()),
         available,
         credits,
@@ -180,4 +180,55 @@ fn cached_extra_usages_collects_all_window_and_balance_providers_without_network
     assert_eq!(extra["openrouter"].balance.as_ref().unwrap().wallets.as_ref().unwrap()[0].total, "12.34");
     assert_eq!(extra["newapi"].balance.as_ref().unwrap().available, Some(false));
     assert_eq!(extra["sub2api"].balance.as_ref().unwrap().wallets.as_ref().unwrap()[0].currency, "CNY");
+}
+
+#[test]
+fn stale_and_credential_errored_caches_are_omitted_from_extra_usages() {
+    let _guard = CACHE_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let stale_at = now_ms - 30 * 60_000;
+    let wallet = |currency: &str, total: &str| DshWallet {
+        currency: currency.into(),
+        total: total.into(),
+        topped_up: total.into(),
+        granted: "0.00".into(),
+    };
+    let mut stale_glm = sample_usage(UsageSource::Glm, Some(sample_window("", 40.0, None)), Vec::new(), None);
+    stale_glm.updated_at = Some(stale_at);
+
+    let mut revoked_cursor = sample_usage(
+        UsageSource::Cursor,
+        None,
+        vec![sample_window("month", 55.0, None)],
+        Some("Pro"),
+    );
+    revoked_cursor.updated_at = Some(now_ms);
+    revoked_cursor.error = Some(UsageError {
+        kind: UsageErrorKind::LoginRequired,
+        message: "revoked".into(),
+    });
+
+    let mut stale_openrouter = sample_hover("openrouter", "api", Some(true), vec![wallet("USD", "9.00")], None);
+    stale_openrouter.updated_at = Some(stale_at);
+
+    let mut revoked_dsh = sample_hover("dsh", "dshApi", Some(true), vec![wallet("CNY", "50.00")], None);
+    revoked_dsh.updated_at = Some(now_ms);
+    revoked_dsh.error = Some(UsageError {
+        kind: UsageErrorKind::NoCredentials,
+        message: "deleted".into(),
+    });
+
+    claude_usage::set_extra_caches_for_test(claude_usage::ExtraUsageCaches {
+        glm: Some(stale_glm),
+        cursor: Some(revoked_cursor),
+        openrouter: Some(stale_openrouter),
+        dsh: Some(revoked_dsh),
+        ..Default::default()
+    });
+    let extra = cached_extra_usages();
+    claude_usage::set_extra_caches_for_test(claude_usage::ExtraUsageCaches::default());
+    assert!(
+        extra.is_none(),
+        "stale or credential-errored caches must not be returned by agents/v1.usage(), got {extra:?}"
+    );
 }
