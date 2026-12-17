@@ -23,6 +23,7 @@ import {
 } from "../../../src/mobile/src/core/sessionAttachments.ts";
 import { attachmentEn } from "../../../src/mobile/src/i18n/attachmentEn.ts";
 import { attachmentZh } from "../../../src/mobile/src/i18n/attachmentZh.ts";
+import { ANDROID_DISMISS_DELAY_MS, createModalHandoff, IOS_DISMISS_FALLBACK_MS } from "../../../src/mobile/src/ui/session/modalHandoff.ts";
 import { primaryAction } from "../../../src/mobile/src/ui/session/primaryAction.ts";
 import { loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
 
@@ -260,4 +261,65 @@ test("fake-desktop receives uploaded attachments, blocks traversal, supports off
     phone.rpc.request("control.uploadStart", { provider: "claudeCode", sessionId: "s-need", name: "a.jpg", bytes: 4 }),
     (error) => error.code === "UNKNOWN_METHOD",
   );
+});
+
+test("Q-97: modal handoff defers picker launch until iOS modal dismisses and fires at most once", () => {
+  const ran = [];
+  const timers = [];
+  const cleared = [];
+  const handoff = createModalHandoff({
+    platform: "ios",
+    onRun: (choice) => ran.push(choice),
+    setTimer: (fn, ms) => {
+      const id = timers.length + 1;
+      timers.push({ id, fn, ms, active: true });
+      return id;
+    },
+    clearTimer: (id) => {
+      cleared.push(id);
+      const entry = timers.find((item) => item.id === id);
+      if (entry) entry.active = false;
+    },
+  });
+
+  handoff.queue("file");
+  assert.deepEqual(ran, [], "must not launch UIDocumentPicker synchronously while Modal is dismissing");
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, IOS_DISMISS_FALLBACK_MS);
+
+  handoff.onDismiss();
+  assert.deepEqual(ran, ["file"]);
+  assert.deepEqual(cleared, [1]);
+
+  handoff.onDismiss();
+  timers[0].fn();
+  assert.deepEqual(ran, ["file"], "duplicate dismiss or stale timer must not re-fire");
+
+  handoff.queue("album");
+  assert.equal(timers.length, 2);
+  timers[1].fn();
+  assert.deepEqual(ran, ["file", "album"], "fallback timer fires when reduced motion skips onDismiss");
+
+  handoff.queue("camera");
+  handoff.cancel();
+  handoff.onDismiss();
+  timers[2].fn();
+  assert.deepEqual(ran, ["file", "album"], "cancel drops pending action on unmount or reopen");
+
+  const androidRan = [];
+  const androidTimers = [];
+  const androidHandoff = createModalHandoff({
+    platform: "android",
+    onRun: (choice) => androidRan.push(choice),
+    setTimer: (fn, ms) => {
+      androidTimers.push({ fn, ms });
+      return androidTimers.length;
+    },
+    clearTimer: () => undefined,
+  });
+  androidHandoff.queue("file");
+  assert.deepEqual(androidRan, []);
+  assert.equal(androidTimers[0].ms, ANDROID_DISMISS_DELAY_MS);
+  androidTimers[0].fn();
+  assert.deepEqual(androidRan, ["file"]);
 });
