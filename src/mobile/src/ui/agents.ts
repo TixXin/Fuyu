@@ -50,6 +50,7 @@ const BRAND_ALIAS: Record<string, BrandKey> = {
   grok: "grok",
   mimo: "mimo",
   zcode: "zcode",
+  glm: "zcode",
   workbuddy: "workbuddy",
   codebuddy: "codebuddy",
   doubao: "doubao",

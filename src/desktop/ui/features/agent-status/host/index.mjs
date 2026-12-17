@@ -157,7 +157,13 @@ export function apply(ctx) {
         }),
       );
     }
-    return Object.keys(extra).length > 0 ? { claude: nextClaude, codex: nextCodex, extra } : { claude: nextClaude, codex: nextCodex };
+    const prefs = isObject(base?.prefs) ? base.prefs : undefined;
+    return {
+      claude: nextClaude,
+      codex: nextCodex,
+      ...(Object.keys(extra).length > 0 ? { extra } : {}),
+      ...(prefs ? { prefs } : {}),
+    };
   };
 
   const tryFocus = async (params) => {
@@ -181,7 +187,10 @@ export function apply(ctx) {
       const result = await readSessions();
       return isRestrictedCaller(ctx, caller) ? withoutTitles(result) : result;
     },
-    usage: async () => mergeUsage(await call("usage", null)),
+    usage: async (params) => {
+      const rustParams = isObject(params) && params.refresh === true ? { refresh: true } : null;
+      return mergeUsage(await call("usage", rustParams));
+    },
     focus: async (params) => {
       const normalized = focusParams(params);
       const custom = await tryFocus(normalized);

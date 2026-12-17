@@ -13,9 +13,9 @@ const agents = windowServices.get(agentsV1);
 
 type Reading = { usage: AgentUsage | null; agentsOff: boolean };
 
-const fromAgents = (pick: "claude" | "codex") => async (): Promise<Reading> => {
+const fromAgents = (pick: "claude" | "codex") => async (refresh = false): Promise<Reading> => {
   try {
-    const usages = await agents.usage();
+    const usages = await agents.usage(refresh ? { refresh: true } : undefined);
     return { usage: usageFromReport(usages[pick]), agentsOff: false };
   } catch (error) {
     if (isServiceOff(error)) return { usage: null, agentsOff: true };
@@ -28,9 +28,9 @@ const fromPlan = (provider: "glm" | "kimi") => async (refresh: boolean): Promise
 const READERS: Record<UsageProviderId, (refresh: boolean) => Promise<Reading>> = {
   claudeCode: async (refresh) => {
     if (refresh) await refreshClaudeUsage().catch((error: unknown) => console.error("Failed to refresh Claude usage", error));
-    return fromAgents("claude")();
+    return fromAgents("claude")(refresh);
   },
-  codex: fromAgents("codex"),
+  codex: (refresh) => fromAgents("codex")(refresh),
   antigravity: async (refresh) => ({ usage: await getAntigravityUsage(refresh), agentsOff: false }),
   glm: fromPlan("glm"),
   kimi: fromPlan("kimi"),

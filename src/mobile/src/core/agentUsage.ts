@@ -1,29 +1,45 @@
 import {
+  cleanDesktopPrefs,
   cleanUsageBalance,
   formatCreditNumber,
   formatWalletAmount,
   isBalanceDepleted,
   parseFailureReason,
+  planLabelKey,
+  shownUsagePercent,
+  usageErrorLabelKey,
   windowLabelKey,
+  type DesktopUsagePrefs,
   type SessionFailureReason,
   type SessionStopNotice,
   type UsageBalance,
   type UsageCredits,
+  type UsageErrorLabelKey,
+  type UsagePlanLabelKey,
+  type UsageShowMode,
   type UsageWallet,
   type UsageWindowLabelKey,
 } from "./agentUsageExtra.ts";
 
 export {
+  cleanDesktopPrefs,
   cleanUsageBalance,
   formatCreditNumber,
   formatWalletAmount,
   isBalanceDepleted,
   parseFailureReason,
+  planLabelKey,
+  shownUsagePercent,
+  usageErrorLabelKey,
   windowLabelKey,
+  type DesktopUsagePrefs,
   type SessionFailureReason,
   type SessionStopNotice,
   type UsageBalance,
   type UsageCredits,
+  type UsageErrorLabelKey,
+  type UsagePlanLabelKey,
+  type UsageShowMode,
   type UsageWallet,
   type UsageWindowLabelKey,
 };
@@ -47,11 +63,13 @@ export type AgentUsageItem = {
   balance?: UsageBalance;
   plan?: string;
   stale?: boolean;
+  error?: string;
 };
 
 export type AgentUsageData = {
   agents: AgentUsageItem[];
   readAt: number;
+  prefs?: DesktopUsagePrefs;
 };
 
 export type UsageLevel = "normal" | "warn" | "exhausted";
@@ -152,7 +170,8 @@ function cleanAgentItem(raw: unknown, now: number): AgentUsageItem | null {
     ? raw.models.map((item) => cleanWindow(item, updatedAt, now)).filter((item): item is UsageWindow => item !== null)
     : [];
   const balance = cleanUsageBalance(raw.balance);
-  if (!fiveHour && !sevenDay && models.length === 0 && !balance) return null;
+  const error = typeof raw.error === "string" && raw.error.trim() ? raw.error.trim().slice(0, 48) : undefined;
+  if (!fiveHour && !sevenDay && models.length === 0 && !balance && !error) return null;
   const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim().slice(0, 48) : undefined;
   const stale = raw.stale === true || (updatedAt !== null && now - updatedAt > USAGE_STALE_MS);
   return {
@@ -164,6 +183,7 @@ function cleanAgentItem(raw: unknown, now: number): AgentUsageItem | null {
     ...(balance ? { balance } : {}),
     ...(plan ? { plan } : {}),
     ...(stale ? { stale: true } : {}),
+    ...(error ? { error } : {}),
   };
 }
 
@@ -176,55 +196,48 @@ export function readAgentUsage(raw: unknown, now = Date.now()): AgentUsageData {
     const cleaned = cleanAgentItem(item, now);
     if (cleaned) byProvider.set(cleaned.provider, cleaned);
   }
-  return { agents: [...byProvider.values()], readAt };
+  const prefs = cleanDesktopPrefs(raw.prefs, canonicalUsageProvider, QUOTA_WARN_PERCENT);
+  return { agents: [...byProvider.values()], readAt, ...(prefs ? { prefs } : {}) };
 }
 
-export function usageLevel(used: number): UsageLevel {
+export function usageLevel(used: number, warnPercent = QUOTA_WARN_PERCENT): UsageLevel {
   if (used >= QUOTA_EXHAUSTED_PERCENT) return "exhausted";
-  if (used >= QUOTA_WARN_PERCENT) return "warn";
+  if (used >= warnPercent) return "warn";
   return "normal";
 }
 
-export function usageWindowEntries(item: AgentUsageItem): QuotaWindowEntry[] {
+export function usageWindowEntries(item: AgentUsageItem, warnPercent = QUOTA_WARN_PERCENT, now?: number): QuotaWindowEntry[] {
+  const live = (win: UsageWindow | null) => {
+    if (!win) return null;
+    if (now !== undefined && item.updatedAt !== null && win.resetsAt !== null && item.updatedAt < win.resetsAt && win.resetsAt <= now) {
+      return null;
+    }
+    return win;
+  };
   const entries: QuotaWindowEntry[] = [];
-  if (item.fiveHour) {
-    entries.push({
-      key: "fiveHour",
-      kind: "fiveHour",
-      name: item.fiveHour.name,
-      used: item.fiveHour.used,
-      resetsAt: item.fiveHour.resetsAt,
-      level: usageLevel(item.fiveHour.used),
-    });
+  const five = live(item.fiveHour);
+  if (five) {
+    entries.push({ key: "fiveHour", kind: "fiveHour", name: five.name, used: five.used, resetsAt: five.resetsAt, level: usageLevel(five.used, warnPercent) });
   }
-  if (item.sevenDay) {
-    entries.push({
-      key: "sevenDay",
-      kind: "sevenDay",
-      name: item.sevenDay.name,
-      used: item.sevenDay.used,
-      resetsAt: item.sevenDay.resetsAt,
-      level: usageLevel(item.sevenDay.used),
-    });
+  const seven = live(item.sevenDay);
+  if (seven) {
+    entries.push({ key: "sevenDay", kind: "sevenDay", name: seven.name, used: seven.used, resetsAt: seven.resetsAt, level: usageLevel(seven.used, warnPercent) });
   }
   (item.models ?? []).forEach((model, index) => {
-    entries.push({
-      key: `model:${index}`,
-      kind: "model",
-      name: model.name,
-      used: model.used,
-      resetsAt: model.resetsAt,
-      level: usageLevel(model.used),
-    });
+    const active = live(model);
+    if (!active) return;
+    entries.push({ key: `model:${index}`, kind: "model", name: active.name, used: active.used, resetsAt: active.resetsAt, level: usageLevel(active.used, warnPercent) });
   });
   return entries;
 }
 
-export function tightestUsageWindow(item: AgentUsageItem | null | undefined): QuotaWindowEntry | null {
+export function tightestUsageWindow(item: AgentUsageItem | null | undefined, warnPercent = QUOTA_WARN_PERCENT, now?: number): QuotaWindowEntry | null {
   if (!item) return null;
-  const entries = usageWindowEntries(item);
+  const entries = usageWindowEntries(item, warnPercent, now);
+  const primary = entries.filter((entry) => entry.kind !== "model");
+  const pool = primary.length > 0 ? primary : entries;
   let best: QuotaWindowEntry | null = null;
-  for (const entry of entries) {
+  for (const entry of pool) {
     if (!best || entry.used > best.used) {
       best = entry;
     } else if (entry.used === best.used && best.resetsAt === null && entry.resetsAt !== null) {
@@ -234,14 +247,22 @@ export function tightestUsageWindow(item: AgentUsageItem | null | undefined): Qu
   return best;
 }
 
+export function hasExhaustedModelWindow(item: AgentUsageItem | null | undefined, warnPercent = QUOTA_WARN_PERCENT, now?: number): boolean {
+  if (!item) return false;
+  const entries = usageWindowEntries(item, warnPercent, now);
+  const hasPrimary = entries.some((entry) => entry.kind !== "model");
+  if (!hasPrimary) return false;
+  return entries.some((entry) => entry.kind === "model" && entry.level === "exhausted");
+}
+
 export function findProviderUsage(data: AgentUsageData | null | undefined, provider: string): AgentUsageItem | null {
   if (!data || !provider) return null;
   const wanted = canonicalUsageProvider(provider);
   return data.agents.find((item) => canonicalUsageProvider(item.provider) === wanted) ?? null;
 }
 
-export function shouldShowSessionUsageBadge(item: AgentUsageItem | null | undefined): SessionUsageBadge | null {
-  const top = tightestUsageWindow(item);
+export function shouldShowSessionUsageBadge(item: AgentUsageItem | null | undefined, warnPercent = QUOTA_WARN_PERCENT, now?: number): SessionUsageBadge | null {
+  const top = tightestUsageWindow(item, warnPercent, now);
   if (!top || top.level === "normal") return null;
   return { window: top, level: top.level };
 }
@@ -303,9 +324,11 @@ export function detectSessionQuotaStop(input: {
   const now = input.now ?? Date.now();
   const reason = parseFailureReason(input.failureReason);
   if (reason && reason !== "quota") return null;
-  const entries = input.usage
-    ? usageWindowEntries(input.usage).filter((entry) => entry.resetsAt === null || entry.resetsAt > now)
+  const allEntries = input.usage
+    ? usageWindowEntries(input.usage, QUOTA_WARN_PERCENT, now).filter((entry) => entry.resetsAt === null || entry.resetsAt > now)
     : [];
+  const primaryEntries = allEntries.filter((entry) => entry.kind !== "model");
+  const entries = primaryEntries.length > 0 ? primaryEntries : allEntries;
   const exhausted = entries.filter((entry) => entry.used >= QUOTA_EXHAUSTED_PERCENT);
   if (exhausted.length > 0) {
     const picked = exhausted.reduce((best, current) => {

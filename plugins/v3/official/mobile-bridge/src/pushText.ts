@@ -124,6 +124,29 @@ export function sessionNotice(kind: "attention" | "done" | "error", session: Ses
   };
 }
 
+const QUOTA_WINDOW_LABELS: Record<string, { zh: string; en: string }> = {
+  day: { zh: "每日", en: "Daily" },
+  month: { zh: "本月", en: "This month" },
+  gemini5h: { zh: "Gemini · 5 小时", en: "Gemini 5h" },
+  gemini7d: { zh: "Gemini · 每周", en: "Gemini 7d" },
+  "3p5h": { zh: "Claude / GPT · 5 小时", en: "Claude / GPT 5h" },
+  "3p7d": { zh: "Claude / GPT · 每周", en: "Claude / GPT 7d" },
+  cursorauto: { zh: "自动模式", en: "Auto mode" },
+  cursorapi: { zh: "按量调用", en: "On-demand" },
+  mcpmonth: { zh: "扩展工具 · 本月", en: "MCP this month" },
+};
+
+function quotaWindowLabel(alert: QuotaAlertEvent, language: "zh" | "en"): string | null {
+  const named = alert.windowName?.trim();
+  if (named) {
+    const known = QUOTA_WINDOW_LABELS[named.toLowerCase()];
+    return known ? known[language] : named;
+  }
+  if (alert.window === "fiveHour") return language === "zh" ? "5 小时" : "5h";
+  if (alert.window === "sevenDay") return language === "zh" ? "每周" : "Weekly";
+  return null;
+}
+
 export function quotaAlertNotice(
   alert: QuotaAlertEvent,
   desktop: string,
@@ -132,11 +155,14 @@ export function quotaAlertNotice(
   now = Date.now(),
 ): Notice {
   const agent = agentName(alert.provider);
+  const windowLabel = quotaWindowLabel(alert, language);
   const clock = formatQuotaResetClock(alert.resetsAt, now, language);
   const title = heading(desktop, language === "zh" ? `${agent} 额度用完` : `${agent} quota reached`);
+  const prefixZh = windowLabel ? `${windowLabel}额度用完` : "额度用完";
+  const prefixEn = windowLabel ? `${windowLabel} quota reached` : "Quota reached";
   const body = language === "zh"
-    ? (clock ? `额度用完，${clock} 刷新。等刷新后再继续就行。` : "额度用完，等待刷新。等刷新后再继续就行。")
-    : (clock ? `Quota reached, resets ${clock}. Continue after it resets.` : "Quota reached, waiting for reset. Continue after it resets.");
+    ? (clock ? `${prefixZh}，${clock} 刷新。等刷新后再继续就行。` : `${prefixZh}，等待刷新。等刷新后再继续就行。`)
+    : (clock ? `${prefixEn}, resets ${clock}. Continue after it resets.` : `${prefixEn}, waiting for reset. Continue after it resets.`);
   return {
     kind: "error",
     title,

@@ -129,7 +129,7 @@ pub(crate) fn set_extra_caches_for_test(caches: ExtraUsageCaches) {
     relay::set_cache_for_test(relay::RelayProvider::NewApi, caches.newapi);
     relay::set_cache_for_test(relay::RelayProvider::Sub2Api, caches.sub2api);
 }
-pub use background::init;
+pub use background::{init, PLUGIN_ID};
 pub use cached::read as cached_usage;
 pub use fallback::usage as fallback_usage;
 use serde::Serialize;
@@ -405,6 +405,8 @@ fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: I
 pub async fn refresh_claude_usage() -> Result<(), String> {
     if current().is_some() {
         refresh(true).await;
+    } else {
+        fallback::force_refresh().await;
     }
     Ok(())
 }

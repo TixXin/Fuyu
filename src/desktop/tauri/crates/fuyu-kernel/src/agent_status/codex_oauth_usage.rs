@@ -22,7 +22,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const CACHE_TTL: Duration = Duration::from_secs(5 * 60);
 const REFRESH_MIN_GAP: Duration = Duration::from_secs(30);
 const ERROR_BACKOFF: Duration = Duration::from_secs(15 * 60);
+const SHORT_SECONDS: i64 = 6 * 60 * 60;
 const DAY_SECONDS: i64 = 24 * 60 * 60;
+const MONTH_SECONDS: i64 = 10 * 24 * 60 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodexAuth {
@@ -192,12 +194,33 @@ pub fn parse_wham_usage(text: &str, now_ms: i64) -> Option<AgentUsage> {
     };
     let rate_limit = &root["rate_limit"];
     for (slot, fallback_short) in [("primary_window", true), ("secondary_window", false)] {
-        let Some((seconds, limit)) = parse_window(&rate_limit[slot], "", now_ms) else {
+        let Some((seconds, mut limit)) = parse_window(&rate_limit[slot], "", now_ms) else {
             continue;
         };
-        let short = seconds.map_or(fallback_short, |secs| secs <= DAY_SECONDS);
-        let target = if short { &mut usage.five_hour } else { &mut usage.seven_day };
-        target.get_or_insert(limit);
+        match seconds {
+            Some(secs) if secs > MONTH_SECONDS => {
+                limit.name = "month".to_string();
+                usage.models.push(limit);
+            }
+            Some(secs) if secs > DAY_SECONDS => {
+                usage.seven_day.get_or_insert(limit);
+            }
+            Some(secs) if secs > SHORT_SECONDS => {
+                limit.name = "day".to_string();
+                if usage.five_hour.is_none() {
+                    usage.five_hour = Some(limit);
+                } else {
+                    usage.models.push(limit);
+                }
+            }
+            Some(_) => {
+                usage.five_hour.get_or_insert(limit);
+            }
+            None => {
+                let target = if fallback_short { &mut usage.five_hour } else { &mut usage.seven_day };
+                target.get_or_insert(limit);
+            }
+        }
     }
     if let Some(extras) = root["additional_rate_limits"].as_array() {
         for extra in extras {

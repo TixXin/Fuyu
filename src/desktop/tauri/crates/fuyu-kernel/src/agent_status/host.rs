@@ -20,8 +20,9 @@ use super::{
     snapshot::{self, AgentStatusSnapshot},
 };
 pub use super::host_usage::{
-    cached_extra_usages, report_cached_usage, report_hover_usage, report_usage, AgentUsageBalance,
-    AgentUsageCredits, AgentUsageReport, AgentUsageWallet, AgentUsageWindow, AgentUsages,
+    cached_extra_usages, read_extra_usages, read_usage_prefs, report_cached_usage,
+    report_hover_usage, report_usage, AgentUsageBalance, AgentUsageCredits, AgentUsagePrefs,
+    AgentUsageReport, AgentUsageWallet, AgentUsageWindow, AgentUsages,
 };
 
 pub const HOST_CHANGED_EVENT: &str = "agents.changed";

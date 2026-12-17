@@ -226,6 +226,12 @@ export interface PhoneUsageBalance {
   credits?: PhoneUsageCredits;
 }
 
+export interface PhoneUsagePrefs {
+  warnPercent: number;
+  show: "used" | "remaining";
+  hidden?: string[];
+}
+
 export interface PhoneAgentUsage {
   provider: string;
   updatedAt: number | null;
@@ -235,11 +241,13 @@ export interface PhoneAgentUsage {
   balance?: PhoneUsageBalance;
   plan?: string;
   stale?: boolean;
+  error?: string;
 }
 
 export interface PhoneUsageAnswer {
   agents: PhoneAgentUsage[];
   readAt: number;
+  prefs?: PhoneUsagePrefs;
 }
 
 export interface AgentsUsageChangedEvent {

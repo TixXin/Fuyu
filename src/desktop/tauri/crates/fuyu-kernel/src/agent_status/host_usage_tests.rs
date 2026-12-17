@@ -86,6 +86,7 @@ fn empty_shells_and_error_only_caches_are_omitted_from_extra_usages() {
         claude: None,
         codex: None,
         extra,
+        prefs: None,
     };
     assert_eq!(serde_json::to_value(usages).unwrap(), json!({ "claude": null, "codex": null }));
 }

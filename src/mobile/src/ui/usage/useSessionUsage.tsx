@@ -30,9 +30,10 @@ export function useSessionUsage(input: {
   messages: readonly Message[] | null;
 }): SessionUsageUi {
   const [open, setOpen] = useState(false);
-  const { data, refreshing, reload } = useAgentUsage(input.online, input.about, input.desktopId);
+  const { data, error, refreshing, reload } = useAgentUsage(input.online, input.about, input.desktopId);
+  const warnPercent = data?.prefs?.warnPercent;
   const providerUsage = useMemo(() => findProviderUsage(data, input.provider), [data, input.provider]);
-  const badge = useMemo(() => shouldShowSessionUsageBadge(providerUsage), [providerUsage]);
+  const badge = useMemo(() => shouldShowSessionUsageBadge(providerUsage, warnPercent), [providerUsage, warnPercent]);
   const lastErrorText = useMemo(() => latestTranscriptErrorText(input.messages), [input.messages]);
   const notice = useMemo(
     () =>
@@ -62,9 +63,11 @@ export function useSessionUsage(input: {
       <UsageDetailModal
         open={open}
         agents={agents}
+        desktopPrefs={data?.prefs}
         focusProvider={input.provider}
         refreshing={refreshing}
-        onRefresh={() => void reload()}
+        refreshError={error}
+        onRefresh={() => void reload(true)}
         onClose={() => setOpen(false)}
       />
     ),

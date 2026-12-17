@@ -216,8 +216,9 @@ export function createHandlers(
       const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
       return withPendingApprovals(answer, pending?.approvals ?? []);
     },
-    "agents.usage": async () => {
-      const answer = await readUsageForPhone(services.agents);
+    "agents.usage": async (params: Params) => {
+      const refresh = params?.refresh === true;
+      const answer = await readUsageForPhone(services.agents, Date.now, { refresh });
       onUsage?.(answer);
       return answer;
     },

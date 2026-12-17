@@ -13,12 +13,14 @@ use super::{
 };
 
 const GAP: Duration = Duration::from_secs(15 * 60);
+const MANUAL_GAP: Duration = Duration::from_secs(60);
 const MAX_GAP: Duration = Duration::from_secs(2 * 60 * 60);
 
 #[derive(Default)]
 struct Fallback {
     usage: Option<ClaudeUsage>,
     next_try: Option<Instant>,
+    last_try: Option<Instant>,
     failures: u32,
     in_flight: bool,
     error: Option<UsageError>,
@@ -42,6 +44,63 @@ fn may_try(state: &Fallback, now: Instant) -> bool {
     !state.in_flight && state.next_try.is_none_or(|next| next <= now)
 }
 
+fn may_try_manual(state: &Fallback, now: Instant) -> bool {
+    !state.in_flight
+        && state
+            .last_try
+            .is_none_or(|last| now.saturating_duration_since(last) >= MANUAL_GAP)
+}
+
+pub async fn force_refresh() {
+    let config = crate::builtins::config(PLUGIN_ID);
+    if !allowed(&config) {
+        return;
+    }
+    let now = Instant::now();
+    let go = {
+        let mut state = state();
+        let go = may_try_manual(&state, now);
+        if go {
+            state.in_flight = true;
+            state.last_try = Some(now);
+        }
+        go
+    };
+    if !go {
+        return;
+    }
+    let configured = config
+        .get("proxy")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|proxy| !proxy.is_empty())
+        .map(str::to_string);
+    let proxy = source::resolve_proxy(configured.as_deref());
+    let now_ms = source::unix_ms(SystemTime::now());
+    let result = ask(proxy, now_ms).await;
+    let mut state = state();
+    state.in_flight = false;
+    match result {
+        Ok(limits) => {
+            state.failures = 0;
+            state.error = None;
+            state.next_try = Some(now + GAP);
+            state.usage = Some(ClaudeUsage {
+                five_hour: limits.five_hour,
+                seven_day: limits.seven_day,
+                updated_at: Some(now_ms),
+                error: None,
+                reset_credits: limits.reset_credits,
+            });
+        }
+        Err(error) => {
+            state.next_try = Some(now + wait_after(state.failures, error.retry_after));
+            state.failures = state.failures.saturating_add(1);
+            state.error = Some(UsageError { kind: error.kind, message: error.message });
+        }
+    }
+}
+
 pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
     if let Some(current) = super::current() {
         return Some(current);
@@ -56,6 +115,7 @@ pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
         let go = stale && may_try(&state, now);
         if go {
             state.in_flight = true;
+            state.last_try = Some(now);
         }
         go
     };
