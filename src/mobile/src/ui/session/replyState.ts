@@ -6,6 +6,7 @@ export type ReplyCapabilities = {
   needsDesktopControl?: boolean;
   bringsToFront?: boolean;
   canInterrupt?: boolean;
+  canSteer?: boolean;
   reasonCode?: string;
 };
 

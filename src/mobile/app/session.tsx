@@ -358,7 +358,7 @@ export default function SessionScreen() {
           />
         </View>
       </View>
-      <View style={styles.column}><OutboxList entries={queued} online={online} /></View>
+      <View style={styles.column}><OutboxList entries={queued} online={online} caps={caps} /></View>
       <View onLayout={scroll.onComposerLayout} style={styles.column}>
         <SessionReplyBar
           desktopId={desktopId}

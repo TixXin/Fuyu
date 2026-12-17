@@ -122,4 +122,8 @@ export const sessionEn = {
   ...replyReasonEn,
   ...attachmentEn,
   ...quickReplyEn,
+  outboxSteerNow: "Send now",
+  outboxStopAndSend: "Stop and send",
+  outboxStopping: "Stopping this turn, sends once it stops",
+  outboxStopFailed: "Couldn't stop this turn; the message stays queued until the turn ends",
 };
