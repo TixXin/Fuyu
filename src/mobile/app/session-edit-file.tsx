@@ -15,7 +15,7 @@ import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { EditCard } from "../src/ui/session/EditCard.tsx";
 import { FILE_LIST_RENDER } from "../src/ui/session/editsFileList.ts";
 import { shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
-import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
+import { useEditsTarget } from "../src/ui/session/editsStore.ts";
 import { collectSessionEdits, SESSION_EDITS_ENABLED, EDIT_PER_FILE_MAX, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
@@ -30,8 +30,7 @@ export default function SessionEditFileScreen() {
   const fileId = firstParam(params.file, 80) ?? "";
   const scope: EditScope = firstParam(params.scope, 8) === "all" ? "all" : "last";
   const snap = useConnection();
-  const desktopId = computerOf(snap, paramDesktopId)?.id ?? null;
-  const snapshot = useEditsSnapshot(editsKey(desktopId, provider, sessionId));
+  const { snapshot } = useEditsTarget(paramDesktopId, computerOf(snap, paramDesktopId)?.id ?? null, provider, sessionId);
   const messages = snapshot?.messages ?? null;
   const file = useMemo(() => collectSessionEdits(messages, scope, fileId).files.find((item) => item.id === fileId) ?? null, [messages, scope, fileId]);
 
@@ -77,7 +76,7 @@ export default function SessionEditFileScreen() {
         style={styles.scroll}
         data={file?.edits ?? []}
         keyExtractor={(edit) => edit.id}
-        renderItem={({ item, index }) => <EditCard edit={item} index={index} path={file?.path ?? ""} />}
+        renderItem={({ item, index }) => <EditCard edit={item} index={index} path={file?.path ?? ""} tag={file?.tag ?? ""} />}
         initialNumToRender={FILE_LIST_RENDER.initialNumToRender}
         maxToRenderPerBatch={FILE_LIST_RENDER.maxToRenderPerBatch}
         windowSize={FILE_LIST_RENDER.windowSize}
@@ -101,6 +100,7 @@ export default function SessionEditFileScreen() {
               <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.hint, { color: palette.textMuted }]}>
                 {t("editsHorizontalHint")}
               </Text>
+              {file.moreEdits ? <Text style={[styles.note, { color: palette.wait }]}>{t("editsMoreEdits", { count: EDIT_PER_FILE_MAX })}</Text> : null}
             </View>
           ) : undefined
         }

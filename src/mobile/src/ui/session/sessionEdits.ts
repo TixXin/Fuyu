@@ -19,6 +19,7 @@ export type SessionEdit = {
   timestamp?: number;
   op?: PatchOp;
   from?: string;
+  fromTag?: string;
   lines: DiffLine[];
   hidden: number;
   added: number;
@@ -32,6 +33,7 @@ export type EditedFile = {
   tag: string;
   full?: string;
   movedFrom?: string;
+  movedFromTag?: string;
   name: string;
   dir: string;
   editCount: number;
@@ -146,7 +148,10 @@ export function mergeEdits(batches: readonly EditBatch[], calls: ReadonlyMap<str
         }
         const added = exact ? (call?.added as number) : piece.added;
         const removed = exact ? (call?.removed as number) : piece.removed;
-        if (piece.from && !file.movedFrom) file.movedFrom = piece.from;
+        if (piece.from && !file.movedFrom) {
+          file.movedFrom = piece.from;
+          if (piece.fromTag) file.movedFromTag = piece.fromTag;
+        }
         file.editCount += 1;
         file.added += added;
         file.removed += removed;
@@ -166,7 +171,7 @@ export function mergeEdits(batches: readonly EditBatch[], calls: ReadonlyMap<str
           seq: batch.seq,
           ...(typeof batch.timestamp === "number" ? { timestamp: batch.timestamp } : {}),
           ...(piece.op ? { op: piece.op } : {}),
-          ...(piece.from ? { from: piece.from } : {}),
+          ...(piece.from ? { from: piece.from, ...(piece.fromTag ? { fromTag: piece.fromTag } : {}) } : {}),
           lines: shown.lines,
           hidden: shown.hidden,
           added,

@@ -16,9 +16,9 @@ function clock(timestamp: number | undefined): string | null {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-type Props = { edit: SessionEdit; index: number; path: string };
+type Props = { edit: SessionEdit; index: number; path: string; tag: string };
 
-function EditCardView({ edit, index, path }: Props) {
+function EditCardView({ edit, index, path, tag }: Props) {
   const palette = useTheme();
   const t = useText();
   const time = clock(edit.timestamp);
@@ -35,7 +35,7 @@ function EditCardView({ edit, index, path }: Props) {
       </View>
       {edit.from ? (
         <Text selectable style={[styles.opText, { color: palette.wait }]}>
-          {t("editsMoveLine", { from: shownPath(edit.from), to: shownPath(path) })}
+          {t("editsMoveLine", { from: shownPath(edit.from, edit.fromTag), to: shownPath(path, tag) })}
         </Text>
       ) : null}
       {edit.op && edit.op !== "update" ? (

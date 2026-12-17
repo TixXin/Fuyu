@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editsKey, getEditsSnapshot, retainEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
+import { editsKey, getEditsSnapshot, resolveEditsDesktop, retainEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { EDIT_TEXT_CAP, splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
 import { clipEditPath, editPathKey, escapeHidden, middleTruncate, pathId, shownDir, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
@@ -354,4 +354,26 @@ test("a holder that has not published yet shows nothing, and a released holder c
   holder.release();
   holder.publish(snapshotOf("late"));
   assert.equal(getEditsSnapshot(key), null);
+});
+
+test("a link without a computer id finds the one computer that has published this session", () => {
+  const parts = (desktopId) => ({ desktopId, provider: "claudeCode", sessionId: "deep" });
+  const keyOf = (desktopId) => editsKey(desktopId, "claudeCode", "deep");
+  assert.equal(resolveEditsDesktop(null, "d9", "claudeCode", "deep"), null);
+  const one = retainEdits(keyOf("d1"), parts("d1"));
+  assert.equal(resolveEditsDesktop(null, null, "claudeCode", "deep"), null);
+  one.publish(snapshotOf("one"));
+  assert.equal(resolveEditsDesktop(undefined, null, "claudeCode", "deep"), "d1");
+  assert.equal(resolveEditsDesktop("", "d9", "claudeCode", "deep"), "d1");
+  assert.equal(resolveEditsDesktop(null, null, "claudeCode", "other"), null);
+  assert.equal(resolveEditsDesktop(null, null, "codex", "deep"), null);
+  const two = retainEdits(keyOf("d2"), parts("d2"));
+  two.publish(snapshotOf("two"));
+  assert.equal(resolveEditsDesktop(null, null, "claudeCode", "deep"), null);
+  assert.equal(resolveEditsDesktop("d2", "d2", "claudeCode", "deep"), "d2");
+  assert.equal(resolveEditsDesktop("gone", null, "claudeCode", "deep"), null);
+  two.release();
+  assert.equal(resolveEditsDesktop(null, null, "claudeCode", "deep"), "d1");
+  one.release();
+  assert.equal(resolveEditsDesktop(null, null, "claudeCode", "deep"), null);
 });

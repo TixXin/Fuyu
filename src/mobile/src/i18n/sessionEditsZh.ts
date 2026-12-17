@@ -20,6 +20,7 @@ export const sessionEditsZh = {
   editsNotLoadedTitle: "对话还没加载",
   editsNotLoadedBody: "先回到会话页，等对话加载好再打开这里。",
   editsMoreFiles: "文件太多，只显示前 {count} 个。",
+  editsRowMore: "只显示前 {count} 次",
   editsMoreEdits: "这个文件编辑很多，只显示前 {count} 次。",
   editsToolNote: "只显示代理用编辑工具写的内容，命令行改动不在这里。",
   editsTruncated: "内容较长，已截断",
