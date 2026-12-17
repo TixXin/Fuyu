@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
+import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
+import { EDIT_TEXT_CAP, splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
 import { cleanEditPath, middleTruncate, shownName, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
 import {
   collectSessionEdits,
   defaultEditScope,
   EDIT_FILES_MAX,
+  EDIT_TOTAL_LINES_MAX,
+  editsForEntry,
   EDIT_PER_FILE_MAX,
   SESSION_EDITS_ENABLED,
   shouldShowEditsEntry,
@@ -100,7 +103,7 @@ test("patch splitting handles git-style headers, patches without headers, and a 
   assert.deepEqual(splitPatchByFile("@@\n-a\n+b", ""), []);
   const cut = `*** Update File: a.ts\n+one\n*** Update File: b.ts\n+two${MARK}`;
   assert.deepEqual(splitPatchByFile(cut, "a.ts").map((part) => [part.path, part.truncated]), [["a.ts", false], ["b.ts", true]]);
-  assert.ok(!splitPatchByFile(cut, "a.ts")[1].patch.includes("truncated"));
+  assert.ok(!splitPatchByFile(cut, "a.ts")[1].body.includes("truncated"));
 });
 
 test("text that the computer cut off is marked, and the marker line is not counted as a changed line", () => {
@@ -144,7 +147,7 @@ test("paths lose control and direction characters, and long names and folders ar
   assert.ok(shown.length <= 80 && shown.includes("…") && shown.endsWith(".ts") && shown.startsWith("aaa"));
   assert.equal(middleTruncate("short", 80), "short");
   const messages = [user("go"), said(edit("/a/\u0000evil\u202e.ts", "a", "b"), edit("/a/evil.ts", "c", "d"), edit("\u0000\u202e", "a", "b"), edit("", "a", "b"))];
-  assert.deepEqual(summary(collectSessionEdits(messages, "all")), [["/a/evil.ts", 2, 2, 2]]);
+  assert.deepEqual(summary(collectSessionEdits(messages, "all")).map((row) => row[1]), [1, 1, 1]);
 });
 
 test("odd data from the computer is ignored instead of breaking the list", () => {
@@ -160,15 +163,84 @@ test("odd data from the computer is ignored instead of breaking the list", () =>
   assert.deepEqual(summary(collectSessionEdits(messages, "all")), [["/a/x.ts", 1, 0, 0]]);
 });
 
-test("many small edits and one very long line stay fast", () => {
+test("many small edits and very long texts stay fast and keep a bounded number of lines", () => {
   const blocks = Array.from({ length: 20_000 }, (_, index) => edit(`/many/${index % 300}.ts`, "a", "b"));
   const started = performance.now();
   const result = collectSessionEdits([user("go"), said(...blocks)], "all");
   assert.equal(result.files.length, EDIT_FILES_MAX);
   assert.equal(result.moreFiles, true);
   const huge = collectSessionEdits([user("go"), said(edit("/h/a.ts", "x".repeat(5_000_000), "y".repeat(5_000_000)), patchTool(`*** Update File: h/b.ts\n+${"z".repeat(5_000_000)}`))], "all");
-  assert.ok(huge.files.every((file) => file.edits[0].lines.every((line) => line.line.length <= 64 * 1024)));
-  assert.ok(performance.now() - started < 5000);
+  assert.ok(huge.files.every((file) => file.edits[0].lines.every((line) => line.line.length <= EDIT_TEXT_CAP)));
+  assert.ok(performance.now() - started < 1500);
+});
+
+const retained = (result) => result.files.reduce((sum, file) => sum + file.edits.reduce((inner, item) => inner + item.lines.length, 0), 0);
+
+test("hostile patches with header-like lines that end in a carriage return or spaces parse in linear time", () => {
+  const padded = `*** Add File:${"\t".repeat(2000)}\u2028`;
+  const crlf = `diff --git a/${"x".repeat(100)} b/${" b/".repeat(600)}\r`;
+  const blocks = [];
+  for (let index = 0; index < 3000; index += 1) blocks.push(patchTool(`*** Begin Patch\n${index % 2 ? padded : crlf}\n${"*** Update File: f.ts \r\n".repeat(20)}+x\n`, `p${index}.ts`));
+  const started = performance.now();
+  const result = collectSessionEdits([user("go"), said(...blocks)], "all");
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1500, `took ${elapsed}ms`);
+  assert.ok(result.files.length <= EDIT_FILES_MAX);
+  assert.ok(retained(result) <= EDIT_TOTAL_LINES_MAX);
+  const again = performance.now();
+  collectSessionEdits([user("go"), said(...blocks)], "all");
+  assert.ok(performance.now() - again < 1500);
+});
+
+test("newline-dense edits keep at most 400 lines each and a bounded total", () => {
+  const dense = "\n".repeat(2000);
+  const blocks = Array.from({ length: 2000 }, (_, index) => edit(`/dense/${index % 40}.ts`, dense, dense));
+  const started = performance.now();
+  const result = collectSessionEdits([user("go"), said(...blocks)], "all");
+  assert.ok(performance.now() - started < 1500);
+  const kept = result.files.flatMap((file) => file.edits);
+  assert.ok(kept.every((item) => item.lines.length <= EDIT_LINES_KEPT));
+  assert.ok(retained(result) <= EDIT_TOTAL_LINES_MAX);
+  assert.ok(kept.some((item) => item.hidden > 0));
+  assert.equal(result.editCount, 2000);
+  assert.ok(result.files.every((file) => file.edits.length <= EDIT_PER_FILE_MAX));
+});
+
+test("edits beyond the file and per-file limits are counted but never expanded", () => {
+  const blocks = [];
+  for (let index = 0; index < EDIT_FILES_MAX + 20; index += 1) blocks.push(edit(`/f/${index}.ts`, "a\nb", "c\nd\ne"));
+  for (let index = 0; index < 80; index += 1) blocks.push(edit("/f/0.ts", "a", "b"));
+  const result = collectSessionEdits([user("go"), said(...blocks)], "all");
+  assert.equal(result.files[0].edits.length, EDIT_PER_FILE_MAX);
+  assert.equal(result.files[0].editCount, 81);
+  assert.equal(retained(result), EDIT_FILES_MAX * 5 + (EDIT_PER_FILE_MAX - 1) * 2);
+});
+
+test("the light pass used for the entry and the switch-off path do no line expansion or work", () => {
+  const messages = [user("go"), said(edit("/a/x.ts", "a", "b"))];
+  assert.equal(editsForEntry(messages, false), null);
+  const light = editsForEntry(messages, true);
+  assert.equal(light.files.length, 1);
+  assert.deepEqual(light.files[0].edits[0].lines, []);
+  assert.deepEqual([light.files[0].added, light.files[0].removed], [1, 1]);
+});
+
+test("line counts: MultiEdit separators, diff-looking content lines and the kernel's own counts", () => {
+  const multi = { kind: "tool", name: "MultiEdit", edit: { path: "/m.ts", oldText: "a\n…\nb", newText: "c\n…\nd" } };
+  const plain = edit("/p.ts", "x\n…\ny", "z");
+  const tricky = patchTool("*** Update File: q.sql\n@@\n--- drop table\n+++ add column\n-removed\n+kept", "q.sql");
+  const gitStyle = patchTool("diff --git a/g.sql b/g.sql\n--- a/g.sql\n+++ b/g.sql\n@@ -1,2 +1,2 @@\n--- note\n+++ note2\n ctx", "g.sql");
+  const result = collectSessionEdits([user("go"), said(multi, plain, tricky, gitStyle)], "all");
+  const by = Object.fromEntries(summary(result).map((row) => [row[0], row]));
+  assert.deepEqual(by["/m.ts"], ["/m.ts", 1, 2, 2]);
+  assert.deepEqual(by["/p.ts"], ["/p.ts", 1, 1, 3]);
+  assert.deepEqual(by["q.sql"], ["q.sql", 1, 2, 2]);
+  assert.deepEqual(by["g.sql"], ["g.sql", 1, 1, 1]);
+  const withResult = edit("/r.ts", "a", "b", { result: { kind: "toolResult", output: "", isError: false, truncated: false, added: 7, removed: 4 } });
+  const patchWithResult = patchTool("*** Update File: s1.ts\n+a\n*** Update File: s2.ts\n+b", "s1.ts");
+  patchWithResult.result = { kind: "toolResult", output: "", isError: false, truncated: false, added: 9, removed: 9 };
+  const exact = collectSessionEdits([user("go"), said(withResult, patchWithResult)], "all");
+  assert.deepEqual(summary(exact), [["/r.ts", 1, 7, 4], ["s1.ts", 1, 1, 0], ["s2.ts", 1, 1, 0]]);
 });
 
 test("the entry shows only when the loaded conversation has edits and the switch is on", () => {

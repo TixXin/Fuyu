@@ -27,8 +27,8 @@ export default function SessionEditsScreen() {
   const desktopId = computerOf(snap, paramDesktopId)?.id ?? null;
   const snapshot = useEditsSnapshot(editsKey(desktopId, provider, sessionId));
   const messages = snapshot?.messages ?? null;
-  const last = useMemo(() => collectSessionEdits(messages, "last"), [messages]);
-  const all = useMemo(() => collectSessionEdits(messages, "all"), [messages]);
+  const last = useMemo(() => collectSessionEdits(messages, "last", false), [messages]);
+  const all = useMemo(() => collectSessionEdits(messages, "all", false), [messages]);
   const [picked, setPicked] = useState<EditScope | null>(null);
   const scope = picked ?? defaultEditScope(last, all);
 

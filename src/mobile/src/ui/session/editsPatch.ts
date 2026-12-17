@@ -1,11 +1,15 @@
 export type PatchOp = "add" | "delete" | "update";
-export type PatchPart = { path: string; op: PatchOp; patch: string; truncated: boolean };
+export type PatchFormat = "codex" | "git" | "plain";
+export type PatchPart = { path: string; from?: string; op: PatchOp; format: PatchFormat; body: string; truncated: boolean };
 
 export const TRUNCATED_MARK = "\n...[truncated]";
-export const EDIT_TEXT_CAP = 64 * 1024;
+export const EDIT_TEXT_CAP = 4096;
 
-const CODEX_HEADER = /^\*\*\* (Update|Add|Delete) File:[ \t]*(.+)$/;
-const GIT_HEADER = /^diff --git a\/(.+?) b\/(.+)$/;
+const UPDATE = "*** Update File:";
+const ADD = "*** Add File:";
+const DELETE = "*** Delete File:";
+const MOVE = "*** Move to:";
+const GIT = "diff --git a/";
 
 export function endsTruncated(text: string | undefined): boolean {
   return typeof text === "string" && text.endsWith(TRUNCATED_MARK);
@@ -15,36 +19,58 @@ export function withoutTruncatedMark(text: string): string {
   return text.endsWith(TRUNCATED_MARK) ? text.slice(0, -TRUNCATED_MARK.length) : text;
 }
 
-function headerOf(line: string): { path: string; op: PatchOp } | null {
-  const codex = CODEX_HEADER.exec(line);
-  if (codex) {
-    const op = codex[1] === "Add" ? "add" : codex[1] === "Delete" ? "delete" : "update";
-    return { path: codex[2].trim(), op };
+function gitTarget(rest: string): string {
+  const inner = rest.length - 3;
+  if (inner > 0 && inner % 2 === 0) {
+    const half = inner / 2;
+    if (rest.startsWith(" b/", half) && rest.slice(0, half) === rest.slice(half + 3)) return rest.slice(0, half).trim();
   }
-  const git = GIT_HEADER.exec(line);
-  if (git) return { path: git[2].trim(), op: "update" };
+  const at = rest.indexOf(" b/");
+  return at < 0 ? "" : rest.slice(at + 3).trim();
+}
+
+function headerOf(line: string): { path: string; op: PatchOp; format: PatchFormat } | null {
+  if (line.startsWith("*** ")) {
+    if (line.startsWith(UPDATE)) return { path: line.slice(UPDATE.length).trim(), op: "update", format: "codex" };
+    if (line.startsWith(ADD)) return { path: line.slice(ADD.length).trim(), op: "add", format: "codex" };
+    if (line.startsWith(DELETE)) return { path: line.slice(DELETE.length).trim(), op: "delete", format: "codex" };
+    return null;
+  }
+  if (line.startsWith(GIT)) return { path: gitTarget(line.slice(GIT.length)), op: "update", format: "git" };
   return null;
 }
 
 export function splitPatchByFile(rawPatch: string, fallbackPath: string): PatchPart[] {
   const truncated = endsTruncated(rawPatch);
-  const patch = withoutTruncatedMark(rawPatch.length > EDIT_TEXT_CAP ? rawPatch.slice(0, EDIT_TEXT_CAP) : rawPatch);
-  const parts: { path: string; op: PatchOp; lines: string[] }[] = [];
-  let current: { path: string; op: PatchOp; lines: string[] } | null = null;
-  for (const line of patch.split("\n")) {
+  const patch = withoutTruncatedMark(rawPatch);
+  const parts: PatchPart[] = [];
+  let start = -1;
+  const close = (end: number) => {
+    if (start >= 0) parts[parts.length - 1].body = patch.slice(start, end);
+  };
+  let pos = 0;
+  while (pos <= patch.length) {
+    const next = patch.indexOf("\n", pos);
+    const end = next < 0 ? patch.length : next;
+    const line = patch.endsWith("\r", end) && end > pos ? patch.slice(pos, end - 1) : patch.slice(pos, end);
     const header = headerOf(line);
     if (header) {
-      current = { ...header, lines: [line] };
-      parts.push(current);
-    } else if (current) {
-      current.lines.push(line);
+      close(pos);
+      start = pos;
+      parts.push({ ...header, body: "", truncated: false });
+    } else if (start >= 0 && line.startsWith(MOVE)) {
+      const part = parts[parts.length - 1];
+      const target = line.slice(MOVE.length).trim();
+      if (target && part.format === "codex") {
+        part.from = part.path;
+        part.path = target;
+      }
     }
+    if (next < 0) break;
+    pos = next + 1;
   }
-  if (parts.length === 0) return fallbackPath ? [{ path: fallbackPath, op: "update", patch, truncated }] : [];
-  return parts.map((part, index) => ({
-    path: part.path,
-    op: part.op,
-    patch: part.lines.join("\n"),
-    truncated: truncated && index === parts.length - 1,
-  }));
+  close(patch.length);
+  if (parts.length === 0) return fallbackPath ? [{ path: fallbackPath, op: "update", format: "plain", body: patch, truncated }] : [];
+  parts[parts.length - 1].truncated = truncated;
+  return parts.filter((part) => part.path);
 }

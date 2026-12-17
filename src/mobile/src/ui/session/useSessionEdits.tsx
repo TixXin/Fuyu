@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { clearEdits, editsKey, publishEdits } from "./editsStore.ts";
 import type { Message } from "./MessageView.tsx";
-import { collectSessionEdits, shouldShowEditsEntry } from "./sessionEdits.ts";
+import { editsForEntry, SESSION_EDITS_ENABLED, shouldShowEditsEntry } from "./sessionEdits.ts";
 import { SessionEditsButton } from "./SessionEditsButton.tsx";
 
 type Options = {
@@ -19,15 +19,19 @@ type Options = {
 
 export function useSessionEdits({ desktopId, provider, sessionId, title, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier }: Options): { headerButton: ReactNode } {
   const key = editsKey(desktopId, provider, sessionId);
-  const all = useMemo(() => collectSessionEdits(messages, "all"), [messages]);
+  const all = useMemo(() => editsForEntry(messages), [messages]);
 
   useEffect(() => {
+    if (!SESSION_EDITS_ENABLED) return;
     publishEdits({ key, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier });
   }, [key, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier]);
 
-  useEffect(() => () => clearEdits(key), [key]);
+  useEffect(() => {
+    if (!SESSION_EDITS_ENABLED) return undefined;
+    return () => clearEdits(key);
+  }, [key]);
 
-  if (!desktopId || !shouldShowEditsEntry(all)) return { headerButton: null };
+  if (!desktopId || !all || !shouldShowEditsEntry(all)) return { headerButton: null };
   return {
     headerButton: (
       <SessionEditsButton

@@ -1,6 +1,7 @@
-import { patchLines, type DiffLine } from "./diffView.ts";
-import { cleanEditPath, splitEditPath } from "./editsPath.ts";
-import { EDIT_TEXT_CAP, endsTruncated, splitPatchByFile, withoutTruncatedMark, type PatchOp } from "./editsPatch.ts";
+import type { DiffLine } from "./diffView.ts";
+import { splitEditPath } from "./editsPath.ts";
+import type { PatchOp } from "./editsPatch.ts";
+import { EDIT_LINES_KEPT, scanSummary, summarizeEdit, type EditSummary } from "./editsScan.ts";
 import type { Message, ToolEdit } from "./MessageView.tsx";
 import { cleanTranscriptMessages } from "./messageClean.ts";
 import { startsTurn } from "./turns.ts";
@@ -8,6 +9,7 @@ import { startsTurn } from "./turns.ts";
 export const SESSION_EDITS_ENABLED = false;
 export const EDIT_FILES_MAX = 200;
 export const EDIT_PER_FILE_MAX = 50;
+export const EDIT_TOTAL_LINES_MAX = 20_000;
 
 export type EditScope = "last" | "all";
 
@@ -17,6 +19,7 @@ export type SessionEdit = {
   timestamp?: number;
   op?: PatchOp;
   lines: DiffLine[];
+  hidden: number;
   added: number;
   removed: number;
   truncated: boolean;
@@ -42,39 +45,40 @@ export type SessionEdits = {
   removed: number;
 };
 
-type Piece = { path: string; op?: PatchOp; lines: DiffLine[]; truncated: boolean };
+type CallResult = { failed: boolean; added?: number; removed?: number };
+type Item = { block: number; callId?: string; name: string; edit: ToolEdit; inline?: CallResult };
+type MessageInfo = { turn: boolean; items: Item[]; results: { callId: string; result: CallResult }[] };
 
-function textOf(value: unknown): string | undefined {
-  if (typeof value !== "string" || !value) return undefined;
-  return value.length > EDIT_TEXT_CAP ? value.slice(0, EDIT_TEXT_CAP) : value;
+const infos = new WeakMap<Message, MessageInfo>();
+
+function countOf(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 10_000_000 ? value : undefined;
 }
 
-function textLines(text: string | undefined, sign: "+" | "-"): DiffLine[] {
-  if (text === undefined) return [];
-  const body = withoutTruncatedMark(text);
-  return (body.endsWith("\n") ? body.slice(0, -1) : body).split("\n").map((line) => ({ sign, line }));
+function resultOf(block: { isError?: unknown; added?: unknown; removed?: unknown }): CallResult {
+  const added = countOf(block.added);
+  const removed = countOf(block.removed);
+  return { failed: block.isError === true, ...(added !== undefined ? { added } : {}), ...(removed !== undefined ? { removed } : {}) };
 }
 
-function piecesOf(edit: ToolEdit): Piece[] {
-  const path = cleanEditPath(edit.path);
-  const patch = textOf(edit.patch);
-  if (patch !== undefined) {
-    return splitPatchByFile(patch, path)
-      .map((part) => ({ path: cleanEditPath(part.path), op: part.op, lines: patchLines(part.patch), truncated: part.truncated }))
-      .filter((part) => part.path);
-  }
-  if (!path) return [];
-  const oldText = textOf(edit.oldText);
-  const newText = textOf(edit.newText);
-  return [{ path, lines: [...textLines(oldText, "-"), ...textLines(newText, "+")], truncated: endsTruncated(oldText) || endsTruncated(newText) }];
-}
-
-function failedCalls(messages: readonly Message[]): Set<string> {
-  const failed = new Set<string>();
-  for (const message of messages) {
-    for (const block of message.blocks) if (block.kind === "toolResult" && block.isError && block.callId) failed.add(block.callId);
-  }
-  return failed;
+function infoOf(message: Message): MessageInfo {
+  const known = infos.get(message);
+  if (known) return known;
+  const cleaned = cleanTranscriptMessages([message])[0];
+  const info: MessageInfo = { turn: cleaned ? startsTurn(cleaned) : false, items: [], results: [] };
+  const blocks = Array.isArray(message.blocks) ? message.blocks : [];
+  blocks.forEach((block, index) => {
+    if (!block || typeof block !== "object") return;
+    if (block.kind === "tool" && block.edit && typeof block.edit === "object") {
+      info.items.push({ block: index, name: block.name, edit: block.edit, ...(block.result ? { inline: resultOf(block.result) } : {}) });
+    } else if (block.kind === "toolUse" && block.edit && typeof block.edit === "object") {
+      info.items.push({ block: index, name: block.name, edit: block.edit, ...(block.callId ? { callId: block.callId } : {}) });
+    } else if (block.kind === "toolResult" && block.callId) {
+      info.results.push({ callId: block.callId, result: resultOf(block) });
+    }
+  });
+  infos.set(message, info);
+  return info;
 }
 
 function inOrder(messages: readonly Message[]): readonly Message[] {
@@ -84,47 +88,40 @@ function inOrder(messages: readonly Message[]): readonly Message[] {
   return messages;
 }
 
-function lastTurnStart(messages: readonly Message[]): number {
-  for (let index = messages.length - 1; index >= 0; index -= 1) if (startsTurn(messages[index])) return index;
-  return 0;
-}
-
-function editOf(block: Message["blocks"][number], failed: Set<string>): ToolEdit | undefined {
-  if (block.kind === "tool") return block.result?.isError ? undefined : block.edit;
-  if (block.kind === "toolUse") return block.callId && failed.has(block.callId) ? undefined : block.edit;
-  return undefined;
-}
-
-export function collectSessionEdits(messages: readonly Message[] | null | undefined, scope: EditScope): SessionEdits {
+export function collectSessionEdits(messages: readonly Message[] | null | undefined, scope: EditScope, expand = true): SessionEdits {
   const result: SessionEdits = { files: [], moreFiles: false, editCount: 0, added: 0, removed: 0 };
-  if (!messages || messages.length === 0) return result;
-  const list = inOrder(cleanTranscriptMessages([...messages]));
-  const failed = failedCalls(list);
+  if (!Array.isArray(messages) || messages.length === 0) return result;
+  const list = inOrder(messages);
+  const parsed = list.map(infoOf);
+  const calls = new Map<string, CallResult>();
+  for (const info of parsed) for (const entry of info.results) calls.set(entry.callId, entry.result);
+  let first = 0;
+  if (scope === "last") {
+    first = parsed.length - 1;
+    while (first > 0 && !parsed[first].turn) first -= 1;
+  }
   const files = new Map<string, EditedFile>();
-  for (let m = scope === "last" ? lastTurnStart(list) : 0; m < list.length; m += 1) {
+  let budget = EDIT_TOTAL_LINES_MAX;
+  for (let m = first; m < list.length; m += 1) {
     const message = list[m];
-    for (let b = 0; b < message.blocks.length; b += 1) {
-      const edit = editOf(message.blocks[b], failed);
-      if (!edit || typeof edit !== "object") continue;
-      const pieces = piecesOf(edit);
-      for (let p = 0; p < pieces.length; p += 1) {
-        const piece = pieces[p];
+    for (const item of parsed[m].items) {
+      const call = item.inline ?? (item.callId ? calls.get(item.callId) : undefined);
+      if (call?.failed) continue;
+      const pieces = summarizeEdit(item.edit, item.name);
+      const exact = pieces.length === 1 && call?.added !== undefined && call?.removed !== undefined;
+      pieces.forEach((piece, p) => {
         let file = files.get(piece.path);
         if (!file) {
           if (files.size >= EDIT_FILES_MAX) {
             result.moreFiles = true;
-            continue;
+            return;
           }
           const { name, dir } = splitEditPath(piece.path);
           file = { path: piece.path, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
           files.set(piece.path, file);
         }
-        let added = 0;
-        let removed = 0;
-        for (const line of piece.lines) {
-          if (line.sign === "+") added += 1;
-          else if (line.sign === "-") removed += 1;
-        }
+        const added = exact ? (call?.added as number) : piece.added;
+        const removed = exact ? (call?.removed as number) : piece.removed;
         file.editCount += 1;
         file.added += added;
         file.removed += removed;
@@ -134,23 +131,35 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
         result.removed += removed;
         if (file.edits.length >= EDIT_PER_FILE_MAX) {
           file.moreEdits = true;
-          continue;
+          return;
         }
+        const shown = expand ? shownLines(piece, Math.min(EDIT_LINES_KEPT, budget)) : { lines: [], hidden: 0 };
+        budget -= shown.lines.length;
         file.edits.push({
-          id: `${message.id}:${b}:${p}`,
+          id: `${message.id}:${item.block}:${p}`,
           seq: message.seq,
           ...(typeof message.timestamp === "number" ? { timestamp: message.timestamp } : {}),
           ...(piece.op ? { op: piece.op } : {}),
-          lines: piece.lines,
+          lines: shown.lines,
+          hidden: shown.hidden,
           added,
           removed,
           truncated: piece.truncated,
         });
-      }
+      });
     }
   }
   result.files = [...files.values()];
   return result;
+}
+
+function shownLines(piece: EditSummary, cap: number): { lines: DiffLine[]; hidden: number } {
+  const scan = scanSummary(piece, cap);
+  return { lines: scan.lines, hidden: scan.hidden };
+}
+
+export function editsForEntry(messages: readonly Message[] | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): SessionEdits | null {
+  return enabled ? collectSessionEdits(messages, "all", false) : null;
 }
 
 export function shouldShowEditsEntry(edits: SessionEdits | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): boolean {

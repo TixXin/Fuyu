@@ -43,6 +43,10 @@ export function cleanEditPath(raw: unknown): string {
   return cutAt(stripUnsafe(head).trim(), EDIT_PATH_MAX);
 }
 
+export function clipEditPath(raw: unknown): string {
+  return typeof raw === "string" ? cutAt(raw, EDIT_PATH_MAX) : "";
+}
+
 export function middleTruncate(text: string, max: number): string {
   if (text.length <= max) return text;
   const keep = Math.max(2, max - 1);

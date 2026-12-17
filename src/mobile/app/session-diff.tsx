@@ -18,7 +18,6 @@ import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
 import { collectSessionEdits, EDIT_PER_FILE_MAX, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
-const LINES_SHOWN = 400;
 
 function clock(timestamp: number | undefined): string | null {
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp <= 0) return null;
@@ -113,11 +112,12 @@ export default function SessionEditFileScreen() {
                   ) : null}
                   {edit.lines.length > 0 ? (
                     <ScrollView horizontal nestedScrollEnabled style={[styles.diff, { backgroundColor: palette.group }]} contentContainerStyle={styles.diffInner}>
-                      <DiffLines lines={edit.lines} limit={LINES_SHOWN} />
+                      <DiffLines lines={edit.lines} />
                     </ScrollView>
-                  ) : (
+                  ) : edit.hidden === 0 ? (
                     <Text style={[styles.cardBody, { color: palette.textMuted }]}>{t("editsEmptyEdit")}</Text>
-                  )}
+                  ) : null}
+                  {edit.hidden > 0 ? <Text style={[styles.note, { color: palette.textMuted }]}>{t("editsHiddenLines", { count: edit.hidden })}</Text> : null}
                   {edit.truncated ? (
                     <Text style={[styles.note, { color: palette.wait }]}>{t("editsTruncated")}</Text>
                   ) : null}
