@@ -227,13 +227,11 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       const pairingRoom = relayPool ? await relayPool.openPairingRoom() : null;
       const relayed = pairingRoom ? relayEndpointFor(pairingRoom) : null;
       const { token, expiresAt } = gateway.createPairingToken();
-      const wake = wakeTargets();
       const code = encodePairing({
         desktop: { id: options.desktopId, publicKey: options.identity.publicKey, name: options.desktopName() },
         endpoints: { ...direct, relay: relayed },
         token,
         expiresAt,
-        ...(wake.length > 0 ? { wake } : {}),
       });
       return { code, expiresAt };
     },
