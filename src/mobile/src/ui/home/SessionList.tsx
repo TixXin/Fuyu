@@ -217,7 +217,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
         hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
         hidePerSectionRelay={Boolean(multiRelay)}
         onRepair={openPair}
-        isAsking={(item, id) => rowApproval(id, item.sessionId).ask?.key}
+        isAsking={(item, id) => rowApproval(id, item.sessionId).ask?.item.key}
         emptyComponent={
           filteredEmpty ? (
             hasQuery ? (
@@ -326,7 +326,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     <View>
       <HomeShiftWatch
         groups={sections}
-        asking={(row) => rowApproval(only.id, row.sessionId).ask?.key}
+        asking={(row) => rowApproval(only.id, row.sessionId).ask?.item.key}
         extra={[showFilters, showSearch, singleState.refreshError, singleSyncedAt !== null].join(":")}
       />
       {header}
