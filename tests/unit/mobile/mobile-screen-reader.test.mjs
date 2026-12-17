@@ -140,9 +140,11 @@ test("every mobile route exposes a header role and every modal manages accessibi
   for (const file of routes) {
     const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     let hasHeader = false;
+    const tags = [];
     const visit = (node) => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = node.tagName.getText();
+        tags.push(tag);
         if (tag === "Screen" || tag === "PairedHome" || tag === "EmptyHome" || tag === "SessionHeader") hasHeader = true;
         for (const prop of node.attributes.properties) {
           if (
@@ -159,6 +161,7 @@ test("every mobile route exposes a header role and every modal manages accessibi
       ts.forEachChild(node, visit);
     };
     visit(sf);
+    if (tags.length === 1 && tags[0] === "Redirect") continue;
     if (!hasHeader) missingHeader.push(path.relative(root, file).replace(/\\/g, "/"));
   }
   assert.deepEqual(missingHeader, []);

@@ -184,8 +184,13 @@ function shownLines(piece: EditSummary, cap: number): { lines: DiffLine[]; hidde
   return { lines: scan.lines, hidden: scan.hidden };
 }
 
-export function editsForEntry(messages: readonly Message[] | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): SessionEdits | null {
-  return enabled ? collectSessionEdits(messages, "all", false) : null;
+export function entryEdits(messages: readonly Message[] | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): { scope: EditScope; edits: SessionEdits } | null {
+  if (!enabled) return null;
+  const all = collectSessionEdits(messages, "all", false);
+  if (all.files.length === 0) return { scope: "last", edits: all };
+  const last = collectSessionEdits(messages, "last", false);
+  const scope = defaultEditScope(last, all);
+  return { scope, edits: scope === "last" ? last : all };
 }
 
 export function shouldShowEditsEntry(edits: SessionEdits | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): boolean {

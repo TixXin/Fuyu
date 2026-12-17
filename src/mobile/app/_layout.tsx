@@ -55,8 +55,8 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="session" />
-            <Stack.Screen name="session-changes" />
-            <Stack.Screen name="session-diff" />
+            <Stack.Screen name="session-edits" />
+            <Stack.Screen name="session-edit-file" />
             <Stack.Screen name="todos" />
             <Stack.Screen name="computers" />
             <Stack.Screen name="plugin-card" />

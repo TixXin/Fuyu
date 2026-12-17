@@ -9,7 +9,7 @@ import {
   defaultEditScope,
   EDIT_FILES_MAX,
   EDIT_TOTAL_LINES_MAX,
-  editsForEntry,
+  entryEdits,
   EDIT_PER_FILE_MAX,
   SESSION_EDITS_ENABLED,
   shouldShowEditsEntry,
@@ -267,8 +267,8 @@ test("edits beyond the file and per-file limits are counted but never expanded",
 
 test("the light pass used for the entry and the switch-off path do no line expansion or work", () => {
   const messages = [user("go"), said(edit("/a/x.ts", "a", "b"))];
-  assert.equal(editsForEntry(messages, false), null);
-  const light = editsForEntry(messages, true);
+  assert.equal(entryEdits(messages, false), null);
+  const light = entryEdits(messages, true).edits;
   assert.equal(light.files.length, 1);
   assert.deepEqual(light.files[0].edits[0].lines, []);
   assert.deepEqual([light.files[0].added, light.files[0].removed], [1, 1]);
