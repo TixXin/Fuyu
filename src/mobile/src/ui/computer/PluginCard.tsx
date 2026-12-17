@@ -1,19 +1,19 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { freshness, overflow, SHOWN_ITEMS } from "../../core/surfaceFreshness.ts";
 import { iconFor } from "../../core/surfaceIcons.ts";
 import { canCall, titleText, type SurfaceInfo, type Tone } from "../../core/surfaces.ts";
 import {
   actionMethodOf,
   iconNameOf,
-  isSafeHttpUrl,
   resolveViewText,
   viewFromLegacyCard,
   type ViewAction,
   type ViewControl,
 } from "../../core/viewProtocol.ts";
 import { useLang, useText } from "../../i18n/useText.ts";
+import { openLink } from "../openLink.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useAgo } from "../useAgo.ts";
 import { Chip, RoundButton, Tile } from "./Tile.tsx";
@@ -34,10 +34,11 @@ function runAction(
   targetId: string,
   info: SurfaceInfo,
   act: ReturnType<typeof useSurfaceAction>,
+  lang: "zh" | "en",
   nextValue?: number | boolean,
 ): Promise<boolean> {
   if (action.dispatch.kind === "openUrl") {
-    if (isSafeHttpUrl(action.dispatch.url)) void Linking.openURL(action.dispatch.url);
+    openLink(action.dispatch.url, lang);
     return Promise.resolve(true);
   }
   const method = actionMethodOf(action);
@@ -65,7 +66,7 @@ function ControlRow({
   const dim = control.action.dispatch.kind !== "openUrl" && (!method || !canCall(info, method));
   const label = resolveViewText(control.label, lang, control.id);
   const send = async (next?: number | boolean) => {
-    const done = await runAction(control.action, control.id, info, act, next);
+    const done = await runAction(control.action, control.id, info, act, lang, next);
     if (done && next !== undefined) setValue(next);
   };
   if (control.kind === "button") return <Chip label={label} palette={palette} dim={dim} onPress={() => void send()} />;
@@ -139,7 +140,7 @@ export function PluginCard({ info, palette }: { info: SurfaceInfo; palette: Pale
                       label={resolveViewText(action.title, lang, action.id)}
                       palette={palette}
                       dim={dim}
-                      onPress={() => void runAction(action, action.id, info, act)}
+                      onPress={() => void runAction(action, action.id, info, act, lang)}
                     />
                   );
                 })}

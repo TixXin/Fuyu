@@ -2,6 +2,7 @@ import { pushEn } from "./pushEn.ts";
 import { approvalsEn } from "./approvalsEn.ts";
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
+import { linkNoticeEn } from "./linkNoticeEn.ts";
 import { pluginCardEn } from "./pluginCardEn.ts";
 import { computersEn } from "./computersEn.ts";
 import { sessionEn } from "./sessionEn.ts";
@@ -142,6 +143,7 @@ export const en: Record<TextKey, string> = {
   ...desktopEn,
   ...filesEn,
   ...pluginCardEn,
+  ...linkNoticeEn,
   ...sessionEn,
   ...computersEn,
   ...approvalEn,

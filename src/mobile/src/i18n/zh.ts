@@ -2,6 +2,7 @@ import { pushZh } from "./pushZh.ts";
 import { approvalsZh } from "./approvalsZh.ts";
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
+import { linkNoticeZh } from "./linkNoticeZh.ts";
 import { pluginCardZh } from "./pluginCardZh.ts";
 import { computersZh } from "./computersZh.ts";
 import { sessionZh } from "./sessionZh.ts";
@@ -141,6 +142,7 @@ export const zh = {
   ...desktopZh,
   ...filesZh,
   ...pluginCardZh,
+  ...linkNoticeZh,
   ...sessionZh,
   ...computersZh,
   ...approvalZh,
