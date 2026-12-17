@@ -84,9 +84,18 @@ test("a fresh install records its defaults once and a later off choice survives 
   assert.equal(restarted.get().keepAlive, false);
 });
 
-test("alerts count as on only when the system permission is granted", () => {
-  assert.equal(notificationsActive({ enabled: true }, "granted"), true);
-  assert.equal(notificationsActive({ enabled: true }, "undetermined"), false);
-  assert.equal(notificationsActive({ enabled: true }, "denied"), false);
-  assert.equal(notificationsActive({ enabled: false }, "granted"), false);
+test("alerts count as on only when the system permission is granted and the user has been asked", () => {
+  assert.equal(notificationsActive({ enabled: true, asked: true }, "granted"), true);
+  assert.equal(notificationsActive({ enabled: true, asked: true }, "undetermined"), false);
+  assert.equal(notificationsActive({ enabled: true, asked: true }, "denied"), false);
+  assert.equal(notificationsActive({ enabled: false, asked: true }, "granted"), false);
+  assert.equal(notificationsActive({ enabled: true, asked: false }, "granted"), false);
+});
+
+test("a fresh install has not been asked yet, old data counts as already asked", () => {
+  assert.equal(readPrefs(null).asked, false);
+  assert.equal(readPrefs({ enabled: true }).asked, true);
+  assert.equal(readPrefs({ enabled: false }).asked, true);
+  assert.equal(readPrefs({ version: PUSH_DEFAULTS_VERSION, enabled: true }).asked, false);
+  assert.equal(readPrefs({ version: PUSH_DEFAULTS_VERSION, enabled: true, asked: true }).asked, true);
 });

@@ -10,6 +10,7 @@ export const PUSH_DEFAULTS_VERSION = 2;
 export type PushPrefs = {
   version: number;
   enabled: boolean;
+  asked: boolean;
   keepAlive: boolean;
   promptDismissed: boolean;
   sawApproval: boolean;
@@ -21,6 +22,7 @@ export type PushPrefs = {
 export const DEFAULT_PREFS: PushPrefs = {
   version: PUSH_DEFAULTS_VERSION,
   enabled: true,
+  asked: false,
   keepAlive: true,
   promptDismissed: false,
   sawApproval: false,
@@ -121,6 +123,7 @@ export function readPrefs(value: unknown): PushPrefs {
   return {
     version: PUSH_DEFAULTS_VERSION,
     enabled: current ? record.enabled !== false : record.enabled === true,
+    asked: current ? record.asked === true : true,
     keepAlive: current ? record.keepAlive !== false : record.keepAlive === true,
     promptDismissed: record.promptDismissed === true,
     sawApproval: record.sawApproval === true,

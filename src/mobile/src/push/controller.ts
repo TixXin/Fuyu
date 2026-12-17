@@ -305,7 +305,7 @@ export function createPushController(deps: ControllerDeps) {
       if (!system) return;
       const before = permission;
       permission = await system.permission().catch(() => "unknown" as const);
-      if (before !== "granted" && permission === "granted" && prefs.get().enabled && !token) await activate(true);
+      if (before !== "granted" && notificationsActive(prefs.get(), permission) && !token) await activate(true);
       emit();
     },
     refreshStatuses: () => syncOnline(true),
@@ -318,7 +318,7 @@ export function createPushController(deps: ControllerDeps) {
         emit();
         return "denied";
       }
-      await prefs.update({ enabled: true });
+      await prefs.update({ enabled: true, asked: true });
       await activate(true);
       return token ? "ok" : "unavailable";
     },
