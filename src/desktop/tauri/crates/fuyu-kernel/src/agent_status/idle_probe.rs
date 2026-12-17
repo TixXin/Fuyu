@@ -142,3 +142,43 @@ fn probe_unchanged_dir_polling_cost() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn probe_many_recent_session_files_cost() {
+    let pad = "x".repeat(2_000);
+    let now_time = SystemTime::now();
+    for (files, projects) in [(64usize, 8usize), (120, 12), (200, 20), (400, 40)] {
+        session_files::clear_cache();
+        let root = std::env::temp_dir().join(format!("fuyu-2137-probe-{}-{files}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let app = root.join("app");
+        let claude = home.join(".claude").join("projects");
+        fs::create_dir_all(&app).expect("app dir");
+        for index in 0..files {
+            let dir = claude.join(format!("-work-proj-{}", index % projects));
+            fs::create_dir_all(&dir).expect("project dir");
+            let id = format!("00000000-0000-0000-0000-{index:012}");
+            let path = dir.join(format!("{id}.jsonl"));
+            let mut body = format!(
+                "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"cwd\":\"/work/demo\",\"message\":{{\"role\":\"user\",\"content\":\"task {index}\"}}}}\n"
+            );
+            for _ in 0..150 {
+                body.push_str(&format!(
+                    "{{\"type\":\"assistant\",\"sessionId\":\"{id}\",\"cwd\":\"/work/demo\",\"message\":{{\"stop_reason\":\"end_turn\",\"content\":[{{\"type\":\"text\",\"text\":\"{pad}\"}}]}}}}\n"
+                ));
+            }
+            fs::write(&path, body).expect("session file");
+            let mtime = now_time - Duration::from_secs(60 + index as u64 * 60);
+            fs::File::options().write(true).open(&path).expect("open").set_modified(mtime).expect("mtime");
+        }
+        let waiting = notifications::waiting_notifications(&app);
+        for hours in [1i64, 24] {
+            session_scan::clear_cache();
+            let window = hours * 60 * 60 * 1000;
+            time(&format!("{files} files / {hours}h"), 15, || session_scan::list_sessions(&home, Some(&app), &waiting, window).len());
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+}

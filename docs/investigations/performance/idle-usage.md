@@ -231,3 +231,7 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 - **扫描前根目录 `mtime` 整轮预检短路**：`codex` / `claudeCode` 的 `.jsonl` 追加写、SQLite `-wal` 原地写均不改根目录 `mtime`，`doubao` 与 `external` 无磁盘目录，且时间推进本身会触发 `stale` / `closed` / 滚出窗口；各读取器已有精细缓存后整扫已降到 2–3 ms，再加粗粒度根目录短路易漏唤醒。
 - **`session_scan.rs` 尾部 256 KB 增量 byte-offset 读**：现有三家尾部分析器为整块无状态扫描，改为增量读要么常驻几十 MB 滑动窗口缓冲（违背内存约束），要么将三家解析器重构为状态机（回归风险高且读字节非主要 CPU 瓶颈）。
 - 另外前端 `useIslandAgentSessions.ts` 当前忙碌轮询仍固定 1 秒（未接省电模式），不在本次 Rust 范围内，可按需另开前端任务。
+
+## 大会话库：会话解析缓存上限（#2137，2026-12-17）
+
+外部报告：会话文件多的机器上收起闲置 `fuyu.exe` 约占单核 23%。根因是 `session_scan.rs` 的解析缓存最多留 128 个文件，时间窗内文件超过 128 个时每轮淘汰、下一轮整段重读。合成数据（`idle_probe` 的 `probe_many_recent_session_files_cost`，winrel）400 个近期文件时 24 小时窗每轮 1676.7 ms，1 小时窗 11.1 ms。这一轮的全量盘点（会话扫描重复、Rust 常驻轮询、前端与插件宿主）和分批任务见 [idle-optimization-plan.md](idle-optimization-plan.md)，总任务 [D218](/docs/tasks/D/D218.md)。
