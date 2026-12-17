@@ -7,6 +7,7 @@ import {
   parseFailureReason,
   planLabelKey,
   shownUsagePercent,
+  staleReasonLabelKey,
   usageErrorLabelKey,
   windowLabelKey,
   type DesktopUsagePrefs,
@@ -17,32 +18,12 @@ import {
   type UsageErrorLabelKey,
   type UsagePlanLabelKey,
   type UsageShowMode,
+  type UsageStaleReasonLabelKey,
   type UsageWallet,
   type UsageWindowLabelKey,
 } from "./agentUsageExtra.ts";
 
-export {
-  cleanDesktopPrefs,
-  cleanUsageBalance,
-  formatCreditNumber,
-  formatWalletAmount,
-  isBalanceDepleted,
-  parseFailureReason,
-  planLabelKey,
-  shownUsagePercent,
-  usageErrorLabelKey,
-  windowLabelKey,
-  type DesktopUsagePrefs,
-  type SessionFailureReason,
-  type SessionStopNotice,
-  type UsageBalance,
-  type UsageCredits,
-  type UsageErrorLabelKey,
-  type UsagePlanLabelKey,
-  type UsageShowMode,
-  type UsageWallet,
-  type UsageWindowLabelKey,
-};
+export * from "./agentUsageExtra.ts";
 
 export const QUOTA_WARN_PERCENT = 80;
 export const QUOTA_EXHAUSTED_PERCENT = 100;
@@ -63,6 +44,7 @@ export type AgentUsageItem = {
   balance?: UsageBalance;
   plan?: string;
   stale?: boolean;
+  staleReason?: string;
   error?: string;
 };
 
@@ -174,6 +156,8 @@ function cleanAgentItem(raw: unknown, now: number): AgentUsageItem | null {
   if (!fiveHour && !sevenDay && models.length === 0 && !balance && !error) return null;
   const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim().slice(0, 48) : undefined;
   const stale = raw.stale === true || (updatedAt !== null && now - updatedAt > USAGE_STALE_MS);
+  const staleReason =
+    stale && typeof raw.staleReason === "string" && raw.staleReason.trim() ? raw.staleReason.trim().slice(0, 48) : undefined;
   return {
     provider,
     updatedAt,
@@ -183,6 +167,7 @@ function cleanAgentItem(raw: unknown, now: number): AgentUsageItem | null {
     ...(balance ? { balance } : {}),
     ...(plan ? { plan } : {}),
     ...(stale ? { stale: true } : {}),
+    ...(staleReason ? { staleReason } : {}),
     ...(error ? { error } : {}),
   };
 }

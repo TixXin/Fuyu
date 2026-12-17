@@ -233,3 +233,22 @@ fn stale_and_credential_errored_caches_are_omitted_from_extra_usages() {
         "stale or credential-errored caches must not be returned by agents/v1.usage(), got {extra:?}"
     );
 }
+
+#[test]
+fn usage_prefs_serializes_codex_official_usage_flag() {
+    let prefs = AgentUsagePrefs {
+        warn_percent: 85,
+        show: "remaining".into(),
+        hidden: vec!["workbuddy".into()],
+        codex_official_usage: Some(false),
+    };
+    assert_eq!(
+        serde_json::to_value(prefs).unwrap(),
+        json!({
+            "warnPercent": 85,
+            "show": "remaining",
+            "hidden": ["workbuddy"],
+            "codexOfficialUsage": false
+        })
+    );
+}

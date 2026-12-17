@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.34.1
+
+- AI 额度透传数据偏旧原因（`staleReason`）与 Codex 官方用量开关状态（`prefs.codexOfficialUsage`）：当 Codex 未开启电脑端官方用量或 Claude Code 仅读自 `claude-hud` / `statusline` 且数据偏旧时，手机端能直接说明原因并指引如何更新；README 补齐「AI 额度」能力说明。老版电脑与老版手机 App 照常兼容。
+
+- Forward AI quota stale reasons (`staleReason`) and the desktop Codex official usage flag (`prefs.codexOfficialUsage`): when Codex is reading local rollout logs only or Claude Code comes from `claude-hud` / `statusline` and goes stale, the phone now explains why and how to refresh it; added AI quota to the README feature table. Older desktops and phone apps remain compatible.
+
 ## 0.34.0
 
 - 代理正在跑时也能从手机「现在插话」：`control.sendPrompt` 多了可选参数 `steer: true`，手机桥原样转给电脑。电脑在支持的地方把消息直接送进代理自己的队列（Claude 桌面版按 ⌘⏎，跑在终端里的 Claude Code、Codex 照常回车排队），这一轮不停下；`control.capabilities` 在支持时多给 `canSteer: true`。等你批准时仍不插话。老版手机不带这个参数，照旧等这一轮结束再发。

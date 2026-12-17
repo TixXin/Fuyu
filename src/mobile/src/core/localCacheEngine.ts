@@ -12,6 +12,7 @@ import {
   transcriptFileName,
   utf8ByteLength,
 } from "./localCacheCrypto.ts";
+import { enforceCacheSizeLimit } from "./localCacheEvict.ts";
 import {
   DEFAULT_MAX_CACHE_BYTES,
   emptyIndex,
@@ -27,6 +28,7 @@ import {
   type CachedClipboardSnapshot,
   type CachedSessionSnapshot,
   type CachedTranscriptSnapshot,
+  type CachedUsageSnapshot,
   type CacheFileBackend,
   type CacheKeyBackend,
   type DesktopIndex,
@@ -34,17 +36,19 @@ import {
 } from "./localCacheModel.ts";
 
 export { DEFAULT_MAX_CACHE_BYTES, MAX_CACHED_CLIPBOARD, MAX_CACHED_MESSAGES, MAX_CACHED_SESSIONS, MAX_CACHED_TRANSCRIPTS } from "./localCacheModel.ts";
-export type { CachedClipboardSnapshot, CachedSessionSnapshot, CachedTranscriptSnapshot, CacheFileBackend, CacheKeyBackend, LocalCacheStats } from "./localCacheModel.ts";
+export type { CachedClipboardSnapshot, CachedSessionSnapshot, CachedTranscriptSnapshot, CachedUsageSnapshot, CacheFileBackend, CacheKeyBackend, LocalCacheStats } from "./localCacheModel.ts";
 
 const INDEX_FILE = "index.enc";
 const SESSIONS_FILE = "sessions.enc";
 const CLIPBOARD_FILE = "clipboard.enc";
+const USAGE_FILE = "usage.enc";
 const INDEX_AAD = "fuyu-cache/v1|index-meta";
 const INDEX_RESERVE_BYTES = 1024;
 
 type StoredSessionsPayload<S> = { v: 1; syncedAt: number; sessions: S[] };
 type StoredTranscriptPayload<M> = { v: 1; syncedAt: number; provider: string; sessionId: string; messages: M[]; hasMore: boolean };
 type StoredClipboardPayload = { v: 1; syncedAt: number; items: ClipEntry[]; hidden: number };
+type StoredUsagePayload<U> = { v: 1; syncedAt: number; payload: U };
 
 export type LocalCacheOptions = {
   files: CacheFileBackend;
@@ -120,70 +124,29 @@ export function createLocalCache(options: LocalCacheOptions) {
   }
 
   async function writeIndex(desktopId: string, dirName: string, key: string, index: DesktopIndex): Promise<void> {
-    if (!index.sessions && !index.clipboard && index.transcripts.length === 0) {
+    if (!index.sessions && !index.clipboard && !index.usage && index.transcripts.length === 0) {
       await files.deleteDir(dirName).catch(() => undefined);
       return;
     }
     await files.writeText(dirName, INDEX_FILE, await sealCachePayload(key, INDEX_AAD, index));
   }
 
-  async function totalDiskBytes(): Promise<number> {
-    const dirs = await files.listDirs().catch(() => []);
-    let total = 0;
-    for (const dir of dirs) {
-      for (const item of await files.listFiles(dir).catch(() => [])) total += item.bytes;
-    }
-    return total;
-  }
-
   async function enforceSizeLimit(protectedDir: string, protectedFile: string): Promise<void> {
-    let total = await totalDiskBytes();
-    if (total <= maxTotalBytes) return;
-    type LoadedDir = { dir: string; key: string; index: DesktopIndex };
-    const loaded: LoadedDir[] = [];
-    for (const dir of await files.listDirs().catch(() => [])) {
-      const keyName = desktopKeyNameFromDir(dir);
-      if (!keyName) continue;
-      const keyState = await readKeyByName(keyName);
-      if (!keyState.ok) continue;
-      const key = keyState.key;
-      const raw = key ? await files.readText(dir, INDEX_FILE).catch(() => null) : null;
-      const index = key && raw ? await openAnyIndex(key, raw) : null;
-      if (!index || !key) {
-        await files.deleteDir(dir).catch(() => undefined);
-        continue;
-      }
-      loaded.push({ dir, key, index });
-    }
-    total = await totalDiskBytes();
-    if (total <= maxTotalBytes) return;
-
-    type Candidate = { priority: number; lastViewedAt: number; dir: LoadedDir; kind: "transcript" | "clipboard" | "sessions"; file: string };
-    const candidates: Candidate[] = [];
-    for (const entry of loaded) {
-      for (const item of entry.index.transcripts) {
-        if (entry.dir === protectedDir && item.file === protectedFile) continue;
-        candidates.push({ priority: 0, lastViewedAt: item.lastViewedAt, dir: entry, kind: "transcript", file: item.file });
-      }
-      if (entry.index.clipboard && !(entry.dir === protectedDir && protectedFile === CLIPBOARD_FILE)) {
-        candidates.push({ priority: 1, lastViewedAt: entry.index.clipboard.lastViewedAt, dir: entry, kind: "clipboard", file: CLIPBOARD_FILE });
-      }
-      if (entry.index.sessions && !(entry.dir === protectedDir && protectedFile === SESSIONS_FILE)) {
-        candidates.push({ priority: 2, lastViewedAt: entry.index.sessions.lastViewedAt, dir: entry, kind: "sessions", file: SESSIONS_FILE });
-      }
-    }
-    candidates.sort((a, b) => a.priority - b.priority || a.lastViewedAt - b.lastViewedAt);
-    const dirty = new Set<LoadedDir>();
-    for (const item of candidates) {
-      if (total <= maxTotalBytes) break;
-      await files.deleteFile(item.dir.dir, item.file).catch(() => undefined);
-      if (item.kind === "transcript") item.dir.index.transcripts = item.dir.index.transcripts.filter((t) => t.file !== item.file);
-      else if (item.kind === "clipboard") delete item.dir.index.clipboard;
-      else delete item.dir.index.sessions;
-      dirty.add(item.dir);
-      total = await totalDiskBytes();
-    }
-    for (const entry of dirty) await writeIndex(entry.index.desktopId, entry.dir, entry.key, entry.index).catch(() => undefined);
+    await enforceCacheSizeLimit(
+      {
+        files,
+        maxTotalBytes,
+        indexFile: INDEX_FILE,
+        sessionsFile: SESSIONS_FILE,
+        clipboardFile: CLIPBOARD_FILE,
+        usageFile: USAGE_FILE,
+        readKeyByName,
+        openAnyIndex,
+        writeIndex,
+      },
+      protectedDir,
+      protectedFile,
+    );
   }
 
   return {
@@ -340,6 +303,40 @@ export function createLocalCache(options: LocalCacheOptions) {
       await serialize(async () => {
         if (blocked(desktopId)) return;
         await removeClipboardEntry(desktopId, await desktopDirName(desktopId));
+      });
+    },
+
+    async readUsage<U = unknown>(desktopId: string): Promise<CachedUsageSnapshot<U> | null> {
+      if (blocked(desktopId)) return null;
+      const keyState = await readKeyState(desktopId);
+      if (!keyState.ok || !keyState.key) return null;
+      const raw = await files.readText(await desktopDirName(desktopId), USAGE_FILE).catch(() => null);
+      if (!raw) return null;
+      const opened = await openCachePayload<StoredUsagePayload<U>>(keyState.key, cacheAad(desktopId, "usage"), raw);
+      if (!opened || opened.v !== 1 || !validTime(opened.syncedAt) || !isRecord(opened.payload)) return null;
+      return { syncedAt: opened.syncedAt, payload: opened.payload };
+    },
+
+    async saveUsage<U = unknown>(desktopId: string, payload: U): Promise<void> {
+      if (blocked(desktopId) || !isRecord(payload)) return;
+      await serialize(async () => {
+        if (blocked(desktopId)) return;
+        const key = await ensureKey(desktopId);
+        if (!key) return;
+        const dirName = await desktopDirName(desktopId);
+        const ts = now();
+        const sealed = await sealCachePayload(key, cacheAad(desktopId, "usage"), {
+          v: 1,
+          syncedAt: ts,
+          payload,
+        });
+        const bytes = utf8ByteLength(sealed);
+        if (bytes + INDEX_RESERVE_BYTES > maxTotalBytes) return;
+        await files.writeText(dirName, USAGE_FILE, sealed);
+        const index = await readIndex(desktopId, dirName, key);
+        index.usage = { syncedAt: ts, lastViewedAt: ts, bytes };
+        await writeIndex(desktopId, dirName, key, index);
+        await enforceSizeLimit(dirName, USAGE_FILE);
       });
     },
 

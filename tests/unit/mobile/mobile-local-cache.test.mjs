@@ -222,3 +222,38 @@ test("demo mode never reads, writes, or clears real cache or keychain", async (t
   assert.equal((await cache.readTranscript("desk-real", "claudeCode", "s1"))?.messages[0].blocks[0].text, "Real msg");
   assert.equal((await cache.readClipboard("desk-real"))?.items[0].text, "Real clip");
 });
+
+test("encrypted usage snapshot persists offline per desktop, rejects tampering, and clears on unpair", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-cache-usage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = createFsBackend(root);
+  const keys = createMemoryKeys();
+  const clock = 1_700_000_700_000;
+  const cache = createLocalCache({ files, keys, isDemo: () => false, now: () => clock });
+
+  const usagePayload = {
+    readAt: clock,
+    agents: [
+      { provider: "claudeCode", updatedAt: clock, fiveHour: { name: "", used: 42, resetsAt: clock + 3600_000 }, sevenDay: null },
+    ],
+    prefs: { warnPercent: 85, show: "remaining", codexOfficialUsage: false },
+  };
+  await cache.saveUsage("desk-u1", usagePayload);
+
+  const dir = await desktopDirName("desk-u1");
+  const rawCipher = readFileSync(join(root, dir, "usage.enc"), "utf8");
+  assert.equal(rawCipher.includes("claudeCode"), false);
+  const loaded = await cache.readUsage("desk-u1");
+  assert.equal(loaded?.syncedAt, clock);
+  assert.deepEqual(loaded?.payload, usagePayload);
+
+  const parsed = JSON.parse(rawCipher);
+  const ctBytes = Buffer.from(parsed.ct, "base64url");
+  ctBytes[0] ^= 0xff;
+  writeFileSync(join(root, dir, "usage.enc"), JSON.stringify({ ...parsed, ct: ctBytes.toString("base64url") }), "utf8");
+  assert.equal(await cache.readUsage("desk-u1"), null);
+
+  await cache.saveUsage("desk-u1", usagePayload);
+  await cache.clearDesktop("desk-u1");
+  assert.equal(await cache.readUsage("desk-u1"), null);
+});

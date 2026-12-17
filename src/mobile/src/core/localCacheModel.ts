@@ -41,6 +41,11 @@ export type CachedClipboardSnapshot = {
   hidden: number;
 };
 
+export type CachedUsageSnapshot<U = unknown> = {
+  syncedAt: number;
+  payload: U;
+};
+
 export type LocalCacheStats = {
   bytes: number;
   desktops: number;
@@ -64,6 +69,7 @@ export type DesktopIndex = {
   desktopId: string;
   sessions?: SlotMeta;
   clipboard?: SlotMeta;
+  usage?: SlotMeta;
   transcripts: TranscriptSlotMeta[];
 };
 
@@ -131,6 +137,7 @@ export function parseDesktopIndex(raw: unknown, desktopId: string): DesktopIndex
     desktopId,
     sessions: readSlot(raw.sessions),
     clipboard: readSlot(raw.clipboard),
+    usage: readSlot(raw.usage),
     transcripts,
   };
 }

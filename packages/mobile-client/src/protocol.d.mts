@@ -230,6 +230,7 @@ export interface PhoneUsagePrefs {
   warnPercent: number;
   show: "used" | "remaining";
   hidden?: string[];
+  codexOfficialUsage?: boolean;
 }
 
 export interface PhoneAgentUsage {
@@ -241,6 +242,7 @@ export interface PhoneAgentUsage {
   balance?: PhoneUsageBalance;
   plan?: string;
   stale?: boolean;
+  staleReason?: string;
   error?: string;
 }
 

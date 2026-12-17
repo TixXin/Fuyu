@@ -4,6 +4,7 @@ export type DesktopUsagePrefs = {
   warnPercent: number;
   show: UsageShowMode;
   hidden: string[];
+  codexOfficialUsage?: boolean;
 };
 
 export type UsageWallet = {
@@ -60,6 +61,13 @@ export type UsageErrorLabelKey =
   | "usageErrorNetwork"
   | "usageErrorEndpointChanged"
   | "usageErrorGeneric";
+
+export type UsageStaleReasonLabelKey =
+  | "usageStaleHint"
+  | "usageStaleCodexLocalOnly"
+  | "usageStaleCodex"
+  | "usageStaleHud"
+  | "usageStaleStatusline";
 
 export type SessionStopNotice =
   | {
@@ -123,6 +131,13 @@ const USAGE_ERROR_LABELS: Record<string, UsageErrorLabelKey> = {
   network: "usageErrorNetwork",
   noproxy: "usageErrorNetwork",
   endpointchanged: "usageErrorEndpointChanged",
+};
+
+const STALE_REASON_LABELS: Record<string, UsageStaleReasonLabelKey> = {
+  codexlocalonly: "usageStaleCodexLocalOnly",
+  codex: "usageStaleCodex",
+  hud: "usageStaleHud",
+  statusline: "usageStaleStatusline",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -231,6 +246,11 @@ export function usageErrorLabelKey(code: string | undefined): UsageErrorLabelKey
   return USAGE_ERROR_LABELS[code.trim().toLowerCase()] ?? "usageErrorGeneric";
 }
 
+export function staleReasonLabelKey(reason: string | undefined): UsageStaleReasonLabelKey {
+  if (!reason || !reason.trim()) return "usageStaleHint";
+  return STALE_REASON_LABELS[reason.trim().toLowerCase()] ?? "usageStaleHint";
+}
+
 export function shownUsagePercent(used: number, show: "used" | "remaining" = "used"): number {
   const clamped = Math.min(100, Math.max(0, Number.isFinite(used) ? used : 0));
   return show === "remaining" ? Math.max(0, Math.round((100 - clamped) * 10) / 10) : clamped;
@@ -257,7 +277,12 @@ export function cleanDesktopPrefs(
       }
     }
   }
-  return { warnPercent, show, hidden };
+  return {
+    warnPercent,
+    show,
+    hidden,
+    ...(typeof raw.codexOfficialUsage === "boolean" ? { codexOfficialUsage: raw.codexOfficialUsage } : {}),
+  };
 }
 
 export function shouldShowHeaderQuotaBadge(badge: unknown, notice: SessionStopNotice | null | undefined): boolean {

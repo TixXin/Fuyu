@@ -89,6 +89,9 @@ pub struct AgentUsagePrefs {
     pub show: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub codex_official_usage: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -292,7 +295,15 @@ pub fn read_usage_prefs() -> (AgentUsagePrefs, bool) {
         }
     }
     let warn_percent = bg.agent_quota_alert_percent.clamp(50, 99);
-    (AgentUsagePrefs { warn_percent, show, hidden }, reset.codex_official_usage)
+    (
+        AgentUsagePrefs {
+            warn_percent,
+            show,
+            hidden,
+            codex_official_usage: Some(reset.codex_official_usage),
+        },
+        reset.codex_official_usage,
+    )
 }
 
 fn plugin_provider_enabled(config: &serde_json::Map<String, Value>, id: &str) -> bool {

@@ -11,10 +11,11 @@ import type { Palette } from "../../theme/tokens.ts";
 type Props = {
   balance: UsageBalance;
   palette: Palette;
+  provider?: string;
   compact?: boolean;
 };
 
-export function UsageBalanceRow({ balance, palette, compact = false }: Props) {
+export function UsageBalanceRow({ balance, palette, provider, compact = false }: Props) {
   const t = useText();
   const depleted = isBalanceDepleted({ balance });
   const wallets = balance.wallets ?? [];
@@ -56,6 +57,9 @@ export function UsageBalanceRow({ balance, palette, compact = false }: Props) {
             <Text style={[styles.sub, { color: palette.subtle }]}>
               {t("usageCreditsTotal", { total: formatCreditNumber(credits.total) })}
             </Text>
+          ) : null}
+          {!compact && provider === "workbuddy" ? (
+            <Text style={[styles.sub, { color: palette.subtle }]}>{t("usageWorkbuddyHint")}</Text>
           ) : null}
         </View>
       ) : null}

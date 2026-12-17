@@ -16,7 +16,7 @@ export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsag
 
 export type AgentUsageCredits = { today: number, sevenDay: number, total: number, totalTokens: number, sessions: number, };
 
-export type AgentUsagePrefs = { warnPercent: number, show: string, hidden?: Array<string>, };
+export type AgentUsagePrefs = { warnPercent: number, show: string, hidden?: Array<string>, codexOfficialUsage?: boolean, };
 
 export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, balance?: AgentUsageBalance, };
 
