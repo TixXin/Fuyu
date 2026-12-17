@@ -14,6 +14,7 @@ export const OUTBOX_AAD = "fuyu-outbox/v1|entries";
 
 export type OutboxStorageBackend = {
   migrateBeforeRead?: () => Promise<void>;
+  canRemoveKeyOnEmpty?: () => boolean;
   readEncrypted(): Promise<string | null>;
   writeEncrypted(content: string): Promise<void>;
   deleteEncrypted(): Promise<void>;
@@ -81,7 +82,9 @@ export function createOutboxStore(backend: OutboxStorageBackend) {
       const state = await readKeyState();
       if (!state.ok) return false;
       await backend.deleteEncrypted().catch(() => undefined);
-      await backend.removeKey(OUTBOX_KEY_NAME).catch(() => undefined);
+      if (!backend.canRemoveKeyOnEmpty || backend.canRemoveKeyOnEmpty()) {
+        await backend.removeKey(OUTBOX_KEY_NAME).catch(() => undefined);
+      }
       return true;
     }
     const key = await ensureKey();
@@ -138,6 +141,23 @@ export function createOutboxStore(backend: OutboxStorageBackend) {
         } catch {
           return;
         }
+      });
+    },
+
+    ensureKey(): Promise<string | null> {
+      return serialize(async () => {
+        try {
+          return await ensureKey();
+        } catch {
+          return null;
+        }
+      });
+    },
+
+    readKey(): Promise<string | null> {
+      return serialize(async () => {
+        const state = await readKeyState();
+        return state.ok ? state.key : null;
       });
     },
 

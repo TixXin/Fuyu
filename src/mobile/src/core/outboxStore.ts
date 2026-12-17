@@ -155,9 +155,16 @@ const noopBackend: OutboxStorageBackend = {
   removeKey: async () => undefined,
 };
 
+let canRemoveKeyGuard: () => boolean = () => true;
+
+export function setOutboxKeyGuard(guard: () => boolean): void {
+  canRemoveKeyGuard = guard;
+}
+
 const nativeBackend: OutboxStorageBackend = SUPPORTED
   ? {
       migrateBeforeRead: migrateCacheToPersistentIfNeeded,
+      canRemoveKeyOnEmpty: () => canRemoveKeyGuard(),
       async readEncrypted() {
         try {
           const file = encryptedFile(outboxRootDir());
@@ -214,6 +221,14 @@ export function readOutbox(): Promise<unknown> {
 
 export function writeOutbox(entries: OutboxEntry[]): Promise<void> {
   return store.write(entries);
+}
+
+export function ensureOutboxKey(): Promise<string | null> {
+  return store.ensureKey();
+}
+
+export function readOutboxKey(): Promise<string | null> {
+  return store.readKey();
 }
 
 export function flushOutboxStore(): Promise<void> {

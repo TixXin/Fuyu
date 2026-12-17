@@ -21,7 +21,7 @@ const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const PEER_WINDOW = "peer";
 const RICH_PERMISSION = "clipboard:rich";
-const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-found", "masked", "too-large"]);
+const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-found", "masked", "too-large", "favorite"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 

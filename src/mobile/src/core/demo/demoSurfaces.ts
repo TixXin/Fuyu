@@ -192,9 +192,10 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
       remove: (params) => {
         const id = typeof params.id === "string" ? params.id : "";
         if (!id) throw demoError("BAD_PARAMS");
-        const before = clips.length;
+        const target = clips.find((item) => item.id === id);
+        if (!target) throw demoError("NOT_FOUND");
+        if (target.favorite) throw demoError("FAVORITE_PROTECTED");
         clips = clips.filter((item) => item.id !== id);
-        if (clips.length === before) throw demoError("NOT_FOUND");
         emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: now() } });
         return { ok: true, id };
       },

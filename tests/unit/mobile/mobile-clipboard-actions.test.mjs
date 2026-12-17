@@ -10,6 +10,7 @@ import {
   canRemoveClipboard,
   clipMutationErrorKey,
   deleteConfirmPreview,
+  isFavoriteDeleteBlocked,
 } from "../../../src/mobile/src/core/clipboardActions.ts";
 import { isChanged } from "../../../src/mobile/src/core/clipboardSurface.ts";
 import { createDemoClient } from "../../../src/mobile/src/core/demo/index.ts";
@@ -142,6 +143,9 @@ test("setFavorite and remove validate untrusted params and map desktop errors", 
   mode.rem = "peer-gone";
   await assert.rejects(call("setFavorite", { id: "c1", favorite: true }), (err) => err.code === "UNAVAILABLE");
   await assert.rejects(call("remove", { id: "c1" }), (err) => err.code === "UNAVAILABLE");
+
+  mode.rem = "favorite";
+  await assert.rejects(call("remove", { id: "c1" }), (err) => err.code === "FAVORITE_PROTECTED");
 });
 
 test("forwardClipboard forwards changed events when watched", async () => {
@@ -204,6 +208,12 @@ test("mobile clipboard mutation helpers gate by write grant and bridge methods",
 
   assert.equal(clipMutationErrorKey("NOT_GRANTED"), "clipNotGranted");
   assert.equal(clipMutationErrorKey("NOT_FOUND"), "clipGone");
+  assert.equal(clipMutationErrorKey("FAVORITE_PROTECTED"), "clipDeleteFavorite");
+  assert.equal(clipMutationErrorKey("favorite"), "clipDeleteFavorite");
+  assert.equal(isFavoriteDeleteBlocked(items[0]), false);
+  assert.equal(isFavoriteDeleteBlocked(items[1]), true);
+  assert.ok(zh.clipDeleteFavoriteTitle.length > 0 && zh.clipDeleteFavorite.includes("取消收藏"));
+  assert.ok(en.clipDeleteFavoriteTitle.length > 0 && en.clipDeleteFavorite.toLowerCase().includes("unfavorite"));
   assert.equal(clipMutationErrorKey("UNSUPPORTED"), "clipFeatureUnsupported");
   assert.equal(clipMutationErrorKey("NOT_DECLARED"), "clipFeatureUnsupported");
   assert.equal(clipMutationErrorKey("RATE_LIMITED"), "surfaceBusy");
@@ -232,6 +242,7 @@ test("fake-desktop and demo mode persist favorite and delete and refuse under re
   const firstId = before.items[0].id;
   await call("setFavorite", { id: firstId, favorite: true });
   assert.equal((await call("history", { limit: 10 })).items.find((item) => item.id === firstId).favorite, true);
+  await assert.rejects(call("remove", { id: firstId }), (err) => err.code === "FAVORITE_PROTECTED");
   await call("setFavorite", { id: firstId, favorite: false });
   assert.equal((await call("history", { limit: 10 })).items.find((item) => item.id === firstId).favorite, false);
   await call("remove", { id: firstId });
@@ -248,6 +259,11 @@ test("fake-desktop and demo mode persist favorite and delete and refuse under re
   await demo.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "setFavorite", params: { id: demoId, favorite: true } });
   const demoFav = await demo.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history", params: { limit: 10 } });
   assert.equal(demoFav.items.find((item) => item.id === demoId).favorite, true);
+  await assert.rejects(
+    demo.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "remove", params: { id: demoId } }),
+    (err) => err.code === "FAVORITE_PROTECTED",
+  );
+  await demo.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "setFavorite", params: { id: demoId, favorite: false } });
   await demo.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "remove", params: { id: demoId } });
   const demoAfter = await demo.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history", params: { limit: 10 } });
   assert.equal(demoAfter.items.some((item) => item.id === demoId), false);

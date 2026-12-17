@@ -22,6 +22,8 @@ export const clipActionsZh = {
   clipDeleteLabel: "删除这条记录",
   clipDeleteConfirmTitle: "删除这条剪贴板记录？",
   clipDeleteConfirmBody: "会同时从电脑的剪贴板历史里删除：\n{preview}",
+  clipDeleteFavoriteTitle: "这条记录已收藏",
+  clipDeleteFavorite: "收藏的记录不能直接删除。先点星标取消收藏，再点删除。",
   clipDeleteAction: "删除",
   clipDeleted: "已删除",
   auditCopyImage: "发图片到电脑",

@@ -3,6 +3,7 @@ import type { ClipAllowed, ClipEntry } from "./clipboardSurface.ts";
 export type ClipMutationErrorKey =
   | "clipNotGranted"
   | "clipGone"
+  | "clipDeleteFavorite"
   | "clipFeatureUnsupported"
   | "surfaceBusy"
   | "filesOffline"
@@ -26,6 +27,10 @@ export function applyRemove(items: readonly ClipEntry[], id: string): ClipEntry[
   return items.filter((item) => item.id !== id);
 }
 
+export function isFavoriteDeleteBlocked(entry: Pick<ClipEntry, "favorite">): boolean {
+  return entry.favorite === true;
+}
+
 export function deleteConfirmPreview(entry: ClipEntry, imageLabelText: string): string {
   const raw = entry.kind === "image" ? imageLabelText.trim() : entry.text.replace(/\s+/g, " ").trim();
   const chars = [...raw];
@@ -36,6 +41,7 @@ export function deleteConfirmPreview(entry: ClipEntry, imageLabelText: string): 
 export function clipMutationErrorKey(code: string): ClipMutationErrorKey {
   if (code === "NOT_GRANTED") return "clipNotGranted";
   if (code === "NOT_FOUND" || code === "UNKNOWN_SURFACE") return "clipGone";
+  if (code === "FAVORITE_PROTECTED" || code === "favorite") return "clipDeleteFavorite";
   if (code === "UNSUPPORTED" || code === "NOT_DECLARED" || code === "METHOD_NOT_FOUND" || code === "UNKNOWN_METHOD") return "clipFeatureUnsupported";
   if (code === "RATE_LIMITED" || code === "BUSY") return "surfaceBusy";
   if (code === "NO_LINK" || code === "TIMEOUT" || code === "CLOSED") return "filesOffline";

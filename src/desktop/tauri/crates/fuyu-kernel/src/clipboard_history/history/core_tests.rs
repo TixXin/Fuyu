@@ -602,3 +602,24 @@ fn plugin_favorite_and_remove_are_idempotent_emit_changed_and_protect_masked_ent
     assert!(core.find_item(&secret).is_ok());
     core.shutdown();
 }
+
+#[test]
+fn plugin_remove_rejects_favorite_entries_while_island_delete_still_removes_them() {
+    let home = Home::new("plugin-remove-favorite");
+    let (core, _) = home.open(LONG);
+    let fav_plugin = add(&core, "keep favorite from plugin");
+    let fav_island = add(&core, "delete favorite from island");
+    core.set_favorite_for_plugin(&fav_plugin, true).expect("favorite plugin item");
+    core.set_favorite_for_plugin(&fav_island, true).expect("favorite island item");
+
+    assert_eq!(core.remove_for_plugin(&fav_plugin).err().map(|e| e.code).as_deref(), Some("favorite"));
+    assert!(core.find_item(&fav_plugin).is_ok());
+
+    core.set_favorite_for_plugin(&fav_plugin, false).expect("unfavorite plugin item");
+    core.remove_for_plugin(&fav_plugin).expect("remove after unfavorite");
+    assert!(core.find_item(&fav_plugin).is_err());
+
+    core.delete_items(std::slice::from_ref(&fav_island)).expect("island delete favorite");
+    assert!(core.find_item(&fav_island).is_err());
+    core.shutdown();
+}
