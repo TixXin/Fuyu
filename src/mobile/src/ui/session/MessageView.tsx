@@ -6,6 +6,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { hapticSuccess } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { FoldText } from "./FoldText.tsx";
+import { hasWideMarkdown } from "./markdown/layout.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { ToolCard } from "./ToolCard.tsx";
@@ -94,6 +95,7 @@ export const MessageView = memo(function MessageView({
   const blocks = message.blocks;
   if (!blocks.length) return null;
   const bare = blocks.every(isTool);
+  const wide = !mine && !bare && blocks.some((block) => block.kind === "text" && hasWideMarkdown(block.text));
   const plain = bare ? "" : copyableText(blocks);
   const metaParts = !mine && !bare ? [message.model, formatClock(message.timestamp)].filter(Boolean) : [];
 
@@ -110,6 +112,7 @@ export const MessageView = memo(function MessageView({
     <View
       style={[
         styles.bubble,
+        wide ? styles.bubbleWide : null,
         bare ? styles.bare : null,
         bare
           ? null
@@ -126,8 +129,8 @@ export const MessageView = memo(function MessageView({
 
   return (
     <View style={[styles.row, mine && !bare ? styles.right : styles.left]}>
-      <View style={[styles.stack, mine && !bare ? styles.stackRight : styles.stackLeft, bare ? styles.stackBare : null]}>
-        {plain ? (
+      <View style={[styles.stack, wide ? styles.stackWide : null, mine && !bare ? styles.stackRight : styles.stackLeft, bare ? styles.stackBare : null]}>
+        {plain && !wide ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("sessionCopyMessage")}
@@ -169,11 +172,13 @@ const styles = StyleSheet.create({
   left: { justifyContent: "flex-start" },
   right: { justifyContent: "flex-end" },
   stack: { maxWidth: "88%" },
+  stackWide: { width: "88%" },
   stackLeft: { alignItems: "flex-start" },
   stackRight: { alignItems: "flex-end" },
   stackBare: { maxWidth: "100%", width: "100%" },
   bubbleWrap: { maxWidth: "100%" },
-  bubble: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8, overflow: "hidden" },
+  bubble: { maxWidth: "100%", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  bubbleWide: { width: "100%" },
   bare: { paddingHorizontal: 0, paddingVertical: 0, maxWidth: "100%", width: "100%", gap: 6 },
   text: { fontSize: 15, lineHeight: 22 },
   note: { fontSize: 13, lineHeight: 18, fontWeight: "600" },
