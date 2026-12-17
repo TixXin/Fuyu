@@ -101,7 +101,7 @@ test("per-session mute normalizes provider aliases, enforces cap, syncs via push
   await oldRig.controller.setSessionMuted("desk-aaaaaa", { provider: "codex", sessionId: "s-old" }, true);
   assert.equal(oldRig.controller.isSessionMuted("desk-aaaaaa", "codex", "s-old"), true);
 
-  const demoRig = makeRig({ demo: true });
+  const demoRig = makeRig({ demo: true, stored: { version: 2, enabled: true } });
   await demoRig.controller.start();
   await demoRig.controller.setSessionMuted("desk-aaaaaa", { provider: "codex", sessionId: "s-demo" }, true);
   assert.equal(demoRig.writes.length, 0);

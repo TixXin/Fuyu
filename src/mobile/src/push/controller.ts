@@ -14,6 +14,7 @@ import {
   type PushKindName,
   type PushPrefs,
 } from "./prefs.ts";
+import { notificationsActive } from "./notifyState.ts";
 import { createRegistrar, type RegStatus } from "./registrar.ts";
 import type { Permission, PushSystem } from "./systemTypes.ts";
 
@@ -102,7 +103,7 @@ export function createPushController(deps: ControllerDeps) {
   prefs.subscribe(emit);
 
   function configure() {
-    if (!system || !prefs.get().enabled || !token) return registrar.configure(null);
+    if (!system || !notificationsActive(prefs.get(), permission) || !token) return registrar.configure(null);
     registrar.configure({
       platform: system.platform,
       token,
@@ -115,7 +116,7 @@ export function createPushController(deps: ControllerDeps) {
   }
 
   function presence(id: string, foreground: boolean, explicitClear = false) {
-    if (!prefs.get().enabled) return;
+    if (!notificationsActive(prefs.get(), permission)) return;
     if (!foreground) {
       void rpc(id, "push.presence", { foreground: false }).catch(() => undefined);
       return;
@@ -136,7 +137,7 @@ export function createPushController(deps: ControllerDeps) {
   }
 
   async function cleanup() {
-    if (!system || !prefs.get().enabled || app.state() !== "active") return;
+    if (!system || !notificationsActive(prefs.get(), permission) || app.state() !== "active") return;
     const computers = connection.computers();
     const known = watch.idsFor(computers.filter((item) => item.state === "online").map((item) => item.id));
     const plan = planCleanup(await system.presented().catch(() => []), { known, paired: computers.map((item) => item.id) }, system.platform === "fcm", viewing);
@@ -284,8 +285,8 @@ export function createPushController(deps: ControllerDeps) {
       await prefs.load();
       if (system) {
         permission = await system.permission().catch(() => "unknown" as const);
-        if (prefs.get().enabled && permission !== "granted") await prefs.update({ enabled: false });
-        if (prefs.get().enabled) await activate(false);
+        if (prefs.get().enabled && permission !== "granted" && permission !== "undetermined") await prefs.update({ enabled: false });
+        if (notificationsActive(prefs.get(), permission)) await activate(false);
       }
       ready = true;
       connection.subscribe(onConnection);
@@ -302,7 +303,9 @@ export function createPushController(deps: ControllerDeps) {
     },
     async refreshPermission(): Promise<void> {
       if (!system) return;
+      const before = permission;
       permission = await system.permission().catch(() => "unknown" as const);
+      if (before !== "granted" && permission === "granted" && prefs.get().enabled && !token) await activate(true);
       emit();
     },
     refreshStatuses: () => syncOnline(true),

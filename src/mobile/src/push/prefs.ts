@@ -6,7 +6,9 @@ export const MAX_MUTED_SESSIONS = 200;
 export type PushKindName = (typeof PUSH_KIND_NAMES)[number];
 export type KindSwitches = Record<PushKindName, boolean>;
 export type MutedSessionRef = { provider: string; sessionId: string };
+export const PUSH_DEFAULTS_VERSION = 2;
 export type PushPrefs = {
+  version: number;
   enabled: boolean;
   keepAlive: boolean;
   promptDismissed: boolean;
@@ -17,8 +19,9 @@ export type PushPrefs = {
 };
 
 export const DEFAULT_PREFS: PushPrefs = {
-  enabled: false,
-  keepAlive: false,
+  version: PUSH_DEFAULTS_VERSION,
+  enabled: true,
+  keepAlive: true,
   promptDismissed: false,
   sawApproval: false,
   kinds: {},
@@ -79,7 +82,22 @@ export function allKinds(): KindSwitches {
   return { approval: true, attention: true, done: true, error: true };
 }
 
+function hasStoredRecord(value: unknown): boolean {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function storedVersion(value: unknown): number {
+  const version = hasStoredRecord(value) ? (value as Record<string, unknown>).version : undefined;
+  return typeof version === "number" && Number.isFinite(version) ? version : 0;
+}
+
+export function prefsNeedStamp(value: unknown): boolean {
+  return storedVersion(value) < PUSH_DEFAULTS_VERSION;
+}
+
 export function readPrefs(value: unknown): PushPrefs {
+  if (!hasStoredRecord(value)) return { ...DEFAULT_PREFS, kinds: {}, mutedSessions: {}, pendingUnregister: [] };
+  const current = storedVersion(value) >= PUSH_DEFAULTS_VERSION;
   const record = (value && typeof value === "object" ? value : {}) as Partial<Record<keyof PushPrefs, unknown>>;
   const kinds: Record<string, KindSwitches> = {};
   if (record.kinds && typeof record.kinds === "object") {
@@ -101,8 +119,9 @@ export function readPrefs(value: unknown): PushPrefs {
     }
   }
   return {
-    enabled: record.enabled === true,
-    keepAlive: record.keepAlive === true,
+    version: PUSH_DEFAULTS_VERSION,
+    enabled: current ? record.enabled !== false : record.enabled === true,
+    keepAlive: current ? record.keepAlive !== false : record.keepAlive === true,
     promptDismissed: record.promptDismissed === true,
     sawApproval: record.sawApproval === true,
     kinds,
@@ -169,11 +188,19 @@ export function createPrefsStore(io: PrefsIo = storagePrefsIo) {
     for (const listener of listeners) listener();
   };
   const load = () => {
-    loading ??= io.read().then((stored) => {
+    loading ??= io.read().then(async (stored) => {
       value = readPrefs(stored);
       emit();
+      if (prefsNeedStamp(stored)) {
+        const snapshot = value;
+        saving = saving.then(() => io.write(snapshot)).catch(() => undefined);
+        await saving;
+      }
       return value;
-    }, () => value);
+    }, () => {
+      value = { ...value, enabled: false, keepAlive: false };
+      return value;
+    });
     return loading;
   };
   return {
