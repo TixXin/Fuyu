@@ -12,7 +12,7 @@ import { hapticTap } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { Screen } from "../src/ui/Screen.tsx";
-import { shownDir, shownName } from "../src/ui/session/editsPath.ts";
+import { escapeHidden, shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
 import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
 import { collectSessionEdits, defaultEditScope, EDIT_FILES_MAX, type EditedFile, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
@@ -61,10 +61,10 @@ export default function SessionEditsScreen() {
   const renderFile = ({ item }: { item: EditedFile }) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("editsFileRowA11y", { path: item.path, edits: item.editCount, added: item.added, removed: item.removed })}
+      accessibilityLabel={t("editsFileRowA11y", { path: escapeHidden(item.path), edits: item.editCount, added: item.added, removed: item.removed })}
       onPress={() => {
         hapticTap();
-        router.push({ pathname: "/session-diff", params: { desktopId: desktopId ?? "", provider, sessionId, path: item.path, scope } });
+        router.push({ pathname: "/session-diff", params: { desktopId: desktopId ?? "", provider, sessionId, file: item.id, scope } });
       }}
       style={({ pressed }) => [styles.fileRow, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && styles.pressed]}
     >
@@ -72,6 +72,11 @@ export default function SessionEditsScreen() {
         <Text numberOfLines={1} style={[styles.fileName, { color: palette.text }]}>
           {shownName(item.name)}
         </Text>
+        {item.movedFrom ? (
+          <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.wait }]}>
+            {t("editsMovedFrom", { path: shownPath(item.movedFrom) })}
+          </Text>
+        ) : null}
         {item.dir ? (
           <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.textMuted }]}>
             {shownDir(item.dir)}
@@ -161,7 +166,7 @@ export default function SessionEditsScreen() {
       ) : (
         <FlatList
           data={shown.files}
-          keyExtractor={(item) => item.path}
+          keyExtractor={(item) => item.id}
           renderItem={renderFile}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}

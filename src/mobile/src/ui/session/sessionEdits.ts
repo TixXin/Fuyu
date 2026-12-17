@@ -1,5 +1,5 @@
 import type { DiffLine } from "./diffView.ts";
-import { splitEditPath } from "./editsPath.ts";
+import { pathId, splitEditPath } from "./editsPath.ts";
 import type { PatchOp } from "./editsPatch.ts";
 import { EDIT_LINES_KEPT, scanSummary, summarizeEdit, type EditSummary } from "./editsScan.ts";
 import type { Message, ToolEdit } from "./MessageView.tsx";
@@ -18,6 +18,7 @@ export type SessionEdit = {
   seq: number;
   timestamp?: number;
   op?: PatchOp;
+  from?: string;
   lines: DiffLine[];
   hidden: number;
   added: number;
@@ -26,7 +27,9 @@ export type SessionEdit = {
 };
 
 export type EditedFile = {
+  id: string;
   path: string;
+  movedFrom?: string;
   name: string;
   dir: string;
   editCount: number;
@@ -101,6 +104,7 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
     while (first > 0 && !parsed[first].turn) first -= 1;
   }
   const files = new Map<string, EditedFile>();
+  const ids = new Set<string>();
   let budget = EDIT_TOTAL_LINES_MAX;
   for (let m = first; m < list.length; m += 1) {
     const message = list[m];
@@ -117,11 +121,15 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
             return;
           }
           const { name, dir } = splitEditPath(piece.path);
-          file = { path: piece.path, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
+          let id = pathId(piece.path);
+          for (let n = 1; ids.has(id); n += 1) id = `${pathId(piece.path)}-${n}`;
+          ids.add(id);
+          file = { id, path: piece.path, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
           files.set(piece.path, file);
         }
         const added = exact ? (call?.added as number) : piece.added;
         const removed = exact ? (call?.removed as number) : piece.removed;
+        if (piece.from && !file.movedFrom) file.movedFrom = piece.from;
         file.editCount += 1;
         file.added += added;
         file.removed += removed;
@@ -140,6 +148,7 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
           seq: message.seq,
           ...(typeof message.timestamp === "number" ? { timestamp: message.timestamp } : {}),
           ...(piece.op ? { op: piece.op } : {}),
+          ...(piece.from ? { from: piece.from } : {}),
           lines: shown.lines,
           hidden: shown.hidden,
           added,

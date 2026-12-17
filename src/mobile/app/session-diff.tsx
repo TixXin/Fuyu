@@ -13,7 +13,7 @@ import { hapticTap } from "../src/ui/haptics.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { DiffLines } from "../src/ui/session/DiffLines.tsx";
-import { cleanEditPath, shownDir, shownName } from "../src/ui/session/editsPath.ts";
+import { shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
 import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
 import { collectSessionEdits, EDIT_PER_FILE_MAX, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
@@ -33,17 +33,17 @@ export default function SessionEditFileScreen() {
   const layout = useLayoutMetrics();
   const params = useLocalSearchParams();
   const { desktopId: paramDesktopId, provider, sessionId } = normalizeSessionParams(params);
-  const filePath = cleanEditPath(firstParam(params.path, 1100));
+  const fileId = firstParam(params.file, 80) ?? "";
   const scope: EditScope = firstParam(params.scope, 8) === "all" ? "all" : "last";
   const snap = useConnection();
   const desktopId = computerOf(snap, paramDesktopId)?.id ?? null;
   const snapshot = useEditsSnapshot(editsKey(desktopId, provider, sessionId));
   const messages = snapshot?.messages ?? null;
-  const file = useMemo(() => collectSessionEdits(messages, scope).files.find((item) => item.path === filePath) ?? null, [messages, scope, filePath]);
+  const file = useMemo(() => collectSessionEdits(messages, scope).files.find((item) => item.id === fileId) ?? null, [messages, scope, fileId]);
 
-  if (!provider || !sessionId || !filePath) return <Redirect href="/" />;
+  if (!provider || !sessionId || !fileId) return <Redirect href="/" />;
 
-  const name = shownName(file?.name ?? filePath);
+  const name = file ? shownName(file.name) : t("editsScreenTitle");
   const dir = file ? file.dir : "";
 
   return (
@@ -87,6 +87,9 @@ export default function SessionEditFileScreen() {
           </View>
         ) : (
           <>
+            <Text selectable style={[styles.fullPath, { color: palette.textMuted }]}>
+              {shownPath(file.path)}
+            </Text>
             <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.hint, { color: palette.textMuted }]}>
               {t("editsHorizontalHint")}
             </Text>
@@ -103,6 +106,11 @@ export default function SessionEditFileScreen() {
                       <Text style={{ color: palette.danger }}>{` −${edit.removed}`}</Text>
                     </Text>
                   </View>
+                  {edit.from ? (
+                    <Text selectable style={[styles.opText, { color: palette.wait }]}>
+                      {t("editsMoveLine", { from: shownPath(edit.from), to: shownPath(file.path) })}
+                    </Text>
+                  ) : null}
                   {edit.op ? (
                     edit.op === "update" ? null : (
                       <Text style={[styles.opText, { color: edit.op === "add" ? palette.success : palette.danger }]}>
@@ -148,6 +156,7 @@ const styles = StyleSheet.create({
   body: { width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center", padding: 16, gap: 12 },
   bodyNarrow: { paddingHorizontal: 12 },
   hint: { fontSize: 12, paddingHorizontal: 4 },
+  fullPath: { fontFamily: MONO, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 },
   card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 8 },
   cardTitle: { fontSize: 16, fontWeight: "700" },
   cardBody: { fontSize: 14, lineHeight: 20 },

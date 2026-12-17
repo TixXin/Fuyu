@@ -28,6 +28,8 @@ export const sessionEditsZh = {
   editsFileGoneBody: "可能切换了查看范围。返回上一页再选一次。",
   editsOrdinal: "第 {n} 次编辑",
   editsOrdinalTime: "第 {n} 次编辑 · {time}",
+  editsMovedFrom: "由 {path} 改名而来",
+  editsMoveLine: "改名：{from} → {to}",
   editsOpAdd: "新建文件",
   editsOpDelete: "删除文件",
   editsHiddenLines: "还有 {count} 行没有显示",

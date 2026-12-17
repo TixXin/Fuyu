@@ -30,6 +30,8 @@ export const sessionEditsEn: Record<keyof typeof sessionEditsZh, string> = {
   editsFileGoneBody: "The view may have changed. Go back and pick it again.",
   editsOrdinal: "Edit {n}",
   editsOrdinalTime: "Edit {n} · {time}",
+  editsMovedFrom: "Moved from {path}",
+  editsMoveLine: "Moved: {from} → {to}",
   editsOpAdd: "New file",
   editsOpDelete: "Deleted file",
   editsHiddenLines: "{count} more lines not shown",

