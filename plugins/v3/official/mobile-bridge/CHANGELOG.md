@@ -1,5 +1,83 @@
 # 更新记录 · Changelog
 
+## 0.32.6
+
+- 手机上的「查看改动」暂时关闭：电脑端不再提供 `git.status` / `git.diff`，手机 App 会自动隐藏「改动」入口。0.30.0 到 0.31.1 的这项功能有安全问题（特定仓库内容可让电脑读出不该给的文件，或执行仓库配置里的命令），修复已在代码里，等安全复审通过后再打开。请尽快更新到本版本。
+
+- The phone's Changes view is switched off for now: the desktop no longer serves `git.status` / `git.diff`, and the phone app hides the entry automatically. Versions 0.30.0 to 0.31.1 of this feature had security issues (crafted repository content could make the desktop reveal files it should not, or run commands from repository configuration). The fixes are in the code and the view returns once the security review passes. Please update to this version.
+
+## 0.32.5
+
+- 再收紧手机只读查看会话改动（`git.status` / `git.diff`）：
+  - 旧版 git 也不会执行仓库配置里的命令：环境固定 `GIT_ALLOW_PROTOCOL=none`（仓库里的 `protocol.file.allow=always` 压不过它），git 低于 2.44 或仓库是 partial clone 时不提供改动查看；
+  - 仓库根等于 home、是 home 的祖先或文件系统根时不提供改动查看；
+  - 未跟踪文件只有常见源码与文本类型才显示内容，其余返回新增的 `blocked: "untracked-type"`；已跟踪文件的改动不受限；
+  - 敏感名单补 `.envrc`、shell 历史、`gh` / `rclone` / `gcloud` 配置、`.dev.vars`、`.s3cfg`、`.boto`、`kubeconfig`、`creds*`、钥匙串与浏览器登录库等明确的凭据；`application-*.yml`、`secrets.rs` 这类普通源码或配置名不一刀切；
+  - 硬链接数大于 1 的普通文件不读内容；
+  - 全局同时最多 2 个 git 请求、最多排队 8 个，超出返回 `BUSY`；子进程超时先 SIGTERM、再 SIGKILL 并强制结束等待；状态输出被截断时丢弃最后一个不完整条目。老版手机 App 遇到未知的 `blocked: "untracked-type"` 显示空内容提示，照常工作。
+
+- Tighten the phone's read-only changes view (`git.status` / `git.diff`) further:
+  - Repository-configured commands cannot run even under older git: the environment pins `GIT_ALLOW_PROTOCOL=none` (a repository's `protocol.file.allow=always` cannot override it), and git older than 2.44 or a partial clone disables the view;
+  - A repository root equal to the home folder, one of its ancestors or a filesystem root disables the view;
+  - Untracked files show content only for common source and text types; others return the new `blocked: "untracked-type"`; changes to tracked files are unaffected;
+  - The sensitive list adds `.envrc`, shell history, `gh` / `rclone` / `gcloud` configs, `.dev.vars`, `.s3cfg`, `.boto`, `kubeconfig`, `creds*`, keychains and browser login stores; ordinary names such as `application-*.yml` or `secrets.rs` are deliberately not blanket-blocked;
+  - Regular files with more than one hard link are never read;
+  - At most 2 git requests run at once with a queue of 8, beyond that `BUSY` is returned; timed-out processes get SIGTERM, then SIGKILL, and the wait is always ended; a truncated status listing drops its last incomplete entry. Older phone apps show an empty-content notice for the unknown `blocked: "untracked-type"` and keep working.
+
+## 0.32.4
+
+- 按会话静音不再压掉「要审批」提醒（Q-61）：静音某条会话仅关闭「等你回复」「任务完成」「出错或额度用完」三类推送，会卡住代理的审批提醒照常发送（仍受「等你批准」总开关与当前正在查看该会话的前台抑制控制）；老版手机 App 与老版电脑端照常兼容。
+
+- Keep approval alerts active for muted sessions (Q-61): per-session mute now suppresses only `attention`, `done`, and `error` pushes while still delivering `approval` alerts that block an agent (still respecting the per-computer approval switch and foreground active-session suppression). Older phone apps and desktops remain compatible.
+
+## 0.32.3
+
+- 加固会话附件上传授权、会话核验与并发/数量配额（Q-56）：
+  - `control.uploadStart` / `control.uploadChunk` / `control.uploadDone` / `control.uploadCancel` 四个方法均须先通过电脑端「允许远程控制桌面」授权校验（与 `control.sendPrompt` 同一道判断），未开启时拒绝并返回既有原因码 `DESKTOP_CONTROL_NOT_GRANTED`；
+  - `control.uploadStart` 在建目录和落盘前先核验目标 `(provider, sessionId)` 为电脑端当前已知会话（不存在时回 `NOT_FOUND`）；
+  - 并发预占位堵住并行 `uploadStart` 绕过单设备未完成上传上限（3 个，0 字节同样计数）的竞态，并为单会话（50 个）与全电脑（200 个）补齐文件个数配额，0 字节文件同样计入配额。老版手机 App 与老版电脑端照常兼容。
+
+- Harden session attachment upload authorization, session validation, and quotas (Q-56):
+  - All four `control.upload*` methods now enforce the desktop "Allow remote control of the desktop" authorization gate (sharing the same check and `DESKTOP_CONTROL_NOT_GRANTED` error code as `control.sendPrompt`);
+  - `control.uploadStart` verifies that `(provider, sessionId)` exists in the desktop's active `agents.sessions()` list before touching disk (returning `NOT_FOUND` otherwise);
+  - Synchronously reserves per-device pending upload slots before async hashing to prevent parallel starts (including 0-byte uploads) from bypassing the 3-upload limit, and counts 0-byte files toward per-session (50 files) and total (200 files) attachment quotas. Older phone apps and desktops remain compatible.
+
+## 0.32.2
+
+- 收紧手机只读查看会话改动（`git.status` / `git.diff`）的读取范围（E113.19.32）：
+  - 符号链接：路径上任何一级是符号链接一律拒绝；叶子是符号链接（未跟踪或已跟踪）不再读取目标内容，`git.diff` 返回新增的 `blocked: "symlink"`、`lines` 为空；读文件改用不跟随链接的方式打开并核对打开的是校验过的普通文件，真实路径必须在仓库内、不落在 `.git` 内并再过一遍敏感名单；
+  - 外部程序与联网：git 环境固定 `GIT_NO_LAZY_FETCH=1`，并加 `-c protocol.allow=never`、`core.alternateRefsCommand=`、`gpg.*.program=`，partial clone 缺对象时不再触发 `remote.*.uploadpack` 等外部程序；
+  - 字面路径：所有带路径的调用加 `--literal-pathspecs`，路径不得以 `:` 开头或含 `.git` 段，文件名里的 `*`、`[ab]` 不会再扩大 diff 范围；
+  - 仓库根：只认会话目录向上第一个 `.git` 目录，且 `--absolute-git-dir` 必须等于 `<根>/.git`、`core.worktree` 未设置；`.git` 是文件的 `git worktree` 与子模块里的会话、被重定向工作区的仓库不再显示「改动」入口（有意取舍）；
+  - Windows：git 以从 `PATH` 解析的绝对路径启动（忽略空项、相对项与仓库内的结果），子进程工作目录用系统临时目录并配合 `git -C`，仓库里放 `git.exe` 不会再被执行；找不到 git 时功能不可用；
+  - 敏感名单补 `.kube/config`、`.docker/config.json`、`*.tfstate*`、`*.tfvars`、`.yarnrc.yml`、`id_rsa` / `id_ed25519` 等带任意后缀的私钥名，以及 `.bak` / `.old` 等备份后缀。老版手机 App 遇到未知的 `blocked: "symlink"` 显示空内容提示，照常工作。
+
+- Tighten what the phone's read-only changes view (`git.status` / `git.diff`) can read (E113.19.32):
+  - Symlinks: a symlink anywhere on the path is rejected; a symlink leaf (untracked or tracked) no longer has its target read and `git.diff` returns the new `blocked: "symlink"` with empty `lines`; files are opened without following links and verified to be the checked regular file, and the real path must stay inside the repository, outside `.git`, and pass the sensitive-name list again;
+  - External programs and network: the git environment pins `GIT_NO_LAZY_FETCH=1` and adds `-c protocol.allow=never`, `core.alternateRefsCommand=` and `gpg.*.program=`, so missing objects in a partial clone can no longer trigger `remote.*.uploadpack` or other programs;
+  - Literal paths: every call that takes a path uses `--literal-pathspecs`, paths may not start with `:` or contain a `.git` segment, and file names with `*` or `[ab]` can no longer widen a diff;
+  - Repository root: only the first `.git` directory found above the session directory counts, `--absolute-git-dir` must equal `<root>/.git` and `core.worktree` must be unset; sessions inside `git worktree` checkouts and submodules (where `.git` is a file) and repositories with a redirected worktree no longer show the Changes entry (deliberate trade-off);
+  - Windows: git is launched by an absolute path resolved from `PATH` (empty, relative and in-repository entries are ignored) with the system temp folder as its working directory plus `git -C`, so a `git.exe` planted in a repository is never run; without git the feature is unavailable;
+  - The sensitive-name list now also covers `.kube/config`, `.docker/config.json`, `*.tfstate*`, `.tfvars`, `.yarnrc.yml`, private-key names such as `id_rsa` / `id_ed25519` with any suffix, and `.bak` / `.old` style backups. Older phone apps show an empty-content notice for the unknown `blocked: "symlink"` and keep working.
+
+## 0.32.1
+
+- 电脑端会话附件落盘扩展名改为安全白名单（Q-55）：仅放行常见图片、PDF 与非可执行纯文本/数据类扩展名（如 `.png` / `.jpg` / `.pdf` / `.txt` / `.md` / `.json` / `.log` 等），其余扩展名（如 `.exe` / `.bat` / `.ps1` / `.lnk` / `.sh` / `.svg` / `.html` 等）或无扩展名文件一律改以 `.bin` 落盘；老版手机 App 与老版电脑端照常兼容。
+
+- Allowlist disk extensions for desktop session attachments (Q-55): only safe image, PDF, and plain-text/data extensions (such as `.png`, `.jpg`, `.pdf`, `.txt`, `.md`, `.json`, `.log`) are preserved on disk, while all other extensions (such as `.exe`, `.bat`, `.ps1`, `.lnk`, `.sh`, `.svg`, `.html`) or extensionless files are written as `.bin`. Older phone apps and desktops remain compatible.
+
+## 0.32.0
+
+- 上报电脑端实际防休眠状态并下发局域网唤醒准备字段（E113.19.33）：
+  - `desktop.about` 新增可选字段 `keepAwakeActive`（读取桌面 `system-control/v1.keepAwakeStatus()`），并订阅 `system-control/v1` 的 `keepAwake` 变化事件去重推送可选事件 `desktop.keepAwake`（`{ active, agentActive?, manualActive? }`），让手机电脑页实时显示「保持唤醒中」标记；
+  - 配对码（可选 `wk`）与握手 `welcome`（可选 `wake`）附带电脑私有局域网网卡的 MAC 与定向广播 IPv4（最多 4 项，过滤回环与虚拟网卡），供手机保存并为后续原生包接入局域网唤醒做准备；
+  - 澄清设置里「手机连着时不让电脑休眠」与电脑端「设置 → AI Agent → 防休眠」的关系。老版手机 App 与老版浮屿照常兼容。
+
+- Report live desktop keep-awake status and share Wake-on-LAN targets (E113.19.33):
+  - `desktop.about` now includes optional `keepAwakeActive` (read from `system-control/v1.keepAwakeStatus()`) and forwards deduplicated optional `desktop.keepAwake` events (`{ active, agentActive?, manualActive? }`) when `system-control/v1` reports keep-awake changes, enabling the "Staying awake" badge on the mobile Computer tab;
+  - Pairing codes (optional `wk`) and handshake `welcome` payloads (optional `wake`) include up to 4 validated LAN NIC `{ mac, broadcast }` targets (excluding loopback/virtual adapters) so the phone can store them for future native Wake-on-LAN support;
+  - Clarified the difference between the bridge's always-while-connected switch and desktop Settings → AI Agent → Keep awake. Older phone apps and older Fuyu builds remain fully compatible.
+
 ## 0.31.1
 
 - 加固手机只读查看 Git 改动（`git.status` / `git.diff`）的外部命令防护（E113.19.32）：

@@ -72,6 +72,7 @@ fn validates_single_multi_custom_and_rejects_partial_unknown_or_disallowed_custo
     let questions = vec![
         HostApprovalQuestion {
             question: "DB?".into(),
+            raw_question: "DB?".into(),
             header: Some("DB".into()),
             multi_select: false,
             allow_custom: false,
@@ -82,6 +83,7 @@ fn validates_single_multi_custom_and_rejects_partial_unknown_or_disallowed_custo
         },
         HostApprovalQuestion {
             question: "Checks?".into(),
+            raw_question: "Checks?".into(),
             header: None,
             multi_select: true,
             allow_custom: false,
@@ -93,6 +95,7 @@ fn validates_single_multi_custom_and_rejects_partial_unknown_or_disallowed_custo
         },
         HostApprovalQuestion {
             question: "Notes?".into(),
+            raw_question: "Notes?".into(),
             header: None,
             multi_select: false,
             allow_custom: true,
@@ -396,6 +399,125 @@ fn question_answering_enforces_grants_validation_and_answers_claude_zcode_and_op
         let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
         if path == "/zcode/ask-user-question" {
             assert_eq!(reply["hookSpecificOutput"]["updatedInput"]["answers"]["Pick checks?"], "lint, test");
+        } else {
+            assert_eq!(reply, json!({ "answers": [["lint", "test"]] }));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn padded_questions_display_trimmed_dedupe_trimmed_and_write_back_with_raw_key() {
+    use std::{
+        sync::{Arc, Mutex},
+        time::Duration,
+    };
+    use crate::agent_approval::{
+        grants::{ApprovalGrantLevel, GrantStore},
+        host::{decide_in, DecideInput, HostApprovalItem},
+        server::{listen, ApprovalEvent},
+        tests::{raw_request, send, TOKEN},
+    };
+
+    let dup_padded = json!({
+        "questions": [
+            { "question": "  Same? ", "options": [{ "label": "A" }] },
+            { "question": "Same?", "options": [{ "label": "B" }] }
+        ]
+    });
+    assert_eq!(extract_questions(Agent::ClaudeCode, Kind::Question, &dup_padded), None);
+
+    let padded = json!({
+        "questions": [
+            {
+                "question": "  Which database? \n",
+                "options": [{ "label": "Postgres" }, { "label": "SQLite" }]
+            }
+        ]
+    });
+    let extracted = extract_questions(Agent::ClaudeCode, Kind::Question, &padded).unwrap();
+    assert_eq!(extracted[0].question, "Which database?");
+    let encoded = serde_json::to_value(&extracted[0]).unwrap();
+    assert_eq!(encoded["question"], "Which database?");
+    assert!(encoded.get("rawQuestion").is_none());
+
+    let submitted: Answers = [("Which database?".into(), "SQLite".into())].into();
+    let cleaned = validate_answers(&extracted, &submitted).unwrap();
+    assert_eq!(cleaned.get("  Which database? \n").map(String::as_str), Some("SQLite"));
+    assert!(!cleaned.contains_key("Which database?"));
+
+    let events = Arc::new(Mutex::new(Vec::<ApprovalEvent>::new()));
+    let sink = Arc::clone(&events);
+    let (shared, port) = listen(
+        0,
+        TOKEN.into(),
+        Duration::from_secs(30),
+        Arc::new(move |event| sink.lock().unwrap().push(event)),
+    )
+    .unwrap();
+    shared.set_enabled(true);
+    let dir = std::env::temp_dir().join(format!("fuyu-question-rawkey-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut store = GrantStore::load(dir.join("approval-plugin-grants.json"));
+    store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowAndDeny), 1_000).unwrap();
+
+    for (path, body, raw_key) in [
+        (
+            "/claude/ask-user-question",
+            json!({
+                "session_id": "s-pad-claude",
+                "cwd": "/repo",
+                "tool_name": "AskUserQuestion",
+                "tool_input": {
+                    "questions": [{ "question": "  Pick checks?  ", "multiSelect": true, "custom": false, "options": [{ "label": "lint" }, { "label": "test" }] }]
+                }
+            })
+            .to_string(),
+            "  Pick checks?  ",
+        ),
+        (
+            "/opencode/question",
+            json!({
+                "id": "que_pad",
+                "sessionID": "s-pad-oc",
+                "questions": [{ "question": "  Pick checks?  ", "multiple": true, "custom": false, "options": [{ "label": "lint", "description": "" }, { "label": "test", "description": "" }] }]
+            })
+            .to_string(),
+            "  Pick checks?  ",
+        ),
+    ] {
+        let wire = raw_request(port, path, TOKEN, "", &body);
+        let wait = std::thread::spawn(move || send(port, &wire));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while shared.pending().is_empty() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        let req = shared.pending()[0].clone();
+        let item = HostApprovalItem::from_request(&req);
+        assert_eq!(item.questions.as_ref().unwrap()[0].question, "Pick checks?");
+        let ans: Answers = [("Pick checks?".into(), "test, lint".into())].into();
+        decide_in(
+            &shared,
+            &mut store,
+            DecideInput {
+                plugin_id: "@fuyu/mobile-bridge",
+                display_name: "Phone",
+                id: req.id,
+                decision: "answer",
+                message: None,
+                session_allow_id: None,
+                answers: Some(ans),
+                now_ms: 2_000,
+            },
+        )
+        .unwrap();
+        let (code, reply) = wait.join().unwrap();
+        assert_eq!(code, 200);
+        let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        if path == "/claude/ask-user-question" {
+            assert_eq!(reply["hookSpecificOutput"]["updatedInput"]["answers"][raw_key], "lint, test");
+            assert!(reply["hookSpecificOutput"]["updatedInput"]["answers"].get("Pick checks?").is_none());
         } else {
             assert_eq!(reply, json!({ "answers": [["lint", "test"]] }));
         }

@@ -28,7 +28,7 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
   state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
@@ -47,6 +47,7 @@ export function resetScenario(state, scenario) {
   state.transcripts.clear();
   state.usageMode = scenario === "empty" ? "empty" : "normal";
   state.gitMode = scenario === "empty" ? "clean" : "normal";
+  state.keepAwakeActive = scenario !== "empty";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
   if (scenario === "old") state.approvals = state.approvals.map(({ questions: _q, ...item }) => (item.kind === "question" ? { ...item, canDecide: false } : item));
@@ -133,7 +134,7 @@ export function createHandlers(state, events) {
     "desktop.about": () => ({
       name: state.name,
       protocol: 1,
-      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", ...(FAKE_BRIDGE_VERSION ? { bridgeVersion: FAKE_BRIDGE_VERSION } : {}) }),
+      ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", ...(FAKE_BRIDGE_VERSION ? { bridgeVersion: FAKE_BRIDGE_VERSION } : {}), keepAwakeActive: state.awake || state.keepAwakeActive }),
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),
@@ -149,10 +150,24 @@ export function createHandlers(state, events) {
     "transcript.subscribe": () => ({ watching: true }),
     "transcript.unsubscribe": () => ({ watching: false }),
     "control.capabilities": () => replyCaps(state.reply, denied(), { oldScenario: state.scenario === "old" }),
-    "control.uploadStart": (params, context) => attachments.start(params, context),
-    "control.uploadChunk": (params, context) => attachments.chunk(params, context),
-    "control.uploadDone": (params, context) => attachments.done(params, context),
-    "control.uploadCancel": (params, context) => attachments.cancel(params, context),
+    "control.uploadStart": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      const known = sessionsOf(state).some((item) => item.provider === params?.provider && item.sessionId === params?.sessionId);
+      if (!known) throw fail("NOT_FOUND", "session not found");
+      return attachments.start(params, context);
+    },
+    "control.uploadChunk": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      return attachments.chunk(params, context);
+    },
+    "control.uploadDone": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      return attachments.done(params, context);
+    },
+    "control.uploadCancel": (params, context) => {
+      if (denied()) throw fail("DESKTOP_CONTROL_NOT_GRANTED", "desktop control is not granted");
+      return attachments.cancel(params, context);
+    },
     "control.sendPrompt": (params, context) => {
       const { provider, sessionId, text = "", clientId, attachments: attRefs } = params;
       if (denied()) return { accepted: false, errorCode: "DENIED", message: "not allowed" };

@@ -76,14 +76,28 @@ pub struct HostApprovalAttendance {
     pub plugins: Vec<String>,
 }
 
+pub fn has_mobile_attendant(plugins: &[String]) -> bool {
+    plugins.iter().any(|plugin| plugin == "@fuyu/mobile-bridge")
+}
+
 pub fn attend_report(connection: u64, seq: u64, plugins: Vec<String>) -> (bool, HostApprovalAttendance) {
     let first = ATTENDANTS.lock().unwrap_or_else(PoisonError::into_inner).report(connection, seq, plugins);
     let plugins = ATTENDANTS.lock().unwrap_or_else(PoisonError::into_inner).plugins.clone();
+    if let Some(service) = crate::system::keep_awake_service::try_global() {
+        let _ = service.set_phone_connected(has_mobile_attendant(&plugins));
+    }
     (first, HostApprovalAttendance { plugins })
 }
 
 pub fn attend_gone(connection: u64) {
-    ATTENDANTS.lock().unwrap_or_else(PoisonError::into_inner).gone(connection);
+    let connected = {
+        let mut guard = ATTENDANTS.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.gone(connection);
+        has_mobile_attendant(&guard.plugins)
+    };
+    if let Some(service) = crate::system::keep_awake_service::try_global() {
+        let _ = service.set_phone_connected(connected);
+    }
 }
 
 #[cfg(test)]

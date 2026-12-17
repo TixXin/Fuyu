@@ -53,7 +53,7 @@ function parseBranchHeader(header: string): { branch?: string; detached: boolean
   return { branch: branch || undefined, detached: branch === "HEAD", unborn: false };
 }
 
-export function parsePorcelainZ(stdout: string): PorcelainResult {
+export function parsePorcelainZ(stdout: string, options: { truncated?: boolean } = {}): PorcelainResult {
   const tokens = stdout.split("\u0000");
   let branch: string | undefined;
   let detached = false;
@@ -88,6 +88,7 @@ export function parsePorcelainZ(stdout: string): PorcelainResult {
       unstaged: y !== " " && y !== "?",
     });
   }
+  if (options.truncated) entries.pop();
   return { branch, detached, unborn, entries };
 }
 

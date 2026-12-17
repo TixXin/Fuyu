@@ -1,5 +1,5 @@
 import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
-import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { localEndpoints, startAnnouncer, startDirectServer, wakeTargets, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createUsageMonitor, readUsageForPhone, type QuotaAlertEvent } from "./agentUsage.ts";
 import { createAttendance } from "./attendance.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
@@ -139,7 +139,10 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       ...pushHandlers(notifier),
       ...unpairHandlers(notifier, rotateAfterUnpair),
     }, options.versions, options.attachments, (answer) => usageMonitor.observe(answer)),
-    welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
+    welcome: () => {
+      const wake = wakeTargets();
+      return { endpoints: { ...endpoints(), relay: activeRelayEndpoint() }, ...(wake.length > 0 ? { wake } : {}) };
+    },
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
@@ -224,11 +227,13 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       const pairingRoom = relayPool ? await relayPool.openPairingRoom() : null;
       const relayed = pairingRoom ? relayEndpointFor(pairingRoom) : null;
       const { token, expiresAt } = gateway.createPairingToken();
+      const wake = wakeTargets();
       const code = encodePairing({
         desktop: { id: options.desktopId, publicKey: options.identity.publicKey, name: options.desktopName() },
         endpoints: { ...direct, relay: relayed },
         token,
         expiresAt,
+        ...(wake.length > 0 ? { wake } : {}),
       });
       return { code, expiresAt };
     },

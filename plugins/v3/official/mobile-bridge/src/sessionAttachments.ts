@@ -7,6 +7,8 @@ import {
   ATTACHMENT_ACTIVE_GRACE_MS,
   ATTACHMENT_DIRECT_BYTES,
   ATTACHMENT_MAX_PER_PROMPT,
+  ATTACHMENT_MAX_SESSION_FILES,
+  ATTACHMENT_MAX_TOTAL_FILES,
   ATTACHMENT_RELAY_BYTES,
   ATTACHMENT_SESSION_BYTES,
   ATTACHMENT_SWEEP_MS,
@@ -31,6 +33,8 @@ export {
   ATTACHMENT_ACTIVE_GRACE_MS,
   ATTACHMENT_DIRECT_BYTES,
   ATTACHMENT_MAX_PER_PROMPT,
+  ATTACHMENT_MAX_SESSION_FILES,
+  ATTACHMENT_MAX_TOTAL_FILES,
   ATTACHMENT_RELAY_BYTES,
   ATTACHMENT_SESSION_BYTES,
   ATTACHMENT_SWEEP_MS,
@@ -85,6 +89,9 @@ export interface AttachmentStoreOptions {
   now?: () => number;
   maxSessionBytes?: number;
   maxTotalBytes?: number;
+  maxSessionFiles?: number;
+  maxTotalFiles?: number;
+  maxPendingPerDevice?: number;
   ttlMs?: number;
   activeGraceMs?: number;
 }
@@ -97,9 +104,13 @@ export class SessionAttachmentStore {
   readonly rootDir: string;
   readonly uploads = new Map<string, PendingUpload>();
   readonly ready = new Map<string, StoredAttachment>();
+  private readonly inflightStarts = new Map<string, number>();
   private readonly now: () => number;
   private readonly maxSessionBytes: number;
   private readonly maxTotalBytes: number;
+  private readonly maxSessionFiles: number;
+  private readonly maxTotalFiles: number;
+  private readonly maxPendingPerDevice: number;
   private readonly ttlMs: number;
   private readonly activeGraceMs: number;
 
@@ -108,6 +119,9 @@ export class SessionAttachmentStore {
     this.now = options.now ?? Date.now;
     this.maxSessionBytes = options.maxSessionBytes ?? ATTACHMENT_SESSION_BYTES;
     this.maxTotalBytes = options.maxTotalBytes ?? ATTACHMENT_TOTAL_BYTES;
+    this.maxSessionFiles = options.maxSessionFiles ?? ATTACHMENT_MAX_SESSION_FILES;
+    this.maxTotalFiles = options.maxTotalFiles ?? ATTACHMENT_MAX_TOTAL_FILES;
+    this.maxPendingPerDevice = options.maxPendingPerDevice ?? MAX_PER_DEVICE;
     this.ttlMs = options.ttlMs ?? ATTACHMENT_TTL_MS;
     this.activeGraceMs = options.activeGraceMs ?? ATTACHMENT_ACTIVE_GRACE_MS;
     cleanOrphanParts(this.rootDir);
@@ -135,12 +149,16 @@ export class SessionAttachmentStore {
     removeEmptyDirs(this.rootDir);
   }
 
-  private pendingBytesFor(sessionDir?: string): number {
-    let sum = 0;
+  private pendingStatsFor(sessionDir?: string): { bytes: number; count: number } {
+    let bytes = 0;
+    let count = 0;
     for (const item of this.uploads.values()) {
-      if (!sessionDir || item.sessionDir === sessionDir) sum += item.bytes;
+      if (!sessionDir || item.sessionDir === sessionDir) {
+        bytes += item.bytes;
+        count += 1;
+      }
     }
-    return sum;
+    return { bytes, count };
   }
 
   private ensureQuota(sessionDir: string, incomingBytes: number): void {
@@ -148,37 +166,44 @@ export class SessionAttachmentStore {
     const graceCutoff = this.now() - this.activeGraceMs;
     let files = listDiskFiles(this.rootDir);
 
-    const sessionUsed = () => files.filter((f) => f.dir === sessionDir).reduce((acc, f) => acc + f.size, 0) + this.pendingBytesFor(sessionDir);
-    const totalUsed = () => files.reduce((acc, f) => acc + f.size, 0) + this.pendingBytesFor();
+    const sessionFits = () => {
+      const pending = this.pendingStatsFor(sessionDir);
+      const disk = files.filter((f) => f.dir === sessionDir);
+      const bytes = disk.reduce((acc, f) => acc + f.size, 0) + pending.bytes + incomingBytes;
+      const count = disk.length + pending.count + 1;
+      return bytes <= this.maxSessionBytes && count <= this.maxSessionFiles;
+    };
+    const totalFits = () => {
+      const pending = this.pendingStatsFor();
+      const bytes = files.reduce((acc, f) => acc + f.size, 0) + pending.bytes + incomingBytes;
+      const count = files.length + pending.count + 1;
+      return bytes <= this.maxTotalBytes && count <= this.maxTotalFiles;
+    };
 
-    const evictOldest = (filter: (f: DiskEntry) => boolean, needBelow: () => boolean) => {
+    const evictOldest = (filter: (f: DiskEntry) => boolean, fits: () => boolean) => {
       const candidates = files.filter((f) => filter(f) && f.mtimeMs < graceCutoff).sort((a, b) => a.mtimeMs - b.mtimeMs);
       for (const victim of candidates) {
-        if (needBelow()) break;
+        if (fits()) break;
         quietly(() => rmSync(victim.path, { force: true }));
         this.removeStoredByPath(victim.path);
         files = files.filter((f) => f.path !== victim.path);
       }
     };
 
-    if (sessionUsed() + incomingBytes > this.maxSessionBytes) {
-      evictOldest((f) => f.dir === sessionDir, () => sessionUsed() + incomingBytes <= this.maxSessionBytes);
-      if (sessionUsed() + incomingBytes > this.maxSessionBytes) {
-        throw attachmentError("QUOTA_EXCEEDED", "session attachment storage quota exceeded");
-      }
+    if (!sessionFits()) {
+      evictOldest((f) => f.dir === sessionDir, sessionFits);
+      if (!sessionFits()) throw attachmentError("QUOTA_EXCEEDED", "session attachment storage quota exceeded");
     }
 
-    if (totalUsed() + incomingBytes > this.maxTotalBytes) {
-      evictOldest(() => true, () => totalUsed() + incomingBytes <= this.maxTotalBytes);
-      if (totalUsed() + incomingBytes > this.maxTotalBytes) {
-        throw attachmentError("QUOTA_EXCEEDED", "total attachment storage quota exceeded");
-      }
+    if (!totalFits()) {
+      evictOldest(() => true, totalFits);
+      if (!totalFits()) throw attachmentError("QUOTA_EXCEEDED", "total attachment storage quota exceeded");
     }
   }
 
   private activeCount(deviceId: string): number {
     this.sweepUploads();
-    let count = 0;
+    let count = this.inflightStarts.get(deviceId) ?? 0;
     for (const item of this.uploads.values()) if (item.deviceId === deviceId) count += 1;
     return count;
   }
@@ -217,49 +242,56 @@ export class SessionAttachmentStore {
     if (bytes > limit) {
       throw attachmentError("TOO_LARGE", `attachments over ${limit} bytes cannot go over this connection`);
     }
-    if (this.activeCount(caller.deviceId) >= MAX_PER_DEVICE) {
-      throw attachmentError("BUSY", `at most ${MAX_PER_DEVICE} uploads per phone at once`);
+    if (this.activeCount(caller.deviceId) >= this.maxPendingPerDevice) {
+      throw attachmentError("BUSY", `at most ${this.maxPendingPerDevice} uploads per phone at once`);
     }
-    const subDir = await sessionDirHash(ref.provider, ref.sessionId);
-    const sessionDir = assertInsideRoot(this.rootDir, join(this.rootDir, subDir));
-    this.ensureQuota(sessionDir, bytes);
-
-    const id = toBase64Url(randomBytes(12));
-    const part = assertInsideRoot(this.rootDir, join(sessionDir, `${PART_PREFIX}${id}`));
-    let fd: number;
+    this.inflightStarts.set(caller.deviceId, (this.inflightStarts.get(caller.deviceId) ?? 0) + 1);
     try {
-      mkdirSync(sessionDir, { recursive: true });
-      fd = openSync(part, "w");
-    } catch (error) {
-      throw attachmentError("FAILED", (error as Error)?.message ?? "could not create temporary attachment file");
+      const subDir = await sessionDirHash(ref.provider, ref.sessionId);
+      const sessionDir = assertInsideRoot(this.rootDir, join(this.rootDir, subDir));
+      this.ensureQuota(sessionDir, bytes);
+
+      const id = toBase64Url(randomBytes(12));
+      const part = assertInsideRoot(this.rootDir, join(sessionDir, `${PART_PREFIX}${id}`));
+      let fd: number;
+      try {
+        mkdirSync(sessionDir, { recursive: true });
+        fd = openSync(part, "w");
+      } catch (error) {
+        throw attachmentError("FAILED", (error as Error)?.message ?? "could not create temporary attachment file");
+      }
+      const displayName = safeDisplayName(rawName);
+      const ext = safeExtension(rawName, mime);
+      const kind = kindFromParams(kindRaw, mime);
+      this.uploads.set(id, {
+        id,
+        deviceId: caller.deviceId,
+        provider: ref.provider,
+        sessionId: ref.sessionId,
+        sessionDir,
+        displayName,
+        ext,
+        mime,
+        kind,
+        bytes,
+        received: 0,
+        next: 0,
+        fd,
+        part,
+        touched: this.now(),
+      });
+      return {
+        upload: id,
+        chunkBytes: CHUNK_BYTES,
+        chunks: Math.ceil(bytes / CHUNK_BYTES),
+        paceMs: paceFor(attachmentLink(caller)),
+        maxBytes: limit,
+      };
+    } finally {
+      const left = (this.inflightStarts.get(caller.deviceId) ?? 1) - 1;
+      if (left > 0) this.inflightStarts.set(caller.deviceId, left);
+      else this.inflightStarts.delete(caller.deviceId);
     }
-    const displayName = safeDisplayName(rawName);
-    const ext = safeExtension(rawName, mime);
-    const kind = kindFromParams(kindRaw, mime);
-    this.uploads.set(id, {
-      id,
-      deviceId: caller.deviceId,
-      provider: ref.provider,
-      sessionId: ref.sessionId,
-      sessionDir,
-      displayName,
-      ext,
-      mime,
-      kind,
-      bytes,
-      received: 0,
-      next: 0,
-      fd,
-      part,
-      touched: this.now(),
-    });
-    return {
-      upload: id,
-      chunkBytes: CHUNK_BYTES,
-      chunks: Math.ceil(bytes / CHUNK_BYTES),
-      paceMs: paceFor(attachmentLink(caller)),
-      maxBytes: limit,
-    };
   }
 
   chunk(params: Params, caller: AttachmentCaller) {

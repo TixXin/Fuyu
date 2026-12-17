@@ -219,7 +219,7 @@ test("fake-desktop supports git modes and hides git methods in old desktop scena
   await assert.rejects(() => oldHandlers["git.status"]({ provider: "claudeCode", sessionId: "s-need" }, {}), (err) => err.code === "UNKNOWN_METHOD");
 });
 
-test("mobile-bridge createHandlers serves read-only git.status and git.diff even when allowDesktopControl is false", async () => {
+test("mobile-bridge keeps git.status and git.diff unregistered and unadvertised while the changes view is switched off", async () => {
   const repo = join(scratch, "bridge-repo");
   mkdirSync(repo, { recursive: true });
   git(repo, ["init", "-b", "main"]);
@@ -252,17 +252,8 @@ test("mobile-bridge createHandlers serves read-only git.status and git.diff even
     () => "Mac",
   );
   const about = await handlers["desktop.about"]({}, {});
-  assert.equal(about.controlAllowed, false);
-  assert.ok(about.methods.includes("git.status"));
-  assert.ok(about.methods.includes("git.diff"));
-
-  const status = await handlers["git.status"]({ provider: "claudeCode", sessionId: "s1" }, {});
-  assert.equal(status.isGitRepo, true);
-  assert.equal(status.files.length, 1);
-  assert.equal(status.files[0].path, "hello.ts");
-
-  const diff = await handlers["git.diff"]({ provider: "claudeCode", sessionId: "s1", path: "hello.ts" }, {});
-  assert.equal(diff.blocked, undefined);
-  assert.ok(diff.lines.some((line) => line.kind === "del" && line.text === "export const v = 1;"));
-  assert.ok(diff.lines.some((line) => line.kind === "add" && line.text === "export const v = 2;"));
+  assert.equal(about.methods.includes("git.status"), false);
+  assert.equal(about.methods.includes("git.diff"), false);
+  assert.equal(handlers["git.status"], undefined);
+  assert.equal(handlers["git.diff"], undefined);
 });

@@ -181,19 +181,19 @@ interface TranscriptStreamEvent {
 
 | 方法 | 参数 | 返回 / 规则 |
 |---|---|---|
-| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；校验 `provider` / `sessionId` 合法字符、单文件上限、每设备并发上限（3）与磁盘配额 |
-| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
-| `control.uploadDone` | `{ upload }` | 原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
-| `control.uploadCancel` | `{ upload }` | 核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
+| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；先过电脑端「允许远程控制桌面」与 `agents.control/v1` 授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`），校验 `provider` / `sessionId` 为电脑端当前已知会话（否则回 `NOT_FOUND`），并核对单文件上限、单设备并发未完成上传上限（3，含并行占位与 0 字节文件）与字节/文件数磁盘配额 |
+| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
+| `control.uploadDone` | `{ upload }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
+| `control.uploadCancel` | `{ upload }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
 
 ### 电脑端临时目录、命名、配额与清理
 
 - **位置**：插件数据目录下的 `session-attachments/`（`<家目录>/plugins-v3/data/@fuyu/mobile-bridge/session-attachments/`），按会话分目录：`s-<SHA-256("session-attachments|" + provider + "\0" + sessionId) 前 32 位十六进制>/`。
-- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅保留 `/^\.[a-z0-9]{1,10}$/i` 小写扩展名或已知 MIME 扩展名），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
+- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅放行白名单内的图片、PDF 与常见纯文本/数据扩展名，无扩展名时才按安全 MIME 映射，其余扩展名如 `.exe`、`.bat`、`.ps1`、`.lnk`、`.sh`、`.svg`、`.html` 等一律改落盘为 `.bin`），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
 - **大小与数量上限**：
   - 单文件上限：局域网 / Tailscale 直连 **20 MiB**，中继 **5 MiB**（超限回 `TOO_LARGE`）；
   - 单条消息最多 **5 个**附件（超限回 `BAD_PARAMS`）；
-  - 单会话临时目录上限 **50 MiB**，全电脑所有会话临时附件总上限 **200 MiB**（超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
+  - 单会话临时目录上限 **50 MiB** / **50 个文件**，全电脑所有会话临时附件总上限 **200 MiB** / **200 个文件**（0 字节文件同样计入，超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
 - **清理周期**：附件保留 **24 小时**，手机桥每 **15 分钟**自动清理过期文件与空会话目录；未完成的分块上传超过 **60 秒**无活跃自动中止删 `.part-*`，启动与停机时一并清理残留 `.part-*`。
 
 ### `control.sendPrompt` 附件引用与代理通道
@@ -237,11 +237,11 @@ Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**
 
 - **支持的终端**：系统「终端」（`Terminal.app`）、iTerm2、Ghostty（三者均可通过 AppleScript 按 tty 切换标签并读取最前窗口当前选中标签/终端的 tty：Terminal 读 `tty of selected tab of front window`，iTerm2 读 `tty of current session of current window`，Ghostty 读 `tty of focused terminal of selected tab of front window`）。其他终端不支持。
 - **能力**：会话在本机（非远程）、进程链非空（正在跑）、没有 L1 通道、宿主程序为上述三种终端之一且拿得到合法 `/dev/tty…` 时，`agents.control.probe` 在没有命中 Claude 桌面版的前提下给 `desktopApp: "terminal"`；`fuyu.terminal`（`provider: "*"`）匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.terminal"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
-- **安全与控制字符**：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行。
+- **安全与控制字符**：L1 终端注入通道（`tmux`、`wezterm`、`vscode`）与 L2 终端通道共用同一套文字校验（`validate_terminal_text`）：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、括号粘贴结束序列 `\x1b[201~` / `\u{009b}201~`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）或纯空白一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行；正常多行文字、中文与表情均放行。
 - **电脑上怎么送**（`agents.control.sendTerminal`，Rust 在 `src/desktop/tauri/src/agent_status/terminal_send.rs`，与 `claude_desktop_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/terminal_session.rs`）：
   1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
   2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。
-  3. 暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后再次核对前台与选中 tty，不对则还原剪贴板（若未被他人改动）并回 `FOCUS_LOST`，**不按回车**；核对通过再按回车，随后还原未被改动的剪贴板。
+  3. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台与选中 tty（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且**不按回车**；全部通过再按回车并还原未被改动的剪贴板。
   4. 回车后 12 秒内按对应 `provider` 从会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "terminal"`，否则回 `DELIVERY_FAILED`。
 - **限制**：
   - **看不到草稿**：普通终端不暴露输入行草稿，无法像 Claude 桌面版那样检查 `INPUT_NOT_EMPTY`；若用户在终端输入行里留着未发出的字，粘贴的内容会接在后面。
@@ -409,8 +409,8 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **返回**：`{ provider, sessionId, commands: AgentSlashCommand[] }`，每项 `{ name, description, descriptions?: { "zh-CN", en }, source?: "builtin" | "project" | "user" }`。
 - **电脑端来源与安全边界**（`src/desktop/ui/features/agent-status/host/slashCommands.mjs`）：
   - 调用方与 `agents.control/v1` 其余控制方法同受 `desktopControlAllowed` 授权把关，窗口调用、受限宿主与未授权插件一律拒绝（`forbidden`）。
-  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和首行说明；其余代理不扫盘，直接返回空清单。
-  - 自定义命令扫描跳过所有符号链接（文件与目录），`realpath` 校验严格限定在 `.claude/commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取 frontmatter `description` 或首行标题，**绝不读取或回传文件正文**。
+  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和 frontmatter `description`；其余代理不扫盘，直接返回空清单。
+  - 自定义命令扫描从会话目录（`cwd`）或用户配置根目录逐级校验到 `commands`（任意一级目录或内部子目录、文件为符号链接一律跳过），`realpath` 校验严格限定在基准目录与 `commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取闭合 YAML frontmatter 中的顶层 `description`，没有则留空，**绝不退回读取或回传文件正文首行**。
 
 ## AI 用量与额度：`agents.usage` 与 `agents.quotaAlert`（E113.19.30）
 
@@ -464,7 +464,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
 - **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
   - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
-  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重）；
+  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重；静音仅抑制 `attention` / `done` / `error` 三类，始终放行会卡住代理的 `approval` 推送，除非用户显式关闭该电脑的「等你批准」总开关）；
   - `prefsVersion?`：新版手机传 `2`，用于区分「用户显式关掉 `attention`」与「老版手机不认识 `attention`」。
 - **`push.setPrefs`（可选轻量更新）**：参数 `{ kinds?, mutedSessions?, prefsVersion? }`（至少给一项，只修改当前加密信道所属 `deviceId` 自己的记录，不访问外部推送网关、不重签 grant），用于在会话页切换静音或恢复静音时即时同步给电脑端。
 - **零空转额度监听**：手机桥仅在至少有一台已注册推送且开启 `error` 分类的手机时订阅 `Runtime.onQuotaAlert`（仅对 `level: "exhausted"` 推送 E113.19.30 文案的加密通知，80% `low` 不触发中断推送）；无此类设备时自动取消订阅。
@@ -500,13 +500,29 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 ### 安全边界与上限
 
 - **目录仅由电脑端决定**：电脑端严格按 `(provider, sessionId)` 从 `agents/v1.sessions()` 查出本地会话目录（忽略手机传来的任何路径参数；`remoteHost` 非空的远程会话一律返回 `isGitRepo: false`）。
-- **路径与符号链接限制**：`path` 拒绝绝对路径、Windows 盘符、反斜杠、`..`/`.` 路径段、控制字符、空字节、前导 `-` 及 `.git/` 内部文件；逐段校验 `lstat` / `realpath`，任何符号链接或解析路径跳出仓库根目录（`rev-parse --show-toplevel` 的真实路径）一律拒绝（`BAD_PARAMS` / `FORBIDDEN`）；仅允许读取当前 `git status` 认为有改动的文件，仓库内未改动文件一律回 `FORBIDDEN`。
-- **只读子进程隔离**：手机桥使用 `node:child_process` 的参数数组（`shell: false`）调用固定只读子命令（`rev-parse`、`config`、`check-attr`、`status`、`diff`），始终附加 `--no-pager`、`-c core.hooksPath=`、`-c core.fsmonitor=false`、`-c core.pager=cat`、`-c core.editor=`、`-c core.sshCommand=`、`-c core.askPass=`、`-c core.attributesFile=`、`-c diff.external=`、`-c diff.ignoreSubmodules=all`、`-c status.submoduleSummary=false`、`-c credential.helper=`、`-c color.ui=never`，并在 `status` / `diff` 强制附加 `--ignore-submodules=all`、`diff` 附加 `--no-ext-diff` / `--no-textconv`；调用 `status` / `diff` 前先以同一套只读参数执行 `git config --includes --name-only --null --get-regexp '^filter\.'` 枚举全部生效过滤器（含本地、工作树、用户全局如 `git-lfs` 以及 `include`/`includeIf` 引入的配置），严格校验名称字符集（仅允许 `[A-Za-z0-9._-]+`、最多 64 个，非法或读配置失败直接 fail-closed 拒绝执行）后逐一覆盖 `-c filter.<名>.clean=` / `smudge=` / `process=` / `required=false`；环境白名单剥离全部外部 `GIT_*`、`EDITOR`、`VISUAL`、`LD_*`、`DYLD_*`、`NODE_OPTIONS` 并固定 `GIT_CONFIG_NOSYSTEM=1`、`GIT_ATTR_NOSYSTEM=1`、`GIT_TERMINAL_PROMPT=0`、`GIT_OPTIONAL_LOCKS=0`；单次命令超时 **5 秒**，配置输出上限 **256 KiB**，状态输出上限 **2 MiB**（最多列出 **200** 个文件），单文件 diff 输出上限 **1 MiB**。
-- **敏感、二进制、超大与过滤器文件**：`.env` / `.env.*`、私钥与证书（`.pem` / `.key` / `.p8` / `.p12` / `.pfx` / `.crt` / `.jks` / `id_rsa` / `.npmrc` 等）及含密钥词的配置/数据文件只给文件名和增删行数、`sensitive: true`，`git.diff` 返回 `blocked: "sensitive"` 且 `lines: []`，手机端提示「这个文件可能含密钥，没有显示内容」；带 Git `filter` 属性的文件（如 `git-lfs` 或自定义过滤器）一律不执行任何过滤器，仅返回文件名、`filtered: true` 与 `added: null` / `removed: null`，`git.diff` 返回 `blocked: "filtered"` 且 `lines: []`（敏感文件同时带过滤器时优先返回 `blocked: "sensitive"`）；二进制文件返回 `blocked: "binary"`；工作区单文件超过 **512 KiB** 返回 `blocked: "too-large"` 并带 `sizeBytes`。
+- **路径与符号链接限制**：`path` 拒绝绝对路径、Windows 盘符、反斜杠、`..`/`.` 路径段、控制字符、空字节、前导 `-` 与前导 `:`（pathspec 魔法）及任何位置的 `.git` 路径段；所有带路径的 git 调用都带 `--literal-pathspecs` 与 `--` 分隔，文件名里的 `*`、`[ab]` 只按字面匹配；路径上任何一级是符号链接一律拒绝（`FORBIDDEN`）；叶子是符号链接（未跟踪或已跟踪）或硬链接数大于 1 的普通文件不读取内容，`git.diff` 返回 `blocked: "symlink"` 且 `lines: []`；读取普通文件时用不跟随链接的方式打开并核对打开的就是校验过的那个文件，且真实路径必须在仓库根内、不落在 `.git` 内、再过一遍敏感名单；仅允许读取当前 `git status` 认为有改动的文件，仓库内未改动文件一律回 `FORBIDDEN`。
+- **仓库根与外部程序**：只认会话目录向上找到的第一个 `.git` **目录**（`.git` 是文件的 `git worktree` 与子模块会话、`.git` 是符号链接的，一律视为不可查看，手机不出现「改动」入口）；并要求 `rev-parse --show-toplevel` 与 `--absolute-git-dir` 的真实路径分别等于该目录与 `<根>/.git`、`core.worktree` 未设置。git 以从 `PATH` 解析出的绝对路径启动（忽略空项、相对项与落在仓库内的结果，解析不到则功能不可用），子进程工作目录固定为系统临时目录并用 `git -C <根>` 指向仓库；环境固定 `GIT_NO_LAZY_FETCH=1` 与 `GIT_ALLOW_PROTOCOL=none`（后者优先于仓库配置里的 `protocol.<名>.allow`，老版 git 不认前者时仍不会联网、不启动 `remote.*.uploadpack` / `ext::` 等外部程序）；git 版本低于 2.44、仓库是 partial clone（`extensions.partialclone` 或任何 `remote.*.promisor` / `partialclonefilter`）、仓库根等于用户 home 目录、是 home 的祖先或文件系统根时一律视为不可查看；参数附加 `-c protocol.allow=never`、`-c core.alternateRefsCommand=`、`-c gpg.*.program=`。
+- **只读子进程隔离**：手机桥使用 `node:child_process` 的参数数组（`shell: false`）调用固定只读子命令（`rev-parse`、`config`、`check-attr`、`status`、`diff`），始终附加 `--no-pager`、`-c core.hooksPath=`、`-c core.fsmonitor=false`、`-c core.pager=cat`、`-c core.editor=`、`-c core.sshCommand=`、`-c core.askPass=`、`-c core.attributesFile=`、`-c diff.external=`、`-c diff.ignoreSubmodules=all`、`-c status.submoduleSummary=false`、`-c credential.helper=`、`-c color.ui=never`，并在 `status` / `diff` 强制附加 `--ignore-submodules=all`、`diff` 附加 `--no-ext-diff` / `--no-textconv`；调用 `status` / `diff` 前先以同一套只读参数执行 `git config --includes --name-only --null --get-regexp '^filter\.'` 枚举全部生效过滤器（含本地、工作树、用户全局如 `git-lfs` 以及 `include`/`includeIf` 引入的配置），严格校验名称字符集（仅允许 `[A-Za-z0-9._-]+`、最多 64 个，非法或读配置失败直接 fail-closed 拒绝执行）后逐一覆盖 `-c filter.<名>.clean=` / `smudge=` / `process=` / `required=false`；环境白名单剥离全部外部 `GIT_*`、`EDITOR`、`VISUAL`、`LD_*`、`DYLD_*`、`NODE_OPTIONS` 并固定 `GIT_CONFIG_NOSYSTEM=1`、`GIT_ATTR_NOSYSTEM=1`、`GIT_TERMINAL_PROMPT=0`、`GIT_OPTIONAL_LOCKS=0`；单次命令超时 **5 秒**（先 SIGTERM，1 秒后 SIGKILL 并强制结束等待），全局同时最多 **2** 个 git 请求、最多排队 **8** 个，超出返回错误码 `BUSY`，状态输出被上限截断时丢弃最后一个不完整条目并返回 `truncated: true`，配置输出上限 **256 KiB**，状态输出上限 **2 MiB**（最多列出 **200** 个文件），单文件 diff 输出上限 **1 MiB**。
+- **敏感、二进制、超大与过滤器文件**：`.env` / `.env.*`、私钥与证书（`.pem` / `.key` / `.p8` / `.p12` / `.pfx` / `.crt` / `.jks` / `id_rsa*` / `.npmrc` / `.yarnrc.yml` / `.kube/config` / `.docker/config.json` / `*.tfstate*` / `*.tfvars` / `.envrc` / shell 历史 / `.config/gh`、`rclone`、`gcloud` 配置 / `.dev.vars` / `.s3cfg` / `.boto` / `kubeconfig` / `creds*` 等，带 `.bak` / `.old` 等备份后缀同样处理）及含密钥词的配置/数据文件只给文件名和增删行数、`sensitive: true`，`git.diff` 返回 `blocked: "sensitive"` 且 `lines: []`，手机端提示「这个文件可能含密钥，没有显示内容」；带 Git `filter` 属性的文件（如 `git-lfs` 或自定义过滤器）一律不执行任何过滤器，仅返回文件名、`filtered: true` 与 `added: null` / `removed: null`，`git.diff` 返回 `blocked: "filtered"` 且 `lines: []`（敏感文件同时带过滤器时优先返回 `blocked: "sensitive"`）；未跟踪文件只有扩展名属于常见源码与文本类型（或 `Makefile`、`Dockerfile`、`README`、`LICENSE` 等明确文件名）才给内容，其余返回 `blocked: "untracked-type"`（已跟踪文件的改动不受此限，仍过敏感名单）；二进制文件返回 `blocked: "binary"`；工作区单文件超过 **512 KiB** 返回 `blocked: "too-large"` 并带 `sizeBytes`。
 
 ### 双向兼容
 
-- 新版手机桥在 `desktop.about.methods` 列出 `git.status` 与 `git.diff`。老版电脑缺少这两个方法时，手机端隐藏「改动」入口且不发起调用；老版手机 App 忽略这两个新方法以及新增可选字段 `filtered` / `blocked: "filtered"`（`lines` 为空时安全退回空改动提示），双方照常工作。
+- 新版手机桥在 `desktop.about.methods` 列出 `git.status` 与 `git.diff`。老版电脑缺少这两个方法时，手机端隐藏「改动」入口且不发起调用；老版手机 App 忽略这两个新方法以及新增可选字段 `filtered` / `blocked: "filtered"` / `blocked: "symlink"` / `blocked: "untracked-type"`（`lines` 为空时安全退回空改动提示），双方照常工作。
+
+## 代理运行时防休眠、状态标记与唤醒地址准备（E113.19.33）
+
+电脑端复用 `fuyu-kernel` 的 `system::keep_awake`（C243）实现：仅当代理会话处于活跃态（`running` / `waiting` / `approval`）且满足范围策略（默认「有手机连着时」，可在设置 → AI Agent → 防休眠切换为「只要有代理在跑」），且供电满足电池策略（笔记本用电池时默认不阻止，可在设置里开启「用电池时也保持唤醒」）时阻止系统睡眠（默认允许屏幕熄灭）。全程事件驱动，不新增轮询：代理状态由会话扫描同步，手机连接态复用审批在场登记（`@fuyu/mobile-bridge` 的 `approvals/v1 attend`），电源状态复用 `device_events` / `system_context` 的现有电源读取。浮屿正常退出或进程异常崩溃时，Windows `SetThreadExecutionState` 随线程释放、macOS `IOPMAssertion` 由 `powerd` 随进程回收，不会残留防休眠锁。
+
+### 协议字段与事件
+
+- **配对码（可选 `wk`）与握手 `welcome`（可选 `wake`）**：电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`），供后续原生包接入局域网唤醒（E113.19.29）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新。
+- **`desktop.about.keepAwakeActive?: boolean`**：新版手机桥从 `system-control/v1.keepAwakeStatus()` 读取当前实际防休眠状态并附在 `desktop.about` 中；老版 `keepAwake` 字段继续表示手机桥自己的手动开关。
+- **`desktop.keepAwake`（可选事件）**：载荷 `{ active: boolean, agentActive?: boolean, manualActive?: boolean }`。手机桥订阅 `system-control/v1` 的 `changed` 事件（仅响应 `kind === "keepAwake"`），状态变化时去重推送。手机电脑页在线且 `active === true` 时显示「保持唤醒中」标记；离线时提示「电脑可能睡眠或关机了」并指引去电脑端「设置 › AI Agent › 防休眠」查看。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版没有 `wk` / `welcome.wake` 时手机跳过保存；老版没有 `keepAwakeActive` 与 `desktop.keepAwake` 时，手机退回读 `builtin:system` 的 `keepAwake` 或 `desktop.about.keepAwake`，离线提示照常工作。
+- **老版手机连新版电脑**：老版忽略配对码中的 `wk`、握手中的 `wake`、`desktop.about.keepAwakeActive` 以及未知事件 `desktop.keepAwake`，一切照常。
 
 ## 类型
 

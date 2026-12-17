@@ -710,23 +710,21 @@ pub struct ControlDirs<'a> {
     pub agent: &'a Path,
 }
 
-pub fn send_l1_in(
-    dirs: ControlDirs<'_>,
-    provider: &str,
-    session_id: &str,
-    text: &str,
-    effort: Option<&str>,
-    model: Option<&str>,
-    permission_mode: Option<&str>,
-) -> ControlSendResult {
+pub fn send_l1_in(dirs: ControlDirs<'_>, provider: &str, session_id: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>) -> ControlSendResult {
     let ctx = resolve_context(dirs.home, dirs.app, dirs.agent, provider, session_id);
     let Some(channel) = resolve_l1_channel(dirs.home, provider, session_id, &ctx) else {
-        return ControlSendResult::rejected(
-            "NO_L1_CHANNEL",
-            "no silent L1 terminal or CLI channel is available for this session",
-        );
+        return ControlSendResult::rejected("NO_L1_CHANNEL", "no silent L1 terminal or CLI channel is available for this session");
     };
+    send_l1_channel(channel, &ctx, provider, text, effort, model, permission_mode)
+}
+
+pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>) -> ControlSendResult {
     let mode = channel.name().to_string();
+    if matches!(channel, L1Channel::Tmux(_) | L1Channel::Wezterm(_) | L1Channel::Vscode(_)) {
+        if let Err(code) = super::validate_terminal_text(text) {
+            return ControlSendResult::rejected(code, super::BAD_TEXT_MESSAGE);
+        }
+    }
     match channel {
         L1Channel::Tmux(target) => {
             if tmux::send_text(&target, text) {

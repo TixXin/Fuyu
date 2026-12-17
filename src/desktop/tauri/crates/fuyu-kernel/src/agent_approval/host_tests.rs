@@ -96,6 +96,7 @@ fn host_approval_item_hides_internal_fields_and_sets_can_decide_rules() {
 
     let structured = vec![HostApprovalQuestion {
         question: "Next?".into(),
+        raw_question: "Next?".into(),
         header: Some("Step".into()),
         multi_select: false,
         allow_custom: true,

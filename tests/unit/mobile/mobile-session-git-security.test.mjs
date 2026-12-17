@@ -157,26 +157,38 @@ test("git.status and git.diff resolve cwd strictly from desktop sessions and ign
   assert.deepEqual(clean.files, []);
 });
 
-test("git.diff rejects untouched repo files, path traversal, and symlinks escaping the repository", async () => {
+test("git.diff rejects untouched repo files, path traversal, and links escaping the repository (the file symlink part is skipped where the OS needs privileges)", async () => {
   const repo = makeRepo("repo-escape");
   const outsideFile = join(scratch, "outside-secret.txt");
   writeFileSync(outsideFile, "OUTSIDE_SECRET_DO_NOT_LEAK\n", "utf8");
   const outsideDir = join(scratch, "outside-dir");
   mkdirSync(outsideDir, { recursive: true });
   writeFileSync(join(outsideDir, "leak.txt"), "DIR_ESCAPE_SECRET\n", "utf8");
-  symlinkSync(outsideFile, join(repo, "escape-link.txt"));
-  symlinkSync(outsideDir, join(repo, "escape-dir"));
+  let fileLinked = true;
+  try {
+    symlinkSync(outsideFile, join(repo, "escape-link.txt"));
+  } catch {
+    fileLinked = false;
+  }
+  symlinkSync(outsideDir, join(repo, "escape-dir"), "junction");
   writeFileSync(join(repo, "src", "app.ts"), "export const a = 42;\nexport const b = 2;\n", "utf8");
-
   const services = singleRepoServices(repo);
   const status = await readSessionGitStatus(services, { provider: "claudeCode", sessionId: "s1" });
   assert.equal(status.isGitRepo, true);
   assert.ok(status.files.some((item) => item.path === "src/app.ts"));
-  assert.equal(status.files.some((item) => item.path === "escape-link.txt" || item.path.startsWith("escape-dir")), false);
+  for (const entry of status.files.filter((item) => item.path === "escape-dir" || item.path === "escape-link.txt")) {
+    assert.equal(entry.added, null, `${entry.path} is listed without content`);
+  }
+  if (fileLinked) assert.ok(status.files.some((item) => item.path === "escape-link.txt"));
+  assert.equal(JSON.stringify(status).includes("OUTSIDE_SECRET_DO_NOT_LEAK"), false);
 
   await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "untouched.txt" }), (err) => err?.code === "FORBIDDEN");
   await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "../outside-secret.txt" }), (err) => err?.code === "BAD_PARAMS");
-  await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "escape-link.txt" }), (err) => err?.code === "FORBIDDEN");
+  if (fileLinked) {
+    const linkDiff = await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "escape-link.txt" });
+    assert.equal(linkDiff.blocked, "symlink");
+    assert.deepEqual(linkDiff.lines, []);
+  }
   await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "escape-dir/leak.txt" }), (err) => err?.code === "FORBIDDEN");
 });
 
@@ -184,9 +196,9 @@ test("sensitive, binary, oversized, and segmented diff files are handled safely 
   const repo = makeRepo("repo-kinds");
   writeFileSync(join(repo, ".env"), "API_KEY=SUPER_SECRET_VALUE_999\nDB_PASS=abc\n", "utf8");
   writeFileSync(join(repo, "bin.dat"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02, 0x03]));
+  writeFileSync(join(repo, "nul.txt"), Buffer.from([0x61, 0x00, 0x62]));
   writeFileSync(join(repo, "huge.txt"), "x".repeat(GIT_MAX_FILE_BYTES + 2048), "utf8");
   writeFileSync(join(repo, "src", "app.ts"), Array.from({ length: 120 }, (_, i) => `export const line${i} = ${i};`).join("\n") + "\n", "utf8");
-
   const services = singleRepoServices(repo);
   const status = await readSessionGitStatus(services, { provider: "claudeCode", sessionId: "s1" });
   assert.equal(status.files.find((item) => item.path === ".env")?.sensitive, true);
@@ -198,7 +210,8 @@ test("sensitive, binary, oversized, and segmented diff files are handled safely 
   assert.equal(envDiff.blocked, "sensitive");
   assert.deepEqual(envDiff.lines, []);
   assert.equal(JSON.stringify(envDiff).includes("SUPER_SECRET_VALUE_999"), false);
-  assert.equal((await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "bin.dat" })).blocked, "binary");
+  assert.equal((await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "bin.dat" })).blocked, "untracked-type");
+  assert.equal((await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "nul.txt" })).blocked, "binary");
   assert.equal((await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "huge.txt" })).blocked, "too-large");
 
   const page1 = await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "src/app.ts", cursor: 0, maxLines: 40 });
@@ -228,7 +241,6 @@ test("malicious repo filter clean and process configs are never executed and fil
   bumpMtime(join(repo, "clean.txt"));
   writeFileSync(join(repo, "proc.txt"), "b222\n", "utf8");
   bumpMtime(join(repo, "proc.txt"));
-
   const services = singleRepoServices(repo);
   const status = await readSessionGitStatus(services, { provider: "claudeCode", sessionId: "s1" });
   assert.equal(existsSync(cleanMarker), false, "filter.*.clean must never execute during status");

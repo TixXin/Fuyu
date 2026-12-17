@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DesktopKeepAwakeEvent } from "../../core/client.ts";
 import { computerOf, connection, errorCode } from "../../core/connection.ts";
+import { readKeepAwakeEvent, resolveDesktopKeepAwake } from "../../core/keepAwakeState.ts";
 import { canRefresh } from "../../core/surfaceFreshness.ts";
 import { isBuiltin, readSurfaces, type SurfaceInfo, type Target } from "../../core/surfaces.ts";
 import { useConnection } from "../../core/useConnection.ts";
@@ -29,6 +31,7 @@ export function useSurfaces() {
   const connecting = computer?.state === "connecting";
   const [surfaces, setSurfaces] = useState<SurfaceInfo[] | null>(null);
   const [about, setAbout] = useState<DesktopAbout | null>(null);
+  const [keepAwakeLive, setKeepAwakeLive] = useState<DesktopKeepAwakeEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
@@ -51,6 +54,7 @@ export function useSurfaces() {
     ticket.current += 1;
     setSurfaces(null);
     setAbout(null);
+    setKeepAwakeLive(null);
     setError(null);
     setLoading(false);
     setTimedOut(false);
@@ -76,7 +80,10 @@ export function useSurfaces() {
     if (mine !== ticket.current) return;
 
     const nextAbout = aboutResult.status === "fulfilled" ? aboutResult.value : null;
-    if (nextAbout) setAbout(nextAbout);
+    if (nextAbout) {
+      setAbout(nextAbout);
+      setKeepAwakeLive(null);
+    }
 
     if (listResult.status === "fulfilled") {
       setSurfaces(readSurfaces(listResult.value));
@@ -96,14 +103,23 @@ export function useSurfaces() {
   useEffect(() => {
     if (!online) {
       clearTimer();
+      setKeepAwakeLive(null);
       setLoading(false);
       setTimedOut(false);
       return undefined;
     }
     void load();
-    return connection.rpc?.on("surfaces.changed", (event) => {
+    const offSurfaces = connection.rpc?.on("surfaces.changed", (event) => {
       if (isObject(event) && event.list === true) void load();
     });
+    const offKeepAwake = connection.rpc?.on("desktop.keepAwake", (event) => {
+      const parsed = readKeepAwakeEvent(event);
+      if (parsed) setKeepAwakeLive(parsed);
+    });
+    return () => {
+      offSurfaces?.();
+      offKeepAwake?.();
+    };
   }, [online, target, epoch, load, clearTimer]);
 
   const reload = useCallback(async () => {
@@ -118,5 +134,6 @@ export function useSurfaces() {
     setRefreshing(false);
   }, [load]);
 
-  return { surfaces, about, error, loading, timedOut, refreshing, reload, online, connecting };
+  const keepAwakeActive = online && resolveDesktopKeepAwake({ about, live: keepAwakeLive }).active;
+  return { surfaces, about, keepAwakeActive, error, loading, timedOut, refreshing, reload, online, connecting };
 }

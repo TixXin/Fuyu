@@ -1,4 +1,4 @@
-import { candidatesFor, MobileClient, orderCandidates, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
+import { candidatesFor, mergeWakeTargets, MobileClient, orderCandidates, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
 import { diagnosticErrors } from "./diagnosticErrors.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import type { PairedDesktop } from "./pairStore.ts";
@@ -156,7 +156,13 @@ export class DesktopLink {
         return;
       }
       const current = this.paired;
-      const next = { ...current, endpoints: mergeEndpoints(current.endpoints, result.welcome), lastLink: this.lastLink(result) };
+      const wake = mergeWakeTargets(current.wake, result.welcome);
+      const next: PairedDesktop = {
+        ...current,
+        endpoints: mergeEndpoints(current.endpoints, result.welcome),
+        lastLink: this.lastLink(result),
+        ...(wake ? { wake } : {}),
+      };
       this.adopt(client, result.kind, next);
     } catch (error) {
       if (this.closed || (client && this.client !== client)) return;

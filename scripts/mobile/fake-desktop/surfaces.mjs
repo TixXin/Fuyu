@@ -206,11 +206,16 @@ export function createSurfaces(state, events = {}) {
       previous: () => calls["builtin:media"].nowPlaying(),
     },
     "builtin:system": {
-      snapshot: () => ({ levels: { volume: state.volume, muted: state.muted, brightness: state.brightness, brightnessSettable: true }, keepAwake: { manualActive: state.awake } }),
+      snapshot: () => ({ levels: { volume: state.volume, muted: state.muted, brightness: state.brightness, brightnessSettable: true }, keepAwake: { active: state.awake || state.keepAwakeActive, manualActive: state.awake } }),
       setVolume: ({ value, volume }) => set("volume", value ?? volume),
       setBrightness: ({ value, brightness }) => set("brightness", value ?? brightness),
       setMuted: ({ muted, value }) => set("muted", muted ?? value),
-      setKeepAwake: ({ active, value }) => set("awake", active ?? value),
+      setKeepAwake: ({ active, value }) => {
+        const next = active ?? value;
+        const snapshot = set("awake", next);
+        events.keepAwake?.({ active: Boolean(state.awake || state.keepAwakeActive), agentActive: Boolean(state.keepAwakeActive), manualActive: Boolean(state.awake) });
+        return snapshot;
+      },
     },
     "builtin:timers": {
       list: () => ({ timers: timers() }),

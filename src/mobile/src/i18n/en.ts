@@ -23,6 +23,7 @@ import { usageEn } from "./usageEn.ts";
 import { pushCategoriesEn } from "./pushCategoriesEn.ts";
 import { sessionDiffEn } from "./sessionDiffEn.ts";
 import { usageExtraEn } from "./usageExtraEn.ts";
+import { keepAwakeEn } from "./keepAwakeEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -156,4 +157,5 @@ export const en: Record<TextKey, string> = {
   ...usageEn,
   ...sessionDiffEn,
   ...usageExtraEn,
+  ...keepAwakeEn,
 };

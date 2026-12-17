@@ -33,19 +33,8 @@ import {
   type LocalCacheStats,
 } from "./localCacheModel.ts";
 
-export {
-  DEFAULT_MAX_CACHE_BYTES,
-  MAX_CACHED_CLIPBOARD,
-  MAX_CACHED_MESSAGES,
-  MAX_CACHED_SESSIONS,
-  MAX_CACHED_TRANSCRIPTS,
-  type CachedClipboardSnapshot,
-  type CachedSessionSnapshot,
-  type CachedTranscriptSnapshot,
-  type CacheFileBackend,
-  type CacheKeyBackend,
-  type LocalCacheStats,
-} from "./localCacheModel.ts";
+export { DEFAULT_MAX_CACHE_BYTES, MAX_CACHED_CLIPBOARD, MAX_CACHED_MESSAGES, MAX_CACHED_SESSIONS, MAX_CACHED_TRANSCRIPTS } from "./localCacheModel.ts";
+export type { CachedClipboardSnapshot, CachedSessionSnapshot, CachedTranscriptSnapshot, CacheFileBackend, CacheKeyBackend, LocalCacheStats } from "./localCacheModel.ts";
 
 const INDEX_FILE = "index.enc";
 const SESSIONS_FILE = "sessions.enc";
@@ -83,18 +72,37 @@ export function createLocalCache(options: LocalCacheOptions) {
     return run;
   }
 
-  async function getExistingKey(desktopId: string): Promise<string | null> {
-    const key = await keys.read(await desktopKeyName(desktopId)).catch(() => null);
-    return isValidCacheKey(key) ? key : null;
+  async function readKeyByName(keyName: string): Promise<{ ok: true; key: string | null } | { ok: false }> {
+    try {
+      const key = await keys.read(keyName);
+      return { ok: true, key: isValidCacheKey(key) ? key : null };
+    } catch {
+      return { ok: false };
+    }
   }
 
-  async function ensureKey(desktopId: string): Promise<string> {
+  async function readKeyState(desktopId: string) {
+    return readKeyByName(await desktopKeyName(desktopId));
+  }
+
+  async function ensureKey(desktopId: string): Promise<string | null> {
     const name = await desktopKeyName(desktopId);
-    const existing = await keys.read(name).catch(() => null);
-    if (isValidCacheKey(existing)) return existing;
+    const state = await readKeyByName(name);
+    if (!state.ok) return null;
+    if (state.key) return state.key;
     const fresh = generateCacheKey();
     await keys.write(name, fresh);
     return fresh;
+  }
+
+  async function removeClipboardEntry(desktopId: string, dirName: string): Promise<void> {
+    const state = await readKeyState(desktopId);
+    if (!state.ok) return;
+    await files.deleteFile(dirName, CLIPBOARD_FILE).catch(() => undefined);
+    if (!state.key) return;
+    const index = await readIndex(desktopId, dirName, state.key);
+    delete index.clipboard;
+    await writeIndex(desktopId, dirName, state.key, index).catch(() => undefined);
   }
 
   async function openAnyIndex(key: string, raw: string): Promise<DesktopIndex | null> {
@@ -136,8 +144,10 @@ export function createLocalCache(options: LocalCacheOptions) {
     for (const dir of await files.listDirs().catch(() => [])) {
       const keyName = desktopKeyNameFromDir(dir);
       if (!keyName) continue;
-      const key = await keys.read(keyName).catch(() => null);
-      const raw = isValidCacheKey(key) ? await files.readText(dir, INDEX_FILE).catch(() => null) : null;
+      const keyState = await readKeyByName(keyName);
+      if (!keyState.ok) continue;
+      const key = keyState.key;
+      const raw = key ? await files.readText(dir, INDEX_FILE).catch(() => null) : null;
       const index = key && raw ? await openAnyIndex(key, raw) : null;
       if (!index || !key) {
         await files.deleteDir(dir).catch(() => undefined);
@@ -189,11 +199,11 @@ export function createLocalCache(options: LocalCacheOptions) {
 
     async readSessions<S = Record<string, unknown>>(desktopId: string): Promise<CachedSessionSnapshot<S> | null> {
       if (blocked(desktopId)) return null;
-      const key = await getExistingKey(desktopId);
-      if (!key) return null;
+      const keyState = await readKeyState(desktopId);
+      if (!keyState.ok || !keyState.key) return null;
       const raw = await files.readText(await desktopDirName(desktopId), SESSIONS_FILE).catch(() => null);
       if (!raw) return null;
-      const opened = await openCachePayload<StoredSessionsPayload<S>>(key, cacheAad(desktopId, "sessions"), raw);
+      const opened = await openCachePayload<StoredSessionsPayload<S>>(keyState.key, cacheAad(desktopId, "sessions"), raw);
       if (!opened || opened.v !== 1 || !validTime(opened.syncedAt) || !Array.isArray(opened.sessions)) return null;
       return { syncedAt: opened.syncedAt, sessions: opened.sessions };
     },
@@ -203,6 +213,7 @@ export function createLocalCache(options: LocalCacheOptions) {
       await serialize(async () => {
         if (blocked(desktopId)) return;
         const key = await ensureKey(desktopId);
+        if (!key) return;
         const dirName = await desktopDirName(desktopId);
         const ts = now();
         const sealed = await sealCachePayload(key, cacheAad(desktopId, "sessions"), {
@@ -226,8 +237,9 @@ export function createLocalCache(options: LocalCacheOptions) {
       sessionId: string,
     ): Promise<CachedTranscriptSnapshot<M> | null> {
       if (blocked(desktopId) || !provider || !sessionId) return null;
-      const key = await getExistingKey(desktopId);
-      if (!key) return null;
+      const keyState = await readKeyState(desktopId);
+      if (!keyState.ok || !keyState.key) return null;
+      const key = keyState.key;
       const [dirName, fileName] = await Promise.all([desktopDirName(desktopId), transcriptFileName(provider, sessionId)]);
       const raw = await files.readText(dirName, fileName).catch(() => null);
       if (!raw) return null;
@@ -256,6 +268,7 @@ export function createLocalCache(options: LocalCacheOptions) {
       await serialize(async () => {
         if (blocked(desktopId)) return;
         const key = await ensureKey(desktopId);
+        if (!key) return;
         const [dirName, fileName] = await Promise.all([desktopDirName(desktopId), transcriptFileName(provider, sessionId)]);
         const ts = now();
         const { trimmed, truncated } = normalizeTranscriptMessages(messages);
@@ -287,11 +300,11 @@ export function createLocalCache(options: LocalCacheOptions) {
 
     async readClipboard(desktopId: string): Promise<CachedClipboardSnapshot | null> {
       if (blocked(desktopId)) return null;
-      const key = await getExistingKey(desktopId);
-      if (!key) return null;
+      const keyState = await readKeyState(desktopId);
+      if (!keyState.ok || !keyState.key) return null;
       const raw = await files.readText(await desktopDirName(desktopId), CLIPBOARD_FILE).catch(() => null);
       if (!raw) return null;
-      const opened = await openCachePayload<StoredClipboardPayload>(key, cacheAad(desktopId, "clipboard"), raw);
+      const opened = await openCachePayload<StoredClipboardPayload>(keyState.key, cacheAad(desktopId, "clipboard"), raw);
       if (!opened || opened.v !== 1 || !validTime(opened.syncedAt) || !Array.isArray(opened.items)) return null;
       const hidden = typeof opened.hidden === "number" && Number.isFinite(opened.hidden) && opened.hidden >= 0 ? opened.hidden : 0;
       return { syncedAt: opened.syncedAt, items: sanitizeTextClipboard(opened.items), hidden };
@@ -304,16 +317,11 @@ export function createLocalCache(options: LocalCacheOptions) {
         const textItems = sanitizeTextClipboard(items);
         const dirName = await desktopDirName(desktopId);
         if (textItems.length === 0) {
-          await files.deleteFile(dirName, CLIPBOARD_FILE).catch(() => undefined);
-          const existingKey = await getExistingKey(desktopId);
-          if (existingKey) {
-            const index = await readIndex(desktopId, dirName, existingKey);
-            delete index.clipboard;
-            await writeIndex(desktopId, dirName, existingKey, index).catch(() => undefined);
-          }
+          await removeClipboardEntry(desktopId, dirName);
           return;
         }
         const key = await ensureKey(desktopId);
+        if (!key) return;
         const ts = now();
         const safeHidden = Number.isFinite(hidden) && hidden > 0 ? Math.floor(hidden) : 0;
         const sealed = await sealCachePayload(key, cacheAad(desktopId, "clipboard"), { v: 1, syncedAt: ts, items: textItems, hidden: safeHidden });
@@ -331,13 +339,7 @@ export function createLocalCache(options: LocalCacheOptions) {
       if (blocked(desktopId)) return;
       await serialize(async () => {
         if (blocked(desktopId)) return;
-        const dirName = await desktopDirName(desktopId);
-        await files.deleteFile(dirName, CLIPBOARD_FILE).catch(() => undefined);
-        const key = await getExistingKey(desktopId);
-        if (!key) return;
-        const index = await readIndex(desktopId, dirName, key);
-        delete index.clipboard;
-        await writeIndex(desktopId, dirName, key, index).catch(() => undefined);
+        await removeClipboardEntry(desktopId, await desktopDirName(desktopId));
       });
     },
 

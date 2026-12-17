@@ -3,6 +3,7 @@ import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../i18n";
+import type { AgentKeepAwakeScope } from "./agentSettings";
 import type { IslandSettings } from "../../lib/settings/types";
 import {
   keepAwakeStatusText,
@@ -12,6 +13,7 @@ import {
 import { useKeepAwakeState } from "./keep-awake/useKeepAwake";
 
 const MANUAL_OPTIONS: readonly KeepAwakeManualOption[] = ["off", "30", "60", "120", "indefinite"];
+const SCOPE_OPTIONS: readonly AgentKeepAwakeScope[] = ["mobileConnected", "always"];
 
 export function AgentKeepAwakeSettings({
   settings,
@@ -35,6 +37,30 @@ export function AgentKeepAwakeSettings({
         checked={settings.agentKeepAwake}
         onChange={(agentKeepAwake) => onSettingsChange({ ...settings, agentKeepAwake })}
       />
+      {settings.agentKeepAwake && (
+        <>
+          <SettingsRow
+            indent
+            title={text.scopeTitle}
+            hint={text.scopeHint}
+            control={
+              <SettingsChoice<AgentKeepAwakeScope>
+                value={settings.agentKeepAwakeScope}
+                ariaLabel={text.scopeTitle}
+                options={SCOPE_OPTIONS.map((value) => ({ value, label: text.scopeOptions[value] }))}
+                onChange={(agentKeepAwakeScope) => onSettingsChange({ ...settings, agentKeepAwakeScope })}
+              />
+            }
+          />
+          <SettingsToggleRow
+            indent
+            title={text.batteryToggle}
+            hint={text.batteryHint}
+            checked={settings.agentKeepAwakeOnBattery}
+            onChange={(agentKeepAwakeOnBattery) => onSettingsChange({ ...settings, agentKeepAwakeOnBattery })}
+          />
+        </>
+      )}
       <SettingsToggleRow
         title={text.displayToggle}
         hint={text.displayHint}

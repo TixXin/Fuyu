@@ -164,7 +164,7 @@ export function createFakePush(state) {
         let outcome = "delivered";
         if (!entry.registered) outcome = "skipped:not-registered";
         else if (!kindAllowed(entry, pushKind)) outcome = `skipped:kind-disabled(${pushKind})`;
-        else if (target && entry.mutedSessions.some((item) => muteKey(item) === muteKey(target))) outcome = "skipped:session-muted";
+        else if (pushKind !== "approval" && target && entry.mutedSessions.some((item) => muteKey(item) === muteKey(target))) outcome = "skipped:session-muted";
         else if (entry.foreground) {
           if (!entry.viewing) outcome = "skipped:app-foreground";
           else if (!target || muteKey(entry.viewing) === muteKey(target)) outcome = "skipped:viewing-session";

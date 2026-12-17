@@ -1,4 +1,4 @@
-import { MobileClient, type DesktopInfo, type Endpoints, type LastLink, type NetworkType } from "./client.ts";
+import { MobileClient, readWakeTargets, type DesktopInfo, type Endpoints, type LastLink, type NetworkType, type WakeTarget } from "./client.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import { candidatesOf, errorCode } from "./link.ts";
 import { syncPushKeys } from "./pushKeys.ts";
@@ -13,7 +13,7 @@ export const FOCUS_KEY = "fuyu.focus.v1";
 const UNPAIR_TIMEOUT_MS = 5000;
 const UNPAIR_RETRY_MS = [1000, 3000, 8000, 15000, 30000];
 
-export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink; lastSeenAt?: number };
+export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink; lastSeenAt?: number; wake?: WakeTarget[] };
 export type PendingUnpair = { desktop: DesktopInfo; endpoints: Endpoints; requestedAt: number; lastLink?: LastLink };
 export type UnpairOutcome = "removed" | "queued" | "slow" | "unsupported";
 export type UnpairAction = "done" | "retry" | "unsupported";
@@ -55,7 +55,15 @@ export function parsePairedList(list: unknown, legacy: unknown): PairedDesktop[]
   for (const item of source) {
     if (!validPaired(item) || seen.has(item.desktop.id)) continue;
     seen.add(item.desktop.id);
-    out.push(item);
+    const wake = readWakeTargets(item.wake);
+    if (wake.length > 0) {
+      out.push({ ...item, wake });
+    } else if ("wake" in item) {
+      const { wake: _drop, ...rest } = item;
+      out.push(rest);
+    } else {
+      out.push(item);
+    }
   }
   return out;
 }

@@ -4,6 +4,8 @@ export type DesktopAbout = {
   methods?: string[];
   protocol?: number;
   controlAllowed?: boolean;
+  keepAwake?: boolean;
+  keepAwakeActive?: boolean;
 };
 
 export type ComputerViewState =
@@ -28,7 +30,15 @@ export function readDesktopAbout(value: unknown): DesktopAbout | null {
   const methods = Array.isArray(record.methods) ? record.methods.filter((item): item is string => typeof item === "string") : undefined;
   const protocol = typeof record.protocol === "number" ? record.protocol : undefined;
   const controlAllowed = typeof record.controlAllowed === "boolean" ? record.controlAllowed : undefined;
-  return { ...(methods ? { methods } : {}), ...(protocol !== undefined ? { protocol } : {}), ...(controlAllowed !== undefined ? { controlAllowed } : {}) };
+  const keepAwake = typeof record.keepAwake === "boolean" ? record.keepAwake : undefined;
+  const keepAwakeActive = typeof record.keepAwakeActive === "boolean" ? record.keepAwakeActive : undefined;
+  return {
+    ...(methods ? { methods } : {}),
+    ...(protocol !== undefined ? { protocol } : {}),
+    ...(controlAllowed !== undefined ? { controlAllowed } : {}),
+    ...(keepAwake !== undefined ? { keepAwake } : {}),
+    ...(keepAwakeActive !== undefined ? { keepAwakeActive } : {}),
+  };
 }
 
 export function isSurfacesUnsupported(about: DesktopAbout | null, error: string | null): boolean {

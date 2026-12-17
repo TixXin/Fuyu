@@ -121,7 +121,7 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
 
   const systemSnapshot = () => ({
     levels: { volume, muted, brightness, brightnessSettable: true },
-    keepAwake: { manualActive: awake },
+    keepAwake: { active: awake, manualActive: awake },
   });
 
   const dispatch: Record<string, Record<string, (params: Record<string, unknown>) => unknown>> = {
@@ -241,6 +241,7 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
       },
       setKeepAwake: (params) => {
         awake = typeof params.active === "boolean" ? params.active : typeof params.value === "boolean" ? params.value : !awake;
+        emit("desktop.keepAwake", { active: awake, manualActive: awake });
         return systemSnapshot();
       },
     },

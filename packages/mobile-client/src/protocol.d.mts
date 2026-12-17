@@ -5,11 +5,23 @@ export interface DesktopAboutAnswer {
   bridgeVersion?: string;
   controlAllowed: boolean;
   keepAwake: boolean;
+  keepAwakeActive?: boolean;
   methods: string[];
   features?: string[];
 }
 
 export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
+
+export interface WakeTarget {
+  mac: string;
+  broadcast: string;
+}
+
+export interface DesktopKeepAwakeEvent {
+  active: boolean;
+  agentActive?: boolean;
+  manualActive?: boolean;
+}
 
 export interface AgentSessionEntry {
   key: string;

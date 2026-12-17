@@ -6320,15 +6320,49 @@
       "page": "agents",
       "zh-CN": {
         "group": "防休眠",
-        "title": "有 Agent 运行或等待时自动防休眠",
-        "description": "任一 AI Agent 正在运行、等你回复或待审批时阻止电脑进入睡眠，全部空闲后自动恢复。"
+        "title": "有代理运行时保持电脑唤醒",
+        "description": "任一 AI 代理正在运行、等你回复或待审批时阻止电脑进入睡眠（屏幕照常可以关），空闲后自动恢复。"
       },
       "en": {
         "group": "Keep awake",
-        "title": "Prevent sleep while an Agent is active",
-        "description": "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle."
+        "title": "Keep computer awake while an agent is running",
+        "description": "Prevents system sleep while any AI agent is running, waiting for your reply, or waiting for approval (the screen can still turn off), and releases automatically once idle."
       },
-      "since": "0.3.16-beta.12"
+      "since": "next"
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "生效范围",
+        "description": "默认仅在手机连着且代理在跑时保持唤醒，避免不用手机时电脑一直不睡；也可以改成只要有代理在跑就保持唤醒。",
+        "options": [
+          "有手机连着时",
+          "只要有代理在跑"
+        ]
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "When to keep awake",
+        "description": "By default, only keeps the computer awake when a phone is connected and an agent is running. Switch to whenever an agent is running to apply without a phone.",
+        "options": [
+          "Phone connected & agent running",
+          "Whenever an agent runs"
+        ]
+      }
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "笔记本用电池时也保持唤醒",
+        "description": "默认关。笔记本不插电源时允许电脑照常休眠，避免离开后把电耗光。"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep awake on battery",
+        "description": "Off by default so a laptop running on battery can still sleep instead of draining power."
+      }
     },
     {
       "page": "agents",

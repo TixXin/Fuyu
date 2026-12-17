@@ -69,7 +69,7 @@ function makeControlCtx(options = {}) {
   return { impl: () => impl, rustCalls };
 }
 
-test("extractFirstLineDescription reads frontmatter description or first heading line and ignores body", () => {
+test("Q-60: extractFirstLineDescription only reads description from closed frontmatter and leaves body-only files empty", () => {
   assert.equal(
     extractFirstLineDescription("---\ndescription: Run changed tests before commit\n---\nSECRET_BODY_LINE"),
     "Run changed tests before commit",
@@ -80,11 +80,23 @@ test("extractFirstLineDescription reads frontmatter description or first heading
   );
   assert.equal(
     extractFirstLineDescription("\n\n# Deploy staging build\nSECRET_TOKEN=abc123\nmore body"),
-    "Deploy staging build",
+    "",
+  );
+  assert.equal(
+    extractFirstLineDescription("---\nargument-hint: <target>\n---\n# Deploy staging build\nSECRET_TOKEN=abc123"),
+    "",
+  );
+  assert.equal(
+    extractFirstLineDescription("---\ndescription: Unclosed frontmatter must not be trusted\nBODY_WITHOUT_CLOSING"),
+    "",
+  );
+  assert.equal(
+    extractFirstLineDescription("---\nnested:\n  description: Indented key must be ignored\n---\n# Heading"),
+    "",
   );
   assert.equal(extractFirstLineDescription("   \n  "), "");
-  const longLine = "a".repeat(200);
-  const clipped = extractFirstLineDescription(longLine);
+  const longDesc = `---\ndescription: ${"a".repeat(200)}\n---\nBody`;
+  const clipped = extractFirstLineDescription(longDesc);
   assert.equal(clipped.length, 120);
   assert.equal(clipped.endsWith("…"), true);
 });
@@ -114,7 +126,7 @@ test("readClaudeSlashCommands reads project and user commands, skips symlinks an
   );
   writeFileSync(
     join(projectDir, ".claude", "commands", "shared.md"),
-    "# Project shared command\nbody",
+    "---\ndescription: Project shared command\n---\nbody",
     "utf8",
   );
   writeFileSync(join(projectDir, ".claude", "commands", "ignore.sh"), "#!/bin/sh\necho secret", "utf8");
@@ -123,12 +135,12 @@ test("readClaudeSlashCommands reads project and user commands, skips symlinks an
 
   writeFileSync(
     join(homeDir, ".claude", "commands", "handoff.md"),
-    "# Write session handoff note\nBODY_SECRET_USER",
+    "---\ndescription: Write session handoff note\n---\nBODY_SECRET_USER",
     "utf8",
   );
   writeFileSync(
     join(homeDir, ".claude", "commands", "shared.md"),
-    "# User shared command should be shadowed",
+    "---\ndescription: User shared command should be shadowed\n---\nbody",
     "utf8",
   );
 
@@ -145,6 +157,7 @@ test("readClaudeSlashCommands reads project and user commands, skips symlinks an
   const serialized = JSON.stringify(commands);
 
   assert.equal(serialized.includes("SECRET_BODY_DO_NOT_LEAK"), false);
+  assert.equal(serialized.includes("Run targeted checks"), false);
   assert.equal(serialized.includes("SECRET_GIT_BODY"), false);
   assert.equal(serialized.includes("BODY_SECRET_USER"), false);
   assert.equal(serialized.includes("TOP_SECRET_OUTSIDE_FILE"), false);
@@ -153,7 +166,7 @@ test("readClaudeSlashCommands reads project and user commands, skips symlinks an
   const byName = new Map(commands.map((item) => [item.name, item]));
   assert.deepEqual(byName.get("/test-changed"), {
     name: "/test-changed",
-    description: "Run targeted checks",
+    description: "",
     source: "project",
   });
   assert.deepEqual(byName.get("/git:commit"), {
@@ -303,6 +316,54 @@ test("mobile-bridge control.slashCommands degrades gracefully on older desktop h
     sessionId: "s-1",
     commands: [{ name: "/compact", description: "Compact", descriptions: { "zh-CN": "压缩", en: "Compact" }, source: "builtin" }],
   });
+});
+
+test("Q-60: readClaudeSlashCommands rejects symlinks at any directory level from cwd, home, or configDir to commands", (t) => {
+  const outsideClaude = join(scratch, "q60-outside-claude");
+  const outsideCommands = join(outsideClaude, "commands");
+  const realProject = join(scratch, "q60-real-project");
+  const symlinkDotClaudeProject = join(scratch, "q60-symlink-dot-claude");
+  const symlinkCommandsProject = join(scratch, "q60-symlink-commands");
+  const symlinkCwdProject = join(scratch, "q60-symlink-cwd");
+  const symlinkHome = join(scratch, "q60-symlink-home");
+  const symlinkConfig = join(scratch, "q60-symlink-config");
+  const emptyHome = join(scratch, "q60-empty-home");
+
+  mkdirSync(outsideCommands, { recursive: true });
+  mkdirSync(join(realProject, ".claude", "commands"), { recursive: true });
+  mkdirSync(symlinkDotClaudeProject, { recursive: true });
+  mkdirSync(join(symlinkCommandsProject, ".claude"), { recursive: true });
+  mkdirSync(symlinkHome, { recursive: true });
+  mkdirSync(emptyHome, { recursive: true });
+
+  writeFileSync(join(outsideCommands, "escaped.md"), "---\ndescription: ESCAPED_CMD\n---\nbody", "utf8");
+  writeFileSync(join(realProject, ".claude", "commands", "real-cmd.md"), "---\ndescription: REAL_CMD\n---\nbody", "utf8");
+
+  try {
+    symlinkSync(outsideClaude, join(symlinkDotClaudeProject, ".claude"));
+    symlinkSync(outsideCommands, join(symlinkCommandsProject, ".claude", "commands"));
+    symlinkSync(realProject, symlinkCwdProject);
+    symlinkSync(outsideClaude, join(symlinkHome, ".claude"));
+    symlinkSync(outsideClaude, symlinkConfig);
+  } catch {
+    t.skip("symlinks unavailable on this platform");
+    return;
+  }
+
+  const fromDotClaudeLink = readClaudeSlashCommands({ cwd: symlinkDotClaudeProject, homeDir: emptyHome, claudeConfigDir: "" });
+  assert.equal(fromDotClaudeLink.some((item) => item.name === "/escaped"), false, ".claude symlink must be rejected");
+
+  const fromCommandsLink = readClaudeSlashCommands({ cwd: symlinkCommandsProject, homeDir: emptyHome, claudeConfigDir: "" });
+  assert.equal(fromCommandsLink.some((item) => item.name === "/escaped"), false, "commands symlink must be rejected");
+
+  const fromCwdLink = readClaudeSlashCommands({ cwd: symlinkCwdProject, homeDir: emptyHome, claudeConfigDir: "" });
+  assert.equal(fromCwdLink.some((item) => item.name === "/real-cmd"), false, "symlink cwd must be rejected");
+
+  const fromHomeDotClaudeLink = readClaudeSlashCommands({ cwd: null, homeDir: symlinkHome, claudeConfigDir: "" });
+  assert.equal(fromHomeDotClaudeLink.some((item) => item.name === "/escaped"), false, "home/.claude symlink must be rejected");
+
+  const fromConfigLink = readClaudeSlashCommands({ cwd: null, homeDir: emptyHome, claudeConfigDir: symlinkConfig });
+  assert.equal(fromConfigLink.some((item) => item.name === "/escaped"), false, "claudeConfigDir symlink must be rejected");
 });
 
 test("window plugin files in agent-status do not statically import host/index.mjs or node filesystem modules", () => {

@@ -156,7 +156,6 @@ export function createPushController(deps: ControllerDeps) {
     if (!active && result.added.length && keepAliveRunning() && system && switchesOf(current, id).approval) {
       const name = connection.computers().find((item) => item.id === id)?.name ?? "";
       for (const item of result.added) {
-        if (item.agent && item.sessionId && isSessionMutedInPrefs(current, id, item.agent, item.sessionId)) continue;
         const text = deps.localText(system.language(), name, item);
         await system.showLocal({ ...text, data: { desktopId: id, screen: "approval", approvalId: String(item.id), ...(item.agent && item.sessionId ? { provider: item.agent, sessionId: item.sessionId } : {}) } }).catch(() => undefined);
       }

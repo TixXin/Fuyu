@@ -1,17 +1,16 @@
-import { readFileSync } from "node:fs";
 import { integer, sessionRef } from "./model.ts";
+import { defaultGitRunner, type GitRunner, type GitSessionLookup } from "./sessionGitExec.ts";
+import { runInGitGate } from "./sessionGitQueue.ts";
+import { isUntrackedTextPath } from "./sessionGitTextTypes.ts";
 import {
-  assertPathInsideRepo,
-  defaultGitRunner,
-  detectFilteredPaths,
-  discoverDisabledFilters,
+  decodeUtf8,
   inspectLocalFile,
-  readDetachedSha,
-  readProbeBytes,
-  resolveSessionRepo,
-  type GitRunner,
-  type GitSessionLookup,
-} from "./sessionGitExec.ts";
+  inspectRepoPath,
+  isSensitiveRepoPath,
+  readRepoFile,
+  type LocalFileInfo,
+} from "./sessionGitFs.ts";
+import { detectFilteredPaths, discoverDisabledFilters, readDetachedSha, resolveSessionRepo } from "./sessionGitRepo.ts";
 import {
   countLinesInText,
   looksLikeBinaryBytes,
@@ -29,7 +28,6 @@ import {
   GIT_MAX_STATUS_BYTES,
   GIT_TIMEOUT_MS,
   gitError,
-  isSensitiveFilePath,
   validateRelativeRepoPath,
   type GitChangedFile,
   type GitDiffLine,
@@ -37,10 +35,26 @@ import {
   type SessionGitStatusAnswer,
 } from "./sessionGitRules.ts";
 
-export async function readSessionGitStatus(
+export function readSessionGitStatus(
   services: GitSessionLookup,
   params: Record<string, unknown>,
   runner: GitRunner = defaultGitRunner,
+): Promise<SessionGitStatusAnswer> {
+  return runInGitGate(() => collectSessionGitStatus(services, params, runner));
+}
+
+export function readSessionGitDiff(
+  services: GitSessionLookup,
+  params: Record<string, unknown>,
+  runner: GitRunner = defaultGitRunner,
+): Promise<SessionGitDiffAnswer> {
+  return runInGitGate(() => collectSessionGitDiff(services, params, runner));
+}
+
+async function collectSessionGitStatus(
+  services: GitSessionLookup,
+  params: Record<string, unknown>,
+  runner: GitRunner,
 ): Promise<SessionGitStatusAnswer> {
   const ref = sessionRef(params);
   const empty: SessionGitStatusAnswer = {
@@ -66,7 +80,7 @@ export async function readSessionGitStatus(
     disabledFilters,
   });
   if (!statusRes.ok) return empty;
-  const parsed = parsePorcelainZ(statusRes.stdout);
+  const parsed = parsePorcelainZ(statusRes.stdout, { truncated: statusRes.truncated });
   const branch = parsed.detached ? await readDetachedSha(repoRootReal, runner, disabledFilters) : parsed.branch;
 
   const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z"] : ["HEAD", "--numstat", "-z"];
@@ -77,7 +91,7 @@ export async function readSessionGitStatus(
   });
   const numstats = numstatRes.ok ? parseNumstatZ(numstatRes.stdout) : new Map();
 
-  const candidates: { item: (typeof parsed.entries)[number]; local: Extract<ReturnType<typeof inspectLocalFile>, { ok: true }> }[] = [];
+  const candidates: { item: (typeof parsed.entries)[number]; local: Extract<LocalFileInfo, { ok: true }> }[] = [];
   let validCount = 0;
 
   for (const item of parsed.entries) {
@@ -87,7 +101,7 @@ export async function readSessionGitStatus(
     } catch {
       continue;
     }
-    const local = inspectLocalFile(repoRootReal, item.path, item.status);
+    const local = inspectLocalFile(repoRootReal, item.path);
     if (!local.ok) continue;
     validCount += 1;
     if (candidates.length >= GIT_MAX_FILES) continue;
@@ -108,7 +122,7 @@ export async function readSessionGitStatus(
   let totalRemoved = 0;
 
   for (const { item, local } of candidates) {
-    const sensitive = isSensitiveFilePath(item.path) || (item.oldPath ? isSensitiveFilePath(item.oldPath) : false);
+    const sensitive = isSensitiveRepoPath(item.path, local.info, item.oldPath);
     const filtered = filteredPaths.has(item.path);
     const stat = numstats.get(item.path);
     const binary = Boolean(stat?.binary || local.binary);
@@ -116,20 +130,12 @@ export async function readSessionGitStatus(
     let removed: number | null = stat ? stat.removed : null;
 
     if (item.status === "untracked" && local.exists && !filtered) {
-      if (local.tooLarge || local.binary) {
-        added = null;
-        removed = null;
-      } else {
-        try {
-          added = countLinesInText(readFileSync(local.fullPath, "utf8"));
-          removed = 0;
-        } catch {
-          added = null;
-          removed = null;
-        }
-      }
+      const readable = !local.symlink && !local.tooLarge && !local.binary && (sensitive || isUntrackedTextPath(item.path));
+      const content = readable ? readRepoFile(repoRootReal, item.path) : null;
+      added = content ? countLinesInText(decodeUtf8(content.bytes)) : null;
+      removed = content ? 0 : null;
     }
-    if (binary || filtered) {
+    if (binary || filtered || local.symlink) {
       added = null;
       removed = null;
     }
@@ -187,10 +193,10 @@ function blockedAnswer(
   };
 }
 
-export async function readSessionGitDiff(
+async function collectSessionGitDiff(
   services: GitSessionLookup,
   params: Record<string, unknown>,
-  runner: GitRunner = defaultGitRunner,
+  runner: GitRunner,
 ): Promise<SessionGitDiffAnswer> {
   const ref = sessionRef(params);
   const relPath = validateRelativeRepoPath(params.path);
@@ -205,7 +211,7 @@ export async function readSessionGitDiff(
   if (!filterScan.ok) throw gitError("GIT_FAILED", "could not inspect repository filter configuration");
   const disabledFilters = filterScan.names;
 
-  const checked = assertPathInsideRepo(repoRootReal, relPath, { allowDeletedLeaf: true });
+  const checked = inspectRepoPath(repoRootReal, relPath);
 
   const statusRes = await runner(repoRootReal, "status", ["--porcelain=v1", "-b", "-z", "--untracked-files=all"], {
     maxBytes: GIT_MAX_STATUS_BYTES,
@@ -213,7 +219,7 @@ export async function readSessionGitDiff(
     disabledFilters,
   });
   if (!statusRes.ok) throw gitError("GIT_FAILED", "could not inspect repository status");
-  const parsed = parsePorcelainZ(statusRes.stdout);
+  const parsed = parsePorcelainZ(statusRes.stdout, { truncated: statusRes.truncated });
   const entry = parsed.entries.find((item) => item.path === relPath);
   if (!entry) throw gitError("FORBIDDEN", "file is not modified in git");
 
@@ -221,7 +227,7 @@ export async function readSessionGitDiff(
   if (!attrScan.ok) throw gitError("GIT_FAILED", "could not inspect git attributes");
   const filtered = attrScan.filtered.has(relPath);
 
-  const sensitive = isSensitiveFilePath(relPath) || (entry.oldPath ? isSensitiveFilePath(entry.oldPath) : false);
+  const sensitive = isSensitiveRepoPath(relPath, checked, entry.oldPath);
   if (filtered && !sensitive) {
     return blockedAnswer(ref, relPath, "filtered", {
       status: entry.status,
@@ -240,19 +246,19 @@ export async function readSessionGitDiff(
   if (sensitive) {
     let added = filtered ? null : (stat?.added ?? null);
     let removed = filtered ? null : (stat?.removed ?? null);
-    if (!filtered && entry.status === "untracked" && checked.exists && (checked.sizeBytes ?? 0) <= GIT_MAX_FILE_BYTES) {
-      try {
-        added = countLinesInText(readFileSync(checked.fullPath, "utf8"));
-        removed = 0;
-      } catch {
-        added = null;
-        removed = null;
-      }
+    if (!filtered && entry.status === "untracked" && checked.kind === "file" && (checked.sizeBytes ?? 0) <= GIT_MAX_FILE_BYTES) {
+      const content = readRepoFile(repoRootReal, relPath);
+      added = content ? countLinesInText(decodeUtf8(content.bytes)) : null;
+      removed = content ? 0 : null;
     }
     return blockedAnswer(ref, relPath, "sensitive", { status: entry.status, added, removed });
   }
 
-  if (checked.exists && (checked.sizeBytes ?? 0) > GIT_MAX_FILE_BYTES) {
+  if (checked.kind === "symlink") {
+    return blockedAnswer(ref, relPath, "symlink", { status: entry.status, added: null, removed: null });
+  }
+
+  if (checked.kind === "file" && (checked.sizeBytes ?? 0) > GIT_MAX_FILE_BYTES) {
     return blockedAnswer(ref, relPath, "too-large", {
       status: entry.status,
       added: stat?.added ?? null,
@@ -262,8 +268,12 @@ export async function readSessionGitDiff(
   }
 
   if (entry.status === "untracked") {
-    if (!checked.exists) return blockedAnswer(ref, relPath, "not-found", { status: entry.status });
-    if ((checked.sizeBytes ?? 0) > 0 && looksLikeBinaryBytes(readProbeBytes(checked.fullPath))) {
+    if (!isUntrackedTextPath(relPath)) {
+      return blockedAnswer(ref, relPath, "untracked-type", { status: entry.status, added: null, removed: null, ...(typeof checked.sizeBytes === "number" ? { sizeBytes: checked.sizeBytes } : {}) });
+    }
+    const file = checked.kind === "file" ? readRepoFile(repoRootReal, relPath) : null;
+    if (!file) return blockedAnswer(ref, relPath, "not-found", { status: entry.status });
+    if (looksLikeBinaryBytes(file.bytes)) {
       return blockedAnswer(ref, relPath, "binary", {
         status: entry.status,
         added: null,
@@ -271,7 +281,7 @@ export async function readSessionGitDiff(
         sizeBytes: checked.sizeBytes,
       });
     }
-    const content = readFileSync(checked.fullPath, "utf8").replace(/\r\n/g, "\n");
+    const content = decodeUtf8(file.bytes).replace(/\r\n/g, "\n");
     const rawLines = content.length === 0 ? [] : content.endsWith("\n") ? content.slice(0, -1).split("\n") : content.split("\n");
     const diffLines: GitDiffLine[] = rawLines.map((line, idx) => ({ kind: "add", text: line, newLine: idx + 1 }));
     return {

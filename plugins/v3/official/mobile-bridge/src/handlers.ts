@@ -3,11 +3,14 @@ import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { readUsageForPhone, type PhoneUsageAnswer } from "./agentUsage.ts";
 import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
+import { forwardKeepAwake, readKeepAwakeStatus } from "./keepAwakeBridge.ts";
 import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
-import { ATTACHMENT_MAX_PER_PROMPT, composePromptWithAttachments, type SessionAttachmentStore } from "./sessionAttachments.ts";
+import { ATTACHMENT_MAX_PER_PROMPT, composePromptWithAttachments, validateAttachmentSessionRef, type SessionAttachmentStore } from "./sessionAttachments.ts";
+import { attachmentError } from "./sessionAttachmentRules.ts";
 import { readSessionGitDiff, readSessionGitStatus } from "./sessionGit.ts";
+import { SESSION_GIT_ENABLED } from "./sessionGitRules.ts";
 import { listSlashCommandsForPhone } from "./slashCommands.ts";
 import { toolOutputLimit } from "./toolOutput.ts";
 import type { BridgeVersions } from "./versionInfo.ts";
@@ -147,27 +150,68 @@ export function createHandlers(
   onUsage?: (answer: PhoneUsageAnswer) => void,
 ): Record<string, Handler> {
   const sendOnce = createSendOnce();
+  const assertUploadControlAllowed = () => {
+    if (!config().allowDesktopControl) {
+      throw attachmentError("DESKTOP_CONTROL_NOT_GRANTED", "turn on Allow remote control of the desktop in Phone remote settings on the computer");
+    }
+    if (!services.control) {
+      throw attachmentError("DESKTOP_TOO_OLD", "desktop does not support session control");
+    }
+  };
+  const assertKnownUploadSession = async (ref: Ref) => {
+    const listed = await services.agents?.sessions().catch(() => null);
+    const known = Array.isArray(listed?.sessions)
+      && listed.sessions.some((item) => item.provider === ref.provider && item.sessionId === ref.sessionId);
+    if (!known) {
+      throw attachmentError("NOT_FOUND", "session not found on this computer");
+    }
+  };
   const attachmentHandlers: Record<string, Handler> = attachments
     ? {
-        "control.uploadStart": (params: Params, caller) => attachments.start(params, caller),
-        "control.uploadChunk": (params: Params, caller) => attachments.chunk(params, caller),
-        "control.uploadDone": (params: Params, caller) => attachments.done(params, caller),
-        "control.uploadCancel": (params: Params, caller) => attachments.cancel(params, caller),
+        "control.uploadStart": async (params: Params, caller) => {
+          assertUploadControlAllowed();
+          const ref = validateAttachmentSessionRef(params);
+          await assertKnownUploadSession(ref);
+          const caps = capabilitiesForPhone(await services.control.capabilities(ref), config().allowDesktopControl) as {
+            reasonCode?: unknown;
+            needsDesktopControl?: unknown;
+          } | null;
+          if (caps?.reasonCode === "DESKTOP_CONTROL_NOT_GRANTED" || caps?.needsDesktopControl === true) {
+            throw attachmentError("DESKTOP_CONTROL_NOT_GRANTED", "turn on Allow remote control of the desktop in Phone remote settings on the computer");
+          }
+          return attachments.start(params, caller);
+        },
+        "control.uploadChunk": (params: Params, caller) => {
+          assertUploadControlAllowed();
+          return attachments.chunk(params, caller);
+        },
+        "control.uploadDone": (params: Params, caller) => {
+          assertUploadControlAllowed();
+          return attachments.done(params, caller);
+        },
+        "control.uploadCancel": (params: Params, caller) => {
+          assertUploadControlAllowed();
+          return attachments.cancel(params, caller);
+        },
       }
     : {};
   const handlers: Record<string, Handler> = {
     ...extra,
     ...attachmentHandlers,
-    "desktop.about": () => ({
-      name: desktopName(),
-      protocol: BRIDGE_VERSION,
-      ...(versions.desktopVersion ? { desktopVersion: versions.desktopVersion } : {}),
-      ...(versions.bridgeVersion ? { bridgeVersion: versions.bridgeVersion } : {}),
-      controlAllowed: config().allowDesktopControl,
-      keepAwake: config().keepAwake,
-      methods: Object.keys(handlers).sort(),
-      features: attachments ? [...BRIDGE_FEATURES] : BRIDGE_FEATURES.filter((item) => item !== "control.attachments"),
-    }),
+    "desktop.about": async () => {
+      const keepAwakeStatus = await readKeepAwakeStatus(services.system);
+      return {
+        name: desktopName(),
+        protocol: BRIDGE_VERSION,
+        ...(versions.desktopVersion ? { desktopVersion: versions.desktopVersion } : {}),
+        ...(versions.bridgeVersion ? { bridgeVersion: versions.bridgeVersion } : {}),
+        controlAllowed: config().allowDesktopControl,
+        keepAwake: config().keepAwake,
+        ...(keepAwakeStatus ? { keepAwakeActive: keepAwakeStatus.active } : {}),
+        methods: Object.keys(handlers).sort(),
+        features: attachments ? [...BRIDGE_FEATURES] : BRIDGE_FEATURES.filter((item) => item !== "control.attachments"),
+      };
+    },
     "agents.sessions": async () => {
       const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
       return withPendingApprovals(answer, pending?.approvals ?? []);
@@ -177,8 +221,12 @@ export function createHandlers(
       onUsage?.(answer);
       return answer;
     },
-    "git.status": (params: Params) => readSessionGitStatus(services, params),
-    "git.diff": (params: Params) => readSessionGitDiff(services, params),
+    ...(SESSION_GIT_ENABLED
+      ? {
+        "git.status": (params: Params) => readSessionGitStatus(services, params),
+        "git.diff": (params: Params) => readSessionGitDiff(services, params),
+      }
+      : {}),
     "appearance.get": () => services.appearance.get(),
     "transcript.tail": (params: Params) => {
       const ref = sessionRef(params);
@@ -283,6 +331,7 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
     }),
     onStream(services, gateway, fanout),
     onLock(services, gateway),
+    forwardKeepAwake(services.system, gateway),
   ];
 }
 

@@ -71,12 +71,59 @@ test("regenerates disk filenames and blocks path traversal, control chars, reser
   }
 
   assert.equal(new Set(savedPaths).size, hostileNames.length, "every uploaded file gets a unique generated name");
-  assert.equal(safeExtension("../../../etc/passwd"), "");
+  assert.equal(safeExtension("../../../etc/passwd"), ".bin");
   assert.equal(safeExtension("photo.HEIC"), ".heic");
-  assert.equal(safeExtension("archive.tar.gz"), ".gz");
-  assert.equal(safeExtension("bad.a/b"), "");
+  assert.equal(safeExtension("archive.tar.gz"), ".bin");
+  assert.equal(safeExtension("bad.a/b"), ".bin");
   assert.equal(safeDisplayName(`${"x".repeat(200)}.txt`).length <= 120, true);
   assert.equal(safeDisplayName("../../secret.txt"), "secret.txt");
+});
+
+test("Q-55: allowlists safe image, pdf, and text extensions and rewrites all others to .bin", async () => {
+  const root = mkdtempSync(join(scratch, "ext-whitelist-"));
+  const store = new SessionAttachmentStore(root);
+  const payload = Buffer.from("sample");
+
+  for (const [name, expected] of [
+    ["photo.PNG", ".png"],
+    ["pic.jpg", ".jpg"],
+    ["pic.jpeg", ".jpeg"],
+    ["anim.gif", ".gif"],
+    ["img.webp", ".webp"],
+    ["live.heic", ".heic"],
+    ["doc.pdf", ".pdf"],
+    ["readme.md", ".md"],
+    ["notes.txt", ".txt"],
+    ["trace.log", ".log"],
+    ["table.csv", ".csv"],
+    ["config.json", ".json"],
+    ["settings.yaml", ".yaml"],
+    ["fix.patch", ".patch"],
+  ]) {
+    assert.equal(safeExtension(name), expected, `allowlisted extension for ${name}`);
+  }
+
+  for (const dangerous of [
+    "cmd.exe",
+    "install.bat",
+    "script.ps1",
+    "shortcut.lnk",
+    "run.cmd",
+    "macro.vbs",
+    "shell.sh",
+    "bundle.js",
+    "xss.svg",
+    "page.html",
+    "archive.zip",
+    "noext",
+    "weird.toolongext123",
+  ]) {
+    assert.equal(safeExtension(dangerous), ".bin", `non-allowlisted ${dangerous} must become .bin`);
+    assert.equal(safeExtension(dangerous, "image/png"), dangerous === "noext" ? ".png" : ".bin", `mime fallback for ${dangerous}`);
+    const uploaded = await uploadOne(store, { name: dangerous, bytes: payload, mime: "application/octet-stream", kind: "file" });
+    const [resolved] = store.resolveForPrompt("phone-a", { provider: "claudeCode", sessionId: "s-1" }, [{ id: uploaded.attachment.id }]);
+    assert.equal(resolved.path.endsWith(".bin"), true, `disk file for ${dangerous} must end with .bin, got ${resolved.path}`);
+  }
 });
 
 test("rejects invalid sessionId with traversal characters", async () => {
@@ -182,7 +229,7 @@ test("handlers wire upload methods and append desktop paths into control.sendPro
   const store = new SessionAttachmentStore(root);
   const sentPrompts = [];
   const services = {
-    agents: { sessions: async () => ({ sessions: [], others: [] }), on: () => () => undefined },
+    agents: { sessions: async () => ({ sessions: [{ provider: "claudeCode", sessionId: "s-1" }], others: [] }), on: () => () => undefined },
     transcript: { tail: async () => ({ messages: [] }), toolOutput: async () => ({ found: false }), subscribe: async () => undefined, unsubscribe: async () => undefined, on: () => () => undefined },
     control: {
       capabilities: async () => ({ canSendPrompt: true, bringsToFront: false }),
@@ -199,7 +246,7 @@ test("handlers wire upload methods and append desktop paths into control.sendPro
     appearance: { get: async () => ({}), on: () => () => undefined },
   };
   const fanout = new TranscriptFanout(services);
-  const handlers = createHandlers(services, fanout, () => DEFAULT_CONFIG, () => "Test Mac", {}, {}, store);
+  const handlers = createHandlers(services, fanout, () => ({ ...DEFAULT_CONFIG, allowDesktopControl: true }), () => "Test Mac", {}, {}, store);
 
   const about = await handlers["desktop.about"]({}, callerOf("phone-a"));
   assert.ok(about.methods.includes("control.uploadStart"));

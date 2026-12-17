@@ -313,6 +313,11 @@ export type SettingsAgentText = {
     footer: string;
     autoToggle: string;
     autoHint: string;
+    scopeTitle: string;
+    scopeHint: string;
+    scopeOptions: Record<"mobileConnected" | "always", string>;
+    batteryToggle: string;
+    batteryHint: string;
     displayToggle: string;
     displayHint: string;
     manualTitle: string;
@@ -714,9 +719,14 @@ export const zhCN: SettingsAgentText = {
   },
   keepAwake: {
     title: "防休眠",
-    footer: "退出浮屿后，电脑照常休眠。在岛上 Agent 页顶部也能随时开关，或者设成一段时间内不休眠。",
-    autoToggle: "有 Agent 运行或等待时自动防休眠",
-    autoHint: "任一 AI Agent 正在运行、等你回复或待审批时阻止电脑进入睡眠，全部空闲后自动恢复。",
+    footer: "全部代理停下、手机断开或退出浮屿后，电脑自动恢复正常休眠。在岛上 Agent 页顶部也能随时开关，或设成一段时间内不休眠。",
+    autoToggle: "有代理运行时保持电脑唤醒",
+    autoHint: "任一 AI 代理正在运行、等你回复或待审批时阻止电脑进入睡眠（屏幕照常可以关），空闲后自动恢复。",
+    scopeTitle: "生效范围",
+    scopeHint: "默认仅在手机连着且代理在跑时保持唤醒，避免不用手机时电脑一直不睡；也可以改成只要有代理在跑就保持唤醒。",
+    scopeOptions: { mobileConnected: "有手机连着时", always: "只要有代理在跑" },
+    batteryToggle: "笔记本用电池时也保持唤醒",
+    batteryHint: "默认关。笔记本不插电源时允许电脑照常休眠，避免离开后把电耗光。",
     displayToggle: "同时保持屏幕常亮",
     displayHint: "默认允许息屏，仅保持系统与网络运行；开启后同时阻止自动息屏。",
     manualTitle: "手动限时防休眠",
@@ -1118,9 +1128,14 @@ export const en: SettingsAgentText = {
   },
   keepAwake: {
     title: "Keep awake",
-    footer: "The computer sleeps as usual once Fuyu exits. The top of the Agent page on the island can also turn this on or off, or keep the computer awake for a set time.",
-    autoToggle: "Prevent sleep while an Agent is active",
-    autoHint: "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle.",
+    footer: "Sleep returns as usual once agents finish, the phone disconnects, or Fuyu exits. You can also toggle or set a timed lock from the top of the Agent page on the island.",
+    autoToggle: "Keep computer awake while an agent is running",
+    autoHint: "Prevents system sleep while any AI agent is running, waiting for your reply, or waiting for approval (the screen can still turn off), and releases automatically once idle.",
+    scopeTitle: "When to keep awake",
+    scopeHint: "By default, only keeps the computer awake when a phone is connected and an agent is running. Switch to whenever an agent is running to apply without a phone.",
+    scopeOptions: { mobileConnected: "Phone connected & agent running", always: "Whenever an agent runs" },
+    batteryToggle: "Also keep awake on battery",
+    batteryHint: "Off by default so a laptop running on battery can still sleep instead of draining power.",
     displayToggle: "Also keep display awake",
     displayHint: "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too.",
     manualTitle: "Manual timed lock",

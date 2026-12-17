@@ -496,3 +496,143 @@ fn classifies_l3_reason_codes_for_editors_unsupported_agents_and_plain_terminals
     assert_eq!(l1::l3_reason_code("antigravity", "ag-cli-3", None, None, false, false, Some(Product::Cli)), "NO_CONTROL_CHANNEL");
     assert_eq!(l1::l3_reason_code("claudeCode", "cli-1", None, None, false, false, None), "NO_CONTROL_CHANNEL");
 }
+
+#[test]
+fn vscode_bridge_rejects_control_characters_and_forwards_multiline_cjk_and_emoji() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let received: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let received_server = Arc::clone(&received);
+    let expected_bearer = "bridge-secret-q68";
+
+    let server = thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                req_bytes.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = req_bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&req_bytes[..pos]);
+                    let content_len = head
+                        .lines()
+                        .find_map(|line| {
+                            let (k, v) = line.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    if req_bytes.len() >= pos + 4 + content_len {
+                        break;
+                    }
+                }
+            }
+            let req = String::from_utf8_lossy(&req_bytes).into_owned();
+            let first_line = req.lines().next().unwrap_or("");
+            let path = first_line.split_whitespace().nth(1).unwrap_or("");
+            let body_str = req.split_once("\r\n\r\n").map(|(_, b)| b).unwrap_or("");
+            let body: Value = serde_json::from_str(body_str).unwrap_or(Value::Null);
+            let payload = if path == "/probe" {
+                json!({ "matched": true, "terminalName": "claude-term" }).to_string()
+            } else {
+                received_server.lock().unwrap().push(body);
+                json!({ "ok": true }).to_string()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let dir = unique_temp_dir("vscode-q68");
+    fs::write(
+        dir.join("live.json"),
+        json!({ "pid": 4242, "port": port, "bearer": expected_bearer, "appName": "VS Code" }).to_string(),
+    )
+    .unwrap();
+    let target = vscode_bridge::probe_in(&dir, &[777], Some("Claude"), |pid| pid == 4242).unwrap();
+    let _ = fs::remove_dir_all(&dir);
+
+    for bad in [
+        "stop\x03",
+        "hello\x1b[201~rm -rf /",
+        "hello\x1b[31mred",
+        "csi\u{009b}201~cmd",
+        "hello\rworld",
+        "eof\x04",
+        "nul\0byte",
+        "del\x7f",
+        "   \n\t ",
+    ] {
+        let err = vscode_bridge::send_text(&target, &[777], Some("Claude"), bad).unwrap_err();
+        assert_eq!(err, "BAD_TEXT", "expected BAD_TEXT for {bad:?}");
+    }
+    assert!(received.lock().unwrap().is_empty(), "rejected text must not hit bridge");
+
+    let ok_text = "第一行：修复单测\n第二行：\t确认结果 🎉🚀👨‍👩‍👧‍👦";
+    vscode_bridge::send_text(&target, &[777], Some("Claude"), ok_text).unwrap();
+    server.join().unwrap();
+
+    let calls = received.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["text"], ok_text);
+}
+
+#[test]
+fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
+    let ctx = l1::SessionContext {
+        cwd: None,
+        title: Some("Claude".to_string()),
+        host_app: None,
+        host_exe: None,
+        running: true,
+        chain: vec![777],
+        tty: None,
+        wezterm_pane_env: None,
+        remote: false,
+        antigravity_product: None,
+    };
+    let dir = unique_temp_dir("l1-bad-text");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let probe_server = thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            let payload = json!({ "matched": true, "terminalName": "claude-term" }).to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    fs::write(
+        dir.join("live.json"),
+        json!({ "pid": 4242, "port": port, "bearer": "tok", "appName": "VS Code" }).to_string(),
+    )
+    .unwrap();
+    let vs = vscode_bridge::probe_in(&dir, &[777], Some("Claude"), |pid| pid == 4242).unwrap();
+    probe_server.join().unwrap();
+    let _ = fs::remove_dir_all(&dir);
+
+    for bad in ["stop\x03", "hi\x1b[201~rm -rf /", "csi\u{009b}201~x", "line\rbreak"] {
+        let res = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &ctx, "claudeCode", bad, None, None, None);
+        assert!(!res.accepted);
+        assert_eq!(res.error_code.as_deref(), Some("BAD_TEXT"));
+        assert_eq!(validate_terminal_text(bad), terminal_session::validate_text(bad));
+    }
+    for ok in ["你好\n第二行\t测试", "完成 🎉🚀👨‍👩‍👧‍👦", "line 1\nline 2\n"] {
+        assert_eq!(validate_terminal_text(ok), Ok(()));
+        assert_eq!(terminal_session::validate_text(ok), Ok(()));
+    }
+}

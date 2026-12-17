@@ -13,3 +13,4 @@ export { DIRECT_TIMEOUT_MS, OVERALL_TIMEOUT_MS, RaceError, raceLinks } from "./r
 export { connectDesktopRelay } from "./relayLink.mjs";
 export { ROOM_V2_PREFIX, createRoomProof, createRoomSecret, deriveRoomId, isProvedRoomId } from "./roomProof.mjs";
 export { RPC_TIMEOUT_MS, RpcClient, RpcError, createRpcError, isRequest } from "./rpc.mjs";
+export { MAX_WAKE_TARGETS, broadcastIpv4, decodeWakeTargets, encodeWakeTargets, isWakeBroadcast, mergeWakeTargets, normalizeMac, normalizeWakeTarget, readWakeTargets } from "./wake.mjs";

@@ -239,7 +239,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
             ...(l1Result.mode ? { mode: l1Result.mode } : {}),
           };
         }
-        if (!normalized.allowForegroundFallback) {
+        if (l1Result?.errorCode === "BAD_TEXT" || !normalized.allowForegroundFallback) {
           return {
             accepted: false,
             tierUsed: null,

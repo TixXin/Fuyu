@@ -112,6 +112,15 @@ export function isSessionMuted(push: PushRegistration | null | undefined, target
   return push.mutedSessions.some((item) => sessionMuteKey(item) === needle);
 }
 
+export function shouldSuppressForMute(
+  push: PushRegistration | null | undefined,
+  kind: PushKind,
+  target?: PushSessionRef | null,
+): boolean {
+  if (kind === "approval") return false;
+  return isSessionMuted(push, target);
+}
+
 export function isAway(sessions: GatewaySession[], deviceId: string): boolean {
   const live = sessions.filter((session) => session.deviceId === deviceId);
   return live.length === 0 || live.every((session) => session.data.get(FOREGROUND) === false);

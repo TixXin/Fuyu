@@ -143,9 +143,11 @@ pub fn resolve_pane(
 }
 
 pub fn send_text(target: &WeztermTarget, text: &str) -> bool {
-    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    let trimmed = normalized.trim_end_matches('\n');
-    if trimmed.is_empty() {
+    if super::control::validate_terminal_text(text).is_err() {
+        return false;
+    }
+    let trimmed = text.trim_end_matches('\n');
+    if trimmed.trim().is_empty() {
         return false;
     }
     let id = target.pane_id.to_string();
@@ -190,5 +192,45 @@ mod tests {
         assert_eq!(select_pane_id(list, None, Some("something else")), None);
         assert_eq!(select_pane_id(b"not json", None, Some("T7 shield sync")), None);
         assert!(is_app("wezterm") && is_app("wezterm-gui") && !is_app("ghostty"));
+    }
+
+    #[test]
+    fn send_text_rejects_control_characters_and_allows_multiline_cjk_and_emoji() {
+        let dir = env::temp_dir().join(format!("fuyu-wezterm-ctrl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("called.txt");
+        let cli = if cfg!(windows) {
+            let script = dir.join("fake-wezterm.cmd");
+            std::fs::write(&script, format!("@echo off\r\necho called>>\"{}\"\r\nexit /b 0\r\n", marker.display())).unwrap();
+            script
+        } else {
+            let script = dir.join("fake-wezterm.sh");
+            std::fs::write(&script, format!("#!/bin/sh\necho called >> \"{}\"\nexit 0\n", marker.display())).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            script
+        };
+        let target = WeztermTarget { cli, pane_id: 7 };
+        for bad in [
+            "stop\x03",
+            "hello\x1b[201~rm -rf /",
+            "hello\x1b[31mred",
+            "csi\u{009b}201~cmd",
+            "hello\rworld",
+            "eof\x04",
+            "nul\0byte",
+            "del\x7f",
+            "   \n\t ",
+        ] {
+            assert!(!send_text(&target, bad), "expected rejection for {bad:?}");
+        }
+        assert!(!marker.exists(), "wezterm cli must not run for rejected text");
+        assert!(send_text(&target, "第一行：跑单测\n第二行：\t看结果 🎉🚀👨‍👩‍👧‍👦"));
+        assert!(marker.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,13 +3,19 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use crate::{settings, shell_hooks};
+use crate::{
+    background::{AgentKeepAwakeScope, BackgroundSettings},
+    settings::{self, Settings, Stored},
+    shell_hooks,
+};
 
 use super::keep_awake::{
-    AwakeBackend, KeepAwakeCore, KeepAwakeLevel, KeepAwakeSnapshot, PluginKeepAwakeSnapshot, KEEP_AWAKE_CHANGED_EVENT,
+    AgentAwakePolicy, AwakeBackend, KeepAwakeCore, KeepAwakeLevel, KeepAwakeSnapshot, PluginKeepAwakeSnapshot,
+    KEEP_AWAKE_CHANGED_EVENT,
 };
 
 type Announce = dyn Fn(&KeepAwakeSnapshot) + Send + Sync;
+type BatteryReader = dyn Fn() -> bool + Send + Sync;
 
 struct PlatformBackend;
 
@@ -19,11 +25,33 @@ impl AwakeBackend for PlatformBackend {
     }
 }
 
+fn platform_on_battery() -> bool {
+    fuyu_platform::platform::power::power_source().is_some_and(|source| !source.plugged_in)
+}
+
+pub fn policy_from_settings(saved: &Settings) -> AgentAwakePolicy {
+    let bg = saved.read::<BackgroundSettings>();
+    let legacy_always = saved
+        .text(BackgroundSettings::KEY)
+        .and_then(|raw| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(raw).ok())
+        .is_some_and(|map| {
+            map.get("agentKeepAwake").and_then(serde_json::Value::as_bool) == Some(true)
+                && !map.contains_key("agentKeepAwakeScope")
+        });
+    AgentAwakePolicy {
+        enabled: bg.agent_keep_awake,
+        scope: if legacy_always { AgentKeepAwakeScope::Always } else { bg.agent_keep_awake_scope },
+        allow_on_battery: bg.agent_keep_awake_on_battery,
+        keep_display: bg.agent_keep_awake_display,
+    }
+}
+
 pub struct KeepAwakeService {
     core: Mutex<KeepAwakeCore>,
     wake: Condvar,
     backend: Box<dyn AwakeBackend + Send + Sync>,
     announce: Box<Announce>,
+    on_battery: Box<BatteryReader>,
 }
 
 static GLOBAL: OnceLock<Arc<KeepAwakeService>> = OnceLock::new();
@@ -34,7 +62,13 @@ fn announce_changed(snapshot: &KeepAwakeSnapshot) {
 }
 
 pub fn global() -> &'static Arc<KeepAwakeService> {
-    GLOBAL.get_or_init(|| KeepAwakeService::new(Box::new(PlatformBackend), Box::new(announce_changed)))
+    GLOBAL.get_or_init(|| {
+        KeepAwakeService::new_with_battery(
+            Box::new(PlatformBackend),
+            Box::new(announce_changed),
+            Box::new(platform_on_battery),
+        )
+    })
 }
 
 pub fn try_global() -> Option<&'static Arc<KeepAwakeService>> {
@@ -50,7 +84,21 @@ fn now_ms() -> u64 {
 
 impl KeepAwakeService {
     pub fn new(backend: Box<dyn AwakeBackend + Send + Sync>, announce: Box<Announce>) -> Arc<Self> {
-        Arc::new(Self { core: Mutex::new(KeepAwakeCore::default()), wake: Condvar::new(), backend, announce })
+        Self::new_with_battery(backend, announce, Box::new(|| false))
+    }
+
+    pub fn new_with_battery(
+        backend: Box<dyn AwakeBackend + Send + Sync>,
+        announce: Box<Announce>,
+        on_battery: Box<BatteryReader>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            core: Mutex::new(KeepAwakeCore::default()),
+            wake: Condvar::new(),
+            backend,
+            announce,
+            on_battery,
+        })
     }
 
     fn ensure_timer_thread(self: &Arc<Self>, core: &mut KeepAwakeCore) {
@@ -127,7 +175,63 @@ impl KeepAwakeService {
         Ok(snapshot)
     }
 
+    fn sync_agent_state(
+        &self,
+        policy: Option<AgentAwakePolicy>,
+        agent_busy: Option<bool>,
+        phone_connected: Option<bool>,
+        on_battery: Option<bool>,
+    ) -> Result<KeepAwakeSnapshot, String> {
+        let current = now_ms();
+        let (snapshot, changed) = {
+            let mut guard = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+            let outcome = guard.sync_agent_state(
+                self.backend.as_ref(),
+                policy,
+                agent_busy,
+                phone_connected,
+                on_battery,
+                current,
+            )?;
+            self.wake.notify_all();
+            outcome
+        };
+        if changed {
+            (self.announce)(&snapshot);
+        }
+        Ok(snapshot)
+    }
+
+    pub fn sync_policy_from_settings(&self) -> Result<KeepAwakeSnapshot, String> {
+        let policy = settings::try_global().map(|hub| policy_from_settings(&hub.settings()));
+        self.sync_agent_state(policy, None, None, Some((self.on_battery)()))
+    }
+
+    pub fn set_agent_policy_config(&self, policy: AgentAwakePolicy) -> Result<KeepAwakeSnapshot, String> {
+        self.sync_agent_state(Some(policy), None, None, Some((self.on_battery)()))
+    }
+
+    pub fn set_agent_busy(&self, agent_busy: bool) -> Result<KeepAwakeSnapshot, String> {
+        let policy = settings::try_global().map(|hub| policy_from_settings(&hub.settings()));
+        self.sync_agent_state(policy, Some(agent_busy), None, Some((self.on_battery)()))
+    }
+
+    pub fn set_phone_connected(&self, connected: bool) -> Result<KeepAwakeSnapshot, String> {
+        let policy = settings::try_global().map(|hub| policy_from_settings(&hub.settings()));
+        self.sync_agent_state(policy, None, Some(connected), Some((self.on_battery)()))
+    }
+
+    pub fn set_on_battery(&self, on_battery: bool) -> Result<KeepAwakeSnapshot, String> {
+        let policy = settings::try_global().map(|hub| policy_from_settings(&hub.settings()));
+        self.sync_agent_state(policy, None, None, Some(on_battery))
+    }
+
     pub fn set_agent_policy(&self, agent_active: bool, keep_display: bool) -> Result<KeepAwakeSnapshot, String> {
+        if let Some(hub) = settings::try_global() {
+            let mut policy = policy_from_settings(&hub.settings());
+            policy.keep_display = keep_display;
+            return self.sync_agent_state(Some(policy), Some(agent_active), None, Some((self.on_battery)()));
+        }
         let current = now_ms();
         let (snapshot, changed) = {
             let mut guard = self.core.lock().unwrap_or_else(PoisonError::into_inner);
@@ -219,5 +323,36 @@ mod tests {
         service.set_manual(true, Some(5)).unwrap();
         service.shutdown();
         assert_eq!(applied.0.lock().unwrap().last(), Some(&KeepAwakeLevel::Off));
+    }
+
+    #[test]
+    fn service_gates_agent_keep_awake_on_phone_battery_and_legacy_settings() {
+        let applied = Applied::default();
+        let battery = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let battery_reader = Arc::clone(&battery);
+        let service = KeepAwakeService::new_with_battery(
+            Box::new(applied.clone()),
+            Box::new(|_| {}),
+            Box::new(move || battery_reader.load(std::sync::atomic::Ordering::SeqCst)),
+        );
+
+        assert!(!service.set_agent_busy(true).unwrap().active);
+        assert!(service.set_phone_connected(true).unwrap().active);
+        battery.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(!service.set_on_battery(true).unwrap().active);
+        let allow_battery = AgentAwakePolicy { allow_on_battery: true, ..AgentAwakePolicy::default() };
+        assert!(service.set_agent_policy_config(allow_battery).unwrap().active);
+        assert!(!service.set_phone_connected(false).unwrap().active);
+
+        let legacy_on = Settings::parse(r#"{"app":"fuyu","version":1,"keys":{"fuyu-settings":"{\"agentKeepAwake\":true}"}}"#);
+        let legacy_policy = policy_from_settings(&legacy_on);
+        assert!(legacy_policy.enabled);
+        assert_eq!(legacy_policy.scope, AgentKeepAwakeScope::Always);
+
+        let fresh = Settings::default();
+        let fresh_policy = policy_from_settings(&fresh);
+        assert!(fresh_policy.enabled);
+        assert_eq!(fresh_policy.scope, AgentKeepAwakeScope::MobileConnected);
+        assert!(!fresh_policy.allow_on_battery);
     }
 }

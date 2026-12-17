@@ -43,7 +43,7 @@
 | 中继：不用 / 自建中继 | 不用 |
 | 中继地址、接入码 | 空；接入码存在系统凭据里，不写进配置文件 |
 | 允许远程控制桌面 | 关 |
-| 手机连着时不让电脑休眠 | 关；手机都断开后自动放开 |
+| 手机连着时不让电脑休眠 | 关；手机都断开后自动放开（有 AI 代理在跑时的自动防休眠请在「设置 → AI Agent → 防休眠」里调整） |
 | 推送网关 | 空（不发锁屏提醒）；填自托管中继的 `https://` 地址，或以后的官方地址 |
 
 ## 自建中继
@@ -117,7 +117,7 @@ Changes apply at once.
 | Relay: none / my own relay | None |
 | Relay address, access code | Empty; the access code is kept in the system credential store, not the config file |
 | Allow remote control of the desktop | Off |
-| Keep the computer awake while a phone is connected | Off; released once no phone is connected |
+| Keep the computer awake while a phone is connected | Off; released once no phone is connected (for automatic keep-awake while AI agents run, configure Settings → AI Agent → Keep awake) |
 | Push gateway | Empty (no lock screen alerts); enter your self-hosted relay's `https://` address, or the official one later |
 
 ## Your own relay

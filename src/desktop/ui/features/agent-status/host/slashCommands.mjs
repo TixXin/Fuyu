@@ -115,30 +115,27 @@ export function extractFirstLineDescription(headText) {
   const lines = normalized.split("\n");
   let index = 0;
   while (index < lines.length && lines[index].trim() === "") index += 1;
-  if (index >= lines.length) return "";
-  if (lines[index].trim() === "---") {
-    index += 1;
-    let foundDescription = "";
-    let closedAt = -1;
-    for (let i = index; i < lines.length; i += 1) {
-      const line = lines[i].trim();
-      if (line === "---" || line === "...") {
-        closedAt = i;
-        break;
-      }
-      const match = /^description\s*:\s*(.*)$/i.exec(line);
-      if (match && !foundDescription) {
-        foundDescription = unquoteYaml(match[1]);
+  if (index >= lines.length || lines[index].trim() !== "---") return "";
+  let foundDescription = "";
+  let closedAt = -1;
+  for (let i = index + 1; i < lines.length; i += 1) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (trimmed === "---" || trimmed === "...") {
+      closedAt = i;
+      break;
+    }
+    if (foundDescription) continue;
+    const match = /^description\s*:\s*(.*)$/i.exec(rawLine);
+    if (match) {
+      const value = unquoteYaml(match[1]);
+      if (value && value !== "|" && value !== ">" && value !== "|-" && value !== ">-") {
+        foundDescription = value;
       }
     }
-    if (foundDescription) return cleanText(foundDescription);
-    if (closedAt < 0) return "";
-    index = closedAt + 1;
-    while (index < lines.length && lines[index].trim() === "") index += 1;
-    if (index >= lines.length) return "";
   }
-  const firstLine = lines[index].trim().replace(/^#{1,6}\s+/, "").replace(/^[-*]\s+/, "");
-  return cleanText(firstLine);
+  if (closedAt < 0 || !foundDescription) return "";
+  return cleanText(foundDescription);
 }
 
 function readHead(filePath) {
@@ -167,17 +164,37 @@ function isInsideRoot(rootReal, targetReal) {
   return targetReal.startsWith(prefix);
 }
 
-function scanCommandsDir(rootDir, source, remainingBudget) {
-  if (!rootDir || !isAbsolute(rootDir) || remainingBudget <= 0) return [];
-  let rootStat;
-  let rootReal;
+function resolveVerifiedCommandsRoot(baseDir, segments) {
+  if (!baseDir || !isAbsolute(baseDir)) return null;
+  let current = baseDir;
+  let baseReal;
   try {
-    rootStat = lstatSync(rootDir);
-    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return [];
-    rootReal = realpathSync(rootDir);
+    const baseStat = lstatSync(current);
+    if (baseStat.isSymbolicLink() || !baseStat.isDirectory()) return null;
+    baseReal = realpathSync(current);
   } catch {
-    return [];
+    return null;
   }
+  let currentReal = baseReal;
+  for (const segment of segments) {
+    current = join(current, segment);
+    try {
+      const stat = lstatSync(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) return null;
+      currentReal = realpathSync(current);
+      if (!isInsideRoot(baseReal, currentReal)) return null;
+    } catch {
+      return null;
+    }
+  }
+  return { rootDir: current, rootReal: currentReal };
+}
+
+function scanCommandsDir(baseDir, segments, source, remainingBudget) {
+  if (remainingBudget <= 0) return [];
+  const verified = resolveVerifiedCommandsRoot(baseDir, segments);
+  if (!verified) return [];
+  const { rootDir, rootReal } = verified;
 
   const found = [];
   let scanned = 0;
@@ -234,14 +251,13 @@ export function readClaudeSlashCommands(options = {}) {
     ? (typeof options.claudeConfigDir === "string" ? options.claudeConfigDir.trim() : "")
     : (typeof process.env.CLAUDE_CONFIG_DIR === "string" ? process.env.CLAUDE_CONFIG_DIR.trim() : "");
 
-  const projectRoot = cwd && isAbsolute(cwd) ? join(cwd, ".claude", "commands") : null;
-  const userRoot = configDir && isAbsolute(configDir)
-    ? join(configDir, "commands")
-    : (home && isAbsolute(home) ? join(home, ".claude", "commands") : null);
-
-  const projectCommands = projectRoot ? scanCommandsDir(projectRoot, "project", MAX_CUSTOM_COMMANDS) : [];
+  const projectCommands = cwd && isAbsolute(cwd)
+    ? scanCommandsDir(cwd, [".claude", "commands"], "project", MAX_CUSTOM_COMMANDS)
+    : [];
   const userBudget = Math.max(0, MAX_CUSTOM_COMMANDS - projectCommands.length);
-  const userCommands = userRoot ? scanCommandsDir(userRoot, "user", userBudget) : [];
+  const userCommands = configDir && isAbsolute(configDir)
+    ? scanCommandsDir(configDir, ["commands"], "user", userBudget)
+    : (home && isAbsolute(home) ? scanCommandsDir(home, [".claude", "commands"], "user", userBudget) : []);
 
   const seen = new Set();
   const merged = [];
