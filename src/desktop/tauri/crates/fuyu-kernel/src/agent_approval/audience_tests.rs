@@ -28,6 +28,7 @@ struct Room {
     island: AtomicBool,
     off: AtomicBool,
     phone: AtomicBool,
+    phone_questions: AtomicBool,
 }
 
 impl Audience for Room {
@@ -40,7 +41,10 @@ impl Audience for Room {
     }
 
     fn others_can_answer(&self, kind: Kind) -> bool {
-        kind == Kind::Permission && self.phone.load(Ordering::SeqCst)
+        match kind {
+            Kind::Permission => self.phone.load(Ordering::SeqCst),
+            Kind::Question => self.phone_questions.load(Ordering::SeqCst),
+        }
     }
 }
 
@@ -53,7 +57,16 @@ struct Desk {
 
 impl Desk {
     fn new(island: bool, phone: bool) -> Self {
-        let room = Arc::new(Room { island: island.into(), off: false.into(), phone: phone.into() });
+        Self::new_with(island, phone, false)
+    }
+
+    fn new_with(island: bool, phone: bool, phone_questions: bool) -> Self {
+        let room = Arc::new(Room {
+            island: island.into(),
+            off: false.into(),
+            phone: phone.into(),
+            phone_questions: phone_questions.into(),
+        });
         let events = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&events);
         let shared = new_shared_for(Arc::clone(&room) as Arc<dyn Audience>, LONG, Arc::new(move |event| log.lock().unwrap().push(event)));
@@ -262,4 +275,94 @@ fn approvals_are_only_taken_without_the_island_when_the_saved_setting_says_so() 
     for saved in [None, Some(r#"{"onIsland":false}"#), Some("{}"), Some("not json"), Some(r#"{"onIsland":"yes"}"#)] {
         assert!(!asked_for(saved), "{saved:?}");
     }
+}
+
+fn custom_question_body(session: &str, questions: Value) -> String {
+    json!({
+        "session_id": session,
+        "cwd": "C:\\work\\Fuyu",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "AskUserQuestion",
+        "tool_input": { "questions": questions },
+    })
+    .to_string()
+}
+
+#[test]
+fn unnormalizable_questions_are_handed_back_at_once_when_only_the_phone_is_online() {
+    let desk = Desk::new_with(false, true, true);
+    let too_many_options: Vec<Value> = (0..33).map(|i| json!({ "label": format!("opt-{i}") })).collect();
+    let cases = [
+        ("too-many-options", custom_question_body("s-opt", json!([{ "question": "Pick one", "options": too_many_options }]))),
+        (
+            "duplicate-question",
+            custom_question_body(
+                "s-dup",
+                json!([
+                    { "question": "Same?", "options": [{ "label": "A" }] },
+                    { "question": "Same?", "options": [{ "label": "B" }] }
+                ]),
+            ),
+        ),
+        (
+            "too-long-question",
+            custom_question_body("s-len", json!([{ "question": "x".repeat(4001), "options": [{ "label": "A" }] }])),
+        ),
+    ];
+    for (name, body) in cases {
+        let started = Instant::now();
+        let handle = desk.ask("/claude/ask-user-question", &body);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !handle.is_finished() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        if !handle.is_finished() {
+            desk.shared.shut_down();
+            let _ = handle.join();
+            panic!("{name} was queued instead of handed back immediately");
+        }
+        assert_eq!(handle.join().unwrap(), (200, "{}".to_string()), "{name}");
+        assert!(started.elapsed() < Duration::from_secs(3), "{name}");
+    }
+    assert!(desk.events.lock().unwrap().is_empty());
+    assert!(desk.shared.pending().is_empty());
+
+    let normal = desk.ask("/claude/ask-user-question", &question_body("s-ok"));
+    desk.wait_for(|shared| shared.pending().len() == 1);
+    let id = desk.shared.pending()[0].id;
+    let mut answers = std::collections::BTreeMap::new();
+    answers.insert("Which color?".to_string(), "Blue".to_string());
+    desk.shared.decide(id, Outcome::plugin_answered(answers, "@fuyu/mobile-bridge".into(), "Phone".into())).unwrap();
+    let (status, reply) = normal.join().unwrap();
+    assert_eq!(status, 200);
+    assert!(reply.contains("Blue"), "{reply}");
+}
+
+#[test]
+fn closing_the_island_hands_back_unnormalizable_questions_while_keeping_normalizable_ones_for_the_phone() {
+    let desk = Desk::new_with(true, true, true);
+    let unnormalizable = desk.ask(
+        "/claude/ask-user-question",
+        &custom_question_body("s-bad", json!([{ "question": "x".repeat(4001), "options": [{ "label": "A" }] }])),
+    );
+    let normal = desk.ask("/claude/ask-user-question", &question_body("s-good"));
+    desk.wait_for(|shared| shared.pending().len() == 2);
+
+    desk.room.island.store(false, Ordering::SeqCst);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !unnormalizable.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    if !unnormalizable.is_finished() {
+        desk.shared.shut_down();
+        let _ = unnormalizable.join();
+        let _ = normal.join();
+        panic!("unnormalizable question was not handed back after closing the island");
+    }
+    assert_eq!(unnormalizable.join().unwrap(), (200, "{}".to_string()));
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(desk.shared.pending().len(), 1);
+    assert_eq!(desk.shared.pending()[0].session_id, "s-good");
+    desk.room.phone_questions.store(false, Ordering::SeqCst);
+    assert_eq!(normal.join().unwrap(), (200, "{}".to_string()));
 }

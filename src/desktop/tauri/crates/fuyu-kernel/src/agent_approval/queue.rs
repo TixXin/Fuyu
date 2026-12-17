@@ -142,8 +142,10 @@ pub(super) struct Queue {
 }
 
 impl Queue {
+    #[cfg(test)]
     pub fn push(&mut self, agent: Agent, kind: Kind, input: HookInput, received_at: i64) -> (ApprovalRequest, bool) {
-        self.push_from(agent, kind, input, received_at, None)
+        let questions = extract_questions(agent, kind, &input.tool_input);
+        self.push_entry(agent, kind, input, received_at, None, questions)
     }
 
     pub fn push_from(
@@ -154,6 +156,30 @@ impl Queue {
         received_at: i64,
         submitted_by: Option<SubmittedBy>,
     ) -> (ApprovalRequest, bool) {
+        let questions = extract_questions(agent, kind, &input.tool_input);
+        self.push_entry(agent, kind, input, received_at, submitted_by, questions)
+    }
+
+    pub fn push_with_questions(
+        &mut self,
+        agent: Agent,
+        kind: Kind,
+        input: HookInput,
+        received_at: i64,
+        questions: Option<Vec<HostApprovalQuestion>>,
+    ) -> (ApprovalRequest, bool) {
+        self.push_entry(agent, kind, input, received_at, None, questions)
+    }
+
+    fn push_entry(
+        &mut self,
+        agent: Agent,
+        kind: Kind,
+        input: HookInput,
+        received_at: i64,
+        submitted_by: Option<SubmittedBy>,
+        questions: Option<Vec<HostApprovalQuestion>>,
+    ) -> (ApprovalRequest, bool) {
         self.last_id += 1;
         let session_allow = extract_session_allow(&Asked {
             agent,
@@ -162,7 +188,6 @@ impl Queue {
             cwd: input.cwd.as_deref(),
             suggestions: input.permission_suggestions.as_ref(),
         });
-        let questions = extract_questions(agent, kind, &input.tool_input);
         let request = ApprovalRequest {
             id: self.last_id,
             agent,
