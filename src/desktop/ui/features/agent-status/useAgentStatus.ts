@@ -3,7 +3,7 @@ import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { getAgentStatus, listenAgentStatusChanged, type AgentStatusSnapshot } from "./api";
 import { DEFAULT_AGENT_STATUS, listAgentStatuses } from "./status";
 
-const FALLBACK_POLL_MS = 5_000;
+const FALLBACK_POLL_MS = 60_000;
 
 export function useAgentStatus(enabled = true) {
   const [agentStatus, setAgentStatus] =

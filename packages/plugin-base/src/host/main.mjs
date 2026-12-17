@@ -310,9 +310,10 @@ try {
         windows.publish("host", info, { privilegedOnly: true });
       }
       syncRosters();
-    }, USAGE_TICK_MS);
+    }, USAGE_TICK_MS, () => windows.windows().includes("settings"));
     setInterval(() => {
-      if (windows.windows().includes("settings")) void host.sampleMemory();
+      if (!windows.windows().includes("settings")) return;
+      void host.sampleMemory();
       windows.publish("host", host.info(), { privilegedOnly: true });
     }, HOST_TICK_MS).unref();
     const tellRust = (clients) =>

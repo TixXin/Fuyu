@@ -110,7 +110,7 @@ export function AgentSessionNotice({
   const meta = options.meta === "inline" && (model || session.lastPrompt || session.turnStartedAt !== null) ? (
     <div className="agent-notice__meta">
       {model && <span>{model}</span>}
-      {session.turnStartedAt !== null && <SessionElapsed session={session} />}
+      {session.turnStartedAt !== null && <SessionElapsed session={session} always />}
       {session.lastPrompt && <span>{copy.you(session.lastPrompt)}</span>}
     </div>
   ) : null;

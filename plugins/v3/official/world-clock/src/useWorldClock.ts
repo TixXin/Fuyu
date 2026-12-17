@@ -33,9 +33,10 @@ export function useWorldClock(ctx: Context) {
   return { state, error, setError, invoke };
 }
 
-export function useNow(seconds: boolean): number {
+export function useNow(seconds: boolean, active = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!active) return;
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
       const at = Date.now();
@@ -45,6 +46,6 @@ export function useNow(seconds: boolean): number {
     };
     tick();
     return () => clearTimeout(timer);
-  }, [seconds]);
+  }, [seconds, active]);
   return now;
 }

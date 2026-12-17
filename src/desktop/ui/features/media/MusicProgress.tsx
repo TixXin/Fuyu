@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useTranslation } from "../../i18n";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { panelInterval } from "../../components/island-widget/panelAwake";
 import type { MediaState } from "./api";
 import { playbackPosition } from "./lyrics/lrc";
 import { seekMsFromKey, seekMsFromRatio, seekMsFromWheel, WHEEL_COMMIT_MS } from "./seek";
@@ -37,7 +37,7 @@ export function MusicProgress({
   useEffect(() => {
     setNow(Date.now());
     if (!playing) return;
-    return visibilityInterval(() => setNow(Date.now()), TICK_MS);
+    return panelInterval(() => setNow(Date.now()), TICK_MS);
   }, [playing, mediaState.updatedAt]);
 
   const position = playbackPosition(mediaState, now);
