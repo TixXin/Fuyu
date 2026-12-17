@@ -36,6 +36,7 @@ export function changeKey(answer) {
       item?.model ?? null,
     ]),
     others.map((item) => [item?.id ?? "", item?.name ?? "", item?.phase ?? ""]),
+    Array.isArray(answer?.hiddenProviders) ? answer.hiddenProviders : [],
   ]);
 }
 

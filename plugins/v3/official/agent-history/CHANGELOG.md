@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.3.0
+
+- 默认跟随岛上隐藏的代理：在岛的代理设置里隐藏的代理，不再记录、历史页也不显示（已记下的保留，取消隐藏后重新出现）；岛上改了隐藏，历史页跟着变。设置里新增「跟随岛上隐藏的代理」，关掉就记录全部代理。
+- 需要岛的版本在 `agents.sessions` 的回答里带 `hiddenProviders`；老版本岛没有该字段，等于没有隐藏的代理，行为和 0.2.0 一样。
+
+- Follows the agents hidden on the island by default: agents hidden in the island's agent settings are no longer recorded and are not shown on the history page (records already saved are kept and come back when the agent is unhidden); changing the hiding on the island updates the page. A new "Follow the agents hidden on the island" setting records every agent when turned off.
+- Needs an island whose `agents.sessions` answer carries `hiddenProviders`; on an older island there are simply no hidden agents and behaviour is the same as 0.2.0.
+
 ## 0.2.0
 
 - 记下并显示每个会话用的模型（来自岛的会话解析，读不到的代理留空）；搜索也能按模型找。0.1.0 记下的历史文件没有模型，照常读取，不会丢。

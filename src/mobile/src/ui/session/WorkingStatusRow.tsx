@@ -4,6 +4,7 @@ import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { PulseDot } from "../PulseDot.tsx";
 import { useReducedMotion } from "../useReducedMotion.ts";
+import { AnnounceOnChange } from "./AnnounceOnChange.tsx";
 import type { Message } from "./MessageView.tsx";
 import { deriveWorkingActivity, workingVerbKey } from "./workingActivity.ts";
 
@@ -61,7 +62,8 @@ export function WorkingStatusRow({ working, messages, turnStartedAt, hasStreamDr
   const elapsedText = timeText ? t("workingElapsed", { time: timeText }) : null;
 
   return (
-    <View style={styles.row} accessibilityLiveRegion="polite">
+    <View style={styles.row}>
+      <AnnounceOnChange text={title} />
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         {reduced ? (
           <View style={[styles.dot, { backgroundColor: palette.run }]} />

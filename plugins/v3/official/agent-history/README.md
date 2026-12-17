@@ -56,6 +56,7 @@ Keeps a record of the AI agent sessions the island has seen, so you can browse a
 - **Keep history for**: off / 3 / 7 (default) / 30 / 90 days. Expired records are deleted automatically; Off stops recording and clears what was recorded.
 - **Agents**: untick an agent to stop recording its sessions.
 - **Record remote (SSH) sessions**: on by default.
+- **Follow the agents hidden on the island**: on by default. Agents you hide in the island's agent settings are not recorded or shown here (saved records are kept and show again once unhidden); turn it off to record every agent.
 - **Record session titles**: on by default. Titles can contain sensitive text; turning it off also removes recorded titles.
 
 ## What is recorded and where

@@ -1,3 +1,4 @@
+import { demoPlanResult, demoPlanUse } from "./demoPlan.ts";
 import { utf8Bytes } from "./image.ts";
 import { localDay, type DemoFixtures, type DemoMessage } from "./types.ts";
 
@@ -188,11 +189,12 @@ function searchTranscript(now: number): DemoMessage[] {
         { kind: "thinking", summary: "Inspect SearchBar focus handling and shortcut pill styling so clearing keeps focus in the input." },
         { kind: "text", text: "Got it—I'll read `SearchBar.tsx` and check how keyboard focus is wired." },
         { kind: "toolUse", callId: "demo-search-read", name: "Read", input: JSON.stringify({ file_path: "/workspace/pocket-studio/src/components/SearchBar.tsx" }) },
+        demoPlanUse([["completed", "Read how the search bar handles focus", "Reading the search bar focus handling"], ["in_progress", "Rework the two-step Esc logic", "Reworking the two-step Esc logic"], ["pending", "Add the shortcut badge", "Adding the shortcut badge"], ["pending", "Run the component tests", "Running the component tests"], ["pending", "Check focus during IME composition", "Checking focus during IME composition"]]),
       ],
     },
     {
       role: "user",
-      blocks: [{ kind: "toolResult", callId: "demo-search-read", name: "Read", output: "const onKeyDown = (event: KeyboardEvent) => {\n  if (event.key === 'Escape') onClear();\n};", isError: false, truncated: false }],
+      blocks: [{ kind: "toolResult", callId: "demo-search-read", name: "Read", output: "const onKeyDown = (event: KeyboardEvent) => {\n  if (event.key === 'Escape') onClear();\n};", isError: false, truncated: false }, demoPlanResult()],
     },
     {
       role: "assistant",

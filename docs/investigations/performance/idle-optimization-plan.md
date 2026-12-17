@@ -107,7 +107,7 @@ pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml -p fuyu-ke
 |---|---|---|
 | 用量读取 | `useAgentUsages` 收起时仍每 30 秒并发 12 个命令（含遍历目录算费用），数据只在展开的 Agent 页用 | 门控到 Agent 页打开，或改读 Rust 用量后台推的结果 |
 | 收起后保活期 | 收起后 120 秒（`KEEP_WARM_AFTER_CLOSE_MS`）展开层只是透明隐藏，波形 rAF、卡片动画、歌词和计时定时器都还在跑 | 收起时给展开层暂停动画，定时器统一接 `panelAwake` |
-| 设备占用 | `get_device_use` 每 2 秒轮询（Windows 读 4 棵注册表子树） | Rust 侧监听注册表变化后推事件 |
+| 设备占用 | `get_device_use` 每 2 秒轮询（Windows 读 4 棵注册表子树） | Rust 侧监听注册表变化后推事件（D218.6 已做：`device-use-watch` 线程，没有订阅时不存在） |
 | 兜底轮询 | `get_agent_status` 每 5 秒、`get_media_state` 每 30 秒，Rust 已经在推事件 | 拉长到 60 秒或去掉 |
 | 悬停放大 | `useHoverGrow` 光标离岛很远时每次移动仍读样式、挂一帧 rAF | 远离且没在放大时直接返回 |
 | 插件宿主 | 零插件时主宿主仍有 250 ms 看门狗（已核：`worker-pool.mjs` `DEFAULT_WORKER_HEARTBEAT_MS`，是否在没有 worker 时也启动待核）、2 秒状态序列化、5 秒广播、常开 V8 堆采样 | 有 worker、开发插件或设置页连着时才开 |

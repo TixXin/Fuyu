@@ -8,7 +8,7 @@ export type AgentReportEntry = { id: string, name: string, phase: string, update
 
 export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, failureReason?: SessionFailureReason, model?: string, };
 
-export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<AgentReportEntry>, };
+export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<AgentReportEntry>, hiddenProviders?: Array<string>, };
 
 export type AgentStartedAlert = "everyTurn" | "newSession" | "off" | "hidden";
 

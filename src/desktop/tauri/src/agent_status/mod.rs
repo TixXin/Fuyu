@@ -144,6 +144,7 @@ pub fn init() {
 
 pub(crate) fn start_background(app: &AppHandle) {
     notices::init(app);
+    host::listen_for_hidden_providers();
 }
 
 #[tauri::command]

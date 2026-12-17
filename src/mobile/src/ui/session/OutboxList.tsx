@@ -1,12 +1,11 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { OutboxEntry } from "../../core/outbox.ts";
 import { sendQueue, stopAndSend } from "../../core/sendQueue.ts";
-import { attachmentErrorKey } from "../../core/sessionAttachments.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
-import { replyErrorKey } from "./desktopReply.ts";
+import { outboxProblemKey } from "./failureText.ts";
 
 function statusKey(entry: OutboxEntry, online: boolean): TextKey {
   if (entry.state === "sending") return entry.attachments?.length ? "attachSendingCount" : "outboxSending";
@@ -17,19 +16,6 @@ function statusKey(entry: OutboxEntry, online: boolean): TextKey {
   if (!sendQueue.waitsForTurn(entry)) return "outboxQueued";
   if (entry.stopping) return "outboxStopping";
   return entry.stopFailed ? "outboxStopFailed" : "outboxAfterTurn";
-}
-
-function problemKeyOf(entry: OutboxEntry): TextKey | null {
-  if (!entry.problemCode) return null;
-  const replyKnown = replyErrorKey(entry.problemCode);
-  if (replyKnown) return replyKnown;
-  if (entry.attachments?.length) {
-    const attKnown = attachmentErrorKey(entry.problemCode);
-    if (attKnown !== "attachErrFailed" && attKnown !== "attachErrTooLargeRelay" && attKnown !== "attachErrTooLargeDirect") {
-      return attKnown;
-    }
-  }
-  return null;
 }
 
 export type OutboxCaps = { canSteer?: boolean; canInterrupt?: boolean } | null | undefined;
@@ -49,12 +35,11 @@ export function OutboxList({ entries, online, caps }: { entries: OutboxEntry[]; 
             : "";
         const snippet = primaryText.trim().slice(0, 24);
         const action = entry.state === "held" ? { label: t("sessionSend"), run: () => void sendQueue.confirm(entry.id) } : entry.state === "failed" ? { label: t("outboxRetry"), run: () => void sendQueue.retry(entry.id) } : null;
-        const known = entry.state === "failed" ? problemKeyOf(entry) : null;
-        const problem = known ? t(known) : entry.problem;
+        const problem = entry.state === "failed" ? t(outboxProblemKey(entry)) : null;
         const attTag = attCount > 0 ? t("attachCountTag", { count: attCount }) : null;
         const statusText = t(statusKey(entry, online));
         const baseNote = attTag && entry.params.text.trim() ? `${attTag} · ${statusText}` : statusText;
-        const note = entry.state === "failed" && problem && problem !== "FAILED" ? `${baseNote} · ${problem}` : baseNote;
+        const note = entry.state === "failed" && problem ? `${baseNote} · ${problem}` : baseNote;
         const waiting = online && entry.state === "queued" && sendQueue.waitsForTurn(entry) && !sendQueue.waitsForUnlock(entry) && !entry.stopping;
         const nowActions = waiting
           ? [

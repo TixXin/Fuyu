@@ -52,6 +52,8 @@
 
 S-13 剩下的明文问题，维持原来的低危判断：会话内容走自己的 3DH 加 AES-GCM，明文 `ws://` 不会泄露消息内容；安卓的网络安全配置也只能按域名放行，按网段放行做不到。建议在 `network_security_config` 里写明原因，或者只给 `localhost` 和 Tailscale 的 MagicDNS 域名放行，再在应用层把配对码给的直连地址也过一遍 `isLocalCleartextHost`。
 
+**S-13 复核结论（E113.19.61）**：`base-config` 的明文放开是有意保留的，不改。安卓系统的网络安全配置只能按域名放行，不支持网段，而电脑的局域网地址（192.168.x.x 等）和 Tailscale 地址（100.64.0.0/10）每台都不一样，关掉就会让局域网直连和 Tailscale 直连全断。真正拦公网明文的是原生层：`FuyuNetworkPackage` 给 React Native 的网络客户端装了 `LocalCleartextInterceptor`（`modules/fuyu-push/android/.../LocalCleartextPolicy.kt`），`http` / `ws` 只放行本机、`.local`、私网、链路本地、Tailscale 和 IPv6 私有地址，其余一律拒绝；自建中继地址另过 `localCleartext.ts`。`mobile-android-hardening.test.mjs` 现在把这个分工写成断言，别人想改成全局关或想加域名白名单时会先撞上它。配对码里的直连地址在 JS 层仍没过 `isLocalCleartextHost`（安卓上原生层会拦；iOS 没有这道原生拦截，另记）。
+
 ---
 
 ## 二、新协议方法在授权关着时会不会被拒

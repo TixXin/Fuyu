@@ -38,6 +38,7 @@ export type ReplyAvailability = {
   canCompose: boolean;
   screenLocked: boolean;
   block: ReplyBlock | null;
+  stopOnly?: ReplyBlock;
 };
 
 export type ReplyAvailabilityInput = {
@@ -93,6 +94,13 @@ export function isUnlockSensitiveCaps(caps: ReplyCapabilities | null | undefined
 }
 
 export function resolveReplyAvailability(input: ReplyAvailabilityInput): ReplyAvailability {
+  const result = resolveAvailability(input);
+  if (!input.working || !input.caps?.canInterrupt || result.block) return result;
+  const idle = resolveAvailability({ ...input, working: false });
+  return idle.block ? { canCompose: true, screenLocked: false, block: null, stopOnly: idle.block } : result;
+}
+
+function resolveAvailability(input: ReplyAvailabilityInput): ReplyAvailability {
   if (isOldDesktop(input)) {
     if (input.working && input.caps?.canInterrupt) return { canCompose: true, screenLocked: false, block: null };
     return {

@@ -87,7 +87,7 @@ test("send failure tracker ignores restored failures and announces each new fail
   assert.equal(tracker.update([{ id: "old", state: "failed", problem: "OFFLINE" }, { id: "m1", state: "sending" }]), null);
   assert.deepEqual(
     tracker.update([{ id: "old", state: "failed", problem: "OFFLINE" }, { id: "m1", state: "failed", problem: "TIMEOUT" }]),
-    { kind: "sendFailed", reason: "TIMEOUT" },
+    { kind: "sendFailed", reason: "TIMEOUT", entryId: "m1" },
   );
   assert.equal(
     tracker.update([{ id: "old", state: "failed", problem: "OFFLINE" }, { id: "m1", state: "failed", problem: "TIMEOUT" }]),

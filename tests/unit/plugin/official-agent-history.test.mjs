@@ -29,7 +29,7 @@ function setup({ sessions, settings } = {}) {
   const handlers = new Map();
   const timers = [];
   const listeners = [];
-  const state = { sessions: sessions ?? [], focused: [], subscribed: 0, unsubscribed: 0 };
+  const state = { sessions: sessions ?? [], hidden: null, focused: [], subscribed: 0, unsubscribed: 0 };
   const agents = {
     on: (event, fn) => {
       assert.equal(event, "changed");
@@ -40,7 +40,7 @@ function setup({ sessions, settings } = {}) {
         listeners.splice(listeners.indexOf(fn), 1);
       };
     },
-    sessions: async () => ({ sessions: state.sessions, others: [] }),
+    sessions: async () => ({ sessions: state.sessions, others: [], ...(state.hidden ? { hiddenProviders: state.hidden } : {}) }),
     focus: async (params) => {
       state.focused.push(params);
       return { found: true };
@@ -204,4 +204,34 @@ test("host: the model is recorded, kept when a later push has none, and old file
   const lines = readFileSync(join(h.dataDir, "history", `${day}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(lines.find((line) => line.sessionId === "a").model, "Opus 5");
   assert.equal(matchesQuery(byId("b"), "gpt-6"), true);
+});
+
+test("host: hidden agents are neither recorded nor shown by default, and follow-hidden off records everything", async () => {
+  const h = setup({ sessions: [entry("a"), entry("b", { provider: "codex", key: "codex:b" })] });
+  h.state.hidden = ["codex"];
+  await h.runTimers();
+  let state = await h.call(METHODS.getState);
+  assert.equal(state.settings.followHidden, true);
+  assert.deepEqual(state.records.map((record) => record.provider), ["claudeCode"]);
+  const [file] = files(h.dataDir);
+  const stored = readFileSync(join(h.dataDir, "history", file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(stored.map((record) => record.provider), ["claudeCode"]);
+  state = await h.call(METHODS.setSettings, { followHidden: false });
+  await h.runTimers();
+  state = await h.call(METHODS.getState);
+  assert.deepEqual(state.records.map((record) => record.provider).sort(), ["claudeCode", "codex"]);
+  state = await h.call(METHODS.setSettings, { followHidden: true });
+  assert.deepEqual(state.records.map((record) => record.provider), ["claudeCode"]);
+  h.state.hidden = [];
+  h.listeners[0]();
+  await h.runTimers();
+  state = await h.call(METHODS.getState);
+  assert.deepEqual(state.records.map((record) => record.provider).sort(), ["claudeCode", "codex"]);
+});
+
+test("host: an island that does not report hidden agents keeps everything visible", async () => {
+  const h = setup({ sessions: [entry("a"), entry("b", { provider: "codex", key: "codex:b" })] });
+  await h.runTimers();
+  const state = await h.call(METHODS.getState);
+  assert.equal(state.records.length, 2);
 });

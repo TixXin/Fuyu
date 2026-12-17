@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
+import { AnnounceOnChange } from "./AnnounceOnChange.tsx";
 import { cleanAssistantMessageText } from "./messageClean.ts";
 import { hasWideMarkdown } from "./markdown/layout.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
@@ -43,7 +44,8 @@ export function StreamingBubble({ draft, paused = false }: { draft: StreamDraft;
   const wide = shownText ? hasWideMarkdown(shownText) : false;
 
   return (
-    <View style={styles.row} accessibilityLiveRegion="polite">
+    <View style={styles.row}>
+      <AnnounceOnChange text={t("streamWriting")} />
       <View style={[styles.bubble, wide ? styles.bubbleWide : null, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         {thinking ? <ThinkingRow summary={thinking} /> : null}
         {shownText ? <Markdown text={shownText} paced={false} /> : null}

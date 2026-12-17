@@ -510,14 +510,14 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ### 协议字段与事件
 
-- **配对码（可选 `wk`）与握手 `welcome`（可选 `wake`）**：电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`），供后续原生包接入局域网唤醒（E113.19.29）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新。
+- **握手 `welcome`（可选 `wake`），配对码 `wk` 已停发（2026-12-17 起，安全复审 N-04）**：配对码会被截图和转发，网卡 MAC 可用来长期追踪设备，所以新版手机桥只经加密的 `welcome.wake` 下发，不再写进配对码；手机解码配对码时仍接受老码里的 `wk`。电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`），供后续原生包接入局域网唤醒（E113.19.29）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新。
 - **`desktop.about.keepAwakeActive?: boolean`**：新版手机桥从 `system-control/v1.keepAwakeStatus()` 读取当前实际防休眠状态并附在 `desktop.about` 中；老版 `keepAwake` 字段继续表示手机桥自己的手动开关。
 - **`desktop.keepAwake`（可选事件）**：载荷 `{ active: boolean, agentActive?: boolean, manualActive?: boolean }`。手机桥订阅 `system-control/v1` 的 `changed` 事件（仅响应 `kind === "keepAwake"`），状态变化时去重推送。手机电脑页在线且 `active === true` 时显示「保持唤醒中」标记；离线时提示「电脑可能睡眠或关机了」并指引去电脑端「设置 › AI Agent › 防休眠」查看。
 
 ### 双向兼容
 
 - **新版手机连老版电脑**：老版没有 `wk` / `welcome.wake` 时手机跳过保存；老版没有 `keepAwakeActive` 与 `desktop.keepAwake` 时，手机退回读 `builtin:system` 的 `keepAwake` 或 `desktop.about.keepAwake`，离线提示照常工作。
-- **老版手机连新版电脑**：老版忽略配对码中的 `wk`、握手中的 `wake`、`desktop.about.keepAwakeActive` 以及未知事件 `desktop.keepAwake`，一切照常。
+- **老版手机连新版电脑**：新版配对码不再带 `wk`，老版手机本来就只在握手 `welcome.wake` 到达后才刷新，没有 `wk` 时照常；老版忽略握手中的 `wake`、`desktop.about.keepAwakeActive` 以及未知事件 `desktop.keepAwake`，一切照常。
 
 ## 类型
 

@@ -3,6 +3,7 @@ import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { readUsageForPhone, type PhoneUsageAnswer } from "./agentUsage.ts";
 import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone } from "./approvalScope.ts";
+import { assertPermissionModeAllowed, phoneCanAcceptEdits, withoutAcceptEdits } from "./editApproval.ts";
 import { forwardKeepAwake, readKeepAwakeStatus } from "./keepAwakeBridge.ts";
 import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "./model.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
@@ -78,8 +79,11 @@ function keyOf(ref: Ref): string {
   return `${ref.provider}\u0000${ref.sessionId}`;
 }
 
+export const MAX_SUBSCRIPTIONS_PER_PHONE = 8;
+
 export class TranscriptFanout {
   readonly watchers = new Map<string, { ref: Ref; devices: Set<string> }>();
+  private readonly held = new Map<string, Set<string>>();
   readonly services: Pick<BridgeServices, "transcript">;
 
   constructor(services: Pick<BridgeServices, "transcript">) {
@@ -88,18 +92,30 @@ export class TranscriptFanout {
 
   async subscribe(deviceId: string, ref: Ref, cursor?: string): Promise<{ watching: boolean }> {
     const key = keyOf(ref);
+    const mine = this.held.get(deviceId) ?? new Set<string>();
+    mine.delete(key);
+    while (mine.size >= MAX_SUBSCRIPTIONS_PER_PHONE) {
+      const oldest = mine.values().next().value as string;
+      const old = this.watchers.get(oldest);
+      mine.delete(oldest);
+      if (old) await this.unsubscribe(deviceId, old.ref);
+    }
     const entry = this.watchers.get(key);
     if (entry) {
       entry.devices.add(deviceId);
-      return { watching: true };
+    } else {
+      await this.services.transcript.subscribe(cursor ? { ...ref, cursor } : ref);
+      this.watchers.set(key, { ref, devices: new Set([deviceId]) });
     }
-    await this.services.transcript.subscribe(cursor ? { ...ref, cursor } : ref);
-    this.watchers.set(key, { ref, devices: new Set([deviceId]) });
+    mine.add(key);
+    this.held.set(deviceId, mine);
     return { watching: true };
   }
 
   async unsubscribe(deviceId: string, ref: Ref): Promise<{ watching: boolean }> {
     const key = keyOf(ref);
+    this.held.get(deviceId)?.delete(key);
+    if (this.held.get(deviceId)?.size === 0) this.held.delete(deviceId);
     const entry = this.watchers.get(key);
     if (!entry) return { watching: false };
     entry.devices.delete(deviceId);
@@ -257,7 +273,8 @@ export function createHandlers(
           reasonCode: "DESKTOP_TOO_OLD",
         };
       }
-      return capabilitiesForPhone(await services.control.capabilities(ref), config().allowDesktopControl);
+      const caps = capabilitiesForPhone(await services.control.capabilities(ref), config().allowDesktopControl);
+      return (await phoneCanAcceptEdits(services.approvals)) ? caps : withoutAcceptEdits(caps);
     },
     "control.sendPrompt": (params: Params, { deviceId }) => {
       const ref = sessionRef(params);
@@ -278,10 +295,10 @@ export function createHandlers(
           throw new ParamError("prompt with attachment paths exceeds 32768 bytes");
         }
       }
-      return sendOnce(deviceId, clientId, async () => {
+      return assertPermissionModeAllowed(permissionMode, services.approvals).then(() => sendOnce(deviceId, clientId, async () => {
         const foreground = await foregroundAllowed(asked, config().allowDesktopControl, async () => (await services.control.capabilities(ref))?.bringsToFront === true);
         return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(steer ? { steer: true } : {}), ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) });
-      });
+      }));
     },
     "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),
     "control.slashCommands": (params: Params) => listSlashCommandsForPhone(services.control, sessionRef(params)),

@@ -42,7 +42,7 @@ export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Pr
   const held = locked || !guard.ready;
   if (parsedQuestions) {
     return (
-      <View style={[styles.wrap, { borderTopColor: palette.border }]}>
+      <View ref={guard.viewRef} collapsable={false} onLayout={guard.onLayout} style={[styles.wrap, { borderTopColor: palette.border }]}>
         <Text numberOfLines={item.remoteHost ? 3 : 1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.tool, { color: palette.textMuted }]}>
           {[more > 0 ? t("rowApproveMore", { n: more }) : t("approvalQuestion"), item.remoteHost].filter(Boolean).join(" · ")}
         </Text>
@@ -72,7 +72,7 @@ export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Pr
           ? { text: `⚠ ${risky.map((field) => field.key).join(", ")} · ${t("approvalRisky")}`, color: palette.danger }
           : null;
   return (
-    <View style={[styles.wrap, { borderTopColor: palette.border }]}>
+    <View ref={guard.viewRef} collapsable={false} onLayout={guard.onLayout} style={[styles.wrap, { borderTopColor: palette.border }]}>
       <View>
         <ApprovalMeasure view={view} style={styles.measure} />
         <Text numberOfLines={shown ? undefined : INLINE_LINES} style={[styles.cmd, { color: palette.text, backgroundColor: palette.group }]}>

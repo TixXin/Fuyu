@@ -20,12 +20,13 @@ import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resol
 import { SessionFilterBar } from "./SessionFilterBar.tsx";
 import { applySessionFilter, countMultiComputerFilters, countSessionFilters, filterComputerGroups, shouldShowSessionFilters, type SessionFilter } from "./sessionFilters.ts";
 import { sessionFilterStore } from "./sessionFilterStore.ts";
+import { announceContent } from "../approvals/shiftClock.ts";
+import { HomeShiftWatch } from "./HomeShiftWatch.tsx";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
 import { SessionSearchBar } from "./SessionSearchBar.tsx";
-
-const CLOCK_MS = 30_000;
+import { useClock } from "./useClock.ts";
 
 const SESSION_CACHE: FleetRpcCache<{ sessions?: SessionEntry[] }> = {
   async read(desktopId) {
@@ -37,15 +38,6 @@ const SESSION_CACHE: FleetRpcCache<{ sessions?: SessionEntry[] }> = {
   },
   onCleared: localCache.onCleared,
 };
-
-function useClock(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 export function SessionList({ palette, header, onScan }: { palette: Palette; header?: ReactElement; onScan?: () => void }) {
   const t = useText();
@@ -225,6 +217,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
         hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
         hidePerSectionRelay={Boolean(multiRelay)}
         onRepair={openPair}
+        isAsking={(item, id) => rowApproval(id, item.sessionId).ask?.item.key}
         emptyComponent={
           filteredEmpty ? (
             hasQuery ? (
@@ -331,6 +324,11 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   });
   const listHeader = (
     <View>
+      <HomeShiftWatch
+        groups={sections}
+        asking={(row) => rowApproval(only.id, row.sessionId).ask?.item.key}
+        extra={[showFilters, showSearch, singleState.refreshError, singleSyncedAt !== null].join(":")}
+      />
       {header}
       {singleSyncedAt !== null ? <CacheSyncBanner syncedAt={singleSyncedAt} /> : null}
       {singleState.refreshError ? (
@@ -351,6 +349,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
 
   return (
     <SectionList
+      onContentSizeChange={announceContent}
       sections={sections}
       keyExtractor={(item) => item.key}
       contentContainerStyle={styles.list}

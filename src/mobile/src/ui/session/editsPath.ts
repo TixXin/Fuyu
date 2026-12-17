@@ -43,7 +43,7 @@ const HIDDEN_RANGES: readonly (readonly [number, number])[] = [
   [0xf0000, 0x10ffff],
 ];
 
-function hidden(code: number): boolean {
+export function hidden(code: number): boolean {
   for (const [from, to] of HIDDEN_RANGES) if (code >= from && code <= to) return true;
   return false;
 }
@@ -76,10 +76,10 @@ export function middleTruncate(text: string, max: number): string {
   return `${cutAt(text, front)}…${startAt(text, text.length - back)}`;
 }
 
-const OPEN = "\u27e6";
+export const OPEN = "\u27e6";
 const CLOSE = "\u27e7";
 
-function visibleEscape(code: number): string {
+export function visibleEscape(code: number): string {
   return `${OPEN}U+${code.toString(16).toUpperCase().padStart(4, "0")}${CLOSE}`;
 }
 

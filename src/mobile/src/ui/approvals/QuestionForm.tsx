@@ -17,7 +17,7 @@ import { hapticSuccess, hapticTap } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { animateLayout } from "../motion.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
-import { estimateLines, fits, hiddenLines } from "./approvalGate.ts";
+import { approvalTapKey, estimateLines, fits, hiddenLines } from "./approvalGate.ts";
 import { approvalIdentity } from "./useApprovalView.ts";
 import { useTapGuard } from "./useTapGuard.ts";
 import {
@@ -78,7 +78,7 @@ export function QuestionForm({ item, questions, limit, inline = false, busy, dis
   const expanded = expandedId === identity;
   const gate = questionGate(model, { expanded, fit });
   const hidden = hiddenLines(limit, lines, estimated, model.fullText);
-  const tapKey = `${identity}\u0000${expanded ? "open" : "shut"}`;
+  const tapKey = approvalTapKey(identity, expanded, model.fullText);
   const guard = useTapGuard(tapKey, busy);
   const locked = busy || disabled;
   const held = locked || !guard.ready;

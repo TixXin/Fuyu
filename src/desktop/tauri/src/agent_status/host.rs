@@ -11,7 +11,7 @@ use fuyu_kernel::agent_status::{
     codex_oauth_usage,
     host::{
         dirs as kernel_dirs, is_watching, label, on_host_disconnected, read_extra_usages,
-        read_usage_prefs, report_usage, sessions_for_host_shared,
+        mark_hidden, read_usage_prefs, report_usage, sessions_for_host_shared,
         set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
     },
 };
@@ -41,12 +41,32 @@ pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Pat
     fuyu_kernel::agent_status::host::observe_scan(raw_sessions, agent_dir, window_ms);
 }
 
+fn hidden_providers() -> Vec<String> {
+    match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().background_settings().agent_hidden_providers,
+        None => crate::kernel::settings().read::<fuyu_kernel::background::BackgroundSettings>().agent_hidden_providers,
+    }
+}
+
+pub(super) fn listen_for_hidden_providers() {
+    static LISTENING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LISTENING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    use crate::kernel::settings::Stored;
+    crate::kernel::on_settings(|_, change| {
+        if change.keys.contains(fuyu_kernel::background::BackgroundSettings::KEY) {
+            notify_changed();
+        }
+    });
+}
+
 #[host_service("agents.sessions")]
 fn sessions_for_host() -> Result<AgentSessions, ServeError> {
     switched_on()?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    let snapshot = sessions_for_host_shared(&home_dir, &app_dir, &agent_dir, session_window_ms());
+    let snapshot = mark_hidden(sessions_for_host_shared(&home_dir, &app_dir, &agent_dir, session_window_ms()), &hidden_providers());
     let busy = snapshot.sessions.iter().any(|session| matches!(session.phase.as_str(), "running" | "waiting"))
         || snapshot.others.iter().any(|other| matches!(other.phase.as_str(), "running" | "waiting"))
         || fuyu_kernel::agent_approval::has_pending();

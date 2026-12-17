@@ -1,3 +1,4 @@
+import { demoPlanResult, demoPlanUse } from "./demoPlan.ts";
 import { utf8Bytes } from "./image.ts";
 import { localDay, type DemoFixtures, type DemoMessage } from "./types.ts";
 
@@ -188,11 +189,12 @@ function searchTranscript(now: number): DemoMessage[] {
         { kind: "thinking", summary: "先查看 SearchBar 的焦点管理和快捷键提示样式，确保清空后焦点留在输入框。" },
         { kind: "text", text: "收到，我先读一下 `SearchBar.tsx` 和它的样式文件。" },
         { kind: "toolUse", callId: "demo-search-read", name: "Read", input: JSON.stringify({ file_path: "/workspace/pocket-studio/src/components/SearchBar.tsx" }) },
+        demoPlanUse([["completed", "读懂搜索框的焦点管理", "正在读搜索框的焦点管理"], ["in_progress", "改 Esc 的两段逻辑", "正在改 Esc 的两段逻辑"], ["pending", "加快捷键提示胶囊", "正在加快捷键提示胶囊"], ["pending", "跑组件测试", "正在跑组件测试"], ["pending", "核对输入法组合态下的焦点", "正在核对输入法组合态下的焦点"]]),
       ],
     },
     {
       role: "user",
-      blocks: [{ kind: "toolResult", callId: "demo-search-read", name: "Read", output: "const onKeyDown = (event: KeyboardEvent) => {\n  if (event.key === 'Escape') onClear();\n};", isError: false, truncated: false }],
+      blocks: [{ kind: "toolResult", callId: "demo-search-read", name: "Read", output: "const onKeyDown = (event: KeyboardEvent) => {\n  if (event.key === 'Escape') onClear();\n};", isError: false, truncated: false }, demoPlanResult()],
     },
     {
       role: "assistant",

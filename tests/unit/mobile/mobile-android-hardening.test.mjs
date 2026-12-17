@@ -79,6 +79,22 @@ test("Android hardening config plugin disables backups and writes backup/network
   assert.match(netXml, /<network-security-config>/);
 });
 
+test("the system network config keeps cleartext open on purpose because the host policy is enforced natively", () => {
+  const base = /<base-config\s+cleartextTrafficPermitted="(true|false)"\s*\/>/.exec(hardening.NETWORK_SECURITY_CONFIG_XML);
+  assert.equal(base?.[1], "true");
+  assert.doesNotMatch(hardening.NETWORK_SECURITY_CONFIG_XML, /<domain-config/);
+  assert.equal(isLocalCleartextHost("8.8.8.8"), false);
+  assert.equal(isLocalCleartextHost("192.168.1.50"), true);
+});
+
+test("the system network config keeps cleartext open on purpose because the host policy is enforced natively", () => {
+  const base = /<base-config\s+cleartextTrafficPermitted="(true|false)"\s*\/>/.exec(hardening.NETWORK_SECURITY_CONFIG_XML);
+  assert.equal(base?.[1], "true");
+  assert.doesNotMatch(hardening.NETWORK_SECURITY_CONFIG_XML, /<domain-config/);
+  assert.equal(isLocalCleartextHost("8.8.8.8"), false);
+  assert.equal(isLocalCleartextHost("192.168.1.50"), true);
+});
+
 test("Android push notices use VISIBILITY_PRIVATE with localized public lock-screen fallback and iOS explains preview setting", () => {
   const androidRes = path.resolve("src/mobile/modules/fuyu-push/android/src/main/res");
   const enStrings = readFileSync(path.join(androidRes, "values", "strings.xml"), "utf8");

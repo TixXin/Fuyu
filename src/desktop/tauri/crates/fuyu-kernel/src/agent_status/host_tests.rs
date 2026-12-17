@@ -73,7 +73,7 @@ fn a_session_entry_carries_a_one_line_reply_and_the_turn_start_only_when_known()
 #[test]
 fn a_new_reply_or_turn_counts_as_a_change_for_the_phone() {
     let mut seen = None;
-    let at = |reply: &str, started: i64| AgentSessions { sessions: vec![entry(AgentSessionSummary { last_message: Some(reply.into()), turn_started_at: Some(started), ..summary("completed") })], others: vec![] };
+    let at = |reply: &str, started: i64| AgentSessions { sessions: vec![entry(AgentSessionSummary { last_message: Some(reply.into()), turn_started_at: Some(started), ..summary("completed") })], others: vec![], hidden_providers: None };
     assert!(!record_change(&mut seen, digest_of(&at("one", 1))));
     assert!(record_change(&mut seen, digest_of(&at("two", 1))));
     assert!(record_change(&mut seen, digest_of(&at("two", 2))));
@@ -99,8 +99,8 @@ fn failure_reason_only_serializes_for_failed_sessions_and_triggers_digest_change
     assert_eq!(serde_json::to_value(&quota_failed).unwrap_or_default().get("failureReason"), Some(&json!("quota")));
 
     let mut seen = None;
-    let first = AgentSessions { sessions: vec![entry(summary("failed"))], others: vec![] };
-    let second = AgentSessions { sessions: vec![quota_failed], others: vec![] };
+    let first = AgentSessions { sessions: vec![entry(summary("failed"))], others: vec![], hidden_providers: None };
+    let second = AgentSessions { sessions: vec![quota_failed], others: vec![], hidden_providers: None };
     assert!(!record_change(&mut seen, digest_of(&first)));
     assert!(record_change(&mut seen, digest_of(&second)));
     assert!(!record_change(&mut seen, digest_of(&second)));
@@ -126,16 +126,19 @@ fn host_digest_ignores_timestamps_and_reports_only_real_transitions_after_baseli
     let first = AgentSessions {
         sessions: vec![entry(summary("running"))],
         others: vec![AgentReportEntry { id: "ext/a".into(), name: "A".into(), phase: "running".into(), updated_at: 10 }],
+        hidden_providers: None,
     };
     assert!(!record_change(&mut seen, digest_of(&first)));
     let timestamp_only = AgentSessions {
         sessions: vec![entry(AgentSessionSummary { updated_at: 9_999, ..summary("running") })],
         others: vec![AgentReportEntry { id: "ext/a".into(), name: "A".into(), phase: "running".into(), updated_at: 9_999 }],
+        hidden_providers: None,
     };
     assert!(!record_change(&mut seen, digest_of(&timestamp_only)));
     let waiting = AgentSessions {
         sessions: vec![entry(summary("waiting"))],
         others: timestamp_only.others,
+        hidden_providers: None,
     };
     assert!(record_change(&mut seen, digest_of(&waiting)));
     assert!(!record_change(&mut seen, digest_of(&waiting)));
@@ -393,4 +396,15 @@ fn a_session_entry_carries_the_model_only_when_known() {
     assert!(blank.get("model").is_none());
     let told = entry(AgentSessionSummary { model: Some(" Opus 5 ".into()), ..summary("running") });
     assert_eq!(told.model.as_deref(), Some("Opus 5"));
+}
+
+#[test]
+fn the_hidden_agents_are_named_beside_the_sessions_that_stay_listed() {
+    let answer = AgentSessions { sessions: vec![entry(summary("running"))], others: Vec::new(), hidden_providers: None };
+    let plain = serde_json::to_value(mark_hidden(answer.clone(), &[])).unwrap_or_default();
+    assert!(plain.get("hiddenProviders").is_none());
+    let marked = mark_hidden(answer, &["codex".to_owned()]);
+    assert_eq!(marked.sessions.len(), 1);
+    let json = serde_json::to_value(&marked).unwrap_or_default();
+    assert_eq!(json.get("hiddenProviders"), Some(&serde_json::json!(["codex"])));
 }

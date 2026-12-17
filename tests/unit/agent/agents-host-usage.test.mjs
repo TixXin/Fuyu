@@ -187,3 +187,13 @@ test("sessionEntry and changeKey handle optional failureReason only for failed s
     changeKey({ sessions: [{ ...base, light: "failed", failureReason: "network" }], others: [] }),
   );
 });
+
+test("hiddenProviders passes through the source merge and is part of the change key", async () => {
+  const registry = createAgentSourceRegistry();
+  const base = { sessions: [], others: [], hiddenProviders: ["codex"] };
+  assert.deepEqual((await registry.mergeSessions(base)).hiddenProviders, ["codex"]);
+  assert.equal("hiddenProviders" in (await registry.mergeSessions({ sessions: [], others: [] })), false);
+  registry.register({ provider: "ext", sessions: () => [{ sessionId: "x" }] });
+  assert.deepEqual((await registry.mergeSessions(base)).hiddenProviders, ["codex"]);
+  assert.notEqual(changeKey({ sessions: [], others: [] }), changeKey(base));
+});

@@ -1,14 +1,16 @@
-use std::sync::OnceLock;
+use std::{sync::{Arc, OnceLock}, time::Duration};
 
 use fuyu_kernel::commands::CommandTable;
 #[cfg(debug_assertions)]
 pub(crate) use fuyu_kernel::device_use::set_dev_override;
 pub use fuyu_kernel::device_use::DeviceUse;
+use fuyu_kernel::device_use::watch::{PollWaiter, Source, Wake, Waiter};
 use fuyu_kernel::device_use::{app_label, in_use, sorted, windows_privacy_page};
 use serde_json::Value;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 use crate::win32::registry::{read_u64, subkey_names};
+use crate::win32::registry_watch::RegistryWatch;
 
 const CONSENT_STORE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
 const NON_PACKAGED: &str = "NonPackaged";
@@ -38,6 +40,47 @@ fn read_device_use() -> DeviceUse {
     DeviceUse { camera: apps_using("webcam"), microphone: apps_using("microphone") }
 }
 
+const SAFETY_RECHECK: Duration = Duration::from_secs(60);
+const FALLBACK_POLL: Duration = Duration::from_secs(2);
+
+struct ConsentWaiter {
+    registry: Option<RegistryWatch>,
+    poll: PollWaiter,
+}
+
+impl Waiter for ConsentWaiter {
+    fn wait(&mut self, timeout: Duration) {
+        match &mut self.registry {
+            Some(registry) => registry.wait(timeout),
+            None => self.poll.wait(timeout.min(FALLBACK_POLL)),
+        }
+    }
+
+    fn waker(&self) -> Wake {
+        match &self.registry {
+            Some(registry) => {
+                let wake = registry.waker();
+                Arc::new(move || wake.signal())
+            }
+            None => self.poll.waker(),
+        }
+    }
+}
+
+fn make_waiter() -> Box<dyn Waiter> {
+    let subtrees = [format!(r"{CONSENT_STORE}\webcam"), format!(r"{CONSENT_STORE}\microphone")];
+    let subtrees: Vec<&str> = subtrees.iter().map(String::as_str).collect();
+    Box::new(ConsentWaiter { registry: RegistryWatch::open(HKEY_CURRENT_USER, &subtrees), poll: PollWaiter::new() })
+}
+
+pub(super) fn source() -> Source {
+    Source {
+        read: Arc::new(|| fuyu_kernel::device_use::current(&read_device_use)),
+        make_waiter: Arc::new(make_waiter),
+        safety_recheck: SAFETY_RECHECK,
+    }
+}
+
 fn table() -> &'static CommandTable {
     static TABLE: OnceLock<CommandTable> = OnceLock::new();
     TABLE.get_or_init(|| {
@@ -48,6 +91,9 @@ fn table() -> &'static CommandTable {
         table
     })
 }
+
+pub(crate) mod watch;
+pub(crate) use watch::shutdown;
 
 #[tauri::command]
 pub async fn get_device_use() -> Value {
@@ -67,6 +113,8 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::device_use::get_device_use,
             crate::device_use::open_device_privacy_settings,
+            crate::device_use::watch::watch_device_use,
+            crate::device_use::watch::unwatch_device_use,
         ] $($rest)*)
     };
 }

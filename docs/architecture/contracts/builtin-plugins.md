@@ -43,7 +43,7 @@ last_reviewed: 2026-12-08
 - 内置插件迁移，设备提示、音量亮度、设备占用（E36.3.31，2026-11-16 起）：
   - `fuyu-settings` 的 `deviceAlerts`、`levelPopup`、`deviceUseIndicator` 和 `translationEnabled` 一样分别改成开关表里 `device-events`、`system-levels`、`device-use` 的镜像（`LEGACY_SWITCHES` 多三行），读写和对账同上；第一次迁时存的是 `false` 就关掉对应的插件。
   - Tauri 命令 `set_device_alerts_enabled`、`set_level_popup_enabled` 删掉。设备提示和音量亮度的读数线程由开关表起停：`builtins.json` 里 `device-events`、`system-levels` 的 `background` 都是 `["watcher"]`，开着时起线程，关掉时线程退出；开着时事件 `device-alert`、`system-level-changed` 照旧发给主窗口，不再等窗口先打开开关。
-  - 设备占用在 Rust 里没有后台：`builtins.json` 里 `device-use` 的 `background` 是 `[]`。关掉后岛不再每 2 秒调 `get_device_use`；Tauri 命令本身照旧在。
+  - 设备占用在 Rust 里没有后台：`builtins.json` 里 `device-use` 的 `background` 是 `[]`。插件页面挂载时订阅 Rust 的 `device-use-watch` 线程（命令 `watch_device_use` / `unwatch_device_use`），监听到变化才推 `device-use-changed`；关掉后订阅撤掉、线程退出；`get_device_use` 命令本身照旧在，页面首次打开读一次。
 - 内置插件迁移，音乐（E36.3.33，2026-11-16 起）：
   - `fuyu-settings` 的 `musicEnabled` 和 `translationEnabled` 一样改成开关表里 `music` 的镜像（`LEGACY_SWITCHES` 多一行），读写和对账同上；第一次迁时存的是 `false` 就关掉 `music`。
   - 媒体会话的监听由开关表起停：`builtins.json` 里 `music` 的 `background` 是 `["session"]`。开着时 Windows 起 WinRT 会话事件线程、Mac 起常驻的 `/usr/bin/perl … stream` 子进程，事件 `media-session-changed` 照旧；关掉时 Windows 撤订阅、线程退出，Mac 结束子进程和读取线程。以前两者开机就起、关不掉。

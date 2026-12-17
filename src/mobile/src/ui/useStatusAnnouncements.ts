@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import { sendQueue } from "../core/sendQueue.ts";
 import { useConnection } from "../core/useConnection.ts";
+import { outboxProblemKey } from "./session/failureText.ts";
 import { useText } from "../i18n/useText.ts";
 import {
   createAnnouncementDeduper,
@@ -53,7 +54,8 @@ export function useStatusAnnouncements(): void {
   useEffect(() => {
     const event = sendTracker.update(outbox);
     if (!event || event.kind !== "sendFailed") return;
-    if (event.reason && event.reason !== "FAILED") announcePolite(t("a11ySendFailed", { reason: event.reason }));
+    const entry = outbox.find((item) => item.id === event.entryId);
+    if (entry?.problemCode) announcePolite(t("a11ySendFailed", { reason: t(outboxProblemKey(entry)) }));
     else announcePolite(t("a11ySendFailedPlain"));
   }, [outbox, sendTracker, t]);
 }

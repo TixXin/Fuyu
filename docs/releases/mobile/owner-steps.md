@@ -191,7 +191,7 @@
      ```
 3. **出签名好的 APK 与 AAB**（详情见 [build-and-release-checklist.md](build-and-release-checklist.md)）：
    - 先演练：`node scripts/mobile/android-release.mjs --dry-run`
-   - 设置环境变量 `FUYU_ANDROID_KEYSTORE_PATH`、`FUYU_ANDROID_KEY_ALIAS`、`FUYU_ANDROID_KEYSTORE_PASSWORD`、`FUYU_ANDROID_KEY_PASSWORD`（以及可选 `FUYU_GOOGLE_SERVICES_FILE`），运行 `node scripts/mobile/android-release.mjs`（在 winrel 上编出已签名且校验通过的 `app-release.apk` 和 `app-release.aab`）。
+   - 设置环境变量 `FUYU_ANDROID_KEYSTORE_PATH`、`FUYU_ANDROID_KEY_ALIAS`、`FUYU_ANDROID_KEYSTORE_PASSWORD`、`FUYU_ANDROID_KEY_PASSWORD`（以及可选 `FUYU_GOOGLE_SERVICES_FILE`），**在 winrel 的终端里**运行 `node scripts/mobile/android-release.mjs --local`（签名库文件也放在 winrel 上；从 Mac 跑不行，口令和签名库不会带过去），编出已签名且校验通过的 `app-release.apk` 和 `app-release.aab`。
    - **GitHub Releases 直接分发**：把 `app-release.apk` 重命名为 `fuyu-mobile-v0.1.0-release.apk`，算好 SHA-256 一并上传到 `mobile-v0.1.0` Release。
 
 ---

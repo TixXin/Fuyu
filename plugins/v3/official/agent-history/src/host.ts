@@ -26,13 +26,30 @@ export function apply(ctx: Context) {
   let pending = false;
   let syncing = false;
   let purgedDay = "";
+  let hiddenProviders = new Set<string>();
+  let hiddenKnown = false;
   let disposed = false;
   (ctx as unknown as { on?: (event: string, fn: () => void) => void }).on?.("dispose", () => {
     disposed = true;
     store.flush();
   });
 
-  const snapshot = (): HistoryState => ({ settings, records: store.readAll(), at: Date.now() });
+  const rememberHidden = (answer: { hiddenProviders?: string[] }) => {
+    const next = new Set(Array.isArray(answer.hiddenProviders) ? answer.hiddenProviders.filter((item) => typeof item === "string") : []);
+    const same = next.size === hiddenProviders.size && [...next].every((item) => hiddenProviders.has(item));
+    hiddenProviders = next;
+    hiddenKnown = true;
+    return !same;
+  };
+
+  const snapshot = (): HistoryState => {
+    const records = store.readAll();
+    return {
+      settings,
+      records: settings.followHidden ? records.filter((record) => !hiddenProviders.has(record.provider)) : records,
+      at: Date.now(),
+    };
+  };
 
   const publish = () => {
     if (disposed) return;
@@ -58,11 +75,12 @@ export function apply(ctx: Context) {
       purgeIfNeeded(now);
       if (settings.retentionDays === 0) return;
       const answer = await agents.sessions();
+      let changed = rememberHidden(answer);
       const limit = cutoffDay(now, settings.retentionDays);
       const skipped = new Set(settings.excludedProviders);
-      let changed = false;
       for (const entry of answer.sessions) {
         if (skipped.has(entry.provider)) continue;
+        if (settings.followHidden && hiddenProviders.has(entry.provider)) continue;
         if (entry.remoteHost && !settings.includeRemote) continue;
         if (!entry.updatedAt) continue;
         const day = dayKey(entry.updatedAt);
@@ -82,8 +100,8 @@ export function apply(ctx: Context) {
         });
         changed = changed || done;
       }
+      store.flush();
       if (changed) {
-        store.flush();
         publish();
       }
     } catch {
@@ -115,7 +133,19 @@ export function apply(ctx: Context) {
   syncSubscription();
   purgeIfNeeded(Date.now());
 
-  ctx.clients.handle(METHODS.getState, async () => snapshot());
+  const knowHidden = async () => {
+    if (!settings.followHidden || hiddenKnown) return;
+    try {
+      rememberHidden(await agents.sessions());
+    } catch {
+      hiddenKnown = false;
+    }
+  };
+
+  ctx.clients.handle(METHODS.getState, async () => {
+    await knowHidden();
+    return snapshot();
+  });
 
   ctx.clients.handle(METHODS.setSettings, async (params?: unknown) => {
     const before: HistorySettings = settings;
@@ -129,6 +159,7 @@ export function apply(ctx: Context) {
     syncSubscription();
     schedule();
     publish();
+    await knowHidden();
     return snapshot();
   });
 

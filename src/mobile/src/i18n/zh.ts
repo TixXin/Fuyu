@@ -2,12 +2,15 @@ import { pushZh } from "./pushZh.ts";
 import { approvalsZh } from "./approvalsZh.ts";
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
+import { linkNoticeZh } from "./linkNoticeZh.ts";
+import { destructiveZh } from "./destructiveZh.ts";
 import { pluginCardZh } from "./pluginCardZh.ts";
 import { computersZh } from "./computersZh.ts";
 import { sessionZh } from "./sessionZh.ts";
 import { approvalZh } from "./approvalZh.ts";
 import { launchZh } from "./launchZh.ts";
 import { auditFixZh } from "./auditFixZh.ts";
+import { failureTextZh } from "./failureTextZh.ts";
 import { sessionPolishZh } from "./sessionPolishZh.ts";
 import { voiceZh } from "./voiceZh.ts";
 import { demoZh } from "./demoZh.ts";
@@ -22,6 +25,7 @@ import { computerCoreZh } from "./computerCoreZh.ts";
 import { usageZh } from "./usageZh.ts";
 import { pushCategoriesZh } from "./pushCategoriesZh.ts";
 import { sessionEditsZh } from "./sessionEditsZh.ts";
+import { planZh } from "./planZh.ts";
 import { usageExtraZh } from "./usageExtraZh.ts";
 import { keepAwakeZh } from "./keepAwakeZh.ts";
 import { failureReasonZh } from "./failureReasonZh.ts";
@@ -141,12 +145,15 @@ export const zh = {
   ...desktopZh,
   ...filesZh,
   ...pluginCardZh,
+  ...linkNoticeZh,
+  ...destructiveZh,
   ...sessionZh,
   ...computersZh,
   ...approvalZh,
   ...launchZh,
   ...auditFixZh,
   ...sessionPolishZh,
+  ...failureTextZh,
   ...voiceZh,
   ...pushZh,
   ...pushCategoriesZh,
@@ -156,6 +163,7 @@ export const zh = {
   ...questionZh,
   ...usageZh,
   ...sessionEditsZh,
+  ...planZh,
   ...usageExtraZh,
   ...keepAwakeZh,
   ...failureReasonZh,

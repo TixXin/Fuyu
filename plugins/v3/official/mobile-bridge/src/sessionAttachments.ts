@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fromBase64Url, randomBytes, toBase64Url } from "../../../../../packages/mobile-client/src/index.mjs";
 import { integer, ParamError, text } from "./model.ts";
@@ -27,7 +27,10 @@ import {
   type AttachmentCaller,
   type AttachmentKind,
 } from "./sessionAttachmentRules.ts";
+import type { AttachmentStoreOptions, PendingUpload, StoredAttachment } from "./sessionAttachmentTypes.ts";
 import { CHUNK_BYTES, IDLE_MS, MAX_PER_DEVICE, paceFor } from "./shelfTransfer.ts";
+
+export type { AttachmentStoreOptions, StoredAttachment };
 
 export {
   ATTACHMENT_ACTIVE_GRACE_MS,
@@ -53,48 +56,6 @@ const CHUNK_TEXT = Math.ceil((CHUNK_BYTES * 4) / 3) + 4;
 
 type Params = Record<string, unknown>;
 type Ref = { provider: string; sessionId: string };
-
-interface PendingUpload {
-  id: string;
-  deviceId: string;
-  provider: string;
-  sessionId: string;
-  sessionDir: string;
-  displayName: string;
-  ext: string;
-  mime: string;
-  kind: AttachmentKind;
-  bytes: number;
-  received: number;
-  next: number;
-  fd: number;
-  part: string;
-  touched: number;
-}
-
-export interface StoredAttachment {
-  id: string;
-  deviceId: string;
-  provider: string;
-  sessionId: string;
-  path: string;
-  name: string;
-  mime: string;
-  kind: AttachmentKind;
-  bytes: number;
-  createdAt: number;
-}
-
-export interface AttachmentStoreOptions {
-  now?: () => number;
-  maxSessionBytes?: number;
-  maxTotalBytes?: number;
-  maxSessionFiles?: number;
-  maxTotalFiles?: number;
-  maxPendingPerDevice?: number;
-  ttlMs?: number;
-  activeGraceMs?: number;
-}
 
 function randomHex(byteCount: number): string {
   return Array.from(randomBytes(byteCount), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -161,11 +122,18 @@ export class SessionAttachmentStore {
     return { bytes, count };
   }
 
-  private ensureQuota(sessionDir: string, incomingBytes: number): void {
+  private ownerOf(path: string): string | undefined {
+    const resolved = resolve(path);
+    for (const entry of this.ready.values()) if (resolve(entry.path) === resolved) return entry.deviceId;
+    return undefined;
+  }
+
+  private ensureQuota(sessionDir: string, incomingBytes: number, deviceId: string): void {
     this.sweepExpiredFiles();
     const graceCutoff = this.now() - this.activeGraceMs;
     let files = listDiskFiles(this.rootDir);
 
+    const own = (f: DiskEntry) => this.ownerOf(f.path) === deviceId;
     const sessionFits = () => {
       const pending = this.pendingStatsFor(sessionDir);
       const disk = files.filter((f) => f.dir === sessionDir);
@@ -191,12 +159,12 @@ export class SessionAttachmentStore {
     };
 
     if (!sessionFits()) {
-      evictOldest((f) => f.dir === sessionDir, sessionFits);
+      evictOldest((f) => f.dir === sessionDir && own(f), sessionFits);
       if (!sessionFits()) throw attachmentError("QUOTA_EXCEEDED", "session attachment storage quota exceeded");
     }
 
     if (!totalFits()) {
-      evictOldest(() => true, totalFits);
+      evictOldest(own, totalFits);
       if (!totalFits()) throw attachmentError("QUOTA_EXCEEDED", "total attachment storage quota exceeded");
     }
   }
@@ -249,14 +217,15 @@ export class SessionAttachmentStore {
     try {
       const subDir = await sessionDirHash(ref.provider, ref.sessionId);
       const sessionDir = assertInsideRoot(this.rootDir, join(this.rootDir, subDir));
-      this.ensureQuota(sessionDir, bytes);
+      this.ensureQuota(sessionDir, bytes, caller.deviceId);
 
       const id = toBase64Url(randomBytes(12));
       const part = assertInsideRoot(this.rootDir, join(sessionDir, `${PART_PREFIX}${id}`));
       let fd: number;
       try {
-        mkdirSync(sessionDir, { recursive: true });
-        fd = openSync(part, "w");
+        mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+        quietly(() => chmodSync(sessionDir, 0o700));
+        fd = openSync(part, "w", 0o600);
       } catch (error) {
         throw attachmentError("FAILED", (error as Error)?.message ?? "could not create temporary attachment file");
       }

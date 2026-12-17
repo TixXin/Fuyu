@@ -1,4 +1,5 @@
 import { editsSession, editsTranscript } from "./edits.mjs";
+import { planSessions, planTranscript } from "./plan.mjs";
 import { editsBigSession, editsBigTranscript } from "./editsBig.mjs";
 import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
@@ -29,7 +30,7 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok" }, stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok", code: "NOT_RUNNING" }, bumped: new Map(), stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null };
   state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
@@ -46,6 +47,8 @@ export function resetScenario(state, scenario) {
   state.clips = [];
   state.clipsInitialized = false;
   state.transcripts.clear();
+  state.bumped.clear();
+  state.planProgress?.clear();
   state.usageMode = scenario === "empty" ? "empty" : "normal";
   state.keepAwakeActive = scenario !== "empty";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
@@ -67,11 +70,13 @@ function sessionsOf(state) {
   if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
   if (state.usageMode === "reasons") list.unshift(...failureReasonSessions(now));
   if (state.scenario === "edits") list.unshift(editsSession(now), editsBigSession(now));
+  if (state.scenario === "plan") list.unshift(...planSessions(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
-    const light = state.stopped.has(item.sessionId) && item.light === "working" ? "done" : item.light;
-    const next = { ...item, ...(pending ? { pendingApprovals: pending, light: "needs" } : { pendingApprovals: 0, light: light === "needs" ? "working" : light }) };
+    const bumpedAt = state.bumped.get(item.sessionId);
+    const light = bumpedAt ? "yourTurn" : state.stopped.has(item.sessionId) && item.light === "working" ? "done" : item.light;
+    const next = { ...item, ...(bumpedAt ? { updatedAt: bumpedAt } : {}), ...(pending ? { pendingApprovals: pending, light: "needs" } : { pendingApprovals: 0, light: light === "needs" ? "working" : light }) };
     if (state.scenario !== "old") return next;
     delete next.pendingApprovals;
     delete next.lastReply;
@@ -86,7 +91,7 @@ function transcriptOf(state, sessionId) {
   if (cached) return cached;
   const now = Date.now();
   const reasonTranscript = failureReasonTranscript(sessionId, now);
-  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-edits" ? editsTranscript(now) : sessionId === "s-edits-big" ? editsBigTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
+  let list = reasonTranscript ?? planTranscript(sessionId, now) ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-edits" ? editsTranscript(now) : sessionId === "s-edits-big" ? editsBigTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);
@@ -193,7 +198,7 @@ export function createHandlers(state, events) {
       return sent.get(key);
     },
     "control.interrupt": ({ sessionId }) => {
-      if (state.steer.stop === "fail") return { stopped: false, errorCode: "NOT_RUNNING", message: "nothing to stop" };
+      if (state.steer.stop === "fail") return { stopped: false, errorCode: state.steer.code, message: "nothing to stop" };
       state.stopped.add(sessionId);
       setTimeout(() => events.sessions?.(), 1500);
       return { stopped: true, mode: "soft" };

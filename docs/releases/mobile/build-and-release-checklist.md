@@ -100,14 +100,15 @@
    ```bash
    node scripts/mobile/android-release.mjs --dry-run
    ```
-7. **设置签名环境变量并执行正式构建**（Mac 自动经 `pnpm heavy` 交给 `winrel` 跑 `scripts/mobile/android-release.ps1`；Windows 本机可加 `--local` 或在交互终端按隐蔽提示输入口令）：
+7. **在 winrel（Windows）的终端里设置签名环境变量并执行正式构建**，加 `--local`，或在交互终端按隐蔽提示输入口令。签名库文件也要放在 winrel 上（仓库外）。**从 Mac 出不了**：经 `pnpm heavy` 转 winrel 时签名库路径和口令不会带过去（口令也不该经任务队列传），winrel 也读不到 Mac 上的签名库（2026-12-17 试跑确认）。编的是已推到 `origin/main` 的代码：
    ```bash
    FUYU_ANDROID_KEYSTORE_PATH=/路径/fuyu-mobile-upload.keystore \
    FUYU_ANDROID_KEY_ALIAS=fuyu-mobile \
    FUYU_ANDROID_KEYSTORE_PASSWORD=<签名库口令> \
    FUYU_ANDROID_KEY_PASSWORD=<密钥口令> \
-   node scripts/mobile/android-release.mjs
+   node scripts/mobile/android-release.mjs --local
    ```
+   2026-12-17 用一次性的试验签名库在 winrel 上把 `android-release.ps1` 真跑了一遍（跑完签名库即删）：APK 用指定证书签名、`targetSdkVersion` 36、含 `arm64-v8a`、非调试。途中修了三处：签名注入脚本带 BOM 导致 Gradle 读不了、旧的稀疏克隆缺 `packages/jellyfish-pixel`、正式签名被工程自己的调试签名盖掉。最后停在内网地址扫描（JS 包里的自检地址，已在 `dca964f2e` 改掉，推到 `origin/main` 后再跑一次确认）。
    - 缺任一签名变量且非交互终端时立即停止并打印 `keytool -genkeypair` 建库命令，绝不静默回退到 Debug 签名。
    - 从 `src/mobile/app.config.ts` 读取 `version` 与 `androidVersionCode`（默认自动 `+1`，可加 `--no-bump` / `--version-code <整数>`）。
    - 默认同时构建 `assembleRelease`（APK）与 `bundleRelease`（AAB），目标 ABI 默认为 `armeabi-v7a,arm64-v8a`（可用 `--format apk|aab` 单编一种）。
