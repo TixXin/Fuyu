@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { createFakeAttachments } from "./attachments.mjs";
-import { fakeGitDiff, fakeGitStatus } from "./git.mjs";
+import { fakeGitDiff, fakeGitStatus, GIT_METHODS } from "./git.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
@@ -28,7 +28,7 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, unlockedReply: null, slashMode: "default", usageMode: "normal", gitEnabled: false, gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
   state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
@@ -137,7 +137,9 @@ export function createHandlers(state, events) {
       ...(state.scenario === "old" ? {} : { desktopVersion: "0.3.18-fake", ...(FAKE_BRIDGE_VERSION ? { bridgeVersion: FAKE_BRIDGE_VERSION } : {}), keepAwakeActive: state.awake || state.keepAwakeActive }),
       controlAllowed: !denied(),
       keepAwake: state.awake,
-      methods: Object.keys(handlers).filter((method) => state.scenario !== "old" || !OLD_MISSING.includes(method)).sort(),
+      methods: Object.keys(handlers)
+        .filter((method) => (state.scenario !== "old" || !OLD_MISSING.includes(method)) && (state.gitEnabled || !GIT_METHODS.includes(method)))
+        .sort(),
       features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments"],
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
@@ -265,6 +267,7 @@ export function createHandlers(state, events) {
       console.log(`[rpc] ${method}${method === "surfaces.call" ? ` ${params.plugin} ${params.method}` : ""}`);
       if (state.slowMs) await wait(state.slowMs);
       if (state.scenario === "old" && OLD_MISSING.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
+      if (!state.gitEnabled && GIT_METHODS.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
       const code = state.failing.get(method) ?? (state.scenario === "errors" && method !== "desktop.about" ? "FAILED" : null);
       if (code && !(method === "push.register" && code === "NO_GATEWAY")) throw fail(code, `fake failure of ${method}`);
       return handlers[method](params, context);
