@@ -1,4 +1,5 @@
 use std::io::Cursor;
+use std::sync::{Condvar, Mutex, PoisonError};
 
 use base64::{engine::general_purpose, Engine as _};
 use image::{imageops::FilterType, ImageFormat, ImageReader, Limits, RgbaImage};
@@ -13,7 +14,43 @@ pub const MAX_COPY_IMAGE_SIDE: u32 = 4096;
 pub const MAX_DECODE_SIDE: u32 = 16_384;
 pub const MAX_DECODE_PIXELS: u64 = 64_000_000;
 pub const MAX_DECODE_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_CONCURRENT_IMAGE_DECODES: usize = 2;
 pub const MAX_ID_LEN: usize = 128;
+
+struct DecodeLimiter {
+    active: Mutex<usize>,
+    ready: Condvar,
+    limit: usize,
+}
+
+struct DecodePermit<'a> {
+    limiter: &'a DecodeLimiter,
+}
+
+impl Drop for DecodePermit<'_> {
+    fn drop(&mut self) {
+        let mut active = self.limiter.active.lock().unwrap_or_else(PoisonError::into_inner);
+        *active = active.saturating_sub(1);
+        self.limiter.ready.notify_one();
+    }
+}
+
+impl DecodeLimiter {
+    const fn new(limit: usize) -> Self {
+        Self { active: Mutex::new(0), ready: Condvar::new(), limit }
+    }
+
+    fn acquire(&self) -> DecodePermit<'_> {
+        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        while *active >= self.limit {
+            active = self.ready.wait(active).unwrap_or_else(PoisonError::into_inner);
+        }
+        *active += 1;
+        DecodePermit { limiter: self }
+    }
+}
+
+static DECODE_LIMITER: DecodeLimiter = DecodeLimiter::new(MAX_CONCURRENT_IMAGE_DECODES);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
@@ -83,6 +120,7 @@ pub fn decode_copy_image(data: &str, mime: &str) -> Result<DecodedCopyImage, Ser
     if data.len() > max_b64_len {
         return Err(ServeError::new("too-large", format!("The image exceeds the {MAX_COPY_IMAGE_BYTES} byte limit.")));
     }
+    let _permit = DECODE_LIMITER.acquire();
     let bytes = general_purpose::STANDARD
         .decode(data)
         .map_err(|_| ServeError::bad_params("clipboard.copyImage", "data must be valid base64"))?;
@@ -140,7 +178,10 @@ mod tests {
     use base64::{engine::general_purpose, Engine as _};
     use image::{DynamicImage, ImageFormat, RgbImage, Rgba, RgbaImage};
 
-    use super::{decode_copy_image, entry_id_of, MAX_COPY_IMAGE_BYTES, MAX_COPY_IMAGE_SIDE, MAX_ID_LEN};
+    use super::{
+        decode_copy_image, entry_id_of, DecodeLimiter, DECODE_LIMITER, MAX_CONCURRENT_IMAGE_DECODES,
+        MAX_COPY_IMAGE_BYTES, MAX_COPY_IMAGE_SIDE, MAX_ID_LEN,
+    };
 
     fn png_b64(width: u32, height: u32) -> String {
         let img = RgbaImage::from_pixel(width, height, Rgba([10, 120, 220, 255]));
@@ -206,5 +247,66 @@ mod tests {
         assert_eq!(entry_id_of("clipboard.remove", "   ").err().map(|e| e.code).as_deref(), Some("bad-params"));
         assert_eq!(entry_id_of("clipboard.remove", &"a".repeat(MAX_ID_LEN + 1)).err().map(|e| e.code).as_deref(), Some("bad-params"));
         assert_eq!(entry_id_of("clipboard.remove", "item-1").ok(), Some("item-1"));
+    }
+
+    #[test]
+    fn limits_concurrent_image_decodes_globally_and_releases_permits_on_panic() {
+        use std::sync::{
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+            Arc, Barrier,
+        };
+        use std::thread;
+        use std::time::Duration;
+
+        assert!((1..=2).contains(&MAX_CONCURRENT_IMAGE_DECODES));
+
+        let limiter = Arc::new(DecodeLimiter::new(MAX_CONCURRENT_IMAGE_DECODES));
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let start = Arc::new(Barrier::new(6));
+        let handles: Vec<_> = (0..6)
+            .map(|i| {
+                let lim = Arc::clone(&limiter);
+                let act = Arc::clone(&active);
+                let pk = Arc::clone(&peak);
+                let bar = Arc::clone(&start);
+                thread::spawn(move || {
+                    bar.wait();
+                    let _permit = lim.acquire();
+                    let now = act.fetch_add(1, Ordering::SeqCst) + 1;
+                    pk.fetch_max(now, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(25));
+                    act.fetch_sub(1, Ordering::SeqCst);
+                    if i == 0 {
+                        panic!("simulated decode panic");
+                    }
+                })
+            })
+            .collect();
+        for (i, handle) in handles.into_iter().enumerate() {
+            if i == 0 {
+                assert!(handle.join().is_err());
+            } else {
+                handle.join().unwrap();
+            }
+        }
+        assert_eq!(active.load(Ordering::SeqCst), 0);
+        assert!(peak.load(Ordering::SeqCst) <= MAX_CONCURRENT_IMAGE_DECODES);
+
+        let permits: Vec<_> = (0..MAX_CONCURRENT_IMAGE_DECODES).map(|_| DECODE_LIMITER.acquire()).collect();
+        assert_eq!(decode_copy_image("", "image/png").err().map(|e| e.code).as_deref(), Some("bad-params"));
+        let png = png_b64(16, 16);
+        let finished = Arc::new(AtomicBool::new(false));
+        let done_flag = Arc::clone(&finished);
+        let worker = thread::spawn(move || {
+            let decoded = decode_copy_image(&png, "image/png").expect("decode after permit release");
+            done_flag.store(true, Ordering::SeqCst);
+            decoded
+        });
+        thread::sleep(Duration::from_millis(80));
+        assert!(!finished.load(Ordering::SeqCst), "decode_copy_image ran while all decode permits were held");
+        drop(permits);
+        let decoded = worker.join().unwrap();
+        assert_eq!((decoded.width, decoded.height), (16, 16));
     }
 }
