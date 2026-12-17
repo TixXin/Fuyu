@@ -13,12 +13,24 @@
 | 隐私政策页 | `https://fuyu.ing/privacy` 和中文页都返回 200 |
 | 商店文案、审核备注 | 中英文都写好了（[store-listing.md](store-listing.md)），字数在上限内。审核备注 12-17 在模拟器里按现在的 App 重走并改写（原来有 6 处对不上，第 5、6 步的入口已不存在） |
 | 商店截图 | 没拍成。6.9 英寸的模拟器「Fuyu Shots」已建好并装了 Release 包，状态栏已固定成 9:41；Claude 应用要你点一下允许访问这台模拟器，卡片没人应答超时了 |
-| 安全复审 | [security-review.md](../../investigations/mobile/security-review.md) 的 S-01 到 S-14 都标了已修并带测试；回归复审和体验复审别的会话正在写 |
+| 安全复审 | [security-review.md](../../investigations/mobile/security-review.md) 的 S-01 到 S-14 都标了已修并带测试；回归复审和体验复审 12-17 写完，新发现的必修项见下面「提交审核前必须合入」 |
 | 走查问题单 | [launch-audit.md](../../investigations/mobile/launch-audit.md) 里 P0、P1 清零，P2 剩 L-78 |
 | 推送 | 代码齐了，真推送一次没测：苹果推送密钥没建（`~/fuyu-keys/` 不存在） |
 | 官方托管中继 | 代码齐了，`OFFICIAL_RELAY_URL` 是空的，App 里不显示这个选项。12-10 部署的测试中继是旧代码，有已修的高危问题 S-14，开放前要重新部署 |
 | 真机 | 用户的 iPhone 18 Pro 已连上这台 Mac，装过开发签名的 Release 包；真机验收（任务 E113.19.13）没开始 |
 | 安卓 | 正式签名库没建。出包脚本 12-17 用一次性试验签名库在 winrel 真跑了一遍，修了三处（签名没生效等）后签名、64 位、目标版本都过，只剩一条内网地址扫描，修复已提交，要等推到 `origin/main` 后再跑一次确认。**正式包只能在 winrel 的终端里出**（签名库和口令不经 Mac 传），见 [build-and-release-checklist.md](build-and-release-checklist.md) |
+
+## 提交审核前必须合入
+
+独立复审 12-17 写完：[安全回归](../../investigations/mobile/security-review-followup.md)、[体验复审](../../investigations/mobile/ux-review.md)。下面三项由功能统筹会话在修，**合入前不提交审核**；合入后要重出一次商店包（构建号加 1）再上传。
+
+| 任务 | 内容 | 状态 |
+|---|---|---|
+| E113.19.59 | N-01 中危：从手机续聊会带上自动接受编辑，绕过电脑上设的审批档位 | 在修 |
+| E113.19.60 | P0-01 连续批准时误点；P1-01 到 P1-05 读屏、错误文案、发不出的消息、危险动作确认 | 在修 |
+| E113.19.61 | 低危一批，含安卓明文流量（S-13） | 在修 |
+
+TestFlight 内部测试不受这条限制，现在这个包可以先传上去给自己装。
 
 ## 一、我直接做的
 
