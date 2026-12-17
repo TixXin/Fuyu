@@ -35,8 +35,9 @@ const POINTER_FILES: [(&str, &str, &str); 5] = [
     ("DSH Desktop/data-directory", "state.json", "activeHome"),
 ];
 
+#[derive(Clone)]
 struct CachedEntry {
-    key_hash: [u8; 32],
+    key_hash: Option<[u8; 32]>,
     asked_at: i64,
     usage: HoverUsage,
 }
@@ -46,20 +47,46 @@ fn cache() -> &'static Mutex<Option<CachedEntry>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+fn current_credential_hash() -> Option<[u8; 32]> {
+    let home = super::home_dir()?;
+    locate_credential(&dsh_roots(&home, |key| std::env::var_os(key)))
+        .ok()
+        .map(|cred| cred.hash())
+}
+
+pub(super) fn cached_with(now: i64, current_hash: impl FnOnce() -> Option<[u8; 32]>) -> Option<HoverUsage> {
+    let entry = cache().lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+    let valid_age = super::is_cache_fresh(now, entry.asked_at, entry.usage.updated_at, true);
+    let valid_error = !super::is_credential_error(entry.usage.error.as_ref());
+    let valid_key = match entry.key_hash {
+        Some(expected) => current_hash() == Some(expected),
+        None => true,
+    };
+    if !valid_age || !valid_error || !valid_key {
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.as_ref().is_some_and(|cur| cur.asked_at == entry.asked_at && cur.key_hash == entry.key_hash) {
+            *guard = None;
+        }
+        return None;
+    }
+    Some(entry.usage)
+}
+
 pub(super) fn cached() -> Option<HoverUsage> {
-    cache()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .map(|entry| entry.usage.clone())
+    cached_with(now_ms(), current_credential_hash)
 }
 
 #[cfg(test)]
 pub(crate) fn set_cache_for_test(usage: Option<HoverUsage>) {
-    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|item| CachedEntry {
-        key_hash: [0; 32],
-        asked_at: now_ms(),
-        usage: item,
+    set_cache_entry_for_test(now_ms(), None, usage);
+}
+
+#[cfg(test)]
+pub(super) fn set_cache_entry_for_test(asked_at: i64, key_hash: Option<[u8; 32]>, usage: Option<HoverUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry {
+        key_hash,
+        asked_at,
+        usage,
     });
 }
 
@@ -98,11 +125,14 @@ pub(super) async fn read(refresh: bool) -> HoverUsage {
 
     let credential = match located {
         Ok(Ok(cred)) => cred,
-        Ok(Err(failure)) => return empty(Some(failure)),
+        Ok(Err(failure)) => {
+            *cache().lock().unwrap_or_else(PoisonError::into_inner) = None;
+            return empty(Some(failure));
+        }
         Err(_) => return empty(Some(error(UsageErrorKind::Network, "Could not inspect DSH files."))),
     };
 
-    let key_hash = credential.hash();
+    let key_hash = Some(credential.hash());
     let previous = {
         let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
         guard.as_ref().filter(|entry| entry.key_hash == key_hash).map(|entry| (entry.asked_at, entry.usage.clone()))
@@ -117,7 +147,11 @@ pub(super) async fn read(refresh: bool) -> HoverUsage {
     let usage = match fetch_wallets(&credential, now).await {
         Ok(usage) => usage,
         Err(failure) => {
-            let mut base = previous.map(|(_, cached)| cached).unwrap_or_else(|| empty(None));
+            let mut base = if super::is_credential_error(Some(&failure)) {
+                empty(None)
+            } else {
+                previous.map(|(_, cached)| cached).unwrap_or_else(|| empty(None))
+            };
             base.error = Some(failure);
             base
         }

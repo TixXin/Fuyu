@@ -18,9 +18,22 @@ pub const MAX_ANSWER_CHARS: usize = 2000;
 #[serde(rename_all = "camelCase")]
 pub struct HostApprovalQuestionOption {
     pub label: String,
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts-rs", ts(skip))]
+    pub(super) raw_label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub description: Option<String>,
+}
+
+impl HostApprovalQuestionOption {
+    fn raw_label(&self) -> &str {
+        if self.raw_label.is_empty() {
+            &self.label
+        } else {
+            &self.raw_label
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,10 +61,16 @@ fn question_texts(value: &Value, max_chars: usize) -> Option<(String, String)> {
     Some((raw.to_owned(), trimmed.to_owned()))
 }
 
+pub(super) fn normalize_option_label(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then_some(trimmed)
+}
+
 fn parse_option(value: &Value) -> Option<HostApprovalQuestionOption> {
     let obj = value.as_object()?;
-    let label = obj.get("label")?.as_str()?.trim();
-    if label.is_empty() || label.chars().count() > MAX_OPTION_LABEL_CHARS {
+    let raw = obj.get("label")?.as_str()?;
+    let label = normalize_option_label(raw)?;
+    if raw.chars().count() > MAX_OPTION_LABEL_CHARS {
         return None;
     }
     let description = obj
@@ -60,7 +79,11 @@ fn parse_option(value: &Value) -> Option<HostApprovalQuestionOption> {
         .map(str::trim)
         .filter(|text| !text.is_empty() && text.chars().count() <= MAX_OPTION_DESC_CHARS)
         .map(str::to_owned);
-    Some(HostApprovalQuestionOption { label: label.to_owned(), description })
+    Some(HostApprovalQuestionOption {
+        label: label.to_owned(),
+        raw_label: raw.to_owned(),
+        description,
+    })
 }
 
 fn parse_question(value: &Value) -> Option<HostApprovalQuestion> {
@@ -130,27 +153,41 @@ fn clean_custom_answer(raw: &str) -> String {
     replaced.trim().to_owned()
 }
 
-fn match_multi_options(question: &HostApprovalQuestion, raw: &str) -> Option<String> {
-    if !question.multi_select {
+fn find_option_index<'a>(options: &[(&'a str, &'a str)], candidate: &str) -> Option<usize> {
+    options.iter().position(|(raw, _)| *raw == candidate).or_else(|| {
+        normalize_option_label(candidate).and_then(|norm| options.iter().position(|(_, opt_norm)| *opt_norm == norm))
+    })
+}
+
+pub(super) fn match_option_labels<'a>(
+    options: &[(&'a str, &'a str)],
+    multi_select: bool,
+    raw_answer: &str,
+) -> Option<Vec<&'a str>> {
+    if let Some(index) = find_option_index(options, raw_answer) {
+        return Some(vec![options[index].0]);
+    }
+    if !multi_select {
         return None;
     }
-    let parts: Vec<&str> = raw.split(", ").collect();
+    let parts: Vec<&str> = raw_answer.split(", ").collect();
     if parts.is_empty() {
         return None;
     }
     let mut picked = HashSet::with_capacity(parts.len());
     for part in &parts {
-        if !question.options.iter().any(|opt| opt.label == *part) || !picked.insert(*part) {
+        let index = find_option_index(options, part)?;
+        if !picked.insert(index) {
             return None;
         }
     }
-    let ordered: Vec<&str> = question
-        .options
+    let ordered: Vec<&'a str> = options
         .iter()
-        .filter(|opt| picked.contains(opt.label.as_str()))
-        .map(|opt| opt.label.as_str())
+        .enumerate()
+        .filter(|(index, _)| picked.contains(index))
+        .map(|(_, (raw, _))| *raw)
         .collect();
-    (!ordered.is_empty()).then(|| ordered.join(", "))
+    (!ordered.is_empty()).then_some(ordered)
 }
 
 pub(super) fn validate_answers(questions: &[HostApprovalQuestion], raw: &Answers) -> Result<Answers, &'static str> {
@@ -172,12 +209,13 @@ pub(super) fn validate_answers(questions: &[HostApprovalQuestion], raw: &Answers
         if value.chars().count() > MAX_ANSWER_CHARS {
             return Err("An answer exceeds the maximum length.");
         }
-        if question.options.iter().any(|opt| opt.label == *value) {
-            cleaned.insert(key, value.clone());
-            continue;
-        }
-        if let Some(joined) = match_multi_options(question, value) {
-            cleaned.insert(key, joined);
+        let option_pairs: Vec<(&str, &str)> = question
+            .options
+            .iter()
+            .map(|opt| (opt.raw_label(), opt.label.as_str()))
+            .collect();
+        if let Some(matched) = match_option_labels(&option_pairs, question.multi_select, value) {
+            cleaned.insert(key, matched.join(", "));
             continue;
         }
         if !question.allow_custom {

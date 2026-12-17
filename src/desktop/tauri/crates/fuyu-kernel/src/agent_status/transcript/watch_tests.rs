@@ -750,3 +750,272 @@ fn incremental_tail_streams_new_codex_0173_and_antigravity_generic_formats() {
     assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
     let _ = fs::remove_dir_all(&ag_root);
 }
+
+#[test]
+fn oversized_line_without_newline_advances_without_rereading_and_delivers_following_lines() {
+    let _guard = watch::test_lock();
+    watch::reset_for_test();
+    let fx = ProviderFixture::create("codex", 2, 16);
+    watch::set_subscriptions(
+        81,
+        vec![TranscriptWatchEntry {
+            provider: fx.provider.to_string(),
+            session_id: fx.session_id.to_string(),
+            cursor: Some("2".to_string()),
+        }],
+    )
+    .unwrap();
+    let _ = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let _ = watch::take_bytes_read_for_test();
+
+    let oversized_len = 4 * 1024 * 1024 + 128 * 1024;
+    let mut oversized = String::with_capacity(oversized_len + 64);
+    oversized.push_str(r#"{"type":"event_msg","payload":{"type":"agent_message","message":""#);
+    oversized.extend(std::iter::repeat_n('a', oversized_len));
+    fx.append_raw(&oversized);
+
+    let first = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let first_bytes = watch::take_bytes_read_for_test();
+    assert!(first_bytes >= oversized.len() as u64);
+    assert_eq!(first.appended.len(), 1, "oversized line should emit a placeholder message");
+    assert_eq!(first.appended[0].messages.len(), 1);
+    assert_eq!(first.appended[0].messages[0].seq, 3);
+    assert_eq!(first.appended[0].messages[0].role, "system");
+
+    for _ in 0..3 {
+        let idle = watch::poll_once_events(&fx.home, &fx.agent_dir);
+        assert!(idle.appended.is_empty());
+        assert_eq!(
+            watch::take_bytes_read_for_test(),
+            0,
+            "idle polls after an oversized partial line must not re-read the 4 MB window"
+        );
+    }
+
+    let extra_chunk = "b".repeat(64 * 1024);
+    fx.append_raw(&extra_chunk);
+    let more = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let more_bytes = watch::take_bytes_read_for_test();
+    assert!(more.appended.is_empty(), "continuing the same oversized line must not duplicate placeholders");
+    assert_eq!(more_bytes, extra_chunk.len() as u64, "must read only newly appended tail of oversized line");
+
+    fx.append_raw("\"}\n");
+    fx.append_line(r#"{"type":"event_msg","timestamp":"2026-12-15T10:05:00Z","payload":{"type":"agent_message","message":"normal after oversized"}}"#);
+    let after = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let after_bytes = watch::take_bytes_read_for_test();
+    assert!(
+        after_bytes > 0 && after_bytes < 1024,
+        "after closing oversized line, should read only closing bytes and normal line, got {after_bytes}"
+    );
+    assert_eq!(after.appended.len(), 1, "normal line after oversized line must be delivered");
+    assert_eq!(after.appended[0].messages.len(), 1);
+    assert_eq!(after.appended[0].messages[0].seq, 4);
+    assert_eq!(
+        after.appended[0].messages[0].blocks,
+        vec![TranscriptBlock::Text {
+            text: "normal after oversized".to_string()
+        }]
+    );
+    assert!(after.streams.iter().any(|item| item.text.as_deref() == Some("normal after oversized")));
+
+    let quiet = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    assert!(quiet.appended.is_empty());
+    assert_eq!(watch::take_bytes_read_for_test(), 0);
+
+    let mut second_huge = String::with_capacity(oversized_len + 256);
+    second_huge.push_str(r#"{"type":"event_msg","payload":{"type":"agent_message","message":""#);
+    second_huge.extend(std::iter::repeat_n('c', oversized_len));
+    second_huge.push_str("\"}}\n");
+    second_huge.push_str(
+        r#"{"type":"event_msg","timestamp":"2026-12-15T10:06:00Z","payload":{"type":"agent_message","message":"immediate after complete oversized"}}"#,
+    );
+    second_huge.push('\n');
+    fx.append_raw(&second_huge);
+
+    let combined = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let _ = watch::take_bytes_read_for_test();
+    let msgs: Vec<_> = combined.appended.into_iter().flat_map(|ev| ev.messages).collect();
+    assert_eq!(msgs.len(), 2, "complete oversized line plus normal line should emit placeholder and normal message");
+    assert_eq!(msgs[0].seq, 5);
+    assert_eq!(msgs[0].role, "system");
+    assert_eq!(msgs[1].seq, 6);
+    assert_eq!(
+        msgs[1].blocks,
+        vec![TranscriptBlock::Text {
+            text: "immediate after complete oversized".to_string()
+        }]
+    );
+    let quiet_again = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    assert!(quiet_again.appended.is_empty());
+    assert_eq!(watch::take_bytes_read_for_test(), 0);
+
+    watch::on_connection_gone(81);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+}
+
+#[test]
+fn replaced_longer_file_delivers_all_new_messages_without_skipping() {
+    let _guard = watch::test_lock();
+    watch::reset_for_test();
+    let fx = ProviderFixture::create("cursor", 2, 16);
+    watch::set_subscriptions(
+        82,
+        vec![TranscriptWatchEntry {
+            provider: fx.provider.to_string(),
+            session_id: fx.session_id.to_string(),
+            cursor: Some("2".to_string()),
+        }],
+    )
+    .unwrap();
+    let init = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    assert!(init.appended.is_empty());
+    let old_len = fs::metadata(&fx.file).unwrap().len();
+
+    let replaced_content = [
+        r#"{"role":"assistant","id":"cu-new-1","message":{"content":[{"type":"text","text":"brand new first message with extra padding so file is longer than before 01234567890123456789"}]}}"#,
+        r#"{"role":"assistant","id":"cu-new-2","message":{"content":[{"type":"text","text":"brand new second message with extra padding so file is definitely longer 01234567890123456789"}]}}"#,
+        r#"{"role":"assistant","id":"cu-new-3","message":{"content":[{"type":"text","text":"brand new third message"}]}}"#,
+    ]
+    .join("\n")
+        + "\n";
+    assert!(replaced_content.len() as u64 > old_len);
+    fs::write(&fx.file, &replaced_content).unwrap();
+
+    let batch = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let ids: Vec<String> = batch
+        .appended
+        .into_iter()
+        .flat_map(|ev| ev.messages)
+        .map(|msg| msg.id)
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["cu-new-1", "cu-new-2", "cu-new-3"],
+        "replacing transcript with a longer file must deliver all messages from the start without skipping"
+    );
+
+    fx.append_line(r#"{"role":"assistant","id":"cu-new-4","message":{"content":[{"type":"text","text":"appended after replacement"}]}}"#);
+    let next = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let next_ids: Vec<String> = next
+        .appended
+        .into_iter()
+        .flat_map(|ev| ev.messages)
+        .map(|msg| msg.id)
+        .collect();
+    assert_eq!(next_ids, vec!["cu-new-4"]);
+
+    watch::on_connection_gone(82);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+}
+
+#[test]
+fn watcher_thread_self_heals_after_panic_and_exits_cleanly_on_disconnect() {
+    let _guard = watch::test_lock();
+    watch::reset_for_test();
+    watch::set_subscriptions(
+        83,
+        vec![TranscriptWatchEntry {
+            provider: "codex".to_string(),
+            session_id: "panic-heal-check".to_string(),
+            cursor: None,
+        }],
+    )
+    .unwrap();
+    let first_id = watch::current_watcher_id_for_test().expect("initial watcher id");
+    let first_alive = watch::current_watcher_alive_flag_for_test().expect("initial alive flag");
+    assert!(first_alive.load(Ordering::SeqCst));
+
+    watch::inject_watcher_panic_for_test();
+    assert!(
+        wait_until(|| !first_alive.load(Ordering::SeqCst)),
+        "injected panic must actually terminate the first watcher thread"
+    );
+    assert!(
+        wait_until(|| {
+            watch::current_watcher_id_for_test().is_some_and(|id| id != first_id)
+                && watch::is_watcher_thread_alive_for_test()
+        }),
+        "watcher must automatically respawn a healthy replacement thread after panic"
+    );
+
+    watch::on_connection_gone(83);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+}
+
+#[test]
+fn missing_file_subscription_backs_off_directory_rescans_and_recovers_when_file_appears() {
+    let _guard = watch::test_lock();
+    watch::reset_for_test();
+    let root = temp_dir("locate-backoff");
+    let home = root.join("home");
+    let agent_dir = root.join("agent");
+    fs::create_dir_all(&agent_dir).unwrap();
+
+    watch::set_subscriptions(
+        84,
+        vec![TranscriptWatchEntry {
+            provider: "cursor".to_string(),
+            session_id: "cursor-delayed-1".to_string(),
+            cursor: Some("0".to_string()),
+        }],
+    )
+    .unwrap();
+    watch::stop_watcher_for_test();
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+    let _ = watch::take_locate_calls_for_test();
+
+    let t0 = Instant::now() + Duration::from_secs(60);
+    let _ = watch::poll_once_events_at(&home, &agent_dir, t0);
+    assert_eq!(watch::take_locate_calls_for_test(), 1);
+
+    let _ = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_millis(500));
+    assert_eq!(watch::take_locate_calls_for_test(), 0, "must not rescan before 1s backoff elapses");
+
+    let _ = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_secs(1));
+    assert_eq!(watch::take_locate_calls_for_test(), 1, "should retry once 1s backoff elapses");
+
+    let _ = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_secs(2));
+    assert_eq!(watch::take_locate_calls_for_test(), 0, "second miss must back off to 2s");
+
+    let _ = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_secs(3));
+    assert_eq!(watch::take_locate_calls_for_test(), 1, "should retry after 2s backoff");
+
+    let dir = home
+        .join(".cursor")
+        .join("projects")
+        .join("demo-proj")
+        .join("agent-transcripts")
+        .join("cursor-delayed-1");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("cursor-delayed-1.jsonl");
+    fs::write(
+        &file,
+        "{\"role\":\"assistant\",\"id\":\"cu-late-1\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"arrived\"}]}}\n",
+    )
+    .unwrap();
+
+    let before_deadline = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_secs(5));
+    assert!(before_deadline.appended.is_empty());
+    assert_eq!(watch::take_locate_calls_for_test(), 0);
+
+    let found = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_secs(7));
+    assert_eq!(watch::take_locate_calls_for_test(), 1);
+    assert!(found.appended.is_empty());
+
+    let mut handle = OpenOptions::new().append(true).open(&file).unwrap();
+    writeln!(
+        handle,
+        "{{\"role\":\"assistant\",\"id\":\"cu-late-2\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":\"arrived next\"}}]}}}}"
+    )
+    .unwrap();
+    handle.flush().unwrap();
+
+    let next = watch::poll_once_events_at(&home, &agent_dir, t0 + Duration::from_secs(7) + Duration::from_millis(100));
+    assert_eq!(watch::take_locate_calls_for_test(), 0, "once located, polls must use cached path without rescanning");
+    assert_eq!(next.appended.len(), 1);
+    assert_eq!(next.appended[0].messages[0].id, "cu-late-2");
+
+    watch::on_connection_gone(84);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+    let _ = fs::remove_dir_all(&root);
+}

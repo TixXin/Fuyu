@@ -77,8 +77,8 @@ fn validates_single_multi_custom_and_rejects_partial_unknown_or_disallowed_custo
             multi_select: false,
             allow_custom: false,
             options: vec![
-                HostApprovalQuestionOption { label: "Postgres".into(), description: None },
-                HostApprovalQuestionOption { label: "SQLite".into(), description: None },
+                HostApprovalQuestionOption { label: "Postgres".into(), raw_label: "Postgres".into(), description: None },
+                HostApprovalQuestionOption { label: "SQLite".into(), raw_label: "SQLite".into(), description: None },
             ],
         },
         HostApprovalQuestion {
@@ -88,9 +88,9 @@ fn validates_single_multi_custom_and_rejects_partial_unknown_or_disallowed_custo
             multi_select: true,
             allow_custom: false,
             options: vec![
-                HostApprovalQuestionOption { label: "lint".into(), description: None },
-                HostApprovalQuestionOption { label: "test".into(), description: None },
-                HostApprovalQuestionOption { label: "build".into(), description: None },
+                HostApprovalQuestionOption { label: "lint".into(), raw_label: "lint".into(), description: None },
+                HostApprovalQuestionOption { label: "test".into(), raw_label: "test".into(), description: None },
+                HostApprovalQuestionOption { label: "build".into(), raw_label: "build".into(), description: None },
             ],
         },
         HostApprovalQuestion {
@@ -521,6 +521,140 @@ fn padded_questions_display_trimmed_dedupe_trimmed_and_write_back_with_raw_key()
         } else {
             assert_eq!(reply, json!({ "answers": [["lint", "test"]] }));
         }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn padded_option_labels_display_trimmed_and_write_back_raw_labels_for_single_and_multi_select() {
+    use std::{
+        sync::{Arc, Mutex},
+        time::Duration,
+    };
+    use crate::agent_approval::{
+        grants::{ApprovalGrantLevel, GrantStore},
+        host::{decide_in, DecideInput, HostApprovalItem},
+        server::{listen, ApprovalEvent},
+        tests::{raw_request, send, TOKEN},
+    };
+
+    let input = json!({
+        "questions": [
+            {
+                "question": "Pick one?",
+                "multiSelect": false,
+                "custom": false,
+                "options": [
+                    { "label": "  Postgres  ", "description": "Primary" },
+                    { "label": "\tSQLite\n", "description": "Local" }
+                ]
+            },
+            {
+                "question": "Pick checks?",
+                "multiSelect": true,
+                "custom": false,
+                "options": [
+                    { "label": " lint " },
+                    { "label": " test " },
+                    { "label": "build" }
+                ]
+            }
+        ]
+    });
+    let extracted = extract_questions(Agent::Opencode, Kind::Question, &input).unwrap();
+    assert_eq!(extracted[0].options[0].label, "Postgres");
+    assert_eq!(extracted[0].options[1].label, "SQLite");
+    assert_eq!(extracted[1].options[0].label, "lint");
+    assert_eq!(extracted[1].options[1].label, "test");
+    let encoded = serde_json::to_value(&extracted[1].options[0]).unwrap();
+    assert_eq!(encoded["label"], "lint");
+    assert!(encoded.get("rawLabel").is_none());
+
+    let submitted: Answers = [
+        ("Pick one?".into(), "SQLite".into()),
+        ("Pick checks?".into(), "test, lint".into()),
+    ]
+    .into();
+    let cleaned = validate_answers(&extracted, &submitted).unwrap();
+    assert_eq!(cleaned.get("Pick one?").map(String::as_str), Some("\tSQLite\n"));
+    assert_eq!(cleaned.get("Pick checks?").map(String::as_str), Some(" lint ,  test "));
+
+    let events = Arc::new(Mutex::new(Vec::<ApprovalEvent>::new()));
+    let sink = Arc::clone(&events);
+    let (shared, port) = listen(
+        0,
+        TOKEN.into(),
+        Duration::from_secs(30),
+        Arc::new(move |event| sink.lock().unwrap().push(event)),
+    )
+    .unwrap();
+    shared.set_enabled(true);
+    let dir = std::env::temp_dir().join(format!("fuyu-question-rawlabel-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut store = GrantStore::load(dir.join("approval-plugin-grants.json"));
+    store.set("@fuyu/mobile-bridge", Some(ApprovalGrantLevel::AllowAndDeny), 1_000).unwrap();
+
+    for path in ["/opencode/question", "/mimo/question"] {
+        let body = json!({
+            "id": "que_pad_opt",
+            "sessionID": "s-pad-opt",
+            "questions": [
+                {
+                    "question": "Pick one?",
+                    "multiple": false,
+                    "custom": false,
+                    "options": [
+                        { "label": "  Postgres  ", "description": "" },
+                        { "label": " SQLite ", "description": "" }
+                    ]
+                },
+                {
+                    "question": "Pick checks?",
+                    "multiple": true,
+                    "custom": false,
+                    "options": [
+                        { "label": " lint ", "description": "" },
+                        { "label": " test ", "description": "" }
+                    ]
+                }
+            ]
+        })
+        .to_string();
+        let wire = raw_request(port, path, TOKEN, "", &body);
+        let wait = std::thread::spawn(move || send(port, &wire));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while shared.pending().is_empty() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        let req = shared.pending()[0].clone();
+        let item = HostApprovalItem::from_request(&req);
+        assert_eq!(item.questions.as_ref().unwrap()[0].options[1].label, "SQLite");
+        assert_eq!(item.questions.as_ref().unwrap()[1].options[0].label, "lint");
+        let ans: Answers = [
+            ("Pick one?".into(), "SQLite".into()),
+            ("Pick checks?".into(), "test, lint".into()),
+        ]
+        .into();
+        decide_in(
+            &shared,
+            &mut store,
+            DecideInput {
+                plugin_id: "@fuyu/mobile-bridge",
+                display_name: "Phone",
+                id: req.id,
+                decision: "answer",
+                message: None,
+                session_allow_id: None,
+                answers: Some(ans),
+                now_ms: 2_000,
+            },
+        )
+        .unwrap();
+        let (code, reply) = wait.join().unwrap();
+        assert_eq!(code, 200);
+        let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(reply, json!({ "answers": [[" SQLite "], [" lint ", " test "]] }));
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -42,8 +42,8 @@ mod macos {
         antigravity_desktop::{self, ComposerView, DesktopPlan},
         antigravity_desktop_ax as ax, ControlDirs,
     };
-    use fuyu_platform::macos::pasteboard;
 
+    use super::super::paste_submit;
     use crate::platform::{input, session};
 
     const FOCUS_WAIT: Duration = Duration::from_millis(4000);
@@ -53,7 +53,6 @@ mod macos {
     const POLL: Duration = Duration::from_millis(150);
     const TURN_POLL: Duration = Duration::from_millis(300);
     const SETTLE: Duration = Duration::from_millis(150);
-    const CAPTURE_PAUSE: Duration = Duration::from_millis(4000);
 
     pub(super) fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> Result<(), &'static str> {
         if session::is_locked() {
@@ -68,13 +67,14 @@ mod macos {
         if !view.is_blank() {
             return Err("INPUT_NOT_EMPTY");
         }
-        paste(pid, text)?;
-        let view = ax::read_view(pid);
-        antigravity_desktop::check_composer(&view, &plan.session_id).map_err(|_| "FOCUS_LOST")?;
-        if !view.holds(text) {
-            return Err("FOCUS_LOST");
-        }
-        input::send_enter();
+        paste_submit::macos::paste_and_submit(
+            text,
+            |pasted| paste_submit::macos::wait_until_landed(POLL, PASTE_WAIT, || ax::read_view(pid).holds(pasted)),
+            || {
+                let view = ax::read_view(pid);
+                super::verify_composer_view(&view, &plan.session_id, text)
+            },
+        )?;
         wait_for_turn(dirs, &plan, text)
     }
 
@@ -88,6 +88,9 @@ mod macos {
         let mut refocused = false;
         loop {
             thread::sleep(POLL);
+            if session::is_locked() {
+                return Err("SCREEN_LOCKED");
+            }
             let view = ax::read_view(pid);
             let checked = antigravity_desktop::check_composer(&view, &plan.session_id);
             match checked {
@@ -106,35 +109,6 @@ mod macos {
         }
     }
 
-    fn paste(pid: i32, text: &str) -> Result<(), &'static str> {
-        crate::clipboard_history::suspend_clipboard_capture(CAPTURE_PAUSE);
-        let saved = pasteboard::save_contents();
-        if !pasteboard::write_transient_text(text) {
-            pasteboard::restore_contents(&saved);
-            return Err("PASTE_FAILED");
-        }
-        let written = pasteboard::change_count();
-        input::send_paste_shortcut();
-        let started = Instant::now();
-        let landed = loop {
-            thread::sleep(POLL);
-            if ax::read_view(pid).holds(text) {
-                break true;
-            }
-            if started.elapsed() >= PASTE_WAIT {
-                break false;
-            }
-        };
-        if pasteboard::change_count() == written {
-            pasteboard::restore_contents(&saved);
-        }
-        if landed {
-            Ok(())
-        } else {
-            Err("PASTE_FAILED")
-        }
-    }
-
     fn wait_for_turn(dirs: &ControlDirs, plan: &DesktopPlan, text: &str) -> Result<(), &'static str> {
         let started = Instant::now();
         while started.elapsed() < TURN_WAIT {
@@ -144,5 +118,59 @@ mod macos {
             }
         }
         Err("DELIVERY_FAILED")
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn verify_composer_view(view: &antigravity_desktop::ComposerView, session_id: &str, text: &str) -> Result<(), &'static str> {
+    antigravity_desktop::check_composer(view, session_id).map_err(|_| "FOCUS_LOST")?;
+    if !view.holds(text) {
+        return Err("FOCUS_LOST");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+fn submit_with<O: super::paste_submit::PasteSubmitOps>(ops: &mut O, text: &str) -> Result<(), &'static str> {
+    super::paste_submit::paste_and_submit_with(ops, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use fuyu_kernel::agent_status::control::antigravity_desktop::ComposerView;
+
+    use super::{submit_with, verify_composer_view};
+    use crate::agent_status::paste_submit::tests::FakeOps;
+
+    fn valid_view(text: &str) -> ComposerView {
+        ComposerView {
+            front: true,
+            web_url: Some("https://antigravity.local/c/ag-session-1".to_string()),
+            role: Some("AXTextArea".to_string()),
+            description: Some("Message input".to_string()),
+            value: Some(text.to_string()),
+        }
+    }
+
+    #[test]
+    fn antigravity_desktop_submit_rechecks_screen_lock_before_paste_and_before_enter() {
+        let mut locked_before_paste = FakeOps::with_check([true], || {
+            verify_composer_view(&valid_view("hello"), "ag-session-1", "hello")
+        });
+        assert_eq!(submit_with(&mut locked_before_paste, "hello"), Err("SCREEN_LOCKED"));
+        assert_eq!(locked_before_paste.events, vec!["check_lock"]);
+
+        let mut locked_before_enter = FakeOps::with_check([false, true], || {
+            verify_composer_view(&valid_view("hello"), "ag-session-1", "hello")
+        });
+        assert_eq!(submit_with(&mut locked_before_enter, "hello"), Err("SCREEN_LOCKED"));
+        assert!(!locked_before_enter.events.contains(&"enter"));
+        assert!(locked_before_enter.events.contains(&"restore"));
+
+        let mut unlocked = FakeOps::with_check([false, false, false], || {
+            verify_composer_view(&valid_view("hello"), "ag-session-1", "hello")
+        });
+        assert_eq!(submit_with(&mut unlocked, "hello"), Ok(()));
+        assert!(unlocked.events.contains(&"enter"));
     }
 }

@@ -14,7 +14,50 @@ mod source;
 mod workbuddy;
 mod workbuddy_plan;
 #[cfg(test)]
+mod cache_tests;
+#[cfg(test)]
 mod tests;
+
+pub(super) const MAX_CACHED_AGE_MS: i64 = 15 * 60_000;
+
+pub(super) fn sha256_parts(parts: &[&[u8]]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for (idx, part) in parts.iter().enumerate() {
+        if idx > 0 {
+            hasher.update(b"\n");
+        }
+        hasher.update(part);
+    }
+    hasher.finalize().into()
+}
+
+pub(super) fn is_cache_fresh(now: i64, asked_at: i64, updated_at: Option<i64>, check_updated_at: bool) -> bool {
+    if now.saturating_sub(asked_at) > MAX_CACHED_AGE_MS {
+        return false;
+    }
+    if check_updated_at {
+        if let Some(at) = updated_at {
+            if now.saturating_sub(at) > MAX_CACHED_AGE_MS {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn is_credential_error(error: Option<&UsageError>) -> bool {
+    error.is_some_and(|err| {
+        matches!(
+            err.kind,
+            UsageErrorKind::NoCredentials
+                | UsageErrorKind::TokenExpired
+                | UsageErrorKind::LoginRequired
+                | UsageErrorKind::Forbidden
+                | UsageErrorKind::CustomEndpoint
+        )
+    })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageSecret {

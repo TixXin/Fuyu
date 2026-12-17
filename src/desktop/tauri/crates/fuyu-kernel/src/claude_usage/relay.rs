@@ -463,8 +463,10 @@ pub fn save_key(
     url: Option<&str>,
     refresh_token: Option<&str>,
 ) -> Result<bool, UserError> {
-    cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
-    save_key_in(&HookStore::default_service(), provider, key, url, refresh_token)
+    invalidate_cache(provider);
+    let saved = save_key_in(&HookStore::default_service(), provider, key, url, refresh_token)?;
+    invalidate_cache(provider);
+    Ok(saved)
 }
 
 fn client(proxy: Option<reqwest::Proxy>) -> Result<reqwest::Client, UsageError> {
@@ -594,30 +596,83 @@ async fn fetch(provider: RelayProvider, stored: &Stored) -> Result<BalanceResult
     }
 }
 
-fn cache() -> &'static Mutex<HashMap<RelayProvider, (i64, HoverUsage)>> {
-    static CACHE: OnceLock<Mutex<HashMap<RelayProvider, (i64, HoverUsage)>>> = OnceLock::new();
+pub(super) fn fingerprint(stored: &Stored) -> [u8; 32] {
+    super::sha256_parts(&[stored.url.as_deref().unwrap_or_default().as_bytes(), stored.key.as_bytes()])
+}
+
+#[derive(Clone)]
+struct CachedEntry {
+    asked_at: i64,
+    key_hash: Option<[u8; 32]>,
+    usage: HoverUsage,
+}
+
+#[derive(Default)]
+struct ProviderCache {
+    generation: u64,
+    entry: Option<CachedEntry>,
+}
+
+fn cache() -> &'static Mutex<HashMap<RelayProvider, ProviderCache>> {
+    static CACHE: OnceLock<Mutex<HashMap<RelayProvider, ProviderCache>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn invalidate_cache(provider: RelayProvider) {
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(provider).or_default();
+    slot.generation = slot.generation.wrapping_add(1);
+    slot.entry = None;
+}
+
+pub(super) fn cached_with(
+    provider: RelayProvider,
+    now: i64,
+    read_current: impl FnOnce() -> Option<Stored>,
+) -> Option<HoverUsage> {
+    let (generation, entry) = {
+        let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = guard.get(&provider)?;
+        (slot.generation, slot.entry.clone()?)
+    };
+    let valid_age = super::is_cache_fresh(now, entry.asked_at, entry.usage.updated_at, true);
+    let valid_error = !super::is_credential_error(entry.usage.error.as_ref());
+    let valid_key = match entry.key_hash {
+        Some(expected) => read_current().map(|stored| fingerprint(&stored)) == Some(expected),
+        None => true,
+    };
+    if !valid_age || !valid_error || !valid_key {
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = guard.get_mut(&provider) {
+            if slot.generation == generation {
+                slot.entry = None;
+            }
+        }
+        return None;
+    }
+    Some(entry.usage)
+}
+
 pub(super) fn cached(provider: RelayProvider) -> Option<HoverUsage> {
-    cache()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&provider)
-        .map(|(_, usage)| usage.clone())
+    cached_with(provider, chrono::Utc::now().timestamp_millis(), || read_stored(provider).ok().flatten())
 }
 
 #[cfg(test)]
 pub(crate) fn set_cache_for_test(provider: RelayProvider, usage: Option<HoverUsage>) {
+    set_cache_entry_for_test(provider, chrono::Utc::now().timestamp_millis(), None, usage);
+}
+
+#[cfg(test)]
+pub(super) fn set_cache_entry_for_test(
+    provider: RelayProvider,
+    asked_at: i64,
+    key_hash: Option<[u8; 32]>,
+    usage: Option<HoverUsage>,
+) {
     let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
-    match usage {
-        Some(item) => {
-            guard.insert(provider, (chrono::Utc::now().timestamp_millis(), item));
-        }
-        None => {
-            guard.remove(&provider);
-        }
-    }
+    let slot = guard.entry(provider).or_default();
+    slot.generation = slot.generation.wrapping_add(1);
+    slot.entry = usage.map(|usage| CachedEntry { asked_at, key_hash, usage });
 }
 
 fn empty(provider: RelayProvider, failure: Option<UsageError>) -> HoverUsage {
@@ -636,36 +691,68 @@ pub(super) fn wallet_with_currency(balance: f64, currency: &str) -> DshWallet {
 
 pub(super) async fn read(provider: RelayProvider, refresh: bool) -> HoverUsage {
     let now = chrono::Utc::now().timestamp_millis();
-    let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).get(&provider).cloned();
-    if let Some((asked_at, usage)) = &previous {
-        if now - asked_at < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
-            return usage.clone();
+    let (generation, previous) = {
+        let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        guard.get(&provider).map_or((0, None), |slot| (slot.generation, slot.entry.clone()))
+    };
+    if let Some(entry) = &previous {
+        if now - entry.asked_at < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
+            return entry.usage.clone();
         }
     }
     let stored = tokio::task::spawn_blocking(move || read_stored(provider)).await;
-    let usage = match stored {
-        Ok(Ok(Some(stored))) => match fetch(provider, &stored).await {
-            Ok(result) => {
-                if let Some(updated) = result.refreshed {
-                    let _ = tokio::task::spawn_blocking(move || {
-                        write_stored_to(&HookStore::default_service(), provider, &updated)
-                    })
-                    .await;
+    let (key_hash, usage) = match stored {
+        Ok(Ok(Some(stored))) => {
+            let initial_hash = Some(fingerprint(&stored));
+            let previous = previous.filter(|entry| entry.key_hash == initial_hash);
+            match fetch(provider, &stored).await {
+                Ok(result) => {
+                    let mut final_hash = initial_hash;
+                    if let Some(updated) = result.refreshed {
+                        let next_hash = fingerprint(&updated);
+                        if matches!(
+                            tokio::task::spawn_blocking(move || {
+                                write_stored_to(&HookStore::default_service(), provider, &updated)
+                            })
+                            .await,
+                            Ok(Ok(()))
+                        ) {
+                            final_hash = Some(next_hash);
+                        }
+                    }
+                    (
+                        final_hash,
+                        HoverUsage {
+                            updated_at: Some(now),
+                            available: Some(result.balance > 0.0),
+                            wallets: vec![wallet_with_currency(result.balance, &result.currency)],
+                            ..empty(provider, None)
+                        },
+                    )
                 }
-                HoverUsage {
-                    updated_at: Some(now),
-                    available: Some(result.balance > 0.0),
-                    wallets: vec![wallet_with_currency(result.balance, &result.currency)],
-                    ..empty(provider, None)
+                Err(failure) => {
+                    let base = if super::is_credential_error(Some(&failure)) {
+                        empty(provider, None)
+                    } else {
+                        previous.map(|entry| entry.usage).unwrap_or_else(|| empty(provider, None))
+                    };
+                    (initial_hash, HoverUsage { error: Some(failure), ..base })
                 }
             }
-            Err(failure) => HoverUsage { error: Some(failure), ..previous.map(|(_, usage)| usage).unwrap_or_else(|| empty(provider, None)) },
-        },
-        Ok(Ok(None)) => empty(provider, Some(error(UsageErrorKind::NoCredentials, format!("No {} key saved.", provider.name())))),
-        Ok(Err(failure)) => empty(provider, Some(error(UsageErrorKind::NoCredentials, failure.to_string()))),
-        Err(_) => empty(provider, Some(error(UsageErrorKind::Network, "Could not read the saved key."))),
+        }
+        Ok(Ok(None)) => (None, empty(provider, Some(error(UsageErrorKind::NoCredentials, format!("No {} key saved.", provider.name()))))),
+        Ok(Err(failure)) => (None, empty(provider, Some(error(UsageErrorKind::NoCredentials, failure.to_string())))),
+        Err(_) => (None, empty(provider, Some(error(UsageErrorKind::Network, "Could not read the saved key.")))),
     };
-    cache().lock().unwrap_or_else(PoisonError::into_inner).insert(provider, (now, usage.clone()));
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(provider).or_default();
+    if slot.generation == generation {
+        slot.entry = Some(CachedEntry {
+            asked_at: now,
+            key_hash,
+            usage: usage.clone(),
+        });
+    }
     usage
 }
 

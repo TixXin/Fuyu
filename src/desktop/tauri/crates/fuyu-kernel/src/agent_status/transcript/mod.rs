@@ -18,6 +18,7 @@ mod stream;
 mod tool_detail;
 mod tool_output;
 mod watch;
+mod watch_tail;
 
 pub use stream::start_relay;
 #[cfg(test)]

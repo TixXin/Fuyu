@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2133 | 8 | 有（`verify`、回归页、`build:exe` + CI） | 约 1 小时 | 「等总管审」新规则第一次触发，总管审过给上限 `12617850e` 后推 | autoland 挂 `manual` 报警；`verify` 前两轮挂 git 安全用例和手机握手（winrel 上慢），重跑通过 | 规则按预期工作 |
+| 2026-12-17 | Mac | — | 8 | 约 28 分 | 14 分 | 1 | mq:verify 12617850e 没过：verify；这一批到 12617850e，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T05-27-27-562Z-12617850e.log | autoland |
 | 2026-12-16 | Mac | #2131 | 25 | 有（`verify`、回归页、`build:exe` + CI） | 约 1 小时 | 手机阶段 2 复审的安全修复合入（总管审过给上限 `bc4986911`） | `verify` 首轮挂 `tier-moves`、`release-prebuild`、`mobile-session-git-security`（winrel 上 git 慢，单独跑 20 条全过），重跑通过 | git 安全用例在 winrel 上 19 秒，慢机器会抖 |
 | 2026-12-16 | Mac | #2129 | 6 | 有（`verify`、回归页、`build:exe` + CI） | 约 1 小时 30 分 | autoland 推后 CI 挂，推手补 `test:` 提交再验合入 | CI `frontend` 挂在 `plugin-cli-preview`：侧边栏/桌面组件改了市场样式，`app-styles.json` 没重新生成（补提交 `69ae4289e`）；`verify` 重跑 4 轮，每轮不同（`tier-moves`、`dev-source-map`、F65、`devlog`、`official-plugins-datadir`、打包用例 145 秒），单独重跑过 | 改市场样式的提交该自己跑 `gen-preview-styles.mjs`（`test:changed` 没拦到） |
 | 2026-12-16 | Mac | #2129 | 4 | 约 1 小时 8 分 | 6 分 | 0 | PR 的 CI 没过：frontend；这一批到 903ab151d，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-16T14-58-57-489Z-903ab151d.log | autoland |
