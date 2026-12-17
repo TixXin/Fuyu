@@ -6,6 +6,7 @@ export const REPLY_MODES = [
   "accessibility",
   "extension",
   "no-channel",
+  "stop-only",
   "locked",
   "old-desktop",
   "legacy-off",
@@ -56,6 +57,7 @@ export function replyCaps(reply, denied, options = {}) {
   if (reply.mode === "locked") {
     return withReason({ ...DESKTOP_CAPS, canSendPrompt: !denied, needsUnlock: true }, "SCREEN_LOCKED");
   }
+  if (reply.mode === "stop-only") return withReason({ ...BLOCKED_L3_CAPS, canInterrupt: true }, "UNSUPPORTED");
   const blockedCode = BLOCKED_MODES.get(reply.mode);
   if (blockedCode) return withReason({ ...BLOCKED_L3_CAPS }, blockedCode);
   return { ...DESKTOP_CAPS, canSendPrompt: !denied };
@@ -67,7 +69,7 @@ export function replyRefusal(reply, params) {
   if (reply.mode === "desktop-off") {
     return { accepted: false, tierUsed: null, errorCode: "DESKTOP_CONTROL_NOT_GRANTED", message: "desktop control is off" };
   }
-  if (reply.mode === "legacy-off" || BLOCKED_MODES.has(reply.mode)) {
+  if (reply.mode === "legacy-off" || BLOCKED_MODES.has(reply.mode) || reply.mode === "stop-only") {
     return { accepted: false, tierUsed: null, errorCode: BLOCKED_MODES.get(reply.mode) ?? "NO_CONTROL_CHANNEL", message: "cannot reply in this mode" };
   }
   if (params.allowForegroundFallback !== true) {

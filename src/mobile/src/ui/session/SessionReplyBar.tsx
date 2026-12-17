@@ -63,7 +63,8 @@ export function SessionReplyBar({
   const availability = resolveReplyAvailability({ online, working, caps, capsError, about, demo });
   const attach = useSessionAttachments({ desktopId, sessionKey, linkKind, about });
   const { items: quickReplies } = useQuickReplies(lang);
-  const legacyDisabledText = availability.block?.kind === "legacy-cannot-reply" ? t(availability.block.titleKey) : null;
+  const stopOnlyBlock = availability.stopOnly ?? null;
+  const legacyDisabledText = availability.block?.kind === "legacy-cannot-reply" ? t(availability.block.titleKey) : stopOnlyBlock ? t(stopOnlyBlock.bodyKey ?? stopOnlyBlock.titleKey) : null;
   const slashCommands = useSlashCommands({
     desktopId,
     online,
@@ -133,6 +134,7 @@ export function SessionReplyBar({
       <Composer
         placeholder={t("sessionReplyTo", { agent })}
         disabledText={legacyDisabledText}
+        stopOnly={Boolean(stopOnlyBlock)}
         hint={composerHint}
         attachmentProblem={attach.errorText}
         lockedQueue={online && availability.screenLocked}

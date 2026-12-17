@@ -11,6 +11,7 @@ import { hapticError, hapticSuccess, hapticWarn } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { announcePolite } from "../useStatusAnnouncements.ts";
 import { AttachmentStrip } from "./AttachmentStrip.tsx";
+import { composerDrafts } from "./composerDraft.ts";
 import { PrimaryButton } from "./PrimaryButton.tsx";
 import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
 import { QuickReplyBar } from "./QuickReplyBar.tsx";
@@ -25,6 +26,7 @@ import { VoiceTriggerButton } from "./VoiceTriggerButton.tsx";
 type Props = {
   placeholder: string;
   disabledText: string | null;
+  stopOnly?: boolean;
   hint?: string | null;
   attachmentProblem?: string | null;
   lockedQueue?: boolean;
@@ -48,6 +50,7 @@ type Props = {
 export function Composer({
   placeholder,
   disabledText,
+  stopOnly = false,
   hint = null,
   attachmentProblem = null,
   lockedQueue = false,
@@ -71,7 +74,8 @@ export function Composer({
   const t = useText();
   const lang = useLang();
   const insets = useSafeAreaInsets();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(() => composerDrafts.get(sessionKey));
+  const valueKey = useRef(sessionKey);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
@@ -84,6 +88,15 @@ export function Composer({
   const [dismissedSlash, setDismissedSlash] = useState(false);
   const selectionRef = useRef<TextSelection | null>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    if (valueKey.current !== sessionKey) {
+      valueKey.current = sessionKey;
+      setValue(composerDrafts.get(sessionKey));
+      return;
+    }
+    composerDrafts.set(sessionKey, value);
+  }, [value, sessionKey]);
 
   const handleChangeText = useCallback((next: string) => {
     const sent = sentRef.current;
@@ -181,6 +194,7 @@ export function Composer({
     canStop: Boolean(onStop),
     canVoice: voice.available,
     locked: Boolean(disabledText),
+    stopOnly,
   });
   const stopGuarded = useStopGuard(action, sessionKey);
   const voiceActive = voice.state.phase === "requesting" || voice.state.phase === "listening" || voice.state.phase === "processing";
