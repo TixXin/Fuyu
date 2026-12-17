@@ -16,6 +16,7 @@ const REPLY_ERRORS: Record<string, TextKey> = {
   FOREGROUND_NOT_ALLOWED: "sessionNeedsDesktopControl",
   DESKTOP_CONTROL_NOT_GRANTED: "replyErrNotGranted",
   UNSUPPORTED: "replyErrUnsupported",
+  PERMISSION_DENIED: "replyErrNoApprove",
   BAD_TEXT: "replyErrBadText",
   NEEDS_IDE_EXTENSION: "replyReasonExtensionTitle",
   NO_CONTROL_CHANNEL: "replyReasonChannelTitle",

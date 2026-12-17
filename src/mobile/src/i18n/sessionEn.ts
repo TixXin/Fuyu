@@ -119,6 +119,7 @@ export const sessionEn = {
   replyErrUnsupported: "This computer can't take replies to this kind of desktop session yet",
   replyErrNotGranted: "The computer didn't let Phone remote type into this window, so nothing was typed. Check the Phone remote plugin and “Allow remote control of the desktop” on the computer",
   replyErrBadText: "This message contains control characters that can't be sent to a terminal",
+  replyErrNoApprove: "The computer doesn't let this phone approve edits, so this turn can't use “Auto-accept edits”. Switch the permission mode to Default or Plan and send again, or allow approvals for the phone on the computer",
   ...replyReasonEn,
   ...attachmentEn,
   ...quickReplyEn,
