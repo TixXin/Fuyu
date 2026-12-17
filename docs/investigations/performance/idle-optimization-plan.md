@@ -1,6 +1,6 @@
 # 闲置占用第 6 轮：大会话库与常驻轮询（#2137）
 
-> 日期：2026-12-17。起因：[#2137](https://github.com/TixXin/fuyu/issues/2137)（外部用户报告大会话库下收起闲置时 `fuyu.exe` 约占单核 23%，提议把扫描窗口和历史保留拆开）。范围：会话扫描链路逐行核对 + 合成数据实测；Rust 常驻线程、前端定时器与插件宿主的全量代码盘点（agy 只读审计，Claude 抽查）。总任务 [D218](/docs/tasks/D/D218.md)，历史插件与设置拆分 [B123](/docs/tasks/B/B123.md)。前几轮见 [idle-usage.md](idle-usage.md)。
+> 日期：2026-12-17。起因：[#2137](https://github.com/TixXin/fuyu/issues/2137)（外部用户报告大会话库下收起闲置时 `fuyu.exe` 约占单核 23%，提议把扫描窗口和历史保留拆开）。范围：会话扫描链路逐行核对 + 合成数据实测；Rust 常驻线程、前端定时器与插件宿主的全量代码盘点（agy 只读审计，Claude 抽查）。总任务 [D218](/docs/tasks/D/D218.md)，历史插件与设置拆分 [B123](/docs/tasks/0-archive/B/B123.md)。前几轮见 [idle-usage.md](idle-usage.md)。
 
 ## 结论
 

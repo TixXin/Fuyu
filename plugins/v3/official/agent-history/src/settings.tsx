@@ -1,0 +1,76 @@
+import type { Context } from "@fuyu/plugin-base";
+import { useSyncExternalStore } from "react";
+import { KNOWN_PROVIDERS, providerLabel } from "./agents.ts";
+import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
+import { RETENTION_OPTIONS } from "./model.ts";
+import { text } from "./text.ts";
+import { useHistory } from "./useHistory.ts";
+import "./settings.css";
+
+export default function apply(ctx: Context) {
+  bindLocale(ctx);
+
+  function HistorySection() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
+    const { state, error, patch } = useHistory(ctx);
+    const { settings } = state;
+    const toggleProvider = (provider: string, on: boolean) => {
+      const rest = settings.excludedProviders.filter((item) => item !== provider);
+      patch({ excludedProviders: on ? rest : [...rest, provider] });
+    };
+    return (
+      <section className="fuyu-ah-set">
+        <div className="fuyu-ah-set__group">
+          <h3 className="fuyu-ah-set__title">{text.setTitle}</h3>
+          <div className="fuyu-ah-set__row">
+            <span className="fuyu-ah-set__label">{text.retention}</span>
+            <div className="fuyu-ah-set__seg" role="radiogroup" aria-label={text.retention}>
+              {RETENTION_OPTIONS.map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  role="radio"
+                  aria-checked={days === settings.retentionDays}
+                  className={days === settings.retentionDays ? "fuyu-ah-set__seg-item is-on" : "fuyu-ah-set__seg-item"}
+                  onClick={() => patch({ retentionDays: days })}
+                >
+                  {days === 0 ? text.retentionOff : text.retentionDays(days)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="fuyu-ah-set__hint">{text.retentionHint}</p>
+        </div>
+        <div className="fuyu-ah-set__group">
+          <h3 className="fuyu-ah-set__title">{text.scopeTitle}</h3>
+          <p className="fuyu-ah-set__hint">{text.agentsHint}</p>
+          <div className="fuyu-ah-set__chips">
+            {KNOWN_PROVIDERS.map((provider) => (
+              <label key={provider} className="fuyu-ah-set__chip">
+                <input
+                  type="checkbox"
+                  checked={!settings.excludedProviders.includes(provider)}
+                  onChange={(event) => toggleProvider(provider, event.target.checked)}
+                />
+                <span>{providerLabel(provider)}</span>
+              </label>
+            ))}
+          </div>
+          <label className="fuyu-ah-set__check">
+            <input type="checkbox" checked={settings.includeRemote} onChange={(event) => patch({ includeRemote: event.target.checked })} />
+            <span>{text.includeRemote}</span>
+          </label>
+          <label className="fuyu-ah-set__check">
+            <input type="checkbox" checked={settings.recordTitle} onChange={(event) => patch({ recordTitle: event.target.checked })} />
+            <span>{text.recordTitle}</span>
+          </label>
+          <p className="fuyu-ah-set__hint">{text.recordTitleHint}</p>
+        </div>
+        <p className="fuyu-ah-set__hint">{text.note}</p>
+        {error && <p className="fuyu-ah-set__hint is-warn">{error}</p>}
+      </section>
+    );
+  }
+
+  ctx.slots.add("settings.section/v1", { id: "@fuyu/agent-history", category: "pluginsV3", component: HistorySection });
+}

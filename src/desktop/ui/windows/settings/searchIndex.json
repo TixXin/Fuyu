@@ -6603,12 +6603,12 @@
       "zh-CN": {
         "group": "会话列表",
         "title": "列出多久内的会话",
-        "description": "最后一次活动在这段时间内的会话才会列出。"
+        "description": "这是岛上的显示范围：最后一次活动在这段时间内的会话才会列出，后台提醒和手机端也按它取会话。想回看更早的多日历史，请安装并使用「会话历史」插件。"
       },
       "en": {
         "group": "Session list",
         "title": "List sessions from the last",
-        "description": "Only sessions active within this time are listed."
+        "description": "This is the island's display range: only sessions active within this time are listed, and background alerts and the phone use it too. For multi-day history, install and use the Session history plugin."
       }
     },
     {
