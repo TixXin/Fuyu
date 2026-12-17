@@ -1,8 +1,8 @@
+import { editsSession, editsTranscript } from "./edits.mjs";
 import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
 import { createFakeAttachments } from "./attachments.mjs";
-import { fakeGitDiff, fakeGitStatus, GIT_METHODS } from "./git.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
@@ -23,12 +23,12 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "git.diff", "git.status", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
+const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok" }, stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", gitEnabled: false, gitMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok" }, stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null };
   state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
@@ -46,7 +46,6 @@ export function resetScenario(state, scenario) {
   state.clipsInitialized = false;
   state.transcripts.clear();
   state.usageMode = scenario === "empty" ? "empty" : "normal";
-  state.gitMode = scenario === "empty" ? "clean" : "normal";
   state.keepAwakeActive = scenario !== "empty";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
   state.approvals = scenario === "empty" ? [] : [approvalOf("command", state.nextApproval++, now), approvalOf("question", state.nextApproval++, now)];
@@ -66,6 +65,7 @@ function sessionsOf(state) {
   const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
   if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
   if (state.usageMode === "reasons") list.unshift(...failureReasonSessions(now));
+  if (state.scenario === "edits") list.unshift(editsSession(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
@@ -85,7 +85,7 @@ function transcriptOf(state, sessionId) {
   if (cached) return cached;
   const now = Date.now();
   const reasonTranscript = failureReasonTranscript(sessionId, now);
-  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
+  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-edits" ? editsTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);
@@ -139,14 +139,12 @@ export function createHandlers(state, events) {
       controlAllowed: !denied(),
       keepAwake: state.awake,
       methods: Object.keys(handlers)
-        .filter((method) => (state.scenario !== "old" || !OLD_MISSING.includes(method)) && (state.gitEnabled || !GIT_METHODS.includes(method)))
+        .filter((method) => (state.scenario !== "old" || !OLD_MISSING.includes(method)))
         .sort(),
       features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments"],
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
-    "git.status": (params) => fakeGitStatus(state.gitMode, params),
-    "git.diff": (params) => fakeGitDiff(state.gitMode, params),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
     "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),
@@ -274,7 +272,6 @@ export function createHandlers(state, events) {
       console.log(`[rpc] ${method}${method === "surfaces.call" ? ` ${params.plugin} ${params.method}` : ""}`);
       if (state.slowMs) await wait(state.slowMs);
       if (state.scenario === "old" && OLD_MISSING.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
-      if (!state.gitEnabled && GIT_METHODS.includes(method)) throw fail("UNKNOWN_METHOD", `unknown method ${method}`);
       const code = state.failing.get(method) ?? (state.scenario === "errors" && method !== "desktop.about" ? "FAILED" : null);
       if (code && !(method === "push.register" && code === "NO_GATEWAY")) throw fail(code, `fake failure of ${method}`);
       return handlers[method](params, context);
