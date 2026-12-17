@@ -48,8 +48,8 @@
 【端到端加密与隐私优先】
 • 无需注册账号，不投放广告，不含任何第三方统计 SDK。
 • 手机与电脑之间的所有业务数据均采用端到端加密（ECDH P-256 + AES-256-GCM），优先通过同一 Wi‑Fi 局域网直连，也支持通过自托管开源中继跨网连接。
-• 隐私权限只能在电脑端授予，手机端只能随时撤销，所有写操作均留本地审计记录。装好电脑端插件后，上面这些远控功能默认开启；审批、看屏幕点击输入、不休眠、调音量、调亮度这五项授权在电脑上的「允许」框里默认勾选，可逐项取消，点允许才生效，之后随时可以在电脑上关闭。
-• 新装的手机 App 默认开启提醒（系统通知权限仍由你在系统弹窗里决定）和安卓的「保持连接」（配对电脑后会常驻一条通知），都可以在设置里关闭。
+• 隐私权限只能在电脑端授予，手机端只能随时撤销，所有写操作均留本地审计记录。装好电脑端插件后，上面这些远控功能默认开启；审批、桌面操控（替你点击、输入）、不休眠、调音量、调亮度这五项授权在电脑上的「允许」框里默认勾选，可逐项取消，点允许才生效，之后随时可以在电脑上关闭。查看电脑窗口和截图不需要这些授权，桌面视图开着就能看，可以在电脑上关掉。
+• 新装的手机 App（包括从没存过提醒设置的老用户）默认开启提醒和安卓的「保持连接」：提醒要等你点说明卡里的「打开提醒」才会登记，系统通知权限仍由你在系统弹窗里决定；「保持连接」在配对电脑、App 在前台时就会在通知栏常驻一条通知。两者都可以在设置里关闭。
 
 【先体验再配对】
 首次打开即可在首页点击「先看看演示」，在完全离线的内置演示模式中浏览全部主要功能。正式连接需配合 Windows 10/11 或 macOS 15+ 电脑上的免费开源桌面端浮屿及「手机远控」插件使用。
@@ -99,8 +99,8 @@ KEY FEATURES
 END-TO-END ENCRYPTED & PRIVATE BY DESIGN
 • No account required, no ads, and zero third-party analytics SDKs.
 • Every session, approval, clipboard item, file transfer, and screen snapshot is end-to-end encrypted (ECDH P-256 + AES-256-GCM) directly between your phone and your own computer over local Wi-Fi or your self-hosted open-source relay.
-• Permissions can only be granted on your computer; the phone can revoke access anytime, and write actions keep a local audit trail. After you install the computer plugin, these remote features are on by default, with five permissions (approving actions, seeing the screen and clicking or typing, keeping the computer awake, volume, brightness) pre-ticked on your computer's allow prompt, each can be unticked, and nothing takes effect until you tap Allow; you can switch them off on your computer at any time.
-• On a new install the app's alerts (the system notification permission is still your choice in the system prompt) and, on Android, Keep connected (it keeps one notification in the status bar once a computer is paired) are on by default; both can be turned off in settings.
+• Permissions can only be granted on your computer; the phone can revoke access anytime, and write actions keep a local audit trail. After you install the computer plugin, these remote features are on by default, with five permissions (approving actions, desktop control to click and type for you, keeping the computer awake, volume, brightness) pre-ticked on your computer's allow prompt, each can be unticked, and nothing takes effect until you tap Allow; you can switch them off on your computer at any time. Looking at the computer's windows and screenshots does not need these permissions: it works whenever Desktop view is on, and you can turn it off on your computer.
+• On a new install (including an existing user who never saved alert settings) the app's alerts and, on Android, Keep connected are on by default: alerts register only after you tap Turn on alerts on the explanation card (the system notification permission is still your choice in the system prompt), and Keep connected keeps one notification in the status bar once a computer is paired and the app is in front. Both can be turned off in settings.
 
 TRY IT OFFLINE FIRST
 Tap “Try interactive demo” on the welcome screen to explore every main feature offline with built-in sample data—no computer setup required. Pairing with a real computer requires the free, open-source Fuyu desktop app (Windows 10/11 or macOS 15+) with the Phone remote plugin installed.
@@ -147,7 +147,7 @@ Initial release of the Fuyu mobile companion:
 
 1. 进入演示模式：
    打开 App 后，在未配对首页底部点击「先看看演示」（也可进入「设置 › 工具 › 进入演示模式」）。
-   进入后页面顶部会常驻「这是演示，不是你的电脑」横幅及「退出」按钮。演示模式完全在手机本地内存运行，不联网、不请求相机或通知权限。（真实使用时，提醒和安卓「保持连接」新装默认开启，但系统通知权限只在配对电脑并第一次看到待批审批后，通过说明卡请求，点「打开提醒」才会弹系统框；演示模式里不会出现。）
+   进入后页面顶部会常驻「这是演示，不是你的电脑」横幅及「退出」按钮。演示模式完全在手机本地内存运行，不联网、不请求相机或通知权限。（真实使用时，提醒和安卓「保持连接」新装默认开启（包括从没存过提醒设置的老用户），但提醒要在配对电脑并第一次看到待批审批后，通过说明卡点「打开提醒」才会登记并弹系统框（安卓 12 及以下没有系统框，也是点了才登记）；「保持连接」在配对电脑、App 在前台时会在通知栏常驻一条通知；演示模式里这些都不会出现。）
 
 2. 浏览会话列表：
    底部「会话」标签页有 5 种状态的示例会话（等你批准、等你回答、运行中、已完成、出错了）。
@@ -185,7 +185,7 @@ No user account, desktop installation, or external server is required to review 
 
 1. Enter Demo Mode:
    Launch the app and tap “Try interactive demo” at the bottom of the welcome screen (also available under Settings › Tools › Try demo mode).
-   A persistent top banner (“Demo mode · not your computer” with an “Exit” button) remains visible throughout. Demo mode runs 100% locally in memory with no network traffic and does not trigger camera or notification permission prompts. (In real use, alerts and Android Keep connected are on by default on a new install, but the system notification permission is requested only through an explanation card after a computer is paired and the first pending approval is seen, and the system prompt appears only when you tap “Turn on alerts”; none of this appears in demo mode.)
+   A persistent top banner (“Demo mode · not your computer” with an “Exit” button) remains visible throughout. Demo mode runs 100% locally in memory with no network traffic and does not trigger camera or notification permission prompts. (In real use, alerts and Android Keep connected are on by default on a new install, but the system notification permission is requested only through an explanation card after a computer is paired and the first pending approval is seen, and the system prompt appears only when you tap “Turn on alerts” (on Android 12 and below there is no system prompt; alerts register only after that tap); Keep connected shows one persistent status bar notification once a computer is paired and the app is in front; this includes existing users who never saved alert settings; none of it appears in demo mode.)
 
 2. Explore the Sessions List:
    The Sessions tab shows five sample sessions covering every state (Needs approval, Needs answer, Running, Done, Failed).

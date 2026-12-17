@@ -468,7 +468,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ### 事实来源与同步：`push.register` / `push.setPrefs`
 
-- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；2026-12-17 起新装的总开关和保持连接默认开，数据多可选字段 `version`，详见 [mobile-push.md](mobile-push.md)；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
+- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；2026-12-17 起新装（含从没存过这条记录的老用户）的总开关和保持连接默认开，登记要等用户点过说明卡，数据多可选字段 `version`，详见 [mobile-push.md](mobile-push.md)；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
 - **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
   - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
   - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重；静音仅抑制 `attention` / `done` / `error` 三类，始终放行会卡住代理的 `approval` 推送，除非用户显式关闭该电脑的「等你批准」总开关）；
