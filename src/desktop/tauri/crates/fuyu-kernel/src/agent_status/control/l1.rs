@@ -79,6 +79,7 @@ impl L1Channel {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct SessionContext {
     pub(super) cwd: Option<String>,
     pub(super) title: Option<String>,
@@ -90,6 +91,8 @@ pub(super) struct SessionContext {
     pub(super) wezterm_pane_env: Option<String>,
     pub(super) remote: bool,
     pub(super) antigravity_product: Option<antigravity_focus::Product>,
+    pub(super) phase: Option<&'static str>,
+    pub(super) closed: bool,
 }
 
 pub(super) fn is_safe_model_arg(model: &str) -> bool {
@@ -502,6 +505,8 @@ pub(super) fn resolve_context(
         wezterm_pane_env,
         remote: summary.as_ref().is_some_and(|item| item.remote_host.is_some()),
         antigravity_product,
+        phase: summary.as_ref().map(|item| item.phase),
+        closed: summary.as_ref().is_some_and(|item| item.closed),
     }
 }
 
@@ -723,6 +728,11 @@ pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider
     if matches!(channel, L1Channel::Tmux(_) | L1Channel::Wezterm(_) | L1Channel::Vscode(_)) {
         if let Err(code) = super::validate_terminal_text(text) {
             return ControlSendResult::rejected(code, super::BAD_TEXT_MESSAGE);
+        }
+        if let Some(phase) = ctx.phase {
+            if let Err(code) = super::busy_for(phase, ctx.closed, true) {
+                return ControlSendResult::rejected(code, "the agent is waiting for an approval or an answer, so nothing was typed");
+            }
         }
     }
     match channel {

@@ -194,6 +194,8 @@ fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        phase: None,
+        closed: false,
     };
 
     let ag_desktop = l1::SessionContext {
