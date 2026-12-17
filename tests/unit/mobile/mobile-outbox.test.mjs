@@ -171,3 +171,42 @@ test("a message sent while the agent is still working waits for the turn to end,
   await waitFor(() => outbox.entries().length === 0);
   assert.deepEqual(executed, ["other session", "after this turn"]);
 });
+
+test("Q-88: a slow request to one computer does not block sending to another computer", async () => {
+  let releaseSlow;
+  const slowDone = new Promise((resolve) => {
+    releaseSlow = resolve;
+  });
+  const delivered = [];
+  let seq = 0;
+
+  const outbox = new Outbox({
+    sender: (desktopId) => async (params) => {
+      if (desktopId === "desk-slow") {
+        await slowDone;
+        delivered.push(`slow:${params.text}`);
+        return { accepted: true };
+      }
+      delivered.push(`fast:${params.text}`);
+      return { accepted: true };
+    },
+    save: () => undefined,
+    newId: () => `q88-${++seq}`,
+  });
+
+  const slowSubmit = outbox.submit({ desktopId: "desk-slow", ...A }, { ...A, text: "heavy" });
+  const slowSecond = outbox.submit({ desktopId: "desk-slow", ...A }, { ...A, text: "after-heavy" });
+  await waitFor(() => outbox.entries().some((entry) => entry.desktopId === "desk-slow" && entry.state === "sending"));
+
+  const fastFinished = await Promise.race([
+    outbox.submit({ desktopId: "desk-fast", ...B }, { ...B, text: "urgent" }).then(() => true),
+    sleep(300).then(() => false),
+  ]);
+  assert.equal(fastFinished, true, "fast computer submit must not wait behind slow computer");
+  assert.deepEqual(delivered, ["fast:urgent"]);
+
+  releaseSlow();
+  await Promise.all([slowSubmit, slowSecond]);
+  assert.deepEqual(delivered, ["fast:urgent", "slow:heavy", "slow:after-heavy"]);
+  assert.equal(outbox.entries().length, 0);
+});

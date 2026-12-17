@@ -87,7 +87,7 @@ export function markSessionsBusy(desktopId: string, sessions: readonly { provide
     freed = true;
   }
   for (const key of working) busySessions.add(key);
-  if (freed) void sendQueue.flush();
+  if (freed) void sendQueue.flush(desktopId);
 }
 
 export function markSessionLocked(
@@ -99,13 +99,13 @@ export function markSessionLocked(
 ): void {
   const { changed, unlocked } = lockState.markSession(desktopId, provider, sessionId, locked, unlockSensitive);
   if (changed) sendQueue.notify();
-  if (unlocked) void sendQueue.flush();
+  if (unlocked) void sendQueue.flush(desktopId);
 }
 
 export function markDesktopLock(desktopId: string, locked: boolean): void {
   const { changed, unlocked } = lockState.markDesktop(desktopId, locked);
   if (changed) sendQueue.notify();
-  if (unlocked) void sendQueue.flush();
+  if (unlocked) void sendQueue.flush(desktopId);
 }
 
 const lockSubs = new Map<string, { client: RpcEndpoint; off: () => void }>();
