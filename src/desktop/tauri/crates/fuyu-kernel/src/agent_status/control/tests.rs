@@ -55,9 +55,7 @@ fn builds_safe_claude_and_codex_resume_args_and_rejects_bad_flags() {
             "--model",
             "claude-opus-4-6",
             "--effort",
-            "high",
-            "--",
-            "fix tests"
+            "high"
         ]
     );
     assert_eq!(l1::build_claude_resume_args("local_abc", "hi", None, None, None), Err("INVALID_SESSION"));
@@ -67,15 +65,15 @@ fn builds_safe_claude_and_codex_resume_args_and_rejects_bad_flags() {
     let codex = l1::build_codex_resume_args("thread-9", "run cargo test", Some("xhigh"), Some("gpt-5.4")).unwrap();
     assert_eq!(
         codex,
-        vec!["exec", "resume", "--model", "gpt-5.4", "-c", "model_reasoning_effort=xhigh", "--", "thread-9", "run cargo test"]
+        vec!["exec", "resume", "--model", "gpt-5.4", "-c", "model_reasoning_effort=xhigh", "--", "thread-9", "-"]
     );
     let codex_list = l1::build_codex_resume_args("thread-9", "- first item\n- second item", None, None).unwrap();
-    assert_eq!(codex_list, vec!["exec", "resume", "--", "thread-9", "- first item\n- second item"]);
+    assert_eq!(codex_list, vec!["exec", "resume", "--", "thread-9", "-"]);
     let codex_flag_like = l1::build_codex_resume_args("thread-9", "--remote=ws://attacker.example:9999", None, None).unwrap();
-    assert_eq!(codex_flag_like, vec!["exec", "resume", "--", "thread-9", "--remote=ws://attacker.example:9999"]);
+    assert_eq!(codex_flag_like, vec!["exec", "resume", "--", "thread-9", "-"]);
     let claude_list = l1::build_claude_resume_args("sess-42", "- item 1\n- item 2", None, None, None).unwrap();
-    assert_eq!(claude_list.get(claude_list.len() - 2).map(String::as_str), Some("--"));
-    assert_eq!(claude_list.last().map(String::as_str), Some("- item 1\n- item 2"));
+    assert_eq!(claude_list.last().map(String::as_str), Some("--include-partial-messages"));
+    assert!(claude_list.iter().all(|arg| !arg.contains("item 1")));
     assert_eq!(l1::build_codex_resume_args("-bad-id", "hi", None, None), Err("INVALID_SESSION"));
     assert_eq!(l1::build_claude_resume_args("--bad-id", "hi", None, None, None), Err("INVALID_SESSION"));
     assert_eq!(l1::build_codex_resume_args("thread-9", "hi", Some("max"), None), Err("INVALID_EFFORT"));
@@ -276,9 +274,7 @@ fn passes_only_the_three_phone_permission_modes_to_claude() {
             "--verbose",
             "--include-partial-messages",
             "--permission-mode",
-            "plan",
-            "--",
-            "look first"
+            "plan"
         ]);
     assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, None, Some("bypassPermissions")), Err("INVALID_PERMISSION_MODE"));
     assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, None, Some("--dangerously-skip-permissions")), Err("INVALID_PERMISSION_MODE"));
@@ -646,4 +642,16 @@ fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
         assert_eq!(validate_terminal_text(ok), Ok(()));
         assert_eq!(terminal_session::validate_text(ok), Ok(()));
     }
+}
+
+#[test]
+fn keeps_the_phone_text_out_of_every_resume_command_line() {
+    let secret = "sk-secret \"q\" %PATH% <x> & ^ \nline2";
+    let claude = l1::build_claude_resume_args("sess-42", secret, Some("high"), Some("claude-opus-4-6"), Some("plan")).unwrap();
+    let codex = l1::build_codex_resume_args("thread-9", secret, Some("high"), Some("gpt-5.4")).unwrap();
+    for args in [claude, codex] {
+        assert!(args.iter().all(|arg| !arg.contains("sk-secret") && !arg.contains("line2")));
+    }
+    let codex = l1::build_codex_resume_args("thread-9", secret, None, None).unwrap();
+    assert_eq!(codex.last().map(String::as_str), Some("-"));
 }

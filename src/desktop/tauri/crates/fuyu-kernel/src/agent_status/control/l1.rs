@@ -171,8 +171,6 @@ pub(super) fn build_claude_resume_args(
         args.push("--effort".to_string());
         args.push(lower);
     }
-    args.push("--".to_string());
-    args.push(prompt);
     Ok(args)
 }
 
@@ -207,7 +205,7 @@ pub(super) fn build_codex_resume_args(
     }
     args.push("--".to_string());
     args.push(session_id.to_string());
-    args.push(prompt);
+    args.push("-".to_string());
     Ok(args)
 }
 
@@ -684,16 +682,19 @@ pub fn probe_in(
     }
 }
 
-fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String], capture_stdout: bool) -> Result<Child, String> {
+pub(super) fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String], capture_stdout: bool, stdin_text: Option<String>) -> Result<Child, String> {
     let mut child = Command::new(cli)
         .args(args)
         .current_dir(cwd)
         .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
+        .stdin(if stdin_text.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(if capture_stdout { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::null())
         .spawn()
         .map_err(|error| error.to_string())?;
+    if let Some(text) = stdin_text {
+        super::cli_stdin::feed(&mut child, text);
+    }
     thread::sleep(SPAWN_VERIFY_WAIT);
     if let Ok(Some(status)) = child.try_wait() {
         if !status.success() {
@@ -758,7 +759,7 @@ pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider
         }
         L1Channel::ClaudeCli { cli, cwd, session_id } => {
             match build_claude_resume_args(&session_id, text, effort, model, permission_mode) {
-                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, true) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, true, Some(sanitize_prompt_text(text))) {
                     Ok(mut child) => {
                         relay_claude_stream(provider, &session_id, &mut child);
                         interrupt::track(provider, &session_id, child);
@@ -771,7 +772,7 @@ pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider
         }
         L1Channel::CodexCli { cli, cwd, session_id } => {
             match build_codex_resume_args(&session_id, text, effort, model) {
-                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, false) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, false, Some(sanitize_prompt_text(text))) {
                     Ok(child) => {
                         interrupt::track(provider, &session_id, child);
                         ControlSendResult::accepted_l1(mode)
@@ -783,7 +784,7 @@ pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider
         }
         L1Channel::AgyCli { cli, cwd, session_id } => {
             match build_agy_resume_args(&session_id, text, effort, model, permission_mode) {
-                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, false) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, false, None) {
                     Ok(child) => {
                         interrupt::track(provider, &session_id, child);
                         ControlSendResult::accepted_l1(mode)

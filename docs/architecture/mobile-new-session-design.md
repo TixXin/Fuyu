@@ -14,10 +14,10 @@ last_reviewed: 2026-12-17
 
 ### 1. 电脑上已经有「手机让电脑起进程」的能力，只是只能续聊
 
-- 内核的 L1 通道 `ClaudeCli` / `CodexCli` / `AgyCli`（`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/l1.rs` 的 `L1Channel`）：会话不在跑、本机、不是 GUI 会话、`cwd` 还在时，`resolve_l1_channel_with` 选这条通道，`send_l1_channel` 调 `spawn_cli_command` 起一个 `claude --resume <id> -p …` / `codex exec resume … -- <id> <prompt>` / `agy --conversation <id> … -p=<prompt>` 子进程（`Command::new`、`current_dir(cwd)`、`CREATE_NO_WINDOW`、stdin 为空、stderr 丢弃，等 120 ms 看是否立刻退出）。
+- 内核的 L1 通道 `ClaudeCli` / `CodexCli` / `AgyCli`（`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/l1.rs` 的 `L1Channel`）：会话不在跑、本机、不是 GUI 会话、`cwd` 还在时，`resolve_l1_channel_with` 选这条通道，`send_l1_channel` 调 `spawn_cli_command` 起一个 `claude --resume <id> -p …`（正文走标准输入）/ `codex exec resume … -- <id> -`（正文走标准输入）/ `agy --conversation <id> … -p=<prompt>` 子进程（`Command::new`、`current_dir(cwd)`、`CREATE_NO_WINDOW`、agy 的 stdin 为空，stderr 丢弃，等 120 ms 看是否立刻退出）。
 - 子进程由内核记着：`control/interrupt.rs` 的 `track` 把 `Child` 放进按 `(provider, sessionId)` 索引的表，`control.interrupt` 能结束它（Windows 用 `taskkill /T` 连子进程一起，macOS / Linux 只 `child.kill()` 直接子进程）。
 - Claude 的 stdout 接管道读流（`relay_claude_stream` → `transcript::start_relay`），这是手机看到边写边显示的来源。
-- 起进程的参数拼法：`build_claude_resume_args` / `build_codex_resume_args` / `build_agy_resume_args`，手机发来的正文都放在命令行参数里（Claude、Codex 放在 `--` 之后，agy 写成 `-p=<正文>`）；`permission_mode` 只认 `default` / `acceptEdits` / `plan`（`CLAUDE_PERMISSION_MODES`），没有跳过权限。
+- 起进程的参数拼法：`build_claude_resume_args` / `build_codex_resume_args` / `build_agy_resume_args`，手机发来的正文：Claude、Codex 由 `cli_stdin::feed` 另起线程写进子进程标准输入并关闭管道，参数里不含正文（Codex 的位置参数是 `-`）；agy 仍写成 `-p=<正文>`（它的标准输入只收 `--input-format stream-json` 的逐行 JSON，没核实过消息格式，保持原样）；`permission_mode` 只认 `default` / `acceptEdits` / `plan`（`CLAUDE_PERMISSION_MODES`），没有跳过权限。
 - Rust 入口：`src/desktop/tauri/src/agent_status/control.rs` 的 `#[host_service("agents.control.sendL1")]` 等，只查「AI Agent 开着」（`switched_on`）和参数格式，**不查调用方是谁**。调用方把关在 JS：`packages/plugin-base/src/host/rust.mjs` 只让内置插件直接调 Rust；`src/desktop/ui/features/agent-status/host/desktopControlGate.mjs` 的 `desktopControlAllowed` 只放行手机桥宿主和拿到「能控制电脑」授权的插件。
 
 **没有「新起一个会话」的现成能力**：所有通道都要求先有一个已知的 `sessionId` 和它记录里的 `cwd`，`build_*_resume_args` 都以续聊为前提。
@@ -301,6 +301,6 @@ Claude 的 `acceptEdits` 档官方写明还会放行工作目录内的 `rm`、`m
 ## 附：调研中发现、不在本任务范围的问题
 
 - 已配对手机今天不开任何开关就能经 `control.sendPrompt` 让电脑在已有会话目录里起 `claude -p` / `codex exec resume` 子进程（`handlers.ts` 只对拉前台的 L2 通道看 `allowDesktopControl`）。它是续聊，风险比新建小，但同样是「手机让电脑起进程」，而且 `-p` 跳过目录信任。是否也该放到一个电脑端开关后面，要用户定。
-- 现有续聊通道把正文放在命令行参数里（`build_claude_resume_args` 等）：本机其他进程能从进程列表看到正文；Windows 上若找到的是 `claude.cmd` / `codex.cmd`，参数会经 `cmd.exe` 转义，含某些字符的正文可能发不出去（Rust 对批处理参数转义不了时直接报错）。没实测。
+- 续聊通道里 agy 仍把正文放在命令行参数里（Claude、Codex 已改走标准输入，E113.19.58）：本机其他进程能从进程列表看到正文；Windows 上若找到的是 `claude.cmd` / `codex.cmd`，参数会经 `cmd.exe` 转义，含某些字符的正文可能发不出去（Rust 对批处理参数转义不了时直接报错）。没实测。
 - `control/interrupt.rs` 在 macOS / Linux 上只结束直接子进程，代理起的命令（比如长时间运行的测试、开发服务器）会留下来。
 - 内核层面目前没有「按手机」的授权名单（手机表面授权按插件记，`deviceId` 只用于限流和审计），本方案新增的名单是第一个；以后别的高风险能力（比如上面那条续聊）也可以挂上来。
