@@ -2,6 +2,7 @@ import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type P
 import { localEndpoints, startAnnouncer, startDirectServer, wakeTargets, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createUsageMonitor, readUsageForPhone, type QuotaAlertEvent } from "./agentUsage.ts";
 import { createAttendance } from "./attendance.ts";
+import { applyKeepAwake } from "./keepAwakeBridge.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { pushHandlers } from "./pushHandlers.ts";
@@ -48,6 +49,7 @@ export interface Runtime {
   rename(): void;
   syncKeepAwake(): void;
   pushRegistered(): number;
+  keepAwakeBlocked(): boolean;
   onQuotaAlert(listener: (event: QuotaAlertEvent) => void): () => void;
   stop(): Promise<void>;
 }
@@ -67,6 +69,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   let relayStatus: RelayStatus | null = null;
   let relayPool: RelayPool | null = null;
   let awake = false;
+  let keepAwakeBlocked = false;
   let port: number | null = null;
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
@@ -81,8 +84,12 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
     if (want === awake) return;
     awake = want;
-    services.system.setKeepAwake({ active: want }).catch(() => {
-      awake = !want;
+    void applyKeepAwake(services.system, want, (value) => {
+      if (value === keepAwakeBlocked) return;
+      keepAwakeBlocked = value;
+      options.changed();
+    }).then((ok) => {
+      if (!ok) awake = !want;
     });
   };
 
@@ -250,6 +257,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     rename: () => announcer?.rename(options.desktopName()),
     syncKeepAwake,
     pushRegistered: () => notifier.registered(),
+    keepAwakeBlocked: () => keepAwakeBlocked,
     onQuotaAlert: (listener) => usageMonitor.onQuotaAlert(listener),
     async stop() {
       gateway.cancelPairing();

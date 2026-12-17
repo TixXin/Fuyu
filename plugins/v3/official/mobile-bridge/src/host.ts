@@ -17,6 +17,9 @@ import { ATTACHMENT_SWEEP_MS, SessionAttachmentStore } from "./sessionAttachment
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
 import { bridgeVersions } from "./versionInfo.ts";
+import { waitUpTo } from "./waitUpTo.ts";
+
+const DISPOSE_WAIT_MS = 10_000;
 
 export const name = "@fuyu/mobile-bridge";
 export const inject = {
@@ -111,6 +114,7 @@ export function apply(ctx: Context) {
     fingerprint: print,
     hasAccessCode,
     push: { gateway: Boolean(pushGatewayOf(config)), registered: runtime?.pushRegistered() ?? 0 },
+    keepAwakeBlocked: runtime?.keepAwakeBlocked() ?? false,
     updatedAt: Date.now(),
   });
 
@@ -180,6 +184,7 @@ export function apply(ctx: Context) {
       if (config.enabled && !disposed) {
         try {
           await start();
+          if (disposed) await stop();
         } catch (failure) {
           error = errorCode(failure);
           await stop();
@@ -278,7 +283,7 @@ export function apply(ctx: Context) {
     void offBuiltins();
     void offGrants?.();
     disposed = true;
-    void chain.then(() => stop()).catch(() => undefined);
+    void waitUpTo(chain, DISPOSE_WAIT_MS).then(() => stop()).catch(() => undefined);
   });
 
   if (config.enabled) void restart();

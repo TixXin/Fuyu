@@ -45,18 +45,12 @@ export class DesktopGateway {
     return { token, expiresAt };
   }
 
-  cancelPairing() {
-    this.tokens.clear();
-  }
+  cancelPairing() { this.tokens.clear(); }
 
   trackHello(linkId) {
     this.hellos.set(linkId, (this.hellos.get(linkId) ?? 0) + 1);
-    return () => {
-      const left = (this.hellos.get(linkId) ?? 1) - 1;
-      return left > 0 ? this.hellos.set(linkId, left) : this.hellos.delete(linkId);
-    };
+    return () => void ((this.hellos.get(linkId) ?? 1) > 1 ? this.hellos.set(linkId, this.hellos.get(linkId) - 1) : this.hellos.delete(linkId));
   }
-
   hasHelloInFlight(linkId) { return this.hellos.has(linkId); }
 
   hasPendingPairingTokens() {
@@ -323,7 +317,12 @@ export class DesktopGateway {
   }
 
   async handleHello(link, envelope) {
-    await this.acceptHelloOn(link, envelope).finally(this.trackHello(link.id));
+    const done = this.trackHello(link.id);
+    try {
+      await this.acceptHelloOn(link, envelope);
+    } finally {
+      done();
+    }
   }
 
   async acceptHelloOn(link, envelope) {

@@ -41,12 +41,15 @@ function writeJson(dir: string, file: string, value: unknown): void {
 
 export const CONFIG_VERSION = 1;
 
+const OLD_DEFAULTS: BridgeConfig = { ...DEFAULT_CONFIG, ...LEGACY_DEFAULT_FLAGS };
+
 export function readConfig(dir: string): BridgeConfig {
+  if (!existsSync(join(dir, CONFIG_FILE))) return normalizeConfig(null, DEFAULT_CONFIG);
   const stored = readJson(dir, CONFIG_FILE);
-  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return normalizeConfig(null, DEFAULT_CONFIG);
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return normalizeConfig(null, OLD_DEFAULTS);
   const record = stored as Record<string, unknown>;
   const versioned = typeof record.configVersion === "number";
-  const base = versioned ? DEFAULT_CONFIG : { ...DEFAULT_CONFIG, ...LEGACY_DEFAULT_FLAGS };
+  const base = versioned ? DEFAULT_CONFIG : OLD_DEFAULTS;
   const url = record.pushGatewayUrl;
   const input = "pushMode" in record ? record : { ...record, pushMode: typeof url === "string" && url.trim() !== "" ? "custom" : hostedAvailable() ? "off" : "custom" };
   const config = normalizeConfig(input, base);

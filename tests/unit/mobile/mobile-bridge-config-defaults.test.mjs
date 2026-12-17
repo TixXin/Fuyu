@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -70,7 +70,32 @@ test("writeConfig stamps the version and an explicit off survives a round trip",
   assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [false, false, false]);
 });
 
-test("an unreadable config file falls back to the new defaults without throwing", () => {
-  const config = readConfig(dirWith("{not json"));
-  assert.equal(config.enabled, true);
+test("a config file that exists but cannot be used reads as the old defaults (all off) and is left untouched", () => {
+  for (const content of ["{not json", "[1,2]", "null", "42"]) {
+    const dir = dirWith(content);
+    const config = readConfig(dir);
+    assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [false, false, false], content);
+    assert.equal(readFileSync(join(dir, CONFIG_FILE), "utf8"), content, content);
+  }
+});
+
+test("a config path that exists but cannot be read as a file reads as the old defaults and is left alone", () => {
+  const dir = mkdtempSync(join(scratch, "d-"));
+  mkdirSync(join(dir, CONFIG_FILE));
+  const config = readConfig(dir);
+  assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [false, false, false]);
+  assert.equal(statSync(join(dir, CONFIG_FILE)).isDirectory(), true);
+});
+
+test("only a missing file counts as a fresh install", () => {
+  const config = readConfig(dirWith());
+  assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [true, true, true]);
+});
+
+test("the default relay and push mode never switch to hosted on their own", () => {
+  assert.equal(DEFAULT_CONFIG.relayMode, "off");
+  assert.equal(DEFAULT_CONFIG.pushMode, "custom");
+  const model = readFileSync(new URL("../../../plugins/v3/official/mobile-bridge/src/model.ts", import.meta.url), "utf8");
+  const block = model.slice(model.indexOf("export const DEFAULT_CONFIG"), model.indexOf("export const LEGACY_DEFAULT_FLAGS"));
+  assert.doesNotMatch(block, /hostedAvailable|"hosted"/);
 });

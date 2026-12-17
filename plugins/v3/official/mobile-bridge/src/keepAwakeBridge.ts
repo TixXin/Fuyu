@@ -11,6 +11,19 @@ export interface KeepAwakeSource {
   on?: (event: "changed", listener: (data: { kind?: string; at?: number }) => void) => () => unknown;
 }
 
+const NOT_GRANTED = new Set(["forbidden", "permission-denied", "permission-undeclared", "not-granted"]);
+
+export async function applyKeepAwake(system: { setKeepAwake(params: { active: boolean }): Promise<unknown> }, active: boolean, blocked: (value: boolean) => void): Promise<boolean> {
+  try {
+    await system.setKeepAwake({ active });
+    if (active) blocked(false);
+    return true;
+  } catch (error) {
+    if (active && NOT_GRANTED.has(String((error as { code?: unknown })?.code))) blocked(true);
+    return false;
+  }
+}
+
 export function parseKeepAwakeStatus(value: unknown): KeepAwakeStatusView | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;

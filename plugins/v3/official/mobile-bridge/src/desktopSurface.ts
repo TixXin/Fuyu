@@ -159,8 +159,8 @@ export function desktopSurface(computer: DesktopClient | null, now: () => number
     events: [],
     methods: {
       status: { level: "control", bucket: "continuous", quiet: true, run: async () => ({ available: computer !== null, canAct: computer ? await canAct() : false, stoppedMs: Math.max(0, stoppedUntil - now()) }) },
-      windows: { level: "control", bucket: "continuous", quiet: true, run: async () => phoneWindows((await guarded(() => client().listWindows())).windows) },
-      snapshot: { level: "control", bucket: "continuous", quiet: true, run: (params) => snapshot(params) },
+      windows: { level: "control", bucket: "continuous", run: async () => phoneWindows((await guarded(() => client().listWindows())).windows) },
+      snapshot: { level: "control", bucket: "continuous", run: (params) => snapshot(params) },
       capture: { level: "control", bucket: "continuous", run: (params, caller) => capture(params, caller) },
       act: { level: "control", bucket: "discrete", run: (params) => act(params) },
       stop: { level: "control", bucket: "continuous", run: () => stop() },
