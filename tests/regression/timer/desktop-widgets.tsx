@@ -338,8 +338,9 @@ async function run() {
 
     const weatherRemoveBtn = card("weather")!.querySelector<HTMLButtonElement>("[data-action='remove']")!;
     await act(async () => { weatherRemoveBtn.click(); });
-    check(!card("weather") && !stored().widgets.some((item) => item.id === "weather"), "点击卡片移除按钮可从画布移除组件");
-
+    const removedToast = stage.querySelector<HTMLElement>("[data-desktop-widgets-toast='removed']");
+    check(!card("weather") && !stored().widgets.some((item) => item.id === "weather") && Boolean(removedToast?.textContent?.includes("桌面组件")), "点击卡片移除按钮可从画布移除组件并弹出加回入口轻提示");
+    await act(async () => { removedToast?.querySelector<HTMLButtonElement>("[data-action='toast-dismiss']")?.click(); });
     await act(async () => {
       await emit(DESKTOP_WIDGETS_VISIBILITY_EVENT, { visible: false, occluded: true, suspended: false });
     });
@@ -350,7 +351,6 @@ async function run() {
     });
     await until(() => isPanelOpen());
     check(isPanelOpen(), "回到桌面后即时恢复 panelAwake 刷新");
-
     await runDesktopWidgetContainerChecks({ stage, stored, rectHistory, check });
 
     const checkNoOverflow = (localeLabel: string) => {

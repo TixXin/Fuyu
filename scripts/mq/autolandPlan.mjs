@@ -1,6 +1,7 @@
 export const DEFAULTS = { maxAgeMinutes: 60, maxCommits: 10 };
 export const PROTECTED = /^(\.github\/|scripts\/(mq|heavy|release|gate|githooks)\/)|(^|\/)capabilities\//;
 export const RUST = /^src\/desktop\/tauri\//;
+export const GATED = /^(src\/desktop\/ui\/features\/(agent-status|clipboard)\/host\/|packages\/plugin-base\/src\/host\/|plugins\/v3\/official\/mobile-bridge\/src\/|src\/desktop\/tauri\/(.*\/)?capabilities\/)/;
 const HOLD = /等[^。；，,]*修完/;
 
 export function autolandRequest(args) {
@@ -27,7 +28,7 @@ export function autolandRequest(args) {
 export function batchDue(commits, { maxAgeMinutes, maxCommits }, now = Date.now(), kind = null) {
   if (!commits.length) return { due: false, reason: "没有没推的提交" };
   const ageMinutes = Math.max(0, Math.round((now - Math.min(...commits.map((commit) => commit.at))) / 60_000));
-  if (kind?.verify) return { due: true, ageMinutes, reason: `这一批${kind.review ? "碰了受保护路径" : "改了 Rust"}，不等攒批门槛（${commits.length} 个提交，最早的等了 ${ageMinutes} 分钟）` };
+  if (kind?.verify) return { due: true, ageMinutes, reason: `这一批${kind.review ? "碰了受保护路径" : kind.gatedFiles?.length ? "要总管审" : "改了 Rust"}，不等攒批门槛（${commits.length} 个提交，最早的等了 ${ageMinutes} 分钟）` };
   if (commits.length >= maxCommits) return { due: true, ageMinutes, reason: `攒了 ${commits.length} 个提交（门槛 ${maxCommits}）` };
   if (ageMinutes >= maxAgeMinutes) return { due: true, ageMinutes, reason: `最早的提交等了 ${ageMinutes} 分钟（门槛 ${maxAgeMinutes}）` };
   return { due: false, ageMinutes, reason: `${commits.length} 个提交，最早的等了 ${ageMinutes} 分钟，还没到门槛（${maxCommits} 个或 ${maxAgeMinutes} 分钟）` };
@@ -51,11 +52,11 @@ export function openReleasePr(prs) {
   return prs.find((pr) => /^land\/[^/]+\/release-/.test(pr.headRefName ?? "")) ?? null;
 }
 
-export function batchKind(files) {
+export function batchKind(files, { hostService = () => false } = {}) {
   const protectedFiles = files.filter((file) => PROTECTED.test(file));
-  const rust = files.some((file) => RUST.test(file));
-  if (protectedFiles.length) return { verify: true, review: true, protectedFiles };
-  return { verify: rust, review: false, protectedFiles: [] };
+  const gatedFiles = files.filter((file) => GATED.test(file) || (RUST.test(file) && hostService(file)));
+  const verify = protectedFiles.length > 0 || gatedFiles.length > 0 || files.some((file) => RUST.test(file));
+  return { verify, review: protectedFiles.length > 0, protectedFiles, gatedFiles };
 }
 
 export function mergedIssues(output) {

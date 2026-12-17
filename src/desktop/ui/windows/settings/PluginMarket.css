@@ -188,6 +188,7 @@
   .market-shot { width: 180px; }
   .market-dialog .plugin-dialog__head .market-card__line { flex-wrap: wrap; }
   .market-owned__peek { display: none; }
+  .market-owned__row .market-card__island-label { display: none; }
 }
 
 .market-publisher-line { min-width: 0; display: flex; align-items: center; gap: 5px; }
