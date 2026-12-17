@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { clearEdits, editsKey, publishEdits } from "./editsStore.ts";
+import { editsKey, publishEdits, retainEdits } from "./editsStore.ts";
 import type { Message } from "./MessageView.tsx";
 import { editsForEntry, SESSION_EDITS_ENABLED, shouldShowEditsEntry } from "./sessionEdits.ts";
 import { SessionEditsButton } from "./SessionEditsButton.tsx";
@@ -28,7 +28,7 @@ export function useSessionEdits({ desktopId, provider, sessionId, title, message
 
   useEffect(() => {
     if (!SESSION_EDITS_ENABLED) return undefined;
-    return () => clearEdits(key);
+    return retainEdits(key);
   }, [key]);
 
   if (!desktopId || !all || !shouldShowEditsEntry(all)) return { headerButton: null };

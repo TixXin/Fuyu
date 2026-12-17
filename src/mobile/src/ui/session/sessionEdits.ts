@@ -29,6 +29,7 @@ export type SessionEdit = {
 export type EditedFile = {
   id: string;
   path: string;
+  cut: boolean;
   movedFrom?: string;
   name: string;
   dir: string;
@@ -91,7 +92,7 @@ function inOrder(messages: readonly Message[]): readonly Message[] {
   return messages;
 }
 
-export function collectSessionEdits(messages: readonly Message[] | null | undefined, scope: EditScope, expand = true): SessionEdits {
+export function collectSessionEdits(messages: readonly Message[] | null | undefined, scope: EditScope, expand: boolean | string = true): SessionEdits {
   const result: SessionEdits = { files: [], moreFiles: false, editCount: 0, added: 0, removed: 0 };
   if (!Array.isArray(messages) || messages.length === 0) return result;
   const list = inOrder(messages);
@@ -114,18 +115,18 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
       const pieces = summarizeEdit(item.edit, item.name);
       const exact = pieces.length === 1 && call?.added !== undefined && call?.removed !== undefined;
       pieces.forEach((piece, p) => {
-        let file = files.get(piece.path);
+        let file = files.get(piece.key);
         if (!file) {
           if (files.size >= EDIT_FILES_MAX) {
             result.moreFiles = true;
             return;
           }
           const { name, dir } = splitEditPath(piece.path);
-          let id = pathId(piece.path);
-          for (let n = 1; ids.has(id); n += 1) id = `${pathId(piece.path)}-${n}`;
+          let id = pathId(piece.key);
+          for (let n = 1; ids.has(id); n += 1) id = `${pathId(piece.key)}-${n}`;
           ids.add(id);
-          file = { id, path: piece.path, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
-          files.set(piece.path, file);
+          file = { id, path: piece.path, cut: piece.cut, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
+          files.set(piece.key, file);
         }
         const added = exact ? (call?.added as number) : piece.added;
         const removed = exact ? (call?.removed as number) : piece.removed;
@@ -141,8 +142,9 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
           file.moreEdits = true;
           return;
         }
-        const shown = expand ? shownLines(piece, Math.min(EDIT_LINES_KEPT, budget)) : { lines: [], hidden: 0 };
-        budget -= shown.lines.length;
+        const wanted = expand === true || expand === file.id;
+        const shown = wanted ? shownLines(piece, expand === true ? Math.min(EDIT_LINES_KEPT, budget) : EDIT_LINES_KEPT) : { lines: [], hidden: 0 };
+        if (expand === true) budget -= shown.lines.length;
         file.edits.push({
           id: `${message.id}:${item.block}:${p}`,
           seq: message.seq,
@@ -163,6 +165,7 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
 }
 
 function shownLines(piece: EditSummary, cap: number): { lines: DiffLine[]; hidden: number } {
+  if (cap <= 0) return { lines: [], hidden: piece.added + piece.removed };
   const scan = scanSummary(piece, cap);
   return { lines: scan.lines, hidden: scan.hidden };
 }

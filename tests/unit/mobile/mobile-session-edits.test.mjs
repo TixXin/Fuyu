@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearEdits, editsKey, getEditsSnapshot, publishEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
+import { editsKey, getEditsSnapshot, publishEdits, retainEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { EDIT_TEXT_CAP, splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
-import { clipEditPath, escapeHidden, middleTruncate, pathId, shownDir, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
+import { clipEditPath, editPathKey, escapeHidden, middleTruncate, pathId, shownDir, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
 import {
   collectSessionEdits,
   defaultEditScope,
@@ -139,14 +139,18 @@ const PDI = String.fromCharCode(0x2069);
 const code = (value) => String.fromCodePoint(value);
 
 test("hidden characters in a path are shown as visible escapes, never deleted", () => {
-  assert.equal(escapeHidden(`src/${code(0)}a${code(0x1b)}.ts${code(0x202e)}${code(0x200b)}`), "src/\\u{0}a\\u{1B}.ts\\u{202E}\\u{200B}");
+  assert.equal(escapeHidden(`src/${code(0)}a${code(0x1b)}.ts${code(0x202e)}${code(0x200b)}`), "src/⟦U+0000⟧a⟦U+001B⟧.ts⟦U+202E⟧⟦U+200B⟧");
   for (const point of [0x3164, 0x115f, 0x1160, 0xffa0, 0x2060, 0x2064, 0x061c, 0x00ad, 0x180e, 0xfe00, 0xfe0f, 0xe0020, 0xe007f, 0x00a0, 0x2028, 0x7f, 0x85]) {
     const shown = escapeHidden(`a${code(point)}b`);
-    assert.equal(shown, `a\\u{${point.toString(16).toUpperCase()}}b`, point.toString(16));
+    assert.equal(shown, `a⟦U+${point.toString(16).toUpperCase().padStart(4, "0")}⟧b`, point.toString(16));
   }
-  assert.equal(escapeHidden("  a b  "), "\\u{20}\\u{20}a b\\u{20}\\u{20}");
+  assert.equal(escapeHidden("  a b  "), "⟦U+0020⟧⟦U+0020⟧a b⟦U+0020⟧⟦U+0020⟧");
   assert.equal(escapeHidden(`${code(0x1f600)}.ts`), `${code(0x1f600)}.ts`);
-  assert.equal(escapeHidden(code(0x200b)), "\\u{200B}");
+  assert.equal(escapeHidden(code(0x200b)), "⟦U+200B⟧");
+  assert.equal(escapeHidden("\\u{200B}"), "\\u{200B}");
+  assert.notEqual(escapeHidden("\\u{200B}"), escapeHidden(code(0x200b)));
+  assert.notEqual(escapeHidden("⟦U+200B⟧"), escapeHidden(code(0x200b)));
+  assert.equal(escapeHidden("⟦"), "⟦⟦");
   assert.equal(clipEditPath(42), "");
   assert.equal(clipEditPath("x".repeat(5000)).length, 1024);
   assert.equal(clipEditPath(`${"a".repeat(1023)}${code(0x1f600)}`).length, 1023);
@@ -310,12 +314,28 @@ test("the snapshot store keeps one entry per session so going back from a second
   const keyA = editsKey("d1", "claudeCode", "a");
   const keyB = editsKey("d1", "claudeCode", "b");
   const snapshot = (key) => ({ key, messages: [], canLoadEarlier: false, earlierLimited: false, loadingEarlier: false, loadEarlier: () => undefined });
+  const releaseA = retainEdits(keyA);
+  const releaseB = retainEdits(keyB);
   publishEdits(snapshot(keyA));
   publishEdits(snapshot(keyB));
-  clearEdits(keyB);
+  releaseB();
   assert.equal(getEditsSnapshot(keyA)?.key, keyA);
   assert.equal(getEditsSnapshot(keyB), null);
-  clearEdits(keyA);
+  releaseA();
   assert.equal(getEditsSnapshot(keyA), null);
   assert.equal(editsKey(null, "p", "s"), ":p:s");
+});
+
+test("the same session pushed twice on the stack keeps its snapshot until the lower page also leaves", () => {
+  const key = editsKey("d1", "claudeCode", "twice");
+  const snapshot = { key, messages: [], canLoadEarlier: false, earlierLimited: false, loadingEarlier: false, loadEarlier: () => undefined };
+  const lower = retainEdits(key);
+  publishEdits(snapshot);
+  const upper = retainEdits(key);
+  publishEdits(snapshot);
+  upper();
+  upper();
+  assert.equal(getEditsSnapshot(key)?.key, key);
+  lower();
+  assert.equal(getEditsSnapshot(key), null);
 });

@@ -45,6 +45,7 @@ export function splitPatchByFile(rawPatch: string, fallbackPath: string): PatchP
   const patch = withoutTruncatedMark(rawPatch);
   const parts: PatchPart[] = [];
   let start = -1;
+  let movable = false;
   const close = (end: number) => {
     if (start >= 0) parts[parts.length - 1].body = patch.slice(start, end);
   };
@@ -58,13 +59,20 @@ export function splitPatchByFile(rawPatch: string, fallbackPath: string): PatchP
       close(pos);
       start = pos;
       parts.push({ ...header, body: "", truncated: false });
-    } else if (start >= 0 && line.startsWith(MOVE)) {
+      movable = header.format === "codex" && header.op === "update";
+      if (next < 0) break;
+      pos = next + 1;
+      continue;
+    } else if (movable && line.startsWith(MOVE)) {
       const part = parts[parts.length - 1];
       const target = line.slice(MOVE.length).trim();
       if (target && part.format === "codex") {
         part.from = part.path;
         part.path = target;
       }
+      movable = false;
+    } else {
+      movable = false;
     }
     if (next < 0) break;
     pos = next + 1;

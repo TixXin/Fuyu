@@ -1,4 +1,5 @@
 export const EDIT_PATH_MAX = 1024;
+export const EDIT_KEY_MAX = 8192;
 export const EDIT_NAME_SHOWN = 80;
 export const EDIT_DIR_SHOWN = 120;
 
@@ -10,6 +11,8 @@ const HIDDEN_RANGES: readonly (readonly [number, number])[] = [
   [0x7f, 0xa0],
   [0xad, 0xad],
   [0x34f, 0x34f],
+  [0x890, 0x891],
+  [0x8e2, 0x8e2],
   [0x600, 0x605],
   [0x61c, 0x61c],
   [0x6dd, 0x6dd],
@@ -21,14 +24,23 @@ const HIDDEN_RANGES: readonly (readonly [number, number])[] = [
   [0x2000, 0x200f],
   [0x2028, 0x202f],
   [0x205f, 0x206f],
+  [0x2800, 0x2800],
   [0x3000, 0x3000],
   [0x3164, 0x3164],
+  [0xd800, 0xf8ff],
+  [0xfdd0, 0xfdef],
   [0xfe00, 0xfe0f],
   [0xfeff, 0xfeff],
   [0xffa0, 0xffa0],
-  [0xfff9, 0xfffb],
-  [0xe0000, 0xe007f],
-  [0xe0100, 0xe01ef],
+  [0xfff0, 0xfffb],
+  [0xfffe, 0xffff],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
+  [0xf0000, 0x10ffff],
 ];
 
 function hidden(code: number): boolean {
@@ -61,26 +73,38 @@ export function middleTruncate(text: string, max: number): string {
   return `${cutAt(text, front)}…${startAt(text, text.length - back)}`;
 }
 
+const OPEN = "\u27e6";
+const CLOSE = "\u27e7";
+
 function visibleEscape(code: number): string {
-  return `\\u{${code.toString(16).toUpperCase()}}`;
+  return `${OPEN}U+${code.toString(16).toUpperCase().padStart(4, "0")}${CLOSE}`;
 }
 
 export function escapeHidden(text: string): string {
-  let out = "";
-  let lead = true;
   const points = Array.from(text);
   let tail = points.length;
   while (tail > 0 && points[tail - 1] === " ") tail -= 1;
+  let lead = true;
+  let out = "";
   points.forEach((point, index) => {
     const code = point.codePointAt(0) ?? 0;
     if (point !== " ") lead = false;
-    out += hidden(code) || (point === " " && (lead || index >= tail)) ? visibleEscape(code) : point;
+    if (point === OPEN) out += `${OPEN}${OPEN}`;
+    else out += hidden(code) || (point === " " && (lead || index >= tail)) ? visibleEscape(code) : point;
   });
   return out;
 }
 
+export function editPathKey(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  if (raw.length <= EDIT_KEY_MAX) return raw;
+  return `${cutAt(raw, EDIT_KEY_MAX)}\u0000${pathId(raw)}`;
+}
+
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)/;
+
 export function splitEditPath(path: string): { name: string; dir: string } {
-  const normalized = path.replace(/\\/g, "/");
+  const normalized = WINDOWS_PATH.test(path) ? path.replace(/\\/g, "/") : path;
   const trimmed = normalized.length > 1 ? normalized.replace(/\/+$/, "") : normalized;
   const index = trimmed.lastIndexOf("/");
   if (index < 0) return { name: trimmed, dir: "" };
@@ -89,16 +113,18 @@ export function splitEditPath(path: string): { name: string; dir: string } {
 
 const isolate = (text: string): string => `${FSI}${text}${PDI}`;
 
-export function shownName(name: string): string {
-  return isolate(escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN)));
+const CUT = "\u2026";
+
+export function shownName(name: string, cut = false): string {
+  return isolate(`${escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN))}${cut ? CUT : ""}`);
 }
 
 export function shownDir(dir: string): string {
   return isolate(escapeHidden(middleTruncate(dir, EDIT_DIR_SHOWN)));
 }
 
-export function shownPath(path: string): string {
-  return isolate(escapeHidden(path));
+export function shownPath(path: string, cut = false): string {
+  return isolate(`${escapeHidden(path)}${cut ? CUT : ""}`);
 }
 
 export function pathId(path: string): string {

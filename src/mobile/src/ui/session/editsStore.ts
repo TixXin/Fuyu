@@ -30,9 +30,22 @@ export function getEditsSnapshot(key: string): EditsSnapshot | null {
   return snapshots.get(key) ?? null;
 }
 
-export function clearEdits(key: string): void {
-  if (!snapshots.delete(key)) return;
-  emit();
+const holders = new Map<string, number>();
+
+export function retainEdits(key: string): () => void {
+  holders.set(key, (holders.get(key) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (holders.get(key) ?? 1) - 1;
+    if (left > 0) {
+      holders.set(key, left);
+      return;
+    }
+    holders.delete(key);
+    if (snapshots.delete(key)) emit();
+  };
 }
 
 function subscribe(listener: () => void): () => void {
