@@ -6,7 +6,7 @@ last_reviewed: 2026-12-17
 
 # 手机会话页显示代理的待办清单
 
-状态：方案，未实现。任务见 [E113.19.56](../tasks/E/E113.19.56.md)。做法参照「本次编辑」那次的思路（[mobile-session-changes-redesign.md](mobile-session-changes-redesign.md)）：只在手机端把已经收到的会话块归并出结果，不加新协议；电脑端的补充写成第二期可选项。
+状态：第一期已实现，尚未经模拟器验收（见第 11 节）。任务见 [E113.19.56](../tasks/E/E113.19.56.md)。做法参照「本次编辑」那次的思路（[mobile-session-changes-redesign.md](mobile-session-changes-redesign.md)）：只在手机端把已经收到的会话块归并出结果，不加新协议；电脑端的补充写成第二期可选项。
 
 ## 0. 结论
 
@@ -114,15 +114,19 @@ type SessionPlan = {
   steps: PlanStep[] | null;
   done: number;
   total: number;
+  position: number;
   current: number[];
+  allDone: boolean;
   partial: boolean;
   uncertain: boolean;
-  lastSeq: number;
   intro?: string;
+  turn: number;
+  turns: number;
+  lastSeq: number;
 };
 ```
 
-`steps` 为 `null` 表示只知道进度不知道步骤内容（整份调用不在已加载范围）。不读磁盘、不加电脑端方法，显示的每个字都来自已经发给手机的会话块，隐私面和看工具卡一样。
+`position` 是「第几步」：有进行中的步骤时取第一个进行中的序号，否则取第一个没做完的序号，全部完成时等于 `total`；`current` 是进行中的序号（从 1 起）；`turn` 是清单最后一次被改动所在的轮，`turns` 是已加载消息里的总轮数。`steps` 为 `null` 表示只知道进度不知道步骤内容（整份调用不在已加载范围）。不读磁盘、不加电脑端方法，显示的每个字都来自已经发给手机的会话块，隐私面和看工具卡一样。
 
 ### 5.2 归并规则
 
@@ -170,9 +174,9 @@ A 的具体规则：
 - 放在 `PinnedApprovalsTray` 同一个外层容器里、审批卡片之上，高度变化走现有的 `onTrayLayout` 补偿。
 - 默认折叠成一行：左边状态图标和「3/7」，中间当前步文字（单行省略），右边展开箭头。点整行展开。
 - 展开后列出所有步骤，最大高度取会话正文高度的 40% 和 8 行中较小的，超出在条内滚动；进行中的那步自动滚到可见。
-- 有置顶审批时固定条强制折叠成一行，审批优先；键盘弹出时折叠（和审批托盘的做法一致）。
+- 有置顶审批时固定条强制折叠成一行且不能展开，审批优先；键盘弹出时折叠（和审批托盘的做法一致）。全部完成的那一刻读屏播报一次「计划完成」，其余更新不播报。
 - 展开 / 折叠状态按会话记在内存里，不持久化，换会话回到折叠。
-- 消息流里清单工具卡：`toolLabel` 把上表的工具都归到「更新了计划」，目标位置显示这一次之后的进度（`3/7` 或「全部完成」）；`mcp__ccd_turn__wrap_up` 顺带改成「这一轮小结」（见第 10 节，可拆出去）。
+- 消息流里清单工具卡：`toolLabel` 把上表的工具都归到「更新了计划」，目标位置显示这一次调用自己能读出的进度（整份型从自己的清单算，桌面版增量从自己的结果文本读，如 `3/7`）；读不出来或全部完成时只显示「更新了计划」，不再从整条会话折叠（实现时的取舍：工具卡拿不到前后文）；`mcp__ccd_turn__wrap_up` 顺带改成「这一轮小结」（见第 10 节，可拆出去）。
 
 ### 5.5 每步的样子
 
@@ -255,16 +259,16 @@ Claude 桌面版的 `intro` 在展开后放在清单上方一行小字；Antigra
 
 ### 6.2 假电脑
 
-`scripts/mobile/fake-desktop/data.mjs` 的 `SCENARIOS` 加一个 `plan` 场景，会话数据和控制命令放进 `scripts/mobile/fake-desktop/` 下的新文件（仿 `edits.mjs`），`scripts/mobile/fake-desktop.mjs` 已有 391 行，只加帮助文字和一行分派。场景里的会话：
+`SCENARIOS` 加了 `plan` 场景，会话数据和控制命令在 `scripts/mobile/fake-desktop/plan.mjs`（`fake-desktop.mjs` 只加帮助文字、一行导入和一行分派）。场景里的会话：
 
-- Claude 桌面版、正在跑：一份 7 步清单，已推进到第 3 步，最后一个工具还在跑。
-- Claude 桌面版、整份在 150 条之前：首屏只有 `advance`，测「只知进度」和「加载更早的对话」；配合现有的 `history off` 测老电脑。
-- Codex `update_plan` 已全部完成；用户又发了一条新消息（测「上一轮完成后不显示」）。
-- Claude Code `TaskCreate` / `TaskUpdate`，含一条 `deleted`。
-- 30 步、超长单项、含零宽和方向覆盖字符、表情的清单。
-- 一条没有任何清单的会话（测不显示空壳）。
+- `s-plan-desk`：Claude 桌面版、正在跑，整份 7 步，已推进到第 3 步，最后一个工具还在跑。
+- `s-plan-far`：Claude 桌面版，整份在 180 多条消息之前，首屏只有 `done` / `start`，测「只知进度」和「加载更早的对话」；配合 `history off` 测老电脑。
+- `s-plan-todo`：Claude Code `TodoWrite` 整份型，带 `activeForm`，第 2/5 步。
+- `s-plan-done`：Codex `update_plan` 已全部完成；`s-plan-after` 是完成后用户又发了新消息（不显示）。
+- `s-plan-long`：30 步，含零宽字符、方向覆盖字符、表情、超长单项和换行的清单。
+- `s-plan-none`：没有任何清单（测不显示空壳）。
 
-控制命令 `plan <会话> <advance|done|new>`：往会话里追加一次清单调用和结果，经 `transcript.appended` 推给手机，用来看流式更新时会不会跳。
+控制命令 `plan [会话] [advance|done|new]`（默认 `s-plan-desk`，可用 desk / far / todo / long）：往会话里追加一次清单调用，0.7 秒后追加结果，经 `transcript.appended` 推给手机，用来看流式更新时会不会跳；`new` 换一份新清单（`scope: new_task`）。`TaskCreate` / `TaskUpdate` 没做假电脑场景，只有单测。演示模式的「重构搜索框与快捷键提示」会话带一份 5 步的 `TodoWrite` 清单。
 
 ### 6.3 模拟器验收
 
@@ -325,6 +329,16 @@ Claude 桌面版的 `intro` 在展开后放在清单上方一行小字；Antigra
 - Gemini CLI、OpenCode、pi、droid 没有会话记录格式，手机看不了这几家的会话内容，清单更无从谈起。
 - Claude Code 在新模型上默认不提供清单工具（官方文档），Codex 的清单工具可能改成了默认关闭（单一来源，未核实）——以后命令行会话里有清单的会越来越少，Claude 桌面版的格式是主力。
 - `src/mobile/app/session.tsx` 已到 400 行上限，`scripts/mobile/fake-desktop.mjs` 391 行，后续往这两个文件加东西都要先拆。
+
+## 11. 第一期实现与方案的出入
+
+- 文件：折叠与解析在 `src/mobile/src/ui/session/plan*.ts`（`planDerive.ts` 折叠、`planOps.ts` 按工具名分派、`planParseWhole/Cursor/Desktop/Tasks.ts` 各家参数、`planView.ts` 显示条件、`planCall.ts` 工具卡进度），界面是 `SessionPlanBar.tsx`，放在 `SessionTray.tsx`（从 `session.tsx` 搬出的输入框上方那块）里、审批托盘之上。
+- 工具卡进度只用这一次调用自己的参数或结果文本，全部完成时不带数字（见 5.4）。
+- 带 `items` 的桌面版调用不再要求有 `scope`：缺 `scope` 的调用工具本身会拒绝，结果是错误，已经被「错误结果跳过」挡掉。
+- 「只知进度」时桌面版增量调用没有结果文本就不显示（和 5.2 一致）；`TaskUpdate` 在没有任何 `TaskCreate` 之前被忽略。
+- 单项文字用「本次编辑」的同一套转义（`escapeHidden`）：零宽、控制、方向覆盖字符都换成可见的 `⟦U+XXXX⟧`，而不是删掉；先把输入截到 1200 个字符再展开。工具参数超过 8 KiB 直接当作读不懂（内核本来就只给 4 KiB）。
+- 固定条的出现和消失用 `animateLayout`，展开收起也用；更新时不动画。
+- 模拟器验收（6.3）还没做，状态保持 proposed，验收后改 implemented。
 
 ## 来源
 

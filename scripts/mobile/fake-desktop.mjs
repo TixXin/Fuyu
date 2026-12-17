@@ -13,6 +13,7 @@ import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
 import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
+import { PLAN_ACTIONS, runPlan } from "./fake-desktop/plan.mjs";
 import { REPLY_MODES } from "./fake-desktop/reply.mjs";
 import { buildFakePushEvent, formatPushResults, PUSH_EVENT_KINDS } from "./fake-desktop/push.mjs";
 import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
@@ -33,6 +34,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   append <sessionId> <文字>   往会话里追加一条回复
   output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
+  plan [会话] [${PLAN_ACTIONS.join("|")}]  推进手机上的清单（plan 场景；默认 s-plan-desk；会话 s-plan-desk/far/todo/long）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
   steer <on|off> [ok|fail]  代理在跑时能不能「现在插话」，以及「停下」成不成功（成功后那条会话变成完成）
@@ -220,6 +222,7 @@ const commands = {
     });
     return `开始往 ${sessionId} 推（${ending}，约 16 秒）`;
   },
+  plan: (sessionId, action) => runPlan({ state, events, append: (id, role, blocks) => appendBlocks(state, id, role, blocks), sessionId, action }),
   tool: (sessionId = "s-run", seconds = "30") => {
     const callId = `run-${Date.now()}`;
     events.appended(sessionId, appendBlocks(state, sessionId, "assistant", [{ kind: "toolUse", callId, name: "Bash", input: JSON.stringify({ command: "pnpm test:changed" }) }]));
