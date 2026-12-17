@@ -409,8 +409,8 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **返回**：`{ provider, sessionId, commands: AgentSlashCommand[] }`，每项 `{ name, description, descriptions?: { "zh-CN", en }, source?: "builtin" | "project" | "user" }`。
 - **电脑端来源与安全边界**（`src/desktop/ui/features/agent-status/host/slashCommands.mjs`）：
   - 调用方与 `agents.control/v1` 其余控制方法同受 `desktopControlAllowed` 授权把关，窗口调用、受限宿主与未授权插件一律拒绝（`forbidden`）。
-  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和首行说明；其余代理不扫盘，直接返回空清单。
-  - 自定义命令扫描跳过所有符号链接（文件与目录），`realpath` 校验严格限定在 `.claude/commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取 frontmatter `description` 或首行标题，**绝不读取或回传文件正文**。
+  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和 frontmatter `description`；其余代理不扫盘，直接返回空清单。
+  - 自定义命令扫描从会话目录（`cwd`）或用户配置根目录逐级校验到 `commands`（任意一级目录或内部子目录、文件为符号链接一律跳过），`realpath` 校验严格限定在基准目录与 `commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取闭合 YAML frontmatter 中的顶层 `description`，没有则留空，**绝不退回读取或回传文件正文首行**。
 
 ## AI 用量与额度：`agents.usage` 与 `agents.quotaAlert`（E113.19.30）
 
