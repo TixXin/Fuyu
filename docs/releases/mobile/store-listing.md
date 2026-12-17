@@ -132,78 +132,84 @@ Initial release of the Fuyu mobile companion:
 
 ## 五、App Store 审核备注（Review Notes，中英文）
 
+> 2026-12-17 在 iPhone 17 模拟器上按现在的 App 重走并改过一遍（标签页已变成 会话 / 审批 / 剪贴板 / 电脑 / 设置）；英文里「Todos」卡片名和 Desktop view 的英文界面只对过源码，出商店包后再实看一次。
+>
 > 以下路线取自演示模式交付报告并已逐项对照 `src/mobile/src/core/demo/fixtures{Zh,En}.ts` 与 `src/mobile/src/i18n/{demo,launch,approval,approvals,session,files,desktop}{Zh,En}.ts` 源码中的真实按钮文案核实修正（例如英文按钮实际为 `"See all to approve"`、`"View full output"`）。
 >
 > App Store Connect 的「Sign-in required」选项应取消勾选（本应用无账号体系）；若平台仍需填写说明，请粘贴下方英文版（面向中文审核团队可附中文版）。
 
-### 中文版（供审核备注 / TestFlight 内测说明，App Store 上限 4000 字符，当前 1076 字符）
+### 中文版（供审核备注 / TestFlight 内测说明，App Store 上限 4000 字符，当前 1146 字符）
 
 ```text
 本应用无需注册账号，审核时也不需要安装电脑端软件或连接任何真实电脑。请使用内置的完全离线「演示模式」体验全部主要功能：
 
 1. 进入演示模式：
-   打开 App 后，在未配对首页底部点击「先看看演示」（也可进入「设置 › 演示模式 › 进入演示模式」）。
+   打开 App 后，在未配对首页底部点击「先看看演示」（也可进入「设置 › 工具 › 进入演示模式」）。
    进入后页面顶部会常驻「这是演示，不是你的电脑」横幅及「退出」按钮。演示模式完全在手机本地内存运行，不联网、不请求相机或通知权限。
 
 2. 浏览会话列表：
-   在「会话」标签页可查看 5 种状态的示例会话（等你批准、等你回答、运行中、已完成、出错）及顶部剪贴板快捷卡片。
+   底部「会话」标签页有 5 种状态的示例会话（等你批准、等你回答、运行中、已完成、出错了）。
 
-3. 体验会话详情、历史加载、完整输出与流式回复：
+3. 体验会话详情、历史加载与完整输出：
    - 点开第一条「修复竖屏副屏侧栏截断」，查看 Markdown 标题/表格/引用、代码块、折叠工具卡与文件改动卡。
    - 向上滚动至顶部点击「加载更早的消息」，验证历史消息分页加载。
-   - 展开 Bash 测试工具卡，点击「看完整输出」查看完整日志并可复制。
-   - 在底部输入框发送任意文字，观察逐字流式回复；回复期间或进入「重构搜索框与快捷键提示」（运行中会话）后，可点击红色「停止」按钮中断当前回复。
+   - 点「用了 5 个工具 · 改了 2 个文件」展开，再点其中的测试命令一行，点「看完整输出」查看完整日志并可复制。
+   - 在底部输入框发送任意文字，可看到示例回复。
+   - 返回后点开「重构搜索框与快捷键提示」（运行中会话），点输入框旁的红色停止按钮可中断当前任务。
 
 4. 体验审批安全门禁与裁决：
-   切换到「审批」标签页（或点击会话内审批卡）：
-   - 长命令审批（Bash）：默认按钮为「看全文再批准」，展开完整命令后才解锁批准。
-   - 改文件审批（Edit）：展示红绿代码差异，支持单次允许或拒绝（在电脑上开启会话级放行后，也可经二次确认按会话放行一部分操作）。
-   - 提问卡（AskUserQuestion）：只读提示，引导回到电脑回答。
-   批准或拒绝后，审批列表、底栏角标与首页会话状态会即时更新。
+   切换到底部「审批」标签页（或点击会话内审批卡）：
+   - 命令审批（Bash）和改文件审批（Edit）默认按钮都是「看全文再批准」，展开完整命令或红绿代码差异后才出现批准按钮。
+   - 改文件审批展开后可「拒绝」「允许一次」，或经二次确认选「本会话都允许」（真实使用时这一项需先在电脑上开启；演示里直接可见）。
+   - 「有问题要你回答」卡：示例提问，可直接作答。
+   批准或拒绝后，审批列表、底栏角标与会话状态会即时更新。
 
-5. 体验待办管理：
-   切换到「待办」标签页，切换昨天 / 今天 / 明天，可新建待办、勾选完成或左滑删除。
+5. 体验电脑页与待办：
+   切换到底部「电脑」标签页（示例电脑），可测试音乐切歌/暂停、音量/亮度/静音/防休眠、计时器、快捷动作与天气插件卡片。
+   点「待办」卡片进入待办页，用「前一天 / 后一天」箭头切换日期，可新建待办、勾选完成、左滑删除。
 
-6. 体验电脑控制、剪贴板、文件中转与桌面视图：
-   - 在「会话」页点击顶部状态胶囊进入「示例电脑」页，可测试音乐切歌/暂停、音量/亮度/静音/防休眠、计时器、快捷动作与天气插件卡片。
-   - 点开「剪贴板」筛选文本/链接/图片并发送新文本到示例剪贴板；点开「文件中转」浏览示例文件架；点开「桌面视图」查看窗口列表、静态预览图、高亮元素框与「元素列表」（演示模式为只读静态预览）。
+6. 体验剪贴板、文件中转与桌面视图：
+   - 底部「剪贴板」标签页：按 全部 / 文字 / 链接 / 图片 筛选，并可发送新文本到示例剪贴板。
+   - 在「电脑」页点开「文件中转」浏览示例文件架；点开「桌面视图」查看窗口列表、静态预览图、高亮元素框与「元素列表」。演示模式下桌面视图只读；页面上的红色「急停」按钮用于真实使用时立即停止手机对电脑的一切操作。
 
 7. 切换语言与退出演示：
-   在「设置 › 语言」可在中英文间实时切换；点击顶部横幅的「退出」（或「设置 › 演示模式 › 退出演示模式」）即可干净返回未配对首页。
+   在「设置 › 语言」可在中英文间实时切换；点击顶部横幅的「退出」（或「设置 › 工具 › 退出演示模式」）即可返回未配对首页。
 ```
 
-### English Version (Paste into App Store Connect Review Notes, Limit 4,000 chars, Current 2,966 chars)
+### English Version (Paste into App Store Connect Review Notes, Limit 4,000 chars, Current 3,123 chars)
 
 ```text
 No user account, desktop installation, or external server is required to review this app. Please use the built-in offline Demo Mode to test all core features with bundled sample data:
 
 1. Enter Demo Mode:
-   Launch the app and tap “Try interactive demo” at the bottom of the welcome screen (also available under Settings › Demo mode › Try demo mode).
+   Launch the app and tap “Try interactive demo” at the bottom of the welcome screen (also available under Settings › Tools › Try demo mode).
    A persistent top banner (“Demo mode · not your computer” with an “Exit” button) remains visible throughout. Demo mode runs 100% locally in memory with no network traffic and does not trigger camera or notification permission prompts.
 
 2. Explore the Sessions List:
-   On the Sessions tab, inspect five sample sessions covering every state (Needs approval, Needs answer, Running, Done, Failed) plus the clipboard quick card.
+   The Sessions tab shows five sample sessions covering every state (Needs approval, Needs answer, Running, Done, Failed).
 
-3. Explore Session Details, Paged History, Full Output & Streaming:
-   - Open “Fix portrait sidebar clipping” to inspect Markdown headings/tables/quotes, syntax-styled code blocks, collapsible tool cards, and the file changes card.
+3. Explore Session Details, Paged History & Full Output:
+   - Open “Fix portrait sidebar clipping” to inspect Markdown headings/tables/quotes, code blocks, collapsible tool cards, and the file changes card.
    - Scroll to the top and tap “Load earlier messages” to verify paged history loading.
-   - Expand the Bash test-run tool card and tap “View full output” to open the full log viewer and copy action.
-   - Send any message in the composer to observe chunk-by-chunk streaming replies; tap the red Stop button mid-reply (or inside the running “Refactor search bar and shortcut hints” session) to interrupt the turn.
+   - Tap the collapsed tools summary row to expand it, tap the test-run command row, then tap “View full output” to open the full log viewer with a copy action.
+   - Send any message in the composer to see a sample reply.
+   - Go back and open “Refactor search bar and shortcut hints” (a running session); tap the red stop button next to the composer to interrupt the task.
 
 4. Test Approvals & Safety Gates:
-   Open the Approvals tab (or use inline cards inside the session):
-   - Multi-line Bash command: approval is locked behind “See all to approve” until the full command is expanded.
-   - File edit diff (Edit): shows color-coded diff lines and supports approving once or denying (when session-level allow is enabled on the computer, a confirmation prompt also lets you allow part of a session's actions).
-   - Question card (AskUserQuestion): read-only prompt explaining that answers are entered on the computer.
+   Open the Approvals tab (or use inline cards inside a session):
+   - Both the shell command (Bash) and the file edit (Edit) approvals start locked behind “See all to approve”; the approve buttons appear only after the full command or the color-coded diff is expanded.
+   - After expanding the file edit you can deny, tap “Allow once”, or, after a confirmation prompt, allow the rest of the session (“Allow for this session?”). In real use this last option must first be enabled on the computer; the demo shows it directly.
+   - “A question for you” card: a sample question that can be answered in place.
    Approving or denying immediately updates the list, tab badge, and session status.
 
-5. Test Todos:
-   Open the Todos tab, switch between Yesterday / Today / Tomorrow, add a new todo, toggle completion, and swipe left to delete.
+5. Test Computer Controls & Todos:
+   Open the Computer tab (“Sample Mac”) to test media controls, volume/brightness/mute/keep-awake, timers, sample actions, and the Weather plugin card.
+   Tap the Todos card to open the to-do page; use the “Previous day” / “Next day” arrows, add a to-do, toggle completion, and swipe left to delete.
 
-6. Test Computer Controls, Clipboard, File Shelf & Desktop View:
-   - Tap the top status pill on the Sessions tab to open “Sample Mac” and test media controls, volume/brightness/mute/keep-awake, timers, sample actions, and the Weather plugin card.
-   - Open “Clipboard” to filter text/links/images and send new text; open “File shelf” to browse sample files; open “Desktop view” to view windows, static window previews, selectable element outlines, and “Elements” (read-only preview in demo mode).
+6. Test Clipboard, File Shelf & Desktop View:
+   - Clipboard tab: filter by all/text/links/images and send new text to the sample clipboard.
+   - On the Computer tab open “File shelf” to browse sample files, and “Desktop view” to see windows, static window previews, element outlines, and “Elements”. Desktop view is read-only in demo mode; the red emergency stop button is what a real user taps to immediately halt all phone-driven actions on the computer.
 
-7. Switch Language & Exit Cleanly:
-   Under Settings › Language, switch between English and Chinese to verify bilingual content. Tap “Exit” in the top banner (or Settings › Demo mode › Exit demo mode) to return cleanly to the welcome screen with zero leftover state.
+7. Switch Language & Exit:
+   Under Settings › Language, switch between English and Chinese. Tap “Exit” in the top banner (or Settings › Tools › Exit demo mode) to return to the welcome screen.
 ```
