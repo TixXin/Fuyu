@@ -50,7 +50,7 @@ export function ApprovalBody({ view }: { view: ApprovalView }) {
         </Text>
       ) : null}
       {detail.kind === "write" ? <Text style={[styles.title, { color: palette.wait }]}>{t("approvalWholeFile")}</Text> : null}
-      {detail.diff ? detail.diff.length ? <DiffLines lines={detail.diff} /> : <Text style={[styles.title, { color: palette.textMuted }]}>{t("approvalNoChange")}</Text> : null}
+      {detail.diff ? detail.diff.length ? <DiffLines lines={detail.diff} escaped /> : <Text style={[styles.title, { color: palette.textMuted }]}>{t("approvalNoChange")}</Text> : null}
       {detail.main !== null ? (
         <Text selectable style={[styles.code, { color: palette.text }]}>
           {detail.main}
