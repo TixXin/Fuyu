@@ -34,7 +34,7 @@
 | 建议分类 | — | — | — | 主分类：效率（Productivity）；副分类：开发者工具（Developer Tools） |
 | 建议年龄分级 | — | — | — | 4+（无受限内容） |
 
-### 2. 中文完整描述（App Store / Google Play 上限 4000 字符，当前 914 字符）
+### 2. 中文完整描述（App Store / Google Play 上限 4000 字符，当前 1087 字符）
 
 ```text
 浮屿（Fuyu）是开源桌面效率工具「浮屿」的官方配套手机 App，让你离开工位时也能安全查看并操作自己电脑上的工作流。
@@ -48,7 +48,7 @@
 【端到端加密与隐私优先】
 • 无需注册账号，不投放广告，不含任何第三方统计 SDK。
 • 手机与电脑之间的所有业务数据均采用端到端加密（ECDH P-256 + AES-256-GCM），优先通过同一 Wi‑Fi 局域网直连，也支持通过自托管开源中继跨网连接。
-• 隐私权限只能在电脑端授予，手机端只能随时撤销，所有写操作均留本地审计记录。装好电脑端插件后，上面这些远控功能默认开启；审批、桌面操控（替你点击、输入）、不休眠、调音量、调亮度这五项授权在电脑上的「允许」框里默认勾选，可逐项取消，点允许才生效，之后随时可以在电脑上关闭。查看电脑窗口和截图不需要这些授权，桌面视图开着就能看，可以在电脑上关掉。
+• 隐私权限只能在电脑端授予，手机端只能随时撤销，所有写操作均留本地审计记录。装好电脑端插件后，上面这些远控功能默认开启；审批、桌面操控（替你点击、输入）、不休眠、调音量、调亮度这五项授权在电脑上的「允许」框里默认勾选，可逐项取消，点允许才生效，之后随时可以在电脑上关闭。下面这些不需要点允许、默认就能用，都可以在电脑上关：查看电脑窗口和截图（桌面视图开着就能看）、粘到电脑光标处（可以带回车）、运行电脑上登记的动作、往电脑文件架放文件、控制音乐和计时器。读窗口和截图会在电脑上留记录并提示。
 • 新装的手机 App（包括从没存过提醒设置的老用户）默认开启提醒和安卓的「保持连接」：提醒要等你点说明卡里的「打开提醒」才会登记，系统通知权限仍由你在系统弹窗里决定；「保持连接」在配对电脑、App 在前台时就会在通知栏常驻一条通知。两者都可以在设置里关闭。
 
 【先体验再配对】
@@ -85,7 +85,7 @@
 | Suggested Categories | — | — | — | Primary: Productivity; Secondary: Developer Tools |
 | Suggested Age Rating | — | — | — | 4+ |
 
-### 2. English Description (Apple / Google Play Limit 4,000 chars, Current 2,807 chars)
+### 2. English Description (Apple / Google Play Limit 4,000 chars, Current 3,386 chars)
 
 ```text
 Fuyu is the open-source mobile companion for the Fuyu desktop app, letting you stay on top of your computer's AI coding sessions, approvals, and daily utilities when you step away from your desk.
@@ -99,7 +99,7 @@ KEY FEATURES
 END-TO-END ENCRYPTED & PRIVATE BY DESIGN
 • No account required, no ads, and zero third-party analytics SDKs.
 • Every session, approval, clipboard item, file transfer, and screen snapshot is end-to-end encrypted (ECDH P-256 + AES-256-GCM) directly between your phone and your own computer over local Wi-Fi or your self-hosted open-source relay.
-• Permissions can only be granted on your computer; the phone can revoke access anytime, and write actions keep a local audit trail. After you install the computer plugin, these remote features are on by default, with five permissions (approving actions, desktop control to click and type for you, keeping the computer awake, volume, brightness) pre-ticked on your computer's allow prompt, each can be unticked, and nothing takes effect until you tap Allow; you can switch them off on your computer at any time. Looking at the computer's windows and screenshots does not need these permissions: it works whenever Desktop view is on, and you can turn it off on your computer.
+• Permissions can only be granted on your computer; the phone can revoke access anytime, and write actions keep a local audit trail. After you install the computer plugin, these remote features are on by default, with five permissions (approving actions, desktop control to click and type for you, keeping the computer awake, volume, brightness) pre-ticked on your computer's allow prompt, each can be unticked, and nothing takes effect until you tap Allow; you can switch them off on your computer at any time. These work without tapping Allow and can each be turned off on your computer: looking at the computer's windows and screenshots (whenever Desktop view is on), pasting at the computer's cursor (it can include Enter), running the actions registered on the computer, putting files on the file shelf, and controlling music and timers. Reading windows and screenshots is logged and announced on the computer.
 • On a new install (including an existing user who never saved alert settings) the app's alerts and, on Android, Keep connected are on by default: alerts register only after you tap Turn on alerts on the explanation card (the system notification permission is still your choice in the system prompt), and Keep connected keeps one notification in the status bar once a computer is paired and the app is in front. Both can be turned off in settings.
 
 TRY IT OFFLINE FIRST
