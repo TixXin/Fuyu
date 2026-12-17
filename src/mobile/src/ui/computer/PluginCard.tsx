@@ -16,6 +16,7 @@ import { useLang, useText } from "../../i18n/useText.ts";
 import { openLink } from "../openLink.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useAgo } from "../useAgo.ts";
+import { runGated } from "./runGated.ts";
 import { Chip, RoundButton, Tile } from "./Tile.tsx";
 import { PluginCardList } from "./PluginCardList.tsx";
 import { useSurfaceAction } from "./useSurfaceAction.ts";
@@ -61,20 +62,23 @@ function ControlRow({
   palette: Palette;
   act: ReturnType<typeof useSurfaceAction>;
 }) {
+  const t = useText();
   const [value, setValue] = useState<number | boolean | null>(control.kind === "button" ? null : control.value);
   const method = actionMethodOf(control.action);
   const dim = control.action.dispatch.kind !== "openUrl" && (!method || !canCall(info, method));
   const label = resolveViewText(control.label, lang, control.id);
-  const send = async (next?: number | boolean) => {
-    const done = await runAction(control.action, control.id, info, act, lang, next);
-    if (done && next !== undefined) setValue(next);
-  };
-  if (control.kind === "button") return <Chip label={label} palette={palette} dim={dim} onPress={() => void send()} />;
+  const send = (next?: number | boolean) =>
+    runGated(control.action, label, t, async () => {
+      const done = await runAction(control.action, control.id, info, act, lang, next);
+      if (done && next !== undefined) setValue(next);
+      return done;
+    });
+  if (control.kind === "button") return <Chip label={label} palette={palette} dim={dim} onPress={() => send()} />;
   if (control.kind === "toggle") {
     return (
       <View style={styles.control}>
         <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
-        <Switch value={value === true} disabled={dim} onValueChange={(next) => void send(next)} />
+        <Switch value={value === true} disabled={dim} onValueChange={(next) => send(next)} />
       </View>
     );
   }
@@ -84,8 +88,8 @@ function ControlRow({
     <View style={styles.control}>
       <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
       <Text style={[styles.value, { color: palette.textMuted }]}>{current}</Text>
-      <RoundButton icon="minus" label={`${label} −`} palette={palette} dim={dim} onPress={() => void send(clamp(current - control.step))} />
-      <RoundButton icon="plus" label={`${label} +`} palette={palette} dim={dim} onPress={() => void send(clamp(current + control.step))} />
+      <RoundButton icon="minus" label={`${label} −`} palette={palette} dim={dim} onPress={() => send(clamp(current - control.step))} />
+      <RoundButton icon="plus" label={`${label} +`} palette={palette} dim={dim} onPress={() => send(clamp(current + control.step))} />
     </View>
   );
 }
@@ -140,7 +144,7 @@ export function PluginCard({ info, palette }: { info: SurfaceInfo; palette: Pale
                       label={resolveViewText(action.title, lang, action.id)}
                       palette={palette}
                       dim={dim}
-                      onPress={() => void runAction(action, action.id, info, act, lang)}
+                      onPress={() => runGated(action, resolveViewText(action.title, lang, action.id), t, () => runAction(action, action.id, info, act, lang))}
                     />
                   );
                 })}

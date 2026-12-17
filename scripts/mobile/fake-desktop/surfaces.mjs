@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 
 const CHUNK = 48 * 1024;
+const VIEW_PROTOCOL = "fuyu-view/v1";
 const CRC = Array.from({ length: 256 }, (_, n) => {
   let value = n;
   for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
@@ -72,9 +73,32 @@ export function createSurfaces(state, events = {}) {
     events: [],
   };
 
+  const cleanup = {
+    plugin: "fuyu.cleanup",
+    surface: "downloads",
+    title: { "zh-CN": "清理", en: "Cleanup" },
+    card: null,
+    view: {
+      protocol: VIEW_PROTOCOL,
+      title: { "zh-CN": "下载文件夹", en: "Downloads" },
+      block: {
+        type: "metric",
+        value: "3.2 GB",
+        label: { "zh-CN": "占用", en: "Used" },
+        actions: [
+          { id: "refresh", title: { "zh-CN": "刷新", en: "Refresh" }, dispatch: { kind: "callback", action: "refresh" } },
+          { id: "wipe", title: { "zh-CN": "清空", en: "Empty" }, destructive: true, dispatch: { kind: "callback", action: "wipe" } },
+        ],
+      },
+    },
+    methods: methods(["get"], ["refresh", "wipe"]),
+    events: [],
+  };
+
   const defs = () => [
     ...DEFS.map(([plugin, surface, zh, en, list, events]) => ({ plugin, surface, title: { "zh-CN": zh, en }, card: null, methods: list, events })),
     card,
+    cleanup,
   ];
 
   const allowedFor = (plugin) => {
@@ -269,6 +293,7 @@ export function createSurfaces(state, events = {}) {
       stop: () => ({ stoppedMs: 30_000 }),
     },
     "fuyu.weather": { get: () => ({}), refresh: () => ({ ok: true }) },
+    "fuyu.cleanup": { get: () => ({}), refresh: () => ({ ok: true }), wipe: () => ({ ok: true }) },
   };
 
   function set(key, value) {
