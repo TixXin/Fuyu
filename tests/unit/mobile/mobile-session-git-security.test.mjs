@@ -172,11 +172,18 @@ test("git.diff rejects untouched repo files, path traversal, and symlinks escapi
   const status = await readSessionGitStatus(services, { provider: "claudeCode", sessionId: "s1" });
   assert.equal(status.isGitRepo, true);
   assert.ok(status.files.some((item) => item.path === "src/app.ts"));
-  assert.equal(status.files.some((item) => item.path === "escape-link.txt" || item.path.startsWith("escape-dir")), false);
+  for (const name of ["escape-link.txt", "escape-dir"]) {
+    const entry = status.files.find((item) => item.path === name);
+    assert.ok(entry, `${name} is listed without content`);
+    assert.equal(entry.added, null);
+  }
+  assert.equal(JSON.stringify(status).includes("OUTSIDE_SECRET_DO_NOT_LEAK"), false);
 
   await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "untouched.txt" }), (err) => err?.code === "FORBIDDEN");
   await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "../outside-secret.txt" }), (err) => err?.code === "BAD_PARAMS");
-  await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "escape-link.txt" }), (err) => err?.code === "FORBIDDEN");
+  const linkDiff = await readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "escape-link.txt" });
+  assert.equal(linkDiff.blocked, "symlink");
+  assert.deepEqual(linkDiff.lines, []);
   await assert.rejects(() => readSessionGitDiff(services, { provider: "claudeCode", sessionId: "s1", path: "escape-dir/leak.txt" }), (err) => err?.code === "FORBIDDEN");
 });
 

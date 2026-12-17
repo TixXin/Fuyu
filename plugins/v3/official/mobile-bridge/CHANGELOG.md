@@ -1,5 +1,23 @@
 # 更新记录 · Changelog
 
+## 0.32.2
+
+- 收紧手机只读查看会话改动（`git.status` / `git.diff`）的读取范围（E113.19.32）：
+  - 符号链接：路径上任何一级是符号链接一律拒绝；叶子是符号链接（未跟踪或已跟踪）不再读取目标内容，`git.diff` 返回新增的 `blocked: "symlink"`、`lines` 为空；读文件改用不跟随链接的方式打开并核对打开的是校验过的普通文件，真实路径必须在仓库内、不落在 `.git` 内并再过一遍敏感名单；
+  - 外部程序与联网：git 环境固定 `GIT_NO_LAZY_FETCH=1`，并加 `-c protocol.allow=never`、`core.alternateRefsCommand=`、`gpg.*.program=`，partial clone 缺对象时不再触发 `remote.*.uploadpack` 等外部程序；
+  - 字面路径：所有带路径的调用加 `--literal-pathspecs`，路径不得以 `:` 开头或含 `.git` 段，文件名里的 `*`、`[ab]` 不会再扩大 diff 范围；
+  - 仓库根：只认会话目录向上第一个 `.git` 目录，且 `--absolute-git-dir` 必须等于 `<根>/.git`、`core.worktree` 未设置；`.git` 是文件的 `git worktree` 与子模块里的会话、被重定向工作区的仓库不再显示「改动」入口（有意取舍）；
+  - Windows：git 以从 `PATH` 解析的绝对路径启动（忽略空项、相对项与仓库内的结果），子进程工作目录用系统临时目录并配合 `git -C`，仓库里放 `git.exe` 不会再被执行；找不到 git 时功能不可用；
+  - 敏感名单补 `.kube/config`、`.docker/config.json`、`*.tfstate*`、`*.tfvars`、`.yarnrc.yml`、`id_rsa` / `id_ed25519` 等带任意后缀的私钥名，以及 `.bak` / `.old` 等备份后缀。老版手机 App 遇到未知的 `blocked: "symlink"` 显示空内容提示，照常工作。
+
+- Tighten what the phone's read-only changes view (`git.status` / `git.diff`) can read (E113.19.32):
+  - Symlinks: a symlink anywhere on the path is rejected; a symlink leaf (untracked or tracked) no longer has its target read and `git.diff` returns the new `blocked: "symlink"` with empty `lines`; files are opened without following links and verified to be the checked regular file, and the real path must stay inside the repository, outside `.git`, and pass the sensitive-name list again;
+  - External programs and network: the git environment pins `GIT_NO_LAZY_FETCH=1` and adds `-c protocol.allow=never`, `core.alternateRefsCommand=` and `gpg.*.program=`, so missing objects in a partial clone can no longer trigger `remote.*.uploadpack` or other programs;
+  - Literal paths: every call that takes a path uses `--literal-pathspecs`, paths may not start with `:` or contain a `.git` segment, and file names with `*` or `[ab]` can no longer widen a diff;
+  - Repository root: only the first `.git` directory found above the session directory counts, `--absolute-git-dir` must equal `<root>/.git` and `core.worktree` must be unset; sessions inside `git worktree` checkouts and submodules (where `.git` is a file) and repositories with a redirected worktree no longer show the Changes entry (deliberate trade-off);
+  - Windows: git is launched by an absolute path resolved from `PATH` (empty, relative and in-repository entries are ignored) with the system temp folder as its working directory plus `git -C`, so a `git.exe` planted in a repository is never run; without git the feature is unavailable;
+  - The sensitive-name list now also covers `.kube/config`, `.docker/config.json`, `*.tfstate*`, `*.tfvars`, `.yarnrc.yml`, private-key names such as `id_rsa` / `id_ed25519` with any suffix, and `.bak` / `.old` style backups. Older phone apps show an empty-content notice for the unknown `blocked: "symlink"` and keep working.
+
 ## 0.32.1
 
 - 电脑端会话附件落盘扩展名改为安全白名单（Q-55）：仅放行常见图片、PDF 与非可执行纯文本/数据类扩展名（如 `.png` / `.jpg` / `.pdf` / `.txt` / `.md` / `.json` / `.log` 等），其余扩展名（如 `.exe` / `.bat` / `.ps1` / `.lnk` / `.sh` / `.svg` / `.html` 等）或无扩展名文件一律改以 `.bin` 落盘；老版手机 App 与老版电脑端照常兼容。

@@ -11,7 +11,7 @@ export const GIT_TIMEOUT_MS = 5_000;
 export const GIT_BINARY_PROBE_BYTES = 8 * 1024;
 
 export type GitFileStatus = "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "unmerged";
-export type GitDiffReason = "sensitive" | "binary" | "too-large" | "filtered" | "not-changed" | "not-repo" | "not-found";
+export type GitDiffReason = "sensitive" | "binary" | "too-large" | "filtered" | "symlink" | "not-changed" | "not-repo" | "not-found";
 export type ReadOnlyGitSubcommand = "rev-parse" | "status" | "diff" | "config" | "check-attr";
 
 export interface GitChangedFile {
@@ -85,13 +85,27 @@ const SENSITIVE_EXTENSIONS = new Set([
 
 const SENSITIVE_EXACT_NAMES = new Set([
   ".env", ".npmrc", ".pypirc", ".netrc", "_netrc", ".htpasswd", ".pgpass",
-  ".my.cnf", ".dockercfg", ".git-credentials", "id_rsa", "id_ed25519",
+  ".my.cnf", ".dockercfg", ".git-credentials", ".yarnrc", ".yarnrc.yml", "id_rsa", "id_ed25519",
   "id_ecdsa", "id_dsa", "authorized_keys", "master.key", "credentials.yml.enc",
   "local.properties", "keystore.properties", "google-services.json",
   "googleservice-info.plist", "service-account.json", "service_account.json",
 ]);
 
 const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws"]);
+
+const SENSITIVE_DIR_FILES = new Map<string, ReadonlySet<string>>([
+  [".kube", new Set(["config"])],
+  [".docker", new Set(["config.json"])],
+]);
+
+const SENSITIVE_NAME_PATTERNS: readonly RegExp[] = [
+  /\.tfstate(\.|$)/,
+  /\.tfvars(\.json)?$/,
+];
+
+const PRIVATE_KEY_NAME_PREFIXES = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
+
+const BACKUP_SUFFIX = /(\.(bak|old|orig|backup|save|tmp|swp|copy)|~)$/;
 
 const CONFIG_DATA_EXTENSIONS = new Set([
   "", ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".config",
@@ -116,13 +130,14 @@ export function validateRelativeRepoPath(raw: unknown): string {
   if (raw.includes("\\")) throw gitError("BAD_PARAMS", "path must use forward slashes");
   if (raw.startsWith("/") || raw.endsWith("/") || WIN_DRIVE.test(raw)) throw gitError("BAD_PARAMS", "path must be relative");
   if (raw.startsWith("-")) throw gitError("BAD_PARAMS", "path must not start with dash");
+  if (raw.startsWith(":")) throw gitError("BAD_PARAMS", "path must not start with colon");
   const segments = raw.split("/");
   for (const segment of segments) {
     if (!segment || segment === "." || segment === "..") {
       throw gitError("BAD_PARAMS", "path must not contain traversal segments");
     }
   }
-  if (segments[0].toLowerCase() === ".git") {
+  if (segments.some((segment) => segment.toLowerCase() === ".git")) {
     throw gitError("BAD_PARAMS", "git metadata paths are not allowed");
   }
   return raw;
@@ -142,6 +157,12 @@ function matchesSecretWords(tokens: readonly string[]): boolean {
   );
 }
 
+function stripBackupSuffix(lower: string): string {
+  let current = lower;
+  for (let i = 0; i < 4 && BACKUP_SUFFIX.test(current); i += 1) current = current.replace(BACKUP_SUFFIX, "");
+  return current || lower;
+}
+
 export function isSensitiveFilePath(repoRelPath: string): boolean {
   const normalized = repoRelPath.replace(/\\/g, "/");
   const segments = normalized.split("/").filter(Boolean);
@@ -149,9 +170,14 @@ export function isSensitiveFilePath(repoRelPath: string): boolean {
   for (let i = 0; i < segments.length - 1; i += 1) {
     if (SENSITIVE_DIRS.has(segments[i].toLowerCase())) return true;
   }
-  const base = segments[segments.length - 1];
-  const lower = base.toLowerCase();
+  const rawLower = segments[segments.length - 1].toLowerCase();
+  const parentLower = segments.length > 1 ? segments[segments.length - 2].toLowerCase() : "";
+  const lower = stripBackupSuffix(rawLower);
+  const base = segments[segments.length - 1].slice(0, lower.length);
+  if (SENSITIVE_DIR_FILES.get(parentLower)?.has(lower)) return true;
   if (SENSITIVE_EXACT_NAMES.has(lower)) return true;
+  if (SENSITIVE_NAME_PATTERNS.some((pattern) => pattern.test(lower))) return true;
+  if (PRIVATE_KEY_NAME_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
   if (lower === ".env" || lower.startsWith(".env.") || lower.endsWith(".env")) return true;
   const dot = lower.lastIndexOf(".");
   const ext = dot > 0 ? lower.slice(dot) : "";
@@ -186,6 +212,8 @@ export function sanitizeGitEnv(source: Record<string, string | undefined>): Reco
   out.GIT_CONFIG_NOSYSTEM = "1";
   out.GIT_ATTR_NOSYSTEM = "1";
   out.GIT_PAGER = "cat";
+  out.GIT_NO_LAZY_FETCH = "1";
+  out.GIT_PROTOCOL_FROM_USER = "0";
   out.NO_COLOR = "1";
   return out;
 }
@@ -200,6 +228,7 @@ export function buildReadOnlyGitArgs(
   }
   const prefix = [
     "--no-pager",
+    "--literal-pathspecs",
     "-c", "core.hooksPath=",
     "-c", "core.fsmonitor=false",
     "-c", "core.untrackedCache=false",
@@ -215,6 +244,12 @@ export function buildReadOnlyGitArgs(
     "-c", "status.submoduleSummary=false",
     "-c", "color.ui=never",
     "-c", "credential.helper=",
+    "-c", "protocol.allow=never",
+    "-c", "core.alternateRefsCommand=",
+    "-c", "gpg.program=",
+    "-c", "gpg.ssh.program=",
+    "-c", "gpg.x509.program=",
+    "-c", "log.showSignature=false",
   ];
   const filters = options.disabledFilters ?? [];
   if (filters.length > GIT_MAX_FILTER_NAMES) {

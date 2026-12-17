@@ -1,20 +1,14 @@
 // eslint-disable-next-line fuyu/review-sensitive -- runs read-only git status and diff with argument array (no shell) inside a known session working directory
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, lstatSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
-import { looksLikeBinaryBytes, parseCheckAttrFilterZ, parseFilterConfigNamesZ } from "./sessionGitParse.ts";
+import { accessSync, constants, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import {
-  GIT_BINARY_PROBE_BYTES,
-  GIT_MAX_CONFIG_BYTES,
-  GIT_MAX_FILE_BYTES,
-  GIT_MAX_STATUS_BYTES,
-  GIT_TIMEOUT_MS,
   buildReadOnlyGitArgs,
-  gitError,
   sanitizeGitEnv,
-  type GitFileStatus,
   type ReadOnlyGitSubcommand,
 } from "./sessionGitRules.ts";
+import { isInsideRoot } from "./sessionGitFs.ts";
 
 export interface GitCommandOutcome {
   ok: boolean;
@@ -58,74 +52,25 @@ function isWindows(): boolean {
   return platform === "win32";
 }
 
-function normalizePathForCompare(value: string): string {
-  const resolved = resolve(value);
-  return isWindows() ? resolved.toLowerCase() : resolved;
-}
-
-export function isInsideRoot(rootReal: string, candidateReal: string, allowEqual = false): boolean {
-  const rootNorm = normalizePathForCompare(rootReal);
-  const candNorm = normalizePathForCompare(candidateReal);
-  if (allowEqual && candNorm === rootNorm) return true;
-  const prefix = rootNorm.endsWith(sep) ? rootNorm : `${rootNorm}${sep}`;
-  return candNorm.startsWith(prefix);
-}
-
-export function assertPathInsideRepo(
-  repoRootReal: string,
-  relPath: string,
-  options: { allowDeletedLeaf?: boolean } = {},
-): { fullPath: string; exists: boolean; sizeBytes?: number } {
-  const segments = relPath.split("/");
-  let current = repoRootReal;
-  for (let i = 0; i < segments.length; i += 1) {
-    const isLeaf = i === segments.length - 1;
-    current = join(current, segments[i]);
-    let st: ReturnType<typeof lstatSync> | null = null;
-    try {
-      st = lstatSync(current);
-    } catch {
-      st = null;
-    }
-    if (!st) {
-      if (isLeaf && options.allowDeletedLeaf) return { fullPath: current, exists: false };
-      return { fullPath: current, exists: false };
-    }
-    if (st.isSymbolicLink()) {
-      let targetReal: string;
+export function resolveGitExecutable(pathValue: string | undefined, excludeDirs: readonly string[]): string | null {
+  if (!pathValue) return null;
+  const names = isWindows() ? ["git.exe", "git.com"] : ["git"];
+  for (const rawEntry of pathValue.split(delimiter)) {
+    const entry = rawEntry.trim().replace(/^"(.*)"$/, "$1");
+    if (!entry || !isAbsolute(entry)) continue;
+    for (const name of names) {
+      const candidate = join(entry, name);
       try {
-        targetReal = realpathSync(current);
+        if (!statSync(candidate).isFile()) continue;
+        if (!isWindows()) accessSync(candidate, constants.X_OK);
       } catch {
-        let linkTarget = "";
-        try {
-          linkTarget = readlinkSync(current);
-        } catch {
-          throw gitError("FORBIDDEN", "symlink escapes repository root");
-        }
-        const resolvedTarget = resolve(dirname(current), linkTarget);
-        if (!isInsideRoot(repoRootReal, resolvedTarget, false)) {
-          throw gitError("FORBIDDEN", "symlink escapes repository root");
-        }
-        throw gitError("FORBIDDEN", "broken symlink cannot be read");
+        continue;
       }
-      if (!isInsideRoot(repoRootReal, targetReal, false)) {
-        throw gitError("FORBIDDEN", "symlink escapes repository root");
-      }
-      if (isLeaf) {
-        const leafStat = statSync(targetReal);
-        return { fullPath: targetReal, exists: true, sizeBytes: leafStat.size };
-      }
-      continue;
-    }
-    if (isLeaf) {
-      const leafReal = realpathSync(current);
-      if (!isInsideRoot(repoRootReal, leafReal, false)) {
-        throw gitError("FORBIDDEN", "resolved path escapes repository root");
-      }
-      return { fullPath: leafReal, exists: true, sizeBytes: st.size };
+      if (excludeDirs.some((dir) => isInsideRoot(dir, candidate, true))) continue;
+      return candidate;
     }
   }
-  return { fullPath: current, exists: false };
+  return null;
 }
 
 function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
@@ -144,7 +89,12 @@ export function defaultGitRunner(
   rest: readonly string[],
   options: { maxBytes: number; timeoutMs: number; disabledFilters?: readonly string[] },
 ): Promise<GitCommandOutcome> {
-  const args = buildReadOnlyGitArgs(subcommand, rest, { disabledFilters: options.disabledFilters });
+  const env = sanitizeGitEnv(currentEnv());
+  const gitPath = resolveGitExecutable(env.PATH ?? env.Path, [cwd]);
+  if (!gitPath) {
+    return Promise.resolve({ ok: false, code: null, stdout: "", stderr: "", truncated: false, timedOut: false, missing: true });
+  }
+  const args = ["-C", cwd, ...buildReadOnlyGitArgs(subcommand, rest, { disabledFilters: options.disabledFilters })];
   return new Promise((resolveRun) => {
     const outChunks: Uint8Array[] = [];
     const errChunks: Uint8Array[] = [];
@@ -171,9 +121,10 @@ export function defaultGitRunner(
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn("git", args, {
-        cwd,
-        env: sanitizeGitEnv(currentEnv()),
+      child = spawn(gitPath, args, {
+        // eslint-disable-next-line fuyu/review-sensitive -- neutral working directory so no repository file can shadow git; the repo is passed with -C
+        cwd: tmpdir(),
+        env,
         shell: false,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
@@ -224,137 +175,4 @@ export function defaultGitRunner(
       });
     });
   });
-}
-
-export function readProbeBytes(fullPath: string): Uint8Array {
-  const fd = openSync(fullPath, "r");
-  try {
-    const buf = new Uint8Array(GIT_BINARY_PROBE_BYTES);
-    const read = readSync(fd, buf, 0, GIT_BINARY_PROBE_BYTES, 0);
-    return buf.subarray(0, read);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-export async function resolveSessionRepo(
-  services: GitSessionLookup,
-  ref: { provider: string; sessionId: string },
-  runner: GitRunner,
-): Promise<{ cwdReal: string; repoRootReal: string } | null> {
-  if (!services.agents) return null;
-  const answer = await services.agents.sessions().catch(() => null);
-  const entry = answer?.sessions?.find((item) => item.provider === ref.provider && item.sessionId === ref.sessionId);
-  if (!entry || entry.remoteHost || typeof entry.cwd !== "string" || !entry.cwd.trim()) return null;
-  const cwd = entry.cwd.trim();
-  if (!existsSync(cwd)) return null;
-  let cwdReal: string;
-  try {
-    if (!statSync(cwd).isDirectory()) return null;
-    cwdReal = realpathSync(cwd);
-  } catch {
-    return null;
-  }
-  const top = await runner(cwdReal, "rev-parse", ["--show-toplevel"], {
-    maxBytes: 16_384,
-    timeoutMs: GIT_TIMEOUT_MS,
-  });
-  if (!top.ok) return null;
-  const rawRoot = top.stdout.trim();
-  if (!rawRoot || !existsSync(rawRoot)) return null;
-  let repoRootReal: string;
-  try {
-    repoRootReal = realpathSync(rawRoot);
-  } catch {
-    return null;
-  }
-  if (!isInsideRoot(repoRootReal, cwdReal, true)) return null;
-  return { cwdReal, repoRootReal };
-}
-
-export async function discoverDisabledFilters(
-  repoRootReal: string,
-  runner: GitRunner,
-): Promise<{ ok: true; names: string[] } | { ok: false }> {
-  const res = await runner(
-    repoRootReal,
-    "config",
-    ["--includes", "--name-only", "--null", "--get-regexp", "^filter\\."],
-    { maxBytes: GIT_MAX_CONFIG_BYTES, timeoutMs: GIT_TIMEOUT_MS },
-  );
-  if (res.missing || res.timedOut || res.truncated) return { ok: false };
-  if (res.code === 1) {
-    return res.stderr.trim() === "" ? { ok: true, names: [] } : { ok: false };
-  }
-  if (res.code !== 0) return { ok: false };
-  return parseFilterConfigNamesZ(res.stdout);
-}
-
-const CHECK_ATTR_CHUNK_PATHS = 40;
-const CHECK_ATTR_CHUNK_CHARS = 8_000;
-
-export async function detectFilteredPaths(
-  repoRootReal: string,
-  relPaths: readonly string[],
-  disabledFilters: readonly string[],
-  runner: GitRunner,
-): Promise<{ ok: true; filtered: Set<string> } | { ok: false }> {
-  const filtered = new Set<string>();
-  if (relPaths.length === 0) return { ok: true, filtered };
-  let chunk: string[] = [];
-  let chars = 0;
-  const flush = async (): Promise<boolean> => {
-    if (chunk.length === 0) return true;
-    const batch = chunk;
-    chunk = [];
-    chars = 0;
-    const res = await runner(repoRootReal, "check-attr", ["-z", "filter", "--", ...batch], {
-      maxBytes: GIT_MAX_STATUS_BYTES,
-      timeoutMs: GIT_TIMEOUT_MS,
-      disabledFilters,
-    });
-    if (!res.ok || res.truncated) return false;
-    for (const item of parseCheckAttrFilterZ(res.stdout)) filtered.add(item);
-    return true;
-  };
-  for (const path of relPaths) {
-    if (chunk.length >= CHECK_ATTR_CHUNK_PATHS || chars + path.length > CHECK_ATTR_CHUNK_CHARS) {
-      if (!(await flush())) return { ok: false };
-    }
-    chunk.push(path);
-    chars += path.length + 1;
-  }
-  if (!(await flush())) return { ok: false };
-  return { ok: true, filtered };
-}
-
-export async function readDetachedSha(
-  repoRootReal: string,
-  runner: GitRunner,
-  disabledFilters: readonly string[] = [],
-): Promise<string> {
-  const res = await runner(repoRootReal, "rev-parse", ["--short", "HEAD"], {
-    maxBytes: 256,
-    timeoutMs: GIT_TIMEOUT_MS,
-    disabledFilters,
-  });
-  const sha = res.ok ? res.stdout.trim() : "";
-  return sha || "HEAD";
-}
-
-export function inspectLocalFile(
-  repoRootReal: string,
-  relPath: string,
-  status: GitFileStatus,
-): { ok: true; fullPath: string; exists: boolean; sizeBytes?: number; binary: boolean; tooLarge: boolean } | { ok: false } {
-  try {
-    const checked = assertPathInsideRepo(repoRootReal, relPath, { allowDeletedLeaf: status === "deleted" });
-    if (!checked.exists) return { ok: true, fullPath: checked.fullPath, exists: false, binary: false, tooLarge: false };
-    const sizeBytes = checked.sizeBytes ?? 0;
-    const tooLarge = sizeBytes > GIT_MAX_FILE_BYTES;
-    const binary = !tooLarge && sizeBytes > 0 ? looksLikeBinaryBytes(readProbeBytes(checked.fullPath)) : false;
-    return { ok: true, fullPath: checked.fullPath, exists: true, sizeBytes, binary, tooLarge };
-  } catch {
-    return { ok: false };
-  }
 }
