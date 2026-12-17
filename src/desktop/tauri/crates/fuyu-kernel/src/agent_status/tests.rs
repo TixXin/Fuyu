@@ -918,10 +918,12 @@ fn a_codex_turn_thinking_past_ten_minutes_keeps_running_while_its_process_lives(
     let done = line(json!({"type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": "改好了", "error": null}}));
     fs::write(&rollout, format!("{started}{done}")).unwrap();
     quiet_for(&rollout, 11);
+    super::session_files::clear_cache();
     assert_eq!(phase("c-think"), "completed");
 
     fs::write(&rollout, &started).unwrap();
     quiet_for(&rollout, 12);
+    super::session_files::clear_cache();
     assert_eq!(phase("c-think"), "running");
     fs::write(records.join("c-think.json"), r#"{"provider":"codex","startedAt":1,"pid":4294967292}"#).unwrap();
     assert_eq!(phase("c-think"), "completed", "a process that exited ends the turn");

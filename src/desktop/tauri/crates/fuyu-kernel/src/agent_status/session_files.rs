@@ -11,6 +11,7 @@ use super::workbuddy;
 use fuyu_platform::platform::tree_watch::TreeWatch;
 
 pub const FULL_RESCAN: Duration = Duration::from_secs(10);
+const HOT_WINDOW_MS: i64 = 10 * 60 * 1000;
 const MAX_HOMES: usize = 16;
 const CODEX_DAYS: usize = 2;
 
@@ -85,7 +86,7 @@ impl TreeListing {
             self.listed_at = Some(at);
         } else {
             self.files.retain_mut(|(path, modified)| {
-                if now - *modified > window_ms {
+                if now - *modified > window_ms.min(HOT_WINDOW_MS) {
                     return true;
                 }
                 match modified_ms(path, None) {
