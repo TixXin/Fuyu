@@ -65,6 +65,11 @@ export default function apply(ctx: Context) {
             <span>{text.recordTitle}</span>
           </label>
           <p className="fuyu-ah-set__hint">{text.recordTitleHint}</p>
+          <label className="fuyu-ah-set__check">
+            <input type="checkbox" checked={settings.followHidden} onChange={(event) => patch({ followHidden: event.target.checked })} />
+            <span>{text.followHidden}</span>
+          </label>
+          <p className="fuyu-ah-set__hint">{text.followHiddenHint}</p>
         </div>
         <p className="fuyu-ah-set__hint">{text.note}</p>
         {error && <p className="fuyu-ah-set__hint is-warn">{error}</p>}

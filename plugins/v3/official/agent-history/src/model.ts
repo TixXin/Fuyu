@@ -5,6 +5,7 @@ export interface HistorySettings {
   excludedProviders: string[];
   includeRemote: boolean;
   recordTitle: boolean;
+  followHidden: boolean;
 }
 
 export const DEFAULT_SETTINGS: HistorySettings = {
@@ -12,6 +13,7 @@ export const DEFAULT_SETTINGS: HistorySettings = {
   excludedProviders: [],
   includeRemote: true,
   recordTitle: true,
+  followHidden: true,
 };
 
 export interface HistoryRecord {
@@ -57,6 +59,7 @@ export function normalizeSettings(input: unknown, base: HistorySettings = DEFAUL
     excludedProviders: [...new Set(excluded)],
     includeRemote: typeof raw.includeRemote === "boolean" ? raw.includeRemote : base.includeRemote,
     recordTitle: typeof raw.recordTitle === "boolean" ? raw.recordTitle : base.recordTitle,
+    followHidden: typeof raw.followHidden === "boolean" ? raw.followHidden : base.followHidden,
   };
 }
 

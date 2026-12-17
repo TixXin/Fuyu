@@ -84,7 +84,8 @@ export function apply(ctx) {
     const entries = seam.list();
     const baseSessions = Array.isArray(base?.sessions) ? base.sessions : [];
     const baseOthers = Array.isArray(base?.others) ? base.others : [];
-    if (!entries.length) return { sessions: baseSessions, others: baseOthers };
+    const hidden = Array.isArray(base?.hiddenProviders) ? { hiddenProviders: base.hiddenProviders } : {};
+    if (!entries.length) return { sessions: baseSessions, others: baseOthers, ...hidden };
     const extraSessions = [];
     const extraOthers = [];
     await Promise.all(
@@ -122,7 +123,7 @@ export function apply(ctx) {
         mergedSessions.push(item);
       }
     }
-    return { sessions: mergedSessions, others: [...baseOthers, ...extraOthers] };
+    return { sessions: mergedSessions, others: [...baseOthers, ...extraOthers], ...hidden };
   };
 
   const mergeUsage = async (base) => {

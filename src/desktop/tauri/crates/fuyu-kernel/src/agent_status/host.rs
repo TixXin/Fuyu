@@ -102,6 +102,9 @@ pub struct AgentReportEntry {
 pub struct AgentSessions {
     pub sessions: Vec<AgentSessionEntry>,
     pub others: Vec<AgentReportEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub hidden_providers: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -299,7 +302,12 @@ pub fn session_window_ms() -> i64 {
 pub fn sessions_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
     let sessions = scan_sessions(home_dir, app_dir, agent_dir, window_ms, false).into_iter().map(entry).collect();
     let others = others_from(super::read_agent_status_in(agent_dir));
-    AgentSessions { sessions, others }
+    AgentSessions { sessions, others, hidden_providers: None }
+}
+
+pub fn mark_hidden(mut answer: AgentSessions, hidden_providers: &[String]) -> AgentSessions {
+    answer.hidden_providers = (!hidden_providers.is_empty()).then(|| hidden_providers.to_vec());
+    answer
 }
 
 fn digest_of(answer: &AgentSessions) -> HostDigest {
@@ -378,7 +386,7 @@ pub fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, wind
 fn answer_from(raw_sessions: &[AgentSessionSummary], agent_dir: &Path) -> AgentSessions {
     let sessions = raw_sessions.iter().map(entry_ref).collect();
     let others = others_from(super::read_agent_status_in(agent_dir));
-    AgentSessions { sessions, others }
+    AgentSessions { sessions, others, hidden_providers: None }
 }
 
 fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64, power: PowerRuntimeState) -> i64 {

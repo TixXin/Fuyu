@@ -181,7 +181,8 @@ export function createAgentSourceRegistry() {
       const entries = [...sources.values()];
       const baseSessions = Array.isArray(base?.sessions) ? base.sessions : [];
       const baseOthers = Array.isArray(base?.others) ? base.others : [];
-      if (!entries.length) return { sessions: baseSessions, others: baseOthers };
+      const hidden = Array.isArray(base?.hiddenProviders) ? { hiddenProviders: base.hiddenProviders } : {};
+      if (!entries.length) return { sessions: baseSessions, others: baseOthers, ...hidden };
       const extraSessions = [];
       const extraOthers = [];
       await Promise.all(
@@ -221,6 +222,7 @@ export function createAgentSourceRegistry() {
       return {
         sessions: mergedSessions,
         others: [...baseOthers, ...extraOthers],
+        ...hidden,
       };
     },
 

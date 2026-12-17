@@ -26,6 +26,8 @@ const en = {
   includeRemote: "Record remote (SSH) sessions",
   recordTitle: "Record session titles",
   recordTitleHint: "Titles can contain sensitive text. Turning this off also removes titles already recorded.",
+  followHidden: "Follow the agents hidden on the island",
+  followHiddenHint: "On by default: agents you hide in the island's agent settings are not recorded or shown here (records already saved are kept and show again once the agent is unhidden). Turn it off to record every agent.",
   note: "Only sessions the island saw while Fuyu was running are recorded, and nothing extra is scanned.",
 };
 
@@ -55,6 +57,8 @@ const zhCN: typeof en = {
   includeRemote: "记录远程（SSH）会话",
   recordTitle: "记录会话标题",
   recordTitleHint: "标题可能含敏感内容。关掉后，已记录的标题也会一并清除。",
+  followHidden: "跟随岛上隐藏的代理",
+  followHiddenHint: "默认开启：在岛的代理设置里隐藏的代理，这里不记录也不显示（已记下的记录保留，取消隐藏后会重新出现）。关掉则记录全部代理。",
   note: "只记录浮屿运行期间岛上看到的会话，不会额外扫描。",
 };
 
