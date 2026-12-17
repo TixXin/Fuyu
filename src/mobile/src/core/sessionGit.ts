@@ -1,5 +1,5 @@
 export type GitFileStatus = "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "unmerged";
-export type GitDiffReason = "sensitive" | "binary" | "too-large" | "not-changed" | "not-repo" | "not-found";
+export type GitDiffReason = "sensitive" | "binary" | "too-large" | "filtered" | "untracked-type" | "symlink" | "not-changed" | "not-repo" | "not-found";
 
 export interface GitChangedFile {
   path: string;
@@ -55,7 +55,7 @@ export interface SessionGitDiff {
 export const GIT_DIFF_PAGE_LINES = 200;
 
 const VALID_STATUSES = new Set<GitFileStatus>(["modified", "added", "deleted", "renamed", "copied", "untracked", "unmerged"]);
-const VALID_REASONS = new Set<GitDiffReason>(["sensitive", "binary", "too-large", "not-changed", "not-repo", "not-found"]);
+const VALID_REASONS = new Set<GitDiffReason>(["sensitive", "binary", "too-large", "filtered", "untracked-type", "symlink", "not-changed", "not-repo", "not-found"]);
 const VALID_LINE_KINDS = new Set<GitDiffLine["kind"]>(["add", "del", "context", "hunk", "meta"]);
 const UNSAFE_LABEL_CHARS = new RegExp("[\\x00-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]", "g");
 
@@ -250,5 +250,52 @@ export function statusLabelKey(status: GitFileStatus) {
       return "changesStatusUnmerged" as const;
     default:
       return "changesStatusModified" as const;
+  }
+}
+
+export type BlockedDiffCopy = {
+  icon: "lock" | "file" | "info";
+  titleKey:
+    | "changesDiffSensitiveTitle"
+    | "changesDiffBinaryTitle"
+    | "changesDiffTooLargeTitle"
+    | "changesDiffFilteredTitle"
+    | "changesDiffUntrackedTypeTitle"
+    | "changesDiffSymlinkTitle"
+    | "changesDiffNotChangedTitle"
+    | "changesNotRepoTitle"
+    | "changesDiffEmptyTitle";
+  bodyKey:
+    | "changesDiffSensitiveBody"
+    | "changesDiffBinaryBody"
+    | "changesDiffTooLargeBody"
+    | "changesDiffFilteredBody"
+    | "changesDiffUntrackedTypeBody"
+    | "changesDiffSymlinkBody"
+    | "changesDiffNotChangedBody"
+    | "changesNotRepoBody"
+    | "changesDiffEmptyBody";
+};
+
+export function blockedDiffCopyKeys(reason: GitDiffReason): BlockedDiffCopy {
+  switch (reason) {
+    case "sensitive":
+      return { icon: "lock", titleKey: "changesDiffSensitiveTitle", bodyKey: "changesDiffSensitiveBody" };
+    case "binary":
+      return { icon: "file", titleKey: "changesDiffBinaryTitle", bodyKey: "changesDiffBinaryBody" };
+    case "too-large":
+      return { icon: "file", titleKey: "changesDiffTooLargeTitle", bodyKey: "changesDiffTooLargeBody" };
+    case "filtered":
+      return { icon: "lock", titleKey: "changesDiffFilteredTitle", bodyKey: "changesDiffFilteredBody" };
+    case "untracked-type":
+      return { icon: "file", titleKey: "changesDiffUntrackedTypeTitle", bodyKey: "changesDiffUntrackedTypeBody" };
+    case "symlink":
+      return { icon: "lock", titleKey: "changesDiffSymlinkTitle", bodyKey: "changesDiffSymlinkBody" };
+    case "not-changed":
+      return { icon: "info", titleKey: "changesDiffNotChangedTitle", bodyKey: "changesDiffNotChangedBody" };
+    case "not-repo":
+      return { icon: "info", titleKey: "changesNotRepoTitle", bodyKey: "changesNotRepoBody" };
+    case "not-found":
+      return { icon: "file", titleKey: "changesDiffEmptyTitle", bodyKey: "changesDiffEmptyBody" };
   }
 }

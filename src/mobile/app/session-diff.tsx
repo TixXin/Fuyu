@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { firstParam } from "../src/core/routeParams.ts";
 import {
+  blockedDiffCopyKeys,
   formatBytesLabel,
   GIT_DIFF_PAGE_LINES,
   mergeGitDiffPage,
@@ -146,21 +147,16 @@ export default function SessionDiffScreen() {
       return renderBlockedCard("info", t("changesDiffTitle"), t("changesDiffLoadFailed"), true);
     }
     if (!diff) return null;
-    if (diff.blocked === "sensitive") {
-      return renderBlockedCard("lock", t("changesDiffSensitiveTitle"), t("changesDiffSensitiveBody"));
-    }
-    if (diff.blocked === "binary") {
-      return renderBlockedCard("file", t("changesDiffBinaryTitle"), t("changesDiffBinaryBody"));
-    }
     if (diff.blocked === "too-large") {
       const size = formatBytesLabel(diff.sizeBytes);
       const body = size ? t("changesDiffTooLargeBodySize", { size }) : t("changesDiffTooLargeBody");
       return renderBlockedCard("file", t("changesDiffTooLargeTitle"), body);
     }
-    if (diff.blocked === "not-repo") {
-      return renderBlockedCard("info", t("changesNotRepoTitle"), t("changesNotRepoBody"));
+    if (diff.blocked) {
+      const copy = blockedDiffCopyKeys(diff.blocked);
+      return renderBlockedCard(copy.icon, t(copy.titleKey), t(copy.bodyKey));
     }
-    if (diff.blocked === "not-found" || diff.lines.length === 0) {
+    if (diff.lines.length === 0) {
       return renderBlockedCard("file", t("changesDiffEmptyTitle"), t("changesDiffEmptyBody"));
     }
     return (

@@ -9,6 +9,7 @@ import { applyFakeGitCommand } from "../../../scripts/mobile/fake-desktop/git.mj
 import { createHandlers as createFakeHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
 import { createDemoClient } from "../../../src/mobile/src/core/demo/demoClient.ts";
 import {
+  blockedDiffCopyKeys,
   diffLinePrefix,
   formatBytesLabel,
   mergeGitDiffPage,
@@ -150,6 +151,29 @@ test("path splitting, diff prefixes, size labels, and status i18n keys cover eve
     const key = statusLabelKey(status);
     assert.ok(zh[key], `zh missing ${key}`);
     assert.ok(en[key], `en missing ${key}`);
+  }
+});
+
+test("Q-54 / Q-82: normalizeGitDiff and blockedDiffCopyKeys cover filtered, untracked-type, and symlink reasons in both zh and en", () => {
+  for (const reason of ["filtered", "untracked-type", "symlink", "sensitive", "binary", "too-large", "not-changed", "not-repo", "not-found"]) {
+    const diff = normalizeGitDiff({
+      provider: "claudeCode",
+      sessionId: "s1",
+      path: "sample.dat",
+      blocked: reason,
+      lines: [],
+      cursor: 0,
+      nextCursor: null,
+      hasMore: false,
+      totalLines: 0,
+    });
+    assert.equal(diff?.blocked, reason, `normalizeGitDiff should keep blocked=${reason}`);
+    const copy = blockedDiffCopyKeys(reason);
+    assert.ok(copy, `missing copy keys for ${reason}`);
+    assert.ok(zh[copy.titleKey], `zh missing ${copy.titleKey}`);
+    assert.ok(en[copy.titleKey], `en missing ${copy.titleKey}`);
+    assert.ok(zh[copy.bodyKey], `zh missing ${copy.bodyKey}`);
+    assert.ok(en[copy.bodyKey], `en missing ${copy.bodyKey}`);
   }
 });
 
