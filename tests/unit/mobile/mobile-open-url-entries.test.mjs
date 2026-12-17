@@ -27,7 +27,9 @@ test("only the confirm step and fixed official addresses call Linking.openURL", 
     for (const file of sources(root)) {
       const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       const visit = (node) => {
-        if (ts.isCallExpression(node) && node.expression.getText() === "Linking.openURL") {
+        const named = ts.isIdentifier(node) && (node.text === "openURL" || node.text === "openBrowserAsync");
+        const imported = ts.isImportDeclaration(node) && ["expo-linking", "expo-web-browser"].includes(node.moduleSpecifier.text);
+        if (named || imported) {
           const rel = file.split(path.sep).join("/");
           if (!ALLOWED.has(rel)) offenders.push(rel);
         }
