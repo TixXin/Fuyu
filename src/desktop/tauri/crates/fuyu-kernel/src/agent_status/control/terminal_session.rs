@@ -63,7 +63,7 @@ pub fn message_for(code: &str) -> &'static str {
         "NO_DESKTOP_SESSION" => "This session is not running in a supported terminal window.",
         "SESSION_BUSY" => "The agent is still working on this session. Try again when it is done.",
         "NO_TRANSCRIPT" => "This session has no history yet, so the reply could not be checked.",
-        "BAD_TEXT" => "This message contains control characters that cannot be pasted into a terminal.",
+        "BAD_TEXT" => super::BAD_TEXT_MESSAGE,
         "NO_ACCESSIBILITY" => "Fuyu needs Accessibility access to type into the terminal.",
         "APP_NOT_RUNNING" => "The terminal app is not running.",
         "NOT_FRONT" => "The terminal window did not come to the front, so nothing was typed.",
@@ -76,13 +76,7 @@ pub fn message_for(code: &str) -> &'static str {
 }
 
 pub fn validate_text(text: &str) -> Result<(), &'static str> {
-    if text.trim().is_empty() {
-        return Err("BAD_TEXT");
-    }
-    if text.chars().any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t')) {
-        return Err("BAD_TEXT");
-    }
-    Ok(())
+    super::validate_terminal_text(text)
 }
 
 pub fn check_terminal(front_app: Option<&str>, selected_tty: Option<&str>, target: &TerminalTarget) -> Result<(), &'static str> {

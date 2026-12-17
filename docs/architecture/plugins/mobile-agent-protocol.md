@@ -237,7 +237,7 @@ Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**
 
 - **支持的终端**：系统「终端」（`Terminal.app`）、iTerm2、Ghostty（三者均可通过 AppleScript 按 tty 切换标签并读取最前窗口当前选中标签/终端的 tty：Terminal 读 `tty of selected tab of front window`，iTerm2 读 `tty of current session of current window`，Ghostty 读 `tty of focused terminal of selected tab of front window`）。其他终端不支持。
 - **能力**：会话在本机（非远程）、进程链非空（正在跑）、没有 L1 通道、宿主程序为上述三种终端之一且拿得到合法 `/dev/tty…` 时，`agents.control.probe` 在没有命中 Claude 桌面版的前提下给 `desktopApp: "terminal"`；`fuyu.terminal`（`provider: "*"`）匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.terminal"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
-- **安全与控制字符**：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行。
+- **安全与控制字符**：L1 终端注入通道（`tmux`、`wezterm`、`vscode`）与 L2 终端通道共用同一套文字校验（`validate_terminal_text`）：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、括号粘贴结束序列 `\x1b[201~` / `\u{009b}201~`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）或纯空白一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行；正常多行文字、中文与表情均放行。
 - **电脑上怎么送**（`agents.control.sendTerminal`，Rust 在 `src/desktop/tauri/src/agent_status/terminal_send.rs`，与 `claude_desktop_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/terminal_session.rs`）：
   1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
   2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。

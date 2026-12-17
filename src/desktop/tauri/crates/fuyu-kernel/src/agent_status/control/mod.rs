@@ -21,8 +21,20 @@ pub use l1::{probe_in, send_l1_in, ControlDirs};
 mod tests;
 
 pub(super) const MAX_PROMPT_BYTES: usize = 32 * 1024;
+pub const BAD_TEXT_CODE: &str = "BAD_TEXT";
+pub const BAD_TEXT_MESSAGE: &str = "This message contains control characters that cannot be pasted into a terminal.";
 const MATCH_CHARS: usize = 120;
 const TAIL_AFTER: usize = 20;
+
+pub fn validate_terminal_text(text: &str) -> Result<(), &'static str> {
+    if text.trim().is_empty() {
+        return Err(BAD_TEXT_CODE);
+    }
+    if text.chars().any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t')) {
+        return Err(BAD_TEXT_CODE);
+    }
+    Ok(())
+}
 
 pub(super) fn latest_cursor_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Option<String> {
     transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, session_id, Some(1), None)
