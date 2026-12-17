@@ -38,7 +38,7 @@ export function useApprovalView(item: Approval, limit: number, fontSize: number,
   const expanded = open === identity;
   return {
     identity,
-    tapKey: `${identity}\u0000${expanded ? "open" : "shut"}`,
+    tapKey: `${identity}\u0000${expanded ? "open" : "shut"}\u0000${text}`,
     detail,
     text,
     fit,

@@ -53,11 +53,19 @@ export function followKey(previous: TapGuard | null, key: string, now: number): 
   return previous && previous.key === key ? previous : { key, since: now };
 }
 
-export function tapWait(guard: TapGuard, key: string, now: number, lastTap: number): number {
+export function tapWait(guard: TapGuard, key: string, now: number, lastTap: number, shiftedAt = 0): number {
   if (guard.key !== key) return TAP_GAP_MS;
-  return Math.max(0, guard.since + TAP_GAP_MS - now, lastTap + TAP_GAP_MS - now);
+  return Math.max(0, guard.since + TAP_GAP_MS - now, lastTap + TAP_GAP_MS - now, shiftedAt > 0 ? shiftedAt + TAP_GAP_MS - now : 0);
 }
 
-export function canTap(guard: TapGuard, key: string, now: number, lastTap: number, busy: boolean): boolean {
-  return !busy && tapWait(guard, key, now, lastTap) === 0;
+export function canTap(guard: TapGuard, key: string, now: number, lastTap: number, busy: boolean, shiftedAt = 0): boolean {
+  return !busy && tapWait(guard, key, now, lastTap, shiftedAt) === 0;
+}
+
+export function placeMoved(previous: number | null, next: number): boolean {
+  return previous !== null && Math.abs(previous - next) >= 1;
+}
+
+export function noteShift(current: number, now: number): number {
+  return Math.max(current, now);
 }
