@@ -15,7 +15,7 @@ use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 use super::{
     env::{self, windows_home_dir},
     failure_reason::SessionFailureReason,
-    notifications, remote_sessions, session_host, session_scan,
+    notifications, remote_sessions, scan_hub, session_host, session_scan,
     sessions::AgentSessionSummary,
     snapshot::{self, AgentStatusSnapshot},
 };
@@ -366,9 +366,13 @@ pub fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, wind
     if !WATCHING.load(Ordering::Relaxed) {
         return;
     }
+    observe(&answer_from(raw_sessions, agent_dir));
+}
+
+fn answer_from(raw_sessions: &[AgentSessionSummary], agent_dir: &Path) -> AgentSessions {
     let sessions = raw_sessions.iter().map(entry_ref).collect();
     let others = others_from(super::read_agent_status_in(agent_dir));
-    observe(&AgentSessions { sessions, others });
+    AgentSessions { sessions, others }
 }
 
 fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64, power: PowerRuntimeState) -> i64 {
@@ -424,7 +428,8 @@ fn run_watcher(stop: &AtomicBool) {
             let recent_scan = now.saturating_sub(LAST_SCAN_MS.load(Ordering::Relaxed)) < interval_ms;
             if !recent_scan && now.saturating_sub(last_session_check_ms) >= interval_ms {
                 last_session_check_ms = now;
-                observe(&sessions_in(&home_dir, &app_dir, &agent_dir, session_window_ms()));
+                let read = scan_hub::read(&home_dir, &app_dir, &agent_dir, session_window_ms(), interval_ms);
+                observe(&answer_from(&read.scanned.raw, &agent_dir));
             }
         }
         if !stop.load(Ordering::SeqCst) {
@@ -547,6 +552,17 @@ pub fn label<T: Serialize>(value: &T) -> String {
 
 pub fn sessions_for_host_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
     let current = sessions_in(home_dir, app_dir, agent_dir, window_ms);
+    if WATCHING.load(Ordering::Relaxed) {
+        observe(&current);
+    }
+    current
+}
+
+pub const SHARED_MAX_AGE_MS: i64 = 2_000;
+
+pub fn sessions_for_host_shared(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
+    let read = scan_hub::read(home_dir, app_dir, agent_dir, window_ms, SHARED_MAX_AGE_MS);
+    let current = answer_from(&read.scanned.raw, agent_dir);
     if WATCHING.load(Ordering::Relaxed) {
         observe(&current);
     }

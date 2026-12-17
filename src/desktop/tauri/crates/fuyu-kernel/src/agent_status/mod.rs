@@ -78,6 +78,7 @@ pub mod session_memory;
 pub mod session_mode;
 pub mod session_process;
 pub mod session_records;
+pub mod scan_hub;
 pub mod session_scan;
 pub mod sessions;
 pub mod snapshot;

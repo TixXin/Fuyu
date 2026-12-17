@@ -43,13 +43,13 @@ use fuyu_kernel::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
 const ALERTS_EVENT: &str = "agent-alerts";
 const SEEN_EVENT: &str = "agent-seen-turns-changed";
+const SESSIONS_EVENT: &str = "agent-sessions-changed";
 const BUSY_MS: i64 = 1000;
 const SAVER_BUSY_MS: i64 = 3000;
 const IDLE_MS: i64 = 3000;
 const RESTING_MS: i64 = 10_000;
 const RESTS_AFTER_MS: i64 = 5 * 60_000;
 const FRONT_MS: i64 = 2000;
-const FED_FOR_MS: i64 = 5000;
 const SHORTEST_MS: i64 = 100;
 
 struct Desk {
@@ -60,8 +60,6 @@ struct Desk {
     running: bool,
     generation: u64,
     attention: Attention,
-    fed: Option<(Vec<AgentSessionSummary>, i64)>,
-    window_ms: i64,
     rescan: bool,
     rung: bool,
 }
@@ -74,8 +72,6 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
     running: false,
     generation: 0,
     attention: Attention::new(0),
-    fed: None,
-    window_ms: 0,
     rescan: false,
     rung: false,
 });
@@ -176,15 +172,6 @@ pub(super) fn wake() {
     ring(desk);
 }
 
-pub(super) fn feed(sessions: &[AgentSessionSummary], window_ms: i64) {
-    let mut desk = desk();
-    if desk.window_ms != window_ms {
-        return;
-    }
-    desk.fed = Some((sessions.to_vec(), current_unix_millis()));
-    ring(desk);
-}
-
 pub(crate) fn wake_runner() {
     quota::wake();
     wake();
@@ -193,7 +180,9 @@ pub(crate) fn wake_runner() {
 pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
     quota::settings_changed(keys);
     if [BackgroundSettings::KEY, AGENT_SOUNDS_STORAGE_KEY, AGENT_PUSH_STORAGE_KEY, AGENT_SESSION_FILTERS_KEY].iter().any(|key| keys.contains(key)) {
-        ring(desk());
+        let mut desk = desk();
+        desk.rescan = desk.rescan || keys.contains(BackgroundSettings::KEY);
+        ring(desk);
     }
 }
 
@@ -328,10 +317,6 @@ fn carry_out(app: &AppHandle, step: Step, prefs: &Prefs) {
     push::send(step.pushes, prefs.push.clone(), prefs.locale);
 }
 
-fn page_reads(island_open: bool, fed_at: i64, now: i64) -> bool {
-    island_open && now - fed_at < FED_FOR_MS
-}
-
 fn busy_interval_ms(power: PowerRuntimeState) -> i64 {
     match (power.mode, power.active) {
         (PowerMode::Saver, false) => SAVER_BUSY_MS,
@@ -350,7 +335,6 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
     let mut watch = Watch::default();
     let mut scanned: Vec<AgentSessionSummary> = Vec::new();
     let mut read_at = 0;
-    let mut fed_at = 0;
     let mut island_was_open = false;
     let mut active_at = current_unix_millis();
     loop {
@@ -358,11 +342,10 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
         let background = settings.read::<BackgroundSettings>();
         let window_ms = i64::from(background.agent_session_hours.clamp(1, 24)) * 60 * 60_000;
         let now = current_unix_millis();
-        let (enabled, fed, rescan, attention) = {
+        let (enabled, rescan, attention) = {
             let mut desk = desk();
             desk.rung = false;
-            desk.window_ms = window_ms;
-            (desk.desired, desk.fed.take(), std::mem::take(&mut desk.rescan), desk.attention.clone())
+            (desk.desired, std::mem::take(&mut desk.rescan), desk.attention.clone())
         };
         let busy = scanned.iter().any(|session| matches!(session.phase, "running" | "waiting"));
         let every = if busy {
@@ -378,11 +361,14 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
         }
         if !enabled {
             scanned.clear();
-        } else if let Some((sessions, at)) = fed {
-            (scanned, read_at, fed_at) = (sessions, at, at);
-        } else if !page_reads(island_open, fed_at, now) && (rescan || now - read_at >= every) {
+        } else if rescan || now - read_at >= every {
             if let Ok(home_dir) = crate::system::windows_home_dir() {
-                scanned = host::local_and_remote(&home_dir, home, agent_dir, window_ms);
+                let read = fuyu_kernel::agent_status::scan_hub::scan(&home_dir, home, agent_dir, window_ms);
+                host::observe_scan(&read.scanned.raw, agent_dir, window_ms);
+                if read.changed && island_open {
+                    let _ = entry::tell(app, SESSIONS_EVENT, json!({ "windowMs": window_ms }));
+                }
+                scanned.clone_from(&read.scanned.raw);
                 read_at = now;
             }
         }
@@ -427,7 +413,7 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
         if desk.rung {
             continue;
         }
-        let next_read = read_at + if page_reads(island_open, fed_at, now) { FED_FOR_MS } else { every };
+        let next_read = read_at + every;
         let wait = (next_read - current_unix_millis()).min(if unseen { FRONT_MS } else { RESTING_MS }).max(SHORTEST_MS);
         drop(BELL.wait_timeout_while(desk, Duration::from_millis(wait.unsigned_abs()), |desk| !desk.rung && desk.desired).unwrap_or_else(PoisonError::into_inner));
     }
