@@ -1,5 +1,5 @@
 import type { DiffLine } from "./diffView.ts";
-import { clipEditPath, editPathKey, EDIT_PATH_MAX } from "./editsPath.ts";
+import { clipEditPath, editPathKey } from "./editsPath.ts";
 import { EDIT_TEXT_CAP, endsTruncated, splitPatchByFile, withoutTruncatedMark, type PatchFormat, type PatchOp } from "./editsPatch.ts";
 
 export const EDIT_LINES_KEPT = 400;
@@ -11,7 +11,6 @@ export type EditSource =
 export type EditSummary = {
   path: string;
   key: string;
-  cut: boolean;
   from?: string;
   op?: PatchOp;
   added: number;
@@ -122,9 +121,9 @@ function build(edit: Record<string, unknown>, toolName: string): EditSummary[] {
       const partKey = editPathKey(part.path);
       const source: EditSummary["source"] = { kind: "patch", body: part.body, format: part.format };
       const { added, removed } = scanPatch(source, 0);
-      const from = part.from ? `${clipEditPath(part.from)}${part.from.length > EDIT_PATH_MAX ? "\u2026" : ""}` : "";
+      const from = part.from ? clipEditPath(part.from) : "";
       const truncated = part.truncated || (patch.cut && index === parts.length - 1);
-      return [{ path: partPath, key: partKey, cut: part.path.length > EDIT_PATH_MAX, ...(from ? { from } : {}), op: part.op, added, removed, truncated, source }];
+      return [{ path: partPath, key: partKey, ...(from ? { from } : {}), op: part.op, added, removed, truncated, source }];
     });
   }
   if (!path) return [];
@@ -133,7 +132,7 @@ function build(edit: Record<string, unknown>, toolName: string): EditSummary[] {
   const source: EditSummary["source"] = { kind: "text", oldText: oldText?.text, newText: newText?.text, multi: toolName === "MultiEdit" };
   const { added, removed } = scanText(source, 0);
   const truncated = Boolean(oldText?.cut || newText?.cut || endsTruncated(oldText?.text) || endsTruncated(newText?.text));
-  return [{ path, key: editPathKey(rawPath), cut: rawPath.length > EDIT_PATH_MAX, added, removed, truncated, source }];
+  return [{ path, key: editPathKey(rawPath), added, removed, truncated, source }];
 }
 
 export function summarizeEdit(edit: unknown, toolName: string): EditSummary[] {

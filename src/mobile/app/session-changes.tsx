@@ -61,7 +61,7 @@ export default function SessionEditsScreen() {
   const renderFile = ({ item }: { item: EditedFile }) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("editsFileRowA11y", { path: `${escapeHidden(item.path)}${item.cut ? "\u2026" : ""}`, edits: item.editCount, added: item.added, removed: item.removed })}
+      accessibilityLabel={t("editsFileRowA11y", { path: escapeHidden(item.path), edits: item.editCount, added: item.added, removed: item.removed })}
       onPress={() => {
         hapticTap();
         router.push({ pathname: "/session-diff", params: { desktopId: desktopId ?? "", provider, sessionId, file: item.id, scope } });
@@ -70,7 +70,7 @@ export default function SessionEditsScreen() {
     >
       <View style={styles.fileMain}>
         <Text numberOfLines={1} style={[styles.fileName, { color: palette.text }]}>
-          {shownName(item.name, item.cut)}
+          {shownName(item.name)}
         </Text>
         {item.movedFrom ? (
           <Text numberOfLines={1} ellipsizeMode="head" style={[styles.fileDir, { color: palette.wait }]}>

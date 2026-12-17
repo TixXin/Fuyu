@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import type { Message } from "./MessageView.tsx";
 
 export type EditsSnapshot = {
-  key: string;
   messages: Message[] | null;
   canLoadEarlier: boolean;
   earlierLimited: boolean;
@@ -10,7 +9,11 @@ export type EditsSnapshot = {
   loadEarlier: () => void;
 };
 
-const snapshots = new Map<string, EditsSnapshot>();
+type Holder = { snapshot: EditsSnapshot | null };
+
+export type EditsHolder = { publish: (snapshot: EditsSnapshot) => void; release: () => void };
+
+const stacks = new Map<string, Holder[]>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -21,30 +24,29 @@ export function editsKey(desktopId: string | null | undefined, provider: string,
   return `${desktopId ?? ""}:${provider}:${sessionId}`;
 }
 
-export function publishEdits(snapshot: EditsSnapshot): void {
-  snapshots.set(snapshot.key, snapshot);
-  emit();
-}
-
 export function getEditsSnapshot(key: string): EditsSnapshot | null {
-  return snapshots.get(key) ?? null;
+  const stack = stacks.get(key);
+  return stack && stack.length > 0 ? stack[stack.length - 1].snapshot : null;
 }
 
-const holders = new Map<string, number>();
-
-export function retainEdits(key: string): () => void {
-  holders.set(key, (holders.get(key) ?? 0) + 1);
+export function retainEdits(key: string): EditsHolder {
+  const holder: Holder = { snapshot: null };
+  stacks.set(key, [...(stacks.get(key) ?? []), holder]);
   let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    const left = (holders.get(key) ?? 1) - 1;
-    if (left > 0) {
-      holders.set(key, left);
-      return;
-    }
-    holders.delete(key);
-    if (snapshots.delete(key)) emit();
+  return {
+    publish(snapshot) {
+      if (released) return;
+      holder.snapshot = snapshot;
+      emit();
+    },
+    release() {
+      if (released) return;
+      released = true;
+      const left = (stacks.get(key) ?? []).filter((item) => item !== holder);
+      if (left.length > 0) stacks.set(key, left);
+      else stacks.delete(key);
+      emit();
+    },
   };
 }
 

@@ -62,7 +62,10 @@ function startAt(text: string, from: number): string {
 }
 
 export function clipEditPath(raw: unknown): string {
-  return typeof raw === "string" ? cutAt(raw, EDIT_PATH_MAX) : "";
+  if (typeof raw !== "string") return "";
+  if (raw.length <= EDIT_PATH_MAX) return raw;
+  const back = Math.floor(EDIT_PATH_MAX / 2);
+  return `${cutAt(raw, EDIT_PATH_MAX - back - 1)}\u2026${startAt(raw, raw.length - back)}`;
 }
 
 export function middleTruncate(text: string, max: number): string {
@@ -113,18 +116,16 @@ export function splitEditPath(path: string): { name: string; dir: string } {
 
 const isolate = (text: string): string => `${FSI}${text}${PDI}`;
 
-const CUT = "\u2026";
-
-export function shownName(name: string, cut = false): string {
-  return isolate(`${escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN))}${cut ? CUT : ""}`);
+export function shownName(name: string): string {
+  return isolate(escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN)));
 }
 
 export function shownDir(dir: string): string {
   return isolate(escapeHidden(middleTruncate(dir, EDIT_DIR_SHOWN)));
 }
 
-export function shownPath(path: string, cut = false): string {
-  return isolate(`${escapeHidden(path)}${cut ? CUT : ""}`);
+export function shownPath(path: string): string {
+  return isolate(escapeHidden(path));
 }
 
 export function pathId(path: string): string {

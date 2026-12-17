@@ -64,19 +64,42 @@ test("a Move line counts only right after an Update header, never inside or afte
   assert.deepEqual(move("*** Delete File: A\n*** Move to: B"), [["A", undefined]]);
 });
 
-test("paths longer than the display limit keep their own row and are marked as cut", () => {
+test("paths longer than the display limit keep their own row, and the end of the path stays visible", () => {
   const stem = "d".repeat(1030);
   const safe = `/${stem}/safe.ts`;
   const evil = `/${stem}/evil.sh`;
   const result = collectSessionEdits([user("go"), said(edit(safe, "a", "b"), edit(evil, "a", "b"), edit(safe, "b", "c"))], "all");
   assert.equal(result.files.length, 2);
   assert.deepEqual(result.files.map((file) => file.editCount), [2, 1]);
-  assert.ok(result.files.every((file) => file.cut && file.path.length === 1024));
+  assert.ok(result.files.every((file) => file.path.length === 1024 && file.path.includes("\u2026")));
+  assert.deepEqual(result.files.map((file) => file.name), ["safe.ts", "evil.sh"]);
   assert.equal(new Set(result.files.map((file) => file.id)).size, 2);
-  assert.ok(shownPath(result.files[0].path, true).endsWith(`\u2026${PDI}`));
-  assert.ok(shownName("n", true).endsWith(`\u2026${PDI}`));
+  assert.notEqual(shownPath(result.files[0].path), shownPath(result.files[1].path));
+  assert.ok(shownPath(result.files[0].path).endsWith(`safe.ts${PDI}`));
+  assert.ok(shownPath(result.files[1].path).endsWith(`evil.sh${PDI}`));
+  assert.notEqual(shownName(result.files[0].name), shownName(result.files[1].name));
   const normal = collectSessionEdits([user("go"), said(edit("/a/b.ts", "a", "b"))], "all");
-  assert.equal(normal.files[0].cut, false);
+  assert.equal(normal.files[0].path, "/a/b.ts");
   assert.notEqual(editPathKey(`${"x".repeat(9000)}a`), editPathKey(`${"x".repeat(9000)}b`));
   assert.equal(editPathKey("/a"), "/a");
+});
+
+test("a very long file name that differs only at the end still shows different names and rows", () => {
+  const first = `/dir/${"n".repeat(3000)}-one`;
+  const second = `/dir/${"n".repeat(3000)}-two`;
+  const result = collectSessionEdits([user("go"), said(edit(first, "a", "b"), edit(second, "a", "b"))], "all");
+  assert.equal(result.files.length, 2);
+  const shown = result.files.map((file) => shownName(file.name));
+  assert.notEqual(shown[0], shown[1]);
+  assert.ok(shown[0].endsWith(`-one${PDI}`) && shown[1].endsWith(`-two${PDI}`));
+  assert.ok(shown.every((text) => text.length <= 80 + 2));
+});
+
+test("a long folder keeps the file name apart from it in both the list and the moved-from line", () => {
+  const dir = `/${"q".repeat(2000)}`;
+  const patch = `*** Update File: ${dir}/old.ts\n*** Move to: ${dir}/new.ts\n@@\n-a\n+b`;
+  const result = collectSessionEdits([user("go"), said({ kind: "tool", name: "apply_patch", edit: { path: "x", patch } })], "all");
+  assert.equal(result.files[0].name, "new.ts");
+  assert.ok(result.files[0].movedFrom.endsWith("/old.ts") && result.files[0].movedFrom.length <= 1024);
+  assert.ok(splitEditPath(result.files[0].path).dir.length > 0);
 });
