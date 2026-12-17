@@ -1,9 +1,15 @@
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { GitRunner, GitSessionLookup } from "./sessionGitExec.ts";
 import { isInsideRoot } from "./sessionGitFs.ts";
 import { parseCheckAttrFilterZ, parseFilterConfigNamesZ } from "./sessionGitParse.ts";
-import { GIT_MAX_CONFIG_BYTES, GIT_MAX_STATUS_BYTES, GIT_TIMEOUT_MS } from "./sessionGitRules.ts";
+import {
+  GIT_MAX_CONFIG_BYTES,
+  GIT_MAX_STATUS_BYTES,
+  GIT_MIN_VERSION,
+  GIT_TIMEOUT_MS,
+} from "./sessionGitRules.ts";
 
 function isWindows(): boolean {
   const platform = (globalThis as { process?: { platform?: string } }).process?.platform;
@@ -33,6 +39,56 @@ export function findPlainGitRoot(cwdReal: string): string | null {
   return null;
 }
 
+const supportedVersions = new WeakMap<GitRunner, Promise<boolean>>();
+
+function parseGitVersion(text: string): boolean {
+  const match = /git version (\d+)\.(\d+)/.exec(text);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > GIT_MIN_VERSION[0] || (major === GIT_MIN_VERSION[0] && minor >= GIT_MIN_VERSION[1]);
+}
+
+async function gitVersionSupported(cwd: string, runner: GitRunner): Promise<boolean> {
+  let pending = supportedVersions.get(runner);
+  if (!pending) {
+    pending = runner(cwd, "version", [], { maxBytes: 1_024, timeoutMs: GIT_TIMEOUT_MS }).then(
+      (res) => res.ok && parseGitVersion(res.stdout),
+      () => false,
+    );
+    supportedVersions.set(runner, pending);
+  }
+  const supported = await pending;
+  if (!supported && supportedVersions.get(runner) === pending) supportedVersions.delete(runner);
+  return supported;
+}
+
+export function isRepoRootTooBroad(rootReal: string, homeReal: string | null): boolean {
+  if (dirname(rootReal) === rootReal) return true;
+  return homeReal !== null && isInsideRoot(rootReal, homeReal, true);
+}
+
+function realHomeDir(): string | null {
+  try {
+    // eslint-disable-next-line fuyu/review-sensitive -- only used to refuse a repository root that would cover the user's home folder
+    const home = homedir();
+    return home ? realpathSync(home) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function isPartialClone(repoRootReal: string, runner: GitRunner): Promise<boolean> {
+  const res = await runner(
+    repoRootReal,
+    "config",
+    ["--includes", "--name-only", "--null", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.(promisor|partialclonefilter))$"],
+    { maxBytes: GIT_MAX_CONFIG_BYTES, timeoutMs: GIT_TIMEOUT_MS },
+  );
+  if (res.missing || res.timedOut || res.truncated) return true;
+  return !(res.code === 1 && res.stderr.trim() === "");
+}
+
 export async function resolveSessionRepo(
   services: GitSessionLookup,
   ref: { provider: string; sessionId: string },
@@ -51,6 +107,7 @@ export async function resolveSessionRepo(
   } catch {
     return null;
   }
+  if (!(await gitVersionSupported(cwdReal, runner))) return null;
   const walkedRoot = findPlainGitRoot(cwdReal);
   if (!walkedRoot) return null;
   let walkedReal: string;
@@ -77,11 +134,13 @@ export async function resolveSessionRepo(
   if (!sameRealPath(toplevelReal, walkedReal)) return null;
   if (!sameRealPath(gitDirReal, join(walkedReal, ".git"))) return null;
   if (!isInsideRoot(walkedReal, cwdReal, true)) return null;
+  if (isRepoRootTooBroad(walkedReal, realHomeDir())) return null;
   const worktree = await runner(walkedReal, "config", ["--get", "core.worktree"], {
     maxBytes: 16_384,
     timeoutMs: GIT_TIMEOUT_MS,
   });
   if (worktree.missing || worktree.timedOut || worktree.code !== 1 || worktree.stdout.trim() !== "") return null;
+  if (await isPartialClone(walkedReal, runner)) return null;
   return { cwdReal, repoRootReal: walkedReal };
 }
 

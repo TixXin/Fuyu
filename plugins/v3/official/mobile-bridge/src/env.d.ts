@@ -11,6 +11,7 @@ declare module "node:fs" {
     dev: bigint;
     ino: bigint;
     size: bigint;
+    nlink: bigint;
     mtimeNs: bigint;
     isDirectory(): boolean;
     isFile(): boolean;
@@ -34,6 +35,7 @@ declare module "node:child_process" {
   export interface ChildReadable {
     on(event: "data", listener: (chunk: Uint8Array) => void): void;
     on(event: "error", listener: (error: Error) => void): void;
+    destroy(): void;
   }
   export interface ChildProcess {
     stdout: ChildReadable | null;
@@ -75,6 +77,7 @@ declare module "node:url" {
 declare module "node:os" {
   export function hostname(): string;
   export function tmpdir(): string;
+  export function homedir(): string;
 }
 
 declare module "cordis" {

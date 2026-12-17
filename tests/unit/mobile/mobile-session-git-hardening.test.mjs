@@ -66,7 +66,7 @@ const servicesFor = (cwd, sessionId = "s1") => ({
 });
 const ref = (sessionId = "s1") => ({ provider: "claudeCode", sessionId });
 
-test("untracked symlinks to sensitive or .git files inside the repository are never read", async (t) => {
+test("untracked file symlinks to sensitive or .git files inside the repository are never read (file symlinks, skipped where the OS needs privileges)", async (t) => {
   const repo = makeRepo("repo-inner-symlink");
   writeFileSync(join(repo, ".env"), "API_KEY=INNER_SECRET_VALUE_1\n", "utf8");
   if (!trySymlink(".env", join(repo, "notes.txt")) || !trySymlink(join(".git", "config"), join(repo, "cfg.txt"))) {
@@ -88,7 +88,7 @@ test("untracked symlinks to sensitive or .git files inside the repository are ne
   }
 });
 
-test("a tracked file swapped for a symlink is blocked instead of showing its target", async (t) => {
+test("a tracked file swapped for a file symlink is blocked instead of showing its target (file symlink, skipped where the OS needs privileges)", async (t) => {
   const repo = makeRepo("repo-tracked-symlink", { "app.txt": "original\n" });
   writeFileSync(join(repo, "target.txt"), "TARGET_SECRET_CONTENT\n", "utf8");
   rmSync(join(repo, "app.txt"));
@@ -102,17 +102,25 @@ test("a tracked file swapped for a symlink is blocked instead of showing its tar
   assert.equal(JSON.stringify(diff).includes("TARGET_SECRET_CONTENT"), false);
 });
 
-test("repository file reads refuse symlink leaves and symlinked directories on the path", (t) => {
-  const root = join(scratch, "fs-root");
+test("repository file reads refuse a directory link on the path (junction, runs on every platform)", () => {
+  const root = join(scratch, "fs-root-dir");
   mkdirSync(join(root, "real"), { recursive: true });
   const realRoot = realpathSync(root);
   writeFileSync(join(root, "real", "a.txt"), "plain\n", "utf8");
   assert.equal(new TextDecoder().decode(readRepoFile(realRoot, "real/a.txt", 1024)?.bytes), "plain\n");
-  if (!trySymlink("real", join(root, "dirlink")) || !trySymlink(join("real", "a.txt"), join(root, "filelink.txt"))) {
-    t.skip("symlinks cannot be created on this machine");
+  symlinkSync(join(realRoot, "real"), join(root, "dirlink"), "junction");
+  assert.throws(() => readRepoFile(realRoot, "dirlink/a.txt", 1024), (err) => err?.code === "FORBIDDEN");
+});
+
+test("repository file reads refuse file symlink leaves (file symlink, skipped where the OS needs privileges)", (t) => {
+  const root = join(scratch, "fs-root-file");
+  mkdirSync(root, { recursive: true });
+  const realRoot = realpathSync(root);
+  writeFileSync(join(root, "a.txt"), "plain\n", "utf8");
+  if (!trySymlink("a.txt", join(root, "filelink.txt"))) {
+    t.skip("file symlinks cannot be created on this machine");
     return;
   }
-  assert.throws(() => readRepoFile(realRoot, "dirlink/a.txt", 1024), (err) => err?.code === "FORBIDDEN");
   assert.equal(readRepoFile(realRoot, "filelink.txt", 1024), null);
 });
 
@@ -134,7 +142,7 @@ test("partial clone lazy fetch never launches the configured upload-pack command
   writeFileSync(join(clone, "f.txt"), "two\n", "utf8");
   const services = servicesFor(clone);
   const status = await readSessionGitStatus(services, ref());
-  assert.equal(status.isGitRepo, true);
+  assert.equal(status.isGitRepo, false);
   await readSessionGitDiff(services, { ...ref(), path: "f.txt" }).catch(() => undefined);
   assert.equal(existsSync(marker), false, "lazy fetch must not run remote.*.uploadpack");
 });

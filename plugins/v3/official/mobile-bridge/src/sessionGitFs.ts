@@ -65,6 +65,7 @@ export function inspectRepoPath(rootReal: string, relPath: string): RepoPathInfo
     }
     if (isLeaf) {
       if (!st.isFile()) return { kind: "other", fullPath: current };
+      if (st.nlink > 1n) return { kind: "symlink", fullPath: current };
       return { kind: "file", fullPath: current, sizeBytes: Number(st.size), realRel: verifyRealPath(rootReal, current) };
     }
     if (!st.isDirectory()) return { kind: "missing", fullPath: current };

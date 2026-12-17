@@ -4,11 +4,13 @@ import { accessSync, constants, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import {
+  GIT_KILL_GRACE_MS,
   buildReadOnlyGitArgs,
   sanitizeGitEnv,
   type ReadOnlyGitSubcommand,
 } from "./sessionGitRules.ts";
 import { isInsideRoot } from "./sessionGitFs.ts";
+import { afterMs } from "./sessionGitQueue.ts";
 
 export interface GitCommandOutcome {
   ok: boolean;
@@ -83,18 +85,13 @@ function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
   return out;
 }
 
-export function defaultGitRunner(
-  cwd: string,
-  subcommand: ReadOnlyGitSubcommand,
-  rest: readonly string[],
-  options: { maxBytes: number; timeoutMs: number; disabledFilters?: readonly string[] },
+export function runGitProcess(
+  gitPath: string,
+  args: readonly string[],
+  env: Record<string, string>,
+  options: { maxBytes: number; timeoutMs: number; killGraceMs?: number },
 ): Promise<GitCommandOutcome> {
-  const env = sanitizeGitEnv(currentEnv());
-  const gitPath = resolveGitExecutable(env.PATH ?? env.Path, [cwd]);
-  if (!gitPath) {
-    return Promise.resolve({ ok: false, code: null, stdout: "", stderr: "", truncated: false, timedOut: false, missing: true });
-  }
-  const args = ["-C", cwd, ...buildReadOnlyGitArgs(subcommand, rest, { disabledFilters: options.disabledFilters })];
+  const graceMs = options.killGraceMs ?? GIT_KILL_GRACE_MS;
   return new Promise((resolveRun) => {
     const outChunks: Uint8Array[] = [];
     const errChunks: Uint8Array[] = [];
@@ -103,13 +100,18 @@ export function defaultGitRunner(
     let truncated = false;
     let timedOut = false;
     let settled = false;
+    let stopTimeout: () => void = () => undefined;
+    let stopGrace: () => void = () => undefined;
 
     const finish = (outcome: Partial<GitCommandOutcome>) => {
       if (settled) return;
       settled = true;
+      stopTimeout();
+      stopGrace();
+      const code = outcome.code ?? null;
       resolveRun({
-        ok: false,
-        code: null,
+        ok: (code === 0 || truncated) && !timedOut,
+        code,
         stdout: DECODER.decode(concatBytes(outChunks, outSize)),
         stderr: DECODER.decode(concatBytes(errChunks, errSize)),
         truncated,
@@ -128,26 +130,41 @@ export function defaultGitRunner(
         shell: false,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
-        timeout: options.timeoutMs,
       });
     } catch {
-      finish({ missing: true });
+      finish({ missing: true, ok: false });
       return;
     }
+
+    const stop = () => {
+      child.kill("SIGTERM");
+      stopGrace();
+      stopGrace = afterMs(() => {
+        child.kill("SIGKILL");
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        finish({ code: null });
+      }, child.exitCode !== null || child.signalCode !== null ? 0 : graceMs);
+    };
+
+    stopTimeout = afterMs(() => {
+      timedOut = true;
+      stop();
+    }, options.timeoutMs);
 
     child.stdout?.on("data", (chunk: Uint8Array) => {
       if (truncated) return;
       const room = options.maxBytes - outSize;
       if (room <= 0) {
         truncated = true;
-        child.kill();
+        stop();
         return;
       }
       if (chunk.byteLength > room) {
         outChunks.push(chunk.subarray(0, room));
         outSize += room;
         truncated = true;
-        child.kill();
+        stop();
         return;
       }
       outChunks.push(chunk);
@@ -163,16 +180,27 @@ export function defaultGitRunner(
     });
 
     child.on("error", (error) => {
-      finish({ missing: error.code === "ENOENT" });
+      finish({ missing: error.code === "ENOENT", ok: false });
     });
 
     child.on("close", (code, signal) => {
       if (signal && !truncated) timedOut = true;
-      finish({
-        ok: (code === 0 || truncated) && !timedOut,
-        code,
-        timedOut,
-      });
+      finish({ code });
     });
   });
+}
+
+export function defaultGitRunner(
+  cwd: string,
+  subcommand: ReadOnlyGitSubcommand,
+  rest: readonly string[],
+  options: { maxBytes: number; timeoutMs: number; disabledFilters?: readonly string[] },
+): Promise<GitCommandOutcome> {
+  const env = sanitizeGitEnv(currentEnv());
+  const gitPath = resolveGitExecutable(env.PATH ?? env.Path, [cwd]);
+  if (!gitPath) {
+    return Promise.resolve({ ok: false, code: null, stdout: "", stderr: "", truncated: false, timedOut: false, missing: true });
+  }
+  const args = ["-C", cwd, ...buildReadOnlyGitArgs(subcommand, rest, { disabledFilters: options.disabledFilters })];
+  return runGitProcess(gitPath, args, env, options);
 }

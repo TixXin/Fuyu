@@ -1,5 +1,7 @@
 import { integer, sessionRef } from "./model.ts";
 import { defaultGitRunner, type GitRunner, type GitSessionLookup } from "./sessionGitExec.ts";
+import { runInGitGate } from "./sessionGitQueue.ts";
+import { isUntrackedTextPath } from "./sessionGitTextTypes.ts";
 import {
   decodeUtf8,
   inspectLocalFile,
@@ -33,10 +35,26 @@ import {
   type SessionGitStatusAnswer,
 } from "./sessionGitRules.ts";
 
-export async function readSessionGitStatus(
+export function readSessionGitStatus(
   services: GitSessionLookup,
   params: Record<string, unknown>,
   runner: GitRunner = defaultGitRunner,
+): Promise<SessionGitStatusAnswer> {
+  return runInGitGate(() => collectSessionGitStatus(services, params, runner));
+}
+
+export function readSessionGitDiff(
+  services: GitSessionLookup,
+  params: Record<string, unknown>,
+  runner: GitRunner = defaultGitRunner,
+): Promise<SessionGitDiffAnswer> {
+  return runInGitGate(() => collectSessionGitDiff(services, params, runner));
+}
+
+async function collectSessionGitStatus(
+  services: GitSessionLookup,
+  params: Record<string, unknown>,
+  runner: GitRunner,
 ): Promise<SessionGitStatusAnswer> {
   const ref = sessionRef(params);
   const empty: SessionGitStatusAnswer = {
@@ -62,7 +80,7 @@ export async function readSessionGitStatus(
     disabledFilters,
   });
   if (!statusRes.ok) return empty;
-  const parsed = parsePorcelainZ(statusRes.stdout);
+  const parsed = parsePorcelainZ(statusRes.stdout, { truncated: statusRes.truncated });
   const branch = parsed.detached ? await readDetachedSha(repoRootReal, runner, disabledFilters) : parsed.branch;
 
   const numstatArgs = parsed.unborn ? ["--cached", "--numstat", "-z"] : ["HEAD", "--numstat", "-z"];
@@ -112,7 +130,8 @@ export async function readSessionGitStatus(
     let removed: number | null = stat ? stat.removed : null;
 
     if (item.status === "untracked" && local.exists && !filtered) {
-      const content = local.symlink || local.tooLarge || local.binary ? null : readRepoFile(repoRootReal, item.path);
+      const readable = !local.symlink && !local.tooLarge && !local.binary && (sensitive || isUntrackedTextPath(item.path));
+      const content = readable ? readRepoFile(repoRootReal, item.path) : null;
       added = content ? countLinesInText(decodeUtf8(content.bytes)) : null;
       removed = content ? 0 : null;
     }
@@ -174,10 +193,10 @@ function blockedAnswer(
   };
 }
 
-export async function readSessionGitDiff(
+async function collectSessionGitDiff(
   services: GitSessionLookup,
   params: Record<string, unknown>,
-  runner: GitRunner = defaultGitRunner,
+  runner: GitRunner,
 ): Promise<SessionGitDiffAnswer> {
   const ref = sessionRef(params);
   const relPath = validateRelativeRepoPath(params.path);
@@ -200,7 +219,7 @@ export async function readSessionGitDiff(
     disabledFilters,
   });
   if (!statusRes.ok) throw gitError("GIT_FAILED", "could not inspect repository status");
-  const parsed = parsePorcelainZ(statusRes.stdout);
+  const parsed = parsePorcelainZ(statusRes.stdout, { truncated: statusRes.truncated });
   const entry = parsed.entries.find((item) => item.path === relPath);
   if (!entry) throw gitError("FORBIDDEN", "file is not modified in git");
 
@@ -249,6 +268,9 @@ export async function readSessionGitDiff(
   }
 
   if (entry.status === "untracked") {
+    if (!isUntrackedTextPath(relPath)) {
+      return blockedAnswer(ref, relPath, "untracked-type", { status: entry.status, added: null, removed: null, ...(typeof checked.sizeBytes === "number" ? { sizeBytes: checked.sizeBytes } : {}) });
+    }
     const file = checked.kind === "file" ? readRepoFile(repoRootReal, relPath) : null;
     if (!file) return blockedAnswer(ref, relPath, "not-found", { status: entry.status });
     if (looksLikeBinaryBytes(file.bytes)) {

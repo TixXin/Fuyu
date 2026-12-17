@@ -1,5 +1,23 @@
 # 更新记录 · Changelog
 
+## 0.32.5
+
+- 再收紧手机只读查看会话改动（`git.status` / `git.diff`）：
+  - 旧版 git 也不会执行仓库配置里的命令：环境固定 `GIT_ALLOW_PROTOCOL=none`（仓库里的 `protocol.file.allow=always` 压不过它），git 低于 2.44 或仓库是 partial clone 时不提供改动查看；
+  - 仓库根等于 home、是 home 的祖先或文件系统根时不提供改动查看；
+  - 未跟踪文件只有常见源码与文本类型才显示内容，其余返回新增的 `blocked: "untracked-type"`；已跟踪文件的改动不受限；
+  - 敏感名单补 `.envrc`、shell 历史、`gh` / `rclone` / `gcloud` 配置、`.dev.vars`、`.s3cfg`、`.boto`、`kubeconfig`、`creds*`、钥匙串与浏览器登录库等明确的凭据；`application-*.yml`、`secrets.rs` 这类普通源码或配置名不一刀切；
+  - 硬链接数大于 1 的普通文件不读内容；
+  - 全局同时最多 2 个 git 请求、最多排队 8 个，超出返回 `BUSY`；子进程超时先 SIGTERM、再 SIGKILL 并强制结束等待；状态输出被截断时丢弃最后一个不完整条目。老版手机 App 遇到未知的 `blocked: "untracked-type"` 显示空内容提示，照常工作。
+
+- Tighten the phone's read-only changes view (`git.status` / `git.diff`) further:
+  - Repository-configured commands cannot run even under older git: the environment pins `GIT_ALLOW_PROTOCOL=none` (a repository's `protocol.file.allow=always` cannot override it), and git older than 2.44 or a partial clone disables the view;
+  - A repository root equal to the home folder, one of its ancestors or a filesystem root disables the view;
+  - Untracked files show content only for common source and text types; others return the new `blocked: "untracked-type"`; changes to tracked files are unaffected;
+  - The sensitive list adds `.envrc`, shell history, `gh` / `rclone` / `gcloud` configs, `.dev.vars`, `.s3cfg`, `.boto`, `kubeconfig`, `creds*`, keychains and browser login stores; ordinary names such as `application-*.yml` or `secrets.rs` are deliberately not blanket-blocked;
+  - Regular files with more than one hard link are never read;
+  - At most 2 git requests run at once with a queue of 8, beyond that `BUSY` is returned; timed-out processes get SIGTERM, then SIGKILL, and the wait is always ended; a truncated status listing drops its last incomplete entry. Older phone apps show an empty-content notice for the unknown `blocked: "untracked-type"` and keep working.
+
 ## 0.32.4
 
 - 按会话静音不再压掉「要审批」提醒（Q-61）：静音某条会话仅关闭「等你回复」「任务完成」「出错或额度用完」三类推送，会卡住代理的审批提醒照常发送（仍受「等你批准」总开关与当前正在查看该会话的前台抑制控制）；老版手机 App 与老版电脑端照常兼容。

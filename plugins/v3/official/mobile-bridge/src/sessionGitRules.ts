@@ -9,10 +9,23 @@ export const GIT_MAX_FILTER_NAMES = 64;
 export const GIT_FILTER_NAME_MAX_LEN = 128;
 export const GIT_TIMEOUT_MS = 5_000;
 export const GIT_BINARY_PROBE_BYTES = 8 * 1024;
+export const GIT_KILL_GRACE_MS = 1_000;
+export const GIT_MAX_CONCURRENT = 2;
+export const GIT_MAX_QUEUED = 8;
+export const GIT_MIN_VERSION = [2, 44] as const;
 
 export type GitFileStatus = "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "unmerged";
-export type GitDiffReason = "sensitive" | "binary" | "too-large" | "filtered" | "symlink" | "not-changed" | "not-repo" | "not-found";
-export type ReadOnlyGitSubcommand = "rev-parse" | "status" | "diff" | "config" | "check-attr";
+export type GitDiffReason =
+  | "sensitive"
+  | "binary"
+  | "too-large"
+  | "filtered"
+  | "symlink"
+  | "untracked-type"
+  | "not-changed"
+  | "not-repo"
+  | "not-found";
+export type ReadOnlyGitSubcommand = "rev-parse" | "status" | "diff" | "config" | "check-attr" | "version";
 
 export interface GitChangedFile {
   path: string;
@@ -66,7 +79,7 @@ export interface SessionGitDiffAnswer {
   sizeBytes?: number;
 }
 
-const ALLOWED_SUBCOMMANDS = new Set<string>(["rev-parse", "status", "diff", "config", "check-attr"]);
+const ALLOWED_SUBCOMMANDS = new Set<string>(["rev-parse", "status", "diff", "config", "check-attr", "version"]);
 const SAFE_FILTER_NAME = /^[A-Za-z0-9._-]+$/;
 const SAFE_BASE_ENV = [
   "PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC",
@@ -80,7 +93,7 @@ const WIN_DRIVE = /^[A-Za-z]:/;
 const SENSITIVE_EXTENSIONS = new Set([
   ".pem", ".key", ".p8", ".p12", ".pfx", ".crt", ".cer", ".der", ".jks",
   ".keystore", ".truststore", ".kdbx", ".ovpn", ".ppk", ".gpg", ".pgp",
-  ".age", ".env", ".secret", ".secrets",
+  ".age", ".env", ".secret", ".secrets", ".keychain", ".keychain-db",
 ]);
 
 const SENSITIVE_EXACT_NAMES = new Set([
@@ -89,9 +102,20 @@ const SENSITIVE_EXACT_NAMES = new Set([
   "id_ecdsa", "id_dsa", "authorized_keys", "master.key", "credentials.yml.enc",
   "local.properties", "keystore.properties", "google-services.json",
   "googleservice-info.plist", "service-account.json", "service_account.json",
+  ".envrc", ".dev.vars", ".s3cfg", ".boto", "kubeconfig", "wallet.dat", "logins.json",
+  "key3.db", "key4.db", "cookies.sqlite",
 ]);
 
-const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws"]);
+const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws", ".azure", ".oci"]);
+
+const SENSITIVE_DIR_CHAINS: readonly (readonly string[])[] = [
+  [".config", "gcloud"],
+  [".config", "gh"],
+  [".config", "rclone"],
+  [".config", "hub"],
+  [".config", "glab-cli"],
+];
+
 
 const SENSITIVE_DIR_FILES = new Map<string, ReadonlySet<string>>([
   [".kube", new Set(["config"])],
@@ -116,7 +140,7 @@ const SECRET_TOKEN_SEQUENCES: readonly (readonly string[])[] = [
   ["token"], ["secret"], ["password"], ["passwd"], ["apikey"], ["api", "key"],
   ["authorization"], ["cookie"], ["credential"], ["private", "key"],
   ["access", "key"], ["device", "key"], ["client", "secret"],
-  ["service", "account"], ["keystore"], ["vault"], ["auth"],
+  ["service", "account"], ["keystore"], ["vault"], ["auth"], ["creds"],
 ];
 
 export function gitError(code: string, message: string): Error {
@@ -167,8 +191,13 @@ export function isSensitiveFilePath(repoRelPath: string): boolean {
   const normalized = repoRelPath.replace(/\\/g, "/");
   const segments = normalized.split("/").filter(Boolean);
   if (segments.length === 0) return false;
-  for (let i = 0; i < segments.length - 1; i += 1) {
-    if (SENSITIVE_DIRS.has(segments[i].toLowerCase())) return true;
+  const lowered = segments.map((segment) => segment.toLowerCase());
+  for (let i = 0; i < lowered.length - 1; i += 1) {
+    if (SENSITIVE_DIRS.has(lowered[i])) return true;
+    const chained = SENSITIVE_DIR_CHAINS.some(
+      (chain) => i + chain.length < lowered.length && chain.every((part, offset) => lowered[i + offset] === part),
+    );
+    if (chained) return true;
   }
   const rawLower = segments[segments.length - 1].toLowerCase();
   const parentLower = segments.length > 1 ? segments[segments.length - 2].toLowerCase() : "";
@@ -179,6 +208,7 @@ export function isSensitiveFilePath(repoRelPath: string): boolean {
   if (SENSITIVE_NAME_PATTERNS.some((pattern) => pattern.test(lower))) return true;
   if (PRIVATE_KEY_NAME_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
   if (lower === ".env" || lower.startsWith(".env.") || lower.endsWith(".env")) return true;
+  if (lower.startsWith(".") && lower.endsWith("_history")) return true;
   const dot = lower.lastIndexOf(".");
   const ext = dot > 0 ? lower.slice(dot) : "";
   if (ext && SENSITIVE_EXTENSIONS.has(ext)) return true;
@@ -214,6 +244,7 @@ export function sanitizeGitEnv(source: Record<string, string | undefined>): Reco
   out.GIT_PAGER = "cat";
   out.GIT_NO_LAZY_FETCH = "1";
   out.GIT_PROTOCOL_FROM_USER = "0";
+  out.GIT_ALLOW_PROTOCOL = "none";
   out.NO_COLOR = "1";
   return out;
 }
