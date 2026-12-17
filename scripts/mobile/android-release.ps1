@@ -16,6 +16,7 @@ $env:ANDROID_SDK_ROOT = $sdk
 $env:JAVA_HOME = "$env:LOCALAPPDATA\Android\jdk"
 $env:Path = "$env:JAVA_HOME\bin;$sdk\platform-tools;$env:Path"
 $env:CI = '1'
+$env:FUYU_STORE_BUILD = '1'
 $minTargetSdk = 35
 
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed: $LASTEXITCODE" } }
@@ -68,11 +69,11 @@ if (-not (Test-Path "$sdk\cmake\$Cmake")) {
 }
 if (-not (Test-Path "$Root\.git")) {
   git clone --filter=blob:none --sparse --depth 1 https://github.com/TixXin/fuyu.git $Root; Check 'clone'
-  git -C $Root sparse-checkout set src/mobile packages/mobile-client packages/jellyfish-pixel; Check 'sparse-checkout'
 } else {
   git -C $Root fetch --depth 1 origin main; Check 'fetch'
   git -C $Root reset --hard FETCH_HEAD; Check 'reset'
 }
+git -C $Root sparse-checkout set src/mobile packages/mobile-client packages/jellyfish-pixel; Check 'sparse-checkout'
 git -C $Root clean -fdq -- src packages; Check 'clean'
 git -C $Root log --oneline -1
 if ($Overlay) { tar -xf $Overlay -C $Root; Check 'overlay' }
@@ -98,18 +99,16 @@ allprojects {
           keyPassword System.getenv('FUYU_ANDROID_KEY_PASSWORD')
         }
       }
-      buildTypes {
-        release {
-          signingConfig signingConfigs.release
-        }
-      }
+    }
+    extensions.getByName('androidComponents').finalizeDsl { ext ->
+      ext.buildTypes.getByName('release').signingConfig = ext.signingConfigs.getByName('release')
     }
   }
 }
 '@
 
 try {
-  Set-Content -Path $initFile -Value $initScript -Encoding UTF8
+  [System.IO.File]::WriteAllText($initFile, $initScript, (New-Object System.Text.UTF8Encoding($false)))
   Set-Location android
   $props = Get-Content local.properties -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^cmake\.dir=' }
   $cmakeDir = "$sdk\cmake\$Cmake" -replace '\\', '/'
