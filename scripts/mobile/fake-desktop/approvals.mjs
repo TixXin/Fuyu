@@ -54,6 +54,7 @@ const SESSION_SAMPLES = {
 
 const SAMPLES = {
   ...SESSION_SAMPLES,
+  "plan-session": () => ({ sessionId: "s-plan-desk", toolName: "Bash", toolInput: { command: "pnpm test --filter parser", description: "跑解析器的测试" } }),
   command: () => ({ toolName: "Bash", toolInput: { command: "cargo test --manifest-path src/desktop/tauri/Cargo.toml window::resize", description: "跑窗口缩放的测试" } }),
   danger: () => ({ toolName: "Bash", toolInput: { command: DANGER, description: "构建并发布" } }),
   long: () => ({ toolName: "Bash", toolInput: { command: LONG, description: "清理缓存" } }),

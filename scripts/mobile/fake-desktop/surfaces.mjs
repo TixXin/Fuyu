@@ -95,10 +95,34 @@ export function createSurfaces(state, events = {}) {
     events: [],
   };
 
+  const links = {
+    plugin: "fuyu.links",
+    surface: "docs",
+    title: { "zh-CN": "链接", en: "Links" },
+    card: null,
+    view: {
+      protocol: VIEW_PROTOCOL,
+      title: { "zh-CN": "常用链接", en: "Links" },
+      block: {
+        type: "list",
+        items: [
+          ["plain", "官网", "https://example.com/docs?a=1"],
+          ["cyrillic", "西里尔字母 apple", "https://аpple.com/login"],
+          ["dots", "全角句点", "https://google.com。evil.com/x"],
+          ["fullwidth", "全角字母", "https://ｇｏｏｇｌｅ.com/"],
+          ["persian", "波斯语路径", "https://fa.wikipedia.org/wiki/می\u200cخواهم"],
+        ].map(([id, title, url]) => ({ id, title, actions: [{ id: `open-${id}`, title: { "zh-CN": "打开", en: "Open" }, dispatch: { kind: "openUrl", url } }] })),
+      },
+    },
+    methods: methods(["get"]),
+    events: [],
+  };
+
   const defs = () => [
     ...DEFS.map(([plugin, surface, zh, en, list, events]) => ({ plugin, surface, title: { "zh-CN": zh, en }, card: null, methods: list, events })),
     card,
     cleanup,
+    links,
   ];
 
   const allowedFor = (plugin) => {
