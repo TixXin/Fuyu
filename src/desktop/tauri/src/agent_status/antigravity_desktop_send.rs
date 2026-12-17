@@ -69,6 +69,7 @@ mod macos {
         }
         paste_submit::macos::paste_and_submit(
             text,
+            false,
             |pasted| paste_submit::macos::wait_until_landed(POLL, PASTE_WAIT, || ax::read_view(pid).holds(pasted)),
             || {
                 let view = ax::read_view(pid);

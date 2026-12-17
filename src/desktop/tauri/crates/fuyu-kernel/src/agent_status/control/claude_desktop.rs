@@ -9,6 +9,7 @@ pub use super::turn_started;
 pub const BUNDLE_ID: &str = "com.anthropic.claudefordesktop";
 pub const DESKTOP_APP: &str = "claude";
 pub const MODE: &str = "claude-desktop";
+pub const QUEUED_MODE: &str = "claude-desktop-queued";
 const PROVIDER: &str = "claudeCode";
 const TITLE_SUFFIX: &str = " - Claude Code";
 const COMPOSER_ROLE: &str = "AXTextArea";
@@ -18,6 +19,7 @@ const COMPOSER_CLASS: &str = "ProseMirror";
 pub struct DesktopPlan {
     pub target: DesktopTarget,
     pub cursor: String,
+    pub busy: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -76,7 +78,7 @@ pub fn desktop_app_in(home: &Path, provider: &str, session_id: &str, remote: boo
     (supported() && !remote && provider == PROVIDER && claude_desktop_focus::target_for(home, session_id).is_some()).then(|| DESKTOP_APP.to_string())
 }
 
-pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Result<DesktopPlan, &'static str> {
+pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str, steer: bool) -> Result<DesktopPlan, &'static str> {
     if !supported() {
         return Err("UNSUPPORTED");
     }
@@ -85,16 +87,13 @@ pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Result<D
         .flatten()
         .ok_or("NO_DESKTOP_SESSION")?;
     let cli_session_id = target.cli_session_id.as_str();
-    if let Some(summary) = l1::find_summary(dirs.home, dirs.app, dirs.agent, provider, cli_session_id) {
-        if summary.remote_host.is_some() {
-            return Err("NO_DESKTOP_SESSION");
-        }
-        if !summary.closed && matches!(summary.phase, "running" | "waiting") {
-            return Err("SESSION_BUSY");
-        }
+    let summary = l1::find_summary(dirs.home, dirs.app, dirs.agent, provider, cli_session_id);
+    if summary.as_ref().is_some_and(|summary| summary.remote_host.is_some()) {
+        return Err("NO_DESKTOP_SESSION");
     }
+    let busy = summary.map_or(Ok(false), |summary| super::busy_for(summary.phase, summary.closed, steer))?;
     let cursor = latest_cursor_in(dirs, provider, cli_session_id).ok_or("NO_TRANSCRIPT")?;
-    Ok(DesktopPlan { target, cursor })
+    Ok(DesktopPlan { target, cursor, busy })
 }
 
 pub fn check_composer(view: &ComposerView, title: Option<&str>) -> Result<(), &'static str> {

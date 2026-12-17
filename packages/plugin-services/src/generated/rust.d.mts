@@ -386,9 +386,9 @@ export type RustMethods = {
   "agents.control.interrupt": { params: { provider: string; sessionId: string }; result: ControlInterruptResult };
   "agents.control.probe": { params: { provider: string; sessionId: string }; result: ControlProbe };
   "agents.control.sendAntigravity": { params: { provider: string; sessionId: string; text: string }; result: ControlSendResult };
-  "agents.control.sendDesktop": { params: { provider: string; sessionId: string; text: string }; result: ControlSendResult };
+  "agents.control.sendDesktop": { params: { provider: string; sessionId: string; text: string; steer?: boolean | null }; result: ControlSendResult };
   "agents.control.sendL1": { params: { provider: string; sessionId: string; text: string; effort?: string | null; model?: string | null; permissionMode?: string | null }; result: ControlSendResult };
-  "agents.control.sendTerminal": { params: { provider: string; sessionId: string; text: string }; result: ControlSendResult };
+  "agents.control.sendTerminal": { params: { provider: string; sessionId: string; text: string; steer?: boolean | null }; result: ControlSendResult };
   "agents.focus": { params: { provider: string; sessionId?: string | null; cwd?: string | null; title?: string | null }; result: AgentFocus };
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };

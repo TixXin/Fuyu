@@ -14,7 +14,7 @@ export function createClaudeDesktopAdapter(callRust) {
       if (session?.provider !== PROVIDER || session.desktopApp !== DESKTOP_APP) return false;
       if (session.reasonCode === "NO_ACCESSIBILITY") return false;
       const locked = session.screenLocked === true;
-      return { matched: true, needsUnlock: locked, bringsToFront: true, ...(locked ? { reasonCode: "SCREEN_LOCKED" } : {}) };
+      return { matched: true, needsUnlock: locked, bringsToFront: true, canSteer: true, ...(locked ? { reasonCode: "SCREEN_LOCKED" } : {}) };
     },
     async sendPrompt(params) {
       if (params.allowForegroundFallback !== true) {
@@ -28,6 +28,7 @@ export function createClaudeDesktopAdapter(callRust) {
         provider: params.provider,
         sessionId: params.sessionId,
         text: params.text,
+        ...(params.steer === true ? { steer: true } : {}),
       });
       return {
         accepted: result?.accepted === true,
@@ -51,6 +52,7 @@ export async function matchBuiltinAdapter(adapters, session) {
         effortOptions: undefined,
         needsUnlock: outcome.needsUnlock === true,
         bringsToFront: outcome.bringsToFront === true,
+        canSteer: outcome.canSteer === true,
         ...(typeof outcome.reasonCode === "string" && outcome.reasonCode ? { reasonCode: outcome.reasonCode } : {}),
       };
     }

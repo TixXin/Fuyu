@@ -6,27 +6,27 @@ use super::host::{dirs, switched_on, to_serve_error};
 use crate::system::windows_home_dir;
 
 #[host_service("agents.control.sendTerminal", timeout_ms = 25000)]
-pub(crate) fn send_terminal(provider: String, session_id: String, text: String) -> Result<ControlSendResult, ServeError> {
+pub(crate) fn send_terminal(provider: String, session_id: String, text: String, steer: Option<bool>) -> Result<ControlSendResult, ServeError> {
     switched_on()?;
     validate_send_inputs("agents.control.sendTerminal", &provider, &session_id, &text, None, None, None).map_err(to_serve_error)?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let dirs = ControlDirs { home: &home_dir, app: &app_dir, agent: &agent_dir };
-    Ok(deliver(&dirs, &provider, &session_id, &text))
+    Ok(deliver(&dirs, &provider, &session_id, &text, steer.unwrap_or(false)))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn deliver(_dirs: &ControlDirs, _provider: &str, _session_id: &str, _text: &str) -> ControlSendResult {
+fn deliver(_dirs: &ControlDirs, _provider: &str, _session_id: &str, _text: &str, _steer: bool) -> ControlSendResult {
     terminal_session::rejected("UNSUPPORTED")
 }
 
 #[cfg(target_os = "macos")]
-fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> ControlSendResult {
+fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> ControlSendResult {
     let Some(_guard) = super::control::try_lock_desktop_send() else {
         return terminal_session::rejected("SESSION_BUSY");
     };
-    match macos::deliver(dirs, provider, session_id, text) {
-        Ok(()) => ControlSendResult::accepted_l2(terminal_session::MODE),
+    match macos::deliver(dirs, provider, session_id, text, steer) {
+        Ok(mode) => ControlSendResult::accepted_l2(mode),
         Err(code) => terminal_session::rejected(code),
     }
 }
@@ -58,18 +58,21 @@ mod macos {
     const TURN_POLL: Duration = Duration::from_millis(300);
     const SETTLE: Duration = Duration::from_millis(150);
 
-    pub(super) fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> Result<(), &'static str> {
+    pub(super) fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> Result<&'static str, &'static str> {
         if session::is_locked() {
             return Err("SCREEN_LOCKED");
         }
-        let plan = terminal_session::plan_in(dirs, provider, session_id, text)?;
+        let plan = terminal_session::plan_in(dirs, provider, session_id, text, steer)?;
         if !accessibility::is_trusted() || !input::can_post_keys() {
             return Err("NO_ACCESSIBILITY");
         }
         let pid = find_terminal_pid(&plan.target.app).ok_or("APP_NOT_RUNNING")?;
         focus_terminal(pid, &plan.target)?;
         paste_and_submit(&plan.target, text)?;
-        wait_for_turn(dirs, provider, session_id, &plan, text)
+        if plan.busy {
+            return Ok(terminal_session::QUEUED_MODE);
+        }
+        wait_for_turn(dirs, provider, session_id, &plan, text).map(|()| terminal_session::MODE)
     }
 
     fn find_terminal_pid(app: &str) -> Option<i32> {
@@ -120,6 +123,7 @@ mod macos {
     fn paste_and_submit(target: &TerminalTarget, text: &str) -> Result<(), &'static str> {
         paste_submit::macos::paste_and_submit(
             text,
+            false,
             |_| {
                 thread::sleep(PASTE_SETTLE);
                 Ok(())

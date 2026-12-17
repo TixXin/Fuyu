@@ -82,6 +82,7 @@ pub(super) mod macos {
 
     use fuyu_platform::macos::pasteboard;
 
+    use crate::computer_control::keys::{Key, Modifiers};
     use crate::platform::{input, session};
 
     const CAPTURE_PAUSE: Duration = Duration::from_millis(4000);
@@ -89,6 +90,7 @@ pub(super) mod macos {
     struct MacPasteSubmitOps<W, C> {
         wait_after_paste: W,
         check_target: C,
+        queue: bool,
     }
 
     impl<W, C> super::PasteSubmitOps for MacPasteSubmitOps<W, C>
@@ -131,7 +133,11 @@ pub(super) mod macos {
         }
 
         fn send_enter(&mut self) {
-            input::send_enter();
+            if self.queue {
+                input::send_key(Key::Enter, Modifiers { meta: true, ..Modifiers::default() });
+            } else {
+                input::send_enter();
+            }
         }
 
         fn restore_pasteboard(&mut self, saved: &Self::Saved) {
@@ -139,7 +145,7 @@ pub(super) mod macos {
         }
     }
 
-    pub(crate) fn paste_and_submit<W, C>(text: &str, wait_after_paste: W, check_target: C) -> Result<(), &'static str>
+    pub(crate) fn paste_and_submit<W, C>(text: &str, queue: bool, wait_after_paste: W, check_target: C) -> Result<(), &'static str>
     where
         W: FnMut(&str) -> Result<(), &'static str>,
         C: FnMut() -> Result<(), &'static str>,
@@ -147,6 +153,7 @@ pub(super) mod macos {
         let mut ops = MacPasteSubmitOps {
             wait_after_paste,
             check_target,
+            queue,
         };
         super::paste_and_submit_with(&mut ops, text)
     }

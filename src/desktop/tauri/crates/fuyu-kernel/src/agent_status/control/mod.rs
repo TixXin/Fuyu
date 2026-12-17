@@ -36,6 +36,20 @@ pub fn validate_terminal_text(text: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub const STEER_PROVIDERS: &[&str] = &["claudeCode", "codex"];
+
+pub fn busy_for(phase: &str, closed: bool, steer: bool) -> Result<bool, &'static str> {
+    if closed {
+        return Ok(false);
+    }
+    match phase {
+        "waiting" => Err("SESSION_BUSY"),
+        "running" if steer => Ok(true),
+        "running" => Err("SESSION_BUSY"),
+        _ => Ok(false),
+    }
+}
+
 pub(super) fn latest_cursor_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Option<String> {
     transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, session_id, Some(1), None)
         .ok()

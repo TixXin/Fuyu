@@ -25,16 +25,19 @@ test("terminal adapter matches any provider with desktopApp=terminal and reports
   assert.equal(adapter.provider, "*");
 
   for (const provider of ["claudeCode", "codex", "antigravity", "opencode"]) {
+    const queues = provider === "claudeCode" || provider === "codex";
     assert.deepEqual(adapter.match(terminalSession({ provider })), {
       matched: true,
       needsUnlock: false,
       bringsToFront: true,
+      ...(queues ? { canSteer: true } : {}),
     });
   }
   assert.deepEqual(adapter.match(terminalSession({ screenLocked: true })), {
     matched: true,
     needsUnlock: true,
     bringsToFront: true,
+    canSteer: true,
     reasonCode: "SCREEN_LOCKED",
   });
   assert.equal(adapter.match(terminalSession({ desktopApp: "claude" })), false);

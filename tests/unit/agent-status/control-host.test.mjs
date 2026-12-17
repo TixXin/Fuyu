@@ -102,6 +102,7 @@ test("normalizeCapabilitiesParams and normalizeSendPromptParams validate inputs 
       model: "claude-sonnet-4-6",
       permissionMode: null,
       allowForegroundFallback: true,
+      steer: false,
     },
   );
   assert.throws(() => normalizeSendPromptParams({ provider: "claudeCode", sessionId: "s-1", text: "   " }), { code: "bad-params" });
@@ -165,6 +166,7 @@ test("provideControlService routes L1 > L2 > L3, respects adapter priority, supp
     canSwitchEffort: false,
     needsUnlock: false,
     channel: "tmux",
+    canSteer: true,
   });
 
   const l3Caps = await impl.capabilities({ provider: "antigravity", sessionId: "gui-1" }, BRIDGE);

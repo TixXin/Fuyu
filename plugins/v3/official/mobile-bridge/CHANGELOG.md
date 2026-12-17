@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.34.0
+
+- 代理正在跑时也能从手机「现在插话」：`control.sendPrompt` 多了可选参数 `steer: true`，手机桥原样转给电脑。电脑在支持的地方把消息直接送进代理自己的队列（Claude 桌面版按 ⌘⏎，跑在终端里的 Claude Code、Codex 照常回车排队），这一轮不停下；`control.capabilities` 在支持时多给 `canSteer: true`。等你批准时仍不插话。老版手机不带这个参数，照旧等这一轮结束再发。
+
+- Talk to a running agent from the phone without waiting: `control.sendPrompt` takes an optional `steer: true`, which the bridge passes to the computer. Where it is supported the message goes straight into the agent's own queue (⌘Return in the Claude desktop app, a normal Return for Claude Code and Codex running in a terminal) without stopping the current turn, and `control.capabilities` adds `canSteer: true`. Nothing is slipped in while the agent waits for an approval. Older phones never send it and keep waiting for the turn to end.
+
 ## 0.33.0
 
 - AI 额度支持真刷新、电脑端偏好同步与更精确的窗口提示：`agents.usage` 接受可选 `{ refresh: true }` 参数透传电脑端强制刷新，返回可选 `prefs`（预警阈值、已用/剩余显示口径、桌面隐藏代理清单）与代理级 `error` 错误码；额度预警按电脑端阈值判断，额度用完推送正文带上具体窗口或模型名称。老版电脑与老版手机 App 照常兼容。

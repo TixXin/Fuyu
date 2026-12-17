@@ -13,7 +13,8 @@ export function createTerminalAdapter(callRust) {
       if (session?.desktopApp !== DESKTOP_APP) return false;
       if (session.reasonCode === "NO_ACCESSIBILITY") return false;
       const locked = session.screenLocked === true;
-      return { matched: true, needsUnlock: locked, bringsToFront: true, ...(locked ? { reasonCode: "SCREEN_LOCKED" } : {}) };
+      const canSteer = session.provider === "claudeCode" || session.provider === "codex";
+      return { matched: true, needsUnlock: locked, bringsToFront: true, ...(canSteer ? { canSteer: true } : {}), ...(locked ? { reasonCode: "SCREEN_LOCKED" } : {}) };
     },
     async sendPrompt(params) {
       if (params.allowForegroundFallback !== true) {
@@ -27,6 +28,7 @@ export function createTerminalAdapter(callRust) {
         provider: params.provider,
         sessionId: params.sessionId,
         text: params.text,
+        ...(params.steer === true ? { steer: true } : {}),
       });
       return {
         accepted: result?.accepted === true,
