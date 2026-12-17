@@ -189,7 +189,7 @@ interface TranscriptStreamEvent {
 ### 电脑端临时目录、命名、配额与清理
 
 - **位置**：插件数据目录下的 `session-attachments/`（`<家目录>/plugins-v3/data/@fuyu/mobile-bridge/session-attachments/`），按会话分目录：`s-<SHA-256("session-attachments|" + provider + "\0" + sessionId) 前 32 位十六进制>/`。
-- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅保留 `/^\.[a-z0-9]{1,10}$/i` 小写扩展名或已知 MIME 扩展名），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
+- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅放行白名单内的图片、PDF 与常见纯文本/数据扩展名，无扩展名时才按安全 MIME 映射，其余扩展名如 `.exe`、`.bat`、`.ps1`、`.lnk`、`.sh`、`.svg`、`.html` 等一律改落盘为 `.bin`），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
 - **大小与数量上限**：
   - 单文件上限：局域网 / Tailscale 直连 **20 MiB**，中继 **5 MiB**（超限回 `TOO_LARGE`）；
   - 单条消息最多 **5 个**附件（超限回 `BAD_PARAMS`）；

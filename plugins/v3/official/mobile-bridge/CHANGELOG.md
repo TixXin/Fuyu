@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.32.1
+
+- 电脑端会话附件落盘扩展名改为安全白名单（Q-55）：仅放行常见图片、PDF 与非可执行纯文本/数据类扩展名（如 `.png` / `.jpg` / `.pdf` / `.txt` / `.md` / `.json` / `.log` 等），其余扩展名（如 `.exe` / `.bat` / `.ps1` / `.lnk` / `.sh` / `.svg` / `.html` 等）或无扩展名文件一律改以 `.bin` 落盘；老版手机 App 与老版电脑端照常兼容。
+
+- Allowlist disk extensions for desktop session attachments (Q-55): only safe image, PDF, and plain-text/data extensions (such as `.png`, `.jpg`, `.pdf`, `.txt`, `.md`, `.json`, `.log`) are preserved on disk, while all other extensions (such as `.exe`, `.bat`, `.ps1`, `.lnk`, `.sh`, `.svg`, `.html`) or extensionless files are written as `.bin`. Older phone apps and desktops remain compatible.
+
 ## 0.32.0
 
 - 上报电脑端实际防休眠状态并下发局域网唤醒准备字段（E113.19.33）：

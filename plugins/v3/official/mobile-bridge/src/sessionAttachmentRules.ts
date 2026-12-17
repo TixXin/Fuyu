@@ -11,10 +11,37 @@ export const ATTACHMENT_SWEEP_MS = 15 * 60 * 1000;
 
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f<>:"/\\|?*]/g;
 const RESERVED_WIN = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
-const SAFE_EXT = /^\.[a-z0-9]{1,10}$/i;
 const SAFE_SESSION_ID = /^[A-Za-z0-9._:@-]+$/;
 const SAFE_PROVIDER = /^[A-Za-z0-9._-]+$/;
 const ENCODER = new TextEncoder();
+
+export const FALLBACK_EXTENSION = ".bin";
+
+export const ALLOWED_EXTENSIONS = new Set<string>([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".heic",
+  ".heif",
+  ".bmp",
+  ".pdf",
+  ".txt",
+  ".md",
+  ".markdown",
+  ".log",
+  ".csv",
+  ".tsv",
+  ".json",
+  ".jsonl",
+  ".yaml",
+  ".yml",
+  ".toml",
+  ".ini",
+  ".diff",
+  ".patch",
+]);
 
 const MIME_EXT: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -24,8 +51,12 @@ const MIME_EXT: Record<string, string> = {
   "image/gif": ".gif",
   "image/heic": ".heic",
   "image/heif": ".heif",
+  "image/bmp": ".bmp",
   "application/pdf": ".pdf",
   "text/plain": ".txt",
+  "text/markdown": ".md",
+  "text/csv": ".csv",
+  "application/json": ".json",
 };
 
 export type AttachmentKind = "image" | "file";
@@ -58,11 +89,12 @@ export function safeExtension(raw: string, mime?: string): string {
   const leaf = (raw.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f]/g, "");
   const dot = leaf.lastIndexOf(".");
   if (dot > 0) {
-    const ext = leaf.slice(dot);
-    if (SAFE_EXT.test(ext)) return ext.toLowerCase();
+    const ext = leaf.slice(dot).toLowerCase();
+    return ALLOWED_EXTENSIONS.has(ext) ? ext : FALLBACK_EXTENSION;
   }
   const cleanMime = typeof mime === "string" ? mime.trim().toLowerCase() : "";
-  return MIME_EXT[cleanMime] ?? "";
+  const fromMime = MIME_EXT[cleanMime];
+  return fromMime && ALLOWED_EXTENSIONS.has(fromMime) ? fromMime : FALLBACK_EXTENSION;
 }
 
 const DOT_DOT = /\.\./;
