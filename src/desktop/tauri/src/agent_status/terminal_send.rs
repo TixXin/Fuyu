@@ -31,6 +31,50 @@ fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str) -> 
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+trait PasteSubmitOps {
+    type Saved;
+
+    fn is_locked(&mut self) -> bool;
+    fn check_target(&mut self) -> Result<(), &'static str>;
+    fn suspend_capture(&mut self);
+    fn save_pasteboard(&mut self) -> Self::Saved;
+    fn write_transient_text(&mut self, text: &str) -> bool;
+    fn change_count(&mut self) -> isize;
+    fn send_paste(&mut self);
+    fn settle(&mut self);
+    fn send_enter(&mut self);
+    fn restore_pasteboard(&mut self, saved: &Self::Saved);
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn paste_and_submit_with<O: PasteSubmitOps>(ops: &mut O, text: &str) -> Result<(), &'static str> {
+    if ops.is_locked() {
+        return Err("SCREEN_LOCKED");
+    }
+    ops.suspend_capture();
+    let saved = ops.save_pasteboard();
+    if !ops.write_transient_text(text) {
+        ops.restore_pasteboard(&saved);
+        return Err("PASTE_FAILED");
+    }
+    let written = ops.change_count();
+    ops.send_paste();
+    ops.settle();
+    let outcome = if ops.is_locked() {
+        Err("SCREEN_LOCKED")
+    } else if ops.check_target().is_ok() {
+        ops.send_enter();
+        Ok(())
+    } else {
+        Err("FOCUS_LOST")
+    };
+    if ops.change_count() == written {
+        ops.restore_pasteboard(&saved);
+    }
+    outcome
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use std::{
@@ -97,6 +141,9 @@ mod macos {
         let mut reselected = false;
         loop {
             thread::sleep(POLL);
+            if session::is_locked() {
+                return Err("SCREEN_LOCKED");
+            }
             let checked = check_now(target);
             match checked {
                 Ok(()) => return Ok(()),
@@ -114,28 +161,57 @@ mod macos {
         }
     }
 
-    fn paste_and_submit(target: &TerminalTarget, text: &str) -> Result<(), &'static str> {
-        crate::clipboard_history::suspend_clipboard_capture(CAPTURE_PAUSE);
-        let saved = pasteboard::save_contents();
-        if !pasteboard::write_transient_text(text) {
-            pasteboard::restore_contents(&saved);
-            return Err("PASTE_FAILED");
+    struct MacPasteSubmitOps<'a> {
+        target: &'a TerminalTarget,
+    }
+
+    impl super::PasteSubmitOps for MacPasteSubmitOps<'_> {
+        type Saved = pasteboard::SavedContents;
+
+        fn is_locked(&mut self) -> bool {
+            session::is_locked()
         }
-        let written = pasteboard::change_count();
-        input::send_paste_shortcut();
-        thread::sleep(PASTE_SETTLE);
-        let still_there = check_now(target).is_ok();
-        if still_there {
+
+        fn check_target(&mut self) -> Result<(), &'static str> {
+            check_now(self.target)
+        }
+
+        fn suspend_capture(&mut self) {
+            crate::clipboard_history::suspend_clipboard_capture(CAPTURE_PAUSE);
+        }
+
+        fn save_pasteboard(&mut self) -> Self::Saved {
+            pasteboard::save_contents()
+        }
+
+        fn write_transient_text(&mut self, text: &str) -> bool {
+            pasteboard::write_transient_text(text)
+        }
+
+        fn change_count(&mut self) -> isize {
+            pasteboard::change_count()
+        }
+
+        fn send_paste(&mut self) {
+            input::send_paste_shortcut();
+        }
+
+        fn settle(&mut self) {
+            thread::sleep(PASTE_SETTLE);
+        }
+
+        fn send_enter(&mut self) {
             input::send_enter();
         }
-        if pasteboard::change_count() == written {
-            pasteboard::restore_contents(&saved);
+
+        fn restore_pasteboard(&mut self, saved: &Self::Saved) {
+            pasteboard::restore_contents(saved);
         }
-        if still_there {
-            Ok(())
-        } else {
-            Err("FOCUS_LOST")
-        }
+    }
+
+    fn paste_and_submit(target: &TerminalTarget, text: &str) -> Result<(), &'static str> {
+        let mut ops = MacPasteSubmitOps { target };
+        super::paste_and_submit_with(&mut ops, text)
     }
 
     fn wait_for_turn(
@@ -153,5 +229,133 @@ mod macos {
             }
         }
         Err("DELIVERY_FAILED")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    use super::{paste_and_submit_with, PasteSubmitOps};
+
+    struct FakeOps {
+        locked: VecDeque<bool>,
+        target_ok: bool,
+        write_ok: bool,
+        count: isize,
+        bump_count_after_paste: bool,
+        events: Vec<&'static str>,
+    }
+
+    impl FakeOps {
+        fn new(locked: impl IntoIterator<Item = bool>) -> Self {
+            Self {
+                locked: locked.into_iter().collect(),
+                target_ok: true,
+                write_ok: true,
+                count: 10,
+                bump_count_after_paste: false,
+                events: Vec::new(),
+            }
+        }
+    }
+
+    impl PasteSubmitOps for FakeOps {
+        type Saved = &'static str;
+
+        fn is_locked(&mut self) -> bool {
+            self.events.push("check_lock");
+            self.locked.pop_front().unwrap_or(false)
+        }
+
+        fn check_target(&mut self) -> Result<(), &'static str> {
+            self.events.push("check_target");
+            if self.target_ok {
+                Ok(())
+            } else {
+                Err("NOT_FRONT")
+            }
+        }
+
+        fn suspend_capture(&mut self) {
+            self.events.push("suspend");
+        }
+
+        fn save_pasteboard(&mut self) -> Self::Saved {
+            self.events.push("save");
+            "saved"
+        }
+
+        fn write_transient_text(&mut self, _text: &str) -> bool {
+            self.events.push("write");
+            if self.write_ok {
+                self.count += 1;
+            }
+            self.write_ok
+        }
+
+        fn change_count(&mut self) -> isize {
+            self.count
+        }
+
+        fn send_paste(&mut self) {
+            self.events.push("paste");
+            if self.bump_count_after_paste {
+                self.count += 1;
+            }
+        }
+
+        fn settle(&mut self) {
+            self.events.push("settle");
+        }
+
+        fn send_enter(&mut self) {
+            self.events.push("enter");
+        }
+
+        fn restore_pasteboard(&mut self, _saved: &Self::Saved) {
+            self.events.push("restore");
+        }
+    }
+
+    #[test]
+    fn aborts_with_screen_locked_before_paste_without_touching_clipboard_or_keys() {
+        let mut ops = FakeOps::new([true]);
+        assert_eq!(paste_and_submit_with(&mut ops, "hello"), Err("SCREEN_LOCKED"));
+        assert_eq!(ops.events, vec!["check_lock"]);
+    }
+
+    #[test]
+    fn aborts_with_screen_locked_before_enter_and_restores_clipboard_without_pressing_enter() {
+        let mut ops = FakeOps::new([false, true]);
+        assert_eq!(paste_and_submit_with(&mut ops, "hello"), Err("SCREEN_LOCKED"));
+        assert_eq!(
+            ops.events,
+            vec!["check_lock", "suspend", "save", "write", "paste", "settle", "check_lock", "restore"]
+        );
+    }
+
+    #[test]
+    fn checks_lock_before_paste_and_before_enter_on_normal_delivery_and_focus_loss() {
+        let mut ok_ops = FakeOps::new([false, false]);
+        assert_eq!(paste_and_submit_with(&mut ok_ops, "hello"), Ok(()));
+        assert_eq!(
+            ok_ops.events,
+            vec!["check_lock", "suspend", "save", "write", "paste", "settle", "check_lock", "check_target", "enter", "restore"]
+        );
+
+        let mut lost_ops = FakeOps::new([false, false]);
+        lost_ops.target_ok = false;
+        assert_eq!(paste_and_submit_with(&mut lost_ops, "hello"), Err("FOCUS_LOST"));
+        assert_eq!(
+            lost_ops.events,
+            vec!["check_lock", "suspend", "save", "write", "paste", "settle", "check_lock", "check_target", "restore"]
+        );
+
+        let mut user_copied = FakeOps::new([false, true]);
+        user_copied.bump_count_after_paste = true;
+        assert_eq!(paste_and_submit_with(&mut user_copied, "hello"), Err("SCREEN_LOCKED"));
+        assert!(!user_copied.events.contains(&"enter"));
+        assert!(!user_copied.events.contains(&"restore"));
     }
 }

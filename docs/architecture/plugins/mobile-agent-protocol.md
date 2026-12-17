@@ -241,7 +241,7 @@ Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**
 - **电脑上怎么送**（`agents.control.sendTerminal`，Rust 在 `src/desktop/tauri/src/agent_status/terminal_send.rs`，与 `claude_desktop_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/terminal_session.rs`）：
   1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
   2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。
-  3. 暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后再次核对前台与选中 tty，不对则还原剪贴板（若未被他人改动）并回 `FOCUS_LOST`，**不按回车**；核对通过再按回车，随后还原未被改动的剪贴板。
+  3. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台与选中 tty（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且**不按回车**；全部通过再按回车并还原未被改动的剪贴板。
   4. 回车后 12 秒内按对应 `provider` 从会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "terminal"`，否则回 `DELIVERY_FAILED`。
 - **限制**：
   - **看不到草稿**：普通终端不暴露输入行草稿，无法像 Claude 桌面版那样检查 `INPUT_NOT_EMPTY`；若用户在终端输入行里留着未发出的字，粘贴的内容会接在后面。
