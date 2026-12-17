@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
+import { editsTranscript } from "../../../scripts/mobile/fake-desktop/edits.mjs";
+import { editsBigTranscript } from "../../../scripts/mobile/fake-desktop/editsBig.mjs";
+import { pairTools } from "../../../src/mobile/src/ui/session/pairTools.ts";
+import { buildTurns } from "../../../src/mobile/src/ui/session/turns.ts";
 import { LEGACY_EDIT_ROUTES, SESSION_EDIT_FILE_ROUTE, SESSION_EDITS_ROUTE } from "../../../src/mobile/src/ui/session/editsRoutes.ts";
 import { scopeSegmentColors } from "../../../src/mobile/src/ui/session/editsScopeStyle.ts";
 import { collectSessionEdits, defaultEditScope, entryEdits, shouldShowEditsEntry } from "../../../src/mobile/src/ui/session/sessionEdits.ts";
@@ -84,4 +88,25 @@ test("the old route names stay as redirects to the renamed screens", () => {
   for (const route of [...Object.keys(LEGACY_EDIT_ROUTES), ...Object.values(LEGACY_EDIT_ROUTES)]) {
     assert.ok(existsSync(new URL(`${route.slice(1)}.tsx`, app)), route);
   }
+});
+
+test("the fake desktop's edits scenario shows 3 files on the card and the header, and 4 in the whole chat", () => {
+  const messages = editsTranscript(Date.now());
+  const entry = entryEdits(messages);
+  assert.equal(collectSessionEdits(messages, "all", false).files.length, 4);
+  assert.deepEqual([entry.scope, entry.edits.files.length], ["last", 3]);
+  const card = buildTurns(pairTools(messages), false).filter((row) => row.kind === "changes").at(-1);
+  assert.deepEqual(card.files.map((file) => file.path), entry.edits.files.map((file) => file.path));
+  assert.deepEqual(card.files.map((file) => [file.added, file.removed]), entry.edits.files.map((file) => [file.added, file.removed]));
+});
+
+test("the fake desktop's heavy edits session has a 50-edit file, two long paths and a one-file last round", () => {
+  const messages = editsBigTranscript(Date.now());
+  const all = collectSessionEdits(messages, "all", true);
+  const big = all.files.find((file) => file.name === "big.rs");
+  assert.deepEqual([big.editCount, big.edits.length, big.moreEdits], [55, 50, true]);
+  assert.ok(big.edits.every((item) => item.lines.length === 400 || item.lines.length === 800));
+  assert.deepEqual(all.files.filter((file) => file.path.length === 1024).map((file) => file.name), ["safe.ts", "evil.sh"]);
+  const entry = entryEdits(messages);
+  assert.deepEqual([entry.scope, entry.edits.files.length, all.files.length], ["last", 1, 5]);
 });
