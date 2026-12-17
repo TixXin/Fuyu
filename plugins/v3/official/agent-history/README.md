@@ -42,7 +42,7 @@ Keeps a record of the AI agent sessions the island has seen, so you can browse a
 
 ## Where it shows up
 
-- **Island page**: a new "Session history" page grouped by day (Today, Yesterday, dates); each row shows the title, agent, folder and last activity time.
+- **Island page**: a new "Session history" page grouped by day (Today, Yesterday, dates); each row shows the title, agent, model (when the agent reports one), folder and last activity time.
 - **Settings → Plugins → Session history**: how long to keep history and what to record.
 
 ## How to use
@@ -60,7 +60,7 @@ Keeps a record of the AI agent sessions the island has seen, so you can browse a
 
 ## What is recorded and where
 
-One entry per session per day: agent, session id, title (optional), folder, phase, first-seen and last-update time, remote host. Stored as `history/<date>.jsonl` in the plugin's own data folder; never synced or sent anywhere.
+One entry per session per day: agent, session id, title (optional), model (optional), folder, phase, first-seen and last-update time, remote host. Stored as `history/<date>.jsonl` in the plugin's own data folder; never synced or sent anywhere.
 
 ## Limits
 

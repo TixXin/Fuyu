@@ -18,6 +18,7 @@ function parseRecord(line: string, day: string): HistoryRecord | null {
       title: typeof raw.title === "string" ? raw.title : null,
       cwd: typeof raw.cwd === "string" ? raw.cwd : null,
       phase: typeof raw.phase === "string" ? raw.phase : "",
+      model: typeof raw.model === "string" && raw.model ? raw.model : null,
       remoteHost: typeof raw.remoteHost === "string" ? raw.remoteHost : null,
       firstSeen: typeof raw.firstSeen === "number" ? raw.firstSeen : 0,
       updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0,
@@ -88,11 +89,12 @@ export class HistoryStore {
       old.updatedAt === record.updatedAt &&
       old.phase === record.phase &&
       old.title === record.title &&
-      old.cwd === record.cwd
+      old.cwd === record.cwd &&
+      (record.model === null || old.model === record.model)
     ) {
       return false;
     }
-    map.set(record.key, { ...record, firstSeen: old ? old.firstSeen : record.firstSeen });
+    map.set(record.key, { ...record, model: record.model ?? old?.model ?? null, firstSeen: old ? old.firstSeen : record.firstSeen });
     this.dirty.add(record.day);
     return true;
   }
@@ -111,6 +113,7 @@ export class HistoryStore {
           title: record.title,
           cwd: record.cwd,
           phase: record.phase,
+          model: record.model,
           remoteHost: record.remoteHost,
           firstSeen: record.firstSeen,
           updatedAt: record.updatedAt,

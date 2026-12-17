@@ -42,6 +42,7 @@ export function normalizeSessionEntry(session, fallbackProvider = "") {
     ...(oneLine(session?.lastReply ?? session?.lastMessage) ? { lastReply: oneLine(session?.lastReply ?? session?.lastMessage) } : {}),
     ...(number(session?.turnStartedAt) !== null ? { turnStartedAt: session.turnStartedAt } : {}),
     ...(failureReason ? { failureReason } : {}),
+    ...(text(session?.model) ? { model: text(session.model) } : {}),
   };
 }
 

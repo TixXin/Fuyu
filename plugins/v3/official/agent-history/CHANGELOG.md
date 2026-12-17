@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.2.0
+
+- 记下并显示每个会话用的模型（来自岛的会话解析，读不到的代理留空）；搜索也能按模型找。0.1.0 记下的历史文件没有模型，照常读取，不会丢。
+- 需要岛的版本带 `agents.sessions` 的 `model` 字段；老版本岛上没有该字段，模型栏不显示，其他功能不受影响。
+
+- Records and shows the model each session used (taken from the island's session parsing; agents that do not report one stay blank), and search matches the model too. History files written by 0.1.0 have no model and still load as before.
+- Needs an island whose `agents.sessions` carries the `model` field; on an older island the model tag is simply not shown and everything else keeps working.
+
 ## 0.1.0
 
 - 首个版本：把岛上看到过的 AI 代理会话（代理、会话号、标题、目录、阶段、更新时间、远程主机）按天记到插件自己的数据目录，在岛的展开页按天分组回看，可搜索、可按代理筛选，点一条跳到对应的终端或编辑器窗口。
