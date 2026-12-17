@@ -103,10 +103,7 @@ pub fn sessions(home_dir: &Path, since: i64) -> HashMap<String, DesktopSession> 
     let mut found = HashMap::new();
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = cache.get_or_insert_with(HashMap::new);
-    for path in session_roots(home_dir).iter().flat_map(|root| session_files(root)) {
-        let Some(modified) = fs::metadata(&path).ok().and_then(|meta| meta.modified().ok()) else {
-            continue;
-        };
+    for (path, modified) in session_roots(home_dir).iter().flat_map(|root| session_files(root)) {
         if system_time_to_unix_millis(modified).is_none_or(|at| at < since) {
             continue;
         }
@@ -142,17 +139,18 @@ fn link_parents(found: &mut HashMap<String, DesktopSession>) {
     }
 }
 
-fn session_files(root: &Path) -> Vec<PathBuf> {
-    let read = |dir: &Path| -> Vec<PathBuf> {
-        fs::read_dir(dir).map(|entries| entries.flatten().map(|entry| entry.path()).collect()).unwrap_or_default()
-    };
+fn session_files(root: &Path) -> Vec<(PathBuf, SystemTime)> {
+    let read = |dir: &Path| -> Vec<fs::DirEntry> { fs::read_dir(dir).map(|entries| entries.flatten().collect()).unwrap_or_default() };
     read(root)
         .iter()
-        .flat_map(|org| read(org))
-        .flat_map(|account| read(&account))
-        .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "json")
-                && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("local_"))
+        .flat_map(|org| read(&org.path()))
+        .flat_map(|account| read(&account.path()))
+        .filter_map(|entry| {
+            let path = entry.path();
+            let wanted = path.extension().is_some_and(|ext| ext == "json")
+                && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("local_"));
+            let modified = wanted.then(|| entry.metadata().ok().and_then(|meta| meta.modified().ok())).flatten()?;
+            Some((path, modified))
         })
         .collect()
 }

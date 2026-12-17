@@ -43,8 +43,8 @@ fn is_log(path: &Path, compressed: bool) -> bool {
     }
 }
 
-fn modified_ms(path: &Path) -> Option<i64> {
-    let since = fs::metadata(path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+fn modified_millis(metadata: &fs::Metadata) -> Option<i64> {
+    let since = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(since.as_millis()).ok()
 }
 
@@ -60,7 +60,7 @@ pub(super) fn jsonl_files(root: &Path, since_ms: i64, compressed: bool) -> Vec<P
                 if depth < MAX_DEPTH {
                     pending.push((path, depth + 1));
                 }
-            } else if kind.is_file() && is_log(&path, compressed) && modified_ms(&path).is_some_and(|at| at >= since_ms) {
+            } else if kind.is_file() && is_log(&path, compressed) && entry.metadata().ok().and_then(|metadata| modified_millis(&metadata)).is_some_and(|at| at >= since_ms) {
                 found.push(path);
             }
         }

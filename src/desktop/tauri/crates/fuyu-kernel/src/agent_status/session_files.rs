@@ -14,6 +14,10 @@ pub const FULL_RESCAN: Duration = Duration::from_secs(10);
 const MAX_HOMES: usize = 16;
 const CODEX_DAYS: usize = 2;
 
+pub fn is_dir_entry(entry: &fs::DirEntry) -> bool {
+    entry.file_type().is_ok_and(|kind| kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()))
+}
+
 pub type ListedFile = (PathBuf, i64);
 pub type Lister = fn(&Path) -> Vec<ListedFile>;
 
