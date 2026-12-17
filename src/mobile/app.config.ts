@@ -105,6 +105,7 @@ const config: ExpoConfig = {
     typedRoutes: true,
   },
   plugins: [
+    ["expo-dev-client", { addGeneratedScheme: process.env.FUYU_STORE_BUILD !== "1" }],
     ["expo-router", { sitemap: false }],
     "expo-localization",
     "expo-secure-store",

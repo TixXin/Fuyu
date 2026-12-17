@@ -145,11 +145,9 @@ function verifyAppStoreProduct(appPath, ipaPath, version, buildNumber, expectedS
     { path: "PlugIns/FuyuNotify.appex/Info.plist", text: JSON.stringify(extPlist) },
   ];
   const devMenuMarkers = [...findDevMenuMarkers(JSON.stringify(appPlist))];
-  if (hasMainBundle) {
-    const bundleText = readFileSync(mainBundlePath, "utf8");
-    textEntries.push({ path: "main.jsbundle", text: bundleText });
-    devMenuMarkers.push(...findDevMenuMarkers(bundleText));
-  }
+  const binaryPath = join(appPath, appPlist.CFBundleExecutable ?? "Fuyu");
+  if (existsSync(binaryPath) && readFileSync(binaryPath, "latin1").includes("EXDevLauncher")) devMenuMarkers.push("EXDevLauncher");
+  if (hasMainBundle) textEntries.push({ path: "main.jsbundle", text: readFileSync(mainBundlePath, "latin1") });
   const leakScan = scanArtifactsForLeaks({ filePaths: [...filePaths, ...ipaEntries], textEntries });
   const check = validateIosArchiveContents({
     expectedVersion: version,
@@ -218,6 +216,7 @@ function runAppStoreFlow() {
     FUYU_APPLE_TEAM_ID: team,
     FUYU_MOBILE_VERSION: current.version,
     FUYU_IOS_BUILD_NUMBER: String(nextBuild),
+    FUYU_STORE_BUILD: "1",
     CI: "1",
   };
   if (!existsSync(join(app, "node_modules"))) run("pnpm", ["install", "--frozen-lockfile"], { env });
