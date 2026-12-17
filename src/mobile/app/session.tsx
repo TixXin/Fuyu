@@ -22,6 +22,7 @@ import { useReducedMotion } from "../src/ui/useReducedMotion.ts";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
 import { ChangesCard } from "../src/ui/session/ChangesCard.tsx";
+import { stopFailureKey } from "../src/ui/session/failureText.ts";
 import { cleanTranscriptMessages } from "../src/ui/session/messageClean.ts";
 import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
@@ -52,7 +53,6 @@ import { useSessionUsage } from "../src/ui/usage/useSessionUsage.tsx";
 
 const EMPTY_STREAMED_IDS: ReadonlySet<string> = new Set();
 const NOOP = () => undefined;
-
 const EMPTY_TRANSCRIPT: Transcript = {
   messages: null,
   problem: null,
@@ -232,8 +232,8 @@ export default function SessionScreen() {
     const client = connection.rpcFor(desktopId);
     if (!online || !client) return t("pairedOffline");
     try {
-      const answer = await client.request<{ stopped?: boolean; message?: string }>("control.interrupt", { provider, sessionId });
-      return answer?.stopped ? null : answer?.message || t("composerStopFailed");
+      const answer = await client.request<{ stopped?: boolean; errorCode?: string }>("control.interrupt", { provider, sessionId });
+      return answer?.stopped ? null : t(stopFailureKey(answer) ?? "composerStopFailed");
     } catch (failure) {
       if (isOutdatedMethodError(failure)) return t("composerStopOldDesktop");
       const key = errorKey(errorCode(failure));

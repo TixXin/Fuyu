@@ -9,6 +9,7 @@ import { sessionEn } from "./sessionEn.ts";
 import { approvalEn } from "./approvalEn.ts";
 import { launchEn } from "./launchEn.ts";
 import { auditFixEn } from "./auditFixEn.ts";
+import { failureTextEn } from "./failureTextEn.ts";
 import { sessionPolishEn } from "./sessionPolishEn.ts";
 import { voiceEn } from "./voiceEn.ts";
 import { demoEn } from "./demoEn.ts";
@@ -150,6 +151,7 @@ export const en: Record<TextKey, string> = {
   ...launchEn,
   ...auditFixEn,
   ...sessionPolishEn,
+  ...failureTextEn,
   ...voiceEn,
   ...pushEn,
   ...pushCategoriesEn,

@@ -9,6 +9,7 @@ import { sessionZh } from "./sessionZh.ts";
 import { approvalZh } from "./approvalZh.ts";
 import { launchZh } from "./launchZh.ts";
 import { auditFixZh } from "./auditFixZh.ts";
+import { failureTextZh } from "./failureTextZh.ts";
 import { sessionPolishZh } from "./sessionPolishZh.ts";
 import { voiceZh } from "./voiceZh.ts";
 import { demoZh } from "./demoZh.ts";
@@ -149,6 +150,7 @@ export const zh = {
   ...launchZh,
   ...auditFixZh,
   ...sessionPolishZh,
+  ...failureTextZh,
   ...voiceZh,
   ...pushZh,
   ...pushCategoriesZh,
