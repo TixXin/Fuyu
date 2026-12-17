@@ -1,6 +1,8 @@
 import * as Clipboard from "expo-clipboard";
 import { memo, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { messageAccess } from "./messageAccess.ts";
+import { useScreenReader } from "./useScreenReader.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { hapticSuccess } from "../haptics.ts";
@@ -103,6 +105,7 @@ export const MessageView = memo(function MessageView({
   const palette = useTheme();
   const t = useText();
   const [copied, setCopied] = useState(false);
+  const screenReader = useScreenReader();
 
   useEffect(() => {
     if (!copied) return undefined;
@@ -118,6 +121,8 @@ export const MessageView = memo(function MessageView({
   const records = mine && !bare ? sentAttachments.list(sessionKey) : [];
   const plain = bare ? "" : copyableText(blocks, mine && !bare, records);
   const metaParts = !mine && !bare ? [message.model, formatClock(message.timestamp)].filter(Boolean) : [];
+
+  const access = messageAccess({ plain, mine: mine && !bare, bare, hasMeta: metaParts.length > 0, screenReader });
 
   const copy = () => {
     if (!plain) return;
@@ -152,8 +157,7 @@ export const MessageView = memo(function MessageView({
       <View style={[styles.stack, wide ? styles.stackWide : null, mine && !bare ? styles.stackRight : styles.stackLeft, bare ? styles.stackBare : null]}>
         {plain && !wide ? (
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("sessionCopyMessage")}
+            accessible={access.bubbleFocusable}
             delayLongPress={320}
             onLongPress={copy}
             style={styles.bubbleWrap}
@@ -163,14 +167,14 @@ export const MessageView = memo(function MessageView({
         ) : (
           bubbleContent
         )}
-        {!mine && !bare && (plain || metaParts.length > 0) ? (
+        {access.foot ? (
           <View style={styles.foot}>
             {metaParts.length > 0 ? (
               <Text numberOfLines={1} style={[styles.meta, { color: palette.subtle }]}>
                 {metaParts.join(" · ")}
               </Text>
             ) : null}
-            {plain ? (
+            {access.copyButton ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={copied ? t("sessionCopiedMessage") : t("sessionCopyMessage")}
