@@ -1,15 +1,48 @@
-use std::sync::{Mutex, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Mutex,
+    },
+};
+
+use fuyu_base::user_error::UserError;
 
 use crate::agent_status::usage::{UsageSource, UsageWindow};
 
 use super::{
-    antigravity, cursor, dsh,
+    antigravity, cache_test_lock, cursor, dsh,
     plan::{self, PlanProvider},
-    relay::{self, RelayProvider, Stored},
-    sha256_parts, workbuddy, AgentUsage, DshWallet, HoverUsage, WorkbuddyCredits, MAX_CACHED_AGE_MS,
+    relay::{self, RelayProvider, SecretStore, Stored},
+    sha256_parts, workbuddy, AgentUsage, DshWallet, HoverUsage, WorkbuddyCredits, MAX_CACHED_AGE_MS, MISSING_KEY_CACHE_MS,
 };
 
-static CACHE_UNIT_LOCK: Mutex<()> = Mutex::new(());
+#[derive(Default)]
+struct CountingRelayStore {
+    entries: Mutex<HashMap<String, String>>,
+    reads: AtomicUsize,
+    fail_next_read: AtomicBool,
+}
+
+impl SecretStore for CountingRelayStore {
+    fn get(&self, account: &str) -> Result<Option<String>, UserError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.fail_next_read.swap(false, Ordering::SeqCst) {
+            return Err(UserError::new("credential.read", "keychain locked"));
+        }
+        Ok(self.entries.lock().unwrap().get(account).cloned())
+    }
+
+    fn set(&self, account: &str, value: &str) -> Result<(), UserError> {
+        self.entries.lock().unwrap().insert(account.to_string(), value.to_string());
+        Ok(())
+    }
+
+    fn delete(&self, account: &str) -> Result<(), UserError> {
+        self.entries.lock().unwrap().remove(account);
+        Ok(())
+    }
+}
 
 fn sample_agent_usage(source: UsageSource, updated_at: i64) -> AgentUsage {
     AgentUsage {
@@ -52,7 +85,7 @@ fn sample_hover_usage(provider: &str, updated_at: i64) -> HoverUsage {
 
 #[test]
 fn plan_cached_invalidates_on_key_change_deletion_and_ttl_expiry() {
-    let _guard = CACHE_UNIT_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = cache_test_lock();
     let now = 1_800_000_000_000_i64;
     let url = "https://open.bigmodel.cn/api/monitor/usage/quota/limit";
     let key_a = plan::fingerprint(url, "key-a");
@@ -85,7 +118,7 @@ fn plan_cached_invalidates_on_key_change_deletion_and_ttl_expiry() {
 
 #[test]
 fn relay_cached_invalidates_on_key_change_deletion_and_ttl_expiry() {
-    let _guard = CACHE_UNIT_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = cache_test_lock();
     let now = 1_800_000_000_000_i64;
     let stored_a = Stored {
         key: "sk-or-a".to_string(),
@@ -134,7 +167,7 @@ fn relay_cached_invalidates_on_key_change_deletion_and_ttl_expiry() {
 
 #[test]
 fn dsh_antigravity_cursor_and_workbuddy_caches_respect_credentials_and_ttl() {
-    let _guard = CACHE_UNIT_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = cache_test_lock();
     let now = 1_800_000_000_000_i64;
     let hash_a = sha256_parts(&[b"secret-a"]);
     let hash_b = sha256_parts(&[b"secret-b"]);
@@ -181,4 +214,139 @@ fn dsh_antigravity_cursor_and_workbuddy_caches_respect_credentials_and_ttl() {
     workbuddy::set_cache_entry_for_test(now, Some(wb_usage.clone()));
     assert_eq!(workbuddy::cached_at(now + 60_000), Some(wb_usage));
     assert_eq!(workbuddy::cached_at(now + MAX_CACHED_AGE_MS + 1), None);
+}
+
+#[test]
+fn plan_missing_key_is_cached_and_cleared_on_save_and_delete() {
+    let _guard = cache_test_lock();
+    let now = 1_800_000_000_000_i64;
+    for provider in [PlanProvider::Glm, PlanProvider::Kimi] {
+        plan::set_cache_entry_for_test(provider, now, None, None);
+        let stored: Mutex<Option<String>> = Mutex::new(None);
+        let reads = AtomicUsize::new(0);
+        let read_secret = || {
+            reads.fetch_add(1, Ordering::SeqCst);
+            Ok(stored.lock().unwrap().clone())
+        };
+
+        assert_eq!(plan::read_key_with(provider, now, read_secret).unwrap(), None);
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+
+        assert_eq!(plan::read_key_with(provider, now + 10_000, read_secret).unwrap(), None);
+        assert_eq!(
+            plan::read_key_with(provider, now + MISSING_KEY_CACHE_MS - 1, read_secret).unwrap(),
+            None
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+
+        let after_ttl = now + MISSING_KEY_CACHE_MS;
+        assert!(plan::read_key_with(provider, after_ttl, || {
+            reads.fetch_add(1, Ordering::SeqCst);
+            Err(UserError::new("credential.read", "locked"))
+        })
+        .is_err());
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+
+        assert_eq!(plan::read_key_with(provider, after_ttl + 1_000, read_secret).unwrap(), None);
+        assert_eq!(reads.load(Ordering::SeqCst), 3);
+
+        let platform = (provider == PlanProvider::Glm).then_some("bigmodel");
+        assert!(plan::save_key_with(
+            provider,
+            "sk-plan-new",
+            platform,
+            read_secret,
+            |secret| {
+                *stored.lock().unwrap() = Some(secret.to_string());
+                Ok(())
+            },
+            || {
+                *stored.lock().unwrap() = None;
+                Ok(())
+            },
+        )
+        .unwrap());
+
+        let loaded = plan::read_key_with(provider, after_ttl + 2_000, read_secret)
+            .unwrap()
+            .expect("newly saved plan key must bypass negative cache immediately");
+        assert_eq!(loaded.key(), "sk-plan-new");
+        assert_eq!(reads.load(Ordering::SeqCst), 4);
+
+        assert!(!plan::save_key_with(
+            provider,
+            "",
+            None,
+            read_secret,
+            |secret| {
+                *stored.lock().unwrap() = Some(secret.to_string());
+                Ok(())
+            },
+            || {
+                *stored.lock().unwrap() = None;
+                Ok(())
+            },
+        )
+        .unwrap());
+
+        assert_eq!(plan::read_key_with(provider, after_ttl + 3_000, read_secret).unwrap(), None);
+        assert_eq!(reads.load(Ordering::SeqCst), 5);
+        assert_eq!(plan::read_key_with(provider, after_ttl + 4_000, read_secret).unwrap(), None);
+        assert_eq!(reads.load(Ordering::SeqCst), 5);
+
+        plan::set_cache_entry_for_test(provider, now, None, None);
+    }
+}
+
+#[test]
+fn relay_missing_key_is_cached_and_cleared_on_save_and_delete() {
+    let _guard = cache_test_lock();
+    let now = 1_800_000_000_000_i64;
+    let cases = [
+        (RelayProvider::OpenRouter, "sk-or-new", None),
+        (RelayProvider::NewApi, "sk-newapi-new", Some("https://relay.example.com")),
+        (RelayProvider::Sub2Api, "sk-sub2api-new", Some("https://sub.example.com")),
+    ];
+    for (provider, key, url) in cases {
+        relay::set_cache_entry_for_test(provider, now, None, None);
+        let store = CountingRelayStore::default();
+        let read_secret = || relay::read_stored_from(&store, provider);
+
+        assert_eq!(relay::read_stored_with(provider, now, read_secret).unwrap(), None);
+        assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+
+        assert_eq!(relay::read_stored_with(provider, now + 10_000, read_secret).unwrap(), None);
+        assert_eq!(
+            relay::read_stored_with(provider, now + MISSING_KEY_CACHE_MS - 1, read_secret).unwrap(),
+            None
+        );
+        assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+
+        let after_ttl = now + MISSING_KEY_CACHE_MS;
+        store.fail_next_read.store(true, Ordering::SeqCst);
+        assert!(relay::read_stored_with(provider, after_ttl, read_secret).is_err());
+        assert_eq!(store.reads.load(Ordering::SeqCst), 2);
+
+        assert_eq!(relay::read_stored_with(provider, after_ttl + 1_000, read_secret).unwrap(), None);
+        assert_eq!(store.reads.load(Ordering::SeqCst), 3);
+
+        assert!(relay::save_key_with(&store, provider, key, url, None).unwrap());
+        let reads_after_save = store.reads.load(Ordering::SeqCst);
+
+        let loaded = relay::read_stored_with(provider, after_ttl + 2_000, read_secret)
+            .unwrap()
+            .expect("newly saved relay key must bypass negative cache immediately");
+        assert_eq!(loaded.key, key);
+        assert_eq!(store.reads.load(Ordering::SeqCst), reads_after_save + 1);
+
+        assert!(!relay::save_key_with(&store, provider, "", None, None).unwrap());
+        let reads_after_delete = store.reads.load(Ordering::SeqCst);
+
+        assert_eq!(relay::read_stored_with(provider, after_ttl + 3_000, read_secret).unwrap(), None);
+        assert_eq!(store.reads.load(Ordering::SeqCst), reads_after_delete + 1);
+        assert_eq!(relay::read_stored_with(provider, after_ttl + 4_000, read_secret).unwrap(), None);
+        assert_eq!(store.reads.load(Ordering::SeqCst), reads_after_delete + 1);
+
+        relay::set_cache_entry_for_test(provider, now, None, None);
+    }
 }

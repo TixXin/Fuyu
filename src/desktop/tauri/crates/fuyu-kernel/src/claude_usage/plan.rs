@@ -98,9 +98,16 @@ impl GlmPlatform {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) struct SavedKey {
+pub(crate) struct SavedKey {
     key: String,
     platform: Option<GlmPlatform>,
+}
+
+#[cfg(test)]
+impl SavedKey {
+    pub(crate) fn key(&self) -> &str {
+        &self.key
+    }
 }
 
 #[derive(Deserialize)]
@@ -276,39 +283,84 @@ fn encode_saved(provider: PlanProvider, key: &str, platform: Option<GlmPlatform>
     }
 }
 
-fn read_key(provider: PlanProvider) -> Result<Option<SavedKey>, UserError> {
-    match crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())? {
-        Some(text) => Ok(decode_saved(provider, &text)),
-        None => Ok(None),
-    }
+pub(crate) fn read_key_with(
+    provider: PlanProvider,
+    now: i64,
+    read_secret: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<Option<SavedKey>, UserError> {
+    super::read_cached_secret(
+        cache(),
+        provider,
+        now,
+        |slot| (slot.generation, slot.missing_key_at),
+        |slot, missing| slot.missing_key_at = missing,
+        || Ok(read_secret()?.and_then(|text| decode_saved(provider, &text))),
+    )
 }
 
-pub fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
+fn read_key(provider: PlanProvider) -> Result<Option<SavedKey>, UserError> {
+    read_key_with(provider, now_ms(), || {
+        crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())
+    })
+}
+
+pub(crate) fn save_key_with(
+    provider: PlanProvider,
+    key: &str,
+    platform: Option<&str>,
+    read_secret: impl FnOnce() -> Result<Option<String>, UserError>,
+    save_secret: impl FnOnce(&str) -> Result<(), UserError>,
+    delete_secret: impl FnOnce() -> Result<(), UserError>,
+) -> Result<bool, UserError> {
     let platform = platform.map(GlmPlatform::parse).transpose()?;
     let key = key.trim();
-    let hooks = crate::shell_hooks::current();
     invalidate_cache(provider);
     if key.is_empty() {
         if let (PlanProvider::Glm, Some(platform)) = (provider, platform) {
-            let Some(saved) = read_key(provider)? else { return Ok(false) };
-            hooks.save_usage_secret(UsageSecret::Plan, provider.id(), &encode_saved(provider, &saved.key, Some(platform)))?;
+            let Some(saved) = read_secret()?.and_then(|text| decode_saved(provider, &text)) else {
+                invalidate_cache(provider);
+                return Ok(false);
+            };
+            save_secret(&encode_saved(provider, &saved.key, Some(platform)))?;
             invalidate_cache(provider);
             return Ok(true);
         }
-        hooks.delete_usage_secret(UsageSecret::Plan, provider.id())?;
+        delete_secret()?;
         invalidate_cache(provider);
         return Ok(false);
     }
     if key.chars().any(char::is_whitespace) || key.len() > 512 {
         return Err(UserError::new("planUsage.key", "That does not look like an API key."));
     }
-    hooks.save_usage_secret(UsageSecret::Plan, provider.id(), &encode_saved(provider, key, platform))?;
+    save_secret(&encode_saved(provider, key, platform))?;
     invalidate_cache(provider);
     Ok(true)
 }
 
+pub fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
+    let hooks = crate::shell_hooks::current();
+    save_key_with(
+        provider,
+        key,
+        platform,
+        || hooks.read_usage_secret(UsageSecret::Plan, provider.id()),
+        |secret| hooks.save_usage_secret(UsageSecret::Plan, provider.id(), secret),
+        || hooks.delete_usage_secret(UsageSecret::Plan, provider.id()),
+    )
+}
+
+pub(crate) fn has_key_with(
+    provider: PlanProvider,
+    now: i64,
+    read_secret: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<bool, UserError> {
+    read_key_with(provider, now, read_secret).map(|key| key.is_some())
+}
+
 pub fn has_key(provider: PlanProvider) -> Result<bool, UserError> {
-    read_key(provider).map(|key| key.is_some())
+    has_key_with(provider, now_ms(), || {
+        crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())
+    })
 }
 
 pub fn key_state(provider: PlanProvider) -> Result<PlanKeyState, UserError> {
@@ -345,6 +397,7 @@ struct CachedEntry {
 struct ProviderCache {
     generation: u64,
     entry: Option<CachedEntry>,
+    missing_key_at: Option<i64>,
 }
 
 fn cache() -> &'static Mutex<HashMap<PlanProvider, ProviderCache>> {
@@ -357,6 +410,7 @@ fn invalidate_cache(provider: PlanProvider) {
     let slot = guard.entry(provider).or_default();
     slot.generation = slot.generation.wrapping_add(1);
     slot.entry = None;
+    slot.missing_key_at = None;
 }
 
 fn current_fingerprint(provider: PlanProvider) -> Option<[u8; 32]> {
@@ -412,6 +466,7 @@ pub(super) fn set_cache_entry_for_test(
     let slot = guard.entry(provider).or_default();
     slot.generation = slot.generation.wrapping_add(1);
     slot.entry = usage.map(|usage| CachedEntry { asked_at, print, usage });
+    slot.missing_key_at = None;
 }
 
 fn now_ms() -> i64 {
