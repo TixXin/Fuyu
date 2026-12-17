@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-16 | Mac | #2129 | 6 | 有（`verify`、回归页、`build:exe` + CI） | 约 1 小时 30 分 | autoland 推后 CI 挂，推手补 `test:` 提交再验合入 | CI `frontend` 挂在 `plugin-cli-preview`：侧边栏/桌面组件改了市场样式，`app-styles.json` 没重新生成（补提交 `69ae4289e`）；`verify` 重跑 4 轮，每轮不同（`tier-moves`、`dev-source-map`、F65、`devlog`、`official-plugins-datadir`、打包用例 145 秒），单独重跑过 | 改市场样式的提交该自己跑 `gen-preview-styles.mjs`（`test:changed` 没拦到） |
+| 2026-12-16 | Mac | #2129 | 4 | 约 1 小时 8 分 | 6 分 | 0 | PR 的 CI 没过：frontend；这一批到 903ab151d，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-16T14-58-57-489Z-903ab151d.log | autoland |
 | 2026-12-16 | Mac | #2128 | 3 | 约 7 分 | 12 分 | 1 | 无 | autoland |
 | 2026-12-15 | Mac | #2127 | 4 | 0 分 | 34 分 | 3 | `0.3.18-beta.4` 清理过期 `0.3.15-beta.*` `since` 后暴露 `onboarding.tsx` 硬编码旧区间真挂，主工作区修到 `0.3.18-beta.1..2`（`63cd7b671`）重开 PR；`verify`/`regression` 仍各抖一次 `devlog.test.mjs`/`settings/i18n.html`，重跑全过，CI 全绿，双端预构建命中 `pnpm release` 3 分钟发布 | `onboarding.tsx` 已切至新区间（未来 3 个小版本安全）；`settings/i18n` 与 `devlog` 仍待修 |
 | 2026-12-15 | Mac | #2126 | 4 | 约 3 小时 44 分 | 21 分 | 2 | 首轮 `verify` 挂 `devlog.test.mjs`、`regression` 挂 `settings/i18n.html`（winrel 并发偶发），`--only verify,regression --pages settings/i18n` 重跑全过；`ci` 与 `exe` 首轮全过 | 已拆 `ci.yml` Windows `Rust tests`/`Rust doc tests` 消除假绿；`settings/i18n` 与 `devlog` 仍待修 |
