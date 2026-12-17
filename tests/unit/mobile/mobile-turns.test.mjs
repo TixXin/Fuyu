@@ -62,7 +62,7 @@ test("failed edits do not count as changed files, and the same file adds up acro
     false,
   );
   const changes = rows.find((row) => row.kind === "changes");
-  assert.deepEqual(changes.files.map((file) => [file.path, file.added, file.removed, file.edits.length]), [["/a/x.ts", 3, 2, 2]]);
+  assert.deepEqual(changes.files.map((file) => [file.path, file.added, file.removed, file.editCount]), [["/a/x.ts", 3, 2, 2]]);
 });
 
 test("Codex patches count lines from the patch and name the file from the structured edit", () => {
