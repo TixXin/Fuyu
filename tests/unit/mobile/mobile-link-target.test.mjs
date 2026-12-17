@@ -49,3 +49,24 @@ test("link notice copy exists in both languages and shows the host", () => {
   assert.match(zh.linkConfirmBody, /\{host\}/);
   assert.match(en.linkConfirmBody, /\{host\}/);
 });
+
+test("full-width and ideographic dots split the host the way the browser does", () => {
+  for (const raw of ["https://google.com。evil.com/x", "https://google.com．evil.com", "https://google.com｡evil.com", "https://ｇｏｏｇｌｅ.com/"]) {
+    const check = inspectLink(raw);
+    assert.equal(check.kind, "web", raw);
+    assert.equal(check.host, new URL(raw).hostname, raw);
+  }
+  assert.equal(inspectLink("https://google.com。evil.com").host, "google.com.evil.com");
+});
+
+test("a trailing ideographic full stop is just a trailing dot", () => {
+  const check = inspectLink("https://example.com。");
+  assert.equal(check.kind, "web");
+  assert.equal(check.host, new URL("https://example.com。").hostname.replace(/\.$/, ""));
+});
+
+test("direction controls and zero width characters are refused anywhere in the address", () => {
+  for (const raw of ["https://evil.com/‮moc.elgoog", "https://exa­mple.com", "https://exa​mple.com", "mailto:‮moc.x@a.com", "https://a.com/⁦x"]) {
+    assert.deepEqual(inspectLink(raw), { kind: "blocked", reason: "invalid" }, JSON.stringify(raw));
+  }
+});

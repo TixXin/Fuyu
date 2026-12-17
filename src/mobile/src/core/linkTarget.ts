@@ -6,7 +6,7 @@ export type LinkCheck =
 const URL_MAX = 2048;
 const HOST_MAX = 253;
 const WEB = /^(https?):\/\/([^/?#\\]*)/i;
-const BAD_CHAR = /[\u0000-\u0020\u007f-\u009f\u2028\u2029]/;
+const BAD_CHAR = /[\u0000-\u0020\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
 const ASCII_HOST = /^[a-z0-9._-]+$/;
 const BASE = 36;
 
@@ -66,7 +66,7 @@ function hostOf(rawHost: string): { host: string; unicode: boolean } | null {
   const port = colon >= 0 ? rawHost.slice(colon + 1) : "";
   const name = colon >= 0 ? rawHost.slice(0, colon) : rawHost;
   if (colon >= 0 && (!/^\d{1,5}$/.test(port) || Number(port) > 65535)) return null;
-  const lower = name.toLowerCase().replace(/\.$/, "");
+  const lower = name.normalize("NFKC").replace(/[\u3002\uff0e\uff61]/g, ".").toLowerCase().replace(/\.$/, "");
   if (!lower || lower.startsWith(".") || lower.includes("..")) return null;
   let unicode = false;
   const labels = lower.split(".").map((label) => {
