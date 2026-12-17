@@ -106,4 +106,4 @@
 | Q-100 | 2026-12-16 模拟器复验 | 连发两条不带文字的附件消息时，两个气泡都显示后一条的文件名和缩略图 | P2 | 已修（统筹）：按附件类型和电脑端文件名的先后顺序配对；前一条先上屏、后一条还没上屏的一小段时间里仍可能显示错，下次进会话补看 |
 | Q-101 | 2026-12-17 总管审 f864085fd | `agents.usage` 的 `refresh: true` 受限插件也能触发，会用用户的密钥去请求各家接口（有 10–60 秒间隔兜着） | P1 | 已修 78bca6698 |
 | Q-102 | 2026-12-17 总管审 f864085fd | `read_extra_usages` 没有缓存时每次调用都读 5 个密钥条目（Mac 上是钥匙串）；没配密钥的用户永远没有缓存，钥匙串锁着或条目由另一套签名建的就可能弹授权框 | P1 | 已修 66e8a67c4 |
-| Q-103 | 2026-12-17 E113.19.46 | 17618733e 给 `AgentUsagePrefs` 加了 `codexOfficialUsage`，`docs/architecture/contracts/agent.md` 和 `docs/architecture/plugins/v3-services.md` 没同步 | P2 | 已告知做 17618733e 的会话 |
+| Q-103 | 2026-12-17 E113.19.46 | 17618733e 给 `AgentUsagePrefs` 加了 `codexOfficialUsage`，`docs/architecture/contracts/agent.md` 和 `docs/architecture/plugins/v3-services.md` 没同步 | P2 | 已修 c92a896ad（总管）；`v3-services.md` 不列字段，不用改 |
