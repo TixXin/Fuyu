@@ -9,6 +9,7 @@ export type SentAttachmentDisplay = {
 export type SentAttachmentRecord = {
   text: string;
   items: SentAttachmentDisplay[];
+  claim?: string;
 };
 
 const MAX_RECORDS_PER_SESSION = 40;
@@ -59,6 +60,30 @@ export function createSentAttachmentStore() {
 
 export const sentAttachments = createSentAttachmentStore();
 
+function fitsLeaves(entry: SentAttachmentRecord, body: string, leaves: readonly string[]): boolean {
+  if (entry.text !== body || entry.items.length !== leaves.length) return false;
+  return entry.items.every((item, index) => (item.kind === "image") === isImageAttachment(undefined, leaves[index], leaves[index]));
+}
+
+function claimRecord(
+  records: readonly SentAttachmentRecord[],
+  body: string,
+  leaves: readonly string[],
+): SentAttachmentRecord | undefined {
+  const key = leaves.join("|");
+  const candidates = records.filter((entry) => fitsLeaves(entry, body, leaves));
+  const held = candidates.find((entry) => entry.claim === key);
+  if (held) return held;
+  const keys = [...new Set([...candidates.flatMap((entry) => (entry.claim ? [entry.claim] : [])), key])].sort();
+  const offset = candidates.length - keys.length;
+  candidates.forEach((entry, index) => {
+    const slot = index - offset;
+    if (slot >= 0) entry.claim = keys[slot];
+    else delete entry.claim;
+  });
+  return candidates.find((entry) => entry.claim === key);
+}
+
 export function parseUserMessageAttachments(
   rawText: string,
   records: readonly SentAttachmentRecord[] = [],
@@ -84,9 +109,7 @@ export function parseUserMessageAttachments(
   }
 
   const body = lines.slice(0, cut).join("\n").trim();
-  const matched = [...records]
-    .reverse()
-    .find((entry) => entry.text === body && entry.items.length === tailLeaves.length);
+  const matched = claimRecord(records, body, tailLeaves);
 
   if (matched) {
     return {

@@ -353,3 +353,28 @@ test("Q-95: user message attachment parser strips desktop temp paths, keeps orig
   store.dropDesktop("desk-1");
   assert.deepEqual(store.list(key), []);
 });
+
+test("two attachment-only messages in a row each keep their own name and thumbnail, whichever bubble renders first", () => {
+  const dir = "/var/folders/aa/T/fuyu-fake-desktop-attachments/s-2bf7583daeea3b3c63407ecc9f82a979";
+  const textLeaf = `${dir}/1797488380001-aaaaaaaaaaaaaaaa.txt`;
+  const firstImage = `${dir}/1797488380002-bbbbbbbbbbbbbbbb.jpg`;
+  const secondImage = `${dir}/1797488380003-cccccccccccccccc.jpg`;
+  const olderImage = `${dir}/1797488370000-dddddddddddddddd.jpg`;
+  const drafts = [
+    { id: "d1", uri: "file:///phone/notes.txt", name: "notes.txt", bytes: 12, mime: "text/plain", kind: "file" },
+    { id: "d2", uri: "file:///phone/IMG_0110.jpg", name: "IMG_0110.jpg", bytes: 1024, mime: "image/jpeg", kind: "image" },
+    { id: "d3", uri: "file:///phone/IMG_0111.jpg", name: "IMG_0111.jpg", bytes: 1024, mime: "image/jpeg", kind: "image" },
+  ];
+  const names = (store, key, path) => parseUserMessageAttachments(path, store.list(key)).attachments.map((item) => item.name);
+
+  for (const order of [[textLeaf, firstImage, secondImage, olderImage], [olderImage, secondImage, firstImage, textLeaf]]) {
+    const store = createSentAttachmentStore();
+    const key = "desk-1:codex:s-ask";
+    for (const draft of drafts) store.record(key, "", [draft]);
+    for (const path of order) names(store, key, path);
+    assert.deepEqual(names(store, key, textLeaf), ["notes.txt"]);
+    assert.deepEqual(names(store, key, firstImage), ["IMG_0110.jpg"]);
+    assert.deepEqual(names(store, key, secondImage), ["IMG_0111.jpg"]);
+    assert.deepEqual(names(store, key, olderImage), ["1797488370000-dddddddddddddddd.jpg"]);
+  }
+});

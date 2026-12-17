@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { matchesScanRule, SCAN_TESTS } from "../../../scripts/regression/scan-tests.mjs";
-import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, docChecks, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
+import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, docChecks, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscCommand, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -215,6 +215,14 @@ test("a changed .ts or .tsx type-checks its project, and the tests project when 
   assert.deepEqual(tscProjects(["tests/regression/agent/agent-sessions-interact.tsx"]), ["tests/tsconfig.json"]);
   assert.deepEqual(tscProjects(["packages/plugin-base/src/index.d.mts", "packages/plugin-base/src/index.mjs"]), ["packages/tsconfig.json"]);
   assert.deepEqual(tscProjects(["src/desktop/ui/features/builtins.json", "tests/tsconfig.json"], true), ["src/desktop/ui", "tests/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["src/mobile/src/ui/agents.ts"]), ["src/mobile/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["src/mobile/app/session.tsx"]), ["src/mobile/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["src/mobile/app.config.ts"]), ["src/mobile/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["src/mobile/tsconfig.json"]), ["src/mobile/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["src/mobile/README.md"]), []);
+  assert.deepEqual(tscProjects(["packages/mobile-client/src/agentNames.mjs"]), ["src/mobile/tsconfig.json"]);
+  assert.deepEqual(tscCommand("src/mobile/tsconfig.json").args, ["--dir", "src/mobile", "typecheck"]);
+  assert.deepEqual(tscCommand("src/desktop/ui").args, ["exec", "tsc", "-p", "src/desktop/ui", "--noEmit"]);
 });
 
 test("the plan adds the line-limit check, tsc and clippy, and none of them alone leaves it empty", () => {
