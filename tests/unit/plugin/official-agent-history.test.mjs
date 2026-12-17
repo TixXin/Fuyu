@@ -179,3 +179,29 @@ test("package passes the official check", async () => {
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
 });
+
+test("host: the model is recorded, kept when a later push has none, and old files without it still load", async () => {
+  const h = setup({ sessions: [entry("a", { model: "Opus 5" }), entry("b")] });
+  const day = dayKey(Date.now() - 60_000);
+  mkdirSync(join(h.dataDir, "history"), { recursive: true });
+  writeFileSync(
+    join(h.dataDir, "history", `${day}.jsonl`),
+    `${JSON.stringify({ key: "codex:old", provider: "codex", sessionId: "old", title: "Old", cwd: null, phase: "done", remoteHost: null, firstSeen: 1, updatedAt: 2 })}\n`,
+    "utf8",
+  );
+  await h.runTimers();
+  let state = await h.call(METHODS.getState);
+  const byId = (id) => state.records.find((record) => record.sessionId === id);
+  assert.equal(byId("a").model, "Opus 5");
+  assert.equal(byId("b").model, null);
+  assert.equal(byId("old").model, null);
+  h.state.sessions = [entry("a", { updatedAt: Date.now() }), entry("b", { model: "GPT-6" })];
+  h.listeners[0]();
+  await h.runTimers();
+  state = await h.call(METHODS.getState);
+  assert.equal(byId("a").model, "Opus 5");
+  assert.equal(byId("b").model, "GPT-6");
+  const lines = readFileSync(join(h.dataDir, "history", `${day}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(lines.find((line) => line.sessionId === "a").model, "Opus 5");
+  assert.equal(matchesQuery(byId("b"), "gpt-6"), true);
+});

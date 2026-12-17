@@ -80,6 +80,16 @@ pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml -p fuyu-ke
 | 一轮里重复读 | `agent-notifications/` 一次扫描读 3 遍 | 读一次往下传 |
 | 整树重列 | `TreeListing` 每 10 秒整树重列（Mac 上每个文件一次 `lstat`）；`claude_desktop`、`cost/ledger`、`cursor`、`kimi_code`、`grok` 遍历时用 `fs::metadata` 而不是 `DirEntry::metadata()`（Windows 上前者每个文件一次独立系统调用） | 改用带路径的变化通知（Windows `ReadDirectoryChangesW`、Mac FSEvents 文件级事件）增量更新，溢出时才整树重列；遍历改用 `DirEntry::metadata()` |
 
+**D218.5 结果（冷热分层，方案 A）**：`TreeListing` 两次整树重列之间只对修改时间在最近 10 分钟内的文件做 `fs::metadata`，更早的留到每 10 秒的整树重列。阈值取 10 分钟：正在跑的代理几乎每分钟都写会话文件，10 分钟没动的基本是已结束的会话；被恢复的老会话（`claude --resume` 往旧文件追加）最多晚 10 秒被看到。发布版实测（winrel，`probe_many_recent_session_files_cost`，每轮中位）：
+
+| 场景 | 改前 | 改后 |
+|---|---|---|
+| 400 个文件 / 24 小时窗口 | 14.9 ms | 4.2 ms |
+| 200 个文件 / 24 小时窗口 | 7.8 ms | 4.3 ms |
+| 400 个文件 / 1 小时窗口 | 3.0 ms | 2.0 ms |
+
+剩下的几毫秒是会话解析缓存命中路径，不再随文件数线性涨。方案 B（tree_watch 带路径的增量更新，要同时改 Windows 和 Mac）没做：A 之后每轮扫描只剩热文件的几次 stat，收益不够抵两个平台的风险。
+
 ### Rust 常驻轮询（D218.3）
 
 | 项 | 现状 | 改法 |

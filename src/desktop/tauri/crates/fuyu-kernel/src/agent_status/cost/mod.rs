@@ -63,9 +63,16 @@ fn claude_roots(home_dir: &Path) -> Vec<PathBuf> {
     roots.into_iter().map(|root| root.join("projects")).collect()
 }
 
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36 && text.char_indices().all(|(index, ch)| if matches!(index, 8 | 13 | 18 | 23) { ch == '-' } else { ch.is_ascii_hexdigit() })
+}
+
 fn session_key(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
-    Some(name.strip_suffix(".zst").unwrap_or(name).to_string())
+    let name = name.strip_suffix(".zst").unwrap_or(name);
+    let stem = name.strip_suffix(".jsonl").unwrap_or(name);
+    let tail = stem.len().checked_sub(36).and_then(|start| stem.get(start..));
+    Some(tail.filter(|id| is_uuid(id)).map_or_else(|| name.to_string(), str::to_ascii_lowercase))
 }
 
 fn codex_files(codex_home: &Path, since_ms: i64) -> Vec<PathBuf> {

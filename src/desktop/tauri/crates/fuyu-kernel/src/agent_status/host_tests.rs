@@ -384,3 +384,13 @@ fn sessions_in_reads_others_from_agent_dir_and_preserves_external_sources() {
         "missing external status reported via local API / external::current(): {others:?}"
     );
 }
+
+#[test]
+fn a_session_entry_carries_the_model_only_when_known() {
+    let bare = serde_json::to_value(entry(summary("running"))).unwrap_or_default();
+    assert!(bare.get("model").is_none());
+    let blank = serde_json::to_value(entry(AgentSessionSummary { model: Some("  ".into()), ..summary("running") })).unwrap_or_default();
+    assert!(blank.get("model").is_none());
+    let told = entry(AgentSessionSummary { model: Some(" Opus 5 ".into()), ..summary("running") });
+    assert_eq!(told.model.as_deref(), Some("Opus 5"));
+}

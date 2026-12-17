@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.35.1
+
+- 连续添加手机时，新配对码不再可能扫了没反应：之前电脑开配对房间、建口令之间有一小段空档，这时上一台手机重连会把刚开的新房间当成没人用关掉，新手机扫码后 8 秒才报「电脑没有回应」。现在房间开好之前不会被收掉；取消配对、口令用掉或过期后，房间照常关闭，口令的有效期和一次性不变。老版电脑与老版手机 App 照常兼容。
+
+- Adding phones one after another no longer risks a pairing code that does nothing: there was a short gap between the computer opening the pairing room and creating the pairing code, and a previous phone reconnecting in that gap made the bridge close the new room as unused, so the next phone waited 8 seconds and reported that the computer did not answer. The room can no longer be closed before it has finished opening; it is still closed when pairing is cancelled or the code is used up or expires, and the code's lifetime and one-time use are unchanged. Older computers and phone apps remain compatible.
+
 ## 0.35.0
 
 - 彻底移除电脑端的会话 `git.status` / `git.diff`（0.32.6 起已关闭）：手机桥不再有任何调用 `git`、启动进程或按会话目录读文件的代码。手机上改为「本次编辑」，只用手机已加载的会话记录里编辑工具写下的内容整理，不需要电脑端配合。老版手机 App 连上本版本时「改动」入口自然不出现；老版电脑与新版手机 App 照常兼容。

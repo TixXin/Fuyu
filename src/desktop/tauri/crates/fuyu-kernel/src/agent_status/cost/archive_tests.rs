@@ -137,11 +137,59 @@ fn a_line_over_the_cap_is_skipped_and_the_next_line_is_still_read() {
     let mut seen = Vec::new();
     loop {
         bytes.clear();
-        let read = read_capped_line(&mut reader, &mut bytes, 10).expect("read");
+        let (read, _) = read_capped_line(&mut reader, &mut bytes, 10).expect("read");
         if read == 0 {
             break;
         }
         seen.push(String::from_utf8_lossy(&bytes).into_owned());
     }
     assert_eq!(seen, vec!["short\n", "", "next\n"]);
+}
+
+#[test]
+fn an_oversized_line_in_a_plain_log_is_skipped_and_the_other_lines_are_counted() {
+    let home = temp_dir("plain-cap");
+    let path = home.join("rollout-big.jsonl");
+    let huge = format!("{{\"pad\":\"{}\"}}\n", "x".repeat(usize::try_from(super::ledger::MAX_LINE_BYTES).expect("cap") + 1024));
+    fs::write(&path, codex_log(4) + &huge + &codex_log(6)).expect("write");
+    let files = vec![(path, Kind::Codex)];
+    let mut ledger = Ledger::default();
+    ledger.update(&files, since());
+    let counted = inputs(&ledger, &files);
+    let _ = fs::remove_dir_all(&home);
+    assert_eq!(counted.len(), 2);
+    assert!(counted.contains(&4) && counted.contains(&6));
+}
+
+#[test]
+fn an_unfinished_oversized_tail_is_left_for_the_next_read() {
+    let home = temp_dir("plain-tail");
+    let path = home.join("rollout-tail.jsonl");
+    let cap = usize::try_from(super::ledger::MAX_LINE_BYTES).expect("cap");
+    fs::write(&path, codex_log(4) + &"y".repeat(cap + 10)).expect("write");
+    let files = vec![(path.clone(), Kind::Codex)];
+    let mut ledger = Ledger::default();
+    ledger.update(&files, since());
+    fs::write(&path, codex_log(4) + &"y".repeat(cap + 10) + "\n" + &codex_log(8)).expect("finish");
+    ledger.update(&files, since());
+    let counted = inputs(&ledger, &files);
+    let _ = fs::remove_dir_all(&home);
+    assert_eq!(counted, vec![4, 8]);
+}
+
+#[test]
+fn a_renamed_archive_of_a_live_session_is_read_once() {
+    let home = temp_dir("renamed");
+    let live = home.join("sessions").join("2026").join("12").join("10");
+    let archive = home.join("archived_sessions");
+    fs::create_dir_all(&live).expect("live");
+    fs::create_dir_all(&archive).expect("archive");
+    let id = "019f9475-5086-7ac0-ba41-b1ce0fba6f5b";
+    fs::write(live.join(format!("rollout-2026-12-10T01-02-03-{id}.jsonl")), codex_log(1)).expect("live log");
+    write_zst(&archive.join(format!("rollout-2026-12-10T01-02-03-{id}.jsonl.zst")), &codex_log(1));
+    write_zst(&archive.join(format!("copy-of-{id}.jsonl.zst")), &codex_log(1));
+    write_zst(&archive.join("rollout-2026-12-09T01-02-03-019f9475-5086-7ac0-ba41-b1ce0fba6f00.jsonl.zst"), &codex_log(2));
+    let names = codex_files(&home, 0).len();
+    let _ = fs::remove_dir_all(&home);
+    assert_eq!(names, 2);
 }

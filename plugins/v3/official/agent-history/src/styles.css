@@ -155,7 +155,8 @@
   color: var(--fuyu-plugin-accent);
 }
 
-.fuyu-ah__tag.is-remote {
+.fuyu-ah__tag.is-remote,
+.fuyu-ah__tag.is-model {
   flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;

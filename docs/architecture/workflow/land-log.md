@@ -12,6 +12,9 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2154 | 7 | 约 40 分 | 约 25 分 | 1 | 无 | 推手；总管审过上限 `12ec95356`（含 Rust `ecd8976d8`） |
+| 2026-12-17 | Mac | #2152 | 18 | 约 1 小时 | 约 2 小时 | 3 | autoland 先挂在 `settings/i18n` 回归页（`Timed out waiting for translation source menu`，这批没碰设置界面，CI 分片重跑三次才绿，另有 `plugin/plugin-grants` 120 秒超时一次；本机整批跑也挂，单独跑通过）；`rust-macos` 取消一次 | 推手；`settings/i18n` 反复超时，需要作者查根因 |
+| 2026-12-17 | Mac | — | 15 | 约 27 分 | 16 分 | 1 | mq:verify a29e9f645 没过：verify、ci；这一批到 a29e9f645，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T15-51-49-415Z-a29e9f645.log | autoland |
 | 2026-12-17 | Mac | #2147 | 3 | 约 1 小时 4 分 | 8 分 | 0 | 无 | autoland |
 | 2026-12-17 | Mac | #2146 | 21 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 5 小时 | D218 空闲占用优化 + 会话历史插件 + 手机桥删 git 查看器，总管审过上限 `9653327b0` | 前一轮 `rust-macos` 稳定挂 `scan_hub` 测试（macOS 目录监视事件有约 0.1 秒延迟，测试等得太短），作者改测试后 Mac 上过；`verify` 轮流挂 `tier-moves`、`devlog`、`heavy-remote-lock`、手机握手（winrel 抖动）；作者诊断与总管初判不同，以作者为准 | 命中要审路径的批次，作者修复要在 Mac 上真跑过再推 |
 | 2026-12-17 | Mac | — | 8 | 约 30 分 | 18 分 | 1 | mq:verify 4b1c8dae9 没过：verify、ci；这一批到 4b1c8dae9，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T12-34-54-504Z-4b1c8dae9.log | autoland |

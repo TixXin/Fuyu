@@ -75,6 +75,7 @@ export function apply(ctx: Context) {
           title: settings.recordTitle ? entry.title : null,
           cwd: entry.cwd,
           phase: entry.phase,
+          model: typeof entry.model === "string" && entry.model ? entry.model : null,
           remoteHost: entry.remoteHost,
           firstSeen: now,
           updatedAt: entry.updatedAt,

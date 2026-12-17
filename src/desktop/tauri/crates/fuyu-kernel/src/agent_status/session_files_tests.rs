@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use super::{project_files, ListedFile, TreeListing, FULL_RESCAN};
+use super::{project_files, ListedFile, TreeListing, FULL_RESCAN, HOT_WINDOW_MS};
 use crate::agent_status::snapshot::system_time_to_unix_millis;
 use fuyu_platform::platform::tree_watch::TreeWatch;
 
@@ -102,5 +102,58 @@ fn the_tree_watch_reports_a_new_file_deep_in_the_tree() {
     }
     assert!(TreeWatch::new(&root.join("missing")).is_none());
     drop(watch);
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn between_full_listings_only_recently_modified_files_are_looked_at() {
+    let root = temp_root("hot-cold");
+    let project = root.join("E--p");
+    fs::create_dir_all(&project).unwrap();
+    let cold_age = Duration::from_millis(HOT_WINDOW_MS as u64 + 60_000);
+    write_aged(&project.join("hot.jsonl"), Duration::from_secs(30));
+    write_aged(&project.join("cold.jsonl"), cold_age);
+    let window = 24 * 60 * 60 * 1000;
+    let now = || system_time_to_unix_millis(SystemTime::now()).unwrap();
+    let start = Instant::now();
+    let mut tree = TreeListing::default();
+    let mut refresh = |after: Duration| tree.refresh(false, start + after, &root, project_files, now(), window);
+
+    let first = refresh(Duration::ZERO);
+    assert_eq!(names(&first), ["cold.jsonl", "hot.jsonl"]);
+    let cold_first = first.iter().find(|(path, _)| path.ends_with("cold.jsonl")).unwrap().1;
+    let hot_first = first.iter().find(|(path, _)| path.ends_with("hot.jsonl")).unwrap().1;
+
+    write_aged(&project.join("hot.jsonl"), Duration::ZERO);
+    write_aged(&project.join("cold.jsonl"), Duration::ZERO);
+    let between = refresh(Duration::from_secs(1));
+    assert_eq!(names(&between), ["cold.jsonl", "hot.jsonl"]);
+    assert!(between.iter().find(|(path, _)| path.ends_with("hot.jsonl")).unwrap().1 > hot_first, "a hot file is looked at every scan");
+    assert_eq!(between.iter().find(|(path, _)| path.ends_with("cold.jsonl")).unwrap().1, cold_first, "a cold file is not looked at between full listings");
+
+    fs::remove_file(project.join("cold.jsonl")).unwrap();
+    assert_eq!(names(&refresh(Duration::from_secs(2))), ["cold.jsonl", "hot.jsonl"], "a cold file is not looked at even when it vanishes");
+
+    let full = refresh(FULL_RESCAN);
+    assert_eq!(names(&full), ["hot.jsonl"]);
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_cold_file_that_is_written_again_is_seen_at_the_next_full_listing() {
+    let root = temp_root("cold-resumed");
+    let project = root.join("E--p");
+    fs::create_dir_all(&project).unwrap();
+    write_aged(&project.join("old.jsonl"), Duration::from_millis(HOT_WINDOW_MS as u64 + 60_000));
+    let window = 24 * 60 * 60 * 1000;
+    let now = || system_time_to_unix_millis(SystemTime::now()).unwrap();
+    let start = Instant::now();
+    let mut tree = TreeListing::default();
+    let mut refresh = |after: Duration| tree.refresh(false, start + after, &root, project_files, now(), window);
+
+    let before = refresh(Duration::ZERO)[0].1;
+    write_aged(&project.join("old.jsonl"), Duration::ZERO);
+    assert_eq!(refresh(Duration::from_secs(1))[0].1, before);
+    assert!(refresh(FULL_RESCAN)[0].1 > before);
     fs::remove_dir_all(&root).ok();
 }

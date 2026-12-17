@@ -9,6 +9,7 @@ pub mod antigravity_desktop_ax;
 pub mod claude_desktop;
 #[cfg(target_os = "macos")]
 pub mod claude_desktop_ax;
+mod cli_stdin;
 mod interrupt;
 mod l1;
 pub mod terminal_session;
@@ -17,6 +18,8 @@ mod vscode_bridge;
 pub use interrupt::{interrupt_in, ControlInterruptResult};
 pub use l1::{probe_in, send_l1_in, ControlDirs};
 
+#[cfg(test)]
+mod cli_stdin_tests;
 #[cfg(test)]
 mod tests;
 

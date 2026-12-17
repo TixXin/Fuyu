@@ -80,6 +80,9 @@ pub struct AgentSessionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub failure_reason: Option<SessionFailureReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -135,6 +138,7 @@ struct SessionDigest {
     last_reply: Option<String>,
     turn_started_at: Option<i64>,
     failure_reason: Option<SessionFailureReason>,
+    model: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -271,6 +275,7 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
         last_reply: session.last_message.as_deref().and_then(one_line),
         turn_started_at: session.turn_started_at,
         failure_reason: (session.phase == "failed").then_some(session.failure_reason).flatten(),
+        model: session.model.as_deref().map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned),
     }
 }
 
@@ -314,6 +319,7 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
                 last_reply: session.last_reply.clone(),
                 turn_started_at: session.turn_started_at,
                 failure_reason: session.failure_reason,
+                model: session.model.clone(),
             })
             .collect(),
         others: answer

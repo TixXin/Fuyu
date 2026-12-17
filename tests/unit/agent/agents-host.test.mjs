@@ -104,7 +104,7 @@ test("switched-off agents are peer-gone, and a stopped agents plugin is not-read
 
 test("the island's sessions and usage turn into the shape Rust answers with", () => {
   const session = { provider: "claudeCode", sessionId: "a1", cwd: "/work", title: "Fix the build", model: "opus", phase: "running", lastMessage: null, updatedAt: 5, host: null, turnStartedAt: 1 };
-  assert.deepEqual(sessionEntry(session, { listed: true, unseen: false, light: "working" }), ENTRY);
+  assert.deepEqual(sessionEntry(session, { listed: true, unseen: false, light: "working" }), { ...ENTRY, model: "opus" });
   assert.equal(sessionEntry(session, { listed: true, unseen: false }).light, "done");
   const done = { ...session, sessionId: "b2", phase: "completed", remoteHost: "box", replyAsks: true };
   const feed = agentFeedOf([session, done], [session], new Set(["claudeCode:b2"]), [{ id: "x", name: "X", phase: "running", updatedAt: 9, title: "t" }]);

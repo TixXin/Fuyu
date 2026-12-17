@@ -15,11 +15,13 @@ const rows: Row[] = [
   ["claudeCode", "Add retry to the upload client", "work/cli", 2 * DAY + 3 * HOUR, null],
 ];
 
+const MODELS: Record<string, string> = { claudeCode: "Opus 5", codex: "GPT-6" };
+
 const records: HistoryRecord[] = rows.map(([provider, title, cwd, ago, remoteHost], index) => {
   const updatedAt = NOW - ago;
   const date = new Date(updatedAt);
   const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  return { day, key: `${provider}:${index}`, provider, sessionId: `s${index}`, title, cwd, phase: "done", remoteHost, firstSeen: updatedAt, updatedAt };
+  return { day, key: `${provider}:${index}`, provider, sessionId: `s${index}`, title, cwd, phase: "done", model: MODELS[provider] ?? null, remoteHost, firstSeen: updatedAt, updatedAt };
 });
 
 const state: HistoryState = { settings: DEFAULT_SETTINGS, records, at: NOW };

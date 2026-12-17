@@ -42,6 +42,7 @@ function Row({ record, onOpen }: { record: HistoryRecord; onOpen: (record: Histo
         <span className="fuyu-ah__row-meta">
           <span className="fuyu-ah__tag">{providerLabel(record.provider)}</span>
           {record.remoteHost && <span className="fuyu-ah__tag is-remote">{`${text.remote} · ${record.remoteHost}`}</span>}
+          {record.model && <span className="fuyu-ah__tag is-model">{record.model}</span>}
           {record.cwd && <span className="fuyu-ah__dir">{folderName(record.cwd)}</span>}
           <span className="fuyu-ah__time">{clock(record.updatedAt)}</span>
         </span>

@@ -14,6 +14,7 @@ export type CustomAgentSessionInput = {
   unseen?: boolean;
   compacting?: boolean;
   failureReason?: SessionFailureReason;
+  model?: string | null;
 };
 
 export type CustomAgentSourceSpec = {

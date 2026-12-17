@@ -22,6 +22,7 @@ export interface HistoryRecord {
   title: string | null;
   cwd: string | null;
   phase: string;
+  model: string | null;
   remoteHost: string | null;
   firstSeen: number;
   updatedAt: number;
@@ -72,7 +73,7 @@ export function cutoffDay(now: number, retentionDays: number): string {
 
 export function matchesQuery(record: HistoryRecord, keyword: string): boolean {
   if (!keyword) return true;
-  const haystack = `${record.title ?? ""}\n${record.cwd ?? ""}\n${record.remoteHost ?? ""}\n${record.sessionId}`.toLowerCase();
+  const haystack = `${record.title ?? ""}\n${record.cwd ?? ""}\n${record.model ?? ""}\n${record.remoteHost ?? ""}\n${record.sessionId}`.toLowerCase();
   return haystack.includes(keyword);
 }
 

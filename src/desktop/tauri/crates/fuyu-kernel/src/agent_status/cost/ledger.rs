@@ -12,7 +12,7 @@ use super::entries::{claude_entry, codex_entry, ClaudeState, CodexState, Entry};
 
 const MAX_DEPTH: usize = 8;
 const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
-pub(super) const MAX_ARCHIVE_LINE_BYTES: u64 = 32 * 1024 * 1024;
+pub(super) const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -71,9 +71,10 @@ pub(super) fn jsonl_files(root: &Path, since_ms: i64, compressed: bool) -> Vec<P
     found
 }
 
-pub(super) fn read_capped_line(reader: &mut impl BufRead, bytes: &mut Vec<u8>, cap: u64) -> std::io::Result<usize> {
+pub(super) fn read_capped_line(reader: &mut impl BufRead, bytes: &mut Vec<u8>, cap: u64) -> std::io::Result<(usize, bool)> {
     let mut read = reader.by_ref().take(cap).read_until(b'\n', bytes)?;
-    if bytes.last() != Some(&b'\n') && read as u64 == cap {
+    let mut ended = bytes.last() == Some(&b'\n');
+    if !ended && read as u64 == cap {
         bytes.clear();
         let mut rest = Vec::new();
         loop {
@@ -81,11 +82,12 @@ pub(super) fn read_capped_line(reader: &mut impl BufRead, bytes: &mut Vec<u8>, c
             let more = reader.by_ref().take(64 * 1024).read_until(b'\n', &mut rest)?;
             read += more;
             if more == 0 || rest.last() == Some(&b'\n') {
+                ended = more > 0;
                 break;
             }
         }
     }
-    Ok(read)
+    Ok((read, ended))
 }
 
 fn read_lines(mut reader: impl BufRead, kind: Kind, ledger: &mut FileLedger, compressed: bool) -> std::io::Result<u64> {
@@ -93,8 +95,8 @@ fn read_lines(mut reader: impl BufRead, kind: Kind, ledger: &mut FileLedger, com
     let mut bytes = Vec::new();
     loop {
         bytes.clear();
-        let read = if compressed { read_capped_line(&mut reader, &mut bytes, MAX_ARCHIVE_LINE_BYTES)? } else { reader.read_until(b'\n', &mut bytes)? };
-        if read == 0 || (bytes.last() != Some(&b'\n') && !compressed) {
+        let (read, ended) = read_capped_line(&mut reader, &mut bytes, MAX_LINE_BYTES)?;
+        if read == 0 || (!ended && !compressed) {
             break;
         }
         consumed += read as u64;

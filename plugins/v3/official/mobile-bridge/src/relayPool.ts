@@ -35,6 +35,8 @@ export function createRelayPool(options: {
   const retiringConns = new Map<string, RetiringHandle>();
   const drainingConns = new Map<string, { conn: RelayConn; stopDrain: () => unknown }>();
   let pairingEntry: { room: string; conn: RelayConn } | null = null;
+  let pairingOpening = 0;
+  let pairingSeq = 0;
   const cancelTimer = (stopFn: (() => unknown) | null | undefined) => {
     if (!stopFn) return;
     try {
@@ -134,47 +136,55 @@ export function createRelayPool(options: {
       retiringConns.set(room, handle);
     }
   };
+  async function openPairingRoomNow(): Promise<string> {
+    const { room, secret } = await newProvedRoom();
+    if (stopped) return room;
+    let settled = false;
+    let finish = () => {};
+    const ready = new Promise<void>((resolve) => {
+      finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+    });
+    const stopWait = options.schedule(() => finish(), PAIR_READY_WAIT_MS);
+    const conn = connectDesktopRelay({
+      gateway: options.gateway,
+      url: options.url,
+      room,
+      roomSecret: secret,
+      linkId: `relay:pair:${room}`,
+      desktopId: options.desktopId,
+      accessCode: options.accessCode,
+      now,
+      onStatus: (status) => {
+        if (status.state === "online" || status.state === "error" || status.state === "stopped") finish();
+      },
+    });
+    pairingEntry = { room, conn };
+    await ready;
+    cancelTimer(stopWait);
+    return room;
+  }
   sync();
   return {
     sync,
     onSessionsChanged(sessions) {
       if (stopped) return;
       if (options.rooms.confirm(sessions)) sync();
-      if (pairingEntry && !options.gateway.hasPendingPairingTokens()) {
+      if (pairingEntry && pairingOpening === 0 && !options.gateway.hasPendingPairingTokens()) {
         const pairLinkId = `relay:pair:${pairingEntry.room}`;
         if (!sessions.some((session) => session.link.id === pairLinkId)) closePairingRoom();
       }
     },
     async openPairingRoom() {
       closePairingRoom();
-      const { room, secret } = await newProvedRoom();
-      if (stopped) return room;
-      let settled = false;
-      let finish = () => {};
-      const ready = new Promise<void>((resolve) => {
-        finish = () => {
-          if (settled) return;
-          settled = true;
-          resolve();
-        };
+      const attempt = ++pairingSeq;
+      pairingOpening = attempt;
+      const room = await openPairingRoomNow().finally(() => {
+        if (pairingOpening === attempt) pairingOpening = 0;
       });
-      const stopWait = options.schedule(() => finish(), PAIR_READY_WAIT_MS);
-      const conn = connectDesktopRelay({
-        gateway: options.gateway,
-        url: options.url,
-        room,
-        roomSecret: secret,
-        linkId: `relay:pair:${room}`,
-        desktopId: options.desktopId,
-        accessCode: options.accessCode,
-        now,
-        onStatus: (status) => {
-          if (status.state === "online" || status.state === "error" || status.state === "stopped") finish();
-        },
-      });
-      pairingEntry = { room, conn };
-      await ready;
-      cancelTimer(stopWait);
       return room;
     },
     closePairingRoom,

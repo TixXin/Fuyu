@@ -33,6 +33,7 @@ export function changeKey(answer) {
       item?.lastReply ?? null,
       item?.turnStartedAt ?? null,
       item?.failureReason ?? null,
+      item?.model ?? null,
     ]),
     others.map((item) => [item?.id ?? "", item?.name ?? "", item?.phase ?? ""]),
   ]);
