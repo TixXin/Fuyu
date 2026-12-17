@@ -5,6 +5,7 @@ import {
   latestTranscriptErrorText,
   shouldShowSessionUsageBadge,
 } from "../../core/agentUsage.ts";
+import { shouldShowHeaderQuotaBadge } from "../../core/agentUsageExtra.ts";
 import type { Message } from "../session/MessageView.tsx";
 import { SessionQuotaBadge } from "./SessionQuotaBadge.tsx";
 import { SessionQuotaBanner } from "./SessionQuotaBanner.tsx";
@@ -49,7 +50,7 @@ export function useSessionUsage(input: {
   const openDetail = () => setOpen(true);
 
   return {
-    headerRight: badge ? <SessionQuotaBadge agent={input.agent} badge={badge} onPress={openDetail} /> : null,
+    headerRight: shouldShowHeaderQuotaBadge(badge, notice) && badge ? <SessionQuotaBadge agent={input.agent} badge={badge} onPress={openDetail} /> : null,
     banner: notice ? (
       <SessionQuotaBanner
         agent={input.agent}

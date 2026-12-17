@@ -24,6 +24,7 @@ import { pushCategoriesEn } from "./pushCategoriesEn.ts";
 import { sessionDiffEn } from "./sessionDiffEn.ts";
 import { usageExtraEn } from "./usageExtraEn.ts";
 import { keepAwakeEn } from "./keepAwakeEn.ts";
+import { failureReasonEn } from "./failureReasonEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -38,7 +39,7 @@ export const en: Record<TextKey, string> = {
   settingsSectionDevices: "Devices & connection",
   settingsSectionPersonalize: "Security & appearance",
   settingsSectionTools: "Tools",
-  settingsHeroComputers: "{online} of {total} online",
+  settingsHeroComputers: "{total} paired computers",
   settingsHeroPairNow: "Pair now",
   settingsRenameHint: "Change this phone's display name",
   settingsDemoRunning: "Demo",
@@ -158,4 +159,5 @@ export const en: Record<TextKey, string> = {
   ...sessionDiffEn,
   ...usageExtraEn,
   ...keepAwakeEn,
+  ...failureReasonEn,
 };

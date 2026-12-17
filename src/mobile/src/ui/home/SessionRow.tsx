@@ -15,6 +15,7 @@ import { PulseDot } from "../PulseDot.tsx";
 import { useAgo } from "../useAgo.ts";
 import { wasBusyBeforeOffline } from "./computerGroups.ts";
 import { RowApproval } from "./RowApproval.tsx";
+import { failureReasonSummaryKey } from "../session/failureReasonText.ts";
 import { replyLine, resolveSessionRowLabel, runningMinutes, type SessionAttention } from "./sessionMeta.ts";
 
 export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number; failureReason?: string };
@@ -77,7 +78,8 @@ export function SessionRow({ palette, desktopId, item, online, attention, now, b
         : resolved.badge.kind === "permissions"
           ? t("sessionsPending", { count: resolved.badge.count })
           : null;
-  const reply = replyLine(item);
+  const reasonSummary = failureReasonSummaryKey(item.failureReason);
+  const reply = reasonSummary ? t(reasonSummary) : replyLine(item);
   const open = () => {
     hapticTap();
     router.push({

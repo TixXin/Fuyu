@@ -46,7 +46,7 @@ export function SessionQuotaBadge({ agent, badge, onPress }: Props) {
 
 const styles = StyleSheet.create({
   hit: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  pill: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 14, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4, maxWidth: 96 },
+  pill: { flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 14, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 4, maxWidth: 86 },
   text: { fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
   pressed: { opacity: 0.7 },
 });

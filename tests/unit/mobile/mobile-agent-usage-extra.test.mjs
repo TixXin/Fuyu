@@ -12,6 +12,10 @@ import {
   readAgentUsage,
   windowLabelKey,
 } from "../../../src/mobile/src/core/agentUsage.ts";
+import { shouldShowHeaderQuotaBadge } from "../../../src/mobile/src/core/agentUsageExtra.ts";
+import { en } from "../../../src/mobile/src/i18n/en.ts";
+import { zh } from "../../../src/mobile/src/i18n/zh.ts";
+import { failureReasonSummaryKey, resolveSessionErrorDisplay } from "../../../src/mobile/src/ui/session/failureReasonText.ts";
 import { resolveSessionLive } from "../../../src/mobile/src/ui/session/sessionLiveState.ts";
 import { providerName } from "../../../src/mobile/src/ui/agents.ts";
 
@@ -252,4 +256,36 @@ test("fake desktop supports multi and reasons usage modes and strips failureReas
   const oldHandlers = createFakeHandlers(oldState, events);
   const oldSessions = await oldHandlers["agents.sessions"]({}, {});
   assert.equal(oldSessions.sessions.some((item) => "failureReason" in item), false);
+});
+
+test("Q-96: DSH name, non-duplicate multi-computer hero copy, human failure summaries with collapsible raw detail, and header badge gating", () => {
+  assert.equal(providerName("dsh"), "DeepSeek Harness");
+  assert.notEqual(zh.settingsHeroComputers, zh.computersOnline);
+  assert.notEqual(en.settingsHeroComputers, en.computersOnline);
+
+  for (const reason of ["quota", "rateLimit", "network", "stopped", "other"]) {
+    const key = failureReasonSummaryKey(reason);
+    assert.ok(key, `expected summary key for ${reason}`);
+    assert.ok(zh[key], `missing zh.${key}`);
+    assert.ok(en[key], `missing en.${key}`);
+  }
+  assert.equal(failureReasonSummaryKey(undefined), null);
+  assert.equal(failureReasonSummaryKey("unknown"), null);
+
+  const withReason = resolveSessionErrorDisplay("5-hour usage limit reached", "quota");
+  assert.equal(withReason.summaryKey, "failureSummaryQuota");
+  assert.equal(withReason.detail, "5-hour usage limit reached");
+
+  const withoutReason = resolveSessionErrorDisplay("custom raw error", undefined);
+  assert.equal(withoutReason.summaryKey, null);
+  assert.equal(withoutReason.rawText, "custom raw error");
+  assert.equal(withoutReason.detail, null);
+
+  const warnBadge = { level: "low", window: { name: "5-hour", used: 84, resetsAt: null } };
+  const fullBadge = { level: "exhausted", window: { name: "5-hour", used: 100, resetsAt: null } };
+  const quotaNotice = { kind: "quota", provider: "claudeCode", resetsAt: null, balanceDepleted: false, fromReason: true };
+  assert.equal(shouldShowHeaderQuotaBadge(warnBadge, null), true);
+  assert.equal(shouldShowHeaderQuotaBadge(fullBadge, null), true);
+  assert.equal(shouldShowHeaderQuotaBadge(fullBadge, quotaNotice), false);
+  assert.equal(shouldShowHeaderQuotaBadge(null, null), false);
 });

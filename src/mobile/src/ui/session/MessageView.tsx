@@ -5,6 +5,7 @@ import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { hapticSuccess } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
+import { ErrorBlockView } from "./ErrorBlockView.tsx";
 import { FoldText } from "./FoldText.tsx";
 import { hasWideMarkdown } from "./markdown/layout.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
@@ -50,7 +51,7 @@ function copyableText(blocks: Block[], mine: boolean, records: readonly SentAtta
     .join("\n\n");
 }
 
-function BlockView({ block, mine, fresh, records }: { block: Block; mine: boolean; fresh: boolean; records: readonly SentAttachmentRecord[] }) {
+function BlockView({ block, mine, fresh, records, failureReason }: { block: Block; mine: boolean; fresh: boolean; records: readonly SentAttachmentRecord[]; failureReason?: string | null }) {
   const palette = useTheme();
   const ink = mine ? palette.onInk : palette.text;
   switch (block.kind) {
@@ -78,7 +79,7 @@ function BlockView({ block, mine, fresh, records }: { block: Block; mine: boolea
     case "approval":
       return <Text style={[styles.note, { color: palette.wait }]}>{block.text}</Text>;
     case "error":
-      return <Text style={[styles.note, { color: palette.danger }]}>{block.message}</Text>;
+      return <ErrorBlockView message={block.message} failureReason={failureReason} />;
   }
 }
 
@@ -90,11 +91,13 @@ export const MessageView = memo(function MessageView({
   message,
   fresh = false,
   sessionKey,
+  failureReason,
   onCopied,
 }: {
   message: Message;
   fresh?: boolean;
   sessionKey?: string;
+  failureReason?: string | null;
   onCopied?: () => void;
 }) {
   const palette = useTheme();
@@ -139,7 +142,7 @@ export const MessageView = memo(function MessageView({
       ]}
     >
       {blocks.map((block, index) => (
-        <BlockView key={index} block={block} mine={mine && !bare} fresh={fresh} records={records} />
+        <BlockView key={index} block={block} mine={mine && !bare} fresh={fresh} records={records} failureReason={failureReason} />
       ))}
     </View>
   );

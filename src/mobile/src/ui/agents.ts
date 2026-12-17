@@ -48,7 +48,7 @@ const PROVIDER: Record<string, string> = {
   traeCn: "Trae CN",
   qoder: "Qoder",
   droid: "Droid",
-  dsh: "DSH",
+  dsh: "DeepSeek Harness",
   mimo: "MiMo",
   zcode: "ZCode",
   workbuddy: "WorkBuddy",

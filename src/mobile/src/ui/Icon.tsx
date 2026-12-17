@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "up" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "bellOff" | "info" | "star" | "starFilled" | "diff" | "branch";
+export type IconName = "scan" | "camera" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "up" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "bellOff" | "info" | "star" | "starFilled" | "diff" | "branch";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -11,6 +11,13 @@ function Shape({ name }: { name: IconName }) {
           <Rect x={7} y={7} width={4} height={4} rx={0.5} />
           <Rect x={13} y={7} width={4} height={4} rx={0.5} />
           <Rect x={7} y={13} width={4} height={4} rx={0.5} />
+        </>
+      );
+    case "camera":
+      return (
+        <>
+          <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+          <Circle cx={12} cy={13} r={3} />
         </>
       );
     case "gear":

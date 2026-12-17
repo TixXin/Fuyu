@@ -269,6 +269,7 @@ export default function SessionScreen() {
       <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={<View style={styles.headerActions}>{changes.headerButton}{quota.headerRight}<SessionMuteButton muted={sessionPush.muted} onToggle={onToggleMute} /></View>} />
       {quota.banner ? <View style={styles.column}>{quota.banner}</View> : null}
       {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
+      {bodyState === "ready" ? <View style={styles.column}><ConnectionBanner state={link} desktopId={desktopId} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
           <SessionBodyNotice
@@ -304,6 +305,7 @@ export default function SessionScreen() {
                       message={item.message}
                       fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
                       sessionKey={sessionKey}
+                      failureReason={live.failureReason}
                       onCopied={showCopied}
                     />
                   )
@@ -341,7 +343,6 @@ export default function SessionScreen() {
             </ToolOutputProvider>
             {scroll.showJump ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
             <ToastBanner message={toast} bottom={18} />
-            <ConnectionBanner state={link} desktopId={desktopId} />
           </View>
         )}
         <View onLayout={scroll.onTrayLayout}>

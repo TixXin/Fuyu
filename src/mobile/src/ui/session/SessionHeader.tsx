@@ -61,7 +61,7 @@ export function SessionHeader({ provider, light, title, subtitle, right }: Props
 
 const styles = StyleSheet.create({
   wrap: { borderBottomWidth: StyleSheet.hairlineWidth },
-  head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
+  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingBottom: 8, width: "100%", maxWidth: SESSION_MAX_WIDTH, alignSelf: "center" },
   back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   pressed: { opacity: 0.65 },
   text: { flex: 1, minWidth: 0 },

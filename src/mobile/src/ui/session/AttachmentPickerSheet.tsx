@@ -41,7 +41,7 @@ export function AttachmentPickerSheet({ open, onClose, onSelect }: SheetProps) {
 
   const options: { key: AttachmentSourceChoice; icon: IconName; label: string }[] = [
     { key: "album", icon: "image", label: t("attachAlbum") },
-    { key: "camera", icon: "scan", label: t("attachCamera") },
+    { key: "camera", icon: "camera", label: t("attachCamera") },
     { key: "file", icon: "file", label: t("attachFile") },
   ];
 
