@@ -175,6 +175,7 @@ export function startSendQueue(): void {
     lockState.dropDesktop(id);
     dropDesktopAttachmentSupport(id);
     sendQueue.dropDesktop(id);
+    if (!sendQueue.entries().length && !connection.snapshot().demo) void writeOutbox([]);
   });
 }
 

@@ -81,6 +81,7 @@ export function createOutboxStore(backend: OutboxStorageBackend) {
       const state = await readKeyState();
       if (!state.ok) return false;
       await backend.deleteEncrypted().catch(() => undefined);
+      await backend.removeKey(OUTBOX_KEY_NAME).catch(() => undefined);
       return true;
     }
     const key = await ensureKey();

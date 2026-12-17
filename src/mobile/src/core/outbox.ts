@@ -90,12 +90,11 @@ export class Outbox {
   }
 
   dropDesktop(desktopId: string): void {
-    const removed = this.list.filter((entry) => entry.desktopId === desktopId && entry.state !== "sending");
-    const kept = this.list.filter((entry) => entry.desktopId !== desktopId || entry.state === "sending");
-    if (kept.length === this.list.length) return;
-    this.list = kept;
+    const removed = this.list.filter((entry) => entry.desktopId === desktopId);
+    if (!removed.length) return;
+    this.list = this.list.filter((entry) => entry.desktopId !== desktopId);
     this.changed();
-    if (removed.length) this.deps.cleanup?.(removed);
+    this.deps.cleanup?.(removed);
   }
 
   restore(saved: unknown): void {
@@ -218,9 +217,11 @@ export class Outbox {
       this.patch(next.id, { state: "sending" });
       try {
         const answer = await send(next.params, next);
+        if (!this.has(next.id)) continue;
         if (answer?.accepted === true) this.remove(next.id);
         else this.patch(next.id, { state: "failed", problem: answer?.message || answer?.errorCode || "FAILED", ...(answer?.errorCode ? { problemCode: answer.errorCode } : {}) });
       } catch (error) {
+        if (!this.has(next.id)) continue;
         const code = codeOf(error);
         if (TRANSIENT.has(code)) {
           this.patch(next.id, { state: "queued" });
@@ -231,7 +232,12 @@ export class Outbox {
     }
   }
 
+  private has(id: string): boolean {
+    return this.list.some((entry) => entry.id === id);
+  }
+
   private patch(id: string, change: Partial<OutboxEntry>) {
+    if (!this.has(id)) return;
     this.list = this.list.map((entry) => {
       if (entry.id !== id) return entry;
       const next = { ...entry, ...change };
@@ -244,9 +250,10 @@ export class Outbox {
 
   private remove(id: string) {
     const removed = this.list.find((entry) => entry.id === id);
+    if (!removed) return;
     this.list = this.list.filter((entry) => entry.id !== id);
     this.changed();
-    if (removed) this.deps.cleanup?.([removed]);
+    this.deps.cleanup?.([removed]);
   }
 
   private changed() {
