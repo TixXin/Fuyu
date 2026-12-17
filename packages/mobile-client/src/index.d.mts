@@ -334,6 +334,7 @@ export declare function connectDesktopRelay(options: {
   onStatus?: (status: RelayStatus) => void;
 }): { status(): RelayStatus; close(): void };
 
+export { AGENT_DISPLAY_NAMES, AGENT_NAME_ALIASES, USAGE_DISPLAY_NAMES, agentDisplayName } from "./agentNames.mjs";
 export type {
   AgentSessionEntry,
   AgentSessionsAnswer,

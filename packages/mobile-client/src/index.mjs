@@ -1,3 +1,4 @@
+export { AGENT_DISPLAY_NAMES, AGENT_NAME_ALIASES, USAGE_DISPLAY_NAMES, agentDisplayName } from "./agentNames.mjs";
 export { ChannelError, CHANNEL_ALG, DIRECTION, SecureChannel, frameIv, openFrame, sealFrame } from "./channel.mjs";
 export { HANDSHAKE_TIMEOUT_MS, MobileClient, PAIR_REQUEST_TIMEOUT_MS, dialWebSocket } from "./client.mjs";
 export { createIdentity, exportPublicKey, fingerprint, loadIdentity, pairCheckCode, randomBytes } from "./crypto.mjs";

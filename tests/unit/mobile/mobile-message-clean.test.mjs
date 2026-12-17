@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { AGENTS as DESKTOP_AGENTS } from "../../../src/desktop/ui/features/agent-status/agents.ts";
 import { providerBrandKey, providerName } from "../../../src/mobile/src/ui/agents.ts";
 import { applySessionFilter, countSessionFilters, shouldShowSessionFilters } from "../../../src/mobile/src/ui/home/sessionFilters.ts";
 import { replyLine } from "../../../src/mobile/src/ui/home/sessionMeta.ts";
@@ -97,6 +98,23 @@ test("provider brand keys map aliases and every bundled brand PNG asset exists",
   assert.equal(providerBrandKey("unknown-agent"), null);
   assert.equal(providerName("agy"), "Antigravity");
   assert.equal(providerName("kimiCode"), "Kimi Code");
+  for (const [provider, info] of Object.entries(DESKTOP_AGENTS)) {
+    assert.equal(providerName(provider), info.label, `Q-45 mismatch for ${provider}`);
+  }
+  for (const [alias, expected] of [
+    ["claude", "Claude Code"],
+    ["claude-code", "Claude Code"],
+    ["kimi", "Kimi Code"],
+    ["kimi-code", "Kimi Code"],
+    ["glm", "GLM"],
+    ["openrouter", "OpenRouter"],
+    ["newapi", "New API"],
+    ["sub2api", "Sub2API"],
+    ["gemini", "Gemini CLI"],
+    ["deepseek", "DeepSeek"],
+  ]) {
+    assert.equal(providerName(alias), expected, `Q-45 alias ${alias}`);
+  }
 
   const expectedAssets = [
     "antigravity.png",
