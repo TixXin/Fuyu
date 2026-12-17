@@ -21,7 +21,7 @@ use crate::{
 
 use super::super::{
     env::windows_home_dir, harness, per_agent_hooks, read_agent_hooks_state_in, read_agent_status_in,
-    scan_hub,
+    scan_hub, session_scan,
 };
 use super::{
     alerts::{
@@ -205,8 +205,14 @@ fn sync_keep_awake_and_tide(
     now: i64,
 ) {
     let sessions = if enabled {
-        let window_ms = i64::from(bg.agent_session_hours.clamp(1, 24)) * 60 * 60_000;
-        scan_hub::read(home_dir, fuyu_home, agent_dir, window_ms, SCAN_MAX_AGE_MS).scanned.raw.clone()
+        let window_ms = (i64::from(bg.agent_session_hours.clamp(1, 24)) * 60 * 60_000).max(session_scan::ACTIVE_WINDOW_MS);
+        let scanned = scan_hub::read(home_dir, fuyu_home, agent_dir, window_ms, SCAN_MAX_AGE_MS).scanned;
+        scanned
+            .raw
+            .iter()
+            .filter(|session| scanned.at - session.updated_at <= session_scan::ACTIVE_WINDOW_MS)
+            .cloned()
+            .collect()
     } else {
         Vec::new()
     };
