@@ -1,4 +1,4 @@
-import { Linking, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { canCall, type ListItem, type SurfaceInfo } from "../../core/surfaces.ts";
 import { iconFor } from "../../core/surfaceIcons.ts";
 import { actionMethodOf, iconNameOf, isSafeHttpUrl, resolveViewText, type ViewAction, type ViewListItem } from "../../core/viewProtocol.ts";
@@ -6,6 +6,7 @@ import { useLang, useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { isLargeFontScale } from "../fontScale.ts";
 import { Icon } from "../Icon.tsx";
+import { openLink } from "../openLink.ts";
 import { runGated } from "./runGated.ts";
 import { Chip } from "./Tile.tsx";
 import type { useSurfaceAction } from "./useSurfaceAction.ts";
@@ -59,7 +60,7 @@ export function PluginCardList({ items, info, palette, act }: Props) {
                 dim={dim}
                 onPress={() => {
                   if (action.openUrl) {
-                    void Linking.openURL(action.openUrl);
+                    openLink(action.openUrl, lang);
                     return;
                   }
                   if (action.method) {
