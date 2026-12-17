@@ -287,3 +287,36 @@ fn chunked_response_stops_cleanly_on_overflowing_chunk_size() {
     assert_eq!(status, 200);
     assert!(body.is_empty());
 }
+
+#[test]
+fn question_reply_matches_trimmed_or_raw_padded_labels_and_writes_back_raw_labels() {
+    use crate::agent_approval::decision::{question_reply, Answers, Kind};
+
+    let body = json!({
+        "id": "que_pad",
+        "sessionID": "ses_1",
+        "questions": [
+            { "question": "DB?", "options": [{ "label": " Postgres ", "description": "" }, { "label": " SQLite ", "description": "" }] },
+            { "question": "Checks?", "multiple": true, "options": [{ "label": " lint ", "description": "" }, { "label": " test ", "description": "" }, { "label": " build ", "description": "" }] },
+        ],
+    });
+    let input = HookInput::parse_request(Agent::Opencode, Kind::Question, body.to_string().as_bytes()).unwrap();
+
+    let trimmed_answers: Answers = [
+        ("DB?".to_string(), "SQLite".to_string()),
+        ("Checks?".to_string(), "build, lint".to_string()),
+    ]
+    .into();
+    let reply_from_trimmed: Value =
+        serde_json::from_str(&question_reply(Agent::Opencode, Some(&trimmed_answers), &input.tool_input)).unwrap();
+    assert_eq!(reply_from_trimmed, json!({ "answers": [[" SQLite "], [" lint ", " build "]] }));
+
+    let raw_answers: Answers = [
+        ("DB?".to_string(), " SQLite ".to_string()),
+        ("Checks?".to_string(), " lint ,  build ".to_string()),
+    ]
+    .into();
+    let reply_from_raw: Value =
+        serde_json::from_str(&question_reply(Agent::Mimo, Some(&raw_answers), &input.tool_input)).unwrap();
+    assert_eq!(reply_from_raw, json!({ "answers": [[" SQLite "], [" lint ", " build "]] }));
+}

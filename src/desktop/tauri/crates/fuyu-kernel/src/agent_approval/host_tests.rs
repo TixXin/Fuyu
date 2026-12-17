@@ -100,7 +100,7 @@ fn host_approval_item_hides_internal_fields_and_sets_can_decide_rules() {
         header: Some("Step".into()),
         multi_select: false,
         allow_custom: true,
-        options: vec![HostApprovalQuestionOption { label: "Ship".into(), description: Some("Now".into()) }],
+        options: vec![HostApprovalQuestionOption { label: "Ship".into(), raw_label: "Ship".into(), description: Some("Now".into()) }],
     }];
     let question_ready = ApprovalRequest { kind: Kind::Question, questions: Some(structured.clone()), ..request };
     let ready_item = HostApprovalItem::from_request(&question_ready);
