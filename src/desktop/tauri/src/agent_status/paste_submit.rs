@@ -139,7 +139,7 @@ pub(super) mod macos {
         }
     }
 
-    pub(super) fn paste_and_submit<W, C>(text: &str, wait_after_paste: W, check_target: C) -> Result<(), &'static str>
+    pub(crate) fn paste_and_submit<W, C>(text: &str, wait_after_paste: W, check_target: C) -> Result<(), &'static str>
     where
         W: FnMut(&str) -> Result<(), &'static str>,
         C: FnMut() -> Result<(), &'static str>,
@@ -151,7 +151,7 @@ pub(super) mod macos {
         super::paste_and_submit_with(&mut ops, text)
     }
 
-    pub(super) fn wait_until_landed(
+    pub(crate) fn wait_until_landed(
         poll: Duration,
         timeout: Duration,
         landed: impl FnMut() -> bool,
