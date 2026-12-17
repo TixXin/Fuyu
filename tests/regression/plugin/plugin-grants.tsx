@@ -54,6 +54,9 @@ const FAILED: PluginStatus = { ...CLOCK, state: "failed", error: "not granted" }
 const OFF: PluginStatus = { ...PLUGIN.gadget, permissions: ["system:apps"] };
 const APPROVALS_ONLY: PluginStatus = { ...PLUGIN.translator, permissions: ["approvals:decide"] };
 const RESTRICTED: PluginStatus = { ...PLUGIN.linked, unreachableClients: [], permissions: ["system:apps"], tier: "restricted" };
+const PHONE_PERMISSIONS = ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display", "computer:read", "computer:control", "agents:transcript"];
+const PHONE: PluginStatus = { id: "@fuyu/mobile-bridge", name: "Phone remote", state: "running", kind: "third-party", source: "market", permissions: PHONE_PERMISSIONS };
+const IMPOSTOR: PluginStatus = { ...PHONE, id: "@someone/phone", name: "Impostor phone", permissions: PHONE_PERMISSIONS };
 Object.assign(market.installed, { "@someone/sketchy": "0.5.0", "@someone/translator": "1.0.0" });
 
 const grants = () => ipc.calls.filter((call) => call.startsWith("grant:"));
@@ -110,6 +113,27 @@ try {
   check(!grants().some((call) => call.includes("sketchy")), "so allowing everything does not allow it");
   await close();
   market.revocationCases = false;
+
+  ipc.calls.length = 0;
+  close = await show([PHONE, IMPOSTOR]);
+  const items = text.grantPrompt.phone.items;
+  await click(await until(() => stage.querySelector("[data-plugin='@someone/phone'] [data-row-action='grant']"), "the impostor row"));
+  check(!prompt()?.querySelector("input[type='checkbox']") && prompt()?.querySelector("[data-grant-need='approvals']")?.textContent?.includes(copy.inDetails), "Another plugin asking for the same abilities gets the ordinary prompt, with approvals left to the details");
+  await click(prompt()?.querySelector("[data-action='grant-later']"));
+  await click(await until(() => stage.querySelector("[data-plugin='@fuyu/mobile-bridge'] [data-row-action='grant']"), "the phone remote row"));
+  const keys = [...prompt()!.querySelectorAll<HTMLElement>("[data-grant-need]")].map((item) => item.dataset.grantNeed);
+  check(keys.join() === "system:audio,system:display,system:power,system:computer,approvals", "The phone remote's prompt lists every ability it needs, agent approvals and desktop control included");
+  const boxes = () => [...prompt()!.querySelectorAll<HTMLInputElement>("[data-grant-need] input[type='checkbox']")];
+  check(boxes().length === 5 && boxes().every((box) => box.checked) && grants().length === 0, "Each one has its own checkbox, all ticked, and nothing is allowed yet");
+  const body = prompt()!.textContent ?? "";
+  check([items.approvals, items.computer, items.power, items.audio, items.display].every((item) => body.includes(item.title) && body.includes(item.description)) && prompt()?.querySelector("[data-phone-warning]") && prompt()?.querySelector("[data-action='grant-allow']")?.textContent === copy.phone.allow(5), "In plain words, with the consequences spelled out and the button counting what it will allow");
+  await click(prompt()?.querySelector("[data-grant-need='system:power'] input"));
+  await click(prompt()?.querySelector("[data-grant-need='system:audio'] input"));
+  check(prompt()?.querySelector("[data-action='grant-allow']")?.textContent === copy.phone.allow(3), "Unticking an item takes it off the count");
+  await click(prompt()?.querySelector("[data-action='grant-allow']"));
+  await until(() => !prompt(), "the phone prompt to close");
+  check(grants().sort().join() === "grant:@fuyu/mobile-bridge:computer=true,grant:@fuyu/mobile-bridge:display=true" && ipc.calls.includes("approval:@fuyu/mobile-bridge=allow-session-and-deny") && !ipc.calls.some((call) => call.includes("power") || call.includes("audio")), "Allowing grants the ticked abilities and approvals at the highest level, and leaves the unticked ones alone");
+  await close();
 
   ipc.calls.length = 0;
   market.calls.length = 0;

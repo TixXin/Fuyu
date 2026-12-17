@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   getPluginApprovalGrants,
   listenPluginApprovalGrantsChanged,
+  setPluginApprovalGrant,
   type PluginApprovalGrant,
 } from "../../features/agent-status/approvals/api";
 import {
@@ -47,6 +48,8 @@ function watch<K extends Kind>(
     .catch(() => undefined);
   return () => stop?.();
 }
+
+export const grantApprovalLevel = setPluginApprovalGrant;
 
 export function pluginGrantsOf(lists: GrantLists, pluginId: string): PluginGrants {
   return {

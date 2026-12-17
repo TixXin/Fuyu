@@ -10,6 +10,7 @@ export type PluginGrantPromptText = {
   openDetails: string;
   restarting: string;
   allowAll: string;
+  phone: PluginGrantPhoneText;
   bulk: {
     banner: (count: number) => string;
     bannerBody: string;
@@ -21,6 +22,15 @@ export type PluginGrantPromptText = {
     restarting: string;
     failed: (name: string, reason: string) => string;
   };
+};
+
+export type PluginGrantPhoneText = {
+  intro: string;
+  warning: string;
+  allow: (count: number) => string;
+  chooseOne: string;
+  choose: (title: string) => string;
+  items: Record<"approvals" | "computer" | "power" | "audio" | "display", { title: string; description: string }>;
 };
 
 export const zhGrantPrompt: PluginGrantPromptText = {
@@ -35,6 +45,20 @@ export const zhGrantPrompt: PluginGrantPromptText = {
   openDetails: "去插件详情",
   restarting: "已允许，正在重启插件…",
   allowAll: "全部允许",
+  phone: {
+    intro: "手机遥控要你点这一次，下面的事才能在手机上做。每一项都能单独取消勾选，取消的以后可以在插件详情里再开。",
+    warning: "勾上「批准」或「看屏幕并点击、输入」，就等于让这部手机替你操作这台电脑。只在你信任这部手机时允许。",
+    allow: (count) => `允许选中的 ${count} 项`,
+    chooseOne: "至少勾选一项才能允许",
+    choose: (title) => `允许：${title}`,
+    items: {
+      approvals: { title: "手机可以批准 AI 代理的操作", description: "AI 代理要运行命令、改文件时，你可以在手机上放行或拒绝，也能选「本次会话都允许」，之后同类操作不再逐个问你。" },
+      computer: { title: "手机可以看屏幕并点击、输入", description: "手机能看到电脑窗口的截图，替你点按钮、输入文字。电脑上还要在系统设置里另外允许辅助功能和屏幕录制。" },
+      power: { title: "手机连着时电脑不休眠", description: "手机连着期间，电脑不会自动睡眠，会多耗一些电。" },
+      audio: { title: "手机可以调音量和声音输出", description: "在手机上调电脑的音量、静音，切换声音输出设备。" },
+      display: { title: "手机可以调屏幕亮度", description: "在手机上调电脑屏幕的亮度。" },
+    },
+  },
   bulk: {
     banner: (count) => `${count} 个插件还有能力等你允许`,
     bannerBody: "没允许前，这部分功能用不了。可以一次全部允许，也可以只挑几个。",
@@ -60,6 +84,20 @@ export const enGrantPrompt: PluginGrantPromptText = {
   openDetails: "Open plugin details",
   restarting: "Allowed, restarting the plugin…",
   allowAll: "Allow all",
+  phone: {
+    intro: "Phone remote needs this one go-ahead before the things below work from your phone. You can untick any item; ticked-off ones can be turned on later in the plugin's details.",
+    warning: "Ticking \"approve\" or \"see the screen, click and type\" lets this phone operate your computer for you. Only allow it for a phone you trust.",
+    allow: (count) => (count === 1 ? "Allow 1 selected item" : `Allow ${count} selected items`),
+    chooseOne: "Tick at least one item to allow it",
+    choose: (title) => `Allow: ${title}`,
+    items: {
+      approvals: { title: "Phone can approve AI agent actions", description: "When an AI agent wants to run a command or edit files, you can allow or deny it from your phone, or pick \"allow for this session\" so similar actions stop asking one by one." },
+      computer: { title: "Phone can see the screen, click and type", description: "The phone sees screenshots of your computer's windows and clicks buttons and types for you. Your computer also needs Accessibility and Screen Recording allowed in system settings." },
+      power: { title: "Computer stays awake while the phone is connected", description: "While the phone is connected, the computer won't sleep on its own, which uses a little more power." },
+      audio: { title: "Phone can change volume and sound output", description: "Change the computer's volume, mute it, or switch the sound output from your phone." },
+      display: { title: "Phone can change screen brightness", description: "Change the computer screen's brightness from your phone." },
+    },
+  },
   bulk: {
     banner: (count) => `${count} plugins are waiting for you to allow some abilities`,
     bannerBody: "Those parts won't work until you do. Allow them all at once, or pick a few.",

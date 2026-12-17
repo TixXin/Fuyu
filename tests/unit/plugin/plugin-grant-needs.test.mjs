@@ -100,3 +100,40 @@ test("trust is offered for unreviewed plugins only, and a switched-off one is no
   assert.equal(pluginTrustOf(entry("manual", { signature: { status: "verified-market" } })), null);
   assert.equal(pluginTrustOf(entry("manual", { enabled: false })), null);
 });
+
+const BRIDGE = ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display", "computer:read", "computer:control", "agents:transcript"];
+const BRIDGE_ID = "@fuyu/mobile-bridge";
+
+test("the phone remote offers every ability it needs in the one prompt, approvals at the highest level", () => {
+  for (const source of ["market", "dev", "builtin"]) {
+    const needs = grantNeeds(BRIDGE, NO_GRANTS, null, BRIDGE_ID, source);
+    assert.deepEqual(needs, [
+      { kind: "system", scope: "audio" },
+      { kind: "system", scope: "display" },
+      { kind: "system", scope: "power" },
+      { kind: "system", scope: "computer" },
+      { kind: "approvals", level: "allow-session-and-deny" },
+    ]);
+    assert.ok(needs.every(grantableHere));
+  }
+});
+
+test("only the phone remote from a trusted source gets approvals into the prompt, any other plugin keeps them in the details", () => {
+  for (const [id, source] of [[BRIDGE_ID, "manual"], [BRIDGE_ID, "file"], [BRIDGE_ID, undefined], ["@ann/phone", "market"], ["@fuyu/mobile-bridge-fake", "market"]]) {
+    const approvals = grantNeeds(BRIDGE, NO_GRANTS, null, id, source).find((need) => need.kind === "approvals");
+    assert.deepEqual(approvals, { kind: "approvals" });
+    assert.equal(grantableHere(approvals), false);
+  }
+});
+
+test("what the phone remote already has is not asked again, so an upgraded level is never offered", () => {
+  const have = { ...NO_GRANTS, approvals: true, system: ["audio"] };
+  assert.deepEqual(grantNeeds(BRIDGE, have, null, BRIDGE_ID, "market").map((need) => need.kind === "system" ? need.scope : need.kind), ["display", "power", "computer"]);
+});
+
+test("the all-at-once dialog never carries the phone remote's approvals, they are only chosen in its own prompt", () => {
+  const entry = { id: BRIDGE_ID, title: "Phone", enabled: true, plugin: { permissions: BRIDGE, source: "market" }, status: { label: null } };
+  const [request] = grantRequests([entry], () => NO_GRANTS);
+  assert.ok(request.needs.length === 4 && request.needs.every((need) => need.kind === "system"));
+  assert.deepEqual(grantRequests([{ ...entry, plugin: { permissions: ["approvals:decide"], source: "market" } }], () => NO_GRANTS), []);
+});
