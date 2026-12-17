@@ -12,7 +12,7 @@ export function linkPrompt(check: LinkCheck, lang: Lang): { title: string; body:
   if (check.kind === "blocked") return { title: table.linkBlockedTitle, body: table[BLOCKED[check.reason]] };
   if (check.kind === "mail") return { title: table.linkConfirmTitle, body: fill(table.linkConfirmMail, { address: check.address }) };
   const lead = fill(check.unicode ? table.linkConfirmIdn : table.linkConfirmBody, { host: check.host });
-  return { title: table.linkConfirmTitle, body: `${lead}\n\n${fill(table.linkConfirmFull, { url: check.url })}` };
+  return { title: table.linkConfirmTitle, body: `${lead}\n\n${fill(table.linkConfirmFull, { url: check.shown ?? check.url })}` };
 }
 
 export function openLink(raw: unknown, lang: Lang): void {

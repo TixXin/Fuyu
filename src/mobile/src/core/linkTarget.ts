@@ -1,5 +1,5 @@
 export type LinkCheck =
-  | { kind: "web"; scheme: "http" | "https"; host: string; unicode: boolean; url: string }
+  | { kind: "web"; scheme: "http" | "https"; host: string; unicode: boolean; url: string; shown?: string }
   | { kind: "mail"; address: string }
   | { kind: "blocked"; reason: "scheme" | "credentials" | "invalid" };
 
@@ -94,5 +94,6 @@ export function inspectLink(raw: unknown): LinkCheck {
   if (authority.includes("@")) return { kind: "blocked", reason: "credentials" };
   const host = hostOf(authority);
   if (!host) return { kind: "blocked", reason: "invalid" };
-  return { kind: "web", scheme: match[1].toLowerCase() as "http" | "https", host: host.host, unicode: host.unicode, url };
+  const shown = host.unicode ? `${url.slice(0, match[1].length + 3)}${host.host}${url.slice(match[0].length)}` : undefined;
+  return { kind: "web", scheme: match[1].toLowerCase() as "http" | "https", host: host.host, unicode: host.unicode, url, ...(shown ? { shown } : {}) };
 }

@@ -70,3 +70,17 @@ test("direction controls and zero width characters are refused anywhere in the a
     assert.deepEqual(inspectLink(raw), { kind: "blocked", reason: "invalid" }, JSON.stringify(raw));
   }
 });
+
+test("the full address shows the same host as the real destination, in punycode", () => {
+  const check = inspectLink("https://аpple.com/path?q=1#x");
+  assert.equal(check.kind, "web");
+  assert.equal(check.host, "xn--pple-43d.com");
+  assert.equal(check.shown, "https://xn--pple-43d.com/path?q=1#x");
+  assert.equal(check.url, "https://аpple.com/path?q=1#x");
+  assert.equal(new URL(check.url).hostname, "xn--pple-43d.com");
+  assert.equal(inspectLink("http://bücher.de:8080").shown, "http://xn--bcher-kva.de:8080");
+});
+
+test("plain ascii links carry no separate display address", () => {
+  assert.equal(inspectLink("https://apple.com/x").shown, undefined);
+});
