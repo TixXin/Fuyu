@@ -2,7 +2,7 @@ import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type P
 import { localEndpoints, startAnnouncer, startDirectServer, wakeTargets, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createUsageMonitor, readUsageForPhone, type QuotaAlertEvent } from "./agentUsage.ts";
 import { createAttendance } from "./attendance.ts";
-import { applyKeepAwake } from "./keepAwakeBridge.ts";
+import { applyKeepAwake, retryKeepAwakeOnGrants } from "./keepAwakeBridge.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { pushHandlers } from "./pushHandlers.ts";
@@ -82,6 +82,10 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
 
   const syncKeepAwake = () => {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
+    if (!want && keepAwakeBlocked) {
+      keepAwakeBlocked = false;
+      options.changed();
+    }
     if (want === awake) return;
     awake = want;
     void applyKeepAwake(services.system, want, (value) => {
@@ -216,6 +220,10 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     services.approvals.on("closed", (data) => void notifier.approvalClosed(data)),
     services.agents.on("changed", () => void notifier.agentsChanged()),
     services.agents.on("changed", () => usageMonitor.nudge()),
+    retryKeepAwakeOnGrants(services.system, () => keepAwakeBlocked, () => {
+      awake = false;
+      syncKeepAwake();
+    }),
   ];
   hub.gateway = gateway;
 

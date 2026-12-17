@@ -101,6 +101,7 @@ pub(super) fn init(app: &AppHandle) {
 
 fn emit_grants_changed(app: &AppHandle, list: &[PluginSystemGrant]) {
     let _ = app.emit(grants::GRANTS_CHANGED_EVENT, list);
+    core::notify_change("grants");
 }
 
 pub(super) fn on_host_disconnected() {

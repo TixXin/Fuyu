@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.36.2
+
+- 在电脑上给本插件点了「允许」电源权限之后，「手机连着时不让电脑休眠」会马上重试生效，设置页里那行「还没生效」的提示也随之消失，不用等手机重新连。没有手机连着时，这行提示不再显示。
+
+- After you tap Allow for the power permission on the computer, "keep the computer awake while a phone is connected" is retried right away and the "not working yet" line in settings goes away, without waiting for the phone to reconnect. With no phone connected that line is no longer shown.
+
 ## 0.36.1
 
 - 默认开之后的几处返修。手机看电脑窗口：「桌面视图」里读窗口列表和读窗口里的界面文字，现在也会写进手机操作记录，并和截图一样在岛上提示（同一台手机一分钟内只提示一次，其余合并成一条「又操作了 N 次」）。设置页：读到真实状态之前，「开启手机远控」「允许远程控制桌面」「手机连着时不让电脑休眠」三个开关先置灰且不打勾，读取失败时显示错误而不是默认的「开」；「不让电脑休眠」在电脑还没点「允许」电源权限时，会多一行提示告诉你去哪里点。配置文件：文件在但坏了、是数组或读不出时，不再当成新装全开，按旧默认（三项关）处理，并且不改写原文件；只有文件不存在才算新装。官方托管中继和推送的默认固定为不自动选「托管」，以后填上官方地址也不会让新装默认连上去，需要用户自己选。配对握手：先登记再开始握手，补了走完整握手的测试；卸载时等待启动完成最多 10 秒，不再被钥匙串弹框无限卡住，启动晚到的实例会自己停掉。

@@ -24,6 +24,17 @@ export async function applyKeepAwake(system: { setKeepAwake(params: { active: bo
   }
 }
 
+export function retryKeepAwakeOnGrants(system: KeepAwakeSource | null | undefined, blocked: () => boolean, retry: () => void): () => unknown {
+  if (typeof system?.on !== "function") return () => undefined;
+  try {
+    return system.on("changed", (data) => {
+      if (data?.kind === "grants" && blocked()) retry();
+    });
+  } catch {
+    return () => undefined;
+  }
+}
+
 export function parseKeepAwakeStatus(value: unknown): KeepAwakeStatusView | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
