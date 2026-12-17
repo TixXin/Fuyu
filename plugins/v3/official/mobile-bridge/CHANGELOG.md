@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.32.7
+
+- 剪贴板远控删除保护收藏条目（Q-66）：电脑端 `clipboard/v1` 的 `remove` 遇到收藏条目返回 `favorite`，手机桥转为明确的 `FAVORITE_PROTECTED` 错误码并提示先取消收藏后再删除（仅限制插件/手机通道，电脑岛上自己的删除行为不变）；老版电脑与老版手机 App 照常兼容。
+
+- Protect favorited clipboard items from remote plugin removal (Q-66): translate desktop `clipboard/v1` `remove` error `favorite` into `FAVORITE_PROTECTED` so the phone asks the user to unfavorite an item before deleting it (island UI deletion is unchanged). Older desktops and phone apps remain compatible.
+
 ## 0.32.6
 
 - 手机上的「查看改动」暂时关闭：电脑端不再提供 `git.status` / `git.diff`，手机 App 会自动隐藏「改动」入口。0.30.0 到 0.31.1 的这项功能有安全问题（特定仓库内容可让电脑读出不该给的文件，或执行仓库配置里的命令），修复已在代码里，等安全复审通过后再打开。请尽快更新到本版本。

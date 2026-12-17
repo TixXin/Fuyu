@@ -51,6 +51,7 @@ const MUTATION_UNAVAILABLE = new Set(["inactive", "peer-gone"]);
 function translateMutationError(error: unknown, action: string): Error {
   const code = String((error as { code?: unknown })?.code ?? "");
   if (code === "not-found" || code === "masked") return surfaceError("NOT_FOUND", "that clipboard entry is gone or not shared");
+  if (code === "favorite") return surfaceError("FAVORITE_PROTECTED", "unfavorite this clipboard item before removing it");
   if (MUTATION_UNSUPPORTED.has(code)) return surfaceError("UNSUPPORTED", `this Fuyu version does not support ${action} on clipboard items yet`);
   if (MUTATION_UNAVAILABLE.has(code)) return surfaceError("UNAVAILABLE", "clipboard history is switched off on the computer");
   if (code === "bad-params") return surfaceError("BAD_PARAMS", "invalid clipboard item parameters");

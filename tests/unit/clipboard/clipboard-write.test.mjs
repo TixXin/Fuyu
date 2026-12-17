@@ -170,6 +170,7 @@ test("clipboard/v1 validates write parameters and propagates Rust error codes", 
     },
     "clipboard.remove": ({ id }) => {
       if (id === "secret") throw Object.assign(new Error("sensitive"), { code: "masked" });
+      if (id === "fav") throw Object.assign(new Error("favorite"), { code: "favorite" });
       throw Object.assign(new Error("gone"), { code: "not-found" });
     },
   });
@@ -190,6 +191,7 @@ test("clipboard/v1 validates write parameters and propagates Rust error codes", 
   await assert.rejects(() => bridge.setFavorite({ id: "secret", favorite: true }), { code: "masked" });
   await assert.rejects(() => bridge.setFavorite({ id: "missing", favorite: true }), { code: "not-found" });
   await assert.rejects(() => bridge.remove({ id: "secret" }), { code: "masked" });
+  await assert.rejects(() => bridge.remove({ id: "fav" }), { code: "favorite" });
   await assert.rejects(() => bridge.remove({ id: "missing" }), { code: "not-found" });
 });
 
@@ -224,6 +226,7 @@ test("mobile-bridge clipboardSurface works end-to-end against the real clipboard
       const item = items.get(id);
       if (!item) throw Object.assign(new Error("gone"), { code: "not-found" });
       if (item.masked) throw Object.assign(new Error("masked"), { code: "masked" });
+      if (item.favorite) throw Object.assign(new Error("favorite"), { code: "favorite" });
       items.delete(id);
       return { ok: true, id };
     },
@@ -267,6 +270,9 @@ test("mobile-bridge clipboardSurface works end-to-end against the real clipboard
   assert.equal(items.get("c-1").favorite, true);
   await assert.rejects(() => call("setFavorite", { id: "c-secret", favorite: true }), (err) => err.code === "NOT_FOUND");
   await assert.rejects(() => call("remove", { id: "c-secret" }), (err) => err.code === "NOT_FOUND");
+  await assert.rejects(() => call("remove", { id: "c-1" }), (err) => err.code === "FAVORITE_PROTECTED");
+  assert.equal(items.has("c-1"), true);
+  assert.deepEqual(await call("setFavorite", { id: "c-1", favorite: false }), { ok: true, id: "c-1", favorite: false });
   assert.deepEqual(await call("remove", { id: "c-1" }), { ok: true, id: "c-1" });
   assert.equal(items.has("c-1"), false);
 

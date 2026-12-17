@@ -308,6 +308,9 @@ impl HistoryCore {
         if target.masked || target.private {
             return Err(ServeError::new("masked", "That clipboard entry is marked sensitive."));
         }
+        if target.favorite {
+            return Err(ServeError::new("favorite", "Unfavorite that clipboard entry before removing it."));
+        }
         let ids = [id.to_string()];
         let removed = take_items(&mut state_ref.items, &ids);
         let mut sync_changed = false;

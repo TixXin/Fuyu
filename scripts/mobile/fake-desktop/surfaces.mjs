@@ -190,6 +190,7 @@ export function createSurfaces(state, events = {}) {
         const list = ensureClips();
         const index = list.findIndex((item) => item.id === id);
         if (index < 0) throw Object.assign(new Error("not found"), { code: "NOT_FOUND" });
+        if (list[index].favorite) throw Object.assign(new Error("unfavorite this clipboard item before removing it"), { code: "FAVORITE_PROTECTED" });
         list.splice(index, 1);
         events.clipboardChanged?.();
         return { ok: true, id };

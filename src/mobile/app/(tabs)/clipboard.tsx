@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
-import { applyFavorite, applyRemove, canFavoriteClipboard, canRemoveClipboard, clipMutationErrorKey, deleteConfirmPreview } from "../../src/core/clipboardActions.ts";
+import { applyFavorite, applyRemove, canFavoriteClipboard, canRemoveClipboard, clipMutationErrorKey, deleteConfirmPreview, isFavoriteDeleteBlocked } from "../../src/core/clipboardActions.ts";
 import { canSendClipboardImage } from "../../src/core/clipboardImage.ts";
 import { clipErrorKey, imageLabel, shownEntries, type ClipEntry, type ClipFilter } from "../../src/core/clipboardSurface.ts";
 import { errorCode } from "../../src/core/connection.ts";
@@ -174,7 +174,14 @@ export default function ClipboardScreen() {
     } catch (failure) {
       if (snapshot) clip.mutateItems(() => snapshot);
       hapticError();
-      Alert.alert(t("clipFailedTitle"), t(clipMutationErrorKey(errorCode(failure))));
+      const code = errorCode(failure);
+      const key = clipMutationErrorKey(code);
+      if (key === "clipDeleteFavorite") {
+        void clip.reload();
+        Alert.alert(t("clipDeleteFavoriteTitle"), t(key));
+      } else {
+        Alert.alert(t("clipFailedTitle"), t(key));
+      }
     } finally {
       setBusyId(null);
     }
@@ -183,6 +190,10 @@ export default function ClipboardScreen() {
   const confirmDelete = (entry: ClipEntry) => {
     if (busyId) return;
     hapticTap();
+    if (isFavoriteDeleteBlocked(entry)) {
+      Alert.alert(t("clipDeleteFavoriteTitle"), t("clipDeleteFavorite"));
+      return;
+    }
     const preview = deleteConfirmPreview(entry, t("clipImage", { size: imageLabel(entry.image) }));
     Alert.alert(t("clipDeleteConfirmTitle"), t("clipDeleteConfirmBody", { preview }), [
       { text: t("clipCancel"), style: "cancel" },

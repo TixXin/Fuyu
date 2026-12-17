@@ -24,6 +24,8 @@ export const clipActionsEn: Record<keyof typeof clipActionsZh, string> = {
   clipDeleteLabel: "Delete this item",
   clipDeleteConfirmTitle: "Delete this clipboard item?",
   clipDeleteConfirmBody: "This also removes it from the computer's clipboard history:\n{preview}",
+  clipDeleteFavoriteTitle: "This item is favorited",
+  clipDeleteFavorite: "Favorited items can't be deleted right away. Tap the star to unfavorite it first, then delete it.",
   clipDeleteAction: "Delete",
   clipDeleted: "Deleted",
   auditCopyImage: "send image to computer",
