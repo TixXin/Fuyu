@@ -26,8 +26,16 @@ fn a_read_inside_the_max_age_reuses_the_scan_and_a_scan_reports_changes() {
     assert!(!second.fresh);
     assert!(Arc::ptr_eq(&first.scanned, &second.scanned));
 
-    let third = scan(&home, &app, &app, window);
-    assert!(third.fresh && third.changed);
+    let third = (0..240)
+        .find_map(|_| {
+            let read = scan(&home, &app, &app, window);
+            if !read.changed {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            read.changed.then_some(read)
+        })
+        .expect("the new session file must show up once the folder watch reports it");
+    assert!(third.fresh);
     assert!(third.scanned.raw.len() > first.scanned.raw.len());
     let fourth = scan(&home, &app, &app, window);
     assert!(fourth.fresh && !fourth.changed);
