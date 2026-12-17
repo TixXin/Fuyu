@@ -12,7 +12,7 @@
 由于 `decide` 等价于替用户批准 AI Agent 在本机或远程执行命令/改文件，属于高风险能力，设计遵循四条底线：
 
 1. **只读与裁决都要在清单声明**：不声明 `approvals:read` 不能读列表和订阅事件；不声明 `approvals:decide` 不能调用 `decide`。
-2. **裁决默认拒绝、必须由用户在插件详情显式授权并可一键撤销**：安装、更新、重装均默认关闭，授权状态由 Rust 侧持久化与强制校验，插件无法自行改写。
+2. **裁决默认拒绝、必须由用户在插件详情显式授权并可一键撤销**：安装、更新、重装均默认关闭，授权状态由 Rust 侧持久化与强制校验，插件无法自行改写。2026-12-17 起用户定：手机远控（`@fuyu/mobile-bridge`，来源是市场、开发或内置）装完后的「允许」框列五项（审批最高档 `allow-session-and-deny`、桌面操控、不休眠、音量和声音输出、屏幕亮度），默认都勾选、可逐项取消，用户点「允许选中的 N 项」才授予；没点就仍是未授权，已有的授权不升级，设置页的批量「一键允许全部」不带审批，其他插件不变。
 3. **每次插件裁决都在岛上审批卡片明确标出插件来源**：用户能立即看到「由插件『某插件』允许/拒绝」，并可直接撤销授权，同时写入访问审计记录。
 4. **复用 #1621（`agents/v1`）同一套宿主实时推送链路**：按订阅者启停（`provider.onInterest` + `approvals.watch` + `crate::plugin_kernel::emit_to_host`），无订阅者时不向宿主发事件。
 
@@ -151,7 +151,7 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
 | 权限项 | 作用 | 安装后默认状态 | 说明 |
 |---|---|---|---|
 | `approvals:read` | 允许调用 `approvals/v1` 的 `list()` 并订阅 `arrived`、`closed` | 随安装生效 | 仍需同时在 `fuyu.inject` 列出 `approvals/v1`；`fuyu-plugin check` 与市场审核强校验，插件详情「它会做什么」明确展示「读取 Agent 审批请求与命令内容」 |
-| `approvals:decide` | 允许调用 `approvals/v1` 的 `decide()` | **默认关闭（`false`）** | 声明 `approvals:decide` 时清单须同时含 `approvals:read`（或校验器提示补全）；安装/更新后不会自动开启，**必须用户在插件详情页手动开启授权** |
+| `approvals:decide` | 允许调用 `approvals/v1` 的 `decide()` | **默认关闭（`false`）** | 声明 `approvals:decide` 时清单须同时含 `approvals:read`（或校验器提示补全）；安装/更新后不会自动开启，**必须用户明确授权**（插件详情页，或手机远控装完后默认勾选的「允许」框，见第 2 条）|
 
 校验层覆盖：
 - `packages/plugin-manifest`：校验 `fuyu.permissions` 白名单（当前仅允许 `"approvals:read"`、`"approvals:decide"`），去重并给出 `schema.mjs` 定义。

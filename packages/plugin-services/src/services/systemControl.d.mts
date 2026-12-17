@@ -141,7 +141,7 @@ export type SystemRadios = {
   wifi: boolean | null;
 };
 
-export type SystemControlChangeKind = "levels" | "audioOutputs" | "keepAwake";
+export type SystemControlChangeKind = "levels" | "audioOutputs" | "keepAwake" | "grants";
 
 export type SystemControlMethods = {
   permissions(): SystemControlPermissionStatus;

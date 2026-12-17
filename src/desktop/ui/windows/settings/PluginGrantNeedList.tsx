@@ -4,10 +4,19 @@ import { useLocale, useTranslation } from "../../i18n";
 import { reasonTexts } from "./InstalledPluginRow";
 import { grantableHere, needKey, type GrantNeed } from "./pluginGrantNeeds";
 
-export function PluginGrantNeedList({ needs }: { needs: readonly GrantNeed[] }) {
+export interface NeedChoice {
+  chosen: ReadonlySet<string>;
+  disabled: boolean;
+  onToggle: (key: string) => void;
+}
+
+export function PluginGrantNeedList({ needs, choice }: { needs: readonly GrantNeed[]; choice?: NeedChoice }) {
   const t = useTranslation().settings.pluginHost;
   const copy = t.grantPrompt;
   const describe = (need: GrantNeed): { title: string; description: string } => {
+    const phoneKey = need.kind === "approvals" ? "approvals" : need.kind === "system" ? need.scope : null;
+    const phone = choice && phoneKey ? (copy.phone.items as Record<string, { title: string; description: string } | undefined>)[phoneKey] : undefined;
+    if (phone) return phone;
     switch (need.kind) {
       case "system":
         return t.systemGrant.scopes[need.scope];
@@ -23,8 +32,20 @@ export function PluginGrantNeedList({ needs }: { needs: readonly GrantNeed[] }) 
     <div className="plugin-panel__schema-list">
       {needs.map((need) => {
         const item = describe(need);
+        const key = needKey(need);
+        if (choice && grantableHere(need)) {
+          return (
+            <label className="plugin-panel__schema-row plugin-panel__schema-row--choice" key={key} data-grant-need={key}>
+              <input type="checkbox" checked={choice.chosen.has(key)} disabled={choice.disabled} aria-label={copy.phone.choose(item.title)} onChange={() => choice.onToggle(key)} />
+              <span className="plugin-panel__schema-copy">
+                <span className="plugin-panel__schema-label">{item.title}</span>
+                <span className="plugin-panel__schema-desc">{item.description}</span>
+              </span>
+            </label>
+          );
+        }
         return (
-          <div className="plugin-panel__schema-row" key={needKey(need)} data-grant-need={needKey(need)}>
+          <div className="plugin-panel__schema-row" key={key} data-grant-need={key}>
             <div className="plugin-panel__schema-copy">
               <span className="plugin-panel__schema-label">
                 {item.title}

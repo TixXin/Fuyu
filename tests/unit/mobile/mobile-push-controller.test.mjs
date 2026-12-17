@@ -320,11 +320,47 @@ test("no-gateway computers retry when returning to foreground or refreshing noti
 
 test("stored alert settings survive damage and default to everything on for a new computer", async () => {
   const { readPrefs, switchesOf, kindsOf } = await import("../../../src/mobile/src/push/prefs.ts");
-  assert.deepEqual(readPrefs(null), { enabled: false, keepAlive: false, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, pendingUnregister: [] });
+  assert.deepEqual(readPrefs(null), { version: 2, enabled: true, asked: false, keepAlive: true, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, pendingUnregister: [] });
   const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, mutedSessions: { x: [{ provider: "claudeCode", sessionId: "s-1" }, { provider: "../bad", sessionId: "s-2" }] }, pendingUnregister: ["k", 3] });
   assert.deepEqual(prefs.kinds.x, { approval: true, attention: true, done: false, error: true });
   assert.deepEqual(prefs.mutedSessions.x, [{ provider: "claudeCode", sessionId: "s-1" }]);
   assert.deepEqual(prefs.pendingUnregister, ["k"]);
   assert.deepEqual(kindsOf(prefs, "x"), ["approval", "attention", "error"]);
   assert.deepEqual(switchesOf(prefs, "unknown"), { approval: true, attention: true, done: true, error: true });
+});
+
+test("a fresh install waits for the user's first allow: it neither asks the system nor registers on its own", async () => {
+  const { controller, calls, prefs } = rig({ stored: null, permission: "undetermined" });
+  await controller.start();
+  await settle();
+  assert.equal(prefs.get().enabled, true);
+  assert.equal(calls("system.request").length, 0);
+  assert.equal(calls("push.register").length, 0);
+  const { notificationsActive } = await import("../../../src/mobile/src/push/notifyState.ts");
+  assert.equal(notificationsActive(prefs.get(), controller.getState().permission), false);
+  assert.equal(prefs.get().asked, false);
+  assert.equal(await controller.enable(), "ok");
+  await settle();
+  assert.equal(calls("system.request").length, 1);
+  assert.equal(calls("push.register").length > 0, true);
+});
+
+test("a fresh install whose system permission was refused shows alerts off", async () => {
+  const { controller, calls, prefs } = rig({ stored: null, permission: "denied" });
+  await controller.start();
+  await settle();
+  assert.equal(prefs.get().enabled, false);
+  assert.equal(calls("push.register").length, 0);
+});
+
+test("a fresh install whose system already grants notifications (older Android) still registers nothing until the user turns alerts on", async () => {
+  const { controller, calls, prefs } = rig({ stored: null, permission: "granted" });
+  await controller.start();
+  await settle();
+  assert.equal(calls("push.register").length, 0);
+  assert.equal(calls("push.presence").length, 0);
+  assert.equal(await controller.enable(), "ok");
+  await settle();
+  assert.equal(prefs.get().asked, true);
+  assert.equal(calls("push.register").length > 0, true);
 });

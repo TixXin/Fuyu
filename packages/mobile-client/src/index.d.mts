@@ -270,6 +270,8 @@ export declare class DesktopGateway {
   createPairingToken(ttlMs?: number): { token: string; expiresAt: number };
   cancelPairing(): void;
   hasPendingPairingTokens(): boolean;
+  trackHello(linkId: string): () => void;
+  hasHelloInFlight(linkId: string): boolean;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
   revokeSelf(session: GatewaySession): boolean;

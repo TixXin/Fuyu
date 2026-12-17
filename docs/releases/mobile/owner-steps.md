@@ -207,6 +207,6 @@
    - **Store listing**：从 [store-listing.md](store-listing.md) 复制中英文名称、简短说明、完整描述与截图。
    - **App content → Privacy policy**：填 `https://fuyu.ing/privacy`。
    - **App content → Data safety**：按 [privacy-and-compliance.md](privacy-and-compliance.md) 第三节勾选。
-   - **App content → Foreground service permissions**：对 `FOREGROUND_SERVICE_CONNECTED_DEVICE` 勾选对应说明，写明「默认关闭的可选保持连接开关，用于无谷歌服务设备或用户主动开启时维持与自己电脑的加密连接」，按提示附一段简短录屏。
+   - **App content → Foreground service permissions**：对 `FOREGROUND_SERVICE_CONNECTED_DEVICE` 勾选对应说明，写明「保持连接开关（2026-12-17 起新装（含从没存过提醒设置的老用户）默认开，设置里可随时关，配对电脑且 App 在前台后启动并常驻一条通知），用于无谷歌服务设备或需要实时提醒时维持与自己电脑的加密连接」，按提示附一段简短录屏。
 5. **完成个人账号 14 天封闭测试**：
    - 在 **Closed testing** 轨道上传 AAB，邀请至少 **12 名测试者**连续保持加入满 **14 天**后，点击申请开放 **Production（正式版）**发布。

@@ -47,6 +47,7 @@ export interface Copy {
   allowControlHint: string;
   keepAwake: string;
   keepAwakeHint: string;
+  keepAwakeBlocked: string;
   desktopName: string;
   desktopNamePlaceholder: string;
   discoverable: string;
@@ -115,9 +116,10 @@ const ZH: Copy = {
   deviceRenamed: (former, previous) => (previous && previous !== former ? `配对时叫「${former}」，曾改名「${previous}」` : `配对时叫「${former}」`),
   safetyTitle: "权限",
   allowControl: "允许远程控制桌面",
-  allowControlHint: "默认关。打开后手机才能在需要时把窗口切到前台代为输入；不打开时只能静默发送到终端。",
+  allowControlHint: "默认开。开着时手机才能在需要时把窗口切到前台代为输入；关掉后只能静默发送到终端。",
   keepAwake: "手机连着时一直不让电脑休眠",
-  keepAwakeHint: "默认关。即使没有 AI 代理在跑，只要有手机连着也不休眠；有代理在跑时的自动防休眠请在「设置 › AI Agent › 防休眠」里调整。",
+  keepAwakeHint: "默认开。即使没有 AI 代理在跑，只要有手机连着也不休眠；有代理在跑时的自动防休眠请在「设置 › AI Agent › 防休眠」里调整。",
+  keepAwakeBlocked: "这一项还没生效：电脑还没允许本插件控制电源。请在「设置 › 插件」里打开本插件的详情，点「允许」。",
   desktopName: "在手机上显示的名字",
   desktopNamePlaceholder: "默认用电脑名",
   discoverable: "让同一 Wi‑Fi 下的手机找到这台电脑",
@@ -186,9 +188,10 @@ const EN: Copy = {
   deviceRenamed: (former, previous) => (previous && previous !== former ? `Paired as "${former}", was "${previous}"` : `Paired as "${former}"`),
   safetyTitle: "Permissions",
   allowControl: "Allow remote control of the desktop",
-  allowControlHint: "Off by default. When on, the phone may bring a window to the front to type for you; when off it can only send silently to terminals.",
+  allowControlHint: "On by default. When on, the phone may bring a window to the front to type for you; when off it can only send silently to terminals.",
   keepAwake: "Always keep awake while a phone is connected",
-  keepAwakeHint: "Off by default. Prevents sleep whenever a phone is connected, even with no AI agent running. Adjust agent-driven keep-awake under Settings › AI Agent › Keep awake.",
+  keepAwakeHint: "On by default. Prevents sleep whenever a phone is connected, even with no AI agent running. Adjust agent-driven keep-awake under Settings › AI Agent › Keep awake.",
+  keepAwakeBlocked: "This is not working yet: the computer has not allowed this plugin to control power. Open this plugin's details under Settings › Plugins and tap Allow.",
   desktopName: "Name shown on the phone",
   desktopNamePlaceholder: "The computer's name",
   discoverable: "Let phones on the same Wi-Fi find this computer",

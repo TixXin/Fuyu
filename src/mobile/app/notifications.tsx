@@ -4,6 +4,7 @@ import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } fro
 import { useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { pushController } from "../src/push/index.ts";
+import { notificationsActive } from "../src/push/notifyState.ts";
 import { mutedSessionsOf, switchesOf } from "../src/push/prefs.ts";
 import { usePushState } from "../src/push/usePushState.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
@@ -18,7 +19,7 @@ export default function NotificationsScreen() {
   const t = useText();
   const state = usePushState();
   const snap = useConnection();
-  const enabled = state.prefs.enabled;
+  const enabled = notificationsActive(state.prefs, state.permission);
   const denied = state.permission === "denied";
 
   useEffect(() => {

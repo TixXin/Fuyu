@@ -16,6 +16,7 @@
 | 安全复审 | [security-review.md](../../investigations/mobile/security-review.md) 的 S-01 到 S-14 都标了已修并带测试；回归复审和体验复审 12-17 写完，新发现的必修项见下面「提交审核前必须合入」 |
 | 走查问题单 | [launch-audit.md](../../investigations/mobile/launch-audit.md) 里 P0、P1 清零，P2 剩 L-78 |
 | 推送 | 代码齐了，真推送一次没测：苹果推送密钥没建（`~/fuyu-keys/` 不存在） |
+| 默认值（12-17 用户定） | 手机 App 新装默认开提醒和安卓保持连接，老数据不变；电脑端手机远控的多项权限和功能也改成默认开、授权放进装完后的「允许」框。商店文案、审核备注、隐私说明和前台服务申报口径已按新事实改好；因为提醒默认开，上架时要确认系统通知权限仍然只在说明卡之后才弹，安卓前台服务申报不再写「默认关闭」（[privacy-and-compliance.md](privacy-and-compliance.md)）。电脑端那几项落地后，要重看一遍商店文案里「默认开启」的说法是否仍成立 |
 | 官方托管中继 | 代码齐了，`OFFICIAL_RELAY_URL` 是空的，App 里不显示这个选项。12-10 部署的测试中继是旧代码，有已修的高危问题 S-14，开放前要重新部署 |
 | 真机 | 用户的 iPhone 18 Pro 已连上这台 Mac，装过开发签名的 Release 包；真机验收（任务 E113.19.13）没开始 |
 | 安卓 | 正式签名库没建。出包脚本 12-17 用一次性试验签名库在 winrel 真跑了一遍，修了三处（签名没生效等）后签名、64 位、目标版本都过，只剩一条内网地址扫描，修复已提交，要等推到 `origin/main` 后再跑一次确认。**正式包只能在 winrel 的终端里出**（签名库和口令不经 Mac 传），见 [build-and-release-checklist.md](build-and-release-checklist.md) |

@@ -1,5 +1,23 @@
 # 更新记录 · Changelog
 
+## 0.36.2
+
+- 在电脑上给本插件点了「允许」电源权限之后，「手机连着时不让电脑休眠」会马上重试生效，设置页里那行「还没生效」的提示也随之消失，不用等手机重新连。没有手机连着时，这行提示不再显示。
+
+- After you tap Allow for the power permission on the computer, "keep the computer awake while a phone is connected" is retried right away and the "not working yet" line in settings goes away, without waiting for the phone to reconnect. With no phone connected that line is no longer shown.
+
+## 0.36.1
+
+- 默认开之后的几处返修。手机看电脑窗口：「桌面视图」里读窗口列表和读窗口里的界面文字，现在也会写进手机操作记录，并和截图一样在岛上提示（同一台手机一分钟内只提示一次，其余合并成一条「又操作了 N 次」）。设置页：读到真实状态之前，「开启手机远控」「允许远程控制桌面」「手机连着时不让电脑休眠」三个开关先置灰且不打勾，读取失败时显示错误而不是默认的「开」；「不让电脑休眠」在电脑还没点「允许」电源权限时，会多一行提示告诉你去哪里点。配置文件：文件在但坏了、是数组或读不出时，不再当成新装全开，按旧默认（三项关）处理，并且不改写原文件；只有文件不存在才算新装。官方托管中继和推送的默认固定为不自动选「托管」，以后填上官方地址也不会让新装默认连上去，需要用户自己选。配对握手：先登记再开始握手，补了走完整握手的测试；卸载时等待启动完成最多 10 秒，不再被钥匙串弹框无限卡住，启动晚到的实例会自己停掉。
+
+- Follow-up fixes after the defaults change. Phone view of the computer: listing windows and reading the interface text of a window in "Desktop view" are now written to the phone activity log and shown on the island like a screenshot (one notice per phone per minute, the rest merged into "N more times"). Settings page: until the real state has been read, the three switches "Turn on phone remote", "Allow remote control of the desktop" and "Keep the computer awake while a phone is connected" are greyed out and unchecked, and a failed read shows the error instead of a default "on"; "keep awake" shows an extra line pointing to Allow when the computer has not yet allowed the power permission. Config file: a file that exists but is broken, is an array or cannot be read is no longer treated as a fresh install with everything on; it reads as the old defaults (all three off) and the file is left untouched, and only a missing file counts as a fresh install. The default for the hosted relay and push is pinned to not choosing "hosted" on its own, so filling in an official address later will not make new installs connect to it by default; the user has to choose it. Pairing handshake: tracking now starts before the handshake and a test covers the full handshake path; unloading waits at most 10 seconds for a start in flight, so a keychain prompt can no longer hold it forever, and a start that finishes late stops itself.
+
+## 0.36.0
+
+- 默认值变化（用户已确认）：「开启手机远控」「允许远程控制桌面」「手机连着时不让电脑休眠」三项默认从关改成开。新装、或装了但从没动过设置的电脑，更新后这三项都是开的，插件一装好就监听局域网并等待配对；启动失败（比如端口被占用）只在设置页状态行显示原因，不影响插件本身。已经动过设置的用户不受影响：配置文件里已有的值一律当作你的选择保持原样（含旧默认写进去的「关」），只补上一个 `configVersion` 标记，且只迁移一次；老文件里缺这三项之一的，按旧默认（关）处理。官方托管中继和推送的默认不变。设置页的说明文字同步改成「默认开」。默认开启后会更常在插件启动、重载的同时开始监听，因此顺带修了两个竞争：插件在启动过程中被卸载或重载时，旧实例不再留下仍在监听的端口；手机正在配对握手的瞬间，配对房间不会被误关。
+
+- Default change (confirmed by the user): "Turn on phone remote", "Allow remote control of the desktop" and "Keep the computer awake while a phone is connected" now default to on instead of off. A new install, or one that never had its settings touched, gets all three on after the update, so the plugin starts listening on the LAN for pairing as soon as it is installed; a failed start (for example a busy port) only shows its reason in the settings status line and does not break the plugin. People who have changed any setting are unaffected: every value already in their config file is kept as their choice (including an "off" written there as the old default), and only a `configVersion` marker is added, once; an old file missing one of the three is read with the old default (off). The hosted relay and push defaults are unchanged. The settings hints now say "On by default". Because the bridge now starts listening more often while the plugin is loading or reloading, two races were fixed along the way: a plugin unloaded or reloaded mid-start no longer leaves its old port bound, and a pairing room is no longer closed while a phone's pairing handshake is being answered.
+
 ## 0.35.3
 
 - 三处低风险加固。附件：存储空间满时只会回收上传这台手机自己的旧附件，不再删别的手机的；附件文件和目录只有本机当前用户能读（Windows 沿用用户目录自带的权限）。配对码：不再把电脑网卡的 MAC 地址和广播地址写进二维码和配对码，这些信息只在配对成功后经加密通道下发，老配对码照常能用。会话实时更新：每台手机最多同时订阅 8 个会话，超过时回收这台手机最久没用的一个，一台手机不会再占满全部名额。老版电脑与老版手机 App 照常兼容。

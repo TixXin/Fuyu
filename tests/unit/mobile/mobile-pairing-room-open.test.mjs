@@ -79,3 +79,17 @@ test("cancelling pairing closes the pairing room right after it opened", async (
   pool.closePairingRoom();
   assert.ok(await until(async () => !(await roomHasDesktop(port, room))));
 });
+
+test("a session change while the phone's hello is still being answered does not close its pairing room", async (t) => {
+  const { gateway, pool, port } = await setup(t);
+  const room = await pool.openPairingRoom();
+  gateway.createPairingToken();
+  assert.ok(await until(() => roomHasDesktop(port, room)));
+  gateway.cancelPairing();
+  const done = gateway.trackHello(`relay:pair:${room}`);
+  pool.onSessionsChanged([]);
+  assert.equal(await roomHasDesktop(port, room), true, "the room was closed under a hello that is still in flight");
+  done();
+  pool.onSessionsChanged([]);
+  assert.ok(await until(async () => !(await roomHasDesktop(port, room))), "the room stayed open after the hello finished with no session");
+});
