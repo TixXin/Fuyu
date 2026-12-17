@@ -297,3 +297,58 @@ test("legacy phone registration keeps attention under done, and resuming work ca
   assert.equal(shown.kind, "attention");
   assert.equal(shown.title, "Secret-Workstation · Legacy check is waiting for your reply");
 });
+
+test("Q-61: muting a session suppresses attention, done, and error but still delivers approval alerts", async () => {
+  const sessions = [
+    { key: "claudeCode:s-muted-appr", provider: "claudeCode", sessionId: "s-muted-appr", title: "Muted approval job", light: "working", lastReply: "working" },
+  ];
+  const { notifier, call, state, openA } = await setup({ sessions, coalesceMs: 0 });
+  await call(PHONE_A, "push.register", {
+    platform: "apns",
+    token: "f6".repeat(32),
+    language: "zh-CN",
+    kinds: ["approval", "attention", "done", "error"],
+    mutedSessions: [{ provider: "claude", sessionId: "s-muted-appr" }],
+    prefsVersion: 2,
+  });
+  await notifier.agentsChanged();
+  const start = apns.received.length;
+
+  for (const light of ["yourTurn", "done", "failed"]) {
+    state.sessions = [{ ...sessions[0], light: "working" }];
+    await notifier.agentsChanged();
+    state.sessions = [{ ...sessions[0], light }];
+    await notifier.agentsChanged();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(apns.received.length, start, "attention, done, and error stay muted for a muted session");
+
+  await notifier.approvalArrived({
+    approval: {
+      id: 6101,
+      kind: "permission",
+      agent: "claudeCode",
+      sessionId: "s-muted-appr",
+      toolName: "Bash",
+      toolInput: { command: "pnpm test" },
+    },
+  });
+  await waitFor(() => apns.received.length === start + 1, "approval alert for muted session");
+  const opened = await openA(apns.received[start]);
+  assert.equal(opened.kind, "approval");
+  assert.equal(opened.open.approvalId, "6101");
+
+  await call(PHONE_A, "push.setPrefs", { kinds: ["attention", "done", "error"], mutedSessions: [{ provider: "claudeCode", sessionId: "s-muted-appr" }], prefsVersion: 2 });
+  await notifier.approvalArrived({
+    approval: {
+      id: 6102,
+      kind: "permission",
+      agent: "claudeCode",
+      sessionId: "s-muted-appr",
+      toolName: "Bash",
+      toolInput: { command: "pnpm check" },
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(apns.received.length, start + 1, "turning off approval category switch still suppresses approvals");
+});

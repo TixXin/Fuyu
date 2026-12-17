@@ -14,9 +14,9 @@ import {
   canonicalPushProvider,
   FOREGROUND,
   isAway,
-  isSessionMuted,
   kindEnabledFor,
   sessionMuteKey,
+  shouldSuppressForMute,
   shouldSuppressForPresence,
   VIEWING,
 } from "./pushPrefs.ts";
@@ -126,7 +126,7 @@ export function createPushNotifier(options: NotifierOptions) {
     const live = gateway.activeSessions();
     return gateway.listDevices().filter((device) => {
       const push = activeRegistration(device.push, gatewayUrl, now());
-      return Boolean(push && kindEnabledFor(push, kind) && !isSessionMuted(push, target) && !shouldSuppressForPresence(live, device.id, target));
+      return Boolean(push && kindEnabledFor(push, kind) && !shouldSuppressForMute(push, kind, target) && !shouldSuppressForPresence(live, device.id, target));
     });
   }
 

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.32.4
+
+- 按会话静音不再压掉「要审批」提醒（Q-61）：静音某条会话仅关闭「等你回复」「任务完成」「出错或额度用完」三类推送，会卡住代理的审批提醒照常发送（仍受「等你批准」总开关与当前正在查看该会话的前台抑制控制）；老版手机 App 与老版电脑端照常兼容。
+
+- Keep approval alerts active for muted sessions (Q-61): per-session mute now suppresses only `attention`, `done`, and `error` pushes while still delivering `approval` alerts that block an agent (still respecting the per-computer approval switch and foreground active-session suppression). Older phone apps and desktops remain compatible.
+
 ## 0.32.3
 
 - 加固会话附件上传授权、会话核验与并发/数量配额（Q-56）：

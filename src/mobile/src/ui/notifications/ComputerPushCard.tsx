@@ -64,16 +64,19 @@ export function ComputerPushCard({
         />
       ))}
       {mutedCount > 0 && onClearMuted ? (
-        <View style={[styles.mutedRow, { borderTopColor: palette.border }]}>
-          <Text style={[styles.mutedText, { color: palette.textMuted }]}>{mutedLabel}</Text>
-          <Pressable
-            accessibilityLabel={t("pushClearMutedA11y", { computer: name })}
-            accessibilityRole="button"
-            onPress={onClearMuted}
-            style={styles.action}
-          >
-            <Text style={{ color: palette.accent, fontSize: font.body, fontWeight: "600" }}>{t("pushClearMuted")}</Text>
-          </Pressable>
+        <View style={[styles.mutedBlock, { borderTopColor: palette.border }]}>
+          <View style={styles.mutedRow}>
+            <Text style={[styles.mutedText, { color: palette.textMuted }]}>{mutedLabel}</Text>
+            <Pressable
+              accessibilityLabel={t("pushClearMutedA11y", { computer: name })}
+              accessibilityRole="button"
+              onPress={onClearMuted}
+              style={styles.action}
+            >
+              <Text style={{ color: palette.accent, fontSize: font.body, fontWeight: "600" }}>{t("pushClearMuted")}</Text>
+            </Pressable>
+          </View>
+          <Text style={[styles.mutedText, { color: palette.textMuted }]}>{t("pushMutedApprovalNote")}</Text>
         </View>
       ) : null}
     </View>
@@ -85,7 +88,8 @@ const styles = StyleSheet.create({
   name: { fontSize: font.title, fontWeight: "600" },
   statusRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md, marginBottom: space.xs },
   status: { flex: 1, minWidth: 160, fontSize: font.caption, lineHeight: 17 },
-  mutedRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm, marginTop: space.xs, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  mutedBlock: { gap: space.xs, marginTop: space.xs, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  mutedRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   mutedText: { fontSize: font.caption, lineHeight: 18 },
   action: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm },
 });

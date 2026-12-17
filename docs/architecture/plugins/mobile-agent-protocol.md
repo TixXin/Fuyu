@@ -464,7 +464,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
 - **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
   - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
-  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重）；
+  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重；静音仅抑制 `attention` / `done` / `error` 三类，始终放行会卡住代理的 `approval` 推送，除非用户显式关闭该电脑的「等你批准」总开关）；
   - `prefsVersion?`：新版手机传 `2`，用于区分「用户显式关掉 `attention`」与「老版手机不认识 `attention`」。
 - **`push.setPrefs`（可选轻量更新）**：参数 `{ kinds?, mutedSessions?, prefsVersion? }`（至少给一项，只修改当前加密信道所属 `deviceId` 自己的记录，不访问外部推送网关、不重签 grant），用于在会话页切换静音或恢复静音时即时同步给电脑端。
 - **零空转额度监听**：手机桥仅在至少有一台已注册推送且开启 `error` 分类的手机时订阅 `Runtime.onQuotaAlert`（仅对 `level: "exhausted"` 推送 E113.19.30 文案的加密通知，80% `low` 不触发中断推送）；无此类设备时自动取消订阅。

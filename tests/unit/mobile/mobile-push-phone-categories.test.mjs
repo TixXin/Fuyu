@@ -143,7 +143,7 @@ test("viewing presence reports active session, avoids stale clear races, and gov
   assert.deepEqual(cleaned.dismiss, ["n-session-1"]);
 });
 
-test("keepAlive local notifications respect per-session mute and approval category switch", async () => {
+test("Q-61: keepAlive local notifications still deliver approvals for muted sessions while respecting the approval category switch", async () => {
   const rig = makeRig({ keepAlive: true, stored: { keepAlive: true, mutedSessions: { "desk-aaaaaa": [{ provider: "claudeCode", sessionId: "s-muted" }] } } });
   await rig.controller.start();
   await settle();
@@ -154,10 +154,10 @@ test("keepAlive local notifications respect per-session mute and approval catego
   ];
   rig.events.get("desk-aaaaaa:approvals.arrived")();
   await settle();
-  assert.deepEqual(rig.calls("local").map((item) => item.notice.data.approvalId), ["2"]);
+  assert.deepEqual(rig.calls("local").map((item) => item.notice.data.approvalId), ["1", "2"]);
 });
 
-test("fake-desktop push simulator reflects switches, mute, viewing suppression, and fixed server copy", () => {
+test("fake-desktop push simulator reflects switches, mute (without suppressing approval), viewing suppression, and fixed server copy", () => {
   const fake = createFakePush({ failing: new Map() });
   fake.register("phone-1", { platform: "apns", environment: "sandbox", language: "zh", kinds: ["approval", "attention", "done", "error"], mutedSessions: [], prefsVersion: 2 });
   fake.presence("phone-1", { foreground: false });
@@ -168,6 +168,7 @@ test("fake-desktop push simulator reflects switches, mute, viewing suppression, 
   fake.setPrefs("phone-1", { kinds: ["approval", "error"], mutedSessions: [{ provider: "codex", sessionId: "s-ask" }], prefsVersion: 2 });
   assert.equal(fake.simulateEvent(buildFakePushEvent("attention", "Fake Mac", "codex", "s-ask"))[0].outcome, "skipped:kind-disabled(attention)");
   assert.equal(fake.simulateEvent(buildFakePushEvent("error", "Fake Mac", "codex", "s-ask"))[0].outcome, "skipped:session-muted");
+  assert.equal(fake.simulateEvent(buildFakePushEvent("approval", "Fake Mac", "codex", "s-ask"))[0].outcome, "delivered");
 
   fake.setPrefs("phone-1", { kinds: ["approval", "attention", "done", "error"], mutedSessions: [], prefsVersion: 2 });
   fake.presence("phone-1", { foreground: true, viewing: { provider: "codex", sessionId: "s-ask" } });
