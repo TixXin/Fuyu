@@ -1,20 +1,27 @@
-import { Directory, File, FileMode, Paths } from "expo-file-system";
+import { Directory, File, FileMode } from "expo-file-system";
 import { Platform } from "react-native";
 import type { Source } from "./fileTransfer.ts";
 import { transferError } from "./fileTransfer.ts";
 import type { OutboxEntry } from "./outbox.ts";
 import { pruneOrphanStageFiles } from "./outboxAttachmentPrune.ts";
-import { OUTBOX_DIR_NAME } from "./outboxPersistence.ts";
+import { OUTBOX_FILES_DIR } from "./outboxMigration.ts";
+import { legacyCacheOutboxDir, outboxRootDir } from "./outboxStore.ts";
 import { fileSource } from "./phoneFiles.ts";
 import type { DraftAttachment, OutboxAttachment } from "./sessionAttachments.ts";
 
-const FILES_DIR = "files";
 const COPY_CHUNK = 512 * 1024;
 const SAFE_EXT = /^\.[a-z0-9]{1,10}$/i;
 const stagedThisSession = new Set<string>();
 
 function stageDir(): Directory {
-  return new Directory(new Directory(Paths.cache, OUTBOX_DIR_NAME), FILES_DIR);
+  return new Directory(outboxRootDir(), OUTBOX_FILES_DIR);
+}
+
+function allowedStageRoots(): string[] {
+  const roots = [stageDir().uri];
+  const legacy = new Directory(legacyCacheOutboxDir(), OUTBOX_FILES_DIR).uri;
+  if (legacy !== roots[0]) roots.push(legacy);
+  return roots;
 }
 
 function safeExt(name: string): string {
@@ -109,10 +116,10 @@ export async function stageOutboxAttachments(
 
 function cleanupStageUris(uris: readonly string[]): void {
   if (Platform.OS === "web") return;
-  const rootUri = stageDir().uri;
+  const roots = allowedStageRoots();
   for (const uri of uris) {
     stagedThisSession.delete(uri);
-    if (!uri || !uri.startsWith(rootUri)) continue;
+    if (!uri || !roots.some((root) => uri.startsWith(root))) continue;
     try {
       const file = new File(uri);
       if (file.exists) file.delete();

@@ -13,6 +13,7 @@ export const OUTBOX_KEY_NAME = "fuyu.outbox.key.v1";
 export const OUTBOX_AAD = "fuyu-outbox/v1|entries";
 
 export type OutboxStorageBackend = {
+  migrateBeforeRead?: () => Promise<void>;
   readEncrypted(): Promise<string | null>;
   writeEncrypted(content: string): Promise<void>;
   deleteEncrypted(): Promise<void>;
@@ -102,6 +103,7 @@ export function createOutboxStore(backend: OutboxStorageBackend) {
   return {
     read(): Promise<unknown> {
       return serialize(async () => {
+        if (backend.migrateBeforeRead) await backend.migrateBeforeRead().catch(() => undefined);
         const current = await readEncryptedNow();
         if (!current.ok) return [];
         const legacyRaw = await backend.readLegacy().catch(() => null);
