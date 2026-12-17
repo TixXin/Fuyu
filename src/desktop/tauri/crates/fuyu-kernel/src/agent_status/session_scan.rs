@@ -13,7 +13,7 @@ use super::context_window::claude_percent;
 use super::codex;
 use super::codex_threads::{self, Thread};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
-use super::notifications::{compacting_sessions, is_waiting, SavedNotifications, WaitingNotifications};
+use super::notifications::{compacting_sessions, is_waiting, Notified, SavedNotifications, WaitingNotifications};
 use super::session_host::codex_host;
 use super::session_process::running_sessions_in;
 use super::session_files;
@@ -52,7 +52,16 @@ pub fn list_sessions(
     window_ms: i64,
 ) -> Vec<AgentSessionSummary> {
     let compacting = app_dir.map(|dir| compacting_sessions(dir, current_unix_millis())).unwrap_or_default();
-    scan(home_dir, app_dir, waiting, &compacting, window_ms, None)
+    let extra = app_dir.map(saved_waiting_in).unwrap_or_default();
+    scan(home_dir, app_dir, waiting, &compacting, &extra, window_ms, None)
+}
+
+fn saved_waiting_in(app_dir: &Path) -> WaitingNotifications {
+    super::notifications::saved_notifications(&app_dir.join(super::notifications::NOTIFICATIONS_DIR), current_unix_millis(), false).waiting
+}
+
+pub fn list_sessions_notified(home_dir: &Path, app_dir: &Path, notified: &Notified, window_ms: i64) -> Vec<AgentSessionSummary> {
+    scan(home_dir, Some(app_dir), &notified.waiting, &notified.compacting, &notified.saved_waiting, window_ms, None)
 }
 
 pub fn list_mirrored_sessions(
@@ -61,7 +70,7 @@ pub fn list_mirrored_sessions(
     window_ms: i64,
     registry: Option<HashSet<String>>,
 ) -> Vec<AgentSessionSummary> {
-    scan(home_dir, None, &saved.waiting, &saved.compacting, window_ms, registry)
+    scan(home_dir, None, &saved.waiting, &saved.compacting, &WaitingNotifications::new(), window_ms, registry)
 }
 
 fn scan(
@@ -69,6 +78,7 @@ fn scan(
     app_dir: Option<&Path>,
     waiting: &WaitingNotifications,
     compacting: &HashMap<String, i64>,
+    extra_waiting: &WaitingNotifications,
     window_ms: i64,
     registry: Option<HashSet<String>>,
 ) -> Vec<AgentSessionSummary> {
@@ -150,7 +160,7 @@ fn scan(
         sessions.push(summary);
     }
     let roots = ScanRoots { home_dir, local_app_dir: app_dir };
-    sessions.extend(harness::extra_sessions(&roots, now, window_ms));
+    sessions.extend(harness::extra_sessions_with(&roots, now, window_ms, extra_waiting));
     for session in &mut sessions {
         expire_stale_background(session, now, AGENT_RUNNING_STALE_AFTER_MS);
     }

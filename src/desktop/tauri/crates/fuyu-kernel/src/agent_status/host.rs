@@ -189,8 +189,8 @@ pub fn local_and_remote(home_dir: &Path, app_dir: &Path, agent_dir: &Path, windo
 }
 
 fn scan_sessions(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64, with_hosts: bool) -> Vec<AgentSessionSummary> {
-    let waiting = notifications::waiting_notifications(agent_dir);
-    let mut sessions = session_scan::list_sessions(home_dir, Some(agent_dir), &waiting, window_ms);
+    let notified = notifications::notified(agent_dir, snapshot::current_unix_millis());
+    let mut sessions = session_scan::list_sessions_notified(home_dir, agent_dir, &notified, window_ms);
     if with_hosts {
         session_host::attach_hosts(home_dir, Some(agent_dir), &mut sessions);
     }

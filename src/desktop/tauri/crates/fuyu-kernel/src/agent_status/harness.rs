@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::hooks_state::HookInstallState;
 use super::sessions::AgentSessionSummary;
-use super::notifications::{is_waiting, saved_notifications, NOTIFICATIONS_DIR};
+use super::notifications::{is_waiting, saved_notifications, WaitingNotifications, NOTIFICATIONS_DIR};
 use super::{antigravity, claude_code, codebuddy, codex, copilot, cursor, doubao, droid, dsh, grok, hermes, kimi_code, mimo, opencode, pi, qoder, qwen, third_party, trae, workbuddy, zcode};
 
 pub const HARNESSES: &[Harness] = &[
@@ -120,13 +120,17 @@ pub fn extra_sessions(roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentS
         .local_app_dir
         .map(|app_dir| saved_notifications(&app_dir.join(NOTIFICATIONS_DIR), now, false).waiting)
         .unwrap_or_default();
+    extra_sessions_with(roots, now, window_ms, &waiting)
+}
+
+pub fn extra_sessions_with(roots: &ScanRoots, now: i64, window_ms: i64, waiting: &WaitingNotifications) -> Vec<AgentSessionSummary> {
     HARNESSES
         .iter()
         .filter_map(|harness| harness.sessions)
         .flat_map(|read| read(roots, now, window_ms))
         .chain(third_party::sessions(roots, now, window_ms))
         .map(|mut summary| {
-            if summary.phase == "running" && is_waiting(&waiting, &summary.session_id, summary.updated_at) {
+            if summary.phase == "running" && is_waiting(waiting, &summary.session_id, summary.updated_at) {
                 summary.phase = "waiting";
             }
             summary
