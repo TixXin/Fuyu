@@ -9,6 +9,7 @@ import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } f
 import { HEAVY_ENV } from "../heavy/queue.mjs";
 import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
+import { createRunner, exitCodeOf, summaryLines } from "./plan-run.mjs";
 import { PAGES } from "./run-regression.mjs";
 import { selectByCoverage } from "./coverageSelect.mjs";
 import { SCAN_TESTS, scanTestsFor } from "./scan-tests.mjs";
@@ -291,31 +292,35 @@ export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && 
 
 export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
 
-function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [] }) {
-  let code = 0;
-  for (const check of docs) code ||= spawnSync(process.execPath, check.split(" "), { cwd: ROOT, stdio: "inherit" }).status ?? 1;
-  if (size.length) code ||= spawnSync(process.execPath, ["scripts/check/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
+export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [] }, spawn = spawnSync) {
+  const { run, fail, steps } = createRunner(spawn);
+  const inherit = { cwd: ROOT, stdio: "inherit" };
+  const shell = { ...inherit, shell: WINDOWS };
+  const heavy = (label, args) => run(label, "pnpm", ["heavy", "--label", "test:changed", "--", ...args], shell);
+  for (const check of docs) run(check, process.execPath, check.split(" "), inherit);
+  if (size.length) run("行数上限", process.execPath, ["scripts/check/check-file-size.mjs", ...size], inherit);
   for (const [dir, files] of lint) {
-    for (const batch of argBatches(files)) {
-      const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...batch], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-      code ||= status;
-    }
+    const batches = argBatches(files);
+    batches.forEach((batch, index) => run(`ESLint ${dir || "."}${batches.length > 1 ? ` ${index + 1}/${batches.length}` : ""}`, "pnpm", ["exec", "eslint", "--no-warn-ignored", ...batch], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }));
   }
   for (const project of tsc) {
+    const command = tscCommand(project);
     if (project === MOBILE_TSCONFIG && !existsSync(path.join(ROOT, "src", "mobile", "node_modules", "expo", "tsconfig.base.json"))) {
       console.log("[test:changed] installing src/mobile dependencies");
-      code ||= spawnSync("pnpm", ["--dir", "src/mobile", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+      if (run("安装 src/mobile 依赖", "pnpm", ["--dir", "src/mobile", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], shell)) {
+        fail(command.label, "依赖没装上，没跑");
+        continue;
+      }
     }
-    const command = tscCommand(project);
     console.log(`[test:changed] ${command.label}`);
-    code ||= spawnSync("pnpm", command.args, { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+    run(command.label, "pnpm", command.args, shell);
   }
-  if (tests.length) code ||= spawnSync(process.execPath, ["--test", "--test-timeout=120000", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
-  if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  if (rustTests.length) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", ...rustTests.flatMap((name) => ["--test", name])], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  if (clippy) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", ...CLIPPY_ARGS], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  return code;
+  if (tests.length) run("单元测试", process.execPath, ["--test", "--test-timeout=120000", ...tests], inherit);
+  if (pages.length) run("回归页", "pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], shell);
+  if (rust) heavy("Rust 单元测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust]);
+  if (rustTests.length) heavy("Rust 集成测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", ...rustTests.flatMap((name) => ["--test", name])]);
+  if (clippy) heavy("Rust clippy", CLIPPY_ARGS);
+  return steps;
 }
 
 function runRemotely(plan, config) {
@@ -325,7 +330,9 @@ function runRemotely(plan, config) {
   return spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "node", "scripts/regression/test-changed.mjs", "--plan", encodePlan(plan)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
 }
 
-function report(code) {
+function report(steps) {
+  const code = exitCodeOf(steps);
+  for (const line of summaryLines(steps)) console.log(line);
   console.log(code ? "\n[test:changed] 有没过的，见上面。" : "\n✓ [test:changed] 改到的部分都过了（全量等推 PR 时 pnpm mq:verify）。");
   return code;
 }
@@ -363,7 +370,7 @@ function main(args, env = process.env) {
   for (const project of plan.tsc) console.log(`[test:changed] 类型检查 ${tscCommand(project).label}`);
   if (plan.clippy) console.log(`[test:changed] Rust 另跑 ${CLIPPY_ARGS.join(" ")}`);
   if (dryRun) return 0;
-  if (planIsEmpty(plan)) return report(0);
+  if (planIsEmpty(plan)) return report([]);
   const remote = env[HEAVY_ENV] !== "1" ? remoteConfig(env, undefined, { tests: true }) : null;
   if (remote) return runRemotely(plan, remote);
   return report(runPlan(plan));

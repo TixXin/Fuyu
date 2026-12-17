@@ -32,6 +32,7 @@ export const sessionEditsZh = {
   editsMoveLine: "改名：{from} → {to}",
   editsOpAdd: "新建文件",
   editsOpDelete: "删除文件",
+  editsFullPathLabel: "完整路径",
   editsHiddenLines: "还有 {count} 行没有显示",
   editsEmptyEdit: "这次编辑没有可显示的文字",
   editsHorizontalHint: "长行可左右滑动 · 只读",

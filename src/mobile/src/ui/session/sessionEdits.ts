@@ -2,9 +2,9 @@ import type { DiffLine } from "./diffView.ts";
 import { pathId, splitEditPath } from "./editsPath.ts";
 import type { PatchOp } from "./editsPatch.ts";
 import { EDIT_LINES_KEPT, scanSummary, summarizeEdit, type EditSummary } from "./editsScan.ts";
-import type { Message, ToolEdit } from "./MessageView.tsx";
+import type { Block, Message, ToolEdit } from "./MessageView.tsx";
 import { cleanTranscriptMessages } from "./messageClean.ts";
-import { startsTurn } from "./turns.ts";
+import { startsTurn } from "./turnStart.ts";
 
 export const SESSION_EDITS_ENABLED = true;
 export const EDIT_FILES_MAX = 200;
@@ -29,7 +29,8 @@ export type SessionEdit = {
 export type EditedFile = {
   id: string;
   path: string;
-  cut: boolean;
+  tag: string;
+  full?: string;
   movedFrom?: string;
   name: string;
   dir: string;
@@ -49,9 +50,11 @@ export type SessionEdits = {
   removed: number;
 };
 
-type CallResult = { failed: boolean; added?: number; removed?: number };
-type Item = { block: number; callId?: string; name: string; edit: ToolEdit; inline?: CallResult };
-type MessageInfo = { turn: boolean; items: Item[]; results: { callId: string; result: CallResult }[] };
+export type CallResult = { failed: boolean; added?: number; removed?: number };
+export type EditItem = { block: number; callId?: string; name: string; edit: ToolEdit; inline?: CallResult };
+export type EditBatch = { id: string; seq: number; timestamp?: number; items: EditItem[] };
+type BlockItems = { items: EditItem[]; results: { callId: string; result: CallResult }[] };
+type MessageInfo = BlockItems & { turn: boolean };
 
 const infos = new WeakMap<Message, MessageInfo>();
 
@@ -65,22 +68,27 @@ function resultOf(block: { isError?: unknown; added?: unknown; removed?: unknown
   return { failed: block.isError === true, ...(added !== undefined ? { added } : {}), ...(removed !== undefined ? { removed } : {}) };
 }
 
+export function blockItems(blocks: readonly Block[] | undefined): BlockItems {
+  const found: BlockItems = { items: [], results: [] };
+  if (!Array.isArray(blocks)) return found;
+  blocks.forEach((block, index) => {
+    if (!block || typeof block !== "object") return;
+    if (block.kind === "tool" && block.edit && typeof block.edit === "object") {
+      found.items.push({ block: index, name: block.name, edit: block.edit, ...(block.result ? { inline: resultOf(block.result) } : {}) });
+    } else if (block.kind === "toolUse" && block.edit && typeof block.edit === "object") {
+      found.items.push({ block: index, name: block.name, edit: block.edit, ...(block.callId ? { callId: block.callId } : {}) });
+    } else if (block.kind === "toolResult" && block.callId) {
+      found.results.push({ callId: block.callId, result: resultOf(block) });
+    }
+  });
+  return found;
+}
+
 function infoOf(message: Message): MessageInfo {
   const known = infos.get(message);
   if (known) return known;
   const cleaned = cleanTranscriptMessages([message])[0];
-  const info: MessageInfo = { turn: cleaned ? startsTurn(cleaned) : false, items: [], results: [] };
-  const blocks = Array.isArray(message.blocks) ? message.blocks : [];
-  blocks.forEach((block, index) => {
-    if (!block || typeof block !== "object") return;
-    if (block.kind === "tool" && block.edit && typeof block.edit === "object") {
-      info.items.push({ block: index, name: block.name, edit: block.edit, ...(block.result ? { inline: resultOf(block.result) } : {}) });
-    } else if (block.kind === "toolUse" && block.edit && typeof block.edit === "object") {
-      info.items.push({ block: index, name: block.name, edit: block.edit, ...(block.callId ? { callId: block.callId } : {}) });
-    } else if (block.kind === "toolResult" && block.callId) {
-      info.results.push({ callId: block.callId, result: resultOf(block) });
-    }
-  });
+  const info: MessageInfo = { turn: cleaned ? startsTurn(cleaned) : false, ...blockItems(message.blocks) };
   infos.set(message, info);
   return info;
 }
@@ -93,8 +101,7 @@ function inOrder(messages: readonly Message[]): readonly Message[] {
 }
 
 export function collectSessionEdits(messages: readonly Message[] | null | undefined, scope: EditScope, expand: boolean | string = true): SessionEdits {
-  const result: SessionEdits = { files: [], moreFiles: false, editCount: 0, added: 0, removed: 0 };
-  if (!Array.isArray(messages) || messages.length === 0) return result;
+  if (!Array.isArray(messages) || messages.length === 0) return mergeEdits([], new Map(), expand);
   const list = inOrder(messages);
   const parsed = list.map(infoOf);
   const calls = new Map<string, CallResult>();
@@ -104,12 +111,21 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
     first = parsed.length - 1;
     while (first > 0 && !parsed[first].turn) first -= 1;
   }
+  const batches: EditBatch[] = [];
+  for (let m = first; m < list.length; m += 1) {
+    const message = list[m];
+    batches.push({ id: message.id, seq: message.seq, ...(typeof message.timestamp === "number" ? { timestamp: message.timestamp } : {}), items: parsed[m].items });
+  }
+  return mergeEdits(batches, calls, expand);
+}
+
+export function mergeEdits(batches: readonly EditBatch[], calls: ReadonlyMap<string, CallResult>, expand: boolean | string): SessionEdits {
+  const result: SessionEdits = { files: [], moreFiles: false, editCount: 0, added: 0, removed: 0 };
   const files = new Map<string, EditedFile>();
   const ids = new Set<string>();
   let budget = EDIT_TOTAL_LINES_MAX;
-  for (let m = first; m < list.length; m += 1) {
-    const message = list[m];
-    for (const item of parsed[m].items) {
+  for (const batch of batches) {
+    for (const item of batch.items) {
       const call = item.inline ?? (item.callId ? calls.get(item.callId) : undefined);
       if (call?.failed) continue;
       const pieces = summarizeEdit(item.edit, item.name);
@@ -125,7 +141,7 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
           let id = pathId(piece.key);
           for (let n = 1; ids.has(id); n += 1) id = `${pathId(piece.key)}-${n}`;
           ids.add(id);
-          file = { id, path: piece.path, cut: piece.cut, name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
+          file = { id, path: piece.path, tag: piece.tag, ...(piece.full ? { full: piece.full } : {}), name, dir, editCount: 0, added: 0, removed: 0, truncated: false, moreEdits: false, edits: [] };
           files.set(piece.key, file);
         }
         const added = exact ? (call?.added as number) : piece.added;
@@ -146,9 +162,9 @@ export function collectSessionEdits(messages: readonly Message[] | null | undefi
         const shown = wanted ? shownLines(piece, expand === true ? Math.min(EDIT_LINES_KEPT, budget) : EDIT_LINES_KEPT) : { lines: [], hidden: 0 };
         if (expand === true) budget -= shown.lines.length;
         file.edits.push({
-          id: `${message.id}:${item.block}:${p}`,
-          seq: message.seq,
-          ...(typeof message.timestamp === "number" ? { timestamp: message.timestamp } : {}),
+          id: `${batch.id}:${item.block}:${p}`,
+          seq: batch.seq,
+          ...(typeof batch.timestamp === "number" ? { timestamp: batch.timestamp } : {}),
           ...(piece.op ? { op: piece.op } : {}),
           ...(piece.from ? { from: piece.from } : {}),
           lines: shown.lines,
@@ -170,8 +186,13 @@ function shownLines(piece: EditSummary, cap: number): { lines: DiffLine[]; hidde
   return { lines: scan.lines, hidden: scan.hidden };
 }
 
-export function editsForEntry(messages: readonly Message[] | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): SessionEdits | null {
-  return enabled ? collectSessionEdits(messages, "all", false) : null;
+export function entryEdits(messages: readonly Message[] | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): { scope: EditScope; edits: SessionEdits } | null {
+  if (!enabled) return null;
+  const all = collectSessionEdits(messages, "all", false);
+  if (all.files.length === 0) return { scope: "last", edits: all };
+  const last = collectSessionEdits(messages, "last", false);
+  const scope = defaultEditScope(last, all);
+  return { scope, edits: scope === "last" ? last : all };
 }
 
 export function shouldShowEditsEntry(edits: SessionEdits | null | undefined, enabled: boolean = SESSION_EDITS_ENABLED): boolean {

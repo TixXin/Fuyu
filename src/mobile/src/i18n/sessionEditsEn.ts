@@ -34,7 +34,8 @@ export const sessionEditsEn: Record<keyof typeof sessionEditsZh, string> = {
   editsMoveLine: "Moved: {from} → {to}",
   editsOpAdd: "New file",
   editsOpDelete: "Deleted file",
-  editsHiddenLines: "{count} more lines not shown",
+  editsFullPathLabel: "Full path",
+  editsHiddenLines: "Lines not shown: {count}",
   editsEmptyEdit: "Nothing to show for this edit",
   editsHorizontalHint: "Swipe sideways for long lines · Read-only",
 };

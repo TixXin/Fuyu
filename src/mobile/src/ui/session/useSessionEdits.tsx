@@ -1,8 +1,9 @@
 import { router } from "expo-router";
-import { useEffect, useMemo, type ReactNode } from "react";
-import { editsKey, publishEdits, retainEdits } from "./editsStore.ts";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { SESSION_EDITS_ROUTE } from "./editsRoutes.ts";
+import { editsKey, retainEdits, type EditsHolder } from "./editsStore.ts";
 import type { Message } from "./MessageView.tsx";
-import { editsForEntry, SESSION_EDITS_ENABLED, shouldShowEditsEntry } from "./sessionEdits.ts";
+import { entryEdits, SESSION_EDITS_ENABLED, shouldShowEditsEntry } from "./sessionEdits.ts";
 import { SessionEditsButton } from "./SessionEditsButton.tsx";
 
 type Options = {
@@ -19,24 +20,31 @@ type Options = {
 
 export function useSessionEdits({ desktopId, provider, sessionId, title, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier }: Options): { headerButton: ReactNode } {
   const key = editsKey(desktopId, provider, sessionId);
-  const all = useMemo(() => editsForEntry(messages), [messages]);
+  const entry = useMemo(() => entryEdits(messages), [messages]);
 
-  useEffect(() => {
-    if (!SESSION_EDITS_ENABLED) return;
-    publishEdits({ key, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier });
-  }, [key, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier]);
+  const holder = useRef<EditsHolder | null>(null);
 
   useEffect(() => {
     if (!SESSION_EDITS_ENABLED) return undefined;
-    return retainEdits(key);
+    const retained = retainEdits(key);
+    holder.current = retained;
+    return () => {
+      retained.release();
+      if (holder.current === retained) holder.current = null;
+    };
   }, [key]);
 
-  if (!desktopId || !all || !shouldShowEditsEntry(all)) return { headerButton: null };
+  useEffect(() => {
+    if (!SESSION_EDITS_ENABLED) return;
+    holder.current?.publish({ messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier });
+  }, [key, messages, canLoadEarlier, earlierLimited, loadingEarlier, loadEarlier]);
+
+  if (!desktopId || !entry || !shouldShowEditsEntry(entry.edits)) return { headerButton: null };
   return {
     headerButton: (
       <SessionEditsButton
-        count={all.files.length}
-        onPress={() => router.push({ pathname: "/session-changes", params: { desktopId, provider, sessionId, title } })}
+        count={entry.edits.files.length}
+        onPress={() => router.push({ pathname: SESSION_EDITS_ROUTE, params: { desktopId, provider, sessionId, title } })}
       />
     ),
   };

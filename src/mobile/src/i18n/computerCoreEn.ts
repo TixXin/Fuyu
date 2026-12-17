@@ -34,7 +34,7 @@ export const computerCoreEn = {
   pcRemoveTimer: "Remove timer",
   pcNoTimers: "No timers",
   pcStartMinutes: "{n}-minute countdown",
-  pcShelfCount: "{n} files",
+  pcShelfCount: "Files: {n}",
   pcShelfEmpty: "The shelf is empty",
   pcNoActions: "No actions the phone can run",
   pcRunAsk: "Run {name} on the computer?",

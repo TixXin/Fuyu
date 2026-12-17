@@ -297,7 +297,7 @@ export default function SessionScreen() {
                   item.kind === "work" ? (
                     <WorkGroupCard group={item} />
                   ) : item.kind === "changes" ? (
-                    <ChangesCard files={item.files} />
+                    <ChangesCard files={item.files} steps={item.steps} />
                   ) : item.kind === "stream" ? (
                     <StreamingBubble key={item.draft.streamId} draft={item.draft} paused={Boolean(scroll.frozen)} />
                   ) : (

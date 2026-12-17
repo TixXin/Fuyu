@@ -62,7 +62,10 @@ function startAt(text: string, from: number): string {
 }
 
 export function clipEditPath(raw: unknown): string {
-  return typeof raw === "string" ? cutAt(raw, EDIT_PATH_MAX) : "";
+  if (typeof raw !== "string") return "";
+  if (raw.length <= EDIT_PATH_MAX) return raw;
+  const back = Math.floor(EDIT_PATH_MAX / 2);
+  return `${cutAt(raw, EDIT_PATH_MAX - back - 1)}\u2026${startAt(raw, raw.length - back)}`;
 }
 
 export function middleTruncate(text: string, max: number): string {
@@ -113,18 +116,30 @@ export function splitEditPath(path: string): { name: string; dir: string } {
 
 const isolate = (text: string): string => `${FSI}${text}${PDI}`;
 
-const CUT = "\u2026";
+const tagged = (text: string, tag: string): string => (tag ? `${text} \u00b7${tag}` : text);
 
-export function shownName(name: string, cut = false): string {
-  return isolate(`${escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN))}${cut ? CUT : ""}`);
+export function pathTag(raw: unknown): string {
+  return typeof raw === "string" && raw.length > EDIT_PATH_MAX ? pathId(raw).slice(0, 6) : "";
+}
+
+export function fullEditPath(raw: unknown): string {
+  return typeof raw === "string" && raw.length > EDIT_PATH_MAX ? cutAt(raw, EDIT_KEY_MAX) : "";
+}
+
+export function shownName(name: string, tag = ""): string {
+  return isolate(tagged(escapeHidden(middleTruncate(name, EDIT_NAME_SHOWN)), tag));
 }
 
 export function shownDir(dir: string): string {
   return isolate(escapeHidden(middleTruncate(dir, EDIT_DIR_SHOWN)));
 }
 
-export function shownPath(path: string, cut = false): string {
-  return isolate(`${escapeHidden(path)}${cut ? CUT : ""}`);
+export function shownPath(path: string, tag = ""): string {
+  return isolate(tagged(escapeHidden(path), tag));
+}
+
+export function spokenPath(path: string, tag = ""): string {
+  return tagged(escapeHidden(path), tag);
 }
 
 export function pathId(path: string): string {

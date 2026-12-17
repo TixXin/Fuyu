@@ -1,6 +1,7 @@
 use std::{
-    collections::HashMap,
+    collections::{hash_map::DefaultHasher, HashMap},
     fs::{self, File},
+    hash::{Hash, Hasher},
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
@@ -17,6 +18,8 @@ const CHUNK_BYTES: usize = 256 * 1024;
 const CHUNK_MODE_BYTES: u64 = 1024 * 1024;
 const MAX_COUNT_WORKERS: usize = 4;
 const MAX_CACHED_FILES: usize = 6;
+const HEAD_FINGERPRINT_BYTES: u64 = 4096;
+const TAIL_FINGERPRINT_BYTES: u64 = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Window {
@@ -37,11 +40,13 @@ struct Chunk {
     end: u64,
     count: u64,
     open: bool,
+    tail: u64,
 }
 
 struct FileIndex {
     len: u64,
     modified: Option<SystemTime>,
+    head: u64,
     chunks: Vec<Chunk>,
 }
 
@@ -182,17 +187,55 @@ fn refreshed_chunks(path: &Path, format: TranscriptFormat) -> Option<Vec<Chunk>>
         }
     }
     let mut kept: Vec<Chunk> = match stored.take() {
-        Some(index) if index.len <= len => index.chunks,
+        Some(index) if index.len <= len => reusable(path, index),
         _ => Vec::new(),
     };
-    if kept.last().is_some_and(|chunk| chunk.open) {
-        kept.pop();
-    }
     let from = kept.last().map_or(0, |chunk| chunk.end);
+    #[cfg(test)]
+    SCAN_STARTS.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(HashMap::new).insert(path.to_path_buf(), from);
     kept.extend(scan(path, format, from, len)?);
     let chunks = kept.clone();
-    put_back(path, Some(FileIndex { len, modified, chunks: kept }));
+    let head = head_fingerprint(path, &chunks).unwrap_or_default();
+    put_back(path, Some(FileIndex { len, modified, head, chunks: kept }));
     Some(chunks)
+}
+
+#[cfg(test)]
+static SCAN_STARTS: Mutex<Option<HashMap<PathBuf, u64>>> = Mutex::new(None);
+
+#[cfg(test)]
+pub(super) fn last_scan_start_for_test(path: &Path) -> Option<u64> {
+    SCAN_STARTS.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.get(path).copied()
+}
+
+fn reusable(path: &Path, index: FileIndex) -> Vec<Chunk> {
+    let closed = index.chunks.iter().take_while(|chunk| !chunk.open).count();
+    let Ok(mut file) = File::open(path) else { return Vec::new() };
+    let Some(first) = index.chunks.first().filter(|_| closed > 0) else { return Vec::new() };
+    if fingerprint(&mut file, 0, first.end.min(HEAD_FINGERPRINT_BYTES)) != Some(index.head) {
+        return Vec::new();
+    }
+    let valid = index.chunks[..closed]
+        .iter()
+        .take_while(|chunk| fingerprint(&mut file, chunk.end.saturating_sub(TAIL_FINGERPRINT_BYTES), chunk.end) == Some(chunk.tail))
+        .count();
+    let mut chunks = index.chunks;
+    chunks.truncate(valid);
+    chunks
+}
+
+fn fingerprint(file: &mut File, start: u64, end: u64) -> Option<u64> {
+    let mut bytes = vec![0u8; usize::try_from(end.checked_sub(start)?).ok()?];
+    file.seek(SeekFrom::Start(start)).ok()?;
+    file.read_exact(&mut bytes).ok()?;
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    Some(hasher.finish())
+}
+
+fn head_fingerprint(path: &Path, chunks: &[Chunk]) -> Option<u64> {
+    let first = chunks.first()?;
+    fingerprint(&mut File::open(path).ok()?, 0, first.end.min(HEAD_FINGERPRINT_BYTES))
 }
 
 fn put_back(path: &Path, index: Option<FileIndex>) {
@@ -247,11 +290,13 @@ fn count_chunks(path: &Path, format: TranscriptFormat, bounds: &[(u64, u64, bool
             .collect();
         handles.into_iter().map(|handle| handle.join().ok().flatten()).collect()
     });
+    let mut file = File::open(path).ok()?;
     let mut chunks: Vec<Option<Chunk>> = vec![None; bounds.len()];
     for part in counted {
         for (index, count) in part? {
             let (start, end, open) = bounds[index];
-            chunks[index] = Some(Chunk { start, end, count, open });
+            let tail = fingerprint(&mut file, end.saturating_sub(TAIL_FINGERPRINT_BYTES), end).unwrap_or_default();
+            chunks[index] = Some(Chunk { start, end, count, open, tail });
         }
     }
     chunks.into_iter().collect()

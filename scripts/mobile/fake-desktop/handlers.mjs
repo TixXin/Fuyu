@@ -1,4 +1,5 @@
 import { editsSession, editsTranscript } from "./edits.mjs";
+import { editsBigSession, editsBigTranscript } from "./editsBig.mjs";
 import { readFileSync } from "node:fs";
 import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
 import { approvalOf, approvalsOf } from "./approvals.mjs";
@@ -65,7 +66,7 @@ function sessionsOf(state) {
   const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
   if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
   if (state.usageMode === "reasons") list.unshift(...failureReasonSessions(now));
-  if (state.scenario === "edits") list.unshift(editsSession(now));
+  if (state.scenario === "edits") list.unshift(editsSession(now), editsBigSession(now));
   if (state.scenario === "long") list.unshift({ ...list[2], key: "claudeCode:s-long", provider: "claudeCode", sessionId: "s-long", title: "两千条消息的长会话", light: "done", updatedAt: now });
   return list.map((item) => {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
@@ -85,7 +86,7 @@ function transcriptOf(state, sessionId) {
   if (cached) return cached;
   const now = Date.now();
   const reasonTranscript = failureReasonTranscript(sessionId, now);
-  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-edits" ? editsTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
+  let list = reasonTranscript ?? (sessionId === "s-long" ? longTranscript(now) : sessionId === "s-edits" ? editsTranscript(now) : sessionId === "s-edits-big" ? editsBigTranscript(now) : sessionId === "s-need" || sessionId === "s-run" ? richTranscript(now) : shortTranscript(now));
   if (sessionId.startsWith("m-") && Number(sessionId.slice(2)) % 3 === 0) list = [];
   if (state.scenario === "old") list = list.map((message) => ({ ...message, blocks: message.blocks.map(({ edit, exitCode, durationMs, added, removed, ...block }) => block) }));
   state.transcripts.set(sessionId, list);

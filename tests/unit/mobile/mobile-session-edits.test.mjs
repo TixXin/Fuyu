@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editsKey, getEditsSnapshot, publishEdits, retainEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
+import { editsKey, getEditsSnapshot, retainEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { EDIT_TEXT_CAP, splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
 import { clipEditPath, editPathKey, escapeHidden, middleTruncate, pathId, shownDir, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
@@ -9,7 +9,7 @@ import {
   defaultEditScope,
   EDIT_FILES_MAX,
   EDIT_TOTAL_LINES_MAX,
-  editsForEntry,
+  entryEdits,
   EDIT_PER_FILE_MAX,
   SESSION_EDITS_ENABLED,
   shouldShowEditsEntry,
@@ -153,7 +153,9 @@ test("hidden characters in a path are shown as visible escapes, never deleted", 
   assert.equal(escapeHidden("⟦"), "⟦⟦");
   assert.equal(clipEditPath(42), "");
   assert.equal(clipEditPath("x".repeat(5000)).length, 1024);
-  assert.equal(clipEditPath(`${"a".repeat(1023)}${code(0x1f600)}`).length, 1023);
+  const shortened = clipEditPath(`${"a".repeat(1023)}${code(0x1f600)}${"b".repeat(600)}`);
+  assert.ok(shortened.length <= 1024 && shortened.includes("…") && shortened.endsWith("b".repeat(512)));
+  assert.equal(clipEditPath("/a/b.ts"), "/a/b.ts");
 });
 
 test("different files never share a row, even when their names differ only by invisible characters", () => {
@@ -265,8 +267,8 @@ test("edits beyond the file and per-file limits are counted but never expanded",
 
 test("the light pass used for the entry and the switch-off path do no line expansion or work", () => {
   const messages = [user("go"), said(edit("/a/x.ts", "a", "b"))];
-  assert.equal(editsForEntry(messages, false), null);
-  const light = editsForEntry(messages, true);
+  assert.equal(entryEdits(messages, false), null);
+  const light = entryEdits(messages, true).edits;
   assert.equal(light.files.length, 1);
   assert.deepEqual(light.files[0].edits[0].lines, []);
   assert.deepEqual([light.files[0].added, light.files[0].removed], [1, 1]);
@@ -310,32 +312,46 @@ test("the page opens on the last round unless only earlier rounds have edits", (
   assert.equal(defaultEditScope(all, all), "last");
 });
 
+const snapshotOf = (tag) => ({ messages: [], canLoadEarlier: true, earlierLimited: false, loadingEarlier: false, loadEarlier: () => tag });
+
 test("the snapshot store keeps one entry per session so going back from a second session leaves the first intact", () => {
   const keyA = editsKey("d1", "claudeCode", "a");
   const keyB = editsKey("d1", "claudeCode", "b");
-  const snapshot = (key) => ({ key, messages: [], canLoadEarlier: false, earlierLimited: false, loadingEarlier: false, loadEarlier: () => undefined });
-  const releaseA = retainEdits(keyA);
-  const releaseB = retainEdits(keyB);
-  publishEdits(snapshot(keyA));
-  publishEdits(snapshot(keyB));
-  releaseB();
-  assert.equal(getEditsSnapshot(keyA)?.key, keyA);
+  const holderA = retainEdits(keyA);
+  const holderB = retainEdits(keyB);
+  holderA.publish(snapshotOf("a"));
+  holderB.publish(snapshotOf("b"));
+  holderB.release();
+  assert.equal(getEditsSnapshot(keyA)?.loadEarlier(), "a");
   assert.equal(getEditsSnapshot(keyB), null);
-  releaseA();
+  holderA.release();
   assert.equal(getEditsSnapshot(keyA), null);
   assert.equal(editsKey(null, "p", "s"), ":p:s");
 });
 
-test("the same session pushed twice on the stack keeps its snapshot until the lower page also leaves", () => {
+test("A then B then A: when the upper A leaves, the lower A's own load-earlier works at once", () => {
   const key = editsKey("d1", "claudeCode", "twice");
-  const snapshot = { key, messages: [], canLoadEarlier: false, earlierLimited: false, loadingEarlier: false, loadEarlier: () => undefined };
   const lower = retainEdits(key);
-  publishEdits(snapshot);
+  lower.publish(snapshotOf("lower"));
+  const other = retainEdits(editsKey("d1", "claudeCode", "other"));
+  other.publish(snapshotOf("other"));
   const upper = retainEdits(key);
-  publishEdits(snapshot);
-  upper();
-  upper();
-  assert.equal(getEditsSnapshot(key)?.key, key);
-  lower();
+  upper.publish(snapshotOf("upper"));
+  assert.equal(getEditsSnapshot(key)?.loadEarlier(), "upper");
+  upper.release();
+  upper.release();
+  assert.equal(getEditsSnapshot(key)?.loadEarlier(), "lower");
+  assert.equal(getEditsSnapshot(key)?.canLoadEarlier, true);
+  lower.release();
+  assert.equal(getEditsSnapshot(key), null);
+  other.release();
+});
+
+test("a holder that has not published yet shows nothing, and a released holder cannot publish again", () => {
+  const key = editsKey("d1", "claudeCode", "late");
+  const holder = retainEdits(key);
+  assert.equal(getEditsSnapshot(key), null);
+  holder.release();
+  holder.publish(snapshotOf("late"));
   assert.equal(getEditsSnapshot(key), null);
 });
