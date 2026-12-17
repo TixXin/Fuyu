@@ -69,9 +69,9 @@ function validEntry(value: unknown): value is OutboxEntry {
 export class Outbox {
   private list: OutboxEntry[] = [];
   private listeners = new Set<() => void>();
-  private running: Promise<void> | null = null;
+  private running = new Map<string, Promise<void>>();
   private saving: Promise<void> = Promise.resolve();
-  private again = false;
+  private again = new Set<string>();
   private readonly deps: OutboxDeps;
 
   constructor(deps: OutboxDeps) {
@@ -90,6 +90,7 @@ export class Outbox {
   }
 
   dropDesktop(desktopId: string): void {
+    this.again.delete(desktopId);
     const removed = this.list.filter((entry) => entry.desktopId === desktopId);
     if (!removed.length) return;
     this.list = this.list.filter((entry) => entry.desktopId !== desktopId);
@@ -128,7 +129,7 @@ export class Outbox {
     this.list = [...this.list, entry];
     this.changed();
     await this.saving;
-    await this.flush();
+    await this.flush(desktopId);
     await this.saving;
     return this.list.find((item) => item.id === id) ?? null;
   }
@@ -151,24 +152,36 @@ export class Outbox {
     this.list = this.list.filter((item) => item.id !== id);
     this.deps.cleanup?.([entry]);
     this.changed();
-    void this.flush();
+    void this.flush(entry.desktopId);
     return true;
   }
 
-  flush(): Promise<void> {
-    if (this.running) {
-      this.again = true;
-      return this.running;
+  flush(desktopId?: string): Promise<void> {
+    if (desktopId !== undefined) return this.flushDesktop(desktopId);
+    const desktops = new Set<string>(this.running.keys());
+    for (const entry of this.list) {
+      if (entry.state === "queued") desktops.add(entry.desktopId);
     }
-    this.running = (async () => {
+    if (!desktops.size) return Promise.resolve();
+    return Promise.all([...desktops].map((id) => this.flushDesktop(id))).then(() => undefined);
+  }
+
+  private flushDesktop(desktopId: string): Promise<void> {
+    const active = this.running.get(desktopId);
+    if (active) {
+      this.again.add(desktopId);
+      return active;
+    }
+    const task = (async () => {
       do {
-        this.again = false;
-        await this.drain();
-      } while (this.again);
+        this.again.delete(desktopId);
+        await this.drainDesktop(desktopId);
+      } while (this.again.has(desktopId));
     })().finally(() => {
-      this.running = null;
+      this.running.delete(desktopId);
     });
-    return this.running;
+    this.running.set(desktopId, task);
+    return task;
   }
 
   waitsForTurn(entry: Pick<OutboxEntry, "desktopId" | "provider" | "sessionId">): boolean {
@@ -189,7 +202,7 @@ export class Outbox {
     const entry = this.list.find((item) => item.id === id);
     if (!entry || entry.state !== from) return Promise.resolve();
     this.patch(id, { state: "queued", problem: undefined, problemCode: undefined });
-    return this.flush();
+    return this.flush(entry.desktopId);
   }
 
   private nextReady(desktopId: string): OutboxEntry | null {
@@ -202,11 +215,6 @@ export class Outbox {
       blocked.add(key);
     }
     return null;
-  }
-
-  private async drain(): Promise<void> {
-    const desktops = [...new Set(this.list.filter((entry) => entry.state === "queued").map((entry) => entry.desktopId))];
-    await Promise.all(desktops.map((desktopId) => this.drainDesktop(desktopId)));
   }
 
   private async drainDesktop(desktopId: string): Promise<void> {

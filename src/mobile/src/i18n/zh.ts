@@ -24,6 +24,7 @@ import { pushCategoriesZh } from "./pushCategoriesZh.ts";
 import { sessionDiffZh } from "./sessionDiffZh.ts";
 import { usageExtraZh } from "./usageExtraZh.ts";
 import { keepAwakeZh } from "./keepAwakeZh.ts";
+import { failureReasonZh } from "./failureReasonZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -37,7 +38,7 @@ export const zh = {
   settingsSectionDevices: "设备与连接",
   settingsSectionPersonalize: "安全与外观",
   settingsSectionTools: "工具",
-  settingsHeroComputers: "{online}/{total} 台在线",
+  settingsHeroComputers: "已配对 {total} 台电脑",
   settingsHeroPairNow: "去配对",
   settingsRenameHint: "修改这台手机的显示名称",
   settingsDemoRunning: "演示模式",
@@ -157,6 +158,7 @@ export const zh = {
   ...sessionDiffZh,
   ...usageExtraZh,
   ...keepAwakeZh,
+  ...failureReasonZh,
 };
 
 export type TextKey = keyof typeof zh;

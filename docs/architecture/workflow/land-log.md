@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2134 | 7 | 有（`verify`、回归页、`build:exe` + CI 含 `rust-macos`） | 约 1 小时 | 「等总管审」第二批，总管审过上限 `7b164320e`，推手补编译修复后推 | autoland 首轮 `rust-macos` 编不过：`paste_submit.rs` 的 macOS 辅助函数 `pub(super)` 调不到（E0603，补 `674c66562`）；补丁压在最新 HEAD，`--upto` 带进了没点名的两个 Rust 内核提交（Q-90、Q-76），已告知总管 | 在 Mac 上才编的代码，作者提交前没法在 winrel 上发现；给上限后补丁要先确认 `--upto` 不会多带提交 |
+| 2026-12-17 | Mac | — | 4 | 约 32 分 | 11 分 | 1 | mq:verify 7b164320e 没过：verify、ci；这一批到 7b164320e，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T06-01-18-174Z-7b164320e.log | autoland |
 | 2026-12-17 | Mac | #2133 | 8 | 有（`verify`、回归页、`build:exe` + CI） | 约 1 小时 | 「等总管审」新规则第一次触发，总管审过给上限 `12617850e` 后推 | autoland 挂 `manual` 报警；`verify` 前两轮挂 git 安全用例和手机握手（winrel 上慢），重跑通过 | 规则按预期工作 |
 | 2026-12-17 | Mac | — | 8 | 约 28 分 | 14 分 | 1 | mq:verify 12617850e 没过：verify；这一批到 12617850e，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T05-27-27-562Z-12617850e.log | autoland |
 | 2026-12-16 | Mac | #2131 | 25 | 有（`verify`、回归页、`build:exe` + CI） | 约 1 小时 | 手机阶段 2 复审的安全修复合入（总管审过给上限 `bc4986911`） | `verify` 首轮挂 `tier-moves`、`release-prebuild`、`mobile-session-git-security`（winrel 上 git 慢，单独跑 20 条全过），重跑通过 | git 安全用例在 winrel 上 19 秒，慢机器会抖 |

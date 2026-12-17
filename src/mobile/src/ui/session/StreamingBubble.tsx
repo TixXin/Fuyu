@@ -4,6 +4,7 @@ import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { cleanAssistantMessageText } from "./messageClean.ts";
+import { hasWideMarkdown } from "./markdown/layout.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { nextStreamShown, STREAM_PACE_MS, type StreamDraft } from "./transcriptStream.ts";
@@ -39,10 +40,11 @@ export function StreamingBubble({ draft, paused = false }: { draft: StreamDraft;
   const shownText = cleanAssistantMessageText(reduced ? targetText : targetText.slice(0, shownLen));
   const thinking = draft.thinking.trim();
   if (!shownText && !thinking) return null;
+  const wide = shownText ? hasWideMarkdown(shownText) : false;
 
   return (
     <View style={styles.row} accessibilityLiveRegion="polite">
-      <View style={[styles.bubble, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <View style={[styles.bubble, wide ? styles.bubbleWide : null, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         {thinking ? <ThinkingRow summary={thinking} /> : null}
         {shownText ? <Markdown text={shownText} paced={false} /> : null}
         {draft.phase === "delta" ? (
@@ -63,6 +65,7 @@ export function StreamingBubble({ draft, paused = false }: { draft: StreamDraft;
 const styles = StyleSheet.create({
   row: { paddingHorizontal: 14, paddingVertical: 4, flexDirection: "row", justifyContent: "flex-start" },
   bubble: { maxWidth: "88%", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8, borderWidth: StyleSheet.hairlineWidth },
+  bubbleWide: { width: "88%" },
   foot: { flexDirection: "row", alignItems: "center", gap: 6 },
   spinner: { transform: [{ scale: 0.72 }] },
   dot: { width: 7, height: 7, borderRadius: 4 },

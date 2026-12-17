@@ -1,4 +1,22 @@
 export const GIT_MODES = ["normal", "clean", "nonrepo", "many"];
+export const GIT_METHODS = ["git.status", "git.diff"];
+
+export function applyFakeGitCommand(state, mode = "on") {
+  if (mode === "off") {
+    state.gitEnabled = false;
+    return { ok: true, message: "仓库改动查看已关闭（默认与真电脑端一致；重连或重进会话生效）" };
+  }
+  if (mode === "on") {
+    state.gitEnabled = true;
+    return { ok: true, message: `仓库改动查看已开启（模式 ${state.gitMode}；重连或重进会话生效）` };
+  }
+  if (!GIT_MODES.includes(mode)) {
+    return { ok: false, message: `没有这种改动模式：${mode}（off | on | ${GIT_MODES.join(" | ")}）` };
+  }
+  state.gitEnabled = true;
+  state.gitMode = mode;
+  return { ok: true, message: `仓库改动查看已开启，模式 ${mode}` };
+}
 
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 

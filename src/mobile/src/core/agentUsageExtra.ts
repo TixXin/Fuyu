@@ -159,3 +159,8 @@ export function windowLabelKey(name: string): UsageWindowLabelKey | null {
   const normalized = name.trim().toLowerCase();
   return WINDOW_LABELS[normalized] ?? null;
 }
+
+export function shouldShowHeaderQuotaBadge(badge: unknown, notice: SessionStopNotice | null | undefined): boolean {
+  if (!badge) return false;
+  return !notice;
+}

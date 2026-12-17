@@ -30,6 +30,7 @@ import { pairTools } from "../src/ui/session/pairTools.ts";
 import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
+import { sentAttachments } from "../src/ui/session/sentAttachments.ts";
 import { SessionMuteButton } from "../src/ui/session/SessionMuteButton.tsx";
 import { formatSessionSubtitle, isOutdatedMethodError, latestMessageSeq, resolveEarlierFooterState, resolveSessionBodyState, resolveSessionTitle, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
 import { filterMessagesForViewport, selectStreamDraftForViewport, selectWorkingForViewport } from "../src/ui/session/sessionScroll.ts";
@@ -214,6 +215,7 @@ export default function SessionScreen() {
     if (!desktopId) return t("pairedOffline");
     let staged = undefined;
     if (attachments.length) {
+      sentAttachments.record(sessionKey, text, attachments);
       try {
         staged = await stageOutboxAttachments(attachments, snap.demo);
       } catch {
@@ -267,6 +269,7 @@ export default function SessionScreen() {
       <SessionHeader provider={provider} light={live.light} title={sessionTitle} subtitle={subtitle} right={<View style={styles.headerActions}>{changes.headerButton}{quota.headerRight}<SessionMuteButton muted={sessionPush.muted} onToggle={onToggleMute} /></View>} />
       {quota.banner ? <View style={styles.column}>{quota.banner}</View> : null}
       {cachedSyncedAt !== null ? <View style={styles.column}><CacheSyncBanner syncedAt={cachedSyncedAt} insetHorizontal={12} /></View> : null}
+      {bodyState === "ready" ? <View style={styles.column}><ConnectionBanner state={link} desktopId={desktopId} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
           <SessionBodyNotice
@@ -301,6 +304,8 @@ export default function SessionScreen() {
                     <MessageView
                       message={item.message}
                       fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
+                      sessionKey={sessionKey}
+                      failureReason={live.failureReason}
                       onCopied={showCopied}
                     />
                   )
@@ -338,7 +343,6 @@ export default function SessionScreen() {
             </ToolOutputProvider>
             {scroll.showJump ? <JumpToLatest fresh={scroll.fresh} onPress={scroll.jumpToLatest} /> : null}
             <ToastBanner message={toast} bottom={18} />
-            <ConnectionBanner state={link} desktopId={desktopId} />
           </View>
         )}
         <View onLayout={scroll.onTrayLayout}>

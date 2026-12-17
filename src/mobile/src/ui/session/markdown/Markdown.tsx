@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../../../theme/useTheme.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { InlineText } from "./InlineText.tsx";
+import { hasWideBlock } from "./layout.ts";
 import { parseMarkdown, type MdBlock } from "./parse.ts";
 import { TableBlock } from "./TableBlock.tsx";
 import { usePacedText } from "./usePacedText.ts";
@@ -49,8 +50,9 @@ function Block({ block }: { block: MdBlock }) {
 export const Markdown = memo(function Markdown({ text, paced = false }: { text: string; paced?: boolean }) {
   const shown = usePacedText(text, paced);
   const blocks = useMemo(() => parseMarkdown(shown), [shown]);
+  const wide = useMemo(() => hasWideBlock(blocks), [blocks]);
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, wide ? styles.wrapWide : null]}>
       {blocks.map((block, index) => (
         <Block key={index} block={block} />
       ))}
@@ -59,13 +61,14 @@ export const Markdown = memo(function Markdown({ text, paced = false }: { text: 
 });
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8 },
+  wrap: { gap: 8, maxWidth: "100%" },
+  wrapWide: { width: "100%" },
   heading: { fontWeight: "800", lineHeight: 24, marginTop: 2 },
   text: { fontSize: 15, lineHeight: 22 },
   list: { gap: 3 },
   item: { flexDirection: "row", gap: 7 },
   marker: { fontSize: 15, lineHeight: 22, minWidth: 12, textAlign: "right" },
-  itemText: { flex: 1, minWidth: 0 },
+  itemText: { flexShrink: 1, minWidth: 0 },
   quote: { borderLeftWidth: 3, paddingLeft: 10, gap: 6 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
 });

@@ -1,4 +1,5 @@
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Keyboard, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -7,6 +8,7 @@ import { hapticTap } from "../haptics.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 import { useModalFocus } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
+import { createModalHandoff } from "./modalHandoff.ts";
 
 export type AttachmentSourceChoice = "album" | "camera" | "file";
 export type AttachmentPermissionKind = "photo" | "camera";
@@ -23,15 +25,34 @@ export function AttachmentPickerSheet({ open, onClose, onSelect }: SheetProps) {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const titleRef = useModalFocus(open);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const handoffRef = useRef<ReturnType<typeof createModalHandoff<AttachmentSourceChoice>> | null>(null);
+  handoffRef.current ??= createModalHandoff<AttachmentSourceChoice>({
+    platform: Platform.OS,
+    onRun: (choice) => onSelectRef.current(choice),
+  });
+
+  useEffect(() => {
+    if (open) handoffRef.current?.cancel();
+  }, [open]);
+
+  useEffect(() => () => handoffRef.current?.cancel(), []);
 
   const options: { key: AttachmentSourceChoice; icon: IconName; label: string }[] = [
     { key: "album", icon: "image", label: t("attachAlbum") },
-    { key: "camera", icon: "scan", label: t("attachCamera") },
+    { key: "camera", icon: "camera", label: t("attachCamera") },
     { key: "file", icon: "file", label: t("attachFile") },
   ];
 
   return (
-    <Modal visible={open} transparent animationType={reducedMotion ? "none" : "fade"} onRequestClose={onClose}>
+    <Modal
+      visible={open}
+      transparent
+      animationType={reducedMotion ? "none" : "fade"}
+      onRequestClose={onClose}
+      onDismiss={() => handoffRef.current?.onDismiss()}
+    >
       <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} onPress={onClose} style={styles.backdrop}>
         <Pressable
           accessibilityViewIsModal
@@ -46,8 +67,9 @@ export function AttachmentPickerSheet({ open, onClose, onSelect }: SheetProps) {
               accessibilityLabel={opt.label}
               onPress={() => {
                 hapticTap();
+                Keyboard.dismiss();
+                handoffRef.current?.queue(opt.key);
                 onClose();
-                onSelect(opt.key);
               }}
               style={({ pressed }) => [styles.row, { borderBottomColor: palette.border, opacity: pressed ? 0.72 : 1 }]}
             >

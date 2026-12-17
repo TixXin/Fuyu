@@ -37,7 +37,7 @@ export function ConnectionBanner({ state, desktopId }: { state: string; desktopI
 }
 
 const styles = StyleSheet.create({
-  banner: { position: "absolute", top: 8, left: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 6, paddingVertical: 4, minHeight: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth },
+  banner: { marginHorizontal: 12, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 6, paddingVertical: 4, minHeight: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth },
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { flex: 1, fontSize: 13.5, fontWeight: "600" },
   retry: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: "center", justifyContent: "center" },

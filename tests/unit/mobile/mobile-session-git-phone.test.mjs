@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createHandlers, TranscriptFanout } from "../../../plugins/v3/official/mobile-bridge/src/handlers.ts";
+import { applyFakeGitCommand } from "../../../scripts/mobile/fake-desktop/git.mjs";
 import { createHandlers as createFakeHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
 import { createDemoClient } from "../../../src/mobile/src/core/demo/demoClient.ts";
 import {
+  blockedDiffCopyKeys,
   diffLinePrefix,
   formatBytesLabel,
   mergeGitDiffPage,
@@ -152,6 +154,29 @@ test("path splitting, diff prefixes, size labels, and status i18n keys cover eve
   }
 });
 
+test("Q-54 / Q-82: normalizeGitDiff and blockedDiffCopyKeys cover filtered, untracked-type, and symlink reasons in both zh and en", () => {
+  for (const reason of ["filtered", "untracked-type", "symlink", "sensitive", "binary", "too-large", "not-changed", "not-repo", "not-found"]) {
+    const diff = normalizeGitDiff({
+      provider: "claudeCode",
+      sessionId: "s1",
+      path: "sample.dat",
+      blocked: reason,
+      lines: [],
+      cursor: 0,
+      nextCursor: null,
+      hasMore: false,
+      totalLines: 0,
+    });
+    assert.equal(diff?.blocked, reason, `normalizeGitDiff should keep blocked=${reason}`);
+    const copy = blockedDiffCopyKeys(reason);
+    assert.ok(copy, `missing copy keys for ${reason}`);
+    assert.ok(zh[copy.titleKey], `zh missing ${copy.titleKey}`);
+    assert.ok(en[copy.titleKey], `en missing ${copy.titleKey}`);
+    assert.ok(zh[copy.bodyKey], `zh missing ${copy.bodyKey}`);
+    assert.ok(en[copy.bodyKey], `en missing ${copy.bodyKey}`);
+  }
+});
+
 test("DemoClient serves changed, clean, non-repo, sensitive, binary, oversized, and paginated diffs", async () => {
   const demo = createDemoClient({ lang: "zh" });
   try {
@@ -190,10 +215,19 @@ test("DemoClient serves changed, clean, non-repo, sensitive, binary, oversized, 
   }
 });
 
-test("fake-desktop supports git modes and hides git methods in old desktop scenario", async () => {
+test("fake-desktop disables git methods by default, enables via gitEnabled switch, and keeps them off in old scenario", async () => {
   const noopEvents = { appended: () => undefined, closed: () => undefined, todos: () => undefined };
   const normalState = createState("normal", "Fake Mac");
   const normal = createFakeHandlers(normalState, noopEvents);
+  const defaultAbout = await normal["desktop.about"]({}, {});
+  assert.equal(supportsGitChanges(defaultAbout), false);
+  assert.equal(defaultAbout.methods.includes("git.status"), false);
+  assert.equal(defaultAbout.methods.includes("git.diff"), false);
+  await assert.rejects(() => normal["git.status"]({ provider: "claudeCode", sessionId: "s-need" }, {}), (err) => err.code === "UNKNOWN_METHOD");
+  await assert.rejects(() => normal["git.diff"]({ provider: "claudeCode", sessionId: "s-need", path: "src/window/resize.rs" }, {}), (err) => err.code === "UNKNOWN_METHOD");
+
+  assert.equal(applyFakeGitCommand(normalState, "on").ok, true);
+  assert.equal(normalState.gitEnabled, true);
   const about = await normal["desktop.about"]({}, {});
   assert.equal(supportsGitChanges(about), true);
 
@@ -207,13 +241,21 @@ test("fake-desktop supports git modes and hides git methods in old desktop scena
   const sDone = await normal["git.status"]({ provider: "opencode", sessionId: "s-done" }, {});
   assert.equal(sDone.isGitRepo, false);
 
-  normalState.gitMode = "many";
+  assert.equal(applyFakeGitCommand(normalState, "many").ok, true);
   const many = await normal["git.status"]({ provider: "claudeCode", sessionId: "s-need" }, {});
   assert.equal(many.truncated, true);
   assert.equal(many.files.length, 200);
   assert.equal(many.totalFiles, 205);
 
-  const oldHandlers = createFakeHandlers(createState("old", "Old Mac"), noopEvents);
+  assert.equal(applyFakeGitCommand(normalState, "off").ok, true);
+  assert.equal(normalState.gitEnabled, false);
+  const offAbout = await normal["desktop.about"]({}, {});
+  assert.equal(supportsGitChanges(offAbout), false);
+  assert.equal(applyFakeGitCommand(normalState, "bogus").ok, false);
+
+  const oldState = createState("old", "Old Mac");
+  oldState.gitEnabled = true;
+  const oldHandlers = createFakeHandlers(oldState, noopEvents);
   const oldAbout = await oldHandlers["desktop.about"]({}, {});
   assert.equal(supportsGitChanges(oldAbout), false);
   await assert.rejects(() => oldHandlers["git.status"]({ provider: "claudeCode", sessionId: "s-need" }, {}), (err) => err.code === "UNKNOWN_METHOD");

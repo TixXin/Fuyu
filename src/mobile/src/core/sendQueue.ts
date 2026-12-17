@@ -8,6 +8,7 @@ import { cleanupOutboxAttachments, pruneOrphanOutboxAttachments, sourceFromOutbo
 import { readOutbox, writeOutbox } from "./outboxStore.ts";
 import { uploadSessionAttachment } from "./sessionAttachments.ts";
 import { isScreenLockedCaps, isUnlockSensitiveCaps, type ReplyCapabilities } from "../ui/session/replyState.ts";
+import { sentAttachments } from "../ui/session/sentAttachments.ts";
 
 function newId(): string {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
@@ -86,7 +87,7 @@ export function markSessionsBusy(desktopId: string, sessions: readonly { provide
     freed = true;
   }
   for (const key of working) busySessions.add(key);
-  if (freed) void sendQueue.flush();
+  if (freed) void sendQueue.flush(desktopId);
 }
 
 export function markSessionLocked(
@@ -98,13 +99,13 @@ export function markSessionLocked(
 ): void {
   const { changed, unlocked } = lockState.markSession(desktopId, provider, sessionId, locked, unlockSensitive);
   if (changed) sendQueue.notify();
-  if (unlocked) void sendQueue.flush();
+  if (unlocked) void sendQueue.flush(desktopId);
 }
 
 export function markDesktopLock(desktopId: string, locked: boolean): void {
   const { changed, unlocked } = lockState.markDesktop(desktopId, locked);
   if (changed) sendQueue.notify();
-  if (unlocked) void sendQueue.flush();
+  if (unlocked) void sendQueue.flush(desktopId);
 }
 
 const lockSubs = new Map<string, { client: RpcEndpoint; off: () => void }>();
@@ -174,6 +175,7 @@ export function startSendQueue(): void {
     lockSubs.delete(id);
     lockState.dropDesktop(id);
     dropDesktopAttachmentSupport(id);
+    sentAttachments.dropDesktop(id);
     sendQueue.dropDesktop(id);
     if (!sendQueue.entries().length && !connection.snapshot().demo) void writeOutbox([]);
   });
