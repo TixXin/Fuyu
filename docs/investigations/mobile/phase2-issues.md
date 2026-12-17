@@ -107,3 +107,7 @@
 | Q-101 | 2026-12-17 总管审 f864085fd | `agents.usage` 的 `refresh: true` 受限插件也能触发，会用用户的密钥去请求各家接口（有 10–60 秒间隔兜着） | P1 | 已修 78bca6698 |
 | Q-102 | 2026-12-17 总管审 f864085fd | `read_extra_usages` 没有缓存时每次调用都读 5 个密钥条目（Mac 上是钥匙串）；没配密钥的用户永远没有缓存，钥匙串锁着或条目由另一套签名建的就可能弹授权框 | P1 | 已修 66e8a67c4 |
 | Q-103 | 2026-12-17 E113.19.46 | 17618733e 给 `AgentUsagePrefs` 加了 `codexOfficialUsage`，`docs/architecture/contracts/agent.md` 和 `docs/architecture/plugins/v3-services.md` 没同步 | P2 | 已修 c92a896ad（总管）；`v3-services.md` 不列字段，不用改 |
+| Q-104 | 2026-12-17 E113.19.42 | `pnpm test:changed` 里一项检查失败后用 `code \|\|=` 短路，后面的单测、lint、行数、类型检查都不跑，只打一行「有没过的」；别人一条断链就能让自己的改动一项都没测到却不自知 | P2 | 待建任务（`scripts/regression/` 不在受保护路径，改成各项都跑完再汇总） |
+| Q-105 | 2026-12-17 E113.19.42 | 会话里每轮结束的「改了 N 个文件」卡片（`turns.ts` 的 `fileChanges`）和「本次编辑」各有一套按文件归并：前者只认单文件 `edit.path`、用结果里的增减数，多文件补丁时两边数字不一致 | P2 | 待建任务（统一到一套归并） |
+| Q-106 | 2026-12-17 E113.19.42 | 「本次编辑」沿用了旧路由名 `/session-changes`、`/session-diff`，名字和内容对不上 | P2 | 攒着，改路由时顺手改 |
+| Q-107 | 2026-12-17 E113.19.42 | `tests/unit/mobile/mobile-room-rotation.test.mjs` 的 S-06.4 在 winrel 和 439 个测试一起跑时握手超时挂了一次（`desktop did not answer`），单独重跑两次都过 | P2 | 观察；再出现就按抖动处理（加载 `fuyu-testing`） |
