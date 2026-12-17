@@ -18,6 +18,12 @@ test("a too large message names the size problem, with or without an attachment"
   assert.equal(outboxProblemKey({ problemCode: "TOO_LARGE" }), "outboxErrTooLarge");
 });
 
+test("pairing and connection codes thrown while sending keep their own explanation", () => {
+  assert.equal(outboxProblemKey({ problemCode: "NOT_PAIRED" }), "errNOT_PAIRED");
+  assert.equal(outboxProblemKey({ problemCode: "REJECTED" }), "errREJECTED");
+  assert.equal(outboxProblemKey({ problemCode: "NO_LINK" }), "errNO_LINK");
+});
+
 test("known reply errors keep their own explanation", () => {
   assert.equal(outboxProblemKey({ problemCode: "SCREEN_LOCKED" }), "replyErrLocked");
 });
@@ -26,13 +32,16 @@ test("a failed stop never shows the computer's English message", () => {
   const message = "only the phone remote, or a plugin granted computer control, may prompt or stop AI sessions";
   assert.equal(stopFailureKey({ stopped: false, message, errorCode: "ADAPTER_REJECTED" }), "composerStopFailedRetry");
   assert.equal(stopFailureKey({ stopped: false, message }), "composerStopFailedRetry");
-  assert.equal(stopFailureKey({ stopped: false, errorCode: "SESSION_BUSY" }), "replyErrBusy");
+  assert.equal(stopFailureKey({ stopped: false, errorCode: "NOT_RUNNING" }), "composerStopNotRunning");
+  assert.equal(stopFailureKey({ stopped: false, errorCode: "NO_INTERRUPT_CHANNEL" }), "composerStopNoChannel");
+  assert.equal(stopFailureKey({ stopped: false, errorCode: "DELIVERY_FAILED" }), "composerStopFailedRetry");
+  assert.equal(stopFailureKey({ stopped: false, errorCode: "SESSION_BUSY" }), "composerStopFailedRetry");
   assert.equal(stopFailureKey({ stopped: true }), null);
   assert.equal(stopFailureKey(undefined), "composerStopFailedRetry");
 });
 
 test("the new texts exist in both languages and show no codes", () => {
-  for (const key of ["outboxErrGeneric", "outboxErrTooLarge", "composerStopFailedRetry"]) {
+  for (const key of ["outboxErrGeneric", "outboxErrTooLarge", "composerStopFailedRetry", "composerStopNotRunning", "composerStopNoChannel"]) {
     for (const table of [zh, en]) {
       assert.ok(table[key] && table[key].length > 5, key);
       assert.doesNotMatch(table[key], raw);

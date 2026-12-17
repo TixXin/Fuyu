@@ -4,12 +4,27 @@ import { replyErrorKey } from "./desktopReply.ts";
 
 type ProblemEntry = { problemCode?: string; attachments?: readonly unknown[] };
 
+const CONNECTION_CODES: Record<string, TextKey> = {
+  NOT_PAIRED: "errNOT_PAIRED",
+  REJECTED: "errREJECTED",
+  BUSY: "errBUSY",
+  NO_LINK: "errNO_LINK",
+  TIMEOUT: "errTIMEOUT",
+};
+
+const STOP_CODES: Record<string, TextKey> = {
+  NOT_RUNNING: "composerStopNotRunning",
+  NO_INTERRUPT_CHANNEL: "composerStopNoChannel",
+};
+
 export function outboxProblemKey(entry: ProblemEntry): TextKey {
   const code = entry.problemCode;
   if (!code) return "outboxErrGeneric";
   const reply = replyErrorKey(code);
   if (reply) return reply;
   if (code === "TOO_LARGE") return "outboxErrTooLarge";
+  const connection = CONNECTION_CODES[code];
+  if (connection) return connection;
   if (entry.attachments?.length) {
     const attached = attachmentErrorKey(code);
     if (attached !== "attachErrFailed") return attached;
@@ -19,5 +34,5 @@ export function outboxProblemKey(entry: ProblemEntry): TextKey {
 
 export function stopFailureKey(answer: { stopped?: boolean; errorCode?: string } | null | undefined): TextKey | null {
   if (answer?.stopped) return null;
-  return replyErrorKey(answer?.errorCode) ?? "composerStopFailedRetry";
+  return (answer?.errorCode && STOP_CODES[answer.errorCode]) || "composerStopFailedRetry";
 }
