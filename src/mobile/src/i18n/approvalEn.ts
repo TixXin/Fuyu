@@ -1,5 +1,5 @@
 export const approvalEn = {
-  approvalMoreLines: "{n} more lines not shown",
+  approvalMoreLines: "Lines not shown: {n}",
   approvalOpenFull: "See all",
   approvalExpandToAllow: "See all to approve",
   approvalMoreParams: "More parameters: {names}",
