@@ -28,7 +28,6 @@ import { MessageView } from "../src/ui/session/MessageView.tsx";
 import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
-import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
 import { sentAttachments } from "../src/ui/session/sentAttachments.ts";
@@ -45,6 +44,7 @@ import { ToolOutputProvider } from "../src/ui/session/useToolOutput.tsx";
 import { useTranscript, type Transcript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 import { WorkingStatusRow } from "../src/ui/session/WorkingStatusRow.tsx";
+import { SessionTray } from "../src/ui/session/SessionTray.tsx";
 import { SessionReplyBar } from "../src/ui/session/SessionReplyBar.tsx";
 import { useReplyCapabilities } from "../src/ui/session/useReplyCapabilities.ts";
 import { useSessionPushState } from "../src/ui/session/useSessionPushState.ts";
@@ -345,18 +345,17 @@ export default function SessionScreen() {
             <ToastBanner message={toast} bottom={18} />
           </View>
         )}
-        <View onLayout={scroll.onTrayLayout}>
-          <PinnedApprovalsTray
-            sessionKey={sessionKey}
-            items={pinned}
-            computerLabel={computer?.paired.desktop.name || t("settingsComputer")}
-            sessionTitle={sessionTitle}
-            deciding={deciding}
-            online={online}
-            bodyHeight={bodyHeight}
-            onDecide={(item, decision, options) => void decide(item, decision, options)}
-          />
-        </View>
+        <SessionTray
+          sessionKey={sessionKey}
+          items={pinned}
+          computerLabel={computer?.paired.desktop.name || t("settingsComputer")}
+          sessionTitle={sessionTitle}
+          deciding={deciding}
+          online={online}
+          bodyHeight={bodyHeight}
+          onLayout={scroll.onTrayLayout}
+          onDecide={(item, decision, options) => void decide(item, decision, options)}
+        />
       </View>
       <View style={styles.column}><OutboxList entries={queued} online={online} caps={caps} /></View>
       <View onLayout={scroll.onComposerLayout} style={styles.column}>
