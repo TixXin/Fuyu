@@ -255,16 +255,24 @@ export function lintGroups(files, exists = existsSync, root = ROOT) {
   return groups;
 }
 
+const MOBILE_TSCONFIG = "src/mobile/tsconfig.json";
+
 const TS_PROJECTS = [
   { project: "src/desktop/ui", hit: (file) => /^src\/desktop\/ui\/.+\.(tsx?|json)$/.test(file) },
   { project: "tests/tsconfig.json", hit: (file) => /^tests\/regression\/.+\.tsx?$/.test(file) || file === "tests/tsconfig.json" },
   { project: "packages/tsconfig.json", hit: (file) => /^packages\/.+\.(d|check)\.mts$/.test(file) || file === "packages/tsconfig.json" },
+  { project: MOBILE_TSCONFIG, hit: (file) => /^src\/mobile\/(app|src)\/.+\.(tsx?|json)$/.test(file) || /^src\/mobile\/(app\.config\.ts|tsconfig\.json)$/.test(file) || /^packages\/(mobile-client|jellyfish-pixel)\/.+\.(tsx?|mts|mjs)$/.test(file) },
 ];
 
 export function tscProjects(changed, regressionReached = false) {
   const projects = TS_PROJECTS.filter(({ hit }) => changed.some(hit)).map(({ project }) => project);
   if (regressionReached && projects.includes("src/desktop/ui") && !projects.includes("tests/tsconfig.json")) projects.splice(1, 0, "tests/tsconfig.json");
   return projects;
+}
+
+export function tscCommand(project) {
+  if (project === MOBILE_TSCONFIG) return { args: ["--dir", "src/mobile", "typecheck"], label: "pnpm --dir src/mobile typecheck" };
+  return { args: ["exec", "tsc", "-p", project, "--noEmit"], label: `tsc -p ${project}` };
 }
 
 const DOC_CHECKS = ["scripts/tasks/tasks.mjs check", "scripts/check/check-doc-links.mjs", "scripts/check/check-doc-index.mjs", "scripts/check/check-doc-paths.mjs"];
@@ -294,8 +302,13 @@ function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, cli
     }
   }
   for (const project of tsc) {
-    console.log(`[test:changed] tsc -p ${project}`);
-    code ||= spawnSync("pnpm", ["exec", "tsc", "-p", project, "--noEmit"], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+    if (project === MOBILE_TSCONFIG && !existsSync(path.join(ROOT, "src", "mobile", "node_modules", "expo", "tsconfig.base.json"))) {
+      console.log("[test:changed] installing src/mobile dependencies");
+      code ||= spawnSync("pnpm", ["--dir", "src/mobile", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+    }
+    const command = tscCommand(project);
+    console.log(`[test:changed] ${command.label}`);
+    code ||= spawnSync("pnpm", command.args, { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   }
   if (tests.length) code ||= spawnSync(process.execPath, ["--test", "--test-timeout=120000", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
@@ -347,7 +360,7 @@ function main(args, env = process.env) {
   const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages, rustTests });
   if (plan.size.length) console.log(`[test:changed] 行数上限查改动的 ${plan.size.length} 个文件`);
   if (plan.docs.length) console.log("[test:changed] 任务文件、文档链接、索引、路径和节名");
-  for (const project of plan.tsc) console.log(`[test:changed] 类型检查 tsc -p ${project}`);
+  for (const project of plan.tsc) console.log(`[test:changed] 类型检查 ${tscCommand(project).label}`);
   if (plan.clippy) console.log(`[test:changed] Rust 另跑 ${CLIPPY_ARGS.join(" ")}`);
   if (dryRun) return 0;
   if (planIsEmpty(plan)) return report(0);
