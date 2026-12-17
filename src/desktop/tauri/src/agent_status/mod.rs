@@ -9,6 +9,7 @@ pub(crate) mod git_state;
 mod host;
 pub(crate) mod mcp_config;
 pub(crate) mod notices;
+mod paste_submit;
 pub(crate) mod per_agent_hooks;
 pub(crate) mod quota;
 pub(crate) mod reply_marker;

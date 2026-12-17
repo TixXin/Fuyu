@@ -225,8 +225,8 @@ Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由�
   1. 屏幕锁着回 `SCREEN_LOCKED`；会话正在跑或在等你（`running` / `waiting`）回 `SESSION_BUSY`；没有会话记录回 `NO_TRANSCRIPT`；没有辅助功能权限回 `NO_ACCESSIBILITY`；桌面版没开回 `APP_NOT_RUNNING`。
   2. 把 Claude 调到前台，再发 `claude://claude.ai/epitaxy/local_<id>` 切到这条会话。
   3. 用辅助功能核对：前台是 Claude（`com.anthropic.claudefordesktop`）、焦点是 Code 输入框（`AXTextArea`，DOM class 含 `ProseMirror`）、这个网页的标题是「<会话标题> - Claude Code」（标题被截短时按前缀比）。4 秒内对不上，按情况回 `NOT_FRONT`、`NOT_IN_INPUT`、`WRONG_SESSION`；焦点不在输入框时，窗口里只有一个输入框才替它聚焦一次，分屏有两个就不猜。输入框里已有草稿回 `INPUT_NOT_EMPTY`，不和用户的草稿混在一起。
-  4. 存下剪贴板的全部内容（每一项的每种类型），写入要发的文字（带 `org.nspasteboard.TransientType`，浮屿自己的剪贴板历史这几秒也不记），按 ⌘V；1.5 秒内输入框里没出现这段文字回 `PASTE_FAILED`。剪贴板随后还原；这期间用户又复制了别的，就不还原，免得盖掉新内容。
-  5. 回车前再核对一次前台、焦点、标题和输入框里的文字，不对回 `FOCUS_LOST`（文字留在输入框里，不按回车）。
+  4. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后存下剪贴板的全部内容（每一项的每种类型），写入要发的文字（带 `org.nspasteboard.TransientType`，浮屿自己的剪贴板历史这几秒也不记），按 ⌘V；1.5 秒内轮询核对输入框出现这段文字且期间未锁屏（锁屏回 `SCREEN_LOCKED`，未落入回 `PASTE_FAILED`）。
+  5. 回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台、焦点、标题和输入框里的文字（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且不按回车；全部通过再按回车并还原未被改动的剪贴板。
   6. 回车后 12 秒内在这条会话的记录里看到一条用户消息含这段文字（空白归一后比前 120 个字），才回 `accepted: true`、`mode: "claude-desktop"`；看不到回 `DELIVERY_FAILED`。
 - **手机上的错误文案**：手机把上面的错误码翻成中英文（`src/mobile/src/ui/session/desktopReply.ts`），排队里那条显示「没发出去 · <原因>」；不认识的码照旧显示电脑给的 `message`。
 - **还没做**：Windows（UI Automation 找输入框）没做，那边 `sendDesktop` 回 `UNSUPPORTED`、`probe` 不给 `desktopApp`；Antigravity、WorkBuddy、Cursor 等其他桌面 App 往后排。
@@ -256,8 +256,8 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
   1. 屏幕锁着回 `SCREEN_LOCKED`；非本机 Antigravity 桌面版会话回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；Antigravity 桌面版未运行回 `APP_NOT_RUNNING`。
   2. 把 Antigravity 调到前台，并复用 `antigravity_focus::select_session` 经无障碍树按 `/c/<会话 id>` 切到目标对话（找不到对应窗口或侧栏链接时回 `WRONG_SESSION`）。
   3. 4 秒内用辅助功能（`AXManualAccessibility`）核对：前台是 Antigravity（`com.google.antigravity`）、焦点是消息输入框（`AXTextArea` 且 `AXDescription` 为 `Message input`）、焦点向上找到的 `AXWebArea` 的 `AXURL` 经 `antigravity_focus::conversation_url_matches` 对得上这条会话 id。4 秒内对不上分别回 `NOT_FRONT`、`NOT_IN_INPUT`、`WRONG_SESSION`；焦点不在输入框时，窗口里只有一个输入框才替它聚焦一次。输入框里已有草稿回 `INPUT_NOT_EMPTY`，不打字。
-  4. 暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；1.5 秒内核对输入框已落入这段文字（否则还原未被他人改动的剪贴板并回 `PASTE_FAILED`），随后还原未被改动的剪贴板。
-  5. 回车前再核对一次前台、输入框、URL 与文字，不对回 `FOCUS_LOST`（文字留在输入框里，不按回车）。
+  4. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；1.5 秒内轮询核对输入框已落入这段文字且期间未锁屏（锁屏回 `SCREEN_LOCKED`，未落入回 `PASTE_FAILED`）。
+  5. 回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台、输入框、URL 与文字（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且不按回车；全部通过再按回车并还原未被改动的剪贴板。
   6. 回车后 12 秒内从该会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "antigravity-desktop"`，否则回 `DELIVERY_FAILED`。
 - **限制**：
   - **仅 macOS 桌面版**：Windows 上 `sendAntigravity` 回 `UNSUPPORTED`，`probe` 不给 `desktopApp: "antigravity"`；Antigravity IDE（`Product::Ide`）暂不支持。
