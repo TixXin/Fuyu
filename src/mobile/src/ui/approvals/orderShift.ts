@@ -14,3 +14,11 @@ export function shiftTrigger(previous: ShiftSnapshot | null, next: ShiftSnapshot
   if (!previous) return false;
   return previous.extra !== next.extra || orderShifted(previous.keys, next.keys);
 }
+
+export function protectedSnapshot(keys: readonly string[], asking: ReadonlySet<string>, extra: string): ShiftSnapshot {
+  let last = -1;
+  keys.forEach((key, index) => {
+    if (asking.has(key)) last = index;
+  });
+  return last < 0 ? { keys: [], extra: "" } : { keys: keys.slice(0, last + 1), extra };
+}

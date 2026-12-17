@@ -1,3 +1,4 @@
+import { monoNow } from "./monoClock.ts";
 import { noteShift } from "./approvalGate.ts";
 
 let shiftedAt = 0;
@@ -15,6 +16,19 @@ export function readShift(): number {
 }
 
 export function announceShift(): void {
-  shiftedAt = noteShift(shiftedAt, Date.now());
+  shiftedAt = noteShift(shiftedAt, monoNow());
   for (const listener of listeners) listener();
+}
+
+const contentListeners = new Set<() => void>();
+
+export function subscribeContent(listener: () => void): () => void {
+  contentListeners.add(listener);
+  return () => {
+    contentListeners.delete(listener);
+  };
+}
+
+export function announceContent(): void {
+  for (const listener of [...contentListeners]) listener();
 }

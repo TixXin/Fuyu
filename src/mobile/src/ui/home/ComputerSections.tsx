@@ -5,8 +5,8 @@ import { relayErrorNotice } from "../../core/selfHost.ts";
 import { linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
-import { ShiftWatch } from "../approvals/ShiftWatch.tsx";
-import { announceShift } from "../approvals/shiftClock.ts";
+import { announceContent } from "../approvals/shiftClock.ts";
+import { HomeShiftWatch } from "./HomeShiftWatch.tsx";
 import { Icon } from "../Icon.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { useAgo } from "../useAgo.ts";
@@ -26,6 +26,7 @@ type Props = {
   hidePerSectionRevoked?: boolean;
   hidePerSectionRelay?: boolean;
   onRepair?: () => void;
+  isAsking?: (item: SessionEntry, computerId: string) => boolean;
   renderRow: (item: SessionEntry, group: ComputerGroup<SessionEntry>) => ReactElement;
 };
 
@@ -85,13 +86,12 @@ function ComputerHeader({ palette, group, showRevokedCard, showRelayCard, onRepa
   );
 }
 
-export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, hidePerSectionRelay = false, onRepair, renderRow }: Props) {
+export function ComputerSections({ palette, groups, header, emptyComponent, failed, timedOut, refreshing, onRefresh, hidePerSectionRevoked = false, hidePerSectionRelay = false, onRepair, isAsking, renderRow }: Props) {
   const t = useText();
   const sections = groups.map((group) => ({ key: group.computer.id, group, data: group.sessions }));
-  const shiftKeys = sections.flatMap((section) => [section.key, ...section.data.map((item, index) => `${item.key}:${index}`)]);
   return (
     <SectionList
-      onContentSizeChange={announceShift}
+      onContentSizeChange={announceContent}
       sections={sections}
       keyExtractor={(item, index) => `${item.key}:${index}`}
       contentContainerStyle={styles.list}
@@ -99,7 +99,7 @@ export function ComputerSections({ palette, groups, header, emptyComponent, fail
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>
-          <ShiftWatch keys={shiftKeys} />
+          <HomeShiftWatch groups={sections.map((section) => ({ id: section.key, data: section.data }))} asking={(row, id) => isAsking?.(row, id) ?? false} />
           {header}
         </>
       }

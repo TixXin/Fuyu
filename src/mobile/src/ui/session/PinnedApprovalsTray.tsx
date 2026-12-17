@@ -4,7 +4,7 @@ import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { ApprovalCard } from "../approvals/ApprovalCard.tsx";
 import { ShiftWatch } from "../approvals/ShiftWatch.tsx";
-import { announceShift } from "../approvals/shiftClock.ts";
+import { announceContent } from "../approvals/shiftClock.ts";
 import { useWindowShift } from "../approvals/useWindowShift.ts";
 import type { ApprovalDecisionChoice, DecideOptions } from "../approvals/sessionAllow.ts";
 import type { TaggedApproval } from "../approvals/taggedApprovals.ts";
@@ -129,7 +129,7 @@ export function PinnedApprovalsTray({
             reveal();
           }}
           onContentSizeChange={() => {
-            announceShift();
+            announceContent();
             reveal();
           }}
         >

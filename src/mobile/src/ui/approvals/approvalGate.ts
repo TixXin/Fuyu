@@ -50,7 +50,7 @@ export function approvalGate(detail: ApprovalDetail, view: { expanded: boolean; 
 }
 
 export function followKey(previous: TapGuard | null, key: string, now: number): TapGuard {
-  return previous && previous.key === key ? previous : { key, since: now };
+  return previous && previous.key === key && previous.since <= now + TAP_GAP_MS ? previous : { key, since: now };
 }
 
 export function tapWait(guard: TapGuard, key: string, now: number, lastTap: number, shiftedAt = 0): number {

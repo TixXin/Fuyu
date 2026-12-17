@@ -117,7 +117,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
   };
 
   return (
-    <View onLayout={guard.onLayout} style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+    <View ref={guard.viewRef} collapsable={false} onLayout={guard.onLayout} style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.top}>
         <Jellyfish mood="waiting" height={26} light={palette.scheme === "light"} still />
         <View style={styles.main}>
