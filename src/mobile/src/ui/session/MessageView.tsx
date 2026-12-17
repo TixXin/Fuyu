@@ -8,6 +8,8 @@ import { Icon } from "../Icon.tsx";
 import { FoldText } from "./FoldText.tsx";
 import { hasWideMarkdown } from "./markdown/layout.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
+import { parseUserMessageAttachments, sentAttachments, type SentAttachmentRecord } from "./sentAttachments.ts";
+import { SentAttachmentList } from "./SentAttachmentList.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { ToolCard } from "./ToolCard.tsx";
 
@@ -35,24 +37,36 @@ function formatClock(timestamp: number | undefined): string | null {
   return `${h}:${m}`;
 }
 
-function copyableText(blocks: Block[]): string {
+function copyableText(blocks: Block[], mine: boolean, records: readonly SentAttachmentRecord[]): string {
   return blocks
     .filter((block): block is Extract<Block, { kind: "text" }> => block.kind === "text")
-    .map((block) => block.text.trim())
+    .map((block) => {
+      if (!mine) return block.text.trim();
+      const parsed = parseUserMessageAttachments(block.text.trim(), records);
+      if (parsed.text) return parsed.text;
+      return parsed.attachments.map((item) => item.name).join(" ");
+    })
     .filter(Boolean)
     .join("\n\n");
 }
 
-function BlockView({ block, mine, fresh }: { block: Block; mine: boolean; fresh: boolean }) {
+function BlockView({ block, mine, fresh, records }: { block: Block; mine: boolean; fresh: boolean; records: readonly SentAttachmentRecord[] }) {
   const palette = useTheme();
   const ink = mine ? palette.onInk : palette.text;
   switch (block.kind) {
-    case "text":
-      return mine ? (
-        <FoldText text={block.text.trim()} lines={10} style={[styles.text, { color: ink }]} linkColor={palette.onInk} />
-      ) : (
-        <Markdown text={block.text.trim()} paced={fresh} />
+    case "text": {
+      if (!mine) return <Markdown text={block.text.trim()} paced={fresh} />;
+      const parsed = parseUserMessageAttachments(block.text.trim(), records);
+      if (!parsed.attachments.length) {
+        return <FoldText text={parsed.text} lines={10} style={[styles.text, { color: ink }]} linkColor={palette.onInk} />;
+      }
+      return (
+        <View style={styles.userAttachments}>
+          <SentAttachmentList items={parsed.attachments} />
+          {parsed.text ? <FoldText text={parsed.text} lines={10} style={[styles.text, { color: ink }]} linkColor={palette.onInk} /> : null}
+        </View>
       );
+    }
     case "thinking":
       return block.summary.trim() ? <ThinkingRow summary={block.summary.trim()} /> : null;
     case "tool":
@@ -75,10 +89,12 @@ function isTool(block: Block): boolean {
 export const MessageView = memo(function MessageView({
   message,
   fresh = false,
+  sessionKey,
   onCopied,
 }: {
   message: Message;
   fresh?: boolean;
+  sessionKey?: string;
   onCopied?: () => void;
 }) {
   const palette = useTheme();
@@ -96,7 +112,8 @@ export const MessageView = memo(function MessageView({
   if (!blocks.length) return null;
   const bare = blocks.every(isTool);
   const wide = !mine && !bare && blocks.some((block) => block.kind === "text" && hasWideMarkdown(block.text));
-  const plain = bare ? "" : copyableText(blocks);
+  const records = mine && !bare ? sentAttachments.list(sessionKey) : [];
+  const plain = bare ? "" : copyableText(blocks, mine && !bare, records);
   const metaParts = !mine && !bare ? [message.model, formatClock(message.timestamp)].filter(Boolean) : [];
 
   const copy = () => {
@@ -122,7 +139,7 @@ export const MessageView = memo(function MessageView({
       ]}
     >
       {blocks.map((block, index) => (
-        <BlockView key={index} block={block} mine={mine && !bare} fresh={fresh} />
+        <BlockView key={index} block={block} mine={mine && !bare} fresh={fresh} records={records} />
       ))}
     </View>
   );
@@ -180,6 +197,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: "100%", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
   bubbleWide: { width: "100%" },
   bare: { paddingHorizontal: 0, paddingVertical: 0, maxWidth: "100%", width: "100%", gap: 6 },
+  userAttachments: { gap: 8 },
   text: { fontSize: 15, lineHeight: 22 },
   note: { fontSize: 13, lineHeight: 18, fontWeight: "600" },
   foot: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 6, marginTop: -4 },

@@ -187,7 +187,8 @@ export function createHandlers(state, events) {
         state.sentLog.push({ sessionId, text: fullText, attachments: resolved.map((item) => ({ name: item.name, path: item.path, bytes: item.bytes })), clientId: clientId ?? null, at: Date.now() });
         console.log(`[sendPrompt] #${state.sentLog.length} ${sessionId} (${clientId ?? "no-id"}): ${fullText.slice(0, 80)}`);
         events.appended(sessionId, appendMessage(state, sessionId, fullText, "user"));
-        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${fullText.slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
+        const echoParts = [text.trim(), ...resolved.map((item) => `[附件: ${item.name}]`)].filter(Boolean);
+        setTimeout(() => events.appended(sessionId, appendMessage(state, sessionId, `收到：${echoParts.join(" ").slice(0, 80)}\n\n（假电脑的自动回复）`)), 2500);
       }
       return sent.get(key);
     },

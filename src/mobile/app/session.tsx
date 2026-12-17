@@ -30,6 +30,7 @@ import { pairTools } from "../src/ui/session/pairTools.ts";
 import { PinnedApprovalsTray } from "../src/ui/session/PinnedApprovalsTray.tsx";
 import { SessionBodyNotice } from "../src/ui/session/SessionBodyNotice.tsx";
 import { SessionHeader } from "../src/ui/session/SessionHeader.tsx";
+import { sentAttachments } from "../src/ui/session/sentAttachments.ts";
 import { SessionMuteButton } from "../src/ui/session/SessionMuteButton.tsx";
 import { formatSessionSubtitle, isOutdatedMethodError, latestMessageSeq, resolveEarlierFooterState, resolveSessionBodyState, resolveSessionTitle, shouldHideStopForOldDesktop } from "../src/ui/session/sessionControl.ts";
 import { filterMessagesForViewport, selectStreamDraftForViewport, selectWorkingForViewport } from "../src/ui/session/sessionScroll.ts";
@@ -214,6 +215,7 @@ export default function SessionScreen() {
     if (!desktopId) return t("pairedOffline");
     let staged = undefined;
     if (attachments.length) {
+      sentAttachments.record(sessionKey, text, attachments);
       try {
         staged = await stageOutboxAttachments(attachments, snap.demo);
       } catch {
@@ -301,6 +303,7 @@ export default function SessionScreen() {
                     <MessageView
                       message={item.message}
                       fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity) && !streamedIds.has(item.message.id)}
+                      sessionKey={sessionKey}
                       onCopied={showCopied}
                     />
                   )

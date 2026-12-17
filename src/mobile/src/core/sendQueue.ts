@@ -8,6 +8,7 @@ import { cleanupOutboxAttachments, pruneOrphanOutboxAttachments, sourceFromOutbo
 import { readOutbox, writeOutbox } from "./outboxStore.ts";
 import { uploadSessionAttachment } from "./sessionAttachments.ts";
 import { isScreenLockedCaps, isUnlockSensitiveCaps, type ReplyCapabilities } from "../ui/session/replyState.ts";
+import { sentAttachments } from "../ui/session/sentAttachments.ts";
 
 function newId(): string {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
@@ -174,6 +175,7 @@ export function startSendQueue(): void {
     lockSubs.delete(id);
     lockState.dropDesktop(id);
     dropDesktopAttachmentSupport(id);
+    sentAttachments.dropDesktop(id);
     sendQueue.dropDesktop(id);
     if (!sendQueue.entries().length && !connection.snapshot().demo) void writeOutbox([]);
   });

@@ -25,6 +25,7 @@ import { attachmentEn } from "../../../src/mobile/src/i18n/attachmentEn.ts";
 import { attachmentZh } from "../../../src/mobile/src/i18n/attachmentZh.ts";
 import { ANDROID_DISMISS_DELAY_MS, createModalHandoff, IOS_DISMISS_FALLBACK_MS } from "../../../src/mobile/src/ui/session/modalHandoff.ts";
 import { primaryAction } from "../../../src/mobile/src/ui/session/primaryAction.ts";
+import { createSentAttachmentStore, parseUserMessageAttachments } from "../../../src/mobile/src/ui/session/sentAttachments.ts";
 import { loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
@@ -322,4 +323,33 @@ test("Q-97: modal handoff defers picker launch until iOS modal dismisses and fir
   assert.equal(androidTimers[0].ms, ANDROID_DISMISS_DELAY_MS);
   androidTimers[0].fn();
   assert.deepEqual(androidRan, ["file"]);
+});
+
+test("Q-95: user message attachment parser strips desktop temp paths, keeps original name and thumbnail URI, and ignores regular paths", () => {
+  const store = createSentAttachmentStore();
+  const key = "desk-1:codex:s-ask";
+  store.record(key, "look at this", [
+    { id: "d1", uri: "file:///phone/cache/IMG_0012.JPG", name: "IMG_0012.JPG", bytes: 1024, mime: "image/jpeg", kind: "image" },
+  ]);
+
+  const fakePath = "/var/folders/7_/59rgx7m15zd6x7jfzfx1dddm0000gn/T/fuyu-fake-desktop-attachments/s-2bf7583daeea3b3c63407ecc9f82a979/1797488380487-79af923a898276a6.jpg";
+  const parsed = parseUserMessageAttachments(`look at this\n\n${fakePath}`, store.list(key));
+  assert.equal(parsed.text, "look at this");
+  assert.deepEqual(parsed.attachments, [
+    { name: "IMG_0012.JPG", kind: "image", previewUri: "file:///phone/cache/IMG_0012.JPG" },
+  ]);
+
+  const winRealPath = "C:\\Users\\demo\\AppData\\Roaming\\com.tixxin.fuyu\\plugins\\mobile-bridge\\session-attachments\\s-0123456789abcdef0123456789abcdef\\20261216-101900-79af923a898276a6.png";
+  const coldRestart = parseUserMessageAttachments(winRealPath, []);
+  assert.equal(coldRestart.text, "");
+  assert.deepEqual(coldRestart.attachments, [
+    { name: "20261216-101900-79af923a898276a6.png", kind: "image" },
+  ]);
+
+  const regular = parseUserMessageAttachments("看看 /Users/demo/fuyu/src/app.ts\n\n/Users/demo/Desktop/photo.jpg", store.list(key));
+  assert.equal(regular.text, "看看 /Users/demo/fuyu/src/app.ts\n\n/Users/demo/Desktop/photo.jpg");
+  assert.deepEqual(regular.attachments, []);
+
+  store.dropDesktop("desk-1");
+  assert.deepEqual(store.list(key), []);
 });
