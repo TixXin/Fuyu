@@ -12,6 +12,7 @@ pub mod claude_desktop_ax;
 mod cli_stdin;
 mod interrupt;
 mod l1;
+mod terminal_guard;
 pub mod terminal_session;
 mod vscode_bridge;
 
@@ -20,6 +21,8 @@ pub use l1::{probe_in, send_l1_in, ControlDirs};
 
 #[cfg(test)]
 mod cli_stdin_tests;
+#[cfg(test)]
+mod terminal_guard_tests;
 #[cfg(test)]
 mod tests;
 

@@ -634,6 +634,9 @@ fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
     let waiting = l1::SessionContext { phase: Some("waiting"), ..ctx.clone() };
     let refused = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &waiting, "claudeCode", "yes go", None, None, None);
     assert_eq!(refused.error_code.as_deref(), Some("SESSION_BUSY"));
+    let unknown = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &ctx, "claudeCode", "yes go", None, None, None);
+    assert!(!unknown.accepted);
+    assert_eq!(unknown.error_code.as_deref(), Some("SESSION_BUSY"));
     for open in [l1::SessionContext { phase: Some("running"), ..ctx.clone() }, l1::SessionContext { phase: Some("waiting"), closed: true, ..ctx.clone() }] {
         let tried = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &open, "claudeCode", "yes go", None, None, None);
         assert_ne!(tried.error_code.as_deref(), Some("SESSION_BUSY"));
