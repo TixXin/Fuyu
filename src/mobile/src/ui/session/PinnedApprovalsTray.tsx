@@ -39,7 +39,7 @@ export function PinnedApprovalsTray({
   const t = useText();
   const reducedMotion = useReducedMotion();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const wrapRef = useRef<View>(null);
+  const wrapRef = useRef<ComponentRef<typeof View>>(null);
   const measureWindow = useWindowShift(wrapRef);
   const viewportHeight = useRef(0);
   const cardBoxes = useRef(new Map<string, { y: number; height: number }>());
