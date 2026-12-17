@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.35.0
+
+- 彻底移除电脑端的会话 `git.status` / `git.diff`（0.32.6 起已关闭）：手机桥不再有任何调用 `git`、启动进程或按会话目录读文件的代码。手机上改为「本次编辑」，只用手机已加载的会话记录里编辑工具写下的内容整理，不需要电脑端配合。老版手机 App 连上本版本时「改动」入口自然不出现；老版电脑与新版手机 App 照常兼容。
+
+- Remove the desktop-side session `git.status` / `git.diff` for good (disabled since 0.32.6): the bridge no longer has any code that runs `git`, starts a process or reads files from a session folder. The phone now offers "Edits in this session", built only from the edit-tool calls in the conversation the phone has already loaded, with nothing needed from the computer. Older phone apps simply no longer show the old Changes entry on this version; older computers keep working with newer phone apps.
+
 ## 0.34.1
 
 - AI 额度透传数据偏旧原因（`staleReason`）与 Codex 官方用量开关状态（`prefs.codexOfficialUsage`）：当 Codex 未开启电脑端官方用量或 Claude Code 仅读自 `claude-hud` / `statusline` 且数据偏旧时，手机端能直接说明原因并指引如何更新；README 补齐「AI 额度」能力说明。老版电脑与老版手机 App 照常兼容。

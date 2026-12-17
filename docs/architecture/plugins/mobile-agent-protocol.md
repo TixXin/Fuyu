@@ -491,30 +491,18 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **新版手机连老版电脑**：老版 `push.register` 白名单忽略未知分类 `"attention"` 与多余字段 `mutedSessions` / `prefsVersion`；老版 `push.presence` 忽略 `viewing`；老版没有 `push.setPrefs` 时返回 `UNKNOWN_METHOD`，手机静默忽略不报错。
 - **老版手机连新版电脑**：老版手机注册时未传 `prefsVersion: 2` 且开启 `done` 时，电脑端自动将 `attention` 跟随 `done` 推送；老版手机不传 `viewing` 时保持原全前台抑制行为。
 
-## 查看会话所在仓库的只读改动：`git.status` / `git.diff`（E113.19.32）
+## 手机上的「本次编辑」（E113.19.42，取代 E113.19.32 的 `git.status` / `git.diff`）
 
-手机会话页头部在电脑支持且当前会话所在目录是 Git 仓库并有未提交改动时显示「改动」入口，用于只读查看分支名、改动文件清单、增删行数和逐文件的红绿对照（不提供提交、推送、还原，只读授权档位即可查看）。
+电脑端不再有 `git.status` / `git.diff`：手机桥 0.35.0 删掉了全部相关代码，`desktop.about.methods` 里没有这两个方法，手机桥里没有任何调用 `git`、启动进程或按会话目录读文件的实现。旧版（0.30.0 到 0.31.1）曾经提供，因可被仓库内容诱导执行命令或越权读文件，0.32.6 起关闭，现在整体删除，理由和复审见 [方案](../mobile-session-changes-redesign.md)。
 
-### 方法与参数
+手机上的「本次编辑」不新增任何电脑端方法，也不新增数据：只把手机已经通过 `transcript.tail` / `transcript.subscribe` 收到的会话块里 `toolUse.edit`（见上文字段表，内核已做密钥打码并把每段文本截到 2 KiB）按文件归并。
 
-| 方法 | 参数 | 返回 / 规则 |
-|---|---|---|
-| `git.status` | `{ provider, sessionId }` | 返回 `{ provider, sessionId, isGitRepo, branch?, detached?, files, totalFiles, truncated?, totalAdded, totalRemoved }`；非 Git 仓库、找不到会话或远程 SSH 会话时返回 `isGitRepo: false` 与空列表 |
-| `git.diff` | `{ provider, sessionId, path, cursor?, maxLines? }` | `path` 为仓库内相对 POSIX 路径；`cursor` 为 0 起行偏移（默认 `0`），`maxLines` 为单段行数（默认 `200`，上限 `400`）；返回 `{ provider, sessionId, path, status?, added?, removed?, blocked?, lines, cursor, nextCursor, hasMore, totalLines, truncated?, sizeBytes? }` |
-
-每项 `files[i]` 包含 `{ path, oldPath?, status, staged?, unstaged?, added, removed, binary?, sensitive?, tooLarge?, filtered?, sizeBytes? }`；`status` 取 `modified` / `added` / `deleted` / `renamed` / `copied` / `untracked` / `unmerged`；`lines[i]` 为 `{ kind: "add" \| "del" \| "context" \| "hunk" \| "meta", text, oldLine?, newLine? }`。
-
-### 安全边界与上限
-
-- **目录仅由电脑端决定**：电脑端严格按 `(provider, sessionId)` 从 `agents/v1.sessions()` 查出本地会话目录（忽略手机传来的任何路径参数；`remoteHost` 非空的远程会话一律返回 `isGitRepo: false`）。
-- **路径与符号链接限制**：`path` 拒绝绝对路径、Windows 盘符、反斜杠、`..`/`.` 路径段、控制字符、空字节、前导 `-` 与前导 `:`（pathspec 魔法）及任何位置的 `.git` 路径段；所有带路径的 git 调用都带 `--literal-pathspecs` 与 `--` 分隔，文件名里的 `*`、`[ab]` 只按字面匹配；路径上任何一级是符号链接一律拒绝（`FORBIDDEN`）；叶子是符号链接（未跟踪或已跟踪）或硬链接数大于 1 的普通文件不读取内容，`git.diff` 返回 `blocked: "symlink"` 且 `lines: []`；读取普通文件时用不跟随链接的方式打开并核对打开的就是校验过的那个文件，且真实路径必须在仓库根内、不落在 `.git` 内、再过一遍敏感名单；仅允许读取当前 `git status` 认为有改动的文件，仓库内未改动文件一律回 `FORBIDDEN`。
-- **仓库根与外部程序**：只认会话目录向上找到的第一个 `.git` **目录**（`.git` 是文件的 `git worktree` 与子模块会话、`.git` 是符号链接的，一律视为不可查看，手机不出现「改动」入口）；并要求 `rev-parse --show-toplevel` 与 `--absolute-git-dir` 的真实路径分别等于该目录与 `<根>/.git`、`core.worktree` 未设置。git 以从 `PATH` 解析出的绝对路径启动（忽略空项、相对项与落在仓库内的结果，解析不到则功能不可用），子进程工作目录固定为系统临时目录并用 `git -C <根>` 指向仓库；环境固定 `GIT_NO_LAZY_FETCH=1` 与 `GIT_ALLOW_PROTOCOL=none`（后者优先于仓库配置里的 `protocol.<名>.allow`，老版 git 不认前者时仍不会联网、不启动 `remote.*.uploadpack` / `ext::` 等外部程序）；git 版本低于 2.44、仓库是 partial clone（`extensions.partialclone` 或任何 `remote.*.promisor` / `partialclonefilter`）、仓库根等于用户 home 目录、是 home 的祖先或文件系统根时一律视为不可查看；参数附加 `-c protocol.allow=never`、`-c core.alternateRefsCommand=`、`-c gpg.*.program=`。
-- **只读子进程隔离**：手机桥使用 `node:child_process` 的参数数组（`shell: false`）调用固定只读子命令（`rev-parse`、`config`、`check-attr`、`status`、`diff`），始终附加 `--no-pager`、`-c core.hooksPath=`、`-c core.fsmonitor=false`、`-c core.pager=cat`、`-c core.editor=`、`-c core.sshCommand=`、`-c core.askPass=`、`-c core.attributesFile=`、`-c diff.external=`、`-c diff.ignoreSubmodules=all`、`-c status.submoduleSummary=false`、`-c credential.helper=`、`-c color.ui=never`，并在 `status` / `diff` 强制附加 `--ignore-submodules=all`、`diff` 附加 `--no-ext-diff` / `--no-textconv`；调用 `status` / `diff` 前先以同一套只读参数执行 `git config --includes --name-only --null --get-regexp '^filter\.'` 枚举全部生效过滤器（含本地、工作树、用户全局如 `git-lfs` 以及 `include`/`includeIf` 引入的配置），严格校验名称字符集（仅允许 `[A-Za-z0-9._-]+`、最多 64 个，非法或读配置失败直接 fail-closed 拒绝执行）后逐一覆盖 `-c filter.<名>.clean=` / `smudge=` / `process=` / `required=false`；环境白名单剥离全部外部 `GIT_*`、`EDITOR`、`VISUAL`、`LD_*`、`DYLD_*`、`NODE_OPTIONS` 并固定 `GIT_CONFIG_NOSYSTEM=1`、`GIT_ATTR_NOSYSTEM=1`、`GIT_TERMINAL_PROMPT=0`、`GIT_OPTIONAL_LOCKS=0`；单次命令超时 **5 秒**（先 SIGTERM，1 秒后 SIGKILL 并强制结束等待），全局同时最多 **2** 个 git 请求、最多排队 **8** 个，超出返回错误码 `BUSY`，状态输出被上限截断时丢弃最后一个不完整条目并返回 `truncated: true`，配置输出上限 **256 KiB**，状态输出上限 **2 MiB**（最多列出 **200** 个文件），单文件 diff 输出上限 **1 MiB**。
-- **敏感、二进制、超大与过滤器文件**：`.env` / `.env.*`、私钥与证书（`.pem` / `.key` / `.p8` / `.p12` / `.pfx` / `.crt` / `.jks` / `id_rsa*` / `.npmrc` / `.yarnrc.yml` / `.kube/config` / `.docker/config.json` / `*.tfstate*` / `*.tfvars` / `.envrc` / shell 历史 / `.config/gh`、`rclone`、`gcloud` 配置 / `.dev.vars` / `.s3cfg` / `.boto` / `kubeconfig` / `creds*` 等，带 `.bak` / `.old` 等备份后缀同样处理）及含密钥词的配置/数据文件只给文件名和增删行数、`sensitive: true`，`git.diff` 返回 `blocked: "sensitive"` 且 `lines: []`，手机端提示「这个文件可能含密钥，没有显示内容」；带 Git `filter` 属性的文件（如 `git-lfs` 或自定义过滤器）一律不执行任何过滤器，仅返回文件名、`filtered: true` 与 `added: null` / `removed: null`，`git.diff` 返回 `blocked: "filtered"` 且 `lines: []`（敏感文件同时带过滤器时优先返回 `blocked: "sensitive"`）；未跟踪文件只有扩展名属于常见源码与文本类型（或 `Makefile`、`Dockerfile`、`README`、`LICENSE` 等明确文件名）才给内容，其余返回 `blocked: "untracked-type"`（已跟踪文件的改动不受此限，仍过敏感名单）；二进制文件返回 `blocked: "binary"`；工作区单文件超过 **512 KiB** 返回 `blocked: "too-large"` 并带 `sizeBytes`。
-
-### 双向兼容
-
-- 新版手机桥在 `desktop.about.methods` 列出 `git.status` 与 `git.diff`。老版电脑缺少这两个方法时，手机端隐藏「改动」入口且不发起调用；老版手机 App 忽略这两个新方法以及新增可选字段 `filtered` / `blocked: "filtered"` / `blocked: "symlink"` / `blocked: "untracked-type"`（`lines` 为空时安全退回空改动提示），双方照常工作。
+- **范围**：只统计手机已加载的那部分对话；清单页写明这一点，并复用会话页「加载更早的」分页取更早的记录，不在后台翻完整条。默认只算上一次用户发言之后的编辑，可切换为整条已加载的对话。入口只在已加载的对话里有编辑时出现，并受手机端单一开关 `SESSION_EDITS_ENABLED` 控制。
+- **归并**：按 `edit.path` 归到文件，失败的工具调用（结果 `isError`）不算；Codex 的 `apply_patch` 一个补丁改多个文件时，内核只给第一个文件的 `path`，手机端按补丁里的文件头（`*** Update File:` / `*** Add File:` / `*** Delete File:` 与 `diff --git`）拆到各自文件名下。增减行数从 `oldText` / `newText` 或 `patch` 数出来。
+- **上限**：文件最多 200 个、每个文件最多保留 50 次编辑，超出标「还有更多」；路径只当文字显示，去掉控制字符，过长中间截断，不拿它请求或打开任何东西。
+- **截断**：内核截断时在文本末尾追加 `\n...[truncated]`，手机端据此标「内容较长，已截断」，数行数前先去掉这个标记。
+- **不覆盖**：代理用命令行（`sed`、格式化工具、生成代码）间接改的文件不在这里；页面底部写明。
+- **双向兼容**：老版手机 App 连新版电脑时，没有 `git.status` 声明，「改动」入口自然不出现；新版手机 App 连任何版本的电脑都能用，只要电脑发来的会话块带 `edit`，没有时入口不出现。
 
 ## 代理运行时防休眠、状态标记与唤醒地址准备（E113.19.33）
 
