@@ -13,7 +13,28 @@ pub const DISCRETE_RATE_LIMIT_MAX: usize = 5;
 pub const RATE_LIMIT_WINDOW_MS: i64 = 10_000;
 pub const AUDIT_LIMIT: usize = 100;
 pub const BUILTIN_PREFIX: &str = "builtin:";
-pub const DEFAULT_READ_SURFACES: [&str; 6] = [
+pub const DEFAULT_READ_SURFACES: [&str; 7] = [
+    "builtin:media",
+    "builtin:system",
+    "builtin:timers",
+    "builtin:file-shelf",
+    "builtin:actions",
+    "builtin:calendar",
+    "builtin:desktop",
+];
+pub const DEFAULT_WRITE_SURFACES: [&str; 4] = [
+    "builtin:clipboard",
+    "builtin:media",
+    "builtin:timers",
+    "builtin:file-shelf",
+];
+pub const DEFAULT_CONTROL_SURFACES: [&str; 4] = [
+    "builtin:clipboard",
+    "builtin:system",
+    "builtin:actions",
+    "builtin:desktop",
+];
+const LEGACY_READ_SURFACES: [&str; 6] = [
     "builtin:media",
     "builtin:system",
     "builtin:timers",
@@ -21,7 +42,8 @@ pub const DEFAULT_READ_SURFACES: [&str; 6] = [
     "builtin:actions",
     "builtin:calendar",
 ];
-pub const DEFAULT_WRITE_SURFACES: [&str; 1] = ["builtin:clipboard"];
+const LEGACY_WRITE_SURFACES: [&str; 1] = ["builtin:clipboard"];
+const DEFAULTS_EPOCH: u32 = 1;
 const MAX_DEVICE_CHARS: usize = 64;
 const MAX_DEVICE_ID_CHARS: usize = 128;
 const SHORT_DEVICE_ID_CHARS: usize = 8;
@@ -107,14 +129,45 @@ struct StoredPlugin {
 #[serde(rename_all = "camelCase")]
 struct StoredFile {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    defaults_epoch: Option<u32>,
     grants: BTreeMap<String, StoredPlugin>,
 }
 
 fn default_allows(plugin_id: &str, level: MobileSurfaceLevel) -> bool {
     match level {
-        MobileSurfaceLevel::Read => DEFAULT_READ_SURFACES.contains(&plugin_id) || DEFAULT_WRITE_SURFACES.contains(&plugin_id),
+        MobileSurfaceLevel::Read => {
+            DEFAULT_READ_SURFACES.contains(&plugin_id)
+                || DEFAULT_WRITE_SURFACES.contains(&plugin_id)
+                || DEFAULT_CONTROL_SURFACES.contains(&plugin_id)
+        }
         MobileSurfaceLevel::Write => DEFAULT_WRITE_SURFACES.contains(&plugin_id),
+        MobileSurfaceLevel::Control => DEFAULT_CONTROL_SURFACES.contains(&plugin_id),
+    }
+}
+
+fn legacy_default_allows(plugin_id: &str, level: MobileSurfaceLevel) -> bool {
+    match level {
+        MobileSurfaceLevel::Read => LEGACY_READ_SURFACES.contains(&plugin_id) || LEGACY_WRITE_SURFACES.contains(&plugin_id),
+        MobileSurfaceLevel::Write => LEGACY_WRITE_SURFACES.contains(&plugin_id),
         MobileSurfaceLevel::Control => false,
+    }
+}
+
+fn pin_legacy_defaults(grants: &mut BTreeMap<String, StoredPlugin>) {
+    let ids: BTreeSet<&str> = DEFAULT_READ_SURFACES
+        .iter()
+        .chain(DEFAULT_WRITE_SURFACES.iter())
+        .chain(DEFAULT_CONTROL_SURFACES.iter())
+        .copied()
+        .collect();
+    for id in ids {
+        for level in [MobileSurfaceLevel::Read, MobileSurfaceLevel::Write, MobileSurfaceLevel::Control] {
+            if default_allows(id, level) && !legacy_default_allows(id, level) {
+                let entry = grants.entry(id.to_owned()).or_default();
+                entry.levels.entry(level).or_insert(StoredLevel { granted: false, at: 0 });
+            }
+        }
     }
 }
 
@@ -136,20 +189,29 @@ pub struct MobileGrantStore {
 
 impl MobileGrantStore {
     pub fn load(path: PathBuf) -> Self {
-        let grants = read_file(&path);
-        Self {
+        let (mut grants, epoch) = read_file(&path);
+        let migrate = !matches!(epoch, Some(done) if done >= DEFAULTS_EPOCH) && !grants.is_empty();
+        if migrate {
+            pin_legacy_defaults(&mut grants);
+        }
+        let store = Self {
             path,
             grants,
             continuous_calls: BTreeMap::new(),
             discrete_calls: BTreeMap::new(),
             audit: VecDeque::new(),
+        };
+        if migrate {
+            let _ = store.save();
         }
+        store
     }
 
     pub fn list(&self) -> Vec<MobileSurfaceGrant> {
         let ids: BTreeSet<&str> = DEFAULT_READ_SURFACES
             .iter()
             .chain(DEFAULT_WRITE_SURFACES.iter())
+            .chain(DEFAULT_CONTROL_SURFACES.iter())
             .copied()
             .chain(self.grants.keys().map(String::as_str))
             .collect();
@@ -282,6 +344,7 @@ impl MobileGrantStore {
         }
         let file = StoredFile {
             version: GRANTS_VERSION,
+            defaults_epoch: Some(DEFAULTS_EPOCH),
             grants: self.grants.clone(),
         };
         let body = serde_json::to_vec_pretty(&file)
@@ -376,23 +439,28 @@ pub fn authorize_read_window(label: &str) -> Result<(), String> {
     Err("This window is not allowed to read phone plugin grants.".to_owned())
 }
 
-fn read_file(path: &PathBuf) -> BTreeMap<String, StoredPlugin> {
+fn read_file(path: &PathBuf) -> (BTreeMap<String, StoredPlugin>, Option<u32>) {
     let Ok(raw) = fs::read_to_string(path) else {
-        return BTreeMap::new();
+        return (BTreeMap::new(), None);
     };
     let Ok(parsed) = serde_json::from_str::<StoredFile>(&raw) else {
-        return BTreeMap::new();
+        return (BTreeMap::new(), None);
     };
     if parsed.version != GRANTS_VERSION {
-        return BTreeMap::new();
+        return (BTreeMap::new(), None);
     }
-    parsed
+    let grants = parsed
         .grants
         .into_iter()
         .filter(|(id, entry)| valid_surface_owner(id) && !entry.levels.is_empty())
-        .collect()
+        .collect();
+    (grants, parsed.defaults_epoch)
 }
 
 #[cfg(test)]
 #[path = "mobile_surface_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "mobile_surface_defaults_tests.rs"]
+mod defaults_tests;

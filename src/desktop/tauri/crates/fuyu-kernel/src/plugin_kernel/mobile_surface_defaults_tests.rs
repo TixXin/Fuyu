@@ -1,0 +1,138 @@
+use std::{
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use serde_json::{json, Value};
+
+use super::{MobileGrantStore, MobileSurfaceLevel};
+
+static COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn temp_path() -> PathBuf {
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("fuyu-mobile-defaults-{}-{seq}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    dir.join("grants.json")
+}
+
+fn write_old_file(grants: Value) -> PathBuf {
+    let path = temp_path();
+    fs::write(&path, json!({ "version": 1, "grants": grants }).to_string()).expect("write old file");
+    path
+}
+
+fn level(granted: bool) -> Value {
+    json!({ "granted": granted, "at": 5 })
+}
+
+fn on(store: &MobileGrantStore, id: &str, level: MobileSurfaceLevel) -> bool {
+    store.allows(id, level)
+}
+
+const NEW_ON: [(&str, MobileSurfaceLevel); 14] = [
+    ("builtin:media", MobileSurfaceLevel::Write),
+    ("builtin:timers", MobileSurfaceLevel::Write),
+    ("builtin:file-shelf", MobileSurfaceLevel::Write),
+    ("builtin:system", MobileSurfaceLevel::Control),
+    ("builtin:actions", MobileSurfaceLevel::Control),
+    ("builtin:clipboard", MobileSurfaceLevel::Control),
+    ("builtin:desktop", MobileSurfaceLevel::Read),
+    ("builtin:desktop", MobileSurfaceLevel::Control),
+    ("builtin:media", MobileSurfaceLevel::Read),
+    ("builtin:system", MobileSurfaceLevel::Read),
+    ("builtin:timers", MobileSurfaceLevel::Read),
+    ("builtin:file-shelf", MobileSurfaceLevel::Read),
+    ("builtin:actions", MobileSurfaceLevel::Read),
+    ("builtin:clipboard", MobileSurfaceLevel::Write),
+];
+
+#[test]
+fn a_fresh_install_has_every_panel_on_and_third_party_plugins_off() {
+    let store = MobileGrantStore::load(temp_path());
+    for (id, lvl) in NEW_ON {
+        assert!(on(&store, id, lvl), "{id} {lvl:?} should default on");
+    }
+    assert!(!on(&store, "builtin:desktop", MobileSurfaceLevel::Write));
+    assert!(!on(&store, "builtin:media", MobileSurfaceLevel::Control));
+    assert!(!on(&store, "@alice/quotes", MobileSurfaceLevel::Read));
+    assert!(store.list().iter().any(|grant| grant.plugin_id == "builtin:desktop" && grant.read && grant.control));
+}
+
+#[test]
+fn an_empty_old_file_takes_the_new_defaults() {
+    let store = MobileGrantStore::load(write_old_file(json!({})));
+    assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control));
+}
+
+#[test]
+fn an_explicit_off_in_an_old_file_stays_off() {
+    let off = json!({ "levels": { "read": level(false), "write": level(false), "control": level(false) } });
+    let store = MobileGrantStore::load(write_old_file(json!({ "builtin:media": off })));
+    assert!(!on(&store, "builtin:media", MobileSurfaceLevel::Read));
+    assert!(!on(&store, "builtin:media", MobileSurfaceLevel::Write));
+}
+
+#[test]
+fn old_defaults_that_were_off_and_never_stored_stay_off_for_a_user_with_records() {
+    let path = write_old_file(json!({ "@alice/quotes": { "levels": { "read": level(true) } } }));
+    let store = MobileGrantStore::load(path);
+    for (id, lvl) in [
+        ("builtin:media", MobileSurfaceLevel::Write),
+        ("builtin:timers", MobileSurfaceLevel::Write),
+        ("builtin:file-shelf", MobileSurfaceLevel::Write),
+        ("builtin:system", MobileSurfaceLevel::Control),
+        ("builtin:actions", MobileSurfaceLevel::Control),
+        ("builtin:clipboard", MobileSurfaceLevel::Control),
+        ("builtin:desktop", MobileSurfaceLevel::Read),
+        ("builtin:desktop", MobileSurfaceLevel::Control),
+    ] {
+        assert!(!on(&store, id, lvl), "{id} {lvl:?} was off by default before and must stay off");
+    }
+    assert!(on(&store, "builtin:media", MobileSurfaceLevel::Read), "old default on stays on");
+    assert!(on(&store, "builtin:clipboard", MobileSurfaceLevel::Write));
+    assert!(on(&store, "@alice/quotes", MobileSurfaceLevel::Read));
+}
+
+#[test]
+fn an_explicit_on_in_an_old_file_is_kept() {
+    let path = write_old_file(json!({
+        "builtin:system": { "levels": { "read": level(true), "control": level(true) } }
+    }));
+    let store = MobileGrantStore::load(path);
+    assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control));
+    assert!(!on(&store, "builtin:actions", MobileSurfaceLevel::Control));
+}
+
+#[test]
+fn the_migration_is_written_once_and_the_version_does_not_change() {
+    let path = write_old_file(json!({ "@alice/quotes": { "levels": { "read": level(true) } } }));
+    let _ = MobileGrantStore::load(path.clone());
+    let saved: Value = serde_json::from_str(&fs::read_to_string(&path).expect("saved")).expect("json");
+    assert_eq!(saved["version"], 1);
+    assert!(saved["defaultsEpoch"].as_u64().is_some_and(|epoch| epoch >= 1));
+    assert_eq!(saved["grants"]["builtin:system"]["levels"]["control"]["granted"], false);
+
+    let mut store = MobileGrantStore::load(path.clone());
+    assert!(!on(&store, "builtin:system", MobileSurfaceLevel::Control));
+    store.set_level("builtin:system", MobileSurfaceLevel::Control, true, 9).expect("turn on");
+    let again = MobileGrantStore::load(path);
+    assert!(on(&again, "builtin:system", MobileSurfaceLevel::Control), "a later choice is not pinned back off");
+}
+
+#[test]
+fn a_file_already_marked_is_not_migrated_again() {
+    let path = temp_path();
+    fs::write(&path, json!({ "version": 1, "defaultsEpoch": 1, "grants": { "@alice/quotes": { "levels": { "read": level(true) } } } }).to_string()).expect("write");
+    let store = MobileGrantStore::load(path);
+    assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control));
+}
+
+#[test]
+fn a_file_with_another_version_is_still_treated_as_empty() {
+    let path = temp_path();
+    fs::write(&path, json!({ "version": 2, "grants": { "builtin:media": { "levels": { "read": level(false) } } } }).to_string()).expect("write");
+    let store = MobileGrantStore::load(path);
+    assert!(on(&store, "builtin:media", MobileSurfaceLevel::Read));
+}

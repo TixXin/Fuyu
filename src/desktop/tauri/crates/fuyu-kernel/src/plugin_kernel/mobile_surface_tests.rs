@@ -34,17 +34,15 @@ fn call_with_id<'a>(
 }
 
 #[test]
-fn builtin_read_defaults_on_clipboard_also_writes_and_third_party_starts_off() {
+fn builtin_panels_default_on_and_third_party_starts_off() {
     let store = MobileGrantStore::load(temp_grants_path());
-    assert!(store.allows("builtin:media", MobileSurfaceLevel::Read));
-    assert!(!store.allows("builtin:media", MobileSurfaceLevel::Write));
-    assert!(store.allows("builtin:clipboard", MobileSurfaceLevel::Read));
-    assert!(store.allows("builtin:clipboard", MobileSurfaceLevel::Write));
-    assert!(!store.allows("builtin:clipboard", MobileSurfaceLevel::Control), "paste at the cursor stays off until turned on");
+    assert!(store.allows("builtin:media", MobileSurfaceLevel::Write));
+    assert!(store.allows("builtin:clipboard", MobileSurfaceLevel::Control));
+    assert!(!store.allows("builtin:media", MobileSurfaceLevel::Control));
     assert!(!store.allows("@alice/quotes", MobileSurfaceLevel::Read));
     let listed = store.list();
-    assert!(listed.iter().all(|grant| grant.builtin && grant.read && !grant.control));
-    assert_eq!(listed.iter().filter(|grant| grant.write).map(|grant| grant.plugin_id.as_str()).collect::<Vec<_>>(), ["builtin:clipboard"]);
+    assert!(listed.iter().all(|grant| grant.builtin && grant.read));
+    assert_eq!(listed.iter().filter(|grant| grant.control).count(), 4);
 }
 
 #[test]
@@ -63,6 +61,7 @@ fn a_clipboard_turned_off_stays_off_and_turning_it_back_on_returns_to_the_defaul
     assert!(status.read && !status.write, "sending to the computer can be turned off on its own");
 
     store.set_level("builtin:clipboard", MobileSurfaceLevel::Write, true, 4000).expect("write on");
+    store.set_level("builtin:clipboard", MobileSurfaceLevel::Control, true, 4100).expect("control on");
     let text = fs::read_to_string(&path).expect("grants file");
     assert!(!text.contains("builtin:clipboard"), "a grant back at the defaults is not stored");
     let _ = fs::remove_file(path);
@@ -72,22 +71,22 @@ fn a_clipboard_turned_off_stays_off_and_turning_it_back_on_returns_to_the_defaul
 fn grants_persist_imply_read_and_revoking_read_drops_the_rest() {
     let path = temp_grants_path();
     let mut store = MobileGrantStore::load(path.clone());
-    let grant = store.set_level("builtin:clipboard", MobileSurfaceLevel::Write, true, 1000).expect("grant write");
+    let grant = store.set_level("@alice/quotes", MobileSurfaceLevel::Write, true, 1000).expect("grant write");
     assert!(grant.read && grant.write && !grant.control);
-    store.set_level("builtin:clipboard", MobileSurfaceLevel::Control, true, 2000).expect("grant control");
+    store.set_level("@alice/quotes", MobileSurfaceLevel::Control, true, 2000).expect("grant control");
 
     let mut reloaded = MobileGrantStore::load(path.clone());
-    let status = reloaded.status("builtin:clipboard");
+    let status = reloaded.status("@alice/quotes");
     assert!(status.read && status.write && status.control);
     assert_eq!(status.updated_at, 2000);
 
-    let status = reloaded.set_level("builtin:clipboard", MobileSurfaceLevel::Read, false, 3000).expect("revoke read");
+    let status = reloaded.set_level("@alice/quotes", MobileSurfaceLevel::Read, false, 3000).expect("revoke read");
     assert!(!status.read && !status.write && !status.control);
-    assert!(!MobileGrantStore::load(path.clone()).allows("builtin:clipboard", MobileSurfaceLevel::Control));
+    assert!(!MobileGrantStore::load(path.clone()).allows("@alice/quotes", MobileSurfaceLevel::Control));
 
     assert!(reloaded.revoke_all("builtin:media", 4000).expect("revoke default"));
     assert!(!MobileGrantStore::load(path.clone()).allows("builtin:media", MobileSurfaceLevel::Read));
-    assert!(!reloaded.revoke_all("@alice/quotes", 5000).expect("nothing to revoke"));
+    assert!(!reloaded.revoke_all("@bob/none", 5000).expect("nothing to revoke"));
     assert!(reloaded.set_level("../evil", MobileSurfaceLevel::Read, true, 6000).is_err());
     let _ = fs::remove_file(path);
 }
