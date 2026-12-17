@@ -1,7 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File},
-    io::{Read, Seek, SeekFrom},
+    fs,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -11,14 +10,13 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use serde_json::Value;
-
 use super::super::host::{dirs, HostServiceError};
 use super::{
     line_parser::{LineOutcome, LineParser, TurnEnd},
     locate::{self, LocatedTranscript},
     paging,
     stream::{self, StreamRelay, TranscriptStreamEvent, HOST_STREAM_EVENT},
+    watch_tail::{compute_initial_offset, poll_tail_steps, TailState},
     TranscriptAppended, TranscriptBlock, TranscriptWatchEntry, DEFAULT_LIMIT,
 };
 use crate::agent_status::env::windows_home_dir;
@@ -28,17 +26,9 @@ const MAX_SUBSCRIPTIONS: usize = 32;
 pub(super) const ACTIVE_POLL_INTERVAL: Duration = Duration::from_millis(50);
 pub(super) const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(500);
 const ACTIVE_HOLD_DURATION: Duration = Duration::from_secs(5);
-const MAX_INCREMENTAL_BYTES: u64 = 4 * 1024 * 1024;
-const SEED_TAIL_BYTES: u64 = 64 * 1024;
 
 type SubKey = (String, String);
 type FileStamp = (PathBuf, u64, Option<SystemTime>);
-
-struct TailState {
-    path: PathBuf,
-    offset: u64,
-    parser: LineParser,
-}
 
 #[derive(Default)]
 struct TailSession {
@@ -80,9 +70,6 @@ static STATE: Mutex<Option<WatchState>> = Mutex::new(None);
 static TAILS: Mutex<Option<HashMap<SubKey, TailSession>>> = Mutex::new(None);
 static EPOCH: AtomicU64 = AtomicU64::new(1);
 static STREAM_NONCE: AtomicU64 = AtomicU64::new(1);
-
-#[cfg(test)]
-static BYTES_READ_FOR_TEST: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(test)]
 static LAST_WATCHER_ALIVE: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
@@ -340,24 +327,25 @@ fn poll_session(
 
     if let Some(tail) = session.tail.as_mut() {
         if tail.path == located.path && file_len >= tail.offset {
-            if file_len == tail.offset && session.stamp.as_ref() == Some(&stamp) {
+            let at_eof_or_stalled = file_len == tail.offset || tail.stalled_at_len == Some(file_len);
+            if at_eof_or_stalled && session.stamp.as_ref() == Some(&stamp) {
                 return false;
             }
             if file_len == tail.offset {
+                tail.stalled_at_len = None;
                 session.stamp = Some(stamp);
                 return false;
             }
-            let Some((lines, consumed)) = read_incremental_lines(&tail.path, tail.offset, file_len) else {
+            let mut next_seq = session.last_seq;
+            let mut outcomes = Vec::new();
+            let Some(progressed) = poll_tail_steps(tail, file_len, now_ms, &mut next_seq, &mut outcomes) else {
                 return false;
             };
-            if consumed == 0 {
+            if !progressed {
+                session.stamp = Some(stamp);
                 return false;
             }
-            tail.offset += consumed;
-            let mut outcomes = Vec::with_capacity(lines.len());
-            for line in lines {
-                outcomes.push(tail.parser.feed_line(&line));
-            }
+            session.last_seq = session.last_seq.max(next_seq);
             let mut messages = Vec::new();
             for outcome in outcomes {
                 apply_stream_outcome(key, session, &outcome, now_ms, sub_epoch, streams);
@@ -406,6 +394,8 @@ fn poll_session(
                 path: located.path.clone(),
                 offset,
                 parser,
+                skipping_oversized_line: false,
+                stalled_at_len: None,
             });
         }
     }
@@ -449,86 +439,6 @@ fn resolve_located(
     let found = locate::locate_transcript(home_dir, agent_dir, &key.0, &key.1)?;
     session.located = Some(found.clone());
     Some(found)
-}
-
-fn read_incremental_lines(path: &Path, offset: u64, len: u64) -> Option<(Vec<String>, u64)> {
-    let to_read = len.saturating_sub(offset).min(MAX_INCREMENTAL_BYTES);
-    if to_read == 0 {
-        return Some((Vec::new(), 0));
-    }
-    let mut file = File::open(path).ok()?;
-    file.seek(SeekFrom::Start(offset)).ok()?;
-    let mut bytes = Vec::with_capacity(usize::try_from(to_read).unwrap_or(0));
-    file.take(to_read).read_to_end(&mut bytes).ok()?;
-    #[cfg(test)]
-    BYTES_READ_FOR_TEST.fetch_add(bytes.len() as u64, Ordering::Relaxed);
-
-    let mut lines = Vec::new();
-    let mut start = 0usize;
-    let mut consumed = 0usize;
-    for (idx, byte) in bytes.iter().enumerate() {
-        if *byte == b'\n' {
-            let slice = strip_cr(&bytes[start..idx]);
-            if !slice.is_empty() {
-                lines.push(String::from_utf8_lossy(slice).into_owned());
-            }
-            start = idx + 1;
-            consumed = start;
-        }
-    }
-    if start < bytes.len() {
-        let tail = strip_cr(&bytes[start..]);
-        if let Ok(text) = std::str::from_utf8(tail) {
-            let trimmed = text.trim();
-            if !trimmed.is_empty() && serde_json::from_str::<Value>(trimmed).ok().is_some_and(|value| value.is_object()) {
-                lines.push(text.to_string());
-                consumed = bytes.len();
-            }
-        }
-    }
-    Some((lines, consumed as u64))
-}
-
-fn compute_initial_offset(path: &Path, len: u64) -> Option<(u64, String)> {
-    if len == 0 {
-        return Some((0, String::new()));
-    }
-    let start = len.saturating_sub(SEED_TAIL_BYTES);
-    let to_read = len.saturating_sub(start);
-    let mut file = File::open(path).ok()?;
-    file.seek(SeekFrom::Start(start)).ok()?;
-    let mut bytes = Vec::with_capacity(usize::try_from(to_read).unwrap_or(0));
-    file.take(to_read).read_to_end(&mut bytes).ok()?;
-
-    let actual_end = start + bytes.len() as u64;
-    let offset = if bytes.ends_with(b"\n") {
-        actual_end
-    } else {
-        let last_nl = bytes.iter().rposition(|byte| *byte == b'\n');
-        let tail_start = last_nl.map_or(0, |pos| pos + 1);
-        let tail = strip_cr(&bytes[tail_start..]);
-        let complete = tail.iter().all(u8::is_ascii_whitespace)
-            || std::str::from_utf8(tail)
-                .ok()
-                .and_then(|text| serde_json::from_str::<Value>(text.trim()).ok())
-                .is_some_and(|value| value.is_object());
-        if complete {
-            actual_end
-        } else {
-            start + tail_start as u64
-        }
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let seed = if start > 0 {
-        text.split_once('\n').map_or_else(String::new, |(_, rest)| rest.to_string())
-    } else {
-        text.into_owned()
-    };
-    Some((offset, seed))
-}
-
-fn strip_cr(slice: &[u8]) -> &[u8] {
-    slice.strip_suffix(b"\r").unwrap_or(slice)
 }
 
 fn apply_stream_outcome(
@@ -664,7 +574,7 @@ pub(super) fn set_active_until_for_test(until: Option<Instant>) {
 
 #[cfg(test)]
 pub(super) fn take_bytes_read_for_test() -> u64 {
-    BYTES_READ_FOR_TEST.swap(0, Ordering::SeqCst)
+    super::watch_tail::take_bytes_read_for_test()
 }
 
 #[cfg(test)]
@@ -681,5 +591,5 @@ pub(super) fn reset_for_test() {
         state.active_until = None;
     });
     with_tails(|tails| tails.clear());
-    BYTES_READ_FOR_TEST.store(0, Ordering::SeqCst);
+    super::watch_tail::reset_bytes_read_for_test();
 }

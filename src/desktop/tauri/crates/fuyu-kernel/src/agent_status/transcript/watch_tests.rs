@@ -750,3 +750,105 @@ fn incremental_tail_streams_new_codex_0173_and_antigravity_generic_formats() {
     assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
     let _ = fs::remove_dir_all(&ag_root);
 }
+
+#[test]
+fn oversized_line_without_newline_advances_without_rereading_and_delivers_following_lines() {
+    let _guard = watch::test_lock();
+    watch::reset_for_test();
+    let fx = ProviderFixture::create("codex", 2, 16);
+    watch::set_subscriptions(
+        81,
+        vec![TranscriptWatchEntry {
+            provider: fx.provider.to_string(),
+            session_id: fx.session_id.to_string(),
+            cursor: Some("2".to_string()),
+        }],
+    )
+    .unwrap();
+    let _ = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let _ = watch::take_bytes_read_for_test();
+
+    let oversized_len = 4 * 1024 * 1024 + 128 * 1024;
+    let mut oversized = String::with_capacity(oversized_len + 64);
+    oversized.push_str(r#"{"type":"event_msg","payload":{"type":"agent_message","message":""#);
+    oversized.extend(std::iter::repeat_n('a', oversized_len));
+    fx.append_raw(&oversized);
+
+    let first = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let first_bytes = watch::take_bytes_read_for_test();
+    assert!(first_bytes >= oversized.len() as u64);
+    assert_eq!(first.appended.len(), 1, "oversized line should emit a placeholder message");
+    assert_eq!(first.appended[0].messages.len(), 1);
+    assert_eq!(first.appended[0].messages[0].seq, 3);
+    assert_eq!(first.appended[0].messages[0].role, "system");
+
+    for _ in 0..3 {
+        let idle = watch::poll_once_events(&fx.home, &fx.agent_dir);
+        assert!(idle.appended.is_empty());
+        assert_eq!(
+            watch::take_bytes_read_for_test(),
+            0,
+            "idle polls after an oversized partial line must not re-read the 4 MB window"
+        );
+    }
+
+    let extra_chunk = "b".repeat(64 * 1024);
+    fx.append_raw(&extra_chunk);
+    let more = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let more_bytes = watch::take_bytes_read_for_test();
+    assert!(more.appended.is_empty(), "continuing the same oversized line must not duplicate placeholders");
+    assert_eq!(more_bytes, extra_chunk.len() as u64, "must read only newly appended tail of oversized line");
+
+    fx.append_raw("\"}\n");
+    fx.append_line(r#"{"type":"event_msg","timestamp":"2026-12-15T10:05:00Z","payload":{"type":"agent_message","message":"normal after oversized"}}"#);
+    let after = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let after_bytes = watch::take_bytes_read_for_test();
+    assert!(
+        after_bytes > 0 && after_bytes < 1024,
+        "after closing oversized line, should read only closing bytes and normal line, got {after_bytes}"
+    );
+    assert_eq!(after.appended.len(), 1, "normal line after oversized line must be delivered");
+    assert_eq!(after.appended[0].messages.len(), 1);
+    assert_eq!(after.appended[0].messages[0].seq, 4);
+    assert_eq!(
+        after.appended[0].messages[0].blocks,
+        vec![TranscriptBlock::Text {
+            text: "normal after oversized".to_string()
+        }]
+    );
+    assert!(after.streams.iter().any(|item| item.text.as_deref() == Some("normal after oversized")));
+
+    let quiet = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    assert!(quiet.appended.is_empty());
+    assert_eq!(watch::take_bytes_read_for_test(), 0);
+
+    let mut second_huge = String::with_capacity(oversized_len + 256);
+    second_huge.push_str(r#"{"type":"event_msg","payload":{"type":"agent_message","message":""#);
+    second_huge.extend(std::iter::repeat_n('c', oversized_len));
+    second_huge.push_str("\"}}\n");
+    second_huge.push_str(
+        r#"{"type":"event_msg","timestamp":"2026-12-15T10:06:00Z","payload":{"type":"agent_message","message":"immediate after complete oversized"}}"#,
+    );
+    second_huge.push('\n');
+    fx.append_raw(&second_huge);
+
+    let combined = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    let _ = watch::take_bytes_read_for_test();
+    let msgs: Vec<_> = combined.appended.into_iter().flat_map(|ev| ev.messages).collect();
+    assert_eq!(msgs.len(), 2, "complete oversized line plus normal line should emit placeholder and normal message");
+    assert_eq!(msgs[0].seq, 5);
+    assert_eq!(msgs[0].role, "system");
+    assert_eq!(msgs[1].seq, 6);
+    assert_eq!(
+        msgs[1].blocks,
+        vec![TranscriptBlock::Text {
+            text: "immediate after complete oversized".to_string()
+        }]
+    );
+    let quiet_again = watch::poll_once_events(&fx.home, &fx.agent_dir);
+    assert!(quiet_again.appended.is_empty());
+    assert_eq!(watch::take_bytes_read_for_test(), 0);
+
+    watch::on_connection_gone(81);
+    assert!(wait_until(|| !watch::is_watcher_thread_alive_for_test()));
+}
