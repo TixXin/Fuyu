@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
+import { homeSnapshot } from "../../../src/mobile/src/ui/home/homeSnapshot.ts";
 import { approvalTapKey, noteShift, TAP_GAP_MS, tapWait, followKey } from "../../../src/mobile/src/ui/approvals/approvalGate.ts";
 import { orderShifted, protectedSnapshot, shiftTrigger } from "../../../src/mobile/src/ui/approvals/orderShift.ts";
 
@@ -57,6 +58,23 @@ test("after the clock is set back an hour a guard recovers within one gap and st
   guard = followKey(guard, "k", back + 5_000);
   assert.equal(tapWait(guard, "k", back + 5_000, 0, 0), 0);
   assert.equal(tapWait(guard, "k", back + 10_000, 0, 0), 0);
+});
+
+test("the approval shown inside a home row changing counts as a shift even when the row order is the same", () => {
+  const groups = [{ id: "needs", data: [{ key: "r1" }, { key: "r2" }] }, { id: "running", data: [{ key: "r3" }] }];
+  const asking = (ask) => (row) => (row.key === "r1" ? ask : null);
+  const first = homeSnapshot(groups, asking("approval-1"), "");
+  const second = homeSnapshot(groups, asking("approval-2"), "");
+  assert.equal(shiftTrigger(first, second), true);
+  assert.equal(shiftTrigger(first, homeSnapshot(groups, asking("approval-1"), "")), false);
+});
+
+test("a row without an approval does not enter the home signature, rows below the last approval are cut", () => {
+  const groups = [{ id: "needs", data: [{ key: "r1" }, { key: "r2" }] }, { id: "running", data: [{ key: "r3" }, { key: "r4" }] }];
+  const snap = homeSnapshot(groups, (row) => (row.key === "r2" ? "a" : null), "banner");
+  assert.deepEqual(snap.keys, ["group:needs", "needs:r1", "needs:r2"]);
+  assert.match(snap.extra, /banner/);
+  assert.match(snap.extra, /a/);
 });
 
 test("the tap key follows the content of a question as well as its identity", () => {

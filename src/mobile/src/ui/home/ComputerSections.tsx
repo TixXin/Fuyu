@@ -26,7 +26,7 @@ type Props = {
   hidePerSectionRevoked?: boolean;
   hidePerSectionRelay?: boolean;
   onRepair?: () => void;
-  isAsking?: (item: SessionEntry, computerId: string) => boolean;
+  isAsking?: (item: SessionEntry, computerId: string) => string | null | undefined;
   renderRow: (item: SessionEntry, group: ComputerGroup<SessionEntry>) => ReactElement;
 };
 
@@ -99,7 +99,7 @@ export function ComputerSections({ palette, groups, header, emptyComponent, fail
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>
-          <HomeShiftWatch groups={sections.map((section) => ({ id: section.key, data: section.data }))} asking={(row, id) => isAsking?.(row, id) ?? false} />
+          <HomeShiftWatch groups={sections.map((section) => ({ id: section.key, data: section.data }))} asking={(row, id) => isAsking?.(row, id)} />
           {header}
         </>
       }
