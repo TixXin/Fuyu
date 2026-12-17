@@ -78,6 +78,12 @@ async function until(check, timeoutMs = 8000) {
   return null;
 }
 
+async function settlePairedPhone(env, phone, pairClient) {
+  await env.call("cancelPairing");
+  const onActiveRoom = async () => phone.state === "online" && phone.client !== pairClient && (await env.call("state")).devices.find((device) => device.id === phone.deviceId)?.link === "relay";
+  assert.ok(await until(onActiveRoom), `${phone.deviceId} did not settle on the active room after its pairing room closed`);
+}
+
 async function roomHasDesktop(relayPort, roomId) {
   const probe = await connectRelayClient(relayPort);
   try {
@@ -288,6 +294,7 @@ test("S-06.4 & S-06.3: ephemeral QR pairing rooms close on cancel and unpairing 
     for (const phone of [phoneA, phoneB, phoneC]) {
       const qrText = (await env.call("startPairing")).pairing.code;
       const qrDecoded = await phone.pair(qrText);
+      await settlePairedPhone(env, phone, phone.client);
       assert.equal(phone.state, "online");
       assert.ok(phone.endpoints.relay.room.startsWith("r2-"));
       assert.notEqual(phone.endpoints.relay.room, qrDecoded.endpoints.relay.room);
