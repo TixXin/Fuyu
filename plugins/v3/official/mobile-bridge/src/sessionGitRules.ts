@@ -1,3 +1,4 @@
+export const SESSION_GIT_ENABLED = false;
 export const GIT_MAX_FILES = 200;
 export const GIT_DIFF_DEFAULT_LINES = 200;
 export const GIT_DIFF_MAX_LINES = 400;

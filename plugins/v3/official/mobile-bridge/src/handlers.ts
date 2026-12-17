@@ -10,6 +10,7 @@ import { createSendOnce } from "./sendOnce.ts";
 import { ATTACHMENT_MAX_PER_PROMPT, composePromptWithAttachments, validateAttachmentSessionRef, type SessionAttachmentStore } from "./sessionAttachments.ts";
 import { attachmentError } from "./sessionAttachmentRules.ts";
 import { readSessionGitDiff, readSessionGitStatus } from "./sessionGit.ts";
+import { SESSION_GIT_ENABLED } from "./sessionGitRules.ts";
 import { listSlashCommandsForPhone } from "./slashCommands.ts";
 import { toolOutputLimit } from "./toolOutput.ts";
 import type { BridgeVersions } from "./versionInfo.ts";
@@ -220,8 +221,12 @@ export function createHandlers(
       onUsage?.(answer);
       return answer;
     },
-    "git.status": (params: Params) => readSessionGitStatus(services, params),
-    "git.diff": (params: Params) => readSessionGitDiff(services, params),
+    ...(SESSION_GIT_ENABLED
+      ? {
+        "git.status": (params: Params) => readSessionGitStatus(services, params),
+        "git.diff": (params: Params) => readSessionGitDiff(services, params),
+      }
+      : {}),
     "appearance.get": () => services.appearance.get(),
     "transcript.tail": (params: Params) => {
       const ref = sessionRef(params);

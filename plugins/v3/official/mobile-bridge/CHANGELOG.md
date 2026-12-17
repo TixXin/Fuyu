@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.32.6
+
+- 手机上的「查看改动」暂时关闭：电脑端不再提供 `git.status` / `git.diff`，手机 App 会自动隐藏「改动」入口。0.30.0 到 0.31.1 的这项功能有安全问题（特定仓库内容可让电脑读出不该给的文件，或执行仓库配置里的命令），修复已在代码里，等安全复审通过后再打开。请尽快更新到本版本。
+
+- The phone's Changes view is switched off for now: the desktop no longer serves `git.status` / `git.diff`, and the phone app hides the entry automatically. Versions 0.30.0 to 0.31.1 of this feature had security issues (crafted repository content could make the desktop reveal files it should not, or run commands from repository configuration). The fixes are in the code and the view returns once the security review passes. Please update to this version.
+
 ## 0.32.5
 
 - 再收紧手机只读查看会话改动（`git.status` / `git.diff`）：
