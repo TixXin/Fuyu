@@ -24,6 +24,12 @@ test("pairing and connection codes thrown while sending keep their own explanati
   assert.equal(outboxProblemKey({ problemCode: "NO_LINK" }), "errNO_LINK");
 });
 
+test("a busy phone upload keeps its own wording, a busy computer keeps the pairing one", () => {
+  assert.equal(outboxProblemKey({ problemCode: "BUSY", attachments: [{ name: "a" }] }), "attachErrBusy");
+  assert.equal(outboxProblemKey({ problemCode: "BUSY" }), "errBUSY");
+  assert.equal(outboxProblemKey({ problemCode: "TIMEOUT" }), "outboxErrGeneric");
+});
+
 test("known reply errors keep their own explanation", () => {
   assert.equal(outboxProblemKey({ problemCode: "SCREEN_LOCKED" }), "replyErrLocked");
 });
@@ -35,6 +41,7 @@ test("a failed stop never shows the computer's English message", () => {
   assert.equal(stopFailureKey({ stopped: false, errorCode: "NOT_RUNNING" }), "composerStopNotRunning");
   assert.equal(stopFailureKey({ stopped: false, errorCode: "NO_INTERRUPT_CHANNEL" }), "composerStopNoChannel");
   assert.equal(stopFailureKey({ stopped: false, errorCode: "DELIVERY_FAILED" }), "composerStopFailedRetry");
+  assert.equal(stopFailureKey({ stopped: false, errorCode: "DESKTOP_CONTROL_NOT_GRANTED" }), "replyReasonControlOffBody");
   assert.equal(stopFailureKey({ stopped: false, errorCode: "SESSION_BUSY" }), "composerStopFailedRetry");
   assert.equal(stopFailureKey({ stopped: true }), null);
   assert.equal(stopFailureKey(undefined), "composerStopFailedRetry");

@@ -9,12 +9,12 @@ const CONNECTION_CODES: Record<string, TextKey> = {
   REJECTED: "errREJECTED",
   BUSY: "errBUSY",
   NO_LINK: "errNO_LINK",
-  TIMEOUT: "errTIMEOUT",
 };
 
 const STOP_CODES: Record<string, TextKey> = {
   NOT_RUNNING: "composerStopNotRunning",
   NO_INTERRUPT_CHANNEL: "composerStopNoChannel",
+  DESKTOP_CONTROL_NOT_GRANTED: "replyReasonControlOffBody",
 };
 
 export function outboxProblemKey(entry: ProblemEntry): TextKey {
@@ -23,6 +23,7 @@ export function outboxProblemKey(entry: ProblemEntry): TextKey {
   const reply = replyErrorKey(code);
   if (reply) return reply;
   if (code === "TOO_LARGE") return "outboxErrTooLarge";
+  if (code === "BUSY" && entry.attachments?.length) return "attachErrBusy";
   const connection = CONNECTION_CODES[code];
   if (connection) return connection;
   if (entry.attachments?.length) {
