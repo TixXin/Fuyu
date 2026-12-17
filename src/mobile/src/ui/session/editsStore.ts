@@ -10,7 +10,7 @@ export type EditsSnapshot = {
   loadEarlier: () => void;
 };
 
-let current: EditsSnapshot | null = null;
+const snapshots = new Map<string, EditsSnapshot>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -22,13 +22,16 @@ export function editsKey(desktopId: string | null | undefined, provider: string,
 }
 
 export function publishEdits(snapshot: EditsSnapshot): void {
-  current = snapshot;
+  snapshots.set(snapshot.key, snapshot);
   emit();
 }
 
+export function getEditsSnapshot(key: string): EditsSnapshot | null {
+  return snapshots.get(key) ?? null;
+}
+
 export function clearEdits(key: string): void {
-  if (current?.key !== key) return;
-  current = null;
+  if (!snapshots.delete(key)) return;
   emit();
 }
 
@@ -40,6 +43,9 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useEditsSnapshot(key: string): EditsSnapshot | null {
-  const snapshot = useSyncExternalStore(subscribe, () => current, () => null);
-  return snapshot?.key === key ? snapshot : null;
+  return useSyncExternalStore(
+    subscribe,
+    () => getEditsSnapshot(key),
+    () => null,
+  );
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { clearEdits, editsKey, getEditsSnapshot, publishEdits } from "../../../src/mobile/src/ui/session/editsStore.ts";
 import { EDIT_LINES_KEPT } from "../../../src/mobile/src/ui/session/editsScan.ts";
 import { EDIT_TEXT_CAP, splitPatchByFile } from "../../../src/mobile/src/ui/session/editsPatch.ts";
 import { clipEditPath, escapeHidden, middleTruncate, pathId, shownDir, shownName, shownPath, splitEditPath } from "../../../src/mobile/src/ui/session/editsPath.ts";
@@ -303,4 +304,18 @@ test("the page opens on the last round unless only earlier rounds have edits", (
   const none = collectSessionEdits([user("one")], "all");
   assert.equal(defaultEditScope(none, none), "last");
   assert.equal(defaultEditScope(all, all), "last");
+});
+
+test("the snapshot store keeps one entry per session so going back from a second session leaves the first intact", () => {
+  const keyA = editsKey("d1", "claudeCode", "a");
+  const keyB = editsKey("d1", "claudeCode", "b");
+  const snapshot = (key) => ({ key, messages: [], canLoadEarlier: false, earlierLimited: false, loadingEarlier: false, loadEarlier: () => undefined });
+  publishEdits(snapshot(keyA));
+  publishEdits(snapshot(keyB));
+  clearEdits(keyB);
+  assert.equal(getEditsSnapshot(keyA)?.key, keyA);
+  assert.equal(getEditsSnapshot(keyB), null);
+  clearEdits(keyA);
+  assert.equal(getEditsSnapshot(keyA), null);
+  assert.equal(editsKey(null, "p", "s"), ":p:s");
 });

@@ -14,7 +14,7 @@ import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { escapeHidden, shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
 import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
-import { collectSessionEdits, defaultEditScope, EDIT_FILES_MAX, type EditedFile, type EditScope } from "../src/ui/session/sessionEdits.ts";
+import { collectSessionEdits, SESSION_EDITS_ENABLED, defaultEditScope, EDIT_FILES_MAX, type EditedFile, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
@@ -32,7 +32,7 @@ export default function SessionEditsScreen() {
   const [picked, setPicked] = useState<EditScope | null>(null);
   const scope = picked ?? defaultEditScope(last, all);
 
-  if (!provider || !sessionId) return <Redirect href="/" />;
+  if (!SESSION_EDITS_ENABLED || !provider || !sessionId) return <Redirect href="/" />;
 
   const shown = scope === "last" ? last : all;
   const earlierState = snapshot?.loadingEarlier ? "loading" : snapshot?.canLoadEarlier ? "button" : snapshot?.earlierLimited ? "old-desktop" : "none";

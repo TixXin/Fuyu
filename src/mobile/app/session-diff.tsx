@@ -15,7 +15,7 @@ import { SESSION_MAX_WIDTH, useLayoutMetrics } from "../src/ui/layout.ts";
 import { DiffLines } from "../src/ui/session/DiffLines.tsx";
 import { shownDir, shownName, shownPath } from "../src/ui/session/editsPath.ts";
 import { editsKey, useEditsSnapshot } from "../src/ui/session/editsStore.ts";
-import { collectSessionEdits, EDIT_PER_FILE_MAX, type EditScope } from "../src/ui/session/sessionEdits.ts";
+import { collectSessionEdits, SESSION_EDITS_ENABLED, EDIT_PER_FILE_MAX, type EditScope } from "../src/ui/session/sessionEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
@@ -41,7 +41,7 @@ export default function SessionEditFileScreen() {
   const messages = snapshot?.messages ?? null;
   const file = useMemo(() => collectSessionEdits(messages, scope).files.find((item) => item.id === fileId) ?? null, [messages, scope, fileId]);
 
-  if (!provider || !sessionId || !fileId) return <Redirect href="/" />;
+  if (!SESSION_EDITS_ENABLED || !provider || !sessionId || !fileId) return <Redirect href="/" />;
 
   const name = file ? shownName(file.name) : t("editsScreenTitle");
   const dir = file ? file.dir : "";

@@ -144,61 +144,6 @@ export interface AgentSlashCommandsAnswer {
   commands: AgentSlashCommand[];
 }
 
-export type GitFileStatus = "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "unmerged";
-
-export type GitDiffReason = "sensitive" | "binary" | "too-large" | "not-changed" | "not-repo" | "not-found";
-
-export interface GitChangedFile {
-  path: string;
-  oldPath?: string;
-  status: GitFileStatus;
-  staged?: boolean;
-  unstaged?: boolean;
-  added: number | null;
-  removed: number | null;
-  binary?: boolean;
-  sensitive?: boolean;
-  tooLarge?: boolean;
-  sizeBytes?: number;
-}
-
-export interface SessionGitStatusAnswer {
-  provider: string;
-  sessionId: string;
-  isGitRepo: boolean;
-  branch?: string;
-  detached?: boolean;
-  files: GitChangedFile[];
-  totalFiles: number;
-  truncated?: boolean;
-  totalAdded: number;
-  totalRemoved: number;
-}
-
-export interface GitDiffLine {
-  kind: "add" | "del" | "context" | "hunk" | "meta";
-  text: string;
-  oldLine?: number;
-  newLine?: number;
-}
-
-export interface SessionGitDiffAnswer {
-  provider: string;
-  sessionId: string;
-  path: string;
-  status?: GitFileStatus;
-  added?: number | null;
-  removed?: number | null;
-  blocked?: GitDiffReason;
-  lines: GitDiffLine[];
-  cursor: number;
-  nextCursor: number | null;
-  hasMore: boolean;
-  totalLines: number;
-  truncated?: boolean;
-  sizeBytes?: number;
-}
-
 export interface PhoneUsageWindow {
   name: string;
   used: number;

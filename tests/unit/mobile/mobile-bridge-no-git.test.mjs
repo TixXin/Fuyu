@@ -7,6 +7,7 @@ import { createHandlers, TranscriptFanout } from "../../../plugins/v3/official/m
 import { createHandlers as createFakeHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
 
 const SRC = fileURLToPath(new URL("../../../plugins/v3/official/mobile-bridge/src/", import.meta.url));
+const PROCESS = /child_process|\b(?:spawn|spawnSync|execFile|execFileSync|execSync|fork)\s*\(|(?:^|[^.\w])exec\s*\(|\brequire\s*\(|createRequire|Bun\.spawn|Deno\.Command/;
 const IMPORT = /(?:from\s*|import\s*\(\s*|import\s+)(['"])([^'"]+)\1/g;
 
 function sources(dir, found = []) {
@@ -28,7 +29,7 @@ const stubServices = () => ({
   appearance: { get: async () => ({ jellyfishStyle: "vector" }), on: () => () => undefined },
 });
 
-test("the phone bridge starts no process: nothing imports child_process or a session git module", () => {
+test("the phone bridge starts no process: nothing imports or names child_process, spawn or exec, or a session git module", () => {
   const offenders = [];
   for (const file of sources(SRC)) {
     const text = readFileSync(file, "utf8");
@@ -37,6 +38,12 @@ test("the phone bridge starts no process: nothing imports child_process or a ses
     }
   }
   assert.deepEqual(offenders, []);
+  const spawning = [];
+  for (const file of sources(SRC)) {
+    const text = readFileSync(file, "utf8");
+    if (PROCESS.test(text)) spawning.push(file);
+  }
+  assert.deepEqual(spawning, []);
   assert.deepEqual(sources(SRC).filter((file) => /sessionGit/i.test(file)), []);
 });
 
