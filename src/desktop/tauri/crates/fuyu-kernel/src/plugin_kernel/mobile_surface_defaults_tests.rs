@@ -75,24 +75,22 @@ fn an_explicit_off_in_an_old_file_stays_off() {
 }
 
 #[test]
-fn old_defaults_that_were_off_and_never_stored_stay_off_for_a_user_with_records() {
-    let path = write_old_file(json!({ "@alice/quotes": { "levels": { "read": level(true) } } }));
+fn an_old_file_keeps_what_it_stores_and_gives_the_new_defaults_to_the_rest() {
+    let off = json!({ "levels": { "read": level(false), "write": level(false), "control": level(false) } });
+    let path = write_old_file(json!({
+        "@alice/quotes": { "levels": { "read": level(true) } },
+        "builtin:media": off,
+    }));
     let store = MobileGrantStore::load(path);
-    for (id, lvl) in [
-        ("builtin:media", MobileSurfaceLevel::Write),
-        ("builtin:timers", MobileSurfaceLevel::Write),
-        ("builtin:file-shelf", MobileSurfaceLevel::Write),
-        ("builtin:system", MobileSurfaceLevel::Control),
-        ("builtin:actions", MobileSurfaceLevel::Control),
-        ("builtin:clipboard", MobileSurfaceLevel::Control),
-        ("builtin:desktop", MobileSurfaceLevel::Read),
-        ("builtin:desktop", MobileSurfaceLevel::Control),
-    ] {
-        assert!(!on(&store, id, lvl), "{id} {lvl:?} was off by default before and must stay off");
+    assert!(!on(&store, "builtin:media", MobileSurfaceLevel::Read), "a stored off stays off");
+    assert!(!on(&store, "builtin:media", MobileSurfaceLevel::Write));
+    for (id, lvl) in SEVEN {
+        if id != "builtin:media" {
+            assert!(on(&store, id, lvl), "{id} {lvl:?} was never stored and takes the new default");
+        }
     }
-    assert!(on(&store, "builtin:media", MobileSurfaceLevel::Read), "old default on stays on");
-    assert!(on(&store, "builtin:clipboard", MobileSurfaceLevel::Write));
     assert!(on(&store, "@alice/quotes", MobileSurfaceLevel::Read));
+    assert!(!on(&store, "@alice/quotes", MobileSurfaceLevel::Write));
 }
 
 #[test]
@@ -102,23 +100,22 @@ fn an_explicit_on_in_an_old_file_is_kept() {
     }));
     let store = MobileGrantStore::load(path);
     assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control));
-    assert!(!on(&store, "builtin:actions", MobileSurfaceLevel::Control));
+    assert!(on(&store, "builtin:actions", MobileSurfaceLevel::Control));
 }
 
 #[test]
-fn the_migration_is_written_once_and_the_version_does_not_change() {
+fn the_migration_is_written_once_without_pinning_anything_and_the_version_does_not_change() {
     let path = write_old_file(json!({ "@alice/quotes": { "levels": { "read": level(true) } } }));
     let _ = MobileGrantStore::load(path.clone());
-    let saved: Value = serde_json::from_str(&fs::read_to_string(&path).expect("saved")).expect("json");
-    assert_eq!(saved["version"], 1);
-    assert!(saved["defaultsEpoch"].as_u64().is_some_and(|epoch| epoch >= 1));
-    assert_eq!(saved["grants"]["builtin:system"]["levels"]["control"]["granted"], false);
+    let file = saved(&path);
+    assert_eq!(file["version"], 1);
+    assert_eq!(file["defaultsEpoch"], 1);
+    assert!(file["grants"].get("builtin:system").is_none());
 
     let mut store = MobileGrantStore::load(path.clone());
-    assert!(!on(&store, "builtin:system", MobileSurfaceLevel::Control));
-    store.set_level("builtin:system", MobileSurfaceLevel::Control, true, 9).expect("turn on");
+    store.set_level("builtin:system", MobileSurfaceLevel::Read, false, 9).expect("turn off");
     let again = MobileGrantStore::load(path);
-    assert!(on(&again, "builtin:system", MobileSurfaceLevel::Control), "a later choice is not pinned back off");
+    assert!(!on(&again, "builtin:system", MobileSurfaceLevel::Control), "a later choice survives the next start");
 }
 
 #[test]
@@ -130,26 +127,7 @@ fn a_file_already_marked_is_not_migrated_again() {
 }
 
 
-fn devices_path(grants: &std::path::Path) -> PathBuf {
-    grants.parent().expect("dir").join("plugins-v3").join("data").join("@fuyu").join("mobile-bridge").join("devices.json")
-}
-
-fn write_devices(grants: &std::path::Path, body: &str) {
-    let path = devices_path(grants);
-    fs::create_dir_all(path.parent().expect("dir")).expect("dirs");
-    fs::write(path, body).expect("devices");
-}
-
-fn paired_book() -> String {
-    json!({
-        "desktopId": "desk-abcdefghijkl",
-        "room": "room-abcdefghijklmnopqr",
-        "devices": [{ "id": "m-1", "name": "Pixel", "publicKey": "pk", "pairedAt": 1, "lastSeenAt": 2 }]
-    })
-    .to_string()
-}
-
-const SEVEN_OFF: [(&str, MobileSurfaceLevel); 8] = [
+const SEVEN: [(&str, MobileSurfaceLevel); 8] = [
     ("builtin:media", MobileSurfaceLevel::Write),
     ("builtin:timers", MobileSurfaceLevel::Write),
     ("builtin:file-shelf", MobileSurfaceLevel::Write),
@@ -165,77 +143,24 @@ fn saved(path: &std::path::Path) -> Value {
 }
 
 #[test]
-fn a_paired_phone_without_a_grants_file_keeps_the_old_off_defaults_and_writes_the_epoch() {
+fn a_missing_file_gets_the_new_defaults_and_writes_the_epoch_even_with_an_empty_table() {
     let path = temp_path();
-    write_devices(&path, &paired_book());
     let store = MobileGrantStore::load(path.clone());
-    for (id, lvl) in SEVEN_OFF {
-        assert!(!on(&store, id, lvl), "{id} {lvl:?}");
+    for (id, lvl) in SEVEN {
+        assert!(on(&store, id, lvl), "{id} {lvl:?}");
     }
-    assert!(on(&store, "builtin:media", MobileSurfaceLevel::Read));
-    assert_eq!(saved(&path)["defaultsEpoch"], 1);
-}
-
-#[test]
-fn an_empty_old_grants_file_with_a_paired_phone_is_an_old_user() {
-    let path = write_old_file(json!({}));
-    write_devices(&path, &paired_book());
-    let store = MobileGrantStore::load(path);
-    assert!(!on(&store, "builtin:system", MobileSurfaceLevel::Control));
-}
-
-#[test]
-fn no_paired_phone_takes_the_new_defaults_and_writes_the_epoch_even_with_an_empty_table() {
-    let path = temp_path();
-    let store = MobileGrantStore::load(path.clone());
-    assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control));
     let file = saved(&path);
     assert_eq!(file["defaultsEpoch"], 1);
     assert_eq!(file["version"], 1);
     assert_eq!(file["grants"], json!({}));
-
-    write_devices(&path, &json!({ "desktopId": "d", "room": "r", "devices": [] }).to_string());
-    let store = MobileGrantStore::load(path);
-    assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control), "a book with no devices is still a fresh install");
 }
 
 #[test]
-fn pairing_after_a_fresh_first_load_does_not_flip_the_new_defaults_back() {
-    let path = temp_path();
-    let _ = MobileGrantStore::load(path.clone());
-    write_devices(&path, &paired_book());
-    let store = MobileGrantStore::load(path);
-    for (id, lvl) in SEVEN_OFF {
-        assert!(on(&store, id, lvl), "{id} {lvl:?}");
-    }
-}
-
-#[test]
-fn an_unreadable_device_book_counts_as_an_old_user() {
-    for body in ["not json", "[]", "null", r#"{"devices":"x"}"#] {
-        let path = temp_path();
-        write_devices(&path, body);
-        let store = MobileGrantStore::load(path);
-        assert!(!on(&store, "builtin:system", MobileSurfaceLevel::Control), "{body}");
-    }
-    let path = temp_path();
-    fs::create_dir_all(devices_path(&path)).expect("a directory where the book should be");
-    assert!(!on(&MobileGrantStore::load(path), "builtin:system", MobileSurfaceLevel::Control));
-}
-
-#[test]
-fn a_book_with_only_malformed_entries_is_a_fresh_install() {
-    let path = temp_path();
-    write_devices(&path, &json!({ "devices": [{ "id": 3 }, "x", null] }).to_string());
-    assert!(on(&MobileGrantStore::load(path), "builtin:system", MobileSurfaceLevel::Control));
-}
-
-#[test]
-fn a_marked_file_ignores_the_device_book() {
-    let path = temp_path();
-    fs::write(&path, json!({ "version": 1, "defaultsEpoch": 1, "grants": {} }).to_string()).expect("write");
-    write_devices(&path, &paired_book());
-    assert!(on(&MobileGrantStore::load(path), "builtin:system", MobileSurfaceLevel::Control));
+fn an_empty_old_file_gets_the_new_defaults_and_the_epoch() {
+    let path = write_old_file(json!({}));
+    let store = MobileGrantStore::load(path.clone());
+    assert!(on(&store, "builtin:system", MobileSurfaceLevel::Control));
+    assert_eq!(saved(&path)["defaultsEpoch"], 1);
 }
 
 #[test]
@@ -244,7 +169,7 @@ fn a_damaged_grants_file_reads_as_the_old_defaults_and_is_not_rewritten() {
         let path = temp_path();
         fs::write(&path, body).expect("write");
         let store = MobileGrantStore::load(path.clone());
-        for (id, lvl) in SEVEN_OFF {
+        for (id, lvl) in SEVEN {
             assert!(!on(&store, id, lvl), "{body} {id} {lvl:?}");
         }
         assert_eq!(fs::read_to_string(&path).expect("file"), body, "the original is left alone");
