@@ -9,6 +9,7 @@
 | 文件 | 内容 |
 |---|---|
 | [launch-status.md](launch-status.md) | 上线还差什么：现在的状态、代理直接做的、要维护者本人做的、可以放到首版之后的（随进度更新） |
+| [launch-flow.html](launch-flow.html) | iOS 和安卓上线流程图：每一步做没做、还差什么（2026-12-17 的快照，最新状态看 launch-status） |
 | [owner-steps.md](owner-steps.md) | 维护者本人按先后顺序执行的一站式操作手册（苹果 `.p8`、Firebase、App Store Connect、隐私问卷勾选、出口合规双选项、TestFlight 测试员、Android 签名库建库与备份、Google Play 可选步骤与敏感信息红线） |
 | [store-listing.md](store-listing.md) | App Store / Google Play 中英文商店文案（含逐项字数核对）、用户协议（EULA）依据、审核备注（中英文离线演示路线，已对照源码核实） |
 | [privacy-and-compliance.md](privacy-and-compliance.md) | App Store 隐私问卷（与 `app.config.ts` `NSPrivacyCollectedDataTypes` 对齐）、Google Play 数据安全表（逐条附代码依据）、加密出口合规事实与两种选项 |

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浮屿手机 App 上线流程：做到哪了</title>
+<style>
+  :root {
+    --bg: #f6f4f0; --card: #ffffff; --ink: #1b1b1a; --sub: #6a6862; --line: #dedad2;
+    --done: #2e8b57; --done-bg: #e6f4ec;
+    --now: #1f6fd0; --now-bg: #e5effb;
+    --part: #b7791f; --part-bg: #fbf1dc;
+    --you: #c2410c; --you-bg: #fde9df;
+    --todo: #8a8780; --todo-bg: #eeece7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #20201f; --ink: #ecebe7; --sub: #a3a199; --line: #34332f;
+      --done: #5fc48d; --done-bg: #16301f;
+      --now: #6aa9f2; --now-bg: #14263d;
+      --part: #e0b057; --part-bg: #33270f;
+      --you: #f08a5d; --you-bg: #3a1d10;
+      --todo: #8f8d86; --todo-bg: #2a2927;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .lead { color: var(--sub); margin: 0 0 20px; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .sum { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .sum b { display: block; font-size: 17px; margin-bottom: 2px; }
+  .sum span { color: var(--sub); font-size: 13.5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 22px; font-size: 13px; color: var(--sub); }
+  .tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .done { color: var(--done); background: var(--done-bg); }
+  .now { color: var(--now); background: var(--now-bg); }
+  .part { color: var(--part); background: var(--part-bg); }
+  .you { color: var(--you); background: var(--you-bg); }
+  .todo { color: var(--todo); background: var(--todo-bg); }
+  .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .lanes { grid-template-columns: 1fr; } }
+  .lane { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 8px; }
+  .lane h2 { font-size: 19px; margin: 0 0 2px; }
+  .lane .where { color: var(--sub); font-size: 13.5px; margin: 0 0 14px; }
+  .progress { height: 8px; border-radius: 999px; background: var(--todo-bg); overflow: hidden; margin-bottom: 16px; }
+  .progress i { display: block; height: 100%; background: var(--done); border-radius: 999px; }
+  ol.flow { list-style: none; margin: 0; padding: 0; }
+  ol.flow > li { position: relative; padding: 0 0 18px 40px; }
+  ol.flow > li::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--line); }
+  ol.flow > li:last-child::before { display: none; }
+  .dot { position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+  li.s-done .dot { background: var(--done); color: #fff; }
+  li.s-now .dot { background: var(--now); color: #fff; }
+  li.s-part .dot { background: var(--part); color: #fff; }
+  li.s-you .dot { background: var(--you); color: #fff; }
+  li.s-todo .dot { background: var(--todo-bg); color: var(--todo); border: 2px solid var(--line); }
+  li.s-done::before { background: var(--done) !important; opacity: .55; }
+  .step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+  .step-head b { font-size: 15.5px; }
+  .step p { margin: 3px 0 0; color: var(--sub); font-size: 13.5px; }
+  .step ul { margin: 4px 0 0; padding-left: 18px; color: var(--sub); font-size: 13.5px; }
+  .side { margin-top: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; }
+  .side h2 { font-size: 18px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--sub); font-weight: 600; font-size: 13px; border-top: 0; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  .wrap { overflow-x: auto; }
+  footer { color: var(--sub); font-size: 12.5px; margin-top: 22px; }
+  code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--todo-bg); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>浮屿手机 App 上线流程：做到哪了</h1>
+  <p class="lead">2026-12-17 22:30 的状态。iOS 已提交苹果审核，在等结果；安卓只走到试出包。逐项细节见同目录的 <code>launch-status.md</code>。</p>
+
+  <div class="summary">
+    <div class="sum"><b>iOS：等苹果审核</b><span>0.1.0（构建 2）12-17 22:24 提交。过审后再点一次「发布」才上架。</span></div>
+    <div class="sum"><b>安卓：还没有正式包</b><span>出包脚本用试验签名跑通了大半，正式签名库要你在 winrel 上建。</span></div>
+    <div class="sum"><b>首版的两个缺口</b><span>没有锁屏提醒；只能同一 Wi‑Fi 或自建中继。都卡在要你本人操作的东西上。</span></div>
+  </div>
+
+  <div class="legend">
+    <span><span class="tag done">已完成</span></span>
+    <span><span class="tag now">进行中</span> 在等别人（苹果）</span>
+    <span><span class="tag part">做了一部分</span></span>
+    <span><span class="tag you">要你本人做</span> 密码、密钥、付款、买服务器</span>
+    <span><span class="tag todo">还没做</span></span>
+  </div>
+
+  <div class="lanes">
+    <section class="lane">
+      <h2>iOS（App Store）</h2>
+      <p class="where">11 步里完成 8 步，1 步做了一部分，1 步在等苹果，1 步没到</p>
+      <div class="progress"><i style="width:77%"></i></div>
+      <ol class="flow">
+        <li class="s-done"><span class="dot">1</span><div class="step">
+          <div class="step-head"><b>开发者账号与签名</b><span class="tag done">已完成</span></div>
+          <p>个人开发者账号已生效；发布证书由 Xcode 在账号里托管，出包时自动签上。</p></div></li>
+        <li class="s-done"><span class="dot">2</span><div class="step">
+          <div class="step-head"><b>出包脚本跑通</b><span class="tag done">已完成</span></div>
+          <p><code>ios-release.mjs --app-store</code> 第一次真跑，修了 5 处后归档、导出、产物检查全过。</p></div></li>
+        <li class="s-done"><span class="dot">3</span><div class="step">
+          <div class="step-head"><b>商店文案与审核备注</b><span class="tag done">已完成</span></div>
+          <p>中英文名称、副标题、描述、关键词；审核备注按现在的 App 在模拟器里重走后改写。</p></div></li>
+        <li class="s-done"><span class="dot">4</span><div class="step">
+          <div class="step-head"><b>商店截图</b><span class="tag done">已完成</span></div>
+          <p>中英文各 6 张，已上传。是三项修复之前拍的，顶部带「这是演示」横幅。</p></div></li>
+        <li class="s-done"><span class="dot">5</span><div class="step">
+          <div class="step-head"><b>App Store Connect 资料</b><span class="tag done">已完成</span></div>
+          <ul>
+            <li>App 记录、分类（效率 / 软件开发工具）、免费</li>
+            <li>销售范围 173 个地区，不含中国大陆和法国</li>
+            <li>年龄分级 4+，隐私问卷（只收集设备 ID）已发布</li>
+            <li>出口合规、审核联系人、欧盟交易商状态、内容版权</li>
+          </ul></div></li>
+        <li class="s-done"><span class="dot">6</span><div class="step">
+          <div class="step-head"><b>上传构建，TestFlight 内部测试</b><span class="tag done">已完成</span></div>
+          <p>构建 1 已装到你的 iPhone；内部测试组里只有你。</p></div></li>
+        <li class="s-part"><span class="dot">7</span><div class="step">
+          <div class="step-head"><b>真机验收</b><span class="tag part">做了一部分</span></div>
+          <p>构建 1 上验过：配对、会话、审批、回复、剪贴板、电脑页、取消配对。</p>
+          <p>没验：构建 2 本身、冷启动时间、演示模式、切后台、换网络、文件中转、桌面视图。</p></div></li>
+        <li class="s-done"><span class="dot">8</span><div class="step">
+          <div class="step-head"><b>复审必修合入，重出构建 2</b><span class="tag done">已完成</span></div>
+          <p>E113.19.59（续聊绕过审批档位）、.60、.61 已合入，构建 2 已上传并挂到版本上。</p></div></li>
+        <li class="s-done"><span class="dot">9</span><div class="step">
+          <div class="step-head"><b>提交审核</b><span class="tag done">已完成</span></div>
+          <p>12-17 22:24 提交 0.1.0（构建 2），发布方式选的是手动。</p></div></li>
+        <li class="s-now"><span class="dot">10</span><div class="step">
+          <div class="step-head"><b>苹果审核</b><span class="tag now">进行中</span></div>
+          <p>状态「正在等待审核」。苹果说最多 48 小时，节假日前可能更久。结果发到你的 Apple 账号邮箱。</p>
+          <p>被拒的话按理由改了重交。</p></div></li>
+        <li class="s-todo"><span class="dot">11</span><div class="step">
+          <div class="step-head"><b>点「发布」，上架</b><span class="tag todo">还没做</span></div>
+          <p>过审后你告诉我，我去点。点完 App Store 上才搜得到。</p></div></li>
+      </ol>
+    </section>
+
+    <section class="lane">
+      <h2>安卓</h2>
+      <p class="where">8 步里完成 1 步，1 步做了一部分，其余没开始</p>
+      <div class="progress"><i style="width:16%"></i></div>
+      <ol class="flow">
+        <li class="s-done"><span class="dot">1</span><div class="step">
+          <div class="step-head"><b>出包脚本试跑</b><span class="tag done">已完成</span></div>
+          <p>在 winrel 上用一次性的试验签名库真跑，修了 3 处（签名没生效等）。签名、64 位、目标系统版本都过。</p></div></li>
+        <li class="s-part"><span class="dot">2</span><div class="step">
+          <div class="step-head"><b>产物检查跑完整</b><span class="tag part">做了一部分</span></div>
+          <p>上次停在「内网地址扫描」，修复当时还没推上去。现在已在远端，可以复跑，还没跑。</p></div></li>
+        <li class="s-you"><span class="dot">3</span><div class="step">
+          <div class="step-head"><b>建正式签名库</b><span class="tag you">要你本人做</span></div>
+          <p>在 winrel 上建，放仓库外，口令你自己记进密码管理器。这把钥匙丢了以后就没法更新 App。</p></div></li>
+        <li class="s-todo"><span class="dot">4</span><div class="step">
+          <div class="step-head"><b>出正式包</b><span class="tag todo">还没做</span></div>
+          <p>要在 winrel 的终端里跑 <code>android-release.mjs --local</code> 并输口令，Mac 上转发不了签名。</p></div></li>
+        <li class="s-todo"><span class="dot">5</span><div class="step">
+          <div class="step-head"><b>模拟器与真机验收</b><span class="tag todo">还没做</span></div>
+          <p>正式包装进 winrel 的安卓模拟器走主流程；你有安卓手机的话再装一次。</p></div></li>
+        <li class="s-todo"><span class="dot">6</span><div class="step">
+          <div class="step-head"><b>检查权限清单</b><span class="tag todo">还没做</span></div>
+          <p>正式包里带了悬浮窗、开机自启、桌面角标几项权限，上 Google Play 前要确认是否需要（问题单 Q-134）。</p></div></li>
+        <li class="s-you"><span class="dot">7</span><div class="step">
+          <div class="step-head"><b>定分发渠道</b><span class="tag you">要你本人做</span></div>
+          <p>Google Play：注册费 25 美元，个人账号要先找 12 人测满 14 天。或者先在官网放安装包。</p></div></li>
+        <li class="s-todo"><span class="dot">8</span><div class="step">
+          <div class="step-head"><b>商店资料、推送、上架</b><span class="tag todo">还没做</span></div>
+          <p>Google Play 的数据安全表和截图没填；安卓推送要 Firebase，没接。</p></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <section class="side">
+    <h2>不卡 iOS 上架，但影响首版好不好用</h2>
+    <div class="wrap">
+    <table>
+      <tr><th>事</th><th>状态</th><th>没有它会怎样</th><th>谁来做</th></tr>
+      <tr><td>苹果推送密钥</td><td><span class="tag you">要你本人做</span></td><td>首版没有锁屏提醒，电脑在等你批准时手机不会响</td><td>你在苹果开发者后台建密钥，放到 <code>~/fuyu-keys/apns.p8</code>，只告诉我 Key ID</td></tr>
+      <tr><td>官方中继</td><td><span class="tag you">要你本人做</span></td><td>出门用不了，只能同一 Wi‑Fi 或用户自建中继</td><td>你定开不开、买服务器和域名解析；部署我来</td></tr>
+      <tr><td>电脑端插件发版</td><td><span class="tag todo">还没做</span></td><td>「续聊绕过审批档位」的修复在电脑端，手机 App 上架不等于它生效</td><td>推手会话发布手机远控插件</td></tr>
+      <tr><td>真机验收补完</td><td><span class="tag part">做了一部分</span></td><td>构建 2 的问题要等审核员或你自己用时才发现</td><td>你在 TestFlight 更新到构建 2 后，我用 iPhone 镜像接着验</td></tr>
+      <tr><td>中国大陆、法国上架</td><td><span class="tag todo">还没做</span></td><td>这两个地区搜不到</td><td>大陆要 App 备案等材料，法国要加密申报，都放到首版之后</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <footer>这页是手写的快照，不会自己更新；最新状态以 <code>docs/releases/mobile/launch-status.md</code> 为准。</footer>
+</main>
+</body>
+</html>
