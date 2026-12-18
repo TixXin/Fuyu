@@ -248,6 +248,29 @@ fn scrolled_frames_stitch_into_the_whole_page_keeping_one_header_and_footer() {
     assert!(rgba == expected, "the stitched page matches the original row for row");
 }
 
+fn with_overlay_scrollbar(width: u32, body: u32, scroll: u32, page: u32, mut frame: Vec<u8>) -> Vec<u8> {
+    let thumb = body * body / page;
+    let top = scroll * body / page;
+    for y in top..(top + thumb).min(body) {
+        for x in width - 26..width - 4 {
+            let at = ((y * width + x) * 4) as usize;
+            frame[at..at + 4].copy_from_slice(&[90, 90, 90, 255]);
+        }
+    }
+    frame
+}
+
+#[test]
+fn a_retina_overlay_scrollbar_moving_with_the_page_does_not_break_the_stitch() {
+    use super::stitch::{Step, Stitcher};
+    let (width, body, page) = (400, 300, 900);
+    let frame = |scroll: u32| with_overlay_scrollbar(width, body, scroll, page, view(width, 0, body, 0, scroll));
+    let mut stitcher = Stitcher::new(width, body, view(width, 0, body, 0, 0)).with_density(2.0);
+    assert_eq!(stitcher.push(frame(0)), Step::Unchanged, "the scrollbar fading in alone is not a scroll");
+    assert_eq!(stitcher.push(frame(60)), Step::Added(60));
+    assert_eq!(stitcher.push(frame(120)), Step::Added(60));
+}
+
 #[test]
 fn a_page_that_does_not_move_or_jumps_too_far_stops_the_capture() {
     use super::stitch::{Step, Stitcher};
