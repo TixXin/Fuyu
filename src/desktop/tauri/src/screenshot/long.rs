@@ -209,7 +209,11 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
     let centre = (x + (width / 2) as i32, y + (height / 2) as i32);
     let mut sideways = false;
     let turned = |sideways: bool, frame: &[u8]| if sideways { transpose(width_px, height_px, frame) } else { frame.to_vec() };
-    let fresh = |sideways: bool, frame: &[u8]| if sideways { Stitcher::new(height_px, width_px, turned(true, frame)) } else { Stitcher::new(width_px, height_px, frame.to_vec()) };
+    let pixels_per_point = f64::from(width_px) / f64::from(width.max(1));
+    let fresh = |sideways: bool, frame: &[u8]| {
+        let stitcher = if sideways { Stitcher::new(height_px, width_px, turned(true, frame)) } else { Stitcher::new(width_px, height_px, frame.to_vec()) };
+        stitcher.with_density(pixels_per_point)
+    };
     let mut stitcher = fresh(false, &first);
     let mut previous = first;
     let mut tried = true;
