@@ -19,7 +19,7 @@
 | 默认值（12-17 用户定） | 手机 App 新装默认开提醒和安卓保持连接，老数据不变；电脑端手机远控的多项权限和功能也改成默认开、授权放进装完后的「允许」框。商店文案、审核备注、隐私说明和前台服务申报口径已按新事实改好；因为提醒默认开，上架时要确认系统通知权限仍然只在说明卡之后才弹，安卓前台服务申报不再写「默认关闭」（[privacy-and-compliance.md](privacy-and-compliance.md)）。电脑端那几项落地后，要重看一遍商店文案里「默认开启」的说法是否仍成立 |
 | 官方托管中继 | 代码齐了，`OFFICIAL_RELAY_URL` 是空的，App 里不显示这个选项。12-10 部署的测试中继是旧代码，有已修的高危问题 S-14，开放前要重新部署 |
 | 真机 | 用户的 iPhone 18 Pro 已连上这台 Mac，装过开发签名的 Release 包；真机验收（任务 E113.19.13）没开始 |
-| 安卓 | 正式签名库没建。出包脚本 12-17 用一次性试验签名库在 winrel 真跑了一遍，修了三处（签名没生效等）后签名、64 位、目标版本都过，只剩一条内网地址扫描，修复已提交，要等推到 `origin/main` 后再跑一次确认。**正式包只能在 winrel 的终端里出**（签名库和口令不经 Mac 传），见 [build-and-release-checklist.md](build-and-release-checklist.md) 12-17 晚用户定：安卓先只把安装包放官网（仓库 `fuyu-desktop`）和 GitHub Release（`mobile-v0.1.0`），不上 Google Play。等用户在 winrel 上跑 `C:\Users\tixxin\fuyu-aitest\android\fuyu-android-sign.ps1`（建签名库、输口令、出正式包到 `%USERPROFILE%\fuyu-keys\out\`） |
+| 安卓 | 12-17 晚用户定：先只把安装包放官网（仓库 `fuyu-desktop`）和 GitHub Release（`mobile-v0.1.0`），不上 Google Play；签名库由代理远程建，备份在 winrel 桌面的 `fuyu-android-signing` 文件夹（签名库、口令、证书指纹、安装包，口令没进对话和仓库）。正式签名的包已出，基于 `5b84942c1`：要发的是带 `x86_64` 的通用包 `fuyu-mobile-v0.1.0-release.apk`（121 MB，SHA-256 以 `0ab387ff` 开头），装进 winrel 模拟器冷启动、演示模式、切后台都正常；只含 ARM 的那个（79 MB）在 x86 模拟器上一启动就崩（加载器在 `lib/x86_64` 下找不到 `libreactnative.so`），没在真机上验过，所以不发。**还没发出去**：Mac 和 winrel 之间只有 Tailscale 中转，约 10 KB/s，包正在慢速拉到 Mac（`~/.fuyu-dispatch/mobile-store/android-0.1.0/`）；winrel 上 `gh` 登录已失效，官网服务器防火墙不放临时端口。官网下载区的改动存成了同目录的 `site-phone-download.patch`，包上传后再应用和部署。发 GitHub Release 时必须加 `--latest=false`：桌面版更新地址里有 GitHub 的 `releases/latest`，手机的发布一旦成了 latest 会断掉桌面版的备用更新源 |
 
 ## 提交审核前必须合入
 
@@ -61,7 +61,7 @@ TestFlight 内部测试不受这条限制，现在这个包可以先传上去给
 | 5 | `developer.apple.com/account/resources/authkeys/list` | 建一把勾了 APNs 的推送密钥，下载后放到 `~/fuyu-keys/apns.p8`，只把 Key ID 告诉我（[owner-steps.md](owner-steps.md) 第 2 步有命令）。文件内容不要发出来 | 5 分钟 | 锁屏提醒的真机测试 |
 | 6 | 回一句话 | 官方托管中继首版开不开。不开：App 只能同一 Wi‑Fi 直连或用户自建中继，锁屏提醒也要用户自建网关，首版能上架但出门就用不了。开：要一台服务器和一个子域名，买不买、放哪、域名解析都要你定和操作，定了以后部署我来 | 定方向 1 分钟 | 出门可用、锁屏提醒 |
 | 7 | — | 装 TestFlight 包 | — | 已做（12-17，用户说已装好） |
-| 8 | winrel 的终端 | 建安卓正式签名库（放 winrel 上、仓库外），口令自己记进密码管理器，再在那个终端里跑 `node scripts/mobile/android-release.mjs --local` 按提示输口令（[owner-steps.md](owner-steps.md) 第 8 步）。只在要发安卓正式包时做 | 10 分钟加编译 20 分钟 | 安卓正式包 |
+| 8 | winrel 桌面 | 把 `fuyu-android-signing` 文件夹再备份一份到密码管理器或离线盘：这把钥匙丢了没法给已装的用户更新 | 2 分钟 | 签名库已由代理建好（12-17，用户说交给代理） |
 | 9 | — | 提交审核 | — | 已做（12-17） |
 | 10 | — | 销售范围 | — | 已做（12-17）：173 个国家和地区，不含中国大陆和法国（法国要另交加密申报） |
 | 11 | — | 审核联系人 | — | 已做（12-17）：用户自己填的；电话没带国家码被苹果拒了一次，补上 `+86` 后已保存 |
