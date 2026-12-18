@@ -84,6 +84,21 @@ export const RECENT_MS = 60 * 60 * 1000;
 export const MAX_UNITS = 8;
 export const LOW_FREE_BYTES = 40 * 1024 ** 3;
 const MEMBER_UNIT = /^(?:lib)?(plugin_base|plugin_base_macros|sherpa_runtime|fuyu_cli)-([0-9a-z]+)(?:\.|$)/;
+const WORKSPACE_CRATE = /^(?:fuyu|fuyu-base|fuyu-cli|fuyu-kernel|fuyu-platform|plugin-base|plugin-base-macros|sherpa-runtime)$/;
+const FINGERPRINT_EXTRA = /^(?:dep-|output-|invoked\.)|\.json$/;
+
+function newest(dir) {
+  return Math.max(mtime(dir), ...list(dir).map((name) => mtime(path.join(dir, name))));
+}
+
+export function crateBuildUnits(crateDir) {
+  return list(crateDir).map((hash) => {
+    const dir = path.join(crateDir, hash);
+    const fingerprint = path.join(dir, "fingerprint");
+    const kind = list(fingerprint).find((name) => !FINGERPRINT_EXTRA.test(name)) ?? "";
+    return { unit: dir, crate: kind, mtimeMs: Math.max(mtime(dir), newest(fingerprint)) };
+  });
+}
 
 export function pruneRules({ now, maxAgeDays, pressure }) {
   const recent = now - RECENT_MS;
@@ -115,7 +130,12 @@ function profileItems(profile, rules) {
   for (const unit of staleByRules(caches.units, rules)) items.push({ path: path.join(incremental, unit), kind: "incremental" });
   for (const sub of ["deps", "build", ".fingerprint"]) {
     const dir = path.join(profile, sub);
-    const names = list(dir);
+    const names = list(dir).filter((name) => !(sub === "build" && WORKSPACE_CRATE.test(name)));
+    if (sub === "build") {
+      for (const crate of list(dir).filter((name) => WORKSPACE_CRATE.test(name))) {
+        for (const unit of staleByRules(crateBuildUnits(path.join(dir, crate)), rules)) items.push({ path: unit, kind: "own" });
+      }
+    }
     for (const pattern of [OWN_UNIT, MEMBER_UNIT]) {
       const own = groupUnits(names, pattern, (name) => mtime(path.join(dir, name)));
       for (const unit of staleByRules(own.units, rules)) {
