@@ -189,15 +189,11 @@ pub struct MobileGrantStore {
 
 impl MobileGrantStore {
     pub fn load(path: PathBuf) -> Self {
-        let disk = read_file(&path);
-        let (mut grants, migrate, save) = match disk {
+        let (mut grants, migrate, save) = match read_file(&path) {
             DiskState::Unreadable => (BTreeMap::new(), true, false),
-            DiskState::Missing => (BTreeMap::new(), has_paired_devices(&path), true),
+            DiskState::Missing => (BTreeMap::new(), false, true),
             DiskState::Loaded(grants, Some(done)) if done >= DEFAULTS_EPOCH => (grants, false, false),
-            DiskState::Loaded(grants, _) => {
-                let old_user = !grants.is_empty() || has_paired_devices(&path);
-                (grants, old_user, true)
-            }
+            DiskState::Loaded(grants, _) => (grants, false, true),
         };
         if migrate {
             pin_legacy_defaults(&mut grants);
@@ -471,32 +467,6 @@ fn read_file(path: &PathBuf) -> DiskState {
         .filter(|(id, entry)| valid_surface_owner(id) && !entry.levels.is_empty())
         .collect();
     DiskState::Loaded(grants, parsed.defaults_epoch)
-}
-
-fn bridge_devices_path(grants_path: &std::path::Path) -> PathBuf {
-    let home = grants_path.parent().map(PathBuf::from).unwrap_or_default();
-    home.join("plugins-v3").join("data").join("@fuyu").join("mobile-bridge").join("devices.json")
-}
-
-fn has_paired_devices(grants_path: &std::path::Path) -> bool {
-    let raw = match fs::read_to_string(bridge_devices_path(grants_path)) {
-        Ok(raw) => raw,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
-        Err(_) => return true,
-    };
-    let Ok(book) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return true;
-    };
-    let Some(devices) = book.get("devices").and_then(serde_json::Value::as_array) else {
-        return true;
-    };
-    devices.iter().any(is_paired_device)
-}
-
-fn is_paired_device(device: &serde_json::Value) -> bool {
-    let text = |key: &str| device.get(key).is_some_and(serde_json::Value::is_string);
-    let number = |key: &str| device.get(key).is_some_and(serde_json::Value::is_number);
-    text("id") && text("publicKey") && text("name") && number("pairedAt") && number("lastSeenAt")
 }
 
 #[cfg(test)]

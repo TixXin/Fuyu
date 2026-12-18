@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-17 | Mac | #2158 | 19 | 约 3 小时（等总管给上限） | 约 40 分 | 2 | winrel 上 verify 的受限插件、dev 宿主两个测试又超时（同一类），单跑 `--only verify` 过；autoland 对 `399e932ff` 的验证也因此挂过一次 | 推手；总管审过上限 `d7c5a00be`（含 Rust 与手机桥受管路径，默认全开 E113.19.63） |
+| 2026-12-17 | Mac | — | 8 | 约 21 分 | 19 分 | 1 | mq:verify 399e932ff 没过：verify；这一批到 399e932ff，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T20-39-45-477Z-399e932ff.log | autoland |
 | 2026-12-17 | Mac | #2157 | 49 | 约 1 小时 | 约 1 小时 30 分 | 2 | `settings/i18n` 回归页整批里又超时一次（单独跑过，这页近几批反复这样，需查根因）；winrel 上 verify 的 relay 轮换、受限插件、dev 三个测试超时，重跑过 | 推手；总管审过上限 `58f8b9607`（含 Rust 与手机桥受管路径） |
 | 2026-12-17 | Mac | #2156 | 18 | 约 1 小时 20 分 | 约 3 小时 | 6 | winrel 被别的会话的测试占满，`verify` 一轮 120 秒超时刷屏（每轮挂的测试都不同），空闲后一次过；`rust-macos` 取消两次；autoland 同一批 `85c801c34` 也因此挂过一次 | 推手；总管审过上限 `a5bb6a6e1`；winrel 并发上限值得查 |
 | 2026-12-17 | Mac | — | 15 | 约 29 分 | 41 分 | 1 | mq:verify 85c801c34 没过：verify、regression、ci；这一批到 85c801c34，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-17T17-58-31-954Z-85c801c34.log | autoland |
