@@ -105,6 +105,36 @@ test("a target folder loses old caches, old builds of the app and leftover lane 
   }
 });
 
+function buildUnit(target, crate, hash, kind, daysAgo) {
+  const dir = path.join(target, "debug", "build", crate, hash);
+  touch(path.join(dir, "fingerprint", kind), daysAgo);
+  touch(path.join(dir, "fingerprint", "invoked.timestamp"), daysAgo);
+  touch(path.join(dir, "out", "obj.o"), daysAgo);
+  for (const sub of ["fingerprint", "out", "", ".."]) age(path.join(dir, sub), daysAgo);
+  return path.join("debug", "build", crate, hash);
+}
+
+test("in the per-crate build folders old builds of each workspace unit go, and whole crate folders and dependencies stay", () => {
+  const target = mkdtempSync(path.join(tmpdir(), "prune-build-"));
+  try {
+    touch(path.join(target, "debug", "deps", "serde-0010.rlib"), 1);
+    const libs = [30, 20, 10, 5, 2].map((days, index) => buildUnit(target, "fuyu", `00${index}a`, "lib-fuyu_lib", days));
+    buildUnit(target, "fuyu", "0b01", "run-build-script-build-script-build", 30);
+    buildUnit(target, "fuyu", "0b02", "bin-fuyu", 30);
+    buildUnit(target, "fuyu-kernel", "0c01", "lib-fuyu_kernel", 40);
+    buildUnit(target, "fuyu-kernel", "0c02", "lib-fuyu_kernel", 1);
+    for (const crate of ["fuyu-base", "fuyu-cli", "fuyu-platform", "plugin-base"]) buildUnit(target, crate, "0d01", `lib-${crate}`, 30);
+    for (const days of [30, 20, 10, 5]) buildUnit(target, "serde", `0e${days}`, "lib-serde", days);
+
+    for (const pressure of [false, true]) {
+      const planned = plan(target, { now: NOW, pressure }).items.map((item) => path.relative(target, item.path)).sort();
+      assert.deepEqual(planned, [libs[0], libs[1]], `pressure ${pressure}`);
+    }
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+});
+
 const HOUR = 60 * 60 * 1000;
 
 function busyTarget() {
