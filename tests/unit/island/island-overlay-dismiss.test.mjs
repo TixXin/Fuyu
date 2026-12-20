@@ -154,6 +154,10 @@ function createEnv(hooks = {}) {
           return { runIslandAction() {}, useIslandContributed: () => ({ status: null, preview: null, lines: [], hints: new Set(), popups: new Map(), glow: null, playback: false, summary: null }) };
         }
         if (spec.endsWith("/api") || spec.endsWith("/api.ts")) return new Proxy({}, { get: () => () => Promise.resolve(() => {}) });
+        if (spec.startsWith(".") && spec.endsWith(".json")) {
+          const data = JSON.parse(readFileSync(path.join(ROOT, path.posix.normalize(`${dir}/${spec}`)), "utf8"));
+          return { __esModule: true, default: data };
+        }
         return spec.startsWith(".") ? load(path.posix.normalize(`${dir}/${spec}`), mocks) : stubMod;
       },
     });
