@@ -1,7 +1,10 @@
 use serde::Serialize;
 use std::{
     path::Path,
-    sync::atomic::{AtomicBool, AtomicIsize, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, PoisonError,
+    },
     thread,
     time::Duration,
 };
@@ -44,8 +47,31 @@ impl PassiveMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum VisibleToggleAction {
+    TakeFocus,
+    Hide,
+}
+
+pub(super) fn visible_toggle_action(mode: Option<PassiveMode>) -> VisibleToggleAction {
+    match mode {
+        Some(PassiveMode::ShellFlyout) => VisibleToggleAction::TakeFocus,
+        Some(PassiveMode::InlineRename(_)) | None => VisibleToggleAction::Hide,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActivePassive {
+    window: isize,
+    mode: PassiveMode,
+}
+
 static ALLOW_ACTIVATE: AtomicBool = AtomicBool::new(true);
-static PASSIVE_WINDOW: AtomicIsize = AtomicIsize::new(0);
+static ACTIVE_PASSIVE: Mutex<Option<ActivePassive>> = Mutex::new(None);
+
+fn active_state() -> Option<ActivePassive> {
+    *ACTIVE_PASSIVE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn is_shell_flyout_process(path: &str) -> bool {
     let name = Path::new(path).file_name().and_then(|name| name.to_str()).unwrap_or_default().to_ascii_lowercase();
@@ -171,7 +197,11 @@ pub(super) fn clear_of_flyout(app: &AppHandle, flyout: isize, position: (i32, i3
 }
 
 pub(super) fn active() -> bool {
-    PASSIVE_WINDOW.load(Ordering::SeqCst) != 0
+    active_state().is_some()
+}
+
+pub(super) fn toggle_action_when_visible() -> VisibleToggleAction {
+    visible_toggle_action(active_state().map(|state| state.mode))
 }
 
 pub(super) fn show(app: &AppHandle, window: &WebviewWindow, mode: PassiveMode, pinned: bool) -> Result<(), String> {
@@ -180,16 +210,16 @@ pub(super) fn show(app: &AppHandle, window: &WebviewWindow, mode: PassiveMode, p
     win32::window::set_no_activate(hwnd, true);
     win32::window::install_no_activate_guard(hwnd, &ALLOW_ACTIVATE);
     win32::window::show_without_activating(hwnd);
-    PASSIVE_WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
+    *ACTIVE_PASSIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(ActivePassive { window: hwnd.0 as isize, mode });
     sync_click_guard(app, window, pinned, win32::passive_click::ArmMode::Reinstall);
     watch(app.clone(), hwnd.0 as isize, mode);
     Ok(())
 }
 
 pub(super) fn end(app: Option<&AppHandle>) {
-    let window = PASSIVE_WINDOW.swap(0, Ordering::SeqCst);
+    let window = ACTIVE_PASSIVE.lock().unwrap_or_else(PoisonError::into_inner).take().map(|state| state.window);
     ALLOW_ACTIVATE.store(true, Ordering::SeqCst);
-    if window != 0 {
+    if let Some(window) = window {
         win32::window::set_no_activate(handle(window), false);
     }
     if let Some(app) = app {
@@ -212,7 +242,7 @@ pub(super) fn take_focus(app: &AppHandle, window: &WebviewWindow) {
 fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
     thread::spawn(move || loop {
         thread::sleep(WATCH_POLL);
-        if PASSIVE_WINDOW.load(Ordering::SeqCst) != window {
+        if !active_state().is_some_and(|state| state.window == window) {
             return;
         }
         if !win32::window::is_visible(handle(window)) {
@@ -229,7 +259,7 @@ fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
         }
         let main = app.clone();
         let _ = app.run_on_main_thread(move || {
-            if PASSIVE_WINDOW.load(Ordering::SeqCst) == window {
+            if active_state().is_some_and(|state| state.window == window) {
                 let _ = super::hide_on_blur(&main);
                 end(Some(&main));
             }
@@ -240,7 +270,10 @@ fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, is_inline_rename_chain, is_shell_flyout_process, should_arm_click_guard, PassiveClickPayload, PassiveMode};
+    use super::{
+        beside, is_inline_rename_chain, is_shell_flyout_process, should_arm_click_guard,
+        visible_toggle_action, PassiveClickPayload, PassiveMode, VisibleToggleAction,
+    };
 
     const AREA: (i32, i32, i32, i32) = (0, 0, 1920, 1032);
 
@@ -308,6 +341,13 @@ mod tests {
         assert!(should_arm_click_guard(true, true, false));
         assert!(should_arm_click_guard(true, false, true));
         assert!(should_arm_click_guard(true, true, true));
+    }
+
+    #[test]
+    fn visible_toggle_focuses_only_shell_flyout_and_hides_inline_rename_or_normal_popups() {
+        assert_eq!(visible_toggle_action(Some(PassiveMode::ShellFlyout)), VisibleToggleAction::TakeFocus);
+        assert_eq!(visible_toggle_action(Some(PassiveMode::InlineRename(0x1234))), VisibleToggleAction::Hide);
+        assert_eq!(visible_toggle_action(None), VisibleToggleAction::Hide);
     }
 
     #[test]

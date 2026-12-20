@@ -5,6 +5,7 @@ import { StickyIslandPreview } from "./StickyIslandPreview";
 import { GlassSettingsSection } from "./sections/GlassSettingsSection";
 import { IdleDimSettingsSection } from "./sections/IdleDimSettingsSection";
 import { CornerSettingsRows } from "./sections/LayoutSettingsSection";
+import { PanelFadeSettingsSection } from "./sections/PanelFadeSettingsSection";
 import { PresetSettingsSection } from "./sections/PresetSettingsSection";
 import { StyleSettingsSection } from "./sections/StyleSettingsSection";
 import { ThemeModeSection } from "./sections/ThemeModeSection";
@@ -78,6 +79,10 @@ function IdleDimSection({ settings, onSettingsChange }: ThemeSectionProps) {
   return <IdleDimSettingsSection settings={settings} onSettingsChange={onSettingsChange} />;
 }
 
+function PanelFadeSection({ settings, shown, onSettingsChange }: ThemeSectionProps) {
+  return <PanelFadeSettingsSection settings={settings} shown={shown} onSettingsChange={onSettingsChange} />;
+}
+
 function PresetsSection({ presets }: ThemeSectionProps) {
   return <PresetSettingsSection {...presets} />;
 }
@@ -89,6 +94,7 @@ sections.add({ id: "theme.builtin", category: "theme", order: 10, component: Bui
 sections.add({ id: "theme.colors", category: "theme", order: 50, component: ColorsSection });
 sections.add({ id: "theme.presets", category: "theme", order: 20, component: PresetsSection });
 sections.add({ id: "themeStyle.style", category: "themeStyle", order: 10, component: StyleSection });
+sections.add({ id: "themeStyle.panelFade", category: "themeStyle", order: 12, component: PanelFadeSection });
 sections.add({ id: "themeStyle.idleDim", category: "themeStyle", order: 15, component: IdleDimSection });
 sections.add({ id: "themeStyle.glass", category: "themeStyle", order: 20, component: GlassSection });
 

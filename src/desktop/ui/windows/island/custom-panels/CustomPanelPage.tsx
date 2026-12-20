@@ -28,6 +28,7 @@ import { usePointerCarry } from "./paging/usePointerCarry";
 import { usePublishPager } from "./paging/usePublishPager";
 import "./CustomPanelPage.css";
 import "./CustomPanelEdit.css";
+import "./CustomPanelOnyx.css";
 
 const UNDO_MS = 4000;
 

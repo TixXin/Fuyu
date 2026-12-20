@@ -17,8 +17,10 @@ import { topTags, useClipboardHistoryList } from "./useClipboardHistoryList";
 import { useClipboardNoteEditor } from "./useClipboardNoteEditor";
 import { useVirtualRows } from "./useVirtualRows";
 import "../../components/list/IslandList.css";
+import "../../components/list/IslandListOnyx.css";
 import "./ClipboardPopupPanels.css";
 import "./ClipboardHistoryPanel.css";
+import "./ClipboardOnyx.css";
 import { openShortcutLabel } from "./shortcut";
 
 type Tools = { id: string; page: "transforms" | "ai" };

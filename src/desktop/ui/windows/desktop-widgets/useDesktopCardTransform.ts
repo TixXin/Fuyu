@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { getDesktopWidgetCursorTarget, setDesktopWidgetsInteractive } from "../../features/desktop-widgets/api";
+import { getDesktopWidgetCursorTarget, setDesktopWidgetsInteractive } from "./api";
 import {
   isPointOutsideViewport,
   stagePointFromClient,
   type DesktopCursorTarget,
-} from "../../features/desktop-widgets/dragCoords";
+} from "./dragCoords";
 import {
   computeResizedRect,
   updateDesktopWidgetPosition,

@@ -1,0 +1,137 @@
+:root[data-skin="onyx"] .music-player {
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  --music-hover: var(--onyx-icon-btn-hover);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .music-player__head {
+  padding: 10px 12px;
+  background: var(--onyx-data-card);
+  border: 1px solid var(--onyx-data-line);
+  border-radius: var(--onyx-radius-data);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .music-player__artwork {
+  color: var(--onyx-text-3);
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .music-player__track {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .music-player__artist {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .music-icon-button {
+  width: 24px;
+  height: 24px;
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  border-radius: var(--radius-circle);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .music-icon-button:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .music-player__lyrics-hint,
+:root[data-skin="onyx"] .music-player__lyrics-retry {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .music-player__lyrics-hint:hover,
+:root[data-skin="onyx"] .music-player__lyrics-retry:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .music-progress {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .music-progress__track {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .music-progress__fill {
+  background: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .music-progress__thumb {
+  background: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .music-control-button {
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .music-control-button:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .music-control-button--primary {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border: 1px solid transparent;
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .music-control-button--primary:hover:not(:disabled) {
+  color: var(--color-on-accent);
+  background: color-mix(in srgb, var(--color-accent) 88%, var(--onyx-text-1));
+}
+
+:root[data-skin="onyx"] .lyrics-view__line--current {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .lyrics-view__line--translation {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .lyrics-view__line--side {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .lyrics-offset {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .lyrics-offset button {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .lyrics-offset button:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+}
+
+:root[data-skin="onyx"] .lyrics-offset__scope--source {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+}

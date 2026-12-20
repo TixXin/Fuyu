@@ -1,44 +1,21 @@
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type MouseEvent as ReactMouseEvent,
 } from "react";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import {
-  closeWidgetPluginWindows,
-  listDesktopWidgetMonitors,
-  listenDesktopWidgetsMonitors,
-  listenDesktopWidgetsVisibility,
-  openDesktopWidgetIslandPage,
-  setDesktopWidgetRects,
-} from "../../features/desktop-widgets/api";
-import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "../../features/desktop-widgets/dragCoords";
-import type { CanvasFrame } from "../../features/desktop-widgets/frame";
+  closeWidgetPluginWindows, listDesktopWidgetMonitors, listenDesktopWidgetsMonitors,
+  listenDesktopWidgetsVisibility, openDesktopWidgetIslandPage, setDesktopWidgetRects,
+} from "./api";
+import type { CanvasFrame } from "./canvasFrame";
+import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "./dragCoords";
 import {
-  addDesktopWidgetInstance,
-  clampDesktopWidgetPosition,
-  cycleDesktopWidgetSize,
-  desktopWidgetDimensions,
-  nextMonitorKey,
-  removeDesktopWidgetInstance,
-  resolveWidgetMonitorKey,
-  setDesktopWidgetMonitor,
-  updateDesktopWidgetAppearance,
-  updateDesktopWidgetConfig,
-  widgetIdOf,
-  widgetsForMonitor,
+  addDesktopWidgetInstance, clampDesktopWidgetPosition, cycleDesktopWidgetSize, desktopWidgetDimensions,
+  nextMonitorKey, removeDesktopWidgetInstance, resolveWidgetMonitorKey, setDesktopWidgetMonitor,
+  updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf, widgetsForMonitor,
 } from "../../features/desktop-widgets/layout";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
-import type {
-  DesktopMonitorInfo,
-  DesktopWidgetRect,
-  DesktopWidgetSize,
-} from "../../features/desktop-widgets/types";
+import type { DesktopMonitorInfo, DesktopWidgetRect, DesktopWidgetSize } from "../../features/desktop-widgets/types";
 import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
 import { useLocale } from "../../i18n";
@@ -174,9 +151,18 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     () =>
       visibleWidgets.map((item) => {
         const wid = widgetIdOf(item);
-        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid);
-        const desktopIslandItem = desktopItem ? null : desktopIslandItems.find((candidate) => candidate.id === wid);
-        const islandEntry = desktopItem || desktopIslandItem ? null : islandLibrary.find(wid);
+        const matchesOwner = (candidate: { owner?: string }) =>
+          !item.pluginId || !candidate.owner || candidate.owner === item.pluginId;
+        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid && matchesOwner(candidate));
+        const desktopIslandItem = desktopItem
+          ? null
+          : desktopIslandItems.find((candidate) => candidate.id === wid && matchesOwner(candidate));
+        const candidateIsland = desktopItem || desktopIslandItem ? null : islandLibrary.find(wid);
+        const islandEntry = candidateIsland && (
+          !item.pluginId ||
+          (item.pluginId === "desktop-widgets" && !candidateIsland.plugin) ||
+          (candidateIsland.plugin && candidateIsland.group === item.pluginId)
+        ) ? candidateIsland : null;
         const entry = desktopItem
           ? {
               slot: "desktop" as const,

@@ -1,6 +1,6 @@
-import type { CanvasFrame } from "./frame.ts";
-import { clampDesktopWidgetPosition } from "./layout.ts";
-import type { DesktopWidgetSize } from "./types.ts";
+import { clampDesktopWidgetPosition } from "../../features/desktop-widgets/model.ts";
+import type { DesktopWidgetSize } from "../../features/desktop-widgets/types.ts";
+import type { CanvasFrame } from "./canvasFrame.ts";
 
 export type DesktopCursorTarget = {
   monitorKey: string;

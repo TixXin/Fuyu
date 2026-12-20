@@ -1,7 +1,9 @@
 pub(crate) mod geometry;
+pub(crate) mod host;
 pub(crate) mod media;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
+mod prompt_dialog;
 pub(crate) mod reattach;
 #[cfg(any(windows, target_os = "macos"))]
 mod runtime;
@@ -55,6 +57,7 @@ impl Background for WindowsBackground {
 }
 
 pub(crate) fn init(app: &AppHandle) {
+    host::init(app);
     if let Err(error) = builtins::register(PLUGIN_ID, WINDOWS_BACKGROUND, Arc::new(WindowsBackground(app.clone()))) {
         eprintln!("[plugins-v3] {error}");
     }
@@ -229,6 +232,11 @@ macro_rules! tauri_commands {
             crate::desktop_widgets::pick_desktop_widget_media,
             crate::desktop_widgets::list_desktop_widget_media,
             crate::desktop_widgets::remove_desktop_widget_media,
+            crate::desktop_widgets::host::load_desktop_widgets_settings,
+            crate::desktop_widgets::host::save_desktop_widgets_settings,
+            crate::desktop_widgets::host::get_plugin_desktop_widget_grants,
+            crate::desktop_widgets::host::set_plugin_desktop_widget_grant,
+            crate::desktop_widgets::host::revoke_plugin_desktop_widget_grants,
         ] $($rest)*)
     };
 }

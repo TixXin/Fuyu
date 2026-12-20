@@ -120,9 +120,12 @@
 
 :root[data-island-notch] .stage:not(.island-light) .island--expanded {
   background:
-    linear-gradient(
-      var(--color-black, #000) calc(var(--island-notch-height) - 2px),
-      var(--island-shell-fill) calc(var(--island-notch-height) + 14px)
+    var(
+      --island-panel-fade,
+      linear-gradient(
+        var(--color-black, #000) calc(var(--island-notch-height) - 2px),
+        var(--island-shell-fill) calc(var(--island-notch-height) + 14px)
+      )
     );
 }
 

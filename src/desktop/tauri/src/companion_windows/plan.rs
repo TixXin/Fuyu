@@ -172,6 +172,7 @@ fn widget_monitors(list: Option<&Value>) -> Vec<Option<String>> {
     entries
         .iter()
         .filter_map(Value::as_object)
+        .filter(|item| !flag(item, "hidden"))
         .filter(|item| trimmed(item, "id").is_some_and(|id| seen.insert(id)))
         .map(|item| trimmed(item, "monitorKey"))
         .collect()

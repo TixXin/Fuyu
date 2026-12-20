@@ -1,4 +1,4 @@
-import type { DesktopWidgetRect } from "./types.ts";
+import type { DesktopWidgetRect } from "../../features/desktop-widgets/types.ts";
 
 export const CANVAS_FRAME_PAD = 96;
 export const CANVAS_FRAME_MIN = 64;

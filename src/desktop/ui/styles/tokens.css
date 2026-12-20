@@ -7,6 +7,16 @@
   --color-text-subtle: rgba(248, 246, 240, 0.52);
   --color-page-text: #f7f5ef;
   --color-surface-dark: #111112;
+  --panel-fade-preview-bg:
+    radial-gradient(circle at 20% 28%, rgba(255, 168, 92, 0.85), transparent 46%),
+    radial-gradient(circle at 80% 66%, rgba(84, 156, 255, 0.85), transparent 50%),
+    radial-gradient(circle at 46% 96%, rgba(196, 98, 255, 0.72), transparent 52%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.08) 0 8px,
+      rgba(0, 0, 0, 0.06) 8px 16px
+    ),
+    #253044;
 
   --usage-claude: #ffb27a;
   --usage-codex: #e6e6eb;
@@ -137,9 +147,6 @@
 
 :root[data-skin="onyx"] {
   --onyx-shell: #000000;
-  --onyx-panel-fill:
-    linear-gradient(to bottom, #000000 0%, rgba(0, 0, 0, 0.94) 45%, rgba(0, 0, 0, 0.4) 65%, rgba(0, 0, 0, 0) 96%),
-    rgba(16, 18, 24, 0.86);
   --onyx-rim: rgba(255, 255, 255, 0.17);
   --onyx-rim-shadow:
     inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.46),
@@ -161,6 +168,8 @@
   --onyx-code-head: rgba(255, 255, 255, 0.024);
   --onyx-data-card: rgba(18, 18, 20, 0.88);
   --onyx-data-line: rgba(255, 255, 255, 0.125);
+  --onyx-input: rgba(14, 14, 18, 0.84);
+  --onyx-popover: rgba(18, 18, 22, 0.96);
   --onyx-chip: rgba(255, 255, 255, 0.04);
   --onyx-chip-active: rgba(255, 255, 255, 0.12);
   --onyx-chip-line: rgba(255, 255, 255, 0.16);
@@ -223,9 +232,6 @@
 :root[data-skin="onyx"] .island-light,
 :root[data-skin="onyx"] .settings-stage--light {
   --onyx-shell: rgba(245, 248, 255, 0.94);
-  --onyx-panel-fill:
-    linear-gradient(to bottom, rgba(245, 248, 255, 0.98) 0%, rgba(245, 248, 255, 0.94) 45%, rgba(245, 248, 255, 0.5) 65%, rgba(245, 248, 255, 0) 96%),
-    rgba(245, 248, 255, 0.93);
   --onyx-rim: rgba(24, 25, 29, 0.14);
   --onyx-rim-shadow:
     inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.92),
@@ -245,6 +251,8 @@
   --onyx-code-head: rgba(24, 25, 29, 0.04);
   --onyx-data-card: rgba(255, 255, 255, 0.94);
   --onyx-data-line: rgba(24, 25, 29, 0.12);
+  --onyx-input: rgba(255, 255, 255, 0.92);
+  --onyx-popover: rgba(252, 253, 255, 0.98);
   --onyx-chip: rgba(24, 25, 29, 0.05);
   --onyx-chip-active: rgba(24, 25, 29, 0.12);
   --onyx-chip-line: rgba(24, 25, 29, 0.15);

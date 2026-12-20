@@ -1,11 +1,7 @@
 :root[data-skin="onyx"]:not([data-island-notch]) .island--appearance-classic:not(.island--tucked-hidden),
 :root[data-skin="onyx"][data-island-notch] .island--expanded.island--appearance-classic:not(.island--tucked-hidden) {
   --island-shell-fill: var(--onyx-shell);
-  background: var(--onyx-shell);
-}
-
-:root[data-skin="onyx"] .island--expanded.island--appearance-classic:not(.island--tucked-hidden) {
-  background: var(--onyx-panel-fill);
+  background: var(--island-panel-fade, var(--onyx-shell));
 }
 
 :root[data-skin="onyx"]:not([data-island-top-edge="attached"]):not([data-island-edge="bottom"]):not([data-island-notch]) .island--detached:not(.island--side):not(.island--tucked-hidden).island--appearance-classic,

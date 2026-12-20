@@ -102,6 +102,7 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
           if (ws.closed) return;
           if (typeof gateway.isLinkVerified === "function" && gateway.isLinkVerified(link)) {
             clearTimer(handshakeTimer);
+            extendedForSession = false;
             return;
           }
           if (!extendedForSession && typeof gateway.directDevice === "function" && gateway.directDevice(link)) {

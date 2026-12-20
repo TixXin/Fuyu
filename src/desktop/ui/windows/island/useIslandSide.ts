@@ -4,26 +4,26 @@ import { getIslandEdge, listenIslandEdge, type IslandEdge } from "./api.ts";
 
 export type IslandSide = Extract<IslandEdge, "left" | "right">;
 
-function sideOf(edge: IslandEdge | null): IslandSide | null {
+export function islandSideOf(edge: IslandEdge | null): IslandSide | null {
   return edge === "left" || edge === "right" ? edge : null;
 }
 
-export function useIslandSide() {
-  const [side, setSide] = useState<IslandSide | null>(null);
+export function useIslandEdge() {
+  const [edge, setEdge] = useState<IslandEdge | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
     let didCancel = false;
     let unlisten: (() => void) | null = null;
-    void listenIslandEdge((edge) => setSide(sideOf(edge)))
+    void listenIslandEdge((next) => setEdge(next))
       .then((nextUnlisten) => {
         if (didCancel) {
           nextUnlisten();
           return;
         }
         unlisten = nextUnlisten;
-        return getIslandEdge().then((edge) => {
-          if (!didCancel) setSide(sideOf(edge));
+        return getIslandEdge().then((current) => {
+          if (!didCancel) setEdge(current);
         });
       })
       .catch((error) => {
@@ -35,5 +35,9 @@ export function useIslandSide() {
     };
   }, []);
 
-  return side;
+  return edge;
+}
+
+export function useIslandSide() {
+  return islandSideOf(useIslandEdge());
 }

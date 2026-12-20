@@ -1,0 +1,261 @@
+:root[data-skin="onyx"] .timer-panel {
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  --text-placeholder: var(--onyx-text-4);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .timer-panel__form {
+  background: var(--onyx-input);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .timer-panel__form:focus-within {
+  background: var(--onyx-card-hover);
+  border-color: color-mix(in srgb, var(--color-accent) 70%, var(--onyx-card-line-hover));
+}
+
+:root[data-skin="onyx"] .timer-panel__input {
+  color: var(--onyx-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="onyx"] .timer-panel__input::placeholder {
+  color: var(--onyx-text-4);
+}
+
+:root[data-skin="onyx"] .timer-panel__go {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .timer-panel__icon-btn {
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .timer-panel__icon-btn:hover,
+:root[data-skin="onyx"] .timer-panel__icon-btn:focus-visible {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .timer-panel__icon-btn--accent {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--onyx-icon-btn));
+  border-color: color-mix(in srgb, var(--color-accent) 44%, var(--onyx-icon-btn-line));
+}
+
+:root[data-skin="onyx"] .timer-panel__pill {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .timer-panel__pill:hover:not(:disabled),
+:root[data-skin="onyx"] .timer-panel__pill:focus-visible:not(:disabled) {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .timer-panel__pill--accent,
+:root[data-skin="onyx"] .timer-panel__pill--accent:hover:not(:disabled),
+:root[data-skin="onyx"] .timer-panel__pill--accent:focus-visible:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .timer-panel__pill--soft {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-chip));
+  border-color: color-mix(in srgb, var(--color-accent) 38%, var(--onyx-chip-line));
+}
+
+:root[data-skin="onyx"] .timer-panel__button {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-icon-btn));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 38%, var(--onyx-icon-btn-line));
+}
+
+:root[data-skin="onyx"] .timer-panel__button--solid {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+}
+
+:root[data-skin="onyx"] .timer-panel__button--ghost {
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border-color: var(--onyx-icon-btn-line);
+}
+
+:root[data-skin="onyx"] .timer-panel__button--ghost:hover,
+:root[data-skin="onyx"] .timer-panel__button--ghost:focus-visible {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .timer-panel__row {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .timer-panel__row--done {
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--onyx-card));
+  border-color: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .timer-split__preset {
+  color: var(--onyx-text-1);
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .timer-split__preset:hover,
+:root[data-skin="onyx"] .timer-split__preset:focus-visible {
+  background: var(--onyx-card-hover);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--onyx-card-line-hover));
+}
+
+:root[data-skin="onyx"] .timer-split__preset-tag {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .timer-split__sw-btn {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .timer-split__sw-btn:hover,
+:root[data-skin="onyx"] .timer-split__sw-btn:focus-visible {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .timer-split__stage,
+:root[data-skin="onyx"] .timer-dial__stage,
+:root[data-skin="onyx"] .timer-dial__rail,
+:root[data-skin="onyx"] .timer-dial__laps,
+:root[data-skin="onyx"] .timer-hub__empty,
+:root[data-skin="onyx"] .timer-hub__hero,
+:root[data-skin="onyx"] .timer-hub__right {
+  background: var(--onyx-data-card);
+  border: 1px solid var(--onyx-data-line);
+  border-radius: var(--onyx-radius-data);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .timer-split__stage--ringing {
+  border-color: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .timer-split__dial-track {
+  stroke: var(--onyx-quota-track);
+}
+
+:root[data-skin="onyx"] .timer-split__step,
+:root[data-skin="onyx"] .timer-dial__chip,
+:root[data-skin="onyx"] .timer-hub__chip {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .timer-split__step:hover,
+:root[data-skin="onyx"] .timer-split__step:focus-visible,
+:root[data-skin="onyx"] .timer-dial__chip:hover,
+:root[data-skin="onyx"] .timer-dial__chip:focus-visible,
+:root[data-skin="onyx"] .timer-hub__chip:hover,
+:root[data-skin="onyx"] .timer-hub__chip:focus-visible {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .timer-split__source-pill {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .timer-dial__tabs {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+}
+
+:root[data-skin="onyx"] .timer-dial__tab {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .timer-dial__tab--on {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  box-shadow: inset 0 0 0 1px var(--onyx-chip-line);
+}
+
+:root[data-skin="onyx"] .timer-dial__track,
+:root[data-skin="onyx"] .timer-hub__track,
+:root[data-skin="onyx"] .timer-hub__bbar {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .timer-dial__qitem,
+:root[data-skin="onyx"] .timer-hub__bitem {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .timer-dial__qitem--active {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-card));
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--onyx-card-line));
+}
+
+:root[data-skin="onyx"] .timer-dial__lap-row {
+  border-bottom-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .timer-grid__tile {
+  background: var(--onyx-data-card);
+  border: 1px solid var(--onyx-data-line);
+  border-radius: var(--onyx-radius-card);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .timer-grid__tile--preset:hover,
+:root[data-skin="onyx"] .timer-grid__tile--preset:focus-visible {
+  background: var(--onyx-card-hover);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--onyx-card-line-hover));
+}
+
+:root[data-skin="onyx"] .timer-grid__play-hint,
+:root[data-skin="onyx"] .timer-hub__breset {
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+}
+
+:root[data-skin="onyx"] .timer-hub__breset:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+}

@@ -118,7 +118,10 @@ export function apply(ctx: Context) {
     updatedAt: Date.now(),
   });
 
-  const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
+  const publish = () => {
+    if (disposed) return;
+    ctx.clients.publish(TOPICS.state, snapshot());
+  };
   const prompt = createPairPrompt(ctx, () => publish(), ctx.services.get(messagesV1) as unknown as PairNotices);
 
   const saveDevices = (devices: PairedDevice[]) => {

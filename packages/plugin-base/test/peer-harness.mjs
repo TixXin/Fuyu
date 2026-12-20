@@ -100,13 +100,30 @@ export function launch(dir, args, nodeArgs = []) {
     for (const waiter of [...waiters]) if (waiter.match(message)) waiters.splice(waiters.indexOf(waiter), 1) && waiter.resolve(message);
   });
   let stderr = "";
+  let closed = null;
   child.stderr.on("data", (chunk) => (stderr += chunk));
-  const next = (match, ms = 15000) =>
+  const failWaiters = (reason) => {
+    closed ??= reason;
+    for (const waiter of waiters.splice(0)) waiter.reject(new Error(`${closed}; stderr: ${stderr}`));
+  };
+  child.once("error", (error) => failWaiters(`child process failed to start (${error.message})`));
+  child.once("close", (code, signal) => failWaiters(`child process exited before matching message (code=${code}, signal=${signal})`));
+  const next = (match, ms = 60000) =>
     new Promise((resolve, reject) => {
       const found = messages.find(match);
       if (found) return resolve(found);
-      const timer = setTimeout(() => reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`)), ms);
-      waiters.push({ match, resolve: (message) => (clearTimeout(timer), resolve(message)) });
+      if (closed) return reject(new Error(`${closed}; stderr: ${stderr}`));
+      const timer = setTimeout(() => {
+        const at = waiters.indexOf(waiter);
+        if (at !== -1) waiters.splice(at, 1);
+        reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`));
+      }, ms);
+      const waiter = {
+        match,
+        resolve: (message) => (clearTimeout(timer), resolve(message)),
+        reject: (error) => (clearTimeout(timer), reject(error)),
+      };
+      waiters.push(waiter);
     });
   let id = 100;
   const call = async (method, params) => {
@@ -152,12 +169,30 @@ export async function window(port, token, name = "settings", { surface, onEvent 
   await once(socket, "open");
   const pending = new Map();
   let next = 0;
-  const welcomed = new Promise((resolve) => {
+  const welcomed = new Promise((resolve, reject) => {
+    let done = false;
+    const settle = (fn, value) => {
+      if (done) return;
+      done = true;
+      fn(value);
+    };
     socket.on("message", (data) => {
       const message = JSON.parse(String(data));
-      if (message.type === "welcome") resolve();
+      if (message.type === "welcome") settle(resolve);
       if (message.type === "event") onEvent?.(message.name, message.data);
-      if (message.type === "result") pending.get(message.id)?.(message);
+      if (message.type === "result") {
+        const handler = pending.get(message.id);
+        pending.delete(message.id);
+        handler?.(message);
+      }
+    });
+    socket.once("error", (error) => settle(reject, error));
+    socket.on("close", (code, reason) => {
+      const text = String(reason ?? "");
+      const err = new Error(`window socket closed (${code}${text ? `: ${text}` : ""})`);
+      settle(reject, err);
+      for (const handler of pending.values()) handler({ error: { code: "closed", message: err.message } });
+      pending.clear();
     });
   });
   socket.send(JSON.stringify({ type: "hello", token, protocol: WINDOW_PROTOCOL, window: name, ...(surface ? { surface } : {}) }));

@@ -1,0 +1,440 @@
+:root[data-skin="onyx"] [data-onyx-state] {
+  --onyx-item-state: var(--onyx-state-completed);
+  --onyx-item-fg: var(--onyx-state-completed-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="thinking"] {
+  --onyx-item-state: var(--onyx-state-thinking);
+  --onyx-item-fg: var(--onyx-state-thinking-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="working"] {
+  --onyx-item-state: var(--onyx-state-working);
+  --onyx-item-fg: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="waiting"] {
+  --onyx-item-state: var(--onyx-state-waiting);
+  --onyx-item-fg: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="completed"] {
+  --onyx-item-state: var(--onyx-state-completed);
+  --onyx-item-fg: var(--onyx-state-completed-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="failed"] {
+  --onyx-item-state: var(--onyx-state-failed);
+  --onyx-item-fg: var(--onyx-state-failed-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state] .agent-session__dot {
+  background: rgb(var(--onyx-item-state));
+  box-shadow: 0 0 6px rgba(var(--onyx-item-state), 0.55);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="completed"]:not(.agent-session--unseen) .agent-session__dot {
+  background: rgb(var(--onyx-state-completed));
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .agent-session--looked[data-onyx-state] .agent-session__dot {
+  background: var(--onyx-text-4);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] [data-onyx-state] .agent-v__verb,
+:root[data-skin="onyx"] [data-onyx-state] .agent-v__activity--needs .agent-v__verb {
+  color: var(--onyx-item-fg);
+}
+
+:root[data-skin="onyx"] [data-onyx-state="failed"] .agent-v__title {
+  color: var(--onyx-text-1);
+  font-weight: 600;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal {
+  gap: 4px;
+}
+
+:root[data-skin="onyx"] .agent-minimal__group,
+:root[data-skin="onyx"] .agent-minimal__proj,
+:root[data-skin="onyx"] .agent-split__section,
+:root[data-skin="onyx"] .agent-split__sub,
+:root[data-skin="onyx"] .agent-split__age,
+:root[data-skin="onyx"] .agent-split__crumb,
+:root[data-skin="onyx"] .agent-split__chip-dim,
+:root[data-skin="onyx"] .agent-split__console-head,
+:root[data-skin="onyx"] .agent-split__reply--empty,
+:root[data-skin="onyx"] .agent-split__subs-title,
+:root[data-skin="onyx"] .agent-split__sub-tool,
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-focused__section,
+:root[data-skin="onyx"] .agent-bento__foot,
+:root[data-skin="onyx"] .agent-bento__done-proj,
+:root[data-skin="onyx"] .agent-projects__stat {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-minimal__group::after {
+  background: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-minimal__sep {
+  color: var(--onyx-text-4);
+  opacity: 1;
+}
+
+:root[data-skin="onyx"] .agent-minimal__row,
+:root[data-skin="onyx"] .agent-split__item {
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-code);
+  background: transparent;
+  box-shadow: none;
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-minimal__row::before,
+:root[data-skin="onyx"] .agent-minimal__row:is(.agent-v--light-needs, .agent-v--light-failed)::before,
+:root[data-skin="onyx"] .agent-minimal__row.agent-v--light-yourTurn:not(.agent-session--looked)::before,
+:root[data-skin="onyx"] .agent-split__item--selected::before,
+:root[data-skin="onyx"] .agent-split__item--selected.agent-v--light-needs::before {
+  content: none;
+  display: none;
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:hover,
+:root[data-skin="onyx"] .agent-split__item:hover,
+:root[data-skin="onyx"] .agent-sessions__list--minimal > li:has(.agent-session__archive:hover, .agent-session__more :is(:hover, [aria-expanded="true"])) .agent-minimal__row,
+:root[data-skin="onyx"] .agent-split__master > li:has(.agent-session__more :is(:hover, [aria-expanded="true"])) .agent-split__item {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line);
+  box-shadow: none;
+  transition-delay: 0ms;
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:focus-visible,
+:root[data-skin="onyx"] .agent-split__item:focus-visible,
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:focus-visible,
+:root[data-skin="onyx"] .agent-projects__row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:focus-visible {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:is([data-onyx-state="thinking"], [data-onyx-state="working"], [data-onyx-state="failed"]),
+:root[data-skin="onyx"] .agent-minimal__row[data-onyx-state="waiting"]:not(.agent-session--looked),
+:root[data-skin="onyx"] .agent-split__item[data-onyx-state="failed"],
+:root[data-skin="onyx"] .agent-split__item[data-onyx-state="waiting"]:not(.agent-session--looked),
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card[data-onyx-state],
+:root[data-skin="onyx"] .agent-projects__item[data-onyx-state] {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-item-state), var(--onyx-state-fill-alpha)), transparent 72%),
+    var(--onyx-card);
+  border-color: rgba(var(--onyx-item-state), var(--onyx-state-line-alpha));
+}
+
+:root[data-skin="onyx"] .agent-minimal__row[data-onyx-state="completed"].agent-session--unseen,
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card[data-onyx-state="completed"],
+:root[data-skin="onyx"] .agent-projects__item[data-onyx-state="completed"] {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-state-completed), var(--onyx-state-fill-alpha)), transparent 72%),
+    var(--onyx-card-completed);
+  border-color: rgba(var(--onyx-state-completed), var(--onyx-state-line-alpha));
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:is([data-onyx-state="thinking"], [data-onyx-state="working"], [data-onyx-state="failed"]):hover,
+:root[data-skin="onyx"] .agent-minimal__row[data-onyx-state="waiting"]:not(.agent-session--looked):hover,
+:root[data-skin="onyx"] .agent-minimal__row[data-onyx-state="completed"].agent-session--unseen:hover,
+:root[data-skin="onyx"] .agent-sessions__list--minimal > li:has(.agent-session__archive:hover, .agent-session__more :is(:hover, [aria-expanded="true"])) .agent-minimal__row:is([data-onyx-state="thinking"], [data-onyx-state="working"], [data-onyx-state="failed"]),
+:root[data-skin="onyx"] .agent-sessions__list--minimal > li:has(.agent-session__archive:hover, .agent-session__more :is(:hover, [aria-expanded="true"])) .agent-minimal__row[data-onyx-state="waiting"]:not(.agent-session--looked),
+:root[data-skin="onyx"] .agent-split__item:is([data-onyx-state="thinking"], [data-onyx-state="working"], [data-onyx-state="failed"]):hover,
+:root[data-skin="onyx"] .agent-split__item[data-onyx-state="waiting"]:not(.agent-session--looked):hover,
+:root[data-skin="onyx"] .agent-split__master > li:has(.agent-session__more :is(:hover, [aria-expanded="true"])) .agent-split__item:is([data-onyx-state="thinking"], [data-onyx-state="working"], [data-onyx-state="failed"]),
+:root[data-skin="onyx"] .agent-projects__item[data-onyx-state]:hover,
+:root[data-skin="onyx"] .agent-projects__item[data-onyx-state]:has(.agent-session__more :is(:hover, [aria-expanded="true"])) {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-item-state), var(--onyx-state-fill-hover-alpha)), transparent 76%),
+    var(--onyx-card-hover);
+  border-color: rgba(var(--onyx-item-state), var(--onyx-state-line-hover-alpha));
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:is([data-onyx-state="thinking"], [data-onyx-state="working"], [data-onyx-state="failed"]):focus-visible,
+:root[data-skin="onyx"] .agent-minimal__row[data-onyx-state="waiting"]:not(.agent-session--looked):focus-visible {
+  border-color: rgba(var(--onyx-item-state), var(--onyx-card-selected-alpha));
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal .agent-subagents__toggle {
+  color: var(--onyx-text-3);
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal .agent-subagents__toggle:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+  border-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal .agent-subagents__list,
+:root[data-skin="onyx"] .agent-sessions__list--minimal > li.agent-session-child {
+  border-left-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal .agent-subagent__tag {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal .agent-git__button {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--minimal .agent-git__button:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-split__section,
+:root[data-skin="onyx"] .agent-split__console-head,
+:root[data-skin="onyx"] .agent-bento__summary,
+:root[data-skin="onyx"] .agent-projects__stat {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="onyx"] .agent-split__item--selected,
+:root[data-skin="onyx"] .agent-split__item--selected:hover,
+:root[data-skin="onyx"] .agent-split__master > li:has(.agent-session__more :is(:hover, [aria-expanded="true"])) .agent-split__item--selected {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-item-state), var(--onyx-state-fill-hover-alpha)), transparent 76%),
+    var(--onyx-card-hover);
+  border-color: rgba(var(--onyx-item-state), var(--onyx-card-selected-alpha));
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .agent-split__item[data-onyx-state] .agent-split__phase {
+  color: var(--onyx-item-fg);
+}
+
+:root[data-skin="onyx"] .agent-split__item[data-onyx-state="completed"] .agent-split__phase {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-split__detail {
+  border-left-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-split__back {
+  color: var(--onyx-text-2);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .agent-split__back:hover {
+  background: var(--onyx-chip);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-split__d-title,
+:root[data-skin="onyx"] .agent-split__reply,
+:root[data-skin="onyx"] .agent-bento__summary strong,
+:root[data-skin="onyx"] .agent-projects__name {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-split__badge[data-onyx-state] {
+  background: rgba(var(--onyx-item-state), var(--onyx-state-fill-alpha));
+  border: 1px solid rgba(var(--onyx-item-state), var(--onyx-state-line-alpha));
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-item-fg);
+}
+
+:root[data-skin="onyx"] .agent-split__chip {
+  background: var(--onyx-chip);
+  border-color: var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-split__notice {
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-split__prompt {
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-code);
+  background: var(--onyx-detail);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-split__console {
+  background: var(--onyx-code);
+  border-color: var(--onyx-code-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .agent-split__code,
+:root[data-skin="onyx"] .agent-split__sub-name,
+:root[data-skin="onyx"] .agent-bento__summary {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-split__subs {
+  border-top-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-split__sub-dot,
+:root[data-skin="onyx"] .agent-bento__dot--working {
+  background: rgb(var(--onyx-state-working));
+}
+
+:root[data-skin="onyx"] .agent-bento__dot--needs {
+  background: rgb(var(--onyx-state-waiting));
+}
+
+:root[data-skin="onyx"] .agent-bento__dot--done {
+  background: rgb(var(--onyx-state-completed));
+}
+
+:root[data-skin="onyx"] .agent-split__cta {
+  border: 1px solid var(--onyx-icon-btn-active-bg);
+  border-radius: var(--onyx-radius-code);
+  background: var(--onyx-icon-btn-active-bg);
+  color: var(--onyx-icon-btn-active-fg);
+  box-shadow: var(--onyx-capsule-shadow);
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-split__cta:hover {
+  background: var(--onyx-text-1);
+  border-color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-split__cta--needs {
+  background: rgba(var(--onyx-state-waiting), var(--onyx-state-fill-hover-alpha));
+  border-color: rgba(var(--onyx-state-waiting), var(--onyx-state-line-hover-alpha));
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-split__cta--needs:hover {
+  background: rgba(var(--onyx-state-waiting), var(--onyx-state-line-alpha));
+  border-color: rgba(var(--onyx-state-waiting), var(--onyx-card-selected-alpha));
+}
+
+:root[data-skin="onyx"] .agent-split__action {
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-code);
+  background: var(--onyx-chip);
+  color: var(--onyx-text-2);
+  box-shadow: var(--onyx-icon-btn-shadow);
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-split__action:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-split__cta:focus-visible,
+:root[data-skin="onyx"] .agent-split__action:focus-visible,
+:root[data-skin="onyx"] .agent-split__back:focus-visible,
+:root[data-skin="onyx"] .agent-projects__open:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-card);
+  box-shadow: var(--onyx-rim-shadow);
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card[data-onyx-state="completed"].agent-card--unseen {
+  border-color: rgba(var(--onyx-state-completed), var(--onyx-state-line-hover-alpha));
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card[data-onyx-state]:hover,
+:root[data-skin="onyx"] .agent-sessions__list--bento > li:has(.agent-session__archive:hover, .agent-session__more :is(:hover, [aria-expanded="true"])) .agent-card[data-onyx-state] {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-item-state), var(--onyx-state-fill-hover-alpha)), transparent 76%),
+    var(--onyx-card-hover);
+  border-color: rgba(var(--onyx-item-state), var(--onyx-state-line-hover-alpha));
+  box-shadow: var(--onyx-rim-shadow);
+  transition-delay: 0ms;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card[data-onyx-state] .agent-bento__phase,
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card[data-onyx-state] .agent-bento__spot-tag {
+  color: var(--onyx-item-fg);
+}
+
+:root[data-skin="onyx"] .agent-projects__head {
+  background: var(--onyx-detail);
+  border-color: var(--onyx-card-line);
+  border-radius: var(--onyx-radius-card) var(--onyx-radius-card) 0 0;
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .agent-projects__open {
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-projects__open:hover {
+  background: var(--onyx-chip);
+  border-color: var(--onyx-detail-line);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-projects__item {
+  background: var(--onyx-card);
+  border-inline-color: var(--onyx-card-line);
+  border-top-color: var(--onyx-detail-line);
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-projects__item--last {
+  border-bottom-color: var(--onyx-card-line);
+  border-radius: 0 0 var(--onyx-radius-card) var(--onyx-radius-card);
+}
+
+:root[data-skin="onyx"] .agent-projects__row--last {
+  border-radius: 0 0 calc(var(--onyx-radius-card) - 1px) calc(var(--onyx-radius-card) - 1px);
+}
+
+:root[data-skin="onyx"] .agent-projects__item--last:has(> .agent-subagents, > .agent-git) .agent-projects__row--last {
+  border-radius: 0;
+}
+
+:root[data-skin="onyx"] .agent-projects__row:hover,
+:root[data-skin="onyx"] .agent-sessions__list--projects > li:has(.agent-session__archive:hover, .agent-session__more :is(:hover, [aria-expanded="true"])) .agent-projects__row {
+  background: transparent;
+  box-shadow: none;
+  transition-delay: 0ms;
+}

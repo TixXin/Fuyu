@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { desktopMediaUrl, listDesktopWidgetMedia } from "../../features/desktop-widgets/api";
+import { desktopMediaUrl, listDesktopWidgetMedia } from "./api";
 import type { DesktopWidgetAppearance, DesktopWidgetMaterial } from "../../features/desktop-widgets/types";
 import type { Wallpapers } from "../../lib/settings/api";
 import { wallpaperPlacement, type ImageSize, type ScreenRect } from "../../lib/theme/wallpaperSlice";

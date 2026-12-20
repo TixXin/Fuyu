@@ -1,0 +1,35 @@
+:root[data-skin="onyx"] .daily-muted {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .daily-button--plain {
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+}
+
+:root[data-skin="onyx"] .daily-heat__cell,
+:root[data-skin="onyx"] .daily-year__months i,
+:root[data-skin="onyx"] .daily-habits__cell {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .daily-year__months i[data-state="past"] {
+  background: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .daily-sun__horizon {
+  stroke: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .daily-sun__dot {
+  fill: var(--onyx-text-4);
+}
+
+:root[data-skin="onyx"] .daily-note__text {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .daily-note__text::placeholder {
+  color: var(--onyx-text-4);
+}

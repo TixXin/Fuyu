@@ -49,6 +49,7 @@ export * from "./services/timers.mjs";
 export * from "./services/todos.mjs";
 export * from "./services/translator.mjs";
 export * from "./services/notifications.mjs";
+export * from "./services/desktopWidgets.mjs";
 export * from "./services/selection.mjs";
 export * from "./services/windowsManage.mjs";
 export * from "./generated/rust.mjs";

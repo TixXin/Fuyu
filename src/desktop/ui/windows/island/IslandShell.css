@@ -91,7 +91,7 @@
   position: relative;
   flex: 0 0 auto;
   color: var(--color-text);
-  background: var(--island-shell-fill);
+  background: var(--island-panel-fade, var(--island-shell-fill));
   opacity: var(--island-shell-opacity);
   border: 0;
   box-shadow: var(--island-edge-lines, inset 0 0 0 1px var(--color-white-a08));

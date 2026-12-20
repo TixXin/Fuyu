@@ -4,6 +4,8 @@ import { RpcClient, RpcError } from "./rpc.mjs";
 
 export const HANDSHAKE_TIMEOUT_MS = 8000;
 export const PAIR_REQUEST_TIMEOUT_MS = 75_000;
+const DRAIN_TIMEOUT_MS = 500;
+const MAX_PENDING_HELLOS = 8;
 
 function parse(data) {
   if (typeof data !== "string") return null;
@@ -76,6 +78,8 @@ export class MobileClient {
     this.cancel = (timer) => cancel(timer);
     this.handshakeTimeoutMs = handshakeTimeoutMs;
     this.link = null;
+    this.draining = false;
+    this.cancelDrain = null;
     this.pending = null;
     this.generation = 0;
     this.channel = null;
@@ -115,10 +119,14 @@ export class MobileClient {
   handshake(link, pairingToken, request = false) {
     return new Promise((resolve, reject) => {
       const ws = link.ws;
-      let state = null;
+      const states = [];
       let finished = false;
-      let inflight = null;
-      let hello = null;
+      let replyChain = Promise.resolve();
+      let pendingReplies = 0;
+      let sentHello = null;
+      let helloSeq = 0;
+      let sentSeq = 0;
+      let missedSeq = 0;
       let closedEvent = null;
       const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), request ? PAIR_REQUEST_TIMEOUT_MS : this.handshakeTimeoutMs);
       const done = (error, result) => {
@@ -133,79 +141,157 @@ export class MobileClient {
         this.attach(link, result);
         resolve();
       };
+      const sendHello = () => {
+        const seq = ++helloSeq;
+        createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken, request })
+          .then((made) => {
+            if (finished || pendingReplies > 0 || seq !== helloSeq || closedEvent || (typeof ws.readyState === "number" && ws.readyState >= 2)) return;
+            states.push({ seq, state: made.state });
+            while (states.length > MAX_PENDING_HELLOS) states.shift();
+            sentHello = JSON.stringify(made.envelope);
+            sentSeq = seq;
+            missedSeq = 0;
+            ws.send(sentHello);
+          })
+          .catch((error) => done(error));
+      };
+      const verifyReply = async (message) => {
+        try {
+          if (finished) return;
+          const snapshot = [...states];
+          let latestError = null;
+          for (let i = snapshot.length - 1; i >= 0; i -= 1) {
+            const entry = snapshot[i];
+            const isLatest = i === snapshot.length - 1;
+            try {
+              const result = await finishHello(entry.state, message);
+              if (finished) return;
+              if (closedEvent || (typeof ws.readyState === "number" && ws.readyState >= 2)) {
+                done(new HandshakeError("CLOSED", `link closed ${closedEvent?.code ?? ""}`.trim()));
+                return;
+              }
+              done(null, result);
+              return;
+            } catch (error) {
+              if (isLatest) latestError = error;
+              if (error instanceof HandshakeError && error.code === "DENIED") {
+                const idx = states.indexOf(entry);
+                if (idx >= 0) states.splice(idx, 1);
+                if (isLatest) done(error);
+                return;
+              }
+            }
+          }
+          if (latestError) done(latestError);
+        } finally {
+          pendingReplies -= 1;
+        }
+      };
       ws.onmessage = (event) => {
         const message = parse(event.data);
-        if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string" && message.code !== "PEER_NOT_FOUND") {
+        if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string") {
+          if (message.code === "PEER_NOT_FOUND") {
+            if (message.to === this.desktop.id && sentSeq > 0 && sentSeq === helloSeq) missedSeq = sentSeq;
+            return;
+          }
           done(new HandshakeError(message.code, message.code));
           return;
         }
-        if (hello && link.kind === "relay" && message?.type === "peer-joined" && message.deviceId === this.desktop.id) {
-          ws.send(hello);
+        if (sentHello && sentSeq === helloSeq && pendingReplies === 0 && link.kind === "relay" && message?.type === "peer-joined" && message.deviceId === this.desktop.id) {
+          if (missedSeq === sentSeq) {
+            missedSeq = 0;
+            ws.send(sentHello);
+          } else {
+            sendHello();
+          }
           return;
         }
-        if (!state || message?.type !== "cipher" || !["welcome", "denied"].includes(handshakeKind(message))) return;
-        inflight = finishHello(state, message).then(
-          (result) => {
-            if (closedEvent || (typeof ws.readyState === "number" && ws.readyState >= 2)) {
-              done(new HandshakeError("CLOSED", `link closed ${closedEvent?.code ?? ""}`.trim()));
-              return;
-            }
-            done(null, result);
-          },
-          (error) => done(error),
+        if (states.length === 0 || message?.type !== "cipher" || !["welcome", "denied"].includes(handshakeKind(message))) return;
+        pendingReplies += 1;
+        replyChain = replyChain.then(
+          () => verifyReply(message),
+          () => verifyReply(message),
         );
       };
       ws.onclose = (event) => {
         closedEvent = event ?? {};
         const closed = () => done(new HandshakeError("CLOSED", `link closed ${event?.code ?? ""}`.trim()));
-        if (inflight) inflight.then(closed, () => undefined);
+        if (pendingReplies > 0) void replyChain.then(closed, closed);
         else closed();
       };
-      createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken, request })
-        .then((made) => {
-          state = made.state;
-          hello = JSON.stringify(made.envelope);
-          ws.send(hello);
-        })
-        .catch((error) => done(error));
+      sendHello();
     });
   }
 
   attach(link, { channel, welcome }) {
     this.link = link;
+    this.draining = false;
+    this.cancelDrain = null;
     this.channel = channel;
     this.welcome = welcome;
     let opening = Promise.resolve();
+    let pendingOpens = 0;
+    const dropAfterOpening = (error, closeSocket = true) => {
+      link.ws.onmessage = null;
+      link.ws.onclose = null;
+      if (closeSocket) link.ws.close();
+      if (this.link !== link) return;
+      if (pendingOpens === 0) {
+        this.dropLink(error);
+        return;
+      }
+      this.draining = true;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        cancelTimer();
+        if (this.link === link) this.dropLink(error);
+      };
+      const timer = this.schedule(finish, DRAIN_TIMEOUT_MS);
+      const cancelTimer = () => {
+        if (settled) return;
+        settled = true;
+        this.cancel(timer);
+        if (this.cancelDrain === cancelTimer) this.cancelDrain = null;
+      };
+      this.cancelDrain = cancelTimer;
+      void opening.then(finish, finish);
+    };
     link.ws.onmessage = (event) => {
       const message = parse(event.data);
       if (link.kind === "relay" && desktopGone(message, this.desktop.id)) {
-        link.ws.onclose = null;
-        this.dropLink(new RpcError("DISCONNECTED", "desktop left the relay"));
-        link.ws.close();
+        dropAfterOpening(new RpcError("DISCONNECTED", "desktop left the relay"));
         return;
       }
       if (link.kind === "relay" && message?.type === "error" && typeof message.code === "string" && message.code !== "PEER_NOT_FOUND") {
-        link.ws.onclose = null;
-        this.dropLink(new RpcError(message.code, message.code));
-        link.ws.close();
+        dropAfterOpening(new RpcError(message.code, message.code));
         return;
       }
       if (message?.type !== "cipher" || (message.from && message.from !== this.desktop.id)) return;
-      opening = opening.then(() => channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined));
+      pendingOpens += 1;
+      const openOne = async () => {
+        try {
+          const plain = await channel.open(message);
+          this.rpc.handle(plain);
+        } catch {
+          return;
+        } finally {
+          pendingOpens -= 1;
+        }
+      };
+      opening = opening.then(openOne, openOne);
     };
     link.ws.onclose = () => {
-      void opening.then(() => {
-        if (this.link === link) this.dropLink(new RpcError("DISCONNECTED", "link closed"));
-      });
+      dropAfterOpening(new RpcError("DISCONNECTED", "link closed"), false);
     };
     this.sendSecure({ t: "ready" }).catch(() => undefined);
   }
 
   async sendSecure(message) {
     const { link, channel } = this;
-    if (!channel || !link) throw new RpcError("DISCONNECTED", "not connected");
+    if (!channel || !link || this.draining) throw new RpcError("DISCONNECTED", "not connected");
     const envelope = await channel.seal(message, link.kind === "relay" ? { to: this.desktop.id } : {});
-    if (this.link !== link) throw new RpcError("DISCONNECTED", "link closed");
+    if (this.link !== link || this.draining) throw new RpcError("DISCONNECTED", "link closed");
     link.ws.send(JSON.stringify(envelope));
   }
 
@@ -224,6 +310,9 @@ export class MobileClient {
 
   dropLink(error) {
     if (!this.link) return;
+    this.cancelDrain?.();
+    this.cancelDrain = null;
+    this.draining = false;
     this.link = null;
     this.channel = null;
     this.rpc.failAll(error);
@@ -231,7 +320,7 @@ export class MobileClient {
   }
 
   get connected() {
-    return Boolean(this.link);
+    return Boolean(this.link && !this.draining);
   }
 
   close() {

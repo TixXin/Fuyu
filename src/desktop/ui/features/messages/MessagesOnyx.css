@@ -1,0 +1,249 @@
+:root[data-skin="onyx"] .feed-layout {
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  --feed-line: var(--onyx-card-line);
+  --feed-fill: var(--onyx-card);
+  --feed-fill-hover: var(--onyx-card-hover);
+  --feed-fill-strong: var(--onyx-chip-active);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .feed-chips {
+  gap: 4px;
+}
+
+:root[data-skin="onyx"] .feed-chip {
+  color: var(--onyx-text-3);
+  background: var(--onyx-chip);
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .feed-chip:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+}
+
+:root[data-skin="onyx"] .feed-chip[aria-pressed="true"] {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .feed-icon-button {
+  width: 24px;
+  height: 24px;
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  border-radius: var(--radius-circle);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .feed-icon-button:hover,
+:root[data-skin="onyx"] .feed-icon-button[aria-expanded="true"] {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .feed-button {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .feed-button:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .feed-button--solid {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .feed-notice {
+  background: var(--onyx-card);
+  border-color: var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .feed-bubble {
+  color: var(--onyx-text-1);
+  background: var(--onyx-detail);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .feed-otp__copy {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border: 1px solid var(--onyx-chip-line);
+}
+
+:root[data-skin="onyx"] .inbox-layout__list {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .inbox-row {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .inbox-row:hover,
+:root[data-skin="onyx"] .inbox-row--open {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .inbox-row__hover {
+  background: var(--onyx-popover);
+  border: 1px solid var(--onyx-card-line);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .focus-card,
+:root[data-skin="onyx"] .board-column,
+:root[data-skin="onyx"] .reader-list,
+:root[data-skin="onyx"] .stack-card__face {
+  background: var(--onyx-data-card);
+  border: 1px solid var(--onyx-data-line);
+  border-radius: var(--onyx-radius-data);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .focus-key {
+  color: var(--onyx-text-1);
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .focus-key:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .focus-key--primary,
+:root[data-skin="onyx"] .focus-key--primary:hover {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+}
+
+:root[data-skin="onyx"] .focus-queue__list {
+  gap: 4px;
+}
+
+:root[data-skin="onyx"] .focus-queue__item,
+:root[data-skin="onyx"] .board-card {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .focus-queue__item:hover,
+:root[data-skin="onyx"] .board-card:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .reader-item {
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .reader-item[aria-selected="true"] {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line);
+}
+
+:root[data-skin="onyx"] .stack-card:hover .stack-card__face {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .timeline-strip {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .qq-panel {
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .qq-panel__header {
+  border-bottom-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .qq-panel__toggle {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .qq-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .qq-panel__item,
+:root[data-skin="onyx"] .qq-panel__item:last-child {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .qq-panel__item:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .message-action {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .message-action:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .qq-mail-compose__fields input,
+:root[data-skin="onyx"] .qq-mail-compose__fields textarea {
+  color: var(--onyx-text-1);
+  background: var(--onyx-input);
+  border-color: var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .qq-mail-attachments,
+:root[data-skin="onyx"] .qq-mail-remote,
+:root[data-skin="onyx"] .qq-mail-otp {
+  background: var(--onyx-detail);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .qq-mail-link-menu {
+  background: var(--onyx-popover);
+  border-color: var(--onyx-card-line);
+  box-shadow: var(--onyx-rim-shadow);
+}

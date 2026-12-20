@@ -5,6 +5,7 @@ import { LauncherWidget } from "../LauncherWidget";
 import { BatteryWidget, NetworkWidget, SystemStatusWidget } from "../SystemWidgets";
 import { BATTERY_WIDGET, LAUNCHER_WIDGET, NETWORK_WIDGET, SYSTEM_STATUS_WIDGET } from "./widgets.ts";
 import "../systemWidgets.css";
+import "../SystemWidgetsOnyx.css";
 
 const widgetSlot = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1");
 

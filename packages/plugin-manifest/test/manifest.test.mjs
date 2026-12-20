@@ -120,6 +120,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["system:read", "system:audio", "system:display", "system:power", "system:apps"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["pointer:region", "pointer:global"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["biometrics:authenticate"]))).ok, true);
+  assert.equal(validateManifest(withApp((app) => (app.permissions = ["desktop:layout"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["agents:transcript"]))).ok, true);
   fails(withApp((app) => (app.permissions = "approvals:read")), "fuyu.permissions:type");
   fails(withApp((app) => (app.permissions = ["approvals:admin"])), "fuyu.permissions[0]:type");
@@ -152,6 +153,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "windows:above-fullscreen",
     "notifications:show",
     "desktop:bounds",
+    "desktop:layout",
     "clipboard:rich",
     "capture:screen",
     "ocr:read",
@@ -280,7 +282,7 @@ test("a command can open a view, be a fallback and carry keywords; at most two f
 test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
   const ok = validateManifest(withApp((app) => {
     app.kind = "desktop-widget";
-    app.desktopWidgets = { defaultSize: "m", resizable: true, supportsFrameless: true, lockChrome: true };
+    app.desktopWidgets = { defaultSize: "m", resizable: true, supportsFrameless: true, lockChrome: true, widgets: ["card-a", "card_b:1"] };
   }));
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.warnings, []);
@@ -288,8 +290,8 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
     app.kind = "sidebar";
   }), "fuyu.kind:type");
   fails(withApp((app) => {
-    app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always" };
-  }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type");
+    app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always", widgets: ["bad id!"] };
+  }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type", "fuyu.desktopWidgets.widgets[0]:type");
 });
 
 test("selection, window and notification permissions are known, and windows:write needs windows:read", () => {

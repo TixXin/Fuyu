@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HIDE_TOOLTIP_EVENT } from "../../components/IconButtonTooltip";
 import { listenIslandHover } from "./api";
-import { shouldDeferForActionZone, type PointerSample } from "./hoverActionZone";
+import {
+  ACTION_ZONE_RECHECK_MS,
+  advancePointerTrail,
+  EMPTY_POINTER_TRAIL,
+  hasActionZoneTargets,
+  resolveHoverExpandDelay,
+  shouldDeferForActionZone,
+  type PointerTrail,
+} from "./hoverActionZone";
 import { PREVIEW_LEAVE_MS } from "./hoverPreview";
 import type { IslandMode } from "./types";
 
@@ -34,8 +42,8 @@ export function useHoverPreview({
   const [isHovering, setIsHovering] = useState(false);
   const hoveringRef = useRef(false);
   const armedRef = useRef(true);
-  const prevPointerRef = useRef<PointerSample | null>(null);
-  const currPointerRef = useRef<PointerSample | null>(null);
+  const pointerTrailRef = useRef<PointerTrail>(EMPTY_POINTER_TRAIL);
+  const hoverEnteredAtRef = useRef<number | null>(null);
   const openTimerRef = useRef<number | undefined>(undefined);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const autoTimerRef = useRef<number | undefined>(undefined);
@@ -53,7 +61,13 @@ export function useHoverPreview({
     let unlisten: (() => void) | null = null;
     void listenIslandHover((inside) => {
       hoveringRef.current = inside;
-      if (!inside) armedRef.current = true;
+      if (inside) {
+        if (hoverEnteredAtRef.current === null) hoverEnteredAtRef.current = Date.now();
+      } else {
+        armedRef.current = true;
+        pointerTrailRef.current = EMPTY_POINTER_TRAIL;
+        hoverEnteredAtRef.current = null;
+      }
       setIsHovering(inside);
     }).then((stop) => {
       if (cancelled) stop();
@@ -100,32 +114,47 @@ export function useHoverPreview({
   }, [enabled, hasContent, isTucked, mode, paused]);
 
   useEffect(() => {
-    if (!enabled || !isHovering || mode !== "collapsed" || isTucked || paused || previewOpen) {
-      prevPointerRef.current = null;
-      currPointerRef.current = null;
+    if (!enabled || mode !== "collapsed" || isTucked || paused || previewOpen) {
+      pointerTrailRef.current = EMPTY_POINTER_TRAIL;
+      hoverEnteredAtRef.current = null;
       return;
     }
-    const onMove = (event: PointerEvent) => {
-      const next: PointerSample = { x: event.clientX, y: event.clientY, at: Date.now() };
-      prevPointerRef.current = currPointerRef.current;
-      currPointerRef.current = next;
+    const onPointer = (event: PointerEvent) => {
+      pointerTrailRef.current = advancePointerTrail(pointerTrailRef.current, {
+        x: event.clientX,
+        y: event.clientY,
+        at: Date.now(),
+      });
     };
-    window.addEventListener("pointermove", onMove, { passive: true, capture: true });
-    return () => window.removeEventListener("pointermove", onMove, true);
-  }, [enabled, isHovering, isTucked, mode, paused, previewOpen]);
+    window.addEventListener("pointermove", onPointer, { passive: true, capture: true });
+    window.addEventListener("pointerover", onPointer, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("pointermove", onPointer, true);
+      window.removeEventListener("pointerover", onPointer, true);
+    };
+  }, [enabled, isTucked, mode, paused, previewOpen]);
 
   useEffect(() => {
     if (!enabled || !isHovering || mode !== "collapsed" || isTucked || paused || !hasContent || previewOpen || !armedRef.current) {
       return;
     }
+    const now = Date.now();
+    const enteredAt = hoverEnteredAtRef.current ?? now;
+    hoverEnteredAtRef.current = enteredAt;
+    const initialDelay = resolveHoverExpandDelay(delayMs, hasActionZoneTargets(document), now - enteredAt);
     const open = () => {
-      if (shouldDeferForActionZone(document, { prev: prevPointerRef.current, curr: currPointerRef.current }, Date.now(), { noticeOnly: chipContext })) {
-        openTimerRef.current = window.setTimeout(open, Math.max(delayMs, 100));
+      if (
+        shouldDeferForActionZone(document, pointerTrailRef.current, Date.now(), {
+          noticeOnly: chipContext,
+          hoverEnteredAt: hoverEnteredAtRef.current,
+        })
+      ) {
+        openTimerRef.current = window.setTimeout(open, Math.max(delayMs, ACTION_ZONE_RECHECK_MS));
         return;
       }
       setPreviewOpen(true);
     };
-    openTimerRef.current = window.setTimeout(open, delayMs);
+    openTimerRef.current = window.setTimeout(open, initialDelay);
     return () => window.clearTimeout(openTimerRef.current);
   }, [chipContext, delayMs, enabled, hasContent, isHovering, isTucked, mode, paused, previewOpen]);
 

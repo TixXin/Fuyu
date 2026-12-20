@@ -17,6 +17,7 @@ export interface PluginDesktopWidgetsMeta {
   resizable?: boolean;
   supportsFrameless?: boolean;
   lockChrome?: boolean;
+  widgets?: string[];
 }
 
 export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps" | "system:radio";
@@ -35,7 +36,7 @@ export type WindowsManagePermission = "windows:read" | "windows:write" | "window
 
 export type NotificationsPermission = "notifications:show";
 
-export type DesktopWidgetPermission = "desktop:bounds";
+export type DesktopWidgetPermission = "desktop:bounds" | "desktop:layout";
 
 export type ClipboardPermission = "clipboard:rich";
 

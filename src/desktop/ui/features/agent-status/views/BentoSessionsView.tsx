@@ -1,4 +1,6 @@
 import { useTranslation } from "../../../i18n";
+import { useUiSkin } from "../../../lib/theme/useWindowSkin";
+import { onyxCardState } from "./onyxSessionState";
 import {
   effectClasses,
   SessionActivityStrip,
@@ -10,6 +12,7 @@ import {
 } from "./SessionItemBits";
 import type { SessionViewItem, SessionViewProps } from "./types";
 import "./BentoSessionsView.css";
+import "./OnyxViews.css";
 
 export function BentoSessionsView({
   items,
@@ -27,6 +30,7 @@ export function BentoSessionsView({
   onContextMenu,
 }: SessionViewProps) {
   const t = useTranslation();
+  const onyx = useUiSkin() === "onyx";
   const viewText = t.agent.sessions.views;
 
   const spotlights = items.filter((item) => item.light === "needs" || item.light === "failed");
@@ -37,6 +41,7 @@ export function BentoSessionsView({
     const button = (
       <button
         type="button"
+        data-onyx-state={onyx ? onyxCardState(item.session, item.light) : undefined}
         className={`agent-card agent-bento__spotlight agent-session--${item.session.phase} ${effectClasses(item, cardEffects, true)}`}
         onClick={item.onOpen}
       >
@@ -76,6 +81,7 @@ export function BentoSessionsView({
     const button = (
       <button
         type="button"
+        data-onyx-state={onyx ? onyxCardState(item.session, item.light) : undefined}
         className={`agent-card agent-bento__card agent-session--${item.session.phase} ${effectClasses(item, cardEffects, true)}`}
         onClick={item.onOpen}
       >
@@ -116,6 +122,7 @@ export function BentoSessionsView({
     const button = (
       <button
         type="button"
+        data-onyx-state={onyx ? onyxCardState(item.session, item.light) : undefined}
         className={`agent-card agent-bento__done agent-session--${item.session.phase} ${effectClasses(item, "off", false)}`}
         onClick={item.onOpen}
       >

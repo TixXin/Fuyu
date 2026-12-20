@@ -1,0 +1,69 @@
+:root[data-skin="onyx"] .shelf-page .island-list.shelf-grid {
+  gap: 8px;
+}
+
+:root[data-skin="onyx"] .shelf-tile {
+  padding: 6px 6px 8px;
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .shelf-tile:hover,
+:root[data-skin="onyx"] .shelf-tile:focus-within,
+:root[data-skin="onyx"] .shelf-tile--menu {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .shelf-tile--selected,
+:root[data-skin="onyx"] .shelf-tile--selected:hover {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-card));
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--onyx-card-line));
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .shelf-tile__preview {
+  background: var(--onyx-detail);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .shelf-tile__name {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .shelf-tile__meta {
+  color: var(--onyx-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="onyx"] .shelf-selection-bar {
+  color: var(--onyx-text-1);
+  background: var(--onyx-data-card);
+  border: 1px solid var(--onyx-data-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .shelf-selection-bar button {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .shelf-selection-bar button:hover:not(:disabled) {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .shelf-drop-overlay {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--onyx-data-card));
+  border-color: var(--color-accent);
+  border-radius: var(--onyx-radius-data);
+}

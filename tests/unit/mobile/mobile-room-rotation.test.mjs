@@ -110,6 +110,7 @@ class SimPhone {
     this.endpoints = null;
     this.client = null;
     this.kind = null;
+    this.connectedRoom = null;
     this.state = "idle";
     this.error = null;
     this.active = true;
@@ -126,21 +127,24 @@ class SimPhone {
     this.desktop = decoded.desktop;
     this.endpoints = decoded.endpoints;
     const client = new MobileClient({ identity: this.identity, deviceId: this.deviceId, deviceName: this.deviceName, desktop: this.desktop });
+    const dialedRoom = decoded.endpoints.relay?.room ?? null;
     const result = await client.connect(candidatesFor(this.endpoints), { pairingToken: decoded.token });
     this.endpoints = mergeEndpoints(this.endpoints, result.welcome);
-    this.adopt(client, result.kind);
+    this.adopt(client, result.kind, result.kind === "relay" ? dialedRoom : null);
     return decoded;
   }
 
-  adopt(client, kind) {
+  adopt(client, kind, room = null) {
     this.client = client;
     this.kind = kind;
+    this.connectedRoom = room;
     this.state = "online";
     this.error = null;
     client.onClose(() => {
       if (this.client !== client) return;
       this.client = null;
       this.kind = null;
+      this.connectedRoom = null;
       this.state = "offline";
       if (this.active) this.scheduleReconnect(30);
     });
@@ -158,6 +162,7 @@ class SimPhone {
     clearTimeout(this.retryTimer);
     this.reconnecting = true;
     const client = new MobileClient({ identity: this.identity, deviceId: this.deviceId, deviceName: this.deviceName, desktop: this.desktop });
+    const dialedRoom = this.endpoints.relay?.room ?? null;
     try {
       const result = await client.connect(candidatesFor(this.endpoints));
       if (!this.active) {
@@ -165,7 +170,7 @@ class SimPhone {
         return;
       }
       this.endpoints = mergeEndpoints(this.endpoints, result.welcome);
-      this.adopt(client, result.kind);
+      this.adopt(client, result.kind, result.kind === "relay" ? dialedRoom : null);
     } catch (err) {
       client.close();
       if (err instanceof HandshakeError && err.code === "DENIED") {
@@ -186,6 +191,7 @@ class SimPhone {
     const current = this.client;
     this.client = null;
     this.kind = null;
+    this.connectedRoom = null;
     this.state = "offline";
     current?.close();
   }
@@ -198,9 +204,7 @@ class SimPhone {
   async unpairSelf() {
     this.active = false;
     clearTimeout(this.retryTimer);
-    if (this.client) {
-      await this.client.request("device.unpair");
-    }
+    if (this.client) await this.client.request("device.unpair");
     this.setOffline();
   }
 
@@ -298,7 +302,7 @@ test("S-06.4 & S-06.3: ephemeral QR pairing rooms close on cancel and unpairing 
 
     phoneC.setOffline();
     assert.ok(await until(async () => (await env.call("state")).devices.find((d) => d.id === "phone-rot-c")?.link === null));
-    assert.ok(await until(() => phoneA.state === "online" && phoneB.state === "online"));
+    assert.ok(await until(() => phoneA.state === "online" && phoneA.connectedRoom === roomR1 && phoneB.state === "online" && phoneB.connectedRoom === roomR1));
 
     await env.call("revoke", { id: "phone-rot-a" });
     assert.ok(await until(() => phoneA.error === "NOT_PAIRED"));
@@ -318,7 +322,7 @@ test("S-06.4 & S-06.3: ephemeral QR pairing rooms close on cancel and unpairing 
     assert.ok(await until(() => phoneC.state === "online" && phoneC.endpoints.relay.room === roomR2));
 
     assert.ok(await until(async () => !(await roomHasDesktop(env.relayPort, roomR1))));
-    assert.ok(await until(() => phoneB.state === "online" && phoneC.state === "online"));
+    assert.ok(await until(() => phoneB.state === "online" && phoneB.connectedRoom === roomR2 && phoneC.state === "online" && phoneC.connectedRoom === roomR2));
     assert.equal((await phoneC.client.request("desktop.about")).protocol, 1);
 
     await phoneB.unpairSelf();
@@ -326,6 +330,7 @@ test("S-06.4 & S-06.3: ephemeral QR pairing rooms close on cancel and unpairing 
     const roomR3 = phoneC.endpoints.relay.room;
     assert.ok(roomR3.startsWith("r2-"));
     assert.ok(await until(async () => !(await roomHasDesktop(env.relayPort, roomR2))));
+    assert.ok(await until(() => phoneC.state === "online" && phoneC.connectedRoom === roomR3));
   } finally {
     phoneA.destroy();
     phoneB.destroy();
@@ -339,18 +344,14 @@ test("S-06.3 expiry fallback: an unconfirmed phone offline past retiring room ex
   const phone1 = await SimPhone.create("phone-exp-1", "Phone 1");
   const phone2 = await SimPhone.create("phone-exp-2", "Phone 2");
   try {
-    const lanPort = await freePort();
     const relayUrl = `ws://127.0.0.1:${env.relayPort}/ws`;
-
-    const started = await env.call("setConfig", {
-      enabled: true,
-      lan: true,
-      port: lanPort,
-      discoverable: false,
-      relayMode: "custom",
-      relayUrl,
-    });
-    assert.equal(started.running, true);
+    let lanPort = 0;
+    let started = null;
+    for (let attempt = 0; attempt < 5 && (!started || started.error === "PORT_IN_USE"); attempt += 1) {
+      lanPort = await freePort();
+      started = await env.call("setConfig", { enabled: true, lan: true, port: lanPort, discoverable: false, relayMode: "custom", relayUrl });
+    }
+    assert.equal(started.running, true, JSON.stringify(started.error));
     assert.ok(await until(async () => (await env.call("state")).relay?.state === "online"));
 
     for (const phone of [phone1, phone2]) {

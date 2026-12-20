@@ -130,9 +130,9 @@ export async function startHost({
     await ctx.plugin(Clients, { root: dir, mounts: builtinsMod ? builtinsMod.builtinMounts(catalog) : [] });
     const services = new Services({
       essential: builtinsMod ? builtinsMod.essentialServices(catalog?.plugins) : [],
-      onUse: (plugin, name, member) => {
+      onUse: (plugin, name, member, info) => {
         recorded.access.service(plugin, name, member);
-        unloading.serviceUsed(name);
+        if (!info?.remote) unloading.serviceUsed(name);
       },
       activate: (name) => activation.forService(name),
       extend: (name) => activation.forExtends(name),

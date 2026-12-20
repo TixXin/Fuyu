@@ -1,0 +1,384 @@
+:root[data-skin="onyx"] .todo-island {
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  --text-placeholder: var(--onyx-text-4);
+  --todo-surface: var(--onyx-card);
+  --todo-surface-hover: var(--onyx-card-hover);
+  --todo-line: var(--onyx-card-line);
+  --todo-accent: var(--color-accent);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .todo-island__header {
+  gap: 4px;
+}
+
+:root[data-skin="onyx"] .todo-island__tab-count {
+  color: var(--onyx-text-3);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-island__tab[aria-pressed="true"] .todo-island__tab-count {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+}
+
+:root[data-skin="onyx"] .todo-island__progress {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .todo-island__progress-track,
+:root[data-skin="onyx"] .todo-island__archive-bar {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .todo-island__progress-track span,
+:root[data-skin="onyx"] .todo-island__archive-bar span {
+  background: var(--onyx-quota-ok);
+}
+
+:root[data-skin="onyx"] .todo-island__composer {
+  background: var(--onyx-input);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-island__composer:focus-within {
+  border-color: color-mix(in srgb, var(--color-accent) 70%, var(--onyx-card-line-hover));
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-island__composer--drop {
+  background: var(--onyx-card-hover);
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .todo-island .todo-date-picker__button {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .todo-island .todo-date-picker__button:hover:not(:disabled),
+:root[data-skin="onyx"] .todo-island .todo-date-picker__button--open:not(.todo-date-picker__button--later) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .todo-island .todo-date-picker__button--later,
+:root[data-skin="onyx"] .todo-island .todo-date-picker__button--later:hover:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+}
+
+:root[data-skin="onyx"] .todo-project-filter {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .todo-project-filter__chip {
+  color: var(--onyx-text-3);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-chip);
+}
+
+:root[data-skin="onyx"] .todo-project-filter__chip:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-chip-line);
+}
+
+:root[data-skin="onyx"] .todo-project-filter__chip[aria-pressed="true"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+:root[data-skin="onyx"] .todo-project-filter__chip[aria-pressed="true"] .todo-project-filter__pin {
+  color: var(--color-on-accent);
+}
+
+:root[data-skin="onyx"] .todo-project-filter__name {
+  background: var(--onyx-input);
+  border: 1px solid var(--color-accent);
+  color: var(--onyx-text-1);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .todo-island__list {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .todo-island-row {
+  padding: 8px 10px;
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-island-row:hover,
+:root[data-skin="onyx"] .todo-island-row:focus-within,
+:root[data-skin="onyx"] .todo-island .todo-island-row:has(.todo-island-row__action--confirm) {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-island-row--active,
+:root[data-skin="onyx"] .todo-island-row--active:hover {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-card));
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--onyx-card-line));
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-island-row--active::before {
+  background: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-island-row--done {
+  background: var(--onyx-card-completed);
+  border-color: rgba(var(--onyx-state-completed), var(--onyx-state-line-alpha));
+}
+
+:root[data-skin="onyx"] .todo-island-row--done .todo-island-row__title,
+:root[data-skin="onyx"] .todo-subtask--done .todo-subtask__title {
+  color: var(--onyx-text-3);
+  text-decoration-color: var(--onyx-text-4);
+}
+
+:root[data-skin="onyx"] .todo-island-row__check,
+:root[data-skin="onyx"] .todo-subtask__check {
+  color: var(--onyx-icon-btn-active-fg);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .todo-island-row__check:hover:not(:disabled),
+:root[data-skin="onyx"] .todo-subtask__check:hover:not(:disabled) {
+  border-color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .todo-island-row__check[aria-pressed="true"],
+:root[data-skin="onyx"] .todo-subtask__check[aria-pressed="true"] {
+  background: var(--onyx-quota-ok);
+  border-color: var(--onyx-quota-ok);
+  color: var(--onyx-icon-btn-active-fg);
+}
+
+:root[data-skin="onyx"] .todo-island-row__input {
+  background: var(--onyx-code);
+  border-color: var(--color-accent);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .todo-island-row__action,
+:root[data-skin="onyx"] .todo-notes__action,
+:root[data-skin="onyx"] .todo-project-heading__action {
+  color: var(--onyx-text-3);
+  border-radius: var(--radius-circle);
+}
+
+:root[data-skin="onyx"] .todo-island-row__action:hover,
+:root[data-skin="onyx"] .todo-notes__action:hover,
+:root[data-skin="onyx"] .todo-project-heading__action:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+}
+
+:root[data-skin="onyx"] .todo-island-row__meta,
+:root[data-skin="onyx"] .todo-project-tag {
+  color: var(--onyx-text-3);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-island-row__meta:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+}
+
+:root[data-skin="onyx"] .todo-island-row__stop {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-subtask-composer,
+:root[data-skin="onyx"] .todo-subtask-note {
+  background: var(--onyx-input);
+  border-color: var(--onyx-detail-line);
+  border-radius: var(--radius-md);
+}
+
+:root[data-skin="onyx"] .todo-subtask-composer:focus-within,
+:root[data-skin="onyx"] .todo-subtask-note:focus-within {
+  background: var(--onyx-card-hover);
+  border-color: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-island__done-fold button::after {
+  background: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-notes__add {
+  color: var(--onyx-text-2);
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-notes__add:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .todo-notes__list,
+:root[data-skin="onyx"] .todo-island__archive-list,
+:root[data-skin="onyx"] .todo-island .scheduled-list__group {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .todo-notes__row,
+:root[data-skin="onyx"] .todo-island__archive-day,
+:root[data-skin="onyx"] .todo-island .scheduled-list__item {
+  padding: 8px 10px;
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-notes__row:hover,
+:root[data-skin="onyx"] .todo-notes__row:focus-within,
+:root[data-skin="onyx"] .todo-island__archive-day:hover,
+:root[data-skin="onyx"] .todo-island .scheduled-list__item:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-notes__row--pinned {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--onyx-card));
+  border-color: color-mix(in srgb, var(--color-accent) 44%, var(--onyx-card-line));
+}
+
+:root[data-skin="onyx"] .todo-notes__title-row,
+:root[data-skin="onyx"] .todo-island__note,
+:root[data-skin="onyx"] .todo-island__review-note-body {
+  background: var(--onyx-detail);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .todo-notes__title-row:focus-within,
+:root[data-skin="onyx"] .todo-island__note:focus {
+  border-color: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-week {
+  background: var(--onyx-data-card);
+  border: 1px solid var(--onyx-data-line);
+  border-radius: var(--onyx-radius-data);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .todo-week__day[data-done="0"] i {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .todo-week__day i {
+  background: color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+
+:root[data-skin="onyx"] .todo-week__day--today i {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .todo-island__archive-date {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar {
+  color: var(--onyx-text-1);
+  background: var(--onyx-popover);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__nav {
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  border-radius: var(--radius-circle);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__nav:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__weekdays {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__day {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__day:hover:not(:disabled) {
+  background: var(--onyx-chip-active);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__day--outside {
+  color: var(--onyx-text-4);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__day--weekend {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__day--today {
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__day--selected,
+:root[data-skin="onyx"] .todo-date-calendar__day--selected:hover:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__quick {
+  border-top-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__chip {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar__chip:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+}
+
+:root[data-skin="onyx"] .todo-date-calendar .todo-date-calendar__chip--on {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+}

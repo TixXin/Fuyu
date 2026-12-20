@@ -1,4 +1,4 @@
-import { RUST_METHODS, aiV1, askV1, calendarV1, searchV1, textActionsV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
+import { RUST_METHODS, aiV1, askV1, calendarV1, fuyuDesktopWidgetsV1, searchV1, textActionsV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type DesktopWidgetInstance, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
 
 declare const timers: ServiceClient<typeof timersV1>;
 const listed: Promise<{ timers: Timer[]; at: number }> = timers.list();
@@ -74,8 +74,26 @@ void impl;
 
 declare const provider: ServiceProvider<typeof timersV1>;
 provider.emit("changed", { timers: [], at: 0 });
+provider.emit("changed", { timers: [], at: 0 }, "@ann/target");
 // @ts-expect-error the payload of due is a timer, not a list
 provider.emit("due", { timers: [], at: 0 });
+
+declare const desktopWidgets: ServiceClient<typeof fuyuDesktopWidgetsV1>;
+void desktopWidgets.status().then((status) => [status.supported, status.enabled, status.visible, status.locked, status.displays?.[0]?.id]);
+void desktopWidgets.list().then((result) => {
+  const first: DesktopWidgetInstance | undefined = result.instances[0];
+  return first?.ownerPlugin;
+});
+void desktopWidgets.add({ widgetId: "note", size: "m", anchor: "top-right", chrome: "glass", config: { title: "Hi" } }).then((res) => (res.placed ? res.instanceId : res.reason));
+void desktopWidgets.update({ instanceId: "note", hidden: true, config: { title: "Updated" } }).then((res) => (res.updated ? res.instance?.hidden : res.reason));
+void desktopWidgets.remove({ instanceId: "note" }).then((res) => res.removed);
+void desktopWidgets.on("instanceAdded", (ev) => ev.instance.instanceId.length);
+void desktopWidgets.on("instanceRemoved", (ev) => ev.ownerPlugin.length);
+void desktopWidgets.on("instanceChanged", (ev) => ev.change.length);
+// @ts-expect-error add requires widgetId
+void desktopWidgets.add({});
+// @ts-expect-error unknown event name
+void desktopWidgets.on("stateChanged", () => {});
 
 type Echo = { echo(params: { text: string; count?: number }): { text: string } };
 const echoV1 = defineService<Echo>("demo.echo/v1", { methods: { echo: true } });

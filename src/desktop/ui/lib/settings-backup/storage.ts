@@ -50,12 +50,23 @@ export function markSettingsOriginalKept() {
   writeString(ORIGINAL_KEPT_KEY, "1");
 }
 
+let ownWriteSuppressionDepth = 0;
+
+export function withoutOwnWriteTracking<T>(fn: () => T): T {
+  ownWriteSuppressionDepth += 1;
+  try {
+    return fn();
+  } finally {
+    ownWriteSuppressionDepth -= 1;
+  }
+}
+
 export function watchOwnWrites(onWrite: (key: string, replaced: string | null, after: string | null) => void) {
   const prototype = Object.getPrototypeOf(window.localStorage) as Storage;
   const { setItem, removeItem: remove } = prototype;
   const reported = (storage: Storage, key: string, after: string | null, change: () => void) => {
     const name = String(key);
-    if (storage !== window.localStorage || !isBackupKey(name)) {
+    if (ownWriteSuppressionDepth > 0 || storage !== window.localStorage || !isBackupKey(name)) {
       change();
       return;
     }
