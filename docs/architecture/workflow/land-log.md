@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2233 | 4 | 无 | 约 10 分 | 0 | 无 | 推手；总管核过的上限 6aafe3850，只改测试和脚本，`--unverified`；关了 #2231、#2232 |
 | 2026-12-20 | Mac | #2230 | 19 | 约 127 小时 6 分（最早的提交是 E125.1 克隆里的旧提交） | 约 50 分（第一次 CI 挂了到合入） | 0 | 第一次 CI：E125.1 让岛 import 了 builtins.json，`island-overlay-dismiss` 单测的加载器没跟上（真问题）；重推后 regression (3/3) 的 `collapsed-message-animation` 超时 0 条检查，上一轮同样的代码是过的，重跑后过了 | 推手补 54290bae5（测试加载器能读 JSON）后手动 `mq:land --unverified` |
 | 2026-12-20 | Mac | #2230 | 18 | 约 126 小时 50 分 | 6 分 | 0 | PR 的 CI 没过：frontend、check；这一批到 e9932d4b2，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T18-19-54-542Z-e9932d4b2.log | autoland |
 | 2026-12-20 | Mac | #2217 | 4 | 约 12 分 | 约 25 分 | 1 | verify 挂 `plugin-cli/devlog`（事件循环卡了 996 ms，负载问题），单独重跑 7/7 过 | autoland 验，推手按总管放行推（手机远控和 agent-status 宿主路径，总管已审）；`--unverified`；E125.1 大改动留给下一批单独验 |

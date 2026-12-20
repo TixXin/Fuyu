@@ -9,6 +9,7 @@ import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } f
 import { HEAVY_ENV } from "../heavy/queue.mjs";
 import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
+import { closure, isTestHelper, pathLiterals, rel, resolveImport, specifiers, testLiteralInfo, workspacePackages } from "./import-graph.mjs";
 import { inspectMobileDeps, writeMobileDepsStamp } from "./mobile-deps.mjs";
 import { createRunner, exitCodeOf, summaryLines } from "./plan-run.mjs";
 import { PAGES } from "./run-regression.mjs";
@@ -16,81 +17,10 @@ import { selectByCoverage } from "./coverageSelect.mjs";
 import { SCAN_TESTS, scanTestsFor } from "./scan-tests.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SPECIFIER = /\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|@import\s+["']([^"']+)["']/g;
-const EXTENSIONS = ["", ".ts", ".tsx", ".mjs", ".js", ".json", ".css", "/index.ts", "/index.tsx", "/index.mjs"];
-const SOURCE = /\.(tsx?|mjs|js|css)$/;
 const WINDOWS = process.platform === "win32";
 const REGRESSION_JOBS = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
 
-const rel = (root, file) => path.relative(root, file).split(path.sep).join("/");
-
-export function specifiers(text) {
-  return [...text.matchAll(SPECIFIER)].map((match) => match.slice(1).find(Boolean)).filter(Boolean);
-}
-
-const EXPORT_CONDITIONS = ["default", "import", "node"];
-const exportTarget = (value) => (typeof value === "string" ? value : value && typeof value === "object" ? EXPORT_CONDITIONS.map((key) => exportTarget(value[key])).find(Boolean) ?? null : null);
-const PATH_LITERAL = /["'`]((?:[\w.@-]+\/)+[\w.@-]+)\/?["'`]/g;
-
-export const pathLiterals = (text) => new Set([...text.matchAll(PATH_LITERAL)].map((match) => match[1]));
-
-export function workspacePackages(root, read = (file) => readFileSync(file, "utf8"), exists = existsSync) {
-  const packages = new Map();
-  const dir = path.join(root, "packages");
-  if (!exists(dir)) return packages;
-  for (const name of readdirSync(dir)) {
-    let manifest;
-    try {
-      manifest = JSON.parse(read(path.join(dir, name, "package.json")));
-    } catch {
-      continue;
-    }
-    if (!manifest?.name) continue;
-    const raw = manifest.exports ?? manifest.main ?? "index.js";
-    const exports = typeof raw === "object" && Object.keys(raw).every((key) => key.startsWith(".")) ? raw : { ".": raw };
-    for (const [key, value] of Object.entries(exports)) {
-      const target = exportTarget(value);
-      if (target && !key.includes("*")) packages.set(key === "." ? manifest.name : `${manifest.name}/${key.slice(2)}`, path.join(dir, name, target));
-    }
-  }
-  return packages;
-}
-
-export function resolveImport(from, specifier, root, exists = existsSync, workspace = new Map()) {
-  const bare = specifier.split("?")[0];
-  const base = bare.startsWith("/") ? path.join(root, bare) : bare.startsWith(".") ? path.resolve(path.dirname(from), bare) : null;
-  if (!base) {
-    const target = workspace.get(bare);
-    return target && exists(target) ? target : null;
-  }
-  for (const extension of EXTENSIONS) {
-    const candidate = `${base}${extension}`;
-    if (exists(candidate) && (extension || SOURCE.test(candidate))) return candidate;
-  }
-  return null;
-}
-
-export function closure(entry, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, cache = new Map(), workspace = new Map()) {
-  const seen = new Set();
-  const queue = [entry];
-  while (queue.length) {
-    const file = queue.pop();
-    if (seen.has(file)) continue;
-    seen.add(file);
-    if (!SOURCE.test(file)) continue;
-    if (!cache.has(file)) {
-      let text = "";
-      try {
-        text = read(file);
-      } catch {
-        text = "";
-      }
-      cache.set(file, specifiers(text).map((specifier) => resolveImport(file, specifier, root, exists, workspace)).filter(Boolean));
-    }
-    for (const next of cache.get(file)) if (!seen.has(next)) queue.push(next);
-  }
-  return new Set([...seen].map((file) => rel(root, file)));
-}
+export { closure, pathLiterals, resolveImport, specifiers, workspacePackages };
 
 export function pageEntry(page, root, read = (file) => readFileSync(file, "utf8")) {
   const html = path.join(root, "tests", "regression", page.split("?")[0]);
@@ -180,29 +110,51 @@ export function rustIntegrationTests(changed, filters, root, read = (file) => re
 
 export function select({ changed, pages, unitTests, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, readers = [], workspace = workspacePackages(root, read, exists), scanTests = SCAN_TESTS }) {
   const cache = new Map();
+  const existsCache = new Map();
+  const ownerCache = new Map();
+  const has = (file) => {
+    if (!existsCache.has(file)) existsCache.set(file, exists(file));
+    return existsCache.get(file);
+  };
   const touched = new Set(changed);
   const scanHit = new Set(scanTestsFor(changed, scanTests));
   const hits = (deps) => [...deps].some((file) => touched.has(file));
+  const readOwner = (owner) => {
+    if (!ownerCache.has(owner)) {
+      let text = "";
+      try {
+        text = read(owner);
+      } catch {
+        ownerCache.set(owner, null);
+        return null;
+      }
+      ownerCache.set(owner, { text, ...testLiteralInfo(owner, text, root, has) });
+    }
+    return ownerCache.get(owner);
+  };
   const selectedPages = pages.filter((page) => {
     const entry = pageEntry(page, root, read);
     if (!entry) return false;
     if (touched.has(rel(root, path.join(root, "tests", "regression", page.split("?")[0])))) return true;
-    const deps = closure(entry, root, read, exists, cache, workspace);
+    const deps = closure(entry, root, read, has, cache, workspace);
     if (!isBuiltinsOffPage(page)) return hits(deps);
     return builtinsOffReached(page, changed.filter((file) => deps.has(file) || featureOfFile(file)));
   });
   const selectedTests = unitTests.filter((test) => {
     const testRel = rel(root, test);
     if (touched.has(testRel) || scanHit.has(testRel)) return true;
-    if (hits(closure(test, root, read, exists, cache, workspace))) return true;
-    let text = "";
-    try {
-      text = read(test);
-    } catch {
-      return false;
+    const deps = closure(test, root, read, has, cache, workspace);
+    if (hits(deps)) return true;
+    const owners = [test, ...[...deps].filter((file) => isTestHelper(file) && file !== testRel).map((file) => path.join(root, file))];
+    for (const owner of owners) {
+      const info = readOwner(owner);
+      if (!info) continue;
+      if (changed.some((file) => info.text.includes(file) || info.dirs.has(path.posix.dirname(file)))) return true;
+      for (const target of info.targets) {
+        if (hits(closure(target, root, read, has, cache, workspace))) return true;
+      }
     }
-    const literals = new Set([...pathLiterals(text)].map((literal) => (/^\.\.?\//.test(literal) ? rel(root, path.resolve(path.dirname(test), literal)) : literal)));
-    return changed.some((file) => text.includes(file) || literals.has(path.posix.dirname(file)));
+    return false;
   });
   return { pages: selectedPages, tests: selectedTests.map((test) => rel(root, test)), rust: rustFilters(changed, readers) };
 }
