@@ -9,7 +9,9 @@ import { PersistentRevokedGrants } from './revokedStore.mjs';
 import { SlidingWindowStore } from './rateLimit.mjs';
 
 export const ALERT_TEXT = Object.freeze({ zh: '电脑上有事等你处理', en: 'Something on your computer needs you' });
-const WAKE_KEYS = new Set(['grant', 'ts', 'nonce', 'kind', 'envelope', 'collapseId', 'ttlSeconds', 'mac']);
+const WAKE_KEYS = new Set(['grant', 'ts', 'nonce', 'kind', 'envelope', 'collapseId', 'ttlSeconds', 'live', 'mac']);
+const LIVE_KEYS = new Set(['event', 'timestamp', 'staleDate', 'dismissalDate', 'relevanceScore', 'priority', 'alert']);
+const WAKE_KINDS = new Set(['alert', 'update', 'live', 'la-update', 'la-end']);
 const DESKTOP_ID = /^[A-Za-z0-9_-]{8,128}$/;
 const REVOKE_KEYS = new Set(['grant', 'ts', 'nonce', 'mac']);
 const ROUTES = new Set(['/v1/push/grant', '/v1/wake', '/v1/push/revoke']);
@@ -21,15 +23,56 @@ function validEnvelope(envelope) {
   return envelope.v === 1 && typeof envelope.d === 'string' && DESKTOP_ID.test(envelope.d) && isB64Url(envelope.n, 16, 16) && isB64Url(envelope.c, 24, 3300);
 }
 
+function validateLive(live, kind) {
+  if (!live || typeof live !== 'object' || Array.isArray(live) || Object.keys(live).some((key) => !LIVE_KEYS.has(key))) {
+    return null;
+  }
+  const expectedEvent = kind === 'la-end' ? 'end' : 'update';
+  if (live.event !== expectedEvent) {
+    return null;
+  }
+  if (!Number.isSafeInteger(live.timestamp) || live.timestamp < 1) {
+    return null;
+  }
+  if (live.staleDate !== undefined && (!Number.isSafeInteger(live.staleDate) || live.staleDate < 1)) {
+    return null;
+  }
+  if (live.dismissalDate !== undefined && (!Number.isSafeInteger(live.dismissalDate) || live.dismissalDate < 1)) {
+    return null;
+  }
+  if (live.relevanceScore !== undefined && (typeof live.relevanceScore !== 'number' || !Number.isFinite(live.relevanceScore) || live.relevanceScore < 0 || live.relevanceScore > 100)) {
+    return null;
+  }
+  if (live.priority !== undefined && live.priority !== 5 && live.priority !== 10) {
+    return null;
+  }
+  if (live.alert !== undefined && typeof live.alert !== 'boolean') {
+    return null;
+  }
+  return {
+    event: live.event,
+    timestamp: live.timestamp,
+    ...(live.staleDate !== undefined ? { staleDate: live.staleDate } : {}),
+    ...(live.dismissalDate !== undefined ? { dismissalDate: live.dismissalDate } : {}),
+    ...(live.relevanceScore !== undefined ? { relevanceScore: live.relevanceScore } : {}),
+    ...(live.priority !== undefined ? { priority: live.priority } : {}),
+    ...(live.alert ? { alert: true } : {}),
+  };
+}
+
 function validateWake(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !WAKE_KEYS.has(key))) {
     return null;
   }
-  const { grant, ts, nonce, kind, envelope, collapseId, ttlSeconds, mac } = body;
+  const { grant, ts, nonce, kind, envelope, collapseId, ttlSeconds, live, mac } = body;
   if (typeof grant !== 'string' || !Number.isSafeInteger(ts) || !isB64Url(nonce, 16, 43) || !isB64Url(mac, 43, 43)) {
     return null;
   }
-  if ((kind !== 'alert' && kind !== 'update') || !validEnvelope(envelope)) {
+  if (!WAKE_KINDS.has(kind) || !validEnvelope(envelope)) {
+    return null;
+  }
+  const isLa = kind === 'la-update' || kind === 'la-end';
+  if (isLa && collapseId !== undefined) {
     return null;
   }
   if (collapseId !== undefined && !isB64Url(collapseId, 8, 64)) {
@@ -38,7 +81,14 @@ function validateWake(body) {
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 86400) {
     return null;
   }
-  return { grant, ts, nonce, kind, envelope: { v: 1, d: envelope.d, n: envelope.n, c: envelope.c }, collapseId, ttlSeconds, mac };
+  const cleanLive = isLa ? validateLive(live, kind) : undefined;
+  if (isLa && !cleanLive) {
+    return null;
+  }
+  if (!isLa && live !== undefined) {
+    return null;
+  }
+  return { grant, ts, nonce, kind, envelope: { v: 1, d: envelope.d, n: envelope.n, c: envelope.c }, collapseId, ttlSeconds, ...(cleanLive ? { live: cleanLive } : {}), mac };
 }
 
 function validateRevoke(body) {
@@ -76,6 +126,7 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
   const ipGrants = new SlidingWindowStore(config.rateLimitWindowMs);
   const devices = new SlidingWindowStore(config.rateLimitWindowMs);
   const devicesDaily = new SlidingWindowStore(86_400_000);
+  const liveHourly = new SlidingWindowStore(3_600_000);
   const rooms = new SlidingWindowStore(config.rateLimitWindowMs);
   const sweepTimer = setInterval(() => {
     const at = now();
@@ -84,6 +135,7 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
     ipGrants.sweep(at);
     devices.sweep(at);
     devicesDaily.sweep(at);
+    liveHourly.sweep(at);
     rooms.sweep(at);
   }, Math.min(config.rateLimitWindowMs, 60_000));
   sweepTimer.unref();
@@ -140,6 +192,12 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
       sendJson(res, error === 'GRANT_REVOKED' ? 410 : 401, { ok: false, code: error });
       return;
     }
+    const isLaKind = wake.kind === 'la-update' || wake.kind === 'la-end';
+    const isLaGrant = claims.u === 'la';
+    if (isLaKind !== isLaGrant) {
+      sendJson(res, 403, { ok: false, code: 'GRANT_PURPOSE_MISMATCH' });
+      return;
+    }
     if (!macMatches(claims.w, wakeMessage(wake), wake.mac)) {
       sendJson(res, 401, { ok: false, code: 'BAD_SIGNATURE' });
       return;
@@ -150,13 +208,16 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
       return;
     }
     const device = deviceKey(claims);
+    const isLiveKind = isLaKind || wake.kind === 'live';
     const limited = !devices.consume(device, 1, config.maxPushPerDevicePerWindow, at)
       ? 'push_device_rate'
       : !rooms.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)
         ? 'push_room_rate'
-        : config.maxPushPerDevicePerDay > 0 && !devicesDaily.consume(device, 1, config.maxPushPerDevicePerDay, at)
-          ? 'push_device_daily'
-          : null;
+        : isLiveKind && config.maxLivePerDevicePerHour > 0 && !liveHourly.consume(device, 1, config.maxLivePerDevicePerHour, at)
+          ? 'push_live_hourly'
+          : !isLaKind && config.maxPushPerDevicePerDay > 0 && !devicesDaily.consume(device, 1, config.maxPushPerDevicePerDay, at)
+            ? 'push_device_daily'
+            : null;
     if (limited) {
       metrics?.reject(limited);
       res.setHeader('retry-after', String(retryAfter));
@@ -168,7 +229,7 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
       sendJson(res, 503, { ok: false, code: 'PLATFORM_DISABLED' });
       return;
     }
-    const message = { platform: claims.p, token: claims.t, environment: claims.e, kind: wake.kind, envelope: wake.envelope, collapseId: wake.collapseId, ttlSeconds: wake.ttlSeconds };
+    const message = { platform: claims.p, token: claims.t, environment: claims.e, kind: wake.kind, envelope: wake.envelope, collapseId: wake.collapseId, ttlSeconds: wake.ttlSeconds, ...(wake.live ? { live: wake.live } : {}) };
     const result = await sender.send(message, ALERT_TEXT[claims.l] ?? ALERT_TEXT.en);
     metrics?.pushResult(claims.p, result.ok ? 'sent' : result.gone ? 'gone' : 'failed');
     if (result.ok) {

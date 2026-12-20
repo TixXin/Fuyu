@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: active
 task: E113.19.29
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-20
 ---
 
 # 手机锁屏与灵动岛实时进度（iOS Live Activity、安卓进度通知）
 
-状态：方案，未实现。任务见 [E113.19.29](../tasks/E/E113.19.29.md)，同类产品调研见 [mobile-remote-agent-apps.md](../research/product/mobile-remote-agent-apps.md)（那份调研未逐条核实，本文只引它的结论「这是用户最常夸的一类功能」，不引别家的具体做法）。
+状态：首版已按第 8 节全部推荐项拍板并完成代码实现（2026-12-20），待重编原生包后完成模拟器与真机验收。任务见 [E113.19.29](../tasks/E/E113.19.29.md)，同类产品调研见 [mobile-remote-agent-apps.md](../research/product/mobile-remote-agent-apps.md)（那份调研未逐条核实，本文只引它的结论「这是用户最常夸的一类功能」，不引别家的具体做法）。
 
 ## 0. 先说结论
 

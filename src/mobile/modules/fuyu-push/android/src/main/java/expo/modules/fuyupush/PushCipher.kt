@@ -27,17 +27,28 @@ internal object PushCipher {
 
   fun bytes(base64Url: String): ByteArray = Base64.decode(base64Url, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
-  fun open(envelope: PushEnvelope, key: ByteArray, deviceId: String): JSONObject? = runCatching {
+  fun openRaw(envelope: PushEnvelope, key: ByteArray, deviceId: String): JSONObject? = runCatching {
     require(envelope.version == VERSION)
     val nonce = bytes(envelope.nonce)
     require(nonce.size == 12)
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
     cipher.updateAAD("fuyu-push/1|${envelope.desktopId}|$deviceId".toByteArray(Charsets.UTF_8))
-    val payload = JSONObject(String(cipher.doFinal(bytes(envelope.cipher)), Charsets.UTF_8))
+    JSONObject(String(cipher.doFinal(bytes(envelope.cipher)), Charsets.UTF_8))
+  }.getOrNull()
+
+  fun open(envelope: PushEnvelope, key: ByteArray, deviceId: String): JSONObject? = runCatching {
+    val payload = openRaw(envelope, key, deviceId) ?: return null
     require(listOf("id", "kind", "title", "body").all { payload.optString(it).isNotEmpty() } && payload.has("ts"))
     payload
   }.getOrNull()
+
+  fun isValidLive(payload: JSONObject): Boolean =
+    payload.optString("kind") == "live" &&
+      payload.has("ts") &&
+      payload.optString("state").isNotEmpty() &&
+      payload.optString("agent").isNotEmpty() &&
+      payload.optString("computer").isNotEmpty()
 
   fun judge(payload: JSONObject, now: Long, seen: List<PushSeen>): PushVerdict {
     val ts = payload.getLong("ts")

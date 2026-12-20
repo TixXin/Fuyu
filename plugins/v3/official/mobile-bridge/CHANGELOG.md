@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.38.0
+
+- 支持手机锁屏与灵动岛实时进度推送：`push.register` / `push.setPrefs` 新增可选 `live` 开关与隐私级别（默认仅一级信息，不含会话标题），新增 `push.liveToken` 登记 iOS 实时活动更新令牌（经中继用途隔离的 `la` 授权码，与普通推送隔离）；安卓沿用 FCM 密文数据通道发送进行中进度；所有密文与现有推送使用同一端到端密钥；老版中继返回 400 时自动降级停发并标记，老版手机与老版电脑照常兼容。
+
+- Added encrypted Live Activity and Android live progress push support: `push.register` and `push.setPrefs` accept optional `live` toggle and privacy level (basic level by default without session titles), and new `push.liveToken` registers iOS Live Activity update tokens with purpose-isolated relay grants (`la`); Android receives encrypted live progress over FCM data messages; older relays degrade gracefully on 400 and older phones/desktops stay compatible.
+
 ## 0.37.0
 
 - 支持「手机上新建会话」首版协议：`desktop.about.features` 新增 `agents.newSession`，新增 `agents.newSessionOptions`、`agents.newSession` 与 `agents.newSessionLog` 三个方法；默认完全关闭，仅电脑端浮屿设置显式开启并勾选手机、受信任目录与代理后才生效。严格拒绝 `path` / `cwd` 等多余字段，要求必填 `clientId`，解除配对时同步从电脑端允许名单移除该手机；老版电脑与老版手机 App 照常兼容。

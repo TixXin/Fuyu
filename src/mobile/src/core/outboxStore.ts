@@ -13,17 +13,40 @@ import {
   OUTBOX_LEGACY_FILE,
   type OutboxStorageBackend,
 } from "./outboxPersistence.ts";
+import { fuyuPush } from "./pushNative.ts";
 import { readJson, removeKey, writeJson } from "./storage.ts";
 
 const SUPPORTED = Platform.OS !== "web";
-const USE_PERSISTENT = shouldUsePersistentOutboxDir(Platform.OS);
+let iosBackupExcluded = false;
+let iosExclusionChecked = Platform.OS !== "ios";
+
+async function ensureIosBackupExcluded(): Promise<boolean> {
+  if (Platform.OS !== "ios") return false;
+  if (iosExclusionChecked) return iosBackupExcluded;
+  iosExclusionChecked = true;
+  if (typeof fuyuPush?.excludeFromBackup !== "function") {
+    iosBackupExcluded = false;
+    return false;
+  }
+  const target = new Directory(Paths.document, OUTBOX_DIR_NAME);
+  try {
+    iosBackupExcluded = (await fuyuPush.excludeFromBackup(target.uri)) === true;
+  } catch {
+    iosBackupExcluded = false;
+  }
+  return iosBackupExcluded;
+}
+
+function isPersistentOutboxEnabled(): boolean {
+  return shouldUsePersistentOutboxDir(Platform.OS, iosBackupExcluded);
+}
 
 export function legacyCacheOutboxDir(): Directory {
   return new Directory(Paths.cache, OUTBOX_DIR_NAME);
 }
 
 export function outboxRootDir(): Directory {
-  return new Directory(USE_PERSISTENT ? Paths.document : Paths.cache, OUTBOX_DIR_NAME);
+  return new Directory(isPersistentOutboxEnabled() ? Paths.document : Paths.cache, OUTBOX_DIR_NAME);
 }
 
 function encryptedFile(dir: Directory): File {
@@ -52,10 +75,17 @@ async function writeTextAtomically(dir: Directory, name: string, content: string
   }
 }
 
-let migrationCompleted = !USE_PERSISTENT;
+let migrationCompleted = false;
 
 async function migrateCacheToPersistentIfNeeded(): Promise<void> {
   if (!SUPPORTED || migrationCompleted) return;
+  if (Platform.OS === "ios") {
+    await ensureIosBackupExcluded();
+  }
+  if (!isPersistentOutboxEnabled()) {
+    migrationCompleted = true;
+    return;
+  }
   const oldRoot = legacyCacheOutboxDir();
   const newRoot = outboxRootDir();
   const oldFilesDir = new Directory(oldRoot, OUTBOX_FILES_DIR);
@@ -174,6 +204,7 @@ const nativeBackend: OutboxStorageBackend = SUPPORTED
         }
       },
       async writeEncrypted(content) {
+        if (Platform.OS === "ios" && !iosExclusionChecked) await ensureIosBackupExcluded();
         await writeTextAtomically(outboxRootDir(), OUTBOX_ENC_FILE, content);
       },
       async deleteEncrypted() {

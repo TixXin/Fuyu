@@ -408,3 +408,40 @@ fn the_hidden_agents_are_named_beside_the_sessions_that_stay_listed() {
     let json = serde_json::to_value(&marked).unwrap_or_default();
     assert_eq!(json.get("hiddenProviders"), Some(&serde_json::json!(["codex"])));
 }
+
+#[test]
+fn activity_kind_only_exposes_category_enum_while_working_and_updates_digest() {
+    use crate::agent_status::tool_call::ToolCall;
+
+    let running_with = |name: &str| {
+        entry(AgentSessionSummary {
+            current_tool: Some(ToolCall { name: name.into(), detail: Some("/secret/path.rs".into()) }),
+            ..summary("running")
+        })
+    };
+    assert_eq!(running_with("Read").activity_kind.as_deref(), Some("reading"));
+    assert_eq!(running_with("apply_patch").activity_kind.as_deref(), Some("editing"));
+    assert_eq!(running_with("Bash").activity_kind.as_deref(), Some("running"));
+    assert_eq!(running_with("grep_search").activity_kind.as_deref(), Some("searching"));
+    assert_eq!(running_with("update_plan").activity_kind.as_deref(), Some("thinking"));
+    assert_eq!(running_with("custom_mcp_tool").activity_kind, None);
+
+    let serialized = serde_json::to_value(running_with("Bash")).unwrap_or_default();
+    assert_eq!(serialized.get("activityKind"), Some(&json!("running")));
+    assert!(!serialized.to_string().contains("secret"));
+    assert!(!serialized.to_string().contains("Bash"));
+
+    let completed = serde_json::to_value(entry(AgentSessionSummary {
+        current_tool: Some(ToolCall { name: "Bash".into(), detail: None }),
+        ..summary("completed")
+    }))
+    .unwrap_or_default();
+    assert!(completed.get("activityKind").is_none());
+
+    let mut seen = None;
+    let first = AgentSessions { sessions: vec![running_with("Read")], others: vec![], hidden_providers: None };
+    let second = AgentSessions { sessions: vec![running_with("Bash")], others: vec![], hidden_providers: None };
+    assert!(!record_change(&mut seen, digest_of(&first)));
+    assert!(record_change(&mut seen, digest_of(&second)));
+    assert!(!record_change(&mut seen, digest_of(&second)));
+}

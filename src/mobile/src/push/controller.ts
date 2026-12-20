@@ -5,10 +5,13 @@ import {
   allKinds,
   isSessionMutedInPrefs,
   kindsOf,
+  livePrefsOf,
   mutedSessionsOf,
   switchesOf,
+  withLivePrefs,
   withMutedSession,
   withoutMutedSessions,
+  type LiveActivityLevel,
   type MutedSessionRef,
   type PrefsStore,
   type PushKindName,
@@ -111,16 +114,14 @@ export function createPushController(deps: ControllerDeps) {
       language: system.language(),
       kinds: (id) => kindsOf(prefs.get(), id),
       mutedSessions: (id) => mutedSessionsOf(prefs.get(), id),
+      live: (id) => ({ ...livePrefsOf(prefs.get(), id), supported: true }),
       prefsVersion: PREFS_VERSION_V2,
     });
   }
 
   function presence(id: string, foreground: boolean, explicitClear = false) {
     if (!notificationsActive(prefs.get(), permission)) return;
-    if (!foreground) {
-      void rpc(id, "push.presence", { foreground: false }).catch(() => undefined);
-      return;
-    }
+    if (!foreground) { void rpc(id, "push.presence", { foreground: false }).catch(() => undefined); return; }
     const active = viewingParamFor(viewing, id);
     const params: Record<string, unknown> = active ? { foreground: true, viewing: active } : explicitClear ? { foreground: true, viewing: null } : { foreground: true };
     void rpc(id, "push.presence", params).catch(() => undefined);
@@ -132,6 +133,7 @@ export function createPushController(deps: ControllerDeps) {
     return rpc(desktopId, "push.setPrefs", {
       kinds: kindsOf(current, desktopId),
       mutedSessions: mutedSessionsOf(current, desktopId),
+      live: { ...livePrefsOf(current, desktopId), supported: true },
       prefsVersion: PREFS_VERSION_V2,
     }).catch(() => undefined);
   }
@@ -233,10 +235,7 @@ export function createPushController(deps: ControllerDeps) {
 
   function onApp(state: string) {
     if (state === "active") {
-      for (const id of onlineIds()) {
-        presence(id, true);
-        void refreshPending(id);
-      }
+      refreshAll();
       void syncOnline(false);
       syncKeepAlive();
     } else if (state === "background") {
@@ -249,26 +248,17 @@ export function createPushController(deps: ControllerDeps) {
     token = await system.token();
     tokenState = token ? "ok" : "none";
     stopToken?.();
-    stopToken = token
-      ? system.onToken((next) => {
-          token = next;
-          tokenState = "ok";
-          configure();
-          void registrar.syncAll(onlineIds(), true);
-        })
-      : null;
+    stopToken = token ? system.onToken((next) => { token = next; tokenState = "ok"; configure(); void registrar.syncAll(onlineIds(), true); }) : null;
     configure();
     if (connectedNow) {
-      for (const id of onlineIds()) {
-        presence(id, app.state() === "active");
-        void refreshPending(id);
-      }
+      refreshAll();
       void registrar.syncAll(onlineIds(), true);
     }
     emit();
   }
 
   const wait = (ms: number) => new Promise<void>((resolve) => void deps.schedule(resolve, ms));
+  const refreshAll = () => { for (const id of onlineIds()) { presence(id, true); void refreshPending(id); } };
 
   const api = {
     getState: () => snap,
@@ -336,6 +326,11 @@ export function createPushController(deps: ControllerDeps) {
       await prefs.update((current) => ({ kinds: { ...current.kinds, [desktopId]: { ...(current.kinds[desktopId] ?? allKinds()), [kind]: on } } }));
       if (registrar.isConfigured()) await registrar.sync(desktopId, true);
       else await syncPrefs(desktopId);
+    },
+    async setLive(desktopId: string, patch: { enabled?: boolean; level?: LiveActivityLevel }): Promise<void> {
+      if (isDemo()) return;
+      await prefs.update((current) => withLivePrefs(current, desktopId, patch));
+      await syncPrefs(desktopId);
     },
     async setSessionMuted(desktopId: string, ref: MutedSessionRef, muted: boolean): Promise<void> {
       if (isDemo() || !desktopId) return;

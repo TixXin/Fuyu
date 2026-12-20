@@ -77,6 +77,7 @@ export class DemoSession {
       paired,
       state: "online",
       link: "lan",
+      network: "wifi",
       latencyMs: 6,
       error: null,
       deviceName: client.phoneName,

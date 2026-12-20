@@ -2,12 +2,13 @@ import type { Handler } from "../../../../../packages/mobile-client/src/index.mj
 import { bool, ParamError } from "./model.ts";
 import { FOREGROUND, VIEWING, type PushNotifier } from "./pushNotifier.ts";
 import { readViewing } from "./pushPrefs.ts";
-import { readRegisterParams, readSetPrefsParams } from "./pushRecord.ts";
+import { readLiveTokenParams, readRegisterParams, readSetPrefsParams } from "./pushRecord.ts";
 
 export function pushHandlers(notifier: PushNotifier): Record<string, Handler> {
   return {
     "push.register": (params, { deviceId }) => notifier.register(deviceId, readRegisterParams(params)),
     "push.setPrefs": (params, { deviceId }) => notifier.setPrefs(deviceId, readSetPrefsParams(params)),
+    "push.liveToken": (params, { deviceId }) => notifier.setLiveToken(deviceId, readLiveTokenParams(params)),
     "push.unregister": (_params, { deviceId }) => notifier.unregister(deviceId),
     "push.status": (_params, { deviceId }) => notifier.status(deviceId),
     "push.presence": (params, { session }) => {

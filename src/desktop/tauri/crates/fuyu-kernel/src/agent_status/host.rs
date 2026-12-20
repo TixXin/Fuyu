@@ -83,6 +83,9 @@ pub struct AgentSessionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub activity_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -142,6 +145,7 @@ struct SessionDigest {
     turn_started_at: Option<i64>,
     failure_reason: Option<SessionFailureReason>,
     model: Option<String>,
+    activity_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -260,8 +264,34 @@ fn entry(session: AgentSessionSummary) -> AgentSessionEntry {
     entry_ref(&session)
 }
 
+fn activity_kind(session: &AgentSessionSummary, light: &str) -> Option<String> {
+    if light != "working" {
+        return None;
+    }
+    let name = session.current_tool.as_ref()?.name.trim().to_ascii_lowercase();
+    let kind = match name.as_str() {
+        "read" | "read_file" | "view" | "view_file" | "open_file" | "readfile" | "cat"
+        | "ls" | "list" | "list_dir" | "list_directory" | "list_files"
+        | "webfetch" | "web_fetch" | "fetch" | "read_url" | "open_url" => "reading",
+        "edit" | "multiedit" | "str_replace" | "str_replace_editor" | "replace"
+        | "edit_file" | "apply_patch" | "patch" | "search_replace" | "notebookedit"
+        | "write" | "write_file" | "create_file" | "writefile" => "editing",
+        "bash" | "shell" | "exec_command" | "run_shell_command" | "local_shell"
+        | "run_terminal_cmd" | "execute_command" | "terminal" => "running",
+        "grep" | "glob" | "search" | "grep_search" | "find" | "file_search"
+        | "codebase_search" | "search_files" | "rg"
+        | "websearch" | "web_search" | "google_search" | "search_web" => "searching",
+        "task" | "agent" | "spawn_agent" | "subagent" | "todowrite" | "update_plan"
+        | "todo_write" | "write_todos" | "update_steps" | "mcp__ccd_turn__update_plan"
+        | "taskcreate" | "taskupdate" | "think" | "thinking" => "thinking",
+        _ => return None,
+    };
+    Some(kind.to_owned())
+}
+
 fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
     let light = light(session).to_owned();
+    let activity_kind = activity_kind(session, &light);
     AgentSessionEntry {
         key: format!("{}:{}", session.provider, session.session_id),
         provider: session.provider.to_owned(),
@@ -279,6 +309,7 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
         turn_started_at: session.turn_started_at,
         failure_reason: (session.phase == "failed").then_some(session.failure_reason).flatten(),
         model: session.model.as_deref().map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned),
+        activity_kind,
     }
 }
 
@@ -328,6 +359,7 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
                 turn_started_at: session.turn_started_at,
                 failure_reason: session.failure_reason,
                 model: session.model.clone(),
+                activity_kind: session.activity_kind.clone(),
             })
             .collect(),
         others: answer
