@@ -1,10 +1,12 @@
 .first-hint {
   min-width: 0;
+  height: 100%;
   flex: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: rgba(var(--island-ink-rgb, 241, 240, 246), 0.92);
+  pointer-events: auto;
   animation: first-hint-in var(--motion-medium) var(--motion-ease);
 }
 
@@ -25,6 +27,7 @@
 }
 
 .first-hint__actions {
+  height: 100%;
   flex: none;
   display: inline-flex;
   align-items: center;
