@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.36.4
+
+- 修复插件停止或卸载瞬间，异步状态回调仍尝试向已销毁上下文发布状态导致的未捕获异常。
+
+- Fixed an unhandled error when an asynchronous status callback tried to publish bridge state right after the plugin was stopped or unloaded.
+
 ## 0.36.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.18-beta.4）。
