@@ -5,12 +5,9 @@ use std::{
         mpsc, Arc, Mutex, PoisonError,
     },
     thread,
-    time::{Duration, Instant},
 };
 
 pub(super) const CLICK_MOVE_THRESHOLD_PX: i32 = 6;
-pub(super) const DRAIN_TIMEOUT: Duration = Duration::from_millis(500);
-pub(super) const PENDING_DOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) type ClickHandler = Arc<dyn Fn(PassiveClick) + Send + Sync + 'static>;
 
@@ -49,14 +46,13 @@ pub(super) struct Modifiers {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct PendingDown {
-    target: isize,
-    foreground: isize,
-    screen_x: i32,
-    screen_y: i32,
-    hit: ClientHit,
-    emit_on_up: bool,
-    deadline: Instant,
+pub(super) struct PendingDown {
+    pub(super) target: isize,
+    pub(super) foreground: isize,
+    pub(super) screen_x: i32,
+    pub(super) screen_y: i32,
+    pub(super) hit: ClientHit,
+    pub(super) emit_on_up: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +77,7 @@ pub(super) enum MouseInput {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MouseOutcome {
     PassThrough,
+    PassThroughQuit,
     PassThroughReinstall,
     SwallowDown,
     SwallowUp {
@@ -92,7 +89,7 @@ pub(super) enum MouseOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ArmPlan {
-    Reuse { generation: u64, cancel_drain: bool },
+    Reuse { generation: u64 },
     Spawn { generation: u64, quit_previous: bool },
 }
 
@@ -104,7 +101,7 @@ pub(super) enum DisarmPlan {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HookPhase {
+pub(super) enum HookPhase {
     Idle,
     Armed {
         generation: u64,
@@ -115,21 +112,318 @@ enum HookPhase {
     Draining {
         generation: u64,
         pending_down: PendingDown,
-        deadline: Instant,
     },
 }
 
 pub(super) struct HookController {
     next_generation: u64,
     phase: HookPhase,
-    drain_timeout: Duration,
-    pending_down_timeout: Duration,
 }
 
 pub(super) fn within_click_threshold(down_x: i32, down_y: i32, up_x: i32, up_y: i32) -> bool {
     let dx = (i64::from(up_x) - i64::from(down_x)).abs();
     let dy = (i64::from(up_y) - i64::from(down_y)).abs();
     dx <= i64::from(CLICK_MOVE_THRESHOLD_PX) && dy <= i64::from(CLICK_MOVE_THRESHOLD_PX)
+}
+
+fn next_generation_after(current: u64) -> u64 {
+    let next = current.wrapping_add(1);
+    if next == 0 {
+        1
+    } else {
+        next
+    }
+}
+
+pub(super) fn transition_arm(
+    phase: HookPhase,
+    last_generation: u64,
+    target: isize,
+    mode: ArmMode,
+    thread_alive: bool,
+) -> (HookPhase, u64, ArmPlan) {
+    match phase {
+        HookPhase::Idle => {
+            let generation = next_generation_after(last_generation);
+            (
+                HookPhase::Armed {
+                    generation,
+                    target,
+                    pending_down: None,
+                    reinstall_after_up: false,
+                },
+                generation,
+                ArmPlan::Spawn {
+                    generation,
+                    quit_previous: false,
+                },
+            )
+        }
+        HookPhase::Armed {
+            generation,
+            pending_down,
+            reinstall_after_up,
+            ..
+        } => {
+            if !thread_alive {
+                let next = next_generation_after(last_generation);
+                return (
+                    HookPhase::Armed {
+                        generation: next,
+                        target,
+                        pending_down: None,
+                        reinstall_after_up: false,
+                    },
+                    next,
+                    ArmPlan::Spawn {
+                        generation: next,
+                        quit_previous: false,
+                    },
+                );
+            }
+            let need_reinstall = reinstall_after_up || mode == ArmMode::Reinstall;
+            if need_reinstall && pending_down.is_none() {
+                let next = next_generation_after(last_generation);
+                return (
+                    HookPhase::Armed {
+                        generation: next,
+                        target,
+                        pending_down: None,
+                        reinstall_after_up: false,
+                    },
+                    next,
+                    ArmPlan::Spawn {
+                        generation: next,
+                        quit_previous: true,
+                    },
+                );
+            }
+            (
+                HookPhase::Armed {
+                    generation,
+                    target,
+                    pending_down,
+                    reinstall_after_up: pending_down.is_some() && need_reinstall,
+                },
+                last_generation,
+                ArmPlan::Reuse { generation },
+            )
+        }
+        HookPhase::Draining {
+            generation,
+            pending_down,
+        } => {
+            if !thread_alive {
+                let next = next_generation_after(last_generation);
+                return (
+                    HookPhase::Armed {
+                        generation: next,
+                        target,
+                        pending_down: None,
+                        reinstall_after_up: false,
+                    },
+                    next,
+                    ArmPlan::Spawn {
+                        generation: next,
+                        quit_previous: false,
+                    },
+                );
+            }
+            (
+                HookPhase::Armed {
+                    generation,
+                    target,
+                    pending_down: Some(pending_down),
+                    reinstall_after_up: mode == ArmMode::Reinstall,
+                },
+                last_generation,
+                ArmPlan::Reuse { generation },
+            )
+        }
+    }
+}
+
+pub(super) fn transition_disarm(phase: HookPhase) -> (HookPhase, DisarmPlan) {
+    match phase {
+        HookPhase::Idle => (HookPhase::Idle, DisarmPlan::Noop),
+        HookPhase::Armed {
+            pending_down: None, ..
+        } => (HookPhase::Idle, DisarmPlan::QuitImmediately),
+        HookPhase::Armed {
+            generation,
+            pending_down: Some(mut down),
+            ..
+        } => {
+            down.emit_on_up = false;
+            (
+                HookPhase::Draining {
+                    generation,
+                    pending_down: down,
+                },
+                DisarmPlan::WaitForUp,
+            )
+        }
+        HookPhase::Draining {
+            generation,
+            pending_down,
+        } => (
+            HookPhase::Draining {
+                generation,
+                pending_down,
+            },
+            DisarmPlan::WaitForUp,
+        ),
+    }
+}
+
+pub(super) fn transition_mouse_event(
+    phase: HookPhase,
+    generation: u64,
+    input: MouseInput,
+) -> (HookPhase, MouseOutcome) {
+    match input {
+        MouseInput::LeftDown {
+            injected,
+            screen_x,
+            screen_y,
+            hit,
+            foreground,
+            foreground_is_target,
+            should_protect,
+        } => {
+            if injected {
+                return (phase, MouseOutcome::PassThrough);
+            }
+            match phase {
+                HookPhase::Idle => (HookPhase::Idle, MouseOutcome::PassThrough),
+                HookPhase::Draining {
+                    generation: current,
+                    ..
+                } => {
+                    if current != generation {
+                        return (phase, MouseOutcome::PassThrough);
+                    }
+                    (HookPhase::Idle, MouseOutcome::PassThroughQuit)
+                }
+                HookPhase::Armed {
+                    generation: current,
+                    target,
+                    pending_down,
+                    reinstall_after_up,
+                } => {
+                    if current != generation {
+                        return (phase, MouseOutcome::PassThrough);
+                    }
+                    if let Some(hit) = hit.filter(|_| !foreground_is_target && should_protect) {
+                        return (
+                            HookPhase::Armed {
+                                generation: current,
+                                target,
+                                pending_down: Some(PendingDown {
+                                    target,
+                                    foreground,
+                                    screen_x,
+                                    screen_y,
+                                    hit,
+                                    emit_on_up: true,
+                                }),
+                                reinstall_after_up,
+                            },
+                            MouseOutcome::SwallowDown,
+                        );
+                    }
+                    let cleared = pending_down.is_some();
+                    let outcome = if cleared && reinstall_after_up {
+                        MouseOutcome::PassThroughReinstall
+                    } else {
+                        MouseOutcome::PassThrough
+                    };
+                    (
+                        HookPhase::Armed {
+                            generation: current,
+                            target,
+                            pending_down: None,
+                            reinstall_after_up: if cleared { false } else { reinstall_after_up },
+                        },
+                        outcome,
+                    )
+                }
+            }
+        }
+        MouseInput::LeftUp {
+            injected,
+            screen_x,
+            screen_y,
+            modifiers,
+        } => {
+            if injected {
+                return (phase, MouseOutcome::PassThrough);
+            }
+            match phase {
+                HookPhase::Idle => (HookPhase::Idle, MouseOutcome::PassThrough),
+                HookPhase::Armed {
+                    generation: current,
+                    target,
+                    pending_down,
+                    reinstall_after_up,
+                } => {
+                    if current != generation {
+                        return (phase, MouseOutcome::PassThrough);
+                    }
+                    let Some(down) = pending_down else {
+                        return (phase, MouseOutcome::PassThrough);
+                    };
+                    let emit = (down.emit_on_up
+                        && within_click_threshold(
+                            down.screen_x,
+                            down.screen_y,
+                            screen_x,
+                            screen_y,
+                        ))
+                    .then_some(PassiveClick {
+                        target: down.target,
+                        foreground: down.foreground,
+                        client_x: down.hit.x,
+                        client_y: down.hit.y,
+                        client_width: down.hit.width,
+                        client_height: down.hit.height,
+                        shift: modifiers.shift,
+                        ctrl: modifiers.ctrl,
+                        alt: modifiers.alt,
+                    });
+                    (
+                        HookPhase::Armed {
+                            generation: current,
+                            target,
+                            pending_down: None,
+                            reinstall_after_up: false,
+                        },
+                        MouseOutcome::SwallowUp {
+                            emit,
+                            quit_hook: false,
+                            reinstall_hook: reinstall_after_up,
+                        },
+                    )
+                }
+                HookPhase::Draining {
+                    generation: current,
+                    ..
+                } => {
+                    if current != generation {
+                        return (phase, MouseOutcome::PassThrough);
+                    }
+                    (
+                        HookPhase::Idle,
+                        MouseOutcome::SwallowUp {
+                            emit: None,
+                            quit_hook: true,
+                            reinstall_hook: false,
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 impl Default for HookController {
@@ -143,322 +437,31 @@ impl HookController {
         Self {
             next_generation: 0,
             phase: HookPhase::Idle,
-            drain_timeout: DRAIN_TIMEOUT,
-            pending_down_timeout: PENDING_DOWN_TIMEOUT,
         }
     }
 
-    fn bump_generation(&mut self) -> u64 {
-        self.next_generation = self.next_generation.wrapping_add(1);
-        if self.next_generation == 0 {
-            self.next_generation = 1;
-        }
-        self.next_generation
+    pub(super) fn arm(&mut self, target: isize, mode: ArmMode, thread_alive: bool) -> ArmPlan {
+        let (phase, next_generation, plan) =
+            transition_arm(self.phase, self.next_generation, target, mode, thread_alive);
+        self.phase = phase;
+        self.next_generation = next_generation;
+        plan
     }
 
-    pub(super) fn arm(
-        &mut self,
-        target: isize,
-        mode: ArmMode,
-        thread_alive: bool,
-        now: Instant,
-    ) -> ArmPlan {
-        match self.phase {
-            HookPhase::Idle => {
-                let generation = self.bump_generation();
-                self.phase = HookPhase::Armed {
-                    generation,
-                    target,
-                    pending_down: None,
-                    reinstall_after_up: false,
-                };
-                ArmPlan::Spawn {
-                    generation,
-                    quit_previous: false,
-                }
-            }
-            HookPhase::Armed {
-                generation,
-                pending_down,
-                reinstall_after_up,
-                ..
-            } => {
-                if !thread_alive {
-                    let next = self.bump_generation();
-                    self.phase = HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    };
-                    return ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: false,
-                    };
-                }
-                let live_pending = pending_down.filter(|down| now < down.deadline);
-                let need_reinstall = reinstall_after_up || mode == ArmMode::Reinstall;
-                if need_reinstall && live_pending.is_none() {
-                    let next = self.bump_generation();
-                    self.phase = HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    };
-                    return ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: true,
-                    };
-                }
-                self.phase = HookPhase::Armed {
-                    generation,
-                    target,
-                    pending_down: live_pending,
-                    reinstall_after_up: live_pending.is_some() && need_reinstall,
-                };
-                ArmPlan::Reuse {
-                    generation,
-                    cancel_drain: false,
-                }
-            }
-            HookPhase::Draining {
-                generation,
-                pending_down,
-                deadline,
-            } => {
-                if !thread_alive {
-                    let next = self.bump_generation();
-                    self.phase = HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    };
-                    return ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: false,
-                    };
-                }
-                let live_pending =
-                    (now < deadline && now < pending_down.deadline).then_some(pending_down);
-                if mode == ArmMode::Reinstall && live_pending.is_none() {
-                    let next = self.bump_generation();
-                    self.phase = HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    };
-                    return ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: true,
-                    };
-                }
-                self.phase = HookPhase::Armed {
-                    generation,
-                    target,
-                    pending_down: live_pending,
-                    reinstall_after_up: live_pending.is_some() && mode == ArmMode::Reinstall,
-                };
-                ArmPlan::Reuse {
-                    generation,
-                    cancel_drain: true,
-                }
-            }
-        }
-    }
-
-    pub(super) fn disarm(&mut self, now: Instant) -> DisarmPlan {
-        match self.phase {
-            HookPhase::Idle => DisarmPlan::Noop,
-            HookPhase::Armed {
-                pending_down: None, ..
-            } => {
-                self.phase = HookPhase::Idle;
-                DisarmPlan::QuitImmediately
-            }
-            HookPhase::Armed {
-                generation,
-                pending_down: Some(mut down),
-                ..
-            } => {
-                if now >= down.deadline {
-                    self.phase = HookPhase::Idle;
-                    return DisarmPlan::QuitImmediately;
-                }
-                down.emit_on_up = false;
-                self.phase = HookPhase::Draining {
-                    generation,
-                    pending_down: down,
-                    deadline: now + self.drain_timeout,
-                };
-                DisarmPlan::WaitForUp
-            }
-            HookPhase::Draining { deadline, .. } => {
-                if now >= deadline {
-                    self.phase = HookPhase::Idle;
-                    DisarmPlan::QuitImmediately
-                } else {
-                    DisarmPlan::WaitForUp
-                }
-            }
-        }
+    pub(super) fn disarm(&mut self) -> DisarmPlan {
+        let (phase, plan) = transition_disarm(self.phase);
+        self.phase = phase;
+        plan
     }
 
     pub(super) fn handle_mouse_event(
         &mut self,
         generation: u64,
         input: MouseInput,
-        now: Instant,
     ) -> MouseOutcome {
-        match input {
-            MouseInput::LeftDown {
-                injected,
-                screen_x,
-                screen_y,
-                hit,
-                foreground,
-                foreground_is_target,
-                should_protect,
-            } => {
-                if injected {
-                    return MouseOutcome::PassThrough;
-                }
-                let HookPhase::Armed {
-                    generation: current,
-                    target,
-                    pending_down,
-                    reinstall_after_up,
-                } = &mut self.phase
-                else {
-                    return MouseOutcome::PassThrough;
-                };
-                if *current != generation {
-                    return MouseOutcome::PassThrough;
-                }
-                if let Some(hit) = hit.filter(|_| !foreground_is_target && should_protect) {
-                    *pending_down = Some(PendingDown {
-                        target: *target,
-                        foreground,
-                        screen_x,
-                        screen_y,
-                        hit,
-                        emit_on_up: true,
-                        deadline: now + self.pending_down_timeout,
-                    });
-                    return MouseOutcome::SwallowDown;
-                }
-                let cleared = pending_down.take().is_some();
-                if cleared && std::mem::take(reinstall_after_up) {
-                    MouseOutcome::PassThroughReinstall
-                } else {
-                    MouseOutcome::PassThrough
-                }
-            }
-            MouseInput::LeftUp {
-                injected,
-                screen_x,
-                screen_y,
-                modifiers,
-            } => {
-                if injected {
-                    return MouseOutcome::PassThrough;
-                }
-                match &mut self.phase {
-                    HookPhase::Idle => MouseOutcome::PassThrough,
-                    HookPhase::Armed {
-                        generation: current,
-                        pending_down,
-                        reinstall_after_up,
-                        ..
-                    } => {
-                        if *current != generation {
-                            return MouseOutcome::PassThrough;
-                        }
-                        let Some(down) = pending_down.take() else {
-                            return MouseOutcome::PassThrough;
-                        };
-                        let reinstall_hook = std::mem::take(reinstall_after_up);
-                        if now >= down.deadline {
-                            return if reinstall_hook {
-                                MouseOutcome::PassThroughReinstall
-                            } else {
-                                MouseOutcome::PassThrough
-                            };
-                        }
-                        let emit = (down.emit_on_up
-                            && within_click_threshold(
-                                down.screen_x,
-                                down.screen_y,
-                                screen_x,
-                                screen_y,
-                            ))
-                        .then_some(PassiveClick {
-                            target: down.target,
-                            foreground: down.foreground,
-                            client_x: down.hit.x,
-                            client_y: down.hit.y,
-                            client_width: down.hit.width,
-                            client_height: down.hit.height,
-                            shift: modifiers.shift,
-                            ctrl: modifiers.ctrl,
-                            alt: modifiers.alt,
-                        });
-                        MouseOutcome::SwallowUp {
-                            emit,
-                            quit_hook: false,
-                            reinstall_hook,
-                        }
-                    }
-                    HookPhase::Draining {
-                        generation: current,
-                        deadline,
-                        ..
-                    } => {
-                        if *current != generation {
-                            return MouseOutcome::PassThrough;
-                        }
-                        let expired = now >= *deadline;
-                        self.phase = HookPhase::Idle;
-                        if expired {
-                            return MouseOutcome::PassThrough;
-                        }
-                        MouseOutcome::SwallowUp {
-                            emit: None,
-                            quit_hook: true,
-                            reinstall_hook: false,
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    pub(super) fn check_timeout(&mut self, generation: u64, now: Instant) -> bool {
-        if let HookPhase::Draining {
-            generation: current,
-            deadline,
-            ..
-        } = self.phase
-        {
-            if current == generation && now >= deadline {
-                self.phase = HookPhase::Idle;
-                return true;
-            }
-        }
-        false
-    }
-
-    pub(super) fn remaining_drain_timeout(&self, generation: u64, now: Instant) -> Option<Duration> {
-        match self.phase {
-            HookPhase::Draining {
-                generation: current,
-                deadline,
-                ..
-            } if current == generation => Some(deadline.saturating_duration_since(now)),
-            _ => None,
-        }
+        let (phase, outcome) = transition_mouse_event(self.phase, generation, input);
+        self.phase = phase;
+        outcome
     }
 
     pub(super) fn on_thread_exit(&mut self, generation: u64) -> bool {

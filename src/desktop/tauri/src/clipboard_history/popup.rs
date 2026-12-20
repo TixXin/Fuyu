@@ -49,7 +49,7 @@ fn toggle_on_main(
 ) -> Result<(), String> {
     let window = popup_window(app)?;
     if window.is_visible().unwrap_or(false) {
-        if super::popup_passive::active() {
+        if super::popup_passive::toggle_action_when_visible() == super::popup_passive::VisibleToggleAction::TakeFocus {
             super::popup_passive::take_focus(app, &window);
             trace.mark("focus");
             return Ok(());
@@ -161,6 +161,10 @@ fn settle(window: &WebviewWindow, placed: Option<Placement>) {
     }
 }
 
+fn should_hide_without_activating(was_passive: bool, foreground_is_popup: bool) -> bool {
+    was_passive || !foreground_is_popup
+}
+
 pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
     super::preview_window::hide(app, false);
     super::background::schedule_preview_close_after_popup(app);
@@ -170,18 +174,21 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     };
     let was_passive = super::popup_passive::active();
+    let hwnd = window.hwnd().ok();
+    let foreground_is_popup = hwnd.is_some_and(win32::window::foreground_belongs_to);
+    let keep_foreground = should_hide_without_activating(was_passive, foreground_is_popup);
     super::popup_passive::disarm();
-    if !was_passive {
+    if !keep_foreground {
         window.hide().map_err(|error| error.to_string())?;
     }
-    if let Ok(hwnd) = window.hwnd() {
-        if was_passive {
+    if let Some(hwnd) = hwnd {
+        if keep_foreground {
             win32::window::hide_without_activating(hwnd);
         } else {
             win32::window::hide_window(hwnd);
         }
     }
-    if was_passive {
+    if keep_foreground {
         let _ = window.hide();
     }
     super::popup_passive::end(None);
@@ -352,12 +359,20 @@ fn paste_into(target: Option<HWND>, auto_paste: bool, enter: bool, keys: Keys) -
 
 #[cfg(test)]
 mod tests {
-    use super::choose_target_window;
+    use super::{choose_target_window, should_hide_without_activating};
 
     #[test]
     fn target_window_skips_zero_and_own_popup_handle() {
         assert_eq!(choose_target_window(0x100, 0), None);
         assert_eq!(choose_target_window(0x100, 0x100), None);
         assert_eq!(choose_target_window(0x100, 0x200), Some(0x200));
+    }
+
+    #[test]
+    fn hiding_preserves_foreground_for_passive_or_background_popups() {
+        assert!(should_hide_without_activating(true, false));
+        assert!(should_hide_without_activating(true, true));
+        assert!(should_hide_without_activating(false, false));
+        assert!(!should_hide_without_activating(false, true));
     }
 }

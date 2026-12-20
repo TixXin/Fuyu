@@ -9,7 +9,6 @@ use std::{
         mpsc, Arc, Mutex, PoisonError,
     },
     thread,
-    time::Instant,
 };
 use windows::Win32::{
     Foundation::{E_FAIL, HWND, LPARAM, LRESULT, WPARAM},
@@ -17,10 +16,10 @@ use windows::Win32::{
     UI::{
         Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT},
         WindowsAndMessaging::{
-            CallNextHookEx, DispatchMessageW, GetAncestor, GetMessageW, KillTimer, PeekMessageW,
-            PostThreadMessageW, SetTimer, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
-            GA_ROOT, HC_ACTION, HHOOK, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
-            WH_MOUSE_LL, WM_APP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT, WM_TIMER, WM_USER,
+            CallNextHookEx, DispatchMessageW, GetAncestor, GetMessageW, PeekMessageW,
+            PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, GA_ROOT,
+            HC_ACTION, HHOOK, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, WH_MOUSE_LL,
+            WM_APP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT, WM_USER,
         },
     },
 };
@@ -32,8 +31,6 @@ use state::{
     MouseInput, MouseOutcome,
 };
 
-const DRAIN_MESSAGE: u32 = WM_APP + 0x74;
-const CANCEL_DRAIN_MESSAGE: u32 = WM_APP + 0x75;
 const REINSTALL_MESSAGE: u32 = WM_APP + 0x76;
 
 type ProtectFn = fn(isize) -> bool;
@@ -101,7 +98,7 @@ fn read_protect_fn() -> Option<ProtectFn> {
 
 fn apply_mouse_input(generation: u64, input: MouseInput) -> MouseOutcome {
     let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-    let outcome = controller.handle_mouse_event(generation, input, Instant::now());
+    let outcome = controller.handle_mouse_event(generation, input);
     sync_mirrors(&controller);
     outcome
 }
@@ -165,7 +162,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                                 )
                             };
                         }
-                        MouseOutcome::PassThrough | MouseOutcome::SwallowDown => {}
+                        MouseOutcome::PassThrough
+                        | MouseOutcome::PassThroughQuit
+                        | MouseOutcome::SwallowDown => {}
                     }
                 }
             } else if message == WM_LBUTTONDOWN {
@@ -218,6 +217,16 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                             };
                             match apply_mouse_input(generation, input) {
                                 MouseOutcome::SwallowDown => return LRESULT(1),
+                                MouseOutcome::PassThroughQuit => {
+                                    let _ = unsafe {
+                                        PostThreadMessageW(
+                                            GetCurrentThreadId(),
+                                            WM_QUIT,
+                                            WPARAM(0),
+                                            LPARAM(0),
+                                        )
+                                    };
+                                }
                                 MouseOutcome::PassThroughReinstall => {
                                     let _ = unsafe {
                                         PostThreadMessageW(
@@ -259,29 +268,14 @@ pub fn arm(
     let handler: ClickHandler = Arc::new(on_click);
     let plan = {
         let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-        let plan = controller.arm(target.0 as isize, mode, thread_alive, Instant::now());
+        let plan = controller.arm(target.0 as isize, mode, thread_alive);
         sync_mirrors(&controller);
         plan
     };
     PROTECT_FN.store(should_protect as usize, Ordering::Release);
     match plan {
-        ArmPlan::Reuse {
-            generation,
-            cancel_drain,
-        } => {
+        ArmPlan::Reuse { generation } => {
             ensure_dispatcher(generation, handler)?;
-            if cancel_drain {
-                if let Some(hook) = active.as_ref() {
-                    let _ = unsafe {
-                        PostThreadMessageW(
-                            hook.thread_id,
-                            CANCEL_DRAIN_MESSAGE,
-                            WPARAM(0),
-                            LPARAM(0),
-                        )
-                    };
-                }
-            }
             Ok(())
         }
         ArmPlan::Spawn {
@@ -338,7 +332,7 @@ pub fn disarm() {
     let mut active = LIFECYCLE.lock().unwrap_or_else(PoisonError::into_inner);
     let plan = {
         let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-        let plan = controller.disarm(Instant::now());
+        let plan = controller.disarm();
         sync_mirrors(&controller);
         plan
     };
@@ -359,14 +353,11 @@ pub fn disarm() {
             }
         }
         DisarmPlan::WaitForUp => {
-            if let Some(hook) = active.as_ref() {
-                if hook.alive.load(Ordering::Acquire) {
-                    let _ = unsafe {
-                        PostThreadMessageW(hook.thread_id, DRAIN_MESSAGE, WPARAM(0), LPARAM(0))
-                    };
-                } else {
-                    *active = None;
-                }
+            if active
+                .as_ref()
+                .is_some_and(|hook| !hook.alive.load(Ordering::Acquire))
+            {
+                *active = None;
             }
         }
     }
@@ -394,77 +385,7 @@ fn run_hook_thread(
         let _ = unsafe { UnhookWindowsHookEx(hook) };
         return;
     }
-    let mut drain_timer: usize = 0;
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
-        if message.hwnd.is_invalid() && message.message == DRAIN_MESSAGE {
-            if drain_timer != 0 {
-                let _ = unsafe { KillTimer(None, drain_timer) };
-                drain_timer = 0;
-            }
-            let remaining = {
-                let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-                if controller.check_timeout(generation, Instant::now()) {
-                    sync_mirrors(&controller);
-                    break;
-                }
-                controller.remaining_drain_timeout(generation, Instant::now())
-            };
-            match remaining {
-                Some(duration) => {
-                    let ms = duration.as_millis().clamp(1, u32::MAX as u128) as u32;
-                    drain_timer = unsafe { SetTimer(None, 0, ms, None) };
-                    if drain_timer == 0 {
-                        break;
-                    }
-                }
-                None => {
-                    if ACTIVE_GENERATION.load(Ordering::Acquire) != generation {
-                        break;
-                    }
-                }
-            }
-            continue;
-        }
-        if message.hwnd.is_invalid() && message.message == CANCEL_DRAIN_MESSAGE {
-            if drain_timer != 0 {
-                let _ = unsafe { KillTimer(None, drain_timer) };
-                drain_timer = 0;
-            }
-            continue;
-        }
-        if message.hwnd.is_invalid()
-            && message.message == WM_TIMER
-            && drain_timer != 0
-            && message.wParam.0 == drain_timer
-        {
-            let _ = unsafe { KillTimer(None, drain_timer) };
-            drain_timer = 0;
-            let (timed_out, remaining) = {
-                let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-                if controller.check_timeout(generation, Instant::now()) {
-                    sync_mirrors(&controller);
-                    (true, None)
-                } else {
-                    (
-                        false,
-                        controller.remaining_drain_timeout(generation, Instant::now()),
-                    )
-                }
-            };
-            if timed_out {
-                break;
-            }
-            if let Some(duration) = remaining {
-                let ms = duration.as_millis().clamp(1, u32::MAX as u128) as u32;
-                drain_timer = unsafe { SetTimer(None, 0, ms, None) };
-                if drain_timer == 0 {
-                    break;
-                }
-            } else if ACTIVE_GENERATION.load(Ordering::Acquire) != generation {
-                break;
-            }
-            continue;
-        }
         if message.hwnd.is_invalid() && message.message == REINSTALL_MESSAGE {
             let _ = unsafe { UnhookWindowsHookEx(hook) };
             match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0) } {
@@ -477,9 +398,6 @@ fn run_hook_thread(
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-    }
-    if drain_timer != 0 {
-        let _ = unsafe { KillTimer(None, drain_timer) };
     }
     let _ = unsafe { UnhookWindowsHookEx(hook) };
 }
