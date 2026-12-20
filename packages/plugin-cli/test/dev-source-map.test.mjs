@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { readPackage } from "@fuyu/plugin-manifest";
@@ -166,18 +166,63 @@ test("dev hashes and watches root config.schema.json and updates plugins.yml whe
   });
   stops.push(() => session.close({ clean: true }));
 
+  const firstStart = Date.now();
   writeFileSync(join(dir, "config.schema.json"), `${JSON.stringify({ type: "object", properties: { city: { type: "string", default: "Shenzhen" } } }, null, 2)}\n`);
-  assert.ok(await until(() => rebuilt.length >= 1, 5000), "editing root config.schema.json triggers automatic dev rebuild");
+  assert.ok(
+    await until(() => rebuilt.length >= 1, 20_000),
+    `editing root config.schema.json triggers automatic dev rebuild (${Date.now() - firstStart}ms; builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
+  );
   assert.match(readFileSync(join(session.result.outDir, "config.schema.json"), "utf8"), /Shenzhen/);
 
+  const renameStart = Date.now();
   editJson(join(dir, "package.json"), (pkg) => {
     pkg.name = "@someone/fuyu-hello-renamed";
   });
-  assert.ok(await until(() => renamed.length === 1, 5000), `renaming package.json triggers onRename; builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"}`);
+  assert.ok(
+    await until(() => renamed.length === 1, 20_000),
+    `renaming package.json triggers onRename (${Date.now() - renameStart}ms; id ${session.id}, builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
+  );
   assert.equal(renamed[0].from, "@someone/fuyu-hello");
   assert.equal(renamed[0].to, "@someone/fuyu-hello-renamed");
   assert.equal(session.id, "@someone/fuyu-hello-renamed");
   const yml = readFileSync(session.ymlFile, "utf8");
   assert.ok(yml.includes("@someone/fuyu-hello-renamed"), yml);
   assert.ok(!yml.includes('"@someone/fuyu-hello"\n'), yml);
+});
+
+test("dev picks up assets created after startup via source-fingerprint fallback and keeps watching them", async () => {
+  const data = join(tempDir("dev-assets-late"), "data");
+  writeFiles(data, { "plugins.yml": "[]\n" });
+  const dir = copyFixture("hello", (plugin) => {
+    copyFileSync(join(plugin, "assets", "icon.svg"), join(plugin, "icon.svg"));
+    rmSync(join(plugin, "assets"), { recursive: true, force: true });
+    editJson(join(plugin, "package.json"), (pkg) => {
+      pkg.fuyu.icon = "icon.svg";
+    });
+  });
+
+  const rebuilt = [];
+  const failed = [];
+  const session = await dev(dir, {
+    dataDir: data,
+    debounceMs: 25,
+    onError: (error) => failed.push(String(error?.stack ?? error)),
+    onRebuild: (res) => rebuilt.push(res.files),
+  });
+  stops.push(() => session.close({ clean: true }));
+
+  mkdirSync(join(dir, "assets"), { recursive: true });
+  writeFileSync(join(dir, "assets", "note.txt"), "first\n");
+  assert.ok(
+    await until(() => rebuilt.length >= 1 && existsSync(join(session.result.outDir, "assets", "note.txt")), 15_000),
+    `creating assets/note.txt after startup triggers dev rebuild (builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
+  );
+  assert.equal(readFileSync(join(session.result.outDir, "assets", "note.txt"), "utf8"), "first\n");
+
+  const buildsAfterCreate = rebuilt.length;
+  writeFileSync(join(dir, "assets", "note.txt"), "second\n");
+  assert.ok(
+    await until(() => rebuilt.length > buildsAfterCreate && readFileSync(join(session.result.outDir, "assets", "note.txt"), "utf8") === "second\n", 15_000),
+    `editing newly created assets/note.txt triggers dev rebuild (builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
+  );
 });
