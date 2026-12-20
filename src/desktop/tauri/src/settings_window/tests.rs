@@ -1,5 +1,7 @@
 use super::bounds::{
-    clamp_position, parse, title_bar_on_screen, LayoutSizes, SavedBounds, MAX_LAYOUT_SIZES,
+    clamp_position, match_screen, normalize_window_position, normalize_work_area, parse,
+    plan_initial_placement, title_bar_on_screen, LayoutSizes, SavedBounds, ScreenMetrics,
+    MAX_LAYOUT_SIZES,
 };
 use super::resolve_size;
 use super::sizing::{
@@ -238,4 +240,83 @@ fn layout_sizes_round_trip_without_empty_fields() {
     let json = serde_json::to_string(&bounds).unwrap();
     assert!(!json.contains("\"sizes\""));
     assert_eq!(parse(&json), Some(bounds));
+}
+
+#[test]
+fn macos_mixed_scale_places_settings_in_target_screen_points_without_shrinking_or_doubling() {
+    let side_1x = ScreenMetrics {
+        work_area: (-2560, 248, 2560, 1410),
+        scale: 1.0,
+    };
+    let placed_1x = plan_initial_placement(None, CLASSIC_WANTED, side_1x, true);
+    assert_eq!(placed_1x.logical_width, 980.0);
+    assert_eq!(placed_1x.logical_height, 720.0);
+    assert_eq!(placed_1x.logical_x, -1770.0);
+    assert_eq!(placed_1x.logical_y, 593.0);
+
+    let min_reopen_1x = plan_initial_placement(Some((-1770, 593)), MIN, side_1x, true);
+    assert_eq!(min_reopen_1x.logical_width, 680.0);
+    assert_eq!(min_reopen_1x.logical_height, 420.0);
+    assert_eq!(min_reopen_1x.logical_x, -1770.0);
+    assert_eq!(min_reopen_1x.logical_y, 593.0);
+
+    let side_2x = ScreenMetrics {
+        work_area: (5120, 60, 6016, 3324),
+        scale: 2.0,
+    };
+    let placed_2x = plan_initial_placement(None, CLASSIC_WANTED, side_2x, true);
+    assert_eq!(placed_2x.logical_width, 980.0);
+    assert_eq!(placed_2x.logical_height, 720.0);
+    assert_eq!(placed_2x.logical_x, 3574.0);
+    assert_eq!(placed_2x.logical_y, 501.0);
+}
+
+#[test]
+fn macos_mixed_scale_screen_matching_avoids_physical_range_overlap_on_right_display() {
+    let screens = [
+        ScreenMetrics {
+            work_area: (0, 60, 6016, 3324),
+            scale: 2.0,
+        },
+        ScreenMetrics {
+            work_area: (3008, 30, 2560, 1410),
+            scale: 1.0,
+        },
+    ];
+    let (saved_x, saved_y) = normalize_window_position(3798, 375, 1.0, true);
+    let saved_on_right = SavedBounds {
+        version: 2,
+        x: saved_x,
+        y: saved_y,
+        width: 980.0,
+        height: 720.0,
+        maximized: false,
+        layout: Some(SettingsLayout::classic()),
+        sizes: LayoutSizes::default(),
+    };
+    assert_eq!(match_screen(&saved_on_right, &screens, true), Some(1));
+
+    let (main_x, main_y) = normalize_window_position(2028, 942, 2.0, true);
+    assert_eq!((main_x, main_y), (1014, 471));
+    let saved_on_main = SavedBounds {
+        x: main_x,
+        y: main_y,
+        ..saved_on_right
+    };
+    assert_eq!(match_screen(&saved_on_main, &screens, true), Some(0));
+}
+
+#[test]
+fn windows_mixed_scale_keeps_physical_pixel_coordinates_and_sizes() {
+    let hi_dpi = ScreenMetrics {
+        work_area: (0, 0, 3840, 2080),
+        scale: 2.0,
+    };
+    assert_eq!(normalize_work_area(hi_dpi.work_area, hi_dpi.scale, false), (hi_dpi.work_area, 2.0));
+    assert_eq!(normalize_window_position(1200, 400, 2.0, false), (1200, 400));
+    let placed = plan_initial_placement(None, CLASSIC_WANTED, hi_dpi, false);
+    assert_eq!(placed.width, 1960);
+    assert_eq!(placed.height, 1440);
+    assert_eq!(placed.x, 940);
+    assert_eq!(placed.y, 320);
 }
