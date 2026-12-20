@@ -8,6 +8,7 @@ import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import catalog from "../../../src/desktop/ui/features/builtins.json";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin, type HostConnection } from "../../../src/desktop/ui/features/plugin-kernel/api";
+import { resetIslandHostState } from "../../../src/desktop/ui/features/plugin-kernel/islandHostState";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
@@ -37,7 +38,7 @@ let hostConnection: HostConnection = {
   generation: null,
   node: { state: "downloading", downloaded: 12 * 1024 * 1024, total: 40 * 1024 * 1024, source: "cdn.npmmirror.com" },
 };
-const marketState = { manualAllowed: false, manualToggleCalls: 0 };
+const marketState = { manualAllowed: false, manualToggleCalls: 0, installCalls: 0 };
 let firstFailLeft = true;
 const installedIds = new Set<string>();
 const commands: { command: string; args: Record<string, unknown> }[] = [];
@@ -127,18 +128,21 @@ const restore = () => {
 window.addEventListener("beforeunload", restore);
 
 localStorage.setItem(LOCALE_STORAGE_KEY, query.get("locale") === "en" ? "en" : "zh-CN");
-for (const key of [
-  "fuyu-settings",
-  "fuyu-onboarding-welcome",
-  "fuyu-onboarding-demo",
-  "fuyu-onboarding-bundle",
-  "fuyu-onboarding-director",
-  "fuyu-onboarding-mode",
-  "fuyu-onboarding-guide-version",
-  "fuyu-custom-panels",
-]) {
-  localStorage.removeItem(key);
-}
+const clearKeys = () => {
+  for (const key of [
+    "fuyu-settings",
+    "fuyu-onboarding-welcome",
+    "fuyu-onboarding-demo",
+    "fuyu-onboarding-bundle",
+    "fuyu-onboarding-director",
+    "fuyu-onboarding-mode",
+    "fuyu-onboarding-guide-version",
+    "fuyu-custom-panels",
+  ]) {
+    localStorage.removeItem(key);
+  }
+};
+clearKeys();
 
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -170,6 +174,7 @@ const mountMarketService = () => {
       return { manualAllowed: marketState.manualAllowed };
     },
     installMarket: async ({ name }: { name: string }) => {
+      marketState.installCalls += 1;
       if (name === "@fuyu/github-issues" && firstFailLeft) {
         firstFailLeft = false;
         throw new Error("mirror timeout");
@@ -188,6 +193,8 @@ const mountMarketService = () => {
 };
 
 const closed = { x: innerWidth / 2 - 130, y: 0, width: 260, height: 38, expanded: false };
+let disposeMarket: (() => void) | null = null;
+window.addEventListener("beforeunload", () => disposeMarket?.());
 
 if (!automated) {
   mountMarketService();
@@ -195,23 +202,41 @@ if (!automated) {
   setTimeout(() => void emit("onboarding-island", closed), 200);
 } else {
   try {
-    await act(async () => {
-      root.render(<StrictMode><I18nProvider><IslandApp /></I18nProvider></StrictMode>);
-    });
+    await act(async () => { root.render(<StrictMode><I18nProvider><IslandApp /></I18nProvider></StrictMode>); });
     await until(() => Boolean(document.querySelector("[data-empty-island-greeting]")));
     check(Boolean(document.querySelector("[data-empty-island-greeting]")), "First-run empty island shows greeting without waiting for Node");
-    const openBtn = document.querySelector<HTMLButtonElement>(".island__open-button")!;
-    await act(async () => { openBtn.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>(".island__open-button")!.click(); });
     await until(() => Boolean(document.querySelector("[data-empty-island]")));
     check(Boolean(document.querySelector('[data-action="empty-island-open-guide"]')) && Boolean(document.querySelector('[data-action="empty-island-open-market"]')), "Expanded empty island renders starter guide and market buttons without Node");
     const emptyEl = document.querySelector<HTMLElement>("[data-empty-island]")!;
     check(emptyEl.scrollWidth <= emptyEl.clientWidth, "Empty island panel fits without horizontal overflow");
 
     await act(async () => { root.unmount(); });
+    resetIslandHostState();
+    localStorage.setItem("fuyu-settings", JSON.stringify({ themeMode: "dark" }));
+    localStorage.setItem("fuyu-custom-panels", JSON.stringify({ version: 1, panels: [{ id: "fuyu", name: "", icon: "layout-grid", mode: "grid", items: [{ widget: "@fuyu/weather:card", size: "m", x: 0, y: 0, w: 31, h: 15 }] }] }));
+    hostConnection = { enabled: true, port: null, token: null, generation: null, node: { state: "failed", error: "host offline", cause: "network" } };
     root = createRoot(rootEl);
-    await act(async () => {
-      root.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>);
-    });
+    await act(async () => { root.render(<StrictMode><I18nProvider><IslandApp /></I18nProvider></StrictMode>); });
+    await act(async () => { document.querySelector<HTMLButtonElement>(".island__open-button")!.click(); });
+    await until(() => Boolean(document.querySelector("[data-island-host-error-banner]")));
+    check(!document.querySelector("[data-empty-island]") && Boolean(document.querySelector('[data-widget="@fuyu/weather:card"]')), "Saved panel items stay intact and show host error banner instead of empty-island guide when host fails");
+
+    await act(async () => { root.unmount(); });
+    resetIslandHostState();
+    localStorage.removeItem("fuyu-custom-panels");
+    root = createRoot(rootEl);
+    await act(async () => { root.render(<StrictMode><I18nProvider><IslandApp /></I18nProvider></StrictMode>); });
+    await act(async () => { document.querySelector<HTMLButtonElement>(".island__open-button")!.click(); });
+    await until(() => Boolean(document.querySelector("[data-island-host-error]")));
+    check(!document.querySelector("[data-empty-island]") && Boolean(document.querySelector('[data-action="island-host-error-retry"]')), "Disconnected host without saved panel shows host error state instead of empty-island guide");
+
+    await act(async () => { root.unmount(); });
+    resetIslandHostState();
+    clearKeys();
+    hostConnection = { enabled: true, port: null, token: null, generation: null, node: { state: "downloading", downloaded: 12 * 1024 * 1024, total: 40 * 1024 * 1024, source: "cdn.npmmirror.com" } };
+    root = createRoot(rootEl);
+    await act(async () => { root.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await act(async () => { await emit("onboarding-island", closed); });
     await until(() => Boolean(document.querySelector('[data-onboarding-runtime="downloading"]')));
     await until(() => Boolean(button("开始定制浮屿")));
@@ -226,8 +251,17 @@ if (!automated) {
     await until(() => Boolean(document.querySelector("[data-installer-queued]")));
     check(Boolean(document.querySelector("[data-installer-queued]")), "Picking a role while Node is downloading queues the market bundle instead of failing");
 
-    const disposeMarket = mountMarketService();
+    await act(async () => { document.querySelector<HTMLButtonElement>(".onboarding__close")!.click(); });
+    await until(() => Boolean(document.querySelector("[data-onboarding-close-confirm]")));
+    check(Boolean(document.querySelector("[data-onboarding-close-confirm]")), "Closing onboarding while plugins are queued asks for confirmation first");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-confirm-stay"]')!.click(); });
+    await until(() => !document.querySelector("[data-onboarding-close-confirm]"));
+
     hostConnection = { enabled: true, port: 43123, token: "tok", generation: 1, node: { state: "ready" } };
+    await until(() => Boolean(document.querySelector('[data-onboarding-runtime="queue"]')), 4000);
+    check(marketState.installCalls === 0 && Boolean(document.querySelector("[data-installer-queued]")), "Auto-resume waits for window-to-host service readiness after host port is up instead of failing the batch");
+
+    disposeMarket = mountMarketService();
     await until(() => document.querySelector('[data-install-plugin="@fuyu/system-monitor"]')?.getAttribute("data-install-status") === "installed", 4000);
     check(document.querySelector('[data-install-plugin="@fuyu/github-issues"]')?.getAttribute("data-install-status") === "failed", "A single plugin failure is surfaced without blocking the rest of the bundle");
     check(document.querySelector('[data-install-plugin="@fuyu/system-monitor"]')?.getAttribute("data-install-status") === "installed", "Remaining plugins still install when one plugin fails");
@@ -239,9 +273,7 @@ if (!automated) {
     await act(async () => { root.unmount(); });
     hostConnection = { enabled: true, port: null, token: null, generation: null, node: { state: "failed", error: "offline", cause: "network" } };
     root = createRoot(rootEl);
-    await act(async () => {
-      root.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>);
-    });
+    await act(async () => { root.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await act(async () => { await emit("onboarding-island", closed); });
     await until(() => Boolean(document.querySelector('[data-onboarding-runtime="failed"]')), 4000);
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-node-offline"]')!.click(); });
@@ -249,6 +281,7 @@ if (!automated) {
     check(Boolean(document.querySelector('[data-offline-exit="node"]')) && Boolean(document.querySelector('[data-offline-exit="fuyu"]')) && Boolean(document.querySelector('[data-offline-exit="empty-island"]')), "Offline state exposes all three exits: Node import, .fuyu import, and start with empty island");
     check(Boolean(document.querySelector("[data-fuyu-needs-node]")), "Offline .fuyu import explains Node runtime is required first while host is disconnected");
 
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-node-retry"]')!.click(); });
     hostConnection = { enabled: true, port: 43123, token: "tok", generation: 2, node: { state: "ready" } };
     await until(() => Boolean(document.querySelector('[data-action="onboarding-manual-toggle"]')), 4000);
     check(marketState.manualToggleCalls === 0 && (document.querySelector<HTMLButtonElement>('[data-action="onboarding-pick-fuyu"]')?.disabled === true), "Offline .fuyu import never silently enables manualAllowed; pick button stays disabled until user toggles it");
@@ -263,7 +296,6 @@ if (!automated) {
     const welcome = JSON.parse(localStorage.getItem("fuyu-onboarding-welcome") ?? "{}") as { kind?: string };
     check(welcome.kind === "ready", "Start with empty island exits onboarding cleanly and sends ready greeting");
 
-    disposeMarket();
     document.documentElement.dataset.testResult = "passed";
   } catch (error) {
     document.documentElement.dataset.testResult = "failed";

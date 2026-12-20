@@ -33,32 +33,24 @@ export interface InstallQueueSummary {
   allDone: boolean;
 }
 
-const PERSONA_BUNDLE_HINTS: Record<Persona, readonly string[]> = {
-  code: ["developer", "dev", "code", "coding", "ai", "engineer", "programmer"],
-  office: ["office", "work", "productivity", "pomodoro", "meeting", "desk"],
-  study: ["student", "study", "learn", "pomodoro", "reading", "notes"],
-  fun: ["fun", "leisure", "play", "media", "daily", "lifestyle", "creator", "music"],
+export const PERSONA_BUNDLE_MAP: Readonly<Record<Persona, readonly string[]>> = {
+  code: ["persona-developer", "persona-ai"],
+  office: ["persona-office"],
+  study: ["persona-student"],
+  fun: ["persona-designer"],
 };
 
-function matchesPersona(bundle: RecommendedBundle, persona: Persona): boolean {
-  const words = new Set(
-    `${bundle.id} ${bundle.displayName.en} ${bundle.description.en}`
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter(Boolean),
-  );
-  return PERSONA_BUNDLE_HINTS[persona].some((token) => words.has(token));
-}
+const CONNECTION_ERROR_CODES = new Set(["peer-gone", "not-ready", "timeout"]);
 
 export function bundlesForPersonas(personas: readonly Persona[], bundles: readonly RecommendedBundle[]): string[] {
   if (personas.length === 0 || bundles.length === 0) return [];
-  const selected = new Set<string>();
-  for (const bundle of bundles) {
-    if (personas.some((persona) => matchesPersona(bundle, persona))) {
-      selected.add(bundle.id);
+  const wanted = new Set<string>();
+  for (const persona of personas) {
+    for (const bundleId of PERSONA_BUNDLE_MAP[persona] ?? []) {
+      wanted.add(bundleId);
     }
   }
-  return bundles.filter((bundle) => selected.has(bundle.id)).map((bundle) => bundle.id);
+  return bundles.filter((bundle) => wanted.has(bundle.id)).map((bundle) => bundle.id);
 }
 
 export function planBundleInstallItems(
@@ -93,6 +85,10 @@ export function planBundleInstallItems(
 
 export function createInitialInstallQueue(): OnboardingInstallQueue {
   return { bundleIds: [], personas: [], queuedForNode: false, items: [] };
+}
+
+export function cancelInstallQueue(_queue?: OnboardingInstallQueue): OnboardingInstallQueue {
+  return createInitialInstallQueue();
 }
 
 export function enqueueBundleInstall(
@@ -215,6 +211,32 @@ export function markPluginFailed(queue: OnboardingInstallQueue, name: string, er
   };
 }
 
+export function isHostConnectionError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && CONNECTION_ERROR_CODES.has(code);
+}
+
+export function requeuePluginForNode(queue: OnboardingInstallQueue, name: string): OnboardingInstallQueue {
+  return {
+    ...queue,
+    queuedForNode: true,
+    items: queue.items.map((item) => {
+      if (item.name === name || item.status === "queued" || item.status === "installing") {
+        return {
+          ...item,
+          status: "waiting-node" as const,
+          phase: null,
+          received: 0,
+          total: null,
+          error: null,
+        };
+      }
+      return item;
+    }),
+  };
+}
+
 export function retryFailedPlugin(queue: OnboardingInstallQueue, name: string, nodeReady: boolean): OnboardingInstallQueue {
   let retried = false;
   const items = queue.items.map((item) => {
@@ -256,13 +278,21 @@ export function summarizeInstallQueue(queue: OnboardingInstallQueue): InstallQue
   return { total, installed, installing, queued, waitingNode, failed, active, allDone };
 }
 
+export function pendingInstallCount(queue: OnboardingInstallQueue): number {
+  const summary = summarizeInstallQueue(queue);
+  return summary.installing + summary.queued + summary.waitingNode;
+}
+
 export function isOfflineFallbackNeeded(options: {
   node: HostNodeStatus | null;
+  hostEnabled?: boolean;
+  hostInitialized?: boolean;
   hostConnected: boolean;
   catalogError: string | null;
   bundleCount: number;
 }): boolean {
   if (options.node?.state === "failed") return true;
+  if (options.hostInitialized && options.hostEnabled === false) return true;
   if (options.catalogError !== null && options.bundleCount === 0) return true;
   if (options.node?.state === "ready" && !options.hostConnected && options.catalogError !== null) return true;
   return false;

@@ -340,9 +340,10 @@ if (!automated) {
     await act(async () => { install().click(); }); await wait(20);
     check(opens() === before.opens && closes() === before.closes && Boolean(document.querySelector("[data-onboarding-installer]")), "Installing bundles stays inside onboarding instead of jumping away to Settings");
     await act(async () => { openMarket().click(); }); await wait(20);
+    check(Boolean(document.querySelector("[data-onboarding-close-confirm]")) && closes() === before.closes, "Leaving onboarding while installs are queued asks for confirmation first");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-confirm-cancel-close"]')!.click(); }); await wait(20);
     const focus = JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}") as { section?: string; bundle?: string; marketBundles?: string[] };
-    check(focus.section === "pluginMarket" && focus.bundle === "persona-developer" && focus.marketBundles?.join() === "persona-developer,persona-ai" && opens() === before.opens + 1 && closes() === before.closes + 1, "Secondary market link opens Settings on the plugin market with picked bundles and finishes onboarding");
-
+    check(focus.section === "pluginMarket" && focus.bundle === "persona-developer" && focus.marketBundles?.join() === "persona-developer,persona-ai" && opens() === before.opens + 1 && closes() === before.closes + 1, "Confirming cancellation opens Settings on the plugin market with picked bundles and finishes onboarding");
     await offer(null); await act(async () => { root.unmount(); });
     setOnboardingLaunchMode("whatsNew", "0.3.13");
     const whatsNewRoot = createRoot(document.getElementById("root")!);
@@ -352,11 +353,9 @@ if (!automated) {
     check(Boolean(document.querySelector(".whats-new__pill")?.textContent?.includes("0.3.14")), "What's New displays the current version badge in the visual hero header");
     check(document.querySelectorAll(".whats-new__card").length >= 3 && document.querySelectorAll(".whats-new__tab").length >= 2, "What's New renders categorized Bento highlight cards and interactive topic filter tabs");
     const beforeDockMaxH = parseFloat(card().style.maxHeight);
-    await act(async () => { await emit("onboarding-insets", { top: 38, bottom: 90, left: 0, right: 0 }); });
-    await wait(10);
+    await act(async () => { await emit("onboarding-insets", { top: 38, bottom: 90, left: 0, right: 0 }); }); await wait(10);
     check(parseFloat(card().style.maxHeight) <= beforeDockMaxH - 80, "Safe insets from macOS Dock shrink card maxHeight so the footer stays clear of the Dock");
-    await act(async () => { await emit("onboarding-insets", { top: 0, bottom: 0, left: 0, right: 0 }); });
-    await wait(10);
+    await act(async () => { await emit("onboarding-insets", { top: 0, bottom: 0, left: 0, right: 0 }); }); await wait(10);
     check(Boolean(document.querySelector(".wechat-corner")), "Bottom-left WeChat community card is also available in What's New mode");
     const whatsNewImg = document.querySelector<HTMLImageElement>(".wechat-corner__qr img");
     if (whatsNewImg) whatsNewImg.src = SAMPLE_QR;

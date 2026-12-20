@@ -35,12 +35,14 @@ export function OnboardingBundleInstaller({
   const { queue, summary } = runtime;
   if (queue.items.length === 0 && !queue.queuedForNode) return null;
 
+  const hostDisabled = runtime.hostInitialized && !runtime.hostEnabled;
+
   return (
     <div className="onboarding-installer" data-onboarding-installer>
       {queue.queuedForNode && (
         <p className="onboarding-installer__banner" role="status" data-installer-queued>
-          <Clock size={13} aria-hidden="true" />
-          <span>{text.queuedBanner}</span>
+          {hostDisabled ? <AlertCircle size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
+          <span>{hostDisabled ? text.hostDisabledBanner : text.queuedBanner}</span>
         </p>
       )}
       {summary.allDone && (

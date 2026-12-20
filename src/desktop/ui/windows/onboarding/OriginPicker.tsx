@@ -42,6 +42,14 @@ export function OriginPicker({
     return source.filter((id) => bundles.some((bundle) => bundle.id === id));
   }, [bundles, personaDefaults, picked]);
 
+  const hasFreshChosen = useMemo(() => {
+    if (chosen.length === 0) return false;
+    const pluginsByName = new Map((runtime.catalog?.plugins ?? []).map((plugin) => [plugin.name, plugin]));
+    return bundles
+      .filter((bundle) => chosen.includes(bundle.id))
+      .some((bundle) => bundle.members.some((member) => pluginsByName.get(member.name)?.install?.fresh === true));
+  }, [bundles, chosen, runtime.catalog?.plugins]);
+
   const effectiveOrigin: Origin | null = origin ?? (forceOffline || runtime.offlineNeeded ? "offline" : null);
 
   const options: { id: Origin; icon: LucideIcon; label: string; desc: string }[] = [
@@ -142,7 +150,9 @@ export function OriginPicker({
                 })}
               </div>
               <div className="origin-picker__install">
-                <span className="release-act__card-desc">{text.bundles.note}</span>
+                <span className="release-act__card-desc">
+                  {hasFreshChosen ? `${text.bundles.freshNotice} ${text.bundles.note}` : text.bundles.note}
+                </span>
                 <div className="origin-picker__install-actions">
                   <button
                     type="button"

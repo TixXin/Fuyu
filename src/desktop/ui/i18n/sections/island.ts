@@ -130,6 +130,7 @@ export type IslandText = {
   spaceNotice: (desktop: number) => string;
   pageArrow: { previous: (page: string) => string; next: (page: string) => string };
   emptyGreeting: {
+    senderName: string;
     helloTitle: string;
     helloBody: string;
     readyTitle: string;
@@ -296,6 +297,7 @@ export const zhCN: IslandText = {
   spaceNotice: (desktop) => `桌面 ${desktop}`,
   pageArrow: { previous: (page) => `上一页：${page}`, next: (page) => `下一页：${page}` },
   emptyGreeting: {
+    senderName: "浮屿",
     helloTitle: "你好，这是浮屿",
     helloBody: "空岛已就绪，点一下打开引导或插件市场",
     readyTitle: "浮屿已就绪",
@@ -462,6 +464,7 @@ export const en: IslandText = {
   spaceNotice: (desktop) => `Desktop ${desktop}`,
   pageArrow: { previous: (page) => `Previous: ${page}`, next: (page) => `Next: ${page}` },
   emptyGreeting: {
+    senderName: "Fuyu",
     helloTitle: "Hi, this is Fuyu",
     helloBody: "Empty island ready — open the guide or market",
     readyTitle: "Fuyu is ready",

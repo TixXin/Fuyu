@@ -22,8 +22,8 @@ import { useIslandKeyboard } from "./useIslandKeyboard";
 import { usePageArrowKeys } from "./usePageArrowKeys";
 import { usePageSwipe } from "./usePageSwipe";
 import { IslandPageArrows } from "./IslandPageArrows";
-import { pageShortcutOrder } from "./features";
 import { useIslandFeatures } from "./useIslandFeatures";
+import { useIsEmptyIsland } from "./useIsEmptyIsland";
 import { useIslandNavigation, useRememberLastPage } from "./useIslandNavigation";
 import { useIslandExpandToggle } from "./useIslandExpandToggle";
 import { useIslandTucking } from "./useIslandTucking";
@@ -117,10 +117,7 @@ export function IslandApp() {
     openIslandPage,
     islandSide: side,
   });
-  const isEmptyIsland = useMemo(() => {
-    const pages = pageShortcutOrder(features);
-    return pages.every((id) => id === FUYU_PAGE_ID);
-  }, [features]);
+  const isEmptyIsland = useIsEmptyIsland(features);
   const emptyGreeting = useFirstRunGuide(director, mode, isEmptyIsland);
   const demo = useOnboardingDemo();
   const decor = useIslandDecor();

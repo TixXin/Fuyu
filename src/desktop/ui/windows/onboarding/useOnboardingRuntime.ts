@@ -14,26 +14,21 @@ import { recommendedBundles, type RecommendedBundle } from "../../lib/onboarding
 import { saveOnboardingBundles } from "../../lib/onboarding-bundle/storage";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import {
-  applyPluginProgress,
   createInitialInstallQueue,
-  enqueueBundleInstall,
   isOfflineFallbackNeeded,
-  markPluginFailed,
-  markPluginInstalled,
-  markPluginInstalling,
-  nextQueuedPlugin,
-  onNodeReadyTransition,
-  retryFailedPlugin,
+  pendingInstallCount,
   summarizeInstallQueue,
   type InstallQueueSummary,
   type OnboardingInstallQueue,
 } from "./marketInstallQueue";
+import { createOnboardingInstallRunner, type OnboardingInstallRunner } from "./marketInstallRunner";
 import type { Persona } from "./personas";
 
 const NODE_POLL_MS = 1000;
 const market = windowServices.get(marketV1);
 
 export interface OnboardingRuntimeController {
+  hostInitialized: boolean;
   hostEnabled: boolean;
   hostConnected: boolean;
   node: HostNodeStatus | null;
@@ -46,12 +41,14 @@ export interface OnboardingRuntimeController {
   offlineNeeded: boolean;
   queue: OnboardingInstallQueue;
   summary: InstallQueueSummary;
+  pendingCount: number;
   retryNode: () => void;
   markNodeChecking: () => void;
   refreshCatalog: () => void;
   setManualAllowed: (allowed: boolean) => Promise<boolean>;
   queueBundles: (bundleIds: readonly string[], personas?: readonly Persona[], availableBundles?: readonly RecommendedBundle[]) => void;
   retryPlugin: (name: string) => void;
+  cancelQueue: () => void;
 }
 
 function sameNodeStatus(a: HostNodeStatus | null, b: HostNodeStatus | null): boolean {
@@ -75,8 +72,13 @@ function normalizeConnection(raw: HostConnection | null | undefined): HostConnec
 
 export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle[]): OnboardingRuntimeController {
   const errorText = useErrorText();
+  const errorTextRef = useRef(errorText);
+  errorTextRef.current = errorText;
+
+  const [hostInitialized, setHostInitialized] = useState(false);
   const [hostEnabled, setHostEnabled] = useState(false);
-  const [hostConnected, setHostConnected] = useState(false);
+  const [hostPortReady, setHostPortReady] = useState(false);
+  const [windowServiceReady, setWindowServiceReady] = useState(() => windowServices.has(marketV1.name));
   const [node, setNode] = useState<HostNodeStatus | null>(null);
   const [pollRound, setPollRound] = useState(0);
   const [catalog, setCatalog] = useState<MarketCatalogSnapshot | null>(null);
@@ -84,11 +86,27 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [queue, setQueue] = useState<OnboardingInstallQueue>(createInitialInstallQueue);
 
-  const queueRef = useRef(queue);
-  queueRef.current = queue;
   const bundlesRef = useRef(fallbackBundles);
-  const runningRef = useRef(false);
   const firstRefreshRef = useRef(false);
+  const loadCatalogRef = useRef<() => void>(() => undefined);
+
+  const runnerRef = useRef<OnboardingInstallRunner | null>(null);
+  if (!runnerRef.current) {
+    runnerRef.current = createOnboardingInstallRunner({
+      installMarket: (name) => market.installMarket({ name }),
+      subscribeProgress: (listener) => market.on("installProgress", listener),
+      onInstalled: (name) => {
+        void requestIslandPluginSpotlight(name).catch(() => undefined);
+      },
+      onBatchComplete: () => loadCatalogRef.current(),
+      onChange: (next) => setQueue(next),
+      formatError: (error) => errorTextRef.current(error),
+    });
+  }
+
+  useEffect(() => () => {
+    runnerRef.current?.cancel();
+  }, []);
 
   const liveBundles = useMemo(() => {
     const fromCatalog = recommendedBundles(catalog);
@@ -100,13 +118,24 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
     () => new Set((catalog?.installed ?? []).map((item) => item.id)),
     [catalog],
   );
-  const nodeReady = (node === null || node.state === "ready") && hostConnected;
-  const manualAllowed = catalog?.manualAllowed === true;
-
-  useEffect(() => attachWindowHostServices("onboarding"), []);
 
   const nodeReadyState = node === null || node.state === "ready";
-  const needsPoll = !hostEnabled || !hostConnected || !nodeReadyState;
+  const hostConnected = hostPortReady && windowServiceReady;
+  const nodeReady = nodeReadyState && hostConnected;
+  const manualAllowed = catalog?.manualAllowed === true;
+
+  useEffect(() => {
+    const syncService = () => setWindowServiceReady(windowServices.has(marketV1.name));
+    syncService();
+    const offWatch = windowServices.watch(syncService);
+    const detach = attachWindowHostServices("onboarding");
+    return () => {
+      offWatch();
+      detach();
+    };
+  }, []);
+
+  const needsPoll = !hostInitialized || (hostEnabled && (!hostPortReady || !nodeReadyState) && node?.state !== "failed");
 
   useEffect(() => {
     let live = true;
@@ -115,12 +144,15 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
         .then((raw) => {
           if (!live) return;
           const info = normalizeConnection(raw);
+          setHostInitialized(true);
           setHostEnabled(info.enabled);
           const nextNode = info.node ?? null;
           setNode((current) => (sameNodeStatus(current, nextNode) ? current : nextNode));
-          setHostConnected(info.enabled && info.port !== null && info.token !== null);
+          setHostPortReady(info.enabled && info.port !== null && info.token !== null);
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (live) setHostInitialized(true);
+        });
     };
     read();
     if (!needsPoll) return () => { live = false; };
@@ -149,6 +181,7 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
   }, [applySnapshot, errorText]);
 
   const loadCatalog = useCallback(() => {
+    if (!hostConnected) return;
     void market
       .catalog()
       .then((next) => {
@@ -163,74 +196,28 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
       });
   }, [applySnapshot, errorText, hostConnected, refreshCatalog]);
 
+  loadCatalogRef.current = loadCatalog;
+
   useEffect(() => {
     if (!hostConnected) return;
     loadCatalog();
-    const offWatch = windowServices.watch(loadCatalog);
     const offChanged = market.on("changed", loadCatalog);
     return () => {
-      offWatch();
       void offChanged();
     };
   }, [hostConnected, loadCatalog]);
 
-  const commitQueue = useCallback(
-    (updater: (current: OnboardingInstallQueue) => OnboardingInstallQueue): OnboardingInstallQueue => {
-      const updated = updater(queueRef.current);
-      if (updated === queueRef.current) return updated;
-      queueRef.current = updated;
-      setQueue(updated);
-      return updated;
-    },
-    [],
-  );
-
-  const pumpQueue = useCallback(() => {
-    if (runningRef.current) return;
-    const next = nextQueuedPlugin(queueRef.current);
-    if (!next) return;
-    runningRef.current = true;
-    const run = async () => {
-      const offProgress = market.on("installProgress", (progress) => {
-        commitQueue((current) => applyPluginProgress(current, progress));
-      });
-      try {
-        while (true) {
-          const pluginName = nextQueuedPlugin(queueRef.current);
-          if (!pluginName) break;
-          commitQueue((current) => markPluginInstalling(current, pluginName));
-          try {
-            await market.installMarket({ name: pluginName });
-            commitQueue((current) => markPluginInstalled(current, pluginName));
-            void requestIslandPluginSpotlight(pluginName).catch(() => undefined);
-          } catch (error: unknown) {
-            const message = errorText(error);
-            commitQueue((current) => markPluginFailed(current, pluginName, message));
-          }
-        }
-        loadCatalog();
-      } finally {
-        runningRef.current = false;
-        void offProgress();
-      }
-    };
-    void run();
-  }, [commitQueue, errorText, loadCatalog]);
+  useEffect(() => {
+    runnerRef.current?.setCatalog(liveBundles, installedIds);
+  }, [installedIds, liveBundles]);
 
   useEffect(() => {
-    if (!nodeReady || !queue.queuedForNode) return;
-    const readyForBundles = liveBundles.length > 0 || queue.items.length > 0;
-    if (!readyForBundles) return;
-    const transition = onNodeReadyTransition(queueRef.current, {
-      bundles: liveBundles,
-      installedIds,
+    runnerRef.current?.setReadiness({
+      nodeReady: nodeReadyState,
+      hostPortReady,
+      windowReady: windowServiceReady,
     });
-    if (transition.queue !== queueRef.current) {
-      queueRef.current = transition.queue;
-      setQueue(transition.queue);
-    }
-    if (transition.shouldAutoStart) pumpQueue();
-  }, [installedIds, liveBundles, nodeReady, pumpQueue, queue.items.length, queue.queuedForNode]);
+  }, [hostPortReady, nodeReadyState, windowServiceReady]);
 
   const retryNode = useCallback(() => {
     setNode({ state: "checking" });
@@ -241,7 +228,7 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
 
   const markNodeChecking = useCallback(() => {
     setNode({ state: "checking" });
-    setHostConnected(false);
+    setHostPortReady(false);
     setPollRound((value) => value + 1);
   }, []);
 
@@ -254,37 +241,32 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
 
   const queueBundles = useCallback(
     (bundleIds: readonly string[], personas: readonly Persona[] = [], availableBundles: readonly RecommendedBundle[] = bundlesRef.current) => {
-      const next = commitQueue((current) =>
-        enqueueBundleInstall(current, {
-          bundleIds,
-          personas,
-          bundles: availableBundles,
-          installedIds,
-          nodeReady,
-        }),
-      );
-      if (nodeReady && nextQueuedPlugin(next)) pumpQueue();
+      runnerRef.current?.enqueue({ bundleIds, personas, bundles: availableBundles });
     },
-    [commitQueue, installedIds, nodeReady, pumpQueue],
+    [],
   );
 
-  const retryPlugin = useCallback(
-    (name: string) => {
-      const next = commitQueue((current) => retryFailedPlugin(current, name, nodeReady));
-      if (nodeReady && nextQueuedPlugin(next)) pumpQueue();
-    },
-    [commitQueue, nodeReady, pumpQueue],
-  );
+  const retryPlugin = useCallback((name: string) => {
+    runnerRef.current?.retry(name);
+  }, []);
+
+  const cancelQueue = useCallback(() => {
+    runnerRef.current?.cancel();
+  }, []);
 
   const summary = useMemo(() => summarizeInstallQueue(queue), [queue]);
+  const pendingCount = useMemo(() => pendingInstallCount(queue), [queue]);
   const offlineNeeded = isOfflineFallbackNeeded({
     node,
+    hostEnabled,
+    hostInitialized,
     hostConnected,
     catalogError,
     bundleCount: liveBundles.length,
   });
 
   return {
+    hostInitialized,
     hostEnabled,
     hostConnected,
     node,
@@ -297,11 +279,13 @@ export function useOnboardingRuntime(fallbackBundles: readonly RecommendedBundle
     offlineNeeded,
     queue,
     summary,
+    pendingCount,
     retryNode,
     markNodeChecking,
     refreshCatalog,
     setManualAllowed,
     queueBundles,
     retryPlugin,
+    cancelQueue,
   };
 }

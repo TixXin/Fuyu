@@ -63,6 +63,7 @@ export function OutfitAct({
   onCollapsePreview,
   onUserInteract,
   onWingsPreview,
+  onOpenMarket,
 }: {
   modules: ReadonlySet<OnboardingModule>;
   answer: PersonaAnswer;
@@ -74,6 +75,7 @@ export function OutfitAct({
   onCollapsePreview: () => void;
   onUserInteract: () => void;
   onWingsPreview?: (open: boolean) => void;
+  onOpenMarket?: () => void;
 }) {
   const { locale } = useLocale();
   const onboardingText = useTranslation().onboarding;
@@ -89,6 +91,13 @@ export function OutfitAct({
     () => bundles.filter((bundle) => matchedBundleIds.includes(bundle.id)),
     [bundles, matchedBundleIds],
   );
+  const hasFreshMatched = useMemo(() => {
+    const pluginsByName = new Map((runtime?.catalog?.plugins ?? []).map((plugin) => [plugin.name, plugin]));
+    return matchedBundles.some((bundle) =>
+      bundle.members.some((member) => pluginsByName.get(member.name)?.install?.fresh === true),
+    );
+  }, [matchedBundles, runtime?.catalog?.plugins]);
+  const noMatchReady = Boolean(runtime && answer.personas.length > 0 && matchedBundles.length === 0 && runtime.nodeReady && bundles.length > 0);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -183,36 +192,62 @@ export function OutfitAct({
         })}
       </div>
 
-      {runtime && answer.personas.length > 0 && (matchedBundles.length > 0 || !runtime.nodeReady) && (
+      {runtime && answer.personas.length > 0 && (matchedBundles.length > 0 || !runtime.nodeReady || noMatchReady) && (
         <div className="outfit-act__market" data-outfit-market>
-          <div className="outfit-act__market-head">
-            <span className="outfit-act__market-title">
-              <Layers size={14} aria-hidden="true" />
-              {matchedBundles.length > 0
-                ? bundleOriginText.personaMatchHint(matchedBundles.length)
-                : onboardingText.runtime.queuedBanner}
-            </span>
-            <button
-              type="button"
-              className="onboarding__chip-btn onboarding__chip-btn--active"
-              data-action="outfit-install-persona-bundles"
-              onClick={() => runtime.queueBundles(matchedBundleIds, answer.personas, bundles)}
-            >
-              {matchedBundles.length > 0
-                ? runtime.nodeReady
-                  ? bundleOriginText.personaQueueAction(matchedBundles.length)
-                  : bundleOriginText.queueInstall(matchedBundles.length)
-                : bundleOriginText.queueInstall(answer.personas.length)}
-            </button>
-          </div>
-          {matchedBundles.length > 0 && (
-            <div className="outfit-act__market-tags">
-              {matchedBundles.map((bundle) => (
-                <span key={bundle.id} className="outfit-act__market-tag">
-                  {bundleText(bundle.displayName, locale)}
-                </span>
-              ))}
+          {noMatchReady ? (
+            <div className="outfit-act__market-head">
+              <span className="outfit-act__market-title" data-outfit-no-match>
+                <Layers size={14} aria-hidden="true" />
+                {bundleOriginText.noPersonaMatch}
+              </span>
+              {onOpenMarket && (
+                <button
+                  type="button"
+                  className="onboarding__chip-btn"
+                  data-action="outfit-open-market"
+                  onClick={onOpenMarket}
+                >
+                  {bundleOriginText.openMarket}
+                </button>
+              )}
             </div>
+          ) : (
+            <>
+              <div className="outfit-act__market-head">
+                <span className="outfit-act__market-title">
+                  <Layers size={14} aria-hidden="true" />
+                  {matchedBundles.length > 0
+                    ? bundleOriginText.personaMatchHint(matchedBundles.length)
+                    : onboardingText.runtime.queuedBanner}
+                </span>
+                <button
+                  type="button"
+                  className="onboarding__chip-btn onboarding__chip-btn--active"
+                  data-action="outfit-install-persona-bundles"
+                  onClick={() => runtime.queueBundles(matchedBundleIds, answer.personas, bundles)}
+                >
+                  {matchedBundles.length > 0
+                    ? runtime.nodeReady
+                      ? bundleOriginText.personaQueueAction(matchedBundles.length)
+                      : bundleOriginText.queueInstall(matchedBundles.length)
+                    : bundleOriginText.queueInstall(answer.personas.length)}
+                </button>
+              </div>
+              {matchedBundles.length > 0 && (
+                <div className="outfit-act__market-tags">
+                  {matchedBundles.map((bundle) => (
+                    <span key={bundle.id} className="outfit-act__market-tag">
+                      {bundleText(bundle.displayName, locale)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {hasFreshMatched && (
+                <p className="outfit-act__market-fresh" data-outfit-fresh-notice>
+                  {bundleOriginText.freshNotice}
+                </p>
+              )}
+            </>
           )}
           <OnboardingBundleInstaller runtime={runtime} />
         </div>

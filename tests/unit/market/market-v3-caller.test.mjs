@@ -74,8 +74,8 @@ async function withHost(run) {
 }
 
 test("market/v1 restricts settings-only methods to settings and onboarding methods to settings or onboarding", async () => {
-  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["addSource", "clearErrorReports", "dismissAutoUpdated", "errorReports", "exportErrorReports", "inspectSource", "installAction", "installFile", "refreshSource", "removeSource", "setBeta", "setEnabled", "setErrorReports", "tryPackage", "uninstall", "uninstallAction"]);
-  assert.deepEqual([...ONBOARDING_MARKET_METHODS].sort(), ["inspectPackages", "installBundle", "installFiles", "installMarket", "refresh", "setManualAllowed"]);
+  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["addSource", "clearErrorReports", "dismissAutoUpdated", "errorReports", "exportErrorReports", "inspectSource", "installAction", "installBundle", "installFile", "refreshSource", "removeSource", "setBeta", "setEnabled", "setErrorReports", "tryPackage", "uninstall", "uninstallAction"]);
+  assert.deepEqual([...ONBOARDING_MARKET_METHODS].sort(), ["inspectPackages", "installFiles", "installMarket", "refresh", "setManualAllowed"]);
   await withHost(async ({ root, fromWindow, fromPlugin }) => {
     const base64 = manualZip().toString("base64");
     const params = {

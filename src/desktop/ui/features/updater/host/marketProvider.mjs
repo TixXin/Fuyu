@@ -7,9 +7,9 @@ export const SETTINGS_WINDOW = "settings";
 export const ONBOARDING_WINDOW = "onboarding";
 export const OFFLINE_IMPORT_WINDOWS = Object.freeze([SETTINGS_WINDOW, ONBOARDING_WINDOW]);
 export const TRUSTED_MARKET_WINDOWS = OFFLINE_IMPORT_WINDOWS;
-export const SETTINGS_ONLY_METHODS = Object.freeze(["installFile", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage", "inspectSource", "addSource", "removeSource", "refreshSource"]);
+export const SETTINGS_ONLY_METHODS = Object.freeze(["installFile", "installBundle", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage", "inspectSource", "addSource", "removeSource", "refreshSource"]);
 export const OFFLINE_IMPORT_METHODS = Object.freeze(["inspectPackages", "installFiles"]);
-export const ONBOARDING_MARKET_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "setManualAllowed", ...OFFLINE_IMPORT_METHODS]);
+export const ONBOARDING_MARKET_METHODS = Object.freeze(["refresh", "installMarket", "setManualAllowed", ...OFFLINE_IMPORT_METHODS]);
 
 function describeCaller(caller) {
   return typeof caller?.plugin === "string"

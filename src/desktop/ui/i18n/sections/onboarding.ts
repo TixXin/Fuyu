@@ -212,6 +212,8 @@ export type OnboardingText = {
       emptyCatalog: string;
       personaMatchHint: (count: number) => string;
       personaQueueAction: (count: number) => string;
+      noPersonaMatch: string;
+      freshNotice: string;
     };
     offline: {
       label: string;
@@ -269,7 +271,12 @@ export type OnboardingText = {
     itemFailed: string;
     itemRetry: string;
     queuedBanner: string;
+    hostDisabledBanner: string;
     allDoneBanner: (count: number) => string;
+    closeConfirmTitle: string;
+    closeConfirmBody: (count: number) => string;
+    closeConfirmStay: string;
+    closeConfirmCancel: string;
   };
   release: {
     title: string;
@@ -620,6 +627,8 @@ export const zhCN: OnboardingText = {
       emptyCatalog: "当前还没拉到市场目录，可以重试或直接走下面的离线入口。",
       personaMatchHint: (count) => `已按当前身份匹配 ${count} 个推荐市场套装`,
       personaQueueAction: (count) => `引导内安装这 ${count} 个套装`,
+      noPersonaMatch: "当前身份暂无匹配的推荐套装，可去插件市场挑选。",
+      freshNotice: "所选套装包含刚上架的插件，请留意来源与权限提示。",
     },
     offline: {
       label: "离线导入 / 空岛开始",
@@ -641,7 +650,7 @@ export const zhCN: OnboardingText = {
       importFuyuDesc: "可一次选择多个本地 .fuyu 包，先检查签名与依赖再确认安装。",
       importFuyuNeedsNode: "请先完成上方 Node 运行环境准备，宿主就绪后即可导入 .fuyu 插件包。",
       manualToggleLabel: "允许手动安装本地 .fuyu 插件包",
-      manualToggleHint: "本地插件包未经市场审核，开启后才能安装你主动选择的 .fuyu 文件。",
+      manualToggleHint: "本地插件包未经市场审核，开启后才能安装你主动选择的 .fuyu 文件；之后可随时在设置 → 插件中关闭。",
       importFuyuPick: "选择 .fuyu 插件包…",
       importFuyuInspecting: "正在检查插件包…",
       importFuyuConfirm: (count) => `确认安装 ${count} 个插件包`,
@@ -677,7 +686,12 @@ export const zhCN: OnboardingText = {
     itemFailed: "失败",
     itemRetry: "重试",
     queuedBanner: "运行环境仍在后台准备，就绪后会自动依次安装下面这些插件。",
+    hostDisabledBanner: "插件宿主未开启，请先启用宿主或改用下方离线 / 空岛出口。",
     allDoneBanner: (count) => `已安装 ${count} 个插件，岛上对应页面与项目已亮起。`,
+    closeConfirmTitle: "还有插件尚未安装完成",
+    closeConfirmBody: (count) => (count > 0 ? `还有 ${count} 个插件没装完，关闭会取消它们。` : "还有排队中的套装没装完，关闭会取消它们。"),
+    closeConfirmStay: "继续等待",
+    closeConfirmCancel: "确认取消并关闭",
   },
   release: {
     title: "浮屿已就绪",
@@ -1031,6 +1045,8 @@ export const en: OnboardingText = {
       emptyCatalog: "Market bundles are unavailable right now. Retry or use the offline options below.",
       personaMatchHint: (count) => `${count} matching market ${count === 1 ? "bundle" : "bundles"} for your role`,
       personaQueueAction: (count) => `Install ${count} ${count === 1 ? "bundle" : "bundles"} here`,
+      noPersonaMatch: "No matching starter bundle for this role yet — browse the plugin market to pick your own.",
+      freshNotice: "This selection includes newly published plugins; review their sources and permissions.",
     },
     offline: {
       label: "Offline import / Empty island",
@@ -1052,7 +1068,7 @@ export const en: OnboardingText = {
       importFuyuDesc: "Select one or more local .fuyu packages to inspect signatures and dependencies before installing.",
       importFuyuNeedsNode: "Import or finish preparing the Node runtime above before installing .fuyu packages.",
       manualToggleLabel: "Allow manual installation of local .fuyu packages",
-      manualToggleHint: "Local packages are unreviewed by the market. Enable this switch explicitly before importing .fuyu files.",
+      manualToggleHint: "Local packages are unreviewed by the market. Enable this switch explicitly before importing .fuyu files; you can turn it off anytime in Settings → Plugins.",
       importFuyuPick: "Choose .fuyu packages…",
       importFuyuInspecting: "Inspecting packages…",
       importFuyuConfirm: (count) => `Install ${count} ${count === 1 ? "package" : "packages"}`,
@@ -1088,7 +1104,17 @@ export const en: OnboardingText = {
     itemFailed: "Failed",
     itemRetry: "Retry",
     queuedBanner: "Runtime is still preparing in the background; these plugins will install automatically once ready.",
+    hostDisabledBanner: "The plugin host is off. Enable it or use the offline / empty-island exits below.",
     allDoneBanner: (count) => `Installed ${count} ${count === 1 ? "plugin" : "plugins"}; new tabs and items are now active on the island.`,
+    closeConfirmTitle: "Plugins are still installing",
+    closeConfirmBody: (count) =>
+      count === 1
+        ? "1 plugin has not finished installing yet. Closing will cancel it."
+        : count > 1
+          ? `${count} plugins have not finished installing yet. Closing will cancel them.`
+          : "Queued bundles have not finished installing yet. Closing will cancel them.",
+    closeConfirmStay: "Keep installing",
+    closeConfirmCancel: "Cancel and close",
   },
   release: {
     title: "You're all set",

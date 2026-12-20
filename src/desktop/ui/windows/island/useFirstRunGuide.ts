@@ -18,7 +18,7 @@ import {
   writeGuideSeenVersion,
   type WelcomeKind,
 } from "../onboarding/storage";
-import { formatCollapsedGreeting, resolveEmptyIslandGreeting } from "./emptyIsland";
+import { formatCollapsedGreeting, resolveEmptyIslandGreeting, setIslandFirstRunSession } from "./emptyIsland";
 import type { IslandMode, IslandPage } from "./types";
 
 const OPEN_DELAY_MS = 1_200;
@@ -48,11 +48,15 @@ export function useFirstRunGuide(
   isEmptyIsland = false,
 ): EmptyGreetingNoticeController {
   const t = useTranslation();
-  const [firstRun] = useState(() => !islandRanBefore());
+  const [firstRun] = useState(() => {
+    const initial = !islandRanBefore();
+    setIslandFirstRunSession(initial);
+    return initial;
+  });
   const [welcome, setWelcome] = useState<WelcomeKind | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const greetingText = t.island.emptyGreeting;
-  const name = t.island.appName;
+  const name = greetingText.senderName;
 
   useEffect(() => {
     if (mode === "expanded") {

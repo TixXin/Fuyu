@@ -1,0 +1,68 @@
+.onboarding-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--onboarding-fill) 76%, transparent);
+}
+
+.onboarding-confirm__box {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  color: var(--color-text);
+  background: var(--onboarding-fill);
+  border: 1px solid var(--color-white-a12);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.onboarding--light .onboarding-confirm__box {
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+}
+
+.onboarding-confirm__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding-confirm__icon {
+  flex: none;
+  color: var(--warning-text, #f5b942);
+}
+
+.onboarding-confirm__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.onboarding-confirm__body {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.onboarding-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.onboarding-confirm__danger {
+  color: var(--error-text, #f87171);
+  border-color: color-mix(in srgb, var(--error-text, #f87171) 36%, transparent);
+}
+
+.onboarding-confirm__danger:hover {
+  background: color-mix(in srgb, var(--error-text, #f87171) 14%, transparent);
+}
