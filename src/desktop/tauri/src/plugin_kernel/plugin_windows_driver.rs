@@ -9,10 +9,73 @@ use crate::island::screen;
 use super::plugin_windows::{
     closed_payload, dispatch_window_event,
     hit_test::{self, DisplayWorkArea},
-    manager, window_url_with_options, CreateWindow, WindowDriver, WindowPatch,
+    manager, window_url_with_options, CreateWindow, PluginWindowInfo, WindowDriver, WindowPatch,
 };
 
 const CHROME_UPDATED_EVENT: &str = "plugin-window-chrome-updated";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct DesktopLayerSyncPlan {
+    pub(super) hide_labels: Vec<String>,
+    pub(super) show_labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LayerVisibilityAction {
+    NoChange,
+    Hide,
+    Show,
+}
+
+pub(super) fn effective_desktop_window_visible(
+    layer: &str,
+    logical_visible: bool,
+    desktop_layer_enabled: bool,
+) -> bool {
+    if layer == "desktop" {
+        logical_visible && desktop_layer_enabled
+    } else {
+        logical_visible
+    }
+}
+
+pub(super) fn plan_desktop_layer_sync(
+    windows: &[PluginWindowInfo],
+    desktop_layer_enabled: bool,
+) -> DesktopLayerSyncPlan {
+    let mut plan = DesktopLayerSyncPlan::default();
+    for info in windows {
+        if info.layer != "desktop" {
+            continue;
+        }
+        if desktop_layer_enabled {
+            if info.visible {
+                plan.show_labels.push(info.label.clone());
+            }
+        } else {
+            plan.hide_labels.push(info.label.clone());
+        }
+    }
+    plan
+}
+
+pub(super) fn plan_layer_change_visibility(
+    prev_layer: &str,
+    next_layer: &str,
+    logical_visible: bool,
+    desktop_layer_enabled: bool,
+) -> LayerVisibilityAction {
+    if prev_layer == next_layer || !logical_visible {
+        return LayerVisibilityAction::NoChange;
+    }
+    let was_visible = effective_desktop_window_visible(prev_layer, logical_visible, desktop_layer_enabled);
+    let now_visible = effective_desktop_window_visible(next_layer, logical_visible, desktop_layer_enabled);
+    match (was_visible, now_visible) {
+        (true, false) => LayerVisibilityAction::Hide,
+        (false, true) => LayerVisibilityAction::Show,
+        _ => LayerVisibilityAction::NoChange,
+    }
+}
 
 fn display_work_areas(app: &AppHandle) -> Vec<DisplayWorkArea> {
     let monitors = app.available_monitors().unwrap_or_default();
@@ -242,6 +305,114 @@ fn show_window(window: &WebviewWindow, activate: bool) -> Result<(), String> {
     window.show().map_err(|error| error.to_string())
 }
 
+#[cfg(windows)]
+fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
+    let target = window.clone();
+    window
+        .run_on_main_thread(move || {
+            if let Ok(hwnd) = target.hwnd() {
+                let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = crate::win32::desktop_layer::attach_to_desktop(handle);
+                crate::win32::window::show_without_activating(handle);
+                let _ = crate::win32::desktop_layer::send_to_bottom(handle);
+            }
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
+    show_window(window, false)?;
+    let target = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let _ = crate::macos::desktop_layer::send_to_bottom(&target);
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
+    show_window(window, false)
+}
+
+fn hide_window(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if !crate::macos::island_panel::hide_panel(target.app_handle(), target.label()) {
+                    let _ = target.hide();
+                }
+            })
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    window.hide().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+pub(super) fn sync_desktop_layer_enabled(app: &AppHandle, enabled: bool) {
+    let windows = manager().list(None);
+    let plan = plan_desktop_layer_sync(&windows, enabled);
+    for label in plan.hide_labels {
+        hit_test::remove_target(&label);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = hide_window(&window);
+            crate::webview_memory::hidden_auxiliary(&window);
+        }
+    }
+    for label in plan.show_labels {
+        let Some(info) = manager().info_by_label(&label) else {
+            continue;
+        };
+        if info.layer != "desktop" || !info.visible {
+            continue;
+        }
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = apply_desktop_layer(&window, true, info.click_through);
+            let _ = show_desktop_window(&window);
+            crate::webview_memory::showing(&window);
+            if !info.click_through && !info.interactive_rects.is_empty() {
+                hit_test::sync_target(app, &label, info.interactive_rects);
+            }
+        }
+    }
+}
+
+pub(super) fn enforce_desktop_window_hidden(app: &AppHandle, label: &str) {
+    hit_test::remove_target(label);
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = hide_window(&window);
+        crate::webview_memory::hidden_auxiliary(&window);
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn reattach_desktop_window(app: &AppHandle, label: &str) {
+    if !crate::desktop_widgets::is_desktop_layer_enabled() {
+        return;
+    }
+    let Some(info) = manager().info_by_label(label) else {
+        return;
+    };
+    if info.layer != "desktop" || !info.visible {
+        return;
+    }
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    if let Ok(hwnd) = window.hwnd() {
+        let handle = windows::Win32::Foundation::HWND(hwnd.0);
+        let _ = crate::win32::desktop_layer::attach_to_desktop(handle);
+        if !crate::win32::window::is_visible(handle) || crate::win32::window::is_minimized(handle) {
+            crate::win32::window::show_without_activating(handle);
+        }
+        let _ = crate::win32::desktop_layer::send_to_bottom(handle);
+    }
+}
+
 fn emit_chrome(app: &AppHandle, label: &str, frameless: bool, opacity: f64) {
     let _ = app.emit_to(
         label,
@@ -269,6 +440,8 @@ impl WindowDriver for TauriWindowDriver {
 
     fn create(&self, spec: &CreateWindow) -> Result<(), String> {
         let is_desktop = spec.layer == "desktop";
+        let master_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
+        let should_show = effective_desktop_window_visible(&spec.layer, spec.visible, master_enabled);
         let activate = !is_desktop && !spec.non_activating && spec.focusable;
         let defer_show = is_desktop || !activate || spec.above_fullscreen;
         let url = window_url_with_options(
@@ -286,9 +459,9 @@ impl WindowDriver for TauriWindowDriver {
             .shadow(false)
             .always_on_top(!is_desktop && (spec.always_on_top || spec.above_fullscreen))
             .resizable(spec.resizable)
-            .visible(if defer_show { false } else { spec.visible })
+            .visible(if defer_show { false } else { should_show })
             .skip_taskbar(is_desktop || spec.kind == "widget" || spec.non_activating)
-            .focused(activate && spec.kind == "overlay" && spec.visible)
+            .focused(activate && spec.kind == "overlay" && should_show)
             .focusable(!is_desktop && spec.focusable)
             .accept_first_mouse(true)
             .inner_size(spec.width, spec.height);
@@ -310,6 +483,10 @@ impl WindowDriver for TauriWindowDriver {
         }
         if is_desktop {
             apply_desktop_layer(&window, true, spec.click_through)?;
+            #[cfg(target_os = "macos")]
+            if !should_show {
+                let _ = hide_window(&window);
+            }
         } else {
             apply_native_overlay(
                 &window,
@@ -320,14 +497,18 @@ impl WindowDriver for TauriWindowDriver {
             )?;
             let _ = window.set_ignore_cursor_events(spec.click_through || !spec.interactive_rects.is_empty());
         }
-        if spec.visible && !spec.click_through && !spec.interactive_rects.is_empty() {
+        if should_show && !spec.click_through && !spec.interactive_rects.is_empty() {
             hit_test::sync_target(&self.app, &spec.label, spec.interactive_rects.clone());
         }
-        if defer_show && spec.visible {
-            show_window(&window, activate)?;
+        if defer_show && should_show {
+            if is_desktop {
+                show_desktop_window(&window)?;
+            } else {
+                show_window(&window, activate)?;
+            }
         }
         attach_events(&window, spec.plugin_id.clone(), spec.window_id.clone(), spec.label.clone());
-        if spec.visible {
+        if should_show {
             crate::webview_memory::showing(&window);
         } else {
             crate::webview_memory::hidden_auxiliary(&window);
@@ -337,6 +518,14 @@ impl WindowDriver for TauriWindowDriver {
 
     fn update(&self, label: &str, patch: &WindowPatch) -> Result<(), String> {
         let window = self.get(label)?;
+        let prev_layer = manager()
+            .info_by_label(label)
+            .map(|info| info.layer)
+            .unwrap_or_else(|| "normal".to_owned());
+        let next_layer = patch.layer.as_deref().unwrap_or(prev_layer.as_str());
+        let master_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
+        let should_be_visible =
+            effective_desktop_window_visible(next_layer, patch.effective_visible, master_enabled);
         if let Some(title) = &patch.title {
             window.set_title(title).map_err(|error| error.to_string())?;
         }
@@ -373,7 +562,7 @@ impl WindowDriver for TauriWindowDriver {
             }
             apply_desktop_layer(&window, desktop, patch.effective_click_through)?;
         }
-        if patch.layer.as_deref() != Some("desktop")
+        if next_layer != "desktop"
             && (patch.above_fullscreen.is_some()
                 || patch.non_activating.is_some()
                 || patch.always_on_top.is_some()
@@ -390,8 +579,30 @@ impl WindowDriver for TauriWindowDriver {
         if let Some(resizable) = patch.resizable {
             window.set_resizable(resizable).map_err(|error| error.to_string())?;
         }
+        if patch.layer.is_some() {
+            match plan_layer_change_visibility(&prev_layer, next_layer, patch.effective_visible, master_enabled) {
+                LayerVisibilityAction::Hide => {
+                    hit_test::remove_target(label);
+                    hide_window(&window)?;
+                    crate::webview_memory::hidden_auxiliary(&window);
+                }
+                LayerVisibilityAction::Show => {
+                    let activate = !patch.effective_non_activating && patch.effective_focusable;
+                    show_window(&window, activate)?;
+                    crate::webview_memory::showing(&window);
+                    if !patch.effective_click_through && !patch.effective_interactive_rects.is_empty() {
+                        hit_test::sync_target(&self.app, label, patch.effective_interactive_rects.clone());
+                    }
+                }
+                LayerVisibilityAction::NoChange => {
+                    if next_layer == "desktop" && should_be_visible {
+                        show_desktop_window(&window)?;
+                    }
+                }
+            }
+        }
         if patch.click_through.is_some() || patch.interactive_rects.is_some() {
-            if patch.effective_visible && !patch.effective_click_through && !patch.effective_interactive_rects.is_empty() {
+            if should_be_visible && !patch.effective_click_through && !patch.effective_interactive_rects.is_empty() {
                 hit_test::sync_target(&self.app, label, patch.effective_interactive_rects.clone());
             } else {
                 hit_test::remove_target(label);
@@ -404,37 +615,40 @@ impl WindowDriver for TauriWindowDriver {
     }
 
     fn show(&self, label: &str, activate: bool) -> Result<(), String> {
+        let info = manager().info_by_label(label);
+        let is_desktop = info.as_ref().is_some_and(|item| item.layer == "desktop");
+        if is_desktop && !crate::desktop_widgets::is_desktop_layer_enabled() {
+            return Ok(());
+        }
         let window = self.get(label)?;
         crate::webview_memory::showing(&window);
-        if let Some(info) = manager().info_by_label(label) {
+        if let Some(info) = info {
             if !info.click_through && !info.interactive_rects.is_empty() {
                 hit_test::sync_target(&self.app, label, info.interactive_rects);
             }
         }
-        show_window(&window, activate)
+        if is_desktop {
+            show_desktop_window(&window)
+        } else {
+            show_window(&window, activate)
+        }
     }
 
     fn hide(&self, label: &str) -> Result<(), String> {
         hit_test::remove_target(label);
         let window = self.get(label)?;
-        #[cfg(target_os = "macos")]
-        {
-            let target = window.clone();
-            window
-                .run_on_main_thread(move || {
-                    if !crate::macos::island_panel::hide_panel(target.app_handle(), target.label()) {
-                        let _ = target.hide();
-                    }
-                })
-                .map_err(|error| error.to_string())?;
-        }
-        #[cfg(not(target_os = "macos"))]
-        window.hide().map_err(|error| error.to_string())?;
+        hide_window(&window)?;
         crate::webview_memory::hidden_auxiliary(&window);
         Ok(())
     }
 
     fn focus(&self, label: &str) -> Result<(), String> {
+        let is_desktop = manager()
+            .info_by_label(label)
+            .is_some_and(|item| item.layer == "desktop");
+        if is_desktop && !crate::desktop_widgets::is_desktop_layer_enabled() {
+            return Ok(());
+        }
         let window = self.get(label)?;
         crate::webview_memory::showing(&window);
         #[cfg(target_os = "macos")]

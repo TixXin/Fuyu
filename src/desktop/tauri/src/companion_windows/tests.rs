@@ -96,10 +96,40 @@ fn the_canvas_is_left_alone_until_it_has_been_wanted() {
     assert_eq!(applied.steps(&off), vec![]);
     let on = Inputs { desktop_widgets: Some(r#"{"enabled":true}"#), ..inputs(None) };
     let opened = Widgets { open: true, monitor_key: None, monitor_keys: vec![String::new()] };
-    assert_eq!(applied.steps(&on), vec![Step::Widgets(opened)]);
+    assert_eq!(
+        applied.steps(&on),
+        vec![Step::Widgets(opened), Step::DesktopLayer { enabled: true }]
+    );
     assert_eq!(applied.steps(&on), vec![]);
     let closed = Widgets { open: false, monitor_key: None, monitor_keys: vec![String::new()] };
-    assert_eq!(applied.steps(&inputs(None)), vec![Step::Widgets(closed)]);
+    assert_eq!(
+        applied.steps(&inputs(None)),
+        vec![Step::Widgets(closed), Step::DesktopLayer { enabled: false }]
+    );
+}
+
+#[test]
+fn desktop_layer_switch_tracks_master_enabled_even_when_widget_list_is_empty() {
+    let mut applied = Applied::default();
+    let enabled_empty = Inputs {
+        desktop_widgets: Some(r#"{"enabled":true,"widgets":[]}"#),
+        ..inputs(None)
+    };
+    assert_eq!(applied.steps(&enabled_empty), vec![Step::DesktopLayer { enabled: true }]);
+    assert_eq!(applied.steps(&enabled_empty), vec![]);
+
+    let disabled_empty = Inputs {
+        desktop_widgets: Some(r#"{"enabled":false,"widgets":[]}"#),
+        ..inputs(None)
+    };
+    assert_eq!(applied.steps(&disabled_empty), vec![Step::DesktopLayer { enabled: false }]);
+
+    assert_eq!(applied.steps(&enabled_empty), vec![Step::DesktopLayer { enabled: true }]);
+    let disabled_none = Widgets { open: false, monitor_key: None, monitor_keys: vec![String::new()] };
+    assert_eq!(
+        applied.steps(&inputs(None)),
+        vec![Step::Widgets(disabled_none), Step::DesktopLayer { enabled: false }]
+    );
 }
 
 #[test]

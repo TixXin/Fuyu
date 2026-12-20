@@ -4,6 +4,10 @@ use super::geometry::{
     pick_monitor_index, point_in_widget_rects, rect_occludes_work_area, resolve_active_monitor_keys,
     resolve_cursor_target, suspend_due, window_label_for_slot, MonitorSample, WidgetRect,
 };
+use super::reattach::{
+    desktop_layer_enabled_from_settings, needs_reattach, select_reattach_targets,
+    should_keep_worker_running, CanvasPatrolState, PluginDesktopPatrolState,
+};
 
 #[test]
 fn hit_test_handles_dpi_scaling_and_negative_monitor_origins() {
@@ -166,4 +170,127 @@ fn desktop_widgets_declares_windows_background_in_builtins_catalog() {
         .find(|plugin| plugin.id == super::PLUGIN_ID)
         .expect("desktop-widgets is a built-in plugin");
     assert_eq!(plugin.background.as_deref(), Some(&[super::WINDOWS_BACKGROUND.to_owned()][..]));
+}
+
+#[test]
+fn desktop_layer_enabled_reads_builtin_and_master_switch_independent_of_widget_list() {
+    assert!(!desktop_layer_enabled_from_settings(false, Some(r#"{"enabled":true}"#)));
+    assert!(!desktop_layer_enabled_from_settings(true, None));
+    assert!(!desktop_layer_enabled_from_settings(true, Some("not-json")));
+    assert!(!desktop_layer_enabled_from_settings(true, Some(r#"{"enabled":false}"#)));
+    assert!(desktop_layer_enabled_from_settings(true, Some(r#"{"enabled":true,"widgets":[]}"#)));
+    assert!(desktop_layer_enabled_from_settings(
+        true,
+        Some(r#"{"enabled":true,"widgets":[{"id":"clock"}]}"#),
+    ));
+}
+
+#[test]
+fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_windows() {
+    assert!(!needs_reattach(true, false, true));
+    assert!(needs_reattach(false, false, true));
+    assert!(needs_reattach(true, true, true));
+    assert!(needs_reattach(true, false, false));
+
+    let canvases = vec![
+        CanvasPatrolState {
+            label: "desktop-widgets-0".into(),
+            occluded: false,
+            suspended: false,
+            visible: true,
+            minimized: false,
+            owner_matches: true,
+        },
+        CanvasPatrolState {
+            label: "desktop-widgets-1".into(),
+            occluded: true,
+            suspended: false,
+            visible: true,
+            minimized: false,
+            owner_matches: false,
+        },
+        CanvasPatrolState {
+            label: "desktop-widgets-2".into(),
+            occluded: true,
+            suspended: true,
+            visible: false,
+            minimized: true,
+            owner_matches: false,
+        },
+    ];
+    let plugins = vec![
+        PluginDesktopPatrolState {
+            label: "plugin-window-ok".into(),
+            layer_is_desktop: true,
+            logical_visible: true,
+            native_visible: true,
+            minimized: false,
+            owner_matches: true,
+        },
+        PluginDesktopPatrolState {
+            label: "plugin-window-win-d".into(),
+            layer_is_desktop: true,
+            logical_visible: true,
+            native_visible: false,
+            minimized: false,
+            owner_matches: true,
+        },
+        PluginDesktopPatrolState {
+            label: "plugin-window-win-m".into(),
+            layer_is_desktop: true,
+            logical_visible: true,
+            native_visible: true,
+            minimized: true,
+            owner_matches: true,
+        },
+        PluginDesktopPatrolState {
+            label: "plugin-window-owner-drift".into(),
+            layer_is_desktop: true,
+            logical_visible: true,
+            native_visible: true,
+            minimized: false,
+            owner_matches: false,
+        },
+        PluginDesktopPatrolState {
+            label: "plugin-window-hidden-by-plugin".into(),
+            layer_is_desktop: true,
+            logical_visible: false,
+            native_visible: false,
+            minimized: true,
+            owner_matches: false,
+        },
+        PluginDesktopPatrolState {
+            label: "plugin-window-normal".into(),
+            layer_is_desktop: false,
+            logical_visible: true,
+            native_visible: false,
+            minimized: true,
+            owner_matches: false,
+        },
+    ];
+
+    let enabled_actions = select_reattach_targets(true, &canvases, &plugins);
+    assert_eq!(enabled_actions.canvas_reattach, vec!["desktop-widgets-1"]);
+    assert_eq!(
+        enabled_actions.plugin_reattach,
+        vec![
+            "plugin-window-win-d",
+            "plugin-window-win-m",
+            "plugin-window-owner-drift",
+        ]
+    );
+
+    let disabled_actions = select_reattach_targets(false, &canvases, &plugins);
+    assert_eq!(disabled_actions.canvas_reattach, vec!["desktop-widgets-1"]);
+    assert!(disabled_actions.plugin_reattach.is_empty());
+}
+
+#[test]
+fn worker_keeps_running_for_visible_plugin_desktop_windows_even_without_canvas_slots() {
+    assert!(!should_keep_worker_running(false, 0, false, 0));
+    assert!(!should_keep_worker_running(true, 0, false, 2));
+    assert!(!should_keep_worker_running(false, 0, true, 0));
+    assert!(should_keep_worker_running(false, 0, true, 1));
+    assert!(should_keep_worker_running(true, 1, false, 0));
+    assert!(should_keep_worker_running(true, 1, true, 2));
 }

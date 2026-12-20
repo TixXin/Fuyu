@@ -122,7 +122,7 @@ export function apply(ctx) {
 - **分级权限声明与默认拒绝**：只读方法与 `changed` 事件必须在 `fuyu.permissions` 声明 `"system:read"`（受限宿主声明后也可只读）；写操作按域细分为 `"system:audio"`（`setVolume`、`setMuted`、`setAudioOutput`）、`"system:display"`（`setBrightness`）、`"system:power"`（`setKeepAwake`、`power`）、`"system:apps"`（`launchApp`、`trimMemoryApps`）和 `"system:radio"`（`setRadio`，0.3.17-beta.6 起），清单声明任何写权限时须同时声明 `"system:read"`。写操作仅限主宿主中的插件宿主代码调用（窗口与桌面小组件代码直接调回 `forbidden`，须经 `ctx.host.call` 委托自己的宿主；受限宿主一律回 `forbidden`），且安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权并可按域随时撤销。
 - **限速、托管回收与审计**：`setVolume` / `setBrightness` 10 秒最多 40 次；离散控制 10 秒最多 5 次；`trimMemoryApps` 额外 30 秒冷却；`setKeepAwake` 按 `pluginId` 独立托管防休眠持有者，插件停用、权限撤销、卸载或宿主断开时自动释放；所有写操作尝试写入 Rust 审计记录（最近 50 条，插件详情可见），卸载自动清权。类型见 `packages/plugin-services/src/services/systemControl.d.mts`。
 - **电源、无线和显示器**（0.3.17-beta.6 起，E119.22）：`power({ action })` 的 `action` 是 `lock`（锁屏）、`sleep`（睡眠，回答先发出去再睡）或 `displayOff`（关掉屏幕），不提供关机和重启。`radios()` 回 `{ bluetooth, wifi }`，没有这块无线或读不到时是 `null`（Mac 上浮屿没拿到蓝牙权限时蓝牙是 `null`）；`setRadio({ bluetooth?, wifi? })` 至少给一个，回改完后的状态，Windows 上要在「设置 › 隐私和安全性 › 无线电收发器」允许应用控制。`displays()` 回每块屏的 `{ id, name, primary, bounds, workArea, scaleFactor }`，矩形是桌面上的物理像素，除以 `scaleFactor` 是逻辑像素；`id` 只在这次接法里稳定，换了显示器会变。`power` 走离散限速，`setRadio` 超时 20 秒。
-- **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥），将插件独立窗口置于壁纸之上、普通窗口之下，受 `plugin-windows/v1` 的 `hideAll` 护栏统一管控。
+- **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥）。普通层级（`"normal"`）窗口在 Windows 上按 `Win+D` / `Win+M` 会随普通应用一起被系统收起，这是系统行为；需要常驻桌面时请用 `layer: "desktop"`，浮屿会将其置于壁纸之上、普通窗口之下，在 Windows 上纳入桌面层巡检与宿主迁移重挂，并统一受「桌面组件」总开关（关闭时隐藏、打开后恢复）与 `plugin-windows/v1` 的 `hideAll` 护栏管控。
 
 **`input/v1`**（0.3.17-beta.6 起，E119.22，由内置 `device-events` 提供，不允许第三方 `replaces`）：
 - `typeText({ text })` 一次最多 2000 个字，换行按回车；`keyTap({ key, modifiers? })` 的 `key` 是字母、数字、`enter`、`tab`、`space`、`escape`、`backspace`、`delete`、方向键（`up` / `down` / `left` / `right`）、`home`、`end`、`pageUp`、`pageDown` 和 `f1`–`f12`，`modifiers` 是 `ctrl`、`shift`、`alt`、`meta`（Mac 的 Command、Windows 键）。都打到最前面的应用里，成功回 `{ ok: true }`。
@@ -871,13 +871,14 @@ export default function apply(ctx) {
 
 | 方法 | 说明 |
 |---|---|
-| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`layer`（`"normal"` 默认；`"desktop"` 附着在桌面壁纸之上、普通窗口之下，不抢焦点且与 `alwaysOnTop: true` 互斥）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
+| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`layer`（`"normal"` 默认，按 `Win+D` 会随系统行为被收起；`"desktop"` 附着在桌面壁纸之上、普通窗口之下，不抢焦点、与 `alwaysOnTop: true` 互斥，用于常驻桌面）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
 | `update(id, patch)` | 改标题、层级（`layer`）、大小、位置、置顶、点击穿透、能否缩放、显隐 |
 | `show(id)`、`hide(id)`、`focus(id)`、`close(id)` | 显示、隐藏、拿焦点、关掉；`close` 返回 `{ closed }` |
 | `list()` | 本插件开着的窗口 |
 | `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）；用户拖动、缩放后的位置大小会记下 |
 
 - 每个插件最多同时开 8 个，全部插件合计 24 个，超了报 `limit`。插件停用时它开的窗口都会关掉。
+- **层级与 Win+D / 总开关**：普通层级（`layer: "normal"`）窗口在 Windows 上按 `Win+D`、`Win+M` 会被系统收起，属于系统默认行为；要常驻桌面的窗口请设 `layer: "desktop"`。桌面层窗口会纳入浮屿的桌面层巡检与桌面宿主迁移重挂（在 `Win+D`、`Win+M`、壁纸或虚拟桌面切换后留在桌面），同时听从「设置 › 通用 › 桌面上显示什么 › 桌面组件」总开关：总开关关闭时隐藏，重新打开后自动恢复（保留插件自身的显隐状态）。
 - 用户可以在插件的管理页给每个插件设护栏：禁止置顶、禁止点击穿透、隐藏全部窗口（服务 `plugin-windows/v1`）。护栏开着时对应的请求照收不报错，只是不生效，所以别靠置顶或穿透实现必需的功能。
 
 ## 十二、托盘卡片（`ctx.tray`，`tray-menu.card/v1`）

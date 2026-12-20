@@ -20,6 +20,7 @@ pub(super) enum Step {
     SyncDock { edge: SideDockEdge, enabled: bool, width: f64, height: f64, along: f64 },
     ShowDock { edge: SideDockEdge, visible: bool },
     Widgets(Widgets),
+    DesktopLayer { enabled: bool },
     TaskbarLyrics { open: bool },
 }
 
@@ -59,6 +60,7 @@ pub(super) struct Applied {
     docks: [bool; 2],
     view: Option<(Option<String>, Option<SideDockEdge>, bool)>,
     widgets: Option<Widgets>,
+    desktop_layer: Option<bool>,
     taskbar_lyrics: bool,
 }
 
@@ -72,6 +74,14 @@ impl Applied {
                 steps.push(Step::Widgets(widgets.clone()));
             }
             self.widgets = Some(widgets);
+        }
+        let desktop_layer =
+            crate::desktop_widgets::reattach::desktop_layer_enabled_from_raw(inputs.desktop_widgets);
+        if self.desktop_layer != Some(desktop_layer) {
+            if self.desktop_layer.is_some() || desktop_layer {
+                steps.push(Step::DesktopLayer { enabled: desktop_layer });
+            }
+            self.desktop_layer = Some(desktop_layer);
         }
         if self.taskbar_lyrics != inputs.taskbar_lyrics {
             self.taskbar_lyrics = inputs.taskbar_lyrics;
