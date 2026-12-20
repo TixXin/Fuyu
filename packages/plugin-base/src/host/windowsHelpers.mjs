@@ -111,12 +111,14 @@ export function hasWindowPermission(ctx, permission) {
   const entry = entryOf(ctx);
   if (!entry) return true;
   const meta = entry.options?.[SOURCE];
-  if (!meta || meta.source === "builtin") return true;
+  if (!meta) return true;
   const declared = Array.isArray(meta.declared?.permissions)
     ? meta.declared.permissions
     : Array.isArray(meta.permissions)
       ? meta.permissions
-      : [];
+      : Array.isArray(entry.options?.permissions)
+        ? entry.options.permissions
+        : [];
   return declared.includes(permission);
 }
 

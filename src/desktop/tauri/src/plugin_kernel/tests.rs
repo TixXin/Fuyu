@@ -7,7 +7,7 @@ use std::{
 use plugin_base::{find_node, Event, HostSpec, HostState, NodeSearch, Supervisor, Timing, MINIMUM_NODE};
 use serde_json::Value;
 
-use super::{bisect, builtins_file, containment, node_status::{FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
+use super::{bisect, builtins_file, containment, node_status::{self, FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
 
 #[test]
 fn node_gets_the_installed_host_path_without_the_verbatim_prefix_it_cannot_resolve() {
@@ -79,8 +79,15 @@ fn tauri_config_enforces_a_csp_without_eval_or_remote_scripts() {
 
 #[test]
 fn node_status_serializes_with_a_state_tag_for_the_window() {
-    let downloading = serde_json::to_value(NodeStatus::Downloading { downloaded: 5, total: Some(9) }).unwrap();
+    let downloading = serde_json::to_value(NodeStatus::Downloading { downloaded: 5, total: Some(9), source: None }).unwrap();
     assert_eq!(downloading, serde_json::json!({ "state": "downloading", "downloaded": 5, "total": 9 }));
+    let mirrored = serde_json::to_value(NodeStatus::Downloading {
+        downloaded: 5,
+        total: Some(9),
+        source: node_status::source_host("https://user:secret@cdn.npmmirror.com:443/binaries/node/v26.13.1/node.zip?token=abc"),
+    }).unwrap();
+    assert_eq!(mirrored, serde_json::json!({ "state": "downloading", "downloaded": 5, "total": 9, "source": "cdn.npmmirror.com" }));
+    assert_eq!(node_status::source_host(""), None);
     let failed = serde_json::to_value(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network }).unwrap();
     assert_eq!(failed, serde_json::json!({ "state": "failed", "error": "offline", "cause": "network" }));
     assert_eq!(serde_json::to_value(NodeStatus::Checking).unwrap(), serde_json::json!({ "state": "checking" }));
@@ -254,6 +261,7 @@ fn host_v8_memory_flags_clamp_overrides_and_disable_type_stripping_for_bundled_r
 #[test]
 fn safe_mode_is_passed_on_only_when_it_names_a_known_mode() {
     assert!(args_for(&mode(true, Some("third-party"))).windows(2).any(|pair| pair == ["--safe", "third-party"]));
+    assert!(args_for(&mode(true, Some("foundation"))).windows(2).any(|pair| pair == ["--safe", "foundation"]));
     assert!(args_for(&mode(true, Some(" minimal "))).windows(2).any(|pair| pair == ["--safe", "minimal"]));
     for odd in ["", "everything", "1"] {
         assert!(!args_for(&mode(true, Some(odd))).iter().any(|arg| arg == "--safe"), "{odd}");
@@ -321,7 +329,7 @@ fn the_real_host_starts_under_the_supervisor_reports_its_plugins_and_comes_back_
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("hello.mjs"), "export const name = \"hello\";\nexport function apply(ctx) {\n  ctx.effect(() => {\n    const timer = setInterval(() => {}, 1000);\n    return () => clearInterval(timer);\n  });\n}\n").unwrap();
     std::fs::create_dir_all(dir.join("builtins/asks")).unwrap();
-    std::fs::write(dir.join("builtins/builtins.json"), r#"{ "format": 1, "plugins": [{ "id": "asks", "kind": "builtin", "root": "asks", "host": "host.mjs" }] }"#).unwrap();
+    std::fs::write(dir.join("builtins/builtins.json"), r#"{ "format": 1, "plugins": [{ "id": "asks", "kind": "essential", "root": "asks", "host": "host.mjs" }] }"#).unwrap();
     std::fs::write(dir.join("builtins/asks/host.mjs"), "import { writeFileSync } from \"node:fs\";\nexport const name = \"asks\";\nexport async function apply(ctx) {\n  const version = await ctx.rust.call(\"app.version\");\n  const echo = await ctx.rust.call(\"app.echo\", { value: [1] });\n  const platform = await ctx.rust.call(\"app.platformSupport\");\n  const missing = await ctx.rust.call(\"app.nope\").catch((error) => error.code);\n  writeFileSync(new URL(\"../../asked.json\", import.meta.url), JSON.stringify({ version, echo, missing, platform: platform.os }));\n}\n").unwrap();
     std::fs::write(dir.join("pokes.mjs"), "import { writeFileSync } from \"node:fs\";\nexport const name = \"pokes\";\nexport async function apply(ctx) {\n  const code = await ctx.rust.call(\"app.version\").then(() => \"answered\", (error) => error.code);\n  writeFileSync(new URL(\"./poked.json\", import.meta.url), JSON.stringify({ code }));\n}\n").unwrap();
     std::fs::write(dir.join("plugins.yml"), "- id: hello\n  name: ./hello.mjs\n- id: pokes\n  name: ./pokes.mjs\n").unwrap();
@@ -467,8 +475,10 @@ fn safe_mode_comes_from_the_variable_then_repeated_failures_then_shift() {
     assert_eq!(pick(None, false, 1), None);
     assert_eq!(pick(None, true, 0), Some(("third-party".into(), Cause::Shift)));
     assert_eq!(pick(None, false, 2), Some(("third-party".into(), Cause::Failures)));
+    assert_eq!(pick(None, true, 3), Some(("foundation".into(), Cause::Failures)));
     assert_eq!(pick(None, true, 4), Some(("minimal".into(), Cause::Failures)));
     assert_eq!(pick(Some("minimal"), true, 9), Some(("minimal".into(), Cause::Variable)));
+    assert_eq!(pick(Some("foundation"), false, 1), Some(("foundation".into(), Cause::Variable)));
     assert_eq!(pick(Some("third-party"), false, 9), Some(("third-party".into(), Cause::Variable)));
     assert_eq!(pick(Some("bogus"), false, 2), Some(("third-party".into(), Cause::Failures)));
 }

@@ -6,6 +6,7 @@ import { pluginId } from "./clients.mjs";
 import { isHostDevMode } from "./dev-stack.mjs";
 import { kindOf } from "./gate.mjs";
 import { ownerOrHost } from "./owner.mjs";
+import { canOwnEssentialService } from "./service-policy.mjs";
 import {
   checkServiceDefinition, checkServiceName, clearWindowInterest, dropSubscriber, entryOptionsOfCtx, interestIn,
   notifyInterest, publishToSubscribers, serviceError, subscriberId, undeclaredServiceEvent, watchProviderInterest, wrapServiceFailure,
@@ -79,7 +80,7 @@ export class Services {
     if (listOf(options?.disabledServices).includes(definition.name)) return Object.freeze({ emit: () => false, dispose: () => Promise.resolve() });
     const kind = options ? kindOf(options) : null;
     this.mayProvide?.(ctx, definition.name);
-    if (kind === "third-party" && this.essential.has(definition.name)) {
+    if (this.essential.has(definition.name) && !canOwnEssentialService(options, options?.[SOURCE], definition.name)) {
       throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
     }
     const replaces = [...listOf(options?.replaces), ...listOf(options?.[SOURCE]?.declared?.replaces)];

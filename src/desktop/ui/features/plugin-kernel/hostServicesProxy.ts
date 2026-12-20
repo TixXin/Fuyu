@@ -20,12 +20,14 @@ export interface HostServicesConnectorOptions {
   window: string;
   onSnapshot: (snapshot: HostServicesSnapshot, info: SnapshotInfo) => void;
   onEvent: (name: string, data: unknown) => void;
+  onState?: (state: string, detail?: string) => void;
 }
 
 export interface HostServicesProxyDeps {
   getConnection?: () => Promise<Pick<HostConnection, "enabled" | "port" | "token">>;
   connect?: (options: HostServicesConnectorOptions) => Pick<ClientHostConnection, "call" | "close">;
   services?: Pick<LayeredWindowServices, "attach">;
+  onState?: (state: string, detail?: string) => void;
 }
 
 export function attachWindowHostServices(windowLabel: string, deps: HostServicesProxyDeps = {}): () => void {
@@ -58,6 +60,10 @@ export function attachWindowHostServices(windowLabel: string, deps: HostServices
         onEvent: (name, data) => {
           if (name === "service") proxy.deliver(data as ServiceEventMessage);
           if (name === "services") proxy.update(data as ServiceEntry[]);
+        },
+        onState: (state, detail) => {
+          if (state !== "open") proxy.update([]);
+          deps.onState?.(state, detail);
         },
       });
       detach = targetServices.attach(proxy);

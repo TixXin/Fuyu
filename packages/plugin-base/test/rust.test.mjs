@@ -47,7 +47,7 @@ const METHODS = {
   },
 };
 
-const BUILTIN = builtinFiles([{ id: "probe", kind: "builtin", file: "host.mjs" }], {
+const BUILTIN = builtinFiles([{ id: "probe", kind: "essential", file: "host.mjs" }], {
   "host.mjs": `export const name = "probe";\nexport function apply(ctx) {\n  globalThis.builtinProbe = ctx;\n}\n`,
 });
 

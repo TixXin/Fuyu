@@ -50,6 +50,7 @@ export const PAGES = [
   "island/cover-edge.html?test=1",
   "island/notification-startup.html",
   "settings/onboarding.html?test=1",
+  "settings/onboarding-runtime.html?test=1",
   "settings/onboarding-push.html?test=1",
   "island/icon-tooltip-hidden.html",
   "plugin/plugin-page.html",

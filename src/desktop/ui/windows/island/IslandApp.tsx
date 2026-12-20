@@ -22,6 +22,7 @@ import { usePageArrowKeys } from "./usePageArrowKeys";
 import { usePageSwipe } from "./usePageSwipe";
 import { IslandPageArrows } from "./IslandPageArrows";
 import { useIslandFeatures } from "./useIslandFeatures";
+import { useIsEmptyIsland } from "./useIsEmptyIsland";
 import { useIslandNavigation, useRememberLastPage } from "./useIslandNavigation";
 import { useIslandExpandToggle } from "./useIslandExpandToggle";
 import { useIslandTucking } from "./useIslandTucking";
@@ -99,7 +100,15 @@ export function IslandApp() {
     () => ({ openIslandPage, collapseIsland, tuckIsland, revealIsland }),
     [openIslandPage, collapseIsland, tuckIsland, revealIsland],
   );
-  useFirstRunGuide(director);
+  const { features, openEnabledPage } = useIslandFeatures({
+    settings,
+    page,
+    setPage,
+    openIslandPage,
+    islandSide: side,
+  });
+  const isEmptyIsland = useIsEmptyIsland(features);
+  const emptyGreeting = useFirstRunGuide(director, mode, isEmptyIsland);
   const demo = useOnboardingDemo();
   const decor = useIslandDecor();
   const gauges = useCollapsedGauges(barMode !== "collapsed" || isTucked || game.quiet);
@@ -137,7 +146,7 @@ export function IslandApp() {
   const textWidth = useCollapsedWidth({
     barText, showTitle: settings.showTitle, widthExtra: notch ? 0 : settings.collapsedWidthExtra,
     widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
-    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
+    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? emptyGreeting.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
     slots: collapsedSlots, cap: widthCap, growWidth: grow?.width ?? 0,
   });
@@ -147,13 +156,6 @@ export function IslandApp() {
   const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
   useIslandTucking({ settings, navigation });
 
-  const { features, openEnabledPage } = useIslandFeatures({
-    settings,
-    page,
-    setPage,
-    openIslandPage,
-    islandSide: side,
-  });
   const urgentPage = urgentPopupPage(popups) as IslandPage | null;
   const homePage = useHomePage(settings, urgentPage, page, features);
   const openPopup = [...popups.values()].find((entry) => entry.open === true);
@@ -177,7 +179,7 @@ export function IslandApp() {
   const widestIslandWidth = notchPanelWidth(panelIslandWidth(widestPageWidth(settings), settings.expandedScale), notch, settings.expandedScale, false);
   const popupDragHeight = popupResizable ? (resizeModel.popupOverride.height ?? resizeModel.popupOverride.dragHeight) : null;
   const expandedIslandHeight = popup && popupDragHeight !== null ? Math.min(maxExpandedIslandHeight(settings.expandedScale), popupDragHeight) : baseExpandedHeight;
-  const islandNotice = useIslandNotice({ firstHints, v2Upgrade, layer: layerNotice, space: space.notice });
+  const islandNotice = useIslandNotice({ firstHints, emptyGreeting, v2Upgrade, layer: layerNotice, space: space.notice });
   const isDimmed = useIdleDim({
     enabled: settings.idleDim,
     seconds: settings.idleDimSeconds,

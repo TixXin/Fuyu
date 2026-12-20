@@ -68,7 +68,7 @@ export type SettingsPluginHostText = {
   memoryNotes: Record<HostMemoryMeasureText, string>;
   hostCpu: string;
   uptime: string;
-  safeModes: { "third-party": string; minimal: string };
+  safeModes: { "third-party": string; foundation: string; minimal: string };
   devMode: string;
   states: Record<PluginHostState, string>;
   waitingFor: (services: string) => string;
@@ -300,7 +300,7 @@ export const zhCN: SettingsPluginHostText = {
   },
   hostCpu: "累计 CPU",
   uptime: "已运行",
-  safeModes: { "third-party": "停用你装的插件", minimal: "只留必需的部分" },
+  safeModes: { "third-party": "停用第三方插件", foundation: "只留主体和基座", minimal: "只留必需的部分" },
   devMode: "开发模式（热重载）",
   states: {
     running: "运行中",
@@ -583,7 +583,7 @@ export const en: SettingsPluginHostText = {
   },
   hostCpu: "CPU so far",
   uptime: "Up for",
-  safeModes: { "third-party": "Your plugins off", minimal: "Essentials only" },
+  safeModes: { "third-party": "Third-party plugins off", foundation: "Shell and foundations only", minimal: "Essentials only" },
   devMode: "Dev mode (hot reload)",
   states: {
     running: "Running",

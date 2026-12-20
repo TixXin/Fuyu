@@ -1,27 +1,15 @@
 import { join } from "node:path";
 import { pluginWindowsV1 } from "../services.mjs";
+import { noteService } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
 import {
-  DEFAULT_RULES,
-  MAX_WINDOWS_PER_PLUGIN,
-  MAX_WINDOWS_TOTAL,
-  WINDOW_RULES_FILE,
-  applyGuardrails,
-  buildOpenRpcSpec,
-  buildUpdateRpcPatch,
-  followUser,
-  normalizeAnchor,
-  normalizeDisplayId,
-  normalizeInteractiveRects,
-  normalizeLayer,
-  normalizeOpacity,
-  normalizeOwnerWidgetInstanceId,
-  readRulesFile,
-  requireAboveFullscreenPermission,
-  syncSuppressed,
-  writeRulesFile,
+  DEFAULT_RULES, MAX_WINDOWS_PER_PLUGIN, MAX_WINDOWS_TOTAL, WINDOW_RULES_FILE,
+  applyGuardrails, buildOpenRpcSpec, buildUpdateRpcPatch, followUser, normalizeAnchor,
+  normalizeDisplayId, normalizeInteractiveRects, normalizeLayer, normalizeOpacity,
+  normalizeOwnerWidgetInstanceId, readRulesFile, requireAboveFullscreenPermission,
+  syncSuppressed, writeRulesFile,
 } from "./windowsHelpers.mjs";
 
 export { MAX_WINDOWS_PER_PLUGIN, MAX_WINDOWS_TOTAL, WINDOW_RULES_FILE };
@@ -158,6 +146,7 @@ export class PluginWindows {
     }, `ctx.windows.create(${id})`);
     record.stopEffect = stopEffect;
     const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
+    noteService(owner, "plugin-windows/v1", "create");
     syncSuppressed(record, opened);
     this.emitChanged();
     return { ...record.state };
@@ -213,6 +202,7 @@ export class PluginWindows {
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
     const applied = buildUpdateRpcPatch(patch, record.state);
     const updated = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "update", ...applied });
+    noteService(owner, "plugin-windows/v1", "update");
     syncSuppressed(record, updated);
     this.emitChanged();
     return { ...record.state };
@@ -220,6 +210,7 @@ export class PluginWindows {
 
   async show(ctx, id) {
     const { owner, record } = this.requireWindow(ctx, id);
+    noteService(owner, "plugin-windows/v1", "show");
     record.desired.visible = true;
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
     if (record.state.visible) {
@@ -232,6 +223,7 @@ export class PluginWindows {
 
   async hide(ctx, id) {
     const { owner, record } = this.requireWindow(ctx, id);
+    noteService(owner, "plugin-windows/v1", "hide");
     record.desired.visible = false;
     record.state.visible = false;
     delete record.state.suppressed;
@@ -242,6 +234,7 @@ export class PluginWindows {
 
   async focus(ctx, id) {
     const { owner, record } = this.requireWindow(ctx, id);
+    noteService(owner, "plugin-windows/v1", "focus");
     if (record.state.visible) {
       const focused = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "focus" });
       syncSuppressed(record, focused);
@@ -255,6 +248,7 @@ export class PluginWindows {
     const bucket = this.windows.get(owner);
     const record = bucket?.get(id);
     if (!record) return { closed: false };
+    noteService(owner, "plugin-windows/v1", "close");
     bucket.delete(id);
     if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
     void record.stopEffect?.();

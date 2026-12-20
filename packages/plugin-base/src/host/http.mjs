@@ -77,7 +77,7 @@ export class ControlledHttp {
     const invoke = () => (init === undefined ? this.fetchImpl(input) : this.fetchImpl(input, init));
     const entry = entryOf(ctx);
     const meta = entry?.options?.[SOURCE];
-    if (!meta || meta.source === "builtin" || !meta.declared) {
+    if (!meta || (!meta.declared && !Array.isArray(meta.network))) {
       return invoke();
     }
     const id = entry.options.id ?? pluginId(ctx);
