@@ -137,7 +137,7 @@ export function clearAllEntryTimers(entry) {
 export function enforceDemotionOnEntry(entry) {
   if (!entry) return false;
   let changed = false;
-  for (const kind of ["reveal", "glow", "hold"]) {
+  for (const kind of ["reveal", "glow", "hold", "tint"]) {
     clearEntryTimer(entry, kind);
     if (entry[kind] !== null) {
       entry[kind] = null;
@@ -254,6 +254,7 @@ export function normalizePolicyInput(params, current, at) {
   if (!isSurfaceObject(params)) throw surfaceFail("setPolicy", "params must be an object");
   const allowReveal = typeof params.allowReveal === "boolean" ? params.allowReveal : current.allowReveal;
   const defaultReveal = typeof params.defaultReveal === "boolean" ? params.defaultReveal : current.defaultReveal;
+  const allowTint = typeof params.allowTint === "boolean" ? params.allowTint : (current.allowTint ?? true);
   const dnd = typeof params.dnd === "boolean" ? params.dnd : current.dnd;
   const lastIdleTuckAt = params.idleTucked === true ? at : current.lastIdleTuckAt;
   const idleTuckMs =
@@ -281,7 +282,7 @@ export function normalizePolicyInput(params, current, at) {
       ownedPages[id] = pages.filter((page) => typeof page === "string" && page.trim() !== "").map((page) => page.trim());
     }
   }
-  return { allowReveal, defaultReveal, dnd, plugins, lastIdleTuckAt, idleTuckMs, ownedPages };
+  return { allowReveal, defaultReveal, allowTint, dnd, plugins, lastIdleTuckAt, idleTuckMs, ownedPages };
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {

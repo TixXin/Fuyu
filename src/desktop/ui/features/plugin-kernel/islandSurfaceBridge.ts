@@ -73,6 +73,7 @@ export interface ActivePluginSurfaceLine {
 export interface SurfaceActionBinding {
   plugin: string;
   command: string;
+  feedbackKind: "action" | "interact";
 }
 
 export interface MappedIslandSurface {
@@ -95,6 +96,7 @@ export function mapSurfaceSnapshot(
     ownedPagesByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
     defaultPage?: string;
     dnd?: boolean;
+    allowTint?: boolean;
     dismissedReveals?: ReadonlySet<string>;
   } = {},
 ): MappedIslandSurface {
@@ -181,9 +183,11 @@ export function mapSurfaceSnapshot(
       const card = entry.hoverCard;
       const actionId = card.action ? `${SURFACE_CARD_ACTION_PREFIX}${entry.plugin}` : undefined;
       const secondaryActionId = card.secondaryAction ? `${SURFACE_CARD_SECONDARY_PREFIX}${entry.plugin}` : undefined;
-      if (actionId && card.action) actions[actionId] = { plugin: entry.plugin, command: card.action.command };
+      if (actionId && card.action) {
+        actions[actionId] = { plugin: entry.plugin, command: card.action.command, feedbackKind: "interact" };
+      }
       if (secondaryActionId && card.secondaryAction) {
-        actions[secondaryActionId] = { plugin: entry.plugin, command: card.secondaryAction.command };
+        actions[secondaryActionId] = { plugin: entry.plugin, command: card.secondaryAction.command, feedbackKind: "interact" };
       }
       const cover = isSafeSurfaceCoverUrl(card.cover, entry.plugin);
       const urgent = !dnd && !demoted && pref.elevated && card.urgent === true;
@@ -273,8 +277,21 @@ export function mapSurfaceSnapshot(
       ...(bestLine.drop ? { drop: true } : {}),
       ...(bestLine.always ? { always: true } : {}),
     };
-    if (bestLine.command) actions[SURFACE_LINE_ACTION] = { plugin: bestLine.plugin, command: bestLine.command };
+    if (bestLine.command) {
+      actions[SURFACE_LINE_ACTION] = {
+        plugin: bestLine.plugin,
+        command: bestLine.command,
+        feedbackKind: activeReveal?.plugin === bestLine.plugin ? "action" : "interact",
+      };
+    }
     contributions.push(lineContribution);
+  }
+  if (activeReveal) {
+    for (const [id, binding] of Object.entries(actions)) {
+      if (binding.plugin === activeReveal.plugin) {
+        actions[id] = { ...binding, feedbackKind: "action" };
+      }
+    }
   }
   if (bestGlow) {
     const { updatedAt: _updatedAt, lane: _lane, ...glow } = bestGlow;
@@ -287,6 +304,9 @@ export function mapSurfaceSnapshot(
 
   const ambient = mapAmbientSurfaceEntries(snapshot.plugins, prefs, {
     now,
+    dnd,
+    allowTint: options.allowTint,
+    demotions: snapshot.demotions,
     pagesByPlugin: options.pagesByPlugin,
     ownedPagesByPlugin: options.ownedPagesByPlugin,
   });

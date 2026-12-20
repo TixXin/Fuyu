@@ -64,6 +64,10 @@ export function reportSurfaceFeedback(surface, params, caller) {
   const { plugin, kind } = parseFeedbackInput(params);
   const at = surface.now();
   const current = surface.attentionOf(plugin);
+  if (kind === "interact") {
+    current.lastInteractAt = at;
+    return { ok: true, demoted: Boolean(current.demoted), demotion: current.demoted ? { ...current.demoted } : null };
+  }
   if (kind === "action") {
     const { state } = refundAttentionQuota(current, at, { windowMs: surface.attentionWindowMs });
     surface.attention.set(plugin, state);

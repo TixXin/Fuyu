@@ -22,6 +22,7 @@ export interface SafeIslandTintInput {
   opacity?: number;
   isLight: boolean;
   appearanceMode?: "classic" | "liquidGlass";
+  primaryInk?: string;
 }
 
 export interface SafeIslandTintResult {
@@ -108,12 +109,18 @@ function clampColorToTheme(color: string, isLight: boolean): { rgb: Rgb; adjuste
   return { rgb: hslToRgb([hue, sat, isLight ? high : low]), adjusted: true };
 }
 
-function meetsContrast(backgroundHex: string, isLight: boolean): boolean {
+function meetsContrast(
+  backgroundHex: string,
+  isLight: boolean,
+  customInk?: { hex: string; minContrast: number } | null,
+): boolean {
   if (isLightIsland(backgroundHex) !== isLight) return false;
   const primaryHex = isLight ? LIGHT_PRIMARY_INK : DARK_PRIMARY_INK;
   if (contrastRatioHex(primaryHex, backgroundHex) < SURFACE_TINT_MIN_PRIMARY_CONTRAST) return false;
   const mutedHex = toHex(mixRgb(parseHex(backgroundHex), parseHex(primaryHex), MUTED_INK_ALPHA));
-  return contrastRatioHex(mutedHex, backgroundHex) >= SURFACE_TINT_MIN_MUTED_CONTRAST;
+  if (contrastRatioHex(mutedHex, backgroundHex) < SURFACE_TINT_MIN_MUTED_CONTRAST) return false;
+  if (customInk && contrastRatioHex(customInk.hex, backgroundHex) < customInk.minContrast) return false;
+  return true;
 }
 
 export function computeSafeIslandTint(input: SafeIslandTintInput): SafeIslandTintResult | null {
@@ -124,6 +131,13 @@ export function computeSafeIslandTint(input: SafeIslandTintInput): SafeIslandTin
       ? "#f2f2f5"
       : "#000000";
   const baseRgb = parseHex(baseHex);
+  const customInk =
+    typeof input.primaryInk === "string" && HEX_COLOR_PATTERN.test(input.primaryInk)
+      ? {
+          hex: input.primaryInk,
+          minContrast: Math.min(SURFACE_TINT_MIN_PRIMARY_CONTRAST, Math.max(3, contrastRatioHex(input.primaryInk, baseHex) - 0.05)),
+        }
+      : null;
   const rawStrength =
     typeof input.strength === "number" && Number.isFinite(input.strength)
       ? input.strength
@@ -134,14 +148,14 @@ export function computeSafeIslandTint(input: SafeIslandTintInput): SafeIslandTin
   let adjusted = clamped || rawStrength > SURFACE_TINT_MAX_STRENGTH;
   let candidateHex = toHex(mixRgb(baseRgb, safeTintRgb, ratio));
 
-  if (!meetsContrast(candidateHex, input.isLight)) {
+  if (!meetsContrast(candidateHex, input.isLight, customInk)) {
     adjusted = true;
     let low = 0;
     let high = ratio;
     for (let step = 0; step < 20; step += 1) {
       const mid = (low + high) / 2;
       const midHex = toHex(mixRgb(baseRgb, safeTintRgb, mid));
-      if (meetsContrast(midHex, input.isLight)) low = mid;
+      if (meetsContrast(midHex, input.isLight, customInk)) low = mid;
       else high = mid;
     }
     ratio = low;

@@ -65,6 +65,7 @@ export declare const ISLAND_SURFACE_MAX_HOLD_TTL_MS: 300000;
 export declare const ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS: 300000;
 export declare const ISLAND_SURFACE_HOLD_COOLDOWN_MS: 30000;
 export declare const ISLAND_SURFACE_REVEAL_COOLDOWN_MS: 30000;
+export declare const ISLAND_SURFACE_TINT_COOLDOWN_MS: 30000;
 export declare const ISLAND_SURFACE_DEBOUNCE_MS: 250;
 export declare const ISLAND_SURFACE_ATTENTION_WINDOW_MS: 600000;
 export declare const ISLAND_SURFACE_ATTENTION_MAX: 3;
@@ -256,9 +257,11 @@ export interface IslandSurfaceTrailInput {
   icon: string;
   /** Accessible button label / tooltip (clamped to 24 characters). */
   label: string;
-  /** Command id declared under `fuyu.commands` in `package.json`, executed on click. */
+  /** Command id declared under `fuyu.commands` in `package.json`, executed on click. Clicking a persistent trail button counts as normal interaction and does not refund reveal quota or reset dismissal streaks. */
   command: string;
-  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). */
+  /** Optional lane (`"background" | "active" | "elevated"`). Only one plugin trail button is shown on the island at a time; higher lane wins, and within the same lane the first active claimant holds the slot until it clears, expires, or stops. */
+  lane?: IslandSurfacePluginLane;
+  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). Tone changes share the 30s visual change cooldown and are suppressed during DND, auto-demotion, or when the plugin's glow toggle is off. */
   tone?: IslandSurfaceGlowTone;
   /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
   ttlMs?: number;
@@ -268,7 +271,9 @@ export interface IslandSurfaceTrailState {
   icon: string;
   label: string;
   command: string;
+  lane?: IslandSurfacePluginLane;
   tone?: IslandSurfaceGlowTone;
+  claimedAt?: number;
   updatedAt: number;
   expiresAt: number | null;
 }
@@ -280,9 +285,9 @@ export interface IslandSurfaceSideRowInput {
   text: string;
   /** Optional accessible label / tooltip (clamped to 40 characters). */
   label?: string;
-  /** Optional command id declared under `fuyu.commands` in `package.json`; when omitted, clicking opens the plugin's own island page if present. */
+  /** Optional command id declared under `fuyu.commands` in `package.json`; when omitted, clicking opens the plugin's own island page if present. Clicking a persistent side row counts as normal interaction and does not refund reveal quota. */
   command?: string;
-  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). */
+  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). Tone changes share the 30s visual change cooldown and are suppressed during DND, auto-demotion, or when the plugin's glow toggle is off. */
   tone?: IslandSurfaceGlowTone;
   /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
   ttlMs?: number;
@@ -299,13 +304,13 @@ export interface IslandSurfaceSideRowState {
 }
 
 export interface IslandSurfaceBadgeInput {
-  /** Id of an `island.page/v1` page owned by the calling plugin. Built-in pages (e.g. `settings`, `todo`) and other plugins' pages are rejected with `forbidden`. */
+  /** Id of an `island.page/v1` page owned by the calling plugin. Built-in pages (e.g. `settings`, `todo`) and other plugins' pages are rejected with `forbidden`. If the plugin just started/restarted before the island window synced its pages, the badge is staged (`pending: true`) and verified once synced. */
   page: string;
   /** Optional short badge text or count (clamped to 6 characters). Omit to show a dot indicator. */
   text?: string;
   /** Optional accessible label / tooltip (clamped to 40 characters). */
   label?: string;
-  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). */
+  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). Tone changes share the 30s visual change cooldown and are suppressed during DND, auto-demotion, or when the plugin's glow toggle is off. */
   tone?: IslandSurfaceGlowTone;
   /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
   ttlMs?: number;
@@ -316,15 +321,18 @@ export interface IslandSurfaceBadgeState {
   text?: string;
   label?: string;
   tone?: IslandSurfaceGlowTone;
+  pending?: boolean;
   updatedAt: number;
   expiresAt: number | null;
 }
 
 export interface IslandSurfaceTintInput {
-  /** Single hex tint color (`#RGB` or `#RRGGBB`). Fuyu computes and enforces readable text and control contrast across light, dark, and liquid-glass themes; arbitrary CSS classes or variables are forbidden. */
+  /** Single hex tint color (`#RGB` or `#RRGGBB`). Fuyu computes and enforces readable text and control contrast across light, dark, and liquid-glass themes; arbitrary CSS classes or variables are forbidden. Color/strength changes are rate-limited to once every 30s per plugin, disabled during DND/auto-demotion or when glow/motion switches are off, and always yield to built-in tints (such as music cover color). */
   color: string;
   /** Optional tint strength in `0..1` (default `0.24`, further clamped by Fuyu to preserve contrast). */
   strength?: number;
+  /** Optional lane (`"background" | "active" | "elevated"`). Only one plugin tint is active on the island at a time; higher lane wins, and within the same lane the first active claimant holds the slot until it clears, expires, or stops. */
+  lane?: IslandSurfacePluginLane;
   /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
   ttlMs?: number;
 }
@@ -332,6 +340,8 @@ export interface IslandSurfaceTintInput {
 export interface IslandSurfaceTintState {
   color: string;
   strength: number;
+  lane?: IslandSurfacePluginLane;
+  claimedAt?: number;
   updatedAt: number;
   expiresAt: number | null;
 }
@@ -375,6 +385,7 @@ export interface IslandSurfacePluginPolicy {
 export interface IslandSurfacePolicyInput {
   allowReveal?: boolean;
   defaultReveal?: boolean;
+  allowTint?: boolean;
   dnd?: boolean;
   plugins?: Readonly<Record<string, IslandSurfacePluginPolicy>>;
   demotions?: Readonly<Record<string, IslandSurfaceDemotion>>;
@@ -388,7 +399,7 @@ export interface IslandSurfacePolicyInput {
 
 export interface IslandSurfaceFeedbackInput {
   plugin: string;
-  kind: "action" | "dismiss";
+  kind: "action" | "interact" | "dismiss";
 }
 
 export interface IslandSurfaceRestoreInput {
@@ -425,38 +436,53 @@ export type IslandSurfaceMethods = {
   requestReveal(params?: IslandSurfaceRevealInput): IslandSurfaceRevealResult;
   /** Sets a single collapsed-bar trailing icon button bound to a declared `fuyu.commands` command. */
   setTrail(params: IslandSurfaceTrailInput): {
-    accepted: true;
-    icon: string;
-    label: string;
-    command: string;
+    accepted: boolean;
+    reason?: "rate-limited";
+    retryAfterMs?: number;
+    icon?: string;
+    label?: string;
+    command?: string;
+    lane?: IslandSurfacePluginLane;
     tone?: IslandSurfaceGlowTone;
-    expiresAt: number | null;
+    queued?: boolean;
+    holder?: string;
+    expiresAt?: number | null;
   };
   /** Sets a fixed-height (28px) side-island row with an icon, short text, and optional declared command. */
   setSideRow(params: IslandSurfaceSideRowInput): {
-    accepted: true;
-    icon: string;
-    text: string;
+    accepted: boolean;
+    reason?: "rate-limited";
+    retryAfterMs?: number;
+    icon?: string;
+    text?: string;
     label?: string;
     command?: string;
     tone?: IslandSurfaceGlowTone;
-    expiresAt: number | null;
+    expiresAt?: number | null;
   };
   /** Marks one of the calling plugin's own `island.page/v1` header tabs with a dot or short badge. */
   setBadge(params: IslandSurfaceBadgeInput): {
-    accepted: true;
-    page: string;
+    accepted: boolean;
+    reason?: "rate-limited";
+    retryAfterMs?: number;
+    page?: string;
     text?: string;
     label?: string;
     tone?: IslandSurfaceGlowTone;
-    expiresAt: number | null;
+    pending?: boolean;
+    expiresAt?: number | null;
   };
   /** Applies a single-color tint to the island shell with automatic contrast enforcement (arbitrary CSS classes/variables are rejected). */
   setTint(params: IslandSurfaceTintInput): {
-    accepted: true;
-    color: string;
-    strength: number;
-    expiresAt: number | null;
+    accepted: boolean;
+    reason?: "dnd" | "demoted" | "disabled" | "rate-limited";
+    retryAfterMs?: number;
+    color?: string;
+    strength?: number;
+    lane?: IslandSurfacePluginLane;
+    queued?: boolean;
+    holder?: string;
+    expiresAt?: number | null;
   };
   /** Clears all or specific surface contributions belonging to the calling plugin. */
   clear(params?: IslandSurfaceClearInput): { cleared: true };

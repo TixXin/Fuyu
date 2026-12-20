@@ -72,9 +72,11 @@ export function aggregateContributions(
   let summary: string | null = null;
   let summaryGrow: IslandSummaryGrow | null = null;
   let status: IslandStatusContribution | null = null;
-  let tint: string | null = null;
-  let tintStrength: number | undefined;
-  let tintSource: IslandTintSource | undefined;
+  let builtinTint: string | null = null;
+  let builtinTintStrength: number | undefined;
+  let builtinTintSource: IslandTintSource | undefined;
+  let surfaceTint: string | null = null;
+  let surfaceTintStrength: number | undefined;
   let glow: IslandGlow | null = null;
   let playback: IslandPlayback | null = null;
   const hoverCards: IslandHoverCardContribution[] = [];
@@ -113,10 +115,17 @@ export function aggregateContributions(
         case "style":
           Object.assign(vars, item.vars);
           if (item.className) classNames.push(item.className);
-          if (item.tint && tint === null) {
-            tint = item.tint;
-            if (typeof item.tintStrength === "number") tintStrength = item.tintStrength;
-            if (item.tintSource) tintSource = item.tintSource;
+          if (item.tint) {
+            if (item.tintSource === "surface") {
+              if (surfaceTint === null) {
+                surfaceTint = item.tint;
+                if (typeof item.tintStrength === "number") surfaceTintStrength = item.tintStrength;
+              }
+            } else if (builtinTint === null) {
+              builtinTint = item.tint;
+              if (typeof item.tintStrength === "number") builtinTintStrength = item.tintStrength;
+              if (item.tintSource) builtinTintSource = item.tintSource;
+            }
           }
           break;
         case "busy": busy = true; break;
@@ -154,6 +163,10 @@ export function aggregateContributions(
       break;
     }
   }
+  const tint = builtinTint ?? surfaceTint;
+  const tintStrength = builtinTint !== null ? builtinTintStrength : surfaceTintStrength;
+  const tintSource: IslandTintSource | undefined =
+    builtinTint !== null ? builtinTintSource : surfaceTint !== null ? "surface" : undefined;
   if (tint !== null) hints.add("surface.tint");
 
   const buildStyle = (

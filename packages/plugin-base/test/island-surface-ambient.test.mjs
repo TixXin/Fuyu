@@ -100,6 +100,7 @@ test("setSideRow enforces short text, icon, declared command and optional TTL", 
     assert.equal(snap.plugins[0].sideRow.command, "open-top");
     assert.equal(snap.plugins[0].sideRow.label, "5 open todos");
 
+    env.advance(30_000);
     const noCmd = await env.call("setSideRow", { icon: "check", text: "5", ttlMs: 5_000 }, caller);
     assert.equal(noCmd.accepted, true);
     assert.equal(noCmd.expiresAt, env.now() + 5_000);
@@ -186,6 +187,7 @@ test("setTint accepts strict hex colors, rejects invalid colors and raw CSS fiel
     assert.equal(shortHex.color, "#aabbcc");
     assert.equal(shortHex.strength, 0.3);
 
+    env.advance(30_000);
     const fullHex = await env.call("setTint", { color: "#FF00AA", ttlMs: 8_000 }, caller);
     assert.equal(fullHex.accepted, true);
     assert.equal(fullHex.color, "#ff00aa");

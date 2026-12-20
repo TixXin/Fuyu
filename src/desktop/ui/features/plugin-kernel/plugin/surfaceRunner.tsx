@@ -7,6 +7,7 @@ import {
   type IslandSurfaceSnapshot,
 } from "@fuyu/plugin-services";
 import { useNoticePause } from "../../../lib/notice-pause/useNoticePause";
+import type { IslandSettings } from "../../../lib/settings/types";
 import { surfacePolicyOf } from "../../../lib/plugin-surface-prefs/prefs";
 import { rememberSurfacePlugin, syncPluginSurfaceDemotions } from "../../../lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged, usePluginSurfacePrefs } from "../../../lib/plugin-surface-prefs/usePluginSurfacePrefs";
@@ -164,10 +165,10 @@ lineSlot.add({ id: SURFACE_TRAIL_ITEM, component: SurfaceTrailButton });
 
 function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBinding }) {
   useIslandAction(id, () => {
-    clearPluginRevealActivated(binding.plugin);
+    if (binding.feedbackKind === "action") clearPluginRevealActivated(binding.plugin);
     void windowServices
       .get(islandSurfaceV1)
-      .reportFeedback({ plugin: binding.plugin, kind: "action" })
+      .reportFeedback({ plugin: binding.plugin, kind: binding.feedbackKind })
       .catch(() => undefined);
     void windowServices
       .get(commandsV1)
@@ -177,10 +178,17 @@ function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBindi
   return null;
 }
 
-export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
+export function IslandSurfaceRunner({
+  quiet,
+  settings,
+}: {
+  quiet?: boolean;
+  settings?: Pick<IslandSettings, "islandMotion" | "noticePulse">;
+} = {}) {
   const prefs = usePluginSurfacePrefs();
   const { paused } = useNoticePause();
   const dnd = Boolean(quiet) || paused;
+  const allowTint = settings ? settings.noticePulse !== false && settings.islandMotion !== "none" : true;
   const [snapshot, setSnapshot] = useState<IslandSurfaceSnapshot | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const pages = useSlotEntries(pageSlot);
@@ -224,7 +232,7 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
 
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
-    const policy = { ...surfacePolicyOf(prefs, dnd), ownedPages: ownedPagesPolicy };
+    const policy = { ...surfacePolicyOf(prefs, dnd), allowTint, ownedPages: ownedPagesPolicy };
     let cancelled = false;
     const push = () => {
       void surface
@@ -249,12 +257,12 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
       cancelled = true;
       offServices();
     };
-  }, [prefs, dnd, ownedPagesPolicy]);
+  }, [prefs, dnd, allowTint, ownedPagesPolicy]);
 
   const [dismissedReveals, setDismissedReveals] = useState(dismissedPluginRevealKeys);
   const mapped = useMemo(
-    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, ownedPagesByPlugin, dnd, dismissedReveals }),
-    [snapshot, prefs, pagesByPlugin, ownedPagesByPlugin, now, dnd, dismissedReveals],
+    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, ownedPagesByPlugin, dnd, allowTint, dismissedReveals }),
+    [snapshot, prefs, pagesByPlugin, ownedPagesByPlugin, now, dnd, allowTint, dismissedReveals],
   );
 
   const lastActiveRevealRef = useRef<ActivePluginReveal | null>(null);

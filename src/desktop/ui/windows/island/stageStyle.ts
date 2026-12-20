@@ -85,10 +85,12 @@ export function getIslandStageStyle(
 
 export function resolveSurfaceTint(
   style: Pick<IslandContributedStyle, "tint" | "tintStrength" | "tintSource">,
-  look: Pick<IslandSettings, "islandBackgroundColor" | "opacity" | "appearanceMode">,
+  look: Pick<IslandSettings, "islandBackgroundColor" | "opacity" | "appearanceMode"> &
+    Partial<Pick<IslandSettings, "taskTextColor" | "islandMotion" | "noticePulse">>,
   isLight: boolean,
 ): SafeIslandTintResult | null {
   if (!style.tint || style.tintSource !== "surface") return null;
+  if (look.islandMotion === "none" || look.noticePulse === false) return null;
   return computeSafeIslandTint({
     color: style.tint,
     strength: style.tintStrength,
@@ -96,6 +98,7 @@ export function resolveSurfaceTint(
     opacity: look.opacity,
     isLight,
     appearanceMode: look.appearanceMode,
+    primaryInk: look.taskTextColor,
   });
 }
 

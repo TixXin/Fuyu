@@ -1,4 +1,9 @@
-import type { IslandSurfaceGlowTone, IslandSurfacePluginState } from "@fuyu/plugin-services";
+import type {
+  IslandSurfaceDemotion,
+  IslandSurfaceGlowTone,
+  IslandSurfacePluginLane,
+  IslandSurfacePluginState,
+} from "@fuyu/plugin-services";
 import { HEX_COLOR_PATTERN } from "../../utils/color.ts";
 import {
   resolvedPluginSurfacePref,
@@ -13,6 +18,12 @@ export const SURFACE_TRAIL_ITEM = "plugin-kernel.surface-trail";
 export const SURFACE_TRAIL_ACTION = "plugin-kernel.surface-trail.action";
 export const SURFACE_SIDE_ROW_PREFIX = "plugin-surface:side:";
 export const SURFACE_SIDE_ROW_ACTION_PREFIX = "plugin-surface:side-action:";
+
+const AMBIENT_LANE_RANK: Readonly<Record<IslandSurfacePluginLane, number>> = Object.freeze({
+  background: 0,
+  active: 1,
+  elevated: 2,
+});
 
 const BUILTIN_PAGE_SET = new Set([
   "settings",
@@ -58,6 +69,7 @@ export interface ActivePluginSurfaceSideRow {
 export interface AmbientSurfaceAction {
   plugin: string;
   command: string;
+  feedbackKind: "interact";
 }
 
 export interface MappedAmbientSurface {
@@ -75,6 +87,28 @@ function isLive(expiresAt: number | null | undefined, now: number): boolean {
 function earliest(current: number | null, candidate: number | null | undefined, now: number): number | null {
   if (candidate === null || candidate === undefined || candidate <= now) return current;
   return current === null ? candidate : Math.min(current, candidate);
+}
+
+function resolveAmbientLane(
+  raw: IslandSurfacePluginLane | undefined,
+  elevatedAllowed: boolean,
+  demotedOrDnd: boolean,
+): IslandSurfacePluginLane {
+  if (demotedOrDnd) return "background";
+  if (raw === "elevated") return elevatedAllowed ? "elevated" : "active";
+  if (raw === "background") return "background";
+  return "active";
+}
+
+function beatsAmbientIncumbent(
+  next: { plugin: string; lane: IslandSurfacePluginLane; claimedAt: number },
+  current: { plugin: string; lane: IslandSurfacePluginLane; claimedAt: number } | null,
+): boolean {
+  if (!current) return true;
+  const laneDelta = AMBIENT_LANE_RANK[next.lane] - AMBIENT_LANE_RANK[current.lane];
+  if (laneDelta !== 0) return laneDelta > 0;
+  if (next.claimedAt !== current.claimedAt) return next.claimedAt < current.claimedAt;
+  return next.plugin < current.plugin;
 }
 
 export function collectOwnedPluginPages(
@@ -103,35 +137,44 @@ export function mapAmbientSurfaceEntries(
   prefs: PluginSurfacePrefsState,
   options: {
     now: number;
+    dnd?: boolean;
+    allowTint?: boolean;
+    demotions?: Readonly<Record<string, IslandSurfaceDemotion>>;
     pagesByPlugin?: ReadonlyMap<string, string>;
     ownedPagesByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
   },
 ): MappedAmbientSurface {
   const { now, pagesByPlugin, ownedPagesByPlugin } = options;
+  const dnd = options.dnd === true;
+  const allowTint = options.allowTint !== false;
   const contributions: IslandContribution[] = [];
   const actions: Record<string, AmbientSurfaceAction> = {};
   const sideRows: ActivePluginSurfaceSideRow[] = [];
-  let bestTrail: (ActivePluginSurfaceTrail & { updatedAt: number }) | null = null;
-  let bestTint: { color: string; strength: number; updatedAt: number } | null = null;
+  let bestTrail: (ActivePluginSurfaceTrail & { lane: IslandSurfacePluginLane; claimedAt: number }) | null = null;
+  let bestTint: { plugin: string; color: string; strength: number; lane: IslandSurfacePluginLane; claimedAt: number } | null = null;
   let nextExpiryAt: number | null = null;
 
   for (const entry of plugins) {
     if (!entry || typeof entry.plugin !== "string" || !entry.plugin) continue;
     const pref = resolvedPluginSurfacePref(prefs, entry.plugin);
     if (!pref.surface) continue;
+    const demoted = Boolean(entry.demotion || prefs.demotions?.[entry.plugin] || options.demotions?.[entry.plugin]);
+    const allowTone = !dnd && !demoted && pref.glow;
 
     if (entry.trail && isLive(entry.trail.expiresAt, now)) {
       nextExpiryAt = earliest(nextExpiryAt, entry.trail.expiresAt, now);
-      if (!bestTrail || entry.trail.updatedAt > bestTrail.updatedAt) {
-        bestTrail = {
-          plugin: entry.plugin,
-          icon: entry.trail.icon,
-          label: entry.trail.label,
-          command: entry.trail.command,
-          ...(entry.trail.tone ? { tone: entry.trail.tone } : {}),
-          updatedAt: entry.trail.updatedAt,
-        };
-      }
+      const lane = resolveAmbientLane(entry.trail.lane, pref.elevated && !dnd, demoted || dnd);
+      const claimedAt = entry.trail.claimedAt ?? entry.trail.updatedAt;
+      const candidate = {
+        plugin: entry.plugin,
+        icon: entry.trail.icon,
+        label: entry.trail.label,
+        command: entry.trail.command,
+        ...(allowTone && entry.trail.tone ? { tone: entry.trail.tone } : {}),
+        lane,
+        claimedAt,
+      };
+      if (beatsAmbientIncumbent(candidate, bestTrail)) bestTrail = candidate;
     }
 
     if (entry.sideRow && isLive(entry.sideRow.expiresAt, now)) {
@@ -139,7 +182,7 @@ export function mapAmbientSurfaceEntries(
       const item = `${SURFACE_SIDE_ROW_PREFIX}${entry.plugin}`;
       const actionId = entry.sideRow.command ? `${SURFACE_SIDE_ROW_ACTION_PREFIX}${entry.plugin}` : undefined;
       if (actionId && entry.sideRow.command) {
-        actions[actionId] = { plugin: entry.plugin, command: entry.sideRow.command };
+        actions[actionId] = { plugin: entry.plugin, command: entry.sideRow.command, feedbackKind: "interact" };
       }
       const ownPage = pagesByPlugin?.get(entry.plugin);
       sideRows.push({
@@ -151,7 +194,7 @@ export function mapAmbientSurfaceEntries(
         ...(entry.sideRow.command ? { command: entry.sideRow.command } : {}),
         ...(actionId ? { actionId } : {}),
         ...(ownPage ? { page: ownPage } : {}),
-        ...(entry.sideRow.tone ? { tone: entry.sideRow.tone } : {}),
+        ...(allowTone && entry.sideRow.tone ? { tone: entry.sideRow.tone } : {}),
       });
       contributions.push({ kind: "side", item, height: ISLAND_SIDE_ROW_HEIGHT });
     }
@@ -167,28 +210,39 @@ export function mapAmbientSurfaceEntries(
           target,
           label: entry.badge.label ?? entry.badge.text ?? target,
           ...(entry.badge.text ? { text: entry.badge.text } : {}),
-          ...(entry.badge.tone ? { tone: entry.badge.tone } : {}),
+          ...(allowTone && entry.badge.tone ? { tone: entry.badge.tone } : {}),
         });
       }
     }
 
-    if (entry.tint && isLive(entry.tint.expiresAt, now) && HEX_COLOR_PATTERN.test(entry.tint.color)) {
+    if (
+      allowTint &&
+      !dnd &&
+      !demoted &&
+      pref.glow &&
+      entry.tint &&
+      isLive(entry.tint.expiresAt, now) &&
+      HEX_COLOR_PATTERN.test(entry.tint.color)
+    ) {
       nextExpiryAt = earliest(nextExpiryAt, entry.tint.expiresAt, now);
-      if (!bestTint || entry.tint.updatedAt > bestTint.updatedAt) {
-        bestTint = {
-          color: entry.tint.color,
-          strength: entry.tint.strength,
-          updatedAt: entry.tint.updatedAt,
-        };
-      }
+      const lane = resolveAmbientLane(entry.tint.lane, pref.elevated, false);
+      const claimedAt = entry.tint.claimedAt ?? entry.tint.updatedAt;
+      const candidate = {
+        plugin: entry.plugin,
+        color: entry.tint.color,
+        strength: entry.tint.strength,
+        lane,
+        claimedAt,
+      };
+      if (beatsAmbientIncumbent(candidate, bestTint)) bestTint = candidate;
     }
   }
 
   let activeTrail: ActivePluginSurfaceTrail | null = null;
   if (bestTrail) {
-    const { updatedAt: _updatedAt, ...trail } = bestTrail;
+    const { lane: _lane, claimedAt: _claimedAt, ...trail } = bestTrail;
     activeTrail = trail;
-    actions[SURFACE_TRAIL_ACTION] = { plugin: trail.plugin, command: trail.command };
+    actions[SURFACE_TRAIL_ACTION] = { plugin: trail.plugin, command: trail.command, feedbackKind: "interact" };
     contributions.push({ kind: "trail", item: SURFACE_TRAIL_ITEM });
   }
 
