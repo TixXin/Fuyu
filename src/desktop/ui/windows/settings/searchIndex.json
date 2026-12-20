@@ -1167,7 +1167,7 @@
         "title": "Enable panel fade",
         "description": "Solid along the docked edge, fading gradually towards transparent. Classic mode has no backdrop blur, so lower opacity reveals more of the wallpaper underneath."
       },
-      "since": "next"
+      "since": "0.3.19-beta.4"
     },
     {
       "page": "themeStyle",
