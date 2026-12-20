@@ -91,6 +91,8 @@ use state::{
 };
 
 pub(crate) use geometry::apply_stage_geometry;
+#[cfg(target_os = "macos")]
+pub(crate) use geometry::island_bounds_for_frame;
 #[cfg(debug_assertions)]
 pub(crate) use notch::set_dev_notch;
 #[cfg(target_os = "macos")]

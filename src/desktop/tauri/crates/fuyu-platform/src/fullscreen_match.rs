@@ -118,136 +118,59 @@ pub fn fullscreen_display(windows: &[WindowInfo], displays: &[DisplayInfo]) -> O
     (display.fullscreen_space || covers(window, display.area)).then_some(display.area)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{
-        covers, display_is_fullscreen_space, display_of_front, fullscreen_display, pick_front_window, Area,
-        DisplayInfo, WindowInfo,
+fn distance_squared_to_area(x: f64, y: f64, area: Area) -> f64 {
+    let dx = if x < area.x {
+        area.x - x
+    } else if x > area.x + area.width {
+        x - (area.x + area.width)
+    } else {
+        0.0
     };
+    let dy = if y < area.y {
+        area.y - y
+    } else if y > area.y + area.height {
+        y - (area.y + area.height)
+    } else {
+        0.0
+    };
+    dx * dx + dy * dy
+}
 
-    fn win(pid: i64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {
-        WindowInfo { pid, bounds: Area { x, y, width, height }, alpha: 1.0 }
+pub fn display_for_area(area: Area, displays: &[Area]) -> Option<Area> {
+    let mut best_overlap: Option<(Area, f64)> = None;
+    for &display in displays {
+        let overlap = area.intersection_area(display);
+        if overlap > 0.0 && best_overlap.is_none_or(|(_, best)| overlap > best) {
+            best_overlap = Some((display, overlap));
+        }
     }
-
-    #[test]
-    fn a_window_covers_a_display_only_when_its_edges_match() {
-        let display = Area { x: 0.0, y: 0.0, width: 1710.0, height: 1107.0 };
-        assert!(covers(Area { x: 0.0, y: 0.0, width: 1710.0, height: 1107.0 }, display));
-        assert!(covers(Area { x: 0.5, y: 0.0, width: 1709.5, height: 1107.0 }, display));
-        assert!(!covers(Area { x: 0.0, y: 33.0, width: 1710.0, height: 1074.0 }, display));
-        let right = Area { x: 1710.0, y: 0.0, width: 1920.0, height: 1080.0 };
-        assert!(!covers(Area { x: 0.0, y: 0.0, width: 1710.0, height: 1107.0 }, right));
-        assert!(right.contains(2000.0, 10.0) && !right.contains(100.0, 10.0));
+    if let Some((display, _)) = best_overlap {
+        return Some(display);
     }
-
-    #[test]
-    fn external_native_fullscreen_skips_hidden_and_revealed_titlebar_windows() {
-        let external = Area { x: 0.0, y: 0.0, width: 3008.0, height: 1692.0 };
-        let displays = [DisplayInfo { area: external, fullscreen_space: true }];
-
-        let hidden_titlebar = [
-            win(500, 0.0, -32.0, 3008.0, 32.0),
-            win(500, 0.0, 0.0, 3008.0, 1692.0),
-        ];
-        assert_eq!(pick_front_window(&hidden_titlebar, &displays), Some(external));
-        assert_eq!(display_of_front(&hidden_titlebar, &displays), Some(external));
-        assert_eq!(fullscreen_display(&hidden_titlebar, &displays), Some(external));
-
-        let revealed_titlebar = [
-            win(500, 0.0, 24.0, 3008.0, 32.0),
-            win(500, 0.0, 0.0, 3008.0, 1692.0),
-        ];
-        assert_eq!(pick_front_window(&revealed_titlebar, &displays), Some(external));
-        assert_eq!(fullscreen_display(&revealed_titlebar, &displays), Some(external));
+    let center_x = area.x + area.width / 2.0;
+    let center_y = area.y + area.height / 2.0;
+    if let Some(containing) = displays.iter().copied().find(|display| display.contains(center_x, center_y)) {
+        return Some(containing);
     }
-
-    #[test]
-    fn hidden_titlebar_intruding_into_display_above_still_detects_fullscreen_below() {
-        let upper = Area { x: 0.0, y: -1440.0, width: 2560.0, height: 1440.0 };
-        let lower = Area { x: 0.0, y: 0.0, width: 3008.0, height: 1692.0 };
-        let displays = [
-            DisplayInfo { area: upper, fullscreen_space: false },
-            DisplayInfo { area: lower, fullscreen_space: true },
-        ];
-        let windows = [
-            win(500, 0.0, -32.0, 3008.0, 32.0),
-            win(500, 0.0, 0.0, 3008.0, 1692.0),
-        ];
-        assert_eq!(pick_front_window(&windows, &displays), Some(lower));
-        assert_eq!(fullscreen_display(&windows, &displays), Some(lower));
+    let mut nearest: Option<(Area, f64)> = None;
+    for &display in displays {
+        let distance = distance_squared_to_area(center_x, center_y, display);
+        if nearest.is_none_or(|(_, best)| distance < best) {
+            nearest = Some((display, distance));
+        }
     }
+    nearest.map(|(display, _)| display)
+}
 
-    #[test]
-    fn notched_builtin_display_distinguishes_native_fullscreen_from_zoomed_window() {
-        let builtin = Area { x: 0.0, y: 0.0, width: 1512.0, height: 982.0 };
-        let below_notch = Area { x: 0.0, y: 38.0, width: 1512.0, height: 944.0 };
-
-        let fullscreen_displays = [DisplayInfo { area: builtin, fullscreen_space: true }];
-        let fullscreen_windows = [
-            win(600, 0.0, -32.0, 1512.0, 32.0),
-            WindowInfo { pid: 600, bounds: below_notch, alpha: 1.0 },
-        ];
-        assert_eq!(fullscreen_display(&fullscreen_windows, &fullscreen_displays), Some(builtin));
-
-        let desktop_displays = [DisplayInfo { area: builtin, fullscreen_space: false }];
-        let zoomed_windows = [WindowInfo { pid: 600, bounds: below_notch, alpha: 1.0 }];
-        assert_eq!(fullscreen_display(&zoomed_windows, &desktop_displays), None);
-    }
-
-    #[test]
-    fn borderless_fullscreen_on_regular_space_is_detected_while_zoomed_external_is_not() {
-        let external = Area { x: 0.0, y: 0.0, width: 3008.0, height: 1692.0 };
-        let displays = [DisplayInfo { area: external, fullscreen_space: false }];
-
-        let borderless = [win(700, 0.0, 0.0, 3008.0, 1692.0)];
-        assert_eq!(fullscreen_display(&borderless, &displays), Some(external));
-
-        let zoomed = [win(700, 0.0, 30.0, 3008.0, 1662.0)];
-        assert_eq!(fullscreen_display(&zoomed, &displays), None);
-    }
-
-    #[test]
-    fn normal_window_in_front_does_not_pick_same_app_fullscreen_on_other_display() {
-        let main = Area { x: 0.0, y: 0.0, width: 3008.0, height: 1692.0 };
-        let side = Area { x: -2560.0, y: 0.0, width: 2560.0, height: 1440.0 };
-        let displays = [
-            DisplayInfo { area: main, fullscreen_space: false },
-            DisplayInfo { area: side, fullscreen_space: true },
-        ];
-        let windows = [
-            win(800, 200.0, 120.0, 1200.0, 800.0),
-            win(800, -2560.0, 0.0, 2560.0, 1440.0),
-        ];
-        assert_eq!(
-            pick_front_window(&windows, &displays),
-            Some(Area { x: 200.0, y: 120.0, width: 1200.0, height: 800.0 })
-        );
-        assert_eq!(fullscreen_display(&windows, &displays), None);
-    }
-
-    #[test]
-    fn transparent_and_tiny_sentinel_windows_are_skipped() {
-        let external = Area { x: 0.0, y: 0.0, width: 3008.0, height: 1692.0 };
-        let displays = [DisplayInfo { area: external, fullscreen_space: false }];
-        let windows = [
-            WindowInfo { pid: 100, bounds: Area { x: 100.0, y: 100.0, width: 400.0, height: 300.0 }, alpha: 0.0 },
-            win(101, 10.0, 10.0, 1.0, 1.0),
-            win(500, 0.0, 0.0, 3008.0, 1692.0),
-        ];
-        assert_eq!(fullscreen_display(&windows, &displays), Some(external));
-    }
-
-    #[test]
-    fn display_space_lookup_matches_by_id_or_single_shared_space() {
-        let multi = vec![("A".to_string(), false), ("B".to_string(), true)];
-        assert!(!display_is_fullscreen_space(&multi, Some("A")));
-        assert!(display_is_fullscreen_space(&multi, Some("B")));
-        assert!(!display_is_fullscreen_space(&multi, Some("C")));
-        assert!(!display_is_fullscreen_space(&multi, None));
-
-        let shared = vec![("Main".to_string(), true)];
-        assert!(display_is_fullscreen_space(&shared, Some("UUID-1")));
-        assert!(display_is_fullscreen_space(&shared, None));
-        assert!(!display_is_fullscreen_space(&[], Some("A")));
+pub fn area_shares_display(area: Area, target_display: Area, displays: &[Area]) -> bool {
+    if let Some(owner) = display_for_area(area, displays) {
+        covers(owner, target_display)
+    } else {
+        area.intersection_area(target_display) > 0.0
+            || target_display.contains(area.x + area.width / 2.0, area.y + area.height / 2.0)
     }
 }
+
+#[cfg(test)]
+#[path = "fullscreen_match_tests.rs"]
+mod tests;

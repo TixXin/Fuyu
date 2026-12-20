@@ -609,6 +609,29 @@ pub(crate) struct IslandOnScreen {
     pub expanded: bool,
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn island_bounds_for_state(
+    window_left: f64,
+    window_top: f64,
+    window_width: f64,
+    window_height: f64,
+    mut state: IslandWindowState,
+) -> IslandOnScreen {
+    state.top_tuck_clipped = false;
+    state.bottom_tuck_clipped = false;
+    island_rect(window_left, window_top, window_width, window_height, state)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn island_bounds_for_frame(
+    window_left: f64,
+    window_top: f64,
+    window_width: f64,
+    window_height: f64,
+) -> IslandOnScreen {
+    island_bounds_for_state(window_left, window_top, window_width, window_height, read_window_state())
+}
+
 pub(super) fn island_rect(
     window_left: f64,
     window_top: f64,
