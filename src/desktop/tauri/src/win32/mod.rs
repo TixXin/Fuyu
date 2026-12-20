@@ -40,6 +40,7 @@ pub(crate) use fuyu_platform::win32::{
     notification_state,
     ole,
     parent_console,
+    passive_click,
     power,
     power_actions,
     private_memory,

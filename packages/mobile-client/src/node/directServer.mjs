@@ -32,7 +32,7 @@ export function isTailscaleAddress(address) {
   return /^fd7a:115c:a1e0:/i.test(String(address));
 }
 
-export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port = 0, maxFrameBytes = 262_144, joinTimeoutMs = JOIN_TIMEOUT_MS, handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS, schedule = setInterval, cancel = clearInterval }) {
+export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port = 0, maxFrameBytes = 262_144, joinTimeoutMs = JOIN_TIMEOUT_MS, handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS, schedule = setInterval, cancel = clearInterval, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const sockets = new Set();
   let nextId = 1;
   const server = createServer((req, res) => {
@@ -70,18 +70,19 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
     };
     let attached = null;
     let handshakeTimer = null;
+    let extendedForSession = false;
     const armHandshakeTimer = () => {
-      clearTimeout(handshakeTimer);
-      handshakeTimer = setTimeout(() => {
+      clearTimer(handshakeTimer);
+      handshakeTimer = setTimer(() => {
         if (typeof gateway.isLinkVerified === "function" ? gateway.isLinkVerified(link) : true) return;
-        if (gateway.isAwaitingPair?.(link)) {
+        if (gateway.isAwaitingPair?.(link) || gateway.hasHelloInFlight?.(link.id)) {
           armHandshakeTimer();
           return;
         }
         ws.close(4408, "handshake timeout");
       }, handshakeTimeoutMs);
     };
-    const joinTimer = setTimeout(() => ws.close(4408, "join timeout"), joinTimeoutMs);
+    const joinTimer = setTimer(() => ws.close(4408, "join timeout"), joinTimeoutMs);
     ws.on("text", (text) => {
       const message = parse(text);
       if (!message) return ws.close(4400, "bad json");
@@ -89,19 +90,31 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
         if (message.type !== "join" || message.role !== "mobile" || !ID_PATTERN.test(message.deviceId ?? "") || message.roomId !== desktopId) {
           return ws.close(4400, "join required");
         }
-        clearTimeout(joinTimer);
+        clearTimer(joinTimer);
         attached = gateway.attach(link);
         armHandshakeTimer();
         ws.sendText(JSON.stringify({ type: "joined", deviceId: message.deviceId, role: "mobile", peers: [{ deviceId: desktopId, role: "desktop" }] }));
         return undefined;
       }
       if (message.type === "ping") return ws.sendText(JSON.stringify({ type: "pong", ts: Date.now() }));
-      if (message.type === "cipher") void attached.receive(message);
+      if (message.type === "cipher") {
+        void Promise.resolve(attached.receive(message)).then(() => {
+          if (ws.closed) return;
+          if (typeof gateway.isLinkVerified === "function" && gateway.isLinkVerified(link)) {
+            clearTimer(handshakeTimer);
+            return;
+          }
+          if (!extendedForSession && typeof gateway.directDevice === "function" && gateway.directDevice(link)) {
+            extendedForSession = true;
+            armHandshakeTimer();
+          }
+        });
+      }
       return undefined;
     });
     ws.on("close", () => {
-      clearTimeout(joinTimer);
-      clearTimeout(handshakeTimer);
+      clearTimer(joinTimer);
+      clearTimer(handshakeTimer);
       sockets.delete(ws);
       try {
         attached?.detach();

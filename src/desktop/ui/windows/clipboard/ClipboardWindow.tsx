@@ -11,7 +11,8 @@ import { useClipboardHistory } from "../../features/clipboard/useClipboardHistor
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { afterPaint } from "./afterPaint";
-import { reportClipboardPopupFirstFrame } from "./api";
+import { listenClipboardPopupPassiveClick, reportClipboardPopupFirstFrame } from "./api";
+import { dispatchPassiveClick } from "./passiveClick";
 import { useClipboardAccent } from "./useClipboardAccent";
 import { IconButtonTooltip } from "../../components/IconButtonTooltip";
 import "./ClipboardWindow.css";
@@ -55,6 +56,11 @@ export function ClipboardWindow() {
     })
       .then(keep)
       .catch(reportError("listen for clipboard blur events"));
+    void listenClipboardPopupPassiveClick((click) => {
+      dispatchPassiveClick(document, window, click);
+    })
+      .then(keep)
+      .catch(reportError("listen for passive clipboard clicks"));
     return () => {
       cancelled = true;
       stops.forEach((stop) => stop());

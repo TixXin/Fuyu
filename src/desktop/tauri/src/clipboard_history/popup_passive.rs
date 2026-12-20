@@ -1,13 +1,16 @@
+use serde::Serialize;
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, AtomicIsize, Ordering},
     thread,
     time::Duration,
 };
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::Win32::Foundation::HWND;
 
 use crate::win32;
+
+pub(super) const PASSIVE_CLICK_EVENT: &str = "clipboard-popup-passive-click";
 
 const SHELL_FLYOUT_PROCESSES: &[&str] = &["startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe"];
 const INLINE_EDIT_CLASSES: &[&str] = &["edit", "richeditd2dpt"];
@@ -16,6 +19,18 @@ const WATCH_POLL: Duration = Duration::from_millis(120);
 const FLYOUT_GAP: i32 = 12;
 
 type Rect = (i32, i32, i32, i32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PassiveClickPayload {
+    client_x: i32,
+    client_y: i32,
+    client_width: i32,
+    client_height: i32,
+    shift_key: bool,
+    ctrl_key: bool,
+    alt_key: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PassiveMode {
@@ -74,6 +89,51 @@ pub(super) fn detect(foreground: isize) -> Option<PassiveMode> {
     }
 }
 
+fn should_protect_foreground(foreground: isize) -> bool {
+    detect(foreground).is_some()
+}
+
+pub(super) fn should_arm_click_guard(visible: bool, passive: bool, pinned: bool) -> bool {
+    visible && (passive || pinned)
+}
+
+pub(super) fn sync_click_guard(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    pinned: bool,
+    mode: win32::passive_click::ArmMode,
+) {
+    let visible = window.is_visible().unwrap_or(false);
+    if !should_arm_click_guard(visible, active(), pinned) {
+        win32::passive_click::disarm();
+        return;
+    }
+    let Ok(hwnd) = window.hwnd() else {
+        win32::passive_click::disarm();
+        return;
+    };
+    let handle = app.clone();
+    if let Err(error) = win32::passive_click::arm(hwnd, mode, should_protect_foreground, move |click| {
+        super::popup::note_target_for_own(click.target, click.foreground);
+        let payload = PassiveClickPayload {
+            client_x: click.client_x,
+            client_y: click.client_y,
+            client_width: click.client_width,
+            client_height: click.client_height,
+            shift_key: click.shift,
+            ctrl_key: click.ctrl,
+            alt_key: click.alt,
+        };
+        let _ = handle.emit_to(super::popup::WINDOW_LABEL, PASSIVE_CLICK_EVENT, payload);
+    }) {
+        eprintln!("failed to arm passive clipboard click guard: {error}");
+    }
+}
+
+pub(super) fn disarm() {
+    win32::passive_click::disarm();
+}
+
 fn beside(flyout: Rect, (x, y): (i32, i32), (width, height): (i32, i32), area: Rect) -> (i32, i32) {
     let overlaps = x < flyout.2 && x + width > flyout.0 && y < flyout.3 && y + height > flyout.1;
     if !overlaps {
@@ -114,27 +174,35 @@ pub(super) fn active() -> bool {
     PASSIVE_WINDOW.load(Ordering::SeqCst) != 0
 }
 
-pub(super) fn show(app: &AppHandle, window: &WebviewWindow, mode: PassiveMode) -> Result<(), String> {
+pub(super) fn show(app: &AppHandle, window: &WebviewWindow, mode: PassiveMode, pinned: bool) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     ALLOW_ACTIVATE.store(false, Ordering::SeqCst);
     win32::window::set_no_activate(hwnd, true);
     win32::window::install_no_activate_guard(hwnd, &ALLOW_ACTIVATE);
     win32::window::show_without_activating(hwnd);
     PASSIVE_WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
+    sync_click_guard(app, window, pinned, win32::passive_click::ArmMode::Reinstall);
     watch(app.clone(), hwnd.0 as isize, mode);
     Ok(())
 }
 
-pub(super) fn end() {
+pub(super) fn end(app: Option<&AppHandle>) {
     let window = PASSIVE_WINDOW.swap(0, Ordering::SeqCst);
     ALLOW_ACTIVATE.store(true, Ordering::SeqCst);
     if window != 0 {
         win32::window::set_no_activate(handle(window), false);
     }
+    if let Some(app) = app {
+        if let Some(popup) = app.get_webview_window(super::popup::WINDOW_LABEL) {
+            sync_click_guard(app, &popup, super::popup_pinned(), win32::passive_click::ArmMode::Reuse);
+            return;
+        }
+    }
+    disarm();
 }
 
-pub(super) fn take_focus(window: &WebviewWindow) {
-    end();
+pub(super) fn take_focus(app: &AppHandle, window: &WebviewWindow) {
+    end(Some(app));
     let _ = window.set_focus();
     if let Ok(hwnd) = window.hwnd() {
         let _ = win32::window::activate_from_background(hwnd);
@@ -148,7 +216,7 @@ fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
             return;
         }
         if !win32::window::is_visible(handle(window)) {
-            end();
+            end(Some(&app));
             return;
         }
         let foreground = win32::window::foreground_window().0 as isize;
@@ -163,7 +231,7 @@ fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
         let _ = app.run_on_main_thread(move || {
             if PASSIVE_WINDOW.load(Ordering::SeqCst) == window {
                 let _ = super::hide_on_blur(&main);
-                end();
+                end(Some(&main));
             }
         });
         return;
@@ -172,7 +240,7 @@ fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, is_inline_rename_chain, is_shell_flyout_process, PassiveMode};
+    use super::{beside, is_inline_rename_chain, is_shell_flyout_process, should_arm_click_guard, PassiveClickPayload, PassiveMode};
 
     const AREA: (i32, i32, i32, i32) = (0, 0, 1920, 1032);
 
@@ -230,5 +298,33 @@ mod tests {
         assert!(!is_inline_rename_chain(&["DirectUIHWND", "SHELLDLL_DefView", "CabinetWClass"]));
         assert!(PassiveMode::ShellFlyout.moves_beside());
         assert!(!PassiveMode::InlineRename(1).moves_beside());
+    }
+
+    #[test]
+    fn click_guard_arms_only_while_visible_and_passive_or_pinned() {
+        assert!(!should_arm_click_guard(false, false, false));
+        assert!(!should_arm_click_guard(false, true, true));
+        assert!(!should_arm_click_guard(true, false, false));
+        assert!(should_arm_click_guard(true, true, false));
+        assert!(should_arm_click_guard(true, false, true));
+        assert!(should_arm_click_guard(true, true, true));
+    }
+
+    #[test]
+    fn passive_click_payload_uses_camel_case_fields() {
+        let json = serde_json::to_string(&PassiveClickPayload {
+            client_x: 120,
+            client_y: 80,
+            client_width: 380,
+            client_height: 559,
+            shift_key: true,
+            ctrl_key: false,
+            alt_key: false,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            r#"{"clientX":120,"clientY":80,"clientWidth":380,"clientHeight":559,"shiftKey":true,"ctrlKey":false,"altKey":false}"#
+        );
     }
 }

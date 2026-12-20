@@ -159,25 +159,37 @@ export async function dev(dir, options = {}) {
   const watchers = [];
   const watchedDirs = new Set();
   let timer = null;
+  let poller = null;
   let closed = false;
   let building = false;
   let pending = false;
   let lastFailed = false;
   let lastFingerprint = snapshotPluginSources(root);
   const debounceMs = typeof options.debounceMs === "number" ? options.debounceMs : 120;
+  const pollMs = typeof options.pollMs === "number" ? options.pollMs : 500;
+  const sameName = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+  const attachWatcher = (watcher) => {
+    watcher.on("error", () => {});
+    watchers.push(watcher);
+    return watcher;
+  };
 
   const watchDir = (dir) => {
     const target = resolve(dir);
     if (watchedDirs.has(target) || !existsSync(target)) return;
     watchedDirs.add(target);
     try {
-      watchers.push(watch(target, { recursive: true }, () => triggerRebuild()));
+      attachWatcher(watch(target, { recursive: true }, () => triggerRebuild()));
     } catch {
-      watchers.push(watch(target, () => triggerRebuild()));
+      attachWatcher(watch(target, () => triggerRebuild()));
     }
   };
 
-  const syncConfigWatch = () => {
+  const syncWatches = () => {
+    watchDir(join(root, SOURCE_DIR));
+    watchDir(join(root, "assets"));
+    watchDir(join(root, "screenshots"));
     const configFile = configPathOf(root);
     if (!configFile) return;
     const folder = dirname(configFile.full);
@@ -190,6 +202,7 @@ export async function dev(dir, options = {}) {
       pending = true;
       return;
     }
+    syncWatches();
     const nextFingerprint = snapshotPluginSources(root);
     if (!force && !lastFailed && nextFingerprint === lastFingerprint) return;
     building = true;
@@ -197,7 +210,7 @@ export async function dev(dir, options = {}) {
     try {
       latest = await build(root, buildOpts);
       syncRegistration(latest);
-      syncConfigWatch();
+      syncWatches();
       lastFailed = false;
       options.onRebuild?.(latest);
     } catch (error) {
@@ -216,20 +229,39 @@ export async function dev(dir, options = {}) {
     if (closed) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
+      timer = null;
       void runRebuild(false);
     }, debounceMs);
   };
 
-  watchDir(join(root, SOURCE_DIR));
-  watchDir(join(root, "assets"));
-  syncConfigWatch();
-  watchers.push(
+  syncWatches();
+  attachWatcher(
     watch(root, (_event, filename) => {
-      if (!filename || filename === "package.json") return triggerRebuild();
+      if (!filename) {
+        syncWatches();
+        return triggerRebuild();
+      }
+      const name = String(filename);
+      if (sameName(name, "package.json") || sameName(name, "assets") || sameName(name, "screenshots")) {
+        syncWatches();
+        return triggerRebuild();
+      }
       const configFile = configPathOf(root);
-      if (configFile && filename === configFile.top) triggerRebuild();
+      if (configFile && sameName(name, configFile.top)) {
+        syncWatches();
+        triggerRebuild();
+      }
     }),
   );
+
+  if (pollMs > 0) {
+    poller = setInterval(() => {
+      if (closed || building || timer) return;
+      syncWatches();
+      if (snapshotPluginSources(root) !== lastFingerprint) triggerRebuild();
+    }, pollMs);
+    poller.unref?.();
+  }
 
   return {
     get id() {
@@ -244,7 +276,7 @@ export async function dev(dir, options = {}) {
       lastFingerprint = snapshotPluginSources(root);
       latest = await build(root, buildOpts);
       syncRegistration(latest);
-      syncConfigWatch();
+      syncWatches();
       lastFailed = false;
       options.onRebuild?.(latest);
       return latest;
@@ -253,6 +285,9 @@ export async function dev(dir, options = {}) {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      timer = null;
+      clearInterval(poller);
+      poller = null;
       for (const watcher of watchers) watcher.close();
       if (clean) unregisterDevEntry(ymlFile, currentId);
     },

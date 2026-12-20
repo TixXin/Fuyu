@@ -20,7 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, Monitor, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
 
@@ -147,27 +147,25 @@ fn open_at(app: &AppHandle, focus: Option<Focus>) -> Result<(), String> {
     config.width = size.width;
     config.height = size.height;
 
-    let initial_position = match (saved.as_ref(), saved_screen, screen.as_ref()) {
-        (Some(saved), Some(target_screen), _) => {
-            let scale = target_screen.scale_factor();
-            let phys_w = (size.width * scale).round().max(1.0) as i32;
-            let phys_h = (size.height * scale).round().max(1.0) as i32;
-            let (x, y) = bounds::clamp_position(
-                saved.x,
-                saved.y,
-                phys_w,
-                phys_h,
-                bounds::work_area_tuple(target_screen),
-            );
-            Some((x, y, phys_w, phys_h))
-        }
-        (_, _, Some(target_screen)) => {
-            let pos = centered(target_screen, size);
-            let scale = target_screen.scale_factor();
-            let phys_w = (size.width * scale).round().max(1.0) as i32;
-            let phys_h = (size.height * scale).round().max(1.0) as i32;
-            Some((pos.x, pos.y, phys_w, phys_h))
-        }
+    let initial_placement = match (saved.as_ref(), saved_screen, screen.as_ref()) {
+        (Some(saved), Some(target_screen), _) => Some(bounds::plan_initial_placement(
+            Some((saved.x, saved.y)),
+            size,
+            bounds::ScreenMetrics {
+                work_area: bounds::work_area_tuple(target_screen),
+                scale: target_screen.scale_factor(),
+            },
+            cfg!(target_os = "macos"),
+        )),
+        (_, _, Some(target_screen)) => Some(bounds::plan_initial_placement(
+            None,
+            size,
+            bounds::ScreenMetrics {
+                work_area: bounds::work_area_tuple(target_screen),
+                scale: target_screen.scale_factor(),
+            },
+            cfg!(target_os = "macos"),
+        )),
         _ => None,
     };
 
@@ -181,9 +179,9 @@ fn open_at(app: &AppHandle, focus: Option<Focus>) -> Result<(), String> {
         tracker.maximized = saved.as_ref().is_some_and(|saved| saved.maximized);
         tracker.pending_maximize = tracker.maximized;
         tracker.last_applied_size = Some(size);
-        tracker.normal = initial_position.map(|(x, y, _, _)| NormalRect {
-            x,
-            y,
+        tracker.normal = initial_placement.map(|placement| NormalRect {
+            x: placement.x,
+            y: placement.y,
             width: size.width,
             height: size.height,
         });
@@ -199,8 +197,17 @@ fn open_at(app: &AppHandle, focus: Option<Focus>) -> Result<(), String> {
     let window = builder
         .build()
         .map_err(|error| error.to_string())?;
-    if let Some((x, y, phys_w, phys_h)) = initial_position {
-        let _ = crate::platform::window_frame::place_physical(&window, x, y, phys_w, phys_h);
+    if let Some(placement) = initial_placement {
+        let _ = crate::platform::window_frame::place_initial(
+            &window,
+            (placement.x, placement.y, placement.width, placement.height),
+            (
+                placement.logical_x,
+                placement.logical_y,
+                placement.logical_width,
+                placement.logical_height,
+            ),
+        );
     }
 
     let tracked = window.clone();
@@ -328,9 +335,15 @@ fn sample_normal_rect(window: &WebviewWindow) -> Option<NormalRect> {
     if !candidate.is_valid() {
         return None;
     }
+    let (x, y) = bounds::normalize_window_position(
+        position.x,
+        position.y,
+        scale,
+        cfg!(target_os = "macos"),
+    );
     Some(NormalRect {
-        x: position.x,
-        y: position.y,
+        x,
+        y,
         width: logical.width,
         height: logical.height,
     })
@@ -426,18 +439,6 @@ fn logical_work_area(monitor: &Monitor) -> Size {
         width: f64::from(area.width) / monitor.scale_factor(),
         height: f64::from(area.height) / monitor.scale_factor(),
     }
-}
-
-fn centered(monitor: &Monitor, size: Size) -> PhysicalPosition<i32> {
-    let area = monitor.work_area();
-    let scale = monitor.scale_factor();
-    let offset = |available: u32, length: f64| {
-        ((f64::from(available) - length * scale) / 2.0).max(0.0) as i32
-    };
-    PhysicalPosition::new(
-        area.position.x + offset(area.size.width, size.width),
-        area.position.y + offset(area.size.height, size.height),
-    )
 }
 
 pub fn remember_bounds(app: &AppHandle) {

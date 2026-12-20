@@ -70,7 +70,7 @@ type DesktopWidgetCardProps = {
   onCardClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onBeginDrag: (event: ReactPointerEvent<HTMLElement>) => void;
   onMoveDrag: (event: ReactPointerEvent<HTMLElement>) => void;
-  onEndDrag: (commit: boolean) => void;
+  onEndDrag: (commit: boolean, event?: ReactPointerEvent<HTMLElement>) => void;
   onBeginResize: (dir: DesktopResizeDirection) => (event: ReactPointerEvent<HTMLElement>) => void;
   onMoveResize: (event: ReactPointerEvent<HTMLElement>) => void;
   onEndResize: (commit: boolean) => void;
@@ -225,7 +225,7 @@ export function DesktopWidgetCard({
               title={copy.dragAria(name)}
               onPointerDown={onBeginDrag}
               onPointerMove={onMoveDrag}
-              onPointerUp={() => onEndDrag(true)}
+              onPointerUp={(event) => onEndDrag(true, event)}
               onPointerCancel={() => onEndDrag(false)}
             >
               <GripHorizontal size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -317,7 +317,7 @@ export function DesktopWidgetCard({
         className="desktop-widget-card__body"
         onPointerDown={handleBodyPointerDown}
         onPointerMove={onMoveDrag}
-        onPointerUp={() => onEndDrag(true)}
+        onPointerUp={(event) => onEndDrag(true, event)}
         onPointerCancel={() => onEndDrag(false)}
       >
         {entry ? (

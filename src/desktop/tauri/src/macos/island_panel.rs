@@ -404,20 +404,30 @@ pub(crate) fn debug_app_focus_state() -> (bool, Option<String>) {
     (ns_app.isActive(), key)
 }
 
-pub(crate) fn set_island_front<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, front: bool) {
+pub(crate) fn is_panel_visible<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) -> bool {
+    app.get_webview_panel(label).is_ok_and(|panel| panel.is_visible())
+}
+
+pub(crate) fn set_island_panel_level<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, above_menu_bar: bool) {
     let Ok(panel) = app.get_webview_panel(label) else {
         return;
     };
-    let visible = panel.is_visible();
-    if front {
-        panel.set_level(PanelLevel::MainMenu.value() + LEVELS_ABOVE_MENU_BAR);
-        if visible {
-            panel.order_front_regardless();
-        }
+    let level = if above_menu_bar {
+        PanelLevel::MainMenu.value() + LEVELS_ABOVE_MENU_BAR
     } else {
-        panel.set_level(PanelLevel::Normal.value());
-        if visible {
-            panel.as_panel().orderBack(None);
-        }
+        PanelLevel::Normal.value()
+    };
+    panel.set_level(level);
+}
+
+pub(crate) fn order_panel_front<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    if let Ok(panel) = app.get_webview_panel(label) {
+        panel.order_front_regardless();
+    }
+}
+
+pub(crate) fn order_panel_back<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    if let Ok(panel) = app.get_webview_panel(label) {
+        panel.as_panel().orderBack(None);
     }
 }

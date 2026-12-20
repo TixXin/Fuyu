@@ -9,9 +9,15 @@ use std::{
 use plugin_base::ServeError;
 use serde_json::Value;
 
+pub mod coords;
 pub mod hit_test;
 pub mod types;
 
+pub use coords::{
+    logical_size_from_physical, physical_size_for_scale, plan_window_bounds_for_scale,
+    plan_window_bounds_update, resolve_resized_logical_size, DisplaySpace, MappedDisplay,
+    PhysicalBounds, PhysicalMonitor,
+};
 pub use hit_test::{DisplayWorkArea, InteractiveRect};
 pub use types::{
     closed_payload, encode_query_component, window_url, window_url_with_options, ControlRequest,

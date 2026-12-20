@@ -10,6 +10,7 @@ use objc2_foundation::NSString;
 
 const LIBRARY: &str = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
 const USER_SPACE_TYPE: i64 = 0;
+const FULLSCREEN_SPACE_TYPE: i64 = 4;
 
 type Connection = i32;
 type DefaultConnection = unsafe extern "C" fn() -> Connection;
@@ -109,6 +110,35 @@ pub fn read_display_spaces() -> Vec<DisplaySpaces> {
     };
     let list: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::from_raw(raw.cast()) };
     list.iter().filter_map(|info| display_spaces(&info)).collect()
+}
+
+fn current_space_is_fullscreen(info: &CFDictionary<CFString, CFType>, current_id: i64) -> bool {
+    if let Some(current) = dictionary(info, "Current Space") {
+        if let Some(kind) = number(&current, "type") {
+            return kind == FULLSCREEN_SPACE_TYPE;
+        }
+    }
+    dictionaries(info, "Spaces").iter().any(|space| {
+        number(space, "ManagedSpaceID") == Some(current_id) && number(space, "type") == Some(FULLSCREEN_SPACE_TYPE)
+    })
+}
+
+pub fn fullscreen_displays() -> Vec<(String, bool)> {
+    let Some(calls) = calls() else {
+        return Vec::new();
+    };
+    let raw = unsafe { (calls.copy_spaces)(calls.connection) };
+    let Some(raw) = std::ptr::NonNull::new(raw.cast_mut()) else {
+        return Vec::new();
+    };
+    let list: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::from_raw(raw.cast()) };
+    list.iter()
+        .filter_map(|info| {
+            let display = text(&info, "Display Identifier")?;
+            let current = number(&*dictionary(&info, "Current Space")?, "ManagedSpaceID")?;
+            Some((display, current_space_is_fullscreen(&info, current)))
+        })
+        .collect()
 }
 
 pub fn display_for_rect(x: f64, y: f64, width: f64, height: f64) -> Option<String> {

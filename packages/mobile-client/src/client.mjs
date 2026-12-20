@@ -119,6 +119,7 @@ export class MobileClient {
       let finished = false;
       let inflight = null;
       let hello = null;
+      let closedEvent = null;
       const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), request ? PAIR_REQUEST_TIMEOUT_MS : this.handshakeTimeoutMs);
       const done = (error, result) => {
         if (finished) return;
@@ -143,11 +144,21 @@ export class MobileClient {
           return;
         }
         if (!state || message?.type !== "cipher" || !["welcome", "denied"].includes(handshakeKind(message))) return;
-        inflight = finishHello(state, message).then((result) => done(null, result), (error) => done(error));
+        inflight = finishHello(state, message).then(
+          (result) => {
+            if (closedEvent || (typeof ws.readyState === "number" && ws.readyState >= 2)) {
+              done(new HandshakeError("CLOSED", `link closed ${closedEvent?.code ?? ""}`.trim()));
+              return;
+            }
+            done(null, result);
+          },
+          (error) => done(error),
+        );
       };
       ws.onclose = (event) => {
+        closedEvent = event ?? {};
         const closed = () => done(new HandshakeError("CLOSED", `link closed ${event?.code ?? ""}`.trim()));
-        if (inflight) inflight.then(closed);
+        if (inflight) inflight.then(closed, () => undefined);
         else closed();
       };
       createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken, request })

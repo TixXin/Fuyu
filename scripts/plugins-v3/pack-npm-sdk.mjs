@@ -277,69 +277,6 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   );
   chmodSync(fuyuBin, 0o755);
 
-  await esbuild.build({
-    absWorkingDir: join(ROOT, "packages", "plugin-base"),
-    entryPoints: [
-      { out: "index", in: "virtual:fuyu-plugin-index" },
-      { out: "protocol", in: "./src/protocol.mjs" },
-      { out: "host", in: "./src/host/index.mjs" },
-      { out: "testing", in: "./src/testing/index.mjs" },
-      { out: "host-main", in: "./src/host/main.mjs" },
-      { out: "worker-child", in: "./src/host/worker-child.mjs" },
-      { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
-      { out: "client-only", in: "./src/host/client-only.mjs" },
-      { out: "hmr", in: "@cordisjs/hmr" },
-      { out: "eslint", in: join(ROOT, "packages", "plugin-cli", "src", "eslint", "index.mjs") },
-    ],
-    outdir: join(fuyuDir, "dist"),
-    bundle: true,
-    splitting: true,
-    format: "esm",
-    platform: "node",
-    target: "node22.15",
-    outExtension: { ".js": ".mjs" },
-    chunkNames: "chunk-[hash]",
-    banner: { js: BANNER },
-    external: ["esbuild", "ws", "bufferutil", "utf-8-validate"],
-    plugins: [workspacePlugin(), appEnginesPlugin(), rewriteHostUrlsPlugin()],
-    legalComments: "none",
-    logLevel: "warning",
-  });
-
-  for (const [pkg, out] of [
-    ["plugin-services", "services.mjs"],
-    ["plugin-view", "view.mjs"],
-  ]) {
-    await esbuild.build({
-      absWorkingDir: join(ROOT, "packages", pkg),
-      entryPoints: [join(ROOT, "packages", pkg, "src", "index.mjs")],
-      outfile: join(fuyuDir, "dist", out),
-      bundle: true,
-      format: "esm",
-      platform: "neutral",
-      target: "es2022",
-      plugins: [workspacePlugin()],
-      legalComments: "none",
-      logLevel: "warning",
-    });
-  }
-
-  for (const name of ["ui.mjs", "ui.css"]) {
-    await esbuild.build({
-      entryPoints: [join(UI_KIT, name)],
-      outfile: join(fuyuDir, "dist", name),
-      bundle: true,
-      format: "esm",
-      platform: "neutral",
-      target: "es2022",
-      external: ["react", "react/*", "react-dom", "react-dom/*"],
-      legalComments: "none",
-      logLevel: "warning",
-    });
-  }
-  verifyRuntimeUrls(join(fuyuDir, "dist"));
-  buildTypes(join(fuyuDir, "types"));
-
   const createTemplates = createPluginTemplates();
   writeText(join(createDir, "package.json"), `${JSON.stringify(createFuyuPluginManifest(version, createTemplates), null, 2)}\n`);
   writeText(join(createDir, "LICENSE"), MIT_LICENSE);
@@ -355,18 +292,81 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   );
   chmodSync(createBin, 0o755);
 
-  await esbuild.build({
-    absWorkingDir: join(ROOT, "packages", "create-plugin"),
-    entryPoints: [join(ROOT, "packages", "create-plugin", "src", "index.mjs")],
-    outfile: join(createDir, "dist", "index.mjs"),
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    target: "node22.15",
-    plugins: [workspacePlugin(), appEnginesPlugin()],
-    legalComments: "none",
-    logLevel: "warning",
-  });
+  await Promise.all([
+    esbuild.build({
+      absWorkingDir: join(ROOT, "packages", "plugin-base"),
+      entryPoints: [
+        { out: "index", in: "virtual:fuyu-plugin-index" },
+        { out: "protocol", in: "./src/protocol.mjs" },
+        { out: "host", in: "./src/host/index.mjs" },
+        { out: "testing", in: "./src/testing/index.mjs" },
+        { out: "host-main", in: "./src/host/main.mjs" },
+        { out: "worker-child", in: "./src/host/worker-child.mjs" },
+        { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
+        { out: "client-only", in: "./src/host/client-only.mjs" },
+        { out: "hmr", in: "@cordisjs/hmr" },
+        { out: "eslint", in: join(ROOT, "packages", "plugin-cli", "src", "eslint", "index.mjs") },
+      ],
+      outdir: join(fuyuDir, "dist"),
+      bundle: true,
+      splitting: true,
+      format: "esm",
+      platform: "node",
+      target: "node22.15",
+      outExtension: { ".js": ".mjs" },
+      chunkNames: "chunk-[hash]",
+      banner: { js: BANNER },
+      external: ["esbuild", "ws", "bufferutil", "utf-8-validate"],
+      plugins: [workspacePlugin(), appEnginesPlugin(), rewriteHostUrlsPlugin()],
+      legalComments: "none",
+      logLevel: "warning",
+    }),
+    ...[
+      ["plugin-services", "services.mjs"],
+      ["plugin-view", "view.mjs"],
+    ].map(([pkg, out]) =>
+      esbuild.build({
+        absWorkingDir: join(ROOT, "packages", pkg),
+        entryPoints: [join(ROOT, "packages", pkg, "src", "index.mjs")],
+        outfile: join(fuyuDir, "dist", out),
+        bundle: true,
+        format: "esm",
+        platform: "neutral",
+        target: "es2022",
+        plugins: [workspacePlugin()],
+        legalComments: "none",
+        logLevel: "warning",
+      }),
+    ),
+    ...["ui.mjs", "ui.css"].map((name) =>
+      esbuild.build({
+        entryPoints: [join(UI_KIT, name)],
+        outfile: join(fuyuDir, "dist", name),
+        bundle: true,
+        format: "esm",
+        platform: "neutral",
+        target: "es2022",
+        external: ["react", "react/*", "react-dom", "react-dom/*"],
+        legalComments: "none",
+        logLevel: "warning",
+      }),
+    ),
+    esbuild.build({
+      absWorkingDir: join(ROOT, "packages", "create-plugin"),
+      entryPoints: [join(ROOT, "packages", "create-plugin", "src", "index.mjs")],
+      outfile: join(createDir, "dist", "index.mjs"),
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      target: "node22.15",
+      plugins: [workspacePlugin(), appEnginesPlugin()],
+      legalComments: "none",
+      logLevel: "warning",
+    }),
+  ]);
+
+  verifyRuntimeUrls(join(fuyuDir, "dist"));
+  buildTypes(join(fuyuDir, "types"));
 
   return { outDir: rootOut, version, fuyuDir, createDir };
 }

@@ -420,9 +420,13 @@ export type PluginWindowState = {
   title: string;
   kind: string;
   layer: "normal" | "desktop";
+  /** Stored logical width in Fuyu's logical display space; unaffected by OS DPI changes on Windows. */
   width: number;
+  /** Stored logical height in Fuyu's logical display space; unaffected by OS DPI changes on Windows. */
   height: number;
+  /** Logical X coordinate in Fuyu's stitched display space (`physical / scaleFactor` on single/uniform-scale setups and macOS). */
   x: number | null;
+  /** Logical Y coordinate in Fuyu's stitched display space (`physical / scaleFactor` on single/uniform-scale setups and macOS). */
   y: number | null;
   alwaysOnTop: boolean;
   clickThrough: boolean;
