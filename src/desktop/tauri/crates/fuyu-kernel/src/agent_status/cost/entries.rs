@@ -4,12 +4,12 @@ use serde_json::Value;
 use crate::agent_status::parse_timestamp_ms;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Tokens {
-    pub(super) input: u64,
-    pub(super) output: u64,
-    pub(super) cache_write: u64,
-    pub(super) cache_write_hour: u64,
-    pub(super) cache_read: u64,
+pub(in crate::agent_status) struct Tokens {
+    pub(in crate::agent_status) input: u64,
+    pub(in crate::agent_status) output: u64,
+    pub(in crate::agent_status) cache_write: u64,
+    pub(in crate::agent_status) cache_write_hour: u64,
+    pub(in crate::agent_status) cache_read: u64,
 }
 
 impl Tokens {
@@ -19,18 +19,18 @@ impl Tokens {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Entry {
-    pub(super) at_ms: i64,
+pub(in crate::agent_status) struct Entry {
+    pub(in crate::agent_status) at_ms: i64,
     pub(super) model: String,
     pub(super) cwd: Option<String>,
-    pub(super) tokens: Tokens,
+    pub(in crate::agent_status) tokens: Tokens,
     pub(super) fast: bool,
     pub(super) cost_usd: Option<f64>,
-    pub(super) key: Option<String>,
+    pub(in crate::agent_status) key: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct ClaudeState {
+pub(in crate::agent_status) struct ClaudeState {
     cwd: Option<String>,
 }
 
@@ -76,7 +76,7 @@ fn clean_cwd(value: Option<&str>) -> Option<String> {
     value.map(str::trim).filter(|cwd| !cwd.is_empty()).map(str::to_string)
 }
 
-pub(super) fn claude_entry(state: &mut ClaudeState, line: &str) -> Option<Entry> {
+pub(in crate::agent_status) fn claude_entry(state: &mut ClaudeState, line: &str) -> Option<Entry> {
     if !line.contains("\"usage\"") || !line.contains("\"output_tokens\"") {
         if state.cwd.is_none() && line.contains("\"cwd\"") {
             if let Ok(parsed) = serde_json::from_str::<ClaudeCwdOnly>(line) {
@@ -139,7 +139,7 @@ impl CodexTotals {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct CodexState {
+pub(in crate::agent_status) struct CodexState {
     model: Option<String>,
     cwd: Option<String>,
     totals: Option<CodexTotals>,
@@ -152,7 +152,7 @@ fn head_has(line: &str, needle: &str) -> bool {
     line[..end].contains(needle)
 }
 
-pub(super) fn codex_entry(state: &mut CodexState, line: &str) -> Option<Entry> {
+pub(in crate::agent_status) fn codex_entry(state: &mut CodexState, line: &str) -> Option<Entry> {
     let session_meta = head_has(line, "\"session_meta\"");
     let turn = head_has(line, "\"turn_context\"");
     if !session_meta && !turn && !(head_has(line, "\"event_msg\"") && line.contains("\"token_count\"")) {

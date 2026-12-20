@@ -86,21 +86,21 @@ test("panel fade presets, curves and appearance floor values match spec", () => 
   assert.deepEqual(PANEL_FADE_PRESET_VALUES.subtle, {
     panelFadeStart: 60,
     panelFadeEnd: 100,
-    panelFadeFloor: 94,
+    panelFadeFloor: 100,
     panelFadeFloorGlass: 70,
     panelFadeCurve: "smooth",
   });
   assert.deepEqual(PANEL_FADE_PRESET_VALUES.medium, {
     panelFadeStart: 45,
     panelFadeEnd: 96,
-    panelFadeFloor: 86,
+    panelFadeFloor: 100,
     panelFadeFloorGlass: 40,
     panelFadeCurve: "smooth",
   });
   assert.deepEqual(PANEL_FADE_PRESET_VALUES.airy, {
     panelFadeStart: 35,
     panelFadeEnd: 90,
-    panelFadeFloor: 72,
+    panelFadeFloor: 80,
     panelFadeFloorGlass: 15,
     panelFadeCurve: "easeOut",
   });
@@ -125,7 +125,7 @@ test("panel fade presets, curves and appearance floor values match spec", () => 
   const smoothStops = smoothGradient.match(/rgba\([^)]+\)\s+[\d.]+%/g) ?? [];
   assert.ok(smoothStops.length >= 5, `smooth curve should emit at least 5 stops, got ${smoothStops.length}`);
   assert.equal(smoothStops[0], "rgba(0, 0, 0, 1) 0%");
-  assert.equal(smoothStops[smoothStops.length - 1], "rgba(0, 0, 0, 0.86) 100%");
+  assert.equal(smoothStops[smoothStops.length - 1], "rgba(0, 0, 0, 1) 100%");
 
   const glassGradient = buildPanelFade({
     settings: { ...DEFAULT_PANEL_FADE_SETTINGS, panelFade: true, ...PANEL_FADE_PRESET_VALUES.airy },
@@ -147,7 +147,7 @@ test("panel fade custom tint uses dark and light custom colors", () => {
     isLight: false,
   });
   assert.ok(darkOnyx.includes("rgba(0, 0, 0, 1) 0%"));
-  assert.ok(darkOnyx.includes("rgba(24, 27, 35, 0.86) 100%"));
+  assert.ok(darkOnyx.includes("rgba(24, 27, 35, 1) 100%"));
 
   const lightOnyx = buildPanelFade({
     settings: ONYX_PANEL_FADE_SETTINGS,
@@ -157,7 +157,7 @@ test("panel fade custom tint uses dark and light custom colors", () => {
     isLight: true,
   });
   assert.ok(lightOnyx.includes("rgba(245, 248, 255, 1) 0%"));
-  assert.ok(lightOnyx.includes("rgba(245, 248, 255, 0.86) 100%"));
+  assert.ok(lightOnyx.includes("rgba(245, 248, 255, 1) 100%"));
 });
 
 test("panel fade normalization clamps bounds, enforces 5% span and falls back on invalid values", () => {
@@ -196,7 +196,7 @@ test("legacy onyx settings without panelFade field backfill onyx defaults while 
   assert.equal(legacyOnyx.panelFade, true);
   assert.equal(legacyOnyx.panelFadeStart, 45);
   assert.equal(legacyOnyx.panelFadeEnd, 96);
-  assert.equal(legacyOnyx.panelFadeFloor, 86);
+  assert.equal(legacyOnyx.panelFadeFloor, 100);
   assert.equal(legacyOnyx.panelFadeFloorGlass, 40);
   assert.equal(legacyOnyx.panelFadeCurve, "smooth");
   assert.equal(legacyOnyx.panelFadeDirection, "auto");

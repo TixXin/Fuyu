@@ -92,6 +92,7 @@ pub mod tide;
 pub mod title;
 pub mod tmux;
 pub mod todo_list;
+pub mod token_history;
 pub mod tool_call;
 pub mod trae;
 pub mod transcript;

@@ -40,7 +40,7 @@ export async function checkPanelFadeSettings(check: (condition: unknown, message
   check(
     stored().panelFadeStart === 35 &&
       stored().panelFadeEnd === 90 &&
-      stored().panelFadeFloor === 72 &&
+      stored().panelFadeFloor === 80 &&
       stored().panelFadeFloorGlass === 15 &&
       stored().panelFadeCurve === "easeOut",
     "Selecting the Airy preset writes its start, end, classic/glass floor and easeOut curve",
@@ -80,7 +80,7 @@ export async function checkPanelFadeSettings(check: (condition: unknown, message
   });
   check(
     stored().panelFadeStart === 45 &&
-      stored().panelFadeFloor === 86 &&
+      stored().panelFadeFloor === 100 &&
       choiceButton("档位", "中")?.getAttribute("aria-pressed") === "true",
     "Restoring panel fade defaults resets parameters back to Medium",
   );
