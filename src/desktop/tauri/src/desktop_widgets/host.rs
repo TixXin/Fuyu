@@ -1,6 +1,10 @@
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, OnceLock, PoisonError,
+    },
+    time::{Duration, Instant},
 };
 
 use fuyu_kernel::{
@@ -9,22 +13,28 @@ use fuyu_kernel::{
 };
 use plugin_base::{host_service, ServeError};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::plugin_kernel::{
     builtins,
     desktop_widgets_grants::{
-        self as grants, DesktopWidgetsWriteOutcome, GrantStore, HostDesktopWidgetGrantClear,
-        HostDesktopWidgetGrantStatus, HostDesktopWidgetsMutateResult, PluginDesktopWidgetGrant,
+        self as grants, BeginPromptOutcome, DesktopWidgetsSaveResult, DesktopWidgetsSettingsSnapshot,
+        DesktopWidgetsWriteOutcome, GrantPromptCoordinator, GrantStore, HostDesktopWidgetGrantClear,
+        HostDesktopWidgetGrantStatus, HostDesktopWidgetsMutateResult, PendingPrompt,
+        PluginDesktopWidgetGrant,
     },
     system_control_grants::{unix_millis, valid_plugin_id},
 };
 
+const STARTUP_BOOTSTRAP_GRACE: Duration = Duration::from_millis(1_500);
+
 static APP: OnceLock<AppHandle> = OnceLock::new();
+static STARTED_AT: OnceLock<Instant> = OnceLock::new();
 static GRANTS: OnceLock<Mutex<GrantStore>> = OnceLock::new();
-static PROMPTING: Mutex<()> = Mutex::new(());
+static PROMPTS: OnceLock<Mutex<GrantPromptCoordinator>> = OnceLock::new();
+static SETTINGS_VERSION: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -56,6 +66,9 @@ pub struct HostDesktopDisplayInfo {
 #[serde(rename_all = "camelCase")]
 pub struct HostDesktopWidgetsState {
     pub raw: Option<String>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub version: u64,
+    pub bootstrapping: bool,
     pub supported: bool,
     pub open: bool,
     pub visible: bool,
@@ -65,7 +78,14 @@ pub struct HostDesktopWidgetsState {
 
 pub(super) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
+    let _ = STARTED_AT.set(Instant::now());
     let _ = GRANTS.set(Mutex::new(GrantStore::load(grants_path(Some(app)))));
+    let _ = PROMPTS.set(Mutex::new(GrantPromptCoordinator::new()));
+    if let Ok(home) = resolve_home(Some(app)) {
+        if grants::read_desktop_widgets_in(&home).ok().flatten().is_some() {
+            let _ = SETTINGS_VERSION.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
+        }
+    }
 }
 
 fn resolve_home(app: Option<&AppHandle>) -> Result<PathBuf, String> {
@@ -90,6 +110,25 @@ fn grants_store() -> &'static Mutex<GrantStore> {
     GRANTS.get_or_init(|| Mutex::new(GrantStore::load(grants_path(APP.get()))))
 }
 
+fn prompt_coordinator() -> &'static Mutex<GrantPromptCoordinator> {
+    PROMPTS.get_or_init(|| Mutex::new(GrantPromptCoordinator::new()))
+}
+
+fn is_bootstrapping(app: Option<&AppHandle>, raw: Option<&String>) -> bool {
+    if raw.is_some() || crate::settings_file::is_window_synced() {
+        return false;
+    }
+    let Some(app) = app else {
+        return false;
+    };
+    if app.get_webview_window(crate::island::WINDOW_LABEL).is_none() {
+        return false;
+    }
+    STARTED_AT
+        .get()
+        .is_some_and(|started| started.elapsed() < STARTUP_BOOTSTRAP_GRACE)
+}
+
 fn emit_grants_changed(app: &AppHandle, list: &[PluginDesktopWidgetGrant]) {
     let _ = app.emit(grants::GRANTS_CHANGED_EVENT, list);
 }
@@ -100,6 +139,85 @@ fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
         Ok(trimmed)
     } else {
         Err(ServeError::new("forbidden", "A valid plugin id is required."))
+    }
+}
+
+fn prompt_parent_window(app: &AppHandle) -> Option<WebviewWindow> {
+    if let Some(main) = app.get_webview_window(crate::island::WINDOW_LABEL) {
+        if main.is_visible().unwrap_or(false) && main.is_focused().unwrap_or(false) {
+            return Some(main);
+        }
+    }
+    if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
+        if settings.is_visible().unwrap_or(false) && settings.is_focused().unwrap_or(false) {
+            return Some(settings);
+        }
+    }
+    None
+}
+
+fn dispatch_grant_prompt(app: &AppHandle, prompt: PendingPrompt) {
+    let Some(parent) = prompt_parent_window(app) else {
+        let next = prompt_coordinator()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .cancel(&prompt.plugin_id, prompt.request_id, unix_millis());
+        crate::plugin_kernel::emit_to_host(
+            grants::GRANT_DECISION_HOST_EVENT,
+            json!({
+                "pluginId": prompt.plugin_id,
+                "requestId": prompt.request_id,
+                "granted": false,
+                "reason": "background",
+            }),
+        );
+        if let Some(next_prompt) = next {
+            dispatch_grant_prompt(app, next_prompt);
+        }
+        return;
+    };
+    let locale = fuyu_kernel::plugin_kernel::main_host::current_locale();
+    let (title, body, allow, deny) = grants::confirm_add_text(&locale, &prompt.plugin_name);
+    let app_for_cb = app.clone();
+    let plugin_id = prompt.plugin_id.clone();
+    let request_id = prompt.request_id;
+    app.dialog()
+        .message(body)
+        .title(title)
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom(allow, deny))
+        .parent(&parent)
+        .show(move |accepted| {
+            finish_grant_prompt(&app_for_cb, &plugin_id, request_id, accepted);
+        });
+}
+
+fn finish_grant_prompt(app: &AppHandle, plugin_id: &str, request_id: u64, accepted: bool) {
+    let now = unix_millis();
+    let (next_prompt, updated_grants) = {
+        let mut coord = prompt_coordinator().lock().unwrap_or_else(PoisonError::into_inner);
+        let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
+        match coord.finish(&mut store, plugin_id, request_id, accepted, now) {
+            Ok(next) => (next, accepted.then(|| store.list())),
+            Err(error) => {
+                eprintln!("[desktop-widgets] could not persist grant decision for {plugin_id}: {error}");
+                (None, None)
+            }
+        }
+    };
+    if let Some(list) = updated_grants {
+        emit_grants_changed(app, &list);
+    }
+    crate::plugin_kernel::emit_to_host(
+        grants::GRANT_DECISION_HOST_EVENT,
+        json!({
+            "pluginId": plugin_id,
+            "requestId": request_id,
+            "granted": accepted,
+        }),
+    );
+    if let Some(next) = next_prompt {
+        dispatch_grant_prompt(app, next);
     }
 }
 
@@ -154,14 +272,83 @@ fn collect_host_displays(_app: &AppHandle) -> Vec<HostDesktopDisplayInfo> {
     Vec::new()
 }
 
+fn current_version_for(raw: Option<&String>) -> u64 {
+    let current = SETTINGS_VERSION.load(Ordering::Acquire);
+    if current == 0 && raw.is_some() {
+        let _ = SETTINGS_VERSION.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
+        return SETTINGS_VERSION.load(Ordering::Acquire);
+    }
+    current
+}
+
+fn broadcast_settings_change(
+    app: &AppHandle,
+    value: &str,
+    previous: Option<Value>,
+    version: u64,
+    source: Option<String>,
+    notify_settings_client: bool,
+) {
+    if notify_settings_client {
+        let has_widget_window = app.webview_windows().keys().any(|label| {
+            label == crate::settings_window::WINDOW_LABEL
+                || grants::is_desktop_widgets_window(label)
+        });
+        if !has_widget_window {
+            crate::settings_file::tell_a_window(
+                app,
+                &[(DESKTOP_WIDGETS_KEY.to_owned(), previous, Value::String(value.to_owned()))],
+            );
+        }
+    }
+    let payload = DesktopWidgetsSettingsSnapshot {
+        raw: Some(value.to_owned()),
+        version,
+        source,
+    };
+    let _ = app.emit(grants::SETTINGS_CHANGED_WINDOW_EVENT, payload);
+}
+
+struct CommitRequest {
+    before: Option<String>,
+    expected_version: Option<u64>,
+    after: String,
+    check_cas: bool,
+    source: Option<String>,
+    notify_settings_client: bool,
+}
+
 fn commit_desktop_widgets(
     home: &Path,
     app: Option<&AppHandle>,
-    before: Option<String>,
-    after: String,
-    check_cas: bool,
+    request: CommitRequest,
 ) -> Result<HostDesktopWidgetsMutateResult, String> {
+    let CommitRequest {
+        before,
+        expected_version,
+        after,
+        check_cas,
+        source,
+        notify_settings_client,
+    } = request;
+    grants::validate_desktop_widgets_payload(&after).map_err(|error| error.to_string())?;
     let writing = settings_file::lock();
+    let current_before = if home.join(settings_file::FILE_NAME).exists() {
+        settings_file::store::current_keys(home)?
+            .and_then(|keys| keys.get(DESKTOP_WIDGETS_KEY).and_then(Value::as_str).map(str::to_owned))
+    } else {
+        None
+    };
+    let current_ver = current_version_for(current_before.as_ref());
+    if let Some(expected) = expected_version {
+        if expected != current_ver {
+            return Ok(HostDesktopWidgetsMutateResult {
+                conflict: true,
+                current: current_before,
+                version: current_ver,
+            });
+        }
+    }
     let switches = settings_file::switches_for_settings();
     let DesktopWidgetsWriteOutcome {
         conflict,
@@ -170,23 +357,50 @@ fn commit_desktop_widgets(
         written,
     } = grants::mutate_desktop_widgets_unlocked(home, switches.as_ref(), before, after, check_cas)?;
     if conflict {
-        return Ok(HostDesktopWidgetsMutateResult { conflict: true, current });
+        return Ok(HostDesktopWidgetsMutateResult {
+            conflict: true,
+            current,
+            version: current_ver,
+        });
     }
     let Some(text) = written else {
-        return Ok(HostDesktopWidgetsMutateResult { conflict: false, current });
+        return Ok(HostDesktopWidgetsMutateResult {
+            conflict: false,
+            current,
+            version: current_ver,
+        });
     };
+    let next_ver = SETTINGS_VERSION.fetch_add(1, Ordering::AcqRel) + 1;
     let change = crate::kernel::settings_saved(&text);
     drop(writing);
     crate::sync::notify_local_change();
     crate::kernel::announce(change);
     if let (Some(app), Some(value)) = (app, current.as_ref()) {
-        crate::settings_file::tell_a_window(
-            app,
-            &[(DESKTOP_WIDGETS_KEY.to_owned(), previous, Value::String(value.clone()))],
-        );
-        let _ = app.emit(grants::SETTINGS_CHANGED_WINDOW_EVENT, value);
+        broadcast_settings_change(app, value, previous, next_ver, source, notify_settings_client);
     }
-    Ok(HostDesktopWidgetsMutateResult { conflict: false, current })
+    Ok(HostDesktopWidgetsMutateResult {
+        conflict: false,
+        current,
+        version: next_ver,
+    })
+}
+
+fn remove_plugin_widgets(home: &Path, app: Option<&AppHandle>, plugin_id: &str) -> Result<usize, String> {
+    let writing = settings_file::lock();
+    let switches = settings_file::switches_for_settings();
+    let (removed, outcome) = grants::remove_plugin_widgets_unlocked(home, switches.as_ref(), plugin_id)?;
+    let Some(text) = outcome.written else {
+        return Ok(removed);
+    };
+    let next_ver = SETTINGS_VERSION.fetch_add(1, Ordering::AcqRel) + 1;
+    let change = crate::kernel::settings_saved(&text);
+    drop(writing);
+    crate::sync::notify_local_change();
+    crate::kernel::announce(change);
+    if let (Some(app), Some(value)) = (app, outcome.current.as_ref()) {
+        broadcast_settings_change(app, value, outcome.previous, next_ver, Some("host".to_owned()), true);
+    }
+    Ok(removed)
 }
 
 #[host_service("desktopWidgets.state")]
@@ -194,11 +408,15 @@ fn host_state() -> Result<HostDesktopWidgetsState, ServeError> {
     let app = APP.get();
     let home = resolve_home(app).map_err(|message| ServeError::new("failed", message))?;
     let raw = grants::read_desktop_widgets_in(&home).map_err(|message| ServeError::new("failed", message))?;
+    let version = current_version_for(raw.as_ref());
+    let bootstrapping = is_bootstrapping(app, raw.as_ref());
     let builtin_enabled = builtins::is_enabled(super::PLUGIN_ID);
     if let Some(app) = app {
         let runtime_status = super::imp::status(app);
         Ok(HostDesktopWidgetsState {
             raw,
+            version,
+            bootstrapping,
             supported: runtime_status.supported,
             open: runtime_status.open,
             visible: runtime_status.visible,
@@ -208,6 +426,8 @@ fn host_state() -> Result<HostDesktopWidgetsState, ServeError> {
     } else {
         Ok(HostDesktopWidgetsState {
             raw,
+            version,
+            bootstrapping,
             supported: cfg!(any(windows, target_os = "macos")),
             open: false,
             visible: false,
@@ -219,10 +439,30 @@ fn host_state() -> Result<HostDesktopWidgetsState, ServeError> {
 
 #[host_service("desktopWidgets.mutate")]
 fn host_mutate(before: Option<String>, after: String) -> Result<HostDesktopWidgetsMutateResult, ServeError> {
+    if let Err(error) = grants::validate_desktop_widgets_payload(&after) {
+        return Err(ServeError::new("too-large", error.to_string()));
+    }
     let app = APP.get();
     let home = resolve_home(app).map_err(|message| ServeError::new("failed", message))?;
-    commit_desktop_widgets(&home, app, before, after, true)
-        .map_err(|message| ServeError::new("failed", message))
+    if before.is_none() {
+        let existing = grants::read_desktop_widgets_in(&home).map_err(|message| ServeError::new("failed", message))?;
+        if is_bootstrapping(app, existing.as_ref()) {
+            return Err(ServeError::new("not-ready", "Desktop widgets storage is still initializing."));
+        }
+    }
+    commit_desktop_widgets(
+        &home,
+        app,
+        CommitRequest {
+            before,
+            expected_version: None,
+            after,
+            check_cas: true,
+            source: Some("host".to_owned()),
+            notify_settings_client: true,
+        },
+    )
+    .map_err(|message| ServeError::new("failed", message))
 }
 
 #[host_service("desktopWidgets.grantStatus")]
@@ -232,94 +472,168 @@ fn host_grant_status(plugin_id: String) -> Result<HostDesktopWidgetGrantStatus, 
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .is_granted(plugin_id);
-    Ok(HostDesktopWidgetGrantStatus { granted })
+    Ok(HostDesktopWidgetGrantStatus {
+        granted,
+        status: Some(if granted { "granted" } else { "denied" }.to_owned()),
+        request_id: None,
+        retry_after_ms: None,
+    })
 }
 
-#[host_service("desktopWidgets.ensureAddGrant", timeout_ms = 60_000)]
+#[host_service("desktopWidgets.ensureAddGrant")]
 fn host_ensure_add_grant(
     plugin_id: String,
     plugin_name: Option<String>,
     prompt: Option<bool>,
 ) -> Result<HostDesktopWidgetGrantStatus, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
-    if grants_store()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_granted(plugin_id)
-    {
-        return Ok(HostDesktopWidgetGrantStatus { granted: true });
-    }
-    if !prompt.unwrap_or(false) {
-        return Ok(HostDesktopWidgetGrantStatus { granted: false });
-    }
-    let Some(app) = APP.get() else {
-        return Ok(HostDesktopWidgetGrantStatus { granted: false });
-    };
-    let _prompt_guard = PROMPTING.lock().unwrap_or_else(PoisonError::into_inner);
-    if grants_store()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_granted(plugin_id)
-    {
-        return Ok(HostDesktopWidgetGrantStatus { granted: true });
-    }
-    let locale = fuyu_kernel::plugin_kernel::main_host::current_locale();
     let display = plugin_name
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .unwrap_or(plugin_id);
-    let (title, body, allow, deny) = grants::confirm_add_text(&locale, display);
-    let accepted = app
-        .dialog()
-        .message(body)
-        .title(title)
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(allow, deny))
-        .blocking_show();
-    if !accepted {
-        return Ok(HostDesktopWidgetGrantStatus { granted: false });
-    }
-    let all = {
-        let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-        store
-            .set(plugin_id, true, unix_millis())
-            .map_err(|error| ServeError::new("failed", error))?;
-        store.list()
+        .unwrap_or(plugin_id)
+        .to_owned();
+    let allow_prompt = prompt.unwrap_or(false) && APP.get().is_some();
+    let now = unix_millis();
+    let outcome = {
+        let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
+        let mut coord = prompt_coordinator().lock().unwrap_or_else(PoisonError::into_inner);
+        coord.begin(&store, plugin_id, display, allow_prompt, now, grants::DENY_COOLDOWN_MS)
     };
-    emit_grants_changed(app, &all);
-    Ok(HostDesktopWidgetGrantStatus { granted: true })
+    match outcome {
+        BeginPromptOutcome::AlreadyGranted => Ok(HostDesktopWidgetGrantStatus {
+            granted: true,
+            status: Some("granted".to_owned()),
+            request_id: None,
+            retry_after_ms: None,
+        }),
+        BeginPromptOutcome::AlreadyPending => Err(ServeError::new(
+            "pending-confirmation",
+            "Waiting for user confirmation for this plugin.",
+        )),
+        BeginPromptOutcome::Cooldown { retry_after_ms } => Ok(HostDesktopWidgetGrantStatus {
+            granted: false,
+            status: Some("cooldown".to_owned()),
+            request_id: None,
+            retry_after_ms: Some(retry_after_ms),
+        }),
+        BeginPromptOutcome::DeniedNoPrompt => Ok(HostDesktopWidgetGrantStatus {
+            granted: false,
+            status: Some("denied".to_owned()),
+            request_id: None,
+            retry_after_ms: None,
+        }),
+        BeginPromptOutcome::Queued { request_id } => Ok(HostDesktopWidgetGrantStatus {
+            granted: false,
+            status: Some("prompting".to_owned()),
+            request_id: Some(request_id),
+            retry_after_ms: None,
+        }),
+        BeginPromptOutcome::ShowNow(pending) => {
+            let Some(app) = APP.get() else {
+                let _ = prompt_coordinator()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .cancel(&pending.plugin_id, pending.request_id, unix_millis());
+                return Ok(HostDesktopWidgetGrantStatus {
+                    granted: false,
+                    status: Some("denied".to_owned()),
+                    request_id: None,
+                    retry_after_ms: None,
+                });
+            };
+            if prompt_parent_window(app).is_none() {
+                let next = prompt_coordinator()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .cancel(&pending.plugin_id, pending.request_id, unix_millis());
+                if let Some(next_prompt) = next {
+                    dispatch_grant_prompt(app, next_prompt);
+                }
+                return Ok(HostDesktopWidgetGrantStatus {
+                    granted: false,
+                    status: Some("background".to_owned()),
+                    request_id: None,
+                    retry_after_ms: None,
+                });
+            }
+            let request_id = pending.request_id;
+            dispatch_grant_prompt(app, pending);
+            Ok(HostDesktopWidgetGrantStatus {
+                granted: false,
+                status: Some("prompting".to_owned()),
+                request_id: Some(request_id),
+                retry_after_ms: None,
+            })
+        }
+    }
 }
 
 #[host_service("desktopWidgets.clearGrant")]
 fn host_clear_grant(plugin_id: String) -> Result<HostDesktopWidgetGrantClear, ServeError> {
     let trimmed = plugin_id.trim();
     if trimmed.is_empty() {
-        return Ok(HostDesktopWidgetGrantClear { cleared: false });
+        return Ok(HostDesktopWidgetGrantClear {
+            cleared: false,
+            removed_widgets: 0,
+        });
     }
+    let next_prompt = prompt_coordinator()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear_plugin(trimmed, unix_millis());
     let (cleared, all) = {
         let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
         let cleared = store.clear(trimmed).map_err(|error| ServeError::new("failed", error))?;
         (cleared, store.list())
     };
+    let app = APP.get();
     if cleared {
-        if let Some(app) = APP.get() {
+        if let Some(app) = app {
             emit_grants_changed(app, &all);
         }
     }
-    Ok(HostDesktopWidgetGrantClear { cleared })
+    if let (Some(app), Some(prompt)) = (app, next_prompt) {
+        dispatch_grant_prompt(app, prompt);
+    }
+    let removed_widgets = match resolve_home(app) {
+        Ok(home) => match remove_plugin_widgets(&home, app, trimmed) {
+            Ok(count) => count,
+            Err(error) => {
+                eprintln!("[desktop-widgets] could not remove widgets for uninstalled plugin {trimmed}: {error}");
+                0
+            }
+        },
+        Err(error) => {
+            eprintln!("[desktop-widgets] could not resolve data home while cleaning up {trimmed}: {error}");
+            0
+        }
+    };
+    Ok(HostDesktopWidgetGrantClear {
+        cleared,
+        removed_widgets,
+    })
 }
 
 #[tauri::command]
 pub async fn load_desktop_widgets_settings(
     app: AppHandle,
     window: WebviewWindow,
-) -> Result<Option<String>, String> {
+) -> Result<DesktopWidgetsSettingsSnapshot, String> {
     grants::authorize_settings_window(window.label())?;
+    crate::settings_file::mark_window_synced();
     let home = resolve_home(Some(&app))?;
-    tauri::async_runtime::spawn_blocking(move || grants::read_desktop_widgets_in(&home))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw = grants::read_desktop_widgets_in(&home)?;
+        let version = current_version_for(raw.as_ref());
+        Ok(DesktopWidgetsSettingsSnapshot {
+            raw,
+            version,
+            source: None,
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -327,11 +641,33 @@ pub async fn save_desktop_widgets_settings(
     app: AppHandle,
     window: WebviewWindow,
     raw: String,
-) -> Result<Option<String>, String> {
+    expected_version: Option<u64>,
+    before: Option<String>,
+    source: Option<String>,
+) -> Result<DesktopWidgetsSaveResult, String> {
     grants::authorize_settings_window(window.label())?;
+    crate::settings_file::mark_window_synced();
     let home = resolve_home(Some(&app))?;
     tauri::async_runtime::spawn_blocking(move || {
-        commit_desktop_widgets(&home, Some(&app), None, raw, false).map(|result| result.current)
+        let check_cas = before.is_some();
+        let outcome = commit_desktop_widgets(
+            &home,
+            Some(&app),
+            CommitRequest {
+                before,
+                expected_version,
+                after: raw,
+                check_cas,
+                source,
+                notify_settings_client: false,
+            },
+        )?;
+        Ok(DesktopWidgetsSaveResult {
+            saved: !outcome.conflict,
+            conflict: outcome.conflict,
+            raw: outcome.current,
+            version: outcome.version,
+        })
     })
     .await
     .map_err(|error| error.to_string())?

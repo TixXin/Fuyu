@@ -38,7 +38,7 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
   for (const [dir, name, opts] of [
     ["own-a", "@ann/own-a", {}],
     ["own-b", "@ann/own-b", {}],
-    ["layout-mgr", "@ann/layout-mgr", { permissions: ["desktop:layout"] }],
+    ["layout-mgr", "@ann/layout-mgr", { permissions: ["desktop:layout", "system:read"] }],
     ["no-slot", "@ann/no-slot", { slots: [], withClient: false }],
   ]) {
     writeJson(root, `${dir}/package.json`, pluginManifest(name, opts));
@@ -89,11 +89,13 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
   const call = (plugin, method, params = {}) => host.ctx.clients.call(plugin, method, params, "desktop");
 
   const status = await call("@ann/own-a", "status");
+  const statusWithSys = await call("@ann/layout-mgr", "status");
   const sysDisplays = await bridge.rpc.call("systemControl.displays");
   assert.equal(status.supported, true);
   assert.equal(status.enabled, false);
   assert.equal(status.visible, false);
-  assert.deepEqual(status.displays, sysDisplays);
+  assert.equal("displays" in status, false);
+  assert.deepEqual(statusWithSys.displays, sysDisplays);
 
   assert.deepEqual((await call("@ann/own-a", "list")).instances, []);
   const allForLayout = (await call("@ann/layout-mgr", "list")).instances;

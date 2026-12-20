@@ -46,18 +46,41 @@ export function listenDesktopWidgetsMonitors(
   return listen<DesktopMonitorInfo[]>(DESKTOP_WIDGETS_MONITORS_EVENT, ({ payload }) => handler(payload));
 }
 
-export function loadDesktopWidgetsSettingsFromHost(): Promise<string | null> {
-  return invoke<string | null>("load_desktop_widgets_settings");
+export type DesktopWidgetsSettingsSnapshot = {
+  raw: string | null;
+  version: number;
+  source?: string | null;
+};
+
+export type DesktopWidgetsSaveResult = {
+  saved: boolean;
+  conflict: boolean;
+  raw: string | null;
+  version: number;
+};
+
+export function loadDesktopWidgetsSettingsFromHost(): Promise<DesktopWidgetsSettingsSnapshot | string | null> {
+  return invoke<DesktopWidgetsSettingsSnapshot | string | null>("load_desktop_widgets_settings");
 }
 
-export function saveDesktopWidgetsSettingsToHost(raw: string): Promise<string | null> {
-  return invoke<string | null>("save_desktop_widgets_settings", { raw });
+export function saveDesktopWidgetsSettingsToHost(
+  raw: string,
+  options?: { expectedVersion?: number | null; before?: string | null; source?: string | null },
+): Promise<DesktopWidgetsSaveResult | string | null> {
+  return invoke<DesktopWidgetsSaveResult | string | null>("save_desktop_widgets_settings", {
+    raw,
+    expectedVersion: options?.expectedVersion ?? null,
+    before: options?.before ?? null,
+    source: options?.source ?? null,
+  });
 }
 
 export function listenDesktopWidgetsSettingsChanged(
-  handler: (raw: string) => void,
+  handler: (payload: DesktopWidgetsSettingsSnapshot | string) => void,
 ): Promise<UnlistenFn> {
-  return listen<string>(DESKTOP_WIDGETS_SETTINGS_CHANGED_EVENT, ({ payload }) => handler(payload));
+  return listen<DesktopWidgetsSettingsSnapshot | string>(DESKTOP_WIDGETS_SETTINGS_CHANGED_EVENT, ({ payload }) =>
+    handler(payload),
+  );
 }
 
 function parsePluginWidgets(payload: unknown): PluginDesktopWidgetInfo[] {

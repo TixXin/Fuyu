@@ -79,7 +79,7 @@ provider.emit("changed", { timers: [], at: 0 }, "@ann/target");
 provider.emit("due", { timers: [], at: 0 });
 
 declare const desktopWidgets: ServiceClient<typeof fuyuDesktopWidgetsV1>;
-void desktopWidgets.status().then((status) => [status.supported, status.enabled, status.visible, status.locked, status.displays[0]?.id]);
+void desktopWidgets.status().then((status) => [status.supported, status.enabled, status.visible, status.locked, status.displays?.[0]?.id]);
 void desktopWidgets.list().then((result) => {
   const first: DesktopWidgetInstance | undefined = result.instances[0];
   return first?.ownerPlugin;

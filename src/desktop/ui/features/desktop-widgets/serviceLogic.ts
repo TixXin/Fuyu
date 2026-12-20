@@ -21,6 +21,10 @@ import {
 } from "./model.ts";
 import {
   MAX_WIDGETS_PER_PLUGIN,
+  assertConfigSize,
+  assertLayoutSize,
+  desiredOriginForAnchor,
+  fitsDesktopCanvas,
   isPlainObject,
   logicError,
   ownerPluginOfItem,
@@ -39,8 +43,10 @@ import type {
 
 export {
   BUILTIN_DESKTOP_WIDGETS_OWNER,
+  BUILTIN_WIDGET_IDS,
   MAX_WIDGETS_PER_PLUGIN,
   diffDesktopWidgetInstances,
+  isWidgetOwnedByCaller,
   listPublicInstances,
   logicError,
   ownerPluginOfItem,
@@ -73,13 +79,6 @@ function visibleRectsOnDisplay(
     .map((item) => ({ x: item.x, y: item.y, ...desktopWidgetDimensions(item.size, item) }));
 }
 
-function fitsCanvas(width: number, height: number, canvasWidth: number, canvasHeight: number): boolean {
-  return (
-    width + DESKTOP_CANVAS_MARGIN * 2 <= canvasWidth &&
-    height + DESKTOP_CANVAS_MARGIN * 2 <= canvasHeight
-  );
-}
-
 function findNonOverlappingPlacement(
   desiredX: number,
   desiredY: number,
@@ -89,7 +88,7 @@ function findNonOverlappingPlacement(
   canvasWidth: number,
   canvasHeight: number,
 ): DesktopWidgetRect | null {
-  if (!fitsCanvas(width, height, canvasWidth, canvasHeight)) return null;
+  if (!fitsDesktopCanvas(width, height, canvasWidth, canvasHeight)) return null;
   const maxX = Math.max(
     DESKTOP_CANVAS_MARGIN,
     Math.floor((canvasWidth - width - DESKTOP_CANVAS_MARGIN) / DESKTOP_GRID_STEP) * DESKTOP_GRID_STEP,
@@ -117,29 +116,6 @@ function findNonOverlappingPlacement(
     if (best) return best.rect;
   }
   return null;
-}
-
-function desiredOriginForAnchor(
-  anchor: string,
-  width: number,
-  height: number,
-  canvasWidth: number,
-  canvasHeight: number,
-): { x: number; y: number } {
-  const rightX = Math.max(DESKTOP_CANVAS_MARGIN, canvasWidth - width - 32);
-  const bottomY = Math.max(DESKTOP_CANVAS_MARGIN, canvasHeight - height - 32);
-  switch (anchor) {
-    case "top-left":
-      return { x: DESKTOP_CANVAS_MARGIN, y: 32 };
-    case "bottom-left":
-      return { x: DESKTOP_CANVAS_MARGIN, y: bottomY };
-    case "bottom-right":
-      return { x: rightX, y: bottomY };
-    case "center":
-      return { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2 };
-    default:
-      return { x: rightX, y: 32 };
-  }
 }
 
 function nextUniqueInstanceId(existing: readonly DesktopWidgetItem[], widgetId: string): string {
@@ -194,6 +170,8 @@ export function validateAddParams(params: unknown): {
   if (params.config !== undefined && !isPlainObject(params.config)) {
     throw logicError("bad-params", "config must be a JSON object");
   }
+  const normalizedConfig = params.config ? normalizeWidgetConfig(params.config) : undefined;
+  assertConfigSize(normalizedConfig);
   return {
     widgetId: rawWidget,
     validWidgetFormat: WIDGET_ID_RE.test(rawWidget),
@@ -202,7 +180,7 @@ export function validateAddParams(params: unknown): {
     anchor,
     position,
     dimensions,
-    config: params.config ? normalizeWidgetConfig(params.config) : undefined,
+    config: normalizedConfig,
     chrome: chrome as "glass" | "frameless",
   };
 }
@@ -214,6 +192,7 @@ export function planAddWidget(input: {
   validated: ReturnType<typeof validateAddParams>;
   displays: readonly HostDisplayRecord[];
   knownPluginIds: readonly string[];
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
 }):
   | { ok: true; afterRaw: string; instance: PublicDesktopWidgetInstance }
   | { ok: false; reason: "limit" | "no-space" } {
@@ -221,7 +200,9 @@ export function planAddWidget(input: {
   const base = hasStored
     ? parseDesktopWidgetsSettings(input.raw)
     : { ...parseDesktopWidgetsSettings(null), widgets: [] };
-  const ownCount = base.widgets.filter((item) => ownerPluginOfItem(item, input.knownPluginIds) === input.callerPlugin).length;
+  const ownCount = base.widgets.filter(
+    (item) => ownerPluginOfItem(item, input.knownPluginIds, input.ownedWidgetsByPlugin) === input.callerPlugin,
+  ).length;
   if (ownCount >= MAX_WIDGETS_PER_PLUGIN) return { ok: false, reason: "limit" };
 
   const target = resolveRequestedDisplay(input.validated.display, base.monitorKey, input.displays);
@@ -247,16 +228,16 @@ export function planAddWidget(input: {
   };
   const nextSettings: DesktopWidgetsSettings = {
     ...base,
-    enabled: true,
     widgets: [...base.widgets, item],
   };
   const afterRaw = serializeDesktopWidgetsSettings(nextSettings);
+  assertLayoutSize(afterRaw);
   const saved = parseDesktopWidgetsSettings(afterRaw);
   const savedItem = saved.widgets.find((entry) => entry.id === id) ?? item;
   return {
     ok: true,
     afterRaw,
-    instance: toPublicInstance(savedItem, saved, input.displays, input.knownPluginIds),
+    instance: toPublicInstance(savedItem, saved, input.displays, input.knownPluginIds, input.ownedWidgetsByPlugin),
   };
 }
 
@@ -267,6 +248,7 @@ export function planUpdateWidget(input: {
   params: unknown;
   displays: readonly HostDisplayRecord[];
   knownPluginIds: readonly string[];
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
 }):
   | { ok: true; afterRaw: string; instance: PublicDesktopWidgetInstance }
   | { ok: false; reason: "not-found" | "locked" | "no-space" } {
@@ -285,7 +267,7 @@ export function planUpdateWidget(input: {
   const targetItem = settings.widgets.find((item) => item.id === instanceId);
   if (!targetItem) return { ok: false, reason: "not-found" };
 
-  const owner = ownerPluginOfItem(targetItem, input.knownPluginIds);
+  const owner = ownerPluginOfItem(targetItem, input.knownPluginIds, input.ownedWidgetsByPlugin);
   if (owner !== input.callerPlugin && !input.hasLayoutPermission) {
     throw logicError("forbidden", `cannot update desktop widget instance "${instanceId}" owned by ${owner}`);
   }
@@ -300,6 +282,7 @@ export function planUpdateWidget(input: {
   }
   if (config !== undefined) {
     const normalized = normalizeWidgetConfig(config);
+    assertConfigSize(normalized);
     if (normalized) nextItem.config = normalized;
     else delete nextItem.config;
   }
@@ -318,7 +301,7 @@ export function planUpdateWidget(input: {
     }
     const nextW = clampDesktopDimension(rawW, MIN_DESKTOP_WIDTH, MAX_DESKTOP_WIDTH);
     const nextH = clampDesktopDimension(rawH, MIN_DESKTOP_HEIGHT, MAX_DESKTOP_HEIGHT);
-    if (!fitsCanvas(nextW, nextH, targetDisplay.canvasWidth, targetDisplay.canvasHeight)) {
+    if (!fitsDesktopCanvas(nextW, nextH, targetDisplay.canvasWidth, targetDisplay.canvasHeight)) {
       return { ok: false, reason: "no-space" };
     }
     const clampedPos = clampDesktopWidgetPosition(rawX, rawY, nextItem.size, targetDisplay.canvasWidth, targetDisplay.canvasHeight, { width: nextW, height: nextH });
@@ -344,12 +327,13 @@ export function planUpdateWidget(input: {
     widgets: settings.widgets.map((entry) => (entry.id === instanceId ? nextItem : entry)),
   };
   const afterRaw = serializeDesktopWidgetsSettings(nextSettings);
+  assertLayoutSize(afterRaw);
   const saved = parseDesktopWidgetsSettings(afterRaw);
   const savedItem = saved.widgets.find((entry) => entry.id === instanceId) ?? nextItem;
   return {
     ok: true,
     afterRaw,
-    instance: toPublicInstance(savedItem, saved, input.displays, input.knownPluginIds),
+    instance: toPublicInstance(savedItem, saved, input.displays, input.knownPluginIds, input.ownedWidgetsByPlugin),
   };
 }
 
@@ -359,6 +343,7 @@ export function planRemoveWidget(input: {
   hasLayoutPermission: boolean;
   params: unknown;
   knownPluginIds: readonly string[];
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
 }): { ok: true; afterRaw: string } | { ok: false } {
   if (!isPlainObject(input.params) || typeof input.params.instanceId !== "string" || !input.params.instanceId.trim()) {
     throw logicError("bad-params", "remove requires a non-empty instanceId");
@@ -369,7 +354,7 @@ export function planRemoveWidget(input: {
   const targetItem = settings.widgets.find((item) => item.id === instanceId);
   if (!targetItem) return { ok: false };
 
-  const owner = ownerPluginOfItem(targetItem, input.knownPluginIds);
+  const owner = ownerPluginOfItem(targetItem, input.knownPluginIds, input.ownedWidgetsByPlugin);
   if (owner !== input.callerPlugin && !input.hasLayoutPermission) {
     throw logicError("forbidden", `cannot remove desktop widget instance "${instanceId}" owned by ${owner}`);
   }

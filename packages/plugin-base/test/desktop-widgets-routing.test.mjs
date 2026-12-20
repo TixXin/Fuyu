@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import WebSocket from "ws";
 import { connectHost } from "../src/client/index.mjs";
-import { PEER_WINDOW } from "../src/protocol.mjs";
+import { PEER_ORIGIN, PEER_WINDOW } from "../src/protocol.mjs";
 import { startHost } from "../src/host/kernel.mjs";
 import { PeerLink } from "../src/host/peer.mjs";
 import { openWindowSocket } from "../src/host/sockets.mjs";
@@ -40,7 +40,7 @@ const PROVIDER_CODE = [
   "export function apply(ctx) {",
   "  const handle = ctx.services.provide(pulseV1, {",
   "    fire: ({ text, target }) => {",
-  '      if (target) handle.emit("ping", { text }, target);',
+  '      if (target) handle.emitOwn("ping", { text }, target);',
   '      else handle.emit("ping", { text });',
   "      return { ok: true };",
   "    },",
@@ -194,7 +194,7 @@ test("targeted provider.emit delivers only to targetPlugin across main, worker, 
   assert.deepEqual(await restrictedHost.ctx.clients.call("@ann/hand-a", "heard", null, "desktop"), ["for-hand-a", "broadcast-all"]);
   assert.deepEqual(await restrictedHost.ctx.clients.call("@ann/hand-b", "heard", null, "desktop"), ["broadcast-all"]);
 
-  assert.deepEqual(mainWinEvents, ["broadcast-all"]);
+  assert.deepEqual(mainWinEvents, ["for-main-a", "for-worker-a", "for-hand-a", "broadcast-all"]);
   assert.deepEqual(workerAWinEvents, ["for-worker-a", "broadcast-all"]);
   assert.deepEqual(workerBWinEvents, ["broadcast-all"]);
 
@@ -206,4 +206,41 @@ test("targeted provider.emit delivers only to targetPlugin across main, worker, 
   const workerAAccessSummary = await mainHost.access("@ann/worker-a");
   const workerAAccess = workerAAccessSummary.kinds.services.find((s) => s.name === "ann.pulse/v1");
   assert.ok(workerAAccess?.detail.includes("on(ping)"), JSON.stringify(workerAAccessSummary));
+});
+
+test("openWindowSocket.publish with peerPlugin isolates isolated.services and isolated.interest without a data.plugin field", async () => {
+  const server = await openWindowSocket({
+    origins: ["tauri://localhost"],
+    snapshot: () => ({}),
+    onCall: () => null,
+  });
+  cleanup.push(() => server.close());
+
+  const tokenA = server.issuePeerToken("@ann/iso-a");
+  const tokenB = server.issuePeerToken("@ann/iso-b");
+  const receivedA = [];
+  const receivedB = [];
+
+  const connectPeer = (token, sink) =>
+    new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${server.port}`, { origin: PEER_ORIGIN });
+      cleanup.push(() => ws.close());
+      ws.on("error", reject);
+      ws.on("open", () => ws.send(JSON.stringify({ type: "hello", token, protocol: 1, window: "peer" })));
+      ws.on("message", (raw) => {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === "welcome") resolve(ws);
+        else if (msg.type === "event") sink.push({ name: msg.name, data: msg.data });
+      });
+    });
+
+  await connectPeer(tokenA, receivedA);
+  await connectPeer(tokenB, receivedB);
+
+  server.publish("isolated.services", { services: ["timers/v1"] }, { peer: true, peerPlugin: "@ann/iso-a" });
+  server.publish("isolated.interest", { service: "ann.s/v1", events: ["tick"] }, { peer: true, peerPlugin: "@ann/iso-a" });
+  await sleep(50);
+
+  assert.equal(receivedA.length, 2);
+  assert.deepEqual(receivedB, []);
 });

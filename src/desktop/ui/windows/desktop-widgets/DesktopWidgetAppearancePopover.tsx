@@ -1,5 +1,5 @@
 import { FolderOpen, Image as ImageIcon, Trash2, X } from "lucide-react";
-import { pickDesktopWidgetMedia } from "./canvasApi";
+import { pickDesktopWidgetMedia } from "./api";
 import type {
   DesktopWidgetAppearance,
   DesktopWidgetImageFit,

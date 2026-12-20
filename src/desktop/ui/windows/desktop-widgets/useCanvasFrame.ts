@@ -4,7 +4,7 @@ import {
   getDesktopWidgetFrame,
   listenDesktopWidgetsFrame,
   setDesktopWidgetFrame,
-} from "./canvasApi";
+} from "./api";
 import { resolveResizeStageOffset } from "./dragCoords";
 import {
   CANVAS_SHRINK_DELAY_MS,

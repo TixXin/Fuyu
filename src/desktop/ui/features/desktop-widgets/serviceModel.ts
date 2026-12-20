@@ -1,3 +1,9 @@
+import { measureWidgetConfigBytes, utf8ByteLength } from "./appearance.ts";
+import {
+  DESKTOP_CANVAS_MARGIN,
+  MAX_DESKTOP_WIDGETS_LAYOUT_BYTES,
+  MAX_DESKTOP_WIDGET_CONFIG_BYTES,
+} from "./constants.ts";
 import {
   parseDesktopWidgetsSettings,
   desktopWidgetDimensions,
@@ -13,7 +19,41 @@ import {
 
 export const BUILTIN_DESKTOP_WIDGETS_OWNER = "desktop-widgets";
 export const MAX_WIDGETS_PER_PLUGIN = 8;
-const STARTER_IDS = new Set(STARTER_DESKTOP_WIDGETS.map((item) => item.id));
+export const BUILTIN_WIDGET_IDS: ReadonlySet<string> = new Set([
+  ...STARTER_DESKTOP_WIDGETS.map((item) => item.id),
+  "actions",
+  "session-count",
+  "clipboard-recent",
+  "shelf",
+  "music",
+  "lyrics",
+  "unread",
+  "peripheral-battery",
+  "screenshot-recent",
+  "levels",
+  "battery",
+  "network",
+  "launcher",
+  "stopwatch",
+  "translate",
+  "today",
+  "pomodoro",
+  "streak",
+  "focus-stats",
+  "habits",
+  "water",
+  "note",
+  "countdown",
+  "world-clock",
+  "sun",
+  "year-progress",
+  "usage:claudeCode",
+  "usage:codex",
+  "usage:antigravity",
+  "usage:glm",
+  "usage:kimi",
+  "usage:cursor",
+]);
 
 export type HostDisplayRecord = {
   id: string;
@@ -90,32 +130,89 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function pluginShortName(pluginId: string): string {
-  const slash = pluginId.indexOf("/");
-  return slash >= 0 ? pluginId.slice(slash + 1) : pluginId;
+export function assertConfigSize(config: Record<string, unknown> | undefined): void {
+  if (!config) return;
+  const bytes = measureWidgetConfigBytes(config);
+  if (bytes > MAX_DESKTOP_WIDGET_CONFIG_BYTES) {
+    throw logicError(
+      "too-large",
+      `widget config is ${bytes} bytes, exceeding the ${MAX_DESKTOP_WIDGET_CONFIG_BYTES}-byte limit`,
+      { bytes, limit: MAX_DESKTOP_WIDGET_CONFIG_BYTES },
+    );
+  }
 }
 
-function matchesLegacyOwner(widgetId: string, pluginId: string): boolean {
-  if (widgetId === pluginId) return true;
-  const short = pluginShortName(pluginId);
-  if (!short) return false;
+export function assertLayoutSize(raw: string): void {
+  const bytes = utf8ByteLength(raw);
+  if (bytes > MAX_DESKTOP_WIDGETS_LAYOUT_BYTES) {
+    throw logicError(
+      "too-large",
+      `desktop widgets layout is ${bytes} bytes, exceeding the ${MAX_DESKTOP_WIDGETS_LAYOUT_BYTES}-byte limit`,
+      { bytes, limit: MAX_DESKTOP_WIDGETS_LAYOUT_BYTES },
+    );
+  }
+}
+
+export function fitsDesktopCanvas(width: number, height: number, canvasWidth: number, canvasHeight: number): boolean {
   return (
-    widgetId === short ||
-    widgetId.startsWith(`${short}-`) ||
-    widgetId.startsWith(`${short}:`) ||
-    widgetId.startsWith(`${short}.`)
+    width + DESKTOP_CANVAS_MARGIN * 2 <= canvasWidth &&
+    height + DESKTOP_CANVAS_MARGIN * 2 <= canvasHeight
   );
+}
+
+export function desiredOriginForAnchor(
+  anchor: string,
+  width: number,
+  height: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): { x: number; y: number } {
+  const rightX = Math.max(DESKTOP_CANVAS_MARGIN, canvasWidth - width - 32);
+  const bottomY = Math.max(DESKTOP_CANVAS_MARGIN, canvasHeight - height - 32);
+  switch (anchor) {
+    case "top-left":
+      return { x: DESKTOP_CANVAS_MARGIN, y: 32 };
+    case "bottom-left":
+      return { x: DESKTOP_CANVAS_MARGIN, y: bottomY };
+    case "bottom-right":
+      return { x: rightX, y: bottomY };
+    case "center":
+      return { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2 };
+    default:
+      return { x: rightX, y: 32 };
+  }
 }
 
 export function ownerPluginOfItem(
   item: Pick<DesktopWidgetItem, "id" | "widgetId" | "pluginId">,
   knownPluginIds: readonly string[] = [],
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>,
 ): string {
   if (item.pluginId && item.pluginId.trim() !== "") return item.pluginId.trim();
   const wid = widgetIdOf(item);
-  if (STARTER_IDS.has(wid)) return BUILTIN_DESKTOP_WIDGETS_OWNER;
-  const matched = knownPluginIds.find((id) => id !== BUILTIN_DESKTOP_WIDGETS_OWNER && matchesLegacyOwner(wid, id));
-  return matched ?? BUILTIN_DESKTOP_WIDGETS_OWNER;
+  if (BUILTIN_WIDGET_IDS.has(wid)) return BUILTIN_DESKTOP_WIDGETS_OWNER;
+  if (ownedWidgetsByPlugin) {
+    for (const [pluginId, widgetIds] of ownedWidgetsByPlugin.entries()) {
+      if (pluginId !== BUILTIN_DESKTOP_WIDGETS_OWNER && widgetIds.has(wid)) return pluginId;
+    }
+  }
+  const exact = knownPluginIds.find((id) => id !== BUILTIN_DESKTOP_WIDGETS_OWNER && wid === id);
+  return exact ?? BUILTIN_DESKTOP_WIDGETS_OWNER;
+}
+
+export function isWidgetOwnedByCaller(input: {
+  widgetId: string;
+  callerPlugin: string;
+  canPlaceDesktopWidgets: boolean;
+  ownedWidgetIds: ReadonlySet<string> | null;
+}): boolean {
+  if (!input.canPlaceDesktopWidgets) return false;
+  if (input.callerPlugin === BUILTIN_DESKTOP_WIDGETS_OWNER) return true;
+  if (BUILTIN_WIDGET_IDS.has(input.widgetId)) {
+    return input.callerPlugin.startsWith("@fuyu/") && Boolean(input.ownedWidgetIds?.has(input.widgetId));
+  }
+  if (!input.ownedWidgetIds) return false;
+  return input.ownedWidgetIds.has(input.widgetId);
 }
 
 export function toPublicDisplays(displays: readonly HostDisplayRecord[]): PublicDesktopDisplay[] {
@@ -186,13 +283,14 @@ export function toPublicInstance(
   settings: DesktopWidgetsSettings,
   displays: readonly HostDisplayRecord[],
   knownPluginIds: readonly string[] = [],
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>,
 ): PublicDesktopWidgetInstance {
   const resolved = resolveDisplayByMonitorKey(item.monitorKey, settings.monitorKey, displays);
   const dims = desktopWidgetDimensions(item.size, item);
   return {
     instanceId: item.id,
     widgetId: widgetIdOf(item),
-    ownerPlugin: ownerPluginOfItem(item, knownPluginIds),
+    ownerPlugin: ownerPluginOfItem(item, knownPluginIds, ownedWidgetsByPlugin),
     display: resolved.displayId,
     size: item.size,
     bounds: { x: item.x, y: item.y, width: dims.width, height: dims.height },
@@ -207,10 +305,11 @@ export function listPublicInstances(
   raw: string | null | undefined,
   displays: readonly HostDisplayRecord[],
   knownPluginIds: readonly string[] = [],
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>,
 ): PublicDesktopWidgetInstance[] {
   if (raw === null || raw === undefined || raw.trim() === "") return [];
   const settings = parseDesktopWidgetsSettings(raw);
-  return settings.widgets.map((item) => toPublicInstance(item, settings, displays, knownPluginIds));
+  return settings.widgets.map((item) => toPublicInstance(item, settings, displays, knownPluginIds, ownedWidgetsByPlugin));
 }
 
 export function diffDesktopWidgetInstances(

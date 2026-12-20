@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { getDesktopWidgetCursorTarget, setDesktopWidgetsInteractive } from "./canvasApi";
+import { getDesktopWidgetCursorTarget, setDesktopWidgetsInteractive } from "./api";
 import {
   isPointOutsideViewport,
   stagePointFromClient,

@@ -178,13 +178,13 @@ export type HostDesktopDisplayInfo = { id: string, monitorKey: string, name: str
 
 export type HostDesktopRect = { x: number, y: number, width: number, height: number, };
 
-export type HostDesktopWidgetGrantClear = { cleared: boolean, };
+export type HostDesktopWidgetGrantClear = { cleared: boolean, removedWidgets: number, };
 
-export type HostDesktopWidgetGrantStatus = { granted: boolean, };
+export type HostDesktopWidgetGrantStatus = { granted: boolean, status: string | null, requestId: number | null, retryAfterMs: number | null, };
 
-export type HostDesktopWidgetsMutateResult = { conflict: boolean, current: string | null, };
+export type HostDesktopWidgetsMutateResult = { conflict: boolean, current: string | null, version: number, };
 
-export type HostDesktopWidgetsState = { raw: string | null, supported: boolean, open: boolean, visible: boolean, builtinEnabled: boolean, displays: Array<HostDesktopDisplayInfo>, };
+export type HostDesktopWidgetsState = { raw: string | null, version: number, bootstrapping: boolean, supported: boolean, open: boolean, visible: boolean, builtinEnabled: boolean, displays: Array<HostDesktopDisplayInfo>, };
 
 export type HostDisplay = { id: string, name: string | null, primary: boolean, bounds: HostRect, workArea: HostRect, scaleFactor: number, };
 

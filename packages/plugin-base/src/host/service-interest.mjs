@@ -108,7 +108,7 @@ export function clearWindowInterest(interest, internalPeers, onChanged) {
   touched.forEach((name) => onChanged(name));
 }
 
-export function publishToSubscribers(interest, windows, internalPeers, key, name, event, data, onChanged, plugin = null, onlyPlugin = false) {
+export function publishToSubscribers(interest, windows, internalPeers, key, name, event, data, onChanged, plugin = null) {
   const wanted = interest.get(key);
   if (!wanted || (!windows && !internalPeers?.size)) return;
   const connected = new Set([
@@ -127,6 +127,6 @@ export function publishToSubscribers(interest, windows, internalPeers, key, name
     for (const p of internalPeers ?? []) p.publish(ev, msg, opts);
   };
   if (plugin === null) return void send("service", message);
-  send("service", message, { plugin, ...(onlyPlugin ? { onlyPlugin: true } : {}) });
+  send("service", message, { plugin });
   if (wanted.has(subscriberId(PEER_WINDOW, plugin))) send("service", { ...message, plugin }, { peer: true });
 }

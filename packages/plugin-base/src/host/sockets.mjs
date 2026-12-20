@@ -174,15 +174,15 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
     },
     publish(name, data, options = {}) {
       const privilegedOnly = options.privilegedOnly === true;
-      const onlyPlugin = options.onlyPlugin === true;
       const peerOnly = options.peer === true;
+      const peerPlugin = typeof options.peerPlugin === "string" && options.peerPlugin ? options.peerPlugin : null;
       const targetPlugin = typeof options.plugin === "string" ? options.plugin : null;
       for (const client of clients) {
         if (client.socket.readyState !== 1) continue;
         if (peerOnly !== Boolean(client.peer) && (peerOnly || privilegedOnly || targetPlugin)) continue;
+        if (peerOnly && peerPlugin && client.peerScope !== null && client.peerScope !== peerPlugin) continue;
         if (client.peer && data && typeof data === "object" && typeof data.plugin === "string" && data.plugin && client.peerScope !== null && client.peerScope !== data.plugin) continue;
         if (privilegedOnly && client.plugin !== undefined) continue;
-        if (onlyPlugin && client.plugin === undefined) continue;
         if (targetPlugin && client.plugin !== undefined && client.plugin !== targetPlugin) continue;
         client.seq += 1;
         client.socket.send(JSON.stringify({ type: "event", seq: client.seq, name, data }));

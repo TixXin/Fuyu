@@ -24,7 +24,7 @@ src/
 │   ├── tray-menu/           # 托盘卡片（?window=tray-menu）：点托盘 / 菜单栏图标弹出的卡片，以及岛收起态的右键菜单（IslandMenuCard），几种布局、状态块与快捷方式经 pluginTray.ts 收集 `features/*/plugin/tray.ts` 向 `plugin-kernel/trayRegistry.ts` 注册（不静态 import 功能目录）、插件的状态卡片（TrayPluginCards.tsx，用户在设置里逐个打开，开关存 fuyu-tray-plugin-cards）和卡片偏好（窗口的创建和定位在 src/desktop/tauri/src/tray_menu/）
 │   ├── drag-grid/           # 拖岛时的中线辅助线（?window=drag-grid）：只画横竖两条线，状态由 Rust 经 api.ts 推来
 │   ├── taskbar-lyrics/      # Win11 任务栏上的歌词条（?window=taskbar-lyrics）：自己向内核取播放状态和歌词（features/media/taskbar/useTaskbarLyricsFeed.ts），挂到任务栏、按任务栏状态显示或隐藏；控制按钮直接调命令，打开音乐页发事件给岛
-│   ├── desktop-widgets/     # 桌面组件多屏画布窗口（?window=desktop-widgets&monitor=<key>，C233 / E109 / E125.6）：仅负责 DOM 画布渲染与交互（canvasApi.ts / canvasFrame.ts / dragCoords.ts），同时承载 desktop.widget/v1 专槽与 island.widget/v1，支持多实例、16px 网格拖动与自由拉伸（useDesktopCardTransform.ts）、单卡外观/真壁纸液态玻璃/单图与文件夹轮播（DesktopWidgetBackdrop.tsx / DesktopWidgetAppearancePopover.tsx / useDesktopWallpapers.ts）、遮挡暂停与动态穿透
+│   ├── desktop-widgets/     # 桌面组件多屏画布窗口（?window=desktop-widgets&monitor=<key>，C233 / E109 / E125.6）：仅负责 DOM 画布渲染与交互（api.ts / canvasFrame.ts / dragCoords.ts），同时承载 desktop.widget/v1 专槽与 island.widget/v1，支持多实例、16px 网格拖动与自由拉伸（useDesktopCardTransform.ts）、单卡外观/真壁纸液态玻璃/单图与文件夹轮播（DesktopWidgetBackdrop.tsx / DesktopWidgetAppearancePopover.tsx / useDesktopWallpapers.ts）、遮挡暂停与动态穿透
 │   ├── plugin-try/          # 插件市场「试用」的试用窗口（?window=plugin-try&id=&theme=&title=）：系统标题栏，里面是 sandbox="allow-scripts" 的框架开协议的 try/<id>/ 路由，深浅色切换，只收来源是 null 的尺寸消息；api.ts 是设置窗口打开、关闭它的命令和关闭事件（E77.8.5）
 │   ├── plugin-window/       # 第 3 版插件的独立窗口（?window=plugin-window，宿主代码的 ctx.windows，windows/v1）：overlay 带宿主受控护栏标题条（显示插件名与关闭按钮），渲染 plugin-window.view/v1 插槽
 │   └── translation/         # 快捷翻译窗口

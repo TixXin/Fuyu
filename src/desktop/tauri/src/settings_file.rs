@@ -1,8 +1,21 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use plugin_base::{host_service, ServeError};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager};
+
+static WINDOW_SYNCED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn mark_window_synced() {
+    WINDOW_SYNCED.store(true, Ordering::Release);
+}
+
+pub(crate) fn is_window_synced() -> bool {
+    WINDOW_SYNCED.load(Ordering::Acquire)
+}
 
 pub use fuyu_kernel::settings_file::{SavedSettings, SettingChange};
 #[allow(unused_imports)]
@@ -70,6 +83,7 @@ pub async fn save_settings_changes(
     changes: Vec<SettingChange>,
     complete: bool,
 ) -> Result<SavedSettings, String> {
+    mark_window_synced();
     if crate::todos::try_kernel().is_some() {
         return off_the_main_thread(move || {
             let value = crate::todos::call_command(

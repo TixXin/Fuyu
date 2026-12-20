@@ -43,7 +43,8 @@ export type DesktopWidgetsStatusResult = {
   enabled: boolean;
   visible: boolean;
   locked: boolean;
-  displays: DesktopDisplay[];
+  /** Present when the caller declares `"system:read"` in `fuyu.permissions`. */
+  displays?: DesktopDisplay[];
 };
 
 export type DesktopWidgetAddFailureReason = "limit" | "no-space" | "denied" | "unknown-widget";
