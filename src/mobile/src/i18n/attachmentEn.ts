@@ -26,5 +26,8 @@ export const attachmentEn = {
   attachErrMissingLocal: "The attachment file is no longer on this phone. Cancel and pick it again.",
   attachErrFailed: "Couldn't upload the attachment. Try again.",
   attachPickFailed: "Couldn't read the selected file. Try another one.",
+  attachPreparing: "Preparing photos…",
+  attachCameraUnavailable: "Camera isn't available on this device. Choose from Photos instead.",
+  attachOutboxTooLargeRelay: "Attachment is too large for this connection. Connect to the same Wi‑Fi and tap Retry, or cancel and pick a smaller file.",
   attachHeicNote: "Converted to a compatible format for sending.",
 };

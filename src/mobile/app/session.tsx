@@ -215,12 +215,12 @@ export default function SessionScreen() {
     if (!desktopId) return t("pairedOffline");
     let staged = undefined;
     if (attachments.length) {
-      sentAttachments.record(sessionKey, text, attachments);
       try {
         staged = await stageOutboxAttachments(attachments, snap.demo);
       } catch {
         return t("attachPickFailed");
       }
+      sentAttachments.record(sessionKey, text, attachments);
     }
     await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted, caps), staged);
     if (pinned.length > 0) Keyboard.dismiss();
@@ -358,7 +358,7 @@ export default function SessionScreen() {
           onDecide={(item, decision, options) => void decide(item, decision, options)}
         />
       </View>
-      <View style={styles.column}><OutboxList entries={queued} online={online} caps={caps} /></View>
+      <View style={styles.column}><OutboxList entries={queued} online={online} linkKind={linkKind} caps={caps} /></View>
       <View onLayout={scroll.onComposerLayout} style={styles.column}>
         <SessionReplyBar
           desktopId={desktopId}

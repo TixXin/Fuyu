@@ -61,7 +61,7 @@ export function SessionReplyBar({
   const lang = useLang();
   const notice = replyNotice(caps);
   const availability = resolveReplyAvailability({ online, working, caps, capsError, about, demo });
-  const attach = useSessionAttachments({ desktopId, sessionKey, linkKind, about });
+  const attach = useSessionAttachments({ desktopId, sessionKey, online, linkKind, about });
   const { items: quickReplies } = useQuickReplies(lang);
   const stopOnlyBlock = availability.stopOnly ?? null;
   const legacyDisabledText = availability.block?.kind === "legacy-cannot-reply" ? t(availability.block.titleKey) : stopOnlyBlock ? t(stopOnlyBlock.bodyKey ?? stopOnlyBlock.titleKey) : null;
@@ -92,6 +92,8 @@ export function SessionReplyBar({
 
   const handleSend = useCallback(
     async (text: string): Promise<string | null> => {
+      const checkError = attach.validateBeforeSend();
+      if (checkError) return checkError;
       const failure = await onSend(text, attach.items);
       if (!failure) attach.clearItems();
       return failure;
@@ -112,15 +114,17 @@ export function SessionReplyBar({
     rememberedSupport: attach.rememberedSupport,
   });
 
-  const composerHint = !online
-    ? t("outboxOfflineHint")
-    : availability.screenLocked
-      ? t("composerLockedHint")
-      : stopOutdated
-        ? t("composerStopOldDesktop")
-        : notice === "sessionBringsToFront"
-          ? t(notice)
-          : null;
+  const composerHint = attach.preparing
+    ? t("attachPreparing")
+    : !online
+      ? t("outboxOfflineHint")
+      : availability.screenLocked
+        ? t("composerLockedHint")
+        : stopOutdated
+          ? t("composerStopOldDesktop")
+          : notice === "sessionBringsToFront"
+            ? t(notice)
+            : null;
   const lockedAction = online && availability.screenLocked
     ? {
         label: capsChecking ? t("replyActionRechecking") : t("composerCheckUnlock"),
@@ -160,7 +164,11 @@ export function SessionReplyBar({
         onSelect={(choice) => void attach.selectSource(choice)}
       />
       <AttachmentPreviewModal item={attach.previewItem} onClose={attach.closePreview} onRemove={attach.removeItem} />
-      <AttachmentPermissionModal kind={attach.deniedKind} onClose={attach.closeDenied} />
+      <AttachmentPermissionModal
+        kind={attach.deniedKind}
+        onClose={attach.closeDenied}
+        onOpenSettingsFailed={attach.handleOpenSettingsFailed}
+      />
     </>
   );
 }

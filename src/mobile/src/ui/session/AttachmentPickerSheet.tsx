@@ -98,9 +98,10 @@ export function AttachmentPickerSheet({ open, onClose, onSelect }: SheetProps) {
 type PermissionProps = {
   kind: AttachmentPermissionKind | null;
   onClose: () => void;
+  onOpenSettingsFailed?: (kind: AttachmentPermissionKind) => void;
 };
 
-export function AttachmentPermissionModal({ kind, onClose }: PermissionProps) {
+export function AttachmentPermissionModal({ kind, onClose, onOpenSettingsFailed }: PermissionProps) {
   const palette = useTheme();
   const t = useText();
   const reducedMotion = useReducedMotion();
@@ -132,8 +133,9 @@ export function AttachmentPermissionModal({ kind, onClose }: PermissionProps) {
               accessibilityLabel={t("attachOpenSettings")}
               onPress={() => {
                 hapticTap();
+                const currentKind = kind;
                 onClose();
-                void Linking.openSettings().catch(() => undefined);
+                void Linking.openSettings().catch(() => onOpenSettingsFailed?.(currentKind));
               }}
               style={({ pressed }) => [styles.dialogBtn, { backgroundColor: palette.ink, opacity: pressed ? 0.75 : 1 }]}
             >
@@ -160,7 +162,7 @@ const styles = StyleSheet.create({
   dialog: { width: "100%", maxWidth: 340, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 10 },
   dialogTitle: { fontSize: 17, fontWeight: "700" },
   dialogBody: { fontSize: 14, lineHeight: 20 },
-  dialogActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 8 },
+  dialogActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 10, marginTop: 8 },
   dialogBtn: { minHeight: 44, minWidth: 84, borderRadius: 22, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
   dialogBtnText: { fontSize: 14, fontWeight: "600" },
 });

@@ -26,5 +26,8 @@ export const attachmentZh = {
   attachErrMissingLocal: "手机上的附件文件已不在了，请取消后重新选择。",
   attachErrFailed: "附件没传上去，请再试一次。",
   attachPickFailed: "没能读取选中的文件，请换一个再试。",
+  attachPreparing: "正在压缩图片…",
+  attachCameraUnavailable: "当前设备没法打开相机，请从相册选择图片。",
+  attachOutboxTooLargeRelay: "附件超过当前网络上限，连到同一 Wi‑Fi 后点重试，或取消后换小一点的文件。",
   attachHeicNote: "系统已将照片转为兼容格式发送。",
 };

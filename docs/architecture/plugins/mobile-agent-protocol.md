@@ -205,7 +205,7 @@ interface TranscriptStreamEvent {
 - `control.sendPrompt` 新增可选字段 `attachments?: { id: string; name?: string }[]`（最多 5 项）。带有非空 `attachments` 时允许 `text` 为空字符串；不带 `attachments` 时 `text` 仍须非空。
 - 手机只能传服务端签发的不透明 `id`（绝不接受手机传入的电脑端路径）。手机桥核对每个 `id` 均属于当前 `deviceId` 且与目标 `(provider, sessionId)` 一致、且对应文件仍在受管目录内（否则回 `ATTACHMENT_NOT_FOUND` 或 `ATTACHMENT_EXPIRED`）。
 - **各代理通道实测结论**：当前电脑端 `agents.control/v1` 的全部 L1（`tmux`、`wezterm`、`vscode`、`claude-cli`、`codex-cli`、`agy-cli`）与 L2（`claude-desktop`、`antigravity-desktop`、`terminal`）通道均只接受纯文本 `text`，不直接接收结构化图片参数。因此手机桥在核对归属后，将电脑端绝对路径按一行一个附加到 prompt 末尾（有文字时以空行分隔，无文字时仅路径行），由各代理按路径读取图片或文件内容；拼接后总字节数仍受 32 KiB 限制。
-- **图片压缩与 HEIC**：手机端相册/拍照经 `expo-image-picker` 的 `Compatible` 模式自动将 HEIC 转为 JPEG 并以 `quality: 0.8` 压缩去 EXIF；手机端当前未安装 `expo-image-manipulator` 原生模块，像素级缩放到长边 ≤ 2048 的钩子已预留（`preparePickedAttachment`），待后续重编原生包安装缩图模块后接入。
+- **图片压缩与 HEIC**：手机端已安装 `expo-image-manipulator` 原生模块（需随新商店包一起重编原生包），并在相册、拍照及「选择文件」选入静态图片时顺序执行发送前像素级缩图（解码阶段按长边 ≤ 2048 下采样以防大图 OOM，输出 JPEG 质量 0.85、HEIC 转 JPEG、保留动画 GIF 原样）；先缩图再核对当前链路单文件上限（直连 20 MiB / 中继 5 MiB），避免大图误报超限。旧版未编入该原生模块的二进制通过 `requireOptionalNativeModule("ExpoImageManipulator")` 自动降级为原图校验，不会崩溃。
 
 ## 谁能发指令、停下一轮（E113.19.16）
 
