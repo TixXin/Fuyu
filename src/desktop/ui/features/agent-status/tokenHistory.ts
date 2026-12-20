@@ -307,6 +307,8 @@ export function buildHeatmapGrid(
       const last = monthLabels[monthLabels.length - 1];
       if (!last || col - last.column >= 3) {
         monthLabels.push({ column: col, month });
+      } else if (monthLabels.length === 1) {
+        monthLabels[0] = { column: col, month };
       }
       prevMonth = month;
     }

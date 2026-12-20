@@ -130,3 +130,17 @@ test("buildHeatmapGrid lays out 53 weeks, marks future cells, assigns 5 levels, 
   assert.equal(visibleHeatmapWeeks(300), 30);
   assert.equal(visibleHeatmapWeeks(80), 14);
 });
+
+test("a leading month stub gives way to the next month, so January is labelled across the new year", () => {
+  const grid = buildHeatmapGrid([], "2026-12-20", 53);
+  assert.equal(grid.columns[0][0].date, "2025-12-21");
+  assert.deepEqual(grid.monthLabels[0], { column: 2, month: 0 });
+  assert.ok(!grid.monthLabels.some((label) => label.month === 11 && label.column < 3));
+  for (let i = 1; i < grid.monthLabels.length; i += 1) {
+    assert.ok(grid.monthLabels[i].column - grid.monthLabels[i - 1].column >= 3);
+  }
+
+  const midYear = buildHeatmapGrid([], "2026-06-17", 53);
+  assert.equal(midYear.monthLabels[0].column, 0);
+  assert.equal(midYear.monthLabels[0].month, 5);
+});
