@@ -11,11 +11,11 @@ use ruzstd::decoding::StreamingDecoder;
 use super::entries::{claude_entry, codex_entry, ClaudeState, CodexState, Entry};
 
 const MAX_DEPTH: usize = 8;
-const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
-pub(super) const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
+pub(in crate::agent_status) const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+pub(in crate::agent_status) const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(in crate::agent_status) enum Kind {
     Claude,
     Codex,
 }
@@ -33,7 +33,7 @@ pub(super) struct Ledger {
     files: HashMap<PathBuf, FileLedger>,
 }
 
-fn is_zst(path: &Path) -> bool {
+pub(in crate::agent_status) fn is_zst(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == "zst")
 }
 
@@ -45,7 +45,7 @@ fn is_log(path: &Path, compressed: bool) -> bool {
     }
 }
 
-fn modified_millis(metadata: &fs::Metadata) -> Option<i64> {
+pub(in crate::agent_status) fn modified_millis(metadata: &fs::Metadata) -> Option<i64> {
     let since = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(since.as_millis()).ok()
 }
@@ -71,7 +71,7 @@ pub(super) fn jsonl_files(root: &Path, since_ms: i64, compressed: bool) -> Vec<P
     found
 }
 
-pub(super) fn read_capped_line(reader: &mut impl BufRead, bytes: &mut Vec<u8>, cap: u64) -> std::io::Result<(usize, bool)> {
+pub(in crate::agent_status) fn read_capped_line(reader: &mut impl BufRead, bytes: &mut Vec<u8>, cap: u64) -> std::io::Result<(usize, bool)> {
     let mut read = reader.by_ref().take(cap).read_until(b'\n', bytes)?;
     let mut ended = bytes.last() == Some(&b'\n');
     if !ended && read as u64 == cap {

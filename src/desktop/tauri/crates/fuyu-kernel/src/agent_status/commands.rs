@@ -21,7 +21,7 @@ use super::{
     may_change_hook_files, mcp_config, merged_usage, per_agent_hooks, push_detail,
     quota::{alerts::QuotaWindowSub, runner as quota_runner}, read_agent_hooks_state_in,
     read_agent_status_in, remote_hosts, remote_sessions, reply_marker, session_scan, snapshot,
-    scan_hub, sound_packs, third_party, tide, uninstall,
+    scan_hub, sound_packs, third_party, tide, token_history, uninstall,
 };
 
 #[derive(Deserialize)]
@@ -424,6 +424,14 @@ pub fn register(table: &mut CommandTable, env: AgentStatusCommandEnv) -> Result<
         let home = home_dir().map_err(CommandError::failed)?;
         let now_ms = chrono::Utc::now().timestamp_millis();
         Ok(cost::read(&home, Some(&fuyu_home), now_ms))
+    })?;
+
+    let fuyu_home = env.fuyu_home.clone();
+    let home_dir = Arc::clone(&env.home_dir);
+    table.register_typed("get_agent_token_history", move |_: EmptyParams, _| {
+        let home = home_dir().map_err(CommandError::failed)?;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        Ok(token_history::read(&home, Some(&fuyu_home), now_ms))
     })?;
 
     let fuyu_home = env.fuyu_home.clone();
