@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { PACKAGES_SUBDIR } from "../../../packages/plugin-cli/src/installer.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DIRECT, MIRROR_PREFIXES, createMarketDownloader, sourcesFor } from "../../../src/desktop/ui/features/updater/host/marketSources.mjs";
+import { DIRECT, DOWNLOAD_STAGES, MIRROR_PREFIXES, createMarketDownloader, expectedContentLength, sourcesFor } from "../../../src/desktop/ui/features/updater/host/marketSources.mjs";
 import { readState } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 import { binRes, createMarketWorld, textRes } from "./market-v3-fixtures.mjs";
 
@@ -30,7 +30,7 @@ test("the market covers the shipped update mirrors and shares the expanded mirro
   const endpoints = config.plugins.updater.endpoints.filter((url) => !url.startsWith("https://fuyu.tix.xin/"));
   const pool = sourcesFor(endpoints[0]).map((source) => `${source.prefix}${endpoints[0]}`);
   for (const shipped of endpoints) assert.ok(pool.includes(shipped), `missing shipped endpoint ${shipped}`);
-  assert.deepEqual(sourcesFor(INDEX).map((source) => source.name), [DIRECT, "gh-proxy.org", "gh-proxy.com", "ghproxy.net", "ghfast.top", "hk.gh-proxy.org"]);
+  assert.deepEqual(sourcesFor(INDEX).map((source) => source.name), [DIRECT, "gh-proxy.org", "gh-proxy.com", "hk.gh-proxy.org", "ghproxy.net", "ghfast.top"]);
   assert.equal(sourcesFor(`${PACKAGES}clock-1.0.0.fuyu`).length, 6);
   assert.equal(sourcesFor("https://market.example/github.com/index.json").length, 1);
   assert.equal(sourcesFor("http://github.com/someone/market").length, 1);
@@ -107,13 +107,15 @@ test("when every source fails the error names them, and a package that matches n
     }
     await assert.rejects(() => world.market.refresh(), (error) => {
       assert.equal(error.code, "network");
+      assert.equal(error.stage, DOWNLOAD_STAGES.INDEX);
+      assert.equal(error.data.stage, DOWNLOAD_STAGES.INDEX);
       assert.deepEqual(error.data.tried, [DIRECT, ...MIRROR_PREFIXES.map((p) => p.replace(/^https:\/\//, "").replace(/\/$/, ""))]);
       assert.match(error.message, /GitHub: answered 503; gh-proxy\.org: answered 502; gh-proxy\.com: could not be reached \(socket hang up\)/);
       return true;
     });
 
     for (const prefix of ["", ...MIRROR_PREFIXES]) world.routes.set(`${prefix}${entry.url}`, () => binRes(Buffer.from(`wrong bytes from ${prefix}`)));
-    await assert.rejects(() => world.market.installMarket({ name: "@someone/clock" }), (error) => error.code === "bad-sha256");
+    await assert.rejects(() => world.market.installMarket({ name: "@someone/clock" }), (error) => error.code === "bad-sha256" && error.stage === DOWNLOAD_STAGES.PACKAGE && error.data.stage === DOWNLOAD_STAGES.PACKAGE);
     assert.deepEqual((await world.market.catalog()).installed, []);
     assert.equal(existsSync(join(world.root, PACKAGES_SUBDIR, "@someone", "clock")), false);
   } finally {
@@ -291,4 +293,92 @@ test("a source that does not answer in time is given up on, and a 404 from GitHu
   });
   assert.deepEqual(await gone.run(url, (source) => source.get(url, {})), { missing: true });
   assert.deepEqual(asked, [url]);
+});
+
+test("stream stall, truncated Content-Length, and single-source transient 5xx recover cleanly and tag failure stages", async () => {
+  assert.equal(expectedContentLength(new Headers({ "content-length": "128" })), 128);
+  assert.equal(expectedContentLength(new Headers({ "content-length": "128", "content-encoding": "gzip" })), null);
+
+  const url = `${PACKAGES}clock-1.0.0.fuyu`;
+  const stalledAsked = [];
+  const stalledBody = {
+    getReader() {
+      let sent = false;
+      return {
+        read() {
+          if (!sent) {
+            sent = true;
+            return Promise.resolve({ done: false, value: new Uint8Array([1, 2, 3]) });
+          }
+          return new Promise(() => undefined);
+        },
+        cancel() {
+          return Promise.resolve();
+        },
+      };
+    },
+  };
+  const stalledDownloader = createMarketDownloader({
+    fetchImpl: async (target, { signal }) => {
+      stalledAsked.push(target);
+      if (target === url) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-length": "10" }),
+          body: {
+            getReader() {
+              const inner = stalledBody.getReader();
+              return {
+                read() {
+                  return new Promise((resolve, reject) => {
+                    signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+                    inner.read().then(resolve, reject);
+                  });
+                },
+                cancel: inner.cancel,
+              };
+            },
+          },
+        };
+      }
+      return binRes(Buffer.from("0123456789"));
+    },
+  });
+  const gotStalled = await stalledDownloader.run(url, (source) => source.get(url, { timeoutMs: 2000, stallTimeoutMs: 25, as: "bytes" }), "pkg", { stage: DOWNLOAD_STAGES.PACKAGE });
+  assert.equal(gotStalled.bytes.toString("utf8"), "0123456789");
+  assert.deepEqual(stalledAsked, [url, `${FIRST}${url}`]);
+
+  const truncAsked = [];
+  const truncDownloader = createMarketDownloader({
+    fetchImpl: async (target) => {
+      truncAsked.push(target);
+      if (target === url) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-length": "100" }),
+          async arrayBuffer() {
+            return Buffer.from("half");
+          },
+        };
+      }
+      return binRes(Buffer.from("full-valid-payload"));
+    },
+  });
+  const gotTrunc = await truncDownloader.run(url, (source) => source.get(url, { as: "bytes" }), "pkg", { stage: DOWNLOAD_STAGES.PACKAGE });
+  assert.equal(gotTrunc.bytes.toString("utf8"), "full-valid-payload");
+  assert.deepEqual(truncAsked, [url, `${FIRST}${url}`]);
+
+  let directAttempts = 0;
+  const retryDownloader = createMarketDownloader({
+    fetchImpl: async () => {
+      directAttempts += 1;
+      if (directAttempts === 1) return textRes("", 503);
+      return textRes("recovered");
+    },
+  });
+  const recovered = await retryDownloader.run("https://market.example/index.json", async (source) => (await source.get("https://market.example/index.json", {})).text, "index", { mirrors: false, stage: DOWNLOAD_STAGES.INDEX });
+  assert.equal(recovered, "recovered");
+  assert.equal(directAttempts, 2);
 });

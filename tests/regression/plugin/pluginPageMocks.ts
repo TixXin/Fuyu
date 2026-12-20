@@ -103,6 +103,11 @@ mockIPC((command, payload) => {
     ipc.pendingPackage = null;
     return taken;
   }
+  if (command === "take_pending_plugin_packages") {
+    const taken = ipc.pendingPackage ? [ipc.pendingPackage] : [];
+    ipc.pendingPackage = null;
+    return taken;
+  }
   if (command === "take_pending_market_install") {
     const taken = ipc.pendingMarketInstall;
     ipc.pendingMarketInstall = null;
@@ -217,6 +222,23 @@ const marketProvider = windowServices.provide(marketV1, {
   media: ({ url }) => ({ url, data: market.media[url] ?? null }),
   tryPackage: ({ name }) => (market.calls.push(`try:${name}`), market.tries[name] ?? null),
   inspectPackage: () => (market.calls.push("inspect"), market.inspected ?? { id: "@me/gadget", version: "0.1.0", sha256: "b".repeat(64), source: "manual" as const, confirmation: { ...candidate("0.1.0", false).confirmation, unreviewed: true, displayName: loc("小工具", "Gadget") } }),
+  inspectPackages: ({ files }) => {
+    market.calls.push(`inspectPackages:${files.length}`);
+    const base = market.inspected ?? { id: "@me/gadget", version: "0.1.0", sha256: "b".repeat(64), confirmation: { ...candidate("0.1.0", false).confirmation, unreviewed: true, displayName: loc("小工具", "Gadget") } };
+    const items = files.map((file, index) => ({
+      index,
+      fileName: file.fileName ?? `package-${index + 1}.fuyu`,
+      ok: true as const,
+      id: base.id,
+      version: base.version,
+      sha256: base.sha256,
+      signature: base.signature ?? { status: "missing" as const, role: null, keyId: null, officialScope: false, blocked: false, problems: [] },
+      confirmation: base.confirmation,
+      missingDependencies: [],
+      satisfiedByBatch: [],
+    }));
+    return { items, order: items.map((item) => item.id), missingDependencies: [], duplicates: [], cycles: [], canInstallAll: true };
+  },
   installMarket: async ({ name, version }) => {
     market.calls.push(`install:${name}@${version ?? ""}`);
     const sendProgress = () => { for (const event of market.installProgress) marketProvider.emit("installProgress", { ...event, name }); };
@@ -231,6 +253,14 @@ const marketProvider = windowServices.provide(marketV1, {
   },
   installBundle: ({ id }) => (market.calls.push(`installBundle:${id}`), market.bundleResults.shift() ?? { id, installed: [], failed: [] }),
   installFile: ({ expectedSha256 }) => (market.calls.push(`installFile:${expectedSha256 ?? ""}`), { id: "@me/gadget", version: "0.1.0", source: "manual" as const, sha256: "b".repeat(64), confirmation: candidate("0.1.0", false).confirmation }),
+  installFiles: ({ files }) => {
+    market.calls.push(`installFiles:${files.length}`);
+    return {
+      installed: files.map(() => ({ id: "@me/gadget", version: "0.1.0", source: "manual" as const, sha256: "b".repeat(64), confirmation: candidate("0.1.0", false).confirmation, missingDependencies: [] })),
+      failed: [],
+      missingDependencies: [],
+    };
+  },
   dismissAutoUpdated: ({ at }) => {
     market.calls.push(`dismissAutoUpdated:${at}`);
     if (market.autoUpdated && market.autoUpdated.at <= at) market.autoUpdated = null;

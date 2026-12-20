@@ -173,5 +173,5 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
 
   const modal = confirmModal || toast ? <>{confirmModal}{toast}{grantPrompt}</> : null;
 
-  return { offer, offerFile, modal };
+  return { offer, offerFile, modal, hasPending: pending !== null };
 }

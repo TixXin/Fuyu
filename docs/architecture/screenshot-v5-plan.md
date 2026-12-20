@@ -1,12 +1,12 @@
 ---
-status: active
+status: implemented
 task: C204
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-20
 ---
 
 # 截图第五版：现状、缺口与计划
 
-> 日期：2026-12-05；复核：2026-12-09（状态：实现已完成，剩真机验收）。5.0–5.5 开发子任务（C204.1–C204.15、C204.17–C204.20）已全部完成归档，[C204](/docs/tasks/C/C204.md) 下仅剩 [C204.16](/docs/tasks/0-archive/C/C204.16.md)（双不同 DPI Windows 选区复用抽查），[C204.17](/docs/tasks/0-archive/C/C204.17.md)（装英语 OCR 识别器后的 Windows 实测）已于 2026-12-09 验收归档；下表第二节中的 C150.1/2/4/13、G1.39/40、D116 任务均已归档，未测真机项见统一真机验收清单。原问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/desktop/ui/windows/screenshot/`、`src/desktop/ui/features/screenshot/`、`src/desktop/tauri/src/screenshot/`、`src/desktop/tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/features/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
+> 日期：2026-12-05；复核：2026-12-09（状态：实现已完成，剩真机验收）。5.0–5.5 开发子任务（C204.1–C204.15、C204.17–C204.20）已全部完成归档，[C204](/docs/tasks/0-archive/C/C204.md) 下仅剩 [C204.16](/docs/tasks/0-archive/C/C204.16.md)（双不同 DPI Windows 选区复用抽查），[C204.17](/docs/tasks/0-archive/C/C204.17.md)（装英语 OCR 识别器后的 Windows 实测）已于 2026-12-09 验收归档；下表第二节中的 C150.1/2/4/13、G1.39/40、D116 任务均已归档，未测真机项见统一真机验收清单。原问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/desktop/ui/windows/screenshot/`、`src/desktop/ui/features/screenshot/`、`src/desktop/tauri/src/screenshot/`、`src/desktop/tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/features/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
 
 ## 结论
 
@@ -173,7 +173,7 @@ Rust：`screenshot/tests.rs` 27 个、模块内 24 个、`recording/tests.rs` 21
 
 ## 六、已定（2026-12-05）
 
-用户定：五批全做，总任务 [C204](/docs/tasks/C/C204.md)（#1479），子任务 C204.1–C204.6 对应 5.0–5.5。
+用户定：五批全做，总任务 [C204](/docs/tasks/0-archive/C/C204.md)（#1479），子任务 C204.1–C204.6 对应 5.0–5.5。
 
 1. **截图美化**：做，推翻第一版计划的「不做」。
 2. **原位翻译**：只把识出的文字发给快捷翻译服务，在本机把译文画回去，不发图。

@@ -11,40 +11,51 @@ import {
   type V2MigrationDismissTarget,
   type V2MigrationSnapshot,
 } from "./v2Migration.ts";
+import type {
+  ActivePointerWatcher,
+  BuiltinConfigValue,
+  BuiltinDiagnosticsReport,
+  BuiltinPlugin,
+  HostConnection,
+  HostMemory,
+  HostNodeArchiveGuide,
+  PendingPluginPackage,
+  PluginPointerGrant,
+  PluginSystemGrant,
+  PointerAuditEntry,
+  PointerScope,
+  SystemControlAuditEntry,
+  SystemControlScope,
+} from "./types.ts";
 
 export type { V2MigrationDismissTarget, V2MigrationSnapshot } from "./v2Migration.ts";
-
-export interface HostConnection {
-  enabled: boolean;
-  port: number | null;
-  token: string | null;
-  generation: number | null;
-  safeMode?: HostSafeMode | null;
-  node?: HostNodeStatus | null;
-}
-
-export type HostNodeStatus =
-  | { state: "checking" }
-  | { state: "downloading"; downloaded: number; total: number | null }
-  | { state: "failed"; error: string; cause?: "network" | "disk" | "other" }
-  | { state: "ready" };
-
-export interface HostSafeMode {
-  mode: "third-party" | "minimal";
-  cause: "variable" | "shift" | "failures";
-  failures: number;
-}
+export type {
+  ActivePointerWatcher,
+  BackgroundStatus,
+  BuiltinConfigValue,
+  BuiltinDiagnosticsReport,
+  BuiltinPlugin,
+  BuiltinPluginKind,
+  BuiltinWindowUsage,
+  HostConnection,
+  HostMemory,
+  HostMemoryMeasure,
+  HostNodeArchiveGuide,
+  HostNodeStatus,
+  HostSafeMode,
+  PendingPluginPackage,
+  PluginPointerGrant,
+  PluginSystemGrant,
+  PointerAuditEntry,
+  PointerAuditOutcome,
+  PointerScope,
+  SystemControlAuditEntry,
+  SystemControlAuditOutcome,
+  SystemControlScope,
+} from "./types.ts";
 
 export function getPluginHostConnection(): Promise<HostConnection> {
   return invoke<HostConnection>("get_plugin_host_connection");
-}
-
-export type HostMemoryMeasure = "private-working-set" | "phys-footprint";
-
-export interface HostMemory {
-  pid: number;
-  bytes: number;
-  measure: HostMemoryMeasure;
 }
 
 export function getPluginHostMemory(): Promise<HostMemory | null> {
@@ -57,14 +68,6 @@ export function openPluginsFolder(): Promise<void> {
 
 export function exitPluginSafeMode(): Promise<boolean> {
   return invoke<boolean>("exit_plugin_safe_mode");
-}
-
-export interface HostNodeArchiveGuide {
-  version: string;
-  fileName: string;
-  extension: "zip" | "tar.xz";
-  sha256: string;
-  urls: string[];
 }
 
 export function retryPluginHostNode(): Promise<boolean> {
@@ -88,24 +91,6 @@ export async function pickNodeArchiveFile(title?: string): Promise<string | null
   });
   return typeof picked === "string" ? picked : null;
 }
-
-export type BuiltinPluginKind = "essential" | "builtin";
-
-export interface BackgroundStatus {
-  name: string;
-  registered: boolean;
-  running: boolean;
-}
-
-export interface BuiltinPlugin {
-  id: string;
-  kind: BuiltinPluginKind;
-  enabled: boolean;
-  background: BackgroundStatus[];
-  config: Readonly<Record<string, unknown>>;
-}
-
-export type BuiltinConfigValue = boolean | number | string;
 
 export const BUILTIN_PLUGINS_CHANGED = "builtin-plugins-changed";
 
@@ -131,20 +116,6 @@ export function onBuiltinPluginsChanged(handler: (plugins: unknown) => void): Pr
 
 export const BUILTIN_DIAGNOSTICS_REQUEST = "builtin-diagnostics-request";
 export const BUILTIN_DIAGNOSTICS_REPORT = "builtin-diagnostics-report";
-
-export interface BuiltinWindowUsage {
-  id: string;
-  items: number;
-  listening: number;
-  calls: number;
-  services: number;
-}
-
-export interface BuiltinDiagnosticsReport {
-  id: number;
-  window: string;
-  plugins: BuiltinWindowUsage[];
-}
 
 export function onBuiltinDiagnosticsRequest(handler: (id: number) => void): Promise<UnlistenFn> {
   return listen<{ id?: unknown }>(BUILTIN_DIAGNOSTICS_REQUEST, (event) => {
@@ -176,13 +147,27 @@ export function onV2PluginMigrationChanged(handler: (snapshot: V2MigrationSnapsh
 
 export const PLUGIN_PACKAGE_OPEN = "plugin-package-open";
 
-export interface PendingPluginPackage {
-  fileName: string;
-  base64: string;
-}
-
 export function takePendingPluginPackage(): Promise<PendingPluginPackage | null> {
   return invoke<PendingPluginPackage | null>("take_pending_plugin_package");
+}
+
+export function takePendingPluginPackages(): Promise<PendingPluginPackage[]> {
+  return invoke<PendingPluginPackage[]>("take_pending_plugin_packages");
+}
+
+export function readPluginPackageFiles(paths: string[]): Promise<PendingPluginPackage[]> {
+  return invoke<PendingPluginPackage[]>("read_plugin_package_files", { paths });
+}
+
+export async function pickPluginPackageFiles(title?: string): Promise<string[]> {
+  const picked = await open({
+    multiple: true,
+    directory: false,
+    title,
+    filters: [{ name: "Fuyu Plugin", extensions: ["fuyu"] }],
+  });
+  if (Array.isArray(picked)) return picked.filter((item): item is string => typeof item === "string");
+  return typeof picked === "string" ? [picked] : [];
 }
 
 export function onPluginPackageOpen(listener: () => void): Promise<UnlistenFn> {
@@ -268,33 +253,6 @@ export function listenIslandPluginSpotlight(handler: (request: IslandSpotlightRe
   });
 }
 
-export type SystemControlScope = "audio" | "display" | "power" | "apps" | "computer" | "windows-read" | "windows-write" | "radio" | "input" | "capture-screen" | "drag-files" | "biometrics" | "agents-transcript";
-
-export type PluginSystemGrant = {
-  pluginId: string;
-  scopes: SystemControlScope[];
-  updatedAt: number;
-};
-
-export type SystemControlAuditOutcome =
-  | "succeeded"
-  | "denied"
-  | "rateLimited"
-  | "failed"
-  | "screenLocked"
-  | "restrictedApp"
-  | "stopped"
-  | "stale";
-
-export type SystemControlAuditEntry = {
-  at: number;
-  pluginId: string;
-  scope: SystemControlScope;
-  action: string;
-  outcome: SystemControlAuditOutcome;
-  target?: string;
-};
-
 export const PLUGIN_SYSTEM_GRANTS_CHANGED_EVENT = "system-control-plugin-grants-changed";
 
 export function getPluginSystemGrants(): Promise<PluginSystemGrant[]> {
@@ -324,30 +282,6 @@ export function listenPluginSystemGrantsChanged(
     handler(Array.isArray(payload) ? payload : []);
   });
 }
-
-export type PointerScope = "region" | "global";
-
-export type PluginPointerGrant = {
-  pluginId: string;
-  scopes: PointerScope[];
-  updatedAt: number;
-};
-
-export type PointerAuditOutcome = "succeeded" | "denied" | "revoked";
-
-export type PointerAuditEntry = {
-  at: number;
-  pluginId: string;
-  scope: PointerScope;
-  action: string;
-  outcome: PointerAuditOutcome;
-};
-
-export type ActivePointerWatcher = {
-  pluginId: string;
-  regionCount: number;
-  global: boolean;
-};
 
 export const PLUGIN_POINTER_GRANTS_CHANGED_EVENT = "pointer-plugin-grants-changed";
 export const ACTIVE_POINTER_WATCHERS_CHANGED_EVENT = "pointer-monitor-active-changed";
