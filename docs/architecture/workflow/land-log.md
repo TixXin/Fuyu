@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2230 | 19 | 约 127 小时 6 分 | 5 分 | 0 | 无 | autoland |
+| 2026-12-20 | Mac | #2230 | 18 | 约 126 小时 50 分 | 6 分 | 0 | PR 的 CI 没过：frontend、check；这一批到 e9932d4b2，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T18-19-54-542Z-e9932d4b2.log | autoland |
 | 2026-12-20 | Mac | #2217 | 4 | 约 12 分 | 约 25 分 | 1 | verify 挂 `plugin-cli/devlog`（事件循环卡了 996 ms，负载问题），单独重跑 7/7 过 | autoland 验，推手按总管放行推（手机远控和 agent-status 宿主路径，总管已审）；`--unverified`；E125.1 大改动留给下一批单独验 |
 | 2026-12-20 | Mac | — | 4 | 约 12 分 | 14 分 | 1 | mq:verify a31280430 没过：verify；这一批到 a31280430，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T17-55-51-330Z-a31280430.log | autoland |
 | 2026-12-20 | Mac | #2216 | 4 | 约 1 小时 6 分 | 8 分 | 0 | 无 | autoland |
