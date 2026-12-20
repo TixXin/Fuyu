@@ -36,8 +36,8 @@ function useOpenedPackage() {
     };
   }, [errorText]);
   const consume = useCallback((seq: number) => {
-    consumeBufferedPackage(seq);
-    setOpenedPackage((prev) => (prev?.seq === seq ? null : prev));
+    const next = consumeBufferedPackage(seq);
+    setOpenedPackage((prev) => (prev?.seq === seq ? next : prev));
   }, []);
   return { openedPackage, openedError, consume };
 }

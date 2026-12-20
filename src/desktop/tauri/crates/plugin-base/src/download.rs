@@ -2,6 +2,7 @@ use std::{
     fmt, fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::mpsc,
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -105,6 +106,15 @@ impl DownloadError {
             Self::Sources(_) => FailureCause::Network,
             Self::Disk { .. } => FailureCause::Disk,
             Self::Unsupported { .. } | Self::Unpack(_) => FailureCause::Other,
+        }
+    }
+
+    pub fn stage(&self) -> &'static str {
+        match self {
+            Self::Sources(_) => "node-download",
+            Self::Unpack(_) => "node-unpack",
+            Self::Disk { .. } => "node-disk",
+            Self::Unsupported { .. } => "node-unsupported",
         }
     }
 }
@@ -341,10 +351,14 @@ enum Fetch {
     Disk(String),
 }
 
+fn total_timeout_for(read_timeout: Duration) -> Duration {
+    read_timeout.saturating_mul(15)
+}
+
 fn client(download: &NodeDownload) -> Result<reqwest::blocking::Client, DownloadError> {
     let mut builder = reqwest::blocking::Client::builder()
         .connect_timeout(download.connect_timeout)
-        .timeout(download.read_timeout)
+        .timeout(total_timeout_for(download.read_timeout))
         .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")));
     if let Some(proxy) = &download.proxy {
         let usable = reqwest::Proxy::all(proxy).map_err(|error| DownloadError::Sources(vec![Attempt { url: redact_proxy(proxy), reason: scrub(&format!("not a usable proxy: {}", error.without_url()), Some(proxy)) }]))?;
@@ -381,37 +395,186 @@ fn scrub(text: &str, proxy: Option<&str>) -> String {
     scrubbed
 }
 
+pub fn parse_content_range_start(value: &str) -> Option<u64> {
+    let rest = value.trim().strip_prefix("bytes ")?;
+    let (start, _) = rest.split_once('-')?;
+    start.trim().parse::<u64>().ok()
+}
+
+pub const MIN_DOWNLOAD_BYTES_PER_SEC: u64 = 16 * 1024;
+
+pub fn should_retry_range(downloaded: u64, total: Option<u64>, retries_used: u8) -> bool {
+    downloaded > 0 && retries_used < 1 && total.is_none_or(|expected| downloaded < expected)
+}
+
+pub fn is_too_slow(downloaded: u64, elapsed: Duration, min_bytes_per_sec: u64, grace: Duration) -> bool {
+    if min_bytes_per_sec == 0 || elapsed < grace {
+        return false;
+    }
+    let elapsed_ms = elapsed.as_millis();
+    if elapsed_ms == 0 {
+        return false;
+    }
+    let expected_min = (u128::from(min_bytes_per_sec) * elapsed_ms) / 1000;
+    u128::from(downloaded) < expected_min
+}
+
+enum StreamEvent {
+    Head { status: reqwest::StatusCode, content_length: Option<u64>, content_range: Option<String> },
+    Chunk(Vec<u8>),
+    End,
+    Error(String),
+}
+
+fn spawn_fetch_stream(
+    client: reqwest::blocking::Client,
+    url: String,
+    range_start: Option<u64>,
+    proxy: Option<String>,
+) -> mpsc::Receiver<StreamEvent> {
+    let (tx, rx) = mpsc::sync_channel(8);
+    let _ = thread::Builder::new().name("node-download-stream".into()).spawn(move || {
+        let mut request = client.get(&url);
+        if let Some(start) = range_start {
+            request = request.header(reqwest::header::RANGE, format!("bytes={start}-"));
+        }
+        let mut response = match request.send() {
+            Ok(res) => res,
+            Err(error) => {
+                let _ = tx.send(StreamEvent::Error(scrub(&describe_http(&error), proxy.as_deref())));
+                return;
+            }
+        };
+        let status = response.status();
+        let content_length = response.content_length();
+        let content_range = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        if tx.send(StreamEvent::Head { status, content_length, content_range }).is_err() {
+            return;
+        }
+        if !status.is_success() {
+            return;
+        }
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match response.read(&mut buffer) {
+                Ok(0) => {
+                    let _ = tx.send(StreamEvent::End);
+                    return;
+                }
+                Ok(read) => {
+                    if tx.send(StreamEvent::Chunk(buffer[..read].to_vec())).is_err() {
+                        return;
+                    }
+                }
+                Err(error) => {
+                    let _ = tx.send(StreamEvent::Error(error.to_string()));
+                    return;
+                }
+            }
+        }
+    });
+    rx
+}
+
 fn fetch(client: &reqwest::blocking::Client, url: &str, archive: &Path, download: &NodeDownload, progress: &mut dyn FnMut(Progress)) -> Result<(), Fetch> {
-    let mut response = client.get(url).send().map_err(|error| Fetch::Source(scrub(&describe_http(&error), download.proxy.as_deref())))?;
-    if !response.status().is_success() {
-        return Err(Fetch::Source(format!("answered HTTP {}", response.status().as_u16())));
-    }
-    let total = response.content_length();
-    if total.is_some_and(|total| total > download.max_bytes) {
-        return Err(Fetch::Source(format!("is larger than {} bytes", download.max_bytes)));
-    }
     let mut file = fs::File::create(archive).map_err(|error| Fetch::Disk(error.to_string()))?;
     let mut hasher = Sha256::new();
     let mut downloaded = 0u64;
-    let mut buffer = vec![0u8; 64 * 1024];
-    progress(Progress { url, downloaded, total });
+    let mut expected_total: Option<u64> = None;
+    let mut retries_used = 0u8;
+    let idle_timeout = download.read_timeout;
+    let started_at = Instant::now();
+
     loop {
-        let read = response.read(&mut buffer).map_err(|error| Fetch::Source(format!("broke off after {downloaded} bytes: {error}")))?;
-        if read == 0 {
-            break;
+        let resuming = downloaded > 0;
+        let rx = spawn_fetch_stream(
+            client.clone(),
+            url.to_owned(),
+            resuming.then_some(downloaded),
+            download.proxy.clone(),
+        );
+        let head = rx.recv_timeout(idle_timeout).map_err(|_| Fetch::Source(format!("timed out waiting for response after {}ms", idle_timeout.as_millis())))?;
+        match head {
+            StreamEvent::Head { status, content_length, content_range } => {
+                if resuming {
+                    if status != reqwest::StatusCode::PARTIAL_CONTENT {
+                        return Err(Fetch::Source(format!("resume answered HTTP {}", status.as_u16())));
+                    }
+                    let start = content_range.as_deref().and_then(parse_content_range_start);
+                    if start != Some(downloaded) {
+                        return Err(Fetch::Source(format!("resume Content-Range did not start at {downloaded}")));
+                    }
+                } else {
+                    if !status.is_success() {
+                        return Err(Fetch::Source(format!("answered HTTP {}", status.as_u16())));
+                    }
+                    expected_total = content_length;
+                    if expected_total.is_some_and(|total| total > download.max_bytes) {
+                        return Err(Fetch::Source(format!("is larger than {} bytes", download.max_bytes)));
+                    }
+                    progress(Progress { url, downloaded, total: expected_total });
+                }
+            }
+            StreamEvent::Error(reason) => return Err(Fetch::Source(reason)),
+            StreamEvent::Chunk(_) | StreamEvent::End => return Err(Fetch::Source("unexpected stream state".into())),
         }
-        let chunk = &buffer[..read];
-        downloaded += read as u64;
-        if downloaded > download.max_bytes {
-            return Err(Fetch::Source(format!("is larger than {} bytes", download.max_bytes)));
+
+        let mut broke_error: Option<String> = None;
+        loop {
+            match rx.recv_timeout(idle_timeout) {
+                Ok(StreamEvent::Chunk(chunk)) => {
+                    downloaded += chunk.len() as u64;
+                    if downloaded > download.max_bytes {
+                        return Err(Fetch::Source(format!("is larger than {} bytes", download.max_bytes)));
+                    }
+                    hasher.update(&chunk);
+                    file.write_all(&chunk).map_err(|error| Fetch::Disk(error.to_string()))?;
+                    progress(Progress { url, downloaded, total: expected_total });
+                    if is_too_slow(downloaded, started_at.elapsed(), MIN_DOWNLOAD_BYTES_PER_SEC, idle_timeout) {
+                        return Err(Fetch::Source(format!(
+                            "download speed fell below {MIN_DOWNLOAD_BYTES_PER_SEC} B/s after {downloaded} bytes"
+                        )));
+                    }
+                }
+                Ok(StreamEvent::End) => break,
+                Ok(StreamEvent::Error(reason)) => {
+                    broke_error = Some(format!("broke off after {downloaded} bytes: {reason}"));
+                    break;
+                }
+                Ok(StreamEvent::Head { .. }) => {
+                    broke_error = Some("unexpected duplicate response head".into());
+                    break;
+                }
+                Err(_) => {
+                    broke_error = Some(format!("stalled after {downloaded} bytes ({}ms)", idle_timeout.as_millis()));
+                    break;
+                }
+            }
         }
-        hasher.update(chunk);
-        file.write_all(chunk).map_err(|error| Fetch::Disk(error.to_string()))?;
-        progress(Progress { url, downloaded, total });
+
+        if let Some(reason) = broke_error {
+            if should_retry_range(downloaded, expected_total, retries_used) {
+                retries_used += 1;
+                continue;
+            }
+            return Err(Fetch::Source(reason));
+        }
+
+        if let Some(total) = expected_total.filter(|total| *total != downloaded) {
+            if should_retry_range(downloaded, Some(total), retries_used) {
+                retries_used += 1;
+                continue;
+            }
+            return Err(Fetch::Source(format!("ended after {downloaded} of {total} bytes")));
+        }
+
+        break;
     }
-    if let Some(total) = total.filter(|total| *total != downloaded) {
-        return Err(Fetch::Source(format!("ended after {downloaded} of {total} bytes")));
-    }
+
     file.sync_all().map_err(|error| Fetch::Disk(error.to_string()))?;
     let actual: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
     if !actual.eq_ignore_ascii_case(&download.archive.sha256) {

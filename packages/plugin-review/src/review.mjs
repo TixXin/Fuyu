@@ -292,6 +292,8 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["selection:read", "声明了选中文字读取权限（selection:read），用户在设置里打开后可在命令触发时读取前台应用选中的文字；插件说明里要写明为什么需要它", "selection-read"],
     ["notifications:show", "声明了系统通知发送权限（notifications:show），可向操作系统通知中心发送横幅通知", "notifications-show"],
     ["agents:transcript", "声明了读取 AI 会话内容权限（agents:transcript），用户打开后可读本机 AI 编程助手的完整对话（提问、回复、命令和输出）；插件说明里要写明为什么需要它", "agents-transcript"],
+    ["island:surface-elevated", "声明了岛面高优先显示权限（island:surface-elevated），用户打开后可使用 50–79 高优先车道、下垂提示与常显状态行；插件说明里要写明为什么需要它", "island-surface-elevated"],
+    ["island:surface-force-reveal", "声明了岛面强制探出权限（island:surface-force-reveal），用户打开后可绕过收起静默设置主动探出（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-force-reveal"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {

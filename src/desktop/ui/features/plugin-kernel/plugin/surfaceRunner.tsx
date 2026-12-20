@@ -1,7 +1,29 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { commandsV1, islandSurfaceV1, type IslandSurfaceSnapshot } from "@fuyu/plugin-services";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Activity,
+  AlertCircle,
+  Bell,
+  Calendar,
+  Check,
+  Clock,
+  Info,
+  Music,
+  Play,
+  Rocket,
+  Sparkles,
+  Timer,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  commandsV1,
+  islandSurfaceV1,
+  type IslandSurfaceGlowTone,
+  type IslandSurfaceLineSegment,
+  type IslandSurfaceSnapshot,
+} from "@fuyu/plugin-services";
+import { useNoticePause } from "../../../lib/notice-pause/useNoticePause";
 import { surfacePolicyOf } from "../../../lib/plugin-surface-prefs/prefs";
-import { rememberSurfacePlugin } from "../../../lib/plugin-surface-prefs/storage";
+import { rememberSurfacePlugin, syncPluginSurfaceDemotions } from "../../../lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged, usePluginSurfacePrefs } from "../../../lib/plugin-surface-prefs/usePluginSurfacePrefs";
 import {
   SURFACE_LINE_ITEM,
@@ -9,6 +31,15 @@ import {
   type ActivePluginSurfaceLine,
   type SurfaceActionBinding,
 } from "../islandSurfaceBridge";
+import { subscribeIslandIdleTucked, subscribeIslandIdleTuckMs } from "../islandIdleTuck";
+import {
+  clearPluginRevealActivated,
+  consumeManualTuckDismiss,
+  dismissedPluginRevealKeys,
+  releasePluginRevealSuppression,
+  subscribeIslandManualTuck,
+  type ActivePluginReveal,
+} from "../islandSurfaceDismiss";
 import { windowServices } from "../services";
 import { defineSlot } from "../slots";
 import { useIslandAction, useIslandContributions } from "../useIslandContributions";
@@ -19,15 +50,38 @@ const OWNER = "plugin-kernel";
 const pageSlot = defineSlot("island.page/v1");
 const lineSlot = defineSlot("island.line/v1");
 
+const SEGMENT_ICONS: Readonly<Record<string, LucideIcon>> = {
+  activity: Activity,
+  alert: AlertCircle,
+  bell: Bell,
+  calendar: Calendar,
+  check: Check,
+  clock: Clock,
+  info: Info,
+  music: Music,
+  play: Play,
+  rocket: Rocket,
+  sparkles: Sparkles,
+  timer: Timer,
+};
+
 let currentLine: ActivePluginSurfaceLine | null = null;
 const lineListeners = new Set<() => void>();
+
+function sameSegments(a?: readonly IslandSurfaceLineSegment[], b?: readonly IslandSurfaceLineSegment[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 
 function setActiveSurfaceLine(next: ActivePluginSurfaceLine | null) {
   if (
     currentLine?.plugin === next?.plugin &&
     currentLine?.text === next?.text &&
     currentLine?.icon === next?.icon &&
-    currentLine?.command === next?.command
+    currentLine?.command === next?.command &&
+    currentLine?.lane === next?.lane &&
+    sameSegments(currentLine?.segments, next?.segments)
   ) {
     return;
   }
@@ -44,11 +98,84 @@ function readLine() {
   return currentLine;
 }
 
+function toneClass(tone?: IslandSurfaceGlowTone): string {
+  return tone ? ` plugin-surface-line__tone--${tone}` : "";
+}
+
+function formatCountdown(targetAt: number, now: number): string {
+  const sec = Math.max(0, Math.ceil((targetAt - now) / 1_000));
+  const mm = Math.floor(sec / 60);
+  const ss = String(sec % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
 function SurfaceLineView() {
   const line = useSyncExternalStore(subscribeLine, readLine, readLine);
+  const hasCountdown = Boolean(line?.segments?.some((seg) => seg.kind === "countdown"));
+  const [tick, setTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!hasCountdown) return;
+    setTick(Date.now());
+    const timer = window.setInterval(() => setTick(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [hasCountdown]);
+
   if (!line) return null;
+  if (line.segments && line.segments.length > 0) {
+    return (
+      <span
+        className="plugin-surface-line"
+        data-plugin={line.plugin}
+        data-lane={line.lane}
+        data-icon={line.icon || undefined}
+      >
+        {line.segments.map((segment, index) => {
+          if (segment.kind === "icon") {
+            const Icon = SEGMENT_ICONS[segment.icon.toLowerCase()];
+            return (
+              <span
+                key={`i-${index}`}
+                className={`plugin-surface-line__icon${toneClass(segment.tone)}`}
+                data-segment="icon"
+                data-icon={segment.icon}
+                aria-hidden="true"
+              >
+                {Icon ? <Icon size={12} strokeWidth={2} /> : <span className="plugin-surface-line__dot" />}
+              </span>
+            );
+          }
+          if (segment.kind === "progress") {
+            const pct = Math.round(Math.min(1, Math.max(0, segment.value)) * 100);
+            return (
+              <span key={`p-${index}`} className="plugin-surface-line__progress" data-segment="progress">
+                {segment.label ? <span className="plugin-surface-line__seg-label">{segment.label}</span> : null}
+                <span className="plugin-surface-line__meter" aria-hidden="true">
+                  <span className="plugin-surface-line__meter-fill" style={{ width: `${pct}%` }} />
+                </span>
+                <span className="plugin-surface-line__value">{pct}%</span>
+              </span>
+            );
+          }
+          if (segment.kind === "countdown") {
+            return (
+              <span key={`c-${index}`} className="plugin-surface-line__countdown" data-segment="countdown">
+                {segment.label ? <span className="plugin-surface-line__seg-label">{segment.label}</span> : null}
+                <span className="plugin-surface-line__value">{formatCountdown(segment.targetAt, tick)}</span>
+              </span>
+            );
+          }
+          return (
+            <span key={`t-${index}`} className={`plugin-surface-line__text${toneClass(segment.tone)}`} data-segment="text">
+              {segment.text}
+            </span>
+          );
+        })}
+      </span>
+    );
+  }
   return (
-    <span className="plugin-surface-line" data-plugin={line.plugin} data-icon={line.icon || undefined}>
+    <span className="plugin-surface-line" data-plugin={line.plugin} data-lane={line.lane} data-icon={line.icon || undefined}>
       <span className="plugin-surface-line__text">{line.text}</span>
     </span>
   );
@@ -58,6 +185,11 @@ lineSlot.add({ id: SURFACE_LINE_ITEM, component: SurfaceLineView });
 
 function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBinding }) {
   useIslandAction(id, () => {
+    clearPluginRevealActivated(binding.plugin);
+    void windowServices
+      .get(islandSurfaceV1)
+      .reportFeedback({ plugin: binding.plugin, kind: "action" })
+      .catch(() => undefined);
     void windowServices
       .get(commandsV1)
       .run({ plugin: binding.plugin, command: binding.command })
@@ -66,8 +198,10 @@ function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBindi
   return null;
 }
 
-export function IslandSurfaceRunner() {
+export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
   const prefs = usePluginSurfacePrefs();
+  const { paused } = useNoticePause();
+  const dnd = Boolean(quiet) || paused;
   const [snapshot, setSnapshot] = useState<IslandSurfaceSnapshot | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const pages = useSlotEntries(pageSlot);
@@ -80,16 +214,19 @@ export function IslandSurfaceRunner() {
     return map;
   }, [pages]);
 
+  const policySyncedRef = useRef(false);
+
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
     let cancelled = false;
     const applySnapshot = (next: IslandSurfaceSnapshot) => {
       if (cancelled) return;
-      let remembered = false;
+      let changed = false;
       for (const item of next.plugins) {
-        if (rememberSurfacePlugin(item.plugin)) remembered = true;
+        if (rememberSurfacePlugin(item.plugin)) changed = true;
       }
-      if (remembered) notifyPluginSurfacePrefsChanged();
+      if (syncPluginSurfaceDemotions(next.demotions, { authoritative: policySyncedRef.current })) changed = true;
+      if (changed) notifyPluginSurfacePrefsChanged();
       setNow(Date.now());
       setSnapshot(next);
     };
@@ -98,7 +235,10 @@ export function IslandSurfaceRunner() {
       void surface.snapshot().then(applySnapshot, () => undefined);
     };
     sync();
-    const offServices = windowServices.watch(sync);
+    const offServices = windowServices.watch(() => {
+      policySyncedRef.current = false;
+      sync();
+    });
     return () => {
       cancelled = true;
       off();
@@ -108,18 +248,69 @@ export function IslandSurfaceRunner() {
 
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
-    const policy = surfacePolicyOf(prefs);
+    const policy = surfacePolicyOf(prefs, dnd);
+    let cancelled = false;
     const push = () => {
-      void surface.setPolicy(policy).catch(() => undefined);
+      void surface
+        .setPolicy(policy)
+        .then(() => {
+          if (cancelled || policySyncedRef.current) return;
+          policySyncedRef.current = true;
+          void surface.snapshot().then((next) => {
+            if (cancelled) return;
+            if (syncPluginSurfaceDemotions(next.demotions, { authoritative: true })) {
+              notifyPluginSurfacePrefsChanged();
+            }
+            setNow(Date.now());
+            setSnapshot(next);
+          }, () => undefined);
+        })
+        .catch(() => undefined);
     };
     push();
-    return windowServices.watch(push);
-  }, [prefs]);
+    const offServices = windowServices.watch(push);
+    return () => {
+      cancelled = true;
+      offServices();
+    };
+  }, [prefs, dnd]);
 
+  const [dismissedReveals, setDismissedReveals] = useState(dismissedPluginRevealKeys);
   const mapped = useMemo(
-    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin }),
-    [snapshot, prefs, pagesByPlugin, now],
+    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, dnd, dismissedReveals }),
+    [snapshot, prefs, pagesByPlugin, now, dnd, dismissedReveals],
   );
+
+  const lastActiveRevealRef = useRef<ActivePluginReveal | null>(null);
+  useEffect(() => {
+    if (mapped.activeReveal) lastActiveRevealRef.current = mapped.activeReveal;
+    else releasePluginRevealSuppression();
+  }, [mapped.activeReveal, dismissedReveals]);
+
+  useEffect(() => {
+    return subscribeIslandManualTuck(() => {
+      const dismissed = consumeManualTuckDismiss(lastActiveRevealRef.current, Date.now());
+      setDismissedReveals(dismissedPluginRevealKeys());
+      if (!dismissed) return;
+      void windowServices
+        .get(islandSurfaceV1)
+        .reportFeedback({ plugin: dismissed, kind: "dismiss" })
+        .catch(() => undefined);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeIslandIdleTuckMs((ms) => {
+      if (ms === null || ms <= 0) return;
+      void windowServices.get(islandSurfaceV1).setPolicy({ idleTuckMs: ms }).catch(() => undefined);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeIslandIdleTucked(() => {
+      void windowServices.get(islandSurfaceV1).setPolicy({ idleTucked: true }).catch(() => undefined);
+    });
+  }, []);
 
   useEffect(() => {
     setActiveSurfaceLine(mapped.activeLine);

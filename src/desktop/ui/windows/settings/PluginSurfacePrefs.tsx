@@ -1,6 +1,8 @@
 import { useId } from "react";
+import { islandSurfaceV1 } from "@fuyu/plugin-services";
 import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
+import { windowServices } from "../../features/plugin-kernel/services";
 import { useTranslation } from "../../i18n";
 import { resolvedPluginSurfacePref } from "../../lib/plugin-surface-prefs/prefs";
 import { usePluginSurfacePrefs } from "../../lib/plugin-surface-prefs/usePluginSurfacePrefs";
@@ -9,6 +11,8 @@ import { useIslandNotchShown } from "./useIslandNotchShown";
 import "./PluginSurfacePrefs.css";
 
 const SURFACE_SERVICE = "island.surface/v1";
+const ELEVATED_CAP = "island:surface-elevated";
+const FORCE_REVEAL_CAP = "island:surface-force-reveal";
 
 export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
   const text = useTranslation().settings.pluginSurface;
@@ -16,14 +20,36 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
   const notchShown = useIslandNotchShown();
   const surfaceId = useId();
   const glowId = useId();
+  const holdId = useId();
   const revealId = useId();
+  const elevatedId = useId();
+  const forceRevealId = useId();
 
   const override = prefs.plugins[entry.id];
-  const usesSurface = !entry.reach || entry.reach.services.includes(SURFACE_SERVICE) || override !== undefined;
+  const demotion = prefs.demotions[entry.id] ?? null;
+  const declared = entry.plugin.permissions ?? [];
+  const declaresElevated = declared.includes(ELEVATED_CAP);
+  const declaresForceReveal = declared.includes(FORCE_REVEAL_CAP);
+  const usesSurface =
+    !entry.reach ||
+    entry.reach.services.includes(SURFACE_SERVICE) ||
+    override !== undefined ||
+    demotion !== null ||
+    declaresElevated ||
+    declaresForceReveal;
   if (entry.plugin.tier === "restricted" || !usesSurface) return null;
 
   const resolved = resolvedPluginSurfacePref(prefs, entry.id);
   const revealChecked = override?.reveal ?? false;
+  const forceRevealChecked = override?.forceReveal ?? false;
+
+  const handleRestore = () => {
+    prefs.restorePluginSurface(entry.id);
+    void windowServices
+      .get(islandSurfaceV1)
+      .restorePlugin({ plugin: entry.id })
+      .catch(() => undefined);
+  };
 
   return (
     <section className="plugin-surface-prefs" data-plugin-surface-prefs={entry.id}>
@@ -31,6 +57,20 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
         <span className="plugin-surface-prefs__heading">{text.heading}</span>
         <SettingsInfoHint content={text.hint} />
       </div>
+      {demotion ? (
+        <div className="plugin-surface-prefs__demoted" data-plugin-surface-demoted={entry.id}>
+          <p className="plugin-surface-prefs__demoted-text">{text.demotedReason(demotion.count)}</p>
+          <button
+            type="button"
+            className="plugin-surface-prefs__restore"
+            data-action="restore-surface-lane"
+            aria-label={text.restoreAria(entry.title)}
+            onClick={handleRestore}
+          >
+            {text.restoreLabel}
+          </button>
+        </div>
+      ) : null}
       <div className="plugin-surface-prefs__rows">
         <div className="plugin-surface-prefs__row">
           <div className="plugin-surface-prefs__copy">
@@ -44,18 +84,32 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
             onChange={(checked) => prefs.setPluginPref(entry.id, { surface: checked })}
           />
         </div>
-        {notchShown ? <div className="plugin-surface-prefs__row">
+        {notchShown ? (
+          <div className="plugin-surface-prefs__row">
+            <div className="plugin-surface-prefs__copy">
+              <label className="plugin-surface-prefs__label" htmlFor={glowId}>{text.glowLabel}</label>
+              <SettingsInfoHint content={text.glowHint} />
+            </div>
+            <SettingsSwitch
+              id={glowId}
+              checked={resolved.glow}
+              ariaLabel={text.glowAria(entry.title)}
+              onChange={(checked) => prefs.setPluginPref(entry.id, { glow: checked })}
+            />
+          </div>
+        ) : null}
+        <div className="plugin-surface-prefs__row">
           <div className="plugin-surface-prefs__copy">
-            <label className="plugin-surface-prefs__label" htmlFor={glowId}>{text.glowLabel}</label>
-            <SettingsInfoHint content={text.glowHint} />
+            <label className="plugin-surface-prefs__label" htmlFor={holdId}>{text.holdLabel}</label>
+            <SettingsInfoHint content={text.holdHint} />
           </div>
           <SettingsSwitch
-            id={glowId}
-            checked={resolved.glow}
-            ariaLabel={text.glowAria(entry.title)}
-            onChange={(checked) => prefs.setPluginPref(entry.id, { glow: checked })}
+            id={holdId}
+            checked={resolved.hold}
+            ariaLabel={text.holdAria(entry.title)}
+            onChange={(checked) => prefs.setPluginPref(entry.id, { hold: checked })}
           />
-        </div> : null}
+        </div>
         <div className="plugin-surface-prefs__row">
           <div className="plugin-surface-prefs__copy">
             <label className="plugin-surface-prefs__label" htmlFor={revealId}>{text.revealLabel}</label>
@@ -69,6 +123,35 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
             onChange={(checked) => prefs.setPluginPref(entry.id, { reveal: checked })}
           />
         </div>
+        {declaresElevated ? (
+          <div className="plugin-surface-prefs__row">
+            <div className="plugin-surface-prefs__copy">
+              <label className="plugin-surface-prefs__label" htmlFor={elevatedId}>{text.elevatedLabel}</label>
+              <SettingsInfoHint content={text.elevatedHint} />
+            </div>
+            <SettingsSwitch
+              id={elevatedId}
+              checked={resolved.elevated}
+              ariaLabel={text.elevatedAria(entry.title)}
+              onChange={(checked) => prefs.setPluginPref(entry.id, { elevated: checked })}
+            />
+          </div>
+        ) : null}
+        {declaresForceReveal ? (
+          <div className="plugin-surface-prefs__row">
+            <div className="plugin-surface-prefs__copy">
+              <label className="plugin-surface-prefs__label" htmlFor={forceRevealId}>{text.forceRevealLabel}</label>
+              <SettingsInfoHint content={text.forceRevealHint} />
+            </div>
+            <SettingsSwitch
+              id={forceRevealId}
+              checked={forceRevealChecked}
+              disabled={!prefs.allowReveal}
+              ariaLabel={text.forceRevealAria(entry.title)}
+              onChange={(checked) => prefs.setPluginPref(entry.id, { forceReveal: checked })}
+            />
+          </div>
+        ) : null}
         {!prefs.allowReveal ? (
           <p className="plugin-surface-prefs__note">{text.revealDisabledNote}</p>
         ) : null}

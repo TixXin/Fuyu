@@ -93,7 +93,8 @@ mockIPC((command, payload) => {
   }
   switch (command) {
     case "get_system_low_power_mode": return false;
-    case "set_power_runtime_state": return null;
+    case "take_pending_plugin_packages": return [];
+    case "set_power_runtime_state": case "set_desktop_widget_rects": case "set_desktop_widgets_interactive": case "open_desktop_widget_island_page": return null;
     case "get_desktop_widgets_status": return { supported: true, open: false, visible: false, suspended: false, monitorKey: null, platform: "windows" };
     case "list_desktop_widget_monitors": return [
       { key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
@@ -104,9 +105,6 @@ mockIPC((command, payload) => {
       desktopWidgetsCalls.push({ enabled: Boolean(args.enabled), monitorKey });
       return { supported: true, open: Boolean(args.enabled), visible: Boolean(args.enabled), suspended: false, monitorKey: monitorKey ?? "0,0:1920x1080", platform: "windows" };
     }
-    case "set_desktop_widget_rects": return null;
-    case "set_desktop_widgets_interactive": return null;
-    case "open_desktop_widget_island_page": return null;
     case "get_builtin_plugins": return mockBuiltinPlugins();
     case "get_app_notices_state": return {
       status: "listening",

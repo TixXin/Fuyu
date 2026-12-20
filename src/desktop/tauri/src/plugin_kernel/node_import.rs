@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 pub(crate) use fuyu_kernel::plugin_kernel::node_import::NodeArchiveGuide;
-use fuyu_kernel::plugin_kernel::node_import::{guide_from, map_import_error, require_settings_window};
+use fuyu_kernel::plugin_kernel::node_import::{guide_from, map_import_error, require_trusted_import_window};
 use plugin_base::{import_node_archive, official_download, DownloadError, ImportError};
 use tauri::{AppHandle, WebviewWindow};
 
@@ -18,7 +18,7 @@ pub(crate) fn get_plugin_host_node_archive() -> Result<NodeArchiveGuide, UserErr
 
 #[tauri::command]
 pub(crate) async fn import_plugin_host_node(app: AppHandle, window: WebviewWindow, path: String) -> Result<bool, UserError> {
-    require_settings_window(window.label())?;
+    require_trusted_import_window(window.label())?;
     let trimmed = path.trim().to_owned();
     if trimmed.is_empty() {
         return Err(UserError::new("pluginsV3.nodeImportBroken", "No archive path was provided."));

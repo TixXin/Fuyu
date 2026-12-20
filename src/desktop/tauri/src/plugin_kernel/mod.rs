@@ -672,6 +672,8 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::v2_migration::get_v2_plugin_migration,
             crate::plugin_kernel::v2_migration::dismiss_v2_plugin_migration,
             crate::plugin_kernel::package_open::take_pending_plugin_package,
+            crate::plugin_kernel::package_open::take_pending_plugin_packages,
+            crate::plugin_kernel::package_open::read_plugin_package_files,
             crate::plugin_kernel::market_link::take_pending_market_install,
             crate::plugin_kernel::action_link::take_pending_action_import,
             crate::plugin_kernel::action_link::save_action_file,

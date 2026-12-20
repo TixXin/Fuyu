@@ -163,7 +163,7 @@ export function buildPreviewCards(
 
   for (const item of options.hoverCards ?? []) {
     if (!isAllowed(item.category)) continue;
-    const dedupeKey = item.category === "plugin" ? item.id : item.category;
+    const dedupeKey = item.category === "plugin" || item.id.startsWith("plugin-surface:") ? item.id : item.category;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
     cards.push(hoverCardToPreviewCard(item));
@@ -222,7 +222,13 @@ export function buildPreviewCards(
     return sourceRank.get(key) ?? sources.length + 1;
   };
 
-  cards.sort((a, b) => Number(b.urgent) - Number(a.urgent) || rankOf(a.kind) - rankOf(b.kind));
+  const isPluginCard = (card: PreviewCard): boolean => card.kind === "plugin" || card.id.startsWith("plugin-surface:");
+  cards.sort(
+    (a, b) =>
+      Number(isPluginCard(a)) - Number(isPluginCard(b)) ||
+      Number(b.urgent) - Number(a.urgent) ||
+      rankOf(a.kind) - rankOf(b.kind),
+  );
 
   if (cards.length === 0) {
     const emptyAction = options.emptyAction ?? "clock";
@@ -255,7 +261,7 @@ export function buildPreviewCards(
 
 export function pickVisibleCards(cards: readonly PreviewCard[], layout: HoverPreviewLayout = "single"): PreviewCard[] {
   if (cards.length === 0) return [];
-  const urgent = cards.find((card) => card.urgent);
+  const urgent = cards.find((card) => card.urgent && card.kind !== "plugin" && !card.id.startsWith("plugin-surface:"));
   if (layout === "dual") {
     if (!urgent) return cards.slice(0, 2);
     const second = cards.find((card) => card.id !== urgent.id);

@@ -11,6 +11,21 @@
 - **芯片**：写着 Apple M1、M2、M3、M4 这类就可以。写着 Intel 的 Mac 装不了。
 - **macOS**：版本号要是 15 或更高。低于 15 的话，先在「系统设置 → 通用 → 软件更新」里升级系统。
 
+## 通过 Homebrew 安装（待官方 tap 上线后可用）
+
+官方 Homebrew tap 仓库（`TixXin/homebrew-fuyu`）尚待创建；建好后，也可以直接用 Homebrew 安装（同样只支持 Apple 芯片与 macOS 15 以上）：
+
+```bash
+brew tap tixxin/fuyu
+brew install --cask fuyu
+```
+
+也可以一行安装：`brew install --cask tixxin/fuyu/fuyu`。Homebrew 6.0 起首次使用第三方 tap 时按终端提示确认信任即可。
+
+- **更新**：浮屿支持应用内自动更新（cask 已标 `auto_updates true`），平时在应用内更新即可，也可运行 `brew upgrade --cask fuyu`。
+- **卸载**：运行 `brew uninstall --cask fuyu`（若想连同 `~/.fuyu` 与 `~/Library` 下的数据一并清理，加 `--zap`）；卸载前同样建议先在设置里移除 AI Agent 钩子与 MCP 配置。
+- **维护与模板**：仓库内已备好 cask 模板 `packaging/homebrew/Casks/fuyu.rb` 与生成脚本 `scripts/macos/homebrew-cask.mjs`，待 tap 仓库建好并接入发版流程后自动同步版本号与 SHA-256。
+
 ## 第 1 步：下载安装包
 
 1. 打开[浮屿的下载页](https://github.com/TixXin/fuyu/releases)。
