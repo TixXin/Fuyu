@@ -1,8 +1,9 @@
 use fuyu_kernel::home_dir::zorder_log;
 
 use super::{
-    is_shell_class, is_top_bar_rect, overlaps, should_ignore_popup, Bounds, CoverInfo, GuardAction, GuardCheckInput,
-    GuardLog, GuardState, GuardStep, Streak, MAX_STREAK,
+    is_shell_class, is_top_bar_rect, is_topmost_lost, overlaps, should_ignore_popup, Bounds, CoverInfo, GuardAction,
+    GuardCheckInput, GuardLog, GuardState, GuardStep, Streak, MAX_RESTORE_ATTEMPTS, MAX_STREAK, RESTORE_WINDOW_MS,
+    RESTORE_WINDOW_SECS,
 };
 
 fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Bounds {
@@ -88,24 +89,25 @@ fn popup_filter_only_allows_opaque_top_bars_when_island_sits_over_top_bar() {
 }
 
 #[test]
+fn detects_lost_topmost_when_any_window_above_is_not_topmost() {
+    assert!(!is_topmost_lost(true, []));
+    assert!(!is_topmost_lost(true, [true, true]));
+    assert!(is_topmost_lost(false, []));
+    assert!(is_topmost_lost(false, [true]));
+    assert!(is_topmost_lost(true, [false]));
+    assert!(is_topmost_lost(true, [true, false, true]));
+}
+
+#[test]
 fn restores_topmost_when_island_loses_topmost_style_even_without_topmost_cover() {
     let mut state = GuardState::default();
 
-    let first = state.evaluate(active_input(false), None);
+    let first = state.evaluate(active_input(false), None, 0);
     assert_eq!(
         first,
         GuardStep {
             action: GuardAction::RestoreTopmost,
             log: Some(GuardLog::TopmostLost { ex_style: 0x0008_0080 }),
-        }
-    );
-
-    let pending = state.evaluate(active_input(false), None);
-    assert_eq!(
-        pending,
-        GuardStep {
-            action: GuardAction::RestoreTopmost,
-            log: None,
         }
     );
 
@@ -118,21 +120,143 @@ fn restores_topmost_when_island_loses_topmost_style_even_without_topmost_cover()
     );
 
     assert_eq!(
-        state.evaluate(active_input(true), None),
+        state.evaluate(active_input(true), None, 800),
         GuardStep {
             action: GuardAction::None,
             log: None,
         }
     );
 
-    let lost_again = state.evaluate(active_input(false), None);
+    let lost_within_window = state.evaluate(active_input(false), None, 1_600);
     assert_eq!(
-        lost_again,
+        lost_within_window,
+        GuardStep {
+            action: GuardAction::RestoreTopmost,
+            log: None,
+        }
+    );
+    assert_eq!(state.record_topmost_restore(true, 0x0008_0088), None);
+
+    let lost_after_window = state.evaluate(active_input(false), None, 1_600 + RESTORE_WINDOW_MS);
+    assert_eq!(
+        lost_after_window,
         GuardStep {
             action: GuardAction::RestoreTopmost,
             log: Some(GuardLog::TopmostLost { ex_style: 0x0008_0080 }),
         }
     );
+    assert_eq!(
+        state.record_topmost_restore(true, 0x0008_0088),
+        Some(GuardLog::TopmostRestore {
+            ok: true,
+            ex_style: 0x0008_0088,
+        })
+    );
+}
+
+#[test]
+fn caps_repeated_topmost_restores_within_sixty_seconds_without_spamming_logs() {
+    let mut state = GuardState::default();
+
+    let first = state.evaluate(active_input(false), None, 0);
+    assert_eq!(
+        first,
+        GuardStep {
+            action: GuardAction::RestoreTopmost,
+            log: Some(GuardLog::TopmostLost { ex_style: 0x0008_0080 }),
+        }
+    );
+    assert_eq!(
+        state.record_topmost_restore(true, 0x0008_0088),
+        Some(GuardLog::TopmostRestore {
+            ok: true,
+            ex_style: 0x0008_0088,
+        })
+    );
+
+    for attempt in 1..MAX_RESTORE_ATTEMPTS {
+        let now_ms = (attempt as u64) * 800;
+        let step = state.evaluate(active_input(false), None, now_ms);
+        assert_eq!(
+            step,
+            GuardStep {
+                action: GuardAction::RestoreTopmost,
+                log: None,
+            }
+        );
+        assert_eq!(state.record_topmost_restore(true, 0x0008_0088), None);
+    }
+
+    let gave_up = state.evaluate(active_input(false), None, (MAX_RESTORE_ATTEMPTS as u64) * 800);
+    assert_eq!(
+        gave_up,
+        GuardStep {
+            action: GuardAction::None,
+            log: Some(GuardLog::TopmostGaveUp {
+                attempts: MAX_RESTORE_ATTEMPTS as u32,
+                window_secs: RESTORE_WINDOW_SECS,
+                ex_style: 0x0008_0080,
+            }),
+        }
+    );
+    let formatted = zorder_log::format_line("2026-12-20 10:00:00+08:00", "0.3.17", gave_up.log.unwrap().to_event());
+    assert_eq!(
+        formatted,
+        "2026-12-20 10:00:00+08:00 v0.3.17 event=topmost-gave-up attempts=5 window_secs=60 ex_style=0x00080080\n"
+    );
+
+    assert_eq!(
+        state.evaluate(active_input(false), None, 5_600),
+        GuardStep {
+            action: GuardAction::None,
+            log: None,
+        }
+    );
+    assert_eq!(
+        state.evaluate(active_input(false), None, 120_000),
+        GuardStep {
+            action: GuardAction::None,
+            log: None,
+        }
+    );
+
+    for reset_input in [
+        GuardCheckInput {
+            allows_raise: false,
+            ..active_input(false)
+        },
+        GuardCheckInput {
+            island_visible: false,
+            ..active_input(false)
+        },
+        GuardCheckInput {
+            island_has_owner: true,
+            ..active_input(false)
+        },
+    ] {
+        let mut reset_state = GuardState::default();
+        for index in 0..=MAX_RESTORE_ATTEMPTS {
+            let _ = reset_state.evaluate(active_input(false), None, (index as u64) * 800);
+        }
+        assert_eq!(reset_state.evaluate(active_input(false), None, 10_000).action, GuardAction::None);
+
+        assert_eq!(
+            reset_state.evaluate(reset_input, None, 10_800),
+            GuardStep {
+                action: GuardAction::None,
+                log: None,
+            }
+        );
+
+        let resumed = reset_state.evaluate(active_input(false), None, 11_600);
+        assert_eq!(
+            resumed,
+            GuardStep {
+                action: GuardAction::RestoreTopmost,
+                log: Some(GuardLog::TopmostLost { ex_style: 0x0008_0080 }),
+            }
+        );
+    }
 }
 
 #[test]
@@ -140,7 +264,7 @@ fn deduplicates_repeated_topmost_restore_failures_until_recovery() {
     let mut state = GuardState::default();
 
     assert_eq!(
-        state.evaluate(active_input(false), None).log,
+        state.evaluate(active_input(false), None, 0).log,
         Some(GuardLog::TopmostLost { ex_style: 0x0008_0080 })
     );
     assert_eq!(
@@ -152,7 +276,7 @@ fn deduplicates_repeated_topmost_restore_failures_until_recovery() {
     );
 
     assert_eq!(
-        state.evaluate(active_input(false), None),
+        state.evaluate(active_input(false), None, 800),
         GuardStep {
             action: GuardAction::RestoreTopmost,
             log: None,
@@ -193,7 +317,7 @@ fn never_restores_or_raises_when_behind_fullscreen_hidden_or_taskbar_owned() {
     for case in blocked_cases {
         let mut state = GuardState::default();
         assert_eq!(
-            state.evaluate(case, Some(sample_cover(9, "Notepad", 0x0000_0008))),
+            state.evaluate(case, Some(sample_cover(9, "Notepad", 0x0000_0008)), 0),
             GuardStep {
                 action: GuardAction::None,
                 log: None,
@@ -202,14 +326,15 @@ fn never_restores_or_raises_when_behind_fullscreen_hidden_or_taskbar_owned() {
     }
 
     let mut state = GuardState::default();
-    assert!(state.evaluate(active_input(false), None).log.is_some());
+    assert!(state.evaluate(active_input(false), None, 0).log.is_some());
     assert_eq!(
         state.evaluate(
             GuardCheckInput {
                 allows_raise: false,
                 ..active_input(false)
             },
-            None
+            None,
+            800
         ),
         GuardStep {
             action: GuardAction::None,
@@ -217,7 +342,7 @@ fn never_restores_or_raises_when_behind_fullscreen_hidden_or_taskbar_owned() {
         }
     );
     assert_eq!(
-        state.evaluate(active_input(false), None).log,
+        state.evaluate(active_input(false), None, 1_600).log,
         Some(GuardLog::TopmostLost { ex_style: 0x0008_0080 })
     );
 }
@@ -228,7 +353,7 @@ fn logs_cover_raise_on_state_changes_and_logs_give_up_once_after_five_attempts()
     let cover = sample_cover(42, "WeChatMainWndForPC", 0x0008_0008);
 
     for attempt in 1..=MAX_STREAK {
-        let step = state.evaluate(active_input(true), Some(cover.clone()));
+        let step = state.evaluate(active_input(true), Some(cover.clone()), u64::from(attempt) * 800);
         assert_eq!(
             step,
             GuardStep {
@@ -261,7 +386,7 @@ fn logs_cover_raise_on_state_changes_and_logs_give_up_once_after_five_attempts()
         }
     }
 
-    let gave_up = state.evaluate(active_input(true), Some(cover.clone()));
+    let gave_up = state.evaluate(active_input(true), Some(cover.clone()), 4_800);
     assert_eq!(
         gave_up,
         GuardStep {
@@ -280,7 +405,7 @@ fn logs_cover_raise_on_state_changes_and_logs_give_up_once_after_five_attempts()
     );
 
     assert_eq!(
-        state.evaluate(active_input(true), Some(cover)),
+        state.evaluate(active_input(true), Some(cover), 5_600),
         GuardStep {
             action: GuardAction::None,
             log: None,
@@ -289,7 +414,7 @@ fn logs_cover_raise_on_state_changes_and_logs_give_up_once_after_five_attempts()
 
     let other = sample_cover(99, "CabinetWClass", 0x0000_0008);
     assert_eq!(
-        state.evaluate(active_input(true), Some(other.clone())),
+        state.evaluate(active_input(true), Some(other.clone()), 6_400),
         GuardStep {
             action: GuardAction::RaiseOverCover { cover: other },
             log: None,

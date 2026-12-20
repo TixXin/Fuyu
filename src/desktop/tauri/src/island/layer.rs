@@ -72,6 +72,8 @@ fn change(app: &AppHandle, front: bool) {
     if set_front(front) != front {
         record_zorder(app, ZOrderEvent::LayerChange { front });
     }
+    #[cfg(windows)]
+    super::topmost_guard::reset_state();
     let stamp = CHANGES.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit(LAYER_EVENT, front);
     crate::tray::refresh_now(app);

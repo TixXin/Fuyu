@@ -1,5 +1,8 @@
 #[cfg(windows)]
-use std::sync::{Mutex, PoisonError};
+use std::{
+    sync::{Mutex, OnceLock, PoisonError},
+    time::Instant,
+};
 
 use fuyu_kernel::home_dir::zorder_log::ZOrderEvent;
 #[cfg(windows)]
@@ -13,6 +16,9 @@ use crate::win32::{dwm, window, z_order};
 #[cfg(windows)]
 const SCAN_LIMIT: usize = 64;
 const MAX_STREAK: u32 = 5;
+const MAX_RESTORE_ATTEMPTS: usize = 5;
+const RESTORE_WINDOW_MS: u64 = 60_000;
+const RESTORE_WINDOW_SECS: u64 = 60;
 
 const SHELL_CLASSES: &[&str] = &[
     "Shell_TrayWnd",
@@ -89,6 +95,11 @@ pub(super) enum GuardLog {
         ok: bool,
         ex_style: u32,
     },
+    TopmostGaveUp {
+        attempts: u32,
+        window_secs: u64,
+        ex_style: u32,
+    },
     CoverRaise {
         ok: bool,
         class_name: String,
@@ -106,6 +117,15 @@ impl GuardLog {
         match self {
             Self::TopmostLost { ex_style } => ZOrderEvent::TopmostLost { ex_style: *ex_style },
             Self::TopmostRestore { ok, ex_style } => ZOrderEvent::TopmostRestore { ok: *ok, ex_style: *ex_style },
+            Self::TopmostGaveUp {
+                attempts,
+                window_secs,
+                ex_style,
+            } => ZOrderEvent::TopmostGaveUp {
+                attempts: *attempts,
+                window_secs: *window_secs,
+                ex_style: *ex_style,
+            },
             Self::CoverRaise { ok, class_name, ex_style } => ZOrderEvent::CoverRaise {
                 ok: *ok,
                 class_name,
@@ -160,9 +180,56 @@ impl Streak {
 }
 
 #[derive(Debug)]
+struct RestoreQuota {
+    timestamps: [u64; MAX_RESTORE_ATTEMPTS],
+    len: usize,
+}
+
+impl RestoreQuota {
+    const fn new() -> Self {
+        Self {
+            timestamps: [0; MAX_RESTORE_ATTEMPTS],
+            len: 0,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn prune(&mut self, now_ms: u64) {
+        let mut kept = 0usize;
+        for index in 0..self.len {
+            let ts = self.timestamps[index];
+            if now_ms.saturating_sub(ts) < RESTORE_WINDOW_MS {
+                self.timestamps[kept] = ts;
+                kept += 1;
+            }
+        }
+        self.len = kept;
+    }
+
+    fn record(&mut self, now_ms: u64) -> bool {
+        self.prune(now_ms);
+        if self.len >= MAX_RESTORE_ATTEMPTS {
+            return false;
+        }
+        self.timestamps[self.len] = now_ms;
+        self.len += 1;
+        true
+    }
+}
+
+#[derive(Debug)]
 pub(super) struct GuardState {
     streak: Streak,
-    lost_topmost: bool,
+    restore_quota: RestoreQuota,
+    restore_gave_up: bool,
+    restore_logged_in_burst: bool,
     last_restore_ok: Option<bool>,
     cover_log_window: isize,
     last_cover_raise_ok: Option<bool>,
@@ -179,7 +246,9 @@ impl GuardState {
     const fn new() -> Self {
         Self {
             streak: Streak::new(),
-            lost_topmost: false,
+            restore_quota: RestoreQuota::new(),
+            restore_gave_up: false,
+            restore_logged_in_burst: false,
             last_restore_ok: None,
             cover_log_window: 0,
             last_cover_raise_ok: None,
@@ -195,7 +264,9 @@ impl GuardState {
     }
 
     fn clear_lost_topmost(&mut self) {
-        self.lost_topmost = false;
+        self.restore_quota.clear();
+        self.restore_gave_up = false;
+        self.restore_logged_in_burst = false;
         self.last_restore_ok = None;
     }
 
@@ -204,7 +275,7 @@ impl GuardState {
         self.clear_lost_topmost();
     }
 
-    pub(super) fn evaluate(&mut self, input: GuardCheckInput, cover: Option<CoverInfo>) -> GuardStep {
+    pub(super) fn evaluate(&mut self, input: GuardCheckInput, cover: Option<CoverInfo>, now_ms: u64) -> GuardStep {
         if input.fullscreen_covers_island || !input.allows_raise || !input.island_visible || input.island_has_owner {
             self.reset();
             return GuardStep {
@@ -214,21 +285,50 @@ impl GuardState {
         }
         if !input.island_is_topmost {
             self.clear_cover();
-            let log = if !self.lost_topmost {
-                self.lost_topmost = true;
+            if self.restore_gave_up {
+                return GuardStep {
+                    action: GuardAction::None,
+                    log: None,
+                };
+            }
+            self.restore_quota.prune(now_ms);
+            if self.restore_quota.is_empty() {
+                self.restore_logged_in_burst = false;
                 self.last_restore_ok = None;
-                Some(GuardLog::TopmostLost {
-                    ex_style: input.island_ex_style,
-                })
-            } else {
-                None
-            };
+            }
+            if self.restore_quota.record(now_ms) {
+                let log = if !self.restore_logged_in_burst {
+                    self.restore_logged_in_burst = true;
+                    Some(GuardLog::TopmostLost {
+                        ex_style: input.island_ex_style,
+                    })
+                } else {
+                    None
+                };
+                return GuardStep {
+                    action: GuardAction::RestoreTopmost,
+                    log,
+                };
+            }
+            self.restore_gave_up = true;
             return GuardStep {
-                action: GuardAction::RestoreTopmost,
-                log,
+                action: GuardAction::None,
+                log: Some(GuardLog::TopmostGaveUp {
+                    attempts: MAX_RESTORE_ATTEMPTS as u32,
+                    window_secs: RESTORE_WINDOW_SECS,
+                    ex_style: input.island_ex_style,
+                }),
             };
         }
-        self.clear_lost_topmost();
+        if self.restore_gave_up {
+            self.clear_lost_topmost();
+        } else {
+            self.restore_quota.prune(now_ms);
+            if self.restore_quota.is_empty() {
+                self.restore_logged_in_burst = false;
+                self.last_restore_ok = None;
+            }
+        }
         let Some(cover) = cover else {
             self.clear_cover();
             return GuardStep {
@@ -264,15 +364,11 @@ impl GuardState {
     }
 
     pub(super) fn record_topmost_restore(&mut self, ok: bool, ex_style: u32) -> Option<GuardLog> {
-        if ok {
-            self.clear_lost_topmost();
-            return Some(GuardLog::TopmostRestore { ok: true, ex_style });
-        }
-        if self.last_restore_ok == Some(false) {
+        if self.last_restore_ok == Some(ok) {
             return None;
         }
-        self.last_restore_ok = Some(false);
-        Some(GuardLog::TopmostRestore { ok: false, ex_style })
+        self.last_restore_ok = Some(ok);
+        Some(GuardLog::TopmostRestore { ok, ex_style })
     }
 
     pub(super) fn record_cover_raise(
@@ -299,8 +395,19 @@ impl GuardState {
 static STATE: Mutex<GuardState> = Mutex::new(GuardState::new());
 
 #[cfg(windows)]
+fn monotonic_ms() -> u64 {
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+    u64::try_from(ORIGIN.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+#[cfg(windows)]
 fn with_state<T>(use_it: impl FnOnce(&mut GuardState) -> T) -> T {
     use_it(&mut STATE.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+#[cfg(windows)]
+pub(crate) fn reset_state() {
+    with_state(GuardState::reset);
 }
 
 #[cfg(windows)]
@@ -312,6 +419,13 @@ fn record_guard_log(app: &AppHandle, log: &GuardLog) {
 
 pub(super) fn is_shell_class(class: &str) -> bool {
     SHELL_CLASSES.contains(&class)
+}
+
+pub(super) fn is_topmost_lost(
+    island_has_topmost_style: bool,
+    above_windows_topmost: impl IntoIterator<Item = bool>,
+) -> bool {
+    !island_has_topmost_style || above_windows_topmost.into_iter().any(|topmost| !topmost)
 }
 
 pub(super) fn overlaps(a: &Bounds, b: &Bounds) -> bool {
@@ -366,7 +480,7 @@ fn island_handle(app: &AppHandle) -> Option<HWND> {
 }
 
 #[cfg(windows)]
-fn covering_window(island: HWND) -> Option<CoverInfo> {
+fn covering_window(island: HWND, above: &[HWND]) -> Option<CoverInfo> {
     let area = Bounds::from_rect(window::window_rect(island)?);
     let own_process = window::process_id(island);
     let own_class = window::class_name(island);
@@ -375,7 +489,7 @@ fn covering_window(island: HWND) -> Option<CoverInfo> {
         .then(|| window::monitor_rects(island))
         .flatten()
         .map(|(monitor, work)| (Bounds::from_rect(monitor), Bounds::from_rect(work)));
-    z_order::windows_above(island, SCAN_LIMIT).into_iter().find_map(|candidate| {
+    above.iter().copied().find_map(|candidate| {
         if !window::is_visible(candidate)
             || window::is_minimized(candidate)
             || !z_order::is_topmost(candidate)
@@ -419,13 +533,23 @@ pub(crate) fn check(app: &AppHandle, fullscreen_covers_island: bool) {
     };
     let visible = window::is_visible(island);
     let has_owner = window::has_owner(island);
-    let island_is_topmost = z_order::is_topmost(island);
     let island_ex_style = z_order::ex_style(island);
+    let island_has_topmost_style = z_order::is_topmost(island);
+    let above = if visible && !has_owner {
+        z_order::windows_above(island, SCAN_LIMIT)
+    } else {
+        Vec::new()
+    };
+    let island_is_topmost = !is_topmost_lost(
+        island_has_topmost_style,
+        above.iter().map(|&candidate| z_order::is_topmost(candidate)),
+    );
     let cover = if visible && !has_owner && island_is_topmost {
-        covering_window(island)
+        covering_window(island, &above)
     } else {
         None
     };
+    let now_ms = monotonic_ms();
     let step = with_state(|state| {
         state.evaluate(
             GuardCheckInput {
@@ -437,6 +561,7 @@ pub(crate) fn check(app: &AppHandle, fullscreen_covers_island: bool) {
                 island_ex_style,
             },
             cover,
+            now_ms,
         )
     });
     if let Some(log) = step.log {

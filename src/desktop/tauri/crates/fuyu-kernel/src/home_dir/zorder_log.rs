@@ -21,6 +21,11 @@ pub enum ZOrderEvent<'a> {
         ok: bool,
         ex_style: u32,
     },
+    TopmostGaveUp {
+        attempts: u32,
+        window_secs: u64,
+        ex_style: u32,
+    },
     CoverRaise {
         ok: bool,
         class_name: &'a str,
@@ -58,6 +63,15 @@ pub fn format_line(time: &str, version: &str, event: ZOrderEvent<'_>) -> String 
         }
         ZOrderEvent::TopmostRestore { ok, ex_style } => {
             format!("{time} v{version} event=topmost-restore ok={ok} ex_style=0x{ex_style:08x}\n")
+        }
+        ZOrderEvent::TopmostGaveUp {
+            attempts,
+            window_secs,
+            ex_style,
+        } => {
+            format!(
+                "{time} v{version} event=topmost-gave-up attempts={attempts} window_secs={window_secs} ex_style=0x{ex_style:08x}\n"
+            )
         }
         ZOrderEvent::CoverRaise { ok, class_name, ex_style } => {
             format!(
@@ -102,6 +116,18 @@ mod tests {
         assert_eq!(
             format_line(t, "0.3.17", ZOrderEvent::TopmostRestore { ok: false, ex_style: 0x0008_0080 }),
             "2026-12-20 10:00:00+08:00 v0.3.17 event=topmost-restore ok=false ex_style=0x00080080\n"
+        );
+        assert_eq!(
+            format_line(
+                t,
+                "0.3.17",
+                ZOrderEvent::TopmostGaveUp {
+                    attempts: 5,
+                    window_secs: 60,
+                    ex_style: 0x0008_0088,
+                }
+            ),
+            "2026-12-20 10:00:00+08:00 v0.3.17 event=topmost-gave-up attempts=5 window_secs=60 ex_style=0x00080088\n"
         );
         assert_eq!(
             format_line(
