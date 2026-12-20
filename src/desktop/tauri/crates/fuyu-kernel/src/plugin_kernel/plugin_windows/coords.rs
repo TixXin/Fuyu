@@ -532,6 +532,20 @@ impl DisplaySpace {
         )
     }
 
+    fn in_logical_bounding_box(&self, logical_x: f64, logical_y: f64) -> bool {
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for display in &self.displays {
+            min_x = min_x.min(display.logical_x);
+            min_y = min_y.min(display.logical_y);
+            max_x = max_x.max(display.logical_x + display.logical_width);
+            max_y = max_y.max(display.logical_y + display.logical_height);
+        }
+        logical_x >= min_x && logical_x < max_x && logical_y >= min_y && logical_y < max_y
+    }
+
     pub fn logical_to_physical(&self, logical_x: f64, logical_y: f64) -> (i32, i32, f64) {
         let Some((display, inside)) = self.display_for_logical(logical_x, logical_y) else {
             return (logical_x.round() as i32, logical_y.round() as i32, 1.0);
@@ -550,7 +564,7 @@ impl DisplaySpace {
                     py = py.clamp(display.phys_bounds.1, max_py);
                 }
             }
-        } else {
+        } else if self.in_logical_bounding_box(logical_x, logical_y) {
             px = px.clamp(display.phys_bounds.0, max_px);
             py = py.clamp(display.phys_bounds.1, max_py);
         }

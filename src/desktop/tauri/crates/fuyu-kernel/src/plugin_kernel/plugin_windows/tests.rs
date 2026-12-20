@@ -1399,4 +1399,56 @@ fn non_aligned_multi_display_gap_clamps_to_selected_display_and_shared_edges_sta
         }
         prev_x = Some(back_x);
     }
+
+    let (gap2_x, gap2_y, _) = space.logical_to_physical(500.0, 1500.0);
+    assert!(
+        in_any_monitor(gap2_x, gap2_y),
+        "interior gap point (500, 1500) must clamp into nearest display: ({gap2_x}, {gap2_y})"
+    );
+}
+
+#[test]
+fn off_screen_coordinates_extrapolate_and_round_trip_while_interior_gaps_clamp() {
+    let single = DisplaySpace::from_monitors(&[phys_mon(
+        "p150",
+        true,
+        (0, 0, 2560, 1600),
+        (0, 0, 2560, 1540),
+        1.5,
+    )]);
+    let (px, py, scale) = single.logical_to_physical(-100.0, 50.0);
+    assert_eq!((px, py), (-150, 75));
+    assert!((scale - 1.5).abs() < 1e-9);
+
+    for &(lx, ly) in &[(-100.0, 50.0), (50.0, -80.0), (1850.0, 200.0), (400.0, 1200.0)] {
+        let (ox, oy, _) = single.logical_to_physical(lx, ly);
+        let (back_x, back_y) = single.physical_to_logical(f64::from(ox), f64::from(oy));
+        assert!(
+            (back_x - lx).abs() * 1.5 <= 1.0 && (back_y - ly).abs() * 1.5 <= 1.0,
+            "single-display off-screen L->P->L mismatch for ({lx}, {ly}): phys=({ox}, {oy}), back=({back_x}, {back_y})"
+        );
+        let (back_px, back_py, _) = single.logical_to_physical(back_x, back_y);
+        assert_eq!((back_px, back_py), (ox, oy));
+    }
+
+    let multi = DisplaySpace::from_monitors(&[
+        phys_mon("a-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+        phys_mon("b-200", false, (1920, 0, 3840, 2160), (1920, 0, 3840, 2080), 2.0),
+        phys_mon("c-100", false, (1920, 2160, 1920, 1080), (1920, 2160, 1920, 1040), 1.0),
+        phys_mon("e-100", false, (3840, 2160, 1920, 1080), (3840, 2160, 1920, 1040), 1.0),
+    ]);
+
+    for &(lx, ly) in &[(-120.0, 50.0), (6000.0, 1500.0), (2400.0, -90.0), (3000.0, 2300.0)] {
+        let (ox, oy, s) = multi.logical_to_physical(lx, ly);
+        let (back_x, back_y) = multi.physical_to_logical(f64::from(ox), f64::from(oy));
+        assert!(
+            (back_x - lx).abs() * s <= 1.0 && (back_y - ly).abs() * s <= 1.0,
+            "multi-display off-screen L->P->L mismatch for ({lx}, {ly}): phys=({ox}, {oy}), back=({back_x}, {back_y})"
+        );
+        let (back_px, back_py, _) = multi.logical_to_physical(back_x, back_y);
+        assert_eq!((back_px, back_py), (ox, oy));
+    }
+
+    let (gap_x, gap_y, _) = multi.logical_to_physical(4000.0, 900.0);
+    assert_eq!((gap_x, gap_y), (5759, 1800));
 }
