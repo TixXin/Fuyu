@@ -1,6 +1,6 @@
 # 手机远控 App：开发者账号、上架、推送、会员收费与托管中继的准备清单
 
-> 日期：2026-12-10。问题：浮屿手机远控 App（`src/mobile`，Expo SDK 58，标识 `com.tixxin.fuyu.mobile`）要做「官方托管中继、会员收费、离线推送、上架 App Store 和安卓商店」，用户本人要先办哪些账号和资质、各要花多少钱、要多久；按个人、个体工商户、有限公司三种身份分开写。范围：Apple Developer / App Store Connect 官方文档与新闻，Google Play 帮助中心、Android 开发者验证指南，Expo 价格页与文档，华为 / 小米 / OPPO / vivo / 荣耀 / 应用宝开发者文档（多为前端渲染，部分只能读到搜索引擎片段），工信部与各地通管局文件，中国版权保护中心，腾讯云 / 阿里云备案与 EdgeOne 文档，极光、个推、腾讯云推送、阿里云 EMAS，微信支付、支付宝开放平台，Paddle / Stripe / Lemon Squeezy；以及 npm 上的 Expo 推送插件。相关：[E113.6](../../tasks/E/E113.6.md)（手机 App）、[E113.4](../../tasks/0-archive/E/E113.4.md)（中继）、PRD [模块 M3](../../architecture/native-bridge-and-multishell-prd.md)、[中继 README](../../../packages/mobile-relay/README.md)。
+> 日期：2026-12-10。问题：浮屿手机远控 App（`src/mobile`，Expo SDK 58，标识 `com.tixxin.fuyu.mobile`）要做「官方托管中继、会员收费、离线推送、上架 App Store 和安卓商店」，用户本人要先办哪些账号和资质、各要花多少钱、要多久；按个人、个体工商户、有限公司三种身份分开写。范围：Apple Developer / App Store Connect 官方文档与新闻，Google Play 帮助中心、Android 开发者验证指南，Expo 价格页与文档，华为 / 小米 / OPPO / vivo / 荣耀 / 应用宝开发者文档（多为前端渲染，部分只能读到搜索引擎片段），工信部与各地通管局文件，中国版权保护中心，腾讯云 / 阿里云备案与 EdgeOne 文档，极光、个推、腾讯云推送、阿里云 EMAS，微信支付、支付宝开放平台，Paddle / Stripe / Lemon Squeezy；以及 npm 上的 Expo 推送插件。相关：[E113.6](../../tasks/0-archive/E/E113.6.md)（手机 App）、[E113.4](../../tasks/0-archive/E/E113.4.md)（中继）、PRD [模块 M3](../../architecture/native-bridge-and-multishell-prd.md)、[中继 README](../../../packages/mobile-relay/README.md)。
 
 本次只读网页：没有注册任何账号、没有付款、没有填任何表。所有价格和规则都以 2026-12-10 查到的为准，会变；「未核实」表示没找到可靠原文，不能当事实用。「二手」表示来自博客、经验帖或云厂商对别家规则的转述。
 

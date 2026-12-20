@@ -1,3 +1,4 @@
+import { hostValue } from "./hostFallback.mjs";
 import { accountsV1, REFRESH_BEFORE_SECONDS, SIGN_IN_TIMEOUT_SECONDS } from "./services/accounts.mjs";
 import { actionsV1 } from "./services/actions.mjs";
 import { agentsV1 } from "./services/agents.mjs";
@@ -252,4 +253,4 @@ export const SERVICES = Object.freeze([
   todosV1.name,
   translatorV1.name,
 ]);
-export { EXPERIMENTAL_SERVICES } from "@fuyu/plugin-base/services";
+export const EXPERIMENTAL_SERVICES = hostValue("EXPERIMENTAL_SERVICES", Object.freeze([]));

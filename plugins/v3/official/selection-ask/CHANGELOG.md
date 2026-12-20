@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.2
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 0.1.1
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["command:ask"]`、`idleUnload: "15m"`），接入 `ctx.lifecycle.onSuspend` / `onResume` 在休眠前后保留最近一次划词问答状态。

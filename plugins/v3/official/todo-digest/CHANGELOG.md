@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.3
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports, and aligned engines.fuyu (>=0.3.11) with the interfaces and permissions actually required.
+
 ## 1.1.2
 
 - 保存摘要设置时改为经临时文件原子替换写入 `todo-digest.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给设置页展示。

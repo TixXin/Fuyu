@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.4
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports, and aligned engines.fuyu (>=0.3.11) with the interfaces and permissions actually required.
+
 ## 1.2.3
 
 - 优化后台常驻调度：改为按最近一次响铃、贪睡或响铃结束时刻分段定时（无启用闹钟时零唤醒，平时最长每分钟对表一次），显著降低插件宿主闲置 CPU 占用，同时完整兼容修改系统时间、睡眠唤醒补响与夏令时切换。

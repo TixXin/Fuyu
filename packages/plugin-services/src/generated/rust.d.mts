@@ -338,7 +338,7 @@ export type PluginSecretNames = { names: Array<string>, };
 
 export type PluginSecretValue = { value: string | null, };
 
-export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, aboveFullscreen: boolean, nonActivating: boolean, frameless: boolean, contentProtected: boolean, opacity: number, displayId?: string | null, anchor?: string | null, interactiveRects?: Array<InteractiveRect>, resizable: boolean, clickThrough: boolean, focusable: boolean, ownerWidgetInstanceId?: string | null, };
+export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, suppressed?: boolean, focused: boolean, alwaysOnTop: boolean, aboveFullscreen: boolean, nonActivating: boolean, frameless: boolean, contentProtected: boolean, opacity: number, displayId?: string | null, anchor?: string | null, interactiveRects?: Array<InteractiveRect>, resizable: boolean, clickThrough: boolean, focusable: boolean, ownerWidgetInstanceId?: string | null, };
 
 export type PluginWindowList = { windows: Array<PluginWindowInfo>, };
 

@@ -1,6 +1,7 @@
 import { aiV1, translatorV1 } from "@fuyu/plugin-services";
 import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
 import { fromRust, serviceCode } from "../../../utils/aiErrors.mjs";
+import { translateWithAutoDirection } from "../../../utils/translationDirection.mjs";
 import { provideMcpClientService } from "./mcp/service.mjs";
 
 export const name = "ai-services";
@@ -131,8 +132,12 @@ export function apply(ctx) {
         const text = typeof params.text === "string" ? params.text.trim() : "";
         if (!text) throw translatorError("empty-text", "translator/v1 translate needs non-empty text", { reason: "translation.empty" });
         const model = engine.model ?? custom.data?.defaultModel ?? null;
-        const answer = await custom.invoke({ text, direction: params.direction ?? "auto", model });
-        return normalizeResult(engine.provider, answer);
+        const requestedDirection = params.direction ?? "auto";
+        const translatedText = await translateWithAutoDirection(text, requestedDirection, async (chunk, dir) => {
+          const answer = await custom.invoke({ text: chunk, direction: dir, model });
+          return normalizeResult(engine.provider, answer).text;
+        });
+        return { text: translatedText, engine: engine.provider };
       }
       return translated(await call("translate", { text: params.text, direction: params.direction ?? "auto", ...engine }));
     },
