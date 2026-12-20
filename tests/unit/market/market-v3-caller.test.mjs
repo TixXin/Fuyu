@@ -10,7 +10,7 @@ import { marketV1, timersV1 } from "@fuyu/plugin-services";
 
 const WebSocket = createRequire(new URL("../../../packages/plugin-base/package.json", import.meta.url))("ws");
 import { packFiles } from "../../../packages/plugin-manifest/src/index.mjs";
-import { SETTINGS_ONLY_METHODS } from "../../../src/desktop/ui/features/updater/host/market.mjs";
+import { ONBOARDING_MARKET_METHODS, SETTINGS_ONLY_METHODS } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 function manualZip(name = "@localdev/notes-helper") {
   const pkg = {
@@ -73,8 +73,9 @@ async function withHost(run) {
   }
 }
 
-test("market/v1 refuses every disk-changing method unless the settings window calls it", async () => {
-  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["addSource", "clearErrorReports", "dismissAutoUpdated", "errorReports", "exportErrorReports", "inspectSource", "installAction", "installBundle", "installFile", "installMarket", "refresh", "refreshSource", "removeSource", "setBeta", "setEnabled", "setErrorReports", "setManualAllowed", "tryPackage", "uninstall", "uninstallAction"]);
+test("market/v1 restricts settings-only methods to settings and onboarding methods to settings or onboarding", async () => {
+  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["addSource", "clearErrorReports", "dismissAutoUpdated", "errorReports", "exportErrorReports", "inspectSource", "installAction", "installBundle", "installFile", "refreshSource", "removeSource", "setBeta", "setEnabled", "setErrorReports", "tryPackage", "uninstall", "uninstallAction"]);
+  assert.deepEqual([...ONBOARDING_MARKET_METHODS].sort(), ["inspectPackages", "installFiles", "installMarket", "refresh", "setManualAllowed"]);
   await withHost(async ({ root, fromWindow, fromPlugin }) => {
     const base64 = manualZip().toString("base64");
     const params = {
@@ -82,6 +83,8 @@ test("market/v1 refuses every disk-changing method unless the settings window ca
       installMarket: { name: "@localdev/notes-helper" },
       installBundle: { id: "starter" },
       installFile: { base64 },
+      inspectPackages: { files: [{ fileName: "notes.fuyu", base64 }] },
+      installFiles: { files: [{ fileName: "notes.fuyu", base64 }] },
       setManualAllowed: { allowed: true },
       setEnabled: { id: "@localdev/notes-helper", enabled: false },
       uninstall: { id: "@localdev/notes-helper", removeData: true },
@@ -91,7 +94,14 @@ test("market/v1 refuses every disk-changing method unless the settings window ca
       tryPackage: { name: "@fuyu/pomodoro" },
     };
     for (const method of SETTINGS_ONLY_METHODS) {
-      for (const window of ["island", "plugin-window", "", "Settings"]) {
+      for (const window of ["island", "onboarding", "plugin-window", "", "Settings"]) {
+        await assert.rejects(fromWindow(window, method, params[method]), { code: "forbidden" }, `${window} ${method}`);
+      }
+      await assert.rejects(fromPlugin("@evil/thief", method, params[method]), { code: "forbidden" }, `plugin ${method}`);
+      await assert.rejects(fromPlugin("timer", method, params[method]), { code: "forbidden" }, `builtin ${method}`);
+    }
+    for (const method of ONBOARDING_MARKET_METHODS) {
+      for (const window of ["island", "plugin-window", "", "Settings", "Onboarding"]) {
         await assert.rejects(fromWindow(window, method, params[method]), { code: "forbidden" }, `${window} ${method}`);
       }
       await assert.rejects(fromPlugin("@evil/thief", method, params[method]), { code: "forbidden" }, `plugin ${method}`);
@@ -99,6 +109,9 @@ test("market/v1 refuses every disk-changing method unless the settings window ca
     }
     assert.equal((await fromWindow("settings", "catalog", {})).manualAllowed, false);
     assert.equal(existsSync(join(root, "packages", "@localdev", "notes-helper")), false);
+
+    assert.deepEqual(await fromWindow("onboarding", "setManualAllowed", { allowed: true }), { manualAllowed: true });
+    assert.deepEqual(await fromWindow("onboarding", "setManualAllowed", { allowed: false }), { manualAllowed: false });
 
     const catalog = await fromWindow("island", "catalog", {});
     assert.deepEqual(catalog.installed, []);
@@ -210,9 +223,17 @@ test("plugin code running in the settings window gets its own plugin identity vi
     const pluginATimers = createServiceProxy((m, p, o) => pluginAConn.call(m, p, o)).get(timersV1);
     const pluginBTimers = createServiceProxy((m, p, o) => pluginBConn.call(m, p, o)).get(timersV1);
 
-    for (const method of SETTINGS_ONLY_METHODS) {
+    for (const method of [...SETTINGS_ONLY_METHODS, ...ONBOARDING_MARKET_METHODS]) {
       await assert.rejects(
-        rogueMarket[method](method === "setManualAllowed" ? { allowed: true } : method === "dismissAutoUpdated" ? { at: 0 } : { id: "x", name: "x", base64: "QQ==", enabled: false }),
+        rogueMarket[method](
+          method === "setManualAllowed"
+            ? { allowed: true }
+            : method === "dismissAutoUpdated"
+              ? { at: 0 }
+              : method === "inspectPackages" || method === "installFiles"
+                ? { files: [{ fileName: "a.fuyu", base64: "QQ==" }] }
+                : { id: "x", name: "x", base64: "QQ==", enabled: false },
+        ),
         (error) => error.code === "forbidden" && error.message.includes("@evil/rogue"),
         `settings-window plugin must be rejected on ${method} with its plugin id`,
       );

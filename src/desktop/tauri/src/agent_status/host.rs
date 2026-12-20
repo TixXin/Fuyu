@@ -12,7 +12,7 @@ use fuyu_kernel::agent_status::{
     host::{
         dirs as kernel_dirs, is_watching, label, on_host_disconnected, read_extra_usages,
         mark_hidden, read_usage_prefs, report_usage, sessions_for_host_shared,
-        set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
+        set_watching_with_activity, switched_on as kernel_switched_on, HostServiceError,
     },
 };
 
@@ -75,13 +75,14 @@ fn sessions_for_host() -> Result<AgentSessions, ServeError> {
 }
 
 #[host_service("agents.watch")]
-fn watch_for_host(call: &plugin_base::Call, watching: bool, seq: Option<u64>) -> Result<AgentWatch, ServeError> {
+fn watch_for_host(call: &plugin_base::Call, watching: bool, seq: Option<u64>, activity: Option<bool>) -> Result<AgentWatch, ServeError> {
     let connection_id = call.connection_id();
     if watching && !call.peer_gone() {
         switched_on()?;
     }
     let wanted = watching && !call.peer_gone();
-    let needs_hook = set_watching_for_connection(wanted, Some(connection_id), seq).map_err(|error| ServeError::new("failed", error))?;
+    let wants_activity = wanted && activity.unwrap_or(false);
+    let needs_hook = set_watching_with_activity(wanted, wants_activity, Some(connection_id), seq).map_err(|error| ServeError::new("failed", error))?;
     if needs_hook {
         call.on_peer_gone(move || on_host_disconnected(connection_id));
     }
@@ -146,7 +147,7 @@ pub(super) fn watch_test_lock() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(test)]
 fn set_watching(watching: bool) -> Result<(), String> {
-    set_watching_for_connection(watching, None, None).map(|_| ())
+    set_watching_with_activity(watching, false, None, None).map(|_| ())
 }
 
 #[cfg(test)]

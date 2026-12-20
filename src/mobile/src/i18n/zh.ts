@@ -30,6 +30,7 @@ import { usageExtraZh } from "./usageExtraZh.ts";
 import { keepAwakeZh } from "./keepAwakeZh.ts";
 import { failureReasonZh } from "./failureReasonZh.ts";
 import { newSessionZh } from "./newSessionZh.ts";
+import { liveActivityZh } from "./liveActivityZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -169,6 +170,7 @@ export const zh = {
   ...keepAwakeZh,
   ...failureReasonZh,
   ...newSessionZh,
+  ...liveActivityZh,
 };
 
 export type TextKey = keyof typeof zh;

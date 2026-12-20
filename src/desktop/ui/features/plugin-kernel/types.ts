@@ -9,7 +9,7 @@ export interface HostConnection {
 
 export type HostNodeStatus =
   | { state: "checking" }
-  | { state: "downloading"; downloaded: number; total: number | null }
+  | { state: "downloading"; downloaded: number; total: number | null; source?: string | null }
   | { state: "failed"; error: string; cause?: "network" | "disk" | "other" }
   | { state: "ready" };
 

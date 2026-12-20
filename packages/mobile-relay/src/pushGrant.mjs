@@ -8,6 +8,7 @@ const ROOM_TAG = /^[A-Za-z0-9_-]{16,64}$/;
 const TOKEN = /^[A-Za-z0-9._:+/=-]{8,512}$/;
 const PLATFORMS = new Set(['apns', 'fcm']);
 const ENVIRONMENTS = new Set(['production', 'sandbox']);
+const PURPOSES = new Set(['push', 'la']);
 
 export function isB64Url(value, min, max) {
   return typeof value === 'string' && value.length >= min && value.length <= max && B64URL.test(value);
@@ -24,11 +25,18 @@ export function validateGrantRequest(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, code: 'INVALID_BODY' };
   }
-  const allowed = new Set(['platform', 'token', 'environment', 'language', 'wakeKey', 'room']);
+  const allowed = new Set(['platform', 'token', 'environment', 'language', 'wakeKey', 'room', 'purpose']);
   if (Object.keys(body).some((key) => !allowed.has(key))) {
     return { ok: false, code: 'UNEXPECTED_FIELD' };
   }
   if (!PLATFORMS.has(body.platform)) {
+    return { ok: false, code: 'INVALID_PLATFORM' };
+  }
+  const purpose = body.purpose ?? 'push';
+  if (!PURPOSES.has(purpose)) {
+    return { ok: false, code: 'INVALID_PURPOSE' };
+  }
+  if (purpose === 'la' && body.platform !== 'apns') {
     return { ok: false, code: 'INVALID_PLATFORM' };
   }
   if (typeof body.token !== 'string' || !TOKEN.test(body.token)) {
@@ -45,7 +53,7 @@ export function validateGrantRequest(body) {
   if (typeof body.room !== 'string' || !ROOM_TAG.test(body.room)) {
     return { ok: false, code: 'INVALID_ROOM' };
   }
-  return { ok: true, value: { platform: body.platform, token: body.token, environment, language, wakeKey: body.wakeKey, room: body.room } };
+  return { ok: true, value: { platform: body.platform, token: body.token, environment, language, wakeKey: body.wakeKey, room: body.room, purpose } };
 }
 
 export function sealGrant(key, request, ttlMs, now = Date.now()) {
@@ -58,6 +66,7 @@ export function sealGrant(key, request, ttlMs, now = Date.now()) {
     l: request.language,
     w: request.wakeKey,
     r: request.room,
+    ...(request.purpose === 'la' ? { u: 'la' } : {}),
     iat: now,
     exp: now + ttlMs,
   };
@@ -100,7 +109,21 @@ export function openGrant(key, grant) {
 
 export function wakeMessage(fields) {
   const { v, d, n, c } = fields.envelope;
-  return ['fuyu-push-wake/1', fields.grant, String(fields.ts), fields.nonce, fields.kind, String(v), d, n, c, fields.collapseId ?? '', String(fields.ttlSeconds)].join('\n');
+  const base = ['fuyu-push-wake/1', fields.grant, String(fields.ts), fields.nonce, fields.kind, String(v), d, n, c, fields.collapseId ?? '', String(fields.ttlSeconds)];
+  if (!fields.live) {
+    return base.join('\n');
+  }
+  const live = fields.live;
+  return [
+    ...base,
+    live.event,
+    String(live.timestamp),
+    live.priority === undefined ? '' : String(live.priority),
+    live.staleDate === undefined ? '' : String(live.staleDate),
+    live.dismissalDate === undefined ? '' : String(live.dismissalDate),
+    live.relevanceScore === undefined ? '' : String(live.relevanceScore),
+    live.alert ? '1' : '',
+  ].join('\n');
 }
 
 export function revokeMessage(fields) {

@@ -79,3 +79,110 @@
 .plugin-surface-line__tone--info {
   color: var(--info-text, #64d2ff);
 }
+
+.plugin-surface-trail {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text-1);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.12);
+  cursor: pointer;
+  outline: none;
+  transition:
+    color var(--motion-base) var(--motion-ease),
+    background var(--motion-base) var(--motion-ease),
+    transform var(--motion-base) var(--motion-ease);
+}
+
+.plugin-surface-trail:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.2);
+}
+
+.plugin-surface-trail:active {
+  transform: scale(0.95);
+}
+
+.plugin-surface-trail:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.plugin-surface-trail--accent {
+  color: var(--color-accent, #5ac8fa);
+}
+
+.plugin-surface-trail--success {
+  color: var(--mint-text, #30d158);
+}
+
+.plugin-surface-trail--warning {
+  color: var(--warning-text, #ff9f0a);
+}
+
+.plugin-surface-trail--danger {
+  color: var(--error-text, #ff453a);
+}
+
+.plugin-surface-trail--info {
+  color: var(--info-text, #64d2ff);
+}
+
+.plugin-surface-side-row {
+  gap: 1px;
+  max-width: 44px;
+  height: 28px;
+  padding: 0 2px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.plugin-surface-side-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.plugin-surface-side-row__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.plugin-surface-side-row__text {
+  display: block;
+  max-width: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-surface-side-row--accent .plugin-surface-side-row__icon {
+  color: var(--color-accent, #5ac8fa);
+}
+
+.plugin-surface-side-row--success .plugin-surface-side-row__icon {
+  color: var(--mint-text, #30d158);
+}
+
+.plugin-surface-side-row--warning .plugin-surface-side-row__icon {
+  color: var(--warning-text, #ff9f0a);
+}
+
+.plugin-surface-side-row--danger .plugin-surface-side-row__icon {
+  color: var(--error-text, #ff453a);
+}
+
+.plugin-surface-side-row--info .plugin-surface-side-row__icon {
+  color: var(--info-text, #64d2ff);
+}

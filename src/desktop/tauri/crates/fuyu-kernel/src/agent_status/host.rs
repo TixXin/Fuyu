@@ -34,6 +34,7 @@ const QUIET_WATCH_MS: i64 = 10_000;
 const QUIET_AFTER_MS: i64 = 60_000;
 const DEFAULT_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
 const MAX_WATCH_CONNECTIONS: usize = 8;
+pub const ACTIVITY_DEBOUNCE_MS: i64 = 5_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostServiceError {
@@ -83,6 +84,9 @@ pub struct AgentSessionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub activity_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -142,6 +146,24 @@ struct SessionDigest {
     turn_started_at: Option<i64>,
     failure_reason: Option<SessionFailureReason>,
     model: Option<String>,
+    activity_kind: Option<String>,
+}
+
+impl SessionDigest {
+    fn same_core(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.title == other.title
+            && self.cwd == other.cwd
+            && self.phase == other.phase
+            && self.light == other.light
+            && self.remote_host == other.remote_host
+            && self.listed == other.listed
+            && self.compacting == other.compacting
+            && self.last_reply == other.last_reply
+            && self.turn_started_at == other.turn_started_at
+            && self.failure_reason == other.failure_reason
+            && self.model == other.model
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,11 +193,13 @@ struct WatchSlot {
 }
 
 static WATCHING: AtomicBool = AtomicBool::new(false);
+static ACTIVITY_SUBSCRIBED: AtomicBool = AtomicBool::new(false);
 static LAST_SCAN_MS: AtomicI64 = AtomicI64::new(0);
 static WINDOW_MS: AtomicI64 = AtomicI64::new(DEFAULT_WINDOW_MS);
 static BUSY: AtomicBool = AtomicBool::new(false);
 static LAST_ACTIVE_MS: AtomicI64 = AtomicI64::new(0);
 static SEEN: Mutex<Option<HostDigest>> = Mutex::new(None);
+static ACTIVITY_EMITTED: Mutex<Vec<(String, i64)>> = Mutex::new(Vec::new());
 static WATCHER: Mutex<WatchSlot> = Mutex::new(WatchSlot {
     watcher: None,
     owner_connection: None,
@@ -260,8 +284,34 @@ fn entry(session: AgentSessionSummary) -> AgentSessionEntry {
     entry_ref(&session)
 }
 
+fn activity_kind(session: &AgentSessionSummary, light: &str) -> Option<String> {
+    if light != "working" {
+        return None;
+    }
+    let name = session.current_tool.as_ref()?.name.trim().to_ascii_lowercase();
+    let kind = match name.as_str() {
+        "read" | "read_file" | "view" | "view_file" | "open_file" | "readfile" | "cat"
+        | "ls" | "list" | "list_dir" | "list_directory" | "list_files"
+        | "webfetch" | "web_fetch" | "fetch" | "read_url" | "open_url" => "reading",
+        "edit" | "multiedit" | "str_replace" | "str_replace_editor" | "replace"
+        | "edit_file" | "apply_patch" | "patch" | "search_replace" | "notebookedit"
+        | "write" | "write_file" | "create_file" | "writefile" => "editing",
+        "bash" | "shell" | "exec_command" | "run_shell_command" | "local_shell"
+        | "run_terminal_cmd" | "execute_command" | "terminal" => "running",
+        "grep" | "glob" | "search" | "grep_search" | "find" | "file_search"
+        | "codebase_search" | "search_files" | "rg"
+        | "websearch" | "web_search" | "google_search" | "search_web" => "searching",
+        "task" | "agent" | "spawn_agent" | "subagent" | "todowrite" | "update_plan"
+        | "todo_write" | "write_todos" | "update_steps" | "mcp__ccd_turn__update_plan"
+        | "taskcreate" | "taskupdate" | "think" | "thinking" => "thinking",
+        _ => return None,
+    };
+    Some(kind.to_owned())
+}
+
 fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
     let light = light(session).to_owned();
+    let activity_kind = activity_kind(session, &light);
     AgentSessionEntry {
         key: format!("{}:{}", session.provider, session.session_id),
         provider: session.provider.to_owned(),
@@ -279,6 +329,7 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
         turn_started_at: session.turn_started_at,
         failure_reason: (session.phase == "failed").then_some(session.failure_reason).flatten(),
         model: session.model.as_deref().map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned),
+        activity_kind,
     }
 }
 
@@ -328,6 +379,7 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
                 turn_started_at: session.turn_started_at,
                 failure_reason: session.failure_reason,
                 model: session.model.clone(),
+                activity_kind: session.activity_kind.clone(),
             })
             .collect(),
         others: answer
@@ -342,18 +394,75 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
     }
 }
 
-fn record_change(seen: &mut Option<HostDigest>, next: HostDigest) -> bool {
-    let had_baseline = seen.is_some();
-    if seen.as_ref() == Some(&next) {
-        return false;
+fn set_emitted_at(emitted: &mut Vec<(String, i64)>, key: &str, now_ms: i64) {
+    if let Some((_, ts)) = emitted.iter_mut().find(|(k, _)| k == key) {
+        *ts = now_ms;
+    } else {
+        emitted.push((key.to_owned(), now_ms));
     }
-    *seen = Some(next);
-    had_baseline
 }
 
-fn observe_digest(next: HostDigest) -> bool {
+fn last_emitted_at(emitted: &[(String, i64)], key: &str) -> Option<i64> {
+    emitted.iter().find(|(k, _)| k == key).map(|(_, ts)| *ts)
+}
+
+fn record_change_at(
+    seen: &mut Option<HostDigest>,
+    next: HostDigest,
+    activity_subscribed: bool,
+    emitted: &mut Vec<(String, i64)>,
+    now_ms: i64,
+) -> bool {
+    let Some(prev) = seen.as_mut() else {
+        *seen = Some(next);
+        return false;
+    };
+    let core_changed = prev.others != next.others
+        || prev.sessions.len() != next.sessions.len()
+        || prev.sessions.iter().zip(next.sessions.iter()).any(|(a, b)| !a.same_core(b));
+    if core_changed {
+        emitted.retain(|(k, _)| next.sessions.iter().any(|s| s.key == *k));
+        for session in &next.sessions {
+            let prev_kind = prev.sessions.iter().find(|s| s.key == session.key).and_then(|s| s.activity_kind.as_deref());
+            if session.activity_kind.as_deref() != prev_kind && session.activity_kind.is_some() {
+                set_emitted_at(emitted, &session.key, now_ms);
+            }
+        }
+        *seen = Some(next);
+        return true;
+    }
+    if !activity_subscribed {
+        return false;
+    }
+    let mut emitted_any = false;
+    for (prev_session, next_session) in prev.sessions.iter_mut().zip(next.sessions.iter()) {
+        if prev_session.activity_kind == next_session.activity_kind {
+            continue;
+        }
+        let eligible = match last_emitted_at(emitted, &next_session.key) {
+            Some(last) => now_ms.saturating_sub(last) >= ACTIVITY_DEBOUNCE_MS,
+            None => true,
+        };
+        if eligible {
+            prev_session.activity_kind = next_session.activity_kind.clone();
+            set_emitted_at(emitted, &next_session.key, now_ms);
+            emitted_any = true;
+        }
+    }
+    emitted_any
+}
+
+#[cfg(test)]
+fn record_change(seen: &mut Option<HostDigest>, next: HostDigest) -> bool {
+    let mut emitted = Vec::new();
+    record_change_at(seen, next, false, &mut emitted, 0)
+}
+
+fn observe_digest(next: HostDigest, now_ms: i64) -> bool {
     let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
-    record_change(&mut seen, next)
+    let mut emitted = ACTIVITY_EMITTED.lock().unwrap_or_else(PoisonError::into_inner);
+    let activity = ACTIVITY_SUBSCRIBED.load(Ordering::Relaxed);
+    record_change_at(&mut seen, next, activity, &mut emitted, now_ms)
 }
 
 fn is_busy(answer: &AgentSessions) -> bool {
@@ -366,7 +475,7 @@ fn observe(answer: &AgentSessions) {
     LAST_SCAN_MS.store(now, Ordering::Relaxed);
     let busy = is_busy(answer);
     BUSY.store(busy, Ordering::Relaxed);
-    let changed = observe_digest(digest_of(answer));
+    let changed = observe_digest(digest_of(answer), now);
     if busy || changed {
         LAST_ACTIVE_MS.store(now, Ordering::Relaxed);
     }
@@ -455,6 +564,7 @@ fn run_watcher(stop: &AtomicBool) {
 
 fn stop_slot(slot: &mut WatchSlot) {
     WATCHING.store(false, Ordering::SeqCst);
+    ACTIVITY_SUBSCRIBED.store(false, Ordering::SeqCst);
     slot.owner_connection = None;
     if let Some(old) = slot.watcher.take() {
         old.stop.store(true, Ordering::SeqCst);
@@ -468,6 +578,7 @@ fn reset_watch_state() {
     BUSY.store(false, Ordering::Relaxed);
     LAST_ACTIVE_MS.store(snapshot::current_unix_millis(), Ordering::Relaxed);
     *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    ACTIVITY_EMITTED.lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
 
 fn is_stale(slot: &mut WatchSlot, connection_id: Option<u64>, seq: Option<u64>) -> bool {
@@ -488,6 +599,10 @@ fn is_stale(slot: &mut WatchSlot, connection_id: Option<u64>, seq: Option<u64>) 
 }
 
 pub fn set_watching_for_connection(watching: bool, connection_id: Option<u64>, seq: Option<u64>) -> Result<bool, String> {
+    set_watching_with_activity(watching, false, connection_id, seq)
+}
+
+pub fn set_watching_with_activity(watching: bool, activity: bool, connection_id: Option<u64>, seq: Option<u64>) -> Result<bool, String> {
     let mut slot = WATCHER.lock().unwrap_or_else(PoisonError::into_inner);
     if is_stale(&mut slot, connection_id, seq) {
         return Ok(false);
@@ -502,6 +617,10 @@ pub fn set_watching_for_connection(watching: bool, connection_id: Option<u64>, s
         stop_slot(&mut slot);
     }
     if slot.watcher.is_some() {
+        ACTIVITY_SUBSCRIBED.store(activity, Ordering::SeqCst);
+        if !activity {
+            ACTIVITY_EMITTED.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        }
         slot.owner_connection = connection_id;
         let needs_hook = connection_id.is_some() && slot.hooked_connection != connection_id;
         if needs_hook {
@@ -511,6 +630,7 @@ pub fn set_watching_for_connection(watching: bool, connection_id: Option<u64>, s
     }
     reset_watch_state();
     WATCHING.store(true, Ordering::SeqCst);
+    ACTIVITY_SUBSCRIBED.store(activity, Ordering::SeqCst);
     let stop = Arc::new(AtomicBool::new(false));
     let running = Arc::clone(&stop);
     let handle = match thread::Builder::new().name("agents-host-watch".into()).spawn(move || run_watcher(&running)) {

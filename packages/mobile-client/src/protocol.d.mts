@@ -40,6 +40,7 @@ export interface AgentSessionEntry {
   turnStartedAt?: number;
   pendingApprovals?: number;
   failureReason?: SessionFailureReason;
+  activityKind?: "reading" | "editing" | "running" | "searching" | "thinking" | "working";
 }
 
 export interface AgentSessionsAnswer {

@@ -242,8 +242,8 @@ export function parseClearKinds(params) {
 export function parseFeedbackInput(params) {
   if (!isSurfaceObject(params)) throw surfaceFail("reportFeedback", "params must be an object");
   const plugin = requiredText(params.plugin, "reportFeedback", "plugin", 120);
-  if (params.kind !== "action" && params.kind !== "dismiss") {
-    throw surfaceFail("reportFeedback", 'kind must be "action" or "dismiss"');
+  if (params.kind !== "action" && params.kind !== "interact" && params.kind !== "dismiss") {
+    throw surfaceFail("reportFeedback", 'kind must be "action", "interact" or "dismiss"');
   }
   return { plugin, kind: params.kind };
 }

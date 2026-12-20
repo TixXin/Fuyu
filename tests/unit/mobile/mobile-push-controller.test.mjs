@@ -105,7 +105,7 @@ test("with alerts on, connecting registers the computer once with the system tok
   assert.deepEqual(register[0], {
     id: "desk-aaaaaa",
     method: "push.register",
-    params: { platform: "apns", token: "tok-abcdefgh-1234", environment: "sandbox", language: "zh", kinds: ["approval", "attention", "done", "error"], mutedSessions: [], prefsVersion: 2 },
+    params: { platform: "apns", token: "tok-abcdefgh-1234", environment: "sandbox", language: "zh", kinds: ["approval", "attention", "done", "error"], mutedSessions: [], live: { enabled: true, level: "basic", supported: true }, prefsVersion: 2 },
   });
   assert.deepEqual(calls("push.presence").map((item) => [item.id, item.params.foreground]), [["desk-aaaaaa", true]]);
   assert.equal(controller.getState().statuses["desk-aaaaaa"].state, "registered");
@@ -320,7 +320,7 @@ test("no-gateway computers retry when returning to foreground or refreshing noti
 
 test("stored alert settings survive damage and default to everything on for a new computer", async () => {
   const { readPrefs, switchesOf, kindsOf } = await import("../../../src/mobile/src/push/prefs.ts");
-  assert.deepEqual(readPrefs(null), { version: 2, enabled: true, asked: false, keepAlive: true, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, pendingUnregister: [] });
+  assert.deepEqual(readPrefs(null), { version: 2, enabled: true, asked: false, keepAlive: true, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, live: {}, pendingUnregister: [] });
   const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, mutedSessions: { x: [{ provider: "claudeCode", sessionId: "s-1" }, { provider: "../bad", sessionId: "s-2" }] }, pendingUnregister: ["k", 3] });
   assert.deepEqual(prefs.kinds.x, { approval: true, attention: true, done: false, error: true });
   assert.deepEqual(prefs.mutedSessions.x, [{ provider: "claudeCode", sessionId: "s-1" }]);

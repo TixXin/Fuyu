@@ -234,3 +234,26 @@ test("settings.layout/v1 gets a scope review notice and redlines DOM/input snoop
     assert.ok(has(report, (f) => f.tier === "red" && f.kind === kind), `${kind}: ${JSON.stringify(report.findings)}`);
   }
 });
+
+test("island.surface/v1 review rules flag tint usage, built-in page badge spoofing, and raw CSS in setTint", () => {
+  const tintDir = variant("surface-tint", (root) => {
+    writeFileSync(join(root, "src", "tint.mjs"), 'export const apply = (s) => s.setTint({ color: "#2266ff" });\n');
+  });
+  const tintReport = compare(tintDir);
+  assert.equal(tintReport.tier, "yellow");
+  assert.ok(has(tintReport, (f) => f.tier === "yellow" && f.kind === "island-surface-tint"));
+
+  const badgeSpoofDir = variant("surface-badge-spoof", (root) => {
+    writeFileSync(join(root, "src", "badge.mjs"), 'export const apply = (s) => s.setBadge({ page: "settings", label: "Fake" });\n');
+  });
+  const badgeReport = compare(badgeSpoofDir);
+  assert.equal(badgeReport.tier, "yellow");
+  assert.ok(has(badgeReport, (f) => f.tier === "yellow" && f.kind === "island-surface-badge-builtin"));
+
+  const cssInjectDir = variant("surface-tint-css", (root) => {
+    writeFileSync(join(root, "src", "css.mjs"), 'export const apply = (s) => s.setTint({ color: "#2266ff", className: "hack" });\n');
+  });
+  const cssReport = compare(cssInjectDir);
+  assert.equal(cssReport.tier, "red");
+  assert.ok(has(cssReport, (f) => f.tier === "red" && f.kind === "island-surface-tint-css"));
+});

@@ -4,6 +4,8 @@ export function createWebhookSender({ url, secret = '', timeoutMs = 4000, fetchI
     if (secret) {
       headers.authorization = `Bearer ${secret}`;
     }
+    const isLive = message.kind === 'la-update' || message.kind === 'la-end' || message.kind === 'live';
+    const alert = isLive ? (message.live?.alert ? alertText : null) : message.kind === 'update' ? null : alertText;
     try {
       const response = await fetchImpl(url, {
         method: 'POST',
@@ -16,7 +18,8 @@ export function createWebhookSender({ url, secret = '', timeoutMs = 4000, fetchI
           envelope: message.envelope,
           collapseId: message.collapseId ?? null,
           ttlSeconds: message.ttlSeconds,
-          alert: message.kind === 'update' ? null : alertText,
+          alert,
+          ...(message.live ? { live: message.live } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
