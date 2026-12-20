@@ -33,18 +33,17 @@ import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
 import { checkTopBarPlacement } from "./settings-top-bar";
 import { checkDesktopWidgetsSettings } from "./settings-desktop-widgets";
+import { runOnyxSettingsRegression } from "./settings-onyx";
 import { commandsV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls } from "../shared/settingsMocks";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
-Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated || query.has("matrix") });
+Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated || query.has("matrix") || query.get("skin") === "onyx" });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
 const restore = () => {
-  for (const key of Object.keys(localStorage).filter(key => key.startsWith("fuyu-"))) {
-    if (!original.has(key)) localStorage.removeItem(key);
-  }
+  for (const key of Object.keys(localStorage).filter(key => key.startsWith("fuyu-"))) if (!original.has(key)) localStorage.removeItem(key);
   for (const [key, value] of original) localStorage.setItem(key, value);
 };
 window.addEventListener("beforeunload", restore);
@@ -77,19 +76,9 @@ saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
 const mount = () => root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>);
 const messages: string[] = [];
-const check = (condition: unknown, message: string) => {
-  if (!condition) throw new Error(message);
-  messages.push(`PASS ${message}`);
-};
-const element = <T extends HTMLElement>(selector: string) => {
-  const found = document.querySelector<T>(selector);
-  if (!found) throw new Error(`Missing ${selector}`);
-  return found;
-};
-const click = async (selector: string) => {
-  const target = element<HTMLButtonElement>(selector);
-  await act(async () => { target.click(); });
-};
+const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); messages.push(`PASS ${message}`); };
+const element = <T extends HTMLElement>(selector: string) => { const found = document.querySelector<T>(selector); if (!found) throw new Error(`Missing ${selector}`); return found; };
+const click = async (selector: string) => { const target = element<HTMLButtonElement>(selector); await act(async () => { target.click(); }); };
 const type = async (input: HTMLInputElement, value: string) => {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -102,7 +91,9 @@ const openPage = async (category: SettingsCategory) => {
 };
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map(item => item.dataset.category!);
 
-if (query.has("matrix")) {
+if (query.get("skin") === "onyx") {
+  await runOnyxSettingsRegression(query, { mount, unfoldSidebar: unfoldSettingsSidebar, openPage, settingRow, check, restore, messages });
+} else if (query.has("matrix")) {
   await act(async () => { mount(); }); await unfoldSettingsSidebar();
   await openPage(settingsCategoryFor(query.get("page") ?? "general") ?? "general");
   await until(() => Boolean(document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section, .plugin-page")), 3000);

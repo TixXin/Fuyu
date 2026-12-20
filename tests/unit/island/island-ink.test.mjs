@@ -43,13 +43,14 @@ test("ink is kept per set, defaults to auto and travels with themes", () => {
 });
 
 test("built-in themes carry full style sets, keep following the system, and detect tweaks", () => {
-  assert.equal(BUILTIN_THEME_IDS.length, 12);
+  assert.equal(BUILTIN_THEME_IDS.length, 13);
   for (const id of BUILTIN_THEME_IDS) {
     const theme = BUILTIN_THEMES[id];
-    const start = { ...DEFAULT_SETTINGS, appearanceMode: theme.appearanceMode === "classic" ? "liquidGlass" : "classic" };
+    const start = { ...DEFAULT_SETTINGS, appearanceMode: theme.appearanceMode === "classic" ? "liquidGlass" : "classic", uiSkin: theme.uiSkin === "onyx" ? "default" : "onyx" };
     const applied = withBuiltinTheme({ ...start }, id);
     const saved = normalizeSettings(applied);
     assert.equal(saved.appearanceMode, theme.appearanceMode);
+    assert.equal(saved.uiSkin, theme.uiSkin ?? "default");
     assert.equal(saved.opacity, theme.opacity);
     assert.equal(saved.islandOpacity, theme.islandOpacity);
     assert.equal(saved.fontFamily, theme.fontFamily);
@@ -85,6 +86,16 @@ test("built-in themes carry full style sets, keep following the system, and dete
   assert.equal(builtinThemeInUse({ ...withBuiltinTheme(DEFAULT_SETTINGS, "warmPaper"), fontFamily: "system" }), null);
   assert.equal(builtinThemeInUse({ ...withBuiltinTheme(DEFAULT_SETTINGS, "monoTerminal"), topFilletRadius: 8 }), null);
   assert.equal(builtinThemeInUse({ ...withBuiltinTheme(DEFAULT_SETTINGS, "swissChalk"), accentColor: "#112233" }), null);
+  assert.equal(builtinThemeInUse({ ...withBuiltinTheme(DEFAULT_SETTINGS, "onyx"), uiSkin: "default" }), null);
+  assert.equal(withBuiltinTheme(withBuiltinTheme(DEFAULT_SETTINGS, "onyx"), "default").uiSkin, "default");
+  assert.equal(normalizeSettings({}).uiSkin, "default");
+  assert.equal(normalizeSettings({ uiSkin: "neon" }).uiSkin, "default");
+  assert.equal(normalizeSettings({ uiSkin: "onyx" }).uiSkin, "onyx");
+  assert.ok(THEME_SETTING_KEYS.includes("uiSkin"));
+  const onyxFile = buildTheme("曜石", withBuiltinTheme(DEFAULT_SETTINGS, "onyx"), new Date(0));
+  assert.equal(onyxFile.appearance.uiSkin, "onyx");
+  const onyxBack = parseTheme(JSON.stringify(onyxFile), DEFAULT_SETTINGS);
+  assert.ok("settings" in onyxBack && onyxBack.settings.uiSkin === "onyx");
 });
 
 test("legacy saved settings from pre-C120 built-in themes keep their exact appearance", () => {

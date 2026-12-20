@@ -5,6 +5,7 @@ import { askAi, getAiStatus, hasTranslationSecret, rewriteText, translateText, t
 import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl, TRANSLATION_PROVIDERS, translationEngines, type BuiltinTranslationProvider } from "../../../lib/ai-services/providers";
 import { canSeeImages, loadSettings, reasoningEffortFor, resolvePurposeEngine, type AiPurpose } from "../../../lib/ai-services/storage";
 import { fromRust } from "../../../utils/aiErrors.mjs";
+import { translateWithEngineDirection } from "../../../utils/translationDirection.mjs";
 import { OWNER } from "./owner.ts";
 
 function chosenEngine(engine: EngineChoice | undefined, purpose: AiPurpose): { id: TranslationEngine; model: string | null } {
@@ -38,7 +39,13 @@ const provider = windowServices.provide(translatorV1, {
     const custom = translationEngines.get(chosen.id);
     const resolvedDirection = direction ?? loadSettings().direction;
     if (custom) {
-      return custom.translate({ text, direction: resolvedDirection, model: chosen.model });
+      let engineId: TranslationEngine = chosen.id;
+      const translated = await translateWithEngineDirection(text, resolvedDirection, async (chunk, dir) => {
+        const answer = await custom.translate({ text: chunk, direction: dir, model: chosen.model });
+        engineId = answer.engine;
+        return answer.text;
+      });
+      return { text: translated, engine: engineId };
     }
     if (!isBuiltinTranslationProvider(chosen.id)) {
       throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });

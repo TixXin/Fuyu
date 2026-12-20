@@ -1,7 +1,9 @@
 import { translatorV1 } from "@fuyu/plugin-services";
 import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
+import { loadSettings } from "../../lib/ai-services/storage";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
+import { planAutoTranslation, translateWithAutoDirection } from "../../utils/translationDirection.mjs";
 import { windowServices } from "../plugin-kernel/services";
 import { getOcrLanguageStatus, listenScreenshotText, listenScreenshotTranslate } from "./api";
 import { looksEnglish } from "./ocrLanguage.ts";
@@ -64,7 +66,14 @@ export function useScreenshotText() {
         show(id, t.translator.nothingToTranslate);
         return;
       }
-      translator.translate({ text }).then(
+      const settings = loadSettings();
+      const plan = settings.direction === "auto" ? planAutoTranslation(text) : null;
+      const requestTranslation = plan && plan.mode === "split"
+        ? translateWithAutoDirection(text, "auto", (chunk, direction) =>
+            translator.translate({ text: chunk, direction: direction === "en-zh" ? "auto" : direction }).then((answer) => answer.text),
+          ).then((translated) => ({ text: translated }))
+        : translator.translate({ text });
+      requestTranslation.then(
         (answer) => {
           saveTranslationHandoff(text, answer.text);
           show(id, oneLine(answer.text));

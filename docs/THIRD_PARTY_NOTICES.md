@@ -76,3 +76,33 @@ The code in `gate.rs` was rewritten in Rust and changed (address cache, restorin
 - Used in: the official plugin `@fuyu/ecdict` (`plugins/v3/official/ecdict/assets/ecdict.json`, derived from ECDICT at revision `39cfb9672c0906b63569e0453c2e6abfb9ab182a`). The plugin is installed separately and is not shipped with the app.
 - 用于：官方插件 `@fuyu/ecdict`（`plugins/v3/official/ecdict/assets/ecdict.json`，取自 ECDICT 提交 `39cfb9672c0906b63569e0453c2e6abfb9ab182a`）。插件单独安装，不随应用发布。
 - License: MIT. The original notice is kept next to the plugin / 原声明保留在插件旁边：`plugins/v3/official/ecdict/LICENSE`. Source: https://github.com/skywind3000/ECDICT
+
+## QuotaView (Duoasa)
+
+- Used in: the Onyx UI style (`data-skin="onyx"`): its colour, rim-shadow, corner-radius and state-colour values, and the dot-grain pattern behind a thinking session card, are taken from the Windows renderer of QuotaView (`windows/renderer/app.css`, `native-ui.css`, `glass/material.css` in `quotaview-windows`). Logos, fonts and images from QuotaView are not used. See `docs/design/onyx-theme.md`.
+- 用于：曜石界面风格（`data-skin="onyx"`）：颜色、玻璃边阴影、圆角、状态色的数值，以及思考中会话卡背后的点阵颗粒，取自 QuotaView Windows 渲染层（`quotaview-windows` 的 `windows/renderer/app.css`、`native-ui.css`、`glass/material.css`）。没有使用 QuotaView 的 logo、字体和图片。见 `docs/design/onyx-theme.md`。
+- License: MIT (`quotaview-windows`; the same files in the main QuotaView repository are GPL-3.0-only, which GPLv3 section 13 allows to be combined with this AGPL-3.0 project). Source: https://github.com/Duoasa/quotaview-windows , https://github.com/Duoasa/QuotaView
+
+```text
+MIT License
+
+Copyright (c) 2026 Duoasa
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

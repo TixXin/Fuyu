@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coversFor, edgeColor, fitText, splitTranslation, translationBlocks, wrapText } from "../../../src/desktop/ui/features/screenshot/translateInPlace.ts";
+import { translateBlocksWithAutoDirection } from "../../../src/desktop/ui/utils/translationDirection.mjs";
 
 const word = (text, x, y, width) => ({ text, x, y, width, height: 20 });
 
@@ -49,4 +50,28 @@ test("each translated block becomes a cover in its own place with readable text"
   const blocks = [{ text: "Hello", rect: { x: 10, y: 20, width: 100, height: 30 }, size: 22 }, { text: "World", rect: { x: 0, y: 0, width: 5, height: 5 }, size: 10 }];
   const covers = coversFor(blocks, ["你好", " "], null);
   assert.deepEqual(covers, [{ kind: "cover", color: "#000000", background: "#FFFFFF", text: "你好", size: 22, from: { x: 10, y: 20 }, to: { x: 110, y: 50 } }], "an empty translation leaves the original showing");
+});
+
+test("in-place auto translation sends mixed Chinese and English blocks with explicit per-direction batches", async () => {
+  const requests = [];
+  const out = await translateBlocksWithAutoDirection(
+    ["中文界面标题", "Error: timeout 一二三四", "Click to continue"],
+    "auto",
+    async (text, direction) => {
+      requests.push({ text, direction });
+      return text
+        .split("\n")
+        .map((line) => `${direction}:${line}`)
+        .join("\n");
+    },
+  );
+  assert.deepEqual(requests, [
+    { text: "中文界面标题", direction: "zh-en" },
+    { text: "Error: timeout 一二三四\nClick to continue", direction: "en-zh" },
+  ]);
+  assert.deepEqual(out, [
+    "zh-en:中文界面标题",
+    "en-zh:Error: timeout 一二三四",
+    "en-zh:Click to continue",
+  ]);
 });

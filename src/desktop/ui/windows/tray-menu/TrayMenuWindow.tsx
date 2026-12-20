@@ -3,6 +3,7 @@ import { disabledBuiltinIds } from "../../features/plugin-kernel/builtinSwitches
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { shownStatus } from "./builtinEntries";
 import { getIslandMenuRows, getTrayMenuState, hasIslandNotch, listenTrayMenuOpen, listenTrayMenuState, trayMenuAction, type IslandMenuRow, type TrayMenuAction, type TrayMenuState } from "./api";
 import { IslandMenuCard } from "./IslandMenuCard";
@@ -34,6 +35,7 @@ export function TrayMenuWindow() {
   const ready = useRef(false);
   const { layout, settings, cardIds, dnd, autostart, reload, toggleDnd, toggleAutostart } = useTrayMenuPrefs();
   useWindowAccent(settings);
+  useWindowSkin(settings);
   const { shortcuts, refresh: refreshShortcuts } = useTrayShortcuts();
   const { status, refresh, media, join } = useTrayMenuStatus();
   const statusLayout = layout === "status";

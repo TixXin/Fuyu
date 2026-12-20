@@ -11,6 +11,7 @@ import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugin
 import { useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { useTranslation } from "../../i18n";
 import { settingsWindowOpening } from "../settings/api";
 import { useIslandDockEdge } from "../settings/sections/useIslandDockEdge";
@@ -126,6 +127,7 @@ export function OnboardingWindow() {
   );
   useOnboardingCleanup(director.restoreAnchor);
   useWindowAccent(settings);
+  useWindowSkin(settings);
   useShowWhenPainted();
   useDemoHeartbeat();
 

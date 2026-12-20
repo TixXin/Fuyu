@@ -1,6 +1,9 @@
 pub(crate) mod geometry;
 pub(crate) mod media;
 #[cfg(any(windows, target_os = "macos"))]
+mod native;
+pub(crate) mod reattach;
+#[cfg(any(windows, target_os = "macos"))]
 mod runtime;
 #[cfg(test)]
 mod tests;
@@ -190,6 +193,21 @@ pub async fn remove_desktop_widget_media(
     grant_id: String,
 ) -> Result<bool, UserError> {
     media::remove_media(window.label(), &grant_id)
+}
+
+pub(crate) fn is_desktop_layer_enabled() -> bool {
+    let builtin_enabled = builtins::is_enabled(PLUGIN_ID);
+    let settings = crate::kernel::settings();
+    let raw = settings.text(crate::kernel::DESKTOP_WIDGETS_KEY);
+    reattach::desktop_layer_enabled_from_settings(builtin_enabled, raw)
+}
+
+pub(crate) fn ensure_desktop_layer_watch(app: &AppHandle) {
+    imp::ensure_desktop_layer_watch(app);
+}
+
+pub(crate) fn notify_desktop_layer_watch() {
+    imp::notify_desktop_layer_watch();
 }
 
 pub(crate) fn shutdown() {

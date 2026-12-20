@@ -15,6 +15,22 @@ export type NoticePulseSignal = {
   color: string | null;
 };
 
+export type NoticePulseState = {
+  id: number;
+  active: boolean;
+  color: string | null;
+  staticOnly: boolean;
+  lastSignature: string | null;
+};
+
+export const INITIAL_NOTICE_PULSE_STATE: NoticePulseState = {
+  id: 0,
+  active: false,
+  color: null,
+  staticOnly: false,
+  lastSignature: null,
+};
+
 export function noticePulseSignal({
   previewKey,
   alertId,
@@ -41,4 +57,44 @@ export function shouldTriggerNoticePulse(
   next: NoticePulseSignal | null,
 ): boolean {
   return next !== null && next.signature !== previousSignature;
+}
+
+export function reconcileNoticePulse(
+  current: NoticePulseState,
+  {
+    enabled,
+    signal,
+    staticOnly,
+  }: {
+    enabled: boolean;
+    signal: NoticePulseSignal | null;
+    staticOnly: boolean;
+  },
+): NoticePulseState {
+  if (!enabled) {
+    return current.active ? { ...current, active: false } : current;
+  }
+  const nextSignature = signal?.signature ?? null;
+  if (!shouldTriggerNoticePulse(current.lastSignature, signal)) {
+    if (!signal) {
+      if (!current.active && current.lastSignature === null) return current;
+      return { ...current, active: false, lastSignature: null };
+    }
+    if (current.lastSignature === nextSignature && current.color === signal.color) {
+      return current;
+    }
+    return { ...current, color: signal.color, lastSignature: nextSignature };
+  }
+  return {
+    id: current.id + 1,
+    active: true,
+    color: signal?.color ?? null,
+    staticOnly,
+    lastSignature: nextSignature,
+  };
+}
+
+export function expireNoticePulse(current: NoticePulseState, pulseId: number): NoticePulseState {
+  if (!current.active || current.id !== pulseId) return current;
+  return { ...current, active: false };
 }

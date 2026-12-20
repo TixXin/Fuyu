@@ -13,6 +13,7 @@ export const LOOK_FIELDS: readonly SettingField[] = [
   other("darkInkColor", "theme", (s) => s.colors.ink, { also: ["lightInkColor"], mirrors: ["inkColor"] }, (_, s) => s.colors.inkModes.auto),
   amount("pulseBrightness", "theme", (s) => s.colors.pulseBrightness, percent),
   choice("appearanceMode", "themeStyle", (s) => s.appearance.title, (s) => ({ classic: s.appearance.classic, liquidGlass: s.appearance.liquidGlass })),
+  choice("uiSkin", "themeStyle", (s) => s.appearance.uiSkin, (s) => s.appearance.uiSkins),
   choice("islandCornerShape", "themeStyle", (s) => s.layout.islandCornerShape, (s) => ({ squircle: s.layout.cornerShapeSquircle, round: s.layout.cornerShapeRound })),
   amount("islandCornerRadius", "themeStyle", (s) => s.layout.islandCornerRadius, pixels),
   amount("topFilletRadius", "themeStyle", (s) => s.layout.topFilletRadius, pixels),

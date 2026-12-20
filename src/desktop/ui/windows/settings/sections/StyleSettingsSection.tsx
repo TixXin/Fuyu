@@ -3,7 +3,7 @@ import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
-import type { AppearanceMode, IslandSettings } from "../../../lib/settings/types";
+import type { AppearanceMode, IslandSettings, UiSkin } from "../../../lib/settings/types";
 import { FontSettingsSection } from "./FontSettingsSection";
 import { OpacityCards } from "./OpacityCards";
 
@@ -22,10 +22,26 @@ export function StyleSettingsSection({
     { value: "classic", label: text.classic },
     { value: "liquidGlass", label: text.liquidGlass },
   ] as const;
+  const skins = [
+    { value: "default", label: text.uiSkins.default },
+    { value: "onyx", label: text.uiSkins.onyx },
+  ] as const;
 
   return (
     <>
       <SettingsGroup title={text.styleTitle}>
+        <SettingsRow
+          title={text.uiSkin}
+          hint={text.uiSkinHint}
+          control={
+            <SettingsChoice<UiSkin>
+              value={settings.uiSkin}
+              options={skins}
+              ariaLabel={text.uiSkin}
+              onChange={(uiSkin) => onSettingsChange({ ...settings, uiSkin })}
+            />
+          }
+        />
         <SettingsRow
           title={text.title}
           control={

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.3
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.0.2
 
 - 优化后台常驻调度与倒计时刷新：宿主改为按最近一次提醒、贪睡、护眼休息结束或空闲重置时刻分段定时（平时最长每分钟对表一次），不再每秒轮询与推送快照；界面倒计时仅在有可见窗口展示时按秒更新。

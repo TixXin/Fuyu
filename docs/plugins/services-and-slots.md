@@ -18,7 +18,7 @@
 | `appearance/v1` | `appearanceV1` | `theme-market` | `get()` | `changed` | 岛的外观，现在只有水母画风：`{ jellyfishStyle, at }`，`jellyfishStyle` 是 `vector`、`flat`、`sticker`、`mono`、`neon`、`chunky`、`fine` 之一，`at` 是岛上次报来的时刻（毫秒，岛还没报过时是 `0`，画风按 `vector`）；用户换画风时发 `changed`。只读：`report` 只有浮屿自己的岛窗口能调，插件调回 `forbidden`。「主题市场」关着时调用回 `not-ready`，建议在 `fuyu.inject.optional` 中声明 |
 | `approvals/v1` | `approvalsV1` | `agents` | `list()`、`decide({ id, decision, message?, sessionAllowId?, answers? })`、`permission()` | `arrived`、`closed` | AI 代理待审批队列、到达/结束实时事件与代为裁决（`"allow"` / `"deny"` / `"allowSession"` / `"answer"`）；需在 `fuyu.permissions` 声明 `approvals:read` / `approvals:decide`，`decide` 仅宿主可调且默认拒绝、需用户在插件详情显式分档授权（手机远控另可在装完后的「允许」框里勾选并点允许，见下文三档授权一条），不可被第三方 `replaces`，受限宿主禁用，详见下表补充 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
-| `biometrics/v1` | `biometricsV1` | 宿主内核 | `permissions()`、`available()`、`authenticate({ reason, allowDevicePasscode? })` | 无 | 调用系统原生生物识别验证（0.3.18-beta.1 起，macOS `LocalAuthentication` Touch ID / Face ID / Optic ID，默认允许系统密码回退；Windows 暂不支持、返回 `available: false`）：须在 `fuyu.permissions` 声明 `"biometrics:authenticate"` 且用户在插件详情显式开启授权（默认关闭，可随时撤销）；系统弹窗由宿主标明插件 ID 和显示名，理由最多 120 个字符，撤权后在途结果失效。提示格式为 `插件 <插件 ID> (<显示名>)：<reason>`，10 秒限 5 次且 60 秒内被拒或取消满 3 次自动冷却 60 秒（`rate-limited`，剩余毫秒数见 `error.data.retryAfterMs`）并记入审计；仅主宿主代码可调，受限宿主与窗口直调拒绝，审核标黄，不可被第三方 `replaces` |
+| `biometrics/v1` | `biometricsV1` | 宿主内核 | `permissions()`、`available()`、`authenticate({ reason, allowDevicePasscode? })` | 无 | 调用系统原生生物识别验证（0.3.18-beta.4 起，macOS `LocalAuthentication` Touch ID / Face ID / Optic ID，默认允许系统密码回退；Windows 暂不支持、返回 `available: false`）：须在 `fuyu.permissions` 声明 `"biometrics:authenticate"` 且用户在插件详情显式开启授权（默认关闭，可随时撤销）；系统弹窗由宿主标明插件 ID 和显示名，理由最多 120 个字符，撤权后在途结果失效。提示格式为 `插件 <插件 ID> (<显示名>)：<reason>`，10 秒限 5 次且 60 秒内被拒或取消满 3 次自动冷却 60 秒（`rate-limited`，剩余毫秒数见 `error.data.retryAfterMs`）并记入审计；仅主宿主代码可调，受限宿主与窗口直调拒绝，审核标黄，不可被第三方 `replaces` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
 | `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc, from? })`、`remove({ id })`、`setEnabled({ id, enabled })`、`setRevoked({ id, revoked })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调。`from: "market"` 和 `setRevoked` 给市场（`updater`）用，被撤销的动作 `run`、`setEnabled(true)` 回 `revoked` |
 | `clipboard.actions/v1` | `clipboardActionsV1` | `clipboard` | `actions({ item, surface?, locale? })`、`run({ id, item, surface?, locale? })` | `changed` | 列出、执行在宿主里注册的剪贴板动作（下面第 5 个接缝），剪贴板窗口用它 |
@@ -122,7 +122,7 @@ export function apply(ctx) {
 - **分级权限声明与默认拒绝**：只读方法与 `changed` 事件必须在 `fuyu.permissions` 声明 `"system:read"`（受限宿主声明后也可只读）；写操作按域细分为 `"system:audio"`（`setVolume`、`setMuted`、`setAudioOutput`）、`"system:display"`（`setBrightness`）、`"system:power"`（`setKeepAwake`、`power`）、`"system:apps"`（`launchApp`、`trimMemoryApps`）和 `"system:radio"`（`setRadio`，0.3.17-beta.6 起），清单声明任何写权限时须同时声明 `"system:read"`。写操作仅限主宿主中的插件宿主代码调用（窗口与桌面小组件代码直接调回 `forbidden`，须经 `ctx.host.call` 委托自己的宿主；受限宿主一律回 `forbidden`），且安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权并可按域随时撤销。
 - **限速、托管回收与审计**：`setVolume` / `setBrightness` 10 秒最多 40 次；离散控制 10 秒最多 5 次；`trimMemoryApps` 额外 30 秒冷却；`setKeepAwake` 按 `pluginId` 独立托管防休眠持有者，插件停用、权限撤销、卸载或宿主断开时自动释放；所有写操作尝试写入 Rust 审计记录（最近 50 条，插件详情可见），卸载自动清权。类型见 `packages/plugin-services/src/services/systemControl.d.mts`。
 - **电源、无线和显示器**（0.3.17-beta.6 起，E119.22）：`power({ action })` 的 `action` 是 `lock`（锁屏）、`sleep`（睡眠，回答先发出去再睡）或 `displayOff`（关掉屏幕），不提供关机和重启。`radios()` 回 `{ bluetooth, wifi }`，没有这块无线或读不到时是 `null`（Mac 上浮屿没拿到蓝牙权限时蓝牙是 `null`）；`setRadio({ bluetooth?, wifi? })` 至少给一个，回改完后的状态，Windows 上要在「设置 › 隐私和安全性 › 无线电收发器」允许应用控制。`displays()` 回每块屏的 `{ id, name, primary, bounds, workArea, scaleFactor }`，矩形是桌面上的物理像素，除以 `scaleFactor` 是逻辑像素；`id` 只在这次接法里稳定，换了显示器会变。`power` 走离散限速，`setRadio` 超时 20 秒。
-- **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥），将插件独立窗口置于壁纸之上、普通窗口之下，受 `plugin-windows/v1` 的 `hideAll` 护栏统一管控。
+- **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥）。普通层级（`"normal"`）窗口在 Windows 上按 `Win+D` / `Win+M` 会随普通应用一起被系统收起，这是系统行为；需要常驻桌面时请用 `layer: "desktop"`，浮屿会将其置于壁纸之上、普通窗口之下，在 Windows 上纳入桌面层巡检与宿主迁移重挂，并统一受「桌面组件」总开关（关闭时隐藏、打开后恢复）与 `plugin-windows/v1` 的 `hideAll` 护栏管控。
 
 **`input/v1`**（0.3.17-beta.6 起，E119.22，由内置 `device-events` 提供，不允许第三方 `replaces`）：
 - `typeText({ text })` 一次最多 2000 个字，换行按回车；`keyTap({ key, modifiers? })` 的 `key` 是字母、数字、`enter`、`tab`、`space`、`escape`、`backspace`、`delete`、方向键（`up` / `down` / `left` / `right`）、`home`、`end`、`pageUp`、`pageDown` 和 `f1`–`f12`，`modifiers` 是 `ctrl`、`shift`、`alt`、`meta`（Mac 的 Command、Windows 键）。都打到最前面的应用里，成功回 `{ ok: true }`。
@@ -871,13 +871,14 @@ export default function apply(ctx) {
 
 | 方法 | 说明 |
 |---|---|
-| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`layer`（`"normal"` 默认；`"desktop"` 附着在桌面壁纸之上、普通窗口之下，不抢焦点且与 `alwaysOnTop: true` 互斥）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
+| `create(spec)` | 开一个窗口，返回它的状态。`spec`：`id`（必填，插件内唯一）、`title`、`kind`（`overlay` 默认，带标题条、打开时拿焦点、进任务栏；`widget` 不拿焦点、不进任务栏）、`layer`（`"normal"` 默认，按 `Win+D` 会随系统行为被收起；`"desktop"` 附着在桌面壁纸之上、普通窗口之下，不抢焦点、与 `alwaysOnTop: true` 互斥，用于常驻桌面）、`width` / `height`（默认 360 × 280，48–4096）、`x` / `y`（不写由浮屿摆）、`alwaysOnTop`、`clickThrough`、`resizable`、`visible`（默认 `true`） |
 | `update(id, patch)` | 改标题、层级（`layer`）、大小、位置、置顶、点击穿透、能否缩放、显隐 |
 | `show(id)`、`hide(id)`、`focus(id)`、`close(id)` | 显示、隐藏、拿焦点、关掉；`close` 返回 `{ closed }` |
 | `list()` | 本插件开着的窗口 |
-| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）；用户拖动、缩放后的位置大小会记下 |
+| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）、`suppressed`（桌面层总开关切换，带 `suppressed: boolean`）；用户拖动、缩放后的位置大小会记下 |
 
 - 每个插件最多同时开 8 个，全部插件合计 24 个，超了报 `limit`。插件停用时它开的窗口都会关掉。
+- **层级与 Win+D / 总开关**：普通层级（`layer: "normal"`）窗口在 Windows 上按 `Win+D`、`Win+M` 会被系统收起，属于系统默认行为；要常驻桌面的窗口请设 `layer: "desktop"`。桌面层窗口会纳入浮屿的桌面层巡检与桌面宿主迁移重挂（在 `Win+D`、`Win+M`、壁纸或虚拟桌面切换后留在桌面）。从未用过「桌面组件」的用户，插件的 `layer: "desktop"` 窗口默认照常显示；只有用户主动关掉「设置 › 通用 › 桌面上显示什么 › 桌面组件」总开关（或在「设置 › 外观 › 桌面组件」关闭 / 停用内置「桌面组件」功能）时，插件桌面层窗口才会一并隐藏，重新打开后自动恢复（保留插件自身的逻辑显隐）。被总开关藏起来时，`ctx.windows.create()`、`update()`、`show()` 的返回值与 `ctx.windows.list()` 里该窗口带有只读的 `suppressed: true`（`visible` 仍表示插件自己的逻辑可见），总开关变化时还会收到 `{ windowId, type: "suppressed", suppressed: boolean }` 事件；插件可据此提示用户在「设置 › 通用 › 桌面上显示什么 › 桌面组件」（或「设置 › 外观 › 桌面组件」）里重新打开。
 - 用户可以在插件的管理页给每个插件设护栏：禁止置顶、禁止点击穿透、隐藏全部窗口（服务 `plugin-windows/v1`）。护栏开着时对应的请求照收不报错，只是不生效，所以别靠置顶或穿透实现必需的功能。
 
 ## 十二、托盘卡片（`ctx.tray`，`tray-menu.card/v1`）
@@ -991,6 +992,7 @@ export function apply(ctx) {
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
 | 0.3.17-beta.6 | `computer-control/v1`、`input/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `keys`、`process`、`storage`、`uri`（`process`、`uri` 是实验接口） |
-| 0.3.18-beta.1 | `biometrics/v1`、`capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray`，以及不写进 `inject` 的 `ctx.lifecycle`；`fuyu.activation` 的 `extends:` 条件 |
+| 0.3.18-beta.1 | `capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray`，以及不写进 `inject` 的 `ctx.lifecycle`；`fuyu.activation` 的 `extends:` 条件 |
+| 0.3.18-beta.4 | `biometrics/v1` | | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。
