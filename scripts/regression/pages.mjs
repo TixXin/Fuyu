@@ -16,6 +16,8 @@ export const PAGES = [
   "island/jellyfish-styles.html",
   "agent/claude-usage.html?test=1",
   "agent/session-ring.html?test=1",
+  "agent/usage-overview.html?test=1",
+  "agent/usage-overview-onyx.html?test=1&skin=onyx",
   "island/collapsed-message-animation.html?test=1",
   "island/collapsed-slots.html?test=1",
   "system/dev-build.html",
