@@ -1,7 +1,7 @@
 ---
 status: active
 task: G1
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-20
 ---
 
 # macOS 适配计划
@@ -90,7 +90,7 @@ last_reviewed: 2026-12-08
 
 - [x] **G1.12 用户准备账号和证书（只有用户本人能做，M1）。** 个人开发者账号、Developer ID Application 证书（导出 `.p12`）、App Store Connect API key（`.p8`）；放进仓库 Secrets。步骤见 [macos-distribution.md](../research/macos/macos-distribution.md)「用户本人必须做的事」。
 - [ ] **G1.13 Mac 版发布流程。** `tauri.conf.json` 加 `bundle.macOS`（最低版本 15.0（M2）、entitlements、Info.plist 用途说明的中英文）；新增 macOS 发布工作流（M11），出 dmg 和 `.app.tar.gz` + `.sig`，签名、公证、staple；`make-latest-json.mjs` 写 `darwin-aarch64`（只发 Apple Silicon，M3；和 Windows 同时发版，M12）；冒烟测试加 macOS（`spctl`、`stapler validate`、能启动）；发布后核对两个通道都有 darwin 条目；自建 Homebrew tap。改动清单见 [macos-distribution.md](../research/macos/macos-distribution.md)「对现有发布流程的改动清单」。
-- [ ] **G1.14 对外文档。** README 中英文的系统要求和 Mac 安装方法、`docs/features/updater.md` 的 macOS 部分、插件文档里的平台说明、官网下载页。
+- [x] **G1.14 对外文档。** README 中英文的系统要求和 Mac 安装方法、`docs/features/updater.md` 的 macOS 部分、插件文档里的平台说明（官网下载页属于独立仓库与代码，另行跟进）。
 
 ## 第 0 步的迁移表
 
@@ -127,6 +127,7 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 
 | 日期 | 子任务 | 提交 | 改了什么 | 验证 |
 |---|---|---|---|---|
+| 2026-12-20 | G1.14 对外文档 | （本次提交） | 补齐根 `README.md` 与 `docs/readme/README.en.md` 的 macOS 15+ / Apple 芯片安装说明、Developer ID 公证说明、首次打开系统权限引导与双端差异摘要，同步完善 `docs/features/macos-install.md`（权限清单与卸载前清理）；补齐 `docs/features/updater.md` 的 macOS 替换重启流程、`/usr/sbin/scutil --proxy` 系统代理、`darwin-aarch64` 清单条目及 Homebrew tap 拆单链接；在 `docs/plugins/package.md` 新增「跨平台与 macOS 差异」一节并在 `docs/plugins/README.md`、`docs/plugins/official-quality.md` 挂入口 | 仅文档：`pnpm test:changed`、`pnpm check:tasks`、`pnpm check:doc-links`、`pnpm check:doc-index`、`pnpm check:doc-paths` 及插件文档站/发版测试 |
 | 2026-11-17 | G1.28 Mac 本机运行 cc-connect（#569） | （本次提交） | `cc_connect` 本机模块在 Mac 上启用：`install.rs` 下载 `darwin-{arm64,amd64}.tar.gz`、核对 `checksums.txt` 并解出 `0755` 的 `cc-connect`；`locate.rs` 支持 `~/` 展开与 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、登录 shell `PATH` 查找，并向托管子进程注入扩展 `PATH`；`runner.rs` 与 `feishu.rs` 改用 `platform::job::Job` + `process_group(0)`；新手引导「推送到手机」去掉 Mac 本机拦截，并修飞书扫码期间轮询刷新卸掉扫码行的竞态 | Mac：`cc_connect` 59 项单测 + GitHub 真实 `v1.5.2` `darwin-arm64.tar.gz` 下载与运行 `--version` 通过、前端单测与 `onboarding-push` 回归页通过；Windows / Mac CI `check` |
 | 2026-11-19 | G1.34 改用 Apple Development 证书（#891） | （本次提交） | 用户实测自签名后仍弹：没有 Team ID 时钥匙串分区列表记 cdhash。`dev-signing.mjs` 先找 `Apple Development:` 开头的有效身份（取 `find-identity -v` 里第一个），用它签，不带 `--keychain`；找不到退回自签名并警告；「已签过」按现在会用的那张证书判断 | Mac：脚本测试（挑身份、跳过判断）；`target/agents` 经 runner 实签，`codesign -dv` 是 `TeamIdentifier=RDQ7JWUGXY`，`--verify --strict` 通过，之后普通编译签名还在、再跑 runner 跳过；`pnpm build:exe` 签名照旧；Windows CI |
 | 2026-11-18 | G1.34 开发版固定签名（#891） | （本次提交） | `tauri.macos.conf.json` 加 `build.runner`；`scripts/macos/dev-cargo.{sh,mjs}` 判断哪些调用要签（debug 的 `run` / `build`，release、别的 profile、别的 bin 原样透传），`dev-signing.mjs` 生成开发证书和专用钥匙串并重签；`createCertificate` 可传证书名 | Mac：脚本测试（参数判断、假 cargo 走一遍 runner 外壳）；对复制出来的 debug 二进制实签，`codesign -d -r-` 是 `identifier "com.tixxin.fuyu.dev" and certificate leaf = H"…"`，第二次跳过，登录钥匙串搜索列表不变；`pnpm build:exe` 经 runner 后 `.app` 签名和以前一样；Windows CI。没在真的 `tauri dev` 里重编两次看弹框（见待人工验收） |

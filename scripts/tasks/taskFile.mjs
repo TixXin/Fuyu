@@ -3,9 +3,15 @@ export const OPEN_STATUSES = ["待做", "进行中", "待用户确认"];
 export const CLOSED_STATUSES = ["已完成", "不做"];
 export const PLACEHOLDER_TITLE = "（占位，待补全）";
 
-export const FIELDS = ["id", "title", "status", "owner", "host", "lane", "claimed", "scope", "depends", "parent", "needs", "issue", "done"];
+export const FIELDS = ["id", "title", "status", "owner", "host", "lane", "claimed", "scope", "depends", "parent", "needs", "issue", "keep-open", "done"];
 const LIST_FIELDS = ["scope", "depends"];
 const ALWAYS_WRITTEN = ["id", "title", "status"];
+const FALSEY_KEEP_OPEN = new Set(["false", "0", "no"]);
+
+export function isKeepOpen(fields) {
+  const raw = String(fields?.["keep-open"] ?? "").trim();
+  return Boolean(raw) && !FALSEY_KEEP_OPEN.has(raw.toLowerCase());
+}
 
 export const BODY_SECTIONS = ["说明", "验收", "提交", "备注", "结论", "交接"];
 

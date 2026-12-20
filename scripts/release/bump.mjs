@@ -39,7 +39,10 @@ if (stamped.count > 0) {
   console.log(`✓ stamped ${stamped.count} since="next" setting(s) → ${version} (${stamped.files.join(", ")})`);
 }
 if (stamped.prunedCount > 0) {
-  console.log(`✓ pruned ${stamped.prunedCount} expired since entry(s): ${stamped.expired.join(", ")}`);
+  console.log(`✓ pruned ${stamped.prunedCount} expired since entry(s) in settings indices: ${stamped.expired.join(", ")}`);
+}
+if (stamped.sourceFiles.length > 0) {
+  console.log(`  skipped ${stamped.sourceFiles.length} source file(s) with next/expired since (${stamped.sourceFiles.join(", ")}); clean them in a regular commit with pnpm settings:prune-since.`);
 }
 
 const notes = `docs/releases/v${version}.md`;

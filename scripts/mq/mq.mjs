@@ -44,7 +44,7 @@ export function listOption(args, name) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-const LAND_OPTIONS = ["--yes", "--wait", "--body", "--title", "--only", "--urgent", "--upto", "--unverified", "--skip-postmerge"];
+const LAND_OPTIONS = ["--yes", "--wait", "--body", "--title", "--only", "--urgent", "--upto", "--keep-open", "--unverified", "--skip-postmerge"];
 
 const HELP = [
   "用法：node scripts/mq/mq.mjs <命令> [参数]",
@@ -59,6 +59,7 @@ const HELP = [
   "      --body <文件>       中文 PR 正文",
   "      --title <标题>      英文 PR 标题，默认取第一个提交的标题",
   "      --upto <提交号>     只带本地 main 上到这个提交为止的提交，提交号不变，复用本机固定 land/ 分支更新同一个 PR",
+  "      --keep-open <N,…>   这些 issue 不自动加 Closes #N（逗号或空格分隔，可重复）",
   "      --only <提交号…> --urgent   紧急修复：只把这几个提交重新叠到 main 上；提交号会变，本地 main 之后要多合一次",
   "      --unverified        要合入的提交没经 mq:verify 验证完也照样推（只改了文档时不用加）",
   "      --skip-postmerge    跳过推前合入整合检查（postmerge-check）",
@@ -84,6 +85,31 @@ const HELP = [
   "任何命令带 --help 或 -h，以及不带参数的 land、commit-part，都只显示这份说明。",
 ].join("\n");
 
+function parseKeepOpen(args) {
+  const parts = [];
+  let saw = false;
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] !== "--keep-open") continue;
+    saw = true;
+    const start = parts.length;
+    while (i + 1 < args.length && !args[i + 1].startsWith("--")) {
+      i += 1;
+      for (const token of args[i].split(",")) {
+        const trimmed = token.trim();
+        if (trimmed) parts.push(trimmed);
+      }
+    }
+    if (parts.length === start) return { error: "--keep-open 后面要写正整数 issue 编号（逗号或空格分隔）。" };
+  }
+  if (!saw) return { keepOpen: [] };
+  const numbers = new Set();
+  for (const part of parts) {
+    if (!/^[1-9]\d*$/.test(part)) return { error: `--keep-open 的值 "${part}" 不是正整数 issue 编号。` };
+    numbers.add(Number(part));
+  }
+  return { keepOpen: [...numbers].sort((a, b) => a - b) };
+}
+
 export function landRequest(args) {
   if (!args.length) return { help: true };
   const unknown = args.find((arg) => arg.startsWith("-") && !LAND_OPTIONS.includes(arg));
@@ -94,7 +120,9 @@ export function landRequest(args) {
   if (only && !args.includes("--urgent")) return { error: "--only 把提交重新做一份，提交号变了，本地 main 之后合 origin/main 会冲突。先合入前面的提交用 --upto <提交号>；确实是紧急修复再加 --urgent。" };
   if (only && upto !== null) return { error: "--only 和 --upto 只能用一个。" };
   if (upto === "") return { error: "--upto 后面要写提交号。" };
-  return { options: { wait: args.includes("--wait"), bodyFile: option(args, "--body"), title: option(args, "--title"), only, upto, unverified: args.includes("--unverified"), skipPostmerge: args.includes("--skip-postmerge") } };
+  const kept = parseKeepOpen(args);
+  if (kept.error) return { error: kept.error };
+  return { options: { wait: args.includes("--wait"), bodyFile: option(args, "--body"), title: option(args, "--title"), only, upto, keepOpen: kept.keepOpen, unverified: args.includes("--unverified"), skipPostmerge: args.includes("--skip-postmerge") } };
 }
 
 function landTarget(upto) {

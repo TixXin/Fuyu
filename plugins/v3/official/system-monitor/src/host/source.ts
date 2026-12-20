@@ -1,5 +1,6 @@
 import type {
   BatteryReading,
+  DiskReading,
   GpuReading,
   NetworkReading,
   Platform,
@@ -20,6 +21,7 @@ export interface Source {
   gpu(request: GpuRequest): Promise<Reading<GpuReading>>;
   network(at: number): Promise<Reading<NetworkReading>>;
   battery(): Promise<Reading<BatteryReading>>;
+  disk(): Promise<Reading<DiskReading>>;
   programs(at: number): Promise<Reading<ProgramsReading>>;
   programIcons(names: readonly string[]): Promise<Record<string, string | null>>;
   openTaskManager(): Promise<void>;
@@ -50,6 +52,7 @@ export function unsupportedSource(platform: Platform): Source {
     gpu: async () => UNSUPPORTED,
     network: async () => UNSUPPORTED,
     battery: async () => UNSUPPORTED,
+    disk: async () => UNSUPPORTED,
     programs: async () => UNSUPPORTED,
     programIcons: async () => ({}),
     openTaskManager: async () => {

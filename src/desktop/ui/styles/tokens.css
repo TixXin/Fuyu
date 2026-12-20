@@ -137,6 +137,9 @@
 
 :root[data-skin="onyx"] {
   --onyx-shell: #000000;
+  --onyx-panel-fill:
+    linear-gradient(to bottom, #000000 0%, rgba(0, 0, 0, 0.94) 45%, rgba(0, 0, 0, 0.4) 65%, rgba(0, 0, 0, 0) 96%),
+    rgba(24, 27, 35, 0.72);
   --onyx-rim: rgba(255, 255, 255, 0.17);
   --onyx-rim-shadow:
     inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.46),
@@ -188,6 +191,14 @@
   --onyx-state-fill-hover-alpha: 0.18;
   --onyx-state-line-alpha: 0.42;
   --onyx-state-line-hover-alpha: 0.62;
+  --onyx-card-selected-alpha: 0.65;
+  --onyx-pipe: rgba(255, 255, 255, 0.24);
+  --onyx-check-bg: rgba(62, 191, 117, 0.18);
+  --onyx-check-line: rgba(62, 191, 117, 0.45);
+  --onyx-todo-track: rgba(255, 255, 255, 0.08);
+  --onyx-todo-fill: #86b7d2;
+  --onyx-effect-mask-known: linear-gradient(to right, rgba(0, 0, 0, 0.48), #000 70%, #000 88%, transparent);
+  --onyx-effect-mask-unknown: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
   --onyx-quota-ok: #62d66a;
   --onyx-quota-warn: #e4b849;
   --onyx-quota-danger: #ec7770;
@@ -212,6 +223,9 @@
 :root[data-skin="onyx"] .island-light,
 :root[data-skin="onyx"] .settings-stage--light {
   --onyx-shell: rgba(245, 248, 255, 0.94);
+  --onyx-panel-fill:
+    linear-gradient(to bottom, rgba(245, 248, 255, 0.98) 0%, rgba(245, 248, 255, 0.94) 45%, rgba(245, 248, 255, 0.5) 65%, rgba(245, 248, 255, 0) 96%),
+    rgba(245, 248, 255, 0.84);
   --onyx-rim: rgba(24, 25, 29, 0.14);
   --onyx-rim-shadow:
     inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.92),
@@ -256,6 +270,12 @@
   --onyx-state-fill-hover-alpha: 0.13;
   --onyx-state-line-alpha: 0.34;
   --onyx-state-line-hover-alpha: 0.5;
+  --onyx-card-selected-alpha: 0.55;
+  --onyx-pipe: rgba(24, 25, 29, 0.22);
+  --onyx-check-bg: rgba(27, 120, 67, 0.14);
+  --onyx-check-line: rgba(27, 120, 67, 0.38);
+  --onyx-todo-track: rgba(24, 25, 29, 0.1);
+  --onyx-todo-fill: #0b6b96;
   --onyx-quota-ok: #1b7f46;
   --onyx-quota-warn: #8a6400;
   --onyx-quota-danger: #c42b2b;

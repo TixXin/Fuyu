@@ -52,7 +52,8 @@ export interface PluginWindowSpec {
   /**
    * Logical X coordinate in Fuyu's unified display space. Matches `physical / scaleFactor` on single displays,
    * uniform-scale multi-monitor setups, and macOS (points). On Windows mixed-DPI setups, displays are stitched
-   * continuously without overlap along shared physical edges from the primary display; prefer `displayId` / `anchor`
+   * without overlap along shared physical edges from the primary display (continuous across shared full edges;
+   * coordinates in non-aligned gaps clamp to the nearest display's physical bounds). Prefer `displayId` / `anchor`
    * over dividing `system-control/v1` `displays()` physical origins by `scaleFactor`.
    */
   x?: number | null;

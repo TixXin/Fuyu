@@ -29,6 +29,7 @@ type FitFlags = { key: string; wrap: boolean; scroll: boolean };
 
 export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string | null, active: boolean) {
   const [flags, setFlags] = useState<FitFlags | null>(null);
+  if ((!active || key === null) && flags !== null) setFlags(null);
 
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -39,7 +40,7 @@ export function useSummaryFit(rowRef: RefObject<HTMLElement | null>, key: string
     let cancelled = false;
     const measure = () => {
       if (cancelled || row.getClientRects().length === 0) return;
-      if (state.wrap && !row.classList.contains(WRAP_CLASS)) return;
+      if (state.wrap ? !row.classList.contains(WRAP_CLASS) : row.classList.contains(WRAP_CLASS)) return;
       const next = stepFit(state, readMeasure(row));
       if (next === state) return;
       const changed = next.wrap !== state.wrap || next.scroll !== state.scroll;

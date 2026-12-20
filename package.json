@@ -56,6 +56,7 @@
     "lab": "node scripts/island-lab/server.mjs",
     "logo": "node scripts/logo/open.mjs",
     "settings:index": "node scripts/build/settings-search-index.mjs",
+    "settings:prune-since": "node scripts/release/since.mjs",
     "check:tests-types": "tsc -p tests/tsconfig.json",
     "lint": "eslint src packages/plugin-base/src/host",
     "check": "tsc -p src/desktop/ui && pnpm run check:tests-types && pnpm run check:packages-types && pnpm run lint && pnpm run check:size && pnpm run check:colors && pnpm run check:plugins && pnpm run check:shell-imports && pnpm run check:motion && pnpm run check:css && pnpm run check:secrets && pnpm run check:island-events && pnpm run check:i18n && pnpm run check:a11y && pnpm run check:rust-types && pnpm run check:tasks && pnpm run check:doc-links && pnpm run check:doc-index && pnpm run check:doc-paths && pnpm run test",

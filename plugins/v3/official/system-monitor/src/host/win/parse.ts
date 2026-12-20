@@ -1,4 +1,4 @@
-import type { BatteryReading, GpuEngine, GpuEngineId } from "../../protocol.ts";
+import type { BatteryReading, DiskReading, GpuEngine, GpuEngineId } from "../../protocol.ts";
 import type { ProgramRow } from "../programs.ts";
 
 export interface HelperReply {
@@ -27,6 +27,12 @@ export interface EngineGpu {
 export interface ProcessTimes {
   at: number;
   times: Map<number, number>;
+}
+
+export interface StatFsLike {
+  bsize: number | bigint;
+  blocks: number | bigint;
+  bavail: number | bigint;
 }
 
 const MIB = 1024 * 1024;
@@ -88,6 +94,24 @@ export function parseBattery(data: unknown): BatteryReading | null {
     charging: CHARGING.has(status),
     pluggedIn: PLUGGED.has(status),
   };
+}
+
+export function systemDriveFromEnv(env: Record<string, string | undefined> = process.env): string {
+  const raw = env.SystemDrive ?? env.SYSTEMDRIVE ?? "";
+  const match = /^([A-Za-z]):?/.exec(raw.trim());
+  return match ? `${match[1].toUpperCase()}:` : "C:";
+}
+
+export function parseStatfs(mount: string, stats: StatFsLike | null | undefined): DiskReading | null {
+  if (!stats) return null;
+  const bsize = Number(stats.bsize);
+  const blocks = Number(stats.blocks);
+  const bavail = Number(stats.bavail);
+  if (!Number.isFinite(bsize) || !Number.isFinite(blocks) || !Number.isFinite(bavail)) return null;
+  if (bsize <= 0 || blocks <= 0 || bavail < 0) return null;
+  const totalBytes = blocks * bsize;
+  const freeBytes = Math.min(bavail * bsize, totalBytes);
+  return { mount, freeBytes, totalBytes };
 }
 
 export function parseThermal(data: unknown): number | null {

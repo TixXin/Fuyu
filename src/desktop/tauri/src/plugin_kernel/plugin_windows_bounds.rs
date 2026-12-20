@@ -1,6 +1,6 @@
 #[cfg(windows)]
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{mpsc, Mutex, OnceLock, PoisonError},
 };
 
@@ -11,7 +11,8 @@ use tauri::WebviewWindow;
 use fuyu_kernel::plugin_kernel::plugin_windows::{DisplaySpace, PhysicalMonitor};
 #[cfg(windows)]
 use fuyu_kernel::plugin_kernel::plugin_windows::{
-    physical_size_for_scale, plan_window_bounds_update, resolve_resized_logical_size, PhysicalBounds,
+    classify_window_resize, physical_size_for_scale, plan_window_bounds_update,
+    plan_window_move_preserving_size, ExpectedPhysicalSizes, PhysicalBounds,
 };
 
 use crate::island::screen;
@@ -19,83 +20,33 @@ use crate::island::screen;
 use super::super::plugin_windows::hit_test::{self, DisplayWorkArea};
 
 #[cfg(windows)]
-#[derive(Default)]
-struct BoundsGuardState {
-    programmatic_depth: HashMap<String, usize>,
-    dpi_resize_pending: HashSet<String>,
-}
+static EXPECTED_SIZES: OnceLock<Mutex<HashMap<String, ExpectedPhysicalSizes>>> = OnceLock::new();
 
 #[cfg(windows)]
-static BOUNDS_GUARD: OnceLock<Mutex<BoundsGuardState>> = OnceLock::new();
-
-#[cfg(windows)]
-fn guard_state() -> std::sync::MutexGuard<'static, BoundsGuardState> {
-    BOUNDS_GUARD
-        .get_or_init(|| Mutex::new(BoundsGuardState::default()))
+fn expected_sizes_map() -> std::sync::MutexGuard<'static, HashMap<String, ExpectedPhysicalSizes>> {
+    EXPECTED_SIZES
+        .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(windows)]
-struct ProgrammaticBoundsGuard {
-    label: String,
+fn record_expected_size(label: &str, width: u32, height: u32) {
+    expected_sizes_map()
+        .entry(label.to_owned())
+        .or_default()
+        .record(width, height);
 }
 
 #[cfg(windows)]
-impl ProgrammaticBoundsGuard {
-    fn enter(label: &str) -> Self {
-        let mut state = guard_state();
-        *state.programmatic_depth.entry(label.to_owned()).or_insert(0) += 1;
-        Self { label: label.to_owned() }
-    }
-}
-
-#[cfg(windows)]
-impl Drop for ProgrammaticBoundsGuard {
-    fn drop(&mut self) {
-        let mut state = guard_state();
-        if let Some(depth) = state.programmatic_depth.get_mut(&self.label) {
-            if *depth <= 1 {
-                state.programmatic_depth.remove(&self.label);
-            } else {
-                *depth -= 1;
-            }
-        }
-    }
-}
-
-#[cfg(windows)]
-fn is_programmatic(label: &str) -> bool {
-    guard_state()
-        .programmatic_depth
-        .get(label)
-        .is_some_and(|&depth| depth > 0)
-}
-
-#[cfg(windows)]
-pub(super) fn note_dpi_change(label: &str) {
-    let mut state = guard_state();
-    if state.programmatic_depth.get(label).copied().unwrap_or(0) == 0 {
-        state.dpi_resize_pending.insert(label.to_owned());
-    }
-}
-
-#[cfg(windows)]
-fn clear_dpi_resize_pending(label: &str) {
-    guard_state().dpi_resize_pending.remove(label);
-}
-
-#[cfg(windows)]
-fn take_dpi_resize_pending(label: &str) -> bool {
-    guard_state().dpi_resize_pending.remove(label)
+pub(super) fn note_dpi_change(label: &str, phys_width: u32, phys_height: u32) {
+    record_expected_size(label, phys_width, phys_height);
 }
 
 pub(super) fn forget_window(label: &str) {
     #[cfg(windows)]
     {
-        let mut state = guard_state();
-        state.programmatic_depth.remove(label);
-        state.dpi_resize_pending.remove(label);
+        expected_sizes_map().remove(label);
     }
     #[cfg(not(windows))]
     let _ = label;
@@ -110,10 +61,11 @@ pub(super) fn resolve_window_resize(
     phys_height: u32,
     window_scale: f64,
 ) -> Option<(f64, f64)> {
-    let ignore = is_programmatic(label) || take_dpi_resize_pending(label);
-    resolve_resized_logical_size(
+    let mut map = expected_sizes_map();
+    let expected = map.entry(label.to_owned()).or_default();
+    classify_window_resize(
+        expected,
         resizable,
-        ignore,
         stored_logical_size,
         phys_width,
         phys_height,
@@ -217,33 +169,41 @@ fn apply_window_bounds_on_main(
     next_size: Option<(f64, f64)>,
     stored_logical_size: (f64, f64),
 ) -> Result<(), String> {
-    let _guard = ProgrammaticBoundsGuard::enter(window.label());
     let space = display_space(app);
+    let label = window.label();
     let logical_size = next_size.unwrap_or(stored_logical_size);
-    let current_1 = read_physical_bounds(window)?;
-    let scale_1 = actual_window_scale(window);
-    let Some(target_1) =
-        plan_window_bounds_update(&space, current_1, scale_1, next_pos, next_size, stored_logical_size)
-    else {
-        return Ok(());
-    };
-    set_physical_bounds(window, target_1)?;
 
-    let after_1 = read_physical_bounds(window)?;
+    if let Some(pos) = next_pos {
+        let current_1 = read_physical_bounds(window)?;
+        let move_target = plan_window_move_preserving_size(&space, current_1, pos);
+        if current_1 != move_target {
+            set_physical_bounds(window, move_target)?;
+            let after_move = read_physical_bounds(window)?;
+            if (after_move.width, after_move.height) != (current_1.width, current_1.height) {
+                record_expected_size(label, after_move.width, after_move.height);
+            }
+        }
+    }
+
+    let current_2 = read_physical_bounds(window)?;
     let scale_2 = actual_window_scale(window);
     let Some(target_2) =
-        plan_window_bounds_update(&space, after_1, scale_2, next_pos, next_size, stored_logical_size)
+        plan_window_bounds_update(&space, current_2, scale_2, next_pos, next_size, stored_logical_size)
     else {
-        clear_dpi_resize_pending(window.label());
         return Ok(());
     };
-    if after_1 != target_2 {
+    if current_2 != target_2 {
+        record_expected_size(label, target_2.width, target_2.height);
         set_physical_bounds(window, target_2)?;
         if let Ok(after_2) = read_physical_bounds(window) {
+            if (after_2.width, after_2.height) != (target_2.width, target_2.height) {
+                record_expected_size(label, after_2.width, after_2.height);
+            }
             let scale_3 = actual_window_scale(window);
             if (scale_3 - scale_2).abs() > 1e-6 {
                 let (exp_w, exp_h) = physical_size_for_scale(logical_size, scale_3);
                 if after_2.width != exp_w || after_2.height != exp_h {
+                    record_expected_size(label, exp_w, exp_h);
                     let _ = set_physical_bounds(
                         window,
                         PhysicalBounds { x: after_2.x, y: after_2.y, width: exp_w, height: exp_h },
@@ -252,7 +212,6 @@ fn apply_window_bounds_on_main(
             }
         }
     }
-    clear_dpi_resize_pending(window.label());
     Ok(())
 }
 

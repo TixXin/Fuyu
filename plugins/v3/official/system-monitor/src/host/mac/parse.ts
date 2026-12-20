@@ -1,4 +1,4 @@
-import type { BatteryReading } from "../../protocol.ts";
+import type { BatteryReading, DiskReading } from "../../protocol.ts";
 import type { ProgramRow } from "../programs.ts";
 
 export interface MacMemory {
@@ -138,4 +138,37 @@ export function parseIoreg(text: string): MacGpu | null {
     if (!best || reading.percent > best.percent) best = reading;
   }
   return best;
+}
+
+export function parseMacDisk(text: string): DiskReading | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const raw = JSON.parse(trimmed) as { total?: unknown; free?: unknown };
+    const totalBytes = typeof raw.total === "number" ? raw.total : Number(raw.total);
+    const freeBytes = typeof raw.free === "number" ? raw.free : Number(raw.free);
+    if (!Number.isFinite(totalBytes) || !Number.isFinite(freeBytes) || totalBytes <= 0 || freeBytes < 0) return null;
+    return { mount: "/", freeBytes: Math.min(freeBytes, totalBytes), totalBytes };
+  } catch {
+    return null;
+  }
+}
+
+export function parseDf(text: string): DiskReading | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length < 2) return null;
+  const header = lines[0];
+  const blockSize = /\b1024-blocks\b/i.test(header) ? 1024 : /\b512-blocks\b/i.test(header) ? 512 : 1024;
+  for (let index = lines.length - 1; index >= 1; index -= 1) {
+    const match = /\s+(\d+)\s+\d+\s+(\d+)\s+\d+%/.exec(lines[index]);
+    if (!match) continue;
+    const totalBytes = Number(match[1]) * blockSize;
+    const freeBytes = Number(match[2]) * blockSize;
+    if (!Number.isFinite(totalBytes) || !Number.isFinite(freeBytes) || totalBytes <= 0 || freeBytes < 0) return null;
+    return { mount: "/", freeBytes: Math.min(freeBytes, totalBytes), totalBytes };
+  }
+  return null;
 }

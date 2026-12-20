@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   closingIssues,
   extractClosingIssuesFromChanges,
+  isKeepOpenTask,
   parseIssueNumber,
   parseTaskFrontmatter,
 } from "../../../scripts/mq/closingIssues.mjs";
@@ -17,6 +18,7 @@ import {
   areas,
   missingCloses,
   skeletonBody,
+  stripClosesFromPrBody,
   taskIds,
   unwrap,
   writtenBody,
@@ -131,6 +133,16 @@ test("writtenBody, skeletonBody, prText and appendClosesToPrBody append deduplic
   const appendedTwice = appendClosesToPrBody(appendedOnce, [1700, 1737]);
   assert.equal(appendedTwice, "## 改了什么\n\n- 首批\n\nCloses #1700\nCloses #1737\n\n---\n由 `pnpm mq:land` 从 `main` 开出，CI 通过后自动合入。");
   assert.equal(appendClosesToPrBody(appendedTwice, [1700, 1737]), appendedTwice);
+
+  assert.equal(
+    stripClosesFromPrBody(appendedTwice, [1737]),
+    "## 改了什么\n\n- 首批\n\nCloses #1700\n\n---\n由 `pnpm mq:land` 从 `main` 开出，CI 通过后自动合入。",
+  );
+  assert.equal(
+    stripClosesFromPrBody(appendedOnce, [1700]),
+    "## 改了什么\n\n- 首批\n\n---\n由 `pnpm mq:land` 从 `main` 开出，CI 通过后自动合入。",
+  );
+  assert.equal(stripClosesFromPrBody(appendedOnce, [9999]), appendedOnce);
 });
 
 test("task frontmatter and change scanning extract issues only for newly archived or newly completed tasks", () => {
@@ -155,6 +167,9 @@ test("task frontmatter and change scanning extract issues only for newly archive
     "docs/tasks/D/D12.md": "---\nid: D12\nstatus: 待用户确认\nissue: 1012\n---\n",
     "docs/tasks/D/D14.md": "---\nid: D14\nstatus: 等真机验收\nissue: 1014\n---\n",
     "docs/tasks/D/D15.md": "---\nid: D15\nstatus: 已完成\nissue: 500\n---\n",
+    "docs/tasks/0-archive/D/D16.md": "---\nid: D16\nstatus: 已完成\nissue: 1016\nkeep-open: 等真机验证\n---\n",
+    "docs/tasks/0-archive/D/D17.md": "---\nid: D17\nstatus: 已完成\nissue: 1017\n---\n",
+    "docs/tasks/0-archive/D/D18.md": "---\nid: D18\nstatus: 已完成\nissue: 1017\nkeep-open: true\n---\n",
     "docs/tasks/0-archive/D/D13.md": "---\nid: D13\nstatus: 已完成\nissue: 1013\n---\nupdated typo\n",
   };
   const changes = [
@@ -165,10 +180,18 @@ test("task frontmatter and change scanning extract issues only for newly archive
     { status: "M", path: "docs/tasks/D/D12.md" },
     { status: "A", path: "docs/tasks/D/D14.md" },
     { status: "A", path: "docs/tasks/D/D15.md" },
+    { status: "A", path: "docs/tasks/0-archive/D/D16.md" },
+    { status: "A", path: "docs/tasks/0-archive/D/D17.md" },
+    { status: "A", path: "docs/tasks/0-archive/D/D18.md" },
     { status: "M", path: "docs/tasks/0-archive/D/D13.md" },
   ];
+  assert.equal(isKeepOpenTask({ "keep-open": "等真机验证" }), true);
+  assert.equal(isKeepOpenTask({ "keep-open": "false" }), false);
+  assert.equal(isKeepOpenTask({ status: "等真机验收" }), true);
   const issues = extractClosingIssuesFromChanges(changes, (side, file) => (side === "base" ? baseFiles[file] : headFiles[file]) ?? null);
   assert.deepEqual(issues, [500, 1010, 1737]);
+  const kept = extractClosingIssuesFromChanges(changes, (side, file) => (side === "base" ? baseFiles[file] : headFiles[file]) ?? null, { keepOpen: [1010] });
+  assert.deepEqual(kept, [500, 1737]);
 });
 
 test("closingIssues and land append Closes lines for archived and newly finished tasks, including reused PR updates", async () => {
@@ -249,6 +272,11 @@ test("closingIssues and land append Closes lines for archived and newly finished
 
     assert.equal(await land({ github: gh, host: "Test-PC" }), 0);
     assert.equal(bodyUpdates.length, 1);
+
+    assert.equal(await land({ github: gh, host: "Test-PC", keepOpen: [1800] }), 0);
+    assert.equal(bodyUpdates.length, 2);
+    assert.match(bodyUpdates[1].body, /\n\nCloses #1737\n\n---\n由 `pnpm mq:land`/);
+    assert.doesNotMatch(bodyUpdates[1].body, /Closes #1800/);
   } finally {
     process.chdir(cwd);
     for (const [name, value] of savedEnv) process.env[name] = value;

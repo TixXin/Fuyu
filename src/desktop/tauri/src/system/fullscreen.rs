@@ -104,15 +104,31 @@ fn own_cover_in_front() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn island_anchor(app: &AppHandle) -> Option<(f64, f64)> {
-    if let Some(frame) = island::passthrough::cached_main_window_frame() {
-        return Some((frame.left + frame.width / 2.0, frame.top + 1.0));
-    }
-    let window = island::main_window(app).ok()?;
-    let scale = window.scale_factor().ok()?;
-    let position = window.outer_position().ok()?.to_logical::<f64>(scale);
-    let size = window.outer_size().ok()?.to_logical::<f64>(scale);
-    Some((position.x + size.width / 2.0, position.y + 1.0))
+fn island_area(app: &AppHandle) -> Option<crate::macos::fullscreen::Area> {
+    let (left, top, width, height) = if let Some(frame) = island::passthrough::cached_main_window_frame() {
+        (frame.left, frame.top, frame.width, frame.height)
+    } else {
+        let window = island::main_window(app).ok()?;
+        let scale = window.scale_factor().ok()?;
+        let position = window.outer_position().ok()?.to_logical::<f64>(scale);
+        let size = window.outer_size().ok()?.to_logical::<f64>(scale);
+        (position.x, position.y, size.width, size.height)
+    };
+    let bounds = island::island_bounds_for_frame(left, top, width, height);
+    Some(crate::macos::fullscreen::Area {
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn island_on_display(app: &AppHandle, display: crate::macos::fullscreen::Area) -> bool {
+    island_area(app).is_none_or(|area| {
+        let displays = crate::macos::fullscreen::active_displays();
+        crate::macos::fullscreen::area_shares_display(area, display, &displays)
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -120,7 +136,7 @@ fn read(app: &AppHandle) -> ForegroundFullscreen {
     let Some(display) = crate::macos::fullscreen::fullscreen_display_in_front() else {
         return ForegroundFullscreen::default();
     };
-    let on_island_monitor = island_anchor(app).is_none_or(|(x, y)| display.contains(x, y));
+    let on_island_monitor = island_on_display(app, display);
     ForegroundFullscreen { active: true, on_island_monitor }
 }
 

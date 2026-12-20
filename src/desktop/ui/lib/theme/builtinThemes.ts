@@ -293,7 +293,7 @@ export const BUILTIN_THEMES: Record<BuiltinThemeId, BuiltinTheme> = {
     islandCornerRadius: 25,
     topFilletRadius: 8,
     accentMode: "pick",
-    accentColor: "#7c74ee",
+    accentColor: "#5f55d8",
     pulseBrightness: 115,
     dark: { islandBackgroundColor: "#000000", taskTextColor: "#f3f3f5", pulseColor: "#935de4", inkColor: "#f3f3f5" },
     light: { islandBackgroundColor: "#f5f8ff", taskTextColor: "#18191d", pulseColor: "#6e68bd", inkColor: "#18191d" },

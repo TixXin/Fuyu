@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2195 | 1 | 约 25 分 | 约 25 分（PR 开到合入），`pnpm release` 3 分（用了预构建） | 0 | 第一次 `release:open` 被拒：`release:version` 顺手清理了三个 tsx 里过期的 `since`，版本号提交只许改版本文件，从提交里拿掉后重开；PR 的 CI 挂一条手机配对测试 S-06.4（偶发，同代码在 #2187 过），`gh run rerun --failed` 后过；发版脚本自动关了总管要留着的 #2091、#2174、#2175，已重新打开 | 推手；发版 0.3.19-beta.2，从 origin/main 4daa93414 发，本地 main 的 D211 批不带；分享图按 `###` 分组才画成卡片 |
 | 2026-12-20 | Mac | #2187 | 20 | 约 2 小时 21 分 | 约 1 小时 41 分 | 4 | 总管审批次（E126、E129 碰受保护路径）：autoland 验 1846e4ba6、084b69a36 各一轮，挂在 winrel 抖动（pack-npm-sdk 超时、dev-source-map 监听、icon-tooltip 超时）；推手验 4c9b928f5，CI 和 verify 挂三条真失败（E129 diagnose 取行、plugin-cli 边界误报、D221 自定义引擎收到 en-zh），作者改代码后 `--only verify,ci,regression` 重验 fadae0f6e 全过；合入后 `Closes` 自动关了总管要留着的 #2091、#2174、#2175，已重新打开 | 推手；总管给上限 fadae0f6e，不带 D211；pack-npm-sdk 118 秒贴近 120 秒上限，待修 |
 | 2026-12-20 | Mac | — | 3 | 约 41 分 | 44 分 | 1 | mq:verify 084b69a36 没过：verify；这一批到 084b69a36，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T06-19-58-269Z-084b69a36.log | autoland |
 | 2026-12-20 | Mac | #2180 | 3 | 约 39 分 | 2 分 | 0 | 无；同批的 1846e4ba6（E126）按总管要求暂不推，autoland 对它的验证在 winrel 上超时挂了（pack-npm-sdk 测试 120 秒、回归页 icon-tooltip-hidden），与本批无关 | 推手；总管给上限 fbbf33568，纯文档 `--unverified` |

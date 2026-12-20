@@ -6,9 +6,12 @@ import { emit } from "@tauri-apps/api/event";
 import "../../../src/desktop/ui/windows/island/IslandApp";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { useLatestMessagePreview } from "../../../src/desktop/ui/features/messages/island/useLatestMessagePreview";
+import { useHeldPreview } from "../../../src/desktop/ui/features/messages/island/useHeldPreview";
 import { usePluginNotifications } from "../../../src/desktop/ui/features/messages/island/usePluginNotifications";
+import { islandHost } from "../../../src/desktop/ui/windows/island/islandHost";
 import type { IslandNotice } from "../../../src/desktop/ui/lib/island-notices/service";
 import { runPluginNoticeChecks } from "./collapsedPluginNoticeChecks";
+import { runHeldPreviewChecks } from "./collapsedHeldPreviewChecks";
 import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
@@ -57,21 +60,13 @@ mockIPC((command, payload) => {
   if (command === "read_qq_mail") return { id: args.messageId, content: "本周项目进度已更新", contentType: "text/plain" };
 }, { shouldMockEvents: true });
 
-let changeMode: (mode: IslandMode) => void;
-let changeTucked: (tucked: boolean) => void;
-let changeCount: (count: number) => void;
-let changeTask: (task: string | null) => void;
-let changeWidth: (width: number) => void;
-let changeTitle: (show: boolean) => void;
-let changeFont: (pixel: boolean) => void;
-let changeAgent: (session: AgentSession | null) => void;
-let changeAgentCount: (count: number) => void;
-let changeAgentsEnabled: (enabled: boolean) => void;
-let changeDeviceUse: (deviceUse: DeviceUse) => void;
-let changeLevel: (change: LevelChange | null) => void;
-let changeMeeting: (meeting: CollapsedMeeting | null) => void;
-let changeDeviceAlert: (alert: DeviceAlert | null) => void;
+let changeMode: (mode: IslandMode) => void, changeTucked: (tucked: boolean) => void, changeCount: (count: number) => void;
+let changeTask: (task: string | null) => void, changeWidth: (width: number) => void, changeTitle: (show: boolean) => void, changeFont: (pixel: boolean) => void;
+let changeAgent: (session: AgentSession | null) => void, changeAgentCount: (count: number) => void, changeAgentsEnabled: (enabled: boolean) => void;
+let changeDeviceUse: (deviceUse: DeviceUse) => void, changeLevel: (change: LevelChange | null) => void;
+let changeMeeting: (meeting: CollapsedMeeting | null) => void, changeDeviceAlert: (alert: DeviceAlert | null) => void;
 let postPlugin: (notice: IslandNotice) => void;
+let hasLivePlugin = false;
 let openedPage: string | null = null;
 
 function Fixture() {
@@ -86,13 +81,10 @@ function Fixture() {
   const [agentCount, setAgentCount] = useState(0);
   const [agentsEnabled, setAgentsEnabled] = useState(true);
   const [deviceUse, setDeviceUse] = useState<DeviceUse>({ camera: [], microphone: [] });
-  changeDeviceUse = setDeviceUse;
   const [level, setLevel] = useState<LevelChange | null>(null);
-  changeLevel = setLevel;
   const [meeting, setMeeting] = useState<CollapsedMeeting | null>(null);
-  changeMeeting = setMeeting;
   const [deviceAlert, setDeviceAlert] = useState<DeviceAlert | null>(null);
-  changeDeviceAlert = setDeviceAlert;
+  changeDeviceUse = setDeviceUse; changeLevel = setLevel; changeMeeting = setMeeting; changeDeviceAlert = setDeviceAlert;
   changeAgentCount = setAgentCount; changeAgentsEnabled = setAgentsEnabled;
   const canPreview = mode === "collapsed" && !tucked;
   const qq = useQQNotifications(canPreview);
@@ -100,7 +92,8 @@ function Fixture() {
   const qqMail = useMail(canPreview);
   const plugin = usePluginNotifications(canPreview);
   postPlugin = plugin.post;
-  const preview = useLatestMessagePreview(qq, wechat, qqMail, plugin);
+  hasLivePlugin = plugin.notification !== null;
+  const preview = useHeldPreview(useLatestMessagePreview(qq, wechat, qqMail, plugin), canPreview, islandHost);
   changeMode = setMode; changeTucked = setTucked; changeCount = setCount; changeTask = setTask;
   changeWidth = setWidth; changeTitle = setTitle; changeFont = setPixel; changeAgent = setAgent;
   useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin, preview: preview, open: (source) => { openedPage = source; } }, agents: agentsEnabled ? agentCount : null, status: { state: "idle", label: "AI Agent 空闲或已完成" }, todoTitle: task ?? `剩余${count}个待办`, agentSession: agent, meeting: meeting, levelPopup: level, deviceAlert, deviceUse });
@@ -360,6 +353,7 @@ async function runChecks() {
     await waitFor(() => bar().width === 280 && bar().height === 38, "消息结束后岛回到原来的宽高");
     check(!summary().querySelector(".island-message-preview"), "消息结束后恢复原来的文字和尺寸");
     await runPluginNoticeChecks({ summary, bar, wrapped, button, check, waitFor, settle, postPlugin });
+    await runHeldPreviewChecks({ summary, bar, wrapped, check, waitFor, settle, postPlugin, hasLivePlugin: () => hasLivePlugin });
     await act(async () => { changeAgentsEnabled(true); changeAgentCount(0); changeWidth(280); });
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";
@@ -375,13 +369,16 @@ async function runChecks() {
 
 await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Fixture /></StrictMode>); });
 if (!automated) Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
-for (const [label, action] of [
+const buttons: readonly [string, () => void][] = [
   ["微信消息", () => notify("wechat")], ["QQ 消息", () => notify("qq")], ["邮箱消息", () => notify("qqMail")],
   ["长 QQ 消息", () => notify("qq", true)], ["加宽的 QQ 消息", () => { nextQQ = MEDIUM_QQ; return notify("qq").finally(() => { nextQQ = null; }); }],
   ["超长 QQ 消息", () => { nextQQ = HUGE_QQ; return notify("qq").finally(() => { nextQQ = null; }); }], ["340px", () => update(async () => changeWidth(340))],
-  ["像素主题", () => update(async () => changeFont(true))], ["系统主题", () => update(async () => changeFont(false))],
-  ["280px", () => update(async () => changeWidth(280))], ["Agent 标题", () => update(async () => changeAgent({ provider: "claudeCode", label: "Claude Code", title: "设置界面完善思路" }))], ["清除 Agent", () => update(async () => changeAgent(null))], ["2 个会话", () => update(async () => changeAgentCount(2))], ["自动检查", () => { location.search = "?test=1"; }],
-] as const) {
+  ["像素主题", () => update(async () => changeFont(true))], ["系统主题", () => update(async () => changeFont(false))], ["280px", () => update(async () => changeWidth(280))],
+  ["Agent 标题", () => update(async () => changeAgent({ provider: "claudeCode", label: "Claude Code", title: "设置界面完善思路" }))],
+  ["清除 Agent", () => update(async () => changeAgent(null))], ["2 个会话", () => update(async () => changeAgentCount(2))],
+  ["自动检查", () => { location.search = "?test=1"; }],
+];
+for (const [label, action] of buttons) {
   const control = document.createElement("button");
   control.textContent = label;
   if (label === "自动检查") control.id = "run-checks";

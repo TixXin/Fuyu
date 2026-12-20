@@ -6,7 +6,8 @@ import test from "node:test";
 import { channelProblems, darwinProblems, finishedIssues, parseTask, RELEASED_MARKER, releasedComment, shippedIssues } from "../../../scripts/release/after-release.mjs";
 import { commandLine, quoteArg } from "../../../scripts/release/command-line.mjs";
 import { baseTag, commitNotes, commitPlatform, downloadLinks, DRAFT_MARKER, draftNotes, userFacingCommits } from "../../../scripts/release/notes-draft.mjs";
-import { expiredSinceVersions, pruneSinceText, stampNextSince, stampSinceJson, stampSinceText } from "../../../scripts/release/since.mjs";
+import { expiredSinceVersions, pruneSinceText, pruneSourceSince, stampNextSince, stampSinceJson, stampSinceText } from "../../../scripts/release/since.mjs";
+import { versionCommitProblem } from "../../../scripts/release/open-pr.mjs";
 import { bumpProblem, readVersion, VERSION_FILES, writeVersion } from "../../../scripts/release/versions.mjs";
 
 test("the four version files of this repository agree and can be read", () => {
@@ -154,7 +155,7 @@ test("Release note and Manual check lines in commit bodies seed the draft", () =
   assert.match(draftNotes("0.3.4-beta.2", "v0.3.4-beta.1", [commits[1]]), /## 更新内容\n\n-\n/);
 });
 
-test("release bumping stamps since=\"next\" in source and settings indices and prunes expired since versions", () => {
+test("release bumping updates since only in settings indices, never source files, while pruneSourceSince cleans source files separately", () => {
   assert.deepEqual(stampSinceText('<SettingsRow since="next" /><SettingsToggleRow since={"next"} /><SettingsRow since="0.3.13" />', "0.3.14"), {
     text: '<SettingsRow since="0.3.14" /><SettingsToggleRow since="0.3.14" /><SettingsRow since="0.3.13" />',
     count: 2,
@@ -172,7 +173,9 @@ test("release bumping stamps since=\"next\" in source and settings indices and p
   const dir = mkdtempSync(path.join(tmpdir(), "fuyu-since-"));
   try {
     mkdirSync(path.join(dir, "src/desktop/ui/windows/settings/sections"), { recursive: true });
-    writeFileSync(path.join(dir, "src/desktop/ui/windows/settings/sections/Demo.tsx"), '<SettingsRow title="A" since="next" /><SettingsRow title="Old" since="0.3.10" />\n');
+    const demoPath = path.join(dir, "src/desktop/ui/windows/settings/sections/Demo.tsx");
+    const demoInitial = '<SettingsRow title="A" since="next" /><SettingsRow title="Old" since="0.3.10" />\n';
+    writeFileSync(demoPath, demoInitial);
     writeFileSync(
       path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"),
       JSON.stringify({
@@ -202,11 +205,18 @@ test("release bumping stamps since=\"next\" in source and settings indices and p
     const result = stampNextSince(dir, "0.3.14-beta.2");
     assert.equal(result.count, 2);
     assert.deepEqual(result.expired, ["0.3.10"]);
-    assert.equal(result.prunedCount, 2);
-    assert.deepEqual(result.files, ["src/desktop/ui/windows/settings/sections/Demo.tsx", "src/desktop/ui/windows/settings/searchIndex.json", "src/desktop/ui/windows/settings/whatsNewIndex.json"]);
-    const demoText = readFileSync(path.join(dir, "src/desktop/ui/windows/settings/sections/Demo.tsx"), "utf8");
-    assert.match(demoText, /since="0\.3\.14-beta\.2"/);
-    assert.doesNotMatch(demoText, /0\.3\.10/);
+    assert.equal(result.prunedCount, 1);
+    assert.deepEqual(result.files, ["src/desktop/ui/windows/settings/searchIndex.json", "src/desktop/ui/windows/settings/whatsNewIndex.json"]);
+    assert.deepEqual(result.sourceFiles, ["src/desktop/ui/windows/settings/sections/Demo.tsx"]);
+    assert.equal(readFileSync(demoPath, "utf8"), demoInitial);
+    assert.equal(
+      versionCommitProblem({
+        subject: "chore(release): 0.3.14-beta.2",
+        files: [...Object.values(VERSION_FILES), "docs/releases/v0.3.14-beta.2.md", ...result.files],
+        version: "0.3.14-beta.2",
+      }),
+      null,
+    );
     const searchAfter = JSON.parse(readFileSync(path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"), "utf8"));
     const whatsNewAfter = JSON.parse(readFileSync(path.join(dir, "src/desktop/ui/windows/settings/whatsNewIndex.json"), "utf8"));
     assert.equal(searchAfter.entries[0].since, "0.3.14-beta.2");
@@ -218,6 +228,17 @@ test("release bumping stamps since=\"next\" in source and settings indices and p
       ["music", "0.3.13"],
       ["clipboard", "0.3.12"],
     ]);
+
+    const searchSnapshot = readFileSync(path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"), "utf8");
+    const pruned = pruneSourceSince(dir, "0.3.14-beta.2");
+    assert.deepEqual(pruned.files, ["src/desktop/ui/windows/settings/sections/Demo.tsx"]);
+    assert.equal(pruned.stampedCount, 1);
+    assert.equal(pruned.prunedCount, 1);
+    assert.deepEqual(pruned.expired, ["0.3.10"]);
+    const demoText = readFileSync(demoPath, "utf8");
+    assert.match(demoText, /since="0\.3\.14-beta\.2"/);
+    assert.doesNotMatch(demoText, /0\.3\.10/);
+    assert.equal(readFileSync(path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"), "utf8"), searchSnapshot);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

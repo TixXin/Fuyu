@@ -24,6 +24,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "crash.log",
     "frontend-errors.log",
     "island-frames.log",
+    crate::home_dir::zorder_log::FILE_NAME,
     "plugin-host-errors.log",
     "window-open-trace.log",
     "clipboard-open-trace.log",
@@ -304,7 +305,7 @@ pub fn collect_non_windows_credential_pairs(fuyu_home: &Path) -> Vec<(String, St
 #[cfg(test)]
 mod tests {
     use super::{
-        is_release_credential_target, is_safe_default_dot_fuyu, parse_args, CleanupOptions,
+        is_managed_home_entry, is_release_credential_target, is_safe_default_dot_fuyu, parse_args, CleanupOptions,
     };
     use std::{
         fs,
@@ -396,5 +397,10 @@ mod tests {
             assert!(!is_safe_default_dot_fuyu(&linked_dot_fuyu, Some(&link_profile)));
         }
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn managed_home_entries_include_island_zorder_log() {
+        assert!(is_managed_home_entry("island-zorder.log"));
     }
 }

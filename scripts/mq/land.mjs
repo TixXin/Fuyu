@@ -4,7 +4,7 @@ import { thisMachine } from "./machine-name.mjs";
 import { closeSuperseded, ownBranch, remoteGit } from "./cleanup.mjs";
 import { closingIssues } from "./closingIssues.mjs";
 import { github as realGitHub, landBranchName, prText } from "./github.mjs";
-import { appendClosesToPrBody } from "./prBody.mjs";
+import { appendClosesToPrBody, stripClosesFromPrBody } from "./prBody.mjs";
 import { pickOnto } from "./pick.mjs";
 import { mergedWith, uptoRev } from "./upto.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
@@ -166,7 +166,7 @@ function finish({ code, pr }, { wait, github, waitOptions }) {
 
 async function landOnce(options) {
   const fail = { code: 1 };
-  const { github = realGitHub, git: remote = remoteGit, wait = false, bodyFile = null, title = null, only = null, upto = null, skipPostmerge = false, postmergeCheck = runPostmergeCheck } = options;
+  const { github = realGitHub, git: remote = remoteGit, wait = false, bodyFile = null, title = null, only = null, upto = null, keepOpen = [], skipPostmerge = false, postmergeCheck = runPostmergeCheck } = options;
   const { host, aliases } = options.host ? { host: options.host, aliases: options.aliases ?? [] } : thisMachine();
   const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"]).out.trim();
   const refusal = landRefusal(branch);
@@ -209,7 +209,7 @@ async function landOnce(options) {
     console.error(`\n[land] 推送 ${remoteBranch} 失败，见上面的输出。修好后重新 pnpm mq:land --yes。`);
     return fail;
   }
-  const closes = closingIssues(effectiveRev);
+  const closes = closingIssues(effectiveRev, undefined, undefined, { keepOpen });
   const text = prText(commits, branch, { title, body, files: changedFiles(effectiveRev), closes });
   let pr = github.findPr(remoteBranch);
   const reused = Boolean(pr);
@@ -217,12 +217,12 @@ async function landOnce(options) {
     if (body || title || pr.isDraft) {
       github.editPr({ number: pr.number, ...text });
       console.log(`[land] PR #${pr.number} 已更新（标题和正文也换成了这次给的）：${pr.url}`);
-    } else if (closes.length && github.prBody && github.setBody) {
+    } else if ((closes.length || keepOpen.length) && github.prBody && github.setBody) {
       const currentBody = github.prBody(pr.number);
-      const updatedBody = appendClosesToPrBody(currentBody, closes);
-      const appended = updatedBody !== currentBody;
-      if (appended) github.setBody(pr.number, updatedBody);
-      console.log(`[land] PR #${pr.number} 已更新${appended ? "（正文已补齐关单引用）" : ""}：${pr.url}`);
+      const updatedBody = appendClosesToPrBody(stripClosesFromPrBody(currentBody, keepOpen), closes);
+      const changed = updatedBody !== currentBody;
+      if (changed) github.setBody(pr.number, updatedBody);
+      console.log(`[land] PR #${pr.number} 已更新${changed ? "（正文已更新关单引用）" : ""}：${pr.url}`);
     } else {
       console.log(`[land] PR #${pr.number} 已更新：${pr.url}`);
     }

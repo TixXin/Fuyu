@@ -26,7 +26,7 @@ npm create fuyu-plugin@latest
 | 文档 | 内容 |
 |---|---|
 | [从零做一个插件](first-plugin.md) | 教程：建项目，写宿主部分和岛上的一页，改清单，自查；也讲怎么让 AI 代写 |
-| [清单和安装包](package.md) | `package.json` 的字段、`.fuyu` 包里有什么、有哪些限制、三种装法 |
+| [清单和安装包](package.md) | `package.json` 的字段、`.fuyu` 包里有什么、有哪些限制、三种装法，以及[跨平台与 macOS 差异](package.md#跨平台与-macos-差异) |
 | [文件处理器](file-handlers.md) | `fuyu.fileHandlers`：让插件处理拖进岛的文件和系统「打开方式」、右键菜单送来的文件；命令怎么收参数、浮屿写了哪些注册项、怎么清掉 |
 | [命令行](cli.md) | `fuyu-plugin`：源码怎么放、开发联调（`dev`）、构建、打包、检查、图标、截图、市场预览、比较版本、签名 |
 | [报错编号](errors.md) | `check` 等命令报的每个编号（`[engines]`、`listing:readme` 等）是什么意思、怎么改，编号的规则 |

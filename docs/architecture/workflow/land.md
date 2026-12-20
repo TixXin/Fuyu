@@ -46,7 +46,7 @@ land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行�
 
 1. `git fetch origin main`；本地还没包含 `origin/main` 时，在仓库内部把它合进来（`git merge-tree` 加 `git commit-tree`），把这个合并提交推上去；工作区、索引和本地 `main` 都不动，本地 `main` 等 PR 合入后由 `mq:wait` / `mq:sync` 跟上（F34、F58）。**用 merge，不用 rebase**：rebase 要求工作区干净，而且会改写别的会话已经看到的提交。**共用工作区里不跑普通的 `git merge`**（F58）：工作区有没提交的改动时，它先 `stash create` 存一份，合并失败就 `reset --hard` 再 `stash apply`；这一步撞上别的会话占着的 `index.lock`，改动就放不回来（2026-11-16 冲掉过 49 个文件，#688）。两边的提交真的冲突时什么都不动、停下，列出冲突的文件。
 2. 把 `HEAD`（或 `--upto` 指定的提交）用 `--force-with-lease=refs/heads/<分支>:<期望旧提交>` 推到本机固定分支 `land/<GitHub 用户名>/<机器名>-<分支名>`（在 `main` 上就是 `…-main`，F84）；推送前先校验分支名必须是 `land/` 前缀且属于本账号本机，绝不强推 `main` 或他机分支。pre-push 钩子跑 `scripts/mq/land-check.mjs --light`：Claude 署名行、已完成任务的提交记录、只改文档或版本号时的轻量检查。工作区里没提交的文件不会被推上去，land 会提一句有几个。
-3. 没有开着的 PR 就开一个，有就沿用并按本次 `--title` / `--body` 更新标题和正文（上一批还没合入时，新提交或 `--upto` 推到同一个分支和同一个 PR，触发 `ci.yml` 的 `concurrency` 自动取消该 PR 上排队/运行中的旧 CI，不再堆积被取代的 Mac runner 运行）；推完后重新确认开启自动合并（`--merge`，提交号不变），避免强推导致自动合并被 GitHub 关掉。
+3. 没有开着的 PR 就开一个，有就沿用并按本次 `--title` / `--body` 更新标题和正文（上一批还没合入时，新提交或 `--upto` 推到同一个分支和同一个 PR，触发 `ci.yml` 的 `concurrency` 自动取消该 PR 上排队/运行中的旧 CI，不再堆积被取代的 Mac runner 运行）；推完后重新确认开启自动合并（`--merge`，提交号不变），避免强推导致自动合并被 GitHub 关掉。新归档或标完成的任务会自动在 PR 正文末尾追加 `Closes #N`；要保留某个 issue 开着（例如等真机验证）时，在任务头部写 `keep-open: true`（或原因）或在 land 时传 `--keep-open <N,…>`（复用已有 PR 时也会移除正文里对应的 `Closes #N` 行）。
 4. 看别的开着的 land PR（F59）：分支是本机的（历史遗留的 `-upto-`、别名主机或 `-only-` 分支；按整名比，不按前缀）、而且旧 PR 的提交都已经在新 head 里（旧 head 是新 head 的祖先，或者多出来的只有合并提交：`origin/main` 前进过时 land 推的是在仓库内部现做的合并，它不会进本地 `main`）的，`gh pr close --delete-branch` 关掉，新 PR 正文末尾写「取代 #N」。旧 PR 有新 PR 没有的提交、别的机器的、别的账号的都不动，只打印一行。
 5. `--wait` 时在前台等合入，否则提示接着在前台跑 `pnpm mq:wait`。
 

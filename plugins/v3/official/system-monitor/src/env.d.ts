@@ -14,7 +14,7 @@ declare module "node:child_process" {
     args: readonly string[],
     options: ExecFileOptions,
     callback: (error: ExecFileError | null, stdout: string, stderr: string) => void,
-  ): unknown;
+  ): ChildProcess;
   export interface SpawnOptions {
     detached?: boolean;
     stdio?: "ignore" | "pipe";
@@ -42,11 +42,22 @@ declare module "node:child_process" {
 }
 
 declare module "node:fs" {
+  export interface StatFs {
+    bsize: number;
+    blocks: number;
+    bfree: number;
+    bavail: number;
+  }
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
   export function readFileSync(path: string, encoding: "utf8"): string;
   export function writeFileSync(path: string, data: string, encoding?: "utf8"): void;
+  export function statfs(path: string, callback: (error: Error | null, stats: StatFs) => void): void;
 }
+
+declare const process: {
+  readonly env: Record<string, string | undefined>;
+};
 
 declare module "node:os" {
   export interface CpuTimes {

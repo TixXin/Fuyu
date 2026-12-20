@@ -1,3 +1,4 @@
+import { statfs as nodeStatfs } from "node:fs";
 import type { GpuReading, Reading } from "../../protocol.ts";
 import { isMissing, type Exec } from "../exec.ts";
 import { rankPrograms } from "../programs.ts";
@@ -13,9 +14,12 @@ import {
   parseNetCounters,
   parseNvidiaSmi,
   parseProcesses,
+  parseStatfs,
   parseThermal,
+  systemDriveFromEnv,
   type ProcessTimes,
   type SmiGpu,
+  type StatFsLike,
 } from "./parse.ts";
 
 export const NVIDIA_SMI: readonly [string, readonly string[]] = [
@@ -34,9 +38,28 @@ export interface WindowsSourceDeps {
   now(): number;
   cores(): number;
   zoneStore?: FixedZoneStore;
+  statfs?: (path: string) => Promise<StatFsLike>;
+  systemDrive?: () => string;
 }
 
-export function createWindowsSource({ exec, helper, now, cores, zoneStore }: WindowsSourceDeps): Source {
+function defaultStatfs(path: string): Promise<StatFsLike> {
+  return new Promise((resolve, reject) => {
+    nodeStatfs(path, (error, stats) => {
+      if (error) reject(error);
+      else resolve(stats);
+    });
+  });
+}
+
+export function createWindowsSource({
+  exec,
+  helper,
+  now,
+  cores,
+  zoneStore,
+  statfs = defaultStatfs,
+  systemDrive = systemDriveFromEnv,
+}: WindowsSourceDeps): Source {
   const network = new NetworkMeter();
   let processes: ProcessTimes | null = null;
   let smiMissingUntil = 0;
@@ -117,6 +140,15 @@ export function createWindowsSource({ exec, helper, now, cores, zoneStore }: Win
       try {
         const battery = parseBattery(await helper.request("battery"));
         return battery ? ok(battery) : ABSENT;
+      } catch (error) {
+        return failed(error);
+      }
+    },
+    async disk() {
+      try {
+        const mount = systemDrive();
+        const reading = parseStatfs(mount, await statfs(`${mount}\\`));
+        return reading ? ok(reading) : failed(new Error("statfs: unexpected output"));
       } catch (error) {
         return failed(error);
       }

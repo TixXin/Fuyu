@@ -41,6 +41,7 @@ export const ipc = {
   systemGrants: [] as { pluginId: string; scopes: string[]; updatedAt: number }[],
   refuseGrantFor: null as string | null,
   approvalGrantsFail: false,
+  shellIntegration: { supported: true, active: false, extensions: [] as string[] },
 };
 
 const migration = () => ({
@@ -94,6 +95,7 @@ mockIPC((command, payload) => {
     return true;
   }
   if (command === "get_platform_support") return { os: "windows", unsupported: [], devBuild: false };
+  if (command === "shell_integration_status") return { ...ipc.shellIntegration };
   if (command === "get_v2_plugin_migration") return migration();
   if (command === "dismiss_v2_plugin_migration") return (ipc.calls.push(`dismiss:${String(args.target)}`), ipc.migrationPending = false, migration());
   if (command === "take_pending_plugin_package") {

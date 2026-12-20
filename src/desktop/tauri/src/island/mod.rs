@@ -59,7 +59,7 @@ pub(crate) mod taskbar;
 #[cfg(windows)]
 mod taskbar_drag;
 pub(crate) mod top_edge;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(crate) mod topmost_guard;
 mod watch;
 
@@ -91,6 +91,8 @@ use state::{
 };
 
 pub(crate) use geometry::apply_stage_geometry;
+#[cfg(target_os = "macos")]
+pub(crate) use geometry::island_bounds_for_frame;
 #[cfg(debug_assertions)]
 pub(crate) use notch::set_dev_notch;
 #[cfg(target_os = "macos")]

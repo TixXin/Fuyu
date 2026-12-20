@@ -44,6 +44,28 @@ export function appendClosesToPrBody(body, closes = []) {
   return appendClosingBlock(normalized.trimEnd(), missing);
 }
 
+export function stripClosesFromPrBody(body, keepOpen = []) {
+  const kept = new Set(normalizeIssueList(keepOpen));
+  if (!kept.size) return body;
+  const normalized = String(body ?? "").replace(/\r\n/g, "\n");
+  const footer = LAND_FOOTER_BLOCK.exec(normalized);
+  const before = footer ? normalized.slice(0, footer.index) : normalized;
+  const after = footer ? normalized.slice(footer.index).replace(/^\n+/, "") : "";
+  let changed = false;
+  const lines = before.split("\n").filter((line) => {
+    const match = /^\s*(?:fixes|closes|resolves)\s+#([1-9]\d*)\s*$/i.exec(line);
+    if (match && kept.has(Number(match[1]))) {
+      changed = true;
+      return false;
+    }
+    return true;
+  });
+  if (!changed) return body;
+  const cleaned = lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+  if (!footer) return cleaned;
+  return cleaned ? `${cleaned}\n\n${after}` : after;
+}
+
 export function unwrap(text) {
   const out = [];
   let fenced = false;

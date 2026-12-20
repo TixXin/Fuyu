@@ -5,16 +5,16 @@ import { EditorExtensionHint } from "./EditorExtensionHint";
 import { useEditorExtensionHint } from "./useEditorExtensionHint";
 import { useArchiveMotion } from "./useArchiveMotion";
 import { useListMotion } from "./useListMotion";
-import { sessionLight } from "./sessionLight";
 import { useTranslation } from "../../i18n";
 import { AgentArrangeButton } from "./AgentArrangeButton";
 import { AgentUsageBar } from "./AgentUsageBar";
+import { AgentUsageOverview } from "./AgentUsageOverview";
 import type { ResetFeedSnapshot } from "./reset-feed/api";
 import { OfficialResetStrip } from "./reset-feed/OfficialResetStrip";
 import type { AgentUsages, UsageView } from "./usage";
 import type { UsageViewChange } from "./AgentUsageMenu";
 import { focusAgentWindow, listenAgentFocusWindowOnly, type AgentSessionSummary } from "./api";
-import { arrangeSessions, modelLabel, sessionProject } from "./sessionList";
+import { arrangeSessions, modelLabel } from "./sessionList";
 import { shownEffort } from "./effortLabels";
 import { useEffortLabels } from "./useEffortLabels";
 import { useScrollFade } from "./useScrollFade";
@@ -36,6 +36,7 @@ import type { AgentArchiveMotion, AgentCardEffects, AgentHostDisplay, AgentNotic
 import { useSessionKeyboard } from "./useSessionKeyboard";
 import { useFocusNotFoundReason } from "./useFocusNotFoundReason";
 import { listedSubagents } from "./AgentSubagents";
+import { buildSessionMotionEntries } from "./views/motionEntries";
 import { nestSessions, type NestedSessions } from "./sessionChildren";
 import { useRowExpansion } from "./useRowExpansion";
 import "./AgentSessionsPanel.css";
@@ -115,7 +116,7 @@ export function AgentSessionsPanel({
   usages?: AgentUsages;
   officialResetFeed?: ResetFeedSnapshot | null;
   usageView?: UsageView & { onChange?: UsageViewChange };
-  empty?: ReactNode | ((headerAction?: ReactNode) => ReactNode);
+  empty?: ReactNode | ((headerAction?: ReactNode, onOpenUsageOverview?: () => void) => ReactNode);
   approvals?: AgentApprovals;
   notice?: AgentNoticeOptions;
   onOpenAgentPage?: () => void;
@@ -132,6 +133,7 @@ export function AgentSessionsPanel({
   const [notFoundId, setNotFoundId] = useState<string | null>(null);
   const [rowNotice, setRowNotice] = useState<{ key: string; text: string } | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
+  const [usageOverview, setUsageOverview] = useState(false);
   const openSubagents = useRowExpansion(expandChildren);
   const openChildren = useRowExpansion(expandChildren);
   const extensionHint = useEditorExtensionHint();
@@ -146,27 +148,13 @@ export function AgentSessionsPanel({
     heading: !reveal && (group === "project" || (group === "computer" && (groups.length > 1 || entry.host !== null))),
   }));
 
-  const projectMotionEntries = view === "projects"
-    ? (() => {
-        const seen = new Set<string>();
-        return arranged.flatMap(({ sessions: members }) =>
-          members.flatMap((session) => {
-            const name = sessionProject(session.cwd) ?? t.agent.sessions.noProject;
-            const host = session.remoteHost ?? null;
-            const projKey = `proj:${host ?? ""}::${name}`;
-            const head = seen.has(projKey) ? [] : (seen.add(projKey), [{ key: projKey }]);
-            return [...head, { key: sessionKey(session), light: sessionLight(session), open: openSubagents.isOpen(sessionKey(session)) ? listedSubagents(session).length : 0 }];
-          }),
-        );
-      })()
-    : arranged.flatMap(({ key, heading, sessions: members }) => [
-        ...(heading ? [{ key: `group:${key}` }] : []),
-        ...members.flatMap((root) => [root, ...shownChildren(sessionKey(root)).map((child) => child.session)]).map((session) => ({
-          key: sessionKey(session),
-          light: sessionLight(session),
-          open: openSubagents.isOpen(sessionKey(session)) ? listedSubagents(session).length : 0,
-        })),
-      ]);
+  const projectMotionEntries = buildSessionMotionEntries({
+    view,
+    arranged,
+    shownChildren,
+    isSubagentsOpen: openSubagents.isOpen,
+    noProjectLabel: t.agent.sessions.noProject,
+  });
 
   useListMotion(
     list.element,
@@ -252,6 +240,14 @@ export function AgentSessionsPanel({
     return <AgentApprovalNotice approvals={approvals} sessions={listed} notice={notice} stackMode={stackMode} notch={notch} statusInBand={statusInBand} />;
   }
 
+  if (usageOverview && showUsage && !reveal) {
+    return (
+      <section className="agent-sessions agent-sessions--overview" aria-label={t.agent.usage.overview}>
+        <AgentUsageOverview usages={usages} view={usageView} onBack={() => setUsageOverview(false)} />
+      </section>
+    );
+  }
+
   if (shown && sessions[0]) {
     const session = sessions[0];
     const entries = stack.length > 0 ? stack : [shown];
@@ -297,13 +293,13 @@ export function AgentSessionsPanel({
   ) : undefined;
 
   if (sessions.length === 0) {
-    const emptyContent = typeof empty === "function" ? empty(headerAction) : empty;
+    const emptyContent = typeof empty === "function" ? empty(headerAction, () => setUsageOverview(true)) : empty;
     return (
       <section className="agent-sessions" aria-label={t.agent.sessions.title}>
         {recentBar}
         {emptyContent ?? (
           <>
-            {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}
+            {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} onOpenOverview={() => setUsageOverview(true)} /></div>}
             {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
             {headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>}
             <div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div>
@@ -358,6 +354,7 @@ export function AgentSessionsPanel({
     listRef: list.ref,
     fade: list.fade,
     headerAction,
+    now,
     onScroll: list.onScroll,
     onKeyDown: keyboard.onKeyDown,
     onContextMenu: keyboard.onContextMenu,
@@ -382,7 +379,7 @@ export function AgentSessionsPanel({
     <section className="agent-sessions" data-view={view} aria-label={t.agent.sessions.title}>
       {showUsage && (
         <div className="agent-sessions__usage">
-          <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} />
+          <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} onOpenOverview={() => setUsageOverview(true)} />
         </div>
       )}
       {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
