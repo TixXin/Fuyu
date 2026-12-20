@@ -4,6 +4,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/windows/settings/SettingsOnyx.css";
 import { marketV1 } from "@fuyu/plugin-services";
 import { ipc, locale, market, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, held } from "./pluginPageMocks";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
@@ -19,6 +20,7 @@ import { checkUpdates } from "./pluginPageUpdates";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
 import { checkNodeImport } from "./pluginPageNodeImport";
 import { checkDependents } from "./pluginPageDependents";
+import { checkShellOpen } from "./pluginPageShellOpen";
 import type { PluginDetailRequest } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
 
 const { PluginsView } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
@@ -44,7 +46,7 @@ const NEEDS_CLOCK = requires("@someone/meetings", { id: "@someone/clock", off: t
 const TODOS_ON = ipc.builtins.map((item) => ({ ...item, enabled: true }));
 const COUNTDOWN: PluginStatus = { id: "@fuyu/countdown", name: "Countdown", state: "running", kind: "third-party", source: "market" };
 
-interface Stage { key: string; title: string; view: PluginHostView; builtins?: typeof ipc.builtins; node?: HostNodeStatus | null; hostOff?: boolean; detail?: PluginDetailRequest; migration?: boolean; narrow?: boolean; head?: boolean; bar?: BarUsageView }
+interface Stage { key: string; title: string; view: PluginHostView; builtins?: typeof ipc.builtins; node?: HostNodeStatus | null; hostOff?: boolean; detail?: PluginDetailRequest; migration?: boolean; narrow?: boolean; head?: boolean; bar?: BarUsageView; shellUnsupported?: boolean }
 const STAGES: Stage[] = [
   { key: "settings", title: "插件设置 / Plugin settings", view: open(NORMAL), detail: { id: "@fuyu/weather", tab: "settings" } },
   { key: "normal", title: "已安装若干 / Installed", view: open([...NORMAL, PLUGIN.hello]), head: true },
@@ -77,14 +79,12 @@ const STAGES: Stage[] = [
   { key: "narrow-bar", title: "窄窗口 / Narrow", view: open(ON_BAR), bar: BAR, narrow: true },
   { key: "narrow-nodeFail", title: "窄窗口 / Narrow runtime failed", view: { ...open(null), connection: "connecting", host: null }, node: { state: "failed", cause: "network", error: "Node 22.15 or newer was not found; all 3 download sources failed" }, narrow: true },
   ...devStages(open),
+  { key: "shellUnsupported", title: "不支持系统右键 / Shell open unsupported", view: open(NORMAL), shellUnsupported: true },
 ];
 
 const opened: string[] = [];
 const messages: string[] = [];
-const check = (condition: unknown, message: string) => {
-  if (!condition) throw new Error(message);
-  messages.push(`PASS ${message}`);
-};
+const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); messages.push(`PASS ${message}`); };
 const settle = (ms = 60) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 const gallery = document.getElementById("gallery")!;
 const stage = (key: string) => gallery.querySelector<HTMLElement>(`[data-stage='${key}']`)!;
@@ -104,13 +104,10 @@ const openRowMenu = async (key: string, id: string) => {
   return [...(row(key, id)?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [])];
 };
 const results = document.getElementById("results")!;
-
 const liveViews = new Map<string, (view: PluginHostView) => void>();
 function LiveStage({ item }: { item: Stage }) {
   const [view, setView] = useState(item.view);
-  useEffect(() => {
-    liveViews.set(item.key, setView);
-  }, [item.key]);
+  useEffect(() => { liveViews.set(item.key, setView); }, [item.key]);
   return <PluginsView view={view} hostOff={item.hostOff} node={item.node ?? null} builtins={item.builtins ?? ipc.builtins} initialDetail={item.detail ?? null} barUsage={item.bar} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />;
 }
 const showView = (key: string, view: PluginHostView) => act(async () => liveViews.get(key)!(view));
@@ -126,6 +123,7 @@ async function mount(item: Stage) {
   host.append(title, body);
   gallery.append(host);
   ipc.migrationPending = Boolean(item.migration);
+  ipc.shellIntegration = { supported: !item.shellUnsupported, active: false, extensions: [] };
   await act(async () => {
     createRoot(body).render(
       <StrictMode>
@@ -138,6 +136,7 @@ async function mount(item: Stage) {
   });
   await settle(80);
   ipc.migrationPending = false;
+  ipc.shellIntegration = { supported: true, active: false, extensions: [] };
 }
 
 try {
@@ -389,6 +388,7 @@ try {
   await checkSources({ check, click, settle, within, text: TRANSLATIONS[locale].settings.pluginHost.marketPage.sources });
   await checkBarUsage({ check, click, press, settle, within, all, dialog, opened, text: t.bar, plain: STAGES.filter((item) => !item.bar).map((item) => item.key) });
   await checkDependents({ check, click, press, settle });
+  await checkShellOpen({ check, click, within, text: TRANSLATIONS[locale].settings.pluginHost.shellOpen });
   const spills = [...gallery.querySelectorAll<HTMLElement>(".gallery__stage--narrow :is(.plugin-bar, .plugin-bar__row, .plugin-bar__actions, .plugin-row, .plugin-banner, .plugin-page__toolbar, .plugin-note, .plugin-page__summary, .plugin-row__facts, .plugin-suggest__grid, .plugin-suggest__card)")].filter((element) => element.scrollWidth > element.clientWidth + 1);
   check(spills.length === 0, spills.length ? `Narrow: ${spills.map((element) => element.className).join(", ")} spill out sideways at 340 px` : "Narrow: nothing spills out sideways at 340 px");
   results.textContent = messages.join("\n");
