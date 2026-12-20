@@ -82,7 +82,8 @@ export function createDesktopWidgetsStateSync({
       return { raw, displays, pluginIds, ownedMap, instances: nextInstances };
     }
     if (raw === lastRaw) {
-      return { raw, displays, pluginIds, ownedMap, instances: lastInstances };
+      lastInstances = nextInstances;
+      return { raw, displays, pluginIds, ownedMap, instances: nextInstances };
     }
     const events = emitEvents ? diffDesktopWidgetInstances(lastInstances, nextInstances) : [];
     lastRaw = raw;
@@ -135,7 +136,7 @@ export function createDesktopWidgetsStateSync({
   const registerSyncSlotOwners = () => {
     if (typeof ctx?.clients?.handle !== "function") return;
     ctx.clients.handle("syncSlotOwners", (params, caller) => {
-      const win = typeof params?.window === "string" ? params.window : caller?.window;
+      const win = caller?.window;
       if (win !== "desktop" && win !== "island") {
         throw logicError("forbidden", "syncSlotOwners only accepts desktop or island runtime slot snapshots");
       }

@@ -80,6 +80,7 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
   let localQuotaFailed = false;
   let pendingRaw: string | null = null;
   let inFlight = false;
+  let skippedExternalVersion = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const mirrorLocal = (raw: string): boolean => {
@@ -103,10 +104,43 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
 
   const applyAuthoritative = (raw: string | null, version: number): void => {
     if (version > knownVersion) knownVersion = version;
+    if (version >= skippedExternalVersion) skippedExternalVersion = 0;
     lastConfirmedRaw = raw;
     if (raw === null) return;
     mirrorLocal(raw);
     options.onChange(parseDesktopWidgetsSettings(raw));
+  };
+
+  const reconcileSkippedExternal = async (): Promise<void> => {
+    if (inFlight || !options.hasHost() || skippedExternalVersion <= knownVersion) return;
+    const targetVersion = skippedExternalVersion;
+    try {
+      const snapshot = parseIncomingPayload(await options.loadHost());
+      if (!snapshot || snapshot.raw === null) return;
+      if (skippedExternalVersion <= targetVersion) skippedExternalVersion = 0;
+      if (inFlight) {
+        if (snapshot.version > skippedExternalVersion) skippedExternalVersion = snapshot.version;
+        return;
+      }
+      if (snapshot.version > 0 && snapshot.version <= knownVersion) return;
+      hostSynced = true;
+      if (pendingRaw !== null) {
+        const baseForRebase = editBaseRaw ?? lastConfirmedRaw;
+        const merged = rebaseDesktopWidgetsSettings(baseForRebase, pendingRaw, snapshot.raw);
+        const mergedRaw = JSON.stringify(merged);
+        if (snapshot.version > knownVersion) knownVersion = snapshot.version;
+        lastConfirmedRaw = snapshot.raw;
+        editBaseRaw = snapshot.raw;
+        editBaseVersion = knownVersion;
+        pendingRaw = mergedRaw;
+        mirrorLocal(mergedRaw);
+        options.onChange(merged);
+        return;
+      }
+      applyAuthoritative(snapshot.raw, snapshot.version);
+    } catch (error) {
+      options.onError("save-failed", error);
+    }
   };
 
   const revertToAuthoritative = async (): Promise<void> => {
@@ -237,8 +271,11 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
     } finally {
       inFlight = false;
     }
+    if (skippedExternalVersion > knownVersion) {
+      await reconcileSkippedExternal();
+    }
     if (pendingRaw !== null && debounceTimer === null) {
-      void drain();
+      await drain();
     }
   };
 
@@ -327,6 +364,9 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
         return;
       }
       if (pendingRaw !== null || inFlight) {
+        if (incoming.version > skippedExternalVersion) {
+          skippedExternalVersion = incoming.version;
+        }
         return;
       }
       hostSynced = true;

@@ -379,7 +379,7 @@ fn new4_remove_plugin_widgets_matches_js_sole_candidate_ownership_and_preserves_
         let _guard = settings_file::lock();
         remove_plugin_widgets_unlocked(&dir, None, "@ann/a", &known, &map).unwrap()
     };
-    assert_eq!(removed, 3);
+    assert_eq!(removed, 2);
     assert!(outcome.written.is_some());
     let stored = read_desktop_widgets_in(&dir).unwrap().unwrap();
     let parsed: Value = serde_json::from_str(&stored).unwrap();
@@ -389,6 +389,75 @@ fn new4_remove_plugin_widgets_matches_js_sole_candidate_ownership_and_preserves_
         .iter()
         .map(|w| w["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, vec!["todos", "legacy-shared", "legacy-orphan", "other"]);
+    assert_eq!(ids, vec!["todos", "legacy-pkg", "legacy-shared", "legacy-orphan", "other"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn round3_new_c_and_name_sanitization_and_10m_active_prompt_timeout() {
+    let known = BTreeSet::from(["@ann/a".to_owned(), "plain-plugin".to_owned()]);
+    let empty_owned = BTreeMap::new();
+    assert_eq!(
+        owner_plugin_of_widget(
+            &serde_json::json!({"id": "legacy-pkg", "widgetId": "@ann/a"}),
+            &known,
+            &empty_owned
+        ),
+        "desktop-widgets"
+    );
+    assert_eq!(
+        owner_plugin_of_widget(
+            &serde_json::json!({"id": "plain-plugin"}),
+            &known,
+            &empty_owned
+        ),
+        "desktop-widgets"
+    );
+
+    assert_eq!(
+        sanitize_plugin_display_name("\u{3164}\u{00AD}\u{E0001}\u{E0041}\u{E007F}"),
+        ""
+    );
+    assert_eq!(
+        sanitize_plugin_display_name("Note\u{00AD}Card\u{3164}\u{E0020}Pro"),
+        "NoteCardPro"
+    );
+
+    let dir = scratch("r3-active-timeout");
+    let mut store = GrantStore::load(dir.join(GRANTS_FILE_NAME));
+    let mut coord = GrantPromptCoordinator::new();
+
+    let first = coord.begin(&store, "@ann/hung", Some("Hung".to_owned()), true, 1_000, DENY_COOLDOWN_MS);
+    assert!(matches!(first, BeginPromptOutcome::ShowNow(PendingPrompt { request_id: 1, .. })));
+
+    assert!(coord.expire_stale_active(1_000 + 9 * 60_000).is_none());
+
+    let queued = coord.begin(
+        &store,
+        "@ann/next",
+        Some("Next".to_owned()),
+        true,
+        1_000 + 9 * 60_000 + 30_000,
+        DENY_COOLDOWN_MS,
+    );
+    assert_eq!(queued, BeginPromptOutcome::Queued { request_id: 2 });
+
+    let (expired, promoted) = coord
+        .expire_stale_active(1_000 + ACTIVE_PROMPT_TIMEOUT_MS)
+        .unwrap();
+    assert_eq!(expired.plugin_id, "@ann/hung");
+    assert_eq!(expired.request_id, 1);
+    let promoted = promoted.unwrap();
+    assert_eq!(promoted.plugin_id, "@ann/next");
+    assert_eq!(promoted.request_id, 2);
+
+    let (stale_granted, stale_next) = coord
+        .finish(&mut store, "@ann/hung", 1, true, 1_000 + ACTIVE_PROMPT_TIMEOUT_MS + 500)
+        .unwrap();
+    assert!(!stale_granted);
+    assert!(stale_next.is_none());
+    assert!(!store.is_granted("@ann/hung"));
+    assert!(store.cooldown_remaining_ms("@ann/hung", 1_000 + ACTIVE_PROMPT_TIMEOUT_MS + 500, DENY_COOLDOWN_MS).is_none());
+
     let _ = fs::remove_dir_all(&dir);
 }

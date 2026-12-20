@@ -3,6 +3,7 @@ pub(crate) mod host;
 pub(crate) mod media;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
+mod prompt_dialog;
 pub(crate) mod reattach;
 #[cfg(any(windows, target_os = "macos"))]
 mod runtime;

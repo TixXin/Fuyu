@@ -14,20 +14,21 @@ use fuyu_kernel::{
 };
 use plugin_base::{host_service, ServeError};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::plugin_kernel::{
     builtins,
     desktop_widgets_grants::{
         self as grants, BeginPromptOutcome, DesktopWidgetsSaveResult, DesktopWidgetsSettingsSnapshot,
         DesktopWidgetsWriteOutcome, GrantPromptCoordinator, GrantStore, HostDesktopWidgetGrantClear,
-        HostDesktopWidgetGrantStatus, HostDesktopWidgetsMutateResult, PendingPrompt,
+        HostDesktopWidgetGrantStatus, HostDesktopWidgetsMutateResult,
         PluginDesktopWidgetGrant,
     },
     system_control_grants::{unix_millis, valid_plugin_id},
 };
+
+use super::prompt_dialog::{dispatch_grant_prompt, expire_stale_active_if_any, prompt_parent_window};
 
 const STARTUP_BOOTSTRAP_GRACE: Duration = Duration::from_millis(1_500);
 
@@ -107,11 +108,11 @@ fn grants_path(app: Option<&AppHandle>) -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join(grants::GRANTS_FILE_NAME))
 }
 
-fn grants_store() -> &'static Mutex<GrantStore> {
+pub(super) fn grants_store() -> &'static Mutex<GrantStore> {
     GRANTS.get_or_init(|| Mutex::new(GrantStore::load(grants_path(APP.get()))))
 }
 
-fn prompt_coordinator() -> &'static Mutex<GrantPromptCoordinator> {
+pub(super) fn prompt_coordinator() -> &'static Mutex<GrantPromptCoordinator> {
     PROMPTS.get_or_init(|| Mutex::new(GrantPromptCoordinator::new()))
 }
 
@@ -135,7 +136,7 @@ fn is_bootstrapping(app: Option<&AppHandle>, raw: Option<&String>) -> bool {
         .is_some_and(|started| started.elapsed() < STARTUP_BOOTSTRAP_GRACE)
 }
 
-fn emit_grants_changed(app: &AppHandle, list: &[PluginDesktopWidgetGrant]) {
+pub(super) fn emit_grants_changed(app: &AppHandle, list: &[PluginDesktopWidgetGrant]) {
     let _ = app.emit(grants::GRANTS_CHANGED_EVENT, list);
 }
 
@@ -145,86 +146,6 @@ fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
         Ok(trimmed)
     } else {
         Err(ServeError::new("forbidden", "A valid plugin id is required."))
-    }
-}
-
-fn prompt_parent_window(app: &AppHandle) -> Option<WebviewWindow> {
-    if let Some(main) = app.get_webview_window(crate::island::WINDOW_LABEL) {
-        if main.is_visible().unwrap_or(false) && main.is_focused().unwrap_or(false) {
-            return Some(main);
-        }
-    }
-    if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
-        if settings.is_visible().unwrap_or(false) && settings.is_focused().unwrap_or(false) {
-            return Some(settings);
-        }
-    }
-    None
-}
-
-fn dispatch_grant_prompt(app: &AppHandle, prompt: PendingPrompt) {
-    let Some(parent) = prompt_parent_window(app) else {
-        let next = prompt_coordinator()
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .cancel(&prompt.plugin_id, prompt.request_id, unix_millis());
-        crate::plugin_kernel::emit_to_host(
-            grants::GRANT_DECISION_HOST_EVENT,
-            json!({
-                "pluginId": prompt.plugin_id,
-                "requestId": prompt.request_id,
-                "granted": false,
-                "reason": "not-foreground",
-            }),
-        );
-        if let Some(next_prompt) = next {
-            dispatch_grant_prompt(app, next_prompt);
-        }
-        return;
-    };
-    let locale = fuyu_kernel::plugin_kernel::main_host::current_locale();
-    let (title, body, allow, deny) =
-        grants::confirm_add_text(&locale, &prompt.plugin_id, prompt.plugin_name.as_deref());
-    let app_for_cb = app.clone();
-    let plugin_id = prompt.plugin_id.clone();
-    let request_id = prompt.request_id;
-    app.dialog()
-        .message(body)
-        .title(title)
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(allow, deny))
-        .parent(&parent)
-        .show(move |accepted| {
-            finish_grant_prompt(&app_for_cb, &plugin_id, request_id, accepted);
-        });
-}
-
-fn finish_grant_prompt(app: &AppHandle, plugin_id: &str, request_id: u64, accepted: bool) {
-    let now = unix_millis();
-    let (effective_granted, next_prompt, updated_grants) = {
-        let mut coord = prompt_coordinator().lock().unwrap_or_else(PoisonError::into_inner);
-        let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-        match coord.finish(&mut store, plugin_id, request_id, accepted, now) {
-            Ok((effective, next)) => (effective, next, effective.then(|| store.list())),
-            Err(error) => {
-                eprintln!("[desktop-widgets] could not persist grant decision for {plugin_id}: {error}");
-                (false, None, None)
-            }
-        }
-    };
-    if let Some(list) = updated_grants {
-        emit_grants_changed(app, &list);
-    }
-    crate::plugin_kernel::emit_to_host(
-        grants::GRANT_DECISION_HOST_EVENT,
-        json!({
-            "pluginId": plugin_id,
-            "requestId": request_id,
-            "granted": effective_granted,
-        }),
-    );
-    if let Some(next) = next_prompt {
-        dispatch_grant_prompt(app, next);
     }
 }
 
@@ -532,6 +453,7 @@ fn host_ensure_add_grant(
     let plugin_id = require_plugin_id(&plugin_id)?;
     let allow_prompt = prompt.unwrap_or(false) && APP.get().is_some();
     let now = unix_millis();
+    expire_stale_active_if_any(APP.get(), now);
     let outcome = {
         let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
         let mut coord = prompt_coordinator().lock().unwrap_or_else(PoisonError::into_inner);

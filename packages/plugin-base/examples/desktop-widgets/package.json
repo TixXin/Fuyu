@@ -24,6 +24,10 @@
     "client": {
       "desktop": "dist/desktop.js"
     },
+    "desktopWidgets": {
+      "defaultSize": "s",
+      "widgets": ["sample-note"]
+    },
     "slots": ["desktop.widget/v1"],
     "inject": {
       "required": ["clients", "fuyu.desktop-widgets/v1"]

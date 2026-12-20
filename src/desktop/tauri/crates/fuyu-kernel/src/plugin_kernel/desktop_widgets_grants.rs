@@ -30,6 +30,7 @@ pub const SETTINGS_CHANGED_WINDOW_EVENT: &str = "desktop-widgets-settings-change
 pub const GRANT_DECISION_HOST_EVENT: &str = "desktopWidgets.grantDecision";
 pub const DENY_COOLDOWN_MS: i64 = 5 * 60 * 1000;
 pub const PROMPT_PENDING_TTL_MS: i64 = 2 * 60 * 1000;
+pub const ACTIVE_PROMPT_TIMEOUT_MS: i64 = 10 * 60 * 1000;
 pub const MAX_PENDING_PROMPTS: usize = 16;
 const GRANTS_VERSION: u32 = 1;
 
@@ -371,17 +372,26 @@ impl GrantPromptCoordinator {
         accepted: bool,
         now_ms: i64,
     ) -> Result<(bool, Option<PendingPrompt>), String> {
+        let mut matched = false;
         let mut was_cancelled = false;
         if self
             .active
             .as_ref()
             .is_some_and(|item| item.plugin_id == plugin_id && item.request_id == request_id)
         {
+            matched = true;
             was_cancelled = self.active.as_ref().is_some_and(|item| item.cancelled);
             self.active = None;
         } else {
+            let before = self.queue.len();
             self.queue
                 .retain(|item| !(item.plugin_id == plugin_id && item.request_id == request_id));
+            if self.queue.len() < before {
+                matched = true;
+            }
+        }
+        if !matched {
+            return Ok((false, None));
         }
         let effective_granted = if was_cancelled {
             false
@@ -393,6 +403,36 @@ impl GrantPromptCoordinator {
             false
         };
         Ok((effective_granted, self.take_next_for_show(now_ms)))
+    }
+
+    pub fn expire_stale_active(&mut self, now_ms: i64) -> Option<(PendingPrompt, Option<PendingPrompt>)> {
+        let is_expired = self
+            .active
+            .as_ref()
+            .is_some_and(|item| now_ms.saturating_sub(item.started_at_ms) >= ACTIVE_PROMPT_TIMEOUT_MS);
+        if !is_expired {
+            return None;
+        }
+        let expired = self.active.take()?;
+        let next = self.take_next_for_show(now_ms);
+        Some((expired, next))
+    }
+
+    pub fn expire_active_if_matches(
+        &mut self,
+        request_id: u64,
+        now_ms: i64,
+    ) -> Option<(PendingPrompt, Option<PendingPrompt>)> {
+        let matches = self.active.as_ref().is_some_and(|item| {
+            item.request_id == request_id
+                && now_ms.saturating_sub(item.started_at_ms) >= ACTIVE_PROMPT_TIMEOUT_MS
+        });
+        if !matches {
+            return None;
+        }
+        let expired = self.active.take()?;
+        let next = self.take_next_for_show(now_ms);
+        Some((expired, next))
     }
 
     pub fn cancel(&mut self, plugin_id: &str, request_id: u64, now_ms: i64) -> Option<PendingPrompt> {

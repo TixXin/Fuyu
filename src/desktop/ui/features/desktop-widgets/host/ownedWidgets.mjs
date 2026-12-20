@@ -1,6 +1,4 @@
-import { VALID_WIDGET_ID, readSlotIdsFromFile } from "./slotAst.mjs";
-
-export { VALID_WIDGET_ID };
+export const VALID_WIDGET_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 export function resolveOwnedWidgetIds(entry, sourceSymbol, runtimeOwnedMap = null) {
   const pluginId = typeof entry?.options?.id === "string" && entry.options.id ? entry.options.id : null;
@@ -9,16 +7,14 @@ export function resolveOwnedWidgetIds(entry, sourceSymbol, runtimeOwnedMap = nul
   const desktopMeta = meta?.desktopWidgets ?? declared.desktopWidgets ?? entry?.options?.desktopWidgets ?? null;
 
   const explicit = desktopMeta?.widgets ?? desktopMeta?.widgetIds ?? entry?.options?.widgetIds;
+  const ids = new Set();
   if (Array.isArray(explicit)) {
-    const declaredIds = new Set();
     for (const item of explicit) {
       const id = typeof item === "string" ? item.trim() : typeof item?.id === "string" ? item.id.trim() : "";
-      if (id && VALID_WIDGET_ID.test(id)) declaredIds.add(id);
+      if (id && VALID_WIDGET_ID.test(id)) ids.add(id);
     }
-    return declaredIds;
   }
 
-  const ids = new Set();
   const runtimeIds = pluginId && runtimeOwnedMap ? runtimeOwnedMap.get(pluginId) : null;
   if (runtimeIds) {
     for (const id of runtimeIds) {
@@ -27,15 +23,9 @@ export function resolveOwnedWidgetIds(entry, sourceSymbol, runtimeOwnedMap = nul
   }
 
   const clients = Array.isArray(meta?.clients) ? meta.clients : [];
-  let hasWidgetClient = false;
-  for (const client of clients) {
-    if ((client?.window === "desktop" || client?.window === "island") && typeof client.file === "string") {
-      hasWidgetClient = true;
-      for (const id of readSlotIdsFromFile(client.file)) ids.add(id);
-    }
-  }
+  const hasWidgetClient = clients.some((client) => client?.window === "desktop" || client?.window === "island");
 
-  if (ids.size > 0 || hasWidgetClient || Boolean(runtimeIds)) return ids;
+  if (Array.isArray(explicit) || ids.size > 0 || hasWidgetClient || Boolean(runtimeIds)) return ids;
   return null;
 }
 

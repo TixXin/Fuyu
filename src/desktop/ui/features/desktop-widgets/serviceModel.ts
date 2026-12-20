@@ -168,7 +168,7 @@ export function assertLayoutSize(raw: string): void {
 
 export function ownerPluginOfItem(
   item: Pick<DesktopWidgetItem, "id" | "widgetId" | "pluginId">,
-  knownPluginIds: readonly string[] = [],
+  _knownPluginIds: readonly string[] = [],
   ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>,
 ): string {
   if (item.pluginId && item.pluginId.trim() !== "") return item.pluginId.trim();
@@ -180,11 +180,6 @@ export function ownerPluginOfItem(
       if (pluginId !== BUILTIN_DESKTOP_WIDGETS_OWNER && widgetIds.has(wid)) {
         candidates.add(pluginId);
       }
-    }
-  }
-  for (const id of knownPluginIds) {
-    if (id !== BUILTIN_DESKTOP_WIDGETS_OWNER && wid === id) {
-      candidates.add(id);
     }
   }
   if (candidates.size === 1) {

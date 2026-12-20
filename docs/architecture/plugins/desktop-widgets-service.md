@@ -55,7 +55,7 @@ last_reviewed: 2026-12-20
    - `add()` / `update()` / `remove()` 读取当前 `desktopWidgets.state`，在纯逻辑模块中完成属主校验、体积校验与新快照计算，再调 `#[host_service("desktopWidgets.mutate")]` 带 `before` 基线原子提交；若并发窗口刚好改过布局导致 `conflict`，宿主自动拿最新快照重算并重试（最多 4 次），不丢任何一方的改动。`add()` 保持原有 `enabled` 值，用户关闭桌面组件总开关时照样写入卡片清单但不强行打开总开关。
 3. **前端窗口（画布 `DesktopWidgetsApp` 与设置页 `settings.tsx`）**：
    - Tauri 运行态下，前端通过 `features/desktop-widgets/storageSync.ts` 做 120ms 防抖与单飞串行提交：`save()` 时锁定本轮本地改动所基于的权威版本号与快照基线，防抖或飞行期间收到其他来源（如插件 `add()` / `update()`）的广播回声时绝不改写 CAS 基线；经 `save_desktop_widgets_settings` 携带 `expectedVersion`、`before` 与窗口级 `source` 标识提交给 Rust 协调器。写入 `localStorage` 镜像时走 `withoutOwnWriteTracking` 屏蔽 `settingsClient` 的 300ms 重复回写，窗口发起的保存也不再触发 `tell_a_window` 整份重读。
-   - 窗口监听 `desktop-widgets-settings-changed` 的 `{ raw, version, source }`：忽略 `version <= knownVersion` 的旧广播，并识别自身 `source` 回声（拖滑块等连续本地写入期间不用旧回声写回 UI）。
+   - 窗口监听 `desktop-widgets-settings-changed` 的 `{ raw, version, source }`：忽略 `version <= knownVersion` 的旧广播，并识别自身 `source` 回声（拖滑块等连续本地写入期间不用旧回声写回 UI）；若保存飞行期间收到了更新的外来版本回声，记下最新外来版本号并在本轮 `drain` 结束后若高于当前 `knownVersion` 则主动 `loadHost` 对账（此时若有新的待写改动则走三路合并）。
    - 若 Rust 返回 CAS 冲突（如防抖期间插件并发新增了卡片或更新了 `config`），前端通过 `storageRebase.ts` 将本轮本地改动按卡片实例 `id` 与修改字段三路重放到最新权威值上再次提交（本地未动过的卡片及属性一律取权威值，既不丢用户拖动/设置改动也不覆盖插件刚写的卡片与 `config`）；仅在连续重试耗尽或写盘失败（磁盘满等）时记录告警/错误日志并将界面回滚到 Rust 权威值。若 `localStorage.setItem` 触发配额异常（`QuotaExceededError`），同样记录错误日志并发出存储错误事件，同时保留内存镜像保证界面展示真实权威状态。
    - 纯前端浏览器回归页（`mockIPC` 未接入真实后端时）：`save_desktop_widgets_settings` 返回空值时自动保留本地 `localStorage` 更新，确保现有回归页与快照零变化。
 
@@ -95,7 +95,7 @@ last_reviewed: 2026-12-20
 |---|---|---|
 | `status()` | 允许（返回画布开关、可见性与锁定态；仅同时声明 `"system:read"` 时才返回 `displays` 显示器名称与坐标） | 同左（`displays` 同样需要 `"system:read"`） |
 | `list()` | **仅返回 `ownerPlugin === 调用方插件` 的实例**（无 `"system:read"` 时 `instance.display` 为稳定不透明 ID） | 返回桌面上全部实例（含内置与其他插件；无 `"system:read"` 时 `instance.display` 同样为不透明 ID） |
-| `add()` | 服务端按清单 `fuyu.desktopWidgets.widgets`、画布/岛运行时槽位注册表映射与客户端 AST 可达槽位调用校验 `widgetId` 属于调用方自身（不使用正则扫源码，禁止内置 `todos` 等 ID）；不强制改 `enabled: true`；单卡 `config` ≤ 16 KiB、单插件 `config` 总预算 ≤ 32 KiB、整份布局 ≤ 256 KiB；**单插件最多 8 个实例**；**首次 `add` 需用户同意一次**（应用不在前台时回 `reason: "not-foreground"` 且不计冷却）；**放不下回 `no-space` 绝不挤走已有卡片** | 同左（`add` 始终只能放自己插件的组件） |
+| `add()` | 服务端仅按清单 `fuyu.desktopWidgets.widgets` 与画布/岛运行时槽位注册表映射（`syncSlotOwners` 仅采信真实 `caller.window`）校验 `widgetId` 属于调用方自身（不扫源码、不打入编译器依赖，禁止内置 `todos` 等 ID）；不强制改 `enabled: true`；单卡 `config` ≤ 16 KiB、单插件 `config` 总预算 ≤ 32 KiB、整份布局 ≤ 256 KiB；**单插件最多 8 个实例**；**首次 `add` 需用户同意一次**（应用不在前台时回 `reason: "not-foreground"` 且不计冷却）；**放不下回 `no-space` 绝不挤走已有卡片** | 同左（`add` 始终只能放自己插件的组件） |
 | `update()` | 仅能修改本插件实例（动他人实例抛 `forbidden`）；单卡 `config` ≤ 16 KiB、单插件 `config` 总预算 ≤ 32 KiB、布局 ≤ 256 KiB；`locked === true` 时传 `bounds` 或 `display` 拒绝并回 `{ updated: false, reason: "locked" }`，改 `config` / `hidden` 允许 | 可修改任意插件实例；`locked === true` 时同样遵守用户锁定保护，拒绝改 `bounds` / `display` |
 | `remove()` | 仅能删除本插件实例（删他人实例抛 `forbidden`） | 可删除任意实例 |
 | `instanceAdded` / `instanceRemoved` / `instanceChanged` | **仅收到 `ownerPlugin === 调用方插件` 的事件**（按接收方是否有 `"system:read"` 独立脱敏 `instance.display`） | 收到全部实例的生命周期事件（按接收方是否有 `"system:read"` 独立脱敏 `instance.display`） |
@@ -104,12 +104,12 @@ last_reviewed: 2026-12-20
 
 ### 2. 首次 `add` 的一次性用户同意
 
-- **授权与槽位归属持久化及卸载清理**：存放在 `<fuyuHome>/desktop-widgets-plugin-grants.json`（`{ version: 1, grants: { <pluginId>: <grantedAtMs> }, denied?: { <pluginId>: <deniedAtMs> }, ownedWidgets?: { <pluginId>: [<widgetId>...] } }`）。插件卸载时在 `marketProvider.mjs` 中调 `desktopWidgets.clearGrant` 同时清理授权记录、拒绝冷却、槽位归属记录及该插件留在 `settings.json` 中的桌面组件卡片（卸载清卡与宿主服务共用同一套属主规则：显式 `pluginId` 匹配，或无 `pluginId` 非内置旧卡在 `ownedWidgets` / 精确包名中仅有该插件这唯一一个候选属主时清除；零个或多个候选属主的旧卡一律归内置 `desktop-widgets`）。
+- **授权与槽位归属持久化及卸载清理**：存放在 `<fuyuHome>/desktop-widgets-plugin-grants.json`（`{ version: 1, grants: { <pluginId>: <grantedAtMs> }, denied?: { <pluginId>: <deniedAtMs> }, ownedWidgets?: { <pluginId>: [<widgetId>...] } }`）。插件卸载时在 `marketProvider.mjs` 中调 `desktopWidgets.clearGrant` 同时清理授权记录、拒绝冷却、槽位归属记录及该插件留在 `settings.json` 中的桌面组件卡片（卸载清卡与宿主服务共用同一套属主规则：显式 `pluginId` 匹配，或无 `pluginId` 非内置旧卡在 `ownedWidgets` 中仅有该插件这唯一一个候选属主时清除；不再按 `widgetId === pluginId` 猜测，零个或多个候选属主的旧卡一律归内置 `desktop-widgets`）。
 - **与现有授权弹层对齐**：
   1. **设置页授权弹层与详情页管理**：扩展设置页现有的 `PluginGrantPrompt`（`pluginGrantNeeds.ts` / `usePluginGrants.ts`）与插件详情页的 `PluginDesktopWidgetsGrantGroup`（对应 Tauri 命令 `get_plugin_desktop_widget_grants`、`set_plugin_desktop_widget_grant`、`revoke_plugin_desktop_widget_grants` 与事件 `desktop-widgets-plugin-grants-changed`，**仅 `settings` 窗口可授予与撤销，`main` 窗口仅可撤销，`desktop-widgets*` 与 `plugin-window-*` 一律拒绝**）。用户在设置页**显式授予**时清除拒绝冷却；用户在设置页或主窗口**撤销或关闭授权**时写入 5 分钟拒绝冷却（防止插件趁设置窗口聚焦立即重弹窗）。
   2. **运行时首次 `add()` 非阻塞异步询问**：若插件调用 `add()` 时（已通过 `widgetId` 属主校验与 8 个上限预检）尚未在授权表中获准，Rust 侧 `desktopWidgets.ensureAddGrant` **不阻塞 4 线程的 `Serve` 宿主服务池**：
-     - 同一插件同时只排 1 个待确认请求，重复并发调用立刻返回错误码 `pending-confirmation`；不同插件在独立队列串行弹出。活跃对话框仅由对话框回调释放，2 分钟 TTL 仅清理队列中尚未弹出的等待请求，保证全应用同一时刻最多只有 1 个授权确认框。
-     - 确认框文案同时展示插件包名 ID、注明请求来自第三方插件（并非浮屿内置功能），并对插件 `displayName` 滤除控制字符/格式控制符与换行、折叠连续空白、截断至 40 个字符以内（清洗后为空或与包名相同时仅展示包名）。
+     - 同一插件同时只排 1 个待确认请求，重复并发调用立刻返回错误码 `pending-confirmation`；不同插件在独立队列串行弹出。活跃对话框平时仅由对话框回调释放（另设 10 分钟失联兜底超时主动关闭残留原生对话框并释放 `active`，迟到回调不再改动授权表），2 分钟 TTL 仅清理队列中尚未弹出的等待请求，保证全应用同一时刻最多只有 1 个授权确认框。
+     - 确认框文案同时展示插件包名 ID、注明请求来自第三方插件（并非浮屿内置功能），并对插件 `displayName` 滤除控制字符/格式控制符（含 `U+00AD`、`U+3164`、`E0000` 标签段等）与换行、折叠连续空白、截断至 40 个字符以内（清洗后为空或与包名相同时仅展示包名）。
      - 对话框挂到当前前台可见且聚焦的 `main`（或 `settings`）父窗口上；岛和设置窗口均不在前台聚焦状态时不弹窗抢焦点、**不写入拒绝冷却**，直接返回 `{ placed: false, reason: "not-foreground" }`，与用户主动拒绝（`"denied"`）区分。
      - 通过 `tauri_plugin_dialog` 的非阻塞 `.show(callback)` 异步展示，用户点击允许/拒绝后经宿主事件 `desktopWidgets.grantDecision` 唤醒等待中的 `add()`。
      - 用户点击拒绝后将拒绝时间落盘 `denied` 并进入 **5 分钟冷却**（`DENY_COOLDOWN_MS`），冷却期内同一插件重试直接返回 `{ placed: false, reason: "denied" }` 不再弹窗；在设置页显式授予后立即解除冷却。

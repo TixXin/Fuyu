@@ -99,6 +99,9 @@ export function createMockDesktopRust({ displays = [RETINA_DISPLAY, SECOND_DISPL
         const cleared = grants.delete(params.pluginId);
         return { cleared };
       }
+      if (method === "desktopWidgets.syncOwnedWidgets") {
+        return true;
+      }
       if (method === "systemControl.displays") {
         return displays.map(({ id, name, primary, bounds, workArea, scaleFactor }) => ({
           id,
@@ -137,8 +140,26 @@ export function writeJson(root, rel, value) {
   writeFileSync(full, typeof value === "string" ? value : JSON.stringify(value, null, 2));
 }
 
-export function pluginManifest(name, { slots = ["desktop.widget/v1"], permissions = [], experimental = ["fuyu.desktop-widgets/v1"], withClient = true } = {}) {
+export function pluginManifest(
+  name,
+  {
+    slots = ["desktop.widget/v1"],
+    permissions = [],
+    experimental = ["fuyu.desktop-widgets/v1"],
+    withClient = true,
+    desktopWidgets = undefined,
+    widgets = ["card"],
+  } = {},
+) {
   const owner = name.startsWith("@") ? name.split("/")[0].slice(1) : "ann";
+  const resolvedDesktopWidgets =
+    desktopWidgets === null
+      ? null
+      : desktopWidgets !== undefined
+        ? desktopWidgets
+        : withClient
+          ? { widgets }
+          : null;
   return {
     name,
     version: "1.0.0",
@@ -154,6 +175,7 @@ export function pluginManifest(name, { slots = ["desktop.widget/v1"], permission
       categories: ["utilities"],
       host: "host.mjs",
       ...(withClient ? { client: { desktop: "desktop.mjs" } } : {}),
+      ...(resolvedDesktopWidgets ? { desktopWidgets: resolvedDesktopWidgets } : {}),
       ...(slots.length ? { slots } : {}),
       inject: { required: ["clients", "fuyu.desktop-widgets/v1"] },
       ...(experimental.length ? { experimental } : {}),

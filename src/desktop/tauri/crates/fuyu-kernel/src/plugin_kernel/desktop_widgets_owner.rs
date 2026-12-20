@@ -83,11 +83,17 @@ pub fn is_builtin_widget_id(id: &str) -> bool {
 fn is_format_control(ch: char) -> bool {
     matches!(
         ch,
-        '\u{061C}'
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E00FF}'
     )
 }
 
@@ -155,7 +161,7 @@ pub fn confirm_add_text(
 
 pub fn owner_plugin_of_widget(
     entry: &Value,
-    known_plugins: &BTreeSet<String>,
+    _known_plugins: &BTreeSet<String>,
     owned_widgets: &BTreeMap<String, BTreeSet<String>>,
 ) -> String {
     let Some(obj) = entry.as_object() else {
@@ -185,12 +191,7 @@ pub fn owner_plugin_of_widget(
     }
     let mut candidates: BTreeSet<&str> = BTreeSet::new();
     for (plugin_id, widget_ids) in owned_widgets {
-        if plugin_id != BUILTIN_DESKTOP_WIDGETS_OWNER && (widget_ids.contains(wid) || plugin_id == wid) {
-            candidates.insert(plugin_id.as_str());
-        }
-    }
-    for plugin_id in known_plugins {
-        if plugin_id != BUILTIN_DESKTOP_WIDGETS_OWNER && plugin_id == wid {
+        if plugin_id != BUILTIN_DESKTOP_WIDGETS_OWNER && widget_ids.contains(wid) {
             candidates.insert(plugin_id.as_str());
         }
     }

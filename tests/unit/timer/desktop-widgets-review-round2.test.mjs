@@ -65,9 +65,9 @@ test("New-4: ownership ignores fake slots.add in comments and dead code, recogni
   ].join("\n");
 
   for (const [dir, name, desktopCode, opts] of [
-    ["spoof", "@evil/spoof", spoofDesktop, {}],
-    ["victim", "@ann/victim", victimDesktop, {}],
-    ["second", "@ann/second", secondDesktop, {}],
+    ["spoof", "@evil/spoof", spoofDesktop, { widgets: ["spoof-own"] }],
+    ["victim", "@ann/victim", victimDesktop, { widgets: ["victim-card", "shared-legacy"] }],
+    ["second", "@ann/second", secondDesktop, { desktopWidgets: null }],
     ["auditor", "@ann/auditor", PROBE_DESKTOP, { permissions: ["desktop:layout", "system:read"] }],
   ]) {
     writeJson(root, `${dir}/package.json`, pluginManifest(name, opts));
@@ -113,6 +113,13 @@ test("New-4: ownership ignores fake slots.add in comments and dead code, recogni
   });
   cleanup.push(() => host.stop());
   await host.settle();
+
+  await host.ctx.clients.call(
+    "desktop-widgets",
+    "syncSlotOwners",
+    { owners: { "@ann/second": ["shared-legacy"] } },
+    "desktop",
+  );
 
   const call = (plugin, method, params = {}) => host.ctx.clients.call(plugin, method, params, "desktop");
 
