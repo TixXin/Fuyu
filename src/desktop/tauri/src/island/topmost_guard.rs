@@ -1,10 +1,16 @@
+#[cfg(windows)]
 use std::sync::{Mutex, PoisonError};
 
-use tauri::AppHandle;
+use fuyu_kernel::home_dir::zorder_log::ZOrderEvent;
+#[cfg(windows)]
+use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HWND, RECT};
 
+#[cfg(windows)]
 use crate::win32::{dwm, window, z_order};
 
+#[cfg(windows)]
 const SCAN_LIMIT: usize = 64;
 const MAX_STREAK: u32 = 5;
 
@@ -30,14 +36,114 @@ const SHELL_CLASSES: &[&str] = &[
     "WorkerW",
 ];
 
-#[derive(Default)]
-struct Streak {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Bounds {
+    pub(super) left: i32,
+    pub(super) top: i32,
+    pub(super) right: i32,
+    pub(super) bottom: i32,
+}
+
+#[cfg(windows)]
+impl Bounds {
+    fn from_rect(rect: RECT) -> Self {
+        Self {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct GuardCheckInput {
+    pub(super) fullscreen_covers_island: bool,
+    pub(super) allows_raise: bool,
+    pub(super) island_visible: bool,
+    pub(super) island_has_owner: bool,
+    pub(super) island_is_topmost: bool,
+    pub(super) island_ex_style: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct CoverInfo {
+    pub(super) handle: isize,
+    pub(super) class_name: String,
+    pub(super) ex_style: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum GuardAction {
+    None,
+    RestoreTopmost,
+    RaiseOverCover { cover: CoverInfo },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum GuardLog {
+    TopmostLost {
+        ex_style: u32,
+    },
+    TopmostRestore {
+        ok: bool,
+        ex_style: u32,
+    },
+    CoverRaise {
+        ok: bool,
+        class_name: String,
+        ex_style: u32,
+    },
+    CoverGaveUp {
+        attempts: u32,
+        class_name: String,
+        ex_style: u32,
+    },
+}
+
+impl GuardLog {
+    pub(super) fn to_event(&self) -> ZOrderEvent<'_> {
+        match self {
+            Self::TopmostLost { ex_style } => ZOrderEvent::TopmostLost { ex_style: *ex_style },
+            Self::TopmostRestore { ok, ex_style } => ZOrderEvent::TopmostRestore { ok: *ok, ex_style: *ex_style },
+            Self::CoverRaise { ok, class_name, ex_style } => ZOrderEvent::CoverRaise {
+                ok: *ok,
+                class_name,
+                ex_style: *ex_style,
+            },
+            Self::CoverGaveUp { attempts, class_name, ex_style } => ZOrderEvent::CoverGaveUp {
+                attempts: *attempts,
+                class_name,
+                ex_style: *ex_style,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct GuardStep {
+    pub(super) action: GuardAction,
+    pub(super) log: Option<GuardLog>,
+}
+
+#[derive(Debug)]
+pub(super) struct Streak {
     window: isize,
     count: u32,
 }
 
+impl Default for Streak {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Streak {
-    fn allow(&mut self, window: isize) -> bool {
+    const fn new() -> Self {
+        Self { window: 0, count: 0 }
+    }
+
+    pub(super) fn allow(&mut self, window: isize) -> bool {
         if self.window == window {
             self.count = self.count.saturating_add(1);
         } else {
@@ -47,27 +153,172 @@ impl Streak {
         self.count <= MAX_STREAK
     }
 
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         self.window = 0;
         self.count = 0;
     }
 }
 
-static STREAK: Mutex<Streak> = Mutex::new(Streak { window: 0, count: 0 });
-
-fn streak<T>(use_it: impl FnOnce(&mut Streak) -> T) -> T {
-    use_it(&mut STREAK.lock().unwrap_or_else(PoisonError::into_inner))
+#[derive(Debug)]
+pub(super) struct GuardState {
+    streak: Streak,
+    lost_topmost: bool,
+    last_restore_ok: Option<bool>,
+    cover_log_window: isize,
+    last_cover_raise_ok: Option<bool>,
+    gave_up_logged_window: isize,
 }
 
-fn is_shell_class(class: &str) -> bool {
+impl Default for GuardState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GuardState {
+    const fn new() -> Self {
+        Self {
+            streak: Streak::new(),
+            lost_topmost: false,
+            last_restore_ok: None,
+            cover_log_window: 0,
+            last_cover_raise_ok: None,
+            gave_up_logged_window: 0,
+        }
+    }
+
+    fn clear_cover(&mut self) {
+        self.streak.clear();
+        self.cover_log_window = 0;
+        self.last_cover_raise_ok = None;
+        self.gave_up_logged_window = 0;
+    }
+
+    fn clear_lost_topmost(&mut self) {
+        self.lost_topmost = false;
+        self.last_restore_ok = None;
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.clear_cover();
+        self.clear_lost_topmost();
+    }
+
+    pub(super) fn evaluate(&mut self, input: GuardCheckInput, cover: Option<CoverInfo>) -> GuardStep {
+        if input.fullscreen_covers_island || !input.allows_raise || !input.island_visible || input.island_has_owner {
+            self.reset();
+            return GuardStep {
+                action: GuardAction::None,
+                log: None,
+            };
+        }
+        if !input.island_is_topmost {
+            self.clear_cover();
+            let log = if !self.lost_topmost {
+                self.lost_topmost = true;
+                self.last_restore_ok = None;
+                Some(GuardLog::TopmostLost {
+                    ex_style: input.island_ex_style,
+                })
+            } else {
+                None
+            };
+            return GuardStep {
+                action: GuardAction::RestoreTopmost,
+                log,
+            };
+        }
+        self.clear_lost_topmost();
+        let Some(cover) = cover else {
+            self.clear_cover();
+            return GuardStep {
+                action: GuardAction::None,
+                log: None,
+            };
+        };
+        if self.streak.allow(cover.handle) {
+            if self.cover_log_window != cover.handle {
+                self.cover_log_window = cover.handle;
+                self.last_cover_raise_ok = None;
+                self.gave_up_logged_window = 0;
+            }
+            return GuardStep {
+                action: GuardAction::RaiseOverCover { cover },
+                log: None,
+            };
+        }
+        let log = if self.gave_up_logged_window != cover.handle {
+            self.gave_up_logged_window = cover.handle;
+            Some(GuardLog::CoverGaveUp {
+                attempts: MAX_STREAK,
+                class_name: cover.class_name,
+                ex_style: cover.ex_style,
+            })
+        } else {
+            None
+        };
+        GuardStep {
+            action: GuardAction::None,
+            log,
+        }
+    }
+
+    pub(super) fn record_topmost_restore(&mut self, ok: bool, ex_style: u32) -> Option<GuardLog> {
+        if ok {
+            self.clear_lost_topmost();
+            return Some(GuardLog::TopmostRestore { ok: true, ex_style });
+        }
+        if self.last_restore_ok == Some(false) {
+            return None;
+        }
+        self.last_restore_ok = Some(false);
+        Some(GuardLog::TopmostRestore { ok: false, ex_style })
+    }
+
+    pub(super) fn record_cover_raise(
+        &mut self,
+        window: isize,
+        class_name: String,
+        ex_style: u32,
+        ok: bool,
+    ) -> Option<GuardLog> {
+        if self.cover_log_window == window && self.last_cover_raise_ok == Some(ok) {
+            return None;
+        }
+        self.cover_log_window = window;
+        self.last_cover_raise_ok = Some(ok);
+        Some(GuardLog::CoverRaise {
+            ok,
+            class_name,
+            ex_style,
+        })
+    }
+}
+
+#[cfg(windows)]
+static STATE: Mutex<GuardState> = Mutex::new(GuardState::new());
+
+#[cfg(windows)]
+fn with_state<T>(use_it: impl FnOnce(&mut GuardState) -> T) -> T {
+    use_it(&mut STATE.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+#[cfg(windows)]
+fn record_guard_log(app: &AppHandle, log: &GuardLog) {
+    if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
+        fuyu_kernel::home_dir::zorder_log::record(&home, env!("CARGO_PKG_VERSION"), log.to_event());
+    }
+}
+
+pub(super) fn is_shell_class(class: &str) -> bool {
     SHELL_CLASSES.contains(&class)
 }
 
-fn overlaps(a: &RECT, b: &RECT) -> bool {
+pub(super) fn overlaps(a: &Bounds, b: &Bounds) -> bool {
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
-fn is_top_bar_rect(rect: &RECT, monitor: &RECT, work_area: &RECT) -> bool {
+pub(super) fn is_top_bar_rect(rect: &Bounds, monitor: &Bounds, work_area: &Bounds) -> bool {
     let top_inset = i64::from(work_area.top) - i64::from(monitor.top);
     let monitor_width = i64::from(monitor.right) - i64::from(monitor.left);
     if top_inset <= 0 || monitor_width <= 0 {
@@ -90,12 +341,12 @@ fn is_top_bar_rect(rect: &RECT, monitor: &RECT, work_area: &RECT) -> bool {
         && bottom <= work_top + tolerance
 }
 
-fn should_ignore_popup(
+pub(super) fn should_ignore_popup(
     popup_like: bool,
     click_through: bool,
     allow_top_bar: bool,
-    rect: &RECT,
-    monitor_area: Option<(RECT, RECT)>,
+    rect: &Bounds,
+    monitor_area: Option<(Bounds, Bounds)>,
 ) -> bool {
     if !popup_like {
         return false;
@@ -109,135 +360,133 @@ fn should_ignore_popup(
     !is_top_bar_rect(rect, &monitor, &work_area)
 }
 
+#[cfg(windows)]
 fn island_handle(app: &AppHandle) -> Option<HWND> {
     super::main_window(app).ok()?.hwnd().ok()
 }
 
-fn covering_window(island: HWND) -> Option<HWND> {
-    let area = window::window_rect(island)?;
+#[cfg(windows)]
+fn covering_window(island: HWND) -> Option<CoverInfo> {
+    let area = Bounds::from_rect(window::window_rect(island)?);
     let own_process = window::process_id(island);
     let own_class = window::class_name(island);
     let allow_top_bar = super::top_edge::flush_with_screen(super::state::read_window_state().under_menu_bar);
-    let monitor_area = allow_top_bar.then(|| window::monitor_rects(island)).flatten();
-    z_order::windows_above(island, SCAN_LIMIT).into_iter().find(|&candidate| {
-        window::is_visible(candidate)
-            && !window::is_minimized(candidate)
-            && z_order::is_topmost(candidate)
-            && window::process_id(candidate) != own_process
-            && !dwm::is_cloaked(candidate)
-            && window::window_rect(candidate).is_some_and(|rect| {
-                overlaps(&rect, &area)
-                    && !should_ignore_popup(
-                        z_order::is_popup_like(candidate),
-                        z_order::is_click_through(candidate),
-                        allow_top_bar,
-                        &rect,
-                        monitor_area,
-                    )
-            })
-            && {
-                let class = window::class_name(candidate);
-                class != own_class && !is_shell_class(&class)
-            }
+    let monitor_area = allow_top_bar
+        .then(|| window::monitor_rects(island))
+        .flatten()
+        .map(|(monitor, work)| (Bounds::from_rect(monitor), Bounds::from_rect(work)));
+    z_order::windows_above(island, SCAN_LIMIT).into_iter().find_map(|candidate| {
+        if !window::is_visible(candidate)
+            || window::is_minimized(candidate)
+            || !z_order::is_topmost(candidate)
+            || window::process_id(candidate) == own_process
+            || dwm::is_cloaked(candidate)
+        {
+            return None;
+        }
+        let rect = Bounds::from_rect(window::window_rect(candidate)?);
+        if !overlaps(&rect, &area)
+            || should_ignore_popup(
+                z_order::is_popup_like(candidate),
+                z_order::is_click_through(candidate),
+                allow_top_bar,
+                &rect,
+                monitor_area,
+            )
+        {
+            return None;
+        }
+        let class_name = window::class_name(candidate);
+        if class_name == own_class || is_shell_class(&class_name) {
+            return None;
+        }
+        Some(CoverInfo {
+            handle: candidate.0 as isize,
+            class_name,
+            ex_style: z_order::ex_style(candidate),
+        })
     })
 }
 
+#[cfg(windows)]
 pub(crate) fn check(app: &AppHandle, fullscreen_covers_island: bool) {
     if fullscreen_covers_island || !super::layer::allows_raise() {
-        streak(Streak::clear);
+        with_state(GuardState::reset);
         return;
     }
     let Some(island) = island_handle(app) else {
         return;
     };
-    if !window::is_visible(island) || window::has_owner(island) {
-        streak(Streak::clear);
-        return;
-    }
-    let Some(cover) = covering_window(island) else {
-        streak(Streak::clear);
-        return;
+    let visible = window::is_visible(island);
+    let has_owner = window::has_owner(island);
+    let island_is_topmost = z_order::is_topmost(island);
+    let island_ex_style = z_order::ex_style(island);
+    let cover = if visible && !has_owner && island_is_topmost {
+        covering_window(island)
+    } else {
+        None
     };
-    if !streak(|streak| streak.allow(cover.0 as isize)) {
-        return;
-    }
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if !super::layer::allows_raise() {
-            return;
-        }
-        if let Some(island) = island_handle(&handle) {
-            if !z_order::set_topmost(island, true) {
-                eprintln!("could not put the island back on top of the topmost windows");
-            }
-        }
+    let step = with_state(|state| {
+        state.evaluate(
+            GuardCheckInput {
+                fullscreen_covers_island,
+                allows_raise: true,
+                island_visible: visible,
+                island_has_owner: has_owner,
+                island_is_topmost,
+                island_ex_style,
+            },
+            cover,
+        )
     });
+    if let Some(log) = step.log {
+        record_guard_log(app, &log);
+    }
+    match step.action {
+        GuardAction::None => {}
+        GuardAction::RestoreTopmost => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if !super::layer::allows_raise() {
+                    return;
+                }
+                if let Some(island) = island_handle(&handle) {
+                    if !window::is_visible(island) || window::has_owner(island) {
+                        return;
+                    }
+                    let ok = z_order::set_topmost(island, true);
+                    let ex_style = z_order::ex_style(island);
+                    if !ok {
+                        eprintln!("could not restore topmost on the island window");
+                    }
+                    if let Some(log) = with_state(|state| state.record_topmost_restore(ok, ex_style)) {
+                        record_guard_log(&handle, &log);
+                    }
+                }
+            });
+        }
+        GuardAction::RaiseOverCover { cover } => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if !super::layer::allows_raise() {
+                    return;
+                }
+                if let Some(island) = island_handle(&handle) {
+                    let ok = z_order::set_topmost(island, true);
+                    if !ok {
+                        eprintln!("could not put the island back on top of the topmost windows");
+                    }
+                    if let Some(log) = with_state(|state| {
+                        state.record_cover_raise(cover.handle, cover.class_name, cover.ex_style, ok)
+                    }) {
+                        record_guard_log(&handle, &log);
+                    }
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
-        RECT { left, top, right, bottom }
-    }
-
-    #[test]
-    fn only_windows_that_share_some_area_with_the_island_count_as_covering_it() {
-        let island = rect(100, 0, 400, 60);
-        assert!(overlaps(&rect(0, 0, 200, 200), &island));
-        assert!(overlaps(&rect(150, 10, 160, 20), &island));
-        assert!(!overlaps(&rect(400, 0, 500, 60), &island));
-        assert!(!overlaps(&rect(100, 60, 400, 120), &island));
-    }
-
-    #[test]
-    fn the_island_stops_rising_over_a_window_that_keeps_coming_back_on_top() {
-        let mut streak = Streak::default();
-        for _ in 0..MAX_STREAK {
-            assert!(streak.allow(7));
-        }
-        assert!(!streak.allow(7));
-        assert!(streak.allow(8));
-        streak.clear();
-        assert!(streak.allow(7));
-    }
-
-    #[test]
-    fn system_shell_surfaces_are_never_pushed_under_the_island() {
-        assert!(is_shell_class("Shell_TrayWnd"));
-        assert!(is_shell_class("Windows.UI.Core.CoreWindow"));
-        assert!(is_shell_class("#32768"));
-        assert!(!is_shell_class("ImagePreviewWnd"));
-    }
-
-    #[test]
-    fn top_bar_geometry_matches_full_width_top_inset_bars_and_rejects_menus() {
-        let monitor = rect(0, 0, 2880, 1800);
-        let work = rect(0, 48, 2880, 1800);
-        assert!(is_top_bar_rect(&rect(0, 0, 2880, 48), &monitor, &work));
-        assert!(is_top_bar_rect(&rect(200, 0, 2680, 56), &monitor, &work));
-        assert!(!is_top_bar_rect(&rect(0, 48, 420, 420), &monitor, &work));
-        assert!(!is_top_bar_rect(&rect(0, 0, 420, 48), &monitor, &work));
-        assert!(!is_top_bar_rect(&rect(0, 0, 2880, 1800), &monitor, &work));
-        assert!(!is_top_bar_rect(&rect(0, 0, 2880, 48), &monitor, &monitor));
-
-        let secondary = rect(-1920, -1080, 0, 0);
-        let secondary_work = rect(-1920, -1044, 0, 0);
-        assert!(is_top_bar_rect(&rect(-1920, -1080, 0, -1044), &secondary, &secondary_work));
-    }
-
-    #[test]
-    fn popup_filter_only_allows_opaque_top_bars_when_island_sits_over_top_bar() {
-        let area = Some((rect(0, 0, 2880, 1800), rect(0, 48, 2880, 1800)));
-        let bar = rect(0, 0, 2880, 48);
-        let menu = rect(20, 48, 320, 400);
-
-        assert!(!should_ignore_popup(false, false, false, &menu, area));
-        assert!(!should_ignore_popup(true, false, true, &bar, area));
-        assert!(should_ignore_popup(true, false, false, &bar, area));
-        assert!(should_ignore_popup(true, true, true, &bar, area));
-        assert!(should_ignore_popup(true, false, true, &menu, area));
-        assert!(should_ignore_popup(true, false, true, &bar, None));
-    }
-}
+#[path = "topmost_guard_tests.rs"]
+mod tests;

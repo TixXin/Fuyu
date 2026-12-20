@@ -7,7 +7,8 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, Emitter};
+use fuyu_kernel::home_dir::zorder_log::{self, ZOrderEvent};
+use tauri::{AppHandle, Emitter, Manager};
 
 const LAYER_EVENT: &str = "island-layer-changed";
 const SHORTCUT_STATUS_EVENT: &str = "island-layer-shortcut-status";
@@ -23,8 +24,8 @@ pub(crate) fn allows_raise() -> bool {
     FRONT.load(Ordering::SeqCst) && !YIELDING.load(Ordering::SeqCst)
 }
 
-pub(crate) fn set_front(front: bool) {
-    FRONT.store(front, Ordering::SeqCst);
+pub(crate) fn set_front(front: bool) -> bool {
+    FRONT.swap(front, Ordering::SeqCst)
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -61,8 +62,16 @@ fn toggle(app: &AppHandle) -> bool {
     front
 }
 
+fn record_zorder(app: &AppHandle, event: ZOrderEvent<'_>) {
+    if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
+        zorder_log::record(&home, env!("CARGO_PKG_VERSION"), event);
+    }
+}
+
 fn change(app: &AppHandle, front: bool) {
-    set_front(front);
+    if set_front(front) != front {
+        record_zorder(app, ZOrderEvent::LayerChange { front });
+    }
     let stamp = CHANGES.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit(LAYER_EVENT, front);
     crate::tray::refresh_now(app);
@@ -101,7 +110,9 @@ fn apply(app: &AppHandle) {
 #[cfg(windows)]
 fn place(app: &AppHandle, raise: bool) {
     if let Ok(island) = super::main_window(app).and_then(|window| window.hwnd().map_err(|error| error.to_string())) {
-        if !crate::win32::z_order::set_topmost(island, raise) {
+        let ok = crate::win32::z_order::set_topmost(island, raise);
+        record_zorder(app, ZOrderEvent::LayerApply { front: raise, ok });
+        if !ok {
             eprintln!("could not move the island to the {} layer", if raise { "front" } else { "bottom" });
         }
     }
@@ -167,6 +178,7 @@ fn place(app: &AppHandle, raise: bool) {
     if plan.invalidate_frame_cache {
         super::passthrough::note_main_window_dirty();
     }
+    record_zorder(app, ZOrderEvent::LayerApply { front: raise, ok: true });
 }
 
 pub(super) fn report(problem: Option<&'static str>) {

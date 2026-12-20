@@ -4,6 +4,7 @@ pub mod diagnostics;
 pub mod frontend_log;
 pub mod migration;
 pub mod panic_log;
+pub mod zorder_log;
 
 pub const WEBVIEW_CRASH_LOG: &str = "webview-crashes.log";
 pub const PLUGIN_HOST_LOG: &str = "plugin-host-errors.log";
