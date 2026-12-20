@@ -1,6 +1,6 @@
 :root[data-skin="onyx"] .side-dock-root[data-material="solid"] .side-dock-drawer,
 :root[data-skin="onyx"] .side-dock-root[data-material="solid"] .side-dock-strip {
-  background: var(--onyx-data-card);
+  background: var(--island-panel-fade, var(--onyx-data-card));
   border-color: var(--onyx-rim);
   box-shadow: var(--onyx-rim-shadow);
 }

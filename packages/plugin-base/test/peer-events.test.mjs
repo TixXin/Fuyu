@@ -233,3 +233,15 @@ test("under --permission without read access to --dir, the restricted host start
   await eventually(async () => (await call("plugin.call", { plugin: "@ann/hand", method: "heard" }))?.length === 2, "the restricted plugin to receive both service events");
   assert.deepEqual(await call("plugin.call", { plugin: "@ann/hand", method: "heard" }), ["first", "second"]);
 });
+
+test("PeerLink.open rejects when the main host closes the socket before welcome", async () => {
+  const server = await openWindowSocket({
+    origins: ["tauri://localhost"],
+    snapshot: () => ({ plugins: [] }),
+    onCall: () => true,
+  });
+  cleanup.push(() => server.close());
+  const link = new PeerLink({ port: server.port, token: "0".repeat(64) });
+  cleanup.push(() => link.close());
+  await assert.rejects(link.open(), (error) => error.code === "peer-gone");
+});

@@ -15,6 +15,7 @@ import { ISLAND_HOVERS } from "../theme/islandHover.ts";
 import { ISLAND_BOUNCES } from "../theme/islandBounce.ts";
 import { WIDGET_ENTRANCES } from "../theme/widgetEntrance.ts";
 import { normalizeGlassSettings } from "./glassSettings.ts";
+import { normalizePanelFadeSettings } from "./panelFadeSettings.ts";
 import { normalizeNotchRimSettings } from "./notchRimSettings.ts";
 import { normalizeNotchRingSettings } from "./notchRingSettings.ts";
 import { storedIslandForm } from "./islandFormMigration.ts";
@@ -95,6 +96,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     menuBarPlacement: storedMenuBarPlacement(settings, isMacOS),
     islandForm: storedIslandForm(settings, isMacOS),
     ...normalizeGlassSettings(settings),
+    ...normalizePanelFadeSettings(settings),
     ...normalizeNotchRimSettings(settings),
     ...normalizeNotchRingSettings(settings),
     marginY: clamp(

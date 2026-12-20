@@ -336,3 +336,51 @@ test("S-07d: MobileClient rejects connect when socket closes while finishHello i
   );
   assert.equal(phone.connected, false);
 });
+
+test("S-07e: directServer re-arms handshake timeout when an already-verified link sends a new hello", async (t) => {
+  const desktopIdentity = await createIdentity();
+  const phoneIdentity = await createIdentity();
+  const desktopId = "desk-s07-rehello";
+  const timers = createTimerRig();
+  const gateway = new DesktopGateway({
+    identity: desktopIdentity,
+    desktop: { id: desktopId, name: "Mac" },
+    devices: [{ id: "phone-rehello-1", name: "Phone", publicKey: phoneIdentity.publicKey, pairedAt: 1, lastSeenAt: 1 }],
+  });
+  const server = startDirectServer({
+    gateway,
+    desktopId,
+    host: "127.0.0.1",
+    handshakeTimeoutMs: 140,
+    setTimer: timers.set,
+    clearTimer: timers.clear,
+  });
+  t.after(() => server.close());
+  const port = await server.ready;
+  const desktop = { id: desktopId, publicKey: desktopIdentity.publicKey };
+
+  const raw = await openRawJoiner(port, desktopId, "phone-rehello-1");
+  t.after(() => raw.ws.close());
+  const replies = [];
+  raw.ws.onmessage = (event) => replies.push(JSON.parse(String(event.data)));
+
+  const first = await createHello({ identity: phoneIdentity, desktop, deviceId: "phone-rehello-1", deviceName: "Phone" });
+  raw.ws.send(JSON.stringify(first.envelope));
+  await waitFor(() => replies.length === 1, BUSY_MACHINE);
+  const { channel } = await finishHello(first.state, replies[0]);
+  raw.ws.send(JSON.stringify(await channel.seal({ t: "ready" })));
+  await waitFor(() => gateway.activeSessions().length === 1 && timers.count(140) === 0, BUSY_MACHINE);
+
+  const second = await createHello({ identity: phoneIdentity, desktop, deviceId: "phone-rehello-1", deviceName: "Phone" });
+  raw.ws.send(JSON.stringify(second.envelope));
+  await waitFor(() => replies.length === 2, BUSY_MACHINE);
+  await waitFor(() => gateway.activeSessions().length === 0, BUSY_MACHINE);
+  assert.equal(timers.count(140), 1);
+
+  const third = await createHello({ identity: phoneIdentity, desktop, deviceId: "phone-rehello-1", deviceName: "Phone" });
+  raw.ws.send(JSON.stringify(third.envelope));
+  await waitFor(() => replies.length === 3, BUSY_MACHINE);
+  assert.equal(timers.count(140), 1);
+  assert.equal(timers.fire(140), 1);
+  assert.equal((await raw.closed).code, 4408);
+});

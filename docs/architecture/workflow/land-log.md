@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2210 | 30 | 约 2 小时（等总管审 D230 补修） | 约 40 分 | 1 | mq:verify 的 verify 一步挂 `official-plugins-datadir`（plugin still busy after 5000 ms），winrel 当时 CPU 14–16/18 满载，单独重跑 3.8s 过；regression、CI、exe 全过 | 推手；改 Rust、手机远控、插件宿主、同步白名单，总管给上限 1b4d5dfd6；`--unverified` 推（满载超时按已知抖动）；`--keep-open 2183,2199` 生效，关了 9 个 issue |
+| 2026-12-20 | Mac | — | 2 | 约 4 分 | 40 分 | 1 | mq:verify d9f249cd8 没过：verify；这一批到 d9f249cd8，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T12-30-47-184Z-d9f249cd8.log | autoland |
 | 2026-12-20 | Mac | #2209 | 6 | 约 30 分 | 2 分 | 0 | 无 | 推手；纯文档 `--unverified`，按总管要求截在 D230（0c4f3d48a，手机远控路径等审）之前 |
 | 2026-12-20 | Mac | #2202 | 8 | 约 38 分 | 约 16 分 | 1 | 无 | autoland 验、推手审 diff 后推；受保护路径 scripts/release（D226 补修），总管已审；`--keep-open 2183,2164` 生效，只关了 #2198 |
 | 2026-12-20 | Mac | #2201 | 1 | 约 10 分 | 约 12 分（PR 开到合入），`pnpm release` 约 8 分（用了预构建） | 0 | PR 的 CI 又挂手机配对测试 S-06.4（`desktop left the relay`，beta.2 发版 PR 上也挂过），rerun 后过 | 推手；发版 0.3.19-beta.3（用户点名的主题测试版，总管定破例不受 4 小时 / 每天 2 个限制）；S-06.4 两次都挂在发版 PR 上，待派人修 |

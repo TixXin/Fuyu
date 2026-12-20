@@ -26,7 +26,7 @@
   --preview-radius-collapsed: calc(var(--preview-radius) * 22 / 30);
   display: flex;
   align-items: center;
-  background: var(--preview-fill);
+  background: var(--preview-panel-fade, var(--preview-fill));
   border-radius: 0 0 var(--preview-radius-collapsed) var(--preview-radius-collapsed);
   corner-shape: var(--preview-corner-shape, round);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
@@ -43,7 +43,7 @@
 .island-preview__island--glass {
   background:
     linear-gradient(180deg, rgba(var(--overlay-rgb, 255, 255, 255), calc(0.04 + var(--preview-glass) * 0.1)), transparent),
-    var(--preview-fill);
+    var(--preview-panel-fade, var(--preview-fill));
   border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), calc(0.1 + var(--preview-glass) * 0.18));
   border-top: 0;
   backdrop-filter: blur(calc(10px + var(--preview-glass) * 9px)) saturate(1.4);
@@ -92,7 +92,7 @@
 }
 
 .island-preview__island--under-notch {
-  background: linear-gradient(var(--color-black, #000) calc(30 * var(--u)), var(--preview-fill) calc(48 * var(--u)));
+  background: var(--preview-panel-fade, linear-gradient(var(--color-black, #000) calc(30 * var(--u)), var(--preview-fill) calc(48 * var(--u))));
 }
 
 .island-preview__pulse {

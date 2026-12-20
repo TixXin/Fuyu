@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
 import { hexToRgba } from "../../lib/settings/settings";
 import type { IslandSettings } from "../../lib/settings/types";
+import { buildPanelFade } from "../../lib/theme/panelFade";
 import { accentVariables, inkVariables } from "../../lib/theme/themeMode";
+import { isLightIsland } from "../../utils/color";
+import type { IslandEdge } from "./api";
 import { drawnCornerShape } from "./islandOutline";
 import type { IslandMode } from "./types";
 
@@ -13,12 +16,23 @@ export function getIslandStageStyle(
   expandedIslandWidth: number,
   accent: string | null = null,
   devicePixelRatio = window.devicePixelRatio,
+  edge: IslandEdge | null = null,
 ) {
   const glassStrength = settings.glassIntensity / 100;
   const glassMaskOpacity = settings.opacity / 100;
+  const panelFade = buildPanelFade({
+    settings,
+    backgroundColor: settings.islandBackgroundColor,
+    opacity: settings.opacity,
+    appearanceMode: settings.appearanceMode,
+    isLight: isLightIsland(settings.islandBackgroundColor),
+    edge,
+    target: mode,
+  });
 
   return ({
     "--island-fill": hexToRgba(settings.islandBackgroundColor, settings.opacity / 100),
+    ...(panelFade ? { "--island-panel-fade": panelFade } : settings.panelFade ? { "--island-panel-fade": "initial" } : {}),
     "--island-scale": mode === "collapsed" ? settings.collapsedScale : settings.expandedScale,
     "--island-collapsed-scale": settings.collapsedScale,
     "--island-expanded-scale": settings.expandedScale,

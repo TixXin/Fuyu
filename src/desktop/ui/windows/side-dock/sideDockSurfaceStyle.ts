@@ -6,6 +6,7 @@ import {
   type SideDocksSettings,
 } from "../../lib/settings/sideDocks";
 import type { IslandSettings } from "../../lib/settings/types";
+import { buildPanelFade } from "../../lib/theme/panelFade";
 import { accentVariables, inkVariables, surfaceThemeColors } from "../../lib/theme/themeMode";
 import { isLightIsland } from "../../utils/color";
 import { stripWidthFor } from "./dockGeometry";
@@ -50,10 +51,22 @@ export function computeSideDockSurface(
     opacity: opacityPct,
     islandBackgroundColor: backgroundHex,
   };
+  const panelFade = followMain
+    ? buildPanelFade({
+        settings,
+        backgroundColor: backgroundHex,
+        opacity: opacityPct,
+        appearanceMode: isGlass ? "liquidGlass" : "classic",
+        isLight,
+        edge: null,
+        target: "sideDock",
+      })
+    : "";
 
   const style = {
     ...(followMain ? inkVariables(panelLook) : {}),
     ...accentVariables(accent),
+    ...(panelFade ? { "--island-panel-fade": panelFade } : {}),
     "--island-background-color": backgroundHex,
     "--island-fill": surfaceFill,
     "--island-corner-shape": settings.islandCornerShape,

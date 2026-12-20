@@ -280,7 +280,7 @@
                   </figcaption>
                 </div>
                 <div class="island-preview__desktop">
-                  <div class="island-preview__island island-preview__island--expanded" style="--preview-fill: rgba(0, 0, 0, 1); --preview-pulse: #935de4; --preview-pulse-glow: rgba(147, 93, 228, 0.72); --preview-text: #f3f3f5; --preview-ink: 243, 243, 245">
+                  <div class="island-preview__island island-preview__island--expanded" style="--preview-fill: rgba(0, 0, 0, 1); --preview-panel-fade: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 45%, rgba(2, 2, 3, 1) 53.5%, rgba(6, 7, 9, 1) 62%, rgba(12, 14, 18, 1) 70.5%, rgba(18, 20, 26, 1) 79%, rgba(22, 25, 32, 1) 87.5%, rgba(24, 27, 35, 1) 96%, rgba(24, 27, 35, 1) 100%); --preview-pulse: #935de4; --preview-pulse-glow: rgba(147, 93, 228, 0.72); --preview-text: #f3f3f5; --preview-ink: 243, 243, 245">
                     <div aria-hidden="true" class="agent-page-preview">
                       <span class="agent-page-preview__header">
                         <svg aria-hidden="true" class="lucide lucide-circle-dot agent-page-preview__light" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.272727272727273" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -712,6 +712,244 @@
             <section class="settings-group">
               <div class="settings-group__header">
                 <h2 class="settings-group__title">
+                  面板渐隐
+                </h2>
+                <button class="settings-link-button" type="button">
+                  恢复默认
+                </button>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row" data-search-hint="靠近贴边的一侧实心，往外逐渐透出背景。经典外观背后没有模糊，透得越多越能看到壁纸纹理">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id7_">
+                          开启面板渐隐
+                        </label>
+                        <span aria-label="改过，和默认值不一样" class="settings-row__changed" role="img" title="改过，和默认值不一样"></span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id7_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div aria-label="面板渐隐实时预览" class="panel-fade-preview panel-fade-preview--down" data-search="off" role="img">
+                  <div aria-hidden="true" class="panel-fade-preview__panel" style="--panel-fade-sample-bg: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 45%, rgba(2, 2, 3, 1) 53.5%, rgba(6, 7, 9, 1) 62%, rgba(12, 14, 18, 1) 70.5%, rgba(18, 20, 26, 1) 79%, rgba(22, 25, 32, 1) 87.5%, rgba(24, 27, 35, 1) 96%, rgba(24, 27, 35, 1) 100%); --panel-fade-sample-ink: 243, 243, 245">
+                    <span class="panel-fade-preview__bar">
+                      <i class="panel-fade-preview__dot"></i>
+                      <i class="panel-fade-preview__pill"></i>
+                      <i class="panel-fade-preview__pill panel-fade-preview__pill--short"></i>
+                    </span>
+                    <span class="panel-fade-preview__card"></span>
+                    <span class="panel-fade-preview__card panel-fade-preview__card--dim"></span>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent panel-fade-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        档位
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="档位" class="settings-choice" role="group">
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          轻
+                        </button>
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          中
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          通透
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          自定义
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent settings-row--slider">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id8_">
+                        渐隐起点
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <input class="settings-slider" id="_id8_" max="90" min="0" step="1" style="--settings-slider-fill: 50%" type="range" value="45">
+                      <output class="settings-slider__value" for="_id8_">
+                        45%
+                      </output>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent settings-row--slider">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id9_">
+                        渐隐终点
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <input class="settings-slider" id="_id9_" max="100" min="50" step="1" style="--settings-slider-fill: 92%" type="range" value="96">
+                      <output class="settings-slider__value" for="_id9_">
+                        96%
+                      </output>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent settings-row--slider">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id10_">
+                        经典底部不透明度
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <input class="settings-slider" id="_id10_" max="100" min="0" step="1" style="--settings-slider-fill: 100%" type="range" value="100">
+                      <output class="settings-slider__value" for="_id10_">
+                        100%
+                      </output>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent settings-row--slider">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id11_">
+                        液态玻璃底部不透明度
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <input class="settings-slider" id="_id11_" max="100" min="0" step="1" style="--settings-slider-fill: 40%" type="range" value="40">
+                      <output class="settings-slider__value" for="_id11_">
+                        40%
+                      </output>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent panel-fade-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        过渡曲线
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="过渡曲线" class="settings-choice" role="group">
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          线性
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          缓入
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          缓出
+                        </button>
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          平滑
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent panel-fade-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        渐隐方向
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="渐隐方向" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          自动
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          向下
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          向上
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent panel-fade-row panel-fade-tint-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          淡出底色
+                        </span>
+                        <span aria-label="改过，和默认值不一样" class="settings-row__changed" role="img" title="改过，和默认值不一样"></span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="淡出底色" class="settings-choice" role="group">
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          跟随主题
+                        </button>
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          自定义
+                        </button>
+                      </div>
+                      <span class="panel-fade-swatches">
+                        <label class="panel-fade-swatch" title="深色自定义底色">
+                          <span class="panel-fade-swatch__dot" style="--panel-fade-swatch: #181b23"></span>
+                          <span class="panel-fade-swatch__label">
+                            深色
+                          </span>
+                          <input aria-label="深色自定义底色" type="color" value="#181b23">
+                        </label>
+                        <label class="panel-fade-swatch" title="浅色自定义底色">
+                          <span class="panel-fade-swatch__dot" style="--panel-fade-swatch: #f5f8ff"></span>
+                          <span class="panel-fade-swatch__label">
+                            浅色
+                          </span>
+                          <input aria-label="浅色自定义底色" type="color" value="#f5f8ff">
+                        </label>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--indent panel-fade-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        作用范围
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="作用范围" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          仅展开面板
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          含收起条
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          含侧边翼
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
                   闲置变淡
                 </h2>
               </div>
@@ -720,7 +958,7 @@
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
-                        <label class="settings-row__title" for="_id7_">
+                        <label class="settings-row__title" for="_id12_">
                           闲置时自动变淡
                         </label>
                         <span class="settings-info-hint">
@@ -732,7 +970,7 @@
                     </div>
                     <div class="settings-row__control">
                       <span class="settings-switch">
-                        <input id="_id7_" role="switch" type="checkbox">
+                        <input id="_id12_" role="switch" type="checkbox">
                         <span aria-hidden="true" class="settings-switch__track"></span>
                       </span>
                     </div>

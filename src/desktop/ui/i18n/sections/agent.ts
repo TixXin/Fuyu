@@ -212,6 +212,22 @@ export type AgentText = {
     monthlyShort: string;
     modelGroupGemini: string;
     modelGroupThirdParty: string;
+    tokenHistory: {
+      scanning: string;
+      overviewTitle: string;
+      periods: Record<"1D" | "1W" | "1M" | "1Y", string>;
+      shareTitle: string;
+      shareRangeLabel: string;
+      shareEmpty: string;
+      tokensUnit: string;
+      activityTitle: string;
+      activityLabel: (weeks: number) => string;
+      months: readonly [string, string, string, string, string, string, string, string, string, string, string, string];
+      hoverSummary: (date: string, total: string) => string;
+      hoverEmpty: (date: string) => string;
+      hoverBreakdown: (parts: { input: string; output: string; cache: string }) => string;
+      hoverSource: (name: string, total: string) => string;
+    };
   };
   empty: {
     ago: (minutes: number) => string;
@@ -571,6 +587,22 @@ export const zhCN: AgentText = {
     monthlyShort: "月",
     modelGroupGemini: "Gemini",
     modelGroupThirdParty: "Claude/GPT",
+    tokenHistory: {
+      scanning: "正在统计本地 Token 记录…",
+      overviewTitle: "Token 概览",
+      periods: { "1D": "1 天", "1W": "1 周", "1M": "1 月", "1Y": "1 年" },
+      shareTitle: "按来源占比",
+      shareRangeLabel: "按来源占比时间范围",
+      shareEmpty: "所选时段暂无记录",
+      tokensUnit: "Tokens",
+      activityTitle: "活动热力图",
+      activityLabel: (weeks) => `最近 ${weeks} 周每日 Token 活动热力图`,
+      months: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+      hoverSummary: (date, total) => `${date} · ${total} tokens`,
+      hoverEmpty: (date) => `${date} · 无记录`,
+      hoverBreakdown: ({ input, output, cache }) => `输入 ${input} · 输出 ${output} · 缓存 ${cache}`,
+      hoverSource: (name, total) => `${name} ${total}`,
+    },
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "刚刚" : minutes < 60 ? `${minutes} 分钟前` : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时前` : `${Math.floor(minutes / 1440)} 天前`),
@@ -934,6 +966,22 @@ export const en: AgentText = {
     monthlyShort: "Monthly",
     modelGroupGemini: "Gemini",
     modelGroupThirdParty: "Claude/GPT",
+    tokenHistory: {
+      scanning: "Scanning local token logs…",
+      overviewTitle: "Token overview",
+      periods: { "1D": "1 day", "1W": "1 week", "1M": "1 month", "1Y": "1 year" },
+      shareTitle: "Share by reporting source",
+      shareRangeLabel: "Source share range",
+      shareEmpty: "No activity in this range",
+      tokensUnit: "Tokens",
+      activityTitle: "Token activity",
+      activityLabel: (weeks) => `Daily token activity over the last ${weeks} weeks`,
+      months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+      hoverSummary: (date, total) => `${date} · ${total} tokens`,
+      hoverEmpty: (date) => `${date} · No activity`,
+      hoverBreakdown: ({ input, output, cache }) => `Input ${input} · Output ${output} · Cache ${cache}`,
+      hoverSource: (name, total) => `${name} ${total}`,
+    },
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`),

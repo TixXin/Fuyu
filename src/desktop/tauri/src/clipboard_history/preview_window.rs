@@ -231,23 +231,8 @@ fn show_without_focus(window: &WebviewWindow) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-const MAC_LEVELS_ABOVE_MENU_BAR: i64 = 3;
-
-#[cfg(target_os = "macos")]
 fn show_without_focus(window: &WebviewWindow) -> Result<(), String> {
-    let app = window.app_handle().clone();
-    let fallback = window.clone();
-    window
-        .run_on_main_thread(move || {
-            use tauri_nspanel::{ManagerExt, PanelLevel};
-            if let Ok(panel) = app.get_webview_panel(WINDOW_LABEL) {
-                panel.set_level(PanelLevel::MainMenu.value() + MAC_LEVELS_ABOVE_MENU_BAR);
-            }
-            if !crate::macos::island_panel::show_panel_without_key(&app, WINDOW_LABEL) {
-                let _ = fallback.show();
-            }
-        })
-        .map_err(|error| error.to_string())
+    crate::macos::preview_panel::show(window)
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -266,7 +251,12 @@ fn hide_now(window: &WebviewWindow) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn hide_now(window: &WebviewWindow) {
+    crate::macos::preview_panel::hide(window);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn hide_now(window: &WebviewWindow) {
     let _ = window.hide();
 }

@@ -1,6 +1,6 @@
 mod breakdown;
-mod entries;
-mod ledger;
+pub(in crate::agent_status) mod entries;
+pub(in crate::agent_status) mod ledger;
 mod prices;
 mod totals;
 #[cfg(test)]
@@ -82,7 +82,7 @@ fn codex_files(codex_home: &Path, since_ms: i64) -> Vec<PathBuf> {
     files
 }
 
-fn listed_files(home_dir: &Path, since_ms: i64) -> Vec<(PathBuf, Kind)> {
+pub(in crate::agent_status) fn listed_files(home_dir: &Path, since_ms: i64) -> Vec<(PathBuf, Kind)> {
     let claude = claude_roots(home_dir).into_iter().flat_map(|root| jsonl_files(&root, since_ms, false)).map(|path| (path, Kind::Claude));
     let codex = codex_files(&super::codex_usage::codex_home(home_dir), since_ms).into_iter().map(|path| (path, Kind::Codex));
     let mut files: Vec<(PathBuf, Kind)> = claude.chain(codex).collect();

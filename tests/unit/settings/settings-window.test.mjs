@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
-import { AGENT_LIGHT_JELLYFISH_MIGRATION_KEY, COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, STORAGE_KEY } from "../../../src/desktop/ui/lib/settings/storage.ts";
+import { AGENT_LIGHT_JELLYFISH_MIGRATION_KEY, COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY, STORAGE_KEY } from "../../../src/desktop/ui/lib/settings/storage.ts";
 import { createSettingsSyncController } from "../../../src/desktop/ui/lib/settings/useIslandSettings.ts";
 import {
   PANEL_PREVIEW_STORAGE_KEY,
@@ -91,6 +91,7 @@ test("external StorageEvent updates state without writing back to localStorage o
       [COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY]: "1",
       [GLASS_BACKDROP_DEFAULT_MIGRATION_KEY]: "1",
       [AGENT_LIGHT_JELLYFISH_MIGRATION_KEY]: "1",
+      [PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY]: "1",
     },
     ({ store, writes }) => {
       const frames = [];

@@ -2,6 +2,7 @@ import { DEFAULT_AGENT_SETTINGS, LEGACY_AGENT_FALLBACKS } from "./agentSettings.
 import { DEFAULT_LYRICS_SETTINGS } from "./lyricsSettings.ts";
 import { DEFAULT_CALENDAR_SETTINGS } from "./calendarSettings.ts";
 import { DEFAULT_GLASS_SETTINGS } from "./glassSettings.ts";
+import { DEFAULT_PANEL_FADE_SETTINGS } from "./panelFadeSettings.ts";
 import { DEFAULT_HOVER_PREVIEW_SETTINGS } from "./hoverPreviewSettings.ts";
 import { DEFAULT_PERIPHERAL_BATTERY_SETTINGS } from "./peripheralBatterySettings.ts";
 import { DEFAULT_NOTCH_RIM_SETTINGS } from "./notchRimSettings.ts";
@@ -168,6 +169,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   ...DEFAULT_LYRICS_SETTINGS,
   ...DEFAULT_CALENDAR_SETTINGS,
   ...DEFAULT_GLASS_SETTINGS,
+  ...DEFAULT_PANEL_FADE_SETTINGS,
   ...DEFAULT_NOTCH_RIM_SETTINGS,
   ...DEFAULT_NOTCH_RING_SETTINGS,
   mailEnabled: true,

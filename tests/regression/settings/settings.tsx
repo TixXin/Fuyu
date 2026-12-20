@@ -16,6 +16,7 @@ import { checkAboutHelp } from "./settings-about-help";
 import { checkAiPurposeOverrides } from "./settings-ai-overrides";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
+import { checkPanelFadeSettings } from "./settings-panel-fade";
 import { checkBehaviorAndPowerMode } from "./settings-power-mode";
 import { checkGithubMirrors } from "./settings-github-mirrors";
 import { checkLocalApiNotify } from "./settings-local-api";
@@ -218,7 +219,7 @@ if (query.get("skin") === "onyx") {
     check(storedSettings().opacity === 60 && document.querySelector(".appearance-reset"), "Cancelling keeps the appearance");
     await click(".appearance-reset"); await click(".appearance-reset--danger");
     check(storedSettings().opacity === DEFAULT_SETTINGS.opacity && storedSettings().carryOverIncompleteTodos === false, "Confirming resets the appearance and keeps todo settings");
-    await openPage("themeStyle"); await checkIdleDimSettings(check); await checkGlassLooks(check); await checkNotchPreview(check);
+    await openPage("themeStyle"); await checkPanelFadeSettings(check); await checkIdleDimSettings(check); await checkGlassLooks(check); await checkNotchPreview(check);
     await openPage("agentRings"); await checkUsageRingsRecovery(check); await checkCostBreakdown(check);
     await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
     await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);

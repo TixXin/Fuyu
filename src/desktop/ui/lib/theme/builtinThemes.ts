@@ -1,5 +1,6 @@
 import { activeTone, themeColors, withThemeColors, type ThemeColors, type ThemeTone } from "./themeMode.ts";
 import { DEFAULT_GLASS_SETTINGS, GLASS_SETTING_KEYS, type GlassSettingValues } from "../settings/glassSettings.ts";
+import { DEFAULT_PANEL_FADE_SETTINGS, ONYX_PANEL_FADE_SETTINGS, PANEL_FADE_SETTING_KEYS, type PanelFadeSettingValues } from "../settings/panelFadeSettings.ts";
 import { DEFAULT_SETTINGS } from "../settings/settingsDefaults.ts";
 import type { AccentMode, AppearanceMode, IslandCornerShape, IslandSettings, UiSkin } from "../settings/types";
 import type { BuiltinFontStyle } from "./fonts.ts";
@@ -39,6 +40,7 @@ export type BuiltinTheme = {
   accentColor: string;
   pulseBrightness: number;
   glass?: BuiltinThemeGlass;
+  panelFade?: PanelFadeSettingValues;
 } & Record<ThemeTone, ThemeColors>;
 
 const STYLE_KEYS = [
@@ -295,6 +297,7 @@ export const BUILTIN_THEMES: Record<BuiltinThemeId, BuiltinTheme> = {
     accentMode: "pick",
     accentColor: "#5f55d8",
     pulseBrightness: 115,
+    panelFade: ONYX_PANEL_FADE_SETTINGS,
     dark: { islandBackgroundColor: "#000000", taskTextColor: "#f3f3f5", pulseColor: "#935de4", inkColor: "#f3f3f5" },
     light: { islandBackgroundColor: "#f5f8ff", taskTextColor: "#18191d", pulseColor: "#6e68bd", inkColor: "#18191d" },
   },
@@ -309,6 +312,7 @@ export function withBuiltinTheme(settings: IslandSettings, id: BuiltinThemeId): 
     ...colored,
     ...active,
     ...(theme.glass ?? {}),
+    ...(theme.panelFade ?? DEFAULT_PANEL_FADE_SETTINGS),
     appearanceMode: theme.appearanceMode,
     uiSkin: theme.uiSkin ?? "default",
     opacity: theme.opacity,
@@ -332,6 +336,7 @@ export function builtinThemeInUse(settings: IslandSettings): BuiltinThemeId | nu
     if (settings.uiSkin !== (theme.uiSkin ?? "default")) return false;
     if (theme.accentMode === "pick" && !sameHex(settings.accentColor, theme.accentColor)) return false;
     if (theme.glass && !sameGlass(settings, theme.glass)) return false;
+    if (!samePanelFade(settings, theme.panelFade ?? DEFAULT_PANEL_FADE_SETTINGS)) return false;
     return (["light", "dark"] as const).every((tone) => sameColors(themeColors(settings, tone), theme[tone]));
   }) ?? null;
 }
@@ -350,6 +355,15 @@ function sameGlass(settings: IslandSettings, glass: BuiltinThemeGlass) {
   return GLASS_SETTING_KEYS.every((key) => {
     const a = settings[key];
     const b = glass[key];
+    return typeof a === "string" && typeof b === "string" ? sameHex(a, b) : a === b;
+  });
+}
+
+function samePanelFade(settings: IslandSettings, expected: PanelFadeSettingValues) {
+  if (!expected.panelFade) return settings.panelFade === false;
+  return PANEL_FADE_SETTING_KEYS.every((key) => {
+    const a = settings[key];
+    const b = expected[key];
     return typeof a === "string" && typeof b === "string" ? sameHex(a, b) : a === b;
   });
 }

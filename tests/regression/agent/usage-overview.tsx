@@ -9,6 +9,8 @@ import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
 import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import type { TokenHistoryDay, TokenHistoryResponse } from "../../../src/desktop/ui/features/agent-status/token-history/api";
+import { shiftDateKey } from "../../../src/desktop/ui/features/agent-status/tokenHistory";
 import { DEFAULT_USAGE_VIEW, type AgentUsages } from "../../../src/desktop/ui/features/agent-status/usage";
 import { applyDocumentSkin } from "../../../src/desktop/ui/lib/theme/useWindowSkin";
 import { until } from "../shared/pollUntil";
@@ -19,14 +21,59 @@ const params = new URLSearchParams(location.search);
 const isOnyx = params.get("skin") === "onyx";
 applyDocumentSkin(isOnyx ? "onyx" : "default");
 
-const now = Date.now();
+const now = new Date(2026, 11, 20, 12, 0, 0).getTime();
 const MINUTE = 60_000;
 const DAY = 86_400_000;
+
+function makeTokenHistoryDays(): TokenHistoryDay[] {
+  const today = "2026-12-20";
+  const out: TokenHistoryDay[] = [];
+  for (let offset = 360; offset >= 0; offset -= 1) {
+    if (offset > 30 && offset % 3 === 0) continue;
+    const date = shiftDateKey(today, -offset);
+    const wave = (offset * 7 + 3) % 11;
+    const scale = offset === 0 ? 1 : offset < 7 ? 1.15 : offset < 30 ? 0.95 : 0.45;
+    const claudeInput = Math.round((800_000 + wave * 240_000) * scale);
+    const claudeOutput = Math.round((320_000 + wave * 90_000) * scale);
+    const claudeCacheWrite = Math.round((1_600_000 + wave * 350_000) * scale);
+    const claudeCacheRead = Math.round((12_400_000 + wave * 1_900_000) * scale);
+    const codexInput = offset % 2 === 0 ? Math.round((950_000 + wave * 220_000) * scale) : 0;
+    const codexOutput = offset % 2 === 0 ? Math.round((240_000 + wave * 70_000) * scale) : 0;
+    const codexCacheRead = offset % 2 === 0 ? Math.round((8_900_000 + wave * 1_400_000) * scale) : 0;
+    out.push({
+      date,
+      claude: { input: claudeInput, output: claudeOutput, cacheWrite: claudeCacheWrite, cacheRead: claudeCacheRead },
+      codex: { input: codexInput, output: codexOutput, cacheWrite: 0, cacheRead: codexCacheRead },
+    });
+  }
+  return out;
+}
+
+const HISTORY_READY: TokenHistoryResponse = {
+  days: makeTokenHistoryDays(),
+  updatedAt: now,
+  scanning: false,
+};
+
+const HISTORY_SCANNING: TokenHistoryResponse = {
+  days: [],
+  updatedAt: 0,
+  scanning: true,
+};
+
+const HISTORY_EMPTY: TokenHistoryResponse = {
+  days: [],
+  updatedAt: now,
+  scanning: false,
+};
+
+let currentTokenHistory: TokenHistoryResponse = HISTORY_READY;
 
 mockIPC((command) => {
   if (command === "list_agent_effort_labels") return {};
   if (command === "get_agent_host_icon") return null;
   if (command === "focus_agent_window") return true;
+  if (command === "get_agent_token_history") return currentTokenHistory;
   return null;
 }, { shouldMockEvents: true });
 
@@ -200,8 +247,57 @@ async function runChecks() {
     await until(() => Boolean(document.querySelector(".agent-usage-box")));
     check(true, "点击返回回到会话列表");
 
+    currentTokenHistory = HISTORY_SCANNING;
+    await openOverview();
+    const scanningEl = await until(() => document.querySelector<HTMLElement>('[data-token-history-state="scanning"]'), 5000);
+    check(Boolean(scanningEl) && scanningEl!.textContent?.includes("正在统计"), "首次补扫中显示正在统计占位");
+
+    await act(async () => { document.querySelector<HTMLButtonElement>(".usage-overview__back")!.click(); });
+    await until(() => Boolean(document.querySelector(".agent-usage-box")));
+
+    currentTokenHistory = HISTORY_EMPTY;
     await openOverview();
     await until(() => document.querySelectorAll(".usage-overview__card").length === 6);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    check(!document.querySelector(".token-history"), "无本地 Token 日志时整块不显示");
+
+    await act(async () => { document.querySelector<HTMLButtonElement>(".usage-overview__back")!.click(); });
+    await until(() => Boolean(document.querySelector(".agent-usage-box")));
+
+    currentTokenHistory = HISTORY_READY;
+    await openOverview();
+    await until(() => document.querySelectorAll(".usage-overview__card").length === 6);
+    const readySection = await until(() => document.querySelector<HTMLElement>('[data-token-history-state="ready"]'), 5000);
+    check(Boolean(readySection), "有数据时显示 Token 概览、来源占比与活动热力图");
+
+    const periodCells = [...document.querySelectorAll<HTMLElement>(".token-overview-cell")];
+    check(periodCells.length === 4 && periodCells.every((cell) => /\d+(\.\d+)?[KMB]/.test(cell.textContent ?? "")), "Token 概览四格显示 K/M/B 格式数值");
+
+    const shareSegments = [...document.querySelectorAll<HTMLElement>(".token-share__segment")];
+    check(shareSegments.length === 2, "来源占比条显示 Claude Code 与 Codex 两段");
+    const range1D = document.querySelector<HTMLButtonElement>('.token-range-group__btn[data-range="1D"]')!;
+    const range1M = document.querySelector<HTMLButtonElement>('.token-range-group__btn[data-range="1M"]')!;
+    check(range1M.getAttribute("aria-checked") === "true" && !range1M.disabled, "来源占比分段切换使用 aria-checked 而非 disabled");
+    const total1M = document.querySelector(".token-share__total")?.textContent ?? "";
+    await act(async () => { range1D.click(); });
+    const total1D = document.querySelector(".token-share__total")?.textContent ?? "";
+    check(range1D.getAttribute("aria-checked") === "true" && total1D !== total1M, "切换 1D/1M 后来源占比与总量更新");
+    await act(async () => { range1M.click(); });
+
+    const heatCells = [...document.querySelectorAll<HTMLElement>(".token-heatmap__cell[data-date]")];
+    check(heatCells.length > 100 && document.querySelectorAll(".token-heatmap__month").length >= 5, "活动热力图渲染格子与月份标签");
+    const activeCell = heatCells.find((cell) => cell.dataset.date === "2026-12-20")!;
+    check(getComputedStyle(activeCell).borderRadius === "22%", "热力图格子圆角随格子大小缩放（22%）");
+    await act(async () => {
+      activeCell.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 200 }));
+    });
+    const hoverCard = await until(() => document.querySelector<HTMLElement>(".island-hover-card"), 2000);
+    check(Boolean(hoverCard) && hoverCard!.textContent?.includes("2026-12-20") && hoverCard!.textContent?.includes("输入"), "热力图格子悬停显示日期、总量与输入输出缓存明细");
+    await act(async () => {
+      activeCell.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+      document.querySelector<HTMLElement>(".token-heatmap__hover")!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+    });
+    await until(() => !document.querySelector(".island-hover-card"), 2000);
 
     const overview = document.querySelector<HTMLElement>(".agent-usage-overview")!;
     check(overview.scrollWidth <= overview.clientWidth, "用量总览无横向溢出");

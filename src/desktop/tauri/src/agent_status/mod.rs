@@ -34,7 +34,7 @@ pub(crate) use fuyu_kernel::agent_status::{
     may_auto_change_hooks, may_change_hook_files, merged_usage, notifications, parse_timestamp_ms, push_detail,
     read_agent_hooks_state, read_agent_hooks_state_in, read_agent_status_in, remote_hosts, remote_sessions,
     report_external_status, restore_hooks_after_reinstall, session_scan, sessions, snapshot, subagents, title,
-    wezterm, PLUGIN_ID,
+    token_history, wezterm, PLUGIN_ID,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -366,6 +366,16 @@ pub async fn get_agent_cost(app: AppHandle) -> Result<Option<cost::AgentCost>, S
 }
 
 #[tauri::command]
+pub async fn get_agent_token_history(app: AppHandle) -> Result<token_history::TokenHistoryResponse, String> {
+    let home_dir = windows_home_dir()?;
+    let fuyu_home = crate::home_dir::fuyu_home(app.path()).ok();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    tauri::async_runtime::spawn_blocking(move || token_history::read(&home_dir, fuyu_home.as_deref(), now_ms))
+        .await
+        .map_err(|error| format!("Failed to join the agent token history task: {error}"))
+}
+
+#[tauri::command]
 pub async fn get_agent_host_icon(path: String) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || host_icon::icon_data_url(&path))
         .await
@@ -411,7 +421,7 @@ macro_rules! tauri_commands {
             crate::agent_status::add_agent_remote_host,
             crate::agent_status::remove_agent_remote_host,
             crate::agent_status::refresh_agent_remote_hosts,
-            crate::agent_status::get_agent_usage, crate::agent_status::get_codex_usage, crate::agent_status::get_agent_cost,
+            crate::agent_status::get_agent_usage, crate::agent_status::get_codex_usage, crate::agent_status::get_agent_cost, crate::agent_status::get_agent_token_history,
             crate::agent_status::quota::get_agent_tide, crate::agent_status::quota::get_quota_reset_subs, crate::agent_status::quota::set_quota_reset_subs,
             crate::agent_status::notices::adopt_agent_seen_turns, crate::agent_status::notices::mark_agent_session_seen, crate::agent_status::notices::report_agent_hidden_sessions,
             crate::agent_status::git_state::get_agent_session_git_state,

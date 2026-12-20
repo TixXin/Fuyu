@@ -4,9 +4,11 @@ import { MiniRing } from "../../components/MiniRing";
 import { useTranslation } from "../../i18n";
 import { useIslandBack } from "../../lib/island-back/useIslandBack";
 import { AgentProviderIcon } from "./AgentProviderIcon";
+import { AgentTokenHistory } from "./AgentTokenHistory";
 import { usagePercentLabel, useLineHover } from "./UsageBits";
 import { DEFAULT_USAGE_VIEW, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type AgentUsages, type UsageView } from "./usage";
 import { buildOverviewCards, type OverviewCard, type QuotaTone } from "./usageOverview";
+import { useAgentTokenHistory } from "./useAgentTokenHistory";
 import { useAgentUsages } from "./useAgentUsages";
 import "./AgentUsageOverview.css";
 
@@ -29,8 +31,10 @@ export function AgentUsageOverview({
   const text = t.agent.usage;
   const own = useAgentUsages(given === undefined);
   const usages = given ?? own;
+  const tokenHistory = useAgentTokenHistory(true);
   const show = view.show ?? "used";
   const hover = useLineHover(show);
+  const hasTokenSection = Boolean(tokenHistory && (tokenHistory.days.length > 0 || tokenHistory.scanning));
 
   useIslandBack(Boolean(onBack), () => {
     onBack?.();
@@ -154,42 +158,47 @@ export function AgentUsageOverview({
         <span className="usage-overview__count">{text.overviewSources(cards.length)}</span>
       </header>
       <div className="usage-overview__body">
-        {cards.length === 0 ? (
+        {cards.length === 0 && !hasTokenSection ? (
           <div className="usage-overview__empty">{text.overviewEmpty}</div>
         ) : (
-          <div className="usage-overview__grid">
-            {cards.map((card) => {
-              const name = USAGE_SOURCE_LABELS[card.source];
-              const stale = "stale" in card && card.stale;
-              return (
-                <IslandHoverCard
-                  key={card.source}
-                  lines={hover(card.line, usages.readAt)}
-                  alignTo=":scope"
-                  anchorClassName="usage-overview__hover"
-                >
-                  <article
-                    className={`usage-overview__card${stale ? " usage-overview__card--stale" : ""}`}
-                    data-source={card.source}
-                    data-card-kind={card.kind}
-                  >
-                    <header className="usage-overview__card-head">
-                      <span className="usage-overview__provider">
-                        <AgentProviderIcon provider={USAGE_SOURCE_ICONS[card.source]} size={14} />
-                        <span className="usage-overview__name">{name}</span>
-                      </span>
-                      {stale && (
-                        <span className="usage-overview__stale" role="img" aria-label={text.stale} title={text.stale}>
-                          <Clock size={12} strokeWidth={2} aria-hidden="true" />
-                        </span>
-                      )}
-                    </header>
-                    {renderCardBody(card)}
-                  </article>
-                </IslandHoverCard>
-              );
-            })}
-          </div>
+          <>
+            {cards.length > 0 && (
+              <div className="usage-overview__grid">
+                {cards.map((card) => {
+                  const name = USAGE_SOURCE_LABELS[card.source];
+                  const stale = "stale" in card && card.stale;
+                  return (
+                    <IslandHoverCard
+                      key={card.source}
+                      lines={hover(card.line, usages.readAt)}
+                      alignTo=":scope"
+                      anchorClassName="usage-overview__hover"
+                    >
+                      <article
+                        className={`usage-overview__card${stale ? " usage-overview__card--stale" : ""}`}
+                        data-source={card.source}
+                        data-card-kind={card.kind}
+                      >
+                        <header className="usage-overview__card-head">
+                          <span className="usage-overview__provider">
+                            <AgentProviderIcon provider={USAGE_SOURCE_ICONS[card.source]} size={14} />
+                            <span className="usage-overview__name">{name}</span>
+                          </span>
+                          {stale && (
+                            <span className="usage-overview__stale" role="img" aria-label={text.stale} title={text.stale}>
+                              <Clock size={12} strokeWidth={2} aria-hidden="true" />
+                            </span>
+                          )}
+                        </header>
+                        {renderCardBody(card)}
+                      </article>
+                    </IslandHoverCard>
+                  );
+                })}
+              </div>
+            )}
+            <AgentTokenHistory history={tokenHistory} nowMs={usages.readAt} />
+          </>
         )}
       </div>
     </section>

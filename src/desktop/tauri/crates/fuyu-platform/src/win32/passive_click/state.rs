@@ -2,10 +2,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const CLICK_MOVE_THRESHOLD_PX: i32 = 6;
 pub(super) const DRAIN_POLL_INTERVAL: Duration = Duration::from_millis(500);
-pub(super) const DRAIN_RELEASE_GRACE: Duration = Duration::from_millis(400);
-pub(super) const DRAIN_HARD_TIMEOUT: Duration = Duration::from_secs(10);
-pub(super) const STALE_PENDING_DOWN_GRACE: Duration = Duration::from_secs(1);
-pub(super) const PENDING_DOWN_HARD_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const HOOK_DEAD_GRACE: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmMode {
@@ -42,13 +39,55 @@ pub(super) struct Modifiers {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CursorPoint {
+    pub(super) x: i32,
+    pub(super) y: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HookHeartbeat {
+    pub(super) callback_seq: u64,
+    pub(super) cursor: Option<CursorPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HookLiveness {
+    pub(super) last_callback_seq: u64,
+    pub(super) last_cursor: Option<CursorPoint>,
+    pub(super) silent_move_since: Option<Instant>,
+    pub(super) dead: bool,
+}
+
+impl HookLiveness {
+    pub(super) fn new(sample: HookHeartbeat) -> Self {
+        Self {
+            last_callback_seq: sample.callback_seq,
+            last_cursor: sample.cursor,
+            silent_move_since: None,
+            dead: false,
+        }
+    }
+
+    pub(super) fn from_event(callback_seq: u64, screen_x: i32, screen_y: i32) -> Self {
+        Self {
+            last_callback_seq: callback_seq,
+            last_cursor: Some(CursorPoint {
+                x: screen_x,
+                y: screen_y,
+            }),
+            silent_move_since: None,
+            dead: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PendingDown {
     pub(super) target: isize,
     pub(super) foreground: isize,
     pub(super) screen_x: i32,
     pub(super) screen_y: i32,
     pub(super) hit: ClientHit,
-    pub(super) down_at: Instant,
     pub(super) emit_on_up: bool,
 }
 
@@ -75,12 +114,10 @@ pub(super) enum MouseInput {
 pub(super) enum MouseOutcome {
     PassThrough,
     PassThroughQuit,
-    PassThroughReinstall,
     SwallowDown,
     SwallowUp {
         emit: Option<PassiveClick>,
         quit_hook: bool,
-        reinstall_hook: bool,
     },
 }
 
@@ -117,13 +154,12 @@ pub(super) enum HookPhase {
         generation: u64,
         target: isize,
         pending_down: Option<PendingDown>,
-        reinstall_after_up: bool,
+        liveness: HookLiveness,
     },
     Draining {
         generation: u64,
         pending_down: PendingDown,
-        entered_at: Instant,
-        released_since: Option<Instant>,
+        liveness: HookLiveness,
     },
 }
 
@@ -147,80 +183,126 @@ fn next_generation_after(current: u64) -> u64 {
     }
 }
 
-fn spawn_armed(
-    last_generation: u64,
-    target: isize,
-    quit_previous: bool,
-) -> (HookPhase, u64, ArmPlan) {
-    let generation = next_generation_after(last_generation);
-    (
-        HookPhase::Armed {
-            generation,
-            target,
-            pending_down: None,
-            reinstall_after_up: false,
-        },
-        generation,
-        ArmPlan::Spawn {
-            generation,
-            quit_previous,
-        },
-    )
+fn carry_pending_for_target(pending_down: Option<PendingDown>, target: isize) -> Option<PendingDown> {
+    pending_down.map(|mut down| {
+        if down.target != target {
+            down.emit_on_up = false;
+        }
+        down
+    })
 }
 
-fn is_stale_pending_down(down: PendingDown, now: Instant, left_button_down: bool) -> bool {
-    let elapsed = now.saturating_duration_since(down.down_at);
-    (!left_button_down && elapsed >= STALE_PENDING_DOWN_GRACE)
-        || elapsed >= PENDING_DOWN_HARD_TIMEOUT
-}
-
-fn is_stale_draining(
-    pending_down: PendingDown,
-    entered_at: Instant,
-    released_since: Option<Instant>,
+pub(super) fn observe_liveness(
+    liveness: HookLiveness,
+    sample: HookHeartbeat,
     now: Instant,
-    left_button_down: bool,
-) -> bool {
-    is_stale_pending_down(pending_down, now, left_button_down)
-        || now.saturating_duration_since(entered_at) >= DRAIN_HARD_TIMEOUT
-        || released_since.is_some_and(|since| {
-            left_button_down || now.saturating_duration_since(since) >= DRAIN_RELEASE_GRACE
-        })
+) -> HookLiveness {
+    if sample.callback_seq != liveness.last_callback_seq {
+        return HookLiveness {
+            last_callback_seq: sample.callback_seq,
+            last_cursor: sample.cursor.or(liveness.last_cursor),
+            silent_move_since: None,
+            dead: false,
+        };
+    }
+    if liveness.dead {
+        return HookLiveness {
+            last_cursor: sample.cursor.or(liveness.last_cursor),
+            ..liveness
+        };
+    }
+    let Some(cursor) = sample.cursor else {
+        return liveness;
+    };
+    let Some(previous_cursor) = liveness.last_cursor else {
+        return HookLiveness {
+            last_cursor: Some(cursor),
+            ..liveness
+        };
+    };
+    match liveness.silent_move_since {
+        Some(since) => HookLiveness {
+            last_cursor: Some(cursor),
+            silent_move_since: Some(since),
+            dead: now.saturating_duration_since(since) >= HOOK_DEAD_GRACE,
+            ..liveness
+        },
+        None => {
+            if cursor != previous_cursor {
+                HookLiveness {
+                    last_cursor: Some(cursor),
+                    silent_move_since: Some(now),
+                    dead: false,
+                    ..liveness
+                }
+            } else {
+                liveness
+            }
+        }
+    }
 }
 
-pub(super) fn transition_arm(
+pub(super) fn transition_plan_arm(
     phase: HookPhase,
     last_generation: u64,
     target: isize,
     mode: ArmMode,
     thread_alive: bool,
+    heartbeat: HookHeartbeat,
     now: Instant,
-    left_button_down: bool,
 ) -> (HookPhase, u64, ArmPlan) {
     match phase {
-        HookPhase::Idle => spawn_armed(last_generation, target, false),
+        HookPhase::Idle => {
+            let generation = next_generation_after(last_generation);
+            (
+                HookPhase::Idle,
+                generation,
+                ArmPlan::Spawn {
+                    generation,
+                    quit_previous: false,
+                },
+            )
+        }
         HookPhase::Armed {
             generation,
+            target: current_target,
             pending_down,
-            reinstall_after_up,
-            ..
+            liveness,
         } => {
             if !thread_alive {
-                return spawn_armed(last_generation, target, false);
+                let next_gen = next_generation_after(last_generation);
+                return (
+                    HookPhase::Idle,
+                    next_gen,
+                    ArmPlan::Spawn {
+                        generation: next_gen,
+                        quit_previous: false,
+                    },
+                );
             }
-            let stale_pending = pending_down
-                .is_some_and(|down| is_stale_pending_down(down, now, left_button_down));
-            let active_pending = if stale_pending { None } else { pending_down };
-            let need_reinstall = stale_pending || reinstall_after_up || mode == ArmMode::Reinstall;
-            if need_reinstall && active_pending.is_none() {
-                return spawn_armed(last_generation, target, true);
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if mode == ArmMode::Reinstall || observed.dead {
+                let next_gen = next_generation_after(last_generation);
+                return (
+                    HookPhase::Armed {
+                        generation,
+                        target: current_target,
+                        pending_down,
+                        liveness: observed,
+                    },
+                    next_gen,
+                    ArmPlan::Spawn {
+                        generation: next_gen,
+                        quit_previous: true,
+                    },
+                );
             }
             (
                 HookPhase::Armed {
                     generation,
                     target,
-                    pending_down: active_pending,
-                    reinstall_after_up: active_pending.is_some() && need_reinstall,
+                    pending_down: carry_pending_for_target(pending_down, target),
+                    liveness: observed,
                 },
                 last_generation,
                 ArmPlan::Reuse {
@@ -232,27 +314,41 @@ pub(super) fn transition_arm(
         HookPhase::Draining {
             generation,
             pending_down,
-            entered_at,
-            released_since,
+            liveness,
         } => {
             if !thread_alive {
-                return spawn_armed(last_generation, target, false);
+                let next_gen = next_generation_after(last_generation);
+                return (
+                    HookPhase::Idle,
+                    next_gen,
+                    ArmPlan::Spawn {
+                        generation: next_gen,
+                        quit_previous: false,
+                    },
+                );
             }
-            if is_stale_draining(
-                pending_down,
-                entered_at,
-                released_since,
-                now,
-                left_button_down,
-            ) {
-                return spawn_armed(last_generation, target, true);
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if mode == ArmMode::Reinstall || observed.dead {
+                let next_gen = next_generation_after(last_generation);
+                return (
+                    HookPhase::Draining {
+                        generation,
+                        pending_down,
+                        liveness: observed,
+                    },
+                    next_gen,
+                    ArmPlan::Spawn {
+                        generation: next_gen,
+                        quit_previous: true,
+                    },
+                );
             }
             (
                 HookPhase::Armed {
                     generation,
                     target,
                     pending_down: Some(pending_down),
-                    reinstall_after_up: mode == ArmMode::Reinstall,
+                    liveness: observed,
                 },
                 last_generation,
                 ArmPlan::Reuse {
@@ -264,7 +360,53 @@ pub(super) fn transition_arm(
     }
 }
 
-pub(super) fn transition_disarm(phase: HookPhase, now: Instant) -> (HookPhase, DisarmPlan) {
+pub(super) fn transition_commit_spawn(
+    phase: HookPhase,
+    generation: u64,
+    target: isize,
+    heartbeat: HookHeartbeat,
+    now: Instant,
+) -> HookPhase {
+    let carried_pending = match phase {
+        HookPhase::Idle => None,
+        HookPhase::Armed {
+            pending_down,
+            liveness,
+            ..
+        } => {
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if observed.dead {
+                None
+            } else {
+                carry_pending_for_target(pending_down, target)
+            }
+        }
+        HookPhase::Draining {
+            pending_down,
+            liveness,
+            ..
+        } => {
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if observed.dead {
+                None
+            } else {
+                Some(pending_down)
+            }
+        }
+    };
+    HookPhase::Armed {
+        generation,
+        target,
+        pending_down: carried_pending,
+        liveness: HookLiveness::new(heartbeat),
+    }
+}
+
+pub(super) fn transition_disarm(
+    phase: HookPhase,
+    heartbeat: HookHeartbeat,
+    now: Instant,
+) -> (HookPhase, DisarmPlan) {
     match phase {
         HookPhase::Idle => (HookPhase::Idle, DisarmPlan::Noop),
         HookPhase::Armed {
@@ -273,28 +415,49 @@ pub(super) fn transition_disarm(phase: HookPhase, now: Instant) -> (HookPhase, D
         HookPhase::Armed {
             generation,
             pending_down: Some(mut down),
+            liveness,
             ..
         } => {
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if observed.dead {
+                return (HookPhase::Idle, DisarmPlan::QuitImmediately);
+            }
             down.emit_on_up = false;
             (
                 HookPhase::Draining {
                     generation,
                     pending_down: down,
-                    entered_at: now,
-                    released_since: None,
+                    liveness: observed,
                 },
                 DisarmPlan::WaitForUp,
             )
         }
-        HookPhase::Draining { .. } => (phase, DisarmPlan::WaitForUp),
+        HookPhase::Draining {
+            generation,
+            pending_down,
+            liveness,
+        } => {
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if observed.dead {
+                return (HookPhase::Idle, DisarmPlan::QuitImmediately);
+            }
+            (
+                HookPhase::Draining {
+                    generation,
+                    pending_down,
+                    liveness: observed,
+                },
+                DisarmPlan::WaitForUp,
+            )
+        }
     }
 }
 
 pub(super) fn transition_drain_poll(
     phase: HookPhase,
     generation: u64,
+    heartbeat: HookHeartbeat,
     now: Instant,
-    left_button_down: bool,
 ) -> (HookPhase, DrainPollOutcome) {
     match phase {
         HookPhase::Idle => (HookPhase::Idle, DrainPollOutcome::QuitHook),
@@ -311,40 +474,23 @@ pub(super) fn transition_drain_poll(
         HookPhase::Draining {
             generation: current,
             pending_down,
-            entered_at,
-            released_since,
+            liveness,
         } => {
             if current != generation {
                 return (phase, DrainPollOutcome::QuitHook);
             }
-            if now.saturating_duration_since(entered_at) >= DRAIN_HARD_TIMEOUT {
-                return (HookPhase::Idle, DrainPollOutcome::QuitHook);
-            }
-            match released_since {
-                Some(since) => {
-                    if left_button_down
-                        || now.saturating_duration_since(since) >= DRAIN_RELEASE_GRACE
-                    {
-                        (HookPhase::Idle, DrainPollOutcome::QuitHook)
-                    } else {
-                        (phase, DrainPollOutcome::KeepWaiting)
-                    }
-                }
-                None => {
-                    if left_button_down {
-                        (phase, DrainPollOutcome::KeepWaiting)
-                    } else {
-                        (
-                            HookPhase::Draining {
-                                generation: current,
-                                pending_down,
-                                entered_at,
-                                released_since: Some(now),
-                            },
-                            DrainPollOutcome::KeepWaiting,
-                        )
-                    }
-                }
+            let observed = observe_liveness(liveness, heartbeat, now);
+            if observed.dead {
+                (HookPhase::Idle, DrainPollOutcome::QuitHook)
+            } else {
+                (
+                    HookPhase::Draining {
+                        generation: current,
+                        pending_down,
+                        liveness: observed,
+                    },
+                    DrainPollOutcome::KeepWaiting,
+                )
             }
         }
     }
@@ -354,7 +500,7 @@ pub(super) fn transition_mouse_event(
     phase: HookPhase,
     generation: u64,
     input: MouseInput,
-    now: Instant,
+    callback_seq: u64,
 ) -> (HookPhase, MouseOutcome) {
     match input {
         MouseInput::LeftDown {
@@ -383,12 +529,12 @@ pub(super) fn transition_mouse_event(
                 HookPhase::Armed {
                     generation: current,
                     target,
-                    pending_down,
-                    reinstall_after_up,
+                    ..
                 } => {
                     if current != generation {
                         return (phase, MouseOutcome::PassThrough);
                     }
+                    let liveness = HookLiveness::from_event(callback_seq, screen_x, screen_y);
                     if let Some(hit) = hit.filter(|_| !foreground_is_target && should_protect) {
                         return (
                             HookPhase::Armed {
@@ -400,28 +546,21 @@ pub(super) fn transition_mouse_event(
                                     screen_x,
                                     screen_y,
                                     hit,
-                                    down_at: now,
                                     emit_on_up: true,
                                 }),
-                                reinstall_after_up,
+                                liveness,
                             },
                             MouseOutcome::SwallowDown,
                         );
                     }
-                    let cleared = pending_down.is_some();
-                    let outcome = if cleared && reinstall_after_up {
-                        MouseOutcome::PassThroughReinstall
-                    } else {
-                        MouseOutcome::PassThrough
-                    };
                     (
                         HookPhase::Armed {
                             generation: current,
                             target,
                             pending_down: None,
-                            reinstall_after_up: if cleared { false } else { reinstall_after_up },
+                            liveness,
                         },
-                        outcome,
+                        MouseOutcome::PassThrough,
                     )
                 }
             }
@@ -441,13 +580,22 @@ pub(super) fn transition_mouse_event(
                     generation: current,
                     target,
                     pending_down,
-                    reinstall_after_up,
+                    ..
                 } => {
                     if current != generation {
                         return (phase, MouseOutcome::PassThrough);
                     }
+                    let liveness = HookLiveness::from_event(callback_seq, screen_x, screen_y);
                     let Some(down) = pending_down else {
-                        return (phase, MouseOutcome::PassThrough);
+                        return (
+                            HookPhase::Armed {
+                                generation: current,
+                                target,
+                                pending_down: None,
+                                liveness,
+                            },
+                            MouseOutcome::PassThrough,
+                        );
                     };
                     let emit = (down.emit_on_up
                         && within_click_threshold(
@@ -472,12 +620,11 @@ pub(super) fn transition_mouse_event(
                             generation: current,
                             target,
                             pending_down: None,
-                            reinstall_after_up: false,
+                            liveness,
                         },
                         MouseOutcome::SwallowUp {
                             emit,
                             quit_hook: false,
-                            reinstall_hook: reinstall_after_up,
                         },
                     )
                 }
@@ -493,7 +640,6 @@ pub(super) fn transition_mouse_event(
                         MouseOutcome::SwallowUp {
                             emit: None,
                             quit_hook: true,
-                            reinstall_hook: false,
                         },
                     )
                 }
@@ -516,30 +662,40 @@ impl HookController {
         }
     }
 
-    pub(super) fn arm(
+    pub(super) fn plan_arm(
         &mut self,
         target: isize,
         mode: ArmMode,
         thread_alive: bool,
+        heartbeat: HookHeartbeat,
         now: Instant,
-        left_button_down: bool,
     ) -> ArmPlan {
-        let (phase, next_generation, plan) = transition_arm(
+        let (phase, next_generation, plan) = transition_plan_arm(
             self.phase,
             self.next_generation,
             target,
             mode,
             thread_alive,
+            heartbeat,
             now,
-            left_button_down,
         );
         self.phase = phase;
         self.next_generation = next_generation;
         plan
     }
 
-    pub(super) fn disarm(&mut self, now: Instant) -> DisarmPlan {
-        let (phase, plan) = transition_disarm(self.phase, now);
+    pub(super) fn commit_spawn(
+        &mut self,
+        generation: u64,
+        target: isize,
+        heartbeat: HookHeartbeat,
+        now: Instant,
+    ) {
+        self.phase = transition_commit_spawn(self.phase, generation, target, heartbeat, now);
+    }
+
+    pub(super) fn disarm(&mut self, heartbeat: HookHeartbeat, now: Instant) -> DisarmPlan {
+        let (phase, plan) = transition_disarm(self.phase, heartbeat, now);
         self.phase = phase;
         plan
     }
@@ -548,9 +704,9 @@ impl HookController {
         &mut self,
         generation: u64,
         input: MouseInput,
-        now: Instant,
+        callback_seq: u64,
     ) -> MouseOutcome {
-        let (phase, outcome) = transition_mouse_event(self.phase, generation, input, now);
+        let (phase, outcome) = transition_mouse_event(self.phase, generation, input, callback_seq);
         self.phase = phase;
         outcome
     }
@@ -558,10 +714,10 @@ impl HookController {
     pub(super) fn poll_drain(
         &mut self,
         generation: u64,
+        heartbeat: HookHeartbeat,
         now: Instant,
-        left_button_down: bool,
     ) -> DrainPollOutcome {
-        let (phase, outcome) = transition_drain_poll(self.phase, generation, now, left_button_down);
+        let (phase, outcome) = transition_drain_poll(self.phase, generation, heartbeat, now);
         self.phase = phase;
         outcome
     }
@@ -582,10 +738,6 @@ impl HookController {
             return true;
         }
         false
-    }
-
-    pub(super) fn on_spawn_failed(&mut self, generation: u64) -> bool {
-        self.on_thread_exit(generation)
     }
 
     pub(super) fn active_generation(&self) -> u64 {
