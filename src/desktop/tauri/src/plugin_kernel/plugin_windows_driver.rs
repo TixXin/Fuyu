@@ -7,75 +7,17 @@ use tauri::{
 use crate::island::screen;
 
 use super::plugin_windows::{
-    closed_payload, dispatch_window_event,
+    closed_payload, dispatch_window_event, effective_desktop_window_visible,
     hit_test::{self, DisplayWorkArea},
-    manager, window_url_with_options, CreateWindow, PluginWindowInfo, WindowDriver, WindowPatch,
+    manager, plan_desktop_layer_sync, plan_layer_change_visibility, should_allow_driver_focus,
+    should_allow_driver_show, window_url_with_options, CreateWindow, LayerVisibilityAction,
+    WindowDriver, WindowPatch,
 };
 
+#[cfg(windows)]
+use super::plugin_windows::{plan_reattach_desktop_window, ReattachAction};
+
 const CHROME_UPDATED_EVENT: &str = "plugin-window-chrome-updated";
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct DesktopLayerSyncPlan {
-    pub(super) hide_labels: Vec<String>,
-    pub(super) show_labels: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LayerVisibilityAction {
-    NoChange,
-    Hide,
-    Show,
-}
-
-pub(super) fn effective_desktop_window_visible(
-    layer: &str,
-    logical_visible: bool,
-    desktop_layer_enabled: bool,
-) -> bool {
-    if layer == "desktop" {
-        logical_visible && desktop_layer_enabled
-    } else {
-        logical_visible
-    }
-}
-
-pub(super) fn plan_desktop_layer_sync(
-    windows: &[PluginWindowInfo],
-    desktop_layer_enabled: bool,
-) -> DesktopLayerSyncPlan {
-    let mut plan = DesktopLayerSyncPlan::default();
-    for info in windows {
-        if info.layer != "desktop" {
-            continue;
-        }
-        if desktop_layer_enabled {
-            if info.visible {
-                plan.show_labels.push(info.label.clone());
-            }
-        } else {
-            plan.hide_labels.push(info.label.clone());
-        }
-    }
-    plan
-}
-
-pub(super) fn plan_layer_change_visibility(
-    prev_layer: &str,
-    next_layer: &str,
-    logical_visible: bool,
-    desktop_layer_enabled: bool,
-) -> LayerVisibilityAction {
-    if prev_layer == next_layer || !logical_visible {
-        return LayerVisibilityAction::NoChange;
-    }
-    let was_visible = effective_desktop_window_visible(prev_layer, logical_visible, desktop_layer_enabled);
-    let now_visible = effective_desktop_window_visible(next_layer, logical_visible, desktop_layer_enabled);
-    match (was_visible, now_visible) {
-        (true, false) => LayerVisibilityAction::Hide,
-        (false, true) => LayerVisibilityAction::Show,
-        _ => LayerVisibilityAction::NoChange,
-    }
-}
 
 fn display_work_areas(app: &AppHandle) -> Vec<DisplayWorkArea> {
     let monitors = app.available_monitors().unwrap_or_default();
@@ -372,11 +314,22 @@ pub(super) fn sync_desktop_layer_enabled(app: &AppHandle, enabled: bool) {
         }
         if let Some(window) = app.get_webview_window(&label) {
             let _ = apply_desktop_layer(&window, true, info.click_through);
-            let _ = show_desktop_window(&window);
             crate::webview_memory::showing(&window);
+            let _ = show_desktop_window(&window);
             if !info.click_through && !info.interactive_rects.is_empty() {
                 hit_test::sync_target(app, &label, info.interactive_rects);
             }
+        }
+    }
+    for info in windows {
+        if info.layer == "desktop" && info.visible {
+            dispatch_window_event(json!({
+                "pluginId": info.plugin_id,
+                "windowId": info.window_id,
+                "label": info.label,
+                "type": "suppressed",
+                "suppressed": !enabled,
+            }));
         }
     }
 }
@@ -389,28 +342,65 @@ pub(super) fn enforce_desktop_window_hidden(app: &AppHandle, label: &str) {
     }
 }
 
+pub(super) fn ensure_desktop_window_visible(app: &AppHandle, label: &str) {
+    let handle = app.clone();
+    let target_label = label.to_owned();
+    let _ = app.run_on_main_thread(move || {
+        if !crate::desktop_widgets::is_desktop_layer_enabled() {
+            return;
+        }
+        let Some(info) = manager().info_by_label(&target_label) else {
+            return;
+        };
+        if info.layer != "desktop" || !info.visible {
+            return;
+        }
+        let Some(window) = handle.get_webview_window(&target_label) else {
+            return;
+        };
+        if window.is_visible().unwrap_or(false) {
+            return;
+        }
+        let _ = apply_desktop_layer(&window, true, info.click_through);
+        crate::webview_memory::showing(&window);
+        let _ = show_desktop_window(&window);
+        if !info.click_through && !info.interactive_rects.is_empty() {
+            hit_test::sync_target(&handle, &target_label, info.interactive_rects);
+        }
+    });
+}
+
 #[cfg(windows)]
 pub(super) fn reattach_desktop_window(app: &AppHandle, label: &str) {
-    if !crate::desktop_widgets::is_desktop_layer_enabled() {
-        return;
-    }
     let Some(info) = manager().info_by_label(label) else {
         return;
     };
-    if info.layer != "desktop" || !info.visible {
-        return;
-    }
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
-    if let Ok(hwnd) = window.hwnd() {
-        let handle = windows::Win32::Foundation::HWND(hwnd.0);
-        let _ = crate::win32::desktop_layer::attach_to_desktop(handle);
-        if !crate::win32::window::is_visible(handle) || crate::win32::window::is_minimized(handle) {
-            crate::win32::window::show_without_activating(handle);
-        }
-        let _ = crate::win32::desktop_layer::send_to_bottom(handle);
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let handle = windows::Win32::Foundation::HWND(hwnd.0);
+    let action = plan_reattach_desktop_window(
+        crate::desktop_widgets::is_desktop_layer_enabled(),
+        &info.layer,
+        info.visible,
+        crate::win32::window::is_visible(handle),
+        crate::win32::window::is_minimized(handle),
+    );
+    if action == ReattachAction::Skip {
+        return;
     }
+    let _ = crate::win32::desktop_layer::attach_to_desktop(handle);
+    if action == ReattachAction::ShowAndReattach {
+        crate::webview_memory::showing(&window);
+        crate::win32::window::show_without_activating(handle);
+        if !info.click_through && !info.interactive_rects.is_empty() {
+            hit_test::sync_target(app, label, info.interactive_rects);
+        }
+    }
+    let _ = crate::win32::desktop_layer::send_to_bottom(handle);
 }
 
 fn emit_chrome(app: &AppHandle, label: &str, frameless: bool, opacity: f64) {
@@ -616,10 +606,11 @@ impl WindowDriver for TauriWindowDriver {
 
     fn show(&self, label: &str, activate: bool) -> Result<(), String> {
         let info = manager().info_by_label(label);
-        let is_desktop = info.as_ref().is_some_and(|item| item.layer == "desktop");
-        if is_desktop && !crate::desktop_widgets::is_desktop_layer_enabled() {
+        let layer = info.as_ref().map(|item| item.layer.as_str()).unwrap_or("normal");
+        if !should_allow_driver_show(layer, crate::desktop_widgets::is_desktop_layer_enabled()) {
             return Ok(());
         }
+        let is_desktop = layer == "desktop";
         let window = self.get(label)?;
         crate::webview_memory::showing(&window);
         if let Some(info) = info {
@@ -643,10 +634,11 @@ impl WindowDriver for TauriWindowDriver {
     }
 
     fn focus(&self, label: &str) -> Result<(), String> {
-        let is_desktop = manager()
+        let layer = manager()
             .info_by_label(label)
-            .is_some_and(|item| item.layer == "desktop");
-        if is_desktop && !crate::desktop_widgets::is_desktop_layer_enabled() {
+            .map(|item| item.layer)
+            .unwrap_or_else(|| "normal".to_owned());
+        if !should_allow_driver_focus(&layer, crate::desktop_widgets::is_desktop_layer_enabled()) {
             return Ok(());
         }
         let window = self.get(label)?;

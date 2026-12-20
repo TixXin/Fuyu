@@ -1,10 +1,9 @@
 use super::{
+    desktop_window_suppressed, effective_desktop_window_visible,
     hit_test::{point_in_interactive_rects, InteractiveRect},
-    PluginWindowInfo, WINDOW_PREFIX,
-};
-use crate::plugin_kernel::plugin_windows_driver::{
-    effective_desktop_window_visible, plan_desktop_layer_sync, plan_layer_change_visibility,
-    LayerVisibilityAction,
+    plan_after_window_change, plan_desktop_layer_sync, plan_layer_change_visibility,
+    plan_reattach_desktop_window, should_allow_driver_focus, should_allow_driver_show,
+    AfterWindowChangeAction, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
 };
 
 fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
@@ -20,6 +19,7 @@ fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
         x: None,
         y: None,
         visible,
+        suppressed: false,
         focused: false,
         always_on_top: false,
         above_fullscreen: false,
@@ -110,5 +110,85 @@ fn layer_change_visibility_respects_master_switch() {
     assert_eq!(
         plan_layer_change_visibility("desktop", "desktop", true, false),
         LayerVisibilityAction::NoChange
+    );
+}
+
+#[test]
+fn driver_show_focus_reattach_and_suppressed_gates_match_desktop_switch() {
+    assert!(should_allow_driver_show("normal", false));
+    assert!(should_allow_driver_show("desktop", true));
+    assert!(!should_allow_driver_show("desktop", false));
+    assert!(should_allow_driver_focus("normal", false));
+    assert!(should_allow_driver_focus("desktop", true));
+    assert!(!should_allow_driver_focus("desktop", false));
+
+    assert!(desktop_window_suppressed("desktop", true, false));
+    assert!(!desktop_window_suppressed("desktop", true, true));
+    assert!(!desktop_window_suppressed("desktop", false, false));
+    assert!(!desktop_window_suppressed("normal", true, false));
+
+    assert_eq!(
+        plan_reattach_desktop_window(false, "desktop", true, false, false),
+        ReattachAction::Skip
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "normal", true, false, false),
+        ReattachAction::Skip
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", false, false, false),
+        ReattachAction::Skip
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", true, true, false),
+        ReattachAction::ReattachOnly
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", true, false, false),
+        ReattachAction::ShowAndReattach
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", true, true, true),
+        ReattachAction::ShowAndReattach
+    );
+}
+
+#[test]
+fn after_window_change_only_wakes_watch_for_desktop_transitions_and_rechecks_visibility() {
+    assert_eq!(
+        plan_after_window_change(false, Some("normal"), true, true, true),
+        AfterWindowChangeAction::None
+    );
+    assert_eq!(
+        plan_after_window_change(false, Some("normal"), false, false, false),
+        AfterWindowChangeAction::None
+    );
+    assert_eq!(
+        plan_after_window_change(false, None, false, true, false),
+        AfterWindowChangeAction::None
+    );
+    assert_eq!(
+        plan_after_window_change(true, None, false, true, false),
+        AfterWindowChangeAction::NotifyWatch
+    );
+    assert_eq!(
+        plan_after_window_change(true, Some("normal"), true, true, true),
+        AfterWindowChangeAction::NotifyWatch
+    );
+    assert_eq!(
+        plan_after_window_change(false, Some("desktop"), true, true, true),
+        AfterWindowChangeAction::EnsureVisibleAndWatch
+    );
+    assert_eq!(
+        plan_after_window_change(true, Some("desktop"), true, true, false),
+        AfterWindowChangeAction::EnsureWatch
+    );
+    assert_eq!(
+        plan_after_window_change(false, Some("desktop"), true, false, true),
+        AfterWindowChangeAction::EnforceHidden
+    );
+    assert_eq!(
+        plan_after_window_change(true, Some("desktop"), false, true, false),
+        AfterWindowChangeAction::NotifyWatch
     );
 }

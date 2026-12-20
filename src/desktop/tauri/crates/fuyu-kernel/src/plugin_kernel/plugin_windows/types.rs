@@ -85,6 +85,8 @@ pub struct PluginWindowInfo {
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub visible: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppressed: bool,
     pub focused: bool,
     pub always_on_top: bool,
     pub above_fullscreen: bool,

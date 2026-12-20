@@ -59,7 +59,14 @@ fn damaged_settings_open_nothing() {
 }
 
 fn inputs(side_docks: Option<&'static str>) -> Inputs<'static> {
-    Inputs { side_docks, desktop_widgets: None, island_side: None, quiet: false, taskbar_lyrics: false }
+    Inputs {
+        side_docks,
+        desktop_widgets: None,
+        desktop_widgets_builtin: true,
+        island_side: None,
+        quiet: false,
+        taskbar_lyrics: false,
+    }
 }
 
 const LEFT_DOCK: &str = r#"{"version":1,"left":{"enabled":true}}"#;
@@ -102,34 +109,46 @@ fn the_canvas_is_left_alone_until_it_has_been_wanted() {
     );
     assert_eq!(applied.steps(&on), vec![]);
     let closed = Widgets { open: false, monitor_key: None, monitor_keys: vec![String::new()] };
+    assert_eq!(applied.steps(&inputs(None)), vec![Step::Widgets(closed)]);
     assert_eq!(
-        applied.steps(&inputs(None)),
-        vec![Step::Widgets(closed), Step::DesktopLayer { enabled: false }]
+        applied.steps(&off),
+        vec![Step::DesktopLayer { enabled: false }]
     );
 }
 
 #[test]
-fn desktop_layer_switch_tracks_master_enabled_even_when_widget_list_is_empty() {
+fn desktop_layer_switch_stays_enabled_when_unconfigured_and_follows_explicit_off_or_builtin_disable() {
     let mut applied = Applied::default();
+    assert_eq!(applied.steps(&inputs(None)), vec![]);
+
     let enabled_empty = Inputs {
         desktop_widgets: Some(r#"{"enabled":true,"widgets":[]}"#),
         ..inputs(None)
     };
-    assert_eq!(applied.steps(&enabled_empty), vec![Step::DesktopLayer { enabled: true }]);
-    assert_eq!(applied.steps(&enabled_empty), vec![]);
+    let closed_empty = Widgets { open: false, monitor_key: None, monitor_keys: vec![] };
+    assert_eq!(applied.steps(&enabled_empty), vec![Step::Widgets(closed_empty)]);
 
     let disabled_empty = Inputs {
         desktop_widgets: Some(r#"{"enabled":false,"widgets":[]}"#),
         ..inputs(None)
     };
     assert_eq!(applied.steps(&disabled_empty), vec![Step::DesktopLayer { enabled: false }]);
+    assert_eq!(applied.steps(&disabled_empty), vec![]);
 
     assert_eq!(applied.steps(&enabled_empty), vec![Step::DesktopLayer { enabled: true }]);
-    let disabled_none = Widgets { open: false, monitor_key: None, monitor_keys: vec![String::new()] };
+
+    let builtin_off = Inputs {
+        desktop_widgets: None,
+        desktop_widgets_builtin: false,
+        ..inputs(None)
+    };
+    let closed = Widgets { open: false, monitor_key: None, monitor_keys: vec![String::new()] };
     assert_eq!(
-        applied.steps(&inputs(None)),
-        vec![Step::Widgets(disabled_none), Step::DesktopLayer { enabled: false }]
+        applied.steps(&builtin_off),
+        vec![Step::Widgets(closed), Step::DesktopLayer { enabled: false }]
     );
+
+    assert_eq!(applied.steps(&inputs(None)), vec![Step::DesktopLayer { enabled: true }]);
 }
 
 #[test]
