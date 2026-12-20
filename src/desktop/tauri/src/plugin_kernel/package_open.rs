@@ -1,15 +1,18 @@
 use std::{path::PathBuf, thread, time::Duration};
 
-use tauri::{AppHandle, Emitter};
-
+use fuyu_kernel::plugin_kernel::node_import::require_trusted_import_window;
+#[cfg(target_os = "macos")]
+use fuyu_kernel::plugin_kernel::package_open::split_all_opened_urls;
 pub(crate) use fuyu_kernel::plugin_kernel::package_open::{
-    find_in_args, PendingPluginPackage, PLUGIN_PACKAGE_OPEN_EVENT,
+    find_all_in_args, PendingPluginPackage, PLUGIN_PACKAGE_OPEN_EVENT,
 };
 use fuyu_kernel::plugin_kernel::package_open::{
-    read_package_file, store_pending_path, take_pending_path,
+    enqueue_pending_paths, read_package_file, read_package_files, take_pending_path,
+    take_pending_paths,
 };
-#[cfg(target_os = "macos")]
-use fuyu_kernel::plugin_kernel::package_open::split_opened_urls;
+use tauri::{AppHandle, Emitter, WebviewWindow};
+
+use crate::user_error::UserError;
 
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
 #[cfg(target_os = "macos")]
@@ -26,16 +29,19 @@ pub(crate) fn mark_started() {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn open_opened_urls(app: &AppHandle, urls: &[tauri::Url]) -> Vec<tauri::Url> {
-    let (package, rest) = split_opened_urls(urls);
-    if let Some(path) = package {
+    let (packages, rest) = split_all_opened_urls(urls);
+    if !packages.is_empty() {
         let cold_start = STARTED_AT.get().is_some_and(|at| at.elapsed() < COLD_START_WINDOW);
-        open(app, path, cold_start);
+        open_many(app, packages, cold_start);
     }
     rest
 }
 
-pub(crate) fn open(app: &AppHandle, path: PathBuf, cold_start: bool) {
-    store_pending_path(path);
+pub(crate) fn open_many(app: &AppHandle, paths: Vec<PathBuf>, cold_start: bool) {
+    if paths.is_empty() {
+        return;
+    }
+    enqueue_pending_paths(paths);
     let app = app.clone();
     let spawned = thread::Builder::new().name("plugin-package-open".into()).spawn(move || {
         if cold_start {
@@ -61,4 +67,37 @@ pub(crate) async fn take_pending_plugin_package() -> Result<Option<PendingPlugin
         .await
         .map_err(|error| error.to_string())?
         .map(Some)
+}
+
+#[tauri::command]
+pub(crate) async fn take_pending_plugin_packages() -> Result<Vec<PendingPluginPackage>, String> {
+    let paths = take_pending_paths();
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || read_package_files(&paths))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn read_plugin_package_files(
+    window: WebviewWindow,
+    paths: Vec<String>,
+) -> Result<Vec<PendingPluginPackage>, UserError> {
+    require_trusted_import_window(window.label())?;
+    let trimmed: Vec<PathBuf> = paths
+        .into_iter()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        read_package_files(&trimmed).map_err(|reason| UserError::new("internal", reason))
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }

@@ -1,14 +1,24 @@
 use std::{
     fs::{self, File},
-    io::Write,
+    io::{Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc,
+    },
+    thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 
-use super::{import_node_archive, installed_node, parse_archive_identity, runtime_dir, ArchiveKind, ImportError, NodeArchive, NodeDownload, MARKER};
+use super::{
+    import_node_archive, installed_node, parse_archive_identity, parse_content_range_start,
+    prepare_node, runtime_dir, should_retry_range, ArchiveKind, DownloadError, FailureCause,
+    ImportError, NodeArchive, NodeDownload, MARKER,
+};
 use crate::node::NodeVersion;
 
 struct TempDir(PathBuf);
@@ -202,4 +212,190 @@ fn reports_disk_error_when_runtime_directory_cannot_be_written() {
 
     let error = import_node_archive(&data_dir, &archive, &download).unwrap_err();
     assert!(matches!(error, ImportError::Disk { action: "create", .. }), "unexpected: {error:?}");
+}
+
+fn spawn_mock_server<F>(max_requests: usize, handler: F) -> (String, thread::JoinHandle<()>)
+where
+    F: Fn(&str, usize, &mut std::net::TcpStream) + Send + 'static,
+{
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = thread::spawn(move || {
+        for index in 0..max_requests {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut req_buf = vec![0u8; 4096];
+            let read = stream.read(&mut req_buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&req_buf[..read]).into_owned();
+            handler(&req, index, &mut stream);
+        }
+    });
+    (format!("http://{addr}"), handle)
+}
+
+fn header_range_start(req: &str) -> Option<usize> {
+    req.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        if !name.eq_ignore_ascii_case("range") {
+            return None;
+        }
+        let start = value.trim().strip_prefix("bytes=")?.split('-').next()?;
+        start.parse::<usize>().ok()
+    })
+}
+
+fn write_ok_response(stream: &mut std::net::TcpStream, body: &[u8]) {
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
+#[test]
+fn parses_content_range_and_decides_range_retry() {
+    assert_eq!(parse_content_range_start("bytes 0-99/200"), Some(0));
+    assert_eq!(parse_content_range_start("bytes 1024-2047/2048"), Some(1024));
+    assert_eq!(parse_content_range_start("bytes 512-1023/*"), Some(512));
+    assert_eq!(parse_content_range_start("items 0-10/20"), None);
+    assert_eq!(parse_content_range_start("bytes */200"), None);
+
+    assert!(should_retry_range(100, Some(200), 0));
+    assert!(!should_retry_range(0, Some(200), 0));
+    assert!(!should_retry_range(200, Some(200), 0));
+    assert!(!should_retry_range(100, Some(200), 1));
+    assert!(should_retry_range(100, None, 0));
+}
+
+#[test]
+fn prepare_node_falls_back_on_5xx_timeout_truncated_and_tampered_mirrors() {
+    let dir = TempDir::new("fallback");
+    let archive_path = dir.0.join("good.zip");
+    let sha = write_zip(&archive_path, &[("node-v26.13.1-win-x64/node.exe", b"good-node-binary-payload")]);
+    let good_bytes = fs::read(&archive_path).unwrap();
+
+    let (bad_503, h_503) = spawn_mock_server(1, |_req, _idx, stream| {
+        let _ = stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\nConnection: close\r\n\r\nbusy");
+    });
+
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (slow_timeout, h_timeout) = spawn_mock_server(1, move |_req, _idx, _stream| {
+        let _ = release_rx.recv_timeout(Duration::from_secs(5));
+    });
+
+    let half_bytes = good_bytes.clone();
+    let (truncated_no_resume, h_trunc) = spawn_mock_server(2, move |req, idx, stream| {
+        if idx == 0 {
+            let cut = half_bytes.len() / 2;
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                half_bytes.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(&half_bytes[..cut]);
+            let _ = stream.flush();
+        } else {
+            assert!(header_range_start(req).is_some(), "expected Range resume request: {req}");
+            let _ = stream.write_all(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+    });
+
+    let (tampered, h_tampered) = spawn_mock_server(1, |_req, _idx, stream| {
+        write_ok_response(stream, b"tampered-bytes");
+    });
+
+    let ok_bytes = good_bytes.clone();
+    let (good_mirror, h_good) = spawn_mock_server(1, move |_req, _idx, stream| {
+        write_ok_response(stream, &ok_bytes);
+    });
+
+    let mut download = download_for_zip("node-v26.13.1-win-x64.zip", sha.clone());
+    download.sources = vec![bad_503, slow_timeout, truncated_no_resume, tampered, good_mirror];
+    download.connect_timeout = Duration::from_secs(2);
+    download.read_timeout = Duration::from_millis(200);
+
+    let data_dir = dir.0.join("home");
+    let mut saw_progress = false;
+    let exe = prepare_node(&data_dir, &download, &mut |_| {
+        saw_progress = true;
+    })
+    .unwrap();
+    let _ = release_tx.send(());
+    for handle in [h_503, h_timeout, h_trunc, h_tampered, h_good] {
+        let _ = handle.join();
+    }
+    assert!(saw_progress);
+    assert_eq!(fs::read(&exe).unwrap(), b"good-node-binary-payload");
+    assert_eq!(installed_node(&data_dir, &download), Some(exe));
+}
+
+#[test]
+fn prepare_node_resumes_truncated_download_via_http_range() {
+    let dir = TempDir::new("resume");
+    let archive_path = dir.0.join("resumed.zip");
+    let sha = write_zip(&archive_path, &[("node-v26.13.1-win-x64/node.exe", b"resumed-node-binary-content")]);
+    let full_bytes = fs::read(&archive_path).unwrap();
+    let split = full_bytes.len() / 2;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_ref = Arc::clone(&calls);
+    let body_ref = full_bytes.clone();
+
+    let (resumable, handle) = spawn_mock_server(2, move |req, idx, stream| {
+        calls_ref.fetch_add(1, Ordering::SeqCst);
+        if idx == 0 {
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_ref.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(&body_ref[..split]);
+            let _ = stream.flush();
+        } else {
+            let start = header_range_start(req).unwrap();
+            assert_eq!(start, split);
+            let rest = &body_ref[start..];
+            let header = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                start,
+                body_ref.len() - 1,
+                body_ref.len(),
+                rest.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(rest);
+            let _ = stream.flush();
+        }
+    });
+
+    let mut download = download_for_zip("node-v26.13.1-win-x64.zip", sha);
+    download.sources = vec![resumable];
+    download.read_timeout = Duration::from_secs(2);
+
+    let exe = prepare_node(&dir.0.join("home"), &download, &mut |_| {}).unwrap();
+    let _ = handle.join();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(fs::read(&exe).unwrap(), b"resumed-node-binary-content");
+}
+
+#[test]
+fn prepare_node_reports_node_download_stage_when_all_sources_fail() {
+    let dir = TempDir::new("all-fail");
+    let (bad_a, h_a) = spawn_mock_server(1, |_req, _idx, stream| {
+        let _ = stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    });
+    let (bad_b, h_b) = spawn_mock_server(1, |_req, _idx, stream| {
+        let _ = stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    });
+    let mut download = download_for_zip("node-v26.13.1-win-x64.zip", "a".repeat(64));
+    download.sources = vec![bad_a, bad_b];
+    let error = prepare_node(&dir.0.join("home"), &download, &mut |_| {}).unwrap_err();
+    let _ = h_a.join();
+    let _ = h_b.join();
+    assert_eq!(error.cause(), FailureCause::Network);
+    assert_eq!(error.stage(), "node-download");
+    assert!(matches!(error, DownloadError::Sources(ref attempts) if attempts.len() == 2));
 }

@@ -8,8 +8,10 @@ use std::{
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 use super::{
-    encode_base64, find_in_args, read_package_file, split_opened_urls, store_pending_path,
-    take_pending_path, validate_package_file, MAX_PACKAGE_BYTES,
+    encode_base64, enqueue_pending_paths, find_all_in_args, find_in_args, read_package_file,
+    read_package_files, split_all_opened_urls, split_opened_urls, store_pending_path,
+    take_pending_path, take_pending_paths, validate_package_file, MAX_BATCH_PACKAGES,
+    MAX_PACKAGE_BYTES,
 };
 
 struct TempDir(PathBuf);
@@ -127,4 +129,42 @@ fn splits_opened_file_urls_from_other_urls_and_takes_pending_slot_once() {
     store_pending_path(pkg_path.clone());
     assert_eq!(take_pending_path(), Some(pkg_path));
     assert_eq!(take_pending_path(), None);
+}
+
+#[test]
+fn collects_and_reads_multiple_fuyu_packages_with_dedup_and_limits() {
+    let temp = TempDir::new("batch");
+    let first = temp.path().join("base.fuyu");
+    let second = temp.path().join("child.fuyu");
+    let non_fuyu = temp.path().join("readme.txt");
+    fs::write(&first, b"PK\x03\x04base").unwrap();
+    fs::write(&second, b"PK\x03\x04child").unwrap();
+    fs::write(&non_fuyu, b"hello").unwrap();
+
+    let found = find_all_in_args(["--flag", "base.fuyu", "readme.txt", "child.fuyu", "base.fuyu"], Some(temp.path()));
+    assert_eq!(found, vec![first.clone(), second.clone()]);
+
+    let url1 = reqwest::Url::from_file_path(&first).unwrap();
+    let url2 = reqwest::Url::from_file_path(&second).unwrap();
+    let other = reqwest::Url::parse("fuyu://plugin/demo/open").unwrap();
+    let (urls_found, rest) = split_all_opened_urls(&[url1, other.clone(), url2]);
+    assert_eq!(urls_found, vec![first.clone(), second.clone()]);
+    assert_eq!(rest, vec![other]);
+
+    let _ = take_pending_paths();
+    enqueue_pending_paths(vec![first.clone(), second.clone(), first.clone()]);
+    assert_eq!(take_pending_paths(), vec![first.clone(), second.clone()]);
+    assert!(take_pending_paths().is_empty());
+
+    let pkgs = read_package_files(&[first.clone(), second.clone(), first.clone()]).unwrap();
+    assert_eq!(pkgs.len(), 2);
+    assert_eq!(pkgs[0].file_name, "base.fuyu");
+    assert_eq!(pkgs[1].file_name, "child.fuyu");
+
+    let bad = read_package_files(&[first.clone(), non_fuyu]).unwrap_err();
+    assert!(bad.contains(".fuyu"), "unexpected error: {bad}");
+
+    let too_many: Vec<PathBuf> = (0..=MAX_BATCH_PACKAGES).map(|i| temp.path().join(format!("p{i}.fuyu"))).collect();
+    let err = read_package_files(&too_many).unwrap_err();
+    assert!(err.contains(&MAX_BATCH_PACKAGES.to_string()), "unexpected error: {err}");
 }

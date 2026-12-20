@@ -168,8 +168,8 @@ pub fn run() {
                 shell_integration::open(app, batch, false);
             } else if let Some(request) = profile::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
                 profile::open(app, request, false);
-            } else if let Some(package) = plugin_kernel::package_open::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
-                plugin_kernel::package_open::open(app, package, false);
+            } else if let Some(packages) = Some(plugin_kernel::package_open::find_all_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd)))).filter(|list| !list.is_empty()) {
+                plugin_kernel::package_open::open_many(app, packages, false);
             } else if let Some(request) = plugin_kernel::action_link::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
                 plugin_kernel::action_link::open(app, request, false);
             } else if let Some(plugin) = plugin_kernel::market_link::find_in_args(args.iter().skip(1)) {
@@ -313,23 +313,24 @@ pub fn run() {
             } else {
                 None
             };
-            let startup_package = plugin_kernel::package_open::find_in_args(std::env::args_os().skip(1), None);
-            let startup_action = if startup_package.is_none() {
+            let startup_packages = plugin_kernel::package_open::find_all_in_args(std::env::args_os().skip(1), None);
+            let has_startup_package = !startup_packages.is_empty();
+            let startup_action = if !has_startup_package {
                 plugin_kernel::action_link::find_in_args(std::env::args_os().skip(1), None)
             } else {
                 None
             };
-            let startup_market = if startup_package.is_none() && startup_action.is_none() {
+            let startup_market = if !has_startup_package && startup_action.is_none() {
                 plugin_kernel::market_link::find_in_args(std::env::args().skip(1))
             } else {
                 None
             };
-            let startup_plugin_link = if startup_package.is_none() && startup_action.is_none() && startup_market.is_none() {
+            let startup_plugin_link = if !has_startup_package && startup_action.is_none() && startup_market.is_none() {
                 plugin_kernel::plugin_link::find_in_args(std::env::args().skip(1))
             } else {
                 None
             };
-            let has_startup_link = startup_shell.is_some() || startup_profile.is_some() || startup_package.is_some() || startup_action.is_some() || startup_market.is_some() || startup_plugin_link.is_some();
+            let has_startup_link = startup_shell.is_some() || startup_profile.is_some() || has_startup_package || startup_action.is_some() || startup_market.is_some() || startup_plugin_link.is_some();
             let defer = startup_trace::should_defer_startup();
             let immediate_plugin_host = startup_trace::should_start_plugin_host_immediately(has_startup_link, defer);
             if immediate_plugin_host {
@@ -347,8 +348,8 @@ pub fn run() {
                 shell_integration::open(app.handle(), batch, true);
             } else if let Some(request) = startup_profile {
                 profile::open(app.handle(), request, true);
-            } else if let Some(package) = startup_package {
-                plugin_kernel::package_open::open(app.handle(), package, true);
+            } else if !startup_packages.is_empty() {
+                plugin_kernel::package_open::open_many(app.handle(), startup_packages, true);
             } else if let Some(request) = startup_action {
                 plugin_kernel::action_link::open(app.handle(), request, true);
             } else if let Some(plugin) = startup_market {

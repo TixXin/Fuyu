@@ -66,3 +66,102 @@ export function planRequiredDependencies({ doc, rootName, rootEntry, installedBy
   visit(rootName, rootEntry);
   return plan;
 }
+
+export function planOfflinePackageBatch(items, installedById = new Map()) {
+  const byIdIndices = new Map();
+  const blockedIds = new Set();
+  const validById = new Map();
+
+  for (const item of items) {
+    if (!item?.ok || typeof item.id !== "string" || !item.id) continue;
+    const indices = byIdIndices.get(item.id) ?? [];
+    indices.push(item.index);
+    byIdIndices.set(item.id, indices);
+    if (item.signature?.blocked) {
+      blockedIds.add(item.id);
+      continue;
+    }
+    if (!validById.has(item.id)) validById.set(item.id, item);
+  }
+
+  const duplicates = [];
+  for (const [id, indices] of byIdIndices.entries()) {
+    if (indices.length > 1) duplicates.push({ id, indices });
+  }
+
+  const missingDependencies = [];
+  const missingByPlugin = new Map();
+  const batchDepsByPlugin = new Map();
+
+  for (const [id, item] of validById.entries()) {
+    const reqs = normalizeDependencyMap(item.requires);
+    const missing = [];
+    const fromBatch = [];
+    for (const [depName, range] of Object.entries(reqs)) {
+      const installed = installedById.get(depName);
+      if (installed && satisfies(installed.version, range)) continue;
+      const batchMatch = validById.get(depName);
+      if (batchMatch && satisfies(batchMatch.version, range)) {
+        fromBatch.push(depName);
+        continue;
+      }
+      let reason = "missing";
+      let foundVersion = null;
+      if (blockedIds.has(depName)) {
+        reason = "blocked-in-batch";
+      } else if (batchMatch) {
+        reason = "version-mismatch";
+        foundVersion = batchMatch.version;
+      } else if (installed) {
+        reason = "version-mismatch";
+        foundVersion = installed.version;
+      }
+      const entry = { plugin: id, dependency: depName, range, reason, foundVersion };
+      missing.push({ name: depName, range, reason, foundVersion });
+      missingDependencies.push(entry);
+    }
+    missingByPlugin.set(id, missing);
+    batchDepsByPlugin.set(id, fromBatch);
+  }
+
+  const inDegree = new Map();
+  const dependents = new Map();
+  for (const id of validById.keys()) {
+    inDegree.set(id, 0);
+    dependents.set(id, []);
+  }
+  for (const [id, deps] of batchDepsByPlugin.entries()) {
+    for (const dep of deps) {
+      if (!validById.has(dep) || dep === id) continue;
+      inDegree.set(id, (inDegree.get(id) ?? 0) + 1);
+      dependents.get(dep).push(id);
+    }
+  }
+
+  const queue = [];
+  for (const [id, deg] of inDegree.entries()) {
+    if (deg === 0) queue.push(id);
+  }
+  const order = [];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    order.push(current);
+    for (const next of dependents.get(current) ?? []) {
+      const deg = (inDegree.get(next) ?? 0) - 1;
+      inDegree.set(next, deg);
+      if (deg === 0) queue.push(next);
+    }
+  }
+
+  const remaining = [...validById.keys()].filter((id) => !order.includes(id));
+  const cycles = remaining.length > 0 ? [remaining] : [];
+
+  return {
+    order,
+    duplicates,
+    cycles,
+    missingDependencies,
+    missingByPlugin,
+    batchDepsByPlugin,
+  };
+}

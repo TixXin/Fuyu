@@ -53,12 +53,22 @@ pub fn map_import_error(error: ImportError) -> UserError {
     }
 }
 
-pub fn require_settings_window(label: &str) -> Result<(), UserError> {
-    if label == "settings" {
+pub const TRUSTED_IMPORT_WINDOWS: [&str; 2] = ["settings", "onboarding"];
+
+pub fn is_trusted_import_window(label: &str) -> bool {
+    TRUSTED_IMPORT_WINDOWS.contains(&label)
+}
+
+pub fn require_trusted_import_window(label: &str) -> Result<(), UserError> {
+    if is_trusted_import_window(label) {
         Ok(())
     } else {
-        Err(UserError::new("internal", "Only the settings window can import the plugin runtime.").detail(format!("window={label}")))
+        Err(UserError::new("internal", "Only the settings or onboarding window can import the plugin runtime.").detail(format!("window={label}")))
     }
+}
+
+pub fn require_settings_window(label: &str) -> Result<(), UserError> {
+    require_trusted_import_window(label)
 }
 
 #[cfg(test)]
@@ -104,9 +114,11 @@ mod tests {
     }
 
     #[test]
-    fn allows_only_settings_window_to_import_node() {
+    fn allows_settings_and_onboarding_windows_to_import_node_and_rejects_others() {
         assert!(require_settings_window("settings").is_ok());
-        assert!(require_settings_window("plugin-window-1").is_err());
-        assert!(require_settings_window("main").is_err());
+        assert!(require_settings_window("onboarding").is_ok());
+        for rejected in ["plugin-window-1", "main", "", "Settings", "Onboarding", "onboarding-extra", "island"] {
+            assert!(require_settings_window(rejected).is_err(), "expected {rejected} to be rejected");
+        }
     }
 }
