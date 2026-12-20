@@ -38,32 +38,8 @@
       }
     },
     {
-      "page": "generalNetwork",
-      "since": "0.3.16-beta.11",
-      "zh-CN": {
-        "group": "GitHub 加速",
-        "title": "启用 GitHub 加速"
-      },
-      "en": {
-        "group": "GitHub acceleration",
-        "title": "Enable GitHub acceleration"
-      }
-    },
-    {
-      "page": "generalNetwork",
-      "since": "0.3.16-beta.11",
-      "zh-CN": {
-        "group": "GitHub 加速",
-        "title": "选站方式"
-      },
-      "en": {
-        "group": "GitHub acceleration",
-        "title": "Selection mode"
-      }
-    },
-    {
       "page": "themeStyle",
-      "since": "next",
+      "since": "0.3.19-beta.2",
       "zh-CN": {
         "group": "质感与形状",
         "title": "界面风格"
@@ -87,30 +63,6 @@
     },
     {
       "page": "appearance",
-      "since": "0.3.16-beta.2",
-      "zh-CN": {
-        "group": "收起的岛",
-        "title": "边缘拖动调宽"
-      },
-      "en": {
-        "group": "Collapsed island",
-        "title": "Drag edges to resize"
-      }
-    },
-    {
-      "page": "appearance",
-      "since": "0.3.16-beta.2",
-      "zh-CN": {
-        "group": "收起的岛",
-        "title": "拖动时显示宽度"
-      },
-      "en": {
-        "group": "Collapsed island",
-        "title": "Show width while dragging"
-      }
-    },
-    {
-      "page": "appearance",
       "since": "0.3.18-beta.2",
       "zh-CN": {
         "group": "展开的面板",
@@ -119,18 +71,6 @@
       "en": {
         "group": "Expanded panel",
         "title": "Use the Home size for all pages"
-      }
-    },
-    {
-      "page": "appearance",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "桌面组件",
-        "title": "在桌面上显示组件"
-      },
-      "en": {
-        "group": "Desktop widgets",
-        "title": "Show widgets on desktop"
       }
     },
     {
@@ -191,78 +131,6 @@
       "en": {
         "group": "Collapsed bar gestures",
         "title": "Scroll wheel down"
-      }
-    },
-    {
-      "page": "behaviorMotion",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "开合动画",
-        "title": "动画速度"
-      },
-      "en": {
-        "group": "Open and close",
-        "title": "Animation speed"
-      }
-    },
-    {
-      "page": "behaviorPower",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "窗口自动贴边",
-        "title": "前台窗口最大化时自动贴边"
-      },
-      "en": {
-        "group": "Window auto-tuck",
-        "title": "Tuck when the front window is maximized"
-      }
-    },
-    {
-      "page": "behaviorPower",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "窗口自动贴边",
-        "title": "浏览器在前台时自动贴边"
-      },
-      "en": {
-        "group": "Window auto-tuck",
-        "title": "Tuck while a browser is in front"
-      }
-    },
-    {
-      "page": "behaviorPower",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "按应用",
-        "title": "最近用过的应用"
-      },
-      "en": {
-        "group": "By app",
-        "title": "Recently used apps"
-      }
-    },
-    {
-      "page": "behaviorPower",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "按应用",
-        "title": "手动添加"
-      },
-      "en": {
-        "group": "By app",
-        "title": "Add by name"
-      }
-    },
-    {
-      "page": "behaviorPower",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "省电",
-        "title": "省电模式"
-      },
-      "en": {
-        "group": "Power",
-        "title": "Power mode"
       }
     },
     {
@@ -350,54 +218,6 @@
       }
     },
     {
-      "page": "todosReminders",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "什么时候提醒、怎么提醒",
-        "title": "快到的时候"
-      },
-      "en": {
-        "group": "When and how to remind",
-        "title": "Coming up"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "什么时候提醒、怎么提醒",
-        "title": "到点或到期当天"
-      },
-      "en": {
-        "group": "When and how to remind",
-        "title": "On time or on the day"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "什么时候提醒、怎么提醒",
-        "title": "过了还没做完"
-      },
-      "en": {
-        "group": "When and how to remind",
-        "title": "Past due"
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "在岛上提示",
-        "title": "低电量提醒"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Low battery alert"
-      }
-    },
-    {
       "page": "todos",
       "since": "0.3.18-beta.1",
       "zh-CN": {
@@ -407,30 +227,6 @@
       "en": {
         "group": "Island display & sorting",
         "title": "Expand subtasks by default"
-      }
-    },
-    {
-      "page": "calendar",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "哪些日程不算",
-        "title": "合并多来源重复日程"
-      },
-      "en": {
-        "group": "Events to leave out",
-        "title": "Merge duplicate events"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "LINE"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "LINE"
       }
     },
     {
@@ -446,78 +242,6 @@
       }
     },
     {
-      "page": "musicLyrics",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "歌词",
-        "title": "自动对齐歌词和人声"
-      },
-      "en": {
-        "group": "Lyrics",
-        "title": "Adaptive vocal lead by player"
-      }
-    },
-    {
-      "page": "clipboardHistory",
-      "since": "0.3.16-beta.6",
-      "zh-CN": {
-        "group": "导入导出",
-        "title": "历史存储方式"
-      },
-      "en": {
-        "group": "Import and export",
-        "title": "History storage"
-      }
-    },
-    {
-      "page": "screenshot",
-      "since": "0.3.16-beta.6",
-      "zh-CN": {
-        "group": "截完之后",
-        "title": "选好区域后"
-      },
-      "en": {
-        "group": "After capturing",
-        "title": "After choosing a region"
-      }
-    },
-    {
-      "page": "screenshot",
-      "since": "0.3.16-beta.6",
-      "zh-CN": {
-        "group": "截完之后",
-        "title": "文件名"
-      },
-      "en": {
-        "group": "After capturing",
-        "title": "File name"
-      }
-    },
-    {
-      "page": "screenshot",
-      "since": "0.3.16-beta.5",
-      "zh-CN": {
-        "group": "截完之后",
-        "title": "保存格式"
-      },
-      "en": {
-        "group": "After capturing",
-        "title": "Save as"
-      }
-    },
-    {
-      "page": "screenshot",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "识别文字",
-        "title": "识别语言"
-      },
-      "en": {
-        "group": "Reading text",
-        "title": "Recognition languages"
-      }
-    },
-    {
       "page": "translation",
       "since": "0.3.18-beta.2",
       "zh-CN": {
@@ -527,66 +251,6 @@
       "en": {
         "group": "Using it",
         "title": "Keep island open with content"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "使用",
-        "title": "翻译用的 AI 服务"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "AI service for translation"
-      }
-    },
-    {
-      "page": "aiServices",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "默认服务",
-        "title": "思考深度"
-      },
-      "en": {
-        "group": "Default service",
-        "title": "Reasoning effort"
-      }
-    },
-    {
-      "page": "aiServices",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "按用途指定",
-        "title": "翻译"
-      },
-      "en": {
-        "group": "Override by purpose",
-        "title": "Translation"
-      }
-    },
-    {
-      "page": "aiServices",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "按用途指定",
-        "title": "问答与改写"
-      },
-      "en": {
-        "group": "Override by purpose",
-        "title": "Ask and rewrite"
-      }
-    },
-    {
-      "page": "aiServices",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "按用途指定",
-        "title": "看图"
-      },
-      "en": {
-        "group": "Override by purpose",
-        "title": "Vision"
       }
     },
     {
@@ -602,30 +266,6 @@
       }
     },
     {
-      "page": "agents",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "防休眠",
-        "title": "同时保持屏幕常亮"
-      },
-      "en": {
-        "group": "Keep awake",
-        "title": "Also keep display awake"
-      }
-    },
-    {
-      "page": "agents",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "防休眠",
-        "title": "手动限时防休眠"
-      },
-      "en": {
-        "group": "Keep awake",
-        "title": "Manual timed lock"
-      }
-    },
-    {
       "page": "pluginsV3",
       "since": "0.3.18-beta.1",
       "zh-CN": {
@@ -635,30 +275,6 @@
       "en": {
         "group": "System context menu and Open with",
         "title": "Let plugins handle files from the system"
-      }
-    },
-    {
-      "page": "aboutHelp",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "帮助",
-        "title": "在岛上显示小贴士"
-      },
-      "en": {
-        "group": "Help",
-        "title": "Show tips on the island"
-      }
-    },
-    {
-      "page": "aboutHelp",
-      "since": "0.3.16-beta.8",
-      "zh-CN": {
-        "group": "帮助",
-        "title": "内存监控"
-      },
-      "en": {
-        "group": "Help",
-        "title": "Memory monitor"
       }
     }
   ]
